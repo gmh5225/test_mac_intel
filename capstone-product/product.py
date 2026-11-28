@@ -114,7 +114,9 @@ try:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        expected = {'X86MemoryFallback32.c.o'}
+        arm=os.uname().machine=='aarch64'
+        active=lambda t:t=='mask' or (t=='base' and arm)
+        expected={'X86MemoryFallback32.c.o'} if active(before)!=active(after) else set()
         assert delta == expected, (before, after, delta)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)

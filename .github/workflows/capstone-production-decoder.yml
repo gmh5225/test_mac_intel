@@ -1,7 +1,7 @@
-name: Compare independent and shared i386 address writers in the source-built NeverD product
+name: Check i386 memory TEST in a source-built NeverD with current fork LLVM and both host scopes
 on:
   push:
-    branches: [codex/neverd-source-product-i386-absolute-read]
+    branches: [codex/neverd-product-i386-memory-test]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 6a05fc135ea86d62c72a17e1d7e627b3ca88fa89
+          ref: ab44fb41a3080fda467370ab58741807eba81909
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: standalone-i386-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: i386-memory-test-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
