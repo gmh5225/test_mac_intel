@@ -130,10 +130,10 @@ try:
         observed={t:list(map(int,get(w/('count-'+t),str(bits),f,path).split()))for t in ('base','lane','word')}
         assert all(z[:2]==observed['base'][:2]for z in observed.values())
         assert observed['base'][2]==0
-        assert all(len(v)==4 and v[3]==observed['base'][3] for v in observed.values())
+        assert all(len(v)==7 and v[3:]==observed['base'][3:] for v in observed.values())
         limit=observed['base'][3]
         assert 0<=observed['lane'][2]<=observed['word'][2]<=limit and (bits==64 or limit==0),(name,observed)
-        if name=='libmvec-amd64':assert observed['lane'][2]>=192,(name,observed)
+        if name=='libmvec-amd64':assert observed['lane'][2]==observed['base'][4]>=192 and observed['base'][5]>=192 and observed['word'][2]==limit,(name,observed)
         program_hits[name]=observed;save('memory-program-hits',program_hits)
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))

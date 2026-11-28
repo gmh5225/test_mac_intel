@@ -1,7 +1,7 @@
-name: Measure VEX mask and scalar memory transfers on real SIMD code with raw-record and PE32 controls
+name: Count encoded SIB and semantic base-only VEX mask transfers and time both native readers
 on:
   push:
-    branches: [codex/vex-base-transfer-comparison]
+    branches: [codex/vex-mask-stack-addressing]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-memory-transfer-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-mask-addresses-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
