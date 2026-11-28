@@ -17,12 +17,13 @@ for h in sorted((r/'native').iterdir()):
     hosts[h.name]['record_guards']=guards;hosts[h.name]['program_hits']=hits
     hosts[h.name]['placement']={t:rd(h/('record-placement-'+t+'.json')) for t in ('base','lane','word')}
     hosts[h.name]['sections']={t:rd(h/('program-sections-'+t+'.json')) for t in ('base','lane','word')}
-    assert all(z==['X86Mapping.c.o'] for z in linked['changed'].values())
-    ex=rd(h/'lookup-domain.json');assert all(v==[65540*32,256] for v in ex.values()) and set(ex)==set(src)
-    hosts[h.name]['lookup_domain']=ex
-    for z in hits.values():
-        assert all(v==z['base'] and len(v)==10 for v in z.values())
-        assert all(a<=b for a,b in zip(z['base'][2:6],z['base'][6:]))
+    assert all(set(v)=={'X86Vex32Output.c.o'} for tag,v in linked['changed'].items())
+    for name,z in hits.items():
+        assert all(len(v)==6 and v[:2]==z['base'][:2] for v in z.values())
+        assert all(z['word'][j]<=z['lane'][j]<=z['base'][j] for j in range(2,6))
+    assert all(v['base']==v['word']==v['lane'] for v in hits.values())
+    copies=rd(h/'exact-copy-sites.json');assert len(copies)==2 and all(v['base']['calls']>40000 and v['lane']['calls']==v['word']['calls']==0 for v in copies.values())
+    hosts[h.name]['byte_copy_controls']=copies
     for name,row in timing.items():
         assert len(row['checks'])==6 and all(z==row['checks']['base']for z in row['checks'].values())
         for t,b in [('word','base'),('lane','base'),('word','lane')]:
@@ -36,5 +37,5 @@ for contrast,cases in cells.items():
         hs=[h for h,z in hosts.items()if z['isa']==isa]
         repeat.setdefault(contrast,{})[isa]={k:[name for name,z in cases.items()if all(z[h]['direction']==v for h in hs)]for k,v in [('gains',1),('losses',-1)]}
 proof=dict(complete=True,run=run,source=src,hosts=hosts,comparisons=cells,repeated=repeat)
-for f in ('register-pair-lookup-results','decision','native-review'):(r/(f+'.json')).write_text(json.dumps(proof,indent=2)+'\n')
+for f in ('i386-encoding-copy-results','decision','native-review'):(r/(f+'.json')).write_text(json.dumps(proof,indent=2)+'\n')
 print({k:{a:{d:len(z)for d,z in h.items()}for a,h in v.items()}for k,v in repeat.items()})

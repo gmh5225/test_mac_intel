@@ -1,7 +1,7 @@
-name: Check opcode selection for implicit register pairs in both assembly syntaxes and ten real x86 programs
+name: Compare bounded and field-guided instruction-byte copies for real i386 base-memory records
 on:
   push:
-    branches: [codex/embedded-pair-lookup-real-programs]
+    branches: [codex/i386-bounded-field-encoding-copies]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: register-pair-selection-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: exact-memory-record-copies-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

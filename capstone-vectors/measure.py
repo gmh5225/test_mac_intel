@@ -50,10 +50,12 @@ try:
             run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==fix['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
+        from callsite import link_wrap
+        link_wrap(w,r,tag,lib,ice_lib,base)
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
-        run('clang','-fPIC','-shared','-I',base/'include','-I',base,r/'probe.c',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
+        run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         symbols[tag]={}
-        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86Mapping.c.o'))):
+        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86Vex32Output.c.o'))):
             defined=get('nm','-S','-n','--defined-only',file).splitlines()
             target={'tryOutput32','tryOutput64','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
             if file.name.startswith(('x86-','foreign-')):
@@ -75,23 +77,18 @@ try:
             with (w/(client+'-'+tag)).open('rb') as stream:
                 sections[client]={z.name:[z['sh_addr'],z['sh_size'],z['sh_addralign']] for z in ELFFile(stream).iter_sections() if (z['sh_flags'] & 2)}
         save('program-sections-'+tag,sections)
-        obj=next(build.rglob('X86Mapping.c.o'))
+        obj=next(build.rglob('X86Vex32Output.c.o'))
         function_list=get('nm','-S','--defined-only',obj)
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
         save('relative-object-info',object_info)
         import shlex
-        cfg=next(c for c in rd(build/'compile_commands.json') if Path(c['file']).name=='X86Mapping.c')
+        cfg=next(c for c in rd(build/'compile_commands.json') if Path(c['file']).name=='cs.c')
         traced=w/('audit-'+tag);traced.mkdir()
-        original=Path(cfg['file']);code=original.read_text()
-        for name in ('intel','att'):
-            start=code.index('bool X86_insn_reg_'+name+'2(')
-            body=code.index('{',start)+1;end=code.index(chr(10)+'}',body)
-            part=code[body:end];assert part.count('return true;')==1
-            code=code[:body]+chr(10)+'++observed_pairs;'+part.replace('return true;','++observed_width; return true;')+code[end:]
-        code='unsigned long long observed_width,observed_pairs;'+chr(10)+code
-        (traced/original.name).write_text(code)
+        original=Path(cfg['file']);code=original.read_text();marker='SStream_trimls(OS);'
+        assert code.count(marker)==1
+        (traced/'cs.c').write_text('unsigned long long observed_text_splits;'+chr(10)+code.replace(marker,'++observed_text_splits;'+chr(10)+chr(9)+marker))
         cmd=shlex.split(cfg['command']);obj=traced/Path(cmd[cmd.index('-o')+1]).name
-        cmd[cmd.index('-o')+1]=str(obj);cmd[cmd.index('-c')+1]=str(traced/original.name);cmd.extend(['-iquote',str(original.parent)])
+        cmd[cmd.index('-o')+1]=str(obj);cmd[cmd.index('-c')+1]=str(traced/'cs.c');cmd.extend(['-iquote',str(original.parent)])
         run(*cmd,cwd=cfg['directory']);candidate_archive=traced/'observed.a';shutil.copyfile(lib,candidate_archive)
         entries=get('ar','t',lib).splitlines();assert entries.count(obj.name)==1
         run('ar','rcs',candidate_archive,obj);assert get('ar','t',candidate_archive).splitlines()==entries
@@ -101,10 +98,7 @@ try:
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert objects==['X86Mapping.c.o'],objects
-    run('clang++','-O2','-std=c++17',r/'every-id.cpp','-ldl','-o',w/'every-id')
-    exhaustive={t:list(map(int,get(w/'every-id',w/'base.so',w/(t+'.so')).split()))for t in src}
-    assert all(v==[65540*32,256] for v in exhaustive.values());save('lookup-domain',exhaustive)
+        assert set(objects)=={'X86Vex32Output.c.o'},objects
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
     guards={tag:list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))for tag in src}
     assert guards['lane']==guards['word'] and guards['word'][0]>1000000 and all(n>0 for n in guards['word']);save('memory-record-boundaries',guards)
@@ -135,9 +129,9 @@ try:
         assert len(checks)==len(selected) and all(z[3]==z[4] and z[1]==z[5] for z in checks)
         observed={t:list(map(int,get(w/('count-'+t),str(bits),f,path).split()))for t in ('base','lane','word')}
         assert all(z[:2]==observed['base'][:2]for z in observed.values())
-        assert all(len(z)==10 and z[:2]==observed['base'][:2] for z in observed.values())
-        assert all(v==observed['base'] for v in observed.values()),(name,observed)
-        assert all(a<=b for a,b in zip(observed['base'][2:6],observed['base'][6:])),(name,observed)
+        assert all(len(z)==6 and z[:2]==observed['base'][:2] for z in observed.values())
+        assert all(observed['word'][j]<=observed['lane'][j]<=observed['base'][j] for j in range(2,6)),(name,observed)
+        if bits==64:assert observed['base']==observed['word']==observed['lane'],(name,observed)
         program_hits[name]=observed;save('memory-program-hits',program_hits)
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
@@ -150,13 +144,15 @@ try:
         path.write_text(f"0 {z['size']} {z['address']}"+chr(10))
         observed={t:list(map(int,get(w/('count-'+t),str(bits),f,path).split())) for t in ('base','lane','word')}
         assert observed['base'][:2]==[ze[name]['valid'],ze[name]['invalid']]
-        assert all(len(z)==10 and z[:2]==observed['base'][:2] for z in observed.values())
-        assert all(v==observed['base'] for v in observed.values()),(name,observed)
-        assert all(a<=b for a,b in zip(observed['base'][2:6],observed['base'][6:])),(name,observed)
+        assert all(len(z)==6 and z[:2]==observed['base'][:2] for z in observed.values())
+        assert all(observed['word'][j]<=observed['lane'][j]<=observed['base'][j] for j in range(2,6)),(name,observed)
+        if bits==64:assert observed['base']==observed['word']==observed['lane'],(name,observed)
         program_hits[name]=observed;save('memory-program-hits',program_hits)
         for mode in (0,1,2):cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==30
-    assert sum(z['base'][8] for z in program_hits.values())>0
+    assert all(v['base']==v['lane']==v['word'] for v in program_hits.values())
+    from callsite import verify_copy_calls
+    verify_copy_calls(w,cases,save)
     from boundaries import verify_ranges
     verify_ranges(w,save)
     from compare import run_programs
