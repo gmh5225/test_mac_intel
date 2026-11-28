@@ -1,54 +1,94 @@
-#define main original_compare_main
+#define main comparison_driver_main
 #include "trial-compare.cpp"
 #undef main
 
-int main(int argc,char **argv) {
-    if(argc!=3)return 2;
-    Api ref(argv[1]),next(argv[2]);
-    size_t page=sysconf(_SC_PAGESIZE);
-    auto *p=static_cast<uint8_t *>(mmap(nullptr,2*page,PROT_READ|PROT_WRITE,MAP_ANON|MAP_PRIVATE,-1,0));
-    check(p!=MAP_FAILED&&!mprotect(p+page,page,PROT_NONE),"guard");
-    uint64_t trials=0,accepted=0,vex3_memory=0;
-    for(auto bits:{CS_MODE_64}) {
-        Session a(ref,CS_ARCH_X86,bits),b(next,CS_ARCH_X86,bits);
+struct Encoding {
+    std::vector<uint8_t> head;
+    bool has_immediate;
+};
 
-        for(unsigned cfg=0;cfg<8;++cfg) {
-            for(auto *s:{&a,&b}) {
-                s->set(CS_OPT_DETAIL,cfg&1?CS_OPT_ON:CS_OPT_OFF);
-                s->set(CS_OPT_UNSIGNED,cfg&2?CS_OPT_ON:CS_OPT_OFF);
-                s->set(CS_OPT_TEXT,cfg&4?CS_OPT_OFF:CS_OPT_ON);
+int main(int argc, char **argv) {
+    if (argc != 3) return 2;
+    Api base(argv[1]), candidate(argv[2]);
+    using Iterator = decltype(&cs_disasm_iter);
+    Iterator public_iter[2] = {base.sym<Iterator>("cs_disasm_iter"), candidate.sym<Iterator>("cs_disasm_iter")};
+    const size_t page = sysconf(_SC_PAGESIZE);
+    auto *area = static_cast<uint8_t *>(mmap(nullptr, 2 * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
+    check(area != MAP_FAILED && !mprotect(area + page, page, PROT_NONE), "guard page");
+    const std::vector<Encoding> forms = {
+        {{0x0f,0xa4},true}, {{0x0f,0xac},true}, {{0x89},false}, {{0x3b},false},
+        {{0x2b},false}, {{0x87},false}, {{0x0f,0x1f},false}, {{0xdd},false},
+        {{0x0f,0x6f},false}, {{0x0f,0x7f},false}, {{0xc5,0xfa,0x7e},false},
+        {{0xc4,0xe1,0x79,0x6e},false}, {{0xc4,0xe1,0x7b,0x11},false},
+        {{0xc5,0x82,0x7e},false}, {{0x0f,0xb9},false},
+        {{0x62,0xf3,0xfd,0x18,0xce},true}, {{0x8e},false}, {{0xd5,0x80,0xa4},true}
+    };
+    const std::vector<std::vector<uint8_t>> prefixes = {
+        {},{0x66},{0x67},{0x65},{0x2e,0x66},{0xf0},{0xf2},{0xf3},{0x48},
+        {0x66,0x48},{0x67,0x66},{0x66,0x66,0x2e},
+        {0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66}
+    };
+    uint64_t calls=0, accepted=0, shifts=0, non_default=0;
+    for (auto bits : {CS_MODE_16, CS_MODE_32, CS_MODE_64}) {
+        Session a(base, CS_ARCH_X86, bits), b(candidate, CS_ARCH_X86, bits);
+        for (unsigned flags=0; flags<6; ++flags) {
+            const bool detail = (flags & 1) || flags >= 4;
+            for (auto *s : {&a,&b}) {
+                s->set(CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF);
+                s->set(CS_OPT_TEXT, flags >= 2 && flags <= 3 ? CS_OPT_OFF : CS_OPT_ON);
+                s->set(CS_OPT_SYNTAX, flags == 4 ? CS_OPT_SYNTAX_ATT : flags == 5 ? CS_OPT_SYNTAX_MASM : CS_OPT_SYNTAX_INTEL);
             }
-            for(unsigned op=0;op<256;++op)for(unsigned m:{1,2,3})
-            for(unsigned mr:{0x04,0x05,0x38,0x5e,0x64,0x80,0xab,0xbc,0xc1,0xfe})
-            for(unsigned key=0;key<16;++key) {
-                const unsigned ext=((mr>>3)+key)&7,src=(mr+key)&15;
-                const unsigned disp_values[]={0u,0xffffff80u,127u,0x80000000u,0x7fffffffu,0x80000064u};
-                const unsigned disp=disp_values[(mr+key)%6];
-                const unsigned flags=((key&8)<<4)|(src<<3)|(key&7);
-                uint8_t bytes[12]={0xc4,static_cast<uint8_t>((ext<<5)|m),static_cast<uint8_t>(flags),
-                    static_cast<uint8_t>(op),static_cast<uint8_t>(mr),static_cast<uint8_t>(disp),static_cast<uint8_t>(disp>>8),
-                    static_cast<uint8_t>(disp>>16),static_cast<uint8_t>(disp>>24),0xfe,0x46,0x81};
-                const unsigned first=0;
-                for(unsigned n=first;n<=11;++n) {
-                    const uint8_t *pos=p+page-n;
-                    std::memcpy(p+page-n,bytes,n);const uint8_t *in[2]={pos,pos};
-                    size_t left[2]={n,n};uint64_t pc[2]={UINT64_MAX-3,UINT64_MAX-3};
-                    cs_insn out[2];cs_detail detail[2];bool ok[2];
-                    for(unsigned k=0;k<2;++k){
-                        auto &s=k?b:a;std::memset(out+k,0x5a,sizeof(cs_insn));std::memset(detail+k,0x5a,sizeof(cs_detail));
-                        out[k].illegal=out[k].is_alias=out[k].usesAliasDetails=false;
-                        out[k].detail=(cfg&1)?detail+k:nullptr;ok[k]=s.api.next(s.h,in+k,left+k,pc+k,out+k);
-                        check(out[k].detail==((cfg&1)?detail+k:nullptr),"owner");out[k].detail=nullptr;
+            for (const auto &form : forms) for (const auto &prefix : prefixes) {
+                for (uint8_t mr : {0x00,0x05,0x04,0x38,0x45,0x64,0x85,0xb4,0xc1,0xd8,0xe0,0xff}) {
+                    for (uint8_t sib : {0x25,0x98}) {
+                        std::array<uint8_t,32> data{};
+                        auto at=std::copy(prefix.begin(),prefix.end(),data.begin());
+                        at=std::copy(form.head.begin(),form.head.end(),at);
+                        *at++=mr;
+                        if ((mr&7)==4 && (mr>>6)!=3) *at++=sib;
+                        for (uint8_t byte : {0x80,0x01,0xff,0x7f}) *at++=byte;
+                        if (form.has_immediate) *at++=0xfe;
+                        size_t extent=std::min(size_t(16),size_t(at-data.begin()));
+                        for (size_t n=0; n<=extent; ++n) {
+                            uint8_t *start=area+page-n;
+                            std::memcpy(start,data.data(),n);
+                            for (unsigned route=0;route<2;++route) {
+                                const uint8_t *in[2]={start,start};
+                                size_t left[2]={n,n}; uint64_t pc[2]={UINT64_MAX-3,UINT64_MAX-3};
+                                cs_insn records[2]; cs_detail details[2]; bool ok[2];
+                                for (unsigned k=0;k<2;++k) {
+                                    auto &s=k?b:a;
+                                    std::memset(records+k,0x5a,sizeof(cs_insn));
+                                    std::memset(details+k,0x5a,sizeof(cs_detail));
+                                    auto &rec=records[k]; rec.is_alias=rec.usesAliasDetails=rec.illegal=false;
+                                    rec.detail=detail?details+k:nullptr;
+                                    auto iter=route?s.api.next:public_iter[k];
+                                    ok[k]=iter(s.h,in+k,left+k,pc+k,&rec);
+                                    check(rec.detail==(detail?details+k:nullptr),"detail ownership");
+                                    rec.detail=nullptr;
+                                }
+                                if (ok[0]!=ok[1] || left[0]!=left[1] || in[0]!=in[1] || pc[0]!=pc[1] ||
+                                    base.error(a.h)!=candidate.error(b.h) ||
+                                    std::memcmp(records,records+1,sizeof(cs_insn)) ||
+                                    std::memcmp(details,details+1,sizeof(cs_detail))) {
+                                    std::fprintf(stderr,"different bits=%d options=%u route=%u op=%02x mr=%02x sib=%02x prefix=%zu n=%zu\n",
+                                        int(bits),flags,route,form.head.back(),mr,sib,prefix.size(),n);
+                                    return 1;
+                                }
+                                ++calls;
+                                if (ok[0]) {
+                                    ++accepted;
+                                    shifts+=records[0].id==X86_INS_SHLD||records[0].id==X86_INS_SHRD;
+                                    non_default+=flags>=4;
+                                }
+                            }
+                        }
                     }
-                    if(ok[0]!=ok[1]||left[0]!=left[1]||in[0]!=in[1]||pc[0]!=pc[1]||ref.error(a.h)!=next.error(b.h)||
-                        std::memcmp(out,out+1,sizeof(cs_insn))||std::memcmp(detail,detail+1,sizeof(cs_detail))) {
-                        std::fprintf(stderr,"difference mode=%d cfg=%u opcode=%x map=%u mr=%02x n=%u\n",bits,cfg,op,m,mr,n);return 1;
-                    }
-                    ++trials;accepted+=ok[0];vex3_memory+=ok[0]&&bits==CS_MODE_64&&mr<0xc0&&left[0]+5<=n;
                 }
             }
         }
     }
-    std::printf("%llu %llu %llu\n",(unsigned long long)trials,(unsigned long long)accepted,(unsigned long long)vex3_memory);
-    return munmap(p,2*page)!=0;
+    std::printf("%llu %llu %llu %llu\n",(unsigned long long)calls,(unsigned long long)accepted,
+                (unsigned long long)shifts,(unsigned long long)non_default);
+    return munmap(area,2*page)!=0;
 }

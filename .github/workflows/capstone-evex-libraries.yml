@@ -1,7 +1,7 @@
-name: Measure one output writer for indexed and base FMA addresses with real SIMD and PE32 code placement
+name: Measure full-decoder operand fusion on shifts and common memory forms with real programs
 on:
   push:
-    branches: [codex/shared-sib-and-fma-record]
+    branches: [codex/fused-shift-and-memory-records]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 89d709a3c9ff6cd1bd11c7a8c8d4bcfe10360f2f
+          ref: c0dd4b7f60f55de69a91a4fbcd1f6834ef5a6387
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 764a88f8d6cd096b089c714108ed92491c06f79d
+          ref: e56cbd41ad935219fe977b156c7e1706c7e51862
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-shared-writer-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: full-operands-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
