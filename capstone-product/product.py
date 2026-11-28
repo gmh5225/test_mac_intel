@@ -110,7 +110,7 @@ try:
         results[stage]=rows;save('products',identities);save('records',results)
     assert all(fields==results['shipping'] for fields in results.values())
     comparisons={}
-    first={'X86Vex32Output.c.o'} if os.uname().machine=='x86_64' else set()
+    first={'X86Vex32Output.c.o'} if os.uname().machine=='aarch64' else set()
     for before,after in [('shipping','base'),('shipping','mask'),('base','mask')]:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
