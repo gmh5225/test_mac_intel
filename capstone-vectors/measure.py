@@ -41,7 +41,7 @@ try:
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
-    images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};changed_files=['CMakeLists.txt','cs_priv.h','cs_disasm_internal.h','cs.c']+['arch/X86/'+f for f in ('X86DisassemblerDecoder.c','X86Sse64Output.c','X86Vex32Output.c')]
+    images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};changed_files=['CMakeLists.txt']+['arch/X86/'+f for f in ('X86DisassemblerDecoder.c','X86BatchScan.c','X86ScanAdapter.h')]
     bindings={}
     for tag in ('base','lane','word'):
         if tag!='base':
@@ -53,15 +53,26 @@ try:
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang++',w/'foreign.o',lib,*flags,'-o',w/('ordinary-'+tag))
-        run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
+        export=w/'count.c';export.write_text((r/'export.c').read_text()+'''
+static uint64_t calls,hits;
+uint64_t count_vex2(bool success){return success?hits:calls;}
+#ifdef VEX_COUNTER
+extern uint32_t __real_X86_scanVex2Word(const uint8_t*,size_t);
+uint32_t __wrap_X86_scanVex2Word(const uint8_t *p,size_t n){
+    uint32_t word=__real_X86_scanVex2Word(p,n);++calls;hits+=word!=0;return word;
+}
+#endif
+''')
+        instrumentation=[] if tag=='base'else ['-DVEX_COUNTER','-Wl,--wrap=X86_scanVex2Word']
+        run('clang','-fPIC','-shared','-I',base/'include',export,*instrumentation,'-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         bindings[tag]={}
         for client in ('ordinary','foreign','x86'):
             exe=w/(client+'-'+tag)
             lines=[v.split()for v in get('nm','-n','--defined-only',exe).splitlines()]
             names={v[-1]:v[0] for v in lines if len(v)>=3}
             assert 'cs_disasm_iter' in names
-            selected=[name for name in ('X86_iterRecord32','X86_iterRecord64') if name in names]
-            assert len(selected)==(0 if tag=='base' else 2),(tag,client,selected)
+            selected=[name for name in ('X86_scanVex2Word',) if name in names]
+            assert len(selected)==(0 if tag=='base' else 1),(tag,client,selected)
             bindings[tag][client]={'public':names['cs_disasm_iter'],'records':{k:names[k] for k in selected}}
         save('actual-bindings',bindings)
         symbols[tag]={}
@@ -79,7 +90,10 @@ try:
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert {'X86DisassemblerDecoder.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o','cs.c.o'}<=set(objects),objects
+        assert set(objects)=={'X86DisassemblerDecoder.c.o','X86BatchScan.c.o'},objects
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'vex.cpp','-ldl','-o',w/'vex')
+    vex={tag:list(map(int,get(w/'vex',w/'base.so',w/(tag+'.so')).split()))for tag in src}
+    assert vex['lane'][:2]==vex['word'][:2] and all(v[3] for v in vex.values());save('vex-contract',vex)
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'options.cpp','-ldl','-o',w/'options')
     options={tag:list(map(int,get(w/'options',w/'base.so',w/(tag+'.so')).split())) for tag in src}
     assert options['lane']==options['word'] and options['lane'][0]>500000 and options['lane'][2]>0;save('entry-options',options)

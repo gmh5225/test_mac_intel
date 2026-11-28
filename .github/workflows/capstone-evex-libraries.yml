@@ -1,7 +1,7 @@
-name: Select the public record once per mode and text change; verify full records, scanning and foreign performance
+name: Reuse the generated i386 batch VEX2 projection in public scans and verify guarded full records, declines and real programs
 on:
   push:
-    branches: [codex/non-scan-record-selection]
+    branches: [codex/public-i386-vex2-batch-plan]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: selected-record-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-shared-vex-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
