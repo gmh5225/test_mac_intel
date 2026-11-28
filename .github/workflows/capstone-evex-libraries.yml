@@ -1,7 +1,7 @@
-name: Attribute iced FastFormatter differences to primary, secondary, and canonical text paths by matching every real instruction
+name: Match every ordinal to its decoded instruction and compare the uninstrumented output paths
 on:
   push:
-    branches: [codex/iced-gap-by-actual-output-route]
+    branches: [codex/iced-matched-output-route-ordinals]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read

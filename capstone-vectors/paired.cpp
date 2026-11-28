@@ -178,9 +178,9 @@ int main(int argc,char **argv)
         range.ordinal=classes.size();
         while(n){
             auto address=ip;bool ok=X86_disasmIterText(h,&p,&n,&ip,o);
-            uint64_t raw_address;unsigned size,id;char code;
-            require(bool(route>>raw_address>>size>>id>>code)&&raw_address==address,"route address");
-            require(ok?(o->id==id && o->size==size && (code=='P'||code=='G'||code=='S')):(!size&&!id&&code=='I'),"route record");
+            uint64_t raw_address;unsigned size,instruction_id;char code;
+            require(bool(route>>raw_address>>size>>instruction_id>>code)&&raw_address==address,"route address");
+            require(ok?(o->id==instruction_id && o->size==size && (code=='P'||code=='G'||code=='S')):(!size&&!instruction_id&&code=='I'),"route record");
             std::string name=std::string(1,code)+"/"+(ok?describe(*o):"invalid");
             if(!ok){++p;--n;++ip;}
             auto pos=ids.emplace(name,unsigned(ids.size()));unsigned id=pos.first->second;
