@@ -1,7 +1,7 @@
-name: Test both i386 relative-target register writers with verified source and executable identities
+name: Compare a bounded hexadecimal byte-pair table and an isolated i386 SIMD converter on real scalar, SIMD, PE32 and foreign input
 on:
   push:
-    branches: [codex/i386-relative-targets-verified-source]
+    branches: [codex/i386-target-digit-pairs-and-helper]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 8e33b3ed6ecc02557cb38af80c37945e7a519bb8
+          ref: 08d43aed335425a287acc8648c6000c63556ca64
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 0e159c9c05c1f7a270c9f32edab53400a00c9016
+          ref: 2a0abb2787e2db8c0f5f0648826b933dd5ca525e
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: rel32-register-image-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-target-layout-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

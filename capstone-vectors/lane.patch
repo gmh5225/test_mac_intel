@@ -1,8 +1,8 @@
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..b876f94c 100644
+index 21414e7a..82fd7849 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -11,11 +11,11 @@
+@@ -11,10 +11,42 @@
  #include <emmintrin.h>
  #include "../../MathExtras.h"
  
@@ -11,26 +11,39 @@ index 21414e7a..b876f94c 100644
 +/* Branch targets above HEX_THRESHOLD use one ASCII byte per hex digit. */
  static void writeRelativeHex(char *out, uint64_t value)
  {
--	const uint64_t big = __builtin_bswap64(value);
-+	const uint64_t big = X86_FIXED_WIDE ? __builtin_bswap64(value) :
-+					      __builtin_bswap32((uint32_t)value);
- 	const __m128i bytes = _mm_loadl_epi64((const __m128i *)(const void *)&big);
- 	const __m128i nibbles = _mm_and_si128(
- 		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
-@@ -24,6 +24,16 @@ static void writeRelativeHex(char *out, uint64_t value)
- 	const __m128i ascii = _mm_add_epi8(
- 		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
- 		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
 +	if (!X86_FIXED_WIDE) {
-+		/* All eight i386 digits fit in the low lane, most significant first. */
-+		unsigned shift = 8 * (CountLeadingZeros_32((uint32_t)value) / 4);
-+		__m128i digits = _mm_srl_epi64(_mm_move_epi64(ascii),
-+					       _mm_cvtsi32_si128((int)shift));
-+		__m128i prefix = _mm_cvtsi32_si128('0' | ('x' << 8));
-+		_mm_storeu_si128((__m128i *)(void *)out,
-+				 _mm_or_si128(prefix, _mm_slli_si128(digits, 2)));
++		/* Each byte indexes two hex characters. Copying an odd leading pair
++		 * can write its zero into out[1], which the prefix below replaces. */
++		static const char hex_pairs[] =
++			"000102030405060708090a0b0c0d0e0f"
++			"101112131415161718191a1b1c1d1e1f"
++			"202122232425262728292a2b2c2d2e2f"
++			"303132333435363738393a3b3c3d3e3f"
++			"404142434445464748494a4b4c4d4e4f"
++			"505152535455565758595a5b5c5d5e5f"
++			"606162636465666768696a6b6c6d6e6f"
++			"707172737475767778797a7b7c7d7e7f"
++			"808182838485868788898a8b8c8d8e8f"
++			"909192939495969798999a9b9c9d9e9f"
++			"a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
++			"b0b1b2b3b4b5b6b7b8b9babbbcbdbebf"
++			"c0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
++			"d0d1d2d3d4d5d6d7d8d9dadbdcdddedf"
++			"e0e1e2e3e4e5e6e7e8e9eaebecedeeef"
++			"f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff";
++		const uint32_t target = (uint32_t)value;
++		const unsigned digits = 8 - CountLeadingZeros_32(target) / 4;
++		char *end = out + 2 + digits;
++		memcpy(end - 2, hex_pairs + 2 * (target & 0xff), 2);
++		if (digits > 2)
++			memcpy(end - 4, hex_pairs + 2 * ((target >> 8) & 0xff), 2);
++		if (digits > 4)
++			memcpy(end - 6, hex_pairs + 2 * ((target >> 16) & 0xff), 2);
++		if (digits > 6)
++			memcpy(end - 8, hex_pairs + 2 * (target >> 24), 2);
++		memcpy(out, "0x", 2);
 +		return;
 +	}
- 	char digits[32];
- 	_mm_storeu_si128((__m128i *)(void *)digits, ascii);
- 	_mm_storeu_si128((__m128i *)(void *)(digits + 16), _mm_setzero_si128());
+ 	const uint64_t big = __builtin_bswap64(value);
+ 	const __m128i bytes = _mm_loadl_epi64((const __m128i *)(const void *)&big);
+ 	const __m128i nibbles = _mm_and_si128(

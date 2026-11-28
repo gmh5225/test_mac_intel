@@ -41,7 +41,7 @@ try:
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
-    images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};relative_header='arch/X86/X86SimpleOutputImpl.h'
+    object_info={};images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};relative_header='arch/X86/X86SimpleOutputImpl.h'
     for tag in ('base','lane','word'):
         if tag!='base':
             fix=src[tag];patch=r/(tag+'.patch')
@@ -62,6 +62,13 @@ try:
                 symbols[tag][file.name.partition('-')[0]+'-text']=hashlib.sha256(code.read_bytes()).hexdigest();code.unlink()
             symbols[tag][file.name.partition('-')[0]]=[row.split() for row in defined if row.split() and row.split()[-1] in target]
         save('native-layout',symbols)
+        obj=next(build.rglob('X86Vex32Output.c.o'))
+        function_list=get('nm','-S','--defined-only',obj)
+        textdump=get('objdump','-dr',obj)
+        object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines(),target_calls=[line for line in textdump.splitlines() if 'writeRelativeHex' in line])
+        if platform.machine()=='x86_64' and tag=='word':
+            assert 'writeRelativeHex' in function_list and any('call' in ln or 'jmp' in ln for ln in object_info[tag]['target_calls']),object_info[tag]
+        save('relative-object-info',object_info)
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
