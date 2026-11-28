@@ -1,0 +1,46 @@
+name: MSVC test compilation comparison
+on:
+  push:
+    branches: [codex/windows-test-compile-duration]
+permissions:
+  contents: read
+env:
+  PROJECT_SHA: d57e948ac5c56793740a21f96b9ae4791ac16067
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 165
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: ${{ env.PROJECT_SHA }}
+          path: project
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+      - name: Install the fixture compiler and checkout the test inputs
+        shell: pwsh
+        run: |
+          ./project/scripts/ci/Install-WindowsFixtureClang.ps1
+          git -C project submodule update --init --depth=1 third_party/capstone third_party/unicorn signatures unittests/corpus
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --version
+          ninja --version
+      - name: Compare Release translation units across five test targets
+        run: python .github/scripts/neverd-msvc-test-compile.py
+      - name: Retain measurements and build inputs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: msvc-test-compile
+          path: msvc-compile-evidence.json
+          if-no-files-found: warn
