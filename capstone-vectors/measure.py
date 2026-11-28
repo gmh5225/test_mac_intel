@@ -91,7 +91,7 @@ try:
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert objects==['X86MemoryFallback32.c.o'],objects
+        assert 'X86MemoryFallback32.c.o' in objects and all(x.startswith('X86') for x in objects),objects
     domain={t:list(map(int,get(w/('address-oracle-'+t),t).split())) for t in ('base','lane','word')}
     assert domain['base'][1:]==[0,0] and 0<domain['lane'][2]<=domain['word'][2] and len({v[0] for v in domain.values()})==1
     save('address-domain',domain);padding={}

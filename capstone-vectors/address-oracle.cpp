@@ -10,7 +10,7 @@ extern "C" bool observed_plain(csh,bool,const uint8_t *,size_t,cs_insn *,uint16_
 
 int main(int argc, char **argv) {
     if (argc!=2)return 1;
-    bool candidate=std::string(argv[1])!="base", bare=std::string(argv[1])=="word";
+    bool candidate=std::string(argv[1])!="base", bare=candidate;
     const size_t pagesize=sysconf(_SC_PAGESIZE);
     auto page=(uint8_t*)mmap(nullptr,2*pagesize,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON,-1,0);
     if (page==MAP_FAILED || mprotect(page+pagesize,pagesize,PROT_NONE))return 2;
