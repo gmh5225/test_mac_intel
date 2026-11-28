@@ -1,66 +1,94 @@
-diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
-index 62d4288a..93307c3b 100644
---- a/arch/X86/X86OutputOptions.h
-+++ b/arch/X86/X86OutputOptions.h
-@@ -11,6 +11,11 @@
- #include "X86InstPrinterCommon.h"
- #include "X86Mapping.h"
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 31011ad5..1f402892 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1094,7 +1094,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+    AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
+    AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
+     target_compile_definitions(capstone_build_settings INTERFACE
+-        "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
++        "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS;CAPSTONE_X86_TEXT_ITERATOR_ALIAS>")
++    set(capstone_public_text_iterator ON)
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+@@ -1148,6 +1149,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+             $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
+             $<TARGET_OBJECTS:capstone_x86_native>)
+         target_sources(capstone INTERFACE ${capstone_x86_objects})
++    elseif(capstone_public_text_iterator)
++        # The public iterator shares the archive member with the native x86 reader.
++        target_sources(capstone INTERFACE
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
+     endif()
+ endif()
  
-+/* Entered after the caller selected a text-enabled, 32-bit x86 handle. */
-+CAPSTONE_INTERNAL bool X86_disasmIter32Text(csh handle, const uint8_t **code,
-+					    size_t *size, uint64_t *address,
-+					    cs_insn *insn);
-+
- /* Called by the static i386 iterator with at least one input byte. */
- CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 324fc05d..27532846 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -276,10 +276,15 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
- {
- #ifdef CS_DECODE_TRY_OUTPUT
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
--	if (handle && handle->arch == CS_ARCH_X86 &&
--	    handle->mode == CS_MODE_64 && !handle->no_text)
--		return cs_disasm_iter_core(ud, code, size, address, insn);
--#endif
-+	if (handle && handle->arch == CS_ARCH_X86 && !handle->no_text) {
-+		if (handle->mode == CS_MODE_32)
-+			return X86_disasmIter32Text(ud, code, size, address, insn);
-+		if (handle->mode == CS_MODE_64)
-+			return cs_disasm_iter_core(ud, code, size, address, insn);
-+	}
-+	return X86_disasmIter(ud, code, size, address, insn);
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 197453cb..cbedf953 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3795,10 +3795,16 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 	return true;
+ }
+ 
++#ifdef CAPSTONE_X86_TEXT_ITERATOR_ALIAS
++CAPSTONE_INTERNAL X86_DECODE_ALIGN
++bool X86_disasmIterGeneric(csh ud, const uint8_t **code, size_t *size,
++			   uint64_t *address, cs_insn *insn)
 +#else
- 	return X86_disasmIter32(ud, code, size, address, insn);
+ CAPSTONE_EXPORT
+ X86_DECODE_ALIGN
+ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ 				 uint64_t *address, cs_insn *insn)
++#endif
+ {
+ 	return cs_disasm_iter_core(ud, code, size, address, insn);
+ }
+diff --git a/arch/X86/X86OutputIterator.c b/arch/X86/X86OutputIterator.c
+index 8c6444ab..049aaf5c 100644
+--- a/arch/X86/X86OutputIterator.c
++++ b/arch/X86/X86OutputIterator.c
+@@ -39,6 +39,10 @@ CAPSTONE_INTERNAL bool X86_disasmIter(csh ud, const uint8_t **code,
+ 	if (handle && handle->arch == CS_ARCH_X86 && !handle->no_text)
+ 		return cs_disasm_iter_core(ud, code, size, address, insn);
+ #endif
++#ifdef CAPSTONE_X86_TEXT_ITERATOR_ALIAS
++	return X86_disasmIterGeneric(ud, code, size, address, insn);
++#else
+ 	return cs_disasm_iter(ud, code, size, address, insn);
 +#endif
  }
  #endif
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index d6f533e0..a62c7aa5 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -202,6 +202,12 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_OUTPUT_MISS
- 
-+bool X86_disasmIter32Text(csh ud, const uint8_t **code, size_t *size,
-+			 uint64_t *address, cs_insn *insn)
-+{
-+	return cs_disasm_iter_core(ud, code, size, address, insn);
-+}
-+
- #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
- bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
- 			     cs_insn *insn, uint16_t *length)
-@@ -219,7 +225,7 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
- 	if (handle && handle->arch == CS_ARCH_X86 &&
- 	    handle->mode == CS_MODE_32 && !handle->no_text)
--		return cs_disasm_iter_core(ud, code, size, address, insn);
-+		return X86_disasmIter32Text(ud, code, size, address, insn);
+diff --git a/arch/X86/X86ScanAdapter.h b/arch/X86/X86ScanAdapter.h
+index 246ee26c..31dd54fa 100644
+--- a/arch/X86/X86ScanAdapter.h
++++ b/arch/X86/X86ScanAdapter.h
+@@ -10,6 +10,11 @@
+ extern "C" {
  #endif
- 	return X86_disasmIter(ud, code, size, address, insn);
+ 
++#ifdef CAPSTONE_X86_TEXT_ITERATOR_ALIAS
++bool X86_disasmIterGeneric(csh ud, const uint8_t **code, size_t *size,
++			   uint64_t *address, cs_insn *insn);
++#endif
++
+ typedef struct X86ScanBatchResult {
+ 	size_t count;
+ 	size_t bytes;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 324fc05d..f997f142 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -282,4 +282,10 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+ #endif
+ 	return X86_disasmIter32(ud, code, size, address, insn);
  }
++
++#ifdef CAPSTONE_X86_TEXT_ITERATOR_ALIAS
++/* Both entry points implement the public cursor, detail and skip-data contract. */
++CAPSTONE_EXPORT __typeof__(X86_disasmIterText) cs_disasm_iter
++	__attribute__((alias("X86_disasmIterText")));
++#endif
+ #endif

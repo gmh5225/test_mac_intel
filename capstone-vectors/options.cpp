@@ -73,7 +73,15 @@ int main(int argc,char **argv){
                 }
                 if(ok[0]!=ok[1]||p[0]!=p[1]||pc[0]!=pc[1]||n[0]!=n[1]||a.error(h[0])!=b.error(h[1])||
                    std::memcmp(x[0],x[1],sizeof(*x[0]))||std::memcmp(callback_log[0],callback_log[1],sizeof(callback_log[0]))||
-                   (storage[0]&&std::memcmp(storage[0],storage[1],sizeof(*storage[0]))))return 12;
+                   (storage[0]&&std::memcmp(storage[0],storage[1],sizeof(*storage[0])))){
+                    std::fprintf(stderr,"difference arch=%d mode=%u opts=%u route=%u length=%u code=%02x/%02x ok=%d/%d size=%u/%u\\n",
+                        int(prof.first),unsigned(prof.second),config,route,len,input[0],input[1],ok[0],ok[1],x[0]->size,x[1]->size);
+                    auto offsets=[](const void *a,const void *b,size_t n){
+                        auto p=static_cast<const uint8_t*>(a),q=static_cast<const uint8_t*>(b);
+                        for(size_t i=0;i<n;++i)if(p[i]!=q[i])std::fprintf(stderr," %zu=%02x/%02x",i,p[i],q[i]); std::fputc('\\n',stderr);
+                    };
+                    offsets(x[0],x[1],sizeof(*x[0]));if(storage[0])offsets(storage[0],storage[1],sizeof(*storage[0]));return 12;
+                }
                 ++checked;decoded+=ok[0];
             }
         }
