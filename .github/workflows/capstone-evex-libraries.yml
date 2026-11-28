@@ -1,7 +1,7 @@
-name: Compare x86 on the published BPF revision with both iced formatters and counters
+name: Measure the selected PE32 iterator in an identical loop on four CPUs
 on:
   push:
-    branches: [codex/published-bpf-and-x86-comparison]
+    branches: [codex/pe32-identical-caller-counters]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: bd0b5308b4b60b34587b7ef59cd25fe0dc3c877f
+          ref: 41e5329b3a43804a8212169bd400b7d68fd6aae6
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: published-bpf-hardware-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-shared-loop-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -46,6 +46,8 @@ extern "C" void *iced_create(unsigned bits, unsigned mode);
 extern "C" void iced_run(void *, const uint8_t *, size_t, unsigned, uint64_t, Result *);
 extern "C" void iced_destroy(void *);
 
+extern "C" Result entry_span(decltype(&X86_disasmIterText) next, const uint8_t *bytes,size_t count,csh handle,cs_insn *insn,uint64_t start_ip,unsigned mode);
+
 static double process_cpu_ns() {
 #ifdef _WIN32
   FILETIME created, exited, kernel, user;
@@ -218,12 +220,16 @@ int main(int argc,char **argv) {
                   (unsigned long long)f.ip,actual.size(),expected.size(),offset);
     }
   } else {
-    if(engine!="capstone" && engine!="private" && engine!="iced" && engine!="fast") return 6;
+    auto entry = engine=="direct" ? X86_disasmIter32 : X86_disasmIterText;
+    bool selected = engine=="direct" || engine=="via";
+    if(selected && (!mode || bits!=32)) return 6;
+    if(!selected && engine!="capstone" && engine!="private" && engine!="iced" && engine!="fast") return 6;
     auto run=[&](unsigned n) {
       Result all;
       for(unsigned i=0;i<n;++i) for(auto f:spans) {
         Result row;
-        if(engine=="capstone") row=cs_span<cs_disasm_iter>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
+        if(selected) row=entry_span(entry,bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
+        else if(engine=="capstone") row=cs_span<cs_disasm_iter>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
         else if(engine=="private" && !mode) row=batch_span<false,X86_scanNativeBatch>(bytes.data()+f.offset,f.size,handle,insn,f.ip);
         else if(engine=="private") row=cs_span<X86_disasmIterText>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
         else iced_run(iced,bytes.data()+f.offset,f.size,1,f.ip,&row);

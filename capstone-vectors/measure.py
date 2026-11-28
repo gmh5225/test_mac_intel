@@ -35,8 +35,15 @@ try:
     shutil.copyfile(r/'driver.cpp',w/'driver.cpp')
     flags=['-lpthread','-lm']+(['-framework','Security','-framework','CoreFoundation','-liconv']if sys.platform=='darwin'else['-ldl','-no-pie'])
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'entry.cpp','-o',w/'entry.o')
+    import re
+    code=get('objdump','-dr','--disassemble=entry_span',w/'entry.o')
+    selector=r'\bblr\s+x\d+\b' if os.uname().machine=='aarch64' else r'\bcallq?\s+\*'
+    sites=[line for line in code.splitlines() if re.search(selector,line)]
+    assert len(sites)==1 and not re.search('X86_disasmIter(Text|32)',code),code
+    save('shared-loop',dict(object=sha(w/'entry.o'),sites=sites,assembly=code))
     for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
-    run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
+    run('clang++',w/'driver.o',w/'entry.o',lib,ice_lib,*flags,'-o',w/'runner')
     save('linked',dict(archive=sha(lib),program=sha(w/'runner'),drivers=m['drivers'],compiler=get('clang','--version'),rust=get('rustc','--version'),source=q,neverd=dev,iced=m['iced_revision']))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
