@@ -7,12 +7,80 @@ on:
       - neverd-vmrun-kvm/**
       - .github/workflows/neverd-vmrun-kvm.yml
   workflow_dispatch:
+    inputs:
+      compiler_run:
+        description: Prior Linux run with the portable x64 NeverC binary and source receipt for rebuilding with LLVM r17
+        type: string
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  rebuild:
+    name: Rebuild x64 guest images from NeverD C with NeverC and LLVM r17
+    if: ${{ inputs.compiler_run != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverC
+          ref: 5a70f355ef14d30454128ff29b867044f7b9c583
+          path: NeverC
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          run-id: ${{ inputs.compiler_run }}
+          github-token: ${{ github.token }}
+          name: neverc-portable-linux-x64
+          path: NeverC/build-portable/bin
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          run-id: ${{ inputs.compiler_run }}
+          github-token: ${{ github.token }}
+          name: neverd-x86-software
+          path: compiler-evidence
+      - name: Prepare the x64 compiler headers and released SDK
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --yes clang lld ninja-build qemu-system-x86 libzstd-dev libedit-dev libxml2-dev python3-venv
+          python3 -m venv "$RUNNER_TEMP/fixture-python"
+          "$RUNNER_TEMP/fixture-python/bin/pip" install --only-binary=:all: capstone==5.0.9 lief==1.0.0 unicorn==2.1.4
+          chmod +x NeverC/build-portable/bin/neverc
+          cmake -S NeverC/llvm -B NeverC/build-portable -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+            -DNEVERC_NATIVE_ARCH=OFF -DNEVERC_ENABLE_LTO=OFF -DNEVERC_INCLUDE_TESTS=OFF \
+            -DNEVERC_ENABLE_PYTHON_PLUGINS=OFF -DNEVERC_BUNDLE_PYTHON_RUNTIME=OFF \
+            -C NeverC/neverc/cmake/caches/NeverC.cmake
+          cmake --build NeverC/build-portable --parallel 4 --target neverc-resource-headers
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/sdk.tar.xz" \
+            https://github.com/NeverSight/llvm-project/releases/download/neverd-llvm-v23.0.0-r17/neverd-llvm-linux-x86_64.tar.xz
+          echo "589d35764bb0ba41971d5785b7c2df19e94c9b1cb30fed1a20ac0ceca8d709f4  $RUNNER_TEMP/sdk.tar.xz" | sha256sum -c -
+          tar -xf "$RUNNER_TEMP/sdk.tar.xz" -C "$RUNNER_TEMP"
+          cmake -S neverd-vmrun-kvm/sdk -B sdk-driver -G Ninja \
+            -DLLVM_DIR="$RUNNER_TEMP/neverd-llvm-linux-x86_64/lib/cmake/llvm"
+          cmake --build sdk-driver --target emit-vmrun
+      - name: Rebuild both generated C routes with the released backend
+        run: |
+          "$RUNNER_TEMP/fixture-python/bin/python" neverd-vmrun-kvm/rebuild_guests.py --neverc-source NeverC \
+            --compiler NeverC/build-portable/bin/neverc --compiler-receipt compiler-evidence/compiler.json \
+            --llvm-buildinfo "$RUNNER_TEMP/neverd-llvm-linux-x86_64/BUILDINFO.txt" \
+            --backend sdk-driver/emit-vmrun --work "$RUNNER_TEMP/guest-build" --guests rebuilt-guests
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: neverd-r17-kvm-guests
+          path: rebuilt-guests/
+          if-no-files-found: error
+          retention-days: 14
+
   native-svm:
+    needs: rebuild
+    if: ${{ !cancelled() && (needs.rebuild.result == 'success' || needs.rebuild.result == 'skipped') }}
     name: KVM SVM / ${{ matrix.image }}
     runs-on: ${{ matrix.image }}
     timeout-minutes: 20
@@ -24,6 +92,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Download regenerated guest images
+        if: ${{ needs.rebuild.result == 'success' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: neverd-r17-kvm-guests
+          path: rebuilt-guests
       - name: Check host and guest CPU capabilities
         id: discovery
         run: |
@@ -35,8 +109,13 @@ jobs:
         if: steps.discovery.outputs.available == 'true'
         run: |
           cc -std=c11 -D_DEFAULT_SOURCE -O2 -Wall -Wextra -Werror neverd-vmrun-kvm/run.c -o "$RUNNER_TEMP/neverd-vmrun-kvm"
+          guests=neverd-vmrun-kvm/fixtures
+          if test -f rebuilt-guests/rebuild.json; then
+            guests=rebuilt-guests
+            cp rebuilt-guests/rebuild.json evidence/
+          fi
           python3 neverd-vmrun-kvm/check.py \
-            --guests neverd-vmrun-kvm/fixtures --runner "$RUNNER_TEMP/neverd-vmrun-kvm" --report evidence/kvm-svm.json
+            --guests "$guests" --runner "$RUNNER_TEMP/neverd-vmrun-kvm" --report evidence/kvm-svm.json
       - name: Retain KVM capability and original execution evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
