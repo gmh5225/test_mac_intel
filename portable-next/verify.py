@@ -19,7 +19,7 @@ try:
  run('cmake','-G','Ninja','-S',s,'-B',b,*flags);units=['x86_reg_access','x86_mapping_counts','x86_buffer_bounds','text_option']
  if profile not in('diet','reduced'):units+=['x86_simple_output','x86_evex_detail','x86_vex_legacy_prefix']
  if len(arches)>2:units+=['arm_reg_access','aarch64_scan','mips_scan','riscv_reg_access']
- rows={};hashes={}
+ rows={};hashes={};baseline={}
  for tag in ('base','fixed'):
   if tag=='fixed':
    patch=w/'candidate.patch';patch.write_bytes(sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/candidate.patch']));assert sha(patch.read_bytes())==q['sha256'];git('apply','--index',patch);assert git('write-tree')==q['tree']
@@ -51,11 +51,15 @@ try:
     for index,z in enumerate(rec):
      i,a,t,size,insn,ops,strings,rr,ww,dup=z
      assert (i,a,t)==(index//(2*nsyntax),(index//2)%nsyntax,index%2) and size>0 and insn>0
-     signature.update((' '.join(map(str,z[:-1]))+'\n').encode())
+     signature.update(('%d %d %d %d %d %d %d\n'%(i,a,t,size,insn,ops,strings)).encode())
      want=expected[i][:2]if t else expected[i][2:];bad+=([rr,ww]!=want);duplicate+=(dup>0)
     metadata=signature.hexdigest()
-    if tag=='fixed':assert duplicate==0 and bad==rows['base'][typ]['incorrect'],(profile,typ,bad,duplicate)
-    else:assert bad>0 and duplicate>0
+    if tag=='base':baseline[typ]=rec
+    else:
+     from indices import audit
+     proof=audit(baseline[typ],rec,data,expected,nsyntax)
+     assert bad<rows['base'][typ]['incorrect'] and duplicate==rows['base'][typ]['duplicate']
+     save('encodings-'+typ,proof)
    links[typ]=dict(metadata=metadata,all=sha(raw),attempts=len(rec),incorrect=bad,duplicate=duplicate,library=sha(lib.read_bytes()))
   assert links['static']['all']==links['shared']['all']
   rows[tag]=links;save('results',rows)

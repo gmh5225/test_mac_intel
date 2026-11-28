@@ -1,7 +1,7 @@
-name: Validate unique memory segment reads on Linux Windows and macOS with both library linkages
+name: Check port input register semantics across 19 Capstone configurations
 on:
   push:
-    branches: [codex/segment-register-access-platforms]
+    branches: [codex/port-input-address-width-configurations]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: ea546fe8c9d7b05be844398dd5301dd4735d0eb2
+          ref: 6102b82da67070c3de4802e521a50b85b1bfb086
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: unique-segment-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: port-input-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
