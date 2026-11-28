@@ -153,7 +153,7 @@ index 0bfa1c8b..15101ff2 100644
  }
  
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 08677417..6b1e7064 100644
+index 08677417..3452b621 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
 @@ -37,6 +37,12 @@ CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
@@ -169,12 +169,14 @@ index 08677417..6b1e7064 100644
  CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
  cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
  		    cs_insn *insn, uint16_t *insn_size, cs_record_request request);
-@@ -190,6 +196,8 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+@@ -190,6 +196,10 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
  #endif
  #ifdef CS_DECODE_OUTPUT_MISS
  	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
 +#elif defined(CS_PUBLIC_RECORD_AFTER_SCAN)
-+	return handle->iter_record(handle, code, size, insn, insn_size, batch);
++	if (handle->arch == CS_ARCH_X86)
++		return handle->iter_record(handle, code, size, insn, insn_size, batch);
++	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
  #elif defined(CS_PUBLIC_FIXED_RECORD)
  	return cs_decode_full_insn(handle, code, size, insn, insn_size,
  				   batch ? true : CS_RECORD_PUBLIC_ITER);

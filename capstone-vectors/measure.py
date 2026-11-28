@@ -63,6 +63,14 @@ try:
             selected=[name for name in ('X86_iterRecord32','X86_iterRecord64') if name in names]
             assert len(selected)==(0 if tag=='base' else 2),(tag,client,selected)
             bindings[tag][client]={'public':names['cs_disasm_iter'],'records':{k:names[k] for k in selected}}
+            if client!='ordinary' or tag!='base':
+                bindings[tag][client]['reader_addresses']={k:names[k]for k in ('X86_disasmIter32','X86_disasmIterText','tryOutput32','tryOutput64')}
+                bindings[tag][client]['selector']=names.get('X86_selectPublicRecord')
+        for unit,section in [('X86Sse64Output','.cs_x86_amd64_text'),('X86Vex32Output','.cs_x86_i386_text')]:
+            obj=next(build.rglob(unit+'.c.o'));output=w/('section-'+unit)
+            run('objcopy','--dump-section',section+'='+str(output),obj)
+            bindings[tag]['x86'].setdefault('input_reader_sections',{})[section]=dict(size=output.stat().st_size,sha256=sha(output))
+            output.unlink()
         save('actual-bindings',bindings)
         symbols[tag]={}
         for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86Vex32Output.c.o'))):
