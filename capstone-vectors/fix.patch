@@ -31,7 +31,7 @@ index bc315806..8f05e235 100644
  	1089, // X86_INT1
  	1122, // X86_INT3
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 735660ea..4853b873 100644
+index 735660ea..20a97ed4 100644
 --- a/arch/X86/X86Mapping.c
 +++ b/arch/X86/X86Mapping.c
 @@ -10491,6 +10491,9 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
@@ -44,30 +44,52 @@ index 735660ea..4853b873 100644
  			case X86_INS_SCASB:
  			case X86_INS_SCASD:
  			case X86_INS_SCASW:
-@@ -10499,10 +10502,11 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+@@ -10498,32 +10501,19 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+ 			case X86_INS_STOSB:
  			case X86_INS_STOSD:
  			case X86_INS_STOSQ:
- 			case X86_INS_STOSW:
+-			case X86_INS_STOSW:
 -				switch (mode) {
-+				/* All three families advance DI, EDI, or RDI according to address size. */
-+				switch (insn->detail->x86.addr_size) {
- 				default:
- 					break;
+-				default:
+-					break;
 -				case CS_MODE_16:
-+				case 2:
- 					arr_replace(
- 						insn->detail->regs_read,
- 						insn->detail->regs_read_count,
-@@ -10512,7 +10516,7 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- 						insn->detail->regs_write_count,
- 						X86_REG_EDI, X86_REG_DI);
- 					break;
+-					arr_replace(
+-						insn->detail->regs_read,
+-						insn->detail->regs_read_count,
+-						X86_REG_EDI, X86_REG_DI);
+-					arr_replace(
+-						insn->detail->regs_write,
+-						insn->detail->regs_write_count,
+-						X86_REG_EDI, X86_REG_DI);
+-					break;
 -				case CS_MODE_64:
-+				case 8:
- 					arr_replace(
- 						insn->detail->regs_read,
- 						insn->detail->regs_read_count,
-@@ -10618,35 +10622,6 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+-					arr_replace(
+-						insn->detail->regs_read,
+-						insn->detail->regs_read_count,
+-						X86_REG_EDI, X86_REG_RDI);
+-					arr_replace(
+-						insn->detail->regs_write,
+-						insn->detail->regs_write_count,
+-						X86_REG_EDI, X86_REG_RDI);
+-					break;
+-				}
++			case X86_INS_STOSW: {
++				cs_detail *detail = insn->detail;
++				x86_reg reg = X86_REG_EDI;
++				if (detail->x86.addr_size == 2)
++					reg = X86_REG_DI;
++				else if (detail->x86.addr_size == 8)
++					reg = X86_REG_RDI;
++
++				/* The mapping generator checks these destination slots. */
++				detail->regs_read[1] = reg;
++				detail->regs_write[0] = reg;
+ 				break;
++			}
+ 
+ 			case X86_INS_CMPSB:
+ 			case X86_INS_CMPSD:
+@@ -10618,35 +10608,6 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
  				}
  				break;
  
@@ -165,6 +187,24 @@ index d55e55ac..fb855273 100644
  #endif
  },
  
+diff --git a/suite/synctools/x86_mapping_counts.py b/suite/synctools/x86_mapping_counts.py
+index e7704042..fb7b9dd2 100644
+--- a/suite/synctools/x86_mapping_counts.py
++++ b/suite/synctools/x86_mapping_counts.py
+@@ -132,6 +132,13 @@ def generate(directory, suffix):
+                 and rows[index + 1][2] == "X86_INS_" + family[1],
+                 "DIET integer compares require the adjacent typed alternate mapping",
+             )
++        if re.fullmatch(r"X86_INS_(?:INS[BWD]|(?:SCAS|STOS)[BWDQ])", row[2]):
++            reads = [reg.strip() for reg in row[3].split(",")]
++            writes = [reg.strip() for reg in row[4].split(",")]
++            require(
++                reads[1:2] == ["X86_REG_EDI"] and writes[:1] == ["X86_REG_EDI"],
++                f"{row[1]} must have the string destination in read[1] and write[0]",
++            )
+         name = row[1]
+         require(
+             name in enum and enum[name] > previous,
 diff --git a/tests/unit/x86_reg_access.c b/tests/unit/x86_reg_access.c
 index d9dd18e2..6ecbda98 100644
 --- a/tests/unit/x86_reg_access.c

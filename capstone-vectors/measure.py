@@ -62,6 +62,10 @@ try:
         for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86Mapping.c.o'))):
             defined=get('nm','-S','-n','--defined-only',file).splitlines()
             target={'X86_get_insn_id','X86_reg_access','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
+            if file.name.startswith(('x86-','foreign-')):
+                import hashlib
+                code=w/'code.bin';run('objcopy','--dump-section','.text='+str(code),file)
+                symbols[tag][file.name.partition('-')[0]+'-text']=hashlib.sha256(code.read_bytes()).hexdigest();code.unlink()
             symbols[tag][file.name.partition('-')[0]]=[row.split() for row in defined if row.split() and row.split()[-1] in target]
         save('mapper-layout',symbols)
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
