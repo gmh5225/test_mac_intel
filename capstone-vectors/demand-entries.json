@@ -1,0 +1,46 @@
+[
+  {
+    "arch": "ARM",
+    "entry": "ARM_add_cs_detail_0"
+  },
+  {
+    "arch": "ARM",
+    "entry": "ARM_add_cs_detail_1"
+  },
+  {
+    "arch": "ARM",
+    "entry": "ARM_add_cs_detail_2"
+  },
+  {
+    "arch": "AArch64",
+    "entry": "AArch64_add_cs_detail_0"
+  },
+  {
+    "arch": "AArch64",
+    "entry": "AArch64_add_cs_detail_1"
+  },
+  {
+    "arch": "AArch64",
+    "entry": "AArch64_add_cs_detail_2"
+  },
+  {
+    "arch": "AArch64",
+    "entry": "AArch64_add_cs_detail_4"
+  },
+  {
+    "arch": "Mips",
+    "entry": "Mips_add_cs_detail_0"
+  },
+  {
+    "arch": "PPC",
+    "entry": "PPC_add_cs_detail_0"
+  },
+  {
+    "arch": "PPC",
+    "entry": "PPC_add_cs_detail_1"
+  },
+  {
+    "arch": "RISCV",
+    "entry": "RISCV_add_cs_detail_0"
+  }
+]
