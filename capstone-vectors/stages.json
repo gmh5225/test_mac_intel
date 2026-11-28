@@ -1,0 +1,26 @@
+{
+  "before": {
+    "parent": "6102b82da67070c3de4802e521a50b85b1bfb086",
+    "commit": "8e33b3ed6ecc02557cb38af80c37945e7a519bb8",
+    "tree": "cc04e67c4b3e73f00979bad723e5c237a3739dd0",
+    "sha256": "bd62c2521cecc0264dd67fbe9fa2b516e98145360aa7202e285797d15db3668a"
+  },
+  "after": {
+    "parent": "8e33b3ed6ecc02557cb38af80c37945e7a519bb8",
+    "commit": "08d43aed335425a287acc8648c6000c63556ca64",
+    "tree": "98e166b801e9c4d0339f6f8dfbbd3a8a16c5eb24",
+    "sha256": "474f00fe46b8d3ea71ff86d376c0b852d1d0814730f254654734076284e870da"
+  },
+  "before_word": {
+    "parent": "8e33b3ed6ecc02557cb38af80c37945e7a519bb8",
+    "commit": "8746713f2ed56852aa542c4eda85b75ceb200946",
+    "tree": "d3fdf99b25a7a6b93d0ea4a33a894d880ba02e94",
+    "sha256": "ba111d8733a54e7f6aadf7d2ebedea529234b37892c9ec79724dc55aaa9ed48e"
+  },
+  "after_word": {
+    "parent": "08d43aed335425a287acc8648c6000c63556ca64",
+    "commit": "6b4305a94a237743f008c2ff66f7d80e4f7fe655",
+    "tree": "6720098ed5304818897c4a778f73121e45f81c32",
+    "sha256": "ba111d8733a54e7f6aadf7d2ebedea529234b37892c9ec79724dc55aaa9ed48e"
+  }
+}
