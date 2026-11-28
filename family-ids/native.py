@@ -83,11 +83,26 @@ try:
                         trial[name+'/'+str(opt)]=[counts,digest(target.read_bytes())];target.unlink()
                 if (previous:=coverage.get(profile)) is None:coverage[profile]=trial
                 else:assert trial==previous,[(k,v,previous[k])for k,v in trial.items()if v!=previous[k]][:5]
+            if profile=='release':
+                stream=src/'SStream.c';original=stream.read_bytes()
+                signature=b'void SStream_concat(SStream *ss, const char *fmt, ...)\n{'
+                assert original.count(signature)==1
+                stream.write_bytes(original.replace(signature,b'unsigned long long bpf_stream_format_calls;\n'+signature+b'\n\t++bpf_stream_format_calls;'))
+                run('cmake','--build',b,'--target','capstone_static','--parallel','4')
+                run('cc','-std=c11','-O2','-I',src/'include',r/'count.c',lib,'-o',w/'trace')
+                evidence={}
+                for name in meta['programs']:
+                    for opt in (0,1,2,3):
+                        k=name+'/'+str(opt);target=w/'counts.bin'
+                        fields=list(map(int,get(w/'trace','1',str(opt),w/(name+'.text'),w/(name+'.ranges'),target).split()))
+                        assert len(fields)==3 and [fields[:2],digest(target.read_bytes())]==coverage[profile][k]
+                        evidence[k]=fields;target.unlink()
+                save('format-calls-'+tag,evidence);stream.write_bytes(original)
         if profile!='consumer':shutil.rmtree(b)
         save('coverage',coverage);save('builds',compiled);save('checks',checks)
     assert compiled['consumer']['base']==compiled['consumer']['fixed']
     stock=compiled['release']['base']['objects'];candidate=compiled['release']['fixed']['objects']
-    assert [Path(f).name for f in stock if stock[f]!=candidate[f]]in (['BPFMapping.c.o','BPFDisassembler.c.o'],['BPFDisassembler.c.o','BPFMapping.c.o'])
+    assert [Path(f).name for f in stock if stock[f]!=candidate[f]]==['BPFInstPrinter.c.o']
     image=FixedImage(w/'same-file',{'base':images['base'],'candidate':images['fixed']},True)
     for name in meta['programs']:
         for mode in range(4):
