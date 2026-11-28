@@ -1,251 +1,285 @@
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index a60d3d24..fdbd5b5b 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -57,7 +57,7 @@ static void printCustomAliasOperand(MCInst *MI, uint64_t Address,
- 				    unsigned OpIdx, unsigned PrintMethodIdx,
- 				    SStream *OS);
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 31011ad5..0324ffa2 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -213,6 +213,13 @@ endif()
+ 
+ if(capstone_enabled_architectures STREQUAL "RISCV")
+     add_compile_definitions(CAPSTONE_RISCV_INIT_CONSTRUCTED_OPERANDS CAPSTONE_RISCV_ONLY)
++    # On AArch64 Clang the dedicated printer avoids a mapping call for text-only
++    # operands and tests the requested detail view once for detailed output.
++    if(NOT CAPSTONE_BUILD_DIET AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
++       AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
++       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
++        add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_RISCV_INLINE_OPERAND_DETAILS>")
++    endif()
+     # Fixed-width implicit counts improve detailed decoding in this configuration.
+     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+        AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+diff --git a/arch/RISCV/RISCVMapping.c b/arch/RISCV/RISCVMapping.c
+index 391315a0..c47d0bb6 100644
+--- a/arch/RISCV/RISCVMapping.c
++++ b/arch/RISCV/RISCVMapping.c
+@@ -60,10 +60,15 @@ static const alias_trie_node riscv_alias_trie[] = {
+ };
  #endif
--static inline void printRegName(SStream *O, MCRegister Reg);
-+static inline void printRegName(const MCInst *MI, SStream *O, MCRegister Reg);
- static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O);
- // Include the auto-generated portion of the assembly writer.
- #define PRINT_ALIAS_INSTR
-@@ -68,12 +68,6 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O);
- #include "RISCVGenAsmWriter.inc"
- #undef matchAliasPatterns
  
--// Print architectural register names rather than the ABI names (such as x2
--// instead of sp).
--// TODO: Make RISCVInstPrinter_doGetRegisterName non-static so that this can a
--// member.
--static bool ArchRegNames;
--
- static bool isRealSyntax(const MCInst *MI)
++#ifdef CAPSTONE_RISCV_INLINE_OPERAND_DETAILS
++void RISCV_record_operand_detail(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
++{
++#else
+ void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
  {
- 	return MI->csh->syntax & CS_OPT_SYNTAX_REAL;
-@@ -109,12 +103,27 @@ static bool isAliasDetail(const MCInst *MI)
- 
- const char *doGetRegisterName(MCRegister Reg)
- {
--	return getRegisterName(Reg, ArchRegNames ? RISCV_NoRegAltName :
--						   RISCV_ABIRegAltName);
-+	return getRegisterName(Reg, RISCV_ABIRegAltName);
-+}
-+
-+/* Keep numeric spellings local to the handle that selected them. */
-+#if defined(__GNUC__) || defined(__clang__)
-+__attribute__((cold, noinline))
-+#elif defined(_MSC_VER)
-+__declspec(noinline)
+ 	if (!detail_is_set(MI))
+ 		return;
 +#endif
-+static void printNumericRegName(SStream *O, MCRegister Reg)
-+{
-+	SStream_concat0(markup_OS(O, Markup_Register),
-+			getRegisterName(Reg, RISCV_NoRegAltName));
- }
+ 	// Rounding mode: store in detail, not as a regular operand.
+ 	if (opgroup == RISCV_OP_GROUP_FRMArg ||
+ 	    opgroup == RISCV_OP_GROUP_FRMArgLegacy) {
+diff --git a/arch/RISCV/RISCVMapping.h b/arch/RISCV/RISCVMapping.h
+index 2b77a303..8b79bdcc 100644
+--- a/arch/RISCV/RISCVMapping.h
++++ b/arch/RISCV/RISCVMapping.h
+@@ -4,6 +4,9 @@
  
--static inline void printRegName(SStream *O, MCRegister Reg)
-+static inline void printRegName(const MCInst *MI, SStream *O, MCRegister Reg)
- {
-+	if (MI->csh->syntax & CS_OPT_SYNTAX_NOREGNAME) {
-+		printNumericRegName(O, Reg);
-+		return;
-+	}
- #if defined(CAPSTONE_RISCV_ONLY) && !defined(CAPSTONE_DIET)
- 	if (O->markup_stream)
- 		O = markup_OS(O, Markup_Register);
-@@ -147,7 +156,7 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 	MCOperand *MO = MCInst_getOperand(MI, (OpNo));
+ #include "../../include/capstone/capstone.h"
+ #include "../../cs_priv.h"
++#ifdef CAPSTONE_RISCV_INLINE_OPERAND_DETAILS
++#include "../../Mapping.h"
++#endif
  
- 	if (MCOperand_isReg(MO)) {
--		printRegName(O, MCOperand_getReg(MO));
-+		printRegName(MI, O, MCOperand_getReg(MO));
- 		return;
- 	}
+ typedef enum {
+ #include "RISCVGenCSOpGroup.inc"
+@@ -23,7 +26,18 @@ const char *RISCV_group_name(csh handle, unsigned int id);
  
-@@ -270,7 +279,7 @@ void printZeroOffsetMemOp(MCInst *MI, unsigned OpNo, SStream *O)
- 	CS_ASSERT(MCOperand_isReg(MO) &&
- 		  "printZeroOffsetMemOp can only print register operands");
- 	SStream_concat0(O, "(");
--	printRegName(O, MCOperand_getReg(MO));
-+	printRegName(MI, O, MCOperand_getReg(MO));
- 	SStream_concat0(O, ")");
- }
+ const char *RISCV_reg_name(csh handle, unsigned int reg);
  
-@@ -292,76 +301,35 @@ void printVTypeI(MCInst *MI, unsigned OpNo, SStream *O)
- void printRlist(MCInst *MI, unsigned OpNo, SStream *O)
- {
- 	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_Rlist, OpNo);
--	unsigned Imm = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
-+	const unsigned list = MCOperand_getImm(MCInst_getOperand(MI, OpNo));
- 	SStream_concat0(O, "{");
--	switch (Imm) {
--	case RISCVZC_RLISTENCODE_RA:
--		SStream_concat0(markup_OS(O, Markup_Register),
--				(ArchRegNames ? "x1" : "ra"));
--		break;
--	case RISCVZC_RLISTENCODE_RA_S0:
--		SStream_concat0(markup_OS(O, Markup_Register),
--				(ArchRegNames ? "x1" : "ra"));
--		SStream_concat0(O, ", ");
--		SStream_concat0(markup_OS(O, Markup_Register),
--				(ArchRegNames ? "x8" : "s0"));
--		break;
--	case RISCVZC_RLISTENCODE_RA_S0_S1:
--		SStream_concat0(markup_OS(O, Markup_Register),
--				(ArchRegNames ? "x1" : "ra"));
--		SStream_concat0(O, ", ");
--		SStream_concat0(markup_OS(O, Markup_Register),
--				(ArchRegNames ? "x8" : "s0"));
--		SStream_concat0(O, "-");
--
--		SStream_concat0(markup_OS(O, Markup_Register),
--				(ArchRegNames ? "x9" : "s1"));
--		break;
--	case RISCVZC_RLISTENCODE_RA_S0_S2:
--		SStream_concat0(markup_OS(O, Markup_Register),
--				(ArchRegNames ? "x1" : "ra"));
--		SStream_concat0(O, ", ");
--		SStream_concat0(markup_OS(O, Markup_Register),
--				(ArchRegNames ? "x8" : "s0"));
--		SStream_concat0(O, "-");
--
--		SStream_concat0(markup_OS(O, Markup_Register),
--				(ArchRegNames ? "x9" : "s2"));
--		if (ArchRegNames) {
-+	if (list >= RISCVZC_RLISTENCODE_RA &&
-+	    list <= RISCVZC_RLISTENCODE_RA_S0_S11) {
-+		printRegName(MI, O, RISCV_X1);
-+		if (list >= RISCVZC_RLISTENCODE_RA_S0) {
- 			SStream_concat0(O, ", ");
--			SStream_concat0(markup_OS(O, Markup_Register), "x18");
-+			printRegName(MI, O, RISCV_X8);
- 		}
--		break;
--	case RISCVZC_RLISTENCODE_RA_S0_S3:
--	case RISCVZC_RLISTENCODE_RA_S0_S4:
--	case RISCVZC_RLISTENCODE_RA_S0_S5:
--	case RISCVZC_RLISTENCODE_RA_S0_S6:
--	case RISCVZC_RLISTENCODE_RA_S0_S7:
--	case RISCVZC_RLISTENCODE_RA_S0_S8:
--	case RISCVZC_RLISTENCODE_RA_S0_S9:
--	case RISCVZC_RLISTENCODE_RA_S0_S11:
--		SStream_concat0(markup_OS(O, Markup_Register),
--				(ArchRegNames ? "x1" : "ra"));
--		SStream_concat0(O, ", ");
--		SStream_concat0(markup_OS(O, Markup_Register),
--				(ArchRegNames ? "x8" : "s0"));
--		SStream_concat0(O, "-");
--
--		if (ArchRegNames) {
--			SStream_concat0(markup_OS(O, Markup_Register), "x9");
--			SStream_concat0(O, ", ");
--			SStream_concat0(markup_OS(O, Markup_Register), "x18");
-+		if (list >= RISCVZC_RLISTENCODE_RA_S0_S1) {
- 			SStream_concat0(O, "-");
-+			/* The ABI range s0..s11 spans x8..x9 and x18..x27. */
-+			const bool numeric = (MI->csh->syntax & CS_OPT_SYNTAX_NOREGNAME);
-+			if (numeric && list >= RISCVZC_RLISTENCODE_RA_S0_S2) {
-+				printRegName(MI, O, RISCV_X9);
-+				SStream_concat0(O, ", ");
-+				if (list > RISCVZC_RLISTENCODE_RA_S0_S2) {
-+					printRegName(MI, O, RISCV_X18);
-+					SStream_concat0(O, "-");
-+				}
-+			}
-+			unsigned last = RISCV_X9;
-+			if (list == RISCVZC_RLISTENCODE_RA_S0_S11)
-+				last = RISCV_X27;
-+			else if (list >= RISCVZC_RLISTENCODE_RA_S0_S2)
-+				last = RISCV_X18 + (list - RISCVZC_RLISTENCODE_RA_S0_S2);
-+			printRegName(MI, O, last);
- 		}
--		SStream_concat0(
--			markup_OS(O, Markup_Register),
--			doGetRegisterName(
--				RISCV_X19 +
--				(Imm == RISCVZC_RLISTENCODE_RA_S0_S11 ?
--					 8 :
--					 Imm - RISCVZC_RLISTENCODE_RA_S0_S3)));
--		break;
--	default:
-+	} else {
- 		CS_ASSERT(0 && "invalid register list");
- 	}
- 	SStream_concat0(O, "}");
-@@ -376,13 +344,13 @@ void printRegReg(MCInst *MI, unsigned OpNo, SStream *O)
- 		  "printRegReg can only print register operands");
- 	if (MCOperand_getReg(MO) == RISCV_NoRegister)
- 		return;
--	printRegName(O, MCOperand_getReg(MO));
-+	printRegName(MI, O, MCOperand_getReg(MO));
- 
- 	SStream_concat0(O, "(");
- 	MCOperand *MO1 = MCInst_getOperand(MI, (OpNo + 1));
- 	CS_ASSERT(MCOperand_isReg(MO1) &&
- 		  "printRegReg can only print register operands");
--	printRegName(O, MCOperand_getReg(MO1));
-+	printRegName(MI, O, MCOperand_getReg(MO1));
- 	SStream_concat0(O, ")");
- }
- 
-@@ -415,7 +383,7 @@ void printVMaskReg(MCInst *MI, unsigned OpNo, SStream *O)
- 	if (MCOperand_getReg(MO) == RISCV_NoRegister)
- 		return;
- 	SStream_concat0(O, ", ");
--	printRegName(O, MCOperand_getReg(MO));
-+	printRegName(MI, O, MCOperand_getReg(MO));
- 	SStream_concat0(O, ".t");
- }
- 
-diff --git a/tests/unit/riscv_op_count_iter.c b/tests/unit/riscv_op_count_iter.c
-index 79f2fe93..c8b0442b 100644
---- a/tests/unit/riscv_op_count_iter.c
-+++ b/tests/unit/riscv_op_count_iter.c
-@@ -87,10 +87,45 @@ static bool check_detail_syntax(cs_opt_value detail, cs_opt_value reference)
- 	return ok;
- }
- 
-+static bool check_register_names(bool numeric)
-+{
-+	static const uint8_t code[] = {
-+		0x13, 0x85, 0x15, 0x00, /* addi a0, a1, 1 */
-+		0x72, 0xbe, /* cm.popret {ra, s0-s2}, 32 */
-+	};
-+	csh handle;
-+	cs_insn *insn = NULL;
-+	if (cs_open(CS_ARCH_RISCV, CS_MODE_RISCV64 | CS_MODE_RISCV_ZCMP_ZCMT_ZCE,
-+		    &handle) != CS_ERR_OK)
-+		return false;
-+	cs_opt_value syntax = numeric ? CS_OPT_SYNTAX_NOREGNAME :
-+					CS_OPT_SYNTAX_DEFAULT;
-+	bool ok = cs_option(handle, CS_OPT_SYNTAX, syntax) == CS_ERR_OK;
-+	size_t count = ok ? cs_disasm(handle, code, sizeof(code), 0, 0, &insn) : 0;
-+	ok = count == 2 &&
-+	     strcmp(cs_reg_name(handle, RISCV_REG_X10),
-+		    numeric ? "x10" : "a0") == 0 &&
-+	     strcmp(insn[0].op_str,
-+		    numeric ? "x10, x11, 1" : "a0, a1, 1") == 0 &&
-+	     strcmp(insn[1].op_str, numeric ? "{x1, x8-x9, x18}, 0x20" :
-+					      "{ra, s0-s2}, 0x20") == 0;
-+	if (!ok && count == 2)
-+		fprintf(stderr, "numeric=%d: %s / %s / %s\n", numeric,
-+			cs_reg_name(handle, RISCV_REG_X10), insn[0].op_str,
-+			insn[1].op_str);
-+	cs_free(insn, count);
-+	cs_close(&handle);
-+	return ok;
-+}
++#ifdef CAPSTONE_RISCV_INLINE_OPERAND_DETAILS
++void RISCV_record_operand_detail(MCInst *MI, riscv_op_group opgroup, unsigned OpNum);
 +
- int main(void)
- {
- 	bool ret = true;
- 	ret &= test_riscv_op_count_no_stale();
-+	if (!cs_support(CS_SUPPORT_DIET)) {
-+		ret &= check_register_names(false);
-+		ret &= check_register_names(true);
++/* Test the requested view before entering the operand mapper. */
++static inline void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
++{
++	if (detail_is_set(MI))
++		RISCV_record_operand_detail(MI, opgroup, OpNum);
++}
++#else
+ void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum);
++#endif
+ 
+ void RISCV_add_groups(MCInst *MI);
+ 
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index e4628bf3..840c3a0d 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -28,9 +28,9 @@
+ #undef X86_MEMORY_IMMEDIATE
+ #undef X86_IMMEDIATE_WIDE
+ 
+-#define X86_SEGMENT_LEA32 writeSegmentLea32
++#define X86_SEGMENTED_DWORD32 writeSegmentDword32
+ #include "X86MemoryOutputImpl.h"
+-#undef X86_SEGMENT_LEA32
++#undef X86_SEGMENTED_DWORD32
+ #undef X86_MEMORY32_OUTPUT
+ 
+ /* The fixed-width iterator delegates uncommon encodings here. */
+@@ -80,22 +80,30 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 				return true;
+ 		}
+ 		break;
++	case 0xa1:
+ 	case 0x26:
+ 	case 0x2e:
+ 	case 0x36:
+ 	case 0x3e:
+ 	case 0x64:
+-	case 0x65:
+-		if (size >= 3 && code[1] == 0x8d && code[2] < 0xc0 &&
+-		    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
+-			const unsigned row = x86_simple_plans[0][0][0x8d] >> 2;
+-			if (writeSegmentLea32(code, size, insn, insn_size,
+-					      &x86_simple_outputs[row],
+-					      x86_simple_registers))
+-				return true;
+-		}
++	case 0x65: {
++		const unsigned lead = opcode != 0xa1;
++		if (size < lead + 2)
++			break;
++		const unsigned op = code[lead], mr = code[lead + 1];
++		if (op != 0xa1 && !(op == 0x8d && mr < 0xc0) &&
++		    !((op == 0x8b || op == 0x2b) && (mr & 0xc7) == 5))
++			break;
++		if (X86_OUTPUT_UNSUPPORTED(handle, false))
++			break;
++		const unsigned plan = x86_simple_plans[0][0][op == 0xa1 ? 0x8b : op];
++		if (writeSegmentDword32(code, size, insn, insn_size,
++					&x86_simple_outputs[plan >> 2],
++					x86_simple_registers))
++			return true;
+ 		break;
+ 	}
 +	}
- 	ret &= check_detail_syntax(CS_OPT_DETAIL_REAL, CS_OPT_SYNTAX_REAL);
- 	ret &= check_detail_syntax(CS_OPT_DETAIL_UNCOMPRESSED_REAL,
- 				   CS_OPT_SYNTAX_UNCOMPRESSED_REAL);
+ 	return X86_decodeRegisterFallback32(handle, code, size, insn, insn_size, batch);
+ }
+ #endif
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index 38add9f0..ab826184 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -7,8 +7,8 @@
+ #ifdef X86_MEMORY_IMMEDIATE
+ #include "X86UnsignedImmediate.h"
+ static bool X86_MEMORY_IMMEDIATE(
+-#elif defined(X86_SEGMENT_LEA32)
+-static bool X86_SEGMENT_LEA32(
++#elif defined(X86_SEGMENTED_DWORD32)
++static bool X86_SEGMENTED_DWORD32(
+ #elif defined(X86_EXTEND64_MEMORY)
+ static bool X86_EXTEND64_MEMORY(
+ #elif defined(X86_EXTEND32_MEMORY)
+@@ -34,15 +34,25 @@ bool X86_writeMemoryOutput(
+ 	const uint8_t rex = wide && (code[0] & 0xf0) == 0x40 ? code[0] : 0;
+ #ifdef X86_EXTEND64_MEMORY
+ 	const unsigned lead = (rex != 0) + (code[rex != 0] == 0x0f);
+-#elif defined(X86_EXTEND32_MEMORY) || defined(X86_SEGMENT_LEA32)
++#elif defined(X86_SEGMENTED_DWORD32)
++	const unsigned lead = code[0] != 0xa1;
++#elif defined(X86_EXTEND32_MEMORY)
+ 	const unsigned lead = 1; /* The caller consumed one prefix or escape. */
+ #else
+ 	const unsigned lead = rex != 0;
+ #endif
+-	const uint8_t opcode = code[lead], modrm = code[lead + 1];
++	const uint8_t opcode = code[lead];
++#ifdef X86_SEGMENTED_DWORD32
++	/* moffs32 has the same address and destination as 8B 05, but the
++	 * address follows the opcode directly and there is no encoded ModR/M. */
++	const bool moffs = opcode == 0xa1;
++#else
++	const bool moffs = false;
++#endif
++	const uint8_t modrm = moffs ? 5 : code[lead + 1];
+ 	const unsigned mod = modrm >> 6, rm = modrm & 7;
+ 	const bool sib = rm == 4, disp32_only = !mod && rm == 5;
+-	const unsigned offset = lead + 2 + sib;
++	const unsigned offset = lead + 2 + sib - moffs;
+ 	const unsigned disp_size = mod == 2 || disp32_only ? 4 : mod;
+ #ifdef X86_MEMORY_IMMEDIATE
+ #ifdef X86_GROUP1_IMMEDIATE
+@@ -70,7 +80,7 @@ bool X86_writeMemoryOutput(
+ 		const unsigned index_reg = ((rex & 2) << 2) |
+ 					   ((encoding >> 3) & 7);
+ 		base_reg = encoding & 7;
+-#if defined(X86_SEGMENT_LEA32) || defined(X86_BASE_ONLY_SIB) || \
++#if defined(X86_SEGMENTED_DWORD32) || defined(X86_BASE_ONLY_SIB) || \
+ 	(defined(X86_MEMORY32_OUTPUT) && defined(CAPSTONE_X86_ONLY))
+ 		/* A scale-one SIB without an index names only its base. */
+ 		if ((!mod && base_reg == 5) ||
+@@ -93,8 +103,8 @@ bool X86_writeMemoryOutput(
+ 	const bool push = false, load = true;
+ 	const unsigned reg_width = 2; /* r32 destination */
+ #else
+-#ifdef X86_SEGMENT_LEA32
+-	const bool lea = true, load = true, push = false;
++#ifdef X86_SEGMENTED_DWORD32
++	const bool lea = opcode == 0x8d, load = true, push = false;
+ #elif defined(X86_MEMORY_IMMEDIATE)
+ 	const bool lea = false, load = false;
+ #else
+@@ -139,7 +149,7 @@ bool X86_writeMemoryOutput(
+ 		out += 10;
+ 	}
+ #else
+-#ifdef X86_SEGMENT_LEA32
++#ifdef X86_SEGMENTED_DWORD32
+ 	static const struct X86SimpleRegister segments[] = {
+ 		{ X86_REG_ES, 2, "es" }, { X86_REG_CS, 2, "cs" },
+ 		{ X86_REG_SS, 2, "ss" }, { X86_REG_DS, 2, "ds" },
+@@ -147,10 +157,17 @@ bool X86_writeMemoryOutput(
+ 	};
+ 	const unsigned segment = code[0] >= 0x64 ? 4 + (code[0] & 1) :
+ 						   (code[0] >> 3) & 3;
+-	memcpy(out, segments[segment].name, 2);
+-	out[2] = ':';
+-	out += 3;
+-#endif
++	if (!lea) {
++		memcpy(out, "dword ptr ", 10);
++		out += 10;
++	}
++	if (lead) {
++		memcpy(out, segments[segment].name, 2);
++		out[2] = ':';
++		out += 3;
++	}
++	*out++ = '[';
++#else
+ 	if (lea) {
+ 		*out++ = '[';
+ 	} else if (row->ops[0].size == 1) {
+@@ -162,6 +179,7 @@ bool X86_writeMemoryOutput(
+ 		       11);
+ 		out += 11;
+ 	}
++#endif
+ #endif
+ 	if (disp32_only) {
+ #ifdef X86_MEMORY32_OUTPUT
+@@ -229,10 +247,14 @@ bool X86_writeMemoryOutput(
+ 			x->opcode[1] = opcode;
+ 		}
+ 		x->encoding.modrm_offset = (uint8_t)(lead + 1);
+-#elif defined(X86_SEGMENT_LEA32)
+-		x->prefix[1] = code[0];
+-		x->encoding.modrm_offset = 2;
+-		x->operands[1].mem.segment = (x86_reg)segments[segment].reg;
++#elif defined(X86_SEGMENTED_DWORD32)
++		x->encoding.modrm_offset = moffs ? 0 : (uint8_t)(lead + 1);
++		if (moffs)
++			x->modrm = 0;
++		if (lead) {
++			x->prefix[1] = code[0];
++			x->operands[1].mem.segment = (x86_reg)segments[segment].reg;
++		}
+ #elif defined(X86_EXTEND32_MEMORY)
+ 		x->opcode[0] = 0x0f;
+ 		x->opcode[1] = opcode;
+@@ -255,7 +277,8 @@ bool X86_writeMemoryOutput(
+ 		mem->mem.scale = 1 << scale_bits;
+ 		if (index)
+ 			mem->mem.index = (x86_reg)index->reg;
+-		mem->mem.disp = x->disp = displacement;
++		mem->mem.disp = x->disp = moffs ? (int64_t)(uint32_t)displacement :
++						 displacement;
+ 		if (disp_size) {
+ 			x->encoding.disp_offset = (uint8_t)offset;
+ 			x->encoding.disp_size = (uint8_t)disp_size;
+diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
+index f81cdc74..d2191fe5 100644
+--- a/tests/unit/x86_simple_output.c
++++ b/tests/unit/x86_simple_output.c
+@@ -1117,6 +1117,21 @@ static bool check_absolute_addresses32(csh handles[2])
+ 			}
+ 		}
+ 	}
++	/* High-bit moffs32 is unsigned in detail, while ModR/M disp32 is signed. */
++	for (unsigned i = 0; i < sizeof(addresses) / sizeof(addresses[0]); ++i) {
++		const uint32_t v = addresses[i];
++		const uint8_t forms[][7] = {
++			{ 0x64, 0x8b, 0x0d, (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) },
++			{ 0x65, 0x2b, 0x35, (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) },
++			{ 0x65, 0xa1, (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24), 0x90 },
++			{ 0xa1, (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24), 0x90, 0x90 },
++		};
++		for (unsigned f = 0; f < sizeof(forms) / sizeof(forms[0]); ++f)
++			for (size_t n = 1; n <= sizeof(forms[f]); ++n)
++				if (!compare(handles, forms[f], n, i + f))
++					return false;
++	}
++
+ 	return true;
+ }
+ 

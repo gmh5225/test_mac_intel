@@ -110,13 +110,12 @@ try:
         results[stage]=rows;save('products',identities);save('records',results)
     assert all(fields==results['shipping'] for fields in results.values())
     comparisons={}
-    first={'RISCVInstPrinter.c.o','RISCVMapping.c.o'}
     for before,after in [('shipping','base'),('shipping','mask'),('base','mask')]:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        assert 'RISCVInstPrinter.c.o' in delta and delta<=first,(before,after,delta)
-        if (before,after)==('shipping','base'):assert delta==first
+        expected = set() if after == 'base' else {'X86MemoryFallback32.c.o'}
+        assert delta == expected, (before, after, delta)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
