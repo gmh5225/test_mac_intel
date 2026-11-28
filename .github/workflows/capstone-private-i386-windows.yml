@@ -1,7 +1,7 @@
-name: Verify the combined RISC-V printer on all real workloads with both compilers and both library forms
+name: Compare handle-local numeric spelling with the original ABI register path on four real executables
 on:
   push:
-    branches: [codex/riscv-combined-records-programs]
+    branches: [codex/riscv-explicit-numeric-spelling]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: combined-register-records-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
+          name: explicit-numeric-registers-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
           path: evidence
           retention-days: 7
