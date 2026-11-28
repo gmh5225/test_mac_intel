@@ -23,7 +23,7 @@ on:
       neverd_revision:
         description: NeverD source revision for the Linux software tests
         type: string
-        default: e0584f30c4e03a52d8305390ffee22e9d4624ab1
+        default: 5646cd6173edaafd5ea204bbbe87d2f9d5180547
 
 permissions:
   contents: read
@@ -90,7 +90,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: ${{ inputs.neverd_revision || 'e0584f30c4e03a52d8305390ffee22e9d4624ab1' }}
+          ref: ${{ inputs.neverd_revision || '5646cd6173edaafd5ea204bbbe87d2f9d5180547' }}
           path: NeverD
           persist-credentials: false
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba
