@@ -1,14 +1,14 @@
 name: MIPS native Release CLI comparison
 on:
   push:
-    branches: [codex/mips-r18-release-cli-pairs]
+    branches: [codex/mips-r19-release-cli-pairs]
 permissions:
   contents: read
 env:
-  BASE_PROJECT: 022f5d4fbf224c9f5d91026b4789ea68fe138c87
-  NEW_PROJECT: e1656ff9d662f39cc61e43fd978d6b87f889ebaa
-  BASE_LLVM: 93a7e578d2b105139e938d1da8b502d0689a25a0
-  NEW_LLVM: 7941990111b5e6c3510c222b6f695377d4a5f0de
+  BASE_PROJECT: e1656ff9d662f39cc61e43fd978d6b87f889ebaa
+  NEW_PROJECT: 270898cceaed23c08ad1e886d8ec55aea09f2282
+  BASE_LLVM: 7941990111b5e6c3510c222b6f695377d4a5f0de
+  NEW_LLVM: b9d7617089b729e08af77a8d30e233775df64be1
 jobs:
   compare:
     strategy:
@@ -81,10 +81,10 @@ jobs:
           suffix=
           if [[ "$RUNNER_OS" == Windows ]]; then suffix=.exe; fi
           if [[ "$RUNNER_OS" == Linux ]]; then extra+=('-DCMAKE_CXX_FLAGS=--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/14'); fi
-          for release in r17 r18; do
+          for release in r18 r19; do
             rev="$BASE_PROJECT"
             fork="$BASE_LLVM"
-            if [[ "$release" == r18 ]]; then rev="$NEW_PROJECT"; fork="$NEW_LLVM"; fi
+            if [[ "$release" == r19 ]]; then rev="$NEW_PROJECT"; fork="$NEW_LLVM"; fi
             git -C project checkout --detach "$rev"
             git -C project submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures
             git -C llvm-src checkout --detach "$fork"
@@ -94,7 +94,7 @@ jobs:
               -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_ZLIB=OFF \
               -DLLVM_ENABLE_ZSTD=OFF -DLLVM_PARALLEL_LINK_JOBS=1 "${extra[@]}"
             build_targets=(llc llvm-mc lld)
-            if [[ "$release" == r17 ]]; then build_targets+=(clang); fi
+            if [[ "$release" == r18 ]]; then build_targets+=(clang); fi
             cmake --build build-mips-tools --parallel 4 --target "${build_targets[@]}"
             "build-mips-tools/bin/ld.lld$suffix" --version | grep -F -- "$fork"
             cmake -S project -B project/build-neverd-pair -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -103,7 +103,7 @@ jobs:
             (cd project && python scripts/build.py build-neverd-pair --config Release --parallel 4 --target neverd)
             python .github/scripts/neverd_pair_stage.py project project/build-neverd-pair "pair-installs/$release" "$rev" "$fork" "$release"
             staged_tools=(llc llvm-mc ld.lld)
-            if [[ "$release" == r17 ]]; then staged_tools+=(clang); fi
+            if [[ "$release" == r18 ]]; then staged_tools+=(clang); fi
             for tool in "${staged_tools[@]}"; do cp -L "build-mips-tools/bin/$tool$suffix" "pair-installs/$release/"; done
             cmake -E rm -rf project/build-neverd-pair
           done
@@ -118,8 +118,8 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then rounds=96; fi
           cp .github/scripts/neverd-relink-bench.py "$dest/bench.py"
           cp .github/scripts/neverd_windows_child_cpu.py .github/scripts/neverd_mips_pic_programs.json "$dest/"
-          mv pair-installs/r17 "$dest/slot-0"
-          mv pair-installs/r18 "$dest/slot-1"
+          mv pair-installs/r18 "$dest/slot-0"
+          mv pair-installs/r19 "$dest/slot-1"
           python "$dest/bench.py" "$rounds" pairs-0.json "$dest/slot-0" "$dest/slot-1"
           mv "$dest/slot-0" "$dest/staged"
           mv "$dest/slot-1" "$dest/slot-0"
