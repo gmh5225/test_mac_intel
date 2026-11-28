@@ -36,6 +36,11 @@ def normalized(path):
 def cdb():
     return json.loads((BUILD / "compile_commands.json").read_bytes())
 
+def ninja_target(row):
+    # The compile database may contain absolute outputs on Windows. Ninja
+    # registers these edges relative to its build directory.
+    return (Path(row["directory"]) / row["output"]).relative_to(BUILD).as_posix()
+
 def commands(rows, target):
     marker = "/CMakeFiles/" + target + ".dir/"
     return [r for r in rows if marker in "/" + normalized(r["output"]) and
@@ -89,12 +94,12 @@ def main():
         rows=cdb()
         selected=select(rows)
         if mode=="plain":
-            prep=[selected[next(k for k in selected if k.startswith(t+"/"))]["output"] for t in TARGETS]
+            prep=[ninja_target(selected[next(k for k in selected if k.startswith(t+"/"))]) for t in TARGETS]
         else:
-            prep=[r["output"] for r in rows if Path(r["file"]).name=="cmake_pch.cxx" and
+            prep=[ninja_target(r) for r in rows if Path(r["file"]).name=="cmake_pch.cxx" and
                   any("/CMakeFiles/"+t+".dir/" in "/"+normalized(r["output"]) for t in TARGETS)]
             assert len(prep)==len(TARGETS),prep
-        run([sys.executable,"scripts/build.py",str(BUILD),"--config","Release","--parallel","4","--target",*map(normalized,prep)])
+        run([sys.executable,"scripts/build.py",str(BUILD),"--config","Release","--parallel","4","--target",*prep])
         selected=select(cdb())
         variants[mode]=selected
         evidence["configs"][mode] = {"receipt":json.loads((BUILD/"neverd-build-receipt.json").read_bytes()),
