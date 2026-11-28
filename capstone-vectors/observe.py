@@ -28,7 +28,7 @@ def measure_all(r,w,cases,save):
     got=visit(case,t,n);assert got[2:]==signatures[t];return dict(cpu=got[0],wall=got[1])
    tm=blocks(tags,17,time,'elapsed')
    all_times[name]=dict(reps=n,attempts=sum(warm['private'][2:4]),checks=signatures,blocks=tm);save('real-times',all_times)
-   if mode and name.split('/')[0]in ('putty-32-0.85','libmvec-amd64'):
+   if mode and name.split('/')[0]in ('zlib-pe32','zlib-elf32'):
     data={}
     for group,events in groups.items():
      def read(t):
@@ -36,4 +36,4 @@ def measure_all(r,w,cases,save):
       return counts
      data[group]=blocks(['private','capstone','fast','fast+copy'],13,read,group)
     all_counts[name]=dict(reps=n,attempts=all_times[name]['attempts'],events=data);save('hardware-events',all_counts)
- assert len(all_times)==18 and len(all_counts)==4
+ assert len(all_times)==12 and len(all_counts)==4

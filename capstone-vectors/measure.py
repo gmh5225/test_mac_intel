@@ -35,34 +35,37 @@ try:
     shutil.copyfile(r/'driver.cpp',w/'driver.cpp')
     flags=['-lpthread','-lm']+(['-framework','Security','-framework','CoreFoundation','-liconv']if sys.platform=='darwin'else['-ldl','-no-pie'])
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
-    for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
     run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
     save('linked',dict(archive=sha(lib),program=sha(w/'runner'),drivers=m['drivers'],compiler=get('clang','--version'),rust=get('rustc','--version'),source=q,neverd=dev,iced=m['iced_revision']))
-    run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
+    run('clang++','-std=c++17','-O2','-I',base/'include',r/'section-traces.cpp',lib,ice_lib,*flags,'-o',w/'section-traces')
+    run('clang++','-std=c++17','-O2','-I',base,'-I',base/'include',r/'records.cpp',lib,'-o',w/'records')
+    from zlib_inputs import subjects
+    from spans import ranges
+    subjects_meta=subjects(w);assert subjects_meta==m['provenance']
+    save('frozen-subjects',subjects_meta)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    cases={}
-    inputs=rd(w/'inputs.json');(w/'inputs.json').write_text(json.dumps({n:v for n,v in inputs.items()if n in m['samples']}))
-    sys.path.insert(0,str(w));import pe_panels,frozen_deb
-    run(sys.executable,'-B',w/'libmvec.py');raw=rd(w/'libmvec.json')
-    fixtures=list(itertools.chain([('libmvec-amd64',64,w/'libmvec.text',[(0,raw['bytes'],raw['address'])],raw)],pe_panels.prepare(w),frozen_deb.prepare(w)))
-    assert {row[0]for row in fixtures}==set(m["samples"])
-    for name,bits,f,spans,_ in fixtures:
-        spec=m['provenance'][name]
-        assert sha(f)==spec['text_sha256']
-        selected=[s for s in spans if tuple(s) not in {tuple(a[:3]) for a in spec['excluded_incompatible_extents']}]
+    cases={};receipts={}
+    for name,meta in subjects_meta.items():
+        bits=str(meta['bits']);f=w/(name+'.text');prefix=w/name
+        run(w/'section-traces',bits,str(meta['address']),f,prefix)
+        trace=[Path(str(prefix)+'.'+tag).read_bytes() for tag in ('cs0','cs1','cs2','iced')]
+        selected,z=ranges(trace,meta['size'])
+        assert z['valid'] and selected
         path=w/(name+'.tsv')
-        def emit(v):path.write_text(''.join('%d %d %d\n'%tuple(a) for a in v))
-        emit(selected)
-        if m['samples'][name]=='simd-functions':
-            view=[list(map(int,z.split())) for z in get(w/'vectors',str(bits),f,path).splitlines()]
-            assert len(view)==len(selected)
-            selected=[s for s,x in zip(selected,view)if x[1]>=8 and x[1]>=.15*x[0]];emit(selected)
-        assert sha(path)==spec['extent_sha256']
-        checks=[list(map(int,row.split()))for row in get(w/'runner','audit','0','1',f,path,str(bits)).splitlines()]
-        assert len(checks)==len(selected) and all(z[3]==z[4] and z[1]==z[5] for z in checks)
-        for mode in (0,1,2):
-            cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
-    assert len(cases)==18
+        path.write_text(''.join(('%d %d %d' % (a,b-a,meta['address']+a))+chr(10) for a,b in selected))
+        z['omitted_words']=[dict(offset=a,data=f.read_bytes()[a:min(a+16,b)].hex(),length=b-a) for a,b in z['omitted']]
+        z['span_sha256']=sha(path);z['span_count']=len(selected)
+        if 'checked_extents' in m:assert {k:z[k] for k in m['checked_extents'][name]}==m['checked_extents'][name]
+        checks=[list(map(int,row.split()))for row in get(w/'runner','audit','0','1',f,path,bits).splitlines()]
+        assert len(checks)==len(selected) and all(y[1]==y[5] and y[3]==y[4] for y in checks)
+        state=sp.run([w/'records',bits,f,path],capture_output=True,text=True)
+        z['record_check']=dict(code=state.returncode,stdout=state.stdout,stderr=state.stderr)
+        receipts[name]=z;save('zlib-extents',receipts)
+        assert state.returncode==0,(name,state.stderr)
+        records=[list(map(int,row.split()))for row in state.stdout.splitlines()]
+        assert records==[[z['valid'],z['invalid']]]*2
+        for mode in (0,1,2):cases[name+'/'+str(mode)]=(mode,f,path,bits)
+    assert len(cases)==12
     from observe import measure_all
     measure_all(r,w,cases,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
