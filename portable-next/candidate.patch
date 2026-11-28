@@ -1,140 +1,53 @@
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index a60d3d24..c1b7ae91 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -74,6 +74,18 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O);
- // member.
- static bool ArchRegNames;
+diff --git a/arch/RISCV/RISCVMapping.c b/arch/RISCV/RISCVMapping.c
+index 391315a0..66dbc6f8 100644
+--- a/arch/RISCV/RISCVMapping.c
++++ b/arch/RISCV/RISCVMapping.c
+@@ -60,10 +60,15 @@ static const alias_trie_node riscv_alias_trie[] = {
+ };
+ #endif
  
 +#ifdef CAPSTONE_RISCV_ONLY
-+/* Text-only operands do not contribute to the public detail record. */
-+static inline void addOperandDetail(MCInst *MI, riscv_op_group group,
-+				    unsigned op_num)
++void RISCV_record_operand_detail(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
++{
++#else
+ void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
+ {
+ 	if (!detail_is_set(MI))
+ 		return;
++#endif
+ 	// Rounding mode: store in detail, not as a regular operand.
+ 	if (opgroup == RISCV_OP_GROUP_FRMArg ||
+ 	    opgroup == RISCV_OP_GROUP_FRMArgLegacy) {
+diff --git a/arch/RISCV/RISCVMapping.h b/arch/RISCV/RISCVMapping.h
+index 2b77a303..7aa5920a 100644
+--- a/arch/RISCV/RISCVMapping.h
++++ b/arch/RISCV/RISCVMapping.h
+@@ -4,6 +4,9 @@
+ 
+ #include "../../include/capstone/capstone.h"
+ #include "../../cs_priv.h"
++#ifdef CAPSTONE_RISCV_ONLY
++#include "../../Mapping.h"
++#endif
+ 
+ typedef enum {
+ #include "RISCVGenCSOpGroup.inc"
+@@ -23,7 +26,18 @@ const char *RISCV_group_name(csh handle, unsigned int id);
+ 
+ const char *RISCV_reg_name(csh handle, unsigned int reg);
+ 
++#ifdef CAPSTONE_RISCV_ONLY
++void RISCV_record_operand_detail(MCInst *MI, riscv_op_group opgroup, unsigned OpNum);
++
++/* Test the requested view before entering the operand mapper. */
++static inline void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
 +{
 +	if (detail_is_set(MI))
-+		RISCV_add_cs_detail_0(MI, group, op_num);
++		RISCV_record_operand_detail(MI, opgroup, OpNum);
 +}
 +#else
-+#define addOperandDetail RISCV_add_cs_detail_0
+ void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum);
 +#endif
-+
- static bool isRealSyntax(const MCInst *MI)
- {
- 	return MI->csh->syntax & CS_OPT_SYNTAX_REAL;
-@@ -142,7 +154,7 @@ bool haveRequiredFeatures(const RISCV_SysReg *Reg, MCInst *MI)
  
- static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- {
--	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_Operand, OpNo);
-+	addOperandDetail(MI, RISCV_OP_GROUP_Operand, OpNo);
+ void RISCV_add_groups(MCInst *MI);
  
- 	MCOperand *MO = MCInst_getOperand(MI, (OpNo));
- 
-@@ -164,7 +176,7 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 
- void printBranchOperand(MCInst *MI, uint64_t Address, unsigned OpNo, SStream *O)
- {
--	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_BranchOperand, OpNo);
-+	addOperandDetail(MI, RISCV_OP_GROUP_BranchOperand, OpNo);
- 	MCOperand *MO = MCInst_getOperand(MI, (OpNo));
- 	if (!MCOperand_isImm(MO))
- 		return printOperand(MI, OpNo, O);
-@@ -181,7 +193,7 @@ void printBranchOperand(MCInst *MI, uint64_t Address, unsigned OpNo, SStream *O)
- 
- void printCSRSystemRegister(MCInst *MI, unsigned OpNo, SStream *O)
- {
--	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_CSRSystemRegister, OpNo);
-+	addOperandDetail(MI, RISCV_OP_GROUP_CSRSystemRegister, OpNo);
- 	unsigned Imm = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
- 	const RISCV_SysReg *SysReg = RISCV_lookupSysRegByEncoding(Imm);
- 	if (SysReg && haveRequiredFeatures(SysReg, MI))
-@@ -192,7 +204,7 @@ void printCSRSystemRegister(MCInst *MI, unsigned OpNo, SStream *O)
- 
- void printFenceArg(MCInst *MI, unsigned OpNo, SStream *O)
- {
--	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_FenceArg, OpNo);
-+	addOperandDetail(MI, RISCV_OP_GROUP_FenceArg, OpNo);
- 	unsigned FenceArg = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
- 	CS_ASSERT(((FenceArg >> 4) == 0) &&
- 		  "Invalid immediate in printFenceArg");
-@@ -215,7 +227,7 @@ void printFenceArg(MCInst *MI, unsigned OpNo, SStream *O)
- 
- void printFRMArg(MCInst *MI, unsigned OpNo, SStream *O)
- {
--	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_FRMArg, OpNo);
-+	addOperandDetail(MI, RISCV_OP_GROUP_FRMArg, OpNo);
- 	unsigned FRMArg = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
- 	if (!isRealSyntax(MI) && !isUncompressedRealSyntax(MI) &&
- 	    FRMArg == RISCVFPRndMode_DYN)
-@@ -226,7 +238,7 @@ void printFRMArg(MCInst *MI, unsigned OpNo, SStream *O)
- 
- void printFRMArgLegacy(MCInst *MI, unsigned OpNo, SStream *O)
- {
--	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_FRMArgLegacy, OpNo);
-+	addOperandDetail(MI, RISCV_OP_GROUP_FRMArgLegacy, OpNo);
- 	unsigned FRMArg = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
- 	// Never print rounding mode if it's the default 'rne'. This ensures the
- 	// output can still be parsed by older tools that erroneously failed to
-@@ -239,7 +251,7 @@ void printFRMArgLegacy(MCInst *MI, unsigned OpNo, SStream *O)
- 
- void printFPImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
- {
--	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_FPImmOperand, OpNo);
-+	addOperandDetail(MI, RISCV_OP_GROUP_FPImmOperand, OpNo);
- 	unsigned Imm = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
- 	if (Imm == 1) {
- 		SStream_concat0(markup_OS(O, Markup_Immediate), "min");
-@@ -264,7 +276,7 @@ void printFPImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 
- void printZeroOffsetMemOp(MCInst *MI, unsigned OpNo, SStream *O)
- {
--	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_ZeroOffsetMemOp, OpNo);
-+	addOperandDetail(MI, RISCV_OP_GROUP_ZeroOffsetMemOp, OpNo);
- 	MCOperand *MO = MCInst_getOperand(MI, (OpNo));
- 
- 	CS_ASSERT(MCOperand_isReg(MO) &&
-@@ -276,7 +288,7 @@ void printZeroOffsetMemOp(MCInst *MI, unsigned OpNo, SStream *O)
- 
- void printVTypeI(MCInst *MI, unsigned OpNo, SStream *O)
- {
--	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_VTypeI, OpNo);
-+	addOperandDetail(MI, RISCV_OP_GROUP_VTypeI, OpNo);
- 	unsigned Imm = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
- 	// Print the raw immediate for reserved values: vlmul[2:0]=4, vsew[2:0]=0b1xx,
- 	// or non-zero in bits 8 and above.
-@@ -291,7 +303,7 @@ void printVTypeI(MCInst *MI, unsigned OpNo, SStream *O)
- 
- void printRlist(MCInst *MI, unsigned OpNo, SStream *O)
- {
--	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_Rlist, OpNo);
-+	addOperandDetail(MI, RISCV_OP_GROUP_Rlist, OpNo);
- 	unsigned Imm = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
- 	SStream_concat0(O, "{");
- 	switch (Imm) {
-@@ -369,7 +381,7 @@ void printRlist(MCInst *MI, unsigned OpNo, SStream *O)
- 
- void printRegReg(MCInst *MI, unsigned OpNo, SStream *O)
- {
--	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_RegReg, OpNo);
-+	addOperandDetail(MI, RISCV_OP_GROUP_RegReg, OpNo);
- 	MCOperand *MO = MCInst_getOperand(MI, (OpNo));
- 
- 	CS_ASSERT(MCOperand_isReg(MO) &&
-@@ -388,7 +400,7 @@ void printRegReg(MCInst *MI, unsigned OpNo, SStream *O)
- 
- void printSpimm(MCInst *MI, unsigned OpNo, SStream *O)
- {
--	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_Spimm, OpNo);
-+	addOperandDetail(MI, RISCV_OP_GROUP_Spimm, OpNo);
- 	int64_t Imm = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
- 	unsigned Opcode = MCInst_getOpcode(MI);
- 	bool IsRV64 = RISCV_getFeatureBits(MI->csh->mode, RISCV_Feature64Bit);
-@@ -407,7 +419,7 @@ void printSpimm(MCInst *MI, unsigned OpNo, SStream *O)
- 
- void printVMaskReg(MCInst *MI, unsigned OpNo, SStream *O)
- {
--	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_VMaskReg, OpNo);
-+	addOperandDetail(MI, RISCV_OP_GROUP_VMaskReg, OpNo);
- 	MCOperand *MO = MCInst_getOperand(MI, (OpNo));
- 
- 	CS_ASSERT(MCOperand_isReg(MO) &&

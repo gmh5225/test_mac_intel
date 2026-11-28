@@ -1,7 +1,7 @@
-name: Measure the dedicated RISC-V operand guard and require identical complete mixed product binaries
+name: Measure RISC-V operand mapping with a single detail admission in the dedicated library
 on:
   push:
-    branches: [codex/riscv-dedicated-operand-pass]
+    branches: [codex/riscv-single-detail-admission]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: dedicated-operand-mapping-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
+          name: single-detail-admission-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
           path: evidence
           retention-days: 7

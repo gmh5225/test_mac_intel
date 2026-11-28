@@ -97,9 +97,9 @@ try:
             compile_row=next(k for k in dedicated if Path(k['file']).name=='cs.c')
             compiler=shlex.split(compile_row['command']);obj=t/'trace.o'
             compiler[compiler.index('-o')+1]=str(obj);compiler[compiler.index('-c')+1]=str(d/'demand.c')
-            compiler.extend(['-I',str(s)]+[])
+            compiler.extend(['-I',str(s)]+(['-DTRACE_FIXED'] if stage=='candidate' else []))
             sp.run(compiler,cwd=compile_row['directory'],check=True)
-            name='RISCV_add_cs_detail_0'
+            name='RISCV_record_operand_detail' if stage=='candidate' else 'RISCV_add_cs_detail_0'
             lib,=b.rglob('libcapstone.a')
             exe=t/'demand';cxx=os.environ.get('CXX','c++')
             cmd('demand-link-'+stage,[cxx,'-O2','-std=c++17','-I',s/'include',d/'riscv_options.cpp',obj,'-Wl,--wrap='+name,lib,'-o',exe])
