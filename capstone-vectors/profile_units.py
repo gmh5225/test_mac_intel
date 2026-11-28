@@ -70,9 +70,8 @@ def stages(r, w, build, lib, ice, flags, save):
         deb = w / (arch + '-zstd.deb')
         sp.run(['curl','-fsSL','--retry','3','--max-time','90','-o',deb,meta['url']], check=True)
         assert digest(deb.read_bytes()) == meta['package']
-        member, = [s for s in sp.check_output(['ar','t',deb], text=True).splitlines() if s.startswith('data.tar')]
-        packed = sp.check_output(['ar','p',deb,member])
-        data = sp.check_output(['tar','-xO','-f','-',meta['member']], input=packed)
+        from profile_corpus import deb_binary
+        data = deb_binary(deb, '', meta['member'].removeprefix('./'))
         assert digest(data) == meta['binary']
         section = ELFFile(io.BytesIO(data)).get_section_by_name('.text')
         code = section.data()

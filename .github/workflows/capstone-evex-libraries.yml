@@ -1,7 +1,7 @@
-name: Isolate generic decoder and formatter training on independent real programs
+name: Compare isolated x86 decoder and printer profiles on untouched PE and ELF inputs
 on:
   push:
-    branches: [codex/train-generic-decoder-printer-stages]
+    branches: [codex/heldout-generic-x86-stage-training]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: trained-x86-stages-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: heldout-x86-stages-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
