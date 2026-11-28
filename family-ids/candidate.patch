@@ -1,157 +1,112 @@
 diff --git a/arch/BPF/BPFInstPrinter.c b/arch/BPF/BPFInstPrinter.c
-index f7567080..1d9bf1bf 100644
+index 1d9bf1bf..d0318eb3 100644
 --- a/arch/BPF/BPFInstPrinter.c
 +++ b/arch/BPF/BPFInstPrinter.c
-@@ -261,14 +261,30 @@ static void convert_operands(MCInst *MI, cs_bpf *bpf)
- 	}
- }
+@@ -263,18 +263,24 @@ static void convert_operands(MCInst *MI, cs_bpf *bpf)
  
-+/* BPF's built-in names and punctuation are literal format strings. A user
-+ * formatter can observe each original argument and replace the formatter. */
-+static inline void print_token(SStream *O, const char *text)
-+{
-+#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-+	!defined(_WIN32_WCE)
-+	if (cs_vsnprintf == cs_default_vsnprintf &&
-+	    O->index < SSTREAM_BUF_LEN - 1) {
-+		SStream_concat0(O, text);
-+		return;
-+	}
-+#endif
-+	SStream_concat(O, text);
+ /* BPF's built-in names and punctuation are literal format strings. A user
+  * formatter can observe each original argument and replace the formatter. */
+-static inline void print_token(SStream *O, const char *text)
++static inline bool can_write_token(const SStream *O)
+ {
+ #if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+-	if (cs_vsnprintf == cs_default_vsnprintf &&
+-	    O->index < SSTREAM_BUF_LEN - 1) {
+-		SStream_concat0(O, text);
+-		return;
+-	}
++	return cs_vsnprintf == cs_default_vsnprintf &&
++	       O->index < SSTREAM_BUF_LEN - 1;
++#else
++	return false;
+ #endif
+-	SStream_concat(O, text);
 +}
 +
- static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
- {
- 	switch (op->type) {
- 	case BPF_OP_INVALID:
--		SStream_concat(O, "invalid");
-+		print_token(O, "invalid");
- 		break;
- 	case BPF_OP_REG:
--		SStream_concat(O, BPF_reg_name((csh)MI->csh, op->reg));
-+		print_token(O, BPF_reg_name((csh)MI->csh, op->reg));
- 		break;
- 	case BPF_OP_IMM:
- 		if (op->is_signed)
-@@ -283,10 +299,10 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
- 			SStream_concat(O, "+0x%" PRIx32, op->off);
- 		break;
- 	case BPF_OP_MEM:
--		SStream_concat(O, "[");
-+		print_token(O, "[");
- 
- 		if (op->is_pkt && EBPF_MODE(MI->csh->mode)) {
--			SStream_concat(O, "skb");
-+			print_token(O, "skb");
- 
- 			if (op->mem.base != BPF_REG_INVALID)
- 				SStream_concat(O, "+%s",
-@@ -301,8 +317,8 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
- 			}
- 		} else {
- 			if (op->mem.base != BPF_REG_INVALID)
--				SStream_concat(O, BPF_reg_name((csh)MI->csh,
--							       op->mem.base));
-+				print_token(O, BPF_reg_name((csh)MI->csh,
-+							    op->mem.base));
- 			if (op->mem.disp != 0) {
- 				if (op->mem.base != BPF_REG_INVALID) {
- 					// if operation is signed, then it always uses off, not k
-@@ -322,10 +338,10 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
- 
- 			if (op->mem.base == BPF_REG_INVALID &&
- 			    op->mem.disp == 0)
--				SStream_concat(O, "0x0");
-+				print_token(O, "0x0");
- 		}
- 
--		SStream_concat(O, "]");
-+		print_token(O, "]");
- 		break;
- 	case BPF_OP_MMEM:
- 		SStream_concat(O, "m[0x%x]", op->mmem);
-@@ -336,7 +352,7 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
- 	case BPF_OP_EXT:
- 		switch (op->ext) {
- 		case BPF_EXT_LEN:
--			SStream_concat(O, "#len");
-+			print_token(O, "#len");
- 			break;
- 		}
- 		break;
-@@ -353,13 +369,13 @@ void BPF_printInst(MCInst *MI, struct SStream *O, void *PrinterInfo)
- 	cs_bpf bpf = { 0 };
- 
- 	/* set pubOpcode as instruction id */
--	SStream_concat(O, BPF_insn_name((csh)MI->csh, MCInst_getOpcodePub(MI)));
-+	print_token(O, BPF_insn_name((csh)MI->csh, MCInst_getOpcodePub(MI)));
- 	convert_operands(MI, &bpf);
- 	for (size_t i = 0; i < bpf.op_count; i++) {
- 		if (i == 0)
--			SStream_concat(O, "\t");
-+			print_token(O, "\t");
- 		else
--			SStream_concat(O, ", ");
-+			print_token(O, ", ");
- 		print_operand(MI, O, &bpf.operands[i]);
- 	}
- 
-diff --git a/tests/unit/bpf_decoder.c b/tests/unit/bpf_decoder.c
-index 20603d51..492304af 100644
---- a/tests/unit/bpf_decoder.c
-+++ b/tests/unit/bpf_decoder.c
-@@ -1,8 +1,10 @@
- // SPDX-License-Identifier: BSD-3-Clause
- 
- #include <capstone/capstone.h>
-+#include <stdarg.h>
- #include <stdio.h>
- #include <stdlib.h>
-+#include <string.h>
- 
- static unsigned allocations, releases;
- static bool deny_allocation;
-@@ -40,6 +42,45 @@ static bool check_record(csh handle, cs_insn *insn, const uint8_t *bytes,
- 	return true;
++static inline void print_token(SStream *O, const char *text)
++{
++	if (can_write_token(O))
++		SStream_concat0(O, text);
++	else
++		SStream_concat(O, text);
  }
  
-+static const char *const move_tokens[] = { "mov64", "\t", "r0", ", ", "r1" };
-+static unsigned token_count;
-+static bool tokens_match;
+ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
+@@ -287,7 +293,19 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
+ 		print_token(O, BPF_reg_name((csh)MI->csh, op->reg));
+ 		break;
+ 	case BPF_OP_IMM:
+-		if (op->is_signed)
++		if (can_write_token(O)) {
++			if (op->is_signed) {
++				/* Signed immediates use their low 32 bits. Widen before negating INT32_MIN. */
++				int64_t value = (int32_t)op->imm;
++				SStream_concat_hex64(O,
++						     value < 0 ?
++							     (uint64_t)-value :
++							     (uint64_t)value,
++						     value < 0);
++			} else {
++				SStream_concat_hex64(O, op->imm, false);
++			}
++		} else if (op->is_signed)
+ 			printInt32Hex(O, op->imm);
+ 		else
+ 			SStream_concat(O, "0x%" PRIx64, op->imm);
+diff --git a/tests/unit/bpf_decoder.c b/tests/unit/bpf_decoder.c
+index 492304af..dcfb1cda 100644
+--- a/tests/unit/bpf_decoder.c
++++ b/tests/unit/bpf_decoder.c
+@@ -2,6 +2,7 @@
+ 
+ #include <capstone/capstone.h>
+ #include <stdarg.h>
++#include <inttypes.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -81,6 +82,46 @@ static bool check_formatter(void)
+ 	return ok;
+ }
+ 
++static unsigned unsigned_immediates, signed_immediates;
 +
-+static int CAPSTONE_API format_token(char *dst, size_t size, const char *fmt,
-+				     va_list args)
++static int CAPSTONE_API format_immediate(char *dst, size_t size,
++					 const char *fmt, va_list args)
 +{
-+	if (token_count >= sizeof(move_tokens) / sizeof(move_tokens[0]) ||
-+	    strcmp(fmt, move_tokens[token_count]) != 0)
-+		tokens_match = false;
-+	++token_count;
-+	if (strcmp(fmt, "r0") == 0)
-+		return snprintf(dst, size, "dst");
++	if (strcmp(fmt, "0x%" PRIx64) == 0) {
++		unsigned_immediates += va_arg(args, uint64_t) ==
++				       UINT64_C(0x100000002);
++		return snprintf(dst, size, "wide");
++	}
++	if (strcmp(fmt, "-0x%" PRIx32) == 0) {
++		signed_immediates += va_arg(args, uint32_t) ==
++				     UINT32_C(0x80000000);
++		return snprintf(dst, size, "signed");
++	}
 +	return vsnprintf(dst, size, fmt, args);
 +}
 +
-+static bool check_formatter(void)
++static bool check_immediate_formatter(void)
 +{
 +	if (cs_support(CS_SUPPORT_DIET))
 +		return true;
-+	cs_opt_mem memory = { malloc, calloc, realloc, free, format_token };
++	cs_opt_mem memory = { malloc, calloc, realloc, free, format_immediate };
 +	csh handle;
 +	if (cs_option(0, CS_OPT_MEM, (size_t)&memory) != CS_ERR_OK ||
 +	    cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED, &handle) != CS_ERR_OK)
 +		return false;
-+	const uint8_t move[] = { 0xbf, 0x10, 0, 0, 0, 0, 0, 0 };
-+	cs_insn *insn = NULL;
-+	tokens_match = true;
-+	bool decoded = cs_disasm(handle, move, sizeof(move), 0, 1, &insn) == 1;
-+	bool ok = decoded && tokens_match &&
-+		  token_count == sizeof(move_tokens) / sizeof(move_tokens[0]) &&
-+		  strcmp(insn->mnemonic, "mov64") == 0 &&
-+		  strcmp(insn->op_str, "dst, r1") == 0;
-+	if (decoded)
-+		cs_free(insn, 1);
++	const uint8_t code[] = { 0x18, 0, 0, 0, 2,    0, 0, 0, 0, 0, 0, 0,
++				 1,    0, 0, 0, 0x15, 0, 0, 0, 0, 0, 0, 0x80 };
++	cs_insn *insns = NULL;
++	size_t count = cs_disasm(handle, code, sizeof(code), 0, 2, &insns);
++	bool ok = count == 2 && unsigned_immediates == 1 &&
++		  signed_immediates == 1 && strstr(insns[0].op_str, "wide") &&
++		  strstr(insns[1].op_str, "signed");
++	if (count)
++		cs_free(insns, count);
 +	cs_close(&handle);
 +	return ok;
 +}
@@ -159,10 +114,10 @@ index 20603d51..492304af 100644
  int main(void)
  {
  	cs_opt_mem memory = { counted_malloc, calloc, realloc, counted_free,
-@@ -79,5 +120,5 @@ int main(void)
+@@ -120,5 +161,5 @@ int main(void)
  		if (!ok)
  			return 1;
  	}
--	return 0;
-+	return check_formatter() ? 0 : 1;
+-	return check_formatter() ? 0 : 1;
++	return check_formatter() && check_immediate_formatter() ? 0 : 1;
  }
