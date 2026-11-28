@@ -1,7 +1,7 @@
-name: Compare generic x86 address readers on complete native programs and raw ModRM state
+name: Verify checked address register projections on raw states and complete x86 programs
 on:
   push:
-    branches: [codex/x86-modrm-shared-memory-tail]
+    branches: [codex/checked-address-register-projection]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: c0dd4b7f60f55de69a91a4fbcd1f6834ef5a6387
+          ref: 4aa863a5bb29e8a7eb4e5f89302935998b6dffdd
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: e56cbd41ad935219fe977b156c7e1706c7e51862
+          ref: ba33768b14287ccf5c03cd9269085f68e93ac49c
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: raw-modrm-address-readers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: x86-address-register-projections-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

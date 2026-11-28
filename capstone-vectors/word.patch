@@ -1,173 +1,98 @@
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..6276eaa4 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -1645,7 +1645,7 @@ X86_DECODE_INLINE int getID(struct InternalInstruction *insn, cs_mode mode)
-  * @return      - 0 if the SIB byte was successfully read; nonzero otherwise.
-  */
- X86_DECODE_INLINE int readSIB(struct InternalInstruction *insn,
--			      bool materialize)
-+			      bool materialize, bool modZero)
- {
- 	SIBBase sibBaseBase = SIB_BASE_NONE;
- 	uint8_t index, base;
-@@ -1692,34 +1692,14 @@ X86_DECODE_INLINE int readSIB(struct InternalInstruction *insn,
+diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
+index a56ed486..9c1b189d 100644
+--- a/arch/X86/X86DisassemblerTranslator.h
++++ b/arch/X86/X86DisassemblerTranslator.h
+@@ -1035,6 +1035,13 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 	//   4. displacement  (immediate) 0, or the displacement if there is one
+ 	//   5. segmentreg    (register)  x86_registerNONE for now, but could be set
+ 	//                                if we have segment overrides
++	/* EABase and SIBIndex start with the same ALL_EA_BASES sequence.
++	 * Vector indices follow it only in SIBIndex. */
++#define ENTRY(x) X86_##x,
++	static const uint16_t addressRegnums[] = {
++		0, ALL_EA_BASES REGS_XMM REGS_YMM REGS_ZMM
++	};
++#undef ENTRY
+ 	int scaleAmount, indexReg;
  
- 	base = baseFromSIB(insn->sib) | (bFromREX(insn->rexPrefix) << 3);
- 
--	switch (base) {
--	case 0x5:
--	case 0xd:
--		switch (modFromModRM(insn->modRM)) {
--		case 0x0:
--			insn->eaDisplacement = EA_DISP_32;
--			if (materialize)
--				insn->sibBase = SIB_BASE_NONE;
--			break;
--		case 0x1:
--			insn->eaDisplacement = EA_DISP_8;
--			if (materialize)
--				insn->sibBase = (SIBBase)(sibBaseBase + base);
--			break;
--		case 0x2:
--			insn->eaDisplacement = EA_DISP_32;
--			if (materialize)
--				insn->sibBase = (SIBBase)(sibBaseBase + base);
--			break;
--		case 0x3:
--			// debug("Cannot have Mod = 0b11 and a SIB byte");
--			return -1;
--		}
+ 	if (insn->eaBase == EA_BASE_sib || insn->eaBase == EA_BASE_sib64) {
+@@ -1055,17 +1062,13 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 						     emitOperands))
+ 					return true;
+ 			} else {
+-				switch (insn->sibBase) {
+-#define ENTRY(x) \
+-	case SIB_BASE_##x: \
+-		createRegisterOperand(mcInst, X86_##x, emitOperands); \
 -		break;
--	default:
-+	/* The enclosing ModR/M form owns its displacement. A base-less SIB
-+	 * adds disp32 only for mod 00. */
-+	if (modZero && (base & 7) == 5) {
-+		insn->eaDisplacement = EA_DISP_32;
- 		if (materialize)
--			insn->sibBase = (SIBBase)(sibBaseBase + base);
--		break;
-+			insn->sibBase = SIB_BASE_NONE;
-+	} else if (materialize) {
-+		insn->sibBase = (SIBBase)(sibBaseBase + base);
- 	}
- 
- 	return 0;
-@@ -1910,82 +1890,48 @@ X86_DECODE_INLINE int readModRMImpl(struct InternalInstruction *insn,
- 
- 	case 4:
- 	case 8: {
--		EABase eaBaseBase =
--			(insn->addressSize == 4 ? EA_BASE_EAX : EA_BASE_RAX);
--
--		switch (mod) {
--		default:
-+		const unsigned lowRM = rm & 7;
-+		if (mod == 3) {
-+			insn->eaDisplacement = EA_DISP_NONE;
-+			if (materialize)
-+				insn->eaBase =
-+					(EABase)(insn->eaRegBase + rm + evexrm);
- 			break;
--		case 0x0:
-+		}
-+
-+		if (mod == 0) {
-+			/* REX.B does not change the absolute/IP-relative or SIB
-+			 * encoding. It does extend an ordinary base register. */
- 			insn->eaDisplacement =
--				EA_DISP_NONE; /* readSIB may override this */
--			// In determining whether RIP-relative mode is used (rm=5),
--			// or whether a SIB byte is present (rm=4),
--			// the extension bits (REX.b and EVEX.x) are ignored.
--			switch (rm & 7) {
--			case 0x4: // SIB byte is present
--				if (materialize) {
--					insn->eaBase = (insn->addressSize == 4 ?
--								EA_BASE_sib :
--								EA_BASE_sib64);
+-					ALL_SIB_BASES
+-#undef ENTRY
+-				default:
+-					//debug("Unexpected sibBase");
++				if ((unsigned)insn->sibBase >= SIB_BASE_max)
+ 					return true;
 -				}
--				if (readSIB(insn, materialize) ||
--				    readDisplacement(insn, materialize))
--					return -1;
--				break;
--			case 0x5: // RIP-relative
--				if (materialize) {
--					insn->eaBase = EA_BASE_NONE;
--				}
--				insn->eaDisplacement = EA_DISP_32;
--				if (readDisplacement(insn, materialize))
--					return -1;
--				break;
--			default:
--				if (materialize) {
--					insn->eaBase =
--						(EABase)(eaBaseBase + rm);
--				}
--				break;
--			}
--			break;
--		case 0x1:
--			if (materialize) {
-+				lowRM == 5 ? EA_DISP_32 : EA_DISP_NONE;
-+		} else if (mod == 1) {
-+			insn->eaDisplacement = EA_DISP_8;
-+			if (materialize)
- 				insn->displacementSize = 1;
--			}
--			/* FALLTHROUGH */
--		case 0x2:
--			insn->eaDisplacement =
--				(mod == 0x1 ? EA_DISP_8 : EA_DISP_32);
--			switch (rm & 7) {
--			case 0x4: // SIB byte is present
--				if (materialize) {
--					insn->eaBase = EA_BASE_sib;
--				}
--				if (readSIB(insn, materialize) ||
--				    readDisplacement(insn, materialize))
--					return -1;
--				break;
--			default:
--				if (materialize) {
--					insn->eaBase =
--						(EABase)(eaBaseBase + rm);
--				}
--				if (readDisplacement(insn, materialize))
--					return -1;
--				break;
--			}
--			break;
--		case 0x3:
--			insn->eaDisplacement = EA_DISP_NONE;
-+		} else {
-+			insn->eaDisplacement = EA_DISP_32;
-+		}
-+
-+		if (lowRM == 4) {
-+			if (materialize)
-+				insn->eaBase = mod == 0 && insn->addressSize == 8 ?
-+						       EA_BASE_sib64 : EA_BASE_sib;
-+			if (readSIB(insn, materialize, mod == 0))
-+				return -1;
-+		} else if (mod == 0 && lowRM == 5) {
-+			if (materialize)
-+				insn->eaBase = EA_BASE_NONE;
-+		} else {
- 			if (materialize) {
--				insn->eaBase =
--					(EABase)(insn->eaRegBase + rm + evexrm);
-+				const EABase base = insn->addressSize == 4 ?
-+							    EA_BASE_EAX : EA_BASE_RAX;
-+				insn->eaBase = (EABase)(base + rm);
++				/* Both enum ranges use REGS_32BIT followed by REGS_64BIT. */
++				translateRegister(mcInst,
++						  (Reg)(MODRM_REG_EAX +
++							(insn->sibBase - SIB_BASE_EAX)),
++						  emitOperands);
  			}
--			break;
-+			if (mod == 0)
-+				break;
- 		}
- 
+ 		} else {
+ 			createRegisterOperand(mcInst, 0, emitOperands);
+@@ -1088,21 +1091,10 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 			if (!insn->hasRex2)
+ 				insn->apxEvexGprIndex = true;
+ 		} else if (insn->sibIndex != SIB_INDEX_NONE) {
+-			switch (insn->sibIndex) {
+-			default:
+-				//debug("Unexpected sibIndex");
++			const unsigned index = (unsigned)insn->sibIndex;
++			if (index < SIB_INDEX_EAX || index >= ARR_SIZE(addressRegnums))
+ 				return true;
+-#define ENTRY(x) \
+-	case SIB_INDEX_##x: \
+-		indexReg = X86_##x; \
 -		break;
-+		return readDisplacement(insn, materialize);
- 	}
- 	} /* switch (insn->addressSize) */
+-				EA_BASES_32BIT
+-				EA_BASES_64BIT
+-				REGS_XMM
+-				REGS_YMM
+-				REGS_ZMM
+-#undef ENTRY
+-			}
++			indexReg = addressRegnums[index];
+ 		} else {
+ 			// Use EIZ/RIZ for a few ambiguous cases where the SIB byte is present,
+ 			// but no index is used and modrm alone should have been enough.
+@@ -1185,27 +1177,10 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 			break;
+ 		default:
+ 			indexReg = 0;
+-			switch (insn->eaBase) {
+-			default:
+-				//debug("Unexpected eaBase");
++			if ((unsigned)insn->eaBase >= EA_REG_AL)
+ 				return true;
+-				// Here, we will use the fill-ins defined above.  However,
+-				//   BX_SI, BX_DI, BP_SI, and BP_DI are all handled above and
+-				//   sib and sib64 were handled in the top-level if, so they're only
+-				//   placeholders to keep the compiler happy.
+-#define ENTRY(x) \
+-	case EA_BASE_##x: \
+-		createRegisterOperand(mcInst, X86_##x, emitOperands); \
+-		break;
+-				ALL_EA_BASES
+-#undef ENTRY
+-#define ENTRY(x) case EA_REG_##x:
+-				ALL_REGS
+-#undef ENTRY
+-				//debug("A R/M memory operand may not be a register; "
+-				//      "the base field must be a base.");
+-				return true;
+-			}
++			createRegisterOperand(mcInst, addressRegnums[insn->eaBase],
++					      emitOperands);
+ 			}
+ 		}
  

@@ -89,18 +89,18 @@ try:
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert objects==['X86DisassemblerDecoder.c.o'],objects
+        assert 'X86Disassembler.c.o' in objects and set(objects)<={'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'},objects
     import re
     run('clang','-O2','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',r/'guard.c','-ldl','-o',w/'guard')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
     domain={}
     for tag in ('lane','word'):
         result=get(w/'guard',w/'probe-base.so',w/('probe-'+tag+'.so'))
-        count,rejected=map(int,re.findall(r'[0-9]+',result))
+        count,rejected,partial=map(int,re.findall(r'[0-9]+',result))
         output=list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))
-        assert count==4284672 and rejected>500000 and output[0]==2135808 and min(output)>0
-        domain[tag]=dict(raw=count,rejected=rejected,public=output)
-    assert domain['lane']==domain['word'];save('modrm-domain',domain)
+        assert count>500000 and rejected>5000 and partial>500 and output[0]==2135808 and min(output)>0
+        domain[tag]=dict(raw=count,rejected=rejected,partial=partial,public=output)
+    assert domain['lane']==domain['word'];save('address-register-domain',domain)
     program_hits={}
     os.link(w/'x86-base',w/'runner')
     for route in ('public','fixed'):run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))

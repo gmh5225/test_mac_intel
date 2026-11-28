@@ -1,54 +1,71 @@
+#include "MCInst.h"
 #include "arch/X86/X86DisassemblerDecoder.h"
 #include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <unistd.h>
 
-typedef int (*reader)(InternalInstruction *, bool);
-int main(int argc, char **argv) {
-    if (argc != 3) return 2;
-    reader f[2];
-    for (unsigned i=0;i<2;++i) {
-        void *d=dlopen(argv[i+1],RTLD_NOW|RTLD_LOCAL);
-        if (!d || !(f[i]=(reader)dlsym(d,"study_read_modrm"))) return 3;
+typedef bool (*translate)(MCInst *, InternalInstruction *, OperandType, bool);
+typedef size_t (*extent)(unsigned);
+static translate visitor[2];
+static unsigned long long states, rejects, partial;
+
+static int check(int base, int sib, int index, unsigned flags, unsigned mode)
+{
+    InternalInstruction a = { 0 }, b;
+    MCInst left, right;
+    memset(&left,0xa5,sizeof(left));
+    left.size=(uint8_t)(flags%4);
+    memcpy(&right,&left,sizeof(right));
+    a.mode=mode==0 ? MODE_16BIT : mode==1 ? MODE_32BIT : MODE_64BIT;
+    a.eaBase=(EABase)base;
+    a.sibBase=(SIBBase)sib;
+    a.sibIndex=(SIBIndex)index;
+    a.eaDisplacement=(EADisplacement)(flags%4);
+    a.displacement=(flags & 1) ? INT32_MIN : 0x7fffffff;
+    a.addressSize=(uint8_t)((flags & 8) && mode==0 ? 0 : 2u<<mode);
+    a.segmentOverride=(SegmentOverride)(flags%SEG_OVERRIDE_max);
+    a.sib=(uint8_t)(sib*7+index+flags);
+    a.orgModRM=(uint8_t)(flags*13+base);
+    a.sibScale=(uint8_t)(1u<<(flags%4));
+    a.prefix3=(flags & 2) ? 0x67 : 0;
+    a.hasRex2=(flags & 4)!=0;
+    a.rex2Prefix=(uint8_t)(0x10*(flags%4)+(flags/4));
+    a.apxEvexB4=(flags & 2)!=0;
+    a.apxEvexX4=(flags & 8)!=0;
+    a.vectorExtensionPrefix[1]=(uint8_t)(index^flags);
+    memcpy(&b,&a,sizeof(b));
+    OperandType type=(flags & 4) ? TYPE_MVSIBZ : TYPE_M;
+    bool emit=(flags & 1)!=0;
+    bool x=visitor[0](&left,&a,type,emit);
+    bool y=visitor[1](&right,&b,type,emit);
+    if(x!=y || memcmp(&left,&right,sizeof(left)) || memcmp(&a,&b,sizeof(a))) {
+        fprintf(stderr,"base=%d sib=%d index=%d flags=%u mode=%u reject=%d/%d ops=%u/%u\n",base,sib,index,flags,mode,x,y,left.size,right.size);
+        return 0;
     }
-    size_t page=(size_t)sysconf(_SC_PAGESIZE);
-    uint8_t *mem=mmap(0,2*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON,-1,0);
-    if (mem==MAP_FAILED || mprotect(mem+page,page,PROT_NONE)) return 4;
-    uint8_t bytes[6]={0,0,0x80,0x37,0xff,0xa2};
-    unsigned long long count=0, failed=0;
-    for (unsigned mr=0;mr<256;++mr)
-    for (unsigned index=0;index<((mr&7)==4 && (mr>>6)!=3 ? 256u : 1u);++index)
-    for (unsigned mode=0;mode<3;++mode)
-    for (unsigned n=0;n<=sizeof(bytes);++n) {
-        bytes[0]=(uint8_t)mr; bytes[1]=(uint8_t)index;
-        uint8_t *data=mem+page-n;
-        memcpy(data,bytes,n);
-        for (unsigned v=0;v<16;++v)
-        for (unsigned full=0;full<2;++full) {
-            InternalInstruction a,b;
-            memset(&a,0,sizeof(a));
-            a.code=data; a.codeSize=n;
-            a.mode=mode==0?MODE_16BIT:(mode==1?MODE_32BIT:MODE_64BIT);
-            a.addressSize=2u<<mode; a.registerSize=2u<<((mode+v)%3);
-            a.rexPrefix=(uint8_t)(0x40|v);
-            a.vectorExtensionType=(v&8)?TYPE_EVEX:TYPE_NO_VEX_XOP;
-            a.vectorExtensionPrefix[1]=(uint8_t)(index^0x8b);
-            a.firstByte=0x0f; a.opcodeType=TWOBYTE; a.opcode=(uint8_t)((v&2)?0x22:0x48);
-            a.consumedModRM=(v==15); a.consumedSIB=!!(v&2); a.consumedDisplacement=!!(v&4);
-            a.eaDisplacement=EA_DISP_16; a.displacement=-73; a.displacementOffset=9;
-            a.eaBase=EA_BASE_NONE; a.displacementSize=3; a.sibScale=4;
-            memcpy(&b,&a,sizeof(b));
-            int x=f[0](&a,full), y=f[1](&b,full);
-            if (x!=y || memcmp(&a,&b,sizeof(a))) {
-                fprintf(stderr,"ModRM=%x SIB=%x mode=%u size=%u flags=%u return=%d/%d\n",mr,index,mode,n,v,x,y);
-                return 1;
-            }
-            ++count; failed+=x!=0;
+    states++;
+    rejects+=(unsigned)x;
+    partial+=x && left.size!=flags%4;
+    return 1;
+}
+int main(int argc,char **argv)
+{
+    if(argc!=3)return 2;
+    for(unsigned n=0;n<2;++n) {
+        void *h=dlopen(argv[n+1],RTLD_NOW|RTLD_LOCAL);
+        if(!h){fprintf(stderr,"%s\n",dlerror());return 3;}
+        visitor[n]=(translate)dlsym(h,"study_address");
+        extent size=(extent)dlsym(h,"study_size");
+        if(!visitor[n] || !size || size(0)!=sizeof(MCInst) || size(1)!=sizeof(InternalInstruction))return 4;
+    }
+    for(unsigned mode=0;mode<3;++mode) for(unsigned flags=0;flags<16;++flags) {
+        for(int base=-2;base<=EA_max+1;++base)
+            if(!check(base,SIB_BASE_NONE,SIB_INDEX_NONE,flags,mode))return 5;
+        for(int sib=-2;sib<=SIB_BASE_max+1;++sib)for(int index=-2;index<=SIB_INDEX_max+1;++index) {
+            if(!check(EA_BASE_sib,sib,index,flags,mode) || !check(EA_BASE_sib64,sib,index,flags,mode))return 6;
         }
     }
-    if (munmap(mem,2*page)) return 5;
-    printf("%llu exact ModR/M reader states including %llu rejected or truncated inputs\n",count,failed);
+    printf("%llu %llu %llu\n",states,rejects,partial);
+    return !rejects || !partial;
 }
+
