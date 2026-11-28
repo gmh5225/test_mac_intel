@@ -16,6 +16,9 @@ def interval(values):
 w=Path(tempfile.mkdtemp());project=w/'project';build=w/'build';ad=w/'adapter'
 try:
     assert get('git','-C',base,'rev-parse','HEAD').strip()==m['checkout_commit'] and get('git','-C',base,'write-tree').strip()==m['checkout_tree']
+    assert q['commit']==m['candidate'] and q['parent']==m['checkout_commit'] and sha(r/'candidate.patch')==q['sha256']
+    run('git','-C',base,'apply','--index',r/'candidate.patch')
+    assert get('git','-C',base,'write-tree').strip()==q['tree']
     assert get('git','-C',root,'rev-parse','HEAD').strip()==dev
     assert get('git','-C',ice,'rev-parse','HEAD').strip()==m['iced_revision']
     assert all(sha(r/f)==v for f,v in m['drivers'].items())
