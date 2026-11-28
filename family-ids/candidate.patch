@@ -30,7 +30,7 @@ index 8c8b9d01..0f4980a0 100644
  		}
  		return false;
 diff --git a/arch/BPF/BPFInstPrinter.c b/arch/BPF/BPFInstPrinter.c
-index 25566301..03e0b62a 100644
+index 25566301..39f6a0b7 100644
 --- a/arch/BPF/BPFInstPrinter.c
 +++ b/arch/BPF/BPFInstPrinter.c
 @@ -115,15 +115,10 @@ static void convert_operands(MCInst *MI, cs_bpf *bpf)
@@ -53,7 +53,33 @@ index 25566301..03e0b62a 100644
  			break;
  		case BPF_MODE_MEM:
  			if (EBPF_MODE(MI->csh->mode)) {
-@@ -330,17 +325,13 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
+@@ -271,6 +266,16 @@ static inline void print_token(SStream *O, const char *text)
+ 		SStream_concat(O, text);
+ }
+ 
++static void print_register(MCInst *MI, SStream *O, bpf_reg reg)
++{
++	const BPFRegisterName *name = BPF_getRegisterName((csh)MI->csh, reg);
++	if (name && can_write_token(O)) {
++		SStream_concat0_small(O, name->text, name->length);
++		return;
++	}
++	print_token(O, name ? name->text : NULL);
++}
++
+ static void print_signed_offset(SStream *O, int16_t offset)
+ {
+ 	/* A prefixed markup has one closing delimiter per original token. */
+@@ -294,7 +299,7 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
+ 		print_token(O, "invalid");
+ 		break;
+ 	case BPF_OP_REG:
+-		print_token(O, BPF_reg_name((csh)MI->csh, op->reg));
++		print_register(MI, O, op->reg);
+ 		break;
+ 	case BPF_OP_IMM:
+ 		if (can_write_token(O)) {
+@@ -330,21 +335,16 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
  		if (op->is_pkt && EBPF_MODE(MI->csh->mode)) {
  			print_token(O, "skb");
  
@@ -73,7 +99,91 @@ index 25566301..03e0b62a 100644
 +				printInt32HexOffset(O, (int32_t)op->mem.disp);
  		} else {
  			if (op->mem.base != BPF_REG_INVALID)
- 				print_token(O, BPF_reg_name((csh)MI->csh,
+-				print_token(O, BPF_reg_name((csh)MI->csh,
+-							    op->mem.base));
++				print_register(MI, O, op->mem.base);
+ 			if (op->mem.disp != 0) {
+ 				if (op->mem.base != BPF_REG_INVALID) {
+ 					// if operation is signed, then it always uses off, not k
+diff --git a/arch/BPF/BPFMapping.c b/arch/BPF/BPFMapping.c
+index 7ba880fc..a95f9cda 100644
+--- a/arch/BPF/BPFMapping.c
++++ b/arch/BPF/BPFMapping.c
+@@ -180,28 +180,40 @@ const char *BPF_insn_name(csh handle, unsigned int id)
+ #endif
+ }
+ 
+-const char *BPF_reg_name(csh handle, unsigned int reg)
++const BPFRegisterName *BPF_getRegisterName(csh handle, unsigned int reg)
+ {
+ #ifndef CAPSTONE_DIET
++#define BPF_REGISTER(name) { name, sizeof(name) - 1 }
++	static const BPFRegisterName names[BPF_REG_ENDING] = {
++		[BPF_REG_A] = BPF_REGISTER("a"),
++		[BPF_REG_X] = BPF_REGISTER("x"),
++		[BPF_REG_R0] = BPF_REGISTER("r0"),
++		[BPF_REG_R1] = BPF_REGISTER("r1"),
++		[BPF_REG_R2] = BPF_REGISTER("r2"),
++		[BPF_REG_R3] = BPF_REGISTER("r3"),
++		[BPF_REG_R4] = BPF_REGISTER("r4"),
++		[BPF_REG_R5] = BPF_REGISTER("r5"),
++		[BPF_REG_R6] = BPF_REGISTER("r6"),
++		[BPF_REG_R7] = BPF_REGISTER("r7"),
++		[BPF_REG_R8] = BPF_REGISTER("r8"),
++		[BPF_REG_R9] = BPF_REGISTER("r9"),
++		[BPF_REG_R10] = BPF_REGISTER("r10"),
++	};
++#undef BPF_REGISTER
+ 	if (EBPF_MODE(((cs_struct *)handle)->mode)) {
+-		if (reg < BPF_REG_R0 || reg > BPF_REG_R10)
+-			return NULL;
+-		static const char reg_names[11][4] = { "r0", "r1", "r2", "r3",
+-						       "r4", "r5", "r6", "r7",
+-						       "r8", "r9", "r10" };
+-		return reg_names[reg - BPF_REG_R0];
++		if (reg >= BPF_REG_R0 && reg <= BPF_REG_R10)
++			return &names[reg];
++	} else if (reg == BPF_REG_A || reg == BPF_REG_X) {
++		return &names[reg];
+ 	}
+-
+-	/* cBPF mode */
+-	if (reg == BPF_REG_A)
+-		return "a";
+-	else if (reg == BPF_REG_X)
+-		return "x";
+-	else
+-		return NULL;
+-#else
+-	return NULL;
+ #endif
++	return NULL;
++}
++
++const char *BPF_reg_name(csh handle, unsigned int reg)
++{
++	const BPFRegisterName *name = BPF_getRegisterName(handle, reg);
++	return name ? name->text : NULL;
+ }
+ 
+ void BPF_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+diff --git a/arch/BPF/BPFMapping.h b/arch/BPF/BPFMapping.h
+index 9812d77d..1d4b2a12 100644
+--- a/arch/BPF/BPFMapping.h
++++ b/arch/BPF/BPFMapping.h
+@@ -12,6 +12,12 @@ bool BPF_getFeature(const cs_mode mode, const cs_mode feature);
+ 
+ #define EBPF_MODE(mode) (((mode) & CS_MODE_BPF_EXTENDED) != 0)
+ 
++typedef struct BPFRegisterName {
++	char text[4];
++	uint8_t length;
++} BPFRegisterName;
++
++const BPFRegisterName *BPF_getRegisterName(csh handle, unsigned int reg);
+ const char *BPF_group_name(csh handle, unsigned int id);
+ const char *BPF_insn_name(csh handle, unsigned int id);
+ const char *BPF_reg_name(csh handle, unsigned int reg);
 diff --git a/tests/MC/BPF/extended-all.yaml b/tests/MC/BPF/extended-all.yaml
 index 823aa5bd..81e87f0f 100644
 --- a/tests/MC/BPF/extended-all.yaml
