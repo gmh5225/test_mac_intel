@@ -42,37 +42,32 @@ try:
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
     fix=rd(r/'fix.json');assert fix['parent']==q['commit'] and sha(r/'fix.patch')==fix['sha256']
-    reference=rd(r/'dos.json');subject=reference['image'];dos=w/'COMMAND.COM'
-    run('curl','-fsSL','--retry','3','--max-time','80','https://raw.githubusercontent.com/microsoft/MS-DOS/'+subject['revision']+'/'+subject['path'],'-o',dos)
-    assert sha(dos)==subject['sha256'] and dos.read_bytes()[subject['offset']:subject['offset']+4].hex()==subject['bytes']
-    images={};dos_results={}
+    images={};traces={};units={}
+    fixture=(r/'cases.tsv').read_bytes();expected=rd(r/'expected.json')
     for tag in ('base','fixed'):
         if tag=='fixed':
+            run('git','-C',base,'update-index','--refresh')
             run('git','-C',base,'apply','--index',r/'fix.patch');assert get('git','-C',base,'write-tree').strip()==fix['tree']
             run(sys.executable,'-B',base/'suite/synctools/x86_mapping_counts.py','--check');run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        run('clang','-std=c11','-O2','-I',base/'include',r/'dos.c',lib,'-o',w/'dos-access')
-        observed=[line.split('\t') for line in get(w/'dos-access',dos,str(subject['offset'])).splitlines()]
-        assert observed==reference['capstone']['full_candidate' if tag=='fixed' else 'published']['observed']
-        dos_results[tag]=observed;save('command-com',dict(records=dos_results,subject=subject))
-        if tag=='fixed':
-            run('clang','-std=c11','-O2','-I',base/'include',base/'tests/unit/x86_reg_access.c',lib,'-o',w/'string-unit');run(w/'string-unit')
+        run('clang','-std=c11','-O2','-I',base/'include',r/'unit.c',lib,'-o',w/'unit')
+        obs=sp.run([w/'unit'],text=True,capture_output=True)
+        assert (obs.returncode==0)==(tag=='fixed') and (tag=='fixed' or 'INS destination index' in obs.stderr),(tag,obs)
+        units[tag]=dict(status=obs.returncode,stderr=obs.stderr);save('new-unit',units)
+        run('clang','-std=c11','-O2','-I',base/'include',r/'string-cases.c',lib,'-o',w/('string-'+tag))
+        traces[tag]=[list(map(int,row.split())) for row in sp.check_output([w/('string-'+tag)],input=fixture).splitlines()]
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed=[Path(k).name for k,v in images['base']['objects'].items()if images['fixed']['objects'][k]!=v]
-    assert 'X86Mapping.c.o' in changed and set(changed)<={'X86Mapping.c.o','X86Disassembler.c.o','X86DisassemblerDecoder.c.o'},changed
+    assert changed==['X86Mapping.c.o'],changed
     save('linked',dict(images=images,changed=changed,source=fix,dev=dev,iced=m['iced_revision']))
-    check=r/'string-cases.c';fixture=(r/'cases.tsv').read_bytes()
-    expected=rd(r/'expected.json');assert len(expected)==len(fixture.splitlines())==3584
-    run('clang','-O2','-I',base/'include',check,lib,'-o',w/'check-registers')
-    rows=sp.check_output([w/'check-registers'],input=fixture).splitlines();assert len(rows)==14336
-    for pos,row in enumerate(rows):
-        i,a,t,size,ident,ops,mn,rr,ww,dup=map(int,row.split())
-        assert (i,a,t)==(pos//4,(pos//2)%2,pos%2) and size>0 and ident and dup==0
-        assert [rr,ww]==(expected[i][:2] if t else expected[i][2:])
-    save('string-encodings',dict(count=len(expected),checks=len(rows),digest=hashlib.sha256(b'\n'.join(rows)).hexdigest()))
+    from indices import audit
+    proof=audit(traces['base'],traces['fixed'],fixture,expected,2);save('string-encodings',proof)
+    if platform.machine()=='x86_64':
+        from firmware import capture
+        capture(w,save,get,run,fixture)
     os.link(w/'x86-base',w/'runner')
     for route in ('public','fixed'):run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')

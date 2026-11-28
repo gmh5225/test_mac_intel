@@ -1,98 +1,3 @@
-diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
-index a56ed486..16e19442 100644
---- a/arch/X86/X86DisassemblerTranslator.h
-+++ b/arch/X86/X86DisassemblerTranslator.h
-@@ -207,53 +207,31 @@ static const uint8_t segmentRegnums[SEG_OVERRIDE_max] = {
- 	X86_CS, X86_SS, X86_DS, X86_ES, X86_FS, X86_GS
- };
- 
--/// translateSrcIndex   - Appends a source index operand to an MCInst.
--///
--/// @param mcInst       - The MCInst to append to.
--/// @param insn         - The internal instruction.
--static bool translateSrcIndex(MCInst *mcInst, InternalInstruction *insn,
--			      bool emitOperands)
--{
--	unsigned baseRegNo;
--
--	if (insn->mode == MODE_64BIT)
--		baseRegNo = insn->hasAdSize ? X86_ESI : X86_RSI;
--	else if (insn->mode == MODE_32BIT)
--		baseRegNo = insn->hasAdSize ? X86_SI : X86_ESI;
--	else {
--		// assert(insn->mode == MODE_16BIT);
--		baseRegNo = insn->hasAdSize ? X86_ESI : X86_SI;
--	}
--
--	createRegisterOperand(mcInst, baseRegNo, emitOperands);
--
--	createRegisterOperand(mcInst, segmentRegnums[insn->segmentOverride],
--			      emitOperands);
--
--	return false;
--}
--
--/// translateDstIndex   - Appends a destination index operand to an MCInst.
--///
--/// @param mcInst       - The MCInst to append to.
--/// @param insn         - The internal instruction.
--static bool translateDstIndex(MCInst *mcInst, InternalInstruction *insn,
--			      bool emitOperands)
-+/* The prefix reader has already selected the effective address size. Both
-+ * string operands use it, including the address-size override in long mode. */
-+#if defined(_MSC_VER)
-+__declspec(noinline)
-+#elif defined(__GNUC__)
-+__attribute__((noinline))
-+#endif
-+static void translateStringIndex(MCInst *mcInst,
-+				 const InternalInstruction *insn, bool source)
- {
--	unsigned baseRegNo;
--
--	if (insn->mode == MODE_64BIT)
--		baseRegNo = insn->hasAdSize ? X86_EDI : X86_RDI;
--	else if (insn->mode == MODE_32BIT)
--		baseRegNo = insn->hasAdSize ? X86_DI : X86_EDI;
--	else {
--		// assert(insn->mode == MODE_16BIT);
--		baseRegNo = insn->hasAdSize ? X86_EDI : X86_DI;
-+	unsigned index;
-+	if (insn->addressSize == 2)
-+		index = source ? X86_SI : X86_DI;
-+	else if (insn->addressSize == 4)
-+		index = source ? X86_ESI : X86_EDI;
-+	else
-+		index = source ? X86_RSI : X86_RDI;
-+
-+	MCOperand_CreateReg0(mcInst, index);
-+	if (source) {
-+		MCOperand_CreateReg0(mcInst, segmentRegnums[insn->segmentOverride]);
-+		/* The public ID mapper consumes the segment before printing. */
-+		if (mcInst->csh->detail_opt)
-+			mcInst->flat_insn->detail->x86.prefix[1] = insn->prefix1;
- 	}
--
--	createRegisterOperand(mcInst, baseRegNo, emitOperands);
--
--	return false;
- }
- 
- X86_TRANSLATE_INLINE uint64_t
-@@ -1349,9 +1327,11 @@ CASE_ENCODING_VSIB:
- 		createImmediateOperand(mcInst, insn->RC, emitOperands);
- 		return false;
- 	case ENCODING_SI:
--		return translateSrcIndex(mcInst, insn, emitOperands);
- 	case ENCODING_DI:
--		return translateDstIndex(mcInst, insn, emitOperands);
-+		if (emitOperands)
-+			translateStringIndex(mcInst, insn,
-+					     operand->encoding == ENCODING_SI);
-+		return false;
- 	case ENCODING_RB:
- 	case ENCODING_RW:
- 	case ENCODING_RD:
 diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
 index bc315806..8f05e235 100644
 --- a/arch/X86/X86GenMappingCounts.inc
@@ -126,305 +31,34 @@ index bc315806..8f05e235 100644
  	1089, // X86_INT1
  	1122, // X86_INT3
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 735660ea..3378b893 100644
+index 735660ea..c2408d89 100644
 --- a/arch/X86/X86Mapping.c
 +++ b/arch/X86/X86Mapping.c
-@@ -10308,6 +10308,54 @@ static inline unsigned int find_insn_h(cs_struct *h, unsigned int id)
- #include "X86GenMappingCounts.inc"
- #endif
- 
-+#ifndef CAPSTONE_DIET
-+/* The mapping rows use ESI and EDI as canonical string indices. A source
-+ * row reads ESI even when its segment override selects the destination segment. */
-+static bool map_string_indices(uint16_t *regs, unsigned count, x86_reg si,
-+			       x86_reg di)
-+{
-+	bool source = false;
-+	for (unsigned i = 0; i < count; ++i) {
-+		if (regs[i] == X86_REG_ESI) {
-+			regs[i] = si;
-+			source = true;
-+		} else if (regs[i] == X86_REG_EDI) {
-+			regs[i] = di;
-+		}
-+	}
-+	return source;
-+}
-+
-+#if defined(_MSC_VER)
-+__declspec(noinline)
-+#elif defined(__GNUC__)
-+__attribute__((noinline))
-+#endif
-+static void map_string_registers(cs_detail *detail, cs_mode mode)
-+{
-+	unsigned width = detail->x86.addr_size;
-+	x86_reg si = width == 2 ? X86_REG_SI :
-+		     width == 4 ? X86_REG_ESI :
-+				  X86_REG_RSI;
-+	x86_reg di = width == 2 ? X86_REG_DI :
-+		     width == 4 ? X86_REG_EDI :
-+				  X86_REG_RDI;
-+	bool source = map_string_indices(detail->regs_read,
-+					 detail->regs_read_count, si, di);
-+	if (width != 4)
-+		map_string_indices(detail->regs_write, detail->regs_write_count,
-+				   si, di);
-+	if (source) {
-+		uint8_t prefix = detail->x86.prefix[1];
-+		x86_reg segment = prefix ? apx_segment_register(prefix) :
-+					   X86_REG_DS;
-+		if (mode != CS_MODE_64 || segment == X86_REG_FS ||
-+		    segment == X86_REG_GS)
-+			detail->regs_read[detail->regs_read_count++] = segment;
-+	}
-+}
-+#endif
-+
- // given internal insn id, return public instruction info
- void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- {
-@@ -10465,32 +10513,6 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- 			case X86_INS_LODSD:
- 			case X86_INS_LODSQ:
- 			case X86_INS_LODSW:
+@@ -10621,10 +10621,11 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+ 			case X86_INS_INSB:
+ 			case X86_INS_INSW:
+ 			case X86_INS_INSD:
 -				switch (mode) {
--				default:
--					break;
++				/* INS advances the destination in the effective address size. */
++				switch (insn->detail->x86.addr_size) {
+ 				default:
+ 					break;
 -				case CS_MODE_16:
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_ESI, X86_REG_SI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_ESI, X86_REG_SI);
--					break;
++				case 2:
+ 					arr_replace(
+ 						insn->detail->regs_read,
+ 						insn->detail->regs_read_count,
+@@ -10634,7 +10635,7 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+ 						insn->detail->regs_write_count,
+ 						X86_REG_EDI, X86_REG_DI);
+ 					break;
 -				case CS_MODE_64:
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_ESI, X86_REG_RSI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_ESI, X86_REG_RSI);
--					break;
--				}
--				break;
--
- 			case X86_INS_SCASB:
- 			case X86_INS_SCASD:
- 			case X86_INS_SCASW:
-@@ -10499,32 +10521,6 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- 			case X86_INS_STOSD:
- 			case X86_INS_STOSQ:
- 			case X86_INS_STOSW:
--				switch (mode) {
--				default:
--					break;
--				case CS_MODE_16:
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_EDI, X86_REG_DI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_EDI, X86_REG_DI);
--					break;
--				case CS_MODE_64:
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_EDI, X86_REG_RDI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_EDI, X86_REG_RDI);
--					break;
--				}
--				break;
--
- 			case X86_INS_CMPSB:
- 			case X86_INS_CMPSD:
- 			case X86_INS_CMPSQ:
-@@ -10533,47 +10529,14 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- 			case X86_INS_MOVSW:
- 			case X86_INS_MOVSD:
- 			case X86_INS_MOVSQ:
--				switch (mode) {
--				default:
--					break;
--				case CS_MODE_16:
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_EDI, X86_REG_DI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_EDI, X86_REG_DI);
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_ESI, X86_REG_SI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_ESI, X86_REG_SI);
--					break;
--				case CS_MODE_64:
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_EDI, X86_REG_RDI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_EDI, X86_REG_RDI);
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_ESI, X86_REG_RSI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_ESI, X86_REG_RSI);
--					break;
--				}
--				break;
-+			case X86_INS_INSB:
-+			case X86_INS_INSW:
-+			case X86_INS_INSD:
-+			case X86_INS_OUTSB:
-+			case X86_INS_OUTSW:
-+			case X86_INS_OUTSD:
-+				map_string_registers(insn->detail, mode);
-+				goto implicit_registers_done;
- 
- 			case X86_INS_ENTER:
- 			case X86_INS_LEAVE:
-@@ -10617,94 +10580,11 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- 						X86_REG_ESP, X86_REG_RSP);
- 				}
- 				break;
--
--			case X86_INS_INSB:
--			case X86_INS_INSW:
--			case X86_INS_INSD:
--				switch (mode) {
--				default:
--					break;
--				case CS_MODE_16:
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_EDI, X86_REG_DI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_EDI, X86_REG_DI);
--					break;
--				case CS_MODE_64:
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_EDI, X86_REG_RDI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_EDI, X86_REG_RDI);
--					break;
--				}
--				break;
--
--			case X86_INS_OUTSB:
--			case X86_INS_OUTSW:
--			case X86_INS_OUTSD:
--				switch (mode) {
--				default:
--					break;
--				case CS_MODE_64:
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_ESI, X86_REG_RSI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_ESI, X86_REG_RSI);
--					break;
--				case CS_MODE_16:
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_ESI, X86_REG_SI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_ESI, X86_REG_SI);
--					break;
--				}
--				break;
- 			}
- 
- 			switch (insn->id) {
- 			default:
- 				break;
--			case X86_INS_LODSB:
--			case X86_INS_LODSD:
--			case X86_INS_LODSW:
--			case X86_INS_CMPSB:
--			case X86_INS_CMPSD:
--			case X86_INS_CMPSW:
--			case X86_INS_MOVSB:
--			case X86_INS_MOVSW:
--			case X86_INS_MOVSD:
--			case X86_INS_OUTSB:
--			case X86_INS_OUTSW:
--			case X86_INS_OUTSD:
--				switch (mode) {
--				default:
--					break;
--				case CS_MODE_16:
--				case CS_MODE_32: {
--					int pos = insn->detail->regs_read_count;
--					insn->detail->regs_read[pos] =
--						X86_REG_DS;
--					insn->detail->regs_read_count += 1;
--				} break;
--				}
--				break;
--
- 			case X86_INS_JMP:
- 			case X86_INS_LJMP:
- 				switch (mode) {
-@@ -11678,9 +11558,9 @@ static void add_cx(MCInst *MI)
- 	if (MI->csh->detail_opt) {
- 		x86_reg cx;
- 
--		if (x86_has_feature(MI->csh->mode, CS_MODE_16))
-+		if (MI->flat_insn->detail->x86.addr_size == 2)
- 			cx = X86_REG_CX;
--		else if (x86_has_feature(MI->csh->mode, CS_MODE_32))
-+		else if (MI->flat_insn->detail->x86.addr_size == 4)
- 			cx = X86_REG_ECX;
- 		else // 64-bit
- 			cx = X86_REG_RCX;
-@@ -12047,7 +11927,8 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 			break;
- 		case X86_OP_MEM:
- 			// registers appeared in memory references always being read
--			if ((op->mem.segment != X86_REG_INVALID)) {
-+			if (op->mem.segment != X86_REG_INVALID &&
-+			    !arr_exist(regs_read, read_count, op->mem.segment)) {
- 				regs_read[read_count] = op->mem.segment;
- 				read_count++;
- 			}
++				case 8:
+ 					arr_replace(
+ 						insn->detail->regs_read,
+ 						insn->detail->regs_read_count,
 diff --git a/arch/X86/X86MappingInsn.inc b/arch/X86/X86MappingInsn.inc
-index 42c2a56c..5c15e6b8 100644
+index 42c2a56c..1cbd9b91 100644
 --- a/arch/X86/X86MappingInsn.inc
 +++ b/arch/X86/X86MappingInsn.inc
 @@ -6229,7 +6229,7 @@
@@ -445,17 +79,8 @@ index 42c2a56c..5c15e6b8 100644
  #endif
  },
  
-@@ -17835,7 +17835,7 @@
- {
- 	X86_STOSQ, X86_INS_STOSQ, 0,
- #ifndef CAPSTONE_DIET
--	{ X86_REG_RAX, X86_REG_RDI, X86_REG_EFLAGS, 0 }, { X86_REG_RDI, 0 }, { 0 }, 0, 0
-+	{ X86_REG_RAX, X86_REG_EDI, X86_REG_EFLAGS, 0 }, { X86_REG_EDI, 0 }, { 0 }, 0, 0
- #endif
- },
- 
 diff --git a/arch/X86/X86MappingInsn_reduce.inc b/arch/X86/X86MappingInsn_reduce.inc
-index d55e55ac..fb855273 100644
+index d55e55ac..e063a417 100644
 --- a/arch/X86/X86MappingInsn_reduce.inc
 +++ b/arch/X86/X86MappingInsn_reduce.inc
 @@ -3590,7 +3590,7 @@
@@ -476,142 +101,78 @@ index d55e55ac..fb855273 100644
  #endif
  },
  
-@@ -9302,7 +9302,7 @@
- {
- 	X86_STOSQ, X86_INS_STOSQ, 0,
- #ifndef CAPSTONE_DIET
--	{ X86_REG_RAX, X86_REG_RDI, X86_REG_EFLAGS, 0 }, { X86_REG_RDI, 0 }, { 0 }, 0, 0
-+	{ X86_REG_RAX, X86_REG_EDI, X86_REG_EFLAGS, 0 }, { X86_REG_EDI, 0 }, { 0 }, 0, 0
- #endif
- },
- 
 diff --git a/tests/unit/x86_reg_access.c b/tests/unit/x86_reg_access.c
-index d9dd18e2..e9d46b5d 100644
+index d9dd18e2..949b09af 100644
 --- a/tests/unit/x86_reg_access.c
 +++ b/tests/unit/x86_reg_access.c
-@@ -607,6 +607,114 @@ static bool check_vector_compare_flags(void)
+@@ -772,6 +772,55 @@ static bool check_scalar_segment_reads(void)
  	return true;
  }
  
-+/* Source and destination indices and the REP count use address size. */
-+static bool check_string_registers(csh h, cs_mode mode)
++/* INS reads the destination index before updating it, even without text. */
++static bool check_port_input_index(void)
 +{
-+	static const struct {
-+		uint8_t opcode;
-+		bool source;
-+		bool destination;
-+	} forms[] = { { 0x6c, false, true }, { 0x6e, true, false },
-+		      { 0xa4, true, true },  { 0xa6, true, true },
-+		      { 0xaa, false, true }, { 0xac, true, false },
-+		      { 0xae, false, true }, { 0x6d, false, true },
-+		      { 0xab, false, true } };
-+	const uint8_t prefixes[] = { 0, 0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65 };
-+	const x86_reg segments[] = { X86_REG_DS, X86_REG_ES, X86_REG_CS,
-+				     X86_REG_SS, X86_REG_DS, X86_REG_FS,
-+				     X86_REG_GS };
-+	for (unsigned addr = 0; addr < 2; ++addr) {
-+		unsigned width = mode == CS_MODE_64 ? (addr ? 4 : 8) :
-+				 mode == CS_MODE_32 ? (addr ? 2 : 4) :
-+						      (addr ? 4 : 2);
-+		x86_reg si = width == 2 ? X86_REG_SI :
-+			     width == 4 ? X86_REG_ESI :
-+					  X86_REG_RSI;
-+		x86_reg di = width == 2 ? X86_REG_DI :
-+			     width == 4 ? X86_REG_EDI :
-+					  X86_REG_RDI;
-+		x86_reg cx = width == 2 ? X86_REG_CX :
-+			     width == 4 ? X86_REG_ECX :
-+					  X86_REG_RCX;
-+		for (unsigned p = 0; p < sizeof(prefixes); ++p) {
-+			for (unsigned i = 0; i < sizeof(forms) / sizeof(*forms);
-+			     ++i) {
-+				uint8_t bytes[5];
-+				unsigned len = 0;
++	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
++	const x86_reg normal[] = { X86_REG_DI, X86_REG_EDI, X86_REG_RDI };
++	const x86_reg overridden[] = { X86_REG_EDI, X86_REG_DI, X86_REG_EDI };
++	for (unsigned m = 0; m < 3; ++m) {
++		csh h;
++		if (cs_open(CS_ARCH_X86, modes[m], &h) != CS_ERR_OK)
++			return false;
++		bool ok = cs_option(h, CS_OPT_DETAIL, CS_OPT_ON) == CS_ERR_OK &&
++			  cs_option(h, CS_OPT_TEXT, CS_OPT_OFF) == CS_ERR_OK;
++		for (unsigned addr = 0; addr < 2 && ok; ++addr) {
++			x86_reg dest = addr ? overridden[m] : normal[m];
++			for (unsigned op = 0; op < 3 && ok; ++op) {
++				uint8_t bytes[3];
++				size_t len = 0;
 +				if (addr)
 +					bytes[len++] = 0x67;
-+				if (prefixes[p])
-+					bytes[len++] = prefixes[p];
-+				bytes[len++] = 0xf3;
-+				if (forms[i].opcode == 0xab &&
-+				    mode == CS_MODE_64)
-+					bytes[len++] = 0x48;
-+				bytes[len++] = forms[i].opcode;
++				if (op == 2)
++					bytes[len++] = 0x66;
++				bytes[len++] = op ? 0x6d : 0x6c;
 +				cs_insn *insn;
-+				if (cs_disasm(h, bytes, len, 0, 1, &insn) != 1)
-+					return false;
-+				cs_regs reads, writes;
-+				uint8_t nr = 0, nw = 0;
-+				bool ok = cs_regs_access(h, insn, reads, &nr,
-+							 writes,
-+							 &nw) == CS_ERR_OK;
-+				const x86_reg tracked[] = {
-+					X86_REG_SI, X86_REG_ESI, X86_REG_RSI,
-+					X86_REG_DI, X86_REG_EDI, X86_REG_RDI,
-+					X86_REG_CX, X86_REG_ECX, X86_REG_RCX,
-+					X86_REG_ES, X86_REG_CS,	 X86_REG_SS,
-+					X86_REG_DS, X86_REG_FS,	 X86_REG_GS
-+				};
-+				for (unsigned j = 0;
-+				     j < sizeof(tracked) / sizeof(*tracked);
-+				     ++j) {
-+					x86_reg reg = tracked[j];
-+					bool index = (forms[i].source &&
-+						      reg == si) ||
-+						     (forms[i].destination &&
-+						      reg == di) ||
-+						     reg == cx;
-+					bool segment = (forms[i].source &&
-+							reg == segments[p] &&
-+							(mode != CS_MODE_64 ||
-+							 p >= 5)) ||
-+						       (forms[i].destination &&
-+							reg == X86_REG_ES &&
-+							mode != CS_MODE_64);
-+					unsigned r = 0, w = 0;
-+					for (unsigned k = 0; k < nr; ++k)
-+						r += reads[k] == reg;
-+					for (unsigned k = 0; k < nw; ++k)
-+						w += writes[k] == reg;
-+					ok &= r == (unsigned)(index ||
-+							      segment) &&
-+					      w == (unsigned)index;
-+				}
-+				if (forms[i].destination) {
-+					unsigned implicit_di = 0;
-+					for (unsigned k = 0;
-+					     k < insn->detail->regs_read_count;
-+					     ++k)
-+						implicit_di +=
-+							insn->detail
-+								->regs_read[k] ==
-+							di;
-+					ok &= implicit_di == 1;
-+				}
-+				cs_free(insn, 1);
-+				if (!ok) {
-+					fprintf(stderr,
-+						"string registers mode=%u addr=%u segment=%x opcode=%x\n",
-+						mode, addr, prefixes[p],
-+						forms[i].opcode);
-+					return false;
++				ok = cs_disasm(h, bytes, len, 0, 1, &insn) == 1;
++				if (ok) {
++					for (unsigned i = 0; i < 3; ++i) {
++						bool expected = normal[i] ==
++								dest;
++						ok &= cs_reg_read(h, insn,
++								  normal[i]) ==
++						      expected;
++						ok &= cs_reg_write(h, insn,
++								   normal[i]) ==
++						      expected;
++					}
++					cs_free(insn, 1);
 +				}
 +			}
++		}
++		cs_close(&h);
++		if (!ok) {
++			fprintf(stderr, "INS destination index in mode %u\\n",
++				modes[m]);
++			return false;
 +		}
 +	}
 +	return true;
 +}
 +
- static bool check_scalar_segment_reads(void)
+ int main(void)
  {
- 	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
-@@ -635,6 +743,10 @@ static bool check_scalar_segment_reads(void)
- 				ok = false;
- 				break;
- 			}
-+			if (!check_string_registers(h, modes[mode])) {
-+				ok = false;
-+				break;
-+			}
- 			const uint8_t strings[][3] = {
- 				{ 0xa4 },	{ 0xa5 },	{ 0xa6 },
- 				{ 0xa7 },	{ 0x66, 0xa5 }, { 0x66, 0xa7 },
+ 	if (cs_support(CS_SUPPORT_DIET))
+@@ -783,10 +832,10 @@ int main(void)
+ 		cs_close(&handle);
+ 		return 1;
+ 	}
+-	bool success = check_implicit_copies(handle) && check_test_operands() &&
+-		       check_scalar_move_flags() &&
+-		       check_scalar_segment_reads() &&
+-		       check_vector_compare_flags();
++	bool success =
++		check_port_input_index() && check_implicit_copies(handle) &&
++		check_test_operands() && check_scalar_move_flags() &&
++		check_scalar_segment_reads() && check_vector_compare_flags();
+ 	cs_close(&handle);
+ 	return success ? 0 : 1;
+ }

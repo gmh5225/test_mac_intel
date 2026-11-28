@@ -53,11 +53,8 @@ int main(int argc,char **argv) {
         x->detail=dx;y->detail=dy;
         if(detail) {
           unsigned op=dy->x86.opcode[0];
-          bool src=op==0x6e||op==0x6f||(op>=0xa4&&op<=0xa7)||op==0xac||op==0xad;
-          bool dest=op==0x6c||op==0x6d||(op>=0xa4&&op<=0xa7)||op==0xaa||op==0xab||op==0xae||op==0xaf;
-          bool string=ok&&(src||dest);
-          auto segment=[](uint16_t v){return v==X86_REG_ES||v==X86_REG_CS||v==X86_REG_SS||v==X86_REG_DS||v==X86_REG_FS||v==X86_REG_GS;};
-          auto tracked=[&](uint16_t v){return segment(v)||v==X86_REG_SI||v==X86_REG_ESI||v==X86_REG_RSI||v==X86_REG_DI||v==X86_REG_EDI||v==X86_REG_RDI||v==X86_REG_CX||v==X86_REG_ECX||v==X86_REG_RCX;};
+          bool string=ok&&(op==0x6c||op==0x6d);
+          auto tracked=[](uint16_t v){return v==X86_REG_DI||v==X86_REG_EDI||v==X86_REG_RDI;};
           auto rest=[&](const uint16_t *z,unsigned n){std::vector<uint16_t> v;for(unsigned i=0;i<n;i++)if(!tracked(z[i]))v.push_back(z[i]);return v;};
           if(std::memcmp(dx,dy,sizeof(*dx))) {
             if(!string)return 17;
@@ -73,20 +70,16 @@ int main(int argc,char **argv) {
             if(a.regs(l,x,ar,&nr,aw,&nw)||b.regs(r,y,br,&mr,bw,&mw))return 20;
             if(string) {
               ++changes[config][2];unsigned width=dy->x86.addr_size;
-              x86_reg si=width==2?X86_REG_SI:width==4?X86_REG_ESI:X86_REG_RSI,di=width==2?X86_REG_DI:width==4?X86_REG_EDI:X86_REG_RDI,cx=width==2?X86_REG_CX:width==4?X86_REG_ECX:X86_REG_RCX;
-              unsigned seg=dy->x86.prefix[1];x86_reg selection=seg==0x64?X86_REG_FS:seg==0x65?X86_REG_GS:bits==64?X86_REG_INVALID:seg==0x26?X86_REG_ES:seg==0x2e?X86_REG_CS:seg==0x36?X86_REG_SS:X86_REG_DS;
-              for(unsigned v=1;v<X86_REG_ENDING;v++){
-                if(!tracked(v))continue;
-                bool idx=(src&&v==si)||(dest&&v==di)||((dy->x86.prefix[0]==0xf2||dy->x86.prefix[0]==0xf3)&&v==cx);
-                bool sreg=(src&&v==selection)||(bits!=64&&dest&&v==X86_REG_ES);
-                unsigned rd=0,wr=0;for(unsigned j=0;j<mr;j++)rd+=br[j]==v;for(unsigned j=0;j<mw;j++)wr+=bw[j]==v;
-                if(rd!=unsigned(idx||sreg)||wr!=unsigned(idx)){std::fprintf(stderr,"access mismatch offset=%zu bits=%d reg=%u %s %s\n",size_t(old-data.data()),bits,v,y->mnemonic,y->op_str);return 21;}
+              x86_reg di=width==2?X86_REG_DI:width==4?X86_REG_EDI:X86_REG_RDI;
+              for (auto v : {X86_REG_DI,X86_REG_EDI,X86_REG_RDI}) {
+                unsigned read=0,write=0;
+                for(unsigned j=0;j<mr;++j)read+=br[j]==v;
+                for(unsigned j=0;j<mw;++j)write+=bw[j]==v;
+                if(read!=unsigned(v==di)||write!=unsigned(v==di))return 21;
               }
               if(rest(ar,nr)!=rest(br,mr)||rest(aw,nw)!=rest(bw,mw))return 22;
             }else{
-              std::vector<uint16_t> expected;
-              for(unsigned i=0;i<nr;i++){bool seen=false;for(auto n:expected)seen|=n==ar[i];if(!segment(ar[i])||!seen)expected.push_back(ar[i]);}
-              if(expected!=std::vector<uint16_t>(br,br+mr)||nw!=mw||std::memcmp(aw,bw,sizeof(aw)))return 23;
+              if(nr!=mr||nw!=mw||std::memcmp(ar,br,sizeof(ar))||std::memcmp(aw,bw,sizeof(aw)))return 23;
             }
             if(nr!=mr||nw!=mw||std::memcmp(ar,br,sizeof(ar))||std::memcmp(aw,bw,sizeof(aw)))++changes[config][1];
           }
