@@ -33,5 +33,5 @@ def run_programs(r,w,cases,foreign,save):
   for mode in (0,1,2):
    name='foreign/'+f['name']+'/'+str(mode);args=lambda t,n:[w/('foreign-'+t),f['arch'],w/(f['name']+'.text'),str(mode),str(n)]
    row=measure(name,args,17);assert all(v==row['checks']['base'] for v in row['checks'].values());timing[name]=row;save('timings',timing)
- assert len(timing)==51
+ assert len(timing)==75
 

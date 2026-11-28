@@ -1,123 +1,84 @@
-diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 727b69e9..9ce4612c 100644
---- a/arch/X86/X86VectorFallback64.c
-+++ b/arch/X86/X86VectorFallback64.c
-@@ -32,6 +32,7 @@
- #endif
- #define X86_LEGACY_PACKED_MEMORY
- #include "X86PackedMemoryOutput.h"
-+#include "X86VexSibTransfer.h"
- #undef X86_LEGACY_PACKED_MEMORY
- #include "X86GenLegacyPackedMemory.inc"
- 
-@@ -173,6 +174,11 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *insn_size, bool batch)
- {
-+	if (size >= 4 && code[0] == 0xc5 && (code[1] & 0xfe) == 0xf8 &&
-+	    (code[2] & 0xfe) == 0x90 && code[3] < 0xc0 &&
-+	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
-+	    writeVexMemoryTransfer(code, size, 2, insn, insn_size, x86_simple_registers[3]))
-+		return true;
- 	if (size >= 7 && code[0] == 0x62 && code[5] >= 0xc0 &&
- 	    (code[1] & 0x9f) == 0x91 && code[4] >= 0x71 && code[4] <= 0x73 &&
- 	    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size) &&
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index 228ce970..e89b4c73 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -100,7 +100,7 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
- 	if (!index) {
- 		return map == 1 && (code[prefix + 1] & 7) == 4 &&
- 		       size >= prefix + 3 &&
--		       writeVexSibTransfer(code, size, prefix, insn, insn_size, regs);
-+		       writeVexMemoryTransfer(code, size, prefix, insn, insn_size, regs);
- 	}
- #else
- 	const unsigned index = vex_base_widths[plan][wl];
-diff --git a/arch/X86/X86VexSibTransfer.h b/arch/X86/X86VexSibTransfer.h
-index 83a06ac0..2919b826 100644
---- a/arch/X86/X86VexSibTransfer.h
-+++ b/arch/X86/X86VexSibTransfer.h
-@@ -22,10 +22,15 @@ static char *writeTransferRegister(char *out, bool mask, unsigned number)
- 	return out;
- }
- 
--/* The caller checked map 0F and a complete memory ModR/M and SIB.
-- * Keep the indexed-move record out of the ordinary vector reader. */
--static __attribute__((noinline, minsize)) bool
--writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
-+/* The caller checked map 0F and a complete memory ModR/M. */
-+#if defined(__clang__)
-+__attribute__((noinline, minsize))
-+#elif defined(_MSC_VER)
-+__declspec(noinline)
-+#elif defined(__GNUC__)
-+__attribute__((noinline))
-+#endif
-+static bool writeVexMemoryTransfer(const uint8_t *code, size_t size, unsigned prefix,
- 		    cs_insn *insn, uint16_t *insn_size,
- 		    const struct X86SimpleRegister *regs)
- {
-@@ -33,7 +38,10 @@ writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
- 	const bool short_prefix = prefix == 2;
- 	const unsigned flags = code[prefix - 1] & (short_prefix ? 0x7f : 0xff);
- 	const unsigned opcode = code[prefix], mr = code[prefix + 1];
--	const unsigned offset = prefix + 3;
-+	const bool has_sib = (mr & 7) == 4;
-+	const unsigned offset = prefix + 2 + has_sib;
-+	if (size < offset)
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index 688c2b27..82fbf7d9 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -22,14 +22,39 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 	const unsigned disp_size = mod == 2 || rip ? 4 : mod;
+ 	const unsigned disp_offset = offset + sib,
+ 		       length = disp_offset + disp_size;
++#ifdef X86_LEGACY_PACKED_MEMORY
++	if (size < length)
 +		return false;
- 	if ((flags & 0x7c) != 0x78)
++	unsigned base_number = rm, scale_bits = 0;
++	const struct X86SimpleRegister *index = NULL;
++	if (sib) {
++		const uint8_t encoding = code[offset];
++		const unsigned index_number =
++			((rex & 2) << 2) | ((encoding >> 3) & 7);
++		base_number = encoding & 7;
++		/* Base-less SIB and explicit RIZ spellings use the general printer. */
++		if ((!mod && base_number == 5) ||
++		    (index_number == 4 && encoding != 0x24))
++			return false;
++		if (index_number != 4)
++			index = &x86_simple_registers[3][index_number];
++		scale_bits = encoding >> 6;
++	}
++#else
+ 	if (size < length || (sib && ((rex & 2) || code[offset] != 0x24)))
  		return false;
- 	const unsigned rxb = (~(unsigned)code[1] >> 5) & (short_prefix ? 4 : 7);
-@@ -51,12 +59,14 @@ writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
- 			return false;
- 		form = 4 + (flags & 1);
++#endif
+ 	const int32_t disp = disp_size == 4 ?
+ 				     X86_readDisp32(code + disp_offset) :
+ 			     disp_size == 1 ? (int8_t)code[disp_offset] :
+ 					      0;
++#ifdef X86_LEGACY_PACKED_MEMORY
++	const struct X86SimpleRegister *base =
++		&x86_simple_registers[3][((rex & 1) << 3) | base_number];
++#else
+ 	const struct X86SimpleRegister *base =
+ 		&x86_simple_registers[3][((rex & 1) << 3) | rm];
++#endif
+ 	const struct X86SimpleOutput *row = &entry->output;
+ 	insn->size = *insn_size = (uint16_t)length;
+ 	insn->id = row->id;
+@@ -68,6 +93,10 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 		memcpy(out, base->name, base->length);
+ 		out += base->length;
  	}
--	const unsigned mod = mr >> 6, sib = code[prefix + 2];
--	const unsigned base_number = (sib & 7) | ((rxb & 1) << 3);
--	const unsigned index_number = ((sib >> 3) & 7) | ((rxb & 2) << 2);
-+	const unsigned mod = mr >> 6, sib = has_sib ? code[prefix + 2] : 0;
-+	const unsigned base_low = (has_sib ? sib : mr) & 7;
-+	const unsigned base_number = base_low | ((rxb & 1) << 3);
-+	const unsigned index_number =
-+		has_sib ? ((sib >> 3) & 7) | ((rxb & 2) << 2) : 4;
- 	const unsigned disp_size = mod == 2 ? 4 : mod;
- 	/* Leave base-less and pseudo-index spellings to the full printer. */
--	if ((!mod && (sib & 7) == 5) || (index_number == 4 && sib != 0x24) ||
-+	if ((!mod && base_low == 5) || (has_sib && index_number == 4 && sib != 0x24) ||
- 	    size < offset + disp_size)
- 		return false;
- 
-@@ -102,11 +112,13 @@ writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
- 		x->rex = (uint8_t)(0x40 | ((flags >> 4) & 8) | rxb);
- 		x->modrm = (uint8_t)mr;
- 		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
--		x->sib = (uint8_t)sib;
--		x->sib_base = (x86_reg)base->reg;
--		if (index_number != 4)
--			x->sib_index = (x86_reg)regs[index_number].reg;
--		x->sib_scale = (int8_t)(1u << scale_bits);
-+		if (has_sib) {
-+			x->sib = (uint8_t)sib;
-+			x->sib_base = (x86_reg)base->reg;
-+			if (index_number != 4)
-+				x->sib_index = (x86_reg)regs[index_number].reg;
-+			x->sib_scale = (int8_t)(1u << scale_bits);
-+		}
- 		if (disp_size) {
- 			x->encoding.disp_offset = (uint8_t)offset;
++#ifdef X86_LEGACY_PACKED_MEMORY
++	if (index)
++		out = X86_writeScaledIndex(out, index, scale_bits);
++#endif
+ 	out = X86_writeDisplacement(out, disp);
+ 	*out++ = ']';
+ 	if (entry->reverse) {
+@@ -96,15 +125,28 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
  			x->encoding.disp_size = (uint8_t)disp_size;
-@@ -118,9 +130,9 @@ writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
- 		reg->size = row->reg_size;
- 		reg->access = (cs_ac_type)row->access[store][store];
- 		mem->type = X86_OP_MEM;
--		mem->mem.base = x->sib_base;
-+		mem->mem.base = (x86_reg)base->reg;
- 		mem->mem.index = x->sib_index;
--		mem->mem.scale = x->sib_scale;
-+		mem->mem.scale = (int)(1u << scale_bits);
- 		mem->mem.disp = x->disp = disp;
- 		mem->size = row->mem_size;
- 		mem->access = (cs_ac_type)row->access[store][!store];
+ 		}
+ 		if (sib) {
++#ifdef X86_LEGACY_PACKED_MEMORY
++			x->sib = code[offset];
++			x->sib_base = (x86_reg)base->reg;
++			if (index)
++				x->sib_index = (x86_reg)index->reg;
++			x->sib_scale = (int8_t)(1u << scale_bits);
++#else
+ 			x->sib = 0x24;
+ 			x->sib_base = (x86_reg)base->reg;
+ 			x->sib_scale = 1;
++#endif
+ 		}
+ 		x->disp = disp;
+ 		cs_x86_op *op = &x->operands[entry->reverse ? 0 : 1];
+ 		op->type = X86_OP_MEM;
+ 		op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
++#ifdef X86_LEGACY_PACKED_MEMORY
++		op->mem.index = x->sib_index;
++		op->mem.scale = 1 << scale_bits;
++#else
+ 		op->mem.scale = 1;
++#endif
+ 		op->mem.disp = disp;
+ 	}
+ 	return true;

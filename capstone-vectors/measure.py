@@ -79,26 +79,24 @@ try:
         function_list=get('nm','-S','--defined-only',obj)
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
         save('relative-object-info',object_info)
-        candidate_archive=lib
-        if tag!='base':
-            import shlex
-            cfg=next(c for c in rd(build/'compile_commands.json') if Path(c['file']).name=='X86VectorFallback64.c')
-            original=Path(cfg['file']);traced=w/('audit-'+tag);traced.mkdir()
-            shutil.copyfile(original,traced/original.name)
-            header=original.parent/'X86VexSibTransfer.h';code=header.read_text();mark='insn->id = row->id;';assert code.count(mark)==1
-            (traced/header.name).write_text(code.replace(mark,'extern unsigned long long operand_dispatch_hits; ++operand_dispatch_hits; '+mark))
-            cmd=shlex.split(cfg['command']);obj=traced/Path(cmd[cmd.index('-o')+1]).name
-            cmd[cmd.index('-o')+1]=str(obj);cmd[cmd.index('-c')+1]=str(traced/original.name);cmd.extend(['-iquote',str(original.parent)])
-            run(*cmd,cwd=cfg['directory']);candidate_archive=traced/'traced.a';shutil.copyfile(lib,candidate_archive)
-            entries=get('ar','t',lib).splitlines();assert entries.count(obj.name)==1
-            run('ar','rcs',candidate_archive,obj);assert get('ar','t',candidate_archive).splitlines()==entries
+        import shlex
+        cfg=next(c for c in rd(build/'compile_commands.json') if Path(c['file']).name=='cs.c')
+        traced=w/('audit-'+tag);traced.mkdir()
+        original=Path(cfg['file']);code=original.read_text();marker='SStream_trimls(OS);'
+        assert code.count(marker)==1
+        (traced/'cs.c').write_text('unsigned long long observed_text_splits;'+chr(10)+code.replace(marker,'++observed_text_splits;'+chr(10)+chr(9)+marker))
+        cmd=shlex.split(cfg['command']);obj=traced/Path(cmd[cmd.index('-o')+1]).name
+        cmd[cmd.index('-o')+1]=str(obj);cmd[cmd.index('-c')+1]=str(traced/'cs.c');cmd.extend(['-iquote',str(original.parent)])
+        run(*cmd,cwd=cfg['directory']);candidate_archive=traced/'observed.a';shutil.copyfile(lib,candidate_archive)
+        entries=get('ar','t',lib).splitlines();assert entries.count(obj.name)==1
+        run('ar','rcs',candidate_archive,obj);assert get('ar','t',candidate_archive).splitlines()==entries
         run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'count.cpp',candidate_archive,'-o',w/('count-'+tag))
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert objects==['X86VectorFallback64.c.o'],objects
+        assert 'X86VectorFallback64.c.o' in objects and set(objects)<={'X86VectorFallback64.c.o','X86Sse64Output.c.o'},objects
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
     guards={tag:list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))for tag in src}
     assert guards['lane']==guards['word'] and guards['word'][0]>1000000 and all(n>0 for n in guards['word']);save('memory-record-boundaries',guards)
@@ -129,15 +127,28 @@ try:
         assert len(checks)==len(selected) and all(z[3]==z[4] and z[1]==z[5] for z in checks)
         observed={t:list(map(int,get(w/('count-'+t),str(bits),f,path).split()))for t in ('base','lane','word')}
         assert all(z[:2]==observed['base'][:2]for z in observed.values())
-        assert observed['base'][2]==0
-        assert all(len(v)==7 and v[3:]==observed['base'][3:] for v in observed.values())
-        limit=observed['base'][3]
-        assert 0<=observed['lane'][2]<=observed['word'][2]<=limit and (bits==64 or limit==0),(name,observed)
-        if name=='libmvec-amd64':assert observed['lane'][2]==observed['base'][4]>=192 and observed['base'][5]>=192 and observed['word'][2]==limit,(name,observed)
+        assert all(len(z)==6 and z[:2]==observed['base'][:2] for z in observed.values())
+        assert all(observed['word'][j]<=observed['lane'][j]<=observed['base'][j] for j in range(2,6)),(name,observed)
+        if bits==32:assert observed['base']==observed['word']==observed['lane'],(name,observed)
         program_hits[name]=observed;save('memory-program-hits',program_hits)
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
-    assert len(cases)==18
+    from zlib_inputs import subjects
+    zlib=subjects(w);assert zlib==rd(r/'inputs-zlib.json')
+    ze=rd(r/'zlib-extents.json')
+    for name,z in zlib.items():
+        bits=z['bits'];f=w/(name+'.text');path=w/(name+'.tsv')
+        assert not ze[name]['omitted'] and sha(f)==z['text_sha256']
+        path.write_text(f"0 {z['size']} {z['address']}"+chr(10))
+        observed={t:list(map(int,get(w/('count-'+t),str(bits),f,path).split())) for t in ('base','lane','word')}
+        assert observed['base'][:2]==[ze[name]['valid'],ze[name]['invalid']]
+        assert all(len(z)==6 and z[:2]==observed['base'][:2] for z in observed.values())
+        assert all(observed['word'][j]<=observed['lane'][j]<=observed['base'][j] for j in range(2,6)),(name,observed)
+        if bits==32:assert observed['base']==observed['word']==observed['lane'],(name,observed)
+        program_hits[name]=observed;save('memory-program-hits',program_hits)
+        for mode in (0,1,2):cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
+    assert len(cases)==30
+    assert program_hits['putty-64-0.85']['base'][3]>program_hits['putty-64-0.85']['lane'][3]
     from boundaries import verify_ranges
     verify_ranges(w,save)
     from compare import run_programs

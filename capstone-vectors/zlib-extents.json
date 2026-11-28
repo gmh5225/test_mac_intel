@@ -1,0 +1,90 @@
+{
+  "zlib-pe32": {
+    "omitted": [],
+    "bytes": 96324,
+    "valid": 27338,
+    "invalid": 6,
+    "total_text_bytes": 96324,
+    "attempts": [
+      27344,
+      27344,
+      27344,
+      27344
+    ],
+    "iced_invalid": 6,
+    "omitted_words": [],
+    "span_sha256": "16f0a36b6742252d8923860b49a29ce50b48e73c84a9bc9710469a2087cbaadf",
+    "span_count": 1,
+    "record_check": {
+      "code": 0,
+      "stdout": "27338 6\n27338 6\n",
+      "stderr": ""
+    }
+  },
+  "zlib-pe64": {
+    "omitted": [],
+    "bytes": 101016,
+    "valid": 26335,
+    "invalid": 14,
+    "total_text_bytes": 101016,
+    "attempts": [
+      26349,
+      26349,
+      26349,
+      26349
+    ],
+    "iced_invalid": 14,
+    "omitted_words": [],
+    "span_sha256": "3782d156e27f6574852465a54420ce1884c7757518551a3d41b581a0546e55a9",
+    "span_count": 1,
+    "record_check": {
+      "code": 0,
+      "stdout": "26335 14\n26335 14\n",
+      "stderr": ""
+    }
+  },
+  "zlib-elf64": {
+    "omitted": [],
+    "bytes": 77187,
+    "valid": 19117,
+    "invalid": 0,
+    "total_text_bytes": 77187,
+    "attempts": [
+      19117,
+      19117,
+      19117,
+      19117
+    ],
+    "iced_invalid": 0,
+    "omitted_words": [],
+    "span_sha256": "632a50c8fb638cc00137c007e1d4af2cd6bea091808466961601f0d832bdef9e",
+    "span_count": 1,
+    "record_check": {
+      "code": 0,
+      "stdout": "19117 0\n19117 0\n",
+      "stderr": ""
+    }
+  },
+  "zlib-elf32": {
+    "omitted": [],
+    "bytes": 71546,
+    "valid": 20845,
+    "invalid": 0,
+    "total_text_bytes": 71546,
+    "attempts": [
+      20845,
+      20845,
+      20845,
+      20845
+    ],
+    "iced_invalid": 0,
+    "omitted_words": [],
+    "span_sha256": "90bef1334b0d43b65a4d99478b0688efc3aee15cc21771a0de2f210efea155e4",
+    "span_count": 1,
+    "record_check": {
+      "code": 0,
+      "stdout": "20845 0\n20845 0\n",
+      "stderr": ""
+    }
+  }
+}
