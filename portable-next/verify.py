@@ -19,6 +19,12 @@ try:
  run('cmake','-G','Ninja','-S',s,'-B',b,*flags);units=['x86_reg_access','x86_mapping_counts','x86_buffer_bounds','text_option']
  if profile not in('diet','reduced'):units+=['x86_simple_output','x86_evex_detail','x86_vex_legacy_prefix']
  if len(arches)>2:units+=['arm_reg_access','aarch64_scan','mips_scan','riscv_reg_access']
+ # The production selector exists only in static six-backend Linux Clang 18 Release.
+ # Build the OBJECT and static clients there as well as the ordinary shared recipes.
+ active_build=w/'active'
+ active=profile=='clang' and os.sys.platform=='linux'
+ active_rows={}
+ if active:run('cmake','-G','Ninja','-S',s,'-B',active_build,*flags,'-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
  rows={};hashes={}
  for tag in ('base','fixed'):
   if tag=='fixed':
@@ -43,9 +49,20 @@ try:
     stats=list(map(int,sp.check_output([exe,ns,str(int(route=='fixed'))]).split()))
     assert len(stats)==3 and 20000<stats[1]<stats[0] and stats[2],(profile,typ,route,stats)
     links[typ][route]=stats
+  if active:
+   run('cmake','--build',active_build,'--target','capstone_static',*units,'--parallel','4')
+   commands=json.loads((active_build/'compile_commands.json').read_bytes());on=[x for x in commands if 'X86_ITERATOR_SCAN_PLAN' in x['command']]
+   assert bool(on)==(tag=='fixed'),(tag,on)
+   result=sp.run(['ctest','--test-dir',active_build,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],capture_output=True,text=True)
+   (e/(tag+'-static-ctest.txt')).write_text(result.stdout+result.stderr)
+   if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
+   exe=w/'static-check';lib=active_build/'libcapstone.a'
+   run('clang','-std=c11','-O2','-DTEST_PRIVATE','-I',s/'include',src,lib,'-o',exe)
+   active_rows[tag]={route:list(map(int,sp.check_output([exe,ns,str(i)]).split()))for i,route in enumerate(('public','fixed'))}
+   assert active_rows[tag]==links['static']
   rows[tag]=links;save('results',rows)
  assert rows['base']==rows['fixed']
- save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches))
+ save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows))
 finally:
  n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))
 
