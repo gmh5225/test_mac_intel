@@ -29,7 +29,7 @@ int main(int argc,char **argv) {
   API a(argv[1]),b(argv[2]); if(a.next==b.next)return 3;
   std::ifstream input(argv[3],std::ios::binary);
   std::vector<unsigned char> data((std::istreambuf_iterator<char>(input)),{});
-  int bits=std::atoi(argv[5]);cs_mode mode=bits==32?CS_MODE_32:CS_MODE_64;
+  int bits=std::atoi(argv[5]);cs_mode mode=bits==16?CS_MODE_16:bits==32?CS_MODE_32:CS_MODE_64;
   uint64_t stats[4][2]={};
   for(unsigned config=0;config<4;++config){
     std::ifstream ranges(argv[4]);

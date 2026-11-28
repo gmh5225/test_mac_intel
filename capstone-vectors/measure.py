@@ -41,19 +41,20 @@ try:
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
-    images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};relative_header='arch/X86/X86SimpleOutputImpl.h'
+    images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};changed_sources=['arch/X86/X86GenLegacyTerminal.inc','suite/synctools/x86_operand_specializations.py']
     for tag in ('base','lane','word'):
         if tag!='base':
             fix=src[tag];patch=r/(tag+'.patch')
             assert fix['parent']==q['commit'] and sha(patch)==fix['sha256']
-            run('git','-C',base,'restore','--staged','--worktree','--source='+q['commit'],'--',relative_header)
+            run('git','-C',base,'restore','--staged','--worktree','--source='+q['commit'],'--',*changed_sources)
             run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==fix['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        run(sys.executable,'-B',base/'suite/synctools/x86_operand_specializations.py','--check')
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         symbols[tag]={}
-        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86Vex32Output.c.o'))):
+        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86DisassemblerDecoder.c.o'))):
             defined=get('nm','-S','-n','--defined-only',file).splitlines()
             target={'tryOutput32','tryOutput64','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
             if file.name.startswith(('x86-','foreign-')):
@@ -61,15 +62,17 @@ try:
                 code=w/'code.bin';run('objcopy','--dump-section','.text='+str(code),file)
                 symbols[tag][file.name.partition('-')[0]+'-text']=hashlib.sha256(code.read_bytes()).hexdigest();code.unlink()
             symbols[tag][file.name.partition('-')[0]]=[row.split() for row in defined if row.split() and row.split()[-1] in target]
+            if file.name=='X86DisassemblerDecoder.c.o':
+                labels={v[-1]:int(v[1],16) for line in defined if len(v:=line.split())==4 and v[-1].startswith('decodeLegacyFullShape')}
+                assert len(labels)>12 and all(v>0 for v in labels.values())
+                symbols[tag]['legacy-functions']=labels
         save('native-layout',symbols)
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert set(objects)<= {'X86Vex32Output.c.o','X86Sse64Output.c.o'},objects
-        if platform.machine()=='x86_64':assert 'X86Vex32Output.c.o' in objects,objects
-        else:assert images['base']==images[tag],objects
+        assert set(objects)=={'X86DisassemblerDecoder.c.o'},objects
     os.link(w/'x86-base',w/'runner')
     for route in ('public','fixed'):run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
@@ -99,6 +102,8 @@ try:
     assert len(cases)==18
     from boundaries import verify_ranges
     verify_ranges(w,save)
+    from registers import verify_registers
+    verify_registers(w,save)
     from compare import run_programs
     run_programs(r,w,cases,foreign,save)
     save('complete',dict(complete=True,source=src,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
