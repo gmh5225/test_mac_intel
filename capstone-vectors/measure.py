@@ -94,12 +94,16 @@ try:
             run('git','-C',base,'apply','--index',patch)
             assert get('git','-C',base,'write-tree').strip()==spec['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
-        run('clang++',w/'foreign.o',lib,'-o',w/('foreign-'+tag))
+        for driver,args in [('x86',[w/'driver.o',lib,ice_lib,*flags]),('foreign',[w/'foreign.o',lib])]:
+            # ld embeds the output name in the Mach-O ad hoc signing identifier.
+            program=w/driver
+            run('clang++',*args,'-o',program)
+            shutil.copy2(program,w/(driver+'-'+tag))
         if tag!='scoped':
             run('clang','-dynamiclib','-I',base/'include',r/'export.c','-Wl,-force_load,'+str(lib),'-o',w/(tag+'.dylib'))
         identities[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),objects={str(f.relative_to(build)):sha(f)for f in build.rglob('*.c.o')})
     changed={tag:[f for f,h in identities['base']['objects'].items() if identities[tag]['objects'][f]!=h]for tag in targets}
+    save('compiled',dict(source=targets,changed=changed,images=identities))
     assert not changed['scoped'] and identities['base']==identities['scoped']
     assert [Path(f).name for f in changed['broad']]==['X86MemoryFallback32.c.o']
     save('compiled',dict(source=targets,changed=changed,images=identities))

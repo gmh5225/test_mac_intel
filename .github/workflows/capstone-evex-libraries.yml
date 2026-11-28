@@ -1,7 +1,7 @@
-name: Check source-level isolation and timed i386 memory TEST on native Darwin x86 and arm hosts
+name: Measure native i386 memory TEST with identical Mach-O signing identifiers for both control images
 on:
   push:
-    branches: [codex/darwin-memory-test-i386-controls]
+    branches: [codex/darwin-matching-link-name-i386]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: darwin-memory-test-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: darwin-checked-test-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
