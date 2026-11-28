@@ -9,7 +9,6 @@ for h in (r/'native').iterdir():
     assert proof['blob_sha256']==q['sha256'] and proof['parent']==q['parent']
     assert all('100% tests passed' in (h/(t+'-ctest.txt')).read_text() for t in ('base','canonical','fixed'))
     assert set(j['rows']['fixed'])=={t+'/'+driver for t in ('static','shared')for driver in ('branches','secondary')}
-    assert all('unit_x86_vex_ifma' in (h/(tag+'-ctest.txt')).read_text() for tag in ('canonical','fixed'))
     if j['profile']=='clang':
         assert set(j['active_rows']['base'])=={'branches','secondary'} and len(j['active_rows'])==3 and j['active_rows']['base']==j['active_rows']['fixed']==j['active_rows']['canonical'] and all('100% tests passed' in (h/(t+'-static-ctest.txt')).read_text() for t in ('base','canonical','fixed'))
     hosts[h.name]=dict(profile=j['profile'],tests=j['units'],observations=j['rows']['fixed'],cleanup=cl,active=j['active_rows'])

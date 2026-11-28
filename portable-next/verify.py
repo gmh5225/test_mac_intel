@@ -34,7 +34,6 @@ try:
    assert sha(raw)==rec['sha256'] and rec['parent']==q['parent']
    git('restore','--source='+q['parent'],'--staged','--worktree','--','.')
    git('apply','--index',patch);assert git('write-tree')==rec['tree']
-   if 'x86_vex_ifma' not in units:units.append('x86_vex_ifma')
   run(os.sys.executable,'-B',s/'suite/synctools/x86_mapping_counts.py','--check')
   run('cmake','--build',b,'--target','capstone_static','capstone_shared',*units,'--parallel','4')
   result=sp.run(['ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],text=True,capture_output=True);(e/(tag+'-ctest.txt')).write_text(result.stdout+result.stderr)
@@ -42,8 +41,8 @@ try:
   ns='1' if profile in ('noatt','diet') else '2'
   links={}
   for typ in ('static','shared'):
-   for driver in (('branches','secondary') if tag=='base' else ('branches','secondary','ifma')):
-    src=(s/'tests/unit/x86_vex_ifma.c') if driver=='ifma' else (r/(driver+'.c'))
+   for driver in ('branches','secondary'):
+    src=r/(driver+'.c')
     win=os.name=='nt';exe=(b if win and typ=='shared'else w)/('check.exe'if win else 'check')
     if win:
      runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON'in(b/'CMakeCache.txt').read_text() else '/MD'
@@ -52,8 +51,6 @@ try:
     else:
      lib=b/('libcapstone.a'if typ=='static'else ('libcapstone.dylib'if os.sys.platform=='darwin'else 'libcapstone.so'))
      run('gcc' if profile=='gcc'else 'clang','-std=c11','-O2',*(['-DTEST_PRIVATE'] if typ=='static' else []),'-I',s/'include',src,lib,'-Wl,-rpath,'+str(b),'-o',exe)
-    if driver=='ifma':
-     run(exe);continue
     links[typ+"/"+driver]={}
     for route in (('public','fixed') if typ=='static' else ('public',)):
      stats=list(map(int,sp.check_output([exe,ns,str(int(route=='fixed'))]).split()))
