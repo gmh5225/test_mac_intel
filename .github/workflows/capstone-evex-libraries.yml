@@ -1,7 +1,7 @@
-name: Compare two i386 address writers with equal real-program coverage
+name: Compare three i386 address readers in the same binary and reverse their placement
 on:
   push:
-    branches: [codex/share-i386-absolute-address-formatter]
+    branches: [codex/i386-writers-fixed-consumer-layout]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 105
     env:
       CC: ${{ matrix.cc }}
+      ADDRESS_READER_REPLICA: ${{ matrix.replica }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -57,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-address-output-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fixed-image-readers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

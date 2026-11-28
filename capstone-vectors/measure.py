@@ -41,64 +41,40 @@ try:
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
-    object_info={};images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};relative_header='arch/X86/X86VexRegisterImmediate.c'
+    import shlex
+    src={t:rd(r/(t+'.json'))for t in ('lane','word')}
+    shipping=w/'shipping.a';shutil.copyfile(lib,shipping)
+    raw={};obj_names={}
     for tag in ('base','lane','word'):
         if tag!='base':
-            fix=src[tag];patch=r/(tag+'.patch')
-            assert fix['parent']==q['commit'] and sha(patch)==fix['sha256']
             run('git','-C',base,'restore','--source='+q['commit'],'--staged','--worktree','--','.')
-            run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==fix['tree']
+            assert src[tag]['parent']==q['commit'] and src[tag]['sha256']==sha(r/(tag+'.patch'))
+            run('git','-C',base,'apply','--index',r/(tag+'.patch'));assert get('git','-C',base,'write-tree').strip()==src[tag]['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
-        run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
-        run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
-        symbols[tag]={}
-        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86MemoryFallback32.c.o'))):
-            defined=get('nm','-S','-n','--defined-only',file).splitlines()
-            target={'tryOutput32','tryOutput64','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
-            if file.name.startswith(('x86-','foreign-')):
-                import hashlib
-                code=w/'code.bin';run('objcopy','--dump-section','.text='+str(code),file)
-                symbols[tag][file.name.partition('-')[0]+'-text']=hashlib.sha256(code.read_bytes()).hexdigest();code.unlink()
-            symbols[tag][file.name.partition('-')[0]]=[row.split() for row in defined if row.split() and row.split()[-1] in target]
-        save('native-layout',symbols)
-        addresses={}
-        for client in ('x86','foreign'):
-            exe=w/(client+'-'+tag)
-            syms=[ln.split() for ln in get('nm','-n','-S','--defined-only',exe).splitlines()]
-            chosen={'X86_writeVexRegisterImmediate','X86_writeVectorOutput','writeVexAddressMemory','X86_disasmIterText','X86_disasmIter32','tryOutput32','tryOutput64','cs_disasm_iter','cs_decode_full_insn','X86_scanNativeBatch'}
-            addresses[client]=[row for row in syms if len(row)>=4 and row[-1] in chosen]
-        save('record-placement-'+tag,addresses)
-        from elftools.elf.elffile import ELFFile
-        sections={}
-        for client in ('x86','foreign'):
-            with (w/(client+'-'+tag)).open('rb') as stream:
-                sections[client]={z.name:[z['sh_addr'],z['sh_size'],z['sh_addralign']] for z in ELFFile(stream).iter_sections() if (z['sh_flags'] & 2)}
-        save('program-sections-'+tag,sections)
-        obj=next(build.rglob('X86MemoryFallback32.c.o'))
-        function_list=get('nm','-S','--defined-only',obj)
-        object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
-        save('relative-object-info',object_info)
-        run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'replay.cpp',lib,'-o',w/('replay-'+tag))
-        import shlex
-        row=next(c for c in json.loads((build/'compile_commands.json').read_bytes()) if Path(c['file']).name=='X86MemoryFallback32.c')
-        args=shlex.split(row['command']);obj=w/'probe.o';args[args.index('-o')+1]=str(obj);args[args.index('-c')+1]=str(r/'address-probe.c')
-        sp.run(args+['-I',str(base)],cwd=row['directory'],check=True)
-        for file,exe in (('address-oracle.cpp','address-oracle-'),('address-count.cpp','address-count-')):
-            run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/file,obj,lib,'-o',w/(exe+tag))
-        objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
-        images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
-    changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
-    save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
-    for tag,objects in changed.items():
-        assert 'X86MemoryFallback32.c.o' in objects and all(x.startswith('X86') for x in objects),objects
-    domain={t:list(map(int,get(w/('address-oracle-'+t),t).split())) for t in ('base','lane','word')}
-    assert domain['base'][1:]==[0,0] and 0<domain['lane'][2]<=domain['word'][2] and len({v[0] for v in domain.values()})==1
-    save('address-domain',domain);padding={}
-    program_hits={}
-    os.link(w/'x86-base',w/'runner')
-    for route in ('public','fixed'):run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))
-    run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
+        obj=next(build.rglob('X86MemoryFallback32.c.o'));raw[tag]=sha(obj)
+        out=w/(tag+'-reader.o')
+        run('objcopy','--redefine-sym','X86_decodeOutputMiss32=address_writer_'+tag,obj,out)
+        obj_names[tag]=out
+    assert len(set(raw.values()))==3
+    replica=os.environ['ADDRESS_READER_REPLICA'];assert replica in ('1','2')
+    order=('base','lane','word') if replica=='1' else ('word','lane','base')
+    cc=next(c for c in rd(build/'compile_commands.json')if Path(c['file']).name=='X86MemoryFallback32.c')
+    args=shlex.split(cc['command'])
+    args[args.index('-c')+1]=str(r/'select.c');args[args.index('-o')+1]=str(w/'select.o')
+    run('git','-C',base,'restore','--source='+q['commit'],'--staged','--worktree','--','.')
+    images={}
+    for diag in ('selected','trace'):
+        run(*args,'-I',str(base),*(['-DCOUNT_DISPATCH'] if diag=='trace' else []),cwd=cc['directory'])
+        for family,drivers in [('x86',[w/'driver.o']),('foreign',[w/'foreign.o',w/'ref.o'])]:
+            exe=w/(family+'-'+diag)
+            run('clang++',*drivers,w/'select.o',*(obj_names[t] for t in order),'-Wl,--wrap=X86_decodeOutputMiss32',shipping,*([ice_lib]if family=='x86'else []),*flags,'-o',exe)
+            symbols={v[-1]:int(v[0],16)for line in get('nm','-n','--defined-only',exe).splitlines()for v in [line.split()]if v and (v[-1].startswith('address_writer_')or v[-1]=='__wrap_X86_decodeOutputMiss32')}
+            assert len(symbols)==4 and len(set(symbols.values()))==4
+            assert sorted(order,key=lambda tag:symbols['address_writer_'+tag])==list(order)
+            images[family+'/'+diag]=dict(sha=sha(exe),inode=exe.stat().st_ino,symbols=symbols)
+    save('reader-image',dict(order=order,source=src,baseline=q,images=images,raw_objects=raw))
+    os.link(w/'x86-selected',w/'runner')
+    run('clang++','-O2','-I',base/'include',w/'vectors.cpp',shipping,'-o',w/'vectors')
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     cases={}
     inputs=rd(w/'inputs.json');(w/'inputs.json').write_text(json.dumps({n:v for n,v in inputs.items()if n in m['samples']}))
@@ -120,19 +96,9 @@ try:
         assert sha(path)==spec['extent_sha256']
         checks=[list(map(int,row.split()))for row in get(w/'runner','audit','0','1',f,path,str(bits)).splitlines()]
         assert len(checks)==len(selected) and all(z[3]==z[4] and z[1]==z[5] for z in checks)
-        padding[name]={t:list(map(int,get(w/('address-count-'+t),f,path,str(bits)).splitlines()[0].split())) for t in ('base','lane','word')}
-        assert len({tuple(v[:4])for v in padding[name].values()})==1
-        save('address-coverage',padding)
-        observed={t:get(w/('replay-'+t),f,path,str(bits)) for t in ('base','lane','word')}
-        assert len(set(observed.values()))==1
-        census=observed['base'].splitlines();summary=list(map(int,census[0].split()));shapes={k:int(v)for k,v in (z.split()for z in census[1:])}
-        assert sum(shapes.values())==summary[0] and summary[0]>0
-        program_hits[name]=dict(summary=summary,shapes=shapes);save('real-ordered-lists',program_hits)
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
-    from boundaries import verify_ranges
-    verify_ranges(w,save)
     from compare import run_programs
     run_programs(r,w,cases,foreign,save)
     save('complete',dict(complete=True,source=src,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))

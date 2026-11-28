@@ -267,5 +267,5 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Compare the same 3,825 real absolute reads through an independent writer or the existing segment-address formatter. Measure output, detail and ELF section growth alongside unaffected paths."
+  "criteria": "The same ELF image contains all three complete i386 fallback implementations. A constructor selects the incoming target before timing. Check old, separate, and shared writers by identical binary, inode, and addresses, including foreign negative controls and truncated real input. Reverse the order of the three writer objects on the second host of each ISA."
 }
