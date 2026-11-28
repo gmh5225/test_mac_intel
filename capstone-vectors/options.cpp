@@ -62,6 +62,17 @@ int main(int argc,char **argv){
                 if(!option(CS_OPT_SYNTAX,syntax[(config/8)%3])||!option(CS_OPT_UNSIGNED,config&8?CS_OPT_ON:CS_OPT_OFF))return 9;
                 cs_opt_mnem m{X86_INS_JMP,config&16?"branch":nullptr};if(!option(CS_OPT_MNEMONIC,reinterpret_cast<size_t>(&m)))return 10;
             }
+            if(prof.first==CS_ARCH_X86) {
+                // Reuse the same handle through changes to mode, text, and syntax. A
+                // rejected mode must leave its previous decoder and semantics in force.
+                const cs_mode modes[]={CS_MODE_16,CS_MODE_32,CS_MODE_64,prof.second};
+                size_t mode=modes[(config/3)%4];
+                if(!option(CS_OPT_MODE,mode))return 14;
+                if(config%3==0){
+                    size_t bad=CS_MODE_32|CS_MODE_X86_AMD|CS_MODE_X86_INTEL;
+                    if(a.opt(h[0],CS_OPT_MODE,bad)==CS_ERR_OK||b.opt(h[1],CS_OPT_MODE,bad)==CS_ERR_OK)return 15;
+                }
+            }
             for(unsigned route=0;route<3;++route)for(const auto &input:corpus)for(unsigned len=0;len<=sizeof(input);++len){
                 const uint8_t *p[]={input,input};size_t n[]={len,len};uint64_t pc[]={UINT64_C(0x100000005),UINT64_C(0x100000005)};
                 bool ok[2]{};
@@ -74,11 +85,11 @@ int main(int argc,char **argv){
                 if(ok[0]!=ok[1]||p[0]!=p[1]||pc[0]!=pc[1]||n[0]!=n[1]||a.error(h[0])!=b.error(h[1])||
                    std::memcmp(x[0],x[1],sizeof(*x[0]))||std::memcmp(callback_log[0],callback_log[1],sizeof(callback_log[0]))||
                    (storage[0]&&std::memcmp(storage[0],storage[1],sizeof(*storage[0])))){
-                    std::fprintf(stderr,"difference arch=%d mode=%u opts=%u route=%u length=%u code=%02x/%02x ok=%d/%d size=%u/%u\\n",
+                    std::fprintf(stderr,"difference arch=%d mode=%u opts=%u route=%u length=%u code=%02x/%02x ok=%d/%d size=%u/%u\n",
                         int(prof.first),unsigned(prof.second),config,route,len,input[0],input[1],ok[0],ok[1],x[0]->size,x[1]->size);
                     auto offsets=[](const void *a,const void *b,size_t n){
                         auto p=static_cast<const uint8_t*>(a),q=static_cast<const uint8_t*>(b);
-                        for(size_t i=0;i<n;++i)if(p[i]!=q[i])std::fprintf(stderr," %zu=%02x/%02x",i,p[i],q[i]); std::fputc('\\n',stderr);
+                        for(size_t i=0;i<n;++i)if(p[i]!=q[i])std::fprintf(stderr," %zu=%02x/%02x",i,p[i],q[i]); std::fputc('\n',stderr);
                     };
                     offsets(x[0],x[1],sizeof(*x[0]));if(storage[0])offsets(storage[0],storage[1],sizeof(*storage[0]));return 12;
                 }

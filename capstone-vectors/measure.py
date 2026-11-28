@@ -41,7 +41,7 @@ try:
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
-    images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};changed_files=['CMakeLists.txt']+['arch/X86/'+f for f in ('X86DisassemblerDecoder.c','X86Sse64Output.c','X86OutputIterator.c','X86ScanAdapter.h')]
+    images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};changed_files=['CMakeLists.txt','cs_priv.h','cs_disasm_internal.h','cs.c']+['arch/X86/'+f for f in ('X86DisassemblerDecoder.c','X86Sse64Output.c','X86Vex32Output.c')]
     bindings={}
     for tag in ('base','lane','word'):
         if tag!='base':
@@ -59,11 +59,10 @@ try:
             exe=w/(client+'-'+tag)
             lines=[v.split()for v in get('nm','-n','--defined-only',exe).splitlines()]
             names={v[-1]:v[0] for v in lines if len(v)>=3}
-            pub=names['cs_disasm_iter']; native=names.get('X86_disasmIterText')
-            hit=pub==native
-            bindings[tag][client]={'public':pub,'native':native,'generic':names.get('X86_disasmIterGeneric'),'shares_entry':hit}
-            if tag=='base':assert not hit,bindings
-            if tag=='word' or (tag=='lane' and client!='ordinary'):assert hit,bindings
+            assert 'cs_disasm_iter' in names
+            selected=[name for name in ('X86_iterRecord32','X86_iterRecord64') if name in names]
+            assert len(selected)==(0 if tag=='base' else 2),(tag,client,selected)
+            bindings[tag][client]={'public':names['cs_disasm_iter'],'records':{k:names[k] for k in selected}}
         save('actual-bindings',bindings)
         symbols[tag]={}
         for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86Vex32Output.c.o'))):
@@ -80,8 +79,7 @@ try:
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert {'X86DisassemblerDecoder.c.o','X86Sse64Output.c.o','X86OutputIterator.c.o'}<=set(objects),objects
-        assert all(name.startswith('X86') for name in objects),objects
+        assert {'X86DisassemblerDecoder.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o','cs.c.o'}<=set(objects),objects
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'options.cpp','-ldl','-o',w/'options')
     options={tag:list(map(int,get(w/'options',w/'base.so',w/(tag+'.so')).split())) for tag in src}
     assert options['lane']==options['word'] and options['lane'][0]>500000 and options['lane'][2]>0;save('entry-options',options)
