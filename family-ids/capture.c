@@ -32,16 +32,26 @@ int main(int argc, char **argv)
             memset(&rec, 0, sizeof(rec)); memset(&detail, 0xa5, sizeof(detail));
             rec.detail = options & 2 ? &detail : NULL;
             size_t prior = left; const uint8_t *start = p; uint64_t address = va;
-            bool compensate = profile==3 && prior>=8 && !strcmp(getenv("BPF_MOVE_STAGE"),"base");
-            uint8_t orig=0;
-            if (compensate) {
-                orig=start[1];
-                data[(start-data)+1]=(uint8_t)((orig>>4)|(orig<<4));
-            }
             uint8_t accepted = cs_disasm_iter(h, &p, &left, &va, &rec);
-            if (compensate) {
-                data[(start-data)+1]=orig;
-                if(accepted)rec.bytes[1]=orig;
+            if (accepted && (profile & 1) && (start[0]==0x40 || start[0]==0x48 || start[0]==0x50)) {
+                unsigned reg=profile&2?start[1]&15:start[1]>>4;
+                uint32_t k=0;
+                for(unsigned i=0;i<4;++i)k|=(uint32_t)start[profile&2?7-i:4+i]<<(8*i);
+                uint32_t disp=strcmp(getenv("BPF_MOVE_STAGE"),"fixed")==0?k:0;
+                if ((options&1) && !cs_support(CS_SUPPORT_DIET)) {
+                    char stripped[64],want[96],suffix[24]="";
+                    snprintf(stripped,sizeof(stripped),"[skb+r%u]",reg);
+                    if(disp)snprintf(suffix,sizeof(suffix),"%c0x%" PRIx32,disp>>31?'-':'+',disp>>31?0u-disp:disp);
+                    snprintf(want,sizeof(want),"[skb+r%u%s]",reg,suffix);
+                    if(strcmp(want,rec.op_str))return 15;
+                    memset(rec.op_str,0,sizeof(rec.op_str));memcpy(rec.op_str,stripped,strlen(stripped));
+                }
+                if ((options&3)==3 && !cs_support(CS_SUPPORT_DIET)) {
+                    cs_bpf_op *v=&detail.bpf.operands[0];
+                    if (detail.bpf.op_count!=1||v->type!=BPF_OP_MEM||v->mem.base!=BPF_REG_R0+reg||
+                        !v->is_pkt||!v->is_signed||v->mem.disp!=disp)return 16;
+                    v->mem.disp=0;
+                }
             }
             fwrite(&accepted, 1, 1, output);
             if (!accepted) {

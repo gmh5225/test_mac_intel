@@ -1,153 +1,179 @@
 diff --git a/arch/BPF/BPFDisassembler.c b/arch/BPF/BPFDisassembler.c
-index eabef4c2..8c8b9d01 100644
+index 8c8b9d01..f02e0751 100644
 --- a/arch/BPF/BPFDisassembler.c
 +++ b/arch/BPF/BPFDisassembler.c
-@@ -35,8 +35,12 @@ static bool fetchInstruction(MCInst *instr, const uint8_t *code, size_t code_len
- 	}
+@@ -146,7 +146,7 @@ static bool decodeLoad(MCInst *MI, bpf_internal *bpf)
+ 	/*
+ 	 * - IMM: lddw dst, imm64
+ 	 * - ABS: ld{w,h,b} [k]
+-	 * - IND: ld{w,h,b} [src]
++	 * - IND: ld{w,h,b} [src+k]
+ 	 * - MEM: ldx{w,h,b,dw} dst, [src+off]
+ 	 */
+ 	if (BPF_CLASS(bpf->op) == BPF_CLASS_LD) {
+@@ -163,6 +163,7 @@ static bool decodeLoad(MCInst *MI, bpf_internal *bpf)
+ 			return true;
+ 		case BPF_MODE_IND:
+ 			CHECK_READABLE_AND_PUSH(ud, MI, bpf->src);
++			MCOperand_CreateImm0(MI, bpf->k);
+ 			return true;
+ 		}
+ 		return false;
+diff --git a/arch/BPF/BPFInstPrinter.c b/arch/BPF/BPFInstPrinter.c
+index 25566301..03e0b62a 100644
+--- a/arch/BPF/BPFInstPrinter.c
++++ b/arch/BPF/BPFInstPrinter.c
+@@ -115,15 +115,10 @@ static void convert_operands(MCInst *MI, cs_bpf *bpf)
+ 			break;
+ 		case BPF_MODE_IND:
+ 			op = MCInst_getOperand(MI, 0);
+-			if (EBPF_MODE(MI->csh->mode))
+-				push_op_mem(bpf, MCOperand_getReg(op), 0x0,
+-					    true, true);
+-			else {
+-				op2 = MCInst_getOperand(MI, 1);
+-				push_op_mem(bpf, MCOperand_getReg(op),
+-					    (uint32_t)MCOperand_getImm(op2),
+-					    false, true);
+-			}
++			op2 = MCInst_getOperand(MI, 1);
++			push_op_mem(bpf, MCOperand_getReg(op),
++				    (uint32_t)MCOperand_getImm(op2),
++				    EBPF_MODE(MI->csh->mode), true);
+ 			break;
+ 		case BPF_MODE_MEM:
+ 			if (EBPF_MODE(MI->csh->mode)) {
+@@ -330,17 +325,13 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
+ 		if (op->is_pkt && EBPF_MODE(MI->csh->mode)) {
+ 			print_token(O, "skb");
  
- 	bpf->op = code[0];
--	bpf->dst = code[1] & 0xf;
--	bpf->src = code[1] >> 4;
-+	/* The register nibbles change order with the eBPF target (RFC 9669, 3.1). */
-+	uint8_t regs = code[1];
-+	if (MODE_IS_BIG_ENDIAN(instr->csh->mode))
-+		regs = (uint8_t)((regs >> 4) | (regs << 4));
-+	bpf->dst = regs & 0xf;
-+	bpf->src = regs >> 4;
- 	if (bpf->op == (BPF_CLASS_LD | BPF_SIZE_DW | BPF_MODE_IMM)) {
- 		if (code_len < 16)
- 			return false;
-diff --git a/arch/BPF/BPFMapping.h b/arch/BPF/BPFMapping.h
-index 9e9aa367..9812d77d 100644
---- a/arch/BPF/BPFMapping.h
-+++ b/arch/BPF/BPFMapping.h
-@@ -10,7 +10,7 @@
- 
- bool BPF_getFeature(const cs_mode mode, const cs_mode feature);
- 
--#define EBPF_MODE(mode) BPF_getFeature(mode, CS_MODE_BPF_EXTENDED)
-+#define EBPF_MODE(mode) (((mode) & CS_MODE_BPF_EXTENDED) != 0)
- 
- const char *BPF_group_name(csh handle, unsigned int id);
- const char *BPF_insn_name(csh handle, unsigned int id);
-diff --git a/suite/MC/BPF/extended-be.cs b/suite/MC/BPF/extended-be.cs
-index eada5347..bc25d818 100644
---- a/suite/MC/BPF/extended-be.cs
-+++ b/suite/MC/BPF/extended-be.cs
-@@ -1,16 +1,18 @@
- # CS_ARCH_BPF, CS_MODE_BIG_ENDIAN+CS_MODE_BPF_EXTENDED, None
- 0x30,0x00,0x00,0x00,0x00,0x00,0x00,0x00 = ldb [0x0]
- 0x28,0x00,0x00,0x00,0xfa,0x00,0x00,0xff = ldh [0xfa0000ff]
--0x40,0x10,0x00,0x00,0xcc,0x00,0x00,0x00 = ldw [r1+0xcc000000]
-+0x40,0x01,0x00,0x00,0xcc,0x00,0x00,0x00 = ldw [r1+0xcc000000]
- 0x18,0x00,0x00,0x00,0x0c,0xb0,0xce,0xfa,0x00,0x00,0x00,0x00,0xef,0xbe,0xad,0xde = lddw r0, 0xefbeadde0cb0cefa
--0x71,0x13,0x11,0x00,0x00,0x00,0x00,0x00 = ldxb r3, [r1+0x1100]
--0x94,0x09,0x00,0x00,0x37,0x13,0x03,0x00 = mod r9, 0x37130300
--0x84,0x03,0x00,0x00,0x00,0x00,0x00,0x00 = neg r3
-+0x71,0x31,0x11,0x00,0x00,0x00,0x00,0x00 = ldxb r3, [r1+0x1100]
-+0x94,0x90,0x00,0x00,0x37,0x13,0x03,0x00 = mod r9, 0x37130300
-+0x84,0x30,0x00,0x00,0x00,0x00,0x00,0x00 = neg r3
- 0x87,0x00,0x00,0x00,0x00,0x00,0x00,0x00 = neg64 r0
--0xdc,0x02,0x00,0x00,0x00,0x00,0x00,0x20 = be32 r2
-+0xdc,0x20,0x00,0x00,0x00,0x00,0x00,0x20 = be32 r2
- 0x05,0x00,0x08,0x00,0x00,0x00,0x00,0x00 = jmp +0x800
--0xdd,0x35,0x30,0x00,0x00,0x00,0x00,0x00 = jsle r5, r3, +0x3000
--0xa5,0x35,0x30,0x00,0x10,0x00,0x00,0x00 = jlt r5, 0x10000000, +0x3000
--0xc3,0x12,0x00,0x10,0x00,0x00,0x00,0x00 = xaddw [r2+0x10], r1
--0xdb,0xa9,0x00,0x01,0x00,0x00,0x00,0x00 = xadddw [r9+0x1], r10
-+0xdd,0x53,0x30,0x00,0x00,0x00,0x00,0x00 = jsle r5, r3, +0x3000
-+0xa5,0x53,0x30,0x00,0x10,0x00,0x00,0x00 = jlt r5, 0x10000000, +0x3000
-+0xc3,0x21,0x00,0x10,0x00,0x00,0x00,0x00 = xaddw [r2+0x10], r1
-+0xdb,0x9a,0x00,0x01,0x00,0x00,0x00,0x00 = xadddw [r9+0x1], r10
- 0x8d,0x00,0x00,0x00,0x00,0x00,0x00,0x02 = callx r2
-+0x07,0x10,0x00,0x00,0x11,0x22,0x33,0x44 = add64 r1, 0x11223344
-+0xbf,0x2a,0x00,0x00,0x00,0x00,0x00,0x00 = mov64 r2, r10
-diff --git a/tests/MC/BPF/extended-be.yaml b/tests/MC/BPF/extended-be.yaml
-index e7262855..e9d8c7af 100644
---- a/tests/MC/BPF/extended-be.yaml
-+++ b/tests/MC/BPF/extended-be.yaml
-@@ -19,7 +19,7 @@ test_cases:
-           asm_text: "ldabsh [skb-0x5ffff01]"
-   -
-     input:
--      bytes: [ 0x40, 0x10, 0x00, 0x00, 0xcc, 0x00, 0x00, 0x00 ]
-+      bytes: [ 0x40, 0x01, 0x00, 0x00, 0xcc, 0x00, 0x00, 0x00 ]
-       arch: "CS_ARCH_BPF"
-       options: [ "CS_MODE_BPF_EXTENDED", "CS_MODE_BIG_ENDIAN" ]
+-			if (op->mem.base != BPF_REG_INVALID)
++			if (op->mem.base != BPF_REG_INVALID) {
+ 				SStream_concat(O, "+%s",
+ 					       BPF_reg_name((csh)MI->csh,
+ 							    op->mem.base));
+-			else {
+-				if (op->is_signed)
+-					printInt32HexOffset(O, op->mem.disp);
+-				else
+-					SStream_concat(O, "+0x%" PRIx32,
+-						       op->mem.disp);
+ 			}
++			if (op->mem.base == BPF_REG_INVALID || op->mem.disp)
++				printInt32HexOffset(O, (int32_t)op->mem.disp);
+ 		} else {
+ 			if (op->mem.base != BPF_REG_INVALID)
+ 				print_token(O, BPF_reg_name((csh)MI->csh,
+diff --git a/tests/MC/BPF/extended-all.yaml b/tests/MC/BPF/extended-all.yaml
+index 823aa5bd..81e87f0f 100644
+--- a/tests/MC/BPF/extended-all.yaml
++++ b/tests/MC/BPF/extended-all.yaml
+@@ -232,7 +232,7 @@ test_cases:
      expected:
-@@ -37,7 +37,7 @@ test_cases:
-           asm_text: "lddw r0, 0xefbeadde0cb0cefa"
-   -
-     input:
--      bytes: [ 0x71, 0x13, 0x11, 0x00, 0x00, 0x00, 0x00, 0x00 ]
-+      bytes: [ 0x71, 0x31, 0x11, 0x00, 0x00, 0x00, 0x00, 0x00 ]
-       arch: "CS_ARCH_BPF"
-       options: [ "CS_MODE_BPF_EXTENDED", "CS_MODE_BIG_ENDIAN" ]
-     expected:
-@@ -46,7 +46,7 @@ test_cases:
-           asm_text: "ldxb r3, [r1+0x1100]"
-   -
-     input:
--      bytes: [ 0x94, 0x09, 0x00, 0x00, 0x37, 0x13, 0x03, 0x00 ]
-+      bytes: [ 0x94, 0x90, 0x00, 0x00, 0x37, 0x13, 0x03, 0x00 ]
-       arch: "CS_ARCH_BPF"
-       options: [ "CS_MODE_BPF_EXTENDED", "CS_MODE_BIG_ENDIAN" ]
-     expected:
-@@ -55,7 +55,7 @@ test_cases:
-           asm_text: "mod r9, 0x37130300"
-   -
-     input:
--      bytes: [ 0x84, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 ]
-+      bytes: [ 0x84, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 ]
-       arch: "CS_ARCH_BPF"
-       options: [ "CS_MODE_BPF_EXTENDED", "CS_MODE_BIG_ENDIAN" ]
-     expected:
-@@ -73,7 +73,7 @@ test_cases:
-           asm_text: "neg64 r0"
-   -
-     input:
--      bytes: [ 0xdc, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20 ]
-+      bytes: [ 0xdc, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20 ]
-       arch: "CS_ARCH_BPF"
-       options: [ "CS_MODE_BPF_EXTENDED", "CS_MODE_BIG_ENDIAN" ]
-     expected:
-@@ -91,7 +91,7 @@ test_cases:
-           asm_text: "ja +0x800"
-   -
-     input:
--      bytes: [ 0xdd, 0x35, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00 ]
-+      bytes: [ 0xdd, 0x53, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00 ]
-       arch: "CS_ARCH_BPF"
-       options: [ "CS_MODE_BPF_EXTENDED", "CS_MODE_BIG_ENDIAN" ]
-     expected:
-@@ -100,7 +100,7 @@ test_cases:
-           asm_text: "jsle r5, r3, +0x3000"
-   -
-     input:
--      bytes: [ 0xa5, 0x35, 0x30, 0x00, 0x10, 0x00, 0x00, 0x00 ]
-+      bytes: [ 0xa5, 0x53, 0x30, 0x00, 0x10, 0x00, 0x00, 0x00 ]
-       arch: "CS_ARCH_BPF"
-       options: [ "CS_MODE_BPF_EXTENDED", "CS_MODE_BIG_ENDIAN" ]
-     expected:
-@@ -116,3 +116,21 @@ test_cases:
        insns:
          -
-           asm_text: "callx r2"
-+  -
-+    input:
-+      bytes: [ 0x07, 0x10, 0x00, 0x00, 0x11, 0x22, 0x33, 0x44 ]
-+      arch: "CS_ARCH_BPF"
-+      options: [ "CS_MODE_BPF_EXTENDED", "CS_MODE_BIG_ENDIAN" ]
-+    expected:
-+      insns:
-+        -
-+          asm_text: "add64 r1, 0x11223344"
-+  -
-+    input:
-+      bytes: [ 0xbf, 0x2a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 ]
-+      arch: "CS_ARCH_BPF"
-+      options: [ "CS_MODE_BPF_EXTENDED", "CS_MODE_BIG_ENDIAN" ]
-+    expected:
-+      insns:
-+        -
-+          asm_text: "mov64 r2, r10"
+-          asm_text: "ldindw [skb+r9]"
++          asm_text: "ldindw [skb+r9-0x3b281895]"
+   -
+     input:
+       bytes: [ 0x44, 0x16, 0xf7, 0x98, 0xf7, 0x02, 0x92, 0x94 ]
+@@ -268,7 +268,7 @@ test_cases:
+     expected:
+       insns:
+         -
+-          asm_text: "ldindh [skb+r7]"
++          asm_text: "ldindh [skb+r7+0xd5a0eeb]"
+   -
+     input:
+       bytes: [ 0x4c, 0x81, 0x0a, 0x66, 0xfc, 0x32, 0x61, 0xc4 ]
+@@ -304,7 +304,7 @@ test_cases:
+     expected:
+       insns:
+         -
+-          asm_text: "ldindb [skb+r3]"
++          asm_text: "ldindb [skb+r3+0x6cd17004]"
+   -
+     input:
+       bytes: [ 0x54, 0x40, 0x0a, 0x6a, 0x4a, 0xe8, 0xab, 0xfb ]
+diff --git a/tests/MC/BPF/extended-be.yaml b/tests/MC/BPF/extended-be.yaml
+index e9d8c7af..5d569bf4 100644
+--- a/tests/MC/BPF/extended-be.yaml
++++ b/tests/MC/BPF/extended-be.yaml
+@@ -25,7 +25,7 @@ test_cases:
+     expected:
+       insns:
+         -
+-          asm_text: "ldindw [skb+r1]"
++          asm_text: "ldindw [skb+r1-0x34000000]"
+   -
+     input:
+       bytes: [ 0x18, 0x00, 0x00, 0x00, 0x0c, 0xb0, 0xce, 0xfa, 0x00, 0x00, 0x00, 0x00, 0xef, 0xbe, 0xad, 0xde ]
+diff --git a/tests/unit/bpf_decoder.c b/tests/unit/bpf_decoder.c
+index 28271712..491168f1 100644
+--- a/tests/unit/bpf_decoder.c
++++ b/tests/unit/bpf_decoder.c
+@@ -162,6 +162,55 @@ static bool check_offsets(void)
+ 	return ok;
+ }
+ 
++/* Indexed legacy packet loads add a signed imm32 to the source register. */
++static bool check_packet_index(void)
++{
++	static const struct {
++		uint8_t bytes[8];
++		cs_mode endian;
++		const char *text;
++		uint32_t displacement;
++	} cases[] = {
++		{ { 0x40, 0x30, 0, 0, 0xff, 0xff, 0xff, 0x7f },
++		  CS_MODE_LITTLE_ENDIAN, "[skb+r3+0x7fffffff]", INT32_MAX },
++		{ { 0x48, 0x03, 0, 0, 0x80, 0, 0, 0 },
++		  CS_MODE_BIG_ENDIAN, "[skb+r3-0x80000000]", (uint32_t)INT32_MIN },
++		{ { 0x50, 0x30, 0, 0, 0, 0, 0, 0 },
++		  CS_MODE_LITTLE_ENDIAN, "[skb+r3]", 0 }
++	};
++	if (cs_support(CS_SUPPORT_DIET))
++		return true;
++	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
++		csh handle;
++		if (cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED | cases[i].endian,
++			    &handle) != CS_ERR_OK)
++			return false;
++		bool ok = cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) == CS_ERR_OK;
++		for (unsigned u = 0; ok && u < 2; ++u) {
++			cs_insn *insn = NULL;
++			ok = cs_option(handle, CS_OPT_UNSIGNED,
++				       u ? CS_OPT_ON : CS_OPT_OFF) == CS_ERR_OK;
++			size_t n = cs_disasm(handle, cases[i].bytes, 8, 0, 1, &insn);
++			if (n != 1) {
++				ok = false;
++				break;
++			}
++			const cs_bpf *bpf = &insn->detail->bpf;
++			const cs_bpf_op *mem = &bpf->operands[0];
++			ok = ok && strcmp(insn->op_str, cases[i].text) == 0 &&
++			     bpf->op_count == 1 && mem->type == BPF_OP_MEM &&
++			     mem->is_pkt && mem->is_signed &&
++			     mem->mem.base == BPF_REG_R3 &&
++			     mem->mem.disp == cases[i].displacement;
++			cs_free(insn, n);
++		}
++		cs_close(&handle);
++		if (!ok)
++			return false;
++	}
++	return true;
++}
++
+ static bool check_alu_access(void)
+ {
+ 	if (cs_support(CS_SUPPORT_DIET))
+@@ -216,7 +265,7 @@ static bool check_alu_access(void)
+ 
+ int main(void)
+ {
+-	if (!check_offsets() || !check_alu_access())
++	if (!check_offsets() || !check_packet_index() || !check_alu_access())
+ 		return 1;
+ 	cs_opt_mem memory = { counted_malloc, calloc, realloc, counted_free,
+ 			      vsnprintf };

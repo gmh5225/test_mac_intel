@@ -80,11 +80,14 @@ try:
                 rc=sp.run([w/'allocation-check'],env=env).returncode
                 assert rc==0
                 run('cc','-std=c11','-O2','-I',src/'include',r/'endian.c',image,'-o',w/'endian')
+                run('cc','-std=c11','-O2','-I',src/'include',r/'packet.c',image,'-o',w/'packet')
+                nums=list(map(int,get(w/'packet',tag,env=env).split()));assert nums==[62208,0 if profile=='diet' else 2376,0 if profile=='diet' else 1188,4224],nums
+                save('packet-'+profile+'-'+link+'-'+tag,nums)
                 repaired={};domain={}
                 for opt in range(4):
                     if profile=='release':
                         nums=list(map(int,get(w/'endian',tag,str(opt),env=env).split()))
-                        assert nums[0]==198400 and (nums[2]>0)==(tag=='base')
+                        assert nums[0]==198400 and nums[2:]==[0,0,0,0]
                         domain[str(opt)]=nums
                     for key in big['programs']:
                         nums=list(map(int,get(w/'endian',tag,str(opt),w/(key+'.be'),w/(key+'.spans'),env=env).split()))
