@@ -1,52 +1,38 @@
 diff --git a/cs.c b/cs.c
-index 0bfa1c8b..7ad68cb8 100644
+index 0bfa1c8b..5ba9f76c 100644
 --- a/cs.c
 +++ b/cs.c
-@@ -986,7 +986,21 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
- 			     PostPrinter_t postprinter, const uint8_t *code,
- 			     bool stream_length_valid)
- {
-+#ifndef CAPSTONE_DIET
-+	const char *text = OS->buffer;
-+	if (*text == ' ' || *text == '\t') {
-+		if (postprinter || stream_length_valid) {
-+			/* Callbacks observe the trimmed buffer and its adjusted cursor. */
-+			SStream_trimls(OS);
-+		} else {
-+			do {
-+				++text;
-+			} while (*text == ' ' || *text == '\t');
-+		}
-+	}
-+#else
- 	SStream_trimls(OS);
-+#endif
- 	// Copy only decoded instruction bytes before the postprinter observes them.
- 	uint16_t copy_size = copy_insn_bytes(insn, code, false);
- 	insn->op_str[0] = '\0';
-@@ -1004,18 +1018,18 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
+@@ -1002,7 +1002,6 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
+ 
+ #ifndef CAPSTONE_DIET
  	memset(insn->mnemonic, '\0', sizeof(insn->mnemonic));
- 	memset(insn->op_str, '\0', sizeof(insn->op_str));
+-	memset(insn->op_str, '\0', sizeof(insn->op_str));
  	size_t off = 0;
--	while (off < sizeof(insn->mnemonic) - 1 && OS->buffer[off] &&
--	       OS->buffer[off] != ' ' && OS->buffer[off] != '\t') {
--		char c = OS->buffer[off];
-+	while (off < sizeof(insn->mnemonic) - 1 && text[off] &&
-+	       text[off] != ' ' && text[off] != '\t') {
-+		char c = text[off];
- 		insn->mnemonic[off] = c == '|' ? ' ' : c;
+ 	while (off < sizeof(insn->mnemonic) - 1 && OS->buffer[off] &&
+ 	       OS->buffer[off] != ' ' && OS->buffer[off] != '\t') {
+@@ -1017,6 +1016,7 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
  		off++;
- 	}
--	while (OS->buffer[off] && OS->buffer[off] != ' ' &&
--	       OS->buffer[off] != '\t')
-+	while (text[off] && text[off] != ' ' &&
-+	       text[off] != '\t')
- 		off++;
--	while (OS->buffer[off] == ' ' || OS->buffer[off] == '\t')
-+	while (text[off] == ' ' || text[off] == '\t')
- 		off++;
--	const char *operands = OS->buffer + off;
-+	const char *operands = text + off;
+ 	const char *operands = OS->buffer + off;
  	if (stream_length_valid) {
++		memset(insn->op_str, '\0', sizeof(insn->op_str));
  #ifdef CS_MIPS_VISIBLE_OPERANDS
  		/* MIPS can remove the MIPS16 comment or a '$' after printing.
+ 		 * Both edits shorten the visible string without moving the cursor. */
+@@ -1047,9 +1047,14 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
+ 			insn->op_str[0] = operands[0];
+ 		}
+ 	} else {
+-		for (off = 0; operands[off] && off < sizeof(insn->op_str) - 1;
+-		     off++)
+-			insn->op_str[off] = operands[off];
++		/* The cursor may disagree with the visible C string after a
++		 * callback. Limit the search to both available fields. */
++		const size_t limit = MIN(sizeof(OS->buffer) - off,
++					 sizeof(insn->op_str) - 1);
++		const char *end = memchr(operands, 0, limit);
++		const size_t length = end ? (size_t)(end - operands) : limit;
++		memcpy(insn->op_str, operands, length);
++		memset(insn->op_str + length, 0, sizeof(insn->op_str) - length);
+ 	}
+ 
+ 	// we might have customized mnemonic

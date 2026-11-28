@@ -68,6 +68,35 @@ int main(void)
 		}
 		++cases;
 	}
+	/* Start visible operands next to the physical end of the stream. All
+	 * bytes outside the decoded record and all fields seen by the callback
+	 * remain observable. A stale cursor cannot bound the copy. */
+	for (unsigned trailing = 0; trailing <= sizeof(((cs_insn *)0)->op_str) + 1; ++trailing)
+	for (action = 0; action <= 3; ++action)
+	for (unsigned cursor = 0; cursor < 3; ++cursor) {
+		SStream src, copy[2];
+		memset(&src, 0x79, sizeof(src));
+		src.is_closed = src.markup_stream = src.unsigned_num = false;
+		src.prefixed_by_markup = false;
+		const size_t last = sizeof(src.buffer) - 1;
+		memset(src.buffer, 'm', last - trailing - 1);
+		src.buffer[last - trailing - 1] = '\t';
+		memset(src.buffer + last - trailing, 'r', trailing);
+		src.buffer[last] = 0;
+		src.index = cursor == 0 ? last : cursor == 1 ? 1 : SIZE_MAX;
+		cs_insn insn[2]; memset(insn, 0x5a, sizeof(insn));
+		insn[0].size = insn[1].size = 3;
+		insn[0].detail = insn[1].detail = NULL;
+		MCInst m = { 0 };m.csh = &h;
+		memcpy(copy, &src, sizeof(src));memcpy(copy + 1, &src, sizeof(src));
+		const bool trusted = !cursor && action <= 1;
+		phase=0;original_fill(&h, insn, copy, &m, action ? observe : NULL, code, trusted);
+		phase=1;fill_insn(&h, insn + 1, copy + 1, &m, action ? observe : NULL, code, trusted);
+		if (memcmp(insn, insn + 1, sizeof(*insn)) || memcmp(copy, copy + 1, sizeof(src)) ||
+		    (action && (memcmp(observed, observed + 1, sizeof(src)) ||
+				memcmp(visible, visible + 1, sizeof(*insn)))))return 3;
+		++cases;
+	}
 	printf("%llu\n", (unsigned long long)cases);
 	return 0;
 }
