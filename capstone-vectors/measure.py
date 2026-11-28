@@ -41,7 +41,7 @@ try:
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
-    images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};changed_files=['CMakeLists.txt','cs.c','cs_priv.h','arch/X86/X86DisassemblerDecoder.c','cs_disasm_internal.h','arch/X86/X86Sse64Output.c','arch/X86/X86Vex32Output.c']
+    images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};changed_files=['CMakeLists.txt','arch/X86/X86Module.c','cs_priv.h','arch/X86/X86DisassemblerDecoder.c','cs_disasm_internal.h','arch/X86/X86Sse64Output.c','arch/X86/X86Vex32Output.c']
     layouts={}
     bindings={}
     for tag in ('base','lane','word'):
@@ -62,7 +62,7 @@ try:
         if tag!='base':
             assert offsets[:-1]==layouts['base'] and offsets[5]<offsets[-1]<offsets[6],(tag,layouts)
         save('handle-layouts',layouts)
-        wraps=(['-DSPLIT_ROUTE','-Wl,--wrap=X86_iterText32','-Wl,--wrap=X86_iterText64']if tag=='word' else ['-Wl,--wrap=X86_disasmIterText'])
+        wraps=(['-DRECORD_ROUTE','-Wl,--wrap=X86_decodeFixedRecord32','-Wl,--wrap=X86_decodeFixedRecord64']if tag=='word'else ['-Wl,--wrap=X86_disasmIter32','-Wl,--wrap=X86_disasmIterText'])+['-DSPLIT_ROUTE']
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c',r/'handoff.c',*(['-DPUBLIC_HANDOFF']if tag!='base' else []),*wraps,'-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         bindings[tag]={}
         for client in ('ordinary','foreign','x86'):
@@ -93,7 +93,7 @@ try:
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        expected={'cs.c.o','X86DisassemblerDecoder.c.o'} | ({'X86Vex32Output.c.o','X86Sse64Output.c.o'} if tag=='word' else set())
+        expected={'X86Module.c.o','X86DisassemblerDecoder.c.o'} | ({'X86Vex32Output.c.o','X86Sse64Output.c.o'} if tag=='word' else set())
         assert set(objects)==expected,(tag,objects,expected)
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'options.cpp','-ldl','-o',w/'options')
     options={tag:list(map(int,get(w/'options',w/'base.so',w/(tag+'.so')).split())) for tag in src}

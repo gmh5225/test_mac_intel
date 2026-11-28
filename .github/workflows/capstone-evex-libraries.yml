@@ -1,7 +1,7 @@
-name: Verify handle-selected text and scan paths across PE32, SIMD and five other ISAs
+name: Keep shared API setup and scan paths intact when selecting native public text width
 on:
   push:
-    branches: [codex/handle-iterator-cached-width]
+    branches: [codex/x86-backend-width-routes]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: handle-iterator-width-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: backend-text-width-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

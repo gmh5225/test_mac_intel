@@ -3,21 +3,21 @@
 #include <stdint.h>
 
 static unsigned calls[2];
-#ifdef SPLIT_ROUTE
+#ifdef RECORD_ROUTE
 struct cs_struct;
-#define TRACE_WIDTH(BITS, SLOT) \
-extern bool __real_X86_iterText##BITS(struct cs_struct *, const uint8_t **, size_t *, uint64_t *, cs_insn *); \
-bool __wrap_X86_iterText##BITS(struct cs_struct *h, const uint8_t **p, size_t *n, uint64_t *ip, cs_insn *insn) \
-{ ++calls[SLOT]; return __real_X86_iterText##BITS(h, p, n, ip, insn); }
-TRACE_WIDTH(32, 0)
-TRACE_WIDTH(64, 1)
+#define TRACE_RECORD(BITS,SLOT) \
+extern bool __real_X86_decodeFixedRecord##BITS(struct cs_struct *, const uint8_t *, size_t, cs_insn *, uint16_t *); \
+bool __wrap_X86_decodeFixedRecord##BITS(struct cs_struct *h,const uint8_t *p,size_t n,cs_insn *i,uint16_t *l) \
+{ ++calls[SLOT];return __real_X86_decodeFixedRecord##BITS(h,p,n,i,l); }
+TRACE_RECORD(32,0)
+TRACE_RECORD(64,1)
 #else
-extern bool __real_X86_disasmIterText(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
-bool __wrap_X86_disasmIterText(csh h, const uint8_t **p, size_t *n, uint64_t *ip, cs_insn *insn)
-{
-    ++calls[0];
-    return __real_X86_disasmIterText(h, p, n, ip, insn);
-}
+#define TRACE_ITER(NAME,SLOT) \
+extern bool __real_##NAME(csh,const uint8_t **,size_t *,uint64_t *,cs_insn *); \
+bool __wrap_##NAME(csh h,const uint8_t **p,size_t *n,uint64_t *ip,cs_insn *i) \
+{ ++calls[SLOT];return __real_##NAME(h,p,n,ip,i); }
+TRACE_ITER(X86_disasmIter32,0)
+TRACE_ITER(X86_disasmIterText,1)
 #endif
 
 static int step(csh h, cs_mode mode, bool text, cs_insn *insn)

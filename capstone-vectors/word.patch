@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31011ad5..a522e15e 100644
+index 31011ad5..d1d2deff 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1095,6 +1095,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -9,7 +9,7 @@ index 31011ad5..a522e15e 100644
 +    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
 +        set(capstone_public_text_reader ON)
 +        target_compile_definitions(capstone_build_settings INTERFACE
-+            "$<$<CONFIG:Release>:CAPSTONE_X86_ITERATOR_ROUTES>")
++            "$<$<CONFIG:Release>:CAPSTONE_X86_ARCH_RECORD_WIDTH>")
 +    endif()
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
@@ -27,248 +27,138 @@ index 31011ad5..a522e15e 100644
  endif()
  
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..812cc0cf 100644
+index 197453cb..d70cd946 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
 @@ -3758,6 +3758,9 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
  #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
  #define CS_PUBLIC_FIXED_RECORD
  #endif
-+#ifdef CS_X86_ITERATOR_ROUTES
-+#define CS_PUBLIC_ITER_ROUTES
++#ifdef CS_X86_ARCH_RECORD_WIDTH
++#define CS_PUBLIC_ARCH_RECORD_WIDTH
 +#endif
  #define CS_DECODE_SCAN_IMPL decodeIteratorScan
  #include "../../cs_disasm_internal.h"
  #undef CS_DECODE_SCAN_IMPL
+diff --git a/arch/X86/X86Module.c b/arch/X86/X86Module.c
+index 6fcbe3f4..764004e0 100644
+--- a/arch/X86/X86Module.c
++++ b/arch/X86/X86Module.c
+@@ -10,6 +10,17 @@
+ #include "X86Mapping.h"
+ #include "X86Module.h"
+ 
++#ifdef CS_X86_ARCH_RECORD_WIDTH
++static void selectRecordWidth(cs_struct *handle)
++{
++	handle->x86_record_width =
++		handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64 ?
++			(uint8_t)handle->mode : 0;
++}
++#else
++#define selectRecordWidth(handle) ((void)0)
++#endif
++
+ cs_err X86_global_init(cs_struct *ud)
+ {
+ 	MCRegisterInfo *mri;
+@@ -42,6 +53,7 @@ cs_err X86_global_init(cs_struct *ud)
+ 	else
+ 		ud->regsize_map = regsize_map_32;
+ 
++	selectRecordWidth(ud);
+ 	X86_build_lookup_tables(ud);
+ 
+ 	return CS_ERR_OK;
+@@ -65,6 +77,7 @@ cs_err X86_option(cs_struct *handle, cs_opt_type type, size_t value)
+ 		handle->mode = (cs_mode)(value &
+ 					 (CS_MODE_16 | CS_MODE_32 | CS_MODE_64 |
+ 					  CS_MODE_X86_INTEL | CS_MODE_X86_AMD));
++		selectRecordWidth(handle);
+ 		break;
+ 	case CS_OPT_SYNTAX:
+ 		switch (value) {
 diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 324fc05d..94875077 100644
+index 324fc05d..a47bfa29 100644
 --- a/arch/X86/X86Sse64Output.c
 +++ b/arch/X86/X86Sse64Output.c
-@@ -261,6 +261,14 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+@@ -261,7 +261,8 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
  #include "../../cs_disasm_internal.h"
  #undef CS_DECODE_OUTPUT_MISS
  
-+#ifdef CS_X86_ITERATOR_ROUTES
-+bool X86_iterText64(cs_struct *handle, const uint8_t **code, size_t *size,
-+		    uint64_t *address, cs_insn *insn)
-+{
-+	return cs_disasm_iter_checked(handle, code, size, address, insn, false);
-+}
-+#endif
-+
- #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
++	defined(CS_X86_ARCH_RECORD_WIDTH)
  bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
  			     cs_insn *insn, uint16_t *length)
+ {
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index d6f533e0..f9fc91e4 100644
+index d6f533e0..cb20799a 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
-@@ -202,6 +202,14 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+@@ -202,7 +202,8 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
  #include "../../cs_disasm_internal.h"
  #undef CS_DECODE_OUTPUT_MISS
  
-+#ifdef CS_X86_ITERATOR_ROUTES
-+bool X86_iterText32(cs_struct *handle, const uint8_t **code, size_t *size,
-+		    uint64_t *address, cs_insn *insn)
-+{
-+	return cs_disasm_iter_checked(handle, code, size, address, insn, false);
-+}
-+#endif
-+
- #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
++	defined(CS_X86_ARCH_RECORD_WIDTH)
  bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
  			     cs_insn *insn, uint16_t *length)
-diff --git a/cs.c b/cs.c
-index 0bfa1c8b..ec954ce1 100644
---- a/cs.c
-+++ b/cs.c
-@@ -856,6 +856,25 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
- 	}
- }
- 
-+#ifdef CS_X86_ITERATOR_ROUTES
-+static void select_iter_route(cs_struct *handle)
-+{
-+	if (handle->arch != CS_ARCH_X86)
-+		return;
-+	if (handle->no_text)
-+		handle->iter_route = handle->detail_opt ? CS_ITER_GENERIC :
-+							  CS_ITER_X86_SCAN;
-+	else if (handle->mode == CS_MODE_32)
-+		handle->iter_route = CS_ITER_X86_TEXT32;
-+	else if (handle->mode == CS_MODE_64)
-+		handle->iter_route = CS_ITER_X86_TEXT64;
-+	else
-+		handle->iter_route = CS_ITER_GENERIC;
-+}
-+#else
-+#define select_iter_route(handle) ((void)0)
-+#endif
-+
- CAPSTONE_EXPORT
- cs_err CAPSTONE_API cs_open(cs_arch arch, cs_mode mode, csh *handle)
  {
-@@ -902,6 +921,7 @@ cs_err CAPSTONE_API cs_open(cs_arch arch, cs_mode mode, csh *handle)
- 	if ((err = populate_insn_map_cache(ud)))
- 		goto fail;
- 
-+	select_iter_route(ud);
- 	*handle = (uintptr_t)ud;
- 	return CS_ERR_OK;
- 
-@@ -1404,6 +1424,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
- 
- 	case CS_OPT_TEXT:
- 		handle->no_text = value == CS_OPT_OFF;
-+		select_iter_route(handle);
- #ifdef CAPSTONE_MIPS_SCAN_BY_OPTION
- 		Mips_selectScanDecoder(handle);
- #endif
-@@ -1417,6 +1438,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
- 		if (value != CS_OPT_OFF)
- 			value |= handle->detail_opt | CS_OPT_ON;
- 		handle->detail_opt = (cs_opt_value)value;
-+		select_iter_route(handle);
- #ifdef CAPSTONE_MIPS_SCAN_BY_OPTION
- 		Mips_selectScanDecoder(handle);
- #endif
-@@ -1533,7 +1555,14 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
- 	if (!arch_configs[handle->arch].arch_option)
- 		return CS_ERR_ARCH;
- 
-+#ifdef CS_X86_ITERATOR_ROUTES
-+	cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
-+	if (type == CS_OPT_MODE && result == CS_ERR_OK)
-+		select_iter_route(handle);
-+	return result;
-+#else
- 	return arch_configs[handle->arch].arch_option(handle, type, value);
-+#endif
- }
- 
- // generate @op_str for data instruction of SKIPDATA
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 08677417..729db716 100644
+index 08677417..d5b6fbd9 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
-@@ -13,6 +13,14 @@
- #include "arch/X86/X86Disassembler.h"
+@@ -31,7 +31,8 @@ enum { CS_RECORD_PUBLIC_ITER = 2 };
+ #else
+ typedef bool cs_record_request;
  #endif
- 
-+#ifdef CS_X86_ITERATOR_ROUTES
-+/* The public iterator has validated the input and selected the exact width. */
-+CAPSTONE_INTERNAL bool X86_iterText32(cs_struct *handle, const uint8_t **code,
-+				      size_t *size, uint64_t *address, cs_insn *insn);
-+CAPSTONE_INTERNAL bool X86_iterText64(cs_struct *handle, const uint8_t **code,
-+				      size_t *size, uint64_t *address, cs_insn *insn);
-+#endif
-+
- /* The core owns output and iterator policy in one implementation. With x86
-  * enabled, the decoder translation unit instantiates the iterator core so
-  * the compiler can combine scan and output state without an extra boundary.
-@@ -79,8 +87,12 @@ static inline CS_PRESERVE_MOST void map_insn_id(cs_struct *handle,
- 
- static inline bool use_x86_scan(const cs_struct *handle)
- {
-+#ifdef CS_PUBLIC_ITER_ROUTES
-+	return handle->iter_route == CS_ITER_X86_SCAN;
-+#else
- 	return handle->arch == CS_ARCH_X86 && handle->no_text &&
- 	       !handle->detail_opt;
-+#endif
- }
- 
- /* Keep the compact decode and bounded copy in the caller. Outlining either
-@@ -201,14 +213,13 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
- 
- CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
- 					  const uint8_t **code, size_t *size,
--					  uint64_t *address, cs_insn *insn)
-+					  uint64_t *address, cs_insn *insn, bool scan)
- {
- 	uint16_t insn_size;
- 	bool r;
- 
- 	handle->errnum = CS_ERR_OK;
- 
--	const bool scan = use_x86_scan(handle);
- 	insn->address = *address;
- #ifdef CAPSTONE_DIET
- 	// zero out mnemonic & op_str
-@@ -229,17 +240,13 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
- 	return true;
- }
- 
--CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
--					  size_t *size, uint64_t *address,
--					  cs_insn *insn)
-+CS_DECODE_INLINE bool cs_disasm_iter_checked(cs_struct *handle,
-+			const uint8_t **code, size_t *size, uint64_t *address,
-+			cs_insn *insn, bool scan)
- {
--	struct cs_struct *handle = (struct cs_struct *)(uintptr_t)ud;
- 	cs_detail *detail;
- 	bool r;
- 
--	if (*size == 0 || !handle)
--		return false;
--
- 	// An instruction cs_malloc() allocated while detail was on keeps its
- 	// detail after detail is turned off.  Much of the decoder tests only
- 	// whether that pointer is set, so a decode without detail hides it, as
-@@ -247,9 +254,26 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
- 	detail = insn->detail;
- 	if (CS_DECODE_LIKELY(!handle->detail_opt))
- 		insn->detail = NULL;
--	r = cs_disasm_iter_body(handle, code, size, address, insn);
-+	r = cs_disasm_iter_body(handle, code, size, address, insn, scan);
- 	insn->detail = detail;
- 	return r;
- }
- 
-+CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
-+					  size_t *size, uint64_t *address,
-+					  cs_insn *insn)
-+{
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	if (*size == 0 || !handle)
-+		return false;
-+#ifdef CS_PUBLIC_ITER_ROUTES
-+	if (handle->iter_route == CS_ITER_X86_TEXT32)
-+		return X86_iterText32(handle, code, size, address, insn);
-+	if (handle->iter_route == CS_ITER_X86_TEXT64)
-+		return X86_iterText64(handle, code, size, address, insn);
-+#endif
-+	return cs_disasm_iter_checked(handle, code, size, address, insn,
-+				      use_x86_scan(handle));
-+}
-+
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
++	defined(CS_X86_ARCH_RECORD_WIDTH)
+ CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
+ 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
+ CAPSTONE_INTERNAL bool X86_decodeFixedRecord64(cs_struct *handle,
+@@ -184,6 +185,14 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
  #endif
+ 	}
+ #endif
++#ifdef CS_PUBLIC_ARCH_RECORD_WIDTH
++	if (!batch && !handle->no_text) {
++		if (handle->x86_record_width == CS_MODE_32)
++			return X86_decodeFixedRecord32(handle, code, size, insn, insn_size);
++		if (handle->x86_record_width == CS_MODE_64)
++			return X86_decodeFixedRecord64(handle, code, size, insn, insn_size);
++	}
++#endif
+ #ifdef CS_DECODE_TRY_OUTPUT
+ 	if (CS_DECODE_TRY_OUTPUT(handle, code, size, insn, insn_size))
+ 		return true;
 diff --git a/cs_priv.h b/cs_priv.h
-index 19ecedba..a4a5fa7f 100644
+index 19ecedba..dc4581aa 100644
 --- a/cs_priv.h
 +++ b/cs_priv.h
-@@ -108,6 +108,14 @@ typedef struct insn_map {
+@@ -108,6 +108,13 @@ typedef struct insn_map {
  #endif
  } insn_map;
  
-+#if defined(CAPSTONE_X86_ITERATOR_ROUTES) && defined(CAPSTONE_HAS_X86) && \
++#if defined(CAPSTONE_X86_ARCH_RECORD_WIDTH) && defined(CAPSTONE_HAS_X86) && \
 +    defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_DIET) && \
 +    !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
 +    !defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
-+#define CS_X86_ITERATOR_ROUTES
-+enum { CS_ITER_GENERIC, CS_ITER_X86_SCAN, CS_ITER_X86_TEXT32, CS_ITER_X86_TEXT64 };
++#define CS_X86_ARCH_RECORD_WIDTH
 +#endif
 +
  struct cs_struct {
  	cs_arch arch;
  	cs_mode mode;
-@@ -142,6 +150,9 @@ struct cs_struct {
+@@ -142,6 +149,9 @@ struct cs_struct {
  	bool no_text; // CS_OPT_TEXT is off: instructions are not printed
  	bool skipdata; // set this to True if we skip data when disassembling
  	uint8_t skipdata_size; // how many bytes to skip
-+#ifdef CS_X86_ITERATOR_ROUTES
-+	uint8_t iter_route;
++#ifdef CS_X86_ARCH_RECORD_WIDTH
++	uint8_t x86_record_width; // Exact 32/64-bit mode, zero for other handles
 +#endif
  	cs_opt_skipdata skipdata_setup; // user-defined skipdata setup
  	const uint8_t *regsize_map; // map to register size (x86-only for now)
