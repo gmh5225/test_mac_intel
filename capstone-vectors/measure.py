@@ -37,6 +37,21 @@ try:
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
     for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
     run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
+    def identities():
+        return dict(archive=sha(lib),driver=sha(w/'runner'),objects={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o')})
+    identities_by_stage={'base':identities()}
+    for tag in ('ungated','qualified'):
+        run('git','-C',base,'restore','--source='+m['checkout_commit'],'--staged','--worktree','--','.')
+        run('git','-C',base,'apply','--index',r/(tag+'.patch'))
+        if tag=='qualified':assert get('git','-C',base,'write-tree').strip()==q['tree']
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
+        identities_by_stage[tag]=identities()
+    arm=os.uname().machine=='aarch64'
+    proof=identities_by_stage['qualified']==identities_by_stage['ungated' if arm else 'base']
+    assert proof and len(identities_by_stage['base']['objects'])>=60
+    assert identities_by_stage['ungated']['archive']!=identities_by_stage['base']['archive']
+    save('gated-identity',dict(matched='ungated' if arm else 'base',stages=identities_by_stage))
     save('linked',dict(archive=sha(lib),program=sha(w/'runner'),drivers=m['drivers'],compiler=get('clang','--version'),rust=get('rustc','--version'),source=q,neverd=dev,iced=m['iced_revision']))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
