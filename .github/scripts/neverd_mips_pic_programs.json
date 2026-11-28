@@ -1,0 +1,138 @@
+{
+  "c-call-pic-r2-classic-n64-be": {
+    "exit": {
+      "inplace": 89,
+      "original": 43,
+      "section": 89
+    },
+    "objects": {
+      "calc.o": "7ebe0c50cda58a1b4496b309462fc89d52ed7a7147d689b52171c65015609622",
+      "caller.o": "a5958e623568d3826251d0c1140bcfe37e4042b89f95c929b610f2a273d3605c",
+      "updated.o": "a53dad215def68dd095cdf0acbb63b290fe11c8d4857daeef6dfb002bca10690"
+    },
+    "programs": [
+      "65df4a632ce260074e11ff73c39bae81b1e651c1aefd98cb8a9bc2ed6b16184f",
+      "156ee5bc804a24f316691f55b20e54b649b389567148c6d7bfb3dde212aa00b7",
+      "576d12fbfa0b65ac63dd628795971cd0d0fd3af1f88e7bc4800ee05264085f7f"
+    ]
+  },
+  "c-call-pic-r2-micromips-n32-be": {
+    "exit": {
+      "inplace": 89,
+      "original": 43,
+      "section": 89
+    },
+    "objects": {
+      "calc.o": "e11dab0061dd6880b60a80df8c7b4c06cb6944827f3fa5e04ea58ff50037c6d5",
+      "caller.o": "d58c0fd2770cd9cebe9cbf185cd3947452093474049f7869a6a7fc4f4851af85",
+      "updated.o": "f92f02cfdba9bedb07432228ee623faa23f08908132f7e8142b38c9d7aafa69e"
+    },
+    "programs": [
+      "016b1b8a913eee00708ed2f3197497da631c6f1d2b2f361823bb1f1c7f27a153",
+      "29f61f557c2b8035c3bcf1104b56fbd3a607825a9ae94770f07057b488c94b8c",
+      "df5f71b7a042b7f0a19c2937181a3b76f75a965a318f268db5d37223a8626fed"
+    ]
+  },
+  "c-call-pic-r2-mips16-o32-be": {
+    "exit": {
+      "inplace": 89,
+      "original": 43,
+      "section": 89
+    },
+    "objects": {
+      "calc.o": "28f14444f3645497e8534a8f934989f342abc8a64d3fe57874a9d9df6276cd94",
+      "caller.o": "d6abf903eafb0a40c3a1d88f0b0e579146902444f161bfebdf6110ec2274d5ef",
+      "updated.o": "48378028ef25ae7fd6e838a9b224e5543877b295aac2e71c4a0877b63a9eca72"
+    },
+    "programs": [
+      "d31406a7bd04ddcd447ace3d741f5fe735761c80f542a71161a4a4ac0eab8b86",
+      "040bc5c1b1fdd56cfc8a903676f1ee499f96bf2d4ba0a29a36430aca95424f3b",
+      "e52e30750fc1605956ee4ef238be84ff2d04054172d5b10f8188cd959639f834"
+    ]
+  },
+  "c-call-pic-r2-mips16-o32-le": {
+    "exit": {
+      "inplace": 89,
+      "original": 43,
+      "section": 89
+    },
+    "objects": {
+      "calc.o": "069fdd563b34726518c96d952f8ce5ff5fd937977e3babdee79b95a6a9b9cf2c",
+      "caller.o": "e5dfd38281e9edeac6fb0374444d0d0e141b70d93500963cea4323e450ceadfb",
+      "updated.o": "b76600dcdac4e6cd1950536218a62b0a593d8f94140bcfcc8c2fce19c3fe990a"
+    },
+    "programs": [
+      "98ba155e1c435b61fd26b79122c99387bc685c584c542cee582d79e1602ae99b",
+      "7f4980e0655e899ae58bd6341a2e7da0b4c1123f926e7c030ca7ad84f5731ae2",
+      "1a5d3f611d25c92fd7c6e84dd2d16d7b486cf4ff9333d1fe6f26d2e498d7e5dc"
+    ]
+  },
+  "c-call-pic-r6-classic-n32-le": {
+    "exit": {
+      "inplace": 89,
+      "original": 43,
+      "section": 89
+    },
+    "objects": {
+      "calc.o": "3cdefa20a3942bf596c1710b35cc67c5d66586c651235e31f512637e3ee3cf5b",
+      "caller.o": "8e18bc1fad394e073022499bc33cc020b97886aaef51e775f49dd2326261628c",
+      "updated.o": "b222890af6c1d22fb3d17308e3484cf459d2a3d7717cff4d0ecdfe55f23c713c"
+    },
+    "programs": [
+      "02f94727143f531b49c0bd1bc06dbcd706ffa08ac9bc37acfa1d6f945e6dbc8c",
+      "799468282fe5855b630f97b5126dd89a3c3a3ea042eefb3921a56acacc62377f",
+      "96d6d541e9e95cc64f0c402fa8ec4c45277bead8432fce7194d5da55caa06810"
+    ]
+  },
+  "c-call-pic-r6-micromips-n32-le": {
+    "exit": {
+      "inplace": 89,
+      "original": 43,
+      "section": 89
+    },
+    "objects": {
+      "calc.o": "fbcd0fcd94a6f86aaf60f9d4915fa88cd4a53d4b5538291b84f0e4d3ad6d9c79",
+      "caller.o": "42659aff76f7d948d7b69b400346854e39cad0df2d4f4103d57b076638456136",
+      "updated.o": "52e35db8a941c397d33189022aac89c6ae4e7cac2cfa1920bb4aed4a474f73f0"
+    },
+    "programs": [
+      "d658a0e8d18a629147dee7be3d205e129a44d3aa858df62fd34386eb7d9cf6d7",
+      "439b7269e356587aa778e809a5621a75c6e7e301b50fca553f65d36a11bbfea7",
+      "b917dbca56b75ccb6c7e170b32e69037279cc7436e08806e2a48cd7d2160afda"
+    ]
+  },
+  "c-call-pic-r6-micromips-n64-be": {
+    "exit": {
+      "inplace": 89,
+      "original": 43,
+      "section": 89
+    },
+    "objects": {
+      "calc.o": "6548312ca6fe67c3a9c97346be47385d7e40791493e4bf3950e34d800a8855f2",
+      "caller.o": "326219cadca0a4c0b7fe27a676942b3f067bd03e6d95c2c39855db6e71711c5d",
+      "updated.o": "3b9ddbc63660b57132197aa91e06dcec110b13e4ec02128d97ecaa6982b9cbb8"
+    },
+    "programs": [
+      "04c9e8d0c72a918e81de878aba760b6f7be826f6fdd3acdbab527dbc8ed2612a",
+      "fdc90353233ea4daf04815f07994a47f32fd0cb3b6df2fe33f5abde01cb8c4cd",
+      "f280ab4f8a2c6acb128e6717846cbef3d870b4225d92e0531a97a252e9260cd4"
+    ]
+  },
+  "c-call-pic-r6-micromips-n64-le": {
+    "exit": {
+      "inplace": 89,
+      "original": 43,
+      "section": 89
+    },
+    "objects": {
+      "calc.o": "b824190b3cf2c441574f2da48322a3f50fb3a44295764c6a7af0813f7003b896",
+      "caller.o": "0568845be5c7b0f3ae65abb796c992be8abca550b826e87aa12db3be0ff2e06f",
+      "updated.o": "6d1509e99e0d95f2ce16eeab9463e813eb1f62f3e9467921a8f91458c0b26898"
+    },
+    "programs": [
+      "d484bb270adf9f33e9c0c94b0608b5fb9ef98251a3054a54077c31465f87cbfa",
+      "b3ba8a51b9dc29db999730397f77f51cf37bf59946095ee5e0f9886da0d45fd4",
+      "5dd8d671a09c9a5d10c269411e561df35268af27bf3f82afee022c98b9f95431"
+    ]
+  }
+}
