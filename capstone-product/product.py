@@ -65,19 +65,21 @@ try:
     targets=['NeverDX86DecodeDetailTests','NeverDX86MpxEncodingTests','NeverDX86NoIndexAddressTests']
     identities={};results={}
     for stage in ('shipping','base','mask'):
-        git(cs,'restore','--source','HEAD','--worktree','--staged','--','.')
-        patches={name:([name] if m[name]['commit']!=m['checkout'] else []) for name in ('shipping','base','mask')}
-        for name in patches[stage]:
-            command(['git','apply','--index',r/(name+'.patch')],'apply-'+stage+'-'+name,cs)
-        assert git(cs,'write-tree')==m[stage]['tree']
+        decoder=nd/m['source_path']
+        decoder.write_bytes(sp.check_output(['git','-C',nd,'show',dev+':'+m['source_path']]))
+        if stage!='shipping':
+            command(['git','apply',r/(stage+'.patch')],'apply-decoder-'+stage,nd)
+        assert sha(decoder)==m[stage]['decoder_sha256'] and git(nd,'hash-object',str(decoder))==m[stage]['blob']
         command([sys.executable,nd/'scripts/build.py',build,'--target','LLVMSwiftDemangle','capstone-product',*targets,'--parallel','4'],'build-'+stage,nd)
-        assert git(cs,'write-tree')==m[stage]['tree'] and not git(cs,'diff','--name-only') and git(ll,'rev-parse','HEAD')==llvm and not git(ll,'diff','HEAD','--name-only')
+        assert git(cs,'write-tree')==git(cs,'rev-parse','HEAD^{tree}') and not git(cs,'diff','--name-only') and git(ll,'rev-parse','HEAD')==llvm and not git(ll,'diff','HEAD','--name-only')
         command(['ctest','--test-dir',build,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',out/(stage+'.xml'),'-L','^('+'|'.join(targets)+')$'],'tests-'+stage)
         lib,=build.rglob('libcapstone.a');binary,=build.rglob('capstone-product')
         names=sp.check_output(['nm','--defined-only',binary],text=True)
         assert all(' '+sym in names for sym in ('X86_scanNativeBatch','X86_disasmIterText','RISCV_compact_operands','cs_disasm_iter'))
         objs={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o') if '/capstone' in str(f.relative_to(build)) or f.name=='RISCVMapping.c.o'}
         assert len(objs)>=60 and any(k.endswith('RISCVMapping.c.o') for k in objs),list(objs)
+        decoder_object,=[f for f in build.rglob('Decoder.cpp.o') if 'NeverDDecode.dir' in str(f)]
+        objs[str(decoder_object.relative_to(build))]=sha(decoder_object)
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
@@ -110,13 +112,13 @@ try:
         results[stage]=rows;save('products',identities);save('records',results)
     assert all(fields==results['shipping'] for fields in results.values())
     comparisons={}
-    first={'X86VectorFallback64.c.o'}
+    first={'Decoder.cpp.o'}
     for before,after in [('shipping','base'),('shipping','mask'),('base','mask')]:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        assert delta==first,(before,after,delta)
-        assert (a['exe']!=b['exe'])==bool(delta) and (a['archive']!=b['archive'])==bool(delta)
+        assert delta<=first and (before!='shipping' or delta==first),(before,after,delta)
+        assert (a['exe']!=b['exe'])==bool(delta) and a['archive']==b['archive']
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.

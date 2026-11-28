@@ -1,26 +1,29 @@
 {
-  "dev": "f197a097d0d559679ca3d3bb5159175e012b2d19",
-  "checkout": "6ee08c9cfc7e104e240b50b97996c880e3bb5155",
-  "dev_gitlink": "6ee08c9cfc7e104e240b50b97996c880e3bb5155",
+  "dev": "41e5329b3a43804a8212169bd400b7d68fd6aae6",
+  "checkout": "6102b82da67070c3de4802e521a50b85b1bfb086",
+  "dev_gitlink": "6102b82da67070c3de4802e521a50b85b1bfb086",
+  "route": {
+    "shipping": "released",
+    "base": "existing x86 predicate then bitness",
+    "mask": "architecture-specific dispatch"
+  },
+  "source_path": "lib/decode/Decoder.cpp",
   "shipping": {
-    "parent": "dd692166dbdd09f6e47021a5528ad9836a35d215",
-    "commit": "6ee08c9cfc7e104e240b50b97996c880e3bb5155",
-    "tree": "3dfeb17dc713a84c66c4c70a6fe11ec665e33595",
+    "tree": "573d9aa1fef9683fb29f28d1e93cd36982d4ba2c",
+    "blob": "a4f95a3e81aeafa5f64e629fff6d5199170ca0da",
     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "patch_base": "6ee08c9cfc7e104e240b50b97996c880e3bb5155"
+    "decoder_sha256": "53f33f6d4378d28e1a81c55b501e91f95892e94034a70c65cbc374e321a4fbf9"
   },
   "base": {
-    "parent": "6ee08c9cfc7e104e240b50b97996c880e3bb5155",
-    "commit": "594e37d112d1654bf8feb336b62cdd4828325184",
-    "tree": "b2d57dc2818df3ad0276fc449c38e94ca34c0dc0",
-    "sha256": "00b4b62cba7a36320faf9d185550a4633a2e78a16e114f9819c4c3e384ef830e",
-    "patch_base": "6ee08c9cfc7e104e240b50b97996c880e3bb5155"
+    "tree": "3d44309b1a1d06be3451708e6d447e70ec663263",
+    "blob": "0aba3c425e048346289b5883bba35e03320d528b",
+    "sha256": "8b7da3bbe9969f2ab5a285a9fec6eae2f31042085be764894064fc58d1b12349",
+    "decoder_sha256": "1c68cb6a98ddc53dd176be877429e1b94f9c1de47688e266b243200c3bb99067"
   },
   "mask": {
-    "parent": "6ee08c9cfc7e104e240b50b97996c880e3bb5155",
-    "commit": "37f5479821d08a74a27c7aa66550ea17b97dfd74",
-    "tree": "cd1c91f5ca1fc34cec36ea50e4eb0a297ffcb124",
-    "sha256": "4575a74ee46511236fc9f7ded3113f38d121bf3acadffae291e3a7c4b3981ed0",
-    "patch_base": "6ee08c9cfc7e104e240b50b97996c880e3bb5155"
+    "tree": "45f33a2d8e2be45afc58e399b8175ca87c421de3",
+    "blob": "70ffd753425e53c11f0c170884b7fdee5b2c2b47",
+    "sha256": "6fda7b8108906aaa34480490c5eb020e25ac4632026623c2404b3f0681eee9d9",
+    "decoder_sha256": "9f006f9fa97234c75b39fabea8aaeff40a94eac0d7e2c9fbb2341d63298404ce"
   }
 }
