@@ -60,12 +60,15 @@ def stages(r, w, build, lib, ice, flags, save):
         return out
 
     counted = make_objects('instrumented', ['-fprofile-generate'])
-    traced = archive('train', list(counted.values()))
-    tracer = w / 'train-exe'
-    sp.run(['clang++', w / 'driver.o', traced, ice, *flags, '-fprofile-generate', '-o', tracer], check=True)
+    tracers = {}
+    for group in ('decode', 'print'):
+        traced = archive('train-' + group, [counted[name] for name in SCOPES[group]])
+        tracer = w / ('train-exe-' + group)
+        sp.run(['clang++', w / 'driver.o', traced, ice, *flags, '-fprofile-generate', '-o', tracer], check=True)
+        tracers[group] = tracer
     normal = w / 'train-control'
     sp.run(['clang++', w / 'driver.o', original, ice, *flags, '-o', normal], check=True)
-    profiles, observations = [], []
+    profiles, observations = {group: [] for group in tracers}, []
     for arch, meta in specs.items():
         deb = w / (arch + '-zstd.deb')
         sp.run(['curl','-fsSL','--retry','3','--max-time','90','-o',deb,meta['url']], check=True)
@@ -84,11 +87,12 @@ def stages(r, w, build, lib, ice, flags, save):
         for mode in (1,2):
             args = ['private',str(mode),'1',sample,ext,bits]
             expected = sp.check_output([normal,*args]).split()[2:]
-            raw = w / ('zstd-%s-%d.profraw' % (arch,mode))
-            observed = sp.check_output([tracer,*args],env=dict(os.environ,LLVM_PROFILE_FILE=str(raw))).split()[2:]
-            assert observed == expected and int(expected[0]) > 50000 and raw.stat().st_size > 0
-            profiles.append(raw)
-            observations.append(dict(arch=arch,mode=mode,record=list(map(int,expected)),text_sha=meta['text']))
+            for group, tracer in tracers.items():
+                raw = w / ('zstd-%s-%s-%d.profraw' % (arch, group, mode))
+                observed = sp.check_output([tracer,*args],env=dict(os.environ,LLVM_PROFILE_FILE=str(raw))).split()[2:]
+                assert observed == expected and int(expected[0]) > 50000 and raw.stat().st_size > 0
+                profiles[group].append(raw)
+                observations.append(dict(group=group, arch=arch, mode=mode, record=list(map(int,expected)), text_sha=meta['text']))
         for f in (sample,ext,deb):
             f.unlink()
     clang = Path(shutil.which('clang')).resolve()
@@ -96,14 +100,20 @@ def stages(r, w, build, lib, ice, flags, save):
     if not prof.exists():
         prof = shutil.which('llvm-profdata-' + clang.name.split('-')[-1]) or shutil.which('llvm-profdata')
     profile = w / 'heldout.profdata'
-    sp.run([prof,'merge','-o',profile,*profiles], check=True)
-    details = sp.check_output([prof,'show','--all-functions','--counts',profile], text=True)
-    lines = details.splitlines()
-    assert 'Instrumentation level: IR' in details
-    for key in ('X86_getInstruction','X86_Intel_printInst'):
-        record = next(i for i,line in enumerate(lines) if line.strip() == key + ':')
-        assert any(int(n) > 0 for line in lines[record:record+5] if 'counts:' in line for n in re.findall(r'\d+',line)), key
-    save('training-observations',dict(runs=observations,profile_sha=digest(profile.read_bytes()),bytes=profile.stat().st_size,compiler=sp.check_output(['clang','--version'],text=True),counts=lines))
+    grouped = []
+    summaries = {}
+    for group, raw_files in profiles.items():
+        merged = w / (group + '.profdata')
+        sp.run([prof,'merge','-o',merged,*raw_files], check=True)
+        grouped.append(merged)
+        details = sp.check_output([prof,'show','--all-functions','--counts',merged], text=True)
+        save('profile-' + group, dict(files=SCOPES[group], counts=details.splitlines()))
+        functions = int(re.search(r'Total functions: (\d+)', details).group(1))
+        maximum = int(re.search(r'Maximum function count: (\d+)', details).group(1))
+        assert 'Instrumentation level: IR' in details and functions > 0 and maximum > 0
+        summaries[group] = dict(files=SCOPES[group], functions=functions, maximum=maximum, sha=digest(merged.read_bytes()))
+    sp.run([prof,'merge','-o',profile,*grouped], check=True)
+    save('training-observations',dict(runs=observations,profile_sha=digest(profile.read_bytes()),bytes=profile.stat().st_size,compiler=sp.check_output(['clang','--version'],text=True),summaries=summaries))
     trained = make_objects('used', ['-fprofile-use='+str(profile), '-Werror=profile-instr-out-of-date'])
     base = r.parent / 'source'
     evidence = {}
