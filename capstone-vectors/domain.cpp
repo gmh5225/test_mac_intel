@@ -15,9 +15,20 @@ int main(int argc, char **argv) {
     const size_t page = sysconf(_SC_PAGESIZE);
     auto *area = static_cast<uint8_t *>(mmap(nullptr, 2 * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
     check(area != MAP_FAILED && !mprotect(area + page, page, PROT_NONE), "guard page");
-    std::vector<Encoding> forms;
-    for(unsigned byte=0;byte<256;++byte)forms.push_back({{static_cast<uint8_t>(byte)},false});
-    const std::vector<std::vector<uint8_t>> prefixes={{},{0x66},{0x67},{0xf0},{0xf2},{0xf3},{0x48},{0x2e,0x66}};
+    const std::vector<Encoding> forms = {
+        {{0xc5,0xf8,0x90},false},{{0xc5,0xf8,0x91},false},{{0xc5,0xf9,0x90},false},{{0xc5,0xf9,0x91},false},
+        {{0xc5,0x78,0x90},false},{{0xc5,0x70,0x91},false},{{0xc5,0xfc,0x90},false},{{0xc5,0xfa,0x90},false},
+        {{0xc4,0xe1,0xf8,0x90},false},{{0xc4,0xe1,0xf9,0x91},false},{{0xc4,0x81,0x78,0x91},false},
+        {{0xc4,0x21,0x78,0x90},false},{{0xc4,0xe2,0x78,0x91},false},{{0xc4,0xe1,0x7a,0x10},false},
+        {{0xc5,0x7a,0x11},false},{{0xc5,0xfb,0x10},false},{{0xc4,0xc1,0x7b,0x11},false},
+        {{0xc5,0x79,0x6e},false},{{0xc5,0xf9,0x7e},false},{{0xc4,0xe1,0xf9,0x7e},false},
+        {{0xc5,0xfe,0x10},false},{{0x62,0xf1,0x7f,0x49,0x7f},false},{{0x0f,0x1f},false}
+    };
+    const std::vector<std::vector<uint8_t>> prefixes = {
+        {},{0x66},{0x67},{0x65},{0x2e,0x66},{0xf0},{0xf2},{0xf3},{0x48},
+        {0x66,0x48},{0x67,0x66},{0x66,0x66,0x2e},
+        {0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66,0x66}
+    };
     uint64_t calls=0, accepted=0, shifts=0, non_default=0;
     for (auto bits : {CS_MODE_16, CS_MODE_32, CS_MODE_64}) {
         Session a(base, CS_ARCH_X86, bits), b(candidate, CS_ARCH_X86, bits);
@@ -29,8 +40,8 @@ int main(int argc, char **argv) {
                 s->set(CS_OPT_SYNTAX, flags == 4 ? CS_OPT_SYNTAX_ATT : flags == 5 ? CS_OPT_SYNTAX_MASM : CS_OPT_SYNTAX_INTEL);
             }
             for (const auto &form : forms) for (const auto &prefix : prefixes) {
-                for (uint8_t mr : {0x24,0xc0}) {
-                    for (uint8_t sib : {0x24,0x98}) {
+                for (uint8_t mr : {0x00,0x05,0x04,0x38,0x45,0x64,0x85,0xb4,0xc1,0xd8,0xe0,0xff}) {
+                    for (uint8_t sib : {0x25,0x98}) {
                         std::array<uint8_t,32> data{};
                         auto at=std::copy(prefix.begin(),prefix.end(),data.begin());
                         at=std::copy(form.head.begin(),form.head.end(),at);
@@ -68,7 +79,7 @@ int main(int argc, char **argv) {
                                 ++calls;
                                 if (ok[0]) {
                                     ++accepted;
-                                    shifts+=records[0].size==1 && records[0].op_str[0]==0;
+                                    shifts+=records[0].id==X86_INS_KMOVW && records[0].size>3;
                                     non_default+=flags>=4;
                                 }
                             }

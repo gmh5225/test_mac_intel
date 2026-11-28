@@ -267,5 +267,5 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Compare a single row-based implicit-only byte writer and generated constant opcode instantiations. Count every admitted record in real PE32 and SIMD libraries against a separate full-detail traversal."
+  "criteria": "On each exact real instruction compare hits in the two VEX transfer admissions with independently decoded ids, memory/register operands and original addresses. Check raw output, options, protected boundaries and 51 end-to-end workloads."
 }
