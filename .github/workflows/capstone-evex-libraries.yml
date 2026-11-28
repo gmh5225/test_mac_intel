@@ -1,7 +1,7 @@
-name: Trace remaining double-dispatch operands using the archive tool already exercised by the build
+name: Rank sampled per-instruction format and detail gaps against iced on real PE32, PE64 and vector ELFs
 on:
   push:
-    branches: [codex/canonical-operand-read-pass]
+    branches: [codex/paired-real-instruction-format-cost]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: c6e6e51565944b8a225e41e0ce697adfc17f24bf
+          ref: c0dd4b7f60f55de69a91a4fbcd1f6834ef5a6387
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 49d8d6d14ca087873bc6191302269c90314b8de6
+          ref: e56cbd41ad935219fe977b156c7e1706c7e51862
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: canonical-operand-shapes-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: paired-form-samples-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

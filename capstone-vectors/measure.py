@@ -63,40 +63,23 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
-    import shlex
-    cfg=next(x for x in rd(build/'compile_commands.json') if Path(x['file']).name=='cs.c')
-    cmd=shlex.split(cfg['command']);cmd[cmd.index('-o')+1]=str(w/'wrap.o');cmd[cmd.index('-c')+1]=str(r/'wrap.c');cmd.extend(['-iquote',str(base)]);run(*cmd,cwd=cfg['directory'])
-    run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include','-c',r/'hist.cpp','-o',w/'hist.o')
-    run('clang++',w/'hist.o',lib,*flags,'-o',w/'plain')
-    dec=next(x for x in rd(build/'compile_commands.json')if Path(x['file']).name=='X86DisassemblerDecoder.c')
-    original=Path(dec['file']);src=original.read_text();marker='\tif (mcInst)\n\t\treturn readOperandsScan(insn, mcInst, size);\n\tif (readOperands(insn) || finishDecodedInstruction(insn, true))'
-    assert src.count(marker)==1
-    hook='\tif (fullMCInst && insn->vectorExtensionType != TYPE_EVEX && insn->instructionID != X86_UD1) {\n\t\textern unsigned census_shape;\n\t\tcensus_shape = 1u + insn->spec->operands;\n\t}\n'
-    pos=src.index('\tif (readOperands(insn) || finishDecodedInstruction(insn, true))',src.index(marker))
-    traced=w/'traced-decoder.c';traced.write_text(src[:pos]+hook+src[pos:])
-    cmd=shlex.split(dec['command']);obj=w/Path(cmd[cmd.index('-o')+1]).name
-    cmd[cmd.index('-o')+1]=str(obj);cmd[cmd.index('-c')+1]=str(traced);cmd.extend(['-iquote',str(original.parent)]);run(*cmd,cwd=dec['directory'])
-    archive=w/'traced.a';shutil.copyfile(lib,archive);entries=get('ar','t',lib).splitlines()
-    assert entries.count(obj.name)==1;run('ar','rcs',archive,obj);assert entries==get('ar','t',archive).splitlines()
-    run('clang++',w/'hist.o',w/'wrap.o','-Wl,--wrap=cs_decode_full_insn',archive,*flags,'-o',w/'wrapped')
-
+    # Keep the reference driver and library used to audit instruction boundaries pristine.
+    with (ad/'iced.rs').open('a') as f:f.write((r/'sampler.rs').read_text())
+    run('cargo','build','--release','--locked',cwd=ad)
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'paired.cpp',lib,ice_lib,*flags,'-o',w/'paired')
+    save('sampling-build',dict(lib=sha(lib),image=sha(w/'paired'),cpp=sha(r/'paired.cpp'),rust=sha(r/'sampler.rs'),stride=32,epochs=7,labels=['private','public','iced-fast','private-copy']))
     results={}
     for name,(mode,data,spans,bits)in cases.items():
-        if mode!=2:continue
-        def inspect(exe):
-            rows=get(exe,bits,data,spans).splitlines()
-            hdr=list(map(int,rows.pop(0).split()));values={}
-            for line in rows:
-                key,total,full,sample,shapes=line.split('\t');values[key]=[int(total),int(full),sample,{int(a):int(b)for a,b in (p.split(':')for p in shapes.split(',')if p)}]
-            return hdr,values
-        raw,v=inspect(w/'plain');traced,z=inspect(w/'wrapped')
-        save('census-header-'+name.split('/')[0],dict(plain=raw,wrapped=traced,differing=[k for k in v.keys() & z.keys() if v[k][0]!=z[k][0]]))
-        assert raw[:4]==traced[:4] and raw[4:]==[0,0] and 0<traced[4]<=traced[5]<=traced[1]
-        assert set(v)==set(z) and all(v[k][0]==z[k][0] for k in v)
-        assert sum(x[0]for x in z.values())==traced[2] and sum(x[1]for x in z.values())==traced[4]
-        assert all(not x[3] for x in v.values()) and all(sum(x[3].values())<=x[1] for x in z.values())
-        results[name]=dict(plain=raw,traced=traced,forms=z)
-    assert len(results)==6;save('canonical-forms',results)
+        if not mode:continue
+        rows=get(w/'paired',bits,str(mode),data,spans).splitlines();kind,clock=rows.pop(0).split();assert kind=='clock' and int(clock)>0
+        forms={}
+        for row in rows:
+            key,n,*ts=row.split('\\t')
+            assert key not in forms and len(ts)==4 and int(n)>0
+            forms[key]=[int(n),*map(int,ts)]
+        assert len(forms)>5;results[name]=dict(clock=int(clock),forms=forms)
+        save('instruction-samples',results)
+    assert len(results)==12
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
