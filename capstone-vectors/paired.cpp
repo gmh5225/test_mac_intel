@@ -165,7 +165,7 @@ static Result cs_sample(const uint8_t *bytes,size_t count,csh handle,cs_insn *in
 }
 int main(int argc,char **argv)
 {
-    if(argc!=5)return 2;unsigned bits=std::stoul(argv[1]),mode=std::stoul(argv[2]);
+    if(argc!=6)return 2;std::ifstream route(argv[5]);require(route.good(),"route input");unsigned bits=std::stoul(argv[1]),mode=std::stoul(argv[2]);
     require((bits==32||bits==64)&&(mode==1||mode==2),"profile");
     std::ifstream input(argv[3],std::ios::binary),spans(argv[4]);require(input.good()&&spans.good(),"inputs");
     std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(input),{}};
@@ -177,7 +177,11 @@ int main(int argc,char **argv)
         const uint8_t *p=bytes.data()+range.off;size_t n=range.len;uint64_t ip=range.addr;
         range.ordinal=classes.size();
         while(n){
-            bool ok=X86_disasmIterText(h,&p,&n,&ip,o);std::string name=ok?describe(*o):"invalid";
+            auto address=ip;bool ok=X86_disasmIterText(h,&p,&n,&ip,o);
+            uint64_t raw_address;unsigned size,id;char code;
+            require(bool(route>>raw_address>>size>>id>>code)&&raw_address==address,"route address");
+            require(ok?(o->id==id && o->size==size && (code=='P'||code=='G'||code=='S')):(!size&&!id&&code=='I'),"route record");
+            std::string name=std::string(1,code)+"/"+(ok?describe(*o):"invalid");
             if(!ok){++p;--n;++ip;}
             auto pos=ids.emplace(name,unsigned(ids.size()));unsigned id=pos.first->second;
             if(pos.second)names.push_back({name,0});
@@ -186,7 +190,7 @@ int main(int argc,char **argv)
         }
         range.count=classes.size()-range.ordinal;ranges.push_back(range);
     }
-    require(spans.eof()&&!ranges.empty(),"empty extents");
+    char extra;require(!(route>>extra) && route.eof(),"unused route");require(spans.eof()&&!ranges.empty(),"empty extents");
     cs_free(o,1);
     require(cs_option(h,CS_OPT_DETAIL,mode==2?CS_OPT_ON:CS_OPT_OFF)==CS_ERR_OK,"detail");o=cs_malloc(h);require(o,"record");
     void *ice=iced_create(bits,mode|8);require(ice,"iced");

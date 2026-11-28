@@ -68,10 +68,26 @@ try:
     run('cargo','build','--release','--locked',cwd=ad)
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'paired.cpp',lib,ice_lib,*flags,'-o',w/'paired')
     save('sampling-build',dict(lib=sha(lib),image=sha(w/'paired'),cpp=sha(r/'paired.cpp'),rust=sha(r/'sampler.rs'),stride=32,epochs=7,labels=['private','public','iced-fast','private-copy']))
+    clean=sha(w/'paired')
+    # Only the separate prepass binary links the counters and output probes.
+    import shlex
+    original=(base/'cs.c').read_text();marker='/* Keep the generic copy specialized';assert original.count(marker)==1
+    orig=original.replace(marker,'unsigned long long observed_text_splits;'+chr(10)+marker);needle=chr(9)+'SStream_trimls(OS);';assert orig.count(needle)==1
+    (base/'cs.c').write_text(orig.replace(needle,chr(9)+'++observed_text_splits;'+chr(10)+needle))
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    probes=[]
+    for bits,unit in ((32,'X86Vex32Output.c'),(64,'X86Sse64Output.c')):
+        row=next(v for v in rd(build/'compile_commands.json') if Path(v['file']).name==unit)
+        args=shlex.split(row['command']);obj=w/('probe'+str(bits)+'.o')
+        args[args.index('-o')+1]=str(obj);args[args.index('-c')+1]=str(r/('probe'+str(bits)+'.c'))
+        run(*args,'-I',base,cwd=row['directory']);probes.append(obj)
+    run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'label.cpp',*probes,lib,*flags,'-o',w/'label')
+    assert sha(w/'paired')==clean
     results={}
     for name,(mode,data,spans,bits)in cases.items():
         if not mode:continue
-        rows=get(w/'paired',bits,str(mode),data,spans).splitlines();kind,clock=rows.pop(0).split();assert kind=='clock' and int(clock)>0
+        labels=w/'labels.tsv';run(w/'label',bits,str(mode),data,spans,labels)
+        rows=get(w/'paired',bits,str(mode),data,spans,labels).splitlines();kind,clock=rows.pop(0).split();assert kind=='clock' and int(clock)>0
         forms={}
         for row in rows:
             key,n,*ts=row.split(chr(9))

@@ -1,7 +1,7 @@
-name: Rank time for matching real instructions on Capstone and iced using the observed tab-separated forms
+name: Attribute iced FastFormatter differences to primary, secondary, and canonical text paths by matching every real instruction
 on:
   push:
-    branches: [codex/paired-real-instruction-format-cost]
+    branches: [codex/iced-gap-by-actual-output-route]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: paired-form-samples-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: route-labelled-iced-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
