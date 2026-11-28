@@ -1,7 +1,7 @@
-name: Use the same ELF assembler for every mapping-layout control and check active addresses
+name: Separate i386 correctness from virtual and executable file placement on all four CPUs
 on:
   push:
-    branches: [codex/string-mapping-common-assembler]
+    branches: [codex/control-mapper-virtual-and-file-placement]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: common-assembler-map-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: selected-mapping-image-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
