@@ -1,7 +1,7 @@
-name: Check all eBPF slot fields and target byte order; measure whole-slot loads on four real programs
+name: Measure inline eBPF mode checks with correct big-endian registers and original little-endian Cilium tools
 on:
   push:
-    branches: [codex/bpf-endian-slot-read]
+    branches: [codex/bpf-mode-bit-corpus]
     paths: [family-ids/**, .github/workflows/family-ids.yml]
 permissions:
   contents: read
@@ -43,5 +43,5 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           path: evidence/
-          name: bpf-slot-corpus-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
+          name: bpf-mode-corpus-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
           retention-days: 14
