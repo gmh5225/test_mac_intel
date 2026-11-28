@@ -1,501 +1,168 @@
-diff --git a/arch/BPF/BPFDisassembler.c b/arch/BPF/BPFDisassembler.c
-index 579d9a78..eabef4c2 100644
---- a/arch/BPF/BPFDisassembler.c
-+++ b/arch/BPF/BPFDisassembler.c
-@@ -7,6 +7,11 @@
- 
- #include <string.h>
- #include <stddef.h> // offsetof macro
-+#if defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
-+	!defined(_KERNEL_MODE)
-+#include <stdlib.h>
-+#define BPF_SYSTEM_ALLOCATOR
-+#endif
- 
- #include "BPFConstants.h"
- #include "BPFDisassembler.h"
-@@ -15,67 +20,34 @@
- #include "../../cs_priv.h"
- #include "../../utils.h"
- 
--///< Malloc bpf_internal, also checks if code_len is large enough.
--static bpf_internal *alloc_bpf_internal(const size_t code_len)
-+/* The caller has verified that the first eight bytes are available. */
-+static bool fetchInstruction(MCInst *instr, const uint8_t *code, size_t code_len,
-+			     bpf_internal *bpf)
- {
--	bpf_internal *bpf;
--
--	if (code_len < 8)
--		return NULL;
--	bpf = cs_mem_malloc(sizeof(bpf_internal));
--	if (bpf == NULL)
--		return NULL;
--	/* default value */
- 	bpf->insn_size = 8;
--	return bpf;
--}
--
--///< Fetch a cBPF structure from code
--static bpf_internal *fetch_cbpf(MCInst *instr, const uint8_t *code,
--				const size_t code_len)
--{
--	bpf_internal *bpf;
--
--	bpf = alloc_bpf_internal(code_len);
--	if (bpf == NULL)
--		return NULL;
--
--	bpf->op = readBytes16(instr, code);
--	bpf->jt = code[2];
--	bpf->jf = code[3];
--	bpf->k = readBytes32(instr, code + 4);
--	return bpf;
--}
--
--///< Fetch an eBPF structure from code
--static bpf_internal *fetch_ebpf(MCInst *instr, const uint8_t *code,
--				const size_t code_len)
--{
--	bpf_internal *bpf;
--
--	bpf = alloc_bpf_internal(code_len);
--	if (bpf == NULL)
--		return NULL;
-+	if (!EBPF_MODE(instr->csh->mode)) {
-+		bpf->op = readBytes16(instr, code);
-+		bpf->jt = code[2];
-+		bpf->jf = code[3];
-+		bpf->offset = 0;
-+		bpf->k = readBytes32(instr, code + 4);
-+		return true;
-+	}
- 
--	bpf->op = (uint16_t)code[0];
-+	bpf->op = code[0];
- 	bpf->dst = code[1] & 0xf;
--	bpf->src = (code[1] & 0xf0) >> 4;
--
--	// eBPF has one 16-byte instruction: BPF_LD | BPF_DW | BPF_IMM,
--	// in this case imm is combined with the next block's imm.
-+	bpf->src = code[1] >> 4;
- 	if (bpf->op == (BPF_CLASS_LD | BPF_SIZE_DW | BPF_MODE_IMM)) {
--		if (code_len < 16) {
--			cs_mem_free(bpf);
--			return NULL;
--		}
-+		if (code_len < 16)
-+			return false;
- 		bpf->k = readBytes32(instr, code + 4) |
--			 (((uint64_t)readBytes32(instr, code + 12)) << 32);
-+			 ((uint64_t)readBytes32(instr, code + 12) << 32);
- 		bpf->insn_size = 16;
- 	} else {
- 		bpf->offset = readBytes16(instr, code + 2);
- 		bpf->k = readBytes32(instr, code + 4);
+diff --git a/arch/BPF/BPFInstPrinter.c b/arch/BPF/BPFInstPrinter.c
+index f7567080..1d9bf1bf 100644
+--- a/arch/BPF/BPFInstPrinter.c
++++ b/arch/BPF/BPFInstPrinter.c
+@@ -261,14 +261,30 @@ static void convert_operands(MCInst *MI, cs_bpf *bpf)
  	}
--	return bpf;
-+	return true;
  }
  
- #define CHECK_READABLE_REG(ud, reg) \
-@@ -840,28 +812,37 @@ static bool setFinalOpcode(MCInst *MI, const bpf_internal *bpf)
++/* BPF's built-in names and punctuation are literal format strings. A user
++ * formatter can observe each original argument and replace the formatter. */
++static inline void print_token(SStream *O, const char *text)
++{
++#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE)
++	if (cs_vsnprintf == cs_default_vsnprintf &&
++	    O->index < SSTREAM_BUF_LEN - 1) {
++		SStream_concat0(O, text);
++		return;
++	}
++#endif
++	SStream_concat(O, text);
++}
++
+ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
+ {
+ 	switch (op->type) {
+ 	case BPF_OP_INVALID:
+-		SStream_concat(O, "invalid");
++		print_token(O, "invalid");
+ 		break;
+ 	case BPF_OP_REG:
+-		SStream_concat(O, BPF_reg_name((csh)MI->csh, op->reg));
++		print_token(O, BPF_reg_name((csh)MI->csh, op->reg));
+ 		break;
+ 	case BPF_OP_IMM:
+ 		if (op->is_signed)
+@@ -283,10 +299,10 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
+ 			SStream_concat(O, "+0x%" PRIx32, op->off);
+ 		break;
+ 	case BPF_OP_MEM:
+-		SStream_concat(O, "[");
++		print_token(O, "[");
+ 
+ 		if (op->is_pkt && EBPF_MODE(MI->csh->mode)) {
+-			SStream_concat(O, "skb");
++			print_token(O, "skb");
+ 
+ 			if (op->mem.base != BPF_REG_INVALID)
+ 				SStream_concat(O, "+%s",
+@@ -301,8 +317,8 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
+ 			}
+ 		} else {
+ 			if (op->mem.base != BPF_REG_INVALID)
+-				SStream_concat(O, BPF_reg_name((csh)MI->csh,
+-							       op->mem.base));
++				print_token(O, BPF_reg_name((csh)MI->csh,
++							    op->mem.base));
+ 			if (op->mem.disp != 0) {
+ 				if (op->mem.base != BPF_REG_INVALID) {
+ 					// if operation is signed, then it always uses off, not k
+@@ -322,10 +338,10 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
+ 
+ 			if (op->mem.base == BPF_REG_INVALID &&
+ 			    op->mem.disp == 0)
+-				SStream_concat(O, "0x0");
++				print_token(O, "0x0");
+ 		}
+ 
+-		SStream_concat(O, "]");
++		print_token(O, "]");
+ 		break;
+ 	case BPF_OP_MMEM:
+ 		SStream_concat(O, "m[0x%x]", op->mmem);
+@@ -336,7 +352,7 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
+ 	case BPF_OP_EXT:
+ 		switch (op->ext) {
+ 		case BPF_EXT_LEN:
+-			SStream_concat(O, "#len");
++			print_token(O, "#len");
+ 			break;
+ 		}
+ 		break;
+@@ -353,13 +369,13 @@ void BPF_printInst(MCInst *MI, struct SStream *O, void *PrinterInfo)
+ 	cs_bpf bpf = { 0 };
+ 
+ 	/* set pubOpcode as instruction id */
+-	SStream_concat(O, BPF_insn_name((csh)MI->csh, MCInst_getOpcodePub(MI)));
++	print_token(O, BPF_insn_name((csh)MI->csh, MCInst_getOpcodePub(MI)));
+ 	convert_operands(MI, &bpf);
+ 	for (size_t i = 0; i < bpf.op_count; i++) {
+ 		if (i == 0)
+-			SStream_concat(O, "\t");
++			print_token(O, "\t");
+ 		else
+-			SStream_concat(O, ", ");
++			print_token(O, ", ");
+ 		print_operand(MI, O, &bpf.operands[i]);
+ 	}
+ 
+diff --git a/tests/unit/bpf_decoder.c b/tests/unit/bpf_decoder.c
+index 20603d51..492304af 100644
+--- a/tests/unit/bpf_decoder.c
++++ b/tests/unit/bpf_decoder.c
+@@ -1,8 +1,10 @@
+ // SPDX-License-Identifier: BSD-3-Clause
+ 
+ #include <capstone/capstone.h>
++#include <stdarg.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ 
+ static unsigned allocations, releases;
+ static bool deny_allocation;
+@@ -40,6 +42,45 @@ static bool check_record(csh handle, cs_insn *insn, const uint8_t *bytes,
  	return true;
  }
  
-+static bool decodeInstruction(MCInst *instr, const uint8_t *code, size_t code_len,
-+			      bpf_internal *bpf, uint16_t *size)
++static const char *const move_tokens[] = { "mov64", "\t", "r0", ", ", "r1" };
++static unsigned token_count;
++static bool tokens_match;
++
++static int CAPSTONE_API format_token(char *dst, size_t size, const char *fmt,
++				     va_list args)
 +{
-+	if (!fetchInstruction(instr, code, code_len, bpf) ||
-+	    !getInstruction(instr, bpf) || !setFinalOpcode(instr, bpf))
++	if (token_count >= sizeof(move_tokens) / sizeof(move_tokens[0]) ||
++	    strcmp(fmt, move_tokens[token_count]) != 0)
++		tokens_match = false;
++	++token_count;
++	if (strcmp(fmt, "r0") == 0)
++		return snprintf(dst, size, "dst");
++	return vsnprintf(dst, size, fmt, args);
++}
++
++static bool check_formatter(void)
++{
++	if (cs_support(CS_SUPPORT_DIET))
++		return true;
++	cs_opt_mem memory = { malloc, calloc, realloc, free, format_token };
++	csh handle;
++	if (cs_option(0, CS_OPT_MEM, (size_t)&memory) != CS_ERR_OK ||
++	    cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED, &handle) != CS_ERR_OK)
 +		return false;
-+	MCInst_setOpcode(instr, bpf->op);
-+	*size = bpf->insn_size;
-+	return true;
-+}
-+
- bool BPF_getInstruction(csh ud, const uint8_t *code, size_t code_len,
- 			MCInst *instr, uint16_t *size, uint64_t address,
- 			void *info)
- {
--	bpf_internal *bpf;
--
--	if (EBPF_MODE(instr->csh->mode))
--		bpf = fetch_ebpf(instr, code, code_len);
--	else
--		bpf = fetch_cbpf(instr, code, code_len);
--	if (bpf == NULL)
--		return false;
--	if (!getInstruction(instr, bpf) || !setFinalOpcode(instr, bpf)) {
--		cs_mem_free(bpf);
-+	if (code_len < 8)
- 		return false;
--	}
--	MCInst_setOpcode(instr, bpf->op);
--
--	*size = bpf->insn_size;
--	cs_mem_free(bpf);
- 
--	return true;
-+#ifdef BPF_SYSTEM_ALLOCATOR
-+	if (cs_mem_malloc == malloc && cs_mem_free == free) {
-+		bpf_internal scratch;
-+		return decodeInstruction(instr, code, code_len, &scratch, size);
-+	}
-+#endif
-+	/* Preserve the allocation and failure behavior of custom allocators. */
-+	bpf_internal *scratch = cs_mem_malloc(sizeof(*scratch));
-+	if (!scratch)
-+		return false;
-+	bool ok = decodeInstruction(instr, code, code_len, scratch, size);
-+	cs_mem_free(scratch);
-+	return ok;
- }
- 
- #endif
-diff --git a/arch/BPF/BPFMapping.c b/arch/BPF/BPFMapping.c
-index 72901f78..7ba880fc 100644
---- a/arch/BPF/BPFMapping.c
-+++ b/arch/BPF/BPFMapping.c
-@@ -7,103 +7,147 @@
- 
- #include "BPFConstants.h"
- #include "BPFMapping.h"
--#include "../../Mapping.h"
- #include "../../utils.h"
- 
- #ifndef CAPSTONE_DIET
--static const name_map group_name_maps[] = {
--	{ BPF_GRP_INVALID, NULL },
--
--	{ BPF_GRP_LOAD, "load" },  { BPF_GRP_STORE, "store" },
--	{ BPF_GRP_ALU, "alu" },	   { BPF_GRP_JUMP, "jump" },
--	{ BPF_GRP_CALL, "call" },  { BPF_GRP_RETURN, "return" },
--	{ BPF_GRP_MISC, "misc" },
-+static const char *const group_names[BPF_GRP_ENDING] = {
-+	[BPF_GRP_LOAD] = "load",
-+	[BPF_GRP_STORE] = "store",
-+	[BPF_GRP_ALU] = "alu",
-+	[BPF_GRP_JUMP] = "jump",
-+	[BPF_GRP_CALL] = "call",
-+	[BPF_GRP_RETURN] = "return",
-+	[BPF_GRP_MISC] = "misc",
- };
- #endif
- 
- const char *BPF_group_name(csh handle, unsigned int id)
- {
- #ifndef CAPSTONE_DIET
--	return id2name(group_name_maps, ARR_SIZE(group_name_maps), id);
-+	return id < BPF_GRP_ENDING ? group_names[id] : NULL;
- #else
- 	return NULL;
- #endif
- }
- 
- #ifndef CAPSTONE_DIET
--static const name_map insn_name_maps[BPF_INS_ENDING] = {
--	{ BPF_INS_INVALID, NULL },
--
--	{ BPF_INS_ADD, "add" },		{ BPF_INS_SUB, "sub" },
--	{ BPF_INS_MUL, "mul" },		{ BPF_INS_DIV, "div" },
--	{ BPF_INS_SDIV, "sdiv" },	{ BPF_INS_OR, "or" },
--	{ BPF_INS_AND, "and" },		{ BPF_INS_LSH, "lsh" },
--	{ BPF_INS_RSH, "rsh" },		{ BPF_INS_NEG, "neg" },
--	{ BPF_INS_MOD, "mod" },		{ BPF_INS_SMOD, "smod" },
--	{ BPF_INS_XOR, "xor" },		{ BPF_INS_MOV, "mov" },
--	{ BPF_INS_MOVSB, "movsb" },	{ BPF_INS_MOVSH, "movsh" },
--	{ BPF_INS_ARSH, "arsh" },
--
--	{ BPF_INS_ADD64, "add64" },	{ BPF_INS_SUB64, "sub64" },
--	{ BPF_INS_MUL64, "mul64" },	{ BPF_INS_DIV64, "div64" },
--	{ BPF_INS_SDIV64, "sdiv64" },	{ BPF_INS_OR64, "or64" },
--	{ BPF_INS_AND64, "and64" },	{ BPF_INS_LSH64, "lsh64" },
--	{ BPF_INS_RSH64, "rsh64" },	{ BPF_INS_NEG64, "neg64" },
--	{ BPF_INS_MOD64, "mod64" },	{ BPF_INS_SMOD64, "smod64" },
--	{ BPF_INS_XOR64, "xor64" },	{ BPF_INS_MOV64, "mov64" },
--	{ BPF_INS_MOVSB64, "movsb64" }, { BPF_INS_MOVSH64, "movsh64" },
--	{ BPF_INS_MOVSW64, "movsw64" }, { BPF_INS_ARSH64, "arsh64" },
--
--	{ BPF_INS_LE16, "le16" },	{ BPF_INS_LE32, "le32" },
--	{ BPF_INS_LE64, "le64" },	{ BPF_INS_BE16, "be16" },
--	{ BPF_INS_BE32, "be32" },	{ BPF_INS_BE64, "be64" },
--	{ BPF_INS_BSWAP16, "bswap16" }, { BPF_INS_BSWAP32, "bswap32" },
--	{ BPF_INS_BSWAP64, "bswap64" },
--
--	{ BPF_INS_LDW, "ldw" },		{ BPF_INS_LDH, "ldh" },
--	{ BPF_INS_LDB, "ldb" },		{ BPF_INS_LDDW, "lddw" },
--	{ BPF_INS_LDXW, "ldxw" },	{ BPF_INS_LDXH, "ldxh" },
--	{ BPF_INS_LDXB, "ldxb" },	{ BPF_INS_LDXDW, "ldxdw" },
--	{ BPF_INS_LDABSW, "ldabsw" },	{ BPF_INS_LDABSH, "ldabsh" },
--	{ BPF_INS_LDABSB, "ldabsb" },	{ BPF_INS_LDINDW, "ldindw" },
--	{ BPF_INS_LDINDH, "ldindh" },	{ BPF_INS_LDINDB, "ldindb" },
--
--	{ BPF_INS_STW, "stw" },		{ BPF_INS_STH, "sth" },
--	{ BPF_INS_STB, "stb" },		{ BPF_INS_STDW, "stdw" },
--	{ BPF_INS_STXW, "stxw" },	{ BPF_INS_STXH, "stxh" },
--	{ BPF_INS_STXB, "stxb" },	{ BPF_INS_STXDW, "stxdw" },
--	{ BPF_INS_XADDW, "xaddw" },	{ BPF_INS_XADDDW, "xadddw" },
--
--	{ BPF_INS_JA, "ja" },		{ BPF_INS_JEQ, "jeq" },
--	{ BPF_INS_JGT, "jgt" },		{ BPF_INS_JGE, "jge" },
--	{ BPF_INS_JSET, "jset" },	{ BPF_INS_JNE, "jne" },
--	{ BPF_INS_JSGT, "jsgt" },	{ BPF_INS_JSGE, "jsge" },
--	{ BPF_INS_CALL, "call" },	{ BPF_INS_CALLX, "callx" },
--	{ BPF_INS_EXIT, "exit" },	{ BPF_INS_JLT, "jlt" },
--	{ BPF_INS_JLE, "jle" },		{ BPF_INS_JSLT, "jslt" },
--	{ BPF_INS_JSLE, "jsle" },
--
--	{ BPF_INS_JAL, "jal" },		{ BPF_INS_JEQ32, "jeq32" },
--	{ BPF_INS_JGT32, "jgt32" },	{ BPF_INS_JGE32, "jge32" },
--	{ BPF_INS_JSET32, "jset32" },	{ BPF_INS_JNE32, "jne32" },
--	{ BPF_INS_JSGT32, "jsgt32" },	{ BPF_INS_JSGE32, "jsge32" },
--	{ BPF_INS_JLT32, "jlt32" },	{ BPF_INS_JLE32, "jle32" },
--	{ BPF_INS_JSLT32, "jslt32" },	{ BPF_INS_JSLE32, "jsle32" },
--
--	{ BPF_INS_RET, "ret" },
--
--	{ BPF_INS_AADD, "aadd" },	{ BPF_INS_AOR, "aor" },
--	{ BPF_INS_AAND, "aand" },	{ BPF_INS_AXOR, "axor" },
--	{ BPF_INS_AFADD, "afadd" },	{ BPF_INS_AFOR, "afor" },
--	{ BPF_INS_AFAND, "afand" },	{ BPF_INS_AFXOR, "afxor" },
--
--	{ BPF_INS_AXCHG64, "axchg64" }, { BPF_INS_ACMPXCHG64, "acmpxchg64" },
--	{ BPF_INS_AADD64, "aadd64" },	{ BPF_INS_AOR64, "aor64" },
--	{ BPF_INS_AAND64, "aand64" },	{ BPF_INS_AXOR64, "axor64" },
--	{ BPF_INS_AFADD64, "afadd64" }, { BPF_INS_AFOR64, "afor64" },
--	{ BPF_INS_AFAND64, "afand64" }, { BPF_INS_AFXOR64, "afxor64" },
--
--	{ BPF_INS_TAX, "tax" },		{ BPF_INS_TXA, "txa" },
-+static const char *const insn_names[BPF_INS_ENDING] = {
-+	[BPF_INS_ADD] = "add",
-+	[BPF_INS_SUB] = "sub",
-+	[BPF_INS_MUL] = "mul",
-+	[BPF_INS_DIV] = "div",
-+	[BPF_INS_SDIV] = "sdiv",
-+	[BPF_INS_OR] = "or",
-+	[BPF_INS_AND] = "and",
-+	[BPF_INS_LSH] = "lsh",
-+	[BPF_INS_RSH] = "rsh",
-+	[BPF_INS_NEG] = "neg",
-+	[BPF_INS_MOD] = "mod",
-+	[BPF_INS_SMOD] = "smod",
-+	[BPF_INS_XOR] = "xor",
-+	[BPF_INS_MOV] = "mov",
-+	[BPF_INS_MOVSB] = "movsb",
-+	[BPF_INS_MOVSH] = "movsh",
-+	[BPF_INS_ARSH] = "arsh",
-+	[BPF_INS_ADD64] = "add64",
-+	[BPF_INS_SUB64] = "sub64",
-+	[BPF_INS_MUL64] = "mul64",
-+	[BPF_INS_DIV64] = "div64",
-+	[BPF_INS_SDIV64] = "sdiv64",
-+	[BPF_INS_OR64] = "or64",
-+	[BPF_INS_AND64] = "and64",
-+	[BPF_INS_LSH64] = "lsh64",
-+	[BPF_INS_RSH64] = "rsh64",
-+	[BPF_INS_NEG64] = "neg64",
-+	[BPF_INS_MOD64] = "mod64",
-+	[BPF_INS_SMOD64] = "smod64",
-+	[BPF_INS_XOR64] = "xor64",
-+	[BPF_INS_MOV64] = "mov64",
-+	[BPF_INS_MOVSB64] = "movsb64",
-+	[BPF_INS_MOVSH64] = "movsh64",
-+	[BPF_INS_MOVSW64] = "movsw64",
-+	[BPF_INS_ARSH64] = "arsh64",
-+	[BPF_INS_LE16] = "le16",
-+	[BPF_INS_LE32] = "le32",
-+	[BPF_INS_LE64] = "le64",
-+	[BPF_INS_BE16] = "be16",
-+	[BPF_INS_BE32] = "be32",
-+	[BPF_INS_BE64] = "be64",
-+	[BPF_INS_BSWAP16] = "bswap16",
-+	[BPF_INS_BSWAP32] = "bswap32",
-+	[BPF_INS_BSWAP64] = "bswap64",
-+	[BPF_INS_LDW] = "ldw",
-+	[BPF_INS_LDH] = "ldh",
-+	[BPF_INS_LDB] = "ldb",
-+	[BPF_INS_LDDW] = "lddw",
-+	[BPF_INS_LDXW] = "ldxw",
-+	[BPF_INS_LDXH] = "ldxh",
-+	[BPF_INS_LDXB] = "ldxb",
-+	[BPF_INS_LDXDW] = "ldxdw",
-+	[BPF_INS_LDABSW] = "ldabsw",
-+	[BPF_INS_LDABSH] = "ldabsh",
-+	[BPF_INS_LDABSB] = "ldabsb",
-+	[BPF_INS_LDINDW] = "ldindw",
-+	[BPF_INS_LDINDH] = "ldindh",
-+	[BPF_INS_LDINDB] = "ldindb",
-+	[BPF_INS_STW] = "stw",
-+	[BPF_INS_STH] = "sth",
-+	[BPF_INS_STB] = "stb",
-+	[BPF_INS_STDW] = "stdw",
-+	[BPF_INS_STXW] = "stxw",
-+	[BPF_INS_STXH] = "stxh",
-+	[BPF_INS_STXB] = "stxb",
-+	[BPF_INS_STXDW] = "stxdw",
-+	[BPF_INS_XADDW] = "xaddw",
-+	[BPF_INS_XADDDW] = "xadddw",
-+	[BPF_INS_JA] = "ja",
-+	[BPF_INS_JEQ] = "jeq",
-+	[BPF_INS_JGT] = "jgt",
-+	[BPF_INS_JGE] = "jge",
-+	[BPF_INS_JSET] = "jset",
-+	[BPF_INS_JNE] = "jne",
-+	[BPF_INS_JSGT] = "jsgt",
-+	[BPF_INS_JSGE] = "jsge",
-+	[BPF_INS_CALL] = "call",
-+	[BPF_INS_CALLX] = "callx",
-+	[BPF_INS_EXIT] = "exit",
-+	[BPF_INS_JLT] = "jlt",
-+	[BPF_INS_JLE] = "jle",
-+	[BPF_INS_JSLT] = "jslt",
-+	[BPF_INS_JSLE] = "jsle",
-+	[BPF_INS_JAL] = "jal",
-+	[BPF_INS_JEQ32] = "jeq32",
-+	[BPF_INS_JGT32] = "jgt32",
-+	[BPF_INS_JGE32] = "jge32",
-+	[BPF_INS_JSET32] = "jset32",
-+	[BPF_INS_JNE32] = "jne32",
-+	[BPF_INS_JSGT32] = "jsgt32",
-+	[BPF_INS_JSGE32] = "jsge32",
-+	[BPF_INS_JLT32] = "jlt32",
-+	[BPF_INS_JLE32] = "jle32",
-+	[BPF_INS_JSLT32] = "jslt32",
-+	[BPF_INS_JSLE32] = "jsle32",
-+	[BPF_INS_RET] = "ret",
-+	[BPF_INS_AADD] = "aadd",
-+	[BPF_INS_AOR] = "aor",
-+	[BPF_INS_AAND] = "aand",
-+	[BPF_INS_AXOR] = "axor",
-+	[BPF_INS_AFADD] = "afadd",
-+	[BPF_INS_AFOR] = "afor",
-+	[BPF_INS_AFAND] = "afand",
-+	[BPF_INS_AFXOR] = "afxor",
-+	[BPF_INS_AXCHG64] = "axchg64",
-+	[BPF_INS_ACMPXCHG64] = "acmpxchg64",
-+	[BPF_INS_AADD64] = "aadd64",
-+	[BPF_INS_AOR64] = "aor64",
-+	[BPF_INS_AAND64] = "aand64",
-+	[BPF_INS_AXOR64] = "axor64",
-+	[BPF_INS_AFADD64] = "afadd64",
-+	[BPF_INS_AFOR64] = "afor64",
-+	[BPF_INS_AFAND64] = "afand64",
-+	[BPF_INS_AFXOR64] = "afxor64",
-+	[BPF_INS_TAX] = "tax",
-+	[BPF_INS_TXA] = "txa",
- };
- #endif
- 
-@@ -130,7 +174,7 @@ const char *BPF_insn_name(csh handle, unsigned int id)
- 			return "stx";
- 		}
- 	}
--	return id2name(insn_name_maps, ARR_SIZE(insn_name_maps), id);
-+	return id < BPF_INS_ENDING ? insn_names[id] : NULL;
- #else
- 	return NULL;
- #endif
-diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
-index 31ea5007..2855f4ee 100644
---- a/tests/unit/CMakeLists.txt
-+++ b/tests/unit/CMakeLists.txt
-@@ -2,6 +2,9 @@ cmake_minimum_required(VERSION 3.15)
- 
- enable_testing()
- set(UNIT_TEST_SOURCES sstream.c utils.c api.c instruction_bytes.c mcinst.c mapping.c feature_mode.c)
-+if(CAPSTONE_BPF_SUPPORT)
-+    list(APPEND UNIT_TEST_SOURCES bpf_decoder.c)
-+endif()
- if(CAPSTONE_ARM_SUPPORT OR CAPSTONE_AARCH64_SUPPORT OR CAPSTONE_PPC_SUPPORT OR CAPSTONE_RISCV_SUPPORT)
-     list(APPEND UNIT_TEST_SOURCES detail_views.c)
- endif()
-diff --git a/tests/unit/bpf_decoder.c b/tests/unit/bpf_decoder.c
-new file mode 100644
-index 00000000..20603d51
---- /dev/null
-+++ b/tests/unit/bpf_decoder.c
-@@ -0,0 +1,83 @@
-+// SPDX-License-Identifier: BSD-3-Clause
-+
-+#include <capstone/capstone.h>
-+#include <stdio.h>
-+#include <stdlib.h>
-+
-+static unsigned allocations, releases;
-+static bool deny_allocation;
-+
-+static void *CAPSTONE_API counted_malloc(size_t size)
-+{
-+	++allocations;
-+	return deny_allocation ? NULL : malloc(size);
-+}
-+
-+static void CAPSTONE_API counted_free(void *ptr)
-+{
-+	++releases;
-+	free(ptr);
-+}
-+
-+static bool check_record(csh handle, cs_insn *insn, const uint8_t *bytes,
-+			 size_t size, bool deny, unsigned length)
-+{
-+	const uint8_t *next = bytes;
-+	uint64_t address = 0x1000;
-+	size_t left = size;
-+	allocations = releases = 0;
-+	deny_allocation = deny;
-+	bool ok = cs_disasm_iter(handle, &next, &left, &address, insn);
-+	deny_allocation = false;
-+
-+	if (ok != (length != 0) || next != bytes + length ||
-+	    left != size - length || address != 0x1000 + length ||
-+	    allocations != (size >= 8) || releases != (size >= 8 && !deny)) {
-+		fprintf(stderr, "BPF length %zu, expected %u, allocator calls %u/%u\n",
-+			size, length, allocations, releases);
-+		return false;
-+	}
-+	return true;
-+}
-+
-+int main(void)
-+{
-+	cs_opt_mem memory = { counted_malloc, calloc, realloc, counted_free,
-+			      vsnprintf };
-+	if (cs_option(0, CS_OPT_MEM, (size_t)&memory) != CS_ERR_OK)
-+		return 1;
-+
-+	static const uint8_t load64[16] = { 0x18, 0, 0, 0, 1, 0, 0, 0,
-+					    0, 0, 0, 0, 2, 0, 0, 0 };
-+	static const uint8_t move[8] = { 0xb7, 0, 0, 0, 1 };
-+	static const uint8_t invalid_dest[8] = { 0xb7, 0x0a, 0, 0, 1 };
-+	static const uint8_t ret[8] = { 0x06 };
-+	for (unsigned extended = 0; extended < 2; ++extended) {
-+		csh handle;
-+		if (cs_open(CS_ARCH_BPF, extended ? CS_MODE_BPF_EXTENDED :
-+						    CS_MODE_BPF_CLASSIC,
-+			    &handle) != CS_ERR_OK)
-+			return 1;
-+		cs_insn *insn = cs_malloc(handle);
-+		if (!insn)
-+			return 1;
-+
-+		const uint8_t *single = extended ? move : ret;
-+		bool ok = check_record(handle, insn, single, 8, false, 8) &&
-+			  check_record(handle, insn, single, 8, true, 0);
-+		for (size_t n = 0; n < 8 && ok; ++n)
-+			ok = check_record(handle, insn, single, n, false, 0);
-+		if (extended) {
-+			for (size_t n = 8; n < 16 && ok; ++n)
-+				ok = check_record(handle, insn, load64, n, false, 0);
-+			ok = ok && check_record(handle, insn, load64, 16, false, 16) &&
-+			     check_record(handle, insn, load64, 16, true, 0) &&
-+			     check_record(handle, insn, invalid_dest, 8, false, 0);
-+		}
++	const uint8_t move[] = { 0xbf, 0x10, 0, 0, 0, 0, 0, 0 };
++	cs_insn *insn = NULL;
++	tokens_match = true;
++	bool decoded = cs_disasm(handle, move, sizeof(move), 0, 1, &insn) == 1;
++	bool ok = decoded && tokens_match &&
++		  token_count == sizeof(move_tokens) / sizeof(move_tokens[0]) &&
++		  strcmp(insn->mnemonic, "mov64") == 0 &&
++		  strcmp(insn->op_str, "dst, r1") == 0;
++	if (decoded)
 +		cs_free(insn, 1);
-+		cs_close(&handle);
-+		if (!ok)
-+			return 1;
-+	}
-+	return 0;
++	cs_close(&handle);
++	return ok;
 +}
++
+ int main(void)
+ {
+ 	cs_opt_mem memory = { counted_malloc, calloc, realloc, counted_free,
+@@ -79,5 +120,5 @@ int main(void)
+ 		if (!ok)
+ 			return 1;
+ 	}
+-	return 0;
++	return check_formatter() ? 0 : 1;
+ }
