@@ -12,7 +12,7 @@ index 31011ad5..5c4c866f 100644
          set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BATCH_FALLBACK_ADDRESS>")
 diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
-index 3fe8460f..faf6d902 100644
+index 3fe8460f..2bc4c5bd 100644
 --- a/arch/X86/X86VexRegisterImmediate.c
 +++ b/arch/X86/X86VexRegisterImmediate.c
 @@ -14,6 +14,9 @@
@@ -34,7 +34,7 @@ index 3fe8460f..faf6d902 100644
 +#ifdef X86_VEX3_MEMORY_ON_REGISTER_MISS
 +		/* The fixed reader already recognized C4. Reuse its generated
 +		 * memory form when the register-immediate form declines. */
-+		if (wide && size >= 9 && (code[4] & 0xc7) == 5 &&
++		if (wide && size >= 5 && code[4] < 0xc0 &&
 +		    !X86_OUTPUT_UNSUPPORTED(handle, false))
 +			return writeVexBaseMemory(code, size, 3, insn,
 +						  insn_size, regs[3]);

@@ -46,7 +46,7 @@ try:
         if tag!='base':
             fix=src[tag];patch=r/(tag+'.patch')
             assert fix['parent']==q['commit'] and sha(patch)==fix['sha256']
-            run('git','-C',base,'restore','--staged','--worktree','--source='+q['commit'],'--',relative_header,'CMakeLists.txt')
+            run('git','-C',base,'restore','--staged','--worktree','--source='+q['commit'],'--',relative_header,'CMakeLists.txt','arch/X86/X86SimpleOutput.h','arch/X86/X86VectorFallback64.c')
             run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==fix['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
@@ -62,18 +62,30 @@ try:
                 symbols[tag][file.name.partition('-')[0]+'-text']=hashlib.sha256(code.read_bytes()).hexdigest();code.unlink()
             symbols[tag][file.name.partition('-')[0]]=[row.split() for row in defined if row.split() and row.split()[-1] in target]
         save('native-layout',symbols)
+        addresses={}
+        for client in ('x86','foreign'):
+            exe=w/(client+'-'+tag)
+            syms=[ln.split() for ln in get('nm','-n','-S','--defined-only',exe).splitlines()]
+            chosen={'X86_writeVexRegisterImmediate','X86_writeVex3Record64','X86_disasmIterText','X86_disasmIter32','tryOutput32','tryOutput64','cs_disasm_iter','cs_decode_full_insn','X86_scanNativeBatch'}
+            addresses[client]=[row for row in syms if len(row)>=4 and row[-1] in chosen]
+        save('record-placement-'+tag,addresses)
         obj=next(build.rglob('X86VexRegisterImmediate.c.o'))
         function_list=get('nm','-S','--defined-only',obj)
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
         save('relative-object-info',object_info)
-        run('clang','-O2','-std=c11','-I',base,'-I',base/'include',r/'count.c',
+        active=platform.machine()=='x86_64' and tag=='word'
+        select_flags=['-DX86_VEX3_RECORD64','-Wl,--wrap=X86_writeVex3Record64'] if active else []
+        if active:
+            run('clang','-O2','-DX86_VEX3_RECORD64','-I',base,'-I',base/'include','-c',r/'control.c','-o',w/'control.o')
+            run('clang++',w/'driver.o',w/'control.o','-Wl,--wrap=X86_writeVex3Record64',lib,ice_lib,*flags,'-o',w/'same-image')
+        run('clang','-O2','-std=c11','-I',base,'-I',base/'include',r/'count.c',*select_flags,
             '-Wl,--wrap=X86_writeVexRegisterImmediate',lib,'-o',w/('count-'+tag))
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert set(objects)<= {'X86VexRegisterImmediate.c.o'},objects
+        assert set(objects)<= {'X86VexRegisterImmediate.c.o','X86VectorFallback64.c.o'},objects
         if platform.machine()=='x86_64':assert 'X86VexRegisterImmediate.c.o' in objects,objects
         else:assert images['base']==images[tag],objects
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
@@ -108,7 +120,7 @@ try:
         assert all(z[:2]==observed['base'][:2]for z in observed.values())
         assert observed['base'][3:]==[0,0]
         if platform.machine()=='x86_64':
-            assert observed['lane'][4]==0 and observed['word'][3]==observed['lane'][3]
+            assert observed['lane']==observed['word'],(name,observed)
             if name=='libmvec-amd64':assert observed['word'][3]>0 and observed['word'][4]>0
         else:assert all(z==observed['base'] for z in observed.values())
         program_hits[name]=observed;save('memory-program-hits',program_hits)
@@ -117,6 +129,9 @@ try:
     assert len(cases)==18
     from boundaries import verify_ranges
     verify_ranges(w,save)
+    if platform.machine()=='x86_64':
+        from causal import measure
+        measure(w,cases,save)
     from compare import run_programs
     run_programs(r,w,cases,foreign,save)
     save('complete',dict(complete=True,source=src,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))

@@ -1,46 +1,77 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31011ad5..5c4c866f 100644
+index 31011ad5..c20f1650 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1101,6 +1101,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CACHED_OPERAND_ACCESS>")
          set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CHECK_EVEX_WRITEMASK>")
-+        set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_ON_REGISTER_MISS>")
++        set_property(SOURCE arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c
++            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RECORD64>")
          # The x86-64 batch scanner needs the instruction address only on fallback.
          set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BATCH_FALLBACK_ADDRESS>")
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 3105a881..95cbaf21 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -91,6 +91,13 @@ X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 			      const struct X86SimpleRegister regs[4][16],
+ 			      bool wide);
+ 
++#ifdef X86_VEX3_RECORD64
++CAPSTONE_INTERNAL bool X86_writeVex3Record64(cs_struct *handle, const uint8_t *code,
++					      size_t size, cs_insn *insn,
++					      uint16_t *insn_size,
++					      const struct X86SimpleRegister regs[4][16]);
++#endif
++
+ /* Six bytes, bare EVEX, register ModR/M and 64-bit mode were checked by the iterator. */
+ CAPSTONE_INTERNAL bool X86_writePlainEvexRegisters(cs_struct *handle,
+ 						   const uint8_t *code,
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 727b69e9..cfc315e2 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -220,8 +220,12 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 		return true;
+ #endif
+ 	if (code[0] == 0xc4 &&
++#ifdef X86_VEX3_RECORD64
++	    X86_writeVex3Record64(handle, code, size, insn, insn_size, x86_simple_registers))
++#else
+ 	    X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
+ 					  x86_simple_registers, true))
++#endif
+ 		return true;
+ 	if (size >= 4 && (code[0] == 0x66 || (code[0] & 0xfe) == 0xf2)) {
+ 		const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
 diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
-index 3fe8460f..2bc4c5bd 100644
+index 3fe8460f..c524ebeb 100644
 --- a/arch/X86/X86VexRegisterImmediate.c
 +++ b/arch/X86/X86VexRegisterImmediate.c
-@@ -14,6 +14,9 @@
- #include "X86SimpleOutput.h"
- #include "X86UnsignedImmediate.h"
- #include "X86VectorRegisterWriter.h"
-+#ifdef X86_VEX3_MEMORY_ON_REGISTER_MISS
+@@ -108,5 +108,24 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 	writeUnsignedImmediate(out, code[5]);
+ 	return true;
+ }
++
++#ifdef X86_VEX3_RECORD64
++#pragma clang section text = ".cs_x86_vex3_memory_record_text" rodata = \
++	".cs_x86_vex3_memory_record_rodata"
 +#include "X86VexBaseMemory.h"
++
++/* The fixed AMD64 reader has already recognized the three-byte VEX prefix.
++ * Keep register-immediate forms in their existing writer. */
++bool X86_writeVex3Record64(cs_struct *handle, const uint8_t *code, size_t size,
++			  cs_insn *insn, uint16_t *insn_size,
++			  const struct X86SimpleRegister regs[4][16])
++{
++	if (size >= 5 && code[4] < 0xc0)
++		return !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++		       writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
++	return X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
++					     regs, true);
++}
 +#endif
- 
- struct VexRegisterImmediateRow {
- 	struct VectorOutputRow instruction;
-@@ -31,8 +34,17 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 				   const struct X86SimpleRegister regs[4][16],
- 				   bool wide)
- {
--	if (size < 6 || (code[1] & 31) != 3 || code[4] < 0xc0)
-+	if (size < 6 || (code[1] & 31) != 3 || code[4] < 0xc0) {
-+#ifdef X86_VEX3_MEMORY_ON_REGISTER_MISS
-+		/* The fixed reader already recognized C4. Reuse its generated
-+		 * memory form when the register-immediate form declines. */
-+		if (wide && size >= 5 && code[4] < 0xc0 &&
-+		    !X86_OUTPUT_UNSUPPORTED(handle, false))
-+			return writeVexBaseMemory(code, size, 3, insn,
-+						  insn_size, regs[3]);
-+#endif
- 		return false;
-+	}
- 	const unsigned flags = code[2];
- 	const unsigned src = (~flags >> 3) & 15;
- 	if (!wide && (code[1] != 0xe3 || src >= 8))
+ #endif
+ #endif

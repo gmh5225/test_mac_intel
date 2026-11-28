@@ -1,6 +1,6 @@
 {
-  "checkout_commit": "3573e496caee36aff3c660c63cb04148aa5b4cd7",
-  "checkout_tree": "c3afbc635b651a6cb6837c73f1628208a4dea697",
+  "checkout_commit": "5f1c7f8088b86441678bec68256ba6e36100a71e",
+  "checkout_tree": "1fd88d6479ff0098123d498fee9044ead29c2586",
   "iced_revision": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
   "samples": {
     "putty-32-0.85": "whole-text",
@@ -261,11 +261,11 @@
       "excluded_incompatible_extents": []
     }
   },
-  "neverd": "9ce362c46ba8eaaf2d9216444d9885cb64a35831",
+  "neverd": "ac9547fc09bb01d67e7c6d0c023aa95ddfd4f85b",
   "drivers": {
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Two register-based i386 relative-target printers against shipping, complete records, 51 real workloads and identical-copy controls."
+  "criteria": "Measure AMD64 VEX3 memory work from a shared writer and a dedicated entry. A single same-inode executable independently toggles the semantic work."
 }

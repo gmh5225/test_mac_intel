@@ -8,17 +8,36 @@
 
 extern __typeof__(X86_writeVexRegisterImmediate) __real_X86_writeVexRegisterImmediate;
 static uint64_t calls, rip, other;
+static bool nested;
 bool __wrap_X86_writeVexRegisterImmediate(cs_struct *h, const uint8_t *p, size_t n, cs_insn *out,
 					  uint16_t *length, const struct X86SimpleRegister regs[4][16], bool wide)
 {
 	bool ok = __real_X86_writeVexRegisterImmediate(h, p, n, out, length, regs, wide);
-	++calls;
-	if (ok && wide && n >= 5 && p[4] < 0xc0) {
-		if ((p[4] & 0xc7) == 5) ++rip;
-		else ++other;
+	if (!nested) {
+		++calls;
+		if (ok && wide && n >= 5 && p[4] < 0xc0) {
+			if ((p[4] & 0xc7) == 5) ++rip;
+			else ++other;
+		}
 	}
 	return ok;
 }
+#ifdef X86_VEX3_RECORD64
+extern __typeof__(X86_writeVex3Record64) __real_X86_writeVex3Record64;
+bool __wrap_X86_writeVex3Record64(cs_struct *h, const uint8_t *p, size_t n, cs_insn *out,
+                                   uint16_t *length, const struct X86SimpleRegister regs[4][16])
+{
+    nested = true;
+    bool ok = __real_X86_writeVex3Record64(h, p, n, out, length, regs);
+    nested = false;
+    ++calls;
+    if (ok && n >= 5 && p[4] < 0xc0) {
+        if ((p[4] & 0xc7) == 5) ++rip;
+        else ++other;
+    }
+    return ok;
+}
+#endif
 int main(int argc, char **argv)
 {
 	if (argc != 4) return 1;
