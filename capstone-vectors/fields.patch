@@ -1,0 +1,47 @@
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index 38add9f0..a3b62859 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -115,7 +115,11 @@ bool X86_writeMemoryOutput(
+ 	}
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)length;
++#ifdef X86_COPY_MEMORY_BYTES
++	X86_COPY_MEMORY_BYTES(insn->bytes, code, length, offset, disp_size);
++#else
+ 	memcpy(insn->bytes, code, length);
++#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index d6f533e0..f231d93a 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -22,9 +22,26 @@
+ #include "X86MemoryOutputImpl.h"
+ #undef X86_IMMEDIATE_WIDE
+ #undef X86_MEMORY_IMMEDIATE
++/* The base-memory reader has consumed a two-byte opcode and ModR/M
++ * header, optionally followed by a SIB and a one- or four-byte displacement. */
++static inline void copyMemory32Bytes(uint8_t *out, const uint8_t *code,
++				     unsigned offset, unsigned disp_size)
++{
++	memcpy(out, code, 2);
++	if (offset == 3)
++		out[2] = code[2];
++	if (disp_size == 1)
++		out[offset] = code[offset];
++	else if (disp_size == 4)
++		memcpy(out + offset, code + offset, 4);
++}
++
++#define X86_COPY_MEMORY_BYTES(out, code, length, offset, disp_size) \
++	copyMemory32Bytes(out, code, offset, disp_size)
+ #define X86_BASE_ONLY_SIB
+ #include "X86MemoryOutputImpl.h"
+ #undef X86_BASE_ONLY_SIB
++#undef X86_COPY_MEMORY_BYTES
+ 
+ #define X86_EXTEND32_MEMORY writeExtendMemory32
+ #include "X86MemoryOutputImpl.h"

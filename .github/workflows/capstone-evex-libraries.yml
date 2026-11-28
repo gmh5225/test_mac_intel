@@ -1,7 +1,7 @@
-name: Measure native i386 memory TEST with identical Mach-O signing identifiers for both control images
+name: Compare both i386 byte writers and VEX tuple decoding on real PE ELF and five target architectures on four Macs
 on:
   push:
-    branches: [codex/darwin-matching-link-name-i386]
+    branches: [codex/darwin-verified-memory-byte-writers]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: darwin-checked-test-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: darwin-copies-and-ifma-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
