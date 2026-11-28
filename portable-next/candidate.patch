@@ -1,698 +1,388 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31011ad5..0fbf1ed0 100644
+index 31011ad5..651ffa75 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1095,6 +1095,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-    AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-     target_compile_definitions(capstone_build_settings INTERFACE
-         "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
-+    if(NOT CAPSTONE_X86_SCAN_ADAPTER AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+        set(capstone_public_scan_source "$<$<CONFIG:Release>:arch/X86/X86IteratorScanPlan.c>")
-+        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86IteratorScanPlan.c
-+            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ITERATOR_SCAN_PLAN>")
-+    endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-@@ -1112,7 +1117,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1107,6 +1107,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FIXED_MASKED_SUFFIX>")
+     else()
++        # The i386 reader uses verified address spellings on AArch64 hosts.
++        set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_DISP8_ENDING>")
+         # On AArch64 hosts, handle RIP-relative VEX3 sources in the vector fallback.
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RIP_MEMORY>")
-     endif()
- endif()
--add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
-+add_library(capstone OBJECT ${capstone_public_scan_source} ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
- target_link_libraries(capstone PUBLIC capstone_build_settings)
- set_property(TARGET capstone PROPERTY C_STANDARD 99)
- target_include_directories(capstone_build_settings INTERFACE
-@@ -1148,6 +1153,11 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-             $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
-             $<TARGET_OBJECTS:capstone_x86_native>)
-         target_sources(capstone INTERFACE ${capstone_x86_objects})
-+    elseif(capstone_public_scan_source)
-+        target_sources(capstone INTERFACE
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
-     endif()
- endif()
- 
-diff --git a/arch/X86/X86BatchReadPlan.h b/arch/X86/X86BatchReadPlan.h
+diff --git a/arch/X86/X86GenDisp8Ending32.inc b/arch/X86/X86GenDisp8Ending32.inc
 new file mode 100644
-index 00000000..2e12296b
+index 00000000..f95c35cb
 --- /dev/null
-+++ b/arch/X86/X86BatchReadPlan.h
-@@ -0,0 +1,262 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#ifndef CS_X86_BATCH_READ_PLAN_H
-+#define CS_X86_BATCH_READ_PLAN_H
-+
-+#define X86_DEFINE_VEX3_PUBLIC_PLANS
-+#define X86_DEFINE_VEX2_PUBLIC_PLANS
-+#include "X86GenVexPublicPlans.inc"
-+#undef X86_DEFINE_VEX2_PUBLIC_PLANS
-+#undef X86_DEFINE_VEX3_PUBLIC_PLANS
-+#include "X86GenBatchPrimary.inc"
-+#include "X86FeatureExtension.h"
-+#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-+	!defined(_WIN32_WCE)
-+#define X86_BATCH_EVEX_PLANS
-+#define X86_EVEX_SCAN_RODATA X86_READER_PLAN_RODATA
-+#define X86_EVEX_TRANSFER_RODATA X86_EVEX_SCAN_RODATA
-+#define X86_EVEX_BATCH_PACKED
-+#include "X86EvexScanPlan.h"
-+#define X86_ROUNDED_SCAN_IDS
-+#include "X86RoundedRegisterPlan.h"
-+#undef X86_ROUNDED_SCAN_IDS
-+#include "X86EvexAdmission.h"
-+#define X86_SHIFT_SCAN_IDS
-+#include "X86GenEvexShiftOutput.inc"
-+#undef X86_SHIFT_SCAN_IDS
-+#endif
-+
-+/* Number of bytes following the ModR/M byte in 32- and 64-bit addressing. */
-+static bool addressBytes(const uint8_t *code, size_t size, unsigned offset,
-+			 unsigned *tail)
-+{
-+	if (size <= offset)
-+		return false;
-+	const uint8_t modrm = code[offset];
-+	if (modrm >= 0xc0) {
-+		*tail = 0;
-+		return true;
-+	}
-+	static const uint8_t lengths[3][8] = { { 0, 0, 0, 0, 1, 4, 0, 0 },
-+					       { 1, 1, 1, 1, 2, 1, 1, 1 },
-+					       { 4, 4, 4, 4, 5, 4, 4, 4 } };
-+	unsigned length = lengths[modrm >> 6][modrm & 7];
-+	if ((modrm & 0xc7) == 4) {
-+		if (size <= offset + 1)
-+			return false;
-+		if ((code[offset + 1] & 7) == 5)
-+			length += 4;
-+	}
-+	*tail = length;
-+	return true;
-+}
-+
-+static uint32_t readPrimary(const uint8_t *code, size_t size, unsigned plan)
-+{
-+	if (plan & X86_BATCH_REG_GROUP) {
-+		if (size < 2)
-+			return 0;
-+		const uint8_t mr = code[1];
-+		plan = x86BatchRegGroups[plan & ~X86_BATCH_REG_GROUP]
-+					[((mr >> 3) & 7) + (mr >= 0xc0 ? 8 : 0)];
-+		if (!plan)
-+			return 0;
-+	}
-+	unsigned length = plan & 15;
-+	if (plan & 0x10) {
-+		unsigned tail;
-+		if (!addressBytes(code, size, 1, &tail))
-+			return 0;
-+		length += tail;
-+	}
-+	return length <= size ? (plan & ~0xffu) | length : 0;
-+}
-+
-+CS_DECODE_INLINE uint32_t finishVexPlan(const uint8_t *code, size_t size,
-+					unsigned modrm_offset, unsigned payload,
-+					unsigned plan)
-+{
-+	if (!plan)
-+		return 0;
-+	if ((plan & 2) && (payload & 0x78) != 0x78)
-+		return 0;
-+	unsigned end = modrm_offset;
-+	if (plan & 4) {
-+		unsigned tail;
-+		if (!addressBytes(code, size, modrm_offset, &tail))
-+			return 0;
-+		end = modrm_offset + 1 + tail;
-+	}
-+	end += plan & 1;
-+	if (end > size)
-+		return 0;
-+	return ((plan >> 3) << 8) | end;
-+}
-+
-+/* Every admitted plan has the same public ID, reserved-vvvv rule and
-+ * immediate extent as all of its canonical ModR/M outcomes. */
-+static uint32_t readVex2Plan(const uint8_t *code, size_t size)
-+{
-+	if (size < 3)
-+		return 0;
-+	const unsigned payload = code[1];
-+	unsigned plan = x86Vex2PublicPlans[payload & 3][code[2]];
-+	if (plan & (X86_VEX2_PUBLIC_LENGTH | X86_VEX2_PUBLIC_GROUP)) {
-+#if X86_HAS_VEX2_LENGTH_PLANS
-+		if (plan & X86_VEX2_PUBLIC_LENGTH)
-+			plan = x86Vex2LengthPlans[plan &
-+						  (X86_VEX2_PUBLIC_LENGTH - 1)]
-+						 [(payload >> 2) & 1];
-+#endif
-+#if X86_HAS_VEX2_PUBLIC_GROUPS
-+		if (plan & X86_VEX2_PUBLIC_GROUP) {
-+			if (size < 4)
-+				return 0;
-+			const unsigned modrm = code[3];
-+			plan = x86Vex2PublicGroups[plan &
-+						   (X86_VEX2_PUBLIC_GROUP - 1)]
-+						  [((modrm >> 3) & 7) +
-+						   (modrm >= 0xc0 ? 8 : 0)];
-+		}
-+#endif
-+	}
-+	return finishVexPlan(code, size, 3, payload, plan);
-+}
-+
-+static uint32_t readVex3Plan(const uint8_t *code, size_t size)
-+{
-+	if (size < 4)
-+		return 0;
-+	const unsigned map = code[1] & 31;
-+	const unsigned payload = code[2], opcode = code[3];
-+	if (map < 1 || map > 3 ||
-+	    X86_vexFeatureFamily(map, opcode) != X86_VEX_FEATURE_NONE)
-+		return 0;
-+	/* Map 0F with W=0 shares all public decisions with two-byte VEX. */
-+	if (map == 1 && !(payload & 0x80)) {
-+		const uint32_t word = readVex2Plan(code + 1, size - 1);
-+		return word ? word + 1 : 0;
-+	}
-+	const unsigned selector = (payload & 7) | ((payload >> 4) & 8);
-+	const unsigned row = x86Vex3OpcodeRows[map - 1][opcode];
-+	unsigned plan = x86Vex3PublicRows[row][selector];
-+	if (plan & 0x8000) {
-+		if (size < 5)
-+			return 0;
-+		plan = x86Vex3FormPlans[plan & 0x7fff][code[4] >= 0xc0];
-+	}
-+	return finishVexPlan(code, size, 4, payload, plan);
-+}
-+
-+static uint32_t readFirst32(const uint8_t *code, size_t size)
-+{
-+	const unsigned plan = x86Batch32Primary[code[0]];
-+	if (plan)
-+		return readPrimary(code, size, plan);
-+	if (code[0] == 0xc5 && size >= 3 && (code[1] & 0xc0) == 0xc0)
-+		return readVex2Plan(code, size);
-+	return 0;
-+}
-+
-+/* The offset includes the 0F escape. All extents in the projected
-+ * descriptors start at the secondary opcode, just as readPrimary expects. */
-+static uint32_t readSecondary64(const uint8_t *code, size_t size,
-+				unsigned offset, bool wide_operand,
-+				bool operand_prefix)
-+{
-+	if (offset >= size)
-+		return 0;
-+	const uint32_t *plans;
-+	if (operand_prefix)
-+		plans = wide_operand ? x86Batch64RexWOpSizeSecondary :
-+				       x86Batch64OpSizeSecondary;
-+	else
-+		plans = wide_operand ? x86Batch64RexWSecondary :
-+				       x86Batch64Secondary;
-+	const unsigned plan = plans[code[offset]];
-+	const uint32_t word =
-+		plan ? readPrimary(code + offset, size - offset, plan) : 0;
-+	return word ? word + offset : 0;
-+}
-+
-+static uint32_t readFirst64(const uint8_t *code, size_t size)
-+{
-+	const unsigned byte = code[0];
-+	if ((byte & 0xf0) == 0x40) {
-+		if (size < 2)
-+			return 0;
-+		const unsigned opcode = code[1];
-+		if (opcode == 0x0f)
-+			return readSecondary64(code, size, 2, byte & 8, false);
-+		/* getIDForMode repairs 90 with REX.B to XCHG. */
-+		if (opcode == 0x90 && (byte & 1))
-+			return 0;
-+		const unsigned plan = (byte & 8 ? x86Batch64RexWPrimary :
-+						  x86Batch64Primary)[opcode];
-+		const uint32_t word =
-+			plan ? readPrimary(code + 1, size - 1, plan) : 0;
-+		return word ? word + 1 : 0;
-+	}
-+	const unsigned primary = x86Batch64Primary[byte];
-+	if (primary)
-+		return readPrimary(code, size, primary);
-+	if (byte == 0x0f)
-+		return readSecondary64(code, size, 1, false, false);
-+	if (byte == 0x66 && size >= 3) {
-+		const bool rex = (code[1] & 0xf0) == 0x40;
-+		if (code[1 + rex] == 0x0f)
-+			return readSecondary64(code, size, 2 + rex,
-+					       rex && (code[1] & 8), true);
-+	}
-+	if (byte == 0xc5)
-+		return readVex2Plan(code, size);
-+	if (byte == 0xc4)
-+		return readVex3Plan(code, size);
-+#ifdef X86_BATCH_EVEX_PLANS
-+	if (byte == 0x62 && size >= 6) {
-+		if ((code[3] & 0x10) && code[5] >= 0xc0) {
-+			const unsigned row = X86_roundedRegisterRow(code);
-+			return row ? ((uint32_t)evex_rounded_ids[row] << 8) | 6 : 0;
-+		}
-+		/* Register/immediate group opcodes use the ModR/M reg field as
-+		 * the operation selector. All 32 source and destination registers
-+		 * have been checked by the canonical output generator. */
-+		if (code[4] >= 0x71 && code[4] <= 0x73 && size >= 7 &&
-+		    code[5] >= 0xc0 && (code[1] & 0x9f) == 0x91 &&
-+		    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size)) {
-+			const unsigned row =
-+				evex_shift_plans[code[4] - 0x71][(code[5] >> 3) & 7]
-+					       [(code[2] >> 7) * 3 + (code[3] >> 5)];
-+			if (row)
-+				return ((uint32_t)evex_shift_ids[row] << 8) | 7;
-+		}
-+		unsigned id, length;
-+		if (X86_readEvexScanPlan(code, size, &id, &length))
-+			return (id << 8) | length;
-+	}
-+#endif
-+	if ((byte & 0xfe) == 0xf2 && size >= 3) {
-+		const bool rex = (code[1] & 0xf0) == 0x40;
-+		const unsigned offset = 2 + rex;
-+		if (code[offset - 1] == 0x0f && size > offset) {
-+			const bool wide = rex && (code[1] & 8);
-+			const uint32_t *plans =
-+				byte == 0xf2 ?
-+					(wide ? x86Batch64RexWF2Secondary :
-+						x86Batch64F2Secondary) :
-+					(wide ? x86Batch64RexWF3Secondary :
-+						x86Batch64F3Secondary);
-+			const unsigned plan = plans[code[offset]];
-+			const uint32_t word = plan ? readPrimary(code + offset,
-+								 size - offset,
-+								 plan) :
-+						     0;
-+			return word ? word + offset : 0;
-+		}
-+	}
-+	return 0;
-+}
-+
-+#endif
-diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
-index 65b9cbe8..85caef75 100644
---- a/arch/X86/X86BatchScan.c
-+++ b/arch/X86/X86BatchScan.c
-@@ -12,260 +12,8 @@
- 
- #if !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_X86_SCAN_ADAPTER)
- #include "../../cs_disasm_internal.h"
--#define X86_DEFINE_VEX3_PUBLIC_PLANS
--#define X86_DEFINE_VEX2_PUBLIC_PLANS
--#include "X86GenVexPublicPlans.inc"
--#undef X86_DEFINE_VEX2_PUBLIC_PLANS
--#undef X86_DEFINE_VEX3_PUBLIC_PLANS
--#include "X86GenBatchPrimary.inc"
--#include "X86FeatureExtension.h"
--#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
--	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
--	!defined(_WIN32_WCE)
--#define X86_BATCH_EVEX_PLANS
--#define X86_EVEX_SCAN_RODATA ".cs_x86_native_batch_rodata"
--#define X86_EVEX_TRANSFER_RODATA X86_EVEX_SCAN_RODATA
--#define X86_EVEX_BATCH_PACKED
--#include "X86EvexScanPlan.h"
--#define X86_ROUNDED_SCAN_IDS
--#include "X86RoundedRegisterPlan.h"
--#undef X86_ROUNDED_SCAN_IDS
--#include "X86EvexAdmission.h"
--#define X86_SHIFT_SCAN_IDS
--#include "X86GenEvexShiftOutput.inc"
--#undef X86_SHIFT_SCAN_IDS
--#endif
--
--/* Number of bytes following the ModR/M byte in 32- and 64-bit addressing. */
--static bool addressBytes(const uint8_t *code, size_t size, unsigned offset,
--			 unsigned *tail)
--{
--	if (size <= offset)
--		return false;
--	const uint8_t modrm = code[offset];
--	if (modrm >= 0xc0) {
--		*tail = 0;
--		return true;
--	}
--	static const uint8_t lengths[3][8] = { { 0, 0, 0, 0, 1, 4, 0, 0 },
--					       { 1, 1, 1, 1, 2, 1, 1, 1 },
--					       { 4, 4, 4, 4, 5, 4, 4, 4 } };
--	unsigned length = lengths[modrm >> 6][modrm & 7];
--	if ((modrm & 0xc7) == 4) {
--		if (size <= offset + 1)
--			return false;
--		if ((code[offset + 1] & 7) == 5)
--			length += 4;
--	}
--	*tail = length;
--	return true;
--}
--
--static uint32_t readPrimary(const uint8_t *code, size_t size, unsigned plan)
--{
--	if (plan & X86_BATCH_REG_GROUP) {
--		if (size < 2)
--			return 0;
--		const uint8_t mr = code[1];
--		plan = x86BatchRegGroups[plan & ~X86_BATCH_REG_GROUP]
--					[((mr >> 3) & 7) + (mr >= 0xc0 ? 8 : 0)];
--		if (!plan)
--			return 0;
--	}
--	unsigned length = plan & 15;
--	if (plan & 0x10) {
--		unsigned tail;
--		if (!addressBytes(code, size, 1, &tail))
--			return 0;
--		length += tail;
--	}
--	return length <= size ? (plan & ~0xffu) | length : 0;
--}
--
--CS_DECODE_INLINE uint32_t finishVexPlan(const uint8_t *code, size_t size,
--					unsigned modrm_offset, unsigned payload,
--					unsigned plan)
--{
--	if (!plan)
--		return 0;
--	if ((plan & 2) && (payload & 0x78) != 0x78)
--		return 0;
--	unsigned end = modrm_offset;
--	if (plan & 4) {
--		unsigned tail;
--		if (!addressBytes(code, size, modrm_offset, &tail))
--			return 0;
--		end = modrm_offset + 1 + tail;
--	}
--	end += plan & 1;
--	if (end > size)
--		return 0;
--	return ((plan >> 3) << 8) | end;
--}
--
--/* Every admitted plan has the same public ID, reserved-vvvv rule and
-- * immediate extent as all of its canonical ModR/M outcomes. */
--static uint32_t readVex2Plan(const uint8_t *code, size_t size)
--{
--	if (size < 3)
--		return 0;
--	const unsigned payload = code[1];
--	unsigned plan = x86Vex2PublicPlans[payload & 3][code[2]];
--	if (plan & (X86_VEX2_PUBLIC_LENGTH | X86_VEX2_PUBLIC_GROUP)) {
--#if X86_HAS_VEX2_LENGTH_PLANS
--		if (plan & X86_VEX2_PUBLIC_LENGTH)
--			plan = x86Vex2LengthPlans[plan &
--						  (X86_VEX2_PUBLIC_LENGTH - 1)]
--						 [(payload >> 2) & 1];
--#endif
--#if X86_HAS_VEX2_PUBLIC_GROUPS
--		if (plan & X86_VEX2_PUBLIC_GROUP) {
--			if (size < 4)
--				return 0;
--			const unsigned modrm = code[3];
--			plan = x86Vex2PublicGroups[plan &
--						   (X86_VEX2_PUBLIC_GROUP - 1)]
--						  [((modrm >> 3) & 7) +
--						   (modrm >= 0xc0 ? 8 : 0)];
--		}
--#endif
--	}
--	return finishVexPlan(code, size, 3, payload, plan);
--}
--
--static uint32_t readVex3Plan(const uint8_t *code, size_t size)
--{
--	if (size < 4)
--		return 0;
--	const unsigned map = code[1] & 31;
--	const unsigned payload = code[2], opcode = code[3];
--	if (map < 1 || map > 3 ||
--	    X86_vexFeatureFamily(map, opcode) != X86_VEX_FEATURE_NONE)
--		return 0;
--	/* Map 0F with W=0 shares all public decisions with two-byte VEX. */
--	if (map == 1 && !(payload & 0x80)) {
--		const uint32_t word = readVex2Plan(code + 1, size - 1);
--		return word ? word + 1 : 0;
--	}
--	const unsigned selector = (payload & 7) | ((payload >> 4) & 8);
--	const unsigned row = x86Vex3OpcodeRows[map - 1][opcode];
--	unsigned plan = x86Vex3PublicRows[row][selector];
--	if (plan & 0x8000) {
--		if (size < 5)
--			return 0;
--		plan = x86Vex3FormPlans[plan & 0x7fff][code[4] >= 0xc0];
--	}
--	return finishVexPlan(code, size, 4, payload, plan);
--}
--
--static uint32_t readFirst32(const uint8_t *code, size_t size)
--{
--	const unsigned plan = x86Batch32Primary[code[0]];
--	if (plan)
--		return readPrimary(code, size, plan);
--	if (code[0] == 0xc5 && size >= 3 && (code[1] & 0xc0) == 0xc0)
--		return readVex2Plan(code, size);
--	return 0;
--}
--
--/* The offset includes the 0F escape. All extents in the projected
-- * descriptors start at the secondary opcode, just as readPrimary expects. */
--static uint32_t readSecondary64(const uint8_t *code, size_t size,
--				unsigned offset, bool wide_operand,
--				bool operand_prefix)
--{
--	if (offset >= size)
--		return 0;
--	const uint32_t *plans;
--	if (operand_prefix)
--		plans = wide_operand ? x86Batch64RexWOpSizeSecondary :
--				       x86Batch64OpSizeSecondary;
--	else
--		plans = wide_operand ? x86Batch64RexWSecondary :
--				       x86Batch64Secondary;
--	const unsigned plan = plans[code[offset]];
--	const uint32_t word =
--		plan ? readPrimary(code + offset, size - offset, plan) : 0;
--	return word ? word + offset : 0;
--}
--
--static uint32_t readFirst64(const uint8_t *code, size_t size)
--{
--	const unsigned byte = code[0];
--	if ((byte & 0xf0) == 0x40) {
--		if (size < 2)
--			return 0;
--		const unsigned opcode = code[1];
--		if (opcode == 0x0f)
--			return readSecondary64(code, size, 2, byte & 8, false);
--		/* getIDForMode repairs 90 with REX.B to XCHG. */
--		if (opcode == 0x90 && (byte & 1))
--			return 0;
--		const unsigned plan = (byte & 8 ? x86Batch64RexWPrimary :
--						  x86Batch64Primary)[opcode];
--		const uint32_t word =
--			plan ? readPrimary(code + 1, size - 1, plan) : 0;
--		return word ? word + 1 : 0;
--	}
--	const unsigned primary = x86Batch64Primary[byte];
--	if (primary)
--		return readPrimary(code, size, primary);
--	if (byte == 0x0f)
--		return readSecondary64(code, size, 1, false, false);
--	if (byte == 0x66 && size >= 3) {
--		const bool rex = (code[1] & 0xf0) == 0x40;
--		if (code[1 + rex] == 0x0f)
--			return readSecondary64(code, size, 2 + rex,
--					       rex && (code[1] & 8), true);
--	}
--	if (byte == 0xc5)
--		return readVex2Plan(code, size);
--	if (byte == 0xc4)
--		return readVex3Plan(code, size);
--#ifdef X86_BATCH_EVEX_PLANS
--	if (byte == 0x62 && size >= 6) {
--		if ((code[3] & 0x10) && code[5] >= 0xc0) {
--			const unsigned row = X86_roundedRegisterRow(code);
--			return row ? ((uint32_t)evex_rounded_ids[row] << 8) | 6 : 0;
--		}
--		/* Register/immediate group opcodes use the ModR/M reg field as
--		 * the operation selector. All 32 source and destination registers
--		 * have been checked by the canonical output generator. */
--		if (code[4] >= 0x71 && code[4] <= 0x73 && size >= 7 &&
--		    code[5] >= 0xc0 && (code[1] & 0x9f) == 0x91 &&
--		    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size)) {
--			const unsigned row =
--				evex_shift_plans[code[4] - 0x71][(code[5] >> 3) & 7]
--					       [(code[2] >> 7) * 3 + (code[3] >> 5)];
--			if (row)
--				return ((uint32_t)evex_shift_ids[row] << 8) | 7;
--		}
--		unsigned id, length;
--		if (X86_readEvexScanPlan(code, size, &id, &length))
--			return (id << 8) | length;
--	}
--#endif
--	if ((byte & 0xfe) == 0xf2 && size >= 3) {
--		const bool rex = (code[1] & 0xf0) == 0x40;
--		const unsigned offset = 2 + rex;
--		if (code[offset - 1] == 0x0f && size > offset) {
--			const bool wide = rex && (code[1] & 8);
--			const uint32_t *plans =
--				byte == 0xf2 ?
--					(wide ? x86Batch64RexWF2Secondary :
--						x86Batch64F2Secondary) :
--					(wide ? x86Batch64RexWF3Secondary :
--						x86Batch64F3Secondary);
--			const unsigned plan = plans[code[offset]];
--			const uint32_t word = plan ? readPrimary(code + offset,
--								 size - offset,
--								 plan) :
--						     0;
--			return word ? word + offset : 0;
--		}
--	}
--	return 0;
--}
-+#define X86_READER_PLAN_RODATA ".cs_x86_native_batch_rodata"
-+#include "X86BatchReadPlan.h"
- 
- CS_DECODE_INLINE X86ScanBatchResult scanBatch(csh ud, const uint8_t *code,
- 					      size_t size, uint64_t address,
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..20d42bdb 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3758,6 +3758,11 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
- #define CS_PUBLIC_FIXED_RECORD
++++ b/arch/X86/X86GenDisp8Ending32.inc
+@@ -0,0 +1,259 @@
++/* Generated by x86_simple_output.cpp --i386-disp8-endings. */
++static const struct X86Disp8Ending x86Disp8Endings[256] = {
++	{ "]", 1 },
++	{ " + 1]", 5 },
++	{ " + 2]", 5 },
++	{ " + 3]", 5 },
++	{ " + 4]", 5 },
++	{ " + 5]", 5 },
++	{ " + 6]", 5 },
++	{ " + 7]", 5 },
++	{ " + 8]", 5 },
++	{ " + 9]", 5 },
++	{ " + 0xa]", 7 },
++	{ " + 0xb]", 7 },
++	{ " + 0xc]", 7 },
++	{ " + 0xd]", 7 },
++	{ " + 0xe]", 7 },
++	{ " + 0xf]", 7 },
++	{ " + 0x10]", 8 },
++	{ " + 0x11]", 8 },
++	{ " + 0x12]", 8 },
++	{ " + 0x13]", 8 },
++	{ " + 0x14]", 8 },
++	{ " + 0x15]", 8 },
++	{ " + 0x16]", 8 },
++	{ " + 0x17]", 8 },
++	{ " + 0x18]", 8 },
++	{ " + 0x19]", 8 },
++	{ " + 0x1a]", 8 },
++	{ " + 0x1b]", 8 },
++	{ " + 0x1c]", 8 },
++	{ " + 0x1d]", 8 },
++	{ " + 0x1e]", 8 },
++	{ " + 0x1f]", 8 },
++	{ " + 0x20]", 8 },
++	{ " + 0x21]", 8 },
++	{ " + 0x22]", 8 },
++	{ " + 0x23]", 8 },
++	{ " + 0x24]", 8 },
++	{ " + 0x25]", 8 },
++	{ " + 0x26]", 8 },
++	{ " + 0x27]", 8 },
++	{ " + 0x28]", 8 },
++	{ " + 0x29]", 8 },
++	{ " + 0x2a]", 8 },
++	{ " + 0x2b]", 8 },
++	{ " + 0x2c]", 8 },
++	{ " + 0x2d]", 8 },
++	{ " + 0x2e]", 8 },
++	{ " + 0x2f]", 8 },
++	{ " + 0x30]", 8 },
++	{ " + 0x31]", 8 },
++	{ " + 0x32]", 8 },
++	{ " + 0x33]", 8 },
++	{ " + 0x34]", 8 },
++	{ " + 0x35]", 8 },
++	{ " + 0x36]", 8 },
++	{ " + 0x37]", 8 },
++	{ " + 0x38]", 8 },
++	{ " + 0x39]", 8 },
++	{ " + 0x3a]", 8 },
++	{ " + 0x3b]", 8 },
++	{ " + 0x3c]", 8 },
++	{ " + 0x3d]", 8 },
++	{ " + 0x3e]", 8 },
++	{ " + 0x3f]", 8 },
++	{ " + 0x40]", 8 },
++	{ " + 0x41]", 8 },
++	{ " + 0x42]", 8 },
++	{ " + 0x43]", 8 },
++	{ " + 0x44]", 8 },
++	{ " + 0x45]", 8 },
++	{ " + 0x46]", 8 },
++	{ " + 0x47]", 8 },
++	{ " + 0x48]", 8 },
++	{ " + 0x49]", 8 },
++	{ " + 0x4a]", 8 },
++	{ " + 0x4b]", 8 },
++	{ " + 0x4c]", 8 },
++	{ " + 0x4d]", 8 },
++	{ " + 0x4e]", 8 },
++	{ " + 0x4f]", 8 },
++	{ " + 0x50]", 8 },
++	{ " + 0x51]", 8 },
++	{ " + 0x52]", 8 },
++	{ " + 0x53]", 8 },
++	{ " + 0x54]", 8 },
++	{ " + 0x55]", 8 },
++	{ " + 0x56]", 8 },
++	{ " + 0x57]", 8 },
++	{ " + 0x58]", 8 },
++	{ " + 0x59]", 8 },
++	{ " + 0x5a]", 8 },
++	{ " + 0x5b]", 8 },
++	{ " + 0x5c]", 8 },
++	{ " + 0x5d]", 8 },
++	{ " + 0x5e]", 8 },
++	{ " + 0x5f]", 8 },
++	{ " + 0x60]", 8 },
++	{ " + 0x61]", 8 },
++	{ " + 0x62]", 8 },
++	{ " + 0x63]", 8 },
++	{ " + 0x64]", 8 },
++	{ " + 0x65]", 8 },
++	{ " + 0x66]", 8 },
++	{ " + 0x67]", 8 },
++	{ " + 0x68]", 8 },
++	{ " + 0x69]", 8 },
++	{ " + 0x6a]", 8 },
++	{ " + 0x6b]", 8 },
++	{ " + 0x6c]", 8 },
++	{ " + 0x6d]", 8 },
++	{ " + 0x6e]", 8 },
++	{ " + 0x6f]", 8 },
++	{ " + 0x70]", 8 },
++	{ " + 0x71]", 8 },
++	{ " + 0x72]", 8 },
++	{ " + 0x73]", 8 },
++	{ " + 0x74]", 8 },
++	{ " + 0x75]", 8 },
++	{ " + 0x76]", 8 },
++	{ " + 0x77]", 8 },
++	{ " + 0x78]", 8 },
++	{ " + 0x79]", 8 },
++	{ " + 0x7a]", 8 },
++	{ " + 0x7b]", 8 },
++	{ " + 0x7c]", 8 },
++	{ " + 0x7d]", 8 },
++	{ " + 0x7e]", 8 },
++	{ " + 0x7f]", 8 },
++	{ " - 0x80]", 8 },
++	{ " - 0x7f]", 8 },
++	{ " - 0x7e]", 8 },
++	{ " - 0x7d]", 8 },
++	{ " - 0x7c]", 8 },
++	{ " - 0x7b]", 8 },
++	{ " - 0x7a]", 8 },
++	{ " - 0x79]", 8 },
++	{ " - 0x78]", 8 },
++	{ " - 0x77]", 8 },
++	{ " - 0x76]", 8 },
++	{ " - 0x75]", 8 },
++	{ " - 0x74]", 8 },
++	{ " - 0x73]", 8 },
++	{ " - 0x72]", 8 },
++	{ " - 0x71]", 8 },
++	{ " - 0x70]", 8 },
++	{ " - 0x6f]", 8 },
++	{ " - 0x6e]", 8 },
++	{ " - 0x6d]", 8 },
++	{ " - 0x6c]", 8 },
++	{ " - 0x6b]", 8 },
++	{ " - 0x6a]", 8 },
++	{ " - 0x69]", 8 },
++	{ " - 0x68]", 8 },
++	{ " - 0x67]", 8 },
++	{ " - 0x66]", 8 },
++	{ " - 0x65]", 8 },
++	{ " - 0x64]", 8 },
++	{ " - 0x63]", 8 },
++	{ " - 0x62]", 8 },
++	{ " - 0x61]", 8 },
++	{ " - 0x60]", 8 },
++	{ " - 0x5f]", 8 },
++	{ " - 0x5e]", 8 },
++	{ " - 0x5d]", 8 },
++	{ " - 0x5c]", 8 },
++	{ " - 0x5b]", 8 },
++	{ " - 0x5a]", 8 },
++	{ " - 0x59]", 8 },
++	{ " - 0x58]", 8 },
++	{ " - 0x57]", 8 },
++	{ " - 0x56]", 8 },
++	{ " - 0x55]", 8 },
++	{ " - 0x54]", 8 },
++	{ " - 0x53]", 8 },
++	{ " - 0x52]", 8 },
++	{ " - 0x51]", 8 },
++	{ " - 0x50]", 8 },
++	{ " - 0x4f]", 8 },
++	{ " - 0x4e]", 8 },
++	{ " - 0x4d]", 8 },
++	{ " - 0x4c]", 8 },
++	{ " - 0x4b]", 8 },
++	{ " - 0x4a]", 8 },
++	{ " - 0x49]", 8 },
++	{ " - 0x48]", 8 },
++	{ " - 0x47]", 8 },
++	{ " - 0x46]", 8 },
++	{ " - 0x45]", 8 },
++	{ " - 0x44]", 8 },
++	{ " - 0x43]", 8 },
++	{ " - 0x42]", 8 },
++	{ " - 0x41]", 8 },
++	{ " - 0x40]", 8 },
++	{ " - 0x3f]", 8 },
++	{ " - 0x3e]", 8 },
++	{ " - 0x3d]", 8 },
++	{ " - 0x3c]", 8 },
++	{ " - 0x3b]", 8 },
++	{ " - 0x3a]", 8 },
++	{ " - 0x39]", 8 },
++	{ " - 0x38]", 8 },
++	{ " - 0x37]", 8 },
++	{ " - 0x36]", 8 },
++	{ " - 0x35]", 8 },
++	{ " - 0x34]", 8 },
++	{ " - 0x33]", 8 },
++	{ " - 0x32]", 8 },
++	{ " - 0x31]", 8 },
++	{ " - 0x30]", 8 },
++	{ " - 0x2f]", 8 },
++	{ " - 0x2e]", 8 },
++	{ " - 0x2d]", 8 },
++	{ " - 0x2c]", 8 },
++	{ " - 0x2b]", 8 },
++	{ " - 0x2a]", 8 },
++	{ " - 0x29]", 8 },
++	{ " - 0x28]", 8 },
++	{ " - 0x27]", 8 },
++	{ " - 0x26]", 8 },
++	{ " - 0x25]", 8 },
++	{ " - 0x24]", 8 },
++	{ " - 0x23]", 8 },
++	{ " - 0x22]", 8 },
++	{ " - 0x21]", 8 },
++	{ " - 0x20]", 8 },
++	{ " - 0x1f]", 8 },
++	{ " - 0x1e]", 8 },
++	{ " - 0x1d]", 8 },
++	{ " - 0x1c]", 8 },
++	{ " - 0x1b]", 8 },
++	{ " - 0x1a]", 8 },
++	{ " - 0x19]", 8 },
++	{ " - 0x18]", 8 },
++	{ " - 0x17]", 8 },
++	{ " - 0x16]", 8 },
++	{ " - 0x15]", 8 },
++	{ " - 0x14]", 8 },
++	{ " - 0x13]", 8 },
++	{ " - 0x12]", 8 },
++	{ " - 0x11]", 8 },
++	{ " - 0x10]", 8 },
++	{ " - 0xf]", 7 },
++	{ " - 0xe]", 7 },
++	{ " - 0xd]", 7 },
++	{ " - 0xc]", 7 },
++	{ " - 0xb]", 7 },
++	{ " - 0xa]", 7 },
++	{ " - 9]", 5 },
++	{ " - 8]", 5 },
++	{ " - 7]", 5 },
++	{ " - 6]", 5 },
++	{ " - 5]", 5 },
++	{ " - 4]", 5 },
++	{ " - 3]", 5 },
++	{ " - 2]", 5 },
++	{ " - 1]", 5 },
++};
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index 38add9f0..d777c2f2 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -173,16 +173,31 @@ bool X86_writeMemoryOutput(
+ 		out += 3;
  #endif
-+#if defined(X86_ITERATOR_SCAN_PLAN) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+    !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
-+    !defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
-+#define CS_PUBLIC_FIXED_TEXT_ITER
-+#endif
- #define CS_DECODE_SCAN_IMPL decodeIteratorScan
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_SCAN_IMPL
-@@ -3773,6 +3778,20 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- 					  cs_insn *insn, uint16_t *insn_size,
- 					  bool batch)
- {
-+#ifdef X86_ITERATOR_SCAN_PLAN
-+	/* The normal iterator has nonempty input. Only reuse the native public-ID
-+	 * projections with their exact mode and canonical mapping callbacks. */
-+	if (!batch && (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64) &&
-+	    handle->disasm == X86_getInstruction && handle->insn_id == X86_get_insn_id) {
-+		const uint32_t word = X86_scanIteratorWord(handle->mode, code, size);
-+		if (word) {
-+			X86ScanResult result = { 0, word >> 8, (uint16_t)(word & 0xff), 0 };
-+			*insn_size = result.length;
-+			finish_x86_scan(handle, insn, &result, code, false, true);
-+			return true;
-+		}
-+	}
-+#endif
- 	unsigned instructionID = 0;
- 	uint16_t length;
- 	int initial = tryInitialScanResult(handle, code, size, &instructionID,
-diff --git a/arch/X86/X86IteratorScanPlan.c b/arch/X86/X86IteratorScanPlan.c
-new file mode 100644
-index 00000000..a5b50697
---- /dev/null
-+++ b/arch/X86/X86IteratorScanPlan.c
-@@ -0,0 +1,18 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#if defined(CAPSTONE_HAS_X86) && defined(X86_ITERATOR_SCAN_PLAN)
-+#pragma clang section text = ".cs_x86_public_scan_plan_text" rodata = ".cs_x86_public_scan_plan_rodata"
-+#include "X86ScanAdapter.h"
-+#include "../../cs_priv.h"
-+#include "../../cs_disasm_internal.h"
-+#define X86_READER_PLAN_RODATA ".cs_x86_public_scan_plan_rodata"
-+#include "X86BatchReadPlan.h"
-+
-+CAPSTONE_INTERNAL uint32_t X86_scanIteratorWord(cs_mode mode, const uint8_t *code,
-+						size_t size)
-+{
-+	return mode == CS_MODE_32 ? readFirst32(code, size) :
-+				   readFirst64(code, size);
-+}
-+#endif
-diff --git a/arch/X86/X86ScanAdapter.h b/arch/X86/X86ScanAdapter.h
-index 246ee26c..c38845e1 100644
---- a/arch/X86/X86ScanAdapter.h
-+++ b/arch/X86/X86ScanAdapter.h
-@@ -10,6 +10,11 @@
- extern "C" {
- #endif
- 
-+#ifdef X86_ITERATOR_SCAN_PLAN
-+/* A nonzero result is (public ID << 8) | length for one complete record. */
-+uint32_t X86_scanIteratorWord(cs_mode mode, const uint8_t *code, size_t size);
-+#endif
-+
- typedef struct X86ScanBatchResult {
- 	size_t count;
- 	size_t bytes;
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 08677417..1bcbfadd 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -201,14 +201,13 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
- 
- CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
- 					  const uint8_t **code, size_t *size,
--					  uint64_t *address, cs_insn *insn)
-+					  uint64_t *address, cs_insn *insn, bool scan)
- {
- 	uint16_t insn_size;
- 	bool r;
- 
- 	handle->errnum = CS_ERR_OK;
- 
--	const bool scan = use_x86_scan(handle);
- 	insn->address = *address;
- #ifdef CAPSTONE_DIET
- 	// zero out mnemonic & op_str
-@@ -240,6 +239,19 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
- 	if (*size == 0 || !handle)
- 		return false;
- 
-+	bool scan;
-+#ifdef CS_PUBLIC_FIXED_TEXT_ITER
-+	scan = false;
-+	if (handle->arch == CS_ARCH_X86) {
-+		if (handle->no_text)
-+			scan = !handle->detail_opt;
-+		else if (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64)
-+			return X86_disasmIterText(ud, code, size, address, insn);
-+	}
+ 	} else {
++#if defined(X86_BASE_ONLY_SIB) && defined(X86_I386_DISP8_ENDING)
++		/* Each of the eight i386 address registers has a three-letter name. */
++		memcpy(out, base->name, 4);
++		out += 3;
 +#else
-+	scan = use_x86_scan(handle);
+ 		memcpy(out, base->name, sizeof(base->name));
+ 		out += base->length;
 +#endif
-+
- 	// An instruction cs_malloc() allocated while detail was on keeps its
- 	// detail after detail is turned off.  Much of the decoder tests only
- 	// whether that pointer is set, so a decode without detail hides it, as
-@@ -247,7 +259,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
- 	detail = insn->detail;
- 	if (CS_DECODE_LIKELY(!handle->detail_opt))
- 		insn->detail = NULL;
--	r = cs_disasm_iter_body(handle, code, size, address, insn);
-+	r = cs_disasm_iter_body(handle, code, size, address, insn, scan);
- 	insn->detail = detail;
- 	return r;
+ 	}
+ 	if (index)
+ 		out = X86_writeScaledIndex(out, index, scale_bits);
++#if defined(X86_BASE_ONLY_SIB) && defined(X86_I386_DISP8_ENDING)
++	if (disp_size == 1) {
++		const struct X86Disp8Ending *ending = &x86Disp8Endings[code[offset]];
++		memcpy(out, ending->text, sizeof(ending->text));
++		out += ending->length;
++	} else
++#endif
++	{
+ #ifdef X86_MEMORY32_OUTPUT
+-	if (!disp32_only)
++		if (!disp32_only)
+ #endif
+-		out = X86_writeDisplacement(out, displacement);
+-	*out++ = ']';
++			out = X86_writeDisplacement(out, displacement);
++		*out++ = ']';
++	}
+ #ifdef X86_MEMORY_IMMEDIATE
+ 	const uint32_t encoded =
+ 		imm_size == 1 ? code[imm_offset] :
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index d6f533e0..a68e46c4 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -22,6 +22,14 @@
+ #include "X86MemoryOutputImpl.h"
+ #undef X86_IMMEDIATE_WIDE
+ #undef X86_MEMORY_IMMEDIATE
++#ifdef X86_I386_DISP8_ENDING
++/* Eight bytes fit the longest displacement and its closing bracket. */
++struct X86Disp8Ending {
++	char text[8];
++	uint8_t length;
++};
++#include "X86GenDisp8Ending32.inc"
++#endif
+ #define X86_BASE_ONLY_SIB
+ #include "X86MemoryOutputImpl.h"
+ #undef X86_BASE_ONLY_SIB
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 37cb0735..33f638e6 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -1117,6 +1117,25 @@ void emit_extend32(Decoder &decoder, const RegisterTable &regs)
+ 	std::cout << "};\n";
  }
+ 
++void emit_disp8_endings(Decoder &decoder)
++{
++	const std::string prefix = "eax, dword ptr [eax";
++	std::cout << "/* Generated by x86_simple_output.cpp --i386-disp8-endings. */\n"
++		  << "static const struct X86Disp8Ending x86Disp8Endings[256] = {\n";
++	for (unsigned byte = 0; byte < 256; ++byte) {
++		const uint8_t code[] = { 0x8b, 0x40, static_cast<uint8_t>(byte) };
++		decoder.decode(code, sizeof(code), sizeof(code), 0);
++		const std::string operands = decoder.insn->op_str;
++		if (operands.compare(0, prefix.size(), prefix) || operands.back() != ']')
++			throw std::runtime_error("unexpected i386 base-relative MOV");
++		const std::string text = operands.substr(prefix.size());
++		if (text.size() > 8)
++			throw std::runtime_error("i386 displacement spelling too long");
++		std::cout << "\t{ \"" << text << "\", " << text.size() << " },\n";
++	}
++	std::cout << "};\n";
++}
++
+ void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
+ {
+ 	std::cout
+@@ -1197,6 +1216,11 @@ int main(int argc, char **argv)
+ 		emit_packed_memory(decoder, false);
+ 		return 0;
+ 	}
++	if (argc == 2 && std::strcmp(argv[1], "--i386-disp8-endings") == 0) {
++		Decoder decoder(CS_MODE_32);
++		emit_disp8_endings(decoder);
++		return 0;
++	}
+ 	if (argc == 2 && std::strcmp(argv[1], "--indirect64") == 0) {
+ 		Decoder decoder(CS_MODE_64);
+ 		RegisterTable regs{};
+@@ -1229,7 +1253,7 @@ int main(int argc, char **argv)
+ 	const bool group3 = argc == 2 && std::strcmp(argv[1], "--group3-registers32") == 0;
+ 	if (argc != 1 && !indirect && !extend && !test32 && !group3)
+ 		throw std::runtime_error(
+-			"expected no arguments, --sse64-registers, --vex64-packed-memory, --legacy-packed-memory, --indirect-memory, --indirect64, --extend32, --extend64, --test32-registers or --group3-registers32");
++			"expected no arguments, --sse64-registers, --vex64-packed-memory, --legacy-packed-memory, --indirect-memory, --indirect64, --i386-disp8-endings, --extend32, --extend64, --test32-registers or --group3-registers32");
+ 	Decoder x86(CS_MODE_32), x64(CS_MODE_64);
+ 	RegisterTable regs{};
+ 	describe_registers(x64, regs);

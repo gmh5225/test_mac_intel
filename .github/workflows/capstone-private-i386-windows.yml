@@ -1,7 +1,7 @@
-name: Verify the public x86 reader across compiler targets and the active six-backend static consumer
+name: Check i386 address tokens in nineteen complete, reduced, DIET, kernel, shared and static build configurations
 on:
   push:
-    branches: [codex/combined-public-options-platforms]
+    branches: [codex/i386-address-release-platforms]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 3573e496caee36aff3c660c63cb04148aa5b4cd7
+          ref: 89d709a3c9ff6cd1bd11c7a8c8d4bcfe10360f2f
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: combined-reader-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: i386-ending-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
