@@ -77,7 +77,7 @@ try:
             if stage=='candidate':
                 base=dedicated_images['base'];delta=sorted(Path(k).name for k,v in base['objects'].items()if objs[k]!=v)
                 if selected_host:
-                    assert set(delta)=={'RISCVInstPrinter.c.o','RISCVMapping.c.o'},delta
+                    assert set(delta)=={'RISCVDisassembler.c.o','RISCVInstPrinter.c.o','RISCVMapping.c.o'},delta
                 else:assert base==dedicated_images[stage],delta
                 save('dedicated-binaries',dict(selected=selected_host,changed=delta,images=dedicated_images))
 
@@ -144,6 +144,13 @@ try:
             if z.returncode:raise RuntimeError((z.returncode,z.stderr))
             rows[name]=json.loads(z.stdout)
         save('numeric',rows)
+        cmd('compressed-guard-build',[os.environ.get('CXX','c++'),'-std=c++17','-O2','-I',s/'include',d/'compressed-guard.cpp','-o',t/'scan-guard']+(['-ldl'] if linux else []))
+        raw=list(map(int,sp.check_output([t/'scan-guard',libs['base'],libs['candidate']],text=True).split()))
+        assert raw[0]==2*7*65536*3*2 and raw[0]==raw[1]+raw[2] and min(raw)>0
+        cmd('scan-census-build',[os.environ.get('CXX','c++'),'-std=c++17','-O2','-I',s/'include',d/'count.cpp',next(b.rglob('libcapstone.a')),'-o',t/'scan-census'])
+        census={name:list(map(int,sp.check_output([t/'scan-census',data],text=True).split()))for name,data in texts.items()}
+        save('compressed-scan',dict(states=raw,census=census))
+
 
 
     if linux and profile=='full':

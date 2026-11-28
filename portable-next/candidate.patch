@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31011ad5..0324ffa2 100644
+index 31011ad5..82380df5 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -213,6 +213,13 @@ endif()
+@@ -213,6 +213,14 @@ endif()
  
  if(capstone_enabled_architectures STREQUAL "RISCV")
      add_compile_definitions(CAPSTONE_RISCV_INIT_CONSTRUCTED_OPERANDS CAPSTONE_RISCV_ONLY)
@@ -11,7 +11,8 @@ index 31011ad5..0324ffa2 100644
 +    if(NOT CAPSTONE_BUILD_DIET AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
 +       AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
 +       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
-+        add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_RISCV_INLINE_OPERAND_DETAILS>")
++        add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_RISCV_INLINE_OPERAND_DETAILS>"
++                                "$<$<CONFIG:Release>:CAPSTONE_RISCV_SCAN_COMPRESSED_UPPER>")
 +    endif()
      # Fixed-width implicit counts improve detailed decoding in this configuration.
      if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
@@ -69,3 +70,22 @@ index 2b77a303..8b79bdcc 100644
  
  void RISCV_add_groups(MCInst *MI);
  
+diff --git a/arch/RISCV/RISCVScan.h b/arch/RISCV/RISCVScan.h
+index 14362d77..0a533e26 100644
+--- a/arch/RISCV/RISCVScan.h
++++ b/arch/RISCV/RISCVScan.h
+@@ -27,6 +27,14 @@ static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
+ 		return RISCV_C_SW;
+ 	case (6 << 2) | 2:
+ 		return RISCV_C_SWSP;
++#ifdef CAPSTONE_RISCV_SCAN_COMPRESSED_UPPER
++	case (3 << 2) | 1:
++		/* The six immediate bits must encode a nonzero value in both
++		 * forms. Keep x0 hints and reserved immediates in the decoder. */
++		if (!rd || !(word & 0x107c))
++			return 0;
++		return rd == 2 ? RISCV_C_ADDI16SP : RISCV_C_LUI;
++#endif
+ 	case (2 << 2) | 1:
+ 		return rd ? RISCV_C_LI : 0;
+ 	case (4 << 2) | 2:

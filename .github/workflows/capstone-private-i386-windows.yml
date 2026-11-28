@@ -1,7 +1,7 @@
-name: Validate every requested RISC-V workload in the expanded program matrix
+name: Verify compressed stack adjustments, upper immediates, and detail admission on eight RISC-V programs
 on:
   push:
-    branches: [codex/riscv-detail-eight-program-validation]
+    branches: [codex/riscv-compressed-frame-scan-and-detail]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -61,6 +61,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: eight-program-riscv-detail-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}-${{ matrix.replica || 'main' }}
+          name: compressed-riscv-records-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}-${{ matrix.replica || 'main' }}
           path: evidence
           retention-days: 7
