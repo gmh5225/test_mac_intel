@@ -1,37 +1,45 @@
-diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
-index e4628bf3..42092f32 100644
---- a/arch/X86/X86MemoryFallback32.c
-+++ b/arch/X86/X86MemoryFallback32.c
-@@ -68,11 +68,16 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- 	case 0x80:
- 	case 0x81:
- 	case 0x83:
-+	case 0xf6:
-+	case 0xf7:
- 		if (size >= 2 && code[1] < 0xc0 &&
-+		    (opcode < 0xf6 || !(code[1] & 0x38)) &&
- 		    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
--			/* The ModRM group selects the corresponding register ALU
--			 * opcode; its row owns operand access and flag effects. */
--			const unsigned reg_opcode = (code[1] & 0x38) | (opcode & 1);
-+			/* TEST /0 and the group-1 operations use the effects of their
-+			 * register forms and the same ModR/M address writer. */
-+			const unsigned reg_opcode =
-+				(opcode >= 0xf6 ? 0x84 : code[1] & 0x38) |
-+				(opcode & 1);
- 			const unsigned row = x86_simple_plans[0][0][reg_opcode] >> 2;
- 			if (writeGroup1Memory32(code, size, insn, insn_size,
- 					   &x86_simple_outputs[row],
-diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
-index 38add9f0..9de0ff39 100644
---- a/arch/X86/X86MemoryOutputImpl.h
-+++ b/arch/X86/X86MemoryOutputImpl.h
-@@ -46,7 +46,7 @@ bool X86_writeMemoryOutput(
- 	const unsigned disp_size = mod == 2 || disp32_only ? 4 : mod;
- #ifdef X86_MEMORY_IMMEDIATE
- #ifdef X86_GROUP1_IMMEDIATE
--	const unsigned imm_size = opcode == 0x81 ? 4 : 1;
-+	const unsigned imm_size = (opcode & 1) && opcode != 0x83 ? 4 : 1;
- #else
- 	const unsigned imm_size = (opcode & 1) ? 4 : 1;
- #endif
+diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
+index 457485ab..87b7f68a 100644
+--- a/arch/X86/X86IntelInstPrinter.c
++++ b/arch/X86/X86IntelInstPrinter.c
+@@ -933,7 +933,7 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
+ 		int64_t imm = X86_relativeBranchTarget(
+ 			MI->csh->mode, MI->address, MI->flat_insn->size,
+ 			MCOperand_getImm(Op), MI->imm_size);
+-		uint8_t opsize = X86_immediate_size(MI->Opcode, NULL);
++		const unsigned opcode = MI->Opcode;
+ 
+ 		printImm(MI, O, imm, true);
+ 
+@@ -942,23 +942,14 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.type = X86_OP_IMM;
+ 			// if op_count > 0, then this operand's size is taken from the destination op
+-			if (MI->flat_insn->detail->x86.op_count > 0)
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.size =
+-					MI->flat_insn->detail->x86.operands[0]
+-						.size;
+-			else if (opsize > 0)
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.size = opsize;
+-			else
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.size = MI->imm_size;
++			cs_x86 *x86 = &MI->flat_insn->detail->x86;
++			cs_x86_op *operand = &x86->operands[x86->op_count];
++			if (x86->op_count) {
++				operand->size = x86->operands[0].size;
++			} else {
++				uint8_t size = X86_immediate_size(opcode, NULL);
++				operand->size = size ? size : MI->imm_size;
++			}
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.imm = imm;

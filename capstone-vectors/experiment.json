@@ -1,6 +1,6 @@
 {
-  "checkout_commit": "19cb1f66cb67d44e47ae8d4a10686549cb75e73f",
-  "checkout_tree": "b266af3d997f2cb50dfc89e981332ee5e80a52ce",
+  "checkout_commit": "1644916677548999b3cbeb4c6833a8760dc762ff",
+  "checkout_tree": "fd3ee9b3a70c6cc532ad9ffb2da6dc7ed421e4dd",
   "iced_revision": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
   "samples": {
     "putty-32-0.85": "whole-text",
@@ -261,11 +261,11 @@
       "excluded_incompatible_extents": []
     }
   },
-  "neverd": "298e97b8ad630a2a9d1490724a53d8e789c9ae63",
+  "neverd": "ab44fb41a3080fda467370ab58741807eba81909",
   "drivers": {
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Test semantic equivalence of i386 TEST /0 memory with imm8/imm32 when sharing either the primary MOV memory writer or the late Group 1 writer. Compare the same original ten x86 binaries, all other ISAs and both public and private records."
+  "criteria": "Omit relative target width lookups when only text is printed and unnecessary implicit-register-pair searches for instructions with decoded operands. Measure both actual call sites and uninstrumented full programs."
 }

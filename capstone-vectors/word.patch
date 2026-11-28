@@ -1,27 +1,28 @@
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index d6f533e0..ae7b7276 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -153,8 +153,10 @@ static bool writeExtend32(const uint8_t *code, size_t size, cs_insn *insn,
- static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- 			       size_t size, cs_insn *insn, uint16_t *insn_size)
- {
--	/* C4/C5 introduce VEX. The /0 forms of C6/C7 encode MOV r/m, immediate. */
--	if ((code[0] & 0xfc) != 0xc4)
-+	/* C4/C5 introduce VEX. MOV and TEST /0 both carry an immediate
-+	 * of the same width as their memory destination. */
-+	const bool memory_test = (code[0] & 0xfe) == 0xf6;
-+	if ((code[0] & 0xfc) != 0xc4 && !memory_test)
- 		return code[0] == 0x0f && size >= 3 &&
- 		       (code[1] & 0xf6) == 0xb6 &&
- 		       !X86_OUTPUT_UNSUPPORTED(handle, false) &&
-@@ -164,7 +166,8 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- 	if (code[0] & 2) {
- 		if (size < 2 || code[1] >= 0xc0 || (code[1] & 0x38))
- 			return false;
--		const unsigned opcode = 0x88 | (code[0] & 1);
-+		const unsigned opcode =
-+			(memory_test ? 0x84 : 0x88) | (code[0] & 1);
- 		const unsigned row = x86_simple_plans[0][0][opcode] >> 2;
- 		return writeMemoryImmediate32(code, size, insn, insn_size,
- 					      &x86_simple_outputs[row],
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 4fda2efd..f3471280 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -1251,7 +1251,8 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+ 			MI->flat_insn->detail->x86.operands[0].access = access1;
+ 
+ 			MI->flat_insn->detail->x86.op_count++;
+-		} else {
++		} else if (MCInst_getNumOperands(MI) == 0) {
++			/* Both registers are embedded in the assembly spelling. */
+ 			if (X86_insn_reg_att2(MCInst_getOpcode(MI), &reg,
+ 					      &access1, &reg2, &access2)) {
+ 				MI->flat_insn->detail->x86.operands[0].type =
+diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
+index 457485ab..fb2965ef 100644
+--- a/arch/X86/X86IntelInstPrinter.c
++++ b/arch/X86/X86IntelInstPrinter.c
+@@ -882,7 +882,8 @@ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
+ 				MI->csh->regsize_map[reg];
+ 			MI->flat_insn->detail->x86.operands[0].access = access1;
+ 			MI->flat_insn->detail->x86.op_count++;
+-		} else {
++		} else if (MCInst_getNumOperands(MI) == 0) {
++			/* Both registers are embedded in the assembly spelling. */
+ 			if (X86_insn_reg_intel2(MCInst_getOpcode(MI), &reg,
+ 						&access1, &reg2, &access2)) {
+ 				MI->flat_insn->detail->x86.operands[0].type =
