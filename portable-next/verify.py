@@ -32,7 +32,7 @@ try:
     if linux and profile=='full':
         lines.extend([f'add_executable(rv_time "{(d/"riscv_options.cpp").as_posix()}")','target_compile_features(rv_time PRIVATE cxx_std_17)','target_link_libraries(rv_time PRIVATE capstone_static)','target_link_options(rv_time PRIVATE -no-pie)'])
     (project/'CMakeLists.txt').write_text('\n'.join(lines)+'\n')
-    cfg=['cmake','-G','Ninja','-S',project,'-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_RISCV_SUPPORT=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=ON']
+    cfg=['cmake','-G','Ninja','-S',project,'-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_RISCV_SUPPORT=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=ON']
     chosen=os.environ.get('NATIVE_COMPILER','')
     if chosen in ('gcc','clang'):
         os.environ.update(CC=chosen,CXX='g++' if chosen=='gcc' else 'clang++')
@@ -93,19 +93,21 @@ try:
             save('mixed-product',dict(source=q,neverd=expected_dev,stages=mixed))
             shutil.copyfile(bmix/'consumer',timing/('riscv-option-'+stage))
             import shlex
-            compile_row=next(k for k in commands if Path(k['file']).name=='cs.c')
+            dedicated=json.loads((b/'compile_commands.json').read_bytes())
+            compile_row=next(k for k in dedicated if Path(k['file']).name=='cs.c')
             compiler=shlex.split(compile_row['command']);obj=t/'trace.o'
             compiler[compiler.index('-o')+1]=str(obj);compiler[compiler.index('-c')+1]=str(d/'demand.c')
             compiler.extend(['-I',str(s)]+[])
             sp.run(compiler,cwd=compile_row['directory'],check=True)
             name='RISCV_add_cs_detail_0'
+            lib,=b.rglob('libcapstone.a')
             exe=t/'demand';cxx=os.environ.get('CXX','c++')
             cmd('demand-link-'+stage,[cxx,'-O2','-std=c++17','-I',s/'include',d/'riscv_options.cpp',obj,'-Wl,--wrap='+name,lib,'-o',exe])
             traced={}
             for n,path in texts.items():
                 for mode in range(6):
                     tr=sp.run([exe,'riscv64',path,str(mode),'1'],capture_output=True,text=True,check=True)
-                    tr2=sp.run([bmix/'consumer','riscv64',path,str(mode),'1'],capture_output=True,text=True,check=True)
+                    tr2=sp.run([b/'rv_time','riscv64',path,str(mode),'1'],capture_output=True,text=True,check=True)
                     assert tr.stdout.split()[2:]==tr2.stdout.split()[2:]
                     requested,unused=map(int,tr.stderr.split());traced[n+'/'+str(mode)]=[requested,unused]
             save('demand-'+stage,traced)
@@ -113,7 +115,8 @@ try:
         a,both=mixed['base']['objects'],mixed['candidate']['objects']
         assert a.keys()==both.keys()
         delta=[Path(p).name for p in a if a[p]!=both[p]]
-        assert 'RISCVInstPrinter.c.o' in delta and set(delta)<={'RISCVInstPrinter.c.o','RISCVMapping.c.o'},delta
+        assert not delta and mixed['base']==mixed['candidate'],(delta,mixed['base']['library'],mixed['candidate']['library'])
+
     if not win and profile=='full':
         cmd('numeric-build',[os.environ.get('CXX','c++'),'-std=c++17','-O2','-I',s/'include',d/'numeric.cpp','-o',t/'numeric']+(['-ldl']if linux else []))
         rows={}
@@ -128,7 +131,7 @@ try:
         from riscv_time import measure
         os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
         measure([dict(arch='riscv64',name=n)for n in texts],t,save)
-        measure([dict(arch='riscv64',name=n)for n in texts],timing,lambda n,v:save('mixed-'+n,v))
+
     assert variants['base']==variants['candidate'];save('complete',dict(complete=True,source=q,profile=profile,platform=platform.platform(),records=variants['candidate']['static'],programs=source['programs'],linkages=2))
 finally:
     size=sum(f.stat().st_size for f in t.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(t);save('cleanup',dict(removed=not t.exists(),bytes=size))

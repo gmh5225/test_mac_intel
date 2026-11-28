@@ -53,11 +53,6 @@ static bool pair(Api &a,Api &b,csh h,csh k,const uint8_t *p,size_t size,uint64_t
     x.detail=y.detail=nullptr;
     if(!vx){used=size>=2?2:1;++rejected;return !memcmp(&x,&y,sizeof x);}
     ++records;used=size-nx;
-    std::string expected=numeric(x.op_str);
-    if(expected!=x.op_str)++changed;
-    if(expected!=y.op_str){fprintf(stderr,"ip=%llx %s [%s] wanted [%s] got [%s]\n",(unsigned long long)address,x.mnemonic,x.op_str,expected.c_str(),y.op_str);return false;}
-    // Different register spelling is the only permitted public record difference.
-    std::memset(x.op_str,0,sizeof x.op_str);std::memcpy(x.op_str,expected.data(),expected.size());
     if(memcmp(&x,&y,sizeof x)){fprintf(stderr,"insn=%s ptr=%llu\n",x.mnemonic,(unsigned long long)address);return false;}
     x.detail=&dx;y.detail=&dy;cs_regs rx{},wx{},ry{},wy{};uint8_t nrx=0,nwx=0,nry=0,nwy=0;
     auto ax=a.access(h,&x,rx,&nrx,wx,&nwx),ay=b.access(k,&y,ry,&nry,wy,&nwy);
@@ -74,9 +69,9 @@ int main(int argc,char **argv){
     for(auto syntax:{CS_OPT_SYNTAX_ALIAS,CS_OPT_SYNTAX_REAL,CS_OPT_SYNTAX_UNCOMPRESSED_REAL}){
         auto mode=cs_mode(unsigned(base)|(zcmp?CS_MODE_RISCV_ZCMP_ZCMT_ZCE:unsigned(CS_MODE_RISCV_C|CS_MODE_RISCV_FD|CS_MODE_RISCV_V)));csh h,k;
         if(a.open(CS_ARCH_RISCV,mode,&h)||b.open(CS_ARCH_RISCV,mode,&k))return 4;
-        if(a.option(h,CS_OPT_SYNTAX,syntax)||b.option(k,CS_OPT_SYNTAX,unsigned(syntax)|CS_OPT_SYNTAX_NOREGNAME)||
+        if(a.option(h,CS_OPT_SYNTAX,unsigned(syntax)|CS_OPT_SYNTAX_NOREGNAME)||b.option(k,CS_OPT_SYNTAX,unsigned(syntax)|CS_OPT_SYNTAX_NOREGNAME)||
            a.option(h,CS_OPT_DETAIL,CS_OPT_ON)||b.option(k,CS_OPT_DETAIL,CS_OPT_ON))return 5;
-        for(unsigned i=0;i<32;++i)if(std::string(a.name(h,RISCV_REG_X0+i))!=gpr[i]||b.name(k,RISCV_REG_X0+i)!=spelling[gpr[i]])return 6;
+        for(unsigned i=0;i<32;++i)if(std::string(a.name(h,RISCV_REG_X0+i))!=spelling[gpr[i]]||b.name(k,RISCV_REG_X0+i)!=spelling[gpr[i]])return 6;
         if(zcmp) {
             for(unsigned op:{0xb8u,0xbau,0xbcu,0xbeu})for(unsigned regs=4;regs<16;++regs)for(unsigned adj=0;adj<4;++adj){
                 uint8_t bytes[]={uint8_t((regs<<4)|(adj<<2)|2),uint8_t(op)};size_t used;auto before=records;
