@@ -1,36 +1,66 @@
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..b876f94c 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -11,11 +11,11 @@
- #include <emmintrin.h>
- #include "../../MathExtras.h"
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 62d4288a..93307c3b 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -11,6 +11,11 @@
+ #include "X86InstPrinterCommon.h"
+ #include "X86Mapping.h"
  
--/* The target is above HEX_THRESHOLD. Expand all sixteen nibbles, then use
-- * the zero-filled tail to copy its significant digits directly to op_str. */
-+/* Branch targets above HEX_THRESHOLD use one ASCII byte per hex digit. */
- static void writeRelativeHex(char *out, uint64_t value)
++/* Entered after the caller selected a text-enabled, 32-bit x86 handle. */
++CAPSTONE_INTERNAL bool X86_disasmIter32Text(csh handle, const uint8_t **code,
++					    size_t *size, uint64_t *address,
++					    cs_insn *insn);
++
+ /* Called by the static i386 iterator with at least one input byte. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 324fc05d..74df94fd 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -276,10 +276,15 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
  {
--	const uint64_t big = __builtin_bswap64(value);
-+	const uint64_t big = X86_FIXED_WIDE ? __builtin_bswap64(value) :
-+					      __builtin_bswap32((uint32_t)value);
- 	const __m128i bytes = _mm_loadl_epi64((const __m128i *)(const void *)&big);
- 	const __m128i nibbles = _mm_and_si128(
- 		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
-@@ -24,6 +24,16 @@ static void writeRelativeHex(char *out, uint64_t value)
- 	const __m128i ascii = _mm_add_epi8(
- 		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
- 		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
-+	if (!X86_FIXED_WIDE) {
-+		/* All eight i386 digits fit in the low lane, most significant first. */
-+		unsigned shift = 8 * (CountLeadingZeros_32((uint32_t)value) / 4);
-+		__m128i digits = _mm_srl_epi64(_mm_move_epi64(ascii),
-+					       _mm_cvtsi32_si128((int)shift));
-+		__m128i prefix = _mm_cvtsi32_si128('0' | ('x' << 8));
-+		_mm_storeu_si128((__m128i *)(void *)out,
-+				 _mm_or_si128(prefix, _mm_slli_si128(digits, 2)));
-+		return;
+ #ifdef CS_DECODE_TRY_OUTPUT
+ 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+-	if (handle && handle->arch == CS_ARCH_X86 &&
+-	    handle->mode == CS_MODE_64 && !handle->no_text)
+-		return cs_disasm_iter_core(ud, code, size, address, insn);
+-#endif
++	if (handle && handle->arch == CS_ARCH_X86 && !handle->no_text) {
++		if (handle->mode == CS_MODE_64)
++			return cs_disasm_iter_core(ud, code, size, address, insn);
++		if (handle->mode == CS_MODE_32)
++			return X86_disasmIter32Text(ud, code, size, address, insn);
 +	}
- 	char digits[32];
- 	_mm_storeu_si128((__m128i *)(void *)digits, ascii);
- 	_mm_storeu_si128((__m128i *)(void *)(digits + 16), _mm_setzero_si128());
++	return X86_disasmIter(ud, code, size, address, insn);
++#else
+ 	return X86_disasmIter32(ud, code, size, address, insn);
++#endif
+ }
+ #endif
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index d6f533e0..a62c7aa5 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -202,6 +202,12 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_OUTPUT_MISS
+ 
++bool X86_disasmIter32Text(csh ud, const uint8_t **code, size_t *size,
++			 uint64_t *address, cs_insn *insn)
++{
++	return cs_disasm_iter_core(ud, code, size, address, insn);
++}
++
+ #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
+ bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
+ 			     cs_insn *insn, uint16_t *length)
+@@ -219,7 +225,7 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
+ 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+ 	if (handle && handle->arch == CS_ARCH_X86 &&
+ 	    handle->mode == CS_MODE_32 && !handle->no_text)
+-		return cs_disasm_iter_core(ud, code, size, address, insn);
++		return X86_disasmIter32Text(ud, code, size, address, insn);
+ #endif
+ 	return X86_disasmIter(ud, code, size, address, insn);
+ }

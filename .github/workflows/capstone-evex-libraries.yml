@@ -1,7 +1,7 @@
-name: Test both i386 relative-target register writers with verified source and executable identities
+name: Select x86 text bitness once inside Capstone and verify public, private and cross-ISA option behavior
 on:
   push:
-    branches: [codex/i386-relative-targets-verified-source]
+    branches: [codex/select-x86-width-once-native]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: rel32-register-image-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: x86-text-admission-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
