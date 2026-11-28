@@ -114,7 +114,7 @@ try:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        expected = set() if after == 'base' else {'X86MemoryFallback32.c.o'}
+        expected = {'X86MemoryFallback32.c.o'}
         assert delta == expected, (before, after, delta)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
@@ -134,7 +134,7 @@ try:
     for tag in ('shipping','base','mask'):blobs[tag+'_copy']=blobs[tag]
     total=max(map(len,blobs.values()));blobs={k:v+bytes(total-len(v)) for k,v in blobs.items()}
     block=4096;diff=[n for n in range(0,total,block) if len({v[n:n+block] for v in blobs.values()})>1]
-    assert bool(diff)==bool(first)
+    assert bool(diff) == any(comparisons.values())
     if not diff:diff=[0]
     image.write_bytes(blobs['base']);checked={}
     def execute(k,c,mode,reps):

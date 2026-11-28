@@ -1,7 +1,7 @@
-name: Verify compact i386 address reads in the source-built NeverD product on 69 workloads
+name: Compare independent and shared i386 address writers in the source-built NeverD product
 on:
   push:
-    branches: [codex/neverd-product-shared-i386-reader]
+    branches: [codex/neverd-source-product-i386-absolute-read]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: compact-i386-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: standalone-i386-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
