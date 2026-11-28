@@ -11,7 +11,46 @@ extern "C" { unsigned long long operand_dispatch_hits = 0; }
 
 static bool selected(uint8_t opcode) {
     switch (opcode) {
+    case 64:
+    case 65:
+    case 66:
+    case 67:
+    case 68:
+    case 69:
+    case 70:
+    case 71:
+    case 72:
+    case 73:
+    case 74:
+    case 75:
+    case 76:
+    case 77:
+    case 78:
+    case 79:
+    case 80:
+    case 81:
+    case 82:
+    case 83:
+    case 84:
+    case 85:
+    case 86:
+    case 87:
+    case 88:
+    case 89:
+    case 90:
+    case 91:
+    case 92:
+    case 93:
+    case 94:
+    case 95:
     case 144:
+    case 145:
+    case 146:
+    case 147:
+    case 148:
+    case 149:
+    case 150:
+    case 151:
     case 152:
     case 153:
     case 156:
@@ -24,6 +63,10 @@ static bool selected(uint8_t opcode) {
     case 204:
     case 207:
     case 215:
+    case 236:
+    case 237:
+    case 238:
+    case 239:
     case 244:
     case 245:
     case 248:
@@ -52,7 +95,7 @@ int main(int argc,char **argv) {
             bool ok=X86_disasmIterText(h,&p,&left,&addr,&rec);
             if(operand_dispatch_hits-prev>1 || rec.detail!=&detail)return 5;
             if(ok) { ++accepted;
-                if(std::atoi(argv[1])==32 && rec.size==1 && selected(rec.bytes[0]) && !rec.op_str[0] && !detail.x86.op_count) ++expected; hits+=operand_dispatch_hits-prev; }
+                if(std::atoi(argv[1])==32 && rec.size==1 && selected(rec.bytes[0])) ++expected; hits+=operand_dispatch_hits-prev; }
             else { ++p;--left;++addr;++rejected; }
         }
     }

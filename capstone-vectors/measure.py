@@ -84,8 +84,8 @@ try:
             import shlex
             cfg=next(c for c in rd(build/'compile_commands.json') if Path(c['file']).name=='X86Vex32Output.c')
             original=Path(cfg['file']);traced=w/('audit-'+tag);traced.mkdir()
-            code=original.read_text();fn=code.index('static inline bool writeEmpty32(');mark='insn->id = row->id;';pos=code.index(mark,fn)
-            (traced/original.name).write_text(code[:pos]+'extern unsigned long long operand_dispatch_hits; ++operand_dispatch_hits; '+code[pos:])
+            code=original.read_text();fn=code.index('static void writeFixed32Detail(');pos=code.index('{',fn)+1
+            (traced/original.name).write_text(code[:pos]+chr(10)+'extern unsigned long long operand_dispatch_hits; ++operand_dispatch_hits;'+chr(10)+code[pos:])
             cmd=shlex.split(cfg['command']);obj=traced/Path(cmd[cmd.index('-o')+1]).name
             cmd[cmd.index('-o')+1]=str(obj);cmd[cmd.index('-c')+1]=str(traced/original.name);cmd.extend(['-iquote',str(original.parent)])
             run(*cmd,cwd=cfg['directory']);candidate_archive=traced/'traced.a';shutil.copyfile(lib,candidate_archive)
@@ -130,7 +130,7 @@ try:
         assert all(z[:2]==observed['base'][:2]for z in observed.values())
         assert observed['base'][2]==0
         assert all(len(v)==4 and v[3]==observed['base'][3] for v in observed.values())
-        assert (bits==32 or observed['base'][3]==0) and (name!='putty-32-0.85' or observed['base'][3]>0) and all(observed[t][2]==observed[t][3]for t in src)
+        assert (bits==32 or observed['base'][3]==0) and (name!='putty-32-0.85' or observed['base'][3]>33098) and all(observed[t][2]==observed[t][3]for t in src)
         program_hits[name]=observed;save('memory-program-hits',program_hits)
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))

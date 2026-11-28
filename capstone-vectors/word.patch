@@ -1,122 +1,169 @@
 diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
-index 0021e8ce..1d47542d 100644
+index 0021e8ce..680b25e8 100644
 --- a/arch/X86/X86GenSimpleOutput.inc
 +++ b/arch/X86/X86GenSimpleOutput.inc
-@@ -581,3 +581,26 @@ static const uint16_t x86_push_rows[2][2] = {
+@@ -581,3 +581,69 @@ static const uint16_t x86_push_rows[2][2] = {
  	{ 299, 300 },
  	{ 301, 302 },
  };
 +
-+#define X86_FOR_EACH_EMPTY32(X) \
-+	X(144) \
-+	X(152) \
-+	X(153) \
-+	X(156) \
-+	X(157) \
-+	X(158) \
-+	X(159) \
-+	X(195) \
-+	X(201) \
-+	X(203) \
-+	X(204) \
-+	X(207) \
-+	X(215) \
-+	X(244) \
-+	X(245) \
-+	X(248) \
-+	X(249) \
-+	X(250) \
-+	X(251) \
-+	X(252) \
-+	X(253)
++#define X86_FOR_EACH_FIXED32_DETAIL(X) \
++	X(17) \
++	X(18) \
++	X(19) \
++	X(20) \
++	X(21) \
++	X(22) \
++	X(23) \
++	X(24) \
++	X(25) \
++	X(26) \
++	X(27) \
++	X(28) \
++	X(29) \
++	X(30) \
++	X(31) \
++	X(32) \
++	X(33) \
++	X(34) \
++	X(35) \
++	X(36) \
++	X(37) \
++	X(38) \
++	X(39) \
++	X(40) \
++	X(41) \
++	X(42) \
++	X(43) \
++	X(44) \
++	X(45) \
++	X(46) \
++	X(47) \
++	X(48) \
++	X(72) \
++	X(73) \
++	X(74) \
++	X(75) \
++	X(76) \
++	X(77) \
++	X(78) \
++	X(79) \
++	X(80) \
++	X(81) \
++	X(82) \
++	X(83) \
++	X(84) \
++	X(85) \
++	X(86) \
++	X(87) \
++	X(88) \
++	X(89) \
++	X(90) \
++	X(91) \
++	X(95) \
++	X(96) \
++	X(97) \
++	X(98) \
++	X(99) \
++	X(100) \
++	X(101) \
++	X(102) \
++	X(103) \
++	X(104) \
++	X(105) \
++	X(106)
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..f6d410cd 100644
+index 21414e7a..8093da51 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -114,6 +114,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
- 		return false;
- 
-+#ifdef X86_WRITE_EMPTY32
-+	if (!escaped && form == X86_SIMPLE_FIXED && plan < X86_PLAN_PUSH_IMMEDIATE &&
-+	    X86_WRITE_EMPTY32(opcode, plan >> 2, insn, insn_size))
+@@ -192,6 +192,11 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		}
+ 		memcpy(insn->op_str, row->operands, sizeof(row->operands));
+ 		*insn_size = insn->size = (uint16_t)(1 + has_rex);
++#ifdef X86_WRITE_FIXED_DETAIL
++		if (insn->detail)
++			X86_WRITE_FIXED_DETAIL(insn->detail, plan >> 2, opcode);
 +		return true;
 +#endif
-+
- 	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
- 		if (plan == X86_PLAN_VECTOR) {
- #ifdef X86_FIXED_VEX2
+ 	} else if (relative) {
+ 		const uint8_t *bytes = code + row->imm_offset;
+ 		int64_t delta;
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index d6f533e0..dd715d96 100644
+index d6f533e0..9328ad1c 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
-@@ -15,6 +15,38 @@
+@@ -15,6 +15,32 @@
  #include "X86OutputOptions.h"
  #include "X86SimpleOutput.h"
  #include "X86GenSimpleOutput.inc"
-+
-+/* A bare one-byte instruction with no printed or explicit operands. The
-+ * canonical row still owns the implicit registers, groups and flags. */
-+static inline bool writeEmpty32(uint8_t opcode, const struct X86SimpleOutput *row,
-+				cs_insn *insn, uint16_t *length)
++/* A fixed i386 row supplies both explicit registers. Only a requested
++ * detail record needs this path; text and other forms finish normally. */
++#if defined(__clang__) && defined(__ELF__)
++__attribute__((noinline, section(".cs_x86_fixed32_detail_text")))
++#elif defined(_MSC_VER)
++__declspec(noinline)
++#elif defined(__GNUC__)
++__attribute__((noinline))
++#endif
++static void writeFixed32Detail(cs_detail *detail, unsigned index, uint8_t opcode)
 +{
-+	insn->id = row->id;
-+	insn->bytes[0] = opcode;
-+	*length = insn->size = 1;
-+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-+	memset(insn->mnemonic + sizeof(row->mnemonic), 0,
-+	       sizeof(insn->mnemonic) - sizeof(row->mnemonic));
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
-+	if (insn->detail)
-+		X86_writeSimpleDetail(insn->detail, row, opcode, 0, 0, 0, 0);
-+	return true;
-+}
-+
-+static inline bool tryEmpty32(uint8_t opcode, cs_insn *insn, uint16_t *length)
-+{
-+	switch (opcode) {
-+#define FIXED_BYTE(value) \
-+	case value: \
-+		return writeEmpty32(value, &x86_simple_outputs[x86_simple_plans[0][0][value] >> 2], \
-+				    insn, length);
-+	X86_FOR_EACH_EMPTY32(FIXED_BYTE)
-+#undef FIXED_BYTE
-+	default:
-+		return false;
++	switch (index) {
++#define FIXED_DETAIL_ROW(I) \
++	case I: \
++		X86_writeSimpleDetail(detail, &x86_simple_outputs[I], opcode, 0, 0, \
++				      x86_simple_outputs[I].ops[0].reg, \
++				      x86_simple_outputs[I].ops[1].reg); \
++		return;
++	X86_FOR_EACH_FIXED32_DETAIL(FIXED_DETAIL_ROW)
++#undef FIXED_DETAIL_ROW
 +	}
++	const struct X86SimpleOutput *row = &x86_simple_outputs[index];
++	X86_writeSimpleDetail(detail, row, opcode, 0, 0,
++			      row->ops[0].reg, row->ops[1].reg);
 +}
 +
  #include "X86VectorRegisterWriter.h"
  #define X86_MEMORY32_OUTPUT writeMemory32
  #define X86_MEMORY_IMMEDIATE writeMemoryImmediate32
-@@ -193,7 +225,9 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+@@ -190,6 +216,7 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ 	return true;
+ }
+ 
++#define X86_WRITE_FIXED_DETAIL writeFixed32Detail
  #define X86_FIXED_OUTPUT tryOutput32
  #define X86_FIXED_WIDE false
  #define X86_OUTPUT_MISS writeExtraOutput32
-+#define X86_WRITE_EMPTY32(opcode, index, insn, length) tryEmpty32(opcode, insn, length)
- #include "X86SimpleOutputImpl.h"
-+#undef X86_WRITE_EMPTY32
+@@ -197,6 +224,7 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
  #undef X86_OUTPUT_MISS
  #undef X86_FIXED_WIDE
  #undef X86_FIXED_OUTPUT
++#undef X86_WRITE_FIXED_DETAIL
+ #define CS_DECODE_TRY_OUTPUT tryOutput32
+ #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss32
+ #include "../../cs_disasm_internal.h"
 diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
-index 37cb0735..4940abcc 100644
+index 37cb0735..1f8da19b 100644
 --- a/suite/synctools/x86_simple_output.cpp
 +++ b/suite/synctools/x86_simple_output.cpp
-@@ -1382,6 +1382,19 @@ int main(int argc, char **argv)
+@@ -1382,6 +1382,24 @@ int main(int argc, char **argv)
  	}
  	std::cout << "};\n";
  
-+	// Specialize only complete one-byte records. Use the ordinary decoder to
-+	// establish both the text and explicit-operand requirements.
-+	std::cout << "\n#define X86_FOR_EACH_EMPTY32(X)";
-+	for (unsigned op = 0; op != 256; ++op) {
++	// These are the exact canonical rows selected by the one-byte i386 plan.
++	// Equal rows can share an encoding-specific opcode in the result.
++	std::vector<bool> emitted(rows.size());
++	std::cout << "\n#define X86_FOR_EACH_FIXED32_DETAIL(X)";
++	for (unsigned op = 0; op < 256; ++op) {
++		const auto plan = plans[0][0][op];
 +		if (!fixed_opcode(op, false))
 +			continue;
-+		const uint8_t byte = static_cast<uint8_t>(op);
-+		x86.decode(&byte, 1, 1, 0);
-+		if (!x86.insn->detail->x86.op_count && !x86.insn->op_str[0])
-+			std::cout << " \\\n\tX(" << op << ")";
++		const unsigned row = plan >> 2;
++		if (!plan || (plan & 3) != X86_SIMPLE_FIXED || row >= rows.size())
++			throw std::runtime_error("invalid i386 fixed detail row");
++		if (!emitted[row]) {
++			std::cout << " \\\n\tX(" << row << ')';
++			emitted[row] = true;
++		}
 +	}
 +	std::cout << '\n';
 +
