@@ -1,68 +1,30 @@
 from pathlib import Path
-import collections,hashlib,json,os,shutil,subprocess as sp,tempfile
-r=Path(__file__).resolve().parent;e=r.parent/'evidence';e.mkdir(exist_ok=True);s=r.parent/'source'
-q=json.loads((r/'source.json').read_bytes());profile=os.environ['SCAN_PROFILE']
-git=lambda *a:sp.check_output(['git','-C',s,*a],text=True).strip()
-def run(*a):sp.run(a,check=True)
-def save(name,v):(e/(name+'.json')).write_text(json.dumps(v,indent=2)+'\n')
-def sha(b):return hashlib.sha256(b).hexdigest()
-w=Path(tempfile.mkdtemp());b=w/'build'
+import hashlib,json,os,shutil,subprocess as sp,tempfile
+r=Path(__file__).resolve().parent;e=r.parent/'evidence';e.mkdir(exist_ok=True);src=r.parent/'source';q=json.loads((r/'source.json').read_bytes())
+git=lambda *a:sp.check_output(['git','-C',src,*a],text=True).strip()
+sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+def save(k,j):(e/(k+'.json')).write_text(json.dumps(j,indent=2)+'\n')
+w=Path(tempfile.mkdtemp())
 try:
  assert git('rev-parse','HEAD')==q['parent']
- blob=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/candidate.patch']);assert sha(blob)==q['sha256']
- worktree=(r/'candidate.patch').read_bytes()
- assert worktree.replace(b'\r\n',b'\n')==blob
- save('patch-input',dict(blob_sha256=sha(blob),checkout_sha256=sha(worktree),crlf_checkout=blob!=worktree,parent=git('rev-parse','HEAD')))
- arches=['X86','ARM','AARCH64','MIPS','PPC','RISCV']if profile not in('reduced','diet')else['X86','PPC']
- flags=['-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON']
- flags+=dict(gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],full=[],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'],reduced=['-DCAPSTONE_X86_REDUCE=ON'])[profile]
- run('cmake','-G','Ninja','-S',s,'-B',b,*flags);units=['x86_reg_access','x86_mapping_counts','x86_buffer_bounds','text_option']
- if profile not in('diet','reduced'):units+=['x86_simple_output','x86_evex_detail','x86_vex_legacy_prefix']
- if len(arches)>2:units+=['arm_reg_access','aarch64_scan','mips_scan','riscv_reg_access']
- # The production selector exists only in static six-backend Linux Clang 18 Release.
- # Build the OBJECT and static clients there as well as the ordinary shared recipes.
- active_build=w/'active'
- active=profile=='clang' and os.sys.platform=='linux'
- active_rows={}
- if active:run('cmake','-G','Ninja','-S',s,'-B',active_build,*flags,'-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
- rows={};hashes={}
- for tag in ('base','fixed'):
-  if tag=='fixed':
-   patch=w/'candidate.patch';patch.write_bytes(sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/candidate.patch']));assert sha(patch.read_bytes())==q['sha256'];git('apply','--index',patch);assert git('write-tree')==q['tree']
-  run(os.sys.executable,'-B',s/'suite/synctools/x86_mapping_counts.py','--check')
-  run('cmake','--build',b,'--target','capstone_static','capstone_shared',*units,'--parallel','4')
-  result=sp.run(['ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],text=True,capture_output=True);(e/(tag+'-ctest.txt')).write_text(result.stdout+result.stderr)
-  if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
-  src=r/'branches.c';ns='1' if profile in ('noatt','diet') else '2'
-  links={}
-  for typ in ('static','shared'):
-   win=os.name=='nt';exe=(b if win and typ=='shared'else w)/('check.exe'if win else 'check')
-   if win:
-    runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON'in(b/'CMakeCache.txt').read_text() else '/MD'
-    lib=b/('capstone_static.lib'if typ=='static'else'capstone.lib')
-    run('cl','/nologo','/std:c11','/O2',runtime,*(['/DTEST_PRIVATE'] if typ=='static' else []),'/I'+str(s/'include'),src,lib,'/Fo:'+str(w/'driver.obj'),'/Fe:'+str(exe))
-   else:
-    lib=b/('libcapstone.a'if typ=='static'else ('libcapstone.dylib'if os.sys.platform=='darwin'else 'libcapstone.so'))
-    run('gcc' if profile=='gcc'else 'clang','-std=c11','-O2',*(['-DTEST_PRIVATE'] if typ=='static' else []),'-I',s/'include',src,lib,'-Wl,-rpath,'+str(b),'-o',exe)
-   links[typ]={}
-   for route in (('public','fixed') if typ=='static' else ('public',)):
-    stats=list(map(int,sp.check_output([exe,ns,str(int(route=='fixed'))]).split()))
-    assert len(stats)==3 and 20000<stats[1]<stats[0] and stats[2],(profile,typ,route,stats)
-    links[typ][route]=stats
-  if active:
-   run('cmake','--build',active_build,'--target','capstone_static',*units,'--parallel','4')
-   commands=json.loads((active_build/'compile_commands.json').read_bytes());on=[x for x in commands if 'X86_I386_DISP8_ENDING' in x['command']]
-   assert bool(on)==(tag=='fixed' and os.uname().machine=='aarch64'),(tag,on)
-   result=sp.run(['ctest','--test-dir',active_build,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],capture_output=True,text=True)
-   (e/(tag+'-static-ctest.txt')).write_text(result.stdout+result.stderr)
-   if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
-   exe=w/'static-check';lib=active_build/'libcapstone.a'
-   run('clang','-std=c11','-O2','-DTEST_PRIVATE','-I',s/'include',src,lib,'-o',exe)
-   active_rows[tag]={route:list(map(int,sp.check_output([exe,ns,str(i)]).split()))for i,route in enumerate(('public','fixed'))}
-   assert active_rows[tag]==links['static']
-  rows[tag]=links;save('results',rows)
- assert rows['base']==rows['fixed']
- save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows))
+ patch=w/'change.patch';patch.write_bytes(sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/candidate.patch']));assert sha(patch)==q['sha256']
+ units='x86_apx_rex2 x86_evex_detail x86_vex_legacy_prefix x86_apx_evex_existing_gpr x86_legacy_address_size'.split()
+ cf=os.environ['SCAN_PROFILE'];args={'gcc':['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],'clang':['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],'full':[]}[cf];profiles=['full','diet','noatt']
+ receipts={}
+ for profile in profiles:
+  b=w/profile
+  args_p={'full':[],'diet':['-DCAPSTONE_BUILD_DIET=ON'],'noatt':['-DCAPSTONE_X86_ATT_DISABLE=ON']}[profile]
+  sp.run(['cmake','-S',src,'-B',b,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_X86_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF',*args,*args_p],check=True)
+  sp.run(['cmake','--build',b,'--target','capstone_static','--parallel','4'],check=True)
+  lib,=[p for p in b.rglob('*')if p.name in ('capstone.lib','capstone_static.lib','libcapstone.a')]
+  receipts[profile]=dict(archive=sha(lib),file=str(lib.relative_to(b)))
+ git('apply','--index',patch);assert git('write-tree')==q['tree'] and len(git('diff','--cached','--name-only').splitlines())==4
+ for profile in profiles:
+  b=w/profile
+  sp.run(['cmake','--build',b,'--target','capstone_static',*units,'--parallel','4'],check=True)
+  args=['ctest','--test-dir',b,'--no-tests=error','--output-on-failure','--output-junit',e/(profile+'.xml'),'-R','^unit_('+'|'.join(units)+')$']
+  sp.run(args,check=True);assert sha(b/receipts[profile]['file'])==receipts[profile]['archive']
+ save('complete',dict(complete=True,source=q,profiles=receipts,units=units))
 finally:
- n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))
+ n=sum(p.stat().st_size for p in w.rglob('*')if p.is_file()and not p.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))
 
