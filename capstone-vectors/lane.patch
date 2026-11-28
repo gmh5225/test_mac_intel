@@ -1,49 +1,25 @@
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..82fd7849 100644
+index 21414e7a..70f452ef 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -11,10 +11,42 @@
- #include <emmintrin.h>
- #include "../../MathExtras.h"
- 
--/* The target is above HEX_THRESHOLD. Expand all sixteen nibbles, then use
-- * the zero-filled tail to copy its significant digits directly to op_str. */
-+/* Branch targets above HEX_THRESHOLD use one ASCII byte per hex digit. */
- static void writeRelativeHex(char *out, uint64_t value)
- {
-+	if (!X86_FIXED_WIDE) {
-+		/* Each byte indexes two hex characters. Copying an odd leading pair
-+		 * can write its zero into out[1], which the prefix below replaces. */
-+		static const char hex_pairs[] =
-+			"000102030405060708090a0b0c0d0e0f"
-+			"101112131415161718191a1b1c1d1e1f"
-+			"202122232425262728292a2b2c2d2e2f"
-+			"303132333435363738393a3b3c3d3e3f"
-+			"404142434445464748494a4b4c4d4e4f"
-+			"505152535455565758595a5b5c5d5e5f"
-+			"606162636465666768696a6b6c6d6e6f"
-+			"707172737475767778797a7b7c7d7e7f"
-+			"808182838485868788898a8b8c8d8e8f"
-+			"909192939495969798999a9b9c9d9e9f"
-+			"a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
-+			"b0b1b2b3b4b5b6b7b8b9babbbcbdbebf"
-+			"c0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
-+			"d0d1d2d3d4d5d6d7d8d9dadbdcdddedf"
-+			"e0e1e2e3e4e5e6e7e8e9eaebecedeeef"
-+			"f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff";
-+		const uint32_t target = (uint32_t)value;
-+		const unsigned digits = 8 - CountLeadingZeros_32(target) / 4;
-+		char *end = out + 2 + digits;
-+		memcpy(end - 2, hex_pairs + 2 * (target & 0xff), 2);
-+		if (digits > 2)
-+			memcpy(end - 4, hex_pairs + 2 * ((target >> 8) & 0xff), 2);
-+		if (digits > 4)
-+			memcpy(end - 6, hex_pairs + 2 * ((target >> 16) & 0xff), 2);
-+		if (digits > 6)
-+			memcpy(end - 8, hex_pairs + 2 * (target >> 24), 2);
-+		memcpy(out, "0x", 2);
-+		return;
-+	}
- 	const uint64_t big = __builtin_bswap64(value);
- 	const __m128i bytes = _mm_loadl_epi64((const __m128i *)(const void *)&big);
- 	const __m128i nibbles = _mm_and_si128(
+@@ -239,11 +239,20 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			&regs[form == X86_SIMPLE_REG_RM ? reg : rm];
+ 		const struct X86SimpleRegister *b =
+ 			&regs[form == X86_SIMPLE_REG_RM ? rm : reg];
++#ifdef X86_MEMORY32_OUTPUT
++		/* The unprefixed i386 register forms use AL..BH (two characters)
++		 * or EAX..EDI (three). Both names include a NUL within four bytes. */
++		memcpy(insn->op_str, a->name, 4);
++		char *separator = insn->op_str + 2 + (opcode & 1);
++		memcpy(separator, ", ", 2);
++		memcpy(separator + 2, b->name, 4);
++#else
+ 		memcpy(insn->op_str, a->name, sizeof(a->name));
+ 		char *separator = insn->op_str + a->length;
+ 		separator[0] = ',';
+ 		separator[1] = ' ';
+ 		memcpy(separator + 2, b->name, sizeof(b->name));
++#endif
+ 		first = a->reg;
+ 		second = b->reg;
+ 		insn->bytes[1] = code[1];

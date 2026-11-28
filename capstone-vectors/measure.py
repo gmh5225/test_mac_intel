@@ -46,7 +46,7 @@ try:
         if tag!='base':
             fix=src[tag];patch=r/(tag+'.patch')
             assert fix['parent']==q['commit'] and sha(patch)==fix['sha256']
-            run('git','-C',base,'restore','--staged','--worktree','--source='+q['commit'],'--',relative_header)
+            run('git','-C',base,'restore','--staged','--worktree','--source='+q['commit'],'--',relative_header,'arch/X86/X86SimpleOutput.h')
             run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==fix['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
@@ -64,19 +64,22 @@ try:
         save('native-layout',symbols)
         obj=next(build.rglob('X86Vex32Output.c.o'))
         function_list=get('nm','-S','--defined-only',obj)
-        textdump=get('objdump','-dr',obj)
-        object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines(),target_calls=[line for line in textdump.splitlines() if 'writeRelativeHex' in line])
-        if platform.machine()=='x86_64' and tag=='word':
-            assert 'writeRelativeHex' in function_list and any('call' in ln or 'jmp' in ln for ln in object_info[tag]['target_calls']),object_info[tag]
+        target_functions={}
+        for label in ('X86Vex32Output','X86Sse64Output','X86ImmediateOutput'):
+            unit=next(build.rglob(label+'.c.o'))
+            target_functions[label]=[v for v in get('nm','-S','--defined-only',unit).splitlines() if 'X86_writeSimpleDetail' in v or 'tryOutput' in v]
+        object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines(),detail=target_functions)
         save('relative-object-info',object_info)
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
-    for tag,objects in changed.items():
-        assert set(objects)<= {'X86Vex32Output.c.o','X86Sse64Output.c.o'},objects
-        if platform.machine()=='x86_64':assert 'X86Vex32Output.c.o' in objects,objects
-        else:assert images['base']==images[tag],objects
+    assert changed['lane']==['X86Vex32Output.c.o'],changed
+    assert 'X86Vex32Output.c.o' in changed['word'] and all(name.startswith('X86') for name in changed['word']),changed
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'pairs.cpp','-ldl','-o',w/'pairs')
+    guards={tag:list(map(int,get(w/'pairs',w/'base.so',w/(tag+'.so')).split())) for tag in src}
+    assert guards['lane']==guards['word'] and guards['word'][0]==2654208 and guards['word'][2]==9216,guards
+    save('pair-boundaries',guards)
     os.link(w/'x86-base',w/'runner')
     for route in ('public','fixed'):run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
