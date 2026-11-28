@@ -51,6 +51,9 @@ try:
         (product/'CMakeLists.txt').write_text(chr(10).join(('cmake_minimum_required(VERSION 3.22)','project(Mixed LANGUAGES C CXX)',opts,'add_executable(consumer reader.cpp)','target_link_libraries(consumer PRIVATE capstone_static)','')))
         shutil.copyfile(d/'riscv_options.cpp',product/'reader.cpp')
     variants={};mixed={};libs={}
+    selected_host=linux and profile=='full' and platform.machine()=='aarch64' and chosen=='clang'
+    dedicated_images={}
+
     if verify_mixed:
         timing=t/'mixed-timing';timing.mkdir()
         for name,path in texts.items():shutil.copyfile(path,timing/(name+'.text'))
@@ -62,6 +65,22 @@ try:
         targets=['records_static','records_shared',*units]+(['rv_time'] if linux and profile=='full' else [])
         cmd('configure-'+stage,cfg);cmd('build-'+stage,['cmake','--build',b,'--parallel','4','--target',*targets])
         if linux and profile=='full':shutil.copyfile(b/'rv_time',t/('riscv-option-'+stage))
+        ccdb=json.loads((b/'compile_commands.json').read_bytes())
+        command=next(z['command']for z in ccdb if Path(z['file']).name=='RISCVMapping.c')
+        on='-DCAPSTONE_RISCV_INLINE_OPERAND_DETAILS' in command
+        assert on==(selected_host and stage=='candidate'),(chosen,profile,platform.machine(),on,command)
+        if linux:
+            objs={str(p.relative_to(b)):sha(p.read_bytes()) for p in b.rglob('*.o')}
+            lib,=b.rglob('libcapstone.a');shared,=[p for p in b.rglob('libcapstone.so')if p.is_file()]
+            dedicated_images[stage]=dict(objects=objs,static=sha(lib.read_bytes()),shared=sha(shared.read_bytes()))
+            if profile=='full':dedicated_images[stage]['consumer']=sha((b/'rv_time').read_bytes())
+            if stage=='candidate':
+                base=dedicated_images['base'];delta=sorted(Path(k).name for k,v in base['objects'].items()if objs[k]!=v)
+                if selected_host:
+                    assert set(delta)=={'RISCVInstPrinter.c.o','RISCVMapping.c.o'},delta
+                else:assert base==dedicated_images[stage],delta
+                save('dedicated-binaries',dict(selected=selected_host,changed=delta,images=dedicated_images))
+
         if units:cmd('units-'+stage,['ctest','--test-dir',b,'--no-tests=error','--output-on-failure','-R','^unit_('+'|'.join(units)+')$'])
         env=dict(os.environ)
         if win:
@@ -97,9 +116,9 @@ try:
             compile_row=next(k for k in dedicated if Path(k['file']).name=='cs.c')
             compiler=shlex.split(compile_row['command']);obj=t/'trace.o'
             compiler[compiler.index('-o')+1]=str(obj);compiler[compiler.index('-c')+1]=str(d/'demand.c')
-            compiler.extend(['-I',str(s)]+(['-DTRACE_FIXED'] if stage=='candidate' else []))
+            compiler.extend(['-I',str(s)]+(['-DTRACE_FIXED'] if selected_host and stage=='candidate' else []))
             sp.run(compiler,cwd=compile_row['directory'],check=True)
-            name='RISCV_record_operand_detail' if stage=='candidate' else 'RISCV_add_cs_detail_0'
+            name='RISCV_record_operand_detail' if selected_host and stage=='candidate' else 'RISCV_add_cs_detail_0'
             lib,=b.rglob('libcapstone.a')
             exe=t/'demand';cxx=os.environ.get('CXX','c++')
             cmd('demand-link-'+stage,[cxx,'-O2','-std=c++17','-I',s/'include',d/'riscv_options.cpp',obj,'-Wl,--wrap='+name,lib,'-o',exe])

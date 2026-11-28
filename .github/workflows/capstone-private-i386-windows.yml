@@ -1,7 +1,7 @@
-name: Measure RISC-V operand mapping with a single detail admission in the dedicated library
+name: Verify scoped RISC-V operand admission, independent AArch64 replication, and four additional real programs
 on:
   push:
-    branches: [codex/riscv-single-detail-admission]
+    branches: [codex/riscv-aarch64-single-detail-qualification]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -20,6 +20,7 @@ jobs:
           - { host: ubuntu-24.04, arch: amd64, profile: diet }
           - { host: ubuntu-24.04-arm, arch: arm64, profile: full, compiler: gcc }
           - { host: ubuntu-24.04-arm, arch: arm64, profile: full, compiler: clang }
+          - { host: ubuntu-24.04-arm, arch: arm64, profile: full, compiler: clang, replica: replicate }
           - { host: ubuntu-24.04-arm, arch: arm64, profile: diet }
           - { host: macos-15, arch: arm64, profile: full }
           - { host: macos-15, arch: arm64, profile: diet }
@@ -60,6 +61,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: single-detail-admission-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
+          name: scoped-riscv-detail-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}-${{ matrix.replica || 'main' }}
           path: evidence
           retention-days: 7
