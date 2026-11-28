@@ -46,7 +46,7 @@ try:
         if tag!='base':
             fix=src[tag];patch=r/(tag+'.patch')
             assert fix['parent']==q['commit'] and sha(patch)==fix['sha256']
-            run('git','-C',base,'restore','--staged','--worktree','--source='+q['commit'],'--',relative_header,'CMakeLists.txt','arch/X86/X86SimpleOutput.h','arch/X86/X86VectorFallback64.c')
+            run('git','-C',base,'restore','--source='+q['commit'],'--staged','--worktree','--','.')
             run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==fix['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
@@ -66,15 +66,21 @@ try:
         for client in ('x86','foreign'):
             exe=w/(client+'-'+tag)
             syms=[ln.split() for ln in get('nm','-n','-S','--defined-only',exe).splitlines()]
-            chosen={'X86_writeVexRegisterImmediate','X86_writeVex3Record64','X86_disasmIterText','X86_disasmIter32','tryOutput32','tryOutput64','cs_disasm_iter','cs_decode_full_insn','X86_scanNativeBatch'}
+            chosen={'X86_writeVexRegisterImmediate','X86_writeVex3Memory','X86_disasmIterText','X86_disasmIter32','tryOutput32','tryOutput64','cs_disasm_iter','cs_decode_full_insn','X86_scanNativeBatch'}
             addresses[client]=[row for row in syms if len(row)>=4 and row[-1] in chosen]
         save('record-placement-'+tag,addresses)
+        from elftools.elf.elffile import ELFFile
+        sections={}
+        for client in ('x86','foreign'):
+            with (w/(client+'-'+tag)).open('rb') as stream:
+                sections[client]={z.name:[z['sh_addr'],z['sh_size'],z['sh_addralign']] for z in ELFFile(stream).iter_sections() if (z['sh_flags'] & 2)}
+        save('program-sections-'+tag,sections)
         obj=next(build.rglob('X86VexRegisterImmediate.c.o'))
         function_list=get('nm','-S','--defined-only',obj)
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
         save('relative-object-info',object_info)
         active=platform.machine()=='x86_64' and tag!='base'
-        select_flags=['-DX86_VEX3_RECORD64','-Wl,--wrap=X86_writeVex3Record64'] if active else []
+        select_flags=[]
         from elftools.elf.elffile import ELFFile
         caller=next(build.rglob('X86VectorFallback64.c.o'))
         with caller.open('rb') as stream:
@@ -83,7 +89,7 @@ try:
             assert sect is not None and len(sect.data())>100
             machine_code=hashlib.sha256(sect.data()).hexdigest()
         new_member=[p for p in build.rglob('X86Vex3MemoryOutput.c.o')]
-        assert len(new_member)==int(tag=='word' and active)
+        assert len(new_member)==int(active)
         save('caller-'+tag,dict(text=machine_code,member=[p.name for p in new_member],relocations=[row.strip() for row in get('objdump','-r',caller).splitlines() if 'X86_writeVex' in row]))
         run('clang','-O2','-std=c11','-I',base,'-I',base/'include',r/'count.c',*select_flags,
             '-Wl,--wrap=X86_writeVexRegisterImmediate',lib,'-o',w/('count-'+tag))
@@ -93,7 +99,7 @@ try:
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
         assert set(objects)<= {'X86VexRegisterImmediate.c.o','X86VectorFallback64.c.o'},objects
-        if platform.machine()=='x86_64':assert 'X86VectorFallback64.c.o' in objects and (tag=='word')==('X86VexRegisterImmediate.c.o' not in objects),objects
+        if platform.machine()=='x86_64':assert objects==['X86VexRegisterImmediate.c.o'],objects
         else:assert images['base']==images[tag],objects
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
     guards={tag:list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))for tag in src}

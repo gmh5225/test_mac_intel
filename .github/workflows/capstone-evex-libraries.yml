@@ -1,7 +1,7 @@
-name: Measure existing VEX3 call shape and lazy archive extraction on real PE32, PE64 and ELF clients
+name: Keep the actual shared register writer in its original link dependency, measure optional VEX3 memory work, PE32 hot code and exact ELF section placement
 on:
   push:
-    branches: [codex/vex3-original-call-archive-member]
+    branches: [codex/vex3-preserve-register-member]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 5f1c7f8088b86441678bec68256ba6e36100a71e
+          ref: 0863317f25561b495c449fafb9cd37af1772599f
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 477288812cc8080836168e445238547510b9169c
+          ref: d57e948ac5c56793740a21f96b9ae4791ac16067
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex3-call-footprint-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex3-register-member-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
