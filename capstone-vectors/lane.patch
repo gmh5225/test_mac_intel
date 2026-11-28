@@ -1,47 +1,44 @@
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 197453cb..3802bb2a 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -38,6 +38,12 @@
+ #include "X86ScanAdapter.h"
+ #include "X86InstPrinterCommon.h"
+ 
++bool X86_translateRMMemoryFull(MCInst *mcInst, InternalInstruction *insn,
++			       OperandType type)
++{
++	return translateRMMemoryImpl(mcInst, insn, type, true);
++}
++
+ #if defined(_MSC_VER)
+ #define X86_DECODE_INLINE static __forceinline
+ #elif defined(__GNUC__)
 diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
-index a56ed486..c076dc85 100644
+index a56ed486..3e69517f 100644
 --- a/arch/X86/X86DisassemblerTranslator.h
 +++ b/arch/X86/X86DisassemblerTranslator.h
-@@ -1035,6 +1035,11 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
- 	//   4. displacement  (immediate) 0, or the displacement if there is one
- 	//   5. segmentreg    (register)  x86_registerNONE for now, but could be set
- 	//                                if we have segment overrides
-+	/* The base enum follows ALL_EA_BASES. Combined 16-bit addresses and
-+	 * SIB markers retain their separate handling below. */
-+#define ENTRY(x) X86_##x,
-+	static const uint16_t addressRegnums[] = { 0, ALL_EA_BASES };
-+#undef ENTRY
- 	int scaleAmount, indexReg;
+@@ -1222,11 +1222,8 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 	return false;
+ }
  
- 	if (insn->eaBase == EA_BASE_sib || insn->eaBase == EA_BASE_sib64) {
-@@ -1185,27 +1190,10 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
- 			break;
- 		default:
- 			indexReg = 0;
--			switch (insn->eaBase) {
--			default:
--				//debug("Unexpected eaBase");
-+			if ((unsigned)insn->eaBase >= ARR_SIZE(addressRegnums))
- 				return true;
--				// Here, we will use the fill-ins defined above.  However,
--				//   BX_SI, BX_DI, BP_SI, and BP_DI are all handled above and
--				//   sib and sib64 were handled in the top-level if, so they're only
--				//   placeholders to keep the compiler happy.
--#define ENTRY(x) \
--	case EA_BASE_##x: \
--		createRegisterOperand(mcInst, X86_##x, emitOperands); \
--		break;
--				ALL_EA_BASES
--#undef ENTRY
--#define ENTRY(x) case EA_REG_##x:
--				ALL_REGS
--#undef ENTRY
--				//debug("A R/M memory operand may not be a register; "
--				//      "the base field must be a base.");
--				return true;
--			}
-+			createRegisterOperand(mcInst, addressRegnums[insn->eaBase],
-+					      emitOperands);
- 			}
- 		}
+-static bool translateRMMemoryFull(MCInst *mcInst, InternalInstruction *insn,
+-				  OperandType type)
+-{
+-	return translateRMMemoryImpl(mcInst, insn, type, true);
+-}
++bool X86_translateRMMemoryFull(MCInst *mcInst, InternalInstruction *insn,
++			       OperandType type);
+ 
+ static bool validateRMMemory(MCInst *mcInst, InternalInstruction *insn,
+ 			     OperandType type)
+@@ -1239,7 +1236,7 @@ X86_TRANSLATE_INLINE bool translateRMMemory(MCInst *mcInst,
+ 					    OperandType type, bool emitOperands)
+ {
+ 	if (emitOperands)
+-		return translateRMMemoryFull(mcInst, insn, type);
++		return X86_translateRMMemoryFull(mcInst, insn, type);
+ 	return validateRMMemory(mcInst, insn, type);
+ }
  

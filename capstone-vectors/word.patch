@@ -1,5 +1,22 @@
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 197453cb..3802bb2a 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -38,6 +38,12 @@
+ #include "X86ScanAdapter.h"
+ #include "X86InstPrinterCommon.h"
+ 
++bool X86_translateRMMemoryFull(MCInst *mcInst, InternalInstruction *insn,
++			       OperandType type)
++{
++	return translateRMMemoryImpl(mcInst, insn, type, true);
++}
++
+ #if defined(_MSC_VER)
+ #define X86_DECODE_INLINE static __forceinline
+ #elif defined(__GNUC__)
 diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
-index a56ed486..9c1b189d 100644
+index a56ed486..80697405 100644
 --- a/arch/X86/X86DisassemblerTranslator.h
 +++ b/arch/X86/X86DisassemblerTranslator.h
 @@ -1035,6 +1035,13 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
@@ -72,8 +89,7 @@ index a56ed486..9c1b189d 100644
 -			switch (insn->eaBase) {
 -			default:
 -				//debug("Unexpected eaBase");
-+			if ((unsigned)insn->eaBase >= EA_REG_AL)
- 				return true;
+-				return true;
 -				// Here, we will use the fill-ins defined above.  However,
 -				//   BX_SI, BX_DI, BP_SI, and BP_DI are all handled above and
 -				//   sib and sib64 were handled in the top-level if, so they're only
@@ -89,10 +105,34 @@ index a56ed486..9c1b189d 100644
 -#undef ENTRY
 -				//debug("A R/M memory operand may not be a register; "
 -				//      "the base field must be a base.");
--				return true;
++			if ((unsigned)insn->eaBase >= EA_REG_AL)
+ 				return true;
 -			}
 +			createRegisterOperand(mcInst, addressRegnums[insn->eaBase],
 +					      emitOperands);
  			}
  		}
+ 
+@@ -1222,11 +1197,8 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 	return false;
+ }
+ 
+-static bool translateRMMemoryFull(MCInst *mcInst, InternalInstruction *insn,
+-				  OperandType type)
+-{
+-	return translateRMMemoryImpl(mcInst, insn, type, true);
+-}
++bool X86_translateRMMemoryFull(MCInst *mcInst, InternalInstruction *insn,
++			       OperandType type);
+ 
+ static bool validateRMMemory(MCInst *mcInst, InternalInstruction *insn,
+ 			     OperandType type)
+@@ -1239,7 +1211,7 @@ X86_TRANSLATE_INLINE bool translateRMMemory(MCInst *mcInst,
+ 					    OperandType type, bool emitOperands)
+ {
+ 	if (emitOperands)
+-		return translateRMMemoryFull(mcInst, insn, type);
++		return X86_translateRMMemoryFull(mcInst, insn, type);
+ 	return validateRMMemory(mcInst, insn, type);
+ }
  

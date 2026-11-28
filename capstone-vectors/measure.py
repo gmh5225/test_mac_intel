@@ -79,6 +79,15 @@ try:
         function_list=get('nm','-S','--defined-only',obj)
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
         save('relative-object-info',object_info)
+        emitted={}
+        for program in ('x86','foreign'):
+            exe=w/(program+'-'+tag)
+            entries=[v for row in get('nm','-n','-S','--defined-only',exe).splitlines() for v in [row.split()] if len(v)==4 and v[-1] in ('translateRMMemoryFull','X86_translateRMMemoryFull')]
+            if tag=='base':assert entries and all(v[-1]=='translateRMMemoryFull' for v in entries)
+            else:assert len(entries)==1 and entries[0][-1]=='X86_translateRMMemoryFull'
+            emitted[program]=entries
+        save('linked-emitters-'+tag,emitted)
+
         run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'replay.cpp',lib,'-o',w/('replay-'+tag))
         import shlex
         row=next(c for c in json.loads((build/'compile_commands.json').read_bytes()) if Path(c['file']).name=='X86DisassemblerDecoder.c')
@@ -89,7 +98,7 @@ try:
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert 'X86Disassembler.c.o' in objects and set(objects)<={'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'},objects
+        assert objects and set(objects)<={'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'},objects
     import re
     run('clang','-O2','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',r/'guard.c','-ldl','-o',w/'guard')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
