@@ -25,10 +25,10 @@ bool __wrap_X86_writeVexRegisterImmediate(cs_struct *h, const uint8_t *p, size_t
 #ifdef X86_VEX3_RECORD64
 extern __typeof__(X86_writeVex3Record64) __real_X86_writeVex3Record64;
 bool __wrap_X86_writeVex3Record64(cs_struct *h, const uint8_t *p, size_t n, cs_insn *out,
-                                   uint16_t *length, const struct X86SimpleRegister regs[4][16])
+                                   uint16_t *length, const struct X86SimpleRegister regs[4][16], bool wide)
 {
     nested = true;
-    bool ok = __real_X86_writeVex3Record64(h, p, n, out, length, regs);
+    bool ok = __real_X86_writeVex3Record64(h, p, n, out, length, regs, wide);
     nested = false;
     ++calls;
     if (ok && n >= 5 && p[4] < 0xc0) {

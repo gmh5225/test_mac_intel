@@ -73,11 +73,18 @@ try:
         function_list=get('nm','-S','--defined-only',obj)
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
         save('relative-object-info',object_info)
-        active=platform.machine()=='x86_64' and tag=='word'
+        active=platform.machine()=='x86_64' and tag!='base'
         select_flags=['-DX86_VEX3_RECORD64','-Wl,--wrap=X86_writeVex3Record64'] if active else []
-        if active:
-            run('clang','-O2','-DX86_VEX3_RECORD64','-I',base,'-I',base/'include','-c',r/'control.c','-o',w/'control.o')
-            run('clang++',w/'driver.o',w/'control.o','-Wl,--wrap=X86_writeVex3Record64',lib,ice_lib,*flags,'-o',w/'same-image')
+        from elftools.elf.elffile import ELFFile
+        caller=next(build.rglob('X86VectorFallback64.c.o'))
+        with caller.open('rb') as stream:
+            elf=ELFFile(stream)
+            sect=elf.get_section_by_name('.cs_x86_vector_fallback64_text')
+            assert sect is not None and len(sect.data())>100
+            machine_code=hashlib.sha256(sect.data()).hexdigest()
+        new_member=[p for p in build.rglob('X86Vex3MemoryOutput.c.o')]
+        assert len(new_member)==int(tag=='word' and active)
+        save('caller-'+tag,dict(text=machine_code,member=[p.name for p in new_member],relocations=[row.strip() for row in get('objdump','-r',caller).splitlines() if 'X86_writeVex' in row]))
         run('clang','-O2','-std=c11','-I',base,'-I',base/'include',r/'count.c',*select_flags,
             '-Wl,--wrap=X86_writeVexRegisterImmediate',lib,'-o',w/('count-'+tag))
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
@@ -86,7 +93,7 @@ try:
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
         assert set(objects)<= {'X86VexRegisterImmediate.c.o','X86VectorFallback64.c.o'},objects
-        if platform.machine()=='x86_64':assert 'X86VexRegisterImmediate.c.o' in objects,objects
+        if platform.machine()=='x86_64':assert 'X86VectorFallback64.c.o' in objects and (tag=='word')==('X86VexRegisterImmediate.c.o' not in objects),objects
         else:assert images['base']==images[tag],objects
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
     guards={tag:list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))for tag in src}
@@ -129,9 +136,6 @@ try:
     assert len(cases)==18
     from boundaries import verify_ranges
     verify_ranges(w,save)
-    if platform.machine()=='x86_64':
-        from causal import measure
-        measure(w,cases,save)
     from compare import run_programs
     run_programs(r,w,cases,foreign,save)
     save('complete',dict(complete=True,source=src,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))

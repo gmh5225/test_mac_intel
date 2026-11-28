@@ -1,18 +1,28 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31011ad5..c20f1650 100644
+index 31011ad5..bf334a66 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1101,6 +1101,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1101,6 +1101,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CACHED_OPERAND_ACCESS>")
          set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CHECK_EVEX_WRITEMASK>")
-+        set_property(SOURCE arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c
++        set(capstone_vex3_memory_source "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
++        set_property(SOURCE arch/X86/X86VectorFallback64.c arch/X86/X86Vex3MemoryOutput.c
 +            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RECORD64>")
          # The x86-64 batch scanner needs the instruction address only on fallback.
          set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BATCH_FALLBACK_ADDRESS>")
+@@ -1131,7 +1134,7 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         target_compile_definitions(capstone_x86_iter64 PRIVATE CAPSTONE_X86_NEAR_INDIRECT_OUTPUT)
+     endif()
+     set_target_properties(capstone_x86_iter64 PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+-    add_library(capstone_x86_native OBJECT arch/X86/X86MemoryFallback32.c arch/X86/X86BatchScan.c arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
++    add_library(capstone_x86_native OBJECT arch/X86/X86MemoryFallback32.c arch/X86/X86BatchScan.c arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c ${capstone_vex3_memory_source})
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+     if(capstone_enabled_architectures STREQUAL "X86" OR
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index 3105a881..95cbaf21 100644
+index 3105a881..57d83573 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
 @@ -91,6 +91,13 @@ X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
@@ -23,38 +33,46 @@ index 3105a881..95cbaf21 100644
 +CAPSTONE_INTERNAL bool X86_writeVex3Record64(cs_struct *handle, const uint8_t *code,
 +					      size_t size, cs_insn *insn,
 +					      uint16_t *insn_size,
-+					      const struct X86SimpleRegister regs[4][16]);
++					      const struct X86SimpleRegister regs[4][16], bool wide);
 +#endif
 +
  /* Six bytes, bare EVEX, register ModR/M and 64-bit mode were checked by the iterator. */
  CAPSTONE_INTERNAL bool X86_writePlainEvexRegisters(cs_struct *handle,
  						   const uint8_t *code,
 diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 727b69e9..cfc315e2 100644
+index 727b69e9..e4f401b0 100644
 --- a/arch/X86/X86VectorFallback64.c
 +++ b/arch/X86/X86VectorFallback64.c
 @@ -220,8 +220,12 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
  		return true;
  #endif
  	if (code[0] == 0xc4 &&
+-	    X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
+-					  x86_simple_registers, true))
 +#ifdef X86_VEX3_RECORD64
-+	    X86_writeVex3Record64(handle, code, size, insn, insn_size, x86_simple_registers))
++	    X86_writeVex3Record64(
 +#else
- 	    X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
- 					  x86_simple_registers, true))
++	    X86_writeVexRegisterImmediate(
 +#endif
++		    handle, code, size, insn, insn_size, x86_simple_registers, true))
  		return true;
  	if (size >= 4 && (code[0] == 0x66 || (code[0] & 0xfe) == 0xf2)) {
  		const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
-diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
-index 3fe8460f..c524ebeb 100644
---- a/arch/X86/X86VexRegisterImmediate.c
-+++ b/arch/X86/X86VexRegisterImmediate.c
-@@ -108,5 +108,24 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 	writeUnsignedImmediate(out, code[5]);
- 	return true;
- }
-+
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+new file mode 100644
+index 00000000..58023b51
+--- /dev/null
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -0,0 +1,29 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++#ifdef CAPSTONE_HAS_X86
++#include "../../cs_priv.h"
++#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
++	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE)
++#include "X86OutputOptions.h"
 +#ifdef X86_VEX3_RECORD64
 +#pragma clang section text = ".cs_x86_vex3_memory_record_text" rodata = \
 +	".cs_x86_vex3_memory_record_rodata"
@@ -64,14 +82,14 @@ index 3fe8460f..c524ebeb 100644
 + * Keep register-immediate forms in their existing writer. */
 +bool X86_writeVex3Record64(cs_struct *handle, const uint8_t *code, size_t size,
 +			  cs_insn *insn, uint16_t *insn_size,
-+			  const struct X86SimpleRegister regs[4][16])
++			  const struct X86SimpleRegister regs[4][16], bool wide)
 +{
-+	if (size >= 5 && code[4] < 0xc0)
++	if (wide && size >= 5 && code[4] < 0xc0)
 +		return !X86_OUTPUT_UNSUPPORTED(handle, false) &&
 +		       writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
 +	return X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
-+					     regs, true);
++					     regs, wide);
 +}
 +#endif
- #endif
- #endif
++#endif
++#endif
