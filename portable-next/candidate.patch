@@ -1,43 +1,17 @@
 diff --git a/arch/Mips/MipsMapping.c b/arch/Mips/MipsMapping.c
-index 68a2c4d8..ac1cdb48 100644
+index 68a2c4d8..f4e20576 100644
 --- a/arch/Mips/MipsMapping.c
 +++ b/arch/Mips/MipsMapping.c
-@@ -882,10 +882,15 @@ uint64_t Mips_getBranchTarget(const MCInst *MI, uint64_t Address,
- 	return Target;
- }
+@@ -648,6 +648,12 @@ void Mips_init_cs_detail(MCInst *MI)
  
-+#ifdef CAPSTONE_MIPS_ONLY
-+void Mips_recordOperandDetail(MCInst *MI, mips_op_group op_group, size_t OpNum)
-+{
-+#else
- void Mips_add_cs_detail_0(MCInst *MI, mips_op_group op_group, size_t OpNum)
+ static unsigned Mips_map_op_index(const MCInst *MI, unsigned OpNum)
  {
- 	if (!detail_is_set(MI) || !map_fill_detail_ops(MI))
- 		return;
++#if defined(CAPSTONE_MIPS_ONLY) && !defined(CAPSTONE_DIET)
++	/* The list itself is descriptor operand zero. With zero or one list
++	 * entry, following operands already have their descriptor indices. */
++	if (OpNum == 0 || MCInst_getNumOperands(MI) - 2U <= 1U)
++		return OpNum;
 +#endif
- 
- 	switch (op_group) {
- 	default:
-diff --git a/arch/Mips/MipsMapping.h b/arch/Mips/MipsMapping.h
-index b745afb2..6c9eb21a 100644
---- a/arch/Mips/MipsMapping.h
-+++ b/arch/Mips/MipsMapping.h
-@@ -56,7 +56,18 @@ uint64_t Mips_getJumpTarget(const MCInst *MI, uint64_t Target);
- uint64_t Mips_getBranchTarget(const MCInst *MI, uint64_t Address,
- 			      int64_t Displacement);
- 
-+#ifdef CAPSTONE_MIPS_ONLY
-+void Mips_recordOperandDetail(MCInst *MI, mips_op_group group, size_t op_num);
-+
-+static inline void Mips_add_cs_detail_0(MCInst *MI, mips_op_group group,
-+					size_t op_num)
-+{
-+	if (detail_is_set(MI) && map_fill_detail_ops(MI))
-+		Mips_recordOperandDetail(MI, group, op_num);
-+}
-+#else
- void Mips_add_cs_detail_0(MCInst *MI, mips_op_group op_group, size_t op_num);
-+#endif
- 
- static inline void set_mem_access(MCInst *MI, bool status)
- {
+ 	unsigned count = Mips_getRegisterListCount(MI);
+ 	if (!count)
+ 		return OpNum;

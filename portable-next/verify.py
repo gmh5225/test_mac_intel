@@ -41,7 +41,7 @@ try:
     mixed_sources=d.parent/'neverd-config'
     verify_mixed=linux and profile=='full'
     if verify_mixed:
-        expected_dev='e56cbd41ad935219fe977b156c7e1706c7e51862'
+        expected_dev='ba33768b14287ccf5c03cd9269085f68e93ac49c'
         assert sp.check_output(['git','-C',mixed_sources,'rev-parse','HEAD'],text=True).strip()==expected_dev
         product=t/'consumer';(product/'third_party').mkdir(parents=True);(product/'third_party/capstone').symlink_to(s)
         (product/'cmake').mkdir();cm='cmake/NeverDCapstoneCompilerOptions.inc'
@@ -92,25 +92,8 @@ try:
             mixed[stage]=dict(objects=objects,library=sha(lib.read_bytes()),consumer=sha((bmix/'consumer').read_bytes()))
             save('mixed-product',dict(source=q,neverd=expected_dev,stages=mixed))
             shutil.copyfile(bmix/'consumer',timing/('riscv-option-'+stage))
-            import shlex
-            dedicated=json.loads((b/'compile_commands.json').read_bytes())
-            compile_row=next(k for k in dedicated if Path(k['file']).name=='cs.c')
-            compiler=shlex.split(compile_row['command']);obj=t/'trace.o'
-            compiler[compiler.index('-o')+1]=str(obj);compiler[compiler.index('-c')+1]=str(d/'demand.c')
-            compiler.extend(['-I',str(s)]+(['-DTRACE_FIXED'] if stage=='candidate' else []))
-            sp.run(compiler,cwd=compile_row['directory'],check=True)
-            name='Mips_recordOperandDetail' if stage=='candidate' else 'Mips_add_cs_detail_0'
-            lib,=b.rglob('libcapstone.a')
-            exe=t/'demand';cxx=os.environ.get('CXX','c++')
-            cmd('demand-link-'+stage,[cxx,'-O2','-std=c++17','-I',s/'include',d/'riscv_options.cpp',obj,'-Wl,--wrap='+name,lib,'-o',exe])
-            traced={}
-            for n,path in texts.items():
-                for mode in range(6):
-                    tr=sp.run([exe,'mips64el',path,str(mode),'1'],capture_output=True,text=True,check=True)
-                    tr2=sp.run([b/'rv_time','mips64el',path,str(mode),'1'],capture_output=True,text=True,check=True)
-                    assert tr.stdout.split()[2:]==tr2.stdout.split()[2:]
-                    requested,unused=map(int,tr.stderr.split());traced[n+'/'+str(mode)]=[requested,unused]
-            save('demand-'+stage,traced)
+            from projection import probe
+            probe(d,s,b,t,stage,texts,save)
     if verify_mixed:
         a,both=mixed['base']['objects'],mixed['candidate']['objects']
         assert a.keys()==both.keys()
