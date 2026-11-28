@@ -57,13 +57,13 @@ try:
 static uint64_t calls,hits;
 uint64_t count_vex2(bool success){return success?hits:calls;}
 #ifdef VEX_COUNTER
-extern uint32_t __real_X86_scanVex2Word(const uint8_t*,size_t);
-uint32_t __wrap_X86_scanVex2Word(const uint8_t *p,size_t n){
-    uint32_t word=__real_X86_scanVex2Word(p,n);++calls;hits+=word!=0;return word;
+extern uint32_t __real_X86_scanIteratorWord(cs_mode,const uint8_t*,size_t);
+uint32_t __wrap_X86_scanIteratorWord(cs_mode mode,const uint8_t *p,size_t n){
+    uint32_t word=__real_X86_scanIteratorWord(mode,p,n);++calls;hits+=word!=0;return word;
 }
 #endif
 ''')
-        instrumentation=[] if tag=='base'else ['-DVEX_COUNTER','-Wl,--wrap=X86_scanVex2Word']
+        instrumentation=[] if tag=='base'else ['-DVEX_COUNTER','-Wl,--wrap=X86_scanIteratorWord']
         run('clang','-fPIC','-shared','-I',base/'include',export,*instrumentation,'-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         bindings[tag]={}
         for client in ('ordinary','foreign','x86'):
@@ -71,7 +71,7 @@ uint32_t __wrap_X86_scanVex2Word(const uint8_t *p,size_t n){
             lines=[v.split()for v in get('nm','-n','--defined-only',exe).splitlines()]
             names={v[-1]:v[0] for v in lines if len(v)>=3}
             assert 'cs_disasm_iter' in names
-            selected=[name for name in ('X86_scanVex2Word',) if name in names]
+            selected=[name for name in ('X86_scanIteratorWord',) if name in names]
             assert len(selected)==(0 if tag=='base' else 1),(tag,client,selected)
             bindings[tag][client]={'public':names['cs_disasm_iter'],'records':{k:names[k] for k in selected}}
         save('actual-bindings',bindings)
@@ -90,10 +90,13 @@ uint32_t __wrap_X86_scanVex2Word(const uint8_t *p,size_t n){
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert set(objects)=={'X86DisassemblerDecoder.c.o','X86BatchScan.c.o'},objects
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'vex.cpp','-ldl','-o',w/'vex')
+        assert 'X86DisassemblerDecoder.c.o' in objects and set(objects)<={'X86DisassemblerDecoder.c.o','X86BatchScan.c.o'},objects
+        extra=set(images[tag]['objects'])-set(images['base']['objects'])
+        assert {Path(k).name for k in extra}==({'X86IteratorScanPlan.c.o'} if tag=='word' else set()),extra
+    save('isolated-objects',{tag:{Path(k).name:v for k,v in images[tag]['objects'].items() if Path(k).name in ('X86IteratorScanPlan.c.o','X86BatchScan.c.o')} for tag in images})
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'scan.cpp','-ldl','-o',w/'vex')
     vex={tag:list(map(int,get(w/'vex',w/'base.so',w/(tag+'.so')).split()))for tag in src}
-    assert vex['lane'][:2]==vex['word'][:2] and all(v[3] for v in vex.values());save('vex-contract',vex)
+    assert vex['lane'][:2]==vex['word'][:2] and all(v[3] for v in vex.values());save('public-scan-contract',vex)
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'options.cpp','-ldl','-o',w/'options')
     options={tag:list(map(int,get(w/'options',w/'base.so',w/(tag+'.so')).split())) for tag in src}
     assert options['lane']==options['word'] and options['lane'][0]>500000 and options['lane'][2]>0;save('entry-options',options)
