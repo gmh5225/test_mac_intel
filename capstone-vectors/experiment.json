@@ -267,5 +267,5 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Measure skipped redundant spelling stores independently from constructing scalar branch operands in their final immediate type. Verify poisoned ABI tails and wrapped branch targets."
+  "criteria": "Measure canonical i386 memory address bases and disp8 closing tokens, incl. their dynamic frequency on real programs, checked against the ordinary Intel printer and poisoned records across SIB, displacement widths and truncation."
 }

@@ -1,7 +1,7 @@
-name: Check real PE and ELF throughput and poisoned whole records for final scalar spelling and direct branch details
+name: Measure fixed-size i386 address spellings on PE and ELF with dynamic width counts, guard pages and canonical table regeneration
 on:
   push:
-    branches: [codex/scalar-stores-relative-targets]
+    branches: [codex/i386-base-disp8-writer]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scalar-store-detail-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-address-writers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

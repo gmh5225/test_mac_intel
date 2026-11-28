@@ -1,21 +1,19 @@
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..6473fe10 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -181,7 +181,16 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 	insn->id = row->id;
- 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-+#if defined(X86_FIXED_OUTPUT) && !X86_FIXED_WIDE
-+	/* Fixed spellings and register names replace the first name-sized
-+	 * block. A relative target can be as short as one digit. */
-+	const size_t head = sizeof(x86_simple_registers[0][0].name);
-+	memset(insn->op_str + head, 0, sizeof(insn->op_str) - head);
-+	if (relative)
-+		memset(insn->op_str, 0, head);
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index 38add9f0..0e49da59 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -173,8 +173,14 @@ bool X86_writeMemoryOutput(
+ 		out += 3;
+ #endif
+ 	} else {
++#ifdef X86_BASE_ONLY_SIB
++		/* Each of the eight i386 address registers has a three-letter name. */
++		memcpy(out, base->name, 4);
++		out += 3;
 +#else
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
+ 		memcpy(out, base->name, sizeof(base->name));
+ 		out += base->length;
 +#endif
- 	insn->bytes[0] = code[0];
- 	if (form == X86_SIMPLE_FIXED) {
- 		if (has_rex) {
+ 	}
+ 	if (index)
+ 		out = X86_writeScaledIndex(out, index, scale_bits);
