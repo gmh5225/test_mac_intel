@@ -32,11 +32,19 @@ try:
     (ad/'Cargo.toml').write_text((r/'Cargo.toml').read_text().replace('ICED_ROOT',str(ice)))
     run('cargo','build','--release','--locked',cwd=ad)
     ice_lib=ad/'target/release/libiced_compare.a'
+    # Retain the separately built released harness for exact original-result checks.
+    changed_lib=w/'changed.a';shutil.copyfile(ice_lib,changed_lib)
+    shutil.copyfile(r/'original.rs',ad/'iced.rs');os.utime(ad/'iced.rs',None)
+    run('cargo','build','--release','--locked',cwd=ad)
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'original.cpp','-o',w/'original.o')
+    run('clang++',w/'original.o',lib,ice_lib,'-lpthread','-lm','-ldl','-no-pie','-o',w/'original')
+    run('cc','-std=c11','-O3','-c',r/'consumer.c','-o',w/'consumer.o')
+    ice_lib=changed_lib
     shutil.copyfile(r/'driver.cpp',w/'driver.cpp')
     flags=['-lpthread','-lm']+(['-framework','Security','-framework','CoreFoundation','-liconv']if sys.platform=='darwin'else['-ldl','-no-pie'])
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
     for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
-    run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
+    run('clang++',w/'driver.o',w/'consumer.o',lib,ice_lib,*flags,'-o',w/'runner')
     save('linked',dict(archive=sha(lib),program=sha(w/'runner'),drivers=m['drivers'],compiler=get('clang','--version'),rust=get('rustc','--version'),source=q,neverd=dev,iced=m['iced_revision']))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})

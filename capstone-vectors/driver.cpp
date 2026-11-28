@@ -71,10 +71,9 @@ static void record(Result &r, size_t offset, size_t length, bool ok) {
   else
     ++r.rejected;
 }
-static void text_value(Result &r, const char *s) {
-  size_t n = 0;
-  n=std::strlen(s);
-  r.values += n + (n ? static_cast<unsigned char>(s[n - 1]) : 0);
+extern "C" {
+extern uint64_t (*observe_output)(const unsigned char *,const unsigned char *,size_t);
+void choose_observer(int consume,int audit);
 }
 
 template<auto Next>
@@ -98,8 +97,7 @@ static Result cs_span(const uint8_t *bytes,size_t count,csh handle,cs_insn *insn
         throw std::runtime_error("zero instruction length");
       result.values += insn->id;
       if (mode) {
-        text_value(result, insn->mnemonic);
-        text_value(result, insn->op_str);
+        result.values += observe_output(reinterpret_cast<const unsigned char *>(insn->mnemonic),reinterpret_cast<const unsigned char *>(insn->op_str),0);
       }
       if (mode == 2 || mode == 4) {
         if (mode==2) {
@@ -177,6 +175,13 @@ static void add_result(Result &total,const Result &span,const Span &range) {
 int main(int argc,char **argv) {
   if(argc!=7) return 2;
   std::string engine=argv[1];
+  auto sep=engine.find('/');
+  std::string policy=sep==std::string::npos ? "full" : engine.substr(sep+1);
+  if(sep!=std::string::npos)engine.resize(sep);
+  bool audited=policy.size()>6 && policy.compare(policy.size()-6,6,"/audit")==0;
+  if(audited)policy.resize(policy.size()-6);
+  if(policy!="full" && policy!="emit")return 2;
+  choose_observer(policy=="full",audited);
   unsigned mode=std::stoul(argv[2]), reps=std::stoul(argv[3]);
   if (mode>4 || !reps) return 2;
   std::ifstream file(argv[4],std::ios::binary), table(argv[5]);

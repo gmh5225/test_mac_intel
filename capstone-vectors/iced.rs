@@ -20,6 +20,9 @@ struct State {
     text: String,
 }
 
+extern "C" {
+    static observe_output: unsafe extern "C" fn(*const u8,*const u8,usize) -> u64;
+}
 #[no_mangle]
 pub extern "C" fn iced_create(bits: u32, mode: u32) -> *mut std::ffi::c_void {
     Box::into_raw(Box::new(State {
@@ -78,8 +81,7 @@ pub unsafe extern "C" fn iced_run(
                 state.text.clear();
                 if state.mode & 8 != 0 { state.fast.format(&instruction, &mut state.text); } else { state.formatter.format(&instruction, &mut state.text); }
                 result.values = result.values.wrapping_add(
-                    state.text.len() as u64
-                        + state.text.as_bytes().last().copied().unwrap_or(0) as u64,
+                    observe_output(state.text.as_ptr(),std::ptr::null(),state.text.len()),
                 );
             }
             if (state.mode & 7) >= 2 {

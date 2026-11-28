@@ -1,39 +1,38 @@
-import math,os,random
-import subprocess as sp
-from probe import hardware
+import math,os,random,subprocess as sp
 
 def measure_all(r,w,cases,save):
- exe=w/'runner';isa=os.uname().machine;prefix=['setarch',isa,'-R'];all_times={};all_counts={}
- def args(case,label,n):
-  mode,blob,path,bits=case
-  return [exe,label.partition('+')[0],str(mode),str(n),blob,path,str(bits)]
- def visit(case,label,n):return list(map(int,sp.check_output(prefix+args(case,label,n),text=True).split()))
- with hardware(r,w,save) as (groups,pmu):
-  for name,case in cases.items():
-   mode=case[0];tags=['capstone','private','iced','iced+copy'] if mode==0 else ['capstone','private','private+copy','iced','fast','fast+copy']
-   warm={t:visit(case,t,1)for t in tags};assert all(len(v)==6 and v[2:5]==warm['private'][2:5] for v in warm.values())
-   n=max(1,math.ceil(15e6/min(v[0]for v in warm.values())));signatures={t:visit(case,t,n)[2:]for t in tags}
-   def blocks(labels,count,reader,seed):
-    series=[];order=list(labels);rng=random.Random(name+'/'+seed)
-    for _ in range(count):
-     rng.shuffle(order);block={}
-     for t in order+order[::-1]:
-      v=reader(t)
-      if t in block:
-       for k,value in v.items():block[t][k]+=value
-      else:block[t]=v
-     series.append(block)
-    return series
-   def time(t):
-    got=visit(case,t,n);assert got[2:]==signatures[t];return dict(cpu=got[0],wall=got[1])
-   tm=blocks(tags,17,time,'elapsed')
-   all_times[name]=dict(reps=n,attempts=sum(warm['private'][2:4]),checks=signatures,blocks=tm);save('real-times',all_times)
-   if mode and name.split('/')[0]in ('putty-32-0.85','libmvec-amd64'):
-    data={}
-    for group,events in groups.items():
-     def read(t):
-      ok,counts,stdout,diag=pmu(events,args(case,t,n));assert ok and list(map(int,stdout.split()))[2:]==signatures[t],(name,t,group,diag)
-      return counts
-     data[group]=blocks(['private','capstone','fast','fast+copy'],13,read,group)
-    all_counts[name]=dict(reps=n,attempts=all_times[name]['attempts'],events=data);save('hardware-events',all_counts)
- assert len(all_times)==18 and len(all_counts)==4
+    exe=w/'runner';plain=w/'original';prefix=['setarch',os.uname().machine,'-R']
+    score={};proof={}
+    for name,(mode,blob,spans,bits)in cases.items():
+        if not mode:continue
+        def visit(bin,tag,n,trace=False):
+            arg=tag.partition('+')[0]+('/audit' if trace else '')
+            z=sp.run([*prefix,bin,arg,str(mode),str(n),blob,spans,str(bits)],text=True,capture_output=True,check=True)
+            v=list(map(int,z.stdout.split()));assert len(v)==6
+            parts=z.stderr.split()
+            if not trace:assert not parts;return v
+            assert len(parts)==3 and parts[0]=='text-records' and int(parts[1])==2*v[2] and n==1
+            return v[2:],list(map(int,parts[1:]))
+        routes=['capstone','private','fast'];warm={};proof[name]={}
+        for tag in routes:
+            old=visit(plain,tag,1)
+            f,full=visit(exe,tag+'/full',1,True);e,emit=visit(exe,tag+'/emit',1,True)
+            assert full==emit and f==old[2:] and e[:-1]==f[:-1] and f[-1]!=e[-1]
+            proof[name][tag]=dict(full=f,emit=e,all_text_digest=full)
+            for method in ('full','emit'):
+                label=tag+'/'+method
+                v=visit(exe,label,1);assert v[2:]==(f if method=='full'else e)
+                warm[label]=v
+        assert all(v[2:5]==old[2:5] for v in warm.values())
+        save('record-checks',proof)
+        tags=[k+a for k in warm for a in ('','+copy')];n=max(1,math.ceil(15e6/min(z[0]for z in warm.values())))
+        checks={k:visit(exe,k,n)[2:]for k in warm};order=tags.copy();blocks=[];rng=random.Random('output-use/'+name)
+        for i in range(17):
+            rng.shuffle(order);b={}
+            for k in order+order[::-1]:
+                v=visit(exe,k,n);assert v[2:]==checks[k.partition('+')[0]]
+                tm=b.setdefault(k,[0,0]);tm[0]+=v[0];tm[1]+=v[1]
+            blocks.append(b)
+        score[name]=dict(attempts=sum(old[2:4]),reps=n,checks=checks,blocks=blocks);save('times',score)
+    assert len(score)==12
+
