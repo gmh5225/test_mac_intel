@@ -1,7 +1,7 @@
-name: Verify the corrected packet address with full and diet BPF on Linux macOS and Windows x86 and x64
+name: Verify legal packet widths and offsets across static and shared BPF full and DIET builds
 on:
   push:
-    branches: [codex/bpf-indirect-packet-platforms]
+    branches: [codex/bpf-legal-packet-platforms]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -47,6 +47,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: bpf-indirect-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: bpf-width-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

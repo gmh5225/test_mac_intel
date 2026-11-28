@@ -46,7 +46,7 @@ try:
             exe=lambda name:next(p for p in b.rglob(name+'_'+link+('.exe'if win else''))if p.is_file())
             assert get(exe('names'),env=env)=='OK'
             eb={};matches=0
-            trial=list(map(int,get(exe('packet'),tag,env=env).split()));assert trial==[62208,0 if profile=='diet' else 2376,0 if profile=='diet' else 1188,4224],trial
+            trial=list(map(int,get(exe('packet'),tag,env=env).split()));assert trial==[62784,0 if profile=='diet' else 2376,0 if profile=='diet' else 1188,4224],trial
             save('packet-'+tag+'-'+link,trial)
             for key in big['programs']:
                 for opt in range(4):

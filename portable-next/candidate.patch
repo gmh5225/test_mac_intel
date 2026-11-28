@@ -1,5 +1,5 @@
 diff --git a/arch/BPF/BPFDisassembler.c b/arch/BPF/BPFDisassembler.c
-index 8c8b9d01..f02e0751 100644
+index 8c8b9d01..0f4980a0 100644
 --- a/arch/BPF/BPFDisassembler.c
 +++ b/arch/BPF/BPFDisassembler.c
 @@ -146,7 +146,7 @@ static bool decodeLoad(MCInst *MI, bpf_internal *bpf)
@@ -11,10 +11,20 @@ index 8c8b9d01..f02e0751 100644
  	 * - MEM: ldx{w,h,b,dw} dst, [src+off]
  	 */
  	if (BPF_CLASS(bpf->op) == BPF_CLASS_LD) {
-@@ -163,6 +163,7 @@ static bool decodeLoad(MCInst *MI, bpf_internal *bpf)
+@@ -159,10 +159,14 @@ static bool decodeLoad(MCInst *MI, bpf_internal *bpf)
+ 			MCOperand_CreateImm0(MI, bpf->k);
  			return true;
+ 		case BPF_MODE_ABS:
+-			MCOperand_CreateImm0(MI, bpf->k);
+-			return true;
  		case BPF_MODE_IND:
- 			CHECK_READABLE_AND_PUSH(ud, MI, bpf->src);
+-			CHECK_READABLE_AND_PUSH(ud, MI, bpf->src);
++			/* Legacy packet loads have byte, halfword and word forms. */
++			if (BPF_SIZE(bpf->op) == BPF_SIZE_DW)
++				return false;
++			if (BPF_MODE(bpf->op) == BPF_MODE_IND) {
++				CHECK_READABLE_AND_PUSH(ud, MI, bpf->src);
++			}
 +			MCOperand_CreateImm0(MI, bpf->k);
  			return true;
  		}
@@ -109,10 +119,10 @@ index e9d8c7af..5d569bf4 100644
      input:
        bytes: [ 0x18, 0x00, 0x00, 0x00, 0x0c, 0xb0, 0xce, 0xfa, 0x00, 0x00, 0x00, 0x00, 0xef, 0xbe, 0xad, 0xde ]
 diff --git a/tests/unit/bpf_decoder.c b/tests/unit/bpf_decoder.c
-index 28271712..491168f1 100644
+index 28271712..1dfdce65 100644
 --- a/tests/unit/bpf_decoder.c
 +++ b/tests/unit/bpf_decoder.c
-@@ -162,6 +162,55 @@ static bool check_offsets(void)
+@@ -162,6 +162,72 @@ static bool check_offsets(void)
  	return ok;
  }
  
@@ -132,6 +142,23 @@ index 28271712..491168f1 100644
 +		{ { 0x50, 0x30, 0, 0, 0, 0, 0, 0 },
 +		  CS_MODE_LITTLE_ENDIAN, "[skb+r3]", 0 }
 +	};
++	/* The eight-byte packet width has no ABS or IND encoding. */
++	csh probe;
++	if (cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED, &probe) != CS_ERR_OK)
++		return false;
++	bool rejected = true;
++	for (unsigned i = 0; i < 2; ++i) {
++		uint8_t bytes[8] = { i ? 0x58 : 0x38, 0, 0, 0, 0, 0, 0, 0 };
++		cs_insn *invalid = NULL;
++		size_t n = cs_disasm(probe, bytes, sizeof(bytes), 0, 1, &invalid);
++		if (n) {
++			rejected = false;
++			cs_free(invalid, n);
++		}
++	}
++	cs_close(&probe);
++	if (!rejected)
++		return false;
 +	if (cs_support(CS_SUPPORT_DIET))
 +		return true;
 +	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
@@ -168,7 +195,7 @@ index 28271712..491168f1 100644
  static bool check_alu_access(void)
  {
  	if (cs_support(CS_SUPPORT_DIET))
-@@ -216,7 +265,7 @@ static bool check_alu_access(void)
+@@ -216,7 +282,7 @@ static bool check_alu_access(void)
  
  int main(void)
  {
