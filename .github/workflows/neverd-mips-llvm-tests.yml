@@ -1,11 +1,11 @@
 name: NeverSight LLVM MIPS source tests
 on:
   push:
-    branches: [codex/mips-r19-delayed-branches]
+    branches: [codex/mips-r20-compressed-eh]
 permissions:
   contents: read
 env:
-  LLVM_REVISION: b9d7617089b729e08af77a8d30e233775df64be1
+  LLVM_REVISION: fdc434ee78ce15f30b884cdb2a5957c386be3e29
 jobs:
   test:
     strategy:
@@ -55,6 +55,20 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$LLVM_REVISION"
           python .github/workflows/test-neverd-mips16.py
+      - name: Check out the mixed exception test driver
+        if: runner.os == 'Linux'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: host-qualification
+          sparse-checkout: .github/scripts/mips-exceptions
+          persist-credentials: false
+      - name: Run typed exceptions with GNU and fork libunwind
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install --yes --no-install-recommends g++-mipsel-linux-gnu qemu-user
+          python host-qualification/.github/scripts/mips-exceptions/run.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
