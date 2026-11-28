@@ -1,7 +1,7 @@
-name: Compare the same zlib code and both public formatters across four native platform and host combinations
+name: Check source-level isolation and timed i386 memory TEST on native Darwin x86 and arm hosts
 on:
   push:
-    branches: [codex/host-zlib-release-and-iced]
+    branches: [codex/darwin-memory-test-i386-controls]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -11,10 +11,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
           - { host: macos-15, cc: clang, replica: 1 }
           - { host: macos-15, cc: clang, replica: 2 }
           - { host: macos-15-intel, cc: clang, replica: 1 }
@@ -61,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: host-zlib-release-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: darwin-memory-test-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

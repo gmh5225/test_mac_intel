@@ -13,6 +13,20 @@ def interval(values):
     def rank(q):
         return next(k for k in range(1,n+1) if 40*sum(math.comb(n,i)*k**i*(n-k)**(n-i) for i in range(n//2+1,n+1))>=q*n**n)-1
     return [statistics.median(x),x[rank(1)],x[rank(39)]]
+def compare(key,cmd):
+    tags=['base','base+copy','broad','broad+copy']
+    def go(tag,n):return list(map(int,get(*cmd(tag.partition('+')[0],n)).split()))
+    warm={t:go(t,1) for t in tags};assert all(v[2:]==warm['base'][2:]for v in warm.values())
+    n=max(1,math.ceil(22e6/min(v[0]for v in warm.values())))
+    checks={t:go(t,n)[2:]for t in tags};assert all(c==checks['base']for c in checks.values())
+    rng=random.Random('darwin-i386-memory-test/'+key);order=tags[:];blocks=[]
+    for _ in range(21):
+        rng.shuffle(order);data={}
+        for t in order+order[::-1]:
+            v=go(t,n);assert v[2:]==checks[t]
+            row=data.setdefault(t,[0,0]);row[0]+=v[0];row[1]+=v[1]
+        blocks.append(data)
+    return dict(reps=n,checks=checks,blocks=blocks)
 w=Path(tempfile.mkdtemp());project=w/'project';build=w/'build';ad=w/'adapter'
 try:
     assert get('git','-C',base,'rev-parse','HEAD').strip()==m['checkout_commit'] and get('git','-C',base,'write-tree').strip()==m['checkout_tree']
@@ -66,22 +80,48 @@ try:
         assert records==[[z['valid'],z['invalid']]]*2
         for mode in (0,1,2):cases[name+'/'+str(mode)]=(mode,f,path,bits)
     assert len(cases)==12
-    from observe import measure_all
-    measure_all(r,w,cases,save)
-    natural=sha(w/'runner')
-    original=base/'cs.c';code=original.read_text();marker='SStream_trimls(OS);'
-    assert code.count(marker)==1
-    original.write_text('unsigned long long observed_text_splits;'+chr(10)+code.replace(marker,'++observed_text_splits;'+chr(10)+chr(9)+marker))
-    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-    run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'count.cpp',lib,'-o',w/'routes')
-    route={}
-    for name,z in receipts.items():
-        _,image,path,bits=cases[name+'/1']
-        route[name]=list(map(int,get(w/'routes',bits,image,path).split()))
-        assert route[name][:2]==[z['valid'],z['invalid']]
-    assert natural==sha(w/'runner') and len(route)==4
-    save('routes',route)
-    arch=platform.machine();model=get('sysctl','-n','machdep.cpu.brand_string').strip() if sys.platform=='darwin' else get('lscpu')
-    save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=model,system=platform.system(),machine=arch,cases=list(cases)))
+    from training import fetch
+    foreign=fetch(r,w);assert len(foreign)==5;save('foreign-corpus',foreign)
+    run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
+    for route in ('public','fixed'):
+        run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-o',w/('records-'+route))
+    identities={};targets={t:rd(r/(t+'.json'))for t in ('broad','scoped')}
+    for tag in ('base','scoped','broad'):
+        run('git','-C',base,'restore','--source=HEAD','--staged','--worktree','--','.')
+        if tag!='base':
+            spec=targets[tag];patch=r/(tag+'.patch')
+            assert spec['parent']==q['commit'] and sha(patch)==spec['sha256']
+            run('git','-C',base,'apply','--index',patch)
+            assert get('git','-C',base,'write-tree').strip()==spec['tree']
+            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
+        run('clang++',w/'foreign.o',lib,'-o',w/('foreign-'+tag))
+        if tag!='scoped':
+            run('clang','-dynamiclib','-I',base/'include',r/'export.c','-Wl,-force_load,'+str(lib),'-o',w/(tag+'.dylib'))
+        identities[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),objects={str(f.relative_to(build)):sha(f)for f in build.rglob('*.c.o')})
+    changed={tag:[f for f,h in identities['base']['objects'].items() if identities[tag]['objects'][f]!=h]for tag in targets}
+    assert not changed['scoped'] and identities['base']==identities['scoped']
+    assert [Path(f).name for f in changed['broad']]==['X86MemoryFallback32.c.o']
+    save('compiled',dict(source=targets,changed=changed,images=identities))
+    timing={};checks={}
+    for name,z in subjects_meta.items():
+        _,image,ext,bits=cases[name+'/1']
+        checks[name]={route:get(w/('records-'+route),w/'base.dylib',w/'broad.dylib',image,ext,bits).splitlines()for route in ('public','fixed')}
+        assert all(len(v)==4 and all(t==v[0]for t in v) for v in checks[name].values())
+        for mode in (0,1,2):
+            for route in ('capstone','private'):
+                key=route+'/'+name+'/'+str(mode)
+                cmds={tag:[w/('x86-'+tag),route,str(mode)]for tag in ('base','broad')}
+                timing[key]=compare(key,lambda tag,n:[*cmds[tag],str(n),image,ext,bits])
+                save('timings',timing)
+    for item in foreign:
+        name=item['name']
+        for mode in (0,1,2):
+            key='foreign/'+name+'/'+str(mode)
+            timing[key]=compare(key,lambda tag,n:[w/('foreign-'+tag),item['arch'],w/(name+'.text'),str(mode),str(n)])
+            save('timings',timing)
+    assert len(timing)==39
+    save('records',checks)
+    save('complete',dict(complete=True,source=targets,base=q,neverd=dev,cpu=get('sysctl','-n','machdep.cpu.brand_string').strip(),machine=platform.machine(),cases=list(timing)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
