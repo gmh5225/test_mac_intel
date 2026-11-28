@@ -1,7 +1,7 @@
-name: Compare released Capstone and its NeverD dev consumer directly with NeverSight iced on two x86 and two Arm hosts
+name: Attribute released formatter CPU samples to actual libc callsites in the decoder or reader, including iced FastFormatter
 on:
   push:
-    branches: [codex/published-move-access-iced]
+    branches: [codex/released-formatter-libc-callers]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: move-release-hardware-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: released-libc-callers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
