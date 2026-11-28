@@ -33,33 +33,36 @@ try:
   run('cmake','--build',b,'--target','capstone_static','capstone_shared',*units,'--parallel','4')
   result=sp.run(['ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],text=True,capture_output=True);(e/(tag+'-ctest.txt')).write_text(result.stdout+result.stderr)
   if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
-  src=r/'branches.c';ns='1' if profile in ('noatt','diet') else '2'
+  ns='1' if profile in ('noatt','diet') else '2'
   links={}
   for typ in ('static','shared'):
-   win=os.name=='nt';exe=(b if win and typ=='shared'else w)/('check.exe'if win else 'check')
-   if win:
-    runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON'in(b/'CMakeCache.txt').read_text() else '/MD'
-    lib=b/('capstone_static.lib'if typ=='static'else'capstone.lib')
-    run('cl','/nologo','/std:c11','/O2',runtime,*(['/DTEST_PRIVATE'] if typ=='static' else []),'/I'+str(s/'include'),src,lib,'/Fo:'+str(w/'driver.obj'),'/Fe:'+str(exe))
-   else:
-    lib=b/('libcapstone.a'if typ=='static'else ('libcapstone.dylib'if os.sys.platform=='darwin'else 'libcapstone.so'))
-    run('gcc' if profile=='gcc'else 'clang','-std=c11','-O2',*(['-DTEST_PRIVATE'] if typ=='static' else []),'-I',s/'include',src,lib,'-Wl,-rpath,'+str(b),'-o',exe)
-   links[typ]={}
-   for route in (('public','fixed') if typ=='static' else ('public',)):
-    stats=list(map(int,sp.check_output([exe,ns,str(int(route=='fixed'))]).split()))
-    assert len(stats)==3 and 20000<stats[1]<stats[0] and stats[2],(profile,typ,route,stats)
-    links[typ][route]=stats
+   for driver in ('branches','secondary'):
+    src=r/(driver+'.c')
+    win=os.name=='nt';exe=(b if win and typ=='shared'else w)/('check.exe'if win else 'check')
+    if win:
+     runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON'in(b/'CMakeCache.txt').read_text() else '/MD'
+     lib=b/('capstone_static.lib'if typ=='static'else'capstone.lib')
+     run('cl','/nologo','/std:c11','/O2',runtime,*(['/DTEST_PRIVATE'] if typ=='static' else []),'/I'+str(s/'include'),src,lib,'/Fo:'+str(w/'driver.obj'),'/Fe:'+str(exe))
+    else:
+     lib=b/('libcapstone.a'if typ=='static'else ('libcapstone.dylib'if os.sys.platform=='darwin'else 'libcapstone.so'))
+     run('gcc' if profile=='gcc'else 'clang','-std=c11','-O2',*(['-DTEST_PRIVATE'] if typ=='static' else []),'-I',s/'include',src,lib,'-Wl,-rpath,'+str(b),'-o',exe)
+    links[typ+"/"+driver]={}
+    for route in (('public','fixed') if typ=='static' else ('public',)):
+     stats=list(map(int,sp.check_output([exe,ns,str(int(route=='fixed'))]).split()))
+     assert len(stats)==3 and 0<stats[1]<stats[0] and stats[2],(profile,typ,route,stats)
+     assert driver=='secondary' or stats[1]>20000
+     links[typ+"/"+driver][route]=stats
   if active:
    run('cmake','--build',active_build,'--target','capstone_static',*units,'--parallel','4')
-   commands=json.loads((active_build/'compile_commands.json').read_bytes());on=[x for x in commands if 'X86_I386_DISP8_ENDING' in x['command']]
-   assert bool(on)==(tag=='fixed' and os.uname().machine=='aarch64'),(tag,on)
+   commands=json.loads((active_build/'compile_commands.json').read_bytes())
+   assert {'X86VectorFallback64.c','X86MemoryFallback32.c'} <= {Path(v['file']).name for v in commands}
    result=sp.run(['ctest','--test-dir',active_build,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],capture_output=True,text=True)
    (e/(tag+'-static-ctest.txt')).write_text(result.stdout+result.stderr)
    if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
    exe=w/'static-check';lib=active_build/'libcapstone.a'
-   run('clang','-std=c11','-O2','-DTEST_PRIVATE','-I',s/'include',src,lib,'-o',exe)
+   run('clang','-std=c11','-O2','-DTEST_PRIVATE','-I',s/'include',r/'branches.c',lib,'-o',exe)
    active_rows[tag]={route:list(map(int,sp.check_output([exe,ns,str(i)]).split()))for i,route in enumerate(('public','fixed'))}
-   assert active_rows[tag]==links['static']
+   assert active_rows[tag]==links['static/branches']
   rows[tag]=links;save('results',rows)
  assert rows['base']==rows['fixed']
  save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows))
