@@ -89,8 +89,8 @@ def prepare(r,w,build,base,stock,ice,flags,save):
     for op in (0,1):
         line='    printOperand(MI, '+str(op)+', O);'
         start=marked.index('  // Fragment 0');end=marked.index('  // Fragment 1',start)
-        fragment=marked[start:end];anchor=line+'\\n    break;';assert fragment.count(anchor)==1
-        feature='    { extern uint64_t path_counts[8]; MCOperand *x=MCInst_getOperand(MI,'+str(op)+'); ++path_counts['+str(3*op)+'+(MCOperand_isReg(x)?0:MCOperand_isImm(x)?1:2)]; }\\n'
+        fragment=marked[start:end];anchor=line+'\n    break;';assert fragment.count(anchor)==1
+        feature='    { extern uint64_t path_counts[8]; MCOperand *x=MCInst_getOperand(MI,'+str(op)+'); ++path_counts['+str(3*op)+'+(MCOperand_isReg(x)?0:MCOperand_isImm(x)?1:2)]; }\n'
         marked=marked[:start]+fragment.replace(anchor,feature+anchor)+marked[end:]
     fixed.write_text(marked)
     run('cmake','--build',build,'--target','capstone_static','--parallel','4');census_binary('marked')
