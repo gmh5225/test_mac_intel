@@ -48,7 +48,7 @@ jobs:
       - name: Prepare the x64 compiler headers and released SDK
         run: |
           sudo apt-get update -qq
-          sudo apt-get install --yes clang lld ninja-build qemu-system-x86 libzstd-dev libedit-dev libxml2-dev python3-venv
+          sudo apt-get install --yes clang lld ninja-build libzstd-dev libedit-dev libxml2-dev python3-venv
           python3 -m venv "$RUNNER_TEMP/fixture-python"
           "$RUNNER_TEMP/fixture-python/bin/pip" install --only-binary=:all: capstone==5.0.9 lief==1.0.0 unicorn==2.1.4
           chmod +x NeverC/build-portable/bin/neverc

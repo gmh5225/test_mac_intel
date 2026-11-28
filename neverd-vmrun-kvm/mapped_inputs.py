@@ -6,13 +6,14 @@ from pathlib import Path
 import sys
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--verifier", type=Path, required=True)
-    args, remaining = parser.parse_known_args()
-    spec = importlib.util.spec_from_file_location("vmrun_verifier", args.verifier)
+def load_verifier(path):
+    spec = importlib.util.spec_from_file_location("vmrun_verifier", path)
     verifier = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(verifier)
+    return verifier
+
+
+def select_mapped_input(verifier):
     original_source = verifier.source
 
     def mapped_source(options, llvm_route):
@@ -27,6 +28,14 @@ def main():
         return source.replace(tag, "0ULL"), contexts
 
     verifier.source = mapped_source
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verifier", type=Path, required=True)
+    args, remaining = parser.parse_known_args()
+    verifier = load_verifier(args.verifier)
+    select_mapped_input(verifier)
     sys.argv = [str(args.verifier), *remaining]
     verifier.main()
 

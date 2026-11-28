@@ -7,7 +7,8 @@ import lzma
 from pathlib import Path
 import shutil
 import subprocess
-import sys
+
+from mapped_inputs import load_verifier, select_mapped_input
 
 HERE = Path(__file__).resolve().parent
 NEVERD = "e0584f30c4e03a52d8305390ffee22e9d4624ab1"
@@ -23,6 +24,22 @@ def digest(path):
 def require_equal(actual, expected, label):
     if actual != expected:
         raise ValueError(f"{label}: expected {expected!r}, got {actual!r}")
+
+
+def write_guest_inputs(verifier_path, export, group, variant):
+    verifier = load_verifier(verifier_path)
+    if variant == "mapped":
+        select_mapped_input(verifier)
+    options = argparse.Namespace(baseline=False, neverd_source=None, neverd_continuation=export)
+    code, contexts = verifier.source(options, False)
+    require_equal(contexts, 50, "guest contexts")
+    group.mkdir()
+    assembly = group / "boot.s"
+    assembly.write_text(verifier.boot(64))
+    boot = group / "boot.o"
+    subprocess.run(["clang", "--target=x86_64-unknown-linux-gnu", "-c", assembly, "-o", boot],
+                   check=True)
+    return code, boot
 
 
 def main():
@@ -55,24 +72,27 @@ def main():
         export.write_bytes(lzma.decompress((HERE / "sdk/exports" / (route + ".c.xz")).read_bytes()))
         for variant in ("mapped", "tagged"):
             group = work / (variant + "-" + route)
-            command = [sys.executable]
-            if variant == "mapped":
-                command.extend([HERE / "mapped_inputs.py", "--verifier"])
-            subprocess.run([*command, verifier, "--compiler", compiler,
-                            "--neverd-continuation", export, "--keep", group], check=True)
+            code, boot = write_guest_inputs(verifier, export, group, variant)
             for level in ("O0", "O2"):
                 ref, = [g for g in catalog["guests"]
                         if (g["route"], g["vmcb_input"], g["optimization"]) == (route, variant, level)]
                 require_equal(digest(export), ref["source_sha256"], f"{group.name} NeverD C")
                 stem = group / ("guest-64-" + level)
+                src = stem.with_suffix(".c")
+                src.write_text(code)
                 ir = stem.with_suffix(".ll")
                 obj = stem.with_suffix(".sdk.o")
                 elf = stem.with_suffix(".sdk.elf")
                 image = guests / ref["image"]
+                subprocess.run([compiler, "--target=x86_64-unknown-linux-gnu", "-" + level,
+                                "-ffreestanding", "-fno-stack-protector", "-fno-pic", "-fno-pie",
+                                "-fno-lto", "-mno-red-zone", "-mno-sse", "-mno-sse2", "-mno-mmx",
+                                "-Werror", "-fno-builtin-mimalloc", "-fno-strict-aliasing",
+                                "-S", "-emit-llvm", src, "-o", ir], check=True)
                 subprocess.run([backend, ir, obj, level], check=True)
                 require_equal(digest(obj), ref["object_sha256"], f"{group.name} {level} object")
-                subprocess.run(["ld.lld", "-m", "elf_x86_64", "-T", stem.with_suffix(".ld"),
-                                stem.with_suffix(".boot.o"), obj, "-o", elf], check=True)
+                subprocess.run(["ld.lld", "-m", "elf_x86_64", "-T", HERE / "sdk/guest.ld",
+                                boot, obj, "-o", elf], check=True)
                 subprocess.run(["objcopy", "-O", "elf32-i386", elf, image], check=True)
                 require_equal(digest(image), ref["sha256"], ref["image"])
                 if "source_elf" in ref:
