@@ -30,8 +30,8 @@ windows = sys.platform == "win32"
 suffix = ".exe" if windows else ""
 locations = [Path(arg).resolve() for arg in sys.argv[3:5]]
 if not locations:
-    locations = [p / "r12-bin", p / "r18-bin"]
-toolchains = dict(zip(("r12", "r18"), locations, strict=True))
+    locations = [p / "r12-bin", p / "r19-bin"]
+toolchains = dict(zip(("r12", "r19"), locations, strict=True))
 full_pair = os.environ.get("NEVERD_PAIR_FULL_INSTALLATIONS") == "1"
 cli = p.parent / "bin" / ("neverd" + suffix)
 clis = {label: folder / ("neverd" + suffix) if full_pair else cli for label, folder in toolchains.items()}
@@ -59,7 +59,7 @@ for label, executable in clis.items():
     cli_envs[executable] = env
     provenance[label] = record
 if full_pair and "neverd" in provenance["r12"]:
-    assert provenance["r12"]["dependencies"] == provenance["r18"]["dependencies"]
+    assert provenance["r12"]["dependencies"] == provenance["r19"]["dependencies"]
 rng = random.Random(20261126)
 rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 32
 receipt = sys.argv[2] if len(sys.argv) > 2 else "perf.json"
@@ -103,13 +103,13 @@ def measure(commands):
 def report(rows):
     result = {}
     for key in ("cpu", "wall"):
-        ratios = [(r["r18"][key] / r["r12"][key] - 1) * 100 for r in rows]
+        ratios = [(r["r19"][key] / r["r12"][key] - 1) * 100 for r in rows]
         estimates = sorted(
             stats.median(rng.choices(ratios, k=len(ratios))) for _ in range(6000)
         )
         result[key] = {
             "r12_s": stats.median(r["r12"][key] for r in rows),
-            "r18_s": stats.median(r["r18"][key] for r in rows),
+            "r19_s": stats.median(r["r19"][key] for r in rows),
             "paired_pct": stats.median(ratios),
             "median_95_pct": [estimates[149], estimates[5849]],
             "iqr_pct": [stats.quantiles(ratios)[0], stats.quantiles(ratios)[2]],
@@ -137,7 +137,7 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
     for pf in matrix:
         folder = base / pf.name
         folder.mkdir()
-        builder = toolchains["r18"]
+        builder = toolchains["r19"]
         args = SimpleNamespace(mc=builder / ("llvm-mc" + suffix), llc=builder / ("llc" + suffix))
         objects = (
             m.build_linkage_objects(args, folder, pf, m.run)
@@ -228,7 +228,7 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
             for control in ((True, False) if reverse_modes else (False, True)):
                 row = {"order": order, "reverse_modes": reverse_modes}
                 for label in order:
-                    row[label] = measure(commands[k]["r18" if control else label])
+                    row[label] = measure(commands[k]["r19" if control else label])
                 (same_rows if control else rows)[k].append(row)
     for path, wanted in references.items():
         assert m.digest(Path(path)) == wanted, path
