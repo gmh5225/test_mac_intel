@@ -80,10 +80,9 @@ try:
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
         save('relative-object-info',object_info)
         select_flags=[]
-        defs=[q['command'] for q in rd(build/'compile_commands.json') if Path(q['file']).name=='X86VectorOutput.c']
-        assert len(defs)==1 and ('-DX86_PACKED_FMA_BASE_MEMORY' in defs[0])==(tag!='base')
-        save('caller-'+tag,dict(functions=function_list.splitlines(),enabled=tag!='base',table_symbols=[z.strip() for z in function_list.splitlines() if 'vex_register_' in z or 'vex_base_' in z]))
-        assert not any('vex_base_' in z for z in function_list.splitlines())
+        writer='writeVexIndexedOutput' if tag=='base' else 'writeVexMemoryOutput'
+        assert writer in function_list and not any('vex_base_' in z for z in function_list.splitlines())
+        save('caller-'+tag,dict(functions=function_list.splitlines(),enabled=tag!='base',writer=writer))
         run('clang','-O2','-std=c11','-I',base,'-I',base/'include',r/'count.c',*select_flags,
             '-Wl,--wrap=X86_writeVectorOutput',lib,'-o',w/('count-'+tag))
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60

@@ -1,7 +1,7 @@
-name: Test existing vector rows for FMA memory in real SIMD clients with PE32 and other ISA controls
+name: Measure one output writer for indexed and base FMA addresses with real SIMD and PE32 code placement
 on:
   push:
-    branches: [codex/early-packed-fma-register-rows]
+    branches: [codex/shared-sib-and-fma-record]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex3-early-fma-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-shared-writer-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
