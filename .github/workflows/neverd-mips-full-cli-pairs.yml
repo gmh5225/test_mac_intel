@@ -1,14 +1,14 @@
 name: MIPS native Release CLI comparison
 on:
   push:
-    branches: [codex/mips-r12-r19-dev-cli-pairs]
+    branches: [codex/mips-dev-r20-cli-cost]
 permissions:
   contents: read
 env:
-  BASE_PROJECT: e4429c5e1c39b645e4770efca62284eafa7eb90d
-  NEW_PROJECT: 062f3f35c7419b2af9c98bfc02f081a3aaae99c5
+  BASE_PROJECT: 298e97b8ad630a2a9d1490724a53d8e789c9ae63
+  NEW_PROJECT: fdcf278e6751b92118e436ed8e55f76f4e402e93
   BASE_LLVM: 6947b7db63e913244e0aa6de087d1ad2e791e86f
-  NEW_LLVM: b9d7617089b729e08af77a8d30e233775df64be1
+  NEW_LLVM: fdc434ee78ce15f30b884cdb2a5957c386be3e29
 jobs:
   compare:
     strategy:
@@ -80,10 +80,10 @@ jobs:
           suffix=
           if [[ "$RUNNER_OS" == Windows ]]; then suffix=.exe; fi
           if [[ "$RUNNER_OS" == Linux ]]; then extra+=('-DCMAKE_CXX_FLAGS=--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/14'); fi
-          for release in r12 r19; do
+          for release in r12 r20; do
             rev="$BASE_PROJECT"
             fork="$BASE_LLVM"
-            if [[ "$release" == r19 ]]; then rev="$NEW_PROJECT"; fork="$NEW_LLVM"; fi
+            if [[ "$release" == r20 ]]; then rev="$NEW_PROJECT"; fork="$NEW_LLVM"; fi
             git -C project checkout --detach "$rev"
             git -C project submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures
             git -C llvm-src checkout --detach "$fork"
@@ -114,7 +114,7 @@ jobs:
           cp .github/scripts/neverd-relink-bench.py "$dest/bench.py"
           cp .github/scripts/neverd_windows_child_cpu.py "$dest/"
           mv pair-installs/r12 "$dest/slot-0"
-          mv pair-installs/r19 "$dest/slot-1"
+          mv pair-installs/r20 "$dest/slot-1"
           python "$dest/bench.py" "$rounds" pairs-0.json "$dest/slot-0" "$dest/slot-1"
           mv "$dest/slot-0" "$dest/staged"
           mv "$dest/slot-1" "$dest/slot-0"

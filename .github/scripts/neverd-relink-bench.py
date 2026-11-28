@@ -30,8 +30,8 @@ windows = sys.platform == "win32"
 suffix = ".exe" if windows else ""
 locations = [Path(arg).resolve() for arg in sys.argv[3:5]]
 if not locations:
-    locations = [p / "r12-bin", p / "r19-bin"]
-toolchains = dict(zip(("r12", "r19"), locations, strict=True))
+    locations = [p / "r12-bin", p / "r20-bin"]
+toolchains = dict(zip(("r12", "r20"), locations, strict=True))
 full_pair = os.environ.get("NEVERD_PAIR_FULL_INSTALLATIONS") == "1"
 cli = p.parent / "bin" / ("neverd" + suffix)
 clis = {label: folder / ("neverd" + suffix) if full_pair else cli for label, folder in toolchains.items()}
@@ -59,7 +59,10 @@ for label, executable in clis.items():
     cli_envs[executable] = env
     provenance[label] = record
 if full_pair and "neverd" in provenance["r12"]:
-    assert provenance["r12"]["dependencies"] == provenance["r19"]["dependencies"]
+    pinned = {'r12': {'third_party/capstone': '19cb1f66cb67d44e47ae8d4a10686549cb75e73f', 'third_party/unicorn': '456fbb3b4f4b1c08ac95a562b736cd289c286ff4', 'signatures': 'ef1af4c1447bbb38a227335c51e8afc7631772f0'}, 'r20': {'third_party/capstone': '19cb1f66cb67d44e47ae8d4a10686549cb75e73f', 'third_party/unicorn': 'c3b31533f0707790afbb294427d6a99d7232259a', 'signatures': 'ef1af4c1447bbb38a227335c51e8afc7631772f0'}}
+    for release, expected in pinned.items():
+        assert all(provenance[release]["dependencies"][name] == revision for name, revision in expected.items())
+    assert {k: v for k, v in provenance["r12"]["dependencies"].items() if k not in pinned["r12"]} == {k: v for k, v in provenance["r20"]["dependencies"].items() if k not in pinned["r20"]}
 rng = random.Random(20261126)
 rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 32
 receipt = sys.argv[2] if len(sys.argv) > 2 else "perf.json"
@@ -103,13 +106,13 @@ def measure(commands):
 def report(rows):
     result = {}
     for key in ("cpu", "wall"):
-        ratios = [(r["r19"][key] / r["r12"][key] - 1) * 100 for r in rows]
+        ratios = [(r["r20"][key] / r["r12"][key] - 1) * 100 for r in rows]
         estimates = sorted(
             stats.median(rng.choices(ratios, k=len(ratios))) for _ in range(6000)
         )
         result[key] = {
             "r12_s": stats.median(r["r12"][key] for r in rows),
-            "r19_s": stats.median(r["r19"][key] for r in rows),
+            "r20_s": stats.median(r["r20"][key] for r in rows),
             "paired_pct": stats.median(ratios),
             "median_95_pct": [estimates[149], estimates[5849]],
             "iqr_pct": [stats.quantiles(ratios)[0], stats.quantiles(ratios)[2]],
@@ -137,7 +140,7 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
     for pf in matrix:
         folder = base / pf.name
         folder.mkdir()
-        builder = toolchains["r19"]
+        builder = toolchains["r20"]
         args = SimpleNamespace(mc=builder / ("llvm-mc" + suffix), llc=builder / ("llc" + suffix))
         objects = (
             m.build_linkage_objects(args, folder, pf, m.run)
@@ -228,7 +231,7 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
             for control in ((True, False) if reverse_modes else (False, True)):
                 row = {"order": order, "reverse_modes": reverse_modes}
                 for label in order:
-                    row[label] = measure(commands[k]["r19" if control else label])
+                    row[label] = measure(commands[k]["r20" if control else label])
                 (same_rows if control else rows)[k].append(row)
     for path, wanted in references.items():
         assert m.digest(Path(path)) == wanted, path
