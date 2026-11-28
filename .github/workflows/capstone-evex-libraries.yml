@@ -1,7 +1,7 @@
-name: Isolate compiler-training gains by replacing one Capstone object at a time on real programs
+name: Measure the two profile-selected Intel operand calls independently on real code
 on:
   push:
-    branches: [codex/attribute-trained-printer-and-decoder]
+    branches: [codex/inline-first-x86-operands]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: ea546fe8c9d7b05be844398dd5301dd4735d0eb2
+          ref: 6102b82da67070c3de4802e521a50b85b1bfb086
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: f9c00d8a7f0148bff18d1fbfa879bf7ce8c407a0
+          ref: bd0b5308b4b60b34587b7ef59cd25fe0dc3c877f
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: isolated-printer-decoder-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: first-operand-callsite-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
