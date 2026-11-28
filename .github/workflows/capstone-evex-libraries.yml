@@ -1,7 +1,7 @@
-name: Isolate the observed PE32 code and read-only data shifts independently using the released six-ISA decoder
+name: Independently vary PE32 text and constant placement, preserving all three Clang read-only input sections
 on:
   push:
-    branches: [codex/i386-code-data-factorial]
+    branches: [codex/i386-code-data-elf-layout]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -55,6 +55,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-address-factors-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-elf-factors-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

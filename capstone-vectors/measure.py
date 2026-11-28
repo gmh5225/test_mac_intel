@@ -48,7 +48,7 @@ try:
     images={};geom={};objs={}
     for tag,(text,data) in tags.items():
         asm=''
-        for n,name,attr in [(text,'.cs_x86_i386_text','ax'),(data,'.cs_x86_i386_rodata','a')]:
+        for n,name,attr in [(text,'.cs_x86_evex_output','ax'),(data,'.cs_x86_evex_output_rodata','a')]:
             if n:
                 line=f'.pushsection {name},"{attr}",@progbits\\n.zero {n}\\n.popsection'
                 asm+='__asm__('+json.dumps(line.replace('\\n','\n'))+');\n'
@@ -59,7 +59,8 @@ try:
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         obj=next(build.rglob('X86Vex32Output.c.o'))
-        geom[tag]={k:geometry(v,(text,data))for k,v in [('member',obj),('client',w/('x86-'+tag))]}
+        geom[tag]={k:geometry(v)for k,v in [('member',obj),('client',w/('x86-'+tag))]}
+        save('geometry-'+tag,geom[tag])
         objs[tag]={str(z.relative_to(build)):sha(z)for z in build.rglob('*.c.o')}
         images[tag]=dict(x86=sha(w/('x86-'+tag)),archive=sha(lib))
     unit.write_text(original)
