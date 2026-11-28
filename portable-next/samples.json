@@ -1,0 +1,92 @@
+{
+  "url": "https://github.com/cloudflare/ebpf_exporter/releases/download/v2.5.1/examples.x86_64.tar.gz",
+  "sha256": "1ac4e75b0e368699c49e3d38ef80d1f3782d83f90cfd2f17ae0b1b406f0f9483",
+  "repo": "cloudflare/ebpf_exporter",
+  "version": "v2.5.1",
+  "programs": {
+    "biolatency": {
+      "member": "examples/biolatency.bpf.o",
+      "sha256": "0eb29fe3702bdc81d3c85176336190ae46b00efada4cc303263cb17988df7983",
+      "sections": [
+        {
+          "name": "raw_tp/block_rq_insert",
+          "bytes": 160,
+          "sha256": "1d037110aa9603352850358440e3cc7d2881d137c7dba440d2a0bc94ebda7456"
+        },
+        {
+          "name": "raw_tp/block_rq_issue",
+          "bytes": 160,
+          "sha256": "1d037110aa9603352850358440e3cc7d2881d137c7dba440d2a0bc94ebda7456"
+        },
+        {
+          "name": "raw_tp/block_rq_complete",
+          "bytes": 1680,
+          "sha256": "6244a9265687bcd43b8dfcec2289500e4ad321523cabb0bd583799f73f4350f4"
+        }
+      ]
+    },
+    "cachestat": {
+      "member": "examples/cachestat.bpf.o",
+      "sha256": "75bfa7f37712168855719a8ac0b35b37d8579cfd9a78bcb23bb54cdf3e25efc2",
+      "sections": [
+        {
+          "name": "fentry/mark_page_accessed",
+          "bytes": 224,
+          "sha256": "ce1c835da950ea8b805479b42267bbb83b60f9913c83554519b2f7cded17de4a"
+        },
+        {
+          "name": "fentry/mark_buffer_dirty",
+          "bytes": 224,
+          "sha256": "eec26342fecfae6111b964354e5d59f4f3b8a2c7c0080914f12f64e9147dd66a"
+        },
+        {
+          "name": "fentry/add_to_page_cache_lru",
+          "bytes": 224,
+          "sha256": "7d8a3719ea4024a33aab0589b90c83469abed5fb8aceb2750535d67807c5ed52"
+        },
+        {
+          "name": "raw_tp/writeback_dirty_folio",
+          "bytes": 224,
+          "sha256": "a936517cbe440fb0334f1123d75088788239dc67cc56599015cfc295962dd11d"
+        }
+      ]
+    },
+    "llcstat": {
+      "member": "examples/llcstat.bpf.o",
+      "sha256": "cb931d8cdd936fb6eb7303d3ffac448d9c8261dc5a27c322f283e935c2d641c1",
+      "sections": [
+        {
+          "name": "perf_event/type=0,config=3,frequency=1",
+          "bytes": 232,
+          "sha256": "b4db7ad404cb6666bdf2a68ab57e76a91e78444cc8247f8a9960c25011c24965"
+        },
+        {
+          "name": "perf_event/type=0,config=2,frequency=1",
+          "bytes": 232,
+          "sha256": "b4db7ad404cb6666bdf2a68ab57e76a91e78444cc8247f8a9960c25011c24965"
+        }
+      ]
+    },
+    "softirq-latency": {
+      "member": "examples/softirq-latency.bpf.o",
+      "sha256": "db6d97cfe12ea1190a0e14a48c0a8ab6199ef5816621b330b0cba3ad1255054a",
+      "sections": [
+        {
+          "name": "tp_btf/softirq_raise",
+          "bytes": 192,
+          "sha256": "f785a5492743d22dfdbd1c04c0cbe60fe4cc7faa45c8ddd22c52833f64adab87"
+        },
+        {
+          "name": "tp_btf/softirq_entry",
+          "bytes": 1360,
+          "sha256": "a222180d27b61f87b3885814c5df2474ede7dd2004079796784d6bd8087f1019"
+        },
+        {
+          "name": "tp_btf/softirq_exit",
+          "bytes": 1176,
+          "sha256": "72504f9cd21a6e125db71f65139f260fe4388352c20fbe87ca08ae0d5d7f4de1"
+        }
+      ]
+    }
+  }
+}
