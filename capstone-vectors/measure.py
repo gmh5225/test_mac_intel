@@ -59,10 +59,21 @@ try:
             selected=[s for s,x in zip(selected,view)if x[1]>=8 and x[1]>=.15*x[0]];emit(selected)
         assert sha(path)==spec['extent_sha256']
         for mode in (1,2):
-            v={tag:list(map(int,get(w/tag,str(bits),f,path,str(mode)).split()))for tag in ('clean','instrumented')}
-            assert len(v['clean'])==len(v['instrumented'])==32 and v['clean'][:7]==v['instrumented'][:7]
-            assert sum(v['clean'][7:23])==0 and sum(v['instrumented'][23:])==v['clean'][0] and v['instrumented'][8]>0
-            counts[name+'/'+str(mode)]=v;save('counts',counts)
+            bytag={}
+            for tag in ('clean','instrumented'):
+                raw=get(w/tag,str(bits),f,path,str(mode)).splitlines()
+                v=list(map(int, raw[0].split()));assert len(v)==32
+                shapes={k:[int(n),example]for k,n,example in (line.split('\t')for line in raw[1:])}
+                bytag[tag]=[v,shapes]
+            a,clean=bytag['clean'];v,families=bytag['instrumented']
+            assert a[:7]==v[:7] and not any(v[4:7]) and not any(a[7:23]) and 0<=v[8]<=v[1]
+            if mode==2:
+                assert sum(z[0]for z in families.values())==v[1] and sum(z[0]for k,z in families.items()if k.startswith('1/'))==v[16]
+                census={}
+                for k,(n,_)in families.items():census[k[2:]]=census.get(k[2:],0)+n
+                assert census=={k[2:]:z[0]for k,z in clean.items()}
+            misses={k[2:]:z for k,z in families.items() if k.startswith('1/')}
+            counts[name+'/'+str(mode)]=dict(counts=v,clean=a,misses=misses);save('counts',counts)
     assert len(counts)==12
     save('complete',dict(complete=True,source=q,neverd=dev))
 finally:

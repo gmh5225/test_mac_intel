@@ -1,3 +1,5 @@
+#include <map>
+#include <string>
 #include <capstone/capstone.h>
 #include "arch/X86/X86ScanAdapter.h"
 #include <array>
@@ -9,6 +11,34 @@
 #include <vector>
 
 extern "C" { uint64_t path_counts[8]{}; }
+struct Family { uint64_t count = 0; std::string example; };
+static std::map<std::string, Family> families;
+static void record_family(const cs_insn &record, bool general) {
+    const uint8_t *code = record.bytes;
+    unsigned lead = code[0], map = 0, pp = 0, w = 0, ll = 0, opcode = 0;
+    const unsigned length = record.size;
+    if (lead == 0xc5 && length >= 3) {
+        map = 1; pp = code[1] & 3; ll = (code[1] >> 2) & 1; opcode = code[2];
+    } else if (lead == 0xc4 && length >= 4) {
+        map = code[1] & 31; pp = code[2] & 3; ll = (code[2] >> 2) & 1; w = code[2] >> 7; opcode = code[3];
+    } else if (lead == 0x62 && length >= 5) {
+        map = code[1] & 7; pp = code[2] & 3; w = code[2] >> 7; ll = (code[3] >> 5) & 3; opcode = code[4];
+    }
+    char shape[192];
+    const auto &x = record.detail->x86;
+    const char *address = !x.encoding.modrm_offset ? "implicit" : x.modrm >= 0xc0 ? "reg" :
+            (x.modrm & 7) == 4 ? "sib" : (x.modrm & 0xc7) == 5 ? (x.addr_size == 8 ? "rip" : "absolute") : "base";
+    // For legacy encodings the public opcode array and REX.W distinguish forms.
+    if (!map) { opcode = x.opcode[0] | unsigned(x.opcode[1]) << 8 | unsigned(x.opcode[2]) << 16; w = (x.rex >> 3) & 1; }
+    std::snprintf(shape,sizeof(shape),"%u/%s/%02x/m%u/p%u/w%u/l%u/op%x/%s/d%ui%u",unsigned(general),
+        record.mnemonic,lead,map,pp,w,ll,opcode,address,x.encoding.disp_size,x.encoding.imm_size);
+    auto &item = families[shape];
+    if (!item.count++) {
+        char bytes[2*sizeof(record.bytes)+1] = {};
+        for (unsigned i=0;i<length;++i) std::snprintf(bytes+2*i,3,"%02x",code[i]);
+        item.example=bytes;
+    }
+}
 static uint64_t mix(uint64_t x, const void *data, size_t size) {
     auto p=static_cast<const uint8_t*>(data);
     for (size_t i=0;i<size;++i) x=(x^p[i])*UINT64_C(1099511628211);
@@ -36,6 +66,7 @@ int main(int argc,char **argv) {
                 std::memset(path_counts,0,sizeof(path_counts));
                 ok[i]=i?X86_disasmIterText(h[i],&p[i],&left[i],&ip[i],x):cs_disasm_iter(h[i],&p[i],&left[i],&ip[i],x);
                 if(path_counts[1]>1)return 6;
+                if (i && ok[i] && det[i]) record_family(*x, path_counts[1]!=0);
                 which[i]=ok[i]?1+(path_counts[1]!=0):0;
                 for(unsigned k=0;k<8;++k)sums[i][k]+=path_counts[k];
                 if(ok[i]){
@@ -56,5 +87,7 @@ int main(int argc,char **argv) {
     for(auto n:disagree)std::printf(" %" PRIu64,n);
     for(auto &row:sums)for(auto v:row)std::printf(" %" PRIu64,v);
     for(auto &row:groups)for(auto v:row)std::printf(" %" PRIu64,v);
-    std::puts("");for(unsigned i=0;i<2;++i){cs_free(rec[i],1);cs_close(h+i);}return 0;
+    std::puts("");
+    for(auto &kv:families)std::printf("%s\t%" PRIu64 "\t%s\n",kv.first.c_str(),kv.second.count,kv.second.example.c_str());
+    for(unsigned i=0;i<2;++i){cs_free(rec[i],1);cs_close(h+i);}return 0;
 }
