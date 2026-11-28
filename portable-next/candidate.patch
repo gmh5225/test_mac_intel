@@ -1,295 +1,34 @@
-diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
-index bc315806..8f05e235 100644
---- a/arch/X86/X86GenMappingCounts.inc
-+++ b/arch/X86/X86GenMappingCounts.inc
-@@ -517,9 +517,9 @@ static const uint16_t x86_mapping_counts[] = {
- 	32, // X86_INC8r
- 	0, // X86_INCSSPD
- 	0, // X86_INCSSPQ
--	16418, // X86_INSB
-+	16419, // X86_INSB
- 	16419, // X86_INSL
--	16418, // X86_INSW
-+	16419, // X86_INSW
- 	1122, // X86_INT
- 	1089, // X86_INT1
- 	1122, // X86_INT3
-@@ -2446,13 +2446,13 @@ static const uint16_t x86_mapping_counts[] = {
- 	32, // X86_INC8r
- 	0, // X86_INCSSPD
- 	0, // X86_INCSSPQ
--	16418, // X86_INSB
-+	16419, // X86_INSB
- 	1024, // X86_INSERTPSrm
- 	1024, // X86_INSERTPSrr
- 	1024, // X86_INSERTQ
- 	1024, // X86_INSERTQI
- 	16419, // X86_INSL
--	16418, // X86_INSW
-+	16419, // X86_INSW
- 	1122, // X86_INT
- 	1089, // X86_INT1
- 	1122, // X86_INT3
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 735660ea..20a97ed4 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -10491,6 +10491,9 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- 				}
- 				break;
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 21414e7a..d5115be6 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -11,11 +11,11 @@
+ #include <emmintrin.h>
+ #include "../../MathExtras.h"
  
-+			case X86_INS_INSB:
-+			case X86_INS_INSW:
-+			case X86_INS_INSD:
- 			case X86_INS_SCASB:
- 			case X86_INS_SCASD:
- 			case X86_INS_SCASW:
-@@ -10498,32 +10501,19 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- 			case X86_INS_STOSB:
- 			case X86_INS_STOSD:
- 			case X86_INS_STOSQ:
--			case X86_INS_STOSW:
--				switch (mode) {
--				default:
--					break;
--				case CS_MODE_16:
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_EDI, X86_REG_DI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_EDI, X86_REG_DI);
--					break;
--				case CS_MODE_64:
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_EDI, X86_REG_RDI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_EDI, X86_REG_RDI);
--					break;
--				}
-+			case X86_INS_STOSW: {
-+				cs_detail *detail = insn->detail;
-+				x86_reg reg = X86_REG_EDI;
-+				if (detail->x86.addr_size == 2)
-+					reg = X86_REG_DI;
-+				else if (detail->x86.addr_size == 8)
-+					reg = X86_REG_RDI;
-+
-+				/* The mapping generator checks these destination slots. */
-+				detail->regs_read[1] = reg;
-+				detail->regs_write[0] = reg;
- 				break;
-+			}
- 
- 			case X86_INS_CMPSB:
- 			case X86_INS_CMPSD:
-@@ -10618,35 +10608,6 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- 				}
- 				break;
- 
--			case X86_INS_INSB:
--			case X86_INS_INSW:
--			case X86_INS_INSD:
--				switch (mode) {
--				default:
--					break;
--				case CS_MODE_16:
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_EDI, X86_REG_DI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_EDI, X86_REG_DI);
--					break;
--				case CS_MODE_64:
--					arr_replace(
--						insn->detail->regs_read,
--						insn->detail->regs_read_count,
--						X86_REG_EDI, X86_REG_RDI);
--					arr_replace(
--						insn->detail->regs_write,
--						insn->detail->regs_write_count,
--						X86_REG_EDI, X86_REG_RDI);
--					break;
--				}
--				break;
--
- 			case X86_INS_OUTSB:
- 			case X86_INS_OUTSW:
- 			case X86_INS_OUTSD:
-diff --git a/arch/X86/X86MappingInsn.inc b/arch/X86/X86MappingInsn.inc
-index 42c2a56c..5c15e6b8 100644
---- a/arch/X86/X86MappingInsn.inc
-+++ b/arch/X86/X86MappingInsn.inc
-@@ -6229,7 +6229,7 @@
+-/* The target is above HEX_THRESHOLD. Expand all sixteen nibbles, then use
+- * the zero-filled tail to copy its significant digits directly to op_str. */
++/* Branch targets above HEX_THRESHOLD use one ASCII byte per hex digit. */
+ static void writeRelativeHex(char *out, uint64_t value)
  {
- 	X86_INSB, X86_INS_INSB, 0,
- #ifndef CAPSTONE_DIET
--	{ X86_REG_DX, X86_REG_EFLAGS, 0 }, { X86_REG_EDI, 0 }, { 0 }, 0, 0
-+	{ X86_REG_DX, X86_REG_EDI, X86_REG_EFLAGS, 0 }, { X86_REG_EDI, 0 }, { 0 }, 0, 0
- #endif
- },
- 
-@@ -6271,7 +6271,7 @@
- {
- 	X86_INSW, X86_INS_INSW, 0,
- #ifndef CAPSTONE_DIET
--	{ X86_REG_DX, X86_REG_EFLAGS, 0 }, { X86_REG_EDI, 0 }, { 0 }, 0, 0
-+	{ X86_REG_DX, X86_REG_EDI, X86_REG_EFLAGS, 0 }, { X86_REG_EDI, 0 }, { 0 }, 0, 0
- #endif
- },
- 
-@@ -17835,7 +17835,7 @@
- {
- 	X86_STOSQ, X86_INS_STOSQ, 0,
- #ifndef CAPSTONE_DIET
--	{ X86_REG_RAX, X86_REG_RDI, X86_REG_EFLAGS, 0 }, { X86_REG_RDI, 0 }, { 0 }, 0, 0
-+	{ X86_REG_RAX, X86_REG_EDI, X86_REG_EFLAGS, 0 }, { X86_REG_EDI, 0 }, { 0 }, 0, 0
- #endif
- },
- 
-diff --git a/arch/X86/X86MappingInsn_reduce.inc b/arch/X86/X86MappingInsn_reduce.inc
-index d55e55ac..fb855273 100644
---- a/arch/X86/X86MappingInsn_reduce.inc
-+++ b/arch/X86/X86MappingInsn_reduce.inc
-@@ -3590,7 +3590,7 @@
- {
- 	X86_INSB, X86_INS_INSB, 0,
- #ifndef CAPSTONE_DIET
--	{ X86_REG_DX, X86_REG_EFLAGS, 0 }, { X86_REG_EDI, 0 }, { 0 }, 0, 0
-+	{ X86_REG_DX, X86_REG_EDI, X86_REG_EFLAGS, 0 }, { X86_REG_EDI, 0 }, { 0 }, 0, 0
- #endif
- },
- 
-@@ -3604,7 +3604,7 @@
- {
- 	X86_INSW, X86_INS_INSW, 0,
- #ifndef CAPSTONE_DIET
--	{ X86_REG_DX, X86_REG_EFLAGS, 0 }, { X86_REG_EDI, 0 }, { 0 }, 0, 0
-+	{ X86_REG_DX, X86_REG_EDI, X86_REG_EFLAGS, 0 }, { X86_REG_EDI, 0 }, { 0 }, 0, 0
- #endif
- },
- 
-@@ -9302,7 +9302,7 @@
- {
- 	X86_STOSQ, X86_INS_STOSQ, 0,
- #ifndef CAPSTONE_DIET
--	{ X86_REG_RAX, X86_REG_RDI, X86_REG_EFLAGS, 0 }, { X86_REG_RDI, 0 }, { 0 }, 0, 0
-+	{ X86_REG_RAX, X86_REG_EDI, X86_REG_EFLAGS, 0 }, { X86_REG_EDI, 0 }, { 0 }, 0, 0
- #endif
- },
- 
-diff --git a/suite/synctools/x86_mapping_counts.py b/suite/synctools/x86_mapping_counts.py
-index e7704042..fb7b9dd2 100644
---- a/suite/synctools/x86_mapping_counts.py
-+++ b/suite/synctools/x86_mapping_counts.py
-@@ -132,6 +132,13 @@ def generate(directory, suffix):
-                 and rows[index + 1][2] == "X86_INS_" + family[1],
-                 "DIET integer compares require the adjacent typed alternate mapping",
-             )
-+        if re.fullmatch(r"X86_INS_(?:INS[BWD]|(?:SCAS|STOS)[BWDQ])", row[2]):
-+            reads = [reg.strip() for reg in row[3].split(",")]
-+            writes = [reg.strip() for reg in row[4].split(",")]
-+            require(
-+                reads[1:2] == ["X86_REG_EDI"] and writes[:1] == ["X86_REG_EDI"],
-+                f"{row[1]} must have the string destination in read[1] and write[0]",
-+            )
-         name = row[1]
-         require(
-             name in enum and enum[name] > previous,
-diff --git a/tests/unit/x86_reg_access.c b/tests/unit/x86_reg_access.c
-index d9dd18e2..6ecbda98 100644
---- a/tests/unit/x86_reg_access.c
-+++ b/tests/unit/x86_reg_access.c
-@@ -772,6 +772,68 @@ static bool check_scalar_segment_reads(void)
- 	return true;
- }
- 
-+/* INS, SCAS and STOS report their implicit destination with text disabled. */
-+static bool check_string_destination(void)
-+{
-+	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
-+	const x86_reg normal[] = { X86_REG_DI, X86_REG_EDI, X86_REG_RDI };
-+	const x86_reg overridden[] = { X86_REG_EDI, X86_REG_DI, X86_REG_EDI };
-+	const struct {
-+		uint8_t prefix;
-+		uint8_t opcode;
-+	} forms[] = {
-+		{ 0, 0x6c }, { 0, 0x6d },    { 0x66, 0x6d }, { 0, 0xaa },
-+		{ 0, 0xab }, { 0x66, 0xab }, { 0x48, 0xab }, { 0, 0xae },
-+		{ 0, 0xaf }, { 0x66, 0xaf }, { 0x48, 0xaf },
-+	};
-+	for (unsigned m = 0; m < 3; ++m) {
-+		csh h;
-+		if (cs_open(CS_ARCH_X86, modes[m], &h) != CS_ERR_OK)
-+			return false;
-+		bool ok = cs_option(h, CS_OPT_DETAIL, CS_OPT_ON) == CS_ERR_OK &&
-+			  cs_option(h, CS_OPT_TEXT, CS_OPT_OFF) == CS_ERR_OK;
-+		for (unsigned addr = 0; addr < 2 && ok; ++addr) {
-+			x86_reg dest = addr ? overridden[m] : normal[m];
-+			for (unsigned op = 0;
-+			     op < sizeof(forms) / sizeof(forms[0]) && ok;
-+			     ++op) {
-+				if (forms[op].prefix == 0x48 &&
-+				    modes[m] != CS_MODE_64)
-+					continue;
-+				uint8_t bytes[3];
-+				size_t len = 0;
-+				if (addr)
-+					bytes[len++] = 0x67;
-+				if (forms[op].prefix)
-+					bytes[len++] = forms[op].prefix;
-+				bytes[len++] = forms[op].opcode;
-+				cs_insn *insn;
-+				ok = cs_disasm(h, bytes, len, 0, 1, &insn) == 1;
-+				if (ok) {
-+					for (unsigned i = 0; i < 3; ++i) {
-+						bool expected = normal[i] ==
-+								dest;
-+						ok &= cs_reg_read(h, insn,
-+								  normal[i]) ==
-+						      expected;
-+						ok &= cs_reg_write(h, insn,
-+								   normal[i]) ==
-+						      expected;
-+					}
-+					cs_free(insn, 1);
-+				}
-+			}
-+		}
-+		cs_close(&h);
-+		if (!ok) {
-+			fprintf(stderr, "string destination index in mode %u\n",
-+				modes[m]);
-+			return false;
-+		}
+-	const uint64_t big = __builtin_bswap64(value);
++	const uint64_t big = X86_FIXED_WIDE ? __builtin_bswap64(value) :
++					      __builtin_bswap32((uint32_t)value);
+ 	const __m128i bytes = _mm_loadl_epi64((const __m128i *)(const void *)&big);
+ 	const __m128i nibbles = _mm_and_si128(
+ 		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
+@@ -24,6 +24,14 @@ static void writeRelativeHex(char *out, uint64_t value)
+ 	const __m128i ascii = _mm_add_epi8(
+ 		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
+ 		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
++	if (!X86_FIXED_WIDE) {
++		/* All eight i386 digits fit in the low lane, most significant first. */
++		unsigned shift = 8 * (CountLeadingZeros_32((uint32_t)value) / 4);
++		uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii) >> shift;
++		memcpy(out, "0x", 2);
++		memcpy(out + 2, &digits, sizeof(digits));
++		return;
 +	}
-+	return true;
-+}
-+
- int main(void)
- {
- 	if (cs_support(CS_SUPPORT_DIET))
-@@ -783,10 +845,10 @@ int main(void)
- 		cs_close(&handle);
- 		return 1;
- 	}
--	bool success = check_implicit_copies(handle) && check_test_operands() &&
--		       check_scalar_move_flags() &&
--		       check_scalar_segment_reads() &&
--		       check_vector_compare_flags();
-+	bool success =
-+		check_string_destination() && check_implicit_copies(handle) &&
-+		check_test_operands() && check_scalar_move_flags() &&
-+		check_scalar_segment_reads() && check_vector_compare_flags();
- 	cs_close(&handle);
- 	return success ? 0 : 1;
- }
+ 	char digits[32];
+ 	_mm_storeu_si128((__m128i *)(void *)digits, ascii);
+ 	_mm_storeu_si128((__m128i *)(void *)(digits + 16), _mm_setzero_si128());
