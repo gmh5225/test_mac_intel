@@ -30,6 +30,9 @@ TESTS = {
         "X86ModeFastSystemTest.FaultsPrecedeFastTransferStateWrites",
         "X86ModeFastSystemTest.SingleStepUsesTheRetiredFullAddressAndStack",
         "X86ModeFastSystemTest.VM86EnterAndRealAddressFaultUseTheirOriginalModes",
+        MODE + "DeadlineMsrReadsWritesAndMaskingUseGuestTime",
+        MODE + "DeadlineAtHaltWaitsThroughSmiAndRsm",
+        MODE + "OriginalDeadlineMsrsAndPendingEdgesMatchKvm",
         MODE + "SmiUsesPrivateRAMAndRsmHonorsFirmwareEdits",
         MODE + "RsmRestoresNormalizedDebugStateAndRejectsInvalidControlsBeforePaeReload",
         MODE + "RsmDebugUsesFirmwareBeforeCommitAndRestoredTablesAfterCommit",
@@ -48,6 +51,9 @@ TESTS = {
         "X86ModeSgxThreadTest.PrefixedTransfersPreserveNextPCAndFullOperands",
         "X86ModeSgxThreadTest.EncluEncodingFaultsPrecedeLeafAndOperandAccess",
         "X86ModeSgxThreadTest.EnclaveKeyAndReportFaultBeforePrivateOperands",
+        "X86ModeSgxThreadTest.BoundKeyPlatformChecksVersionsBeforeWriting",
+        "X86ModeSgxThreadTest.LocalReportMatchesIntelSDKWithAliasedDataAndOutput",
+        "X86ModeSgxThreadTest.ReportSerializesKssIdentityAndZeroesReservedBytes",
         "X86ModeSgxThreadTest.KeyAndReportCheckOperandsInArchitecturalOrder",
         "X86ModeSgxThreadTest.KeyErrorsRetireWithoutWritingOutputOrLeavingEnclave",
         "X86ModeSgxThreadTest.KeyRequestSurvivesOutputPageTableBackingRepair",
@@ -99,8 +105,11 @@ def main():
                     "skipped" if case.find("skipped") is not None else "passed")
                 skip = case.find("skipped")
                 reason = skip.get("message", "") if skip is not None else ""
-                unavailable_oracle = (name == KVM_ORACLE and status == "skipped"
-                                      and "KVM unavailable:" in reason)
+                unavailable_oracle = status == "skipped" and (
+                    (name == KVM_ORACLE and "KVM unavailable:" in reason) or
+                    (name == MODE + "OriginalDeadlineMsrsAndPendingEdgesMatchKvm" and
+                     ("KVM TSC-deadline timer unavailable" in reason or "KVM unavailable:" in reason))
+                )
                 report["cases"].append({"name": name, "status": status,
                                         **({"reason": reason} if unavailable_oracle else {})})
                 failed |= (status != "passed" and not unavailable_oracle) or name in seen
