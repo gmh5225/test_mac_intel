@@ -1,7 +1,7 @@
-name: Time the dedicated MIPS operand pass across real programs, check public APIs and require identical six-backend products
+name: Time the verified MIPS corpus using its declared ELF architecture
 on:
   push:
-    branches: [codex/mips-dedicated-exact-operand-pass]
+    branches: [codex/mips-dedicated-native-timing]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
