@@ -1,7 +1,7 @@
-name: Compare published native x86 decode, text and detail against both iced formatters
+name: Sample the actual native instruction addresses during released Capstone and iced formatting
 on:
   push:
-    branches: [codex/bpf-token-capstone-iced-comparison]
+    branches: [codex/released-x86-format-sampled-pcs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: token-release-hardware-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: release-format-pcs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

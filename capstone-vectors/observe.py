@@ -1,39 +1,69 @@
-import math,os,random
-import subprocess as sp
-from probe import hardware
+"""Sample post-warmup PCs in the same released executable for every route."""
+from bisect import bisect_right
+from collections import Counter
+from pathlib import Path
+import hashlib,math,os,random,re,subprocess as sp
 
 def measure_all(r,w,cases,save):
- exe=w/'runner';isa=os.uname().machine;prefix=['setarch',isa,'-R'];all_times={};all_counts={}
- def args(case,label,n):
-  mode,blob,path,bits=case
-  return [exe,label.partition('+')[0],str(mode),str(n),blob,path,str(bits)]
- def visit(case,label,n):return list(map(int,sp.check_output(prefix+args(case,label,n),text=True).split()))
- with hardware(r,w,save) as (groups,pmu):
-  for name,case in cases.items():
-   mode=case[0];tags=['capstone','private','iced','iced+copy'] if mode==0 else ['capstone','private','private+copy','iced','fast','fast+copy']
-   warm={t:visit(case,t,1)for t in tags};assert all(len(v)==6 and v[2:5]==warm['private'][2:5] for v in warm.values())
-   n=max(1,math.ceil(15e6/min(v[0]for v in warm.values())));signatures={t:visit(case,t,n)[2:]for t in tags}
-   def blocks(labels,count,reader,seed):
-    series=[];order=list(labels);rng=random.Random(name+'/'+seed)
-    for _ in range(count):
-     rng.shuffle(order);block={}
-     for t in order+order[::-1]:
-      v=reader(t)
-      if t in block:
-       for k,value in v.items():block[t][k]+=value
-      else:block[t]=v
-     series.append(block)
-    return series
-   def time(t):
-    got=visit(case,t,n);assert got[2:]==signatures[t];return dict(cpu=got[0],wall=got[1])
-   tm=blocks(tags,17,time,'elapsed')
-   all_times[name]=dict(reps=n,attempts=sum(warm['private'][2:4]),checks=signatures,blocks=tm);save('real-times',all_times)
-   if mode and name.split('/')[0]in ('putty-32-0.85','libmvec-amd64'):
-    data={}
-    for group,events in groups.items():
-     def read(t):
-      ok,counts,stdout,diag=pmu(events,args(case,t,n));assert ok and list(map(int,stdout.split()))[2:]==signatures[t],(name,t,group,diag)
-      return counts
-     data[group]=blocks(['private','capstone','fast','fast+copy'],13,read,group)
-    all_counts[name]=dict(reps=n,attempts=all_times[name]['attempts'],events=data);save('hardware-events',all_counts)
- assert len(all_times)==18 and len(all_counts)==4
+    exe=w/'runner';preload=w/'sample.so';dump=w/'addresses.txt'
+    call=lambda *args,**kw:sp.check_output(args,text=True,**kw)
+    call('cc','-std=c11','-O2','-shared','-fPIC',r/'sample.c','-ldl','-o',preload)
+    smoke=(r/'smoke.c').read_text().replace('i < 1000000;', 'i < 30000000;');(w/'smoke.c').write_text(smoke)
+    call('cc','-std=c11','-O2','-fno-builtin-clock',w/'smoke.c','-o',w/'smoke')
+    prefix=['setarch',os.uname().machine,'-R']
+    def sample(args,period):
+        env=dict(os.environ,LD_PRELOAD=str(preload),ND_IP_PERIOD_US=str(period),ND_IP_LOG=str(dump))
+        output=call(*prefix,*args,env=env);ips=[(int(row.split()[0],16),row.split()[1])for row in dump.read_text().splitlines()]
+        dump.unlink();return output,ips
+    _,off=sample([w/'smoke','0'],997);_,on=sample([w/'smoke','1'],997)
+    assert not off and any(z[1]=='smoke'for z in on),[off,on]
+    save('active-window',dict(inactive=len(off),active=len(on),library_sha256=hashlib.sha256(preload.read_bytes()).hexdigest()))
+    starts=[];symbols={}
+    for ln in call('nm','-Sn','--defined-only',exe).splitlines():
+        parts=ln.split(maxsplit=3)
+        if len(parts)!=4 or parts[2]not in ('t','T','w','W','i','I'):continue
+        address=int(parts[0],16);size=int(parts[1],16)
+        if size and (address not in symbols or size>symbols[address][1]):symbols[address]=(parts[3],size)
+    starts=sorted(symbols)
+    def lookup(ip,module):
+        if module!='runner':return '['+module+']'
+        k=bisect_right(starts,ip)-1
+        if k<0:return '[runner:unknown]'
+        start=starts[k];name,size=symbols[start]
+        return name+'@'+hex(start) if ip<start+size else '[runner:unknown]'
+    rows={};seen=Counter();profiles={};periods=(997,1999,1399)
+    for name,case in cases.items():
+        mode,blob,spans,bits=case
+        if not mode:continue
+        def args(tag,n):return [exe,tag,str(mode),str(n),blob,spans,str(bits)]
+        tags=['capstone','private','fast']
+        one={tag:list(map(int,call(*prefix,*args(tag,1)).split())) for tag in tags}
+        assert all(v[2:5]==one['private'][2:5] for v in one.values())
+        reps={tag:max(1,math.ceil(850000000/max(1,v[0]))) for tag,v in one.items()}
+        sig={tag:list(map(int,call(*prefix,*args(tag,reps[tag])).split()))[2:] for tag in tags}
+        traces={tag:[] for tag in tags};observed={tag:Counter()for tag in tags}
+        for trial,period in enumerate(periods):
+            order=tags.copy();random.Random(name+'/'+str(trial)).shuffle(order)
+            for tag in order:
+                text,ips=sample(args(tag,reps[tag]),period);assert list(map(int,text.split()))[2:]==sig[tag]
+                count=Counter(lookup(ip,module)for ip,module in ips);assert sum(count.values())==len(ips)>0
+                native=Counter(ip for ip,module in ips if module=='runner')
+                traces[tag].append(dict(period_us=period,samples=len(ips),functions=dict(count.most_common())))
+                observed[tag].update(native);seen.update(native)
+        profiles[name]={tag:dict(observed[tag].most_common(60)) for tag in tags}
+        rows[name]=dict(reps=reps,checks=sig,attempts=sum(one['private'][2:4]),per_run=traces);save('sampled-functions',rows)
+    assert len(rows)==12
+    # Disassemble from symbol boundaries, then select actual instructions at sampled addresses.
+    top={ip for table in profiles.values() for pcs in table.values() for ip in pcs}
+    annotated={};unknown=set(top)
+    proc=sp.Popen(['objdump','-dw','--no-show-raw-insn',exe],text=True,stdout=sp.PIPE)
+    with proc.stdout as stream:
+        for ln in stream:
+            match=re.match(r'^\s*([0-9a-f]+):\s+(\S.*)',ln)
+            if match:
+                ip=int(match[1],16)
+                if ip in top:
+                    annotated[hex(ip)]=dict(symbol=lookup(ip,'runner'),instruction=match[2].strip(),hits=seen[ip]);unknown.discard(ip)
+    assert proc.wait()==0 and annotated
+    save('sampled-instructions',dict(hot={k:{t:{hex(a):c for a,c in pcs.items()} for t,pcs in m.items()}for k,m in profiles.items()},code=annotated,unmapped=sorted(map(hex,unknown))))
+
