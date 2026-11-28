@@ -24,7 +24,7 @@ try:
     p.unlink();pr=w/'project';pr.mkdir();b=w/'build'
     lines=['cmake_minimum_required(VERSION 3.22)','project(BPFRecords LANGUAGES C)','enable_testing()',f'add_subdirectory("{s.as_posix()}" capstone)']
     for link in ('static','shared'):
-        for name in ('names','capture','endian','fixture'):
+        for name in ('names','capture','endian','fixture','packet'):
             lines.extend([f'add_executable({name}_{link} "{(r/(name+".c")).as_posix()}")',f'target_link_libraries({name}_{link} PRIVATE capstone_{link})'])
     (pr/'CMakeLists.txt').write_text('\n'.join(lines)+'\n')
     cfg=['cmake','-G','Ninja','-S',pr,'-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BPF_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_DIET='+('ON' if profile=='diet' else 'OFF')]
@@ -36,7 +36,7 @@ try:
         if tag=='fixed':
             patch=w/'source.patch';patch.write_bytes(sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/candidate.patch']));assert sha(patch.read_bytes())==q['sha256']
             run('git','-C',s,'apply','--index',patch);assert get('git','-C',s,'write-tree')==q['tree']
-        run(*cfg);run('cmake','--build',b,'--parallel','4','--target','utils','capture_static','capture_shared','names_static','names_shared','endian_static','endian_shared','fixture_static','fixture_shared')
+        run(*cfg);run('cmake','--build',b,'--parallel','4','--target','utils','capture_static','capture_shared','names_static','names_shared','endian_static','endian_shared','fixture_static','fixture_shared','packet_static','packet_shared')
         if tag=='fixed':run('cmake','--build',b,'--target','bpf_decoder','--parallel','4')
         tests[tag]=get('ctest','--test-dir',b,'-R',('^unit_(utils|bpf_decoder)$' if tag=='fixed' else '^unit_utils$'),'--no-tests=error','--output-on-failure');assert '100% tests passed'in tests[tag]
         env=dict(os.environ)
@@ -46,19 +46,22 @@ try:
             exe=lambda name:next(p for p in b.rglob(name+'_'+link+('.exe'if win else''))if p.is_file())
             assert get(exe('names'),env=env)=='OK'
             eb={};matches=0
+            trial=list(map(int,get(exe('packet'),tag,env=env).split()));assert trial==[62208,0 if profile=='diet' else 2376,0 if profile=='diet' else 1188,4224],trial
+            save('packet-'+tag+'-'+link,trial)
             for key in big['programs']:
                 for opt in range(4):
                     z=list(map(int,get(exe('endian'),tag,str(opt),w/(key+'.be'),w/(key+'.spans'),env=env).split()))
                     assert len(z)==6 and z[1]>0 and (tag=='base' or z[2]==0);eb[key+'/'+str(opt)]=z
             endian[tag+'/'+link]=eb
             if profile!='diet':
-                # The fixed tree owns the RFC vectors. Run the original tree's own fixtures on base.
-                f=s/'tests/MC/BPF/extended-be.yaml';raw=f.read_text()
-                cases=re.findall(r'bytes:\s*\[([^\]]+)\].*?asm_text:\s*"([^"]+)"',raw,re.S)
-                assert len(cases)==raw.count('asm_text:') and len(cases)==(13 if tag=='base' else 15)
-                for data,want in cases:
-                    code=bytes(int(b.strip(),0)for b in data.split(',')).hex()
-                    get(exe('fixture'),code,want,env=env);matches+=1
+                for be in (0,1):
+                    f=s/('tests/MC/BPF/extended-be.yaml' if be else 'tests/MC/BPF/extended-all.yaml');raw=f.read_text()
+                    cases=re.findall(r'bytes:\s*\[([^\]]+)\].*?asm_text:\s*"([^"]+)"',raw,re.S)
+                    assert len(cases)==raw.count('asm_text:') and (not be or len(cases)==15)
+                    for data,want in cases:
+                        if not be and not want.startswith(('ldindw ','ldindh ','ldindb ')):continue
+                        code=bytes(int(byte.strip(),0)for byte in data.split(',')).hex()
+                        get(exe('fixture'),code,want,str(be),env=env);matches+=1
             mc[tag+'/'+link]=matches
             rows={}
             for name in samples['programs']:

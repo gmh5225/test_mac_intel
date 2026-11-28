@@ -1,7 +1,7 @@
-name: Qualify mode tests and register ordering across full and diet Windows macOS Linux static and shared builds
+name: Verify the corrected packet address with full and diet BPF on Linux macOS and Windows x86 and x64
 on:
   push:
-    branches: [codex/bpf-mode-bit-hosts]
+    branches: [codex/bpf-indirect-packet-platforms]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 0863317f25561b495c449fafb9cd37af1772599f
+          ref: 89d709a3c9ff6cd1bd11c7a8c8d4bcfe10360f2f
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -47,6 +47,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: bpf-mode-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: bpf-indirect-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
