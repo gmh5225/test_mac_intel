@@ -1,7 +1,7 @@
-name: Separate string metadata changes from executable placement in paired firmware and program tests
+name: Use the same ELF assembler for every mapping-layout control and check active addresses
 on:
   push:
-    branches: [codex/string-mapping-fixed-address-control]
+    branches: [codex/string-mapping-common-assembler]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: string-map-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: common-assembler-map-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

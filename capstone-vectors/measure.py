@@ -44,14 +44,17 @@ try:
     fix=rd(r/'fix.json');assert fix['parent']==q['commit'] and sha(r/'fix.patch')==fix['sha256']
     images={};traces={};units={};symbols={}
     fixture=(r/'cases.tsv').read_bytes();expected=rd(r/'expected.json')
-    from layout import layout,gap,compare
-    actual={};placement=None
+    from layout import layout,gap,compare,assemble
+    actual={};placement=None;assembly_proof={}
     for tag in ('base','fixed','matched'):
         if tag=='fixed':
             run('git','-C',base,'update-index','--refresh')
             run('git','-C',base,'apply','--index',r/'fix.patch');assert get('git','-C',base,'write-tree').strip()==fix['tree']
             run(sys.executable,'-B',base/'suite/synctools/x86_mapping_counts.py','--check');run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        if tag=='base':stock_functions=layout(next(build.rglob('X86Mapping.c.o')))
+        if tag!='matched':
+            funcs,assembly_proof[tag]=assemble(build,w,lib,tag)
+            save('assembler-control',assembly_proof)
+            if tag=='base':stock_functions=funcs
         if tag=='matched':
             placement=gap(stock_functions,fix,build,w,lib)
             save('controlled-placement',dict(gap=placement))
