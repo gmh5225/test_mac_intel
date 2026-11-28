@@ -1,7 +1,7 @@
-name: Validate RFC 9669 big-endian registers on original Cilium objects and every opcode/register byte, measure real little-endian throughput
+name: Check all eBPF slot fields and target byte order; measure whole-slot loads on four real programs
 on:
   push:
-    branches: [codex/bpf-target-nibble-order]
+    branches: [codex/bpf-endian-slot-read]
     paths: [family-ids/**, .github/workflows/family-ids.yml]
 permissions:
   contents: read
@@ -43,5 +43,5 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           path: evidence/
-          name: bpf-target-endian-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
+          name: bpf-slot-corpus-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
           retention-days: 14
