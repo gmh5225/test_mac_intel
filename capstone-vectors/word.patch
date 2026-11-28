@@ -1,428 +1,173 @@
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..7bed92e4 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3042,7 +3042,7 @@ enum { X86_SCAN_UID_READY = 2 };
-  * EVEX keeps its raw policy and backend restoration order. */
- X86_DECODE_INLINE int
- decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
--		      size_t codeSize, cs_mode mode, MCInst *mcInst,
-+		      size_t codeSize, cs_mode mode, MCInst *scanMCInst,
- 		      uint16_t *size, bool directTerminal, MCInst *fullMCInst)
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 727b69e9..67353538 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -173,85 +173,97 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 		       cs_insn *insn, uint16_t *insn_size, bool batch)
  {
- 	const PrefixReadStatus prefixResult =
-@@ -3062,9 +3062,9 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
- 			int result = decodeLegacyTerminal(
- 				insn,
- 				directTerminal ? NULL :
--						 (mcInst ? mcInst : fullMCInst),
-+						 (scanMCInst ? scanMCInst : fullMCInst),
- 				size, decision,
--				directTerminal || mcInst != NULL, NULL, false);
-+				directTerminal || scanMCInst != NULL, NULL, false);
- 			return directTerminal && result == X86_SCAN_COMPLETE ?
- 				       X86_SCAN_UID_READY :
- 				       result;
-@@ -3072,8 +3072,15 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
+-	if (size >= 7 && code[0] == 0x62 && code[5] >= 0xc0 &&
+-	    (code[1] & 0x9f) == 0x91 && code[4] >= 0x71 && code[4] <= 0x73 &&
+-	    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size) &&
+-	    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
+-		const unsigned opcode = code[4];
+-		const unsigned ll = code[3] >> 5, w = code[2] >> 7;
+-		const unsigned plan =
+-			evex_shift_plans[opcode - 0x71][(code[5] >> 3) & 7]
+-					[w * 3 + ll];
+-		if (!plan)
+-			goto fallback;
+-		const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
+-		const unsigned regs[] = { ((~(unsigned)code[2] >> 3) & 15) |
+-						  ((~(unsigned)code[3] & 8)
+-						   << 1),
+-					  (code[5] & 7) | ((rxb & 3) << 3) };
+-		return writeVectorRegisters(code, insn, insn_size,
+-					    &evex_shift_rows[plan - 1], 4, ll,
+-					    0x40 | (w << 3) | rxb, ll, regs, 2);
+-	}
++	/* Only one prefix family can produce a record after the primary reader. */
++	switch (code[0]) {
++	case 0x62:
++		if (size >= 7 && code[5] >= 0xc0 &&
++		    (code[1] & 0x9f) == 0x91 && code[4] >= 0x71 && code[4] <= 0x73 &&
++		    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size) &&
++		    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
++			const unsigned opcode = code[4];
++			const unsigned ll = code[3] >> 5, w = code[2] >> 7;
++			const unsigned plan =
++				evex_shift_plans[opcode - 0x71][(code[5] >> 3) & 7]
++						[w * 3 + ll];
++			if (!plan)
++				goto fallback;
++			const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
++			const unsigned regs[] = { ((~(unsigned)code[2] >> 3) & 15) |
++							  ((~(unsigned)code[3] & 8)
++							   << 1),
++						  (code[5] & 7) | ((rxb & 3) << 3) };
++			return writeVectorRegisters(code, insn, insn_size,
++						    &evex_shift_rows[plan - 1], 4, ll,
++						    0x40 | (w << 3) | rxb, ll, regs, 2);
++		}
+ #ifdef CAPSTONE_X86_EVEX_MEMORY_OUTPUT
+-	if (size >= 7 && code[0] == 0x62 && code[5] < 0xc0 &&
+-	    (code[5] & 7) == 4 && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+-	    writeIndexedEvexMemory(code, size, insn, insn_size,
+-				   x86_simple_registers[3]))
+-		return true;
++		if (size >= 7 && code[5] < 0xc0 &&
++		    (code[5] & 7) == 4 && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++		    writeIndexedEvexMemory(code, size, insn, insn_size,
++					   x86_simple_registers[3]))
++			return true;
+ #endif
+-	if (size >= 6 && code[0] == 0x62 && code[5] >= 0xc0 &&
+-	    X86_writePlainEvexRegisters(handle, code, size, insn, insn_size))
+-		return true;
++		if (size >= 6 && code[5] >= 0xc0 &&
++		    X86_writePlainEvexRegisters(handle, code, size, insn, insn_size))
++			return true;
+ #ifndef CAPSTONE_X86_PUBLIC_OUTPUT
+-	if (size >= 6 && code[0] == 0x62 && (code[3] & 7) &&
+-	    (code[4] | 0x10) == 0x7f &&
+-	    writeMaskedByteMove(handle, code, size, insn, insn_size))
+-		return true;
++		if (size >= 6 && (code[3] & 7) &&
++		    (code[4] | 0x10) == 0x7f &&
++		    writeMaskedByteMove(handle, code, size, insn, insn_size))
++			return true;
+ #endif
+-	if (size >= 10 && code[0] == 0x62 && (code[5] & 0xc7) == 5 &&
+-	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
+-		return true;
++		if (size >= 10 && (code[5] & 0xc7) == 5 &&
++		    X86_writeEvexRipMemory(handle, code, insn, insn_size))
++			return true;
++		break;
++	case 0xc4:
+ #ifdef X86_VEX3_RIP_MEMORY
+-	if (size >= 9 && code[0] == 0xc4 && (code[4] & 0xc7) == 5 &&
+-	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+-	    writeVexBaseMemory(code, size, 3, insn, insn_size,
+-			       x86_simple_registers[3]))
+-		return true;
++		if (size >= 9 && (code[4] & 0xc7) == 5 &&
++		    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++		    writeVexBaseMemory(code, size, 3, insn, insn_size,
++				       x86_simple_registers[3]))
++			return true;
+ #endif
+-	if (code[0] == 0xc4 &&
+-	    X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
+-					  x86_simple_registers, true))
+-		return true;
+-	if (size >= 4 && (code[0] == 0x66 || (code[0] & 0xfe) == 0xf2)) {
+-		const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
+-		const unsigned offset = 4 + (rex != 0);
+-		if (size >= offset && code[offset - 3] == 0x0f) {
+-			const unsigned opcode = code[offset - 2];
+-			if (opcode == 0x38 && code[0] == 0x66) {
+-				if (size > offset && code[offset] >= 0xc0 &&
+-				    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+-				    writeLegacyMap38Registers(
+-					    code, insn, insn_size, offset, rex))
+-					return true;
+-			} else if (code[offset - 1] < 0xc0) {
+-				const unsigned bank =
+-					code[0] == 0x66 ? 0 : 1 + (code[0] & 1);
+-				const unsigned row =
+-					legacy_packed_plans[bank][opcode];
+-				if (row &&
+-				    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+-				    writePackedMemory(code, insn, insn_size,
+-						      &legacy_packed_rows[row],
+-						      rex, offset, size, false))
++		if (X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
++						  x86_simple_registers, true))
++			return true;
++		break;
++	case 0x66:
++	case 0xf2:
++	case 0xf3:
++		if (size >= 4) {
++			const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
++			const unsigned offset = 4 + (rex != 0);
++			if (size >= offset && code[offset - 3] == 0x0f) {
++				const unsigned opcode = code[offset - 2];
++				if (opcode == 0x38 && code[0] == 0x66) {
++					if (size > offset && code[offset] >= 0xc0 &&
++					    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++					    writeLegacyMap38Registers(
++						    code, insn, insn_size, offset, rex))
++						return true;
++				} else if (code[offset - 1] < 0xc0) {
++					const unsigned bank =
++						code[0] == 0x66 ? 0 : 1 + (code[0] & 1);
++					const unsigned row =
++						legacy_packed_plans[bank][opcode];
++					if (row &&
++					    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++					    writePackedMemory(code, insn, insn_size,
++							      &legacy_packed_rows[row],
++							      rex, offset, size, false))
++						return true;
++				} else if (code[0] == 0x66 && opcode >= 0x70 &&
++					   opcode <= 0x73 && size > offset &&
++					   !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++					   writeLegacyRegisterImmediate(
++						   code, insn, insn_size, offset, rex))
+ 					return true;
+-			} else if (code[0] == 0x66 && opcode >= 0x70 &&
+-				   opcode <= 0x73 && size > offset &&
+-				   !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+-				   writeLegacyRegisterImmediate(
+-					   code, insn, insn_size, offset, rex))
+-				return true;
++			}
+ 		}
++		break;
++	default:
++		break;
  	}
- 	if (getID(insn, mode) || insn->instructionID == 0 || checkPrefix(insn))
- 		return X86_SCAN_INVALID;
--	if (mcInst)
--		return readOperandsScan(insn, mcInst, size);
-+	if (scanMCInst)
-+		return readOperandsScan(insn, scanMCInst, size);
-+	/* EVEX preparation can adjust the displacement before translation.
-+	 * UD1 supplies operands independently of its generated descriptor. */
-+	if (fullMCInst && insn->vectorExtensionType != TYPE_EVEX &&
-+	    insn->instructionID != X86_UD1) {
-+		MCInst *const mcInst = fullMCInst;
-+#include "X86GenFullOperands.inc"
-+	}
- 	if (readOperands(insn) || finishDecodedInstruction(insn, true))
- 		return X86_SCAN_INVALID;
- 	return X86_SCAN_RAW_READY;
-diff --git a/arch/X86/X86GenFullOperands.inc b/arch/X86/X86GenFullOperands.inc
-new file mode 100644
-index 00000000..1b65d8a7
---- /dev/null
-+++ b/arch/X86/X86GenFullOperands.inc
-@@ -0,0 +1,317 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+/* Generated by suite/synctools/x86_operand_specializations.py; do not edit. */
-+
-+#ifdef CAPSTONE_X86_REDUCE
-+switch (insn->spec->operands) {
-+case 5:
-+{
-+	int hasVVVV, needVVVV;
-+
-+	insn->operands = &x86OperandSets[insn->spec->operands][0];
-+	hasVVVV = !readVVVV(insn);
-+	needVVVV = hasVVVV && (insn->vvvv != 0);
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRMOperand(insn, TYPE_M, ENCODING_RM) ||
-+	    fixupRegisterOperand(insn, TYPE_Rv))
-+		return X86_SCAN_INVALID;
-+	if (needVVVV || finishDecodedInstruction(insn, true))
-+		return X86_SCAN_INVALID;
-+	*size = (uint16_t)insn->length;
-+	if (beginTranslation(mcInst, insn))
-+		return X86_SCAN_INVALID;
-+	static const OperandSpecifier op0 = { ENCODING_RM, TYPE_M };
-+	static const OperandSpecifier op1 = { ENCODING_REG, TYPE_Rv };
-+	if (translateRM(mcInst, &op0, insn, true))
-+		return X86_SCAN_INVALID;
-+	if (translateRegRegister(mcInst, &op1, insn, true))
-+		return X86_SCAN_INVALID;
-+	return X86_DECODE_OPERANDS_READY;
-+}
-+case 8:
-+{
-+	int hasVVVV, needVVVV;
-+
-+	insn->operands = &x86OperandSets[insn->spec->operands][0];
-+	hasVVVV = !readVVVV(insn);
-+	needVVVV = hasVVVV && (insn->vvvv != 0);
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRegisterOperand(insn, TYPE_Rv) ||
-+	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
-+		return X86_SCAN_INVALID;
-+	if (needVVVV || finishDecodedInstruction(insn, true))
-+		return X86_SCAN_INVALID;
-+	*size = (uint16_t)insn->length;
-+	if (beginTranslation(mcInst, insn))
-+		return X86_SCAN_INVALID;
-+	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_Rv };
-+	static const OperandSpecifier op1 = { ENCODING_REG, TYPE_Rv };
-+	static const OperandSpecifier op2 = { ENCODING_RM, TYPE_M };
-+	if (translateRegRegister(mcInst, &op0, insn, true))
-+		return X86_SCAN_INVALID;
-+	if (translateRegRegister(mcInst, &op1, insn, true))
-+		return X86_SCAN_INVALID;
-+	if (translateRM(mcInst, &op2, insn, true))
-+		return X86_SCAN_INVALID;
-+	return X86_DECODE_OPERANDS_READY;
-+}
-+case 44:
-+{
-+	int hasVVVV, needVVVV;
-+
-+	insn->operands = &x86OperandSets[insn->spec->operands][0];
-+	hasVVVV = !readVVVV(insn);
-+	needVVVV = hasVVVV && (insn->vvvv != 0);
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRegisterOperand(insn, TYPE_Rv) ||
-+	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
-+		return X86_SCAN_INVALID;
-+	if (needVVVV || finishDecodedInstruction(insn, true))
-+		return X86_SCAN_INVALID;
-+	*size = (uint16_t)insn->length;
-+	if (beginTranslation(mcInst, insn))
-+		return X86_SCAN_INVALID;
-+	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_Rv };
-+	static const OperandSpecifier op1 = { ENCODING_RM, TYPE_M };
-+	if (translateRegRegister(mcInst, &op0, insn, true))
-+		return X86_SCAN_INVALID;
-+	if (translateRM(mcInst, &op1, insn, true))
-+		return X86_SCAN_INVALID;
-+	return X86_DECODE_OPERANDS_READY;
-+}
-+case 54:
-+{
-+	int hasVVVV, needVVVV;
-+
-+	insn->operands = &x86OperandSets[insn->spec->operands][0];
-+	hasVVVV = !readVVVV(insn);
-+	needVVVV = hasVVVV && (insn->vvvv != 0);
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
-+		return X86_SCAN_INVALID;
-+	if (needVVVV || finishDecodedInstruction(insn, true))
-+		return X86_SCAN_INVALID;
-+	*size = (uint16_t)insn->length;
-+	if (beginTranslation(mcInst, insn))
-+		return X86_SCAN_INVALID;
-+	static const OperandSpecifier op0 = { ENCODING_RM, TYPE_M };
-+	if (translateRM(mcInst, &op0, insn, true))
-+		return X86_SCAN_INVALID;
-+	return X86_DECODE_OPERANDS_READY;
-+}
-+case 129:
-+{
-+	int hasVVVV, needVVVV;
-+
-+	insn->operands = &x86OperandSets[insn->spec->operands][0];
-+	hasVVVV = !readVVVV(insn);
-+	needVVVV = hasVVVV && (insn->vvvv != 0);
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRMOperand(insn, TYPE_Rv, ENCODING_RM) ||
-+	    fixupRegisterOperand(insn, TYPE_Rv) ||
-+	    readImmediate(insn, 1))
-+		return X86_SCAN_INVALID;
-+	if (needVVVV || finishDecodedInstruction(insn, true))
-+		return X86_SCAN_INVALID;
-+	*size = (uint16_t)insn->length;
-+	if (beginTranslation(mcInst, insn))
-+		return X86_SCAN_INVALID;
-+	static const OperandSpecifier op0 = { ENCODING_RM, TYPE_Rv };
-+	static const OperandSpecifier op1 = { ENCODING_RM, TYPE_Rv };
-+	static const OperandSpecifier op2 = { ENCODING_REG, TYPE_Rv };
-+	static const OperandSpecifier op3 = { ENCODING_IB, TYPE_UIMM8 };
-+	if (translateRM(mcInst, &op0, insn, true))
-+		return X86_SCAN_INVALID;
-+	if (translateRM(mcInst, &op1, insn, true))
-+		return X86_SCAN_INVALID;
-+	if (translateRegRegister(mcInst, &op2, insn, true))
-+		return X86_SCAN_INVALID;
-+	translateImmediate(
-+		mcInst, insn->immediates[insn->numImmediatesTranslated++],
-+		&op3, insn, true);
-+	return X86_DECODE_OPERANDS_READY;
-+}
-+default:
-+	break;
-+}
-+#else
-+switch (insn->spec->operands) {
-+case 5:
-+{
-+	int hasVVVV, needVVVV;
-+
-+	insn->operands = &x86OperandSets[insn->spec->operands][0];
-+	hasVVVV = !readVVVV(insn);
-+	needVVVV = hasVVVV && (insn->vvvv != 0);
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRMOperand(insn, TYPE_M, ENCODING_RM) ||
-+	    fixupRegisterOperand(insn, TYPE_Rv))
-+		return X86_SCAN_INVALID;
-+	if (needVVVV || finishDecodedInstruction(insn, true))
-+		return X86_SCAN_INVALID;
-+	*size = (uint16_t)insn->length;
-+	if (beginTranslation(mcInst, insn))
-+		return X86_SCAN_INVALID;
-+	static const OperandSpecifier op0 = { ENCODING_RM, TYPE_M };
-+	static const OperandSpecifier op1 = { ENCODING_REG, TYPE_Rv };
-+	if (translateRM(mcInst, &op0, insn, true))
-+		return X86_SCAN_INVALID;
-+	if (translateRegRegister(mcInst, &op1, insn, true))
-+		return X86_SCAN_INVALID;
-+	return X86_DECODE_OPERANDS_READY;
-+}
-+case 8:
-+{
-+	int hasVVVV, needVVVV;
-+
-+	insn->operands = &x86OperandSets[insn->spec->operands][0];
-+	hasVVVV = !readVVVV(insn);
-+	needVVVV = hasVVVV && (insn->vvvv != 0);
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRegisterOperand(insn, TYPE_Rv) ||
-+	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
-+		return X86_SCAN_INVALID;
-+	if (needVVVV || finishDecodedInstruction(insn, true))
-+		return X86_SCAN_INVALID;
-+	*size = (uint16_t)insn->length;
-+	if (beginTranslation(mcInst, insn))
-+		return X86_SCAN_INVALID;
-+	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_Rv };
-+	static const OperandSpecifier op1 = { ENCODING_REG, TYPE_Rv };
-+	static const OperandSpecifier op2 = { ENCODING_RM, TYPE_M };
-+	if (translateRegRegister(mcInst, &op0, insn, true))
-+		return X86_SCAN_INVALID;
-+	if (translateRegRegister(mcInst, &op1, insn, true))
-+		return X86_SCAN_INVALID;
-+	if (translateRM(mcInst, &op2, insn, true))
-+		return X86_SCAN_INVALID;
-+	return X86_DECODE_OPERANDS_READY;
-+}
-+case 28:
-+{
-+	int hasVVVV, needVVVV;
-+
-+	insn->operands = &x86OperandSets[insn->spec->operands][0];
-+	hasVVVV = !readVVVV(insn);
-+	needVVVV = hasVVVV && (insn->vvvv != 0);
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
-+		return X86_SCAN_INVALID;
-+	if (needVVVV || finishDecodedInstruction(insn, true))
-+		return X86_SCAN_INVALID;
-+	*size = (uint16_t)insn->length;
-+	if (beginTranslation(mcInst, insn))
-+		return X86_SCAN_INVALID;
-+	static const OperandSpecifier op0 = { ENCODING_RM, TYPE_M };
-+	if (translateRM(mcInst, &op0, insn, true))
-+		return X86_SCAN_INVALID;
-+	return X86_DECODE_OPERANDS_READY;
-+}
-+case 30:
-+{
-+	int hasVVVV, needVVVV;
-+
-+	insn->operands = &x86OperandSets[insn->spec->operands][0];
-+	hasVVVV = !readVVVV(insn);
-+	needVVVV = hasVVVV && (insn->vvvv != 0);
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRegisterOperand(insn, TYPE_XMM) ||
-+	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
-+		return X86_SCAN_INVALID;
-+	if (needVVVV || finishDecodedInstruction(insn, true))
-+		return X86_SCAN_INVALID;
-+	*size = (uint16_t)insn->length;
-+	if (beginTranslation(mcInst, insn))
-+		return X86_SCAN_INVALID;
-+	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_XMM };
-+	static const OperandSpecifier op1 = { ENCODING_RM, TYPE_M };
-+	if (translateRegRegister(mcInst, &op0, insn, true))
-+		return X86_SCAN_INVALID;
-+	if (translateRM(mcInst, &op1, insn, true))
-+		return X86_SCAN_INVALID;
-+	return X86_DECODE_OPERANDS_READY;
-+}
-+case 60:
-+{
-+	int hasVVVV, needVVVV;
-+
-+	insn->operands = &x86OperandSets[insn->spec->operands][0];
-+	hasVVVV = !readVVVV(insn);
-+	needVVVV = hasVVVV && (insn->vvvv != 0);
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRegisterOperand(insn, TYPE_Rv) ||
-+	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
-+		return X86_SCAN_INVALID;
-+	if (needVVVV || finishDecodedInstruction(insn, true))
-+		return X86_SCAN_INVALID;
-+	*size = (uint16_t)insn->length;
-+	if (beginTranslation(mcInst, insn))
-+		return X86_SCAN_INVALID;
-+	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_Rv };
-+	static const OperandSpecifier op1 = { ENCODING_RM, TYPE_M };
-+	if (translateRegRegister(mcInst, &op0, insn, true))
-+		return X86_SCAN_INVALID;
-+	if (translateRM(mcInst, &op1, insn, true))
-+		return X86_SCAN_INVALID;
-+	return X86_DECODE_OPERANDS_READY;
-+}
-+case 169:
-+{
-+	int hasVVVV, needVVVV;
-+
-+	insn->operands = &x86OperandSets[insn->spec->operands][0];
-+	hasVVVV = !readVVVV(insn);
-+	needVVVV = hasVVVV && (insn->vvvv != 0);
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRMOperand(insn, TYPE_M, ENCODING_RM) ||
-+	    fixupRegisterOperand(insn, TYPE_XMM))
-+		return X86_SCAN_INVALID;
-+	if (needVVVV || finishDecodedInstruction(insn, true))
-+		return X86_SCAN_INVALID;
-+	*size = (uint16_t)insn->length;
-+	if (beginTranslation(mcInst, insn))
-+		return X86_SCAN_INVALID;
-+	static const OperandSpecifier op0 = { ENCODING_RM, TYPE_M };
-+	static const OperandSpecifier op1 = { ENCODING_REG, TYPE_XMM };
-+	if (translateRM(mcInst, &op0, insn, true))
-+		return X86_SCAN_INVALID;
-+	if (translateRegRegister(mcInst, &op1, insn, true))
-+		return X86_SCAN_INVALID;
-+	return X86_DECODE_OPERANDS_READY;
-+}
-+case 197:
-+{
-+	int hasVVVV, needVVVV;
-+
-+	insn->operands = &x86OperandSets[insn->spec->operands][0];
-+	hasVVVV = !readVVVV(insn);
-+	needVVVV = hasVVVV && (insn->vvvv != 0);
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRMOperand(insn, TYPE_Rv, ENCODING_RM) ||
-+	    fixupRegisterOperand(insn, TYPE_Rv) ||
-+	    readImmediate(insn, 1))
-+		return X86_SCAN_INVALID;
-+	if (needVVVV || finishDecodedInstruction(insn, true))
-+		return X86_SCAN_INVALID;
-+	*size = (uint16_t)insn->length;
-+	if (beginTranslation(mcInst, insn))
-+		return X86_SCAN_INVALID;
-+	static const OperandSpecifier op0 = { ENCODING_RM, TYPE_Rv };
-+	static const OperandSpecifier op1 = { ENCODING_RM, TYPE_Rv };
-+	static const OperandSpecifier op2 = { ENCODING_REG, TYPE_Rv };
-+	static const OperandSpecifier op3 = { ENCODING_IB, TYPE_UIMM8 };
-+	if (translateRM(mcInst, &op0, insn, true))
-+		return X86_SCAN_INVALID;
-+	if (translateRM(mcInst, &op1, insn, true))
-+		return X86_SCAN_INVALID;
-+	if (translateRegRegister(mcInst, &op2, insn, true))
-+		return X86_SCAN_INVALID;
-+	translateImmediate(
-+		mcInst, insn->immediates[insn->numImmediatesTranslated++],
-+		&op3, insn, true);
-+	return X86_DECODE_OPERANDS_READY;
-+}
-+default:
-+	break;
-+}
-+#endif
-diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
-index 529fb90a..3cae079a 100644
---- a/suite/synctools/x86_operand_specializations.py
-+++ b/suite/synctools/x86_operand_specializations.py
-@@ -343,6 +343,10 @@ def emit_scan(suffix):
-             # translation order and multiplicity. Both sequences identify a case.
-             groups[(operands, translations_by_index[index])].append(index)
- 
-+    return fused_operand_switch(groups, "false", "X86_SCAN_COMPLETE")
-+
-+
-+def fused_operand_switch(groups, emit_operands, completed):
-     lines = ["switch (insn->spec->operands) {"]
-     for (reads, translations), indices in groups.items():
-         lines.extend(f"case {index}:" for index in indices)
-@@ -372,14 +376,36 @@ def emit_scan(suffix):
-         )
-         lines.extend(
-             translation_body(
--                translations, emit_operands="false", failure_result="X86_SCAN_INVALID"
-+                translations, emit_operands=emit_operands, failure_result="X86_SCAN_INVALID"
-             )
-         )
--        lines.extend(["\treturn X86_SCAN_COMPLETE;", "}"])
-+        lines.extend([f"\treturn {completed};", "}"])
-     lines.extend(["default:", "\tbreak;", "}"])
-     return "\n".join(lines)
- 
- 
-+def emit_full_operands(suffix):
-+    # These common forms can reuse the same validation and translation as the
-+    # scan path. Match the descriptor itself so reduced tables can renumber it.
-+    shapes = {
-+        (("ENCODING_DUP", "TYPE_DUP1"), ("ENCODING_RM", "TYPE_Rv"), ("ENCODING_REG", "TYPE_Rv"), ("ENCODING_IB", "TYPE_UIMM8"),),
-+        (("ENCODING_REG", "TYPE_XMM"), ("ENCODING_RM", "TYPE_M"),),
-+        (("ENCODING_DUP", "TYPE_DUP1"), ("ENCODING_REG", "TYPE_Rv"), ("ENCODING_RM", "TYPE_M"),),
-+        (("ENCODING_RM", "TYPE_M"),),
-+        (("ENCODING_RM", "TYPE_M"), ("ENCODING_REG", "TYPE_Rv"),),
-+        (("ENCODING_REG", "TYPE_Rv"), ("ENCODING_RM", "TYPE_M"),),
-+        (("ENCODING_RM", "TYPE_M"), ("ENCODING_REG", "TYPE_XMM"),),
-+    }
-+    groups = defaultdict(list)
-+    sets = read_sets(X86 / f"X86GenDisassemblerTables{suffix}.inc", include_duplicates=True)
-+    for index, operands in enumerate(sets):
-+        if operands in shapes:
-+            reads = tuple(op for op in operands if op[0] != "ENCODING_DUP")
-+            output = tuple(translation_operand(op) for op in resolve_duplicates(operands))
-+            groups[(reads, output)].append(index)
-+    return fused_operand_switch(groups, "true", "X86_DECODE_OPERANDS_READY")
-+
-+
- def ud1_opcode(suffix):
-     return int(
-         re.search(
-@@ -1676,6 +1702,7 @@ def main():
-         (OUTPUT, emit_switch),
-         (TRANSLATE_OUTPUT, emit_translation),
-         (SCAN_OUTPUT, emit_scan),
-+        (X86 / "X86GenFullOperands.inc", emit_full_operands),
-         (TERMINAL_OUTPUT, emit_terminal),
-         (X86 / "X86GenBatchPrimary.inc", emit_batch_primary),
-         (X86 / "X86GenVexScan.inc", emit_vex_scan),
+ #ifdef CAPSTONE_X86_ONLY
+ 	if ((code[0] & 0xfe) == 0xc4) {

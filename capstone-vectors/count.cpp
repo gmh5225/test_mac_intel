@@ -7,7 +7,7 @@
 #include <iterator>
 #include <vector>
 
-extern "C" { unsigned long long operand_dispatch_hits = 0; }
+extern "C" { unsigned long long misses_by_prefix[256] = {}; }
 
 int main(int argc,char **argv) {
     if(argc!=4)return 1;
@@ -21,14 +21,16 @@ int main(int argc,char **argv) {
         const uint8_t *p=code.data()+off;
         cs_insn rec{}; cs_detail detail{};rec.detail=&detail;
         while(left) {
-            auto prev=operand_dispatch_hits;
+            
             bool ok=X86_disasmIterText(h,&p,&left,&addr,&rec);
-            if(operand_dispatch_hits-prev>1 || rec.detail!=&detail)return 5;
-            if(ok) { ++accepted; hits+=operand_dispatch_hits-prev; }
+            if(rec.detail!=&detail)return 5;
+            if(ok) { ++accepted;  }
             else { ++p;--left;++addr;++rejected; }
         }
     }
     if(!spans.eof()||!accepted)return 6;
-    std::printf("%llu %llu %llu\n",(unsigned long long)accepted,(unsigned long long)rejected,(unsigned long long)hits);
+    std::printf("%llu %llu",(unsigned long long)accepted,(unsigned long long)rejected);
+    for(auto v:misses_by_prefix)std::printf(" %llu",v);
+    std::putchar('\n');
     cs_close(&h);
 }

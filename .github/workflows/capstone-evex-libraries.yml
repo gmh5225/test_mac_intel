@@ -1,7 +1,7 @@
-name: Measure full-decoder operand fusion on shifts and common memory forms with real programs
+name: Measure secondary AMD64 reader dispatch by first byte on matching real instructions
 on:
   push:
-    branches: [codex/fused-shift-and-memory-records]
+    branches: [codex/amd64-secondary-reader-prefix]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: full-operands-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fallback-prefix-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
