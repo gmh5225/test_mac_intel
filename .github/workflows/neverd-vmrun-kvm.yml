@@ -11,7 +11,7 @@ on:
       neverc_revision:
         description: Exact NeverC revision from the compiler receipt
         type: string
-        default: 5a70f355ef14d30454128ff29b867044f7b9c583
+        default: 6d63a76bd672a99fa30e4adada120b4090cff8b0
       compiler_run:
         description: Prior Linux run with the portable x64 NeverC binary and source receipt for rebuilding with LLVM r17
         type: string
@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverC
-          ref: ${{ inputs.neverc_revision || '5a70f355ef14d30454128ff29b867044f7b9c583' }}
+          ref: ${{ inputs.neverc_revision || '6d63a76bd672a99fa30e4adada120b4090cff8b0' }}
           path: NeverC
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -71,7 +71,7 @@ jobs:
           cmake --build sdk-driver --target emit-vmrun
       - name: Rebuild both generated C routes with the released backend
         env:
-          EXPECTED_NEVERC: ${{ inputs.neverc_revision || '5a70f355ef14d30454128ff29b867044f7b9c583' }}
+          EXPECTED_NEVERC: ${{ inputs.neverc_revision || '6d63a76bd672a99fa30e4adada120b4090cff8b0' }}
         run: |
           projections=()
           if test -d compiler-evidence/vmrun-exports; then

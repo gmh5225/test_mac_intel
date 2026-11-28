@@ -13,7 +13,7 @@ from mapped_inputs import load_verifier, select_mapped_input
 
 HERE = Path(__file__).resolve().parent
 NEVERD = "e0584f30c4e03a52d8305390ffee22e9d4624ab1"
-NEVERC = "5a70f355ef14d30454128ff29b867044f7b9c583"
+NEVERC = "6d63a76bd672a99fa30e4adada120b4090cff8b0"
 LLVM = "93a7e578d2b105139e938d1da8b502d0689a25a0"
 
 
