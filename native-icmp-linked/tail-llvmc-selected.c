@@ -1,0 +1,9 @@
+#include <stdbool.h>
+#include <stdint.h>
+
+
+int32_t IcmpCloseHandle(void *IcmpHandle);
+uint64_t UseIcmpHandle(void* arg0) {
+    return ((uint64_t)(uint32_t)(IcmpCloseHandle((void *)(uintptr_t)((uint64_t)arg0))));
+}
+

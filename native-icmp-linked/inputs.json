@@ -1,0 +1,16 @@
+{
+  "revision": "abc4603e9f587f4ebd2d74959f511b9681ca441d",
+  "core_sha256": "5a914e8b0fcf12b097fa9cc7d4bcb2a5a1ace13bd4fe075c4330cad47c92d2f2",
+  "sources": {
+    "tail-original": "2d355aa67033830adefc12ac1db344e26a31460c97694ff23b04092acb225e21",
+    "tail-highc-selected": "2cdd8264cd57c7172145f41c48967c7df270cca57ab18c2b03a3e1728fe2069d",
+    "tail-highc-whole": "2cdd8264cd57c7172145f41c48967c7df270cca57ab18c2b03a3e1728fe2069d",
+    "tail-llvmc-selected": "e05f70fba4fb13c463177c563ca3da31428616403441e2230bc3596bd1a4e569",
+    "tail-llvmc-whole": "94ed3d718293e1dcf7fe0aa808e748e088ca477124aa0d7e9ce24b1841831db2",
+    "consumes-original": "f1526ba16138b2c8a3ffd742bd95618ef3993ff540dfc0eeb46497cd0854eaa0",
+    "consumes-highc-selected": "5c3e2da41406b2420b4d03f0fb641209d7bb21800bae6fbbd2392f7eca2e9f1d",
+    "consumes-highc-whole": "5c3e2da41406b2420b4d03f0fb641209d7bb21800bae6fbbd2392f7eca2e9f1d",
+    "consumes-llvmc-selected": "f8d75955f69607d9ee1fcdcc3f5c98ace1460752fa57c774d14ff25bcea67e03",
+    "consumes-llvmc-whole": "0dadc15407a24123dcf290860e88946613eb1a14b8893f227b16c980e971b5c2"
+  }
+}
