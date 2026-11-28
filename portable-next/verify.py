@@ -30,6 +30,7 @@ try:
     if platform.system()=='Linux':cfg+=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++','-DCAPSTONE_MIPS_SUPPORT=ON']
     results={};tests={}
     for tag in ('base','fixed'):
+        os.environ['BPF_MOVE_STAGE']=tag
         if tag=='fixed':
             patch=w/'source.patch';patch.write_bytes(sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/candidate.patch']));assert sha(patch.read_bytes())==q['sha256']
             run('git','-C',s,'apply','--index',patch);assert get('git','-C',s,'write-tree')==q['tree']
