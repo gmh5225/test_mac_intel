@@ -1,7 +1,7 @@
-name: Count requested RISC-V operand work and verify numeric text across dedicated and product builds
+name: Verify requested operand work on both RISC-V library configurations with isolated compiler arguments
 on:
   push:
-    branches: [codex/riscv-operand-detail-on-demand]
+    branches: [codex/riscv-requested-operand-census]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: operand-demand-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
+          name: requested-operands-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
           path: evidence
           retention-days: 7
