@@ -1,7 +1,7 @@
-name: Validate BPF packet addressing and reject reserved doubleword encodings on real programs and all other opcode boundaries
+name: Compare eBPF direct operand construction on real programs with signed packet corrections
 on:
   push:
-    branches: [codex/bpf-legal-packet-addresses]
+    branches: [codex/final-bpf-packet-operands]
     paths: [family-ids/**, .github/workflows/family-ids.yml]
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 89d709a3c9ff6cd1bd11c7a8c8d4bcfe10360f2f
+          ref: c6e6e51565944b8a225e41e0ce697adfc17f24bf
           path: source
           persist-credentials: false
       - run: |
@@ -43,5 +43,5 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           path: evidence/
-          name: bpf-packet-widths-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
+          name: final-bpf-operands-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
           retention-days: 14
