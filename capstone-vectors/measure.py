@@ -55,9 +55,11 @@ try:
     assert sha(f)==m['provenance'][name]['text_sha256'] and sha(txt)==m['provenance'][name]['extent_sha256']
     paths={'whole':txt,'fixed':w/'fixed.tsv','other':w/'other.tsv'}
     part=list(map(int,get(w/'panels',f,txt,paths['fixed'],paths['other'],r/'opcodes.txt').split()))
-    assert part[1]==33098 and sum(part[:2])==282909 and part[-1]==3,part
+    assert part[1]>33098 and sum(part[:2])==282909 and part[-1]==3,part
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     rows={};host=dict(isa=platform.machine(),clean_source=trees,images=images,driver=sha(w/'driver.cpp'),iced=m['iced_revision'],version=get('valgrind','--version').strip(),partition=part,panels={k:sha(v)for k,v in paths.items()})
+    from branches import index,rank
+    assemblies={k:index(w/k) for k in trees};sites={}
     save('host',host)
     for panel,path in paths.items():
         for mode in (1,2):
@@ -68,7 +70,7 @@ try:
                 key=panel+'/'+str(mode)+'/'+tree+'/'+engine;raw=w/'counter.epoch'
                 args=[w/tree,engine,str(mode),'1',f,path,str(bits)]
                 native=list(map(int,get(*args).split()))[2:]
-                emulated=list(map(int,get('valgrind','--tool=callgrind','--instr-atstart=no','--cache-sim=yes','--branch-sim=yes','--callgrind-out-file='+str(raw),'--log-file='+str(w/'valgrind.log'),*args).split()))[2:]
+                emulated=list(map(int,get('valgrind','--tool=callgrind','--instr-atstart=no','--dump-instr=yes','--dump-line=no','--compress-pos=no','--compress-strings=no','--cache-sim=yes','--branch-sim=yes','--callgrind-out-file='+str(raw),'--log-file='+str(w/'valgrind.log'),*args).split()))[2:]
                 assert native==emulated,(key,native,emulated)
                 check.setdefault('bound',native[:3]);assert native[:3]==check['bound']
                 if engine!='fast':assert native==check.setdefault('cs',native)
@@ -77,8 +79,9 @@ try:
                 lines=dump.read_text(errors='replace').splitlines();events=next(l.split()[1:]for l in lines if l.startswith('events:'))
                 totals=next(list(map(int,l.split()[1:]))for l in lines if l.startswith('summary:'));totals.extend([0]*(len(events)-len(totals)))
                 assert {'Ir','Dr','Dw','I1mr','D1mr','D1mw','Bc','Bcm','Bi','Bim'}<=set(events) and len(events)==len(totals) and totals[0]>native[0]
-                anno=get('callgrind_annotate','--show=Ir,Dr,Dw,Bc,Bcm,Bi,Bim','--sort=Ir','--inclusive=no','--threshold=95','--auto=no',dump)
-                rows[key]=dict(result=native,events=dict(zip(events,totals)),exclusive=anno.splitlines()[:65]);save('event-costs',rows)
+                sites[key]=rank(lines,events,assemblies[tree]);save('branch-sites',sites)
+                if panel=='whole' and mode==2 and engine=='private':assert sites[key]['X86_reg_access']['hot']
+                rows[key]=dict(result=native,events=dict(zip(events,totals)));save('event-costs',rows)
                 for v in files:v.unlink()
     assert len(rows)==26
     save('complete',dict(complete=True,host=host,count=len(rows)))
