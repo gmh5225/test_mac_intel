@@ -1,7 +1,7 @@
-name: Check port input in the linked SeaBIOS executable and all 51 release workloads
+name: Check the shared string destination register in the BIOS and on the 51 production workloads
 on:
   push:
-    branches: [codex/port-input-in-linked-bios]
+    branches: [codex/effective-destination-in-linked-strings]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: linked-bios-input-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: bios-string-destination-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

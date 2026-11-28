@@ -772,12 +772,20 @@ static bool check_scalar_segment_reads(void)
 	return true;
 }
 
-/* INS reads the destination index before updating it, even without text. */
-static bool check_port_input_index(void)
+/* INS, SCAS and STOS report their implicit destination with text disabled. */
+static bool check_string_destination(void)
 {
 	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
 	const x86_reg normal[] = { X86_REG_DI, X86_REG_EDI, X86_REG_RDI };
 	const x86_reg overridden[] = { X86_REG_EDI, X86_REG_DI, X86_REG_EDI };
+	const struct {
+		uint8_t prefix;
+		uint8_t opcode;
+	} forms[] = {
+		{ 0, 0x6c }, { 0, 0x6d },    { 0x66, 0x6d }, { 0, 0xaa },
+		{ 0, 0xab }, { 0x66, 0xab }, { 0x48, 0xab }, { 0, 0xae },
+		{ 0, 0xaf }, { 0x66, 0xaf }, { 0x48, 0xaf },
+	};
 	for (unsigned m = 0; m < 3; ++m) {
 		csh h;
 		if (cs_open(CS_ARCH_X86, modes[m], &h) != CS_ERR_OK)
@@ -786,14 +794,19 @@ static bool check_port_input_index(void)
 			  cs_option(h, CS_OPT_TEXT, CS_OPT_OFF) == CS_ERR_OK;
 		for (unsigned addr = 0; addr < 2 && ok; ++addr) {
 			x86_reg dest = addr ? overridden[m] : normal[m];
-			for (unsigned op = 0; op < 3 && ok; ++op) {
+			for (unsigned op = 0;
+			     op < sizeof(forms) / sizeof(forms[0]) && ok;
+			     ++op) {
+				if (forms[op].prefix == 0x48 &&
+				    modes[m] != CS_MODE_64)
+					continue;
 				uint8_t bytes[3];
 				size_t len = 0;
 				if (addr)
 					bytes[len++] = 0x67;
-				if (op == 2)
-					bytes[len++] = 0x66;
-				bytes[len++] = op ? 0x6d : 0x6c;
+				if (forms[op].prefix)
+					bytes[len++] = forms[op].prefix;
+				bytes[len++] = forms[op].opcode;
 				cs_insn *insn;
 				ok = cs_disasm(h, bytes, len, 0, 1, &insn) == 1;
 				if (ok) {
@@ -813,7 +826,7 @@ static bool check_port_input_index(void)
 		}
 		cs_close(&h);
 		if (!ok) {
-			fprintf(stderr, "INS destination index in mode %u\\n",
+			fprintf(stderr, "string destination index in mode %u\n",
 				modes[m]);
 			return false;
 		}
@@ -833,7 +846,7 @@ int main(void)
 		return 1;
 	}
 	bool success =
-		check_port_input_index() && check_implicit_copies(handle) &&
+		check_string_destination() && check_implicit_copies(handle) &&
 		check_test_operands() && check_scalar_move_flags() &&
 		check_scalar_segment_reads() && check_vector_compare_flags();
 	cs_close(&handle);

@@ -31,15 +31,25 @@ index bc315806..8f05e235 100644
  	1089, // X86_INT1
  	1122, // X86_INT3
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 735660ea..c2408d89 100644
+index 735660ea..4853b873 100644
 --- a/arch/X86/X86Mapping.c
 +++ b/arch/X86/X86Mapping.c
-@@ -10621,10 +10621,11 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- 			case X86_INS_INSB:
- 			case X86_INS_INSW:
- 			case X86_INS_INSD:
+@@ -10491,6 +10491,9 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+ 				}
+ 				break;
+ 
++			case X86_INS_INSB:
++			case X86_INS_INSW:
++			case X86_INS_INSD:
+ 			case X86_INS_SCASB:
+ 			case X86_INS_SCASD:
+ 			case X86_INS_SCASW:
+@@ -10499,10 +10502,11 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+ 			case X86_INS_STOSD:
+ 			case X86_INS_STOSQ:
+ 			case X86_INS_STOSW:
 -				switch (mode) {
-+				/* INS advances the destination in the effective address size. */
++				/* All three families advance DI, EDI, or RDI according to address size. */
 +				switch (insn->detail->x86.addr_size) {
  				default:
  					break;
@@ -48,7 +58,7 @@ index 735660ea..c2408d89 100644
  					arr_replace(
  						insn->detail->regs_read,
  						insn->detail->regs_read_count,
-@@ -10634,7 +10635,7 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+@@ -10512,7 +10516,7 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
  						insn->detail->regs_write_count,
  						X86_REG_EDI, X86_REG_DI);
  					break;
@@ -57,8 +67,44 @@ index 735660ea..c2408d89 100644
  					arr_replace(
  						insn->detail->regs_read,
  						insn->detail->regs_read_count,
+@@ -10618,35 +10622,6 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+ 				}
+ 				break;
+ 
+-			case X86_INS_INSB:
+-			case X86_INS_INSW:
+-			case X86_INS_INSD:
+-				switch (mode) {
+-				default:
+-					break;
+-				case CS_MODE_16:
+-					arr_replace(
+-						insn->detail->regs_read,
+-						insn->detail->regs_read_count,
+-						X86_REG_EDI, X86_REG_DI);
+-					arr_replace(
+-						insn->detail->regs_write,
+-						insn->detail->regs_write_count,
+-						X86_REG_EDI, X86_REG_DI);
+-					break;
+-				case CS_MODE_64:
+-					arr_replace(
+-						insn->detail->regs_read,
+-						insn->detail->regs_read_count,
+-						X86_REG_EDI, X86_REG_RDI);
+-					arr_replace(
+-						insn->detail->regs_write,
+-						insn->detail->regs_write_count,
+-						X86_REG_EDI, X86_REG_RDI);
+-					break;
+-				}
+-				break;
+-
+ 			case X86_INS_OUTSB:
+ 			case X86_INS_OUTSW:
+ 			case X86_INS_OUTSD:
 diff --git a/arch/X86/X86MappingInsn.inc b/arch/X86/X86MappingInsn.inc
-index 42c2a56c..1cbd9b91 100644
+index 42c2a56c..5c15e6b8 100644
 --- a/arch/X86/X86MappingInsn.inc
 +++ b/arch/X86/X86MappingInsn.inc
 @@ -6229,7 +6229,7 @@
@@ -79,8 +125,17 @@ index 42c2a56c..1cbd9b91 100644
  #endif
  },
  
+@@ -17835,7 +17835,7 @@
+ {
+ 	X86_STOSQ, X86_INS_STOSQ, 0,
+ #ifndef CAPSTONE_DIET
+-	{ X86_REG_RAX, X86_REG_RDI, X86_REG_EFLAGS, 0 }, { X86_REG_RDI, 0 }, { 0 }, 0, 0
++	{ X86_REG_RAX, X86_REG_EDI, X86_REG_EFLAGS, 0 }, { X86_REG_EDI, 0 }, { 0 }, 0, 0
+ #endif
+ },
+ 
 diff --git a/arch/X86/X86MappingInsn_reduce.inc b/arch/X86/X86MappingInsn_reduce.inc
-index d55e55ac..e063a417 100644
+index d55e55ac..fb855273 100644
 --- a/arch/X86/X86MappingInsn_reduce.inc
 +++ b/arch/X86/X86MappingInsn_reduce.inc
 @@ -3590,7 +3590,7 @@
@@ -101,20 +156,37 @@ index d55e55ac..e063a417 100644
  #endif
  },
  
+@@ -9302,7 +9302,7 @@
+ {
+ 	X86_STOSQ, X86_INS_STOSQ, 0,
+ #ifndef CAPSTONE_DIET
+-	{ X86_REG_RAX, X86_REG_RDI, X86_REG_EFLAGS, 0 }, { X86_REG_RDI, 0 }, { 0 }, 0, 0
++	{ X86_REG_RAX, X86_REG_EDI, X86_REG_EFLAGS, 0 }, { X86_REG_EDI, 0 }, { 0 }, 0, 0
+ #endif
+ },
+ 
 diff --git a/tests/unit/x86_reg_access.c b/tests/unit/x86_reg_access.c
-index d9dd18e2..949b09af 100644
+index d9dd18e2..6ecbda98 100644
 --- a/tests/unit/x86_reg_access.c
 +++ b/tests/unit/x86_reg_access.c
-@@ -772,6 +772,55 @@ static bool check_scalar_segment_reads(void)
+@@ -772,6 +772,68 @@ static bool check_scalar_segment_reads(void)
  	return true;
  }
  
-+/* INS reads the destination index before updating it, even without text. */
-+static bool check_port_input_index(void)
++/* INS, SCAS and STOS report their implicit destination with text disabled. */
++static bool check_string_destination(void)
 +{
 +	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
 +	const x86_reg normal[] = { X86_REG_DI, X86_REG_EDI, X86_REG_RDI };
 +	const x86_reg overridden[] = { X86_REG_EDI, X86_REG_DI, X86_REG_EDI };
++	const struct {
++		uint8_t prefix;
++		uint8_t opcode;
++	} forms[] = {
++		{ 0, 0x6c }, { 0, 0x6d },    { 0x66, 0x6d }, { 0, 0xaa },
++		{ 0, 0xab }, { 0x66, 0xab }, { 0x48, 0xab }, { 0, 0xae },
++		{ 0, 0xaf }, { 0x66, 0xaf }, { 0x48, 0xaf },
++	};
 +	for (unsigned m = 0; m < 3; ++m) {
 +		csh h;
 +		if (cs_open(CS_ARCH_X86, modes[m], &h) != CS_ERR_OK)
@@ -123,14 +195,19 @@ index d9dd18e2..949b09af 100644
 +			  cs_option(h, CS_OPT_TEXT, CS_OPT_OFF) == CS_ERR_OK;
 +		for (unsigned addr = 0; addr < 2 && ok; ++addr) {
 +			x86_reg dest = addr ? overridden[m] : normal[m];
-+			for (unsigned op = 0; op < 3 && ok; ++op) {
++			for (unsigned op = 0;
++			     op < sizeof(forms) / sizeof(forms[0]) && ok;
++			     ++op) {
++				if (forms[op].prefix == 0x48 &&
++				    modes[m] != CS_MODE_64)
++					continue;
 +				uint8_t bytes[3];
 +				size_t len = 0;
 +				if (addr)
 +					bytes[len++] = 0x67;
-+				if (op == 2)
-+					bytes[len++] = 0x66;
-+				bytes[len++] = op ? 0x6d : 0x6c;
++				if (forms[op].prefix)
++					bytes[len++] = forms[op].prefix;
++				bytes[len++] = forms[op].opcode;
 +				cs_insn *insn;
 +				ok = cs_disasm(h, bytes, len, 0, 1, &insn) == 1;
 +				if (ok) {
@@ -150,7 +227,7 @@ index d9dd18e2..949b09af 100644
 +		}
 +		cs_close(&h);
 +		if (!ok) {
-+			fprintf(stderr, "INS destination index in mode %u\\n",
++			fprintf(stderr, "string destination index in mode %u\n",
 +				modes[m]);
 +			return false;
 +		}
@@ -161,7 +238,7 @@ index d9dd18e2..949b09af 100644
  int main(void)
  {
  	if (cs_support(CS_SUPPORT_DIET))
-@@ -783,10 +832,10 @@ int main(void)
+@@ -783,10 +845,10 @@ int main(void)
  		cs_close(&handle);
  		return 1;
  	}
@@ -170,7 +247,7 @@ index d9dd18e2..949b09af 100644
 -		       check_scalar_segment_reads() &&
 -		       check_vector_compare_flags();
 +	bool success =
-+		check_port_input_index() && check_implicit_copies(handle) &&
++		check_string_destination() && check_implicit_copies(handle) &&
 +		check_test_operands() && check_scalar_move_flags() &&
 +		check_scalar_segment_reads() && check_vector_compare_flags();
  	cs_close(&handle);

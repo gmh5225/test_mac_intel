@@ -42,7 +42,7 @@ try:
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
     fix=rd(r/'fix.json');assert fix['parent']==q['commit'] and sha(r/'fix.patch')==fix['sha256']
-    images={};traces={};units={}
+    images={};traces={};units={};symbols={}
     fixture=(r/'cases.tsv').read_bytes();expected=rd(r/'expected.json')
     for tag in ('base','fixed'):
         if tag=='fixed':
@@ -51,13 +51,19 @@ try:
             run(sys.executable,'-B',base/'suite/synctools/x86_mapping_counts.py','--check');run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         run('clang','-std=c11','-O2','-I',base/'include',r/'unit.c',lib,'-o',w/'unit')
         obs=sp.run([w/'unit'],text=True,capture_output=True)
-        assert (obs.returncode==0)==(tag=='fixed') and (tag=='fixed' or 'INS destination index' in obs.stderr),(tag,obs)
+        assert (obs.returncode==0)==(tag=='fixed') and (tag=='fixed' or 'string destination index' in obs.stderr),(tag,obs)
         units[tag]=dict(status=obs.returncode,stderr=obs.stderr);save('new-unit',units)
         run('clang','-std=c11','-O2','-I',base/'include',r/'string-cases.c',lib,'-o',w/('string-'+tag))
         traces[tag]=[list(map(int,row.split())) for row in sp.check_output([w/('string-'+tag)],input=fixture).splitlines()]
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
+        symbols[tag]={}
+        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86Mapping.c.o'))):
+            defined=get('nm','-S','-n','--defined-only',file).splitlines()
+            target={'X86_get_insn_id','X86_reg_access','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
+            symbols[tag][file.name.partition('-')[0]]=[row.split() for row in defined if row.split() and row.split()[-1] in target]
+        save('mapper-layout',symbols)
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed=[Path(k).name for k,v in images['base']['objects'].items()if images['fixed']['objects'][k]!=v]

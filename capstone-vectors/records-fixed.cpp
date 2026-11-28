@@ -52,8 +52,21 @@ int main(int argc,char **argv) {
         if(std::memcmp(x,y,sizeof(*x)))return 9;
         x->detail=dx;y->detail=dy;
         if(detail) {
-          unsigned op=dy->x86.opcode[0];
-          bool string=ok&&(op==0x6c||op==0x6d);
+          bool string=false;
+          if(ok) switch(y->id){
+          case X86_INS_INSB:
+          case X86_INS_INSW:
+          case X86_INS_INSD:
+          case X86_INS_SCASB:
+          case X86_INS_SCASW:
+          case X86_INS_SCASD:
+          case X86_INS_SCASQ:
+          case X86_INS_STOSB:
+          case X86_INS_STOSW:
+          case X86_INS_STOSD:
+          case X86_INS_STOSQ:
+            string=true;break;
+          }
           auto tracked=[](uint16_t v){return v==X86_REG_DI||v==X86_REG_EDI||v==X86_REG_RDI;};
           auto rest=[&](const uint16_t *z,unsigned n){std::vector<uint16_t> v;for(unsigned i=0;i<n;i++)if(!tracked(z[i]))v.push_back(z[i]);return v;};
           if(std::memcmp(dx,dy,sizeof(*dx))) {
