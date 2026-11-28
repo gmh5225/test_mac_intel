@@ -1,7 +1,7 @@
-name: Identify generic x86 fallbacks for ABI-checked output records in all six real images
+name: Rank operand descriptor sets that still take both canonical x86 passes in real PE and ELF images
 on:
   push:
-    branches: [codex/current-canonical-form-census]
+    branches: [codex/full-x86-operand-census]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: census-forms-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: operand-shapes-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

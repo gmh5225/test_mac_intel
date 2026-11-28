@@ -9,8 +9,8 @@
 #include <map>
 #include <string>
 #include <vector>
-extern "C" { unsigned long long census_calls=0; }
-struct Counts { uint64_t total=0,full=0;std::string sample; };
+extern "C" { unsigned long long census_calls=0; unsigned census_shape=0; }
+struct Counts { uint64_t total=0,full=0;std::string sample; std::map<unsigned,uint64_t> shapes; };
 static uint64_t fold(uint64_t h,const void *p,size_t n){
  auto *b=static_cast<const uint8_t*>(p);for(size_t i=0;i<n;++i)h=(h^b[i])*UINT64_C(1099511628211);return h;
 }
@@ -41,13 +41,14 @@ int main(int argc,char **argv){
   if(off>raw.size()||left>raw.size()-off)return 4;
   const uint8_t *p=raw.data()+off;
   while(left){
-   auto before=census_calls;auto *at=p;auto ok=X86_disasmIterText(h,&p,&left,&addr,&o);auto delta=census_calls-before;
+   census_shape=0;auto before=census_calls;auto *at=p;auto ok=X86_disasmIterText(h,&p,&left,&addr,&o);auto delta=census_calls-before;
    if(delta>1||o.detail!=&d)return 5;
    ++attempts;hash=fold(hash,&ok,sizeof(ok));
    if(!ok){++p;--left;++addr;++rejected;continue;}
    if(!o.size||p!=at+o.size)return 6;
    ++accepted;returned+=delta;
    auto &c=rows[describe(o)];++c.total;c.full+=delta;
+   if(census_shape){if(!delta)return 8;++c.shapes[census_shape-1];}
    if(delta&&c.sample.empty()){
     for(unsigned i=0;i<o.size;++i){char z[3];std::snprintf(z,sizeof(z),"%02x",o.bytes[i]);c.sample+=z;}
    }
@@ -56,7 +57,12 @@ int main(int argc,char **argv){
  }
  if(!spans.eof()||accepted==0)return 7;
  std::printf("%" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %llu\n",hash,attempts,accepted,rejected,returned,census_calls);
- for(auto &entry:rows)std::printf("%s\t%" PRIu64 "\t%" PRIu64 "\t%s\n",entry.first.c_str(),entry.second.total,entry.second.full,entry.second.sample.c_str());
+ for(auto &entry:rows){
+  const auto &v=entry.second;
+  std::printf("%s\t%" PRIu64 "\t%" PRIu64 "\t%s\t",entry.first.c_str(),v.total,v.full,v.sample.c_str());
+  for(auto kv:v.shapes)std::printf("%u:%" PRIu64 ",",kv.first,kv.second);
+  std::putchar('\n');
+ }
  cs_close(&h);
 }
 
