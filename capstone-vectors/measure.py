@@ -51,7 +51,7 @@ try:
         if tag=='base':run('clang++','-O2','-std=c++17','-I',base/'include',r/'panels.cpp',lib,'-o',w/'panels')
     sys.path.insert(0,str(w));import pe_panels
     name,bits,f,spans,spec=next(row for row in pe_panels.prepare(w)if row[1]==32)
-    txt=w/'whole.tsv';txt.write_text(''.join('%d %d %d\\n'%tuple(z)for z in spans))
+    txt=w/'whole.tsv';txt.write_text(''.join(' '.join(map(str,z))+chr(10) for z in spans))
     assert sha(f)==m['provenance'][name]['text_sha256'] and sha(txt)==m['provenance'][name]['extent_sha256']
     paths={'whole':txt,'fixed':w/'fixed.tsv','other':w/'other.tsv'}
     part=list(map(int,get(w/'panels',f,txt,paths['fixed'],paths['other'],r/'opcodes.txt').split()))
