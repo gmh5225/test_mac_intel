@@ -1,7 +1,7 @@
-name: Compare two i386 address writers with equal real-program coverage
+name: Measure the same i386 address writer before and after the batch scanner on four hosts
 on:
   push:
-    branches: [codex/share-i386-absolute-address-formatter]
+    branches: [codex/final-i386-fallback-placement]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: c0dd4b7f60f55de69a91a4fbcd1f6834ef5a6387
+          ref: 19cb1f66cb67d44e47ae8d4a10686549cb75e73f
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: e56cbd41ad935219fe977b156c7e1706c7e51862
+          ref: 298e97b8ad630a2a9d1490724a53d8e789c9ae63
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-address-output-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: late-i386-fallback-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

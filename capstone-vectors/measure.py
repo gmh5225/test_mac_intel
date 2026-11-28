@@ -66,7 +66,7 @@ try:
         for client in ('x86','foreign'):
             exe=w/(client+'-'+tag)
             syms=[ln.split() for ln in get('nm','-n','-S','--defined-only',exe).splitlines()]
-            chosen={'X86_writeVexRegisterImmediate','X86_writeVectorOutput','writeVexAddressMemory','X86_disasmIterText','X86_disasmIter32','tryOutput32','tryOutput64','cs_disasm_iter','cs_decode_full_insn','X86_scanNativeBatch'}
+            chosen={'X86_writeVexRegisterImmediate','X86_writeVectorOutput','writeVexAddressMemory','X86_disasmIterText','X86_disasmIter32','tryOutput32','tryOutput64','cs_disasm_iter','cs_decode_full_insn','X86_scanNativeBatch','X86_decodeOutputMiss32','X86_decodeRegisterFallback32'}
             addresses[client]=[row for row in syms if len(row)>=4 and row[-1] in chosen]
         save('record-placement-'+tag,addresses)
         from elftools.elf.elffile import ELFFile
@@ -84,14 +84,18 @@ try:
         row=next(c for c in json.loads((build/'compile_commands.json').read_bytes()) if Path(c['file']).name=='X86MemoryFallback32.c')
         args=shlex.split(row['command']);obj=w/'probe.o';args[args.index('-o')+1]=str(obj);args[args.index('-c')+1]=str(r/'address-probe.c')
         sp.run(args+['-I',str(base)],cwd=row['directory'],check=True)
+        reg_args=list(args); reg_obj=w/'reg-probe.o'
+        reg_args[reg_args.index('-o')+1]=str(reg_obj)
+        reg_args[reg_args.index('-c')+1]=str(r/'register-probe.c')
+        sp.run(reg_args+['-I',str(base)],cwd=row['directory'],check=True)
         for file,exe in (('address-oracle.cpp','address-oracle-'),('address-count.cpp','address-count-')):
-            run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/file,obj,lib,'-o',w/(exe+tag))
+            run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/file,obj,reg_obj,lib,'-o',w/(exe+tag))
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert 'X86MemoryFallback32.c.o' in objects and all(x.startswith('X86') for x in objects),objects
+        assert ('X86MemoryFallback32.c.o' if tag=='lane' else 'X86RegisterFallback32.c.o') in objects and all(x.startswith('X86') for x in objects),objects
     domain={t:list(map(int,get(w/('address-oracle-'+t),t).split())) for t in ('base','lane','word')}
     assert domain['base'][1:]==[0,0] and 0<domain['lane'][2]<=domain['word'][2] and len({v[0] for v in domain.values()})==1
     save('address-domain',domain);padding={}

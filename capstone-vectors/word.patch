@@ -1,191 +1,208 @@
+diff --git a/arch/X86/X86GenTest32Registers.inc b/arch/X86/X86GenTest32Registers.inc
+index f1e8ee51..b8c91584 100644
+--- a/arch/X86/X86GenTest32Registers.inc
++++ b/arch/X86/X86GenTest32Registers.inc
+@@ -5,6 +5,11 @@ static const struct X86SimpleOutput test32_rows[2] = {
+ 	{ 734, "test", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 1, 0, 0, { { 0, 4, 1 }, { 0, 4, 1 } } },
+ };
+ 
++static const struct X86SimpleOutput absolute32_rows[2] = {
++	{ 460, "mov", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 4, 1, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
++	{ 715, "sub", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 1, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
++};
++
+ static const struct X86SimpleRegister test32_regs[2][8] = {
+ 	{
+ 		{ 2, 2, "al" },
 diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
-index e4628bf3..840c3a0d 100644
+index e4628bf3..a0e862e1 100644
 --- a/arch/X86/X86MemoryFallback32.c
 +++ b/arch/X86/X86MemoryFallback32.c
-@@ -28,9 +28,9 @@
+@@ -28,6 +28,7 @@
  #undef X86_MEMORY_IMMEDIATE
  #undef X86_IMMEDIATE_WIDE
  
--#define X86_SEGMENT_LEA32 writeSegmentLea32
-+#define X86_SEGMENTED_DWORD32 writeSegmentDword32
++#include "X86SegmentRegister32.h"
+ #define X86_SEGMENT_LEA32 writeSegmentLea32
  #include "X86MemoryOutputImpl.h"
--#undef X86_SEGMENT_LEA32
-+#undef X86_SEGMENTED_DWORD32
- #undef X86_MEMORY32_OUTPUT
- 
- /* The fixed-width iterator delegates uncommon encodings here. */
-@@ -80,22 +80,30 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- 				return true;
- 		}
- 		break;
-+	case 0xa1:
- 	case 0x26:
- 	case 0x2e:
- 	case 0x36:
- 	case 0x3e:
- 	case 0x64:
--	case 0x65:
--		if (size >= 3 && code[1] == 0x8d && code[2] < 0xc0 &&
--		    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
--			const unsigned row = x86_simple_plans[0][0][0x8d] >> 2;
--			if (writeSegmentLea32(code, size, insn, insn_size,
--					      &x86_simple_outputs[row],
--					      x86_simple_registers))
--				return true;
--		}
-+	case 0x65: {
-+		const unsigned lead = opcode != 0xa1;
-+		if (size < lead + 2)
-+			break;
-+		const unsigned op = code[lead], mr = code[lead + 1];
-+		if (op != 0xa1 && !(op == 0x8d && mr < 0xc0) &&
-+		    !((op == 0x8b || op == 0x2b) && (mr & 0xc7) == 5))
-+			break;
-+		if (X86_OUTPUT_UNSUPPORTED(handle, false))
-+			break;
-+		const unsigned plan = x86_simple_plans[0][0][op == 0xa1 ? 0x8b : op];
-+		if (writeSegmentDword32(code, size, insn, insn_size,
-+					&x86_simple_outputs[plan >> 2],
-+					x86_simple_registers))
-+			return true;
- 		break;
- 	}
-+	}
- 	return X86_decodeRegisterFallback32(handle, code, size, insn, insn_size, batch);
- }
- #endif
+ #undef X86_SEGMENT_LEA32
 diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
-index 38add9f0..ab826184 100644
+index 38add9f0..2cc70ea2 100644
 --- a/arch/X86/X86MemoryOutputImpl.h
 +++ b/arch/X86/X86MemoryOutputImpl.h
-@@ -7,8 +7,8 @@
- #ifdef X86_MEMORY_IMMEDIATE
- #include "X86UnsignedImmediate.h"
- static bool X86_MEMORY_IMMEDIATE(
--#elif defined(X86_SEGMENT_LEA32)
--static bool X86_SEGMENT_LEA32(
-+#elif defined(X86_SEGMENTED_DWORD32)
-+static bool X86_SEGMENTED_DWORD32(
- #elif defined(X86_EXTEND64_MEMORY)
- static bool X86_EXTEND64_MEMORY(
- #elif defined(X86_EXTEND32_MEMORY)
-@@ -34,15 +34,25 @@ bool X86_writeMemoryOutput(
- 	const uint8_t rex = wide && (code[0] & 0xf0) == 0x40 ? code[0] : 0;
- #ifdef X86_EXTEND64_MEMORY
- 	const unsigned lead = (rex != 0) + (code[rex != 0] == 0x0f);
--#elif defined(X86_EXTEND32_MEMORY) || defined(X86_SEGMENT_LEA32)
-+#elif defined(X86_SEGMENTED_DWORD32)
-+	const unsigned lead = code[0] != 0xa1;
-+#elif defined(X86_EXTEND32_MEMORY)
- 	const unsigned lead = 1; /* The caller consumed one prefix or escape. */
- #else
- 	const unsigned lead = rex != 0;
- #endif
--	const uint8_t opcode = code[lead], modrm = code[lead + 1];
-+	const uint8_t opcode = code[lead];
-+#ifdef X86_SEGMENTED_DWORD32
-+	/* moffs32 has the same address and destination as 8B 05, but the
-+	 * address follows the opcode directly and there is no encoded ModR/M. */
-+	const bool moffs = opcode == 0xa1;
-+#else
-+	const bool moffs = false;
-+#endif
-+	const uint8_t modrm = moffs ? 5 : code[lead + 1];
- 	const unsigned mod = modrm >> 6, rm = modrm & 7;
- 	const bool sib = rm == 4, disp32_only = !mod && rm == 5;
--	const unsigned offset = lead + 2 + sib;
-+	const unsigned offset = lead + 2 + sib - moffs;
- 	const unsigned disp_size = mod == 2 || disp32_only ? 4 : mod;
- #ifdef X86_MEMORY_IMMEDIATE
- #ifdef X86_GROUP1_IMMEDIATE
-@@ -70,7 +80,7 @@ bool X86_writeMemoryOutput(
- 		const unsigned index_reg = ((rex & 2) << 2) |
- 					   ((encoding >> 3) & 7);
- 		base_reg = encoding & 7;
--#if defined(X86_SEGMENT_LEA32) || defined(X86_BASE_ONLY_SIB) || \
-+#if defined(X86_SEGMENTED_DWORD32) || defined(X86_BASE_ONLY_SIB) || \
- 	(defined(X86_MEMORY32_OUTPUT) && defined(CAPSTONE_X86_ONLY))
- 		/* A scale-one SIB without an index names only its base. */
- 		if ((!mod && base_reg == 5) ||
-@@ -93,8 +103,8 @@ bool X86_writeMemoryOutput(
- 	const bool push = false, load = true;
- 	const unsigned reg_width = 2; /* r32 destination */
- #else
--#ifdef X86_SEGMENT_LEA32
--	const bool lea = true, load = true, push = false;
-+#ifdef X86_SEGMENTED_DWORD32
-+	const bool lea = opcode == 0x8d, load = true, push = false;
- #elif defined(X86_MEMORY_IMMEDIATE)
- 	const bool lea = false, load = false;
- #else
-@@ -139,7 +149,7 @@ bool X86_writeMemoryOutput(
- 		out += 10;
+@@ -140,14 +140,8 @@ bool X86_writeMemoryOutput(
  	}
  #else
--#ifdef X86_SEGMENT_LEA32
-+#ifdef X86_SEGMENTED_DWORD32
- 	static const struct X86SimpleRegister segments[] = {
- 		{ X86_REG_ES, 2, "es" }, { X86_REG_CS, 2, "cs" },
- 		{ X86_REG_SS, 2, "ss" }, { X86_REG_DS, 2, "ds" },
-@@ -147,10 +157,17 @@ bool X86_writeMemoryOutput(
- 	};
- 	const unsigned segment = code[0] >= 0x64 ? 4 + (code[0] & 1) :
- 						   (code[0] >> 3) & 3;
+ #ifdef X86_SEGMENT_LEA32
+-	static const struct X86SimpleRegister segments[] = {
+-		{ X86_REG_ES, 2, "es" }, { X86_REG_CS, 2, "cs" },
+-		{ X86_REG_SS, 2, "ss" }, { X86_REG_DS, 2, "ds" },
+-		{ X86_REG_FS, 2, "fs" }, { X86_REG_GS, 2, "gs" },
+-	};
+-	const unsigned segment = code[0] >= 0x64 ? 4 + (code[0] & 1) :
+-						   (code[0] >> 3) & 3;
 -	memcpy(out, segments[segment].name, 2);
--	out[2] = ':';
--	out += 3;
--#endif
-+	if (!lea) {
-+		memcpy(out, "dword ptr ", 10);
-+		out += 10;
++	const struct X86SimpleRegister *segment = X86_segmentRegister32(code[0]);
++	memcpy(out, segment->name, 2);
+ 	out[2] = ':';
+ 	out += 3;
+ #endif
+@@ -232,7 +226,7 @@ bool X86_writeMemoryOutput(
+ #elif defined(X86_SEGMENT_LEA32)
+ 		x->prefix[1] = code[0];
+ 		x->encoding.modrm_offset = 2;
+-		x->operands[1].mem.segment = (x86_reg)segments[segment].reg;
++		x->operands[1].mem.segment = (x86_reg)segment->reg;
+ #elif defined(X86_EXTEND32_MEMORY)
+ 		x->opcode[0] = 0x0f;
+ 		x->opcode[1] = opcode;
+diff --git a/arch/X86/X86RegisterFallback32.c b/arch/X86/X86RegisterFallback32.c
+index 251c6819..b7614f1d 100644
+--- a/arch/X86/X86RegisterFallback32.c
++++ b/arch/X86/X86RegisterFallback32.c
+@@ -13,6 +13,7 @@
+ 	!defined(_WIN32_WCE)
+ #include "X86OutputOptions.h"
+ #include "X86RegisterImmediateOutput.h"
++#include "X86SegmentRegister32.h"
+ #include "X86GenTest32Registers.inc"
+ /* The extra Group 3 forms improve the i386 reader on Linux x86-64 Clang. */
+ #if defined(__linux__) && defined(__clang__) && defined(__x86_64__)
+@@ -21,6 +22,72 @@
+ #endif
+ #include "../../cs_disasm_internal.h"
+ 
++/* MOV moffs32 and a base-free ModR/M read spell the same unsigned
++ * address. The moffs32 form zero-extends the public displacement, while a ModR/M
++ * displacement is sign-extended. */
++static bool writeAbsoluteDwordRead32(cs_struct *handle, const uint8_t *code,
++				    size_t size, unsigned lead, cs_insn *insn,
++				    uint16_t *insn_size)
++{
++	if (size < lead + 5)
++		return false;
++	const uint8_t opcode = code[lead];
++	const bool moffs = opcode == 0xa1;
++	uint8_t modrm = 0;
++	if (!moffs) {
++		if ((opcode != 0x8b && opcode != 0x2b) ||
++		    size < lead + 6 || (code[lead + 1] & 0xc7) != 5)
++			return false;
++		modrm = code[lead + 1];
 +	}
-+	if (lead) {
-+		memcpy(out, segments[segment].name, 2);
++	if (X86_OUTPUT_UNSUPPORTED(handle, false))
++		return false;
++
++	const unsigned offset = lead + 1 + !moffs;
++	const int32_t disp = X86_readDisp32(code + offset);
++	const struct X86SimpleOutput *row = &absolute32_rows[opcode == 0x2b];
++	const struct X86SimpleRegister *reg = &test32_regs[1][(modrm >> 3) & 7];
++	const struct X86SimpleRegister *segment =
++		lead ? X86_segmentRegister32(code[0]) : NULL;
++
++	insn->id = row->id;
++	*insn_size = insn->size = (uint16_t)(offset + 4);
++	memcpy(insn->bytes, code, insn->size);
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++	char *out = insn->op_str;
++	memcpy(out, reg->name, sizeof(reg->name));
++	out += reg->length;
++	memcpy(out, ", dword ptr ", 12);
++	out += 12;
++	if (segment) {
++		memcpy(out, segment->name, 2);
 +		out[2] = ':';
 +		out += 3;
 +	}
 +	*out++ = '[';
-+#else
- 	if (lea) {
- 		*out++ = '[';
- 	} else if (row->ops[0].size == 1) {
-@@ -162,6 +179,7 @@ bool X86_writeMemoryOutput(
- 		       11);
- 		out += 11;
- 	}
-+#endif
- #endif
- 	if (disp32_only) {
- #ifdef X86_MEMORY32_OUTPUT
-@@ -229,10 +247,14 @@ bool X86_writeMemoryOutput(
- 			x->opcode[1] = opcode;
- 		}
- 		x->encoding.modrm_offset = (uint8_t)(lead + 1);
--#elif defined(X86_SEGMENT_LEA32)
--		x->prefix[1] = code[0];
--		x->encoding.modrm_offset = 2;
--		x->operands[1].mem.segment = (x86_reg)segments[segment].reg;
-+#elif defined(X86_SEGMENTED_DWORD32)
++	out = writeUnsignedImmediate(out, (uint32_t)disp);
++	*out = ']';
++
++	if (insn->detail) {
++		X86_writeSimpleDetail(insn->detail, row, opcode, 0, modrm, reg->reg, 0);
++		cs_x86 *x = &insn->detail->x86;
++		cs_x86_op *mem = &x->operands[1];
++		mem->type = X86_OP_MEM;
++		mem->mem.scale = 1;
++		mem->mem.disp = x->disp = moffs ? (int64_t)(uint32_t)disp : disp;
 +		x->encoding.modrm_offset = moffs ? 0 : (uint8_t)(lead + 1);
-+		if (moffs)
-+			x->modrm = 0;
-+		if (lead) {
++		x->encoding.disp_offset = (uint8_t)offset;
++		x->encoding.disp_size = 4;
++		if (segment) {
 +			x->prefix[1] = code[0];
-+			x->operands[1].mem.segment = (x86_reg)segments[segment].reg;
++			mem->mem.segment = (x86_reg)segment->reg;
 +		}
- #elif defined(X86_EXTEND32_MEMORY)
- 		x->opcode[0] = 0x0f;
- 		x->opcode[1] = opcode;
-@@ -255,7 +277,8 @@ bool X86_writeMemoryOutput(
- 		mem->mem.scale = 1 << scale_bits;
- 		if (index)
- 			mem->mem.index = (x86_reg)index->reg;
--		mem->mem.disp = x->disp = displacement;
-+		mem->mem.disp = x->disp = moffs ? (int64_t)(uint32_t)displacement :
-+						 displacement;
- 		if (disp_size) {
- 			x->encoding.disp_offset = (uint8_t)offset;
- 			x->encoding.disp_size = (uint8_t)disp_size;
++	}
++	return true;
++}
++
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+ 			     size_t size, cs_insn *insn, uint16_t *insn_size,
+@@ -61,6 +128,19 @@ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+ 		}
+ #endif
+ 	}
++	switch (opcode) {
++	case 0xa1:
++	case 0x26:
++	case 0x2e:
++	case 0x36:
++	case 0x3e:
++	case 0x64:
++	case 0x65:
++		if (writeAbsoluteDwordRead32(handle, code, size, opcode != 0xa1,
++					     insn, insn_size))
++			return true;
++		break;
++	}
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
+ }
+ #endif
+diff --git a/arch/X86/X86SegmentRegister32.h b/arch/X86/X86SegmentRegister32.h
+new file mode 100644
+index 00000000..1b3a1103
+--- /dev/null
++++ b/arch/X86/X86SegmentRegister32.h
+@@ -0,0 +1,22 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_X86_SEGMENT_REGISTER32_H
++#define CS_X86_SEGMENT_REGISTER32_H
++
++#include "X86SimpleOutput.h"
++
++/* The caller has recognized one of the six legacy segment prefixes. */
++static inline const struct X86SimpleRegister *X86_segmentRegister32(uint8_t prefix)
++{
++	static const struct X86SimpleRegister segments[] = {
++		{ X86_REG_ES, 2, "es" }, { X86_REG_CS, 2, "cs" },
++		{ X86_REG_SS, 2, "ss" }, { X86_REG_DS, 2, "ds" },
++		{ X86_REG_FS, 2, "fs" }, { X86_REG_GS, 2, "gs" },
++	};
++	const unsigned segment = prefix >= 0x64 ? 4 + (prefix & 1) :
++						   (prefix >> 3) & 3;
++	return &segments[segment];
++}
++
++#endif
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 37cb0735..4fc53ab4 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -585,6 +585,9 @@ void emit_test32(const PlanTable &plans, const RegisterTable &regs,
+ 		<< "static const struct X86SimpleOutput test32_rows[2] = {\n";
+ 	for (unsigned opcode : { 0x84u, 0x85u })
+ 		std::cout << '\t' << rows.at(plans[0][0][opcode] >> 2) << ",\n";
++	std::cout << "};\n\nstatic const struct X86SimpleOutput absolute32_rows[2] = {\n";
++	for (unsigned opcode : { 0x8bu, 0x2bu })
++		std::cout << '\t' << rows.at(plans[0][0][opcode] >> 2) << ",\n";
+ 	std::cout
+ 		<< "};\n\nstatic const struct X86SimpleRegister test32_regs[2][8] = {\n";
+ 	for (unsigned bank : { 0u, 2u }) {
 diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
 index f81cdc74..d2191fe5 100644
 --- a/tests/unit/x86_simple_output.c

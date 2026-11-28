@@ -1,5 +1,5 @@
 #define X86_decodeOutputMiss32 observed_memory32
-#define X86_decodeRegisterFallback32 observed_end32
+#define X86_decodeRegisterFallback32 observed_reg32
 #include "arch/X86/X86MemoryFallback32.c"
 
 CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
