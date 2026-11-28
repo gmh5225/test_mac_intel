@@ -53,7 +53,7 @@ try:
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         symbols[tag]={}
-        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('cs.c.o'))):
+        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86DisassemblerDecoder.c.o'))):
             defined=get('nm','-S','-n','--defined-only',file).splitlines()
             target={'tryOutput32','tryOutput64','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
             if file.name.startswith(('x86-','foreign-')):
@@ -75,23 +75,32 @@ try:
             with (w/(client+'-'+tag)).open('rb') as stream:
                 sections[client]={z.name:[z['sh_addr'],z['sh_size'],z['sh_addralign']] for z in ELFFile(stream).iter_sections() if (z['sh_flags'] & 2)}
         save('program-sections-'+tag,sections)
-        obj=next(build.rglob('cs.c.o'))
+        obj=next(build.rglob('X86DisassemblerDecoder.c.o'))
         function_list=get('nm','-S','--defined-only',obj)
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
         save('relative-object-info',object_info)
         run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'replay.cpp',lib,'-o',w/('replay-'+tag))
         import shlex
-        row=next(c for c in json.loads((build/'compile_commands.json').read_bytes()) if Path(c['file']).name=='cs.c')
-        args=shlex.split(row['command']);args=args[:args.index('-o')];args.extend(['-I',str(base),'-I',str(r),str(r/'stream-check.c'),str(lib),'-lm','-o',str(w/('ordered-'+tag))])
-        sp.run(args,cwd=row['directory'],check=True)
+        row=next(c for c in json.loads((build/'compile_commands.json').read_bytes()) if Path(c['file']).name=='X86DisassemblerDecoder.c')
+        args=shlex.split(row['command']);args=args[:args.index('-o')]
+        sp.run(args+['-fPIC','-shared','-I',str(base),str(r/'probe.c'),str(lib),'-lm','-o',str(w/('probe-'+tag+'.so'))],cwd=row['directory'],check=True)
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert objects==['cs.c.o'],objects
-    domain={t:int(get(w/('ordered-'+t))) for t in ('base','lane','word')}
-    assert len(set(domain.values()))==1 and domain['base']>50000;save('ordered-domain',domain)
+        assert objects==['X86DisassemblerDecoder.c.o'],objects
+    import re
+    run('clang','-O2','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',r/'guard.c','-ldl','-o',w/'guard')
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
+    domain={}
+    for tag in ('lane','word'):
+        result=get(w/'guard',w/'probe-base.so',w/('probe-'+tag+'.so'))
+        count,rejected=map(int,re.findall(r'[0-9]+',result))
+        output=list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))
+        assert count==4284672 and rejected>500000 and output[0]==2135808 and min(output)>0
+        domain[tag]=dict(raw=count,rejected=rejected,public=output)
+    assert domain['lane']==domain['word'];save('modrm-domain',domain)
     program_hits={}
     os.link(w/'x86-base',w/'runner')
     for route in ('public','fixed'):run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))

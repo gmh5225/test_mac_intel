@@ -1,52 +1,122 @@
-diff --git a/cs.c b/cs.c
-index 0bfa1c8b..7ad68cb8 100644
---- a/cs.c
-+++ b/cs.c
-@@ -986,7 +986,21 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
- 			     PostPrinter_t postprinter, const uint8_t *code,
- 			     bool stream_length_valid)
- {
-+#ifndef CAPSTONE_DIET
-+	const char *text = OS->buffer;
-+	if (*text == ' ' || *text == '\t') {
-+		if (postprinter || stream_length_valid) {
-+			/* Callbacks observe the trimmed buffer and its adjusted cursor. */
-+			SStream_trimls(OS);
-+		} else {
-+			do {
-+				++text;
-+			} while (*text == ' ' || *text == '\t');
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 197453cb..47d327f1 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -1910,82 +1910,48 @@ X86_DECODE_INLINE int readModRMImpl(struct InternalInstruction *insn,
+ 
+ 	case 4:
+ 	case 8: {
+-		EABase eaBaseBase =
+-			(insn->addressSize == 4 ? EA_BASE_EAX : EA_BASE_RAX);
+-
+-		switch (mod) {
+-		default:
++		const unsigned lowRM = rm & 7;
++		if (mod == 3) {
++			insn->eaDisplacement = EA_DISP_NONE;
++			if (materialize)
++				insn->eaBase =
++					(EABase)(insn->eaRegBase + rm + evexrm);
+ 			break;
+-		case 0x0:
 +		}
-+	}
-+#else
- 	SStream_trimls(OS);
-+#endif
- 	// Copy only decoded instruction bytes before the postprinter observes them.
- 	uint16_t copy_size = copy_insn_bytes(insn, code, false);
- 	insn->op_str[0] = '\0';
-@@ -1004,18 +1018,18 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
- 	memset(insn->mnemonic, '\0', sizeof(insn->mnemonic));
- 	memset(insn->op_str, '\0', sizeof(insn->op_str));
- 	size_t off = 0;
--	while (off < sizeof(insn->mnemonic) - 1 && OS->buffer[off] &&
--	       OS->buffer[off] != ' ' && OS->buffer[off] != '\t') {
--		char c = OS->buffer[off];
-+	while (off < sizeof(insn->mnemonic) - 1 && text[off] &&
-+	       text[off] != ' ' && text[off] != '\t') {
-+		char c = text[off];
- 		insn->mnemonic[off] = c == '|' ? ' ' : c;
- 		off++;
++
++		if (mod == 0) {
++			/* REX.B does not change the absolute/IP-relative or SIB
++			 * encoding. It does extend an ordinary base register. */
+ 			insn->eaDisplacement =
+-				EA_DISP_NONE; /* readSIB may override this */
+-			// In determining whether RIP-relative mode is used (rm=5),
+-			// or whether a SIB byte is present (rm=4),
+-			// the extension bits (REX.b and EVEX.x) are ignored.
+-			switch (rm & 7) {
+-			case 0x4: // SIB byte is present
+-				if (materialize) {
+-					insn->eaBase = (insn->addressSize == 4 ?
+-								EA_BASE_sib :
+-								EA_BASE_sib64);
+-				}
+-				if (readSIB(insn, materialize) ||
+-				    readDisplacement(insn, materialize))
+-					return -1;
+-				break;
+-			case 0x5: // RIP-relative
+-				if (materialize) {
+-					insn->eaBase = EA_BASE_NONE;
+-				}
+-				insn->eaDisplacement = EA_DISP_32;
+-				if (readDisplacement(insn, materialize))
+-					return -1;
+-				break;
+-			default:
+-				if (materialize) {
+-					insn->eaBase =
+-						(EABase)(eaBaseBase + rm);
+-				}
+-				break;
+-			}
+-			break;
+-		case 0x1:
+-			if (materialize) {
++				lowRM == 5 ? EA_DISP_32 : EA_DISP_NONE;
++		} else if (mod == 1) {
++			insn->eaDisplacement = EA_DISP_8;
++			if (materialize)
+ 				insn->displacementSize = 1;
+-			}
+-			/* FALLTHROUGH */
+-		case 0x2:
+-			insn->eaDisplacement =
+-				(mod == 0x1 ? EA_DISP_8 : EA_DISP_32);
+-			switch (rm & 7) {
+-			case 0x4: // SIB byte is present
+-				if (materialize) {
+-					insn->eaBase = EA_BASE_sib;
+-				}
+-				if (readSIB(insn, materialize) ||
+-				    readDisplacement(insn, materialize))
+-					return -1;
+-				break;
+-			default:
+-				if (materialize) {
+-					insn->eaBase =
+-						(EABase)(eaBaseBase + rm);
+-				}
+-				if (readDisplacement(insn, materialize))
+-					return -1;
+-				break;
+-			}
+-			break;
+-		case 0x3:
+-			insn->eaDisplacement = EA_DISP_NONE;
++		} else {
++			insn->eaDisplacement = EA_DISP_32;
++		}
++
++		if (lowRM == 4) {
++			if (materialize)
++				insn->eaBase = mod == 0 && insn->addressSize == 8 ?
++						       EA_BASE_sib64 : EA_BASE_sib;
++			if (readSIB(insn, materialize))
++				return -1;
++		} else if (mod == 0 && lowRM == 5) {
++			if (materialize)
++				insn->eaBase = EA_BASE_NONE;
++		} else {
+ 			if (materialize) {
+-				insn->eaBase =
+-					(EABase)(insn->eaRegBase + rm + evexrm);
++				const EABase base = insn->addressSize == 4 ?
++							    EA_BASE_EAX : EA_BASE_RAX;
++				insn->eaBase = (EABase)(base + rm);
+ 			}
+-			break;
++			if (mod == 0)
++				break;
+ 		}
+ 
+-		break;
++		return readDisplacement(insn, materialize);
  	}
--	while (OS->buffer[off] && OS->buffer[off] != ' ' &&
--	       OS->buffer[off] != '\t')
-+	while (text[off] && text[off] != ' ' &&
-+	       text[off] != '\t')
- 		off++;
--	while (OS->buffer[off] == ' ' || OS->buffer[off] == '\t')
-+	while (text[off] == ' ' || text[off] == '\t')
- 		off++;
--	const char *operands = OS->buffer + off;
-+	const char *operands = text + off;
- 	if (stream_length_valid) {
- #ifdef CS_MIPS_VISIBLE_OPERANDS
- 		/* MIPS can remove the MIPS16 comment or a '$' after printing.
+ 	} /* switch (insn->addressSize) */
+ 

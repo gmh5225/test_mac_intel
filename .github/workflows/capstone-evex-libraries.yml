@@ -1,7 +1,7 @@
-name: Compare nonmutating text splits on real cross-architecture records and verify callback-visible bytes
+name: Compare generic x86 address readers on complete native programs and raw ModRM state
 on:
   push:
-    branches: [codex/capstone-split-leading-whitespace-view]
+    branches: [codex/x86-modrm-shared-memory-tail]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: leading-text-views-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: raw-modrm-address-readers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
