@@ -1,35 +1,15 @@
-diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
-index dceebc42..3ad20426 100644
---- a/arch/X86/X86VectorOutput.c
-+++ b/arch/X86/X86VectorOutput.c
-@@ -182,6 +182,9 @@ static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
- 	return true;
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 727b69e9..3783eb88 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -168,6 +168,37 @@ static bool writeMaskedByteMove(cs_struct *handle, const uint8_t *code,
  }
+ #endif
  
-+static bool writeLongPadding64(const uint8_t *code, size_t size, cs_insn *insn,
-+			       uint16_t *insn_size);
-+
- static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
- 				      cs_insn *insn, uint16_t *insn_size,
- 				      bool wide)
-@@ -191,7 +194,8 @@ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
- 	const bool has_rex = wide && (code[1] & 0xf0) == 0x40;
- 	const unsigned length = 4 + has_rex;
- 	if (size < length || code[1 + has_rex] != 0x0f)
--		return false;
-+		return wide && size >= 10 &&
-+		       writeLongPadding64(code, size, insn, insn_size);
- 	const uint8_t opcode = code[2 + has_rex];
- 	const unsigned plan = legacy_register_plans[opcode];
- 	const uint8_t modrm = code[3 + has_rex];
-@@ -389,6 +393,34 @@ static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 	return true;
- }
- 
-+/* The legacy operand-size reader has already declined this prefix sequence.
-+ * The one-prefix row owns its register, group and spelling information. */
-+static bool writeLongPadding64(const uint8_t *code, size_t size, cs_insn *insn,
-+			       uint16_t *insn_size)
++/* Extra 66/CS prefixes adjust only the encoded bytes, segment prefix and
++ * offsets of the existing 64-bit alignment record. */
++static bool writeLongPadding64(cs_struct *handle, const uint8_t *code, size_t size,
++			       cs_insn *insn, uint16_t *insn_size)
 +{
 +	static const uint8_t canonical[] = { 0x66, 0x0f, 0x1f, 0x84, 0,
 +					     0, 0, 0, 0 };
@@ -41,7 +21,10 @@ index dceebc42..3ad20426 100644
 +	if (length > size || memcmp(code + lead, canonical + 1,
 +				    sizeof(canonical) - 1))
 +		return false;
-+	writePaddingOutput(canonical, sizeof(canonical), insn, insn_size, true);
++	if (X86_OUTPUT_UNSUPPORTED(handle, false) ||
++	    !X86_writeVectorOutput(canonical, sizeof(canonical), insn, insn_size,
++				   x86_simple_registers[3], true))
++		return false;
 +	memcpy(insn->bytes, code, length);
 +	*insn_size = insn->size = (uint16_t)length;
 +	if (insn->detail) {
@@ -54,9 +37,19 @@ index dceebc42..3ad20426 100644
 +	return true;
 +}
 +
- /* The VEX register plan supplies the public fields for vvvv register operands.
-  * Memory forms and unsupported vector widths fall back before any output. */
- static bool writeVexRegisterOutput(const uint8_t *code, size_t size,
+ /* The fixed-width AMD64 iterator has already tried its common records. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -251,6 +282,9 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 				   writeLegacyRegisterImmediate(
+ 					   code, insn, insn_size, offset, rex))
+ 				return true;
++		} else if (code[0] == 0x66 && size >= 10 &&
++			   writeLongPadding64(handle, code, size, insn, insn_size)) {
++			return true;
+ 		}
+ 	}
+ #ifdef CAPSTONE_X86_ONLY
 diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
 index f81cdc74..da4c1c9b 100644
 --- a/tests/unit/x86_simple_output.c

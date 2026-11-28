@@ -267,5 +267,5 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Keep the successful legacy and vector prefix paths intact. Recognize long-mode alignment prefixes only when the legacy register reader already rejected the opcode. Compare the full bounded prefix family with CS forms seen in the held-out executables."
+  "criteria": "Only change the secondary 64-bit TU. Preserve the original primary and all 32-bit writers. Confirm actual long-mode hits, all frozen program records, public API and cross-architecture throughput."
 }

@@ -53,7 +53,7 @@ try:
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         symbols[tag]={}
-        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86VectorOutput.c.o'))):
+        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86VectorFallback64.c.o'))):
             defined=get('nm','-S','-n','--defined-only',file).splitlines()
             target={'tryOutput32','tryOutput64','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
             if file.name.startswith(('x86-','foreign-')):
@@ -75,13 +75,13 @@ try:
             with (w/(client+'-'+tag)).open('rb') as stream:
                 sections[client]={z.name:[z['sh_addr'],z['sh_size'],z['sh_addralign']] for z in ELFFile(stream).iter_sections() if (z['sh_flags'] & 2)}
         save('program-sections-'+tag,sections)
-        obj=next(build.rglob('X86VectorOutput.c.o'))
+        obj=next(build.rglob('X86VectorFallback64.c.o'))
         function_list=get('nm','-S','--defined-only',obj)
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
         save('relative-object-info',object_info)
         run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'replay.cpp',lib,'-o',w/('replay-'+tag))
         import shlex
-        row=next(c for c in json.loads((build/'compile_commands.json').read_bytes()) if Path(c['file']).name=='X86Sse64Output.c')
+        row=next(c for c in json.loads((build/'compile_commands.json').read_bytes()) if Path(c['file']).name=='X86VectorFallback64.c')
         args=shlex.split(row['command']);obj=w/'probe.o';args[args.index('-o')+1]=str(obj);args[args.index('-c')+1]=str(r/'padding-probe.c')
         sp.run(args+['-I',str(base)],cwd=row['directory'],check=True)
         for file,exe in (('padding-oracle.cpp','padding-oracle-'),('padding-count.cpp','padding-count-')):
@@ -91,7 +91,7 @@ try:
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert objects==['X86VectorOutput.c.o'],objects
+        assert objects==['X86VectorFallback64.c.o'],objects
     domain={t:list(map(int,get(w/('padding-oracle-'+t),t).split())) for t in ('base','lane','word')}
     assert domain['base'][1:]==[0,0] and 0<domain['lane'][2]<=domain['word'][2] and len({v[0] for v in domain.values()})==1
     save('padding-domain',domain);padding={}
