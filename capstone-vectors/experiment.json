@@ -267,5 +267,5 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Use the decoder enum owners to resolve plain address bases with a checked table, or also use that table for SIB indices and the existing GPR map for SIB bases. Check every address enum, malformed states with already-appended operands, APX and full public records before timing complete programs."
+  "criteria": "Switch among the three actual address translation bodies in one binary, using one preselected function pointer in the same wrapper for every control. Reverse the object order and verify native output against the unmodified executable. Timings here attribute work inside the projection; the extra indirect call changes the compiled production path."
 }

@@ -1,7 +1,7 @@
-name: Verify checked address register projections on raw states and complete x86 programs
+name: Isolate effective-address tables in a common process image and compare each route with the production binary
 on:
   push:
-    branches: [codex/checked-address-register-projection]
+    branches: [codex/same-image-effective-address-tables]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 105
     env:
       CC: ${{ matrix.cc }}
+      ADDRESS_PROJECTOR_REPLICA: ${{ matrix.replica }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -57,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: x86-address-register-projections-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: same-image-address-tables-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
