@@ -1,7 +1,7 @@
-name: Measure direct BPF integer formatting and check formatter callbacks on real Cloudflare programs
+name: Compare signed BPF offset formatting on four Cloudflare programs and every signed displacement with both output options
 on:
   push:
-    branches: [codex/bpf-bounded-hex-immediates]
+    branches: [codex/bpf-signed-offset-real]
     paths: [family-ids/**, .github/workflows/family-ids.yml]
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 8e33b3ed6ecc02557cb38af80c37945e7a519bb8
+          ref: 08d43aed335425a287acc8648c6000c63556ca64
           path: source
           persist-credentials: false
       - run: |
@@ -43,5 +43,5 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           path: evidence/
-          name: bpf-integer-output-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
+          name: bpf-offset-output-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
           retention-days: 14

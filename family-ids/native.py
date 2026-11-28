@@ -75,6 +75,9 @@ try:
                 assert get(w/'names',env=env)=='OK'
                 run('cc','-std=c11','-O2','-I',src/'include',r/'bpf_decoder.c',image,'-o',w/'allocation-check')
                 run(w/'allocation-check',env=env)
+                if profile=='release':
+                    run('cc','-std=c11','-O2','-I',src/'include',r/'domain.c',image,'-o',w/'domain')
+                    assert get(w/'domain',env=env)=='262144'
                 trial={}
                 for name,f in fixtures.items():
                     for opt in range(4):
