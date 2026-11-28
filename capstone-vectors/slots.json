@@ -1,0 +1,14 @@
+{
+  "7": {
+    "arch": "Mips",
+    "entry": "Mips_add_cs_detail_0"
+  },
+  "8": {
+    "arch": "PPC",
+    "entry": "PPC_add_cs_detail_0"
+  },
+  "9": {
+    "arch": "PPC",
+    "entry": "PPC_add_cs_detail_1"
+  }
+}

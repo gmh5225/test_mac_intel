@@ -37,7 +37,7 @@ try:
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
     for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
     from training import fetch
-    foreign=fetch(r,w);assert len(foreign)==5;save('foreign-corpus',foreign)
+    foreign=fetch(r,w);assert len(foreign)==11;save('foreign-corpus',foreign)
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
@@ -52,56 +52,39 @@ try:
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
-        symbols[tag]={}
-        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86Vex32Output.c.o'))):
-            defined=get('nm','-S','-n','--defined-only',file).splitlines()
-            target={'tryOutput32','tryOutput64','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
-            if file.name.startswith(('x86-','foreign-')):
-                import hashlib
-                code=w/'code.bin';run('objcopy','--dump-section','.text='+str(code),file)
-                symbols[tag][file.name.partition('-')[0]+'-text']=hashlib.sha256(code.read_bytes()).hexdigest();code.unlink()
-            symbols[tag][file.name.partition('-')[0]]=[row.split() for row in defined if row.split() and row.split()[-1] in target]
-        save('native-layout',symbols)
-        addresses={}
-        for client in ('x86','foreign'):
-            exe=w/(client+'-'+tag)
-            syms=[ln.split() for ln in get('nm','-n','-S','--defined-only',exe).splitlines()]
-            chosen={'X86_writeVexRegisterImmediate','X86_writeVectorOutput','writeVexAddressMemory','X86_disasmIterText','X86_disasmIter32','tryOutput32','tryOutput64','cs_disasm_iter','cs_decode_full_insn','X86_scanNativeBatch'}
-            addresses[client]=[row for row in syms if len(row)>=4 and row[-1] in chosen]
-        save('record-placement-'+tag,addresses)
-        from elftools.elf.elffile import ELFFile
-        sections={}
-        for client in ('x86','foreign'):
-            with (w/(client+'-'+tag)).open('rb') as stream:
-                sections[client]={z.name:[z['sh_addr'],z['sh_size'],z['sh_addralign']] for z in ELFFile(stream).iter_sections() if (z['sh_flags'] & 2)}
-        save('program-sections-'+tag,sections)
-        obj=next(build.rglob('X86Vex32Output.c.o'))
-        function_list=get('nm','-S','--defined-only',obj)
-        object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
-        save('relative-object-info',object_info)
-        candidate_archive=lib
-        if tag!='base':
-            import shlex
-            cfg=next(c for c in rd(build/'compile_commands.json') if Path(c['file']).name=='X86Vex32Output.c')
-            original=Path(cfg['file']);traced=w/('audit-'+tag);traced.mkdir()
-            code=original.read_text();fn=code.index('static inline bool writeEmpty32(');mark='insn->id = row->id;';pos=code.index(mark,fn)
-            (traced/original.name).write_text(code[:pos]+'extern unsigned long long operand_dispatch_hits; ++operand_dispatch_hits; '+code[pos:])
-            cmd=shlex.split(cfg['command']);obj=traced/Path(cmd[cmd.index('-o')+1]).name
-            cmd[cmd.index('-o')+1]=str(obj);cmd[cmd.index('-c')+1]=str(traced/original.name);cmd.extend(['-iquote',str(original.parent)])
-            run(*cmd,cwd=cfg['directory']);candidate_archive=traced/'traced.a';shutil.copyfile(lib,candidate_archive)
-            entries=get('ar','t',lib).splitlines();assert entries.count(obj.name)==1
-            run('ar','rcs',candidate_archive,obj);assert get('ar','t',candidate_archive).splitlines()==entries
-        run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'count.cpp',candidate_archive,'-o',w/('count-'+tag))
+        import shlex
+        cmdrow=next(i for i in rd(build/'compile_commands.json') if Path(i['file']).name=='cs.c')
+        trace=[]
+        for f in ('observe',tag+'-trace-Mips',tag+'-trace-PPC'):
+            cmd=shlex.split(cmdrow['command']);obj=w/(f+'.o');cmd[cmd.index('-o')+1]=str(obj);cmd[cmd.index('-c')+1]=str(r/(f+'.c'));cmd.extend(['-I',str(base)]);run(*cmd,cwd=cmdrow['directory']);trace.append(obj)
+        run('clang++',w/'foreign.o',w/'ref.o',*trace,*['-Wl,--wrap='+sym for sym in rd(r/(tag+'-symbols.json'))],lib,*flags,'-o',w/('observe-'+tag))
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert objects==['X86Vex32Output.c.o'],objects
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
-    guards={tag:list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))for tag in src}
-    assert guards['lane']==guards['word'] and guards['word'][0]>1000000 and all(n>0 for n in guards['word']);save('memory-record-boundaries',guards)
-    program_hits={}
+        names=('MipsInstPrinter.c.o','MipsMapping.c.o')if tag=='lane'else('PPCInstPrinter.c.o','PPCMapping.c.o')
+        assert sorted(objects)==sorted(names),(tag,objects)
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'records-foreign.cpp','-ldl','-o',w/'foreign-records')
+    requested={};raw={};slots=rd(r/'slots.json')
+    for f in foreign:
+        arch=f['arch'];name=f['name'];file=w/(name+'.text')
+        if arch not in ('mips64el','ppc64el'):continue
+        tag='lane' if arch=='mips64el'else'word'
+        raw[name]=list(map(int,get(w/'foreign-records',w/'base.so',w/(tag+'.so'),arch,file).split()));assert raw[name][1]>1000
+        for mode in (0,1,2):
+            args=[arch,file,str(mode),'1'];rows={}
+            for stage in ('base',tag):
+                proc=sp.run([w/('observe-'+stage),*args],text=True,capture_output=True,check=True)
+                assert proc.stdout.split()[2:]==get(w/('foreign-'+stage),*args).split()[2:]
+                a={tuple(col[:2]):tuple(map(int,col[2:]))for line in proc.stderr.splitlines()for col in [line.split()]}
+                for slot,g in a:assert slots[slot]['arch']==('Mips' if tag=='lane' else 'PPC')
+                rows[stage]=a
+            keys=set(rows['base'])|set(rows[tag]);assert all(rows['base'].get(key,(0,0))[1]==rows[tag].get(key,(0,0))[1] and rows[tag].get(key,(0,0))[0]==0 for key in keys)
+            counts={t:[sum(j[k] for j in vals.values())for k in (0,1)] for t,vals in rows.items()}
+            assert mode!=1 or counts['base'][0]>0;assert mode!=2 or counts[tag][1]>0
+            requested[name+'/'+str(mode)]=counts
+    assert len(raw)==8 and len(requested)==24;save('foreign-raw',raw);save('requests',requested)
     os.link(w/'x86-base',w/'runner')
     for route in ('public','fixed'):run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
@@ -126,12 +109,6 @@ try:
         assert sha(path)==spec['extent_sha256']
         checks=[list(map(int,row.split()))for row in get(w/'runner','audit','0','1',f,path,str(bits)).splitlines()]
         assert len(checks)==len(selected) and all(z[3]==z[4] and z[1]==z[5] for z in checks)
-        observed={t:list(map(int,get(w/('count-'+t),str(bits),f,path).split()))for t in ('base','lane','word')}
-        assert all(z[:2]==observed['base'][:2]for z in observed.values())
-        assert observed['base'][2]==0
-        assert all(len(v)==4 and v[3]==observed['base'][3] for v in observed.values())
-        assert (bits==32 or observed['base'][3]==0) and (name!='putty-32-0.85' or observed['base'][3]>0) and all(observed[t][2]==observed[t][3]for t in src)
-        program_hits[name]=observed;save('memory-program-hits',program_hits)
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18

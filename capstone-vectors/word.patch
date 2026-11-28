@@ -1,125 +1,66 @@
-diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
-index 0021e8ce..1d47542d 100644
---- a/arch/X86/X86GenSimpleOutput.inc
-+++ b/arch/X86/X86GenSimpleOutput.inc
-@@ -581,3 +581,26 @@ static const uint16_t x86_push_rows[2][2] = {
- 	{ 299, 300 },
- 	{ 301, 302 },
- };
-+
-+#define X86_FOR_EACH_EMPTY32(X) \
-+	X(144) \
-+	X(152) \
-+	X(153) \
-+	X(156) \
-+	X(157) \
-+	X(158) \
-+	X(159) \
-+	X(195) \
-+	X(201) \
-+	X(203) \
-+	X(204) \
-+	X(207) \
-+	X(215) \
-+	X(244) \
-+	X(245) \
-+	X(248) \
-+	X(249) \
-+	X(250) \
-+	X(251) \
-+	X(252) \
-+	X(253)
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..f6d410cd 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -114,6 +114,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
- 		return false;
- 
-+#ifdef X86_WRITE_EMPTY32
-+	if (!escaped && form == X86_SIMPLE_FIXED && plan < X86_PLAN_PUSH_IMMEDIATE &&
-+	    X86_WRITE_EMPTY32(opcode, plan >> 2, insn, insn_size))
-+		return true;
-+#endif
-+
- 	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
- 		if (plan == X86_PLAN_VECTOR) {
- #ifdef X86_FIXED_VEX2
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index d6f533e0..dd715d96 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -15,6 +15,38 @@
- #include "X86OutputOptions.h"
- #include "X86SimpleOutput.h"
- #include "X86GenSimpleOutput.inc"
-+
-+/* A bare one-byte instruction with no printed or explicit operands. The
-+ * canonical row still owns the implicit registers, groups and flags. */
-+static inline bool writeEmpty32(uint8_t opcode, const struct X86SimpleOutput *row,
-+				cs_insn *insn, uint16_t *length)
-+{
-+	insn->id = row->id;
-+	insn->bytes[0] = opcode;
-+	*length = insn->size = 1;
-+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-+	memset(insn->mnemonic + sizeof(row->mnemonic), 0,
-+	       sizeof(insn->mnemonic) - sizeof(row->mnemonic));
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
-+	if (insn->detail)
-+		X86_writeSimpleDetail(insn->detail, row, opcode, 0, 0, 0, 0);
-+	return true;
-+}
-+
-+static inline bool tryEmpty32(uint8_t opcode, cs_insn *insn, uint16_t *length)
-+{
-+	switch (opcode) {
-+#define FIXED_BYTE(value) \
-+	case value: \
-+		return writeEmpty32(value, &x86_simple_outputs[x86_simple_plans[0][0][value] >> 2], \
-+				    insn, length);
-+	X86_FOR_EACH_EMPTY32(FIXED_BYTE)
-+#undef FIXED_BYTE
-+	default:
-+		return false;
-+	}
-+}
-+
- #include "X86VectorRegisterWriter.h"
- #define X86_MEMORY32_OUTPUT writeMemory32
- #define X86_MEMORY_IMMEDIATE writeMemoryImmediate32
-@@ -193,7 +225,9 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- #define X86_FIXED_OUTPUT tryOutput32
- #define X86_FIXED_WIDE false
- #define X86_OUTPUT_MISS writeExtraOutput32
-+#define X86_WRITE_EMPTY32(opcode, index, insn, length) tryEmpty32(opcode, insn, length)
- #include "X86SimpleOutputImpl.h"
-+#undef X86_WRITE_EMPTY32
- #undef X86_OUTPUT_MISS
- #undef X86_FIXED_WIDE
- #undef X86_FIXED_OUTPUT
-diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
-index 37cb0735..4940abcc 100644
---- a/suite/synctools/x86_simple_output.cpp
-+++ b/suite/synctools/x86_simple_output.cpp
-@@ -1382,6 +1382,19 @@ int main(int argc, char **argv)
+diff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c
+index 9acc6e7f..8545d9f6 100644
+--- a/arch/PowerPC/PPCMapping.c
++++ b/arch/PowerPC/PPCMapping.c
+@@ -611,12 +611,9 @@ static void add_cs_detail_general(MCInst *MI, ppc_op_group op_group,
  	}
- 	std::cout << "};\n";
+ }
  
-+	// Specialize only complete one-byte records. Use the ordinary decoder to
-+	// establish both the text and explicit-operand requirements.
-+	std::cout << "\n#define X86_FOR_EACH_EMPTY32(X)";
-+	for (unsigned op = 0; op != 256; ++op) {
-+		if (!fixed_opcode(op, false))
-+			continue;
-+		const uint8_t byte = static_cast<uint8_t>(op);
-+		x86.decode(&byte, 1, 1, 0);
-+		if (!x86.insn->detail->x86.op_count && !x86.insn->op_str[0])
-+			std::cout << " \\\n\tX(" << op << ")";
-+	}
-+	std::cout << '\n';
-+
- 	std::cerr << "records=" << rows.size() - 1 << " plans=" << admitted
- 		  << " encodings_checked=" << checked << " table_bytes="
- 		  << sizeof(plans) + sizeof(regs) +
+-void PPC_add_cs_detail_1(MCInst *MI, ppc_op_group op_group, unsigned OpNum,
++void PPC_recordPredicateDetail(MCInst *MI, ppc_op_group op_group, unsigned OpNum,
+ 			 const char *Modifier)
+ {
+-	if (!detail_is_set(MI) || !map_fill_detail_ops(MI))
+-		return;
+-
+ 	switch (op_group) {
+ 	default:
+ 		printf("Operand group %d not handled!\n", op_group);
+@@ -645,11 +642,8 @@ void PPC_add_cs_detail_1(MCInst *MI, ppc_op_group op_group, unsigned OpNum,
+ /// Fills cs_detail with the data of the operand.
+ /// Calls to this function should not be added by hand! Please checkout the
+ /// patch `AddCSDetail` of the CppTranslator.
+-void PPC_add_cs_detail_0(MCInst *MI, ppc_op_group op_group, unsigned OpNo)
++void PPC_recordOperandDetail(MCInst *MI, ppc_op_group op_group, unsigned OpNo)
+ {
+-	if (!detail_is_set(MI) || !map_fill_detail_ops(MI))
+-		return;
+-
+ 	switch (op_group) {
+ 	default:
+ 		printf("Operand group %d not handled!\n", op_group);
+diff --git a/arch/PowerPC/PPCMapping.h b/arch/PowerPC/PPCMapping.h
+index 4174b889..a680846d 100644
+--- a/arch/PowerPC/PPCMapping.h
++++ b/arch/PowerPC/PPCMapping.h
+@@ -6,6 +6,7 @@
+ 
+ #include "../../cs_priv.h"
+ #include "../../MCDisassembler.h"
++#include "../../Mapping.h"
+ #include "capstone/capstone.h"
+ 
+ typedef enum {
+@@ -63,9 +64,20 @@ ppc_reg PPC_map_register(unsigned int r);
+ 
+ bool PPC_getFeatureBits(unsigned int mode, unsigned int feature);
+ 
+-void PPC_add_cs_detail_0(MCInst *MI, ppc_op_group op_group, unsigned OpNo);
+-void PPC_add_cs_detail_1(MCInst *MI, ppc_op_group op_group, unsigned OpNo,
++void PPC_recordOperandDetail(MCInst *MI, ppc_op_group op_group, unsigned OpNo);
++static inline void PPC_add_cs_detail_0(MCInst *MI, ppc_op_group op_group, unsigned op_num)
++{
++	if (detail_is_set(MI) && map_fill_detail_ops(MI))
++		PPC_recordOperandDetail(MI, op_group, op_num);
++}
++void PPC_recordPredicateDetail(MCInst *MI, ppc_op_group op_group, unsigned OpNo,
+ 			 const char *Modifier);
++static inline void PPC_add_cs_detail_1(MCInst *MI, ppc_op_group op_group, unsigned op_num,
++			 const char *modifier)
++{
++	if (detail_is_set(MI) && map_fill_detail_ops(MI))
++		PPC_recordPredicateDetail(MI, op_group, op_num, modifier);
++}
+ 
+ void PPC_set_detail_op_reg(MCInst *MI, unsigned OpNum, ppc_reg Reg);
+ void PPC_set_detail_op_imm(MCInst *MI, unsigned OpNum, int64_t Imm);

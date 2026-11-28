@@ -1,65 +1,35 @@
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..f6d410cd 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -114,6 +114,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
- 		return false;
+diff --git a/arch/Mips/MipsMapping.c b/arch/Mips/MipsMapping.c
+index 68a2c4d8..982d1857 100644
+--- a/arch/Mips/MipsMapping.c
++++ b/arch/Mips/MipsMapping.c
+@@ -882,11 +882,8 @@ uint64_t Mips_getBranchTarget(const MCInst *MI, uint64_t Address,
+ 	return Target;
+ }
  
-+#ifdef X86_WRITE_EMPTY32
-+	if (!escaped && form == X86_SIMPLE_FIXED && plan < X86_PLAN_PUSH_IMMEDIATE &&
-+	    X86_WRITE_EMPTY32(opcode, plan >> 2, insn, insn_size))
-+		return true;
-+#endif
-+
- 	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
- 		if (plan == X86_PLAN_VECTOR) {
- #ifdef X86_FIXED_VEX2
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index d6f533e0..31720fb4 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -15,6 +15,33 @@
- #include "X86OutputOptions.h"
- #include "X86SimpleOutput.h"
- #include "X86GenSimpleOutput.inc"
-+
-+/* A bare one-byte instruction with no printed or explicit operands. The
-+ * canonical row still owns the implicit registers, groups and flags. */
-+static inline bool writeEmpty32(uint8_t opcode, const struct X86SimpleOutput *row,
-+				cs_insn *insn, uint16_t *length)
+-void Mips_add_cs_detail_0(MCInst *MI, mips_op_group op_group, size_t OpNum)
++void Mips_recordOperandDetail(MCInst *MI, mips_op_group op_group, size_t OpNum)
+ {
+-	if (!detail_is_set(MI) || !map_fill_detail_ops(MI))
+-		return;
+-
+ 	switch (op_group) {
+ 	default:
+ 		printf("Operand group %d not handled!\n", op_group);
+diff --git a/arch/Mips/MipsMapping.h b/arch/Mips/MipsMapping.h
+index b745afb2..270632ce 100644
+--- a/arch/Mips/MipsMapping.h
++++ b/arch/Mips/MipsMapping.h
+@@ -56,7 +56,12 @@ uint64_t Mips_getJumpTarget(const MCInst *MI, uint64_t Target);
+ uint64_t Mips_getBranchTarget(const MCInst *MI, uint64_t Address,
+ 			      int64_t Displacement);
+ 
+-void Mips_add_cs_detail_0(MCInst *MI, mips_op_group op_group, size_t op_num);
++void Mips_recordOperandDetail(MCInst *MI, mips_op_group op_group, size_t op_num);
++static inline void Mips_add_cs_detail_0(MCInst *MI, mips_op_group op_group, size_t op_num)
 +{
-+	insn->id = row->id;
-+	insn->bytes[0] = opcode;
-+	*length = insn->size = 1;
-+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-+	memset(insn->mnemonic + sizeof(row->mnemonic), 0,
-+	       sizeof(insn->mnemonic) - sizeof(row->mnemonic));
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
-+	if (insn->detail)
-+		X86_writeSimpleDetail(insn->detail, row, opcode, 0, 0, 0, 0);
-+	return true;
++	if (detail_is_set(MI) && map_fill_detail_ops(MI))
++		Mips_recordOperandDetail(MI, op_group, op_num);
 +}
-+
-+static inline bool tryEmpty32(uint8_t opcode, unsigned index, cs_insn *insn,
-+			      uint16_t *length)
-+{
-+	const struct X86SimpleOutput *row = &x86_simple_outputs[index];
-+	if (row->operand_count || row->operands[0])
-+		return false;
-+	return writeEmpty32(opcode, row, insn, length);
-+}
-+
- #include "X86VectorRegisterWriter.h"
- #define X86_MEMORY32_OUTPUT writeMemory32
- #define X86_MEMORY_IMMEDIATE writeMemoryImmediate32
-@@ -193,7 +220,9 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- #define X86_FIXED_OUTPUT tryOutput32
- #define X86_FIXED_WIDE false
- #define X86_OUTPUT_MISS writeExtraOutput32
-+#define X86_WRITE_EMPTY32 tryEmpty32
- #include "X86SimpleOutputImpl.h"
-+#undef X86_WRITE_EMPTY32
- #undef X86_OUTPUT_MISS
- #undef X86_FIXED_WIDE
- #undef X86_FIXED_OUTPUT
+ 
+ static inline void set_mem_access(MCInst *MI, bool status)
+ {
