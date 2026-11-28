@@ -1,18 +1,98 @@
 diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
-index a56ed486..baa47870 100644
+index a56ed486..16e19442 100644
 --- a/arch/X86/X86DisassemblerTranslator.h
 +++ b/arch/X86/X86DisassemblerTranslator.h
-@@ -225,6 +225,10 @@ static bool translateSrcIndex(MCInst *mcInst, InternalInstruction *insn,
- 		baseRegNo = insn->hasAdSize ? X86_ESI : X86_SI;
- 	}
+@@ -207,53 +207,31 @@ static const uint8_t segmentRegnums[SEG_OVERRIDE_max] = {
+ 	X86_CS, X86_SS, X86_DS, X86_ES, X86_FS, X86_GS
+ };
  
-+	/* Mapping runs before the printer copies the normalized prefixes. */
-+	if (emitOperands && mcInst->csh->detail_opt)
-+		mcInst->flat_insn->detail->x86.prefix[1] = insn->prefix1;
+-/// translateSrcIndex   - Appends a source index operand to an MCInst.
+-///
+-/// @param mcInst       - The MCInst to append to.
+-/// @param insn         - The internal instruction.
+-static bool translateSrcIndex(MCInst *mcInst, InternalInstruction *insn,
+-			      bool emitOperands)
+-{
+-	unsigned baseRegNo;
+-
+-	if (insn->mode == MODE_64BIT)
+-		baseRegNo = insn->hasAdSize ? X86_ESI : X86_RSI;
+-	else if (insn->mode == MODE_32BIT)
+-		baseRegNo = insn->hasAdSize ? X86_SI : X86_ESI;
+-	else {
+-		// assert(insn->mode == MODE_16BIT);
+-		baseRegNo = insn->hasAdSize ? X86_ESI : X86_SI;
+-	}
+-
+-	createRegisterOperand(mcInst, baseRegNo, emitOperands);
+-
+-	createRegisterOperand(mcInst, segmentRegnums[insn->segmentOverride],
+-			      emitOperands);
+-
+-	return false;
+-}
+-
+-/// translateDstIndex   - Appends a destination index operand to an MCInst.
+-///
+-/// @param mcInst       - The MCInst to append to.
+-/// @param insn         - The internal instruction.
+-static bool translateDstIndex(MCInst *mcInst, InternalInstruction *insn,
+-			      bool emitOperands)
++/* The prefix reader has already selected the effective address size. Both
++ * string operands use it, including the address-size override in long mode. */
++#if defined(_MSC_VER)
++__declspec(noinline)
++#elif defined(__GNUC__)
++__attribute__((noinline))
++#endif
++static void translateStringIndex(MCInst *mcInst,
++				 const InternalInstruction *insn, bool source)
+ {
+-	unsigned baseRegNo;
+-
+-	if (insn->mode == MODE_64BIT)
+-		baseRegNo = insn->hasAdSize ? X86_EDI : X86_RDI;
+-	else if (insn->mode == MODE_32BIT)
+-		baseRegNo = insn->hasAdSize ? X86_DI : X86_EDI;
+-	else {
+-		// assert(insn->mode == MODE_16BIT);
+-		baseRegNo = insn->hasAdSize ? X86_EDI : X86_DI;
++	unsigned index;
++	if (insn->addressSize == 2)
++		index = source ? X86_SI : X86_DI;
++	else if (insn->addressSize == 4)
++		index = source ? X86_ESI : X86_EDI;
++	else
++		index = source ? X86_RSI : X86_RDI;
 +
- 	createRegisterOperand(mcInst, baseRegNo, emitOperands);
++	MCOperand_CreateReg0(mcInst, index);
++	if (source) {
++		MCOperand_CreateReg0(mcInst, segmentRegnums[insn->segmentOverride]);
++		/* The public ID mapper consumes the segment before printing. */
++		if (mcInst->csh->detail_opt)
++			mcInst->flat_insn->detail->x86.prefix[1] = insn->prefix1;
+ 	}
+-
+-	createRegisterOperand(mcInst, baseRegNo, emitOperands);
+-
+-	return false;
+ }
  
- 	createRegisterOperand(mcInst, segmentRegnums[insn->segmentOverride],
+ X86_TRANSLATE_INLINE uint64_t
+@@ -1349,9 +1327,11 @@ CASE_ENCODING_VSIB:
+ 		createImmediateOperand(mcInst, insn->RC, emitOperands);
+ 		return false;
+ 	case ENCODING_SI:
+-		return translateSrcIndex(mcInst, insn, emitOperands);
+ 	case ENCODING_DI:
+-		return translateDstIndex(mcInst, insn, emitOperands);
++		if (emitOperands)
++			translateStringIndex(mcInst, insn,
++					     operand->encoding == ENCODING_SI);
++		return false;
+ 	case ENCODING_RB:
+ 	case ENCODING_RW:
+ 	case ENCODING_RD:
 diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
 index bc315806..8f05e235 100644
 --- a/arch/X86/X86GenMappingCounts.inc
@@ -46,7 +126,7 @@ index bc315806..8f05e235 100644
  	1089, // X86_INT1
  	1122, // X86_INT3
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 735660ea..7c8fb98f 100644
+index 735660ea..3378b893 100644
 --- a/arch/X86/X86Mapping.c
 +++ b/arch/X86/X86Mapping.c
 @@ -10308,6 +10308,54 @@ static inline unsigned int find_insn_h(cs_struct *h, unsigned int id)
@@ -333,14 +413,13 @@ index 735660ea..7c8fb98f 100644
  			cx = X86_REG_ECX;
  		else // 64-bit
  			cx = X86_REG_RCX;
-@@ -12047,7 +11927,9 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+@@ -12047,7 +11927,8 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
  			break;
  		case X86_OP_MEM:
  			// registers appeared in memory references always being read
 -			if ((op->mem.segment != X86_REG_INVALID)) {
 +			if (op->mem.segment != X86_REG_INVALID &&
-+			    !arr_exist_inline(regs_read, read_count,
-+					      op->mem.segment)) {
++			    !arr_exist(regs_read, read_count, op->mem.segment)) {
  				regs_read[read_count] = op->mem.segment;
  				read_count++;
  			}

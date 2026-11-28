@@ -1,0 +1,139 @@
+{
+  "complete": true,
+  "image": {
+    "path": "v1.25/bin/COMMAND.COM",
+    "revision": "2d04cacc5322951f187bb17e017c12920ac8ebe2",
+    "sha256": "84034261608f7b9d38a6b81b6896bb5cc45dc5ebfae0b0927081f86f354aa571",
+    "offset": 2687,
+    "ip": 2943,
+    "bytes": "26ac3c1a"
+  },
+  "source": {
+    "path": "v1.25/source/COMMAND.ASM",
+    "sha256": "9f72c977dc3a3f8d34b0ea51d91617de72a3266a5cbe9661ba86c0fc68243617",
+    "line": 1311
+  },
+  "iced": {
+    "commit": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
+    "records": [
+      "B7F Lodsb_AL_m8 [AL:Write, ES:Read, SI:ReadWrite]",
+      "B81 Cmp_AL_imm8 [AL:Read]"
+    ]
+  },
+  "capstone": {
+    "published": {
+      "commit": "ea546fe8c9d7b05be844398dd5301dd4735d0eb2",
+      "observed": [
+        [
+          "0",
+          "2943",
+          "lodsb",
+          "al, byte ptr es:[si]",
+          "si,flags,ds,es",
+          "al,si"
+        ],
+        [
+          "0",
+          "2945",
+          "cmp",
+          "al, 0x1a",
+          "al",
+          "flags"
+        ],
+        [
+          "1",
+          "2943",
+          "lodsb",
+          "%es:(%si), %al",
+          "si,flags,ds,es",
+          "al,si"
+        ],
+        [
+          "1",
+          "2945",
+          "cmpb",
+          "$0x1a, %al",
+          "al",
+          "flags"
+        ]
+      ],
+      "archive": "d91ade4bba19860a0abb5978b27556dceeca7b606c8ce3ebc469c2e6098304e3"
+    },
+    "unique_segments": {
+      "commit": "b8feab157bf0de16f72c8982abfbdd31b8efd7e0",
+      "observed": [
+        [
+          "0",
+          "2943",
+          "lodsb",
+          "al, byte ptr es:[si]",
+          "si,flags,ds,es",
+          "al,si"
+        ],
+        [
+          "0",
+          "2945",
+          "cmp",
+          "al, 0x1a",
+          "al",
+          "flags"
+        ],
+        [
+          "1",
+          "2943",
+          "lodsb",
+          "%es:(%si), %al",
+          "si,flags,ds,es",
+          "al,si"
+        ],
+        [
+          "1",
+          "2945",
+          "cmpb",
+          "$0x1a, %al",
+          "al",
+          "flags"
+        ]
+      ],
+      "archive": "e92d625d70eee7538c00afb5219e48241d93738f82030b93575a4ac944fe6e76"
+    },
+    "full_candidate": {
+      "commit": "da0a8938ec3bcaeb3ce094b4ec043be7818715b3",
+      "observed": [
+        [
+          "0",
+          "2943",
+          "lodsb",
+          "al, byte ptr es:[si]",
+          "si,flags,es",
+          "al,si"
+        ],
+        [
+          "0",
+          "2945",
+          "cmp",
+          "al, 0x1a",
+          "al",
+          "flags"
+        ],
+        [
+          "1",
+          "2943",
+          "lodsb",
+          "%es:(%si), %al",
+          "si,flags,es",
+          "al,si"
+        ],
+        [
+          "1",
+          "2945",
+          "cmpb",
+          "$0x1a, %al",
+          "al",
+          "flags"
+        ]
+      ],
+      "archive": "cff6ed8db4eafd04af06c7ea369fa10ce1e4bf34b73cf962426129a8ce0f9986"
+    }
+  }
+}

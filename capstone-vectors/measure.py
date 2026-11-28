@@ -42,11 +42,20 @@ try:
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
     fix=rd(r/'fix.json');assert fix['parent']==q['commit'] and sha(r/'fix.patch')==fix['sha256']
-    images={}
+    reference=rd(r/'dos.json');subject=reference['image'];dos=w/'COMMAND.COM'
+    run('curl','-fsSL','--retry','3','--max-time','80','https://raw.githubusercontent.com/microsoft/MS-DOS/'+subject['revision']+'/'+subject['path'],'-o',dos)
+    assert sha(dos)==subject['sha256'] and dos.read_bytes()[subject['offset']:subject['offset']+4].hex()==subject['bytes']
+    images={};dos_results={}
     for tag in ('base','fixed'):
         if tag=='fixed':
             run('git','-C',base,'apply','--index',r/'fix.patch');assert get('git','-C',base,'write-tree').strip()==fix['tree']
             run(sys.executable,'-B',base/'suite/synctools/x86_mapping_counts.py','--check');run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        run('clang','-std=c11','-O2','-I',base/'include',r/'dos.c',lib,'-o',w/'dos-access')
+        observed=[line.split('\t') for line in get(w/'dos-access',dos,str(subject['offset'])).splitlines()]
+        assert observed==reference['capstone']['full_candidate' if tag=='fixed' else 'published']['observed']
+        dos_results[tag]=observed;save('command-com',dict(records=dos_results,subject=subject))
+        if tag=='fixed':
+            run('clang','-std=c11','-O2','-I',base/'include',base/'tests/unit/x86_reg_access.c',lib,'-o',w/'string-unit');run(w/'string-unit')
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
