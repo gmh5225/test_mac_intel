@@ -33,6 +33,13 @@ int main(int argc, char **argv)
             rec.detail = options & 2 ? &detail : NULL;
             size_t prior = left; const uint8_t *start = p; uint64_t address = va;
             uint8_t accepted = cs_disasm_iter(h, &p, &left, &va, &rec);
+            if ((profile&1) && prior>=8 && (start[0]==0x38 || start[0]==0x58)) {
+                unsigned reg=profile&2?start[1]&15:start[1]>>4;
+                bool old=!strcmp(getenv("BPF_MOVE_STAGE"),"base") && (start[0]==0x38 || reg<=10);
+                if(accepted!=old || p!=start+(old?8:0) || left!=prior-(old?8:0) || va!=address+(old?8:0))return 17;
+                /* Compare the complete surrounding stream with reserved slots rejected. */
+                accepted=false;p=start;left=prior;va=address;
+            }
             if (accepted && (profile & 1) && (start[0]==0x40 || start[0]==0x48 || start[0]==0x50)) {
                 unsigned reg=profile&2?start[1]&15:start[1]>>4;
                 uint32_t k=0;

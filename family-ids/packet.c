@@ -56,6 +56,16 @@ int main(int argc,char **argv)
                 }
             }
         }
+        for (unsigned op=0x38;op<=0x58;op+=0x20)for(unsigned reg=0;reg<16;++reg)
+        for(size_t n=0;n<=8;++n){
+            uint8_t raw[8]={(uint8_t)op,(uint8_t)(be?reg:reg<<4),0,0,0,0,0,0};
+            const uint8_t *p=raw;size_t left=n;uint64_t pc=42;
+            cs_insn rec={0};cs_detail detail={0};rec.detail=&detail;
+            bool ok=cs_disasm_iter(h,&p,&left,&pc,&rec);
+            bool old=n==8&&(op==0x38||reg<=10);
+            if(ok!=(old&&!fixed)||p!=raw+(ok?8:0)||left!=n-(ok?8:0)||pc!=42+(ok?8:0))return 11;
+            ++cases;
+        }
         cs_close(&h);
     }
     printf("%u %u %u %u\n",cases,text,fields,nonzero);return 0;

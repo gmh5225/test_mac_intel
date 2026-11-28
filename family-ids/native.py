@@ -44,6 +44,18 @@ try:
                 if opcode==0x18:rows.extend(code[:n]for n in range(8,17))
         register('operand-boundaries-'+str(cfg),rows,cfg)
     assert len(fixtures)==12
+    packet_ops={}
+    for name in meta['programs']:
+        f=(w/(name+'.text')).read_bytes();slots=0;changed=0;bad_width=0
+        for line in (w/(name+'.ranges')).read_text().splitlines():
+            at,length,ip=map(int,line.split());end=at+length
+            while at<end:
+                op=f[at];slots+=1
+                changed+=int(op in (0x40,0x48,0x50) and bool(int.from_bytes(f[at+4:at+8],'little')))
+                bad_width+=int(op in (0x38,0x58));at+=16 if op==0x18 else 8
+            assert at==end
+        packet_ops[name]=dict(instructions=slots,nonzero_index=changed,reserved=bad_width)
+    save('real-packet-opcodes',packet_ops)
     project=w/'project';(project/'third_party').mkdir(parents=True);(project/'third_party/capstone').symlink_to(src);(project/'cmake').mkdir()
     shutil.copyfile(r/'consumer.cmake',project/'CMakeLists.txt');shutil.copyfile(r/'options.cmake',project/'cmake/NeverDCapstoneCompilerOptions.inc')
     if not mac:os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
@@ -81,7 +93,7 @@ try:
                 assert rc==0
                 run('cc','-std=c11','-O2','-I',src/'include',r/'endian.c',image,'-o',w/'endian')
                 run('cc','-std=c11','-O2','-I',src/'include',r/'packet.c',image,'-o',w/'packet')
-                nums=list(map(int,get(w/'packet',tag,env=env).split()));assert nums==[62208,0 if profile=='diet' else 2376,0 if profile=='diet' else 1188,4224],nums
+                nums=list(map(int,get(w/'packet',tag,env=env).split()));assert nums==[62784,0 if profile=='diet' else 2376,0 if profile=='diet' else 1188,4224],nums
                 save('packet-'+profile+'-'+link+'-'+tag,nums)
                 repaired={};domain={}
                 for opt in range(4):

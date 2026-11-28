@@ -1,7 +1,7 @@
-name: Check signed register plus packet offsets and full records against original Cilium and Cloudflare BPF programs
+name: Validate BPF packet addressing and reject reserved doubleword encodings on real programs and all other opcode boundaries
 on:
   push:
-    branches: [codex/bpf-indirect-packet-programs]
+    branches: [codex/bpf-legal-packet-addresses]
     paths: [family-ids/**, .github/workflows/family-ids.yml]
 permissions:
   contents: read
@@ -43,5 +43,5 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           path: evidence/
-          name: bpf-indirect-corpus-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
+          name: bpf-packet-widths-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
           retention-days: 14
