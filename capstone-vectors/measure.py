@@ -63,8 +63,27 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
-    from observe import measure_all
-    measure_all(r,w,cases,save)
+    import shlex
+    cfg=next(x for x in rd(build/'compile_commands.json') if Path(x['file']).name=='cs.c')
+    cmd=shlex.split(cfg['command']);cmd[cmd.index('-o')+1]=str(w/'wrap.o');cmd[cmd.index('-c')+1]=str(r/'wrap.c');run(*cmd,cwd=cfg['directory'])
+    run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include','-c',r/'hist.cpp','-o',w/'hist.o')
+    run('clang++',w/'hist.o',lib,*flags,'-o',w/'plain')
+    run('clang++',w/'hist.o',w/'wrap.o','-Wl,--wrap=cs_decode_full_insn',lib,*flags,'-o',w/'wrapped')
+    results={}
+    for name,(mode,data,spans,bits)in cases.items():
+        if mode!=2:continue
+        def inspect(exe):
+            rows=get(exe,bits,data,spans).splitlines()
+            hdr=list(map(int,rows.pop(0).split()));values={}
+            for line in rows:
+                key,total,full,sample=line.split('\t');values[key]=[int(total),int(full),sample]
+            return hdr,values
+        raw,v=inspect(w/'plain');traced,z=inspect(w/'wrapped')
+        assert raw[:4]==traced[:4] and raw[4:]==[0,0] and 0<traced[4]<=traced[5]<=traced[1]
+        assert set(v)==set(z) and all(v[k][0]==z[k][0] for k in v)
+        assert sum(x[0]for x in z.values())==traced[2] and sum(x[1]for x in z.values())==traced[4]
+        results[name]=dict(plain=raw,traced=traced,forms=z)
+    assert len(results)==6;save('canonical-forms',results)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
