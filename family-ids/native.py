@@ -48,7 +48,7 @@ try:
             if profile!='consumer':
                 cfg+=['-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BPF_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_DIET='+('ON'if profile=='diet'else'OFF')]
                 if profile=='mixed':cfg+=['-DCAPSTONE_MIPS_SUPPORT=ON']
-            run(*cfg);targets=['capstone_static']+([]if profile=='consumer'else['capstone_shared','register_descriptors'])
+            run(*cfg);targets=['capstone_static']+([]if profile=='consumer'else['capstone_shared','utils'])
             run('cmake','--build',b,'--target',*targets,'--parallel','4');lib,=b.rglob('libcapstone.a')
             if profile in ('release','consumer'):
                 exe=w/'timed';run('c++','-O3','-std=c++17','-I',src/'include',r/'time.cpp',lib,*([]if mac else['-no-pie']),'-o',exe)
@@ -58,7 +58,7 @@ try:
             if profile=='consumer':
                 assert all('/arch/BPF/' not in c['file']for c in rd(b/'compile_commands.json'));shutil.rmtree(b);continue
             so,=[f for f in b.glob('libcapstone*.dylib'if mac else'libcapstone.so.*')if not f.is_symlink()]
-            test=get('ctest','--test-dir',b,'-R','^unit_register_descriptors$','--no-tests=error','--output-on-failure')
+            test=get('ctest','--test-dir',b,'-R','^unit_utils$','--no-tests=error','--output-on-failure')
             assert '100% tests passed' in test;checks[profile][tag]=test
             for link,image in [('static',lib),('shared',so)]:
                 env=dict(os.environ);env['DYLD_LIBRARY_PATH'if mac else'LD_LIBRARY_PATH']=str(image.parent)

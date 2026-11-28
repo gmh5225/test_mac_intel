@@ -1,7 +1,7 @@
-name: Verify BPF name lookup on four released monitoring programs, both endiannesses and classic/extended modes
+name: Verify indexed BPF names using architecture-independent unit coverage
 on:
   push:
-    branches: [codex/bpf-indexed-public-names]
+    branches: [codex/test-bpf-names-on-release-tools]
     paths: [family-ids/**, .github/workflows/family-ids.yml]
 permissions:
   contents: read
@@ -43,5 +43,5 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           path: evidence/
-          name: bpf-public-name-index-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
+          name: bpf-release-tools-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
           retention-days: 14
