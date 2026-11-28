@@ -92,6 +92,23 @@ try:
             mixed[stage]=dict(objects=objects,library=sha(lib.read_bytes()),consumer=sha((bmix/'consumer').read_bytes()))
             save('mixed-product',dict(source=q,neverd=expected_dev,stages=mixed))
             shutil.copyfile(bmix/'consumer',timing/('riscv-option-'+stage))
+            import shlex
+            cfg=next(k for k in commands if Path(k['file']).name=='cs.c')
+            compiler=shlex.split(cfg['command']);obj=t/'trace.o'
+            compiler[compiler.index('-o')+1]=str(obj);compiler[compiler.index('-c')+1]=str(d/'demand.c')
+            compiler.extend(['-I',str(s)]+(['-DTRACE_FIXED']if stage=='candidate'else[]))
+            sp.run(compiler,cwd=cfg['directory'],check=True)
+            name='RISCV_record_operand_detail'if stage=='candidate'else 'RISCV_add_cs_detail_0'
+            exe=t/'demand';cxx=os.environ.get('CXX','c++')
+            cmd('demand-link-'+stage,[cxx,'-O2','-std=c++17','-I',s/'include',d/'riscv_options.cpp',obj,'-Wl,--wrap='+name,lib,'-o',exe])
+            traced={}
+            for n,path in texts.items():
+                for mode in range(6):
+                    tr=sp.run([exe,'riscv64',path,str(mode),'1'],capture_output=True,text=True,check=True)
+                    tr2=sp.run([bmix/'consumer','riscv64',path,str(mode),'1'],capture_output=True,text=True,check=True)
+                    assert tr.stdout.split()[2:]==tr2.stdout.split()[2:]
+                    requested,unused=map(int,tr.stderr.split());traced[n+'/'+str(mode)]=[requested,unused]
+            save('demand-'+stage,traced)
     if verify_mixed:
         a,both=mixed['base']['objects'],mixed['candidate']['objects']
         assert a.keys()==both.keys()

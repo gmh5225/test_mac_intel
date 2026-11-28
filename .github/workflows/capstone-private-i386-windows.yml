@@ -1,7 +1,7 @@
-name: Verify RISC-V numeric register formatting and Zcmp ranges against four released ELF programs
+name: Count requested RISC-V operand work and verify numeric text across dedicated and product builds
 on:
   push:
-    branches: [codex/riscv-register-stream-ranges]
+    branches: [codex/riscv-operand-detail-on-demand]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: register-ranges-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
+          name: operand-demand-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
           path: evidence
           retention-days: 7
