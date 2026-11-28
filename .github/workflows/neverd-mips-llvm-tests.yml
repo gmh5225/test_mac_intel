@@ -1,11 +1,11 @@
 name: NeverSight LLVM MIPS source tests
 on:
   push:
-    branches: [codex/mips-pic-sdk-r18]
+    branches: [codex/mips-pic-parser-range-r18]
 permissions:
   contents: read
 env:
-  LLVM_REVISION: 87a71cc0953c5b08818d9504b35ef29d90a091ad
+  LLVM_REVISION: 7941990111b5e6c3510c222b6f695377d4a5f0de
 jobs:
   test:
     strategy:
