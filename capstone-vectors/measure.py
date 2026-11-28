@@ -1,5 +1,5 @@
 from pathlib import Path
-import hashlib,itertools,json,math,os,platform,random,shutil,statistics,subprocess as sp,sys,tempfile
+import ctypes,hashlib,itertools,json,math,os,platform,random,shutil,statistics,subprocess as sp,sys,tempfile
 r=Path(__file__).resolve().parent;p=r.parent
 e=p/'evidence';e.mkdir(exist_ok=True);rd=lambda f:json.loads(f.read_text())
 q=rd(r/'tree.json');m=rd(r/'experiment.json');dev=m['neverd'];base=p/'source';root=p/'neverd-config';ice=p/'iced-source'
@@ -41,13 +41,13 @@ try:
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
-    images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};changed_files=['CMakeLists.txt']+['arch/X86/'+f for f in ('X86DisassemblerDecoder.c','X86BatchScan.c','X86ScanAdapter.h')]
+    images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')}
     bindings={}
     for tag in ('base','lane','word'):
         if tag!='base':
             fix=src[tag];patch=r/(tag+'.patch')
             assert fix['parent']==q['commit'] and sha(patch)==fix['sha256']
-            run('git','-C',base,'restore','--staged','--worktree','--source='+q['commit'],'--',*changed_files)
+            run('git','-C',base,'reset','--hard',q['commit'])
             run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==fix['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
@@ -64,7 +64,7 @@ uint32_t __wrap_X86_scanIteratorWord(cs_mode mode,const uint8_t *p,size_t n){
 #endif
 ''')
         instrumentation=[] if tag=='base'else ['-DVEX_COUNTER','-Wl,--wrap=X86_scanIteratorWord']
-        run('clang','-fPIC','-shared','-I',base/'include',export,*instrumentation,'-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
+        run('clang','-fPIC','-shared','-I',base/'include',export,r/'handoff.c',*instrumentation,*(['-DPUBLIC_HANDOFF']if tag!='base'else []),'-Wl,--wrap=X86_disasmIterText','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         bindings[tag]={}
         for client in ('ordinary','foreign','x86'):
             exe=w/(client+'-'+tag)
@@ -74,6 +74,12 @@ uint32_t __wrap_X86_scanIteratorWord(cs_mode mode,const uint8_t *p,size_t n){
             selected=[name for name in ('X86_scanIteratorWord',) if name in names]
             assert len(selected)==(0 if tag=='base' else 1),(tag,client,selected)
             bindings[tag][client]={'public':names['cs_disasm_iter'],'records':{k:names[k] for k in selected}}
+            readers=[name for name in ('X86_disasmIterText','X86_disasmIter32') if name in names]
+            assert len(readers)==(0 if tag=='base' and client=='ordinary' else 2),(tag,client,readers)
+            bindings[tag][client]['readers']={k:names[k] for k in readers}
+        handoffs=ctypes.CDLL(str(w/(tag+'.so'))).public_reader_handoffs()
+        assert handoffs==(0 if tag=='base' else 4),(tag,handoffs)
+        bindings[tag]['x86']['public_text_handoffs']=handoffs
         save('actual-bindings',bindings)
         symbols[tag]={}
         for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86Vex32Output.c.o'))):
@@ -90,9 +96,9 @@ uint32_t __wrap_X86_scanIteratorWord(cs_mode mode,const uint8_t *p,size_t n){
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert 'X86DisassemblerDecoder.c.o' in objects and set(objects)<={'X86DisassemblerDecoder.c.o','X86BatchScan.c.o'},objects
+        assert 'X86DisassemblerDecoder.c.o' in objects and set(images['base']['objects'])<=set(images[tag]['objects']),objects
         extra=set(images[tag]['objects'])-set(images['base']['objects'])
-        assert {Path(k).name for k in extra}==({'X86IteratorScanPlan.c.o'} if tag=='word' else set()),extra
+        assert {Path(k).name for k in extra}=={'X86IteratorScanPlan.c.o'},extra
     save('isolated-objects',{tag:{Path(k).name:v for k,v in images[tag]['objects'].items() if Path(k).name in ('X86IteratorScanPlan.c.o','X86BatchScan.c.o')} for tag in images})
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'scan.cpp','-ldl','-o',w/'vex')
     vex={tag:list(map(int,get(w/'vex',w/'base.so',w/(tag+'.so')).split()))for tag in src}

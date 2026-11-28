@@ -1,12 +1,12 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31011ad5..94156188 100644
+index 31011ad5..0fbf1ed0 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1095,6 +1095,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
     AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
      target_compile_definitions(capstone_build_settings INTERFACE
          "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
-+    if(NOT CAPSTONE_X86_SCAN_ADAPTER)
++    if(NOT CAPSTONE_X86_SCAN_ADAPTER AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
 +        set(capstone_public_scan_source "$<$<CONFIG:Release>:arch/X86/X86IteratorScanPlan.c>")
 +        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86IteratorScanPlan.c
 +            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ITERATOR_SCAN_PLAN>")
@@ -23,6 +23,18 @@ index 31011ad5..94156188 100644
  target_link_libraries(capstone PUBLIC capstone_build_settings)
  set_property(TARGET capstone PROPERTY C_STANDARD 99)
  target_include_directories(capstone_build_settings INTERFACE
+@@ -1148,6 +1153,11 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+             $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
+             $<TARGET_OBJECTS:capstone_x86_native>)
+         target_sources(capstone INTERFACE ${capstone_x86_objects})
++    elseif(capstone_public_scan_source)
++        target_sources(capstone INTERFACE
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
+     endif()
+ endif()
+ 
 diff --git a/arch/X86/X86BatchReadPlan.h b/arch/X86/X86BatchReadPlan.h
 new file mode 100644
 index 00000000..2e12296b
@@ -559,10 +571,22 @@ index 65b9cbe8..85caef75 100644
  CS_DECODE_INLINE X86ScanBatchResult scanBatch(csh ud, const uint8_t *code,
  					      size_t size, uint64_t address,
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..0aa3aa94 100644
+index 197453cb..20d42bdb 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3773,6 +3773,20 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+@@ -3758,6 +3758,11 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+ #define CS_PUBLIC_FIXED_RECORD
+ #endif
++#if defined(X86_ITERATOR_SCAN_PLAN) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++    !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
++    !defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
++#define CS_PUBLIC_FIXED_TEXT_ITER
++#endif
+ #define CS_DECODE_SCAN_IMPL decodeIteratorScan
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_SCAN_IMPL
+@@ -3773,6 +3778,20 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
  					  cs_insn *insn, uint16_t *insn_size,
  					  bool batch)
  {
@@ -623,3 +647,52 @@ index 246ee26c..c38845e1 100644
  typedef struct X86ScanBatchResult {
  	size_t count;
  	size_t bytes;
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 08677417..1bcbfadd 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -201,14 +201,13 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ 
+ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 					  const uint8_t **code, size_t *size,
+-					  uint64_t *address, cs_insn *insn)
++					  uint64_t *address, cs_insn *insn, bool scan)
+ {
+ 	uint16_t insn_size;
+ 	bool r;
+ 
+ 	handle->errnum = CS_ERR_OK;
+ 
+-	const bool scan = use_x86_scan(handle);
+ 	insn->address = *address;
+ #ifdef CAPSTONE_DIET
+ 	// zero out mnemonic & op_str
+@@ -240,6 +239,19 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
+ 	if (*size == 0 || !handle)
+ 		return false;
+ 
++	bool scan;
++#ifdef CS_PUBLIC_FIXED_TEXT_ITER
++	scan = false;
++	if (handle->arch == CS_ARCH_X86) {
++		if (handle->no_text)
++			scan = !handle->detail_opt;
++		else if (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64)
++			return X86_disasmIterText(ud, code, size, address, insn);
++	}
++#else
++	scan = use_x86_scan(handle);
++#endif
++
+ 	// An instruction cs_malloc() allocated while detail was on keeps its
+ 	// detail after detail is turned off.  Much of the decoder tests only
+ 	// whether that pointer is set, so a decode without detail hides it, as
+@@ -247,7 +259,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
+ 	detail = insn->detail;
+ 	if (CS_DECODE_LIKELY(!handle->detail_opt))
+ 		insn->detail = NULL;
+-	r = cs_disasm_iter_body(handle, code, size, address, insn);
++	r = cs_disasm_iter_body(handle, code, size, address, insn, scan);
+ 	insn->detail = detail;
+ 	return r;
+ }
