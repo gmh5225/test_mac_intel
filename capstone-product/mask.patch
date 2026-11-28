@@ -1,14 +1,17 @@
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..d5115be6 100644
+index 21414e7a..d30ccb58 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -11,11 +11,11 @@
+@@ -11,11 +11,14 @@
  #include <emmintrin.h>
  #include "../../MathExtras.h"
  
 -/* The target is above HEX_THRESHOLD. Expand all sixteen nibbles, then use
 - * the zero-filled tail to copy its significant digits directly to op_str. */
 +/* Branch targets above HEX_THRESHOLD use one ASCII byte per hex digit. */
++#if !X86_FIXED_WIDE
++__attribute__((noinline))
++#endif
  static void writeRelativeHex(char *out, uint64_t value)
  {
 -	const uint64_t big = __builtin_bswap64(value);
@@ -17,7 +20,7 @@ index 21414e7a..d5115be6 100644
  	const __m128i bytes = _mm_loadl_epi64((const __m128i *)(const void *)&big);
  	const __m128i nibbles = _mm_and_si128(
  		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
-@@ -24,6 +24,14 @@ static void writeRelativeHex(char *out, uint64_t value)
+@@ -24,6 +27,14 @@ static void writeRelativeHex(char *out, uint64_t value)
  	const __m128i ascii = _mm_add_epi8(
  		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
  		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));

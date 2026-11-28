@@ -1,7 +1,7 @@
-name: Check i386 branch-target writing in the actual NeverD consumer with source-built LLVM
+name: Compare inline and isolated i386 branch formatters on current NeverD dev and fork LLVM source
 on:
   push:
-    branches: [codex/i386-target-word-neverd-product]
+    branches: [codex/source-built-i386-inline-and-isolated]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: eb9ed901953df9a77742b1ee4714836cd840dea1
+          ref: 2a0abb2787e2db8c0f5f0648826b933dd5ca525e
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-target-word-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: inline-isolated-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
