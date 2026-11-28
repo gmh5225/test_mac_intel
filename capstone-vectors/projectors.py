@@ -22,7 +22,7 @@ def prepare(r,w,base,build,shipping,ice,flags,q,candidates,save):
             assert v['parent']==q['commit'] and sha(f)==v['sha256']
             git('apply','--index',str(f));assert git('write-tree')==v['tree']
         source=w/'one.c'
-        includes=['cs_priv.h','arch/X86/X86Disassembler.h','arch/X86/X86Mapping.h','arch/X86/X86DisassemblerTranslator.h']
+        includes=['cs_priv.h','utils.h','arch/X86/X86Disassembler.h','arch/X86/X86Mapping.h','arch/X86/X86DisassemblerTranslator.h']
         body=['#include "'+h+'"' for h in includes]
         for name,flag in [('emit','true'),('validate','false')]:
             body+=['bool proj_%s_%s(MCInst *mi, InternalInstruction *raw, OperandType type)'%(tag,name),'{','    return translateRMMemoryImpl(mi,raw,type,'+flag+');','}']
