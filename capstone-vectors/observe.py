@@ -33,7 +33,7 @@ def measure_all(r,w,cases,save):
         return name+'@'+hex(start) if ip<start+size else '[runner:unknown]'
     # Only a return PC immediately after an actual direct call to a named
     # PLT routine in this executable qualifies. Unknown frames remain unknown.
-    edges={}
+    edges={};driver_sites=[]
     proc=sp.Popen(['objdump','-dw',exe],text=True,stdout=sp.PIPE)
     with proc.stdout as listing:
         for ln in listing:
@@ -41,8 +41,33 @@ def measure_all(r,w,cases,save):
             if not m:continue
             start=int(m[1],16);end=start+sum(len(z)//2 for z in m[2].split())
             edges[end]=(m[3],lookup(start,'runner'))
+            if m[3]=='strlen' and edges[end][1].startswith('_ZZ4main'):driver_sites.append([hex(start),hex(end)])
     assert proc.wait()==0 and any(v[0]=='strlen' for v in edges.values())
     save('caller-proof',dict(n=len(edges),strlen_sites=[(hex(k),v[1])for k,v in edges.items()if v[0]=='strlen']))
+    import json
+    offsets=w/'offsets.c'
+    offsets.write_text('#include <capstone/capstone.h>\n#include <stddef.h>\n#include <stdio.h>\nint main(void){printf("%zu %zu\\n",offsetof(cs_insn,mnemonic),offsetof(cs_insn,op_str));return 0;}\n')
+    call('cc','-I',r.parent/'source/include',offsets,'-o',w/'offsets')
+    fields=dict(zip(('mnemonic','op_str'),map(int,call(w/'offsets').split())))
+    assert fields['mnemonic']<fields['op_str'] and len(driver_sites)>=4
+    arm=os.uname().machine=='aarch64'
+    cfg=dict(sites=driver_sites,fields=fields,arg='x0' if arm else 'rdi',ret='x0' if arm else 'rax')
+    config_file=w/'probe-config.json';out=w/'field-rows.json';config_file.write_text(json.dumps(cfg))
+    probe_file=w/'field-probe.bin';probe_spans=w/'field-spans.tsv'
+    probe_file.write_bytes(bytes.fromhex('90 89 d8 b8 07 00 00 00 90 c3'));probe_spans.write_text('0 10 4096\n')
+    tagged={};nonfield=set();runs={}
+    for route in ('capstone','private'):
+        for mode in (1,2):
+            res=call('gdb','-nx','-q','-batch','-x',r/'field-probe.py','--args',exe,route,str(mode),'1',probe_file,probe_spans,'32',env=dict(os.environ,FIELD_PROBE_INPUT=str(config_file),FIELD_PROBE_OUTPUT=str(out)),stderr=sp.STDOUT)
+            assert out.exists(),res[-3500:]
+            values=json.loads(out.read_text());out.unlink()
+            assert values['allocation_count']==1 and sorted({k for vs in values['calls'].values() for k in vs})==['mnemonic','op_str'],values
+            for pc,vs in values['calls'].items():
+                assert len(vs)==1 and set(vs)=={tagged.setdefault(pc,next(iter(vs)))}
+            nonfield.update(values['other']);runs[route+'/'+str(mode)]=values
+    mapping={k:v for k,v in tagged.items() if k not in nonfield}
+    assert set(mapping.values())==set(fields)
+    save('field-probes',dict(fields=fields,sites=driver_sites,mapping=mapping,pilots=runs,program_sha256=hashlib.sha256(exe.read_bytes()).hexdigest()))
     rows={};seen=Counter();profiles={};periods=(997,1999,1399)
     for name,case in cases.items():
         mode,blob,spans,bits=case
@@ -63,7 +88,10 @@ def measure_all(r,w,cases,save):
                 libc=[(ret,rel) for ip,module,ret,rel in ips if module=='libc.so.6']
                 actual=Counter(' / '.join(edges[ret]) if ret in edges else '[unresolved]' for ret,rel in libc)
                 offsets=Counter(hex(rel)for ret,rel in libc)
-                traces[tag].append(dict(period_us=period,samples=len(ips),functions=dict(count.most_common()),libc=len(libc),callers=dict(actual.most_common()),offsets=offsets.most_common(20)))
+                field_counts=Counter(mapping.get(hex(ret),'unresolved') for ret,rel in libc if ret in edges and edges[ret][0]=='strlen' and edges[ret][1].startswith('_ZZ4main'))
+                per_site=Counter(hex(ret) for ret,rel in libc if ret in edges and edges[ret][0]=='strlen' and edges[ret][1].startswith('_ZZ4main'))
+                assert sum(field_counts.values())==sum(per_site.values())
+                traces[tag].append(dict(period_us=period,samples=len(ips),functions=dict(count.most_common()),libc=len(libc),callers=dict(actual.most_common()),offsets=offsets.most_common(20),field_counts=field_counts,strlen_per_site=per_site))
                 observed[tag].update(native);seen.update(native)
         profiles[name]={tag:dict(observed[tag].most_common(60)) for tag in tags}
         rows[name]=dict(reps=reps,checks=sig,attempts=sum(one['private'][2:4]),per_run=traces);save('sampled-functions',rows)
