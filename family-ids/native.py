@@ -74,10 +74,19 @@ try:
                     run('cc','-std=c11','-O2','-I',src/'include',r/(name+'.c'),image,'-o',w/name)
                 assert get(w/'names',env=env)=='OK'
                 run('cc','-std=c11','-O2','-I',src/'include',r/'bpf_decoder.c',image,'-o',w/'allocation-check')
-                run(w/'allocation-check',env=env)
+                rc=sp.run([w/'allocation-check'],env=env).returncode
+                assert rc==(1 if tag=='base' and profile!='diet' else 0),(tag,profile,rc)
                 if profile=='release':
                     run('cc','-std=c11','-O2','-I',src/'include',r/'domain.c',image,'-o',w/'domain')
-                    assert get(w/'domain',env=env)=='262144'
+                    assert get(w/'domain',tag,env=env)=='262144 65535'
+                    run('cc','-std=c11','-O2','-I',src/'include',r/'unsigned.c',image,'-o',w/'unsigned')
+                    repaired={}
+                    for key in meta['programs']:
+                        dest=w/'unsigned.bin'
+                        nums=list(map(int,get(w/'unsigned','1','3',w/(key+'.text'),w/(key+'.ranges'),dest,env=env).split()))
+                        assert len(nums)==4 and nums[2]>0 and 0<=nums[3]<=nums[2]
+                        repaired[key]=dict(counts=nums,normalized=digest(dest.read_bytes()));dest.unlink()
+                    save('unsigned-'+link+'-'+tag,repaired)
                 trial={}
                 for name,f in fixtures.items():
                     for opt in range(4):

@@ -1,94 +1,65 @@
 diff --git a/arch/BPF/BPFInstPrinter.c b/arch/BPF/BPFInstPrinter.c
-index d0318eb3..9d7bce0d 100644
+index 9d7bce0d..20e37815 100644
 --- a/arch/BPF/BPFInstPrinter.c
 +++ b/arch/BPF/BPFInstPrinter.c
-@@ -283,6 +283,22 @@ static inline void print_token(SStream *O, const char *text)
- 		SStream_concat(O, text);
- }
- 
-+static void print_signed_offset(SStream *O, int16_t offset)
-+{
-+	/* A prefixed markup has one closing delimiter per original token. */
-+	if (!can_write_token(O) || O->unsigned_num ||
-+	    (O->markup_stream && O->prefixed_by_markup)) {
-+		printInt16HexOffset(O, offset);
-+		return;
-+	}
-+
-+	if (offset >= 0)
-+		SStream_concat0(O, "+");
-+	SStream_concat_hex64(O,
-+			     offset < 0 ? (unsigned)-offset : (unsigned)offset,
-+			     offset < 0);
-+}
-+
- static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
- {
- 	switch (op->type) {
-@@ -312,7 +328,7 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
- 		break;
- 	case BPF_OP_OFF:
- 		if (op->is_signed)
--			printInt16HexOffset(O, op->off);
-+			print_signed_offset(O, op->off);
+@@ -332,7 +332,11 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
  		else
  			SStream_concat(O, "+0x%" PRIx32, op->off);
  		break;
-@@ -341,7 +357,7 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
- 				if (op->mem.base != BPF_REG_INVALID) {
- 					// if operation is signed, then it always uses off, not k
- 					if (op->is_signed)
--						printInt16HexOffset(
-+						print_signed_offset(
- 							O, op->mem.disp);
- 					else if (op->is_pkt)
- 						SStream_concat(O, "+0x%" PRIx32,
+-	case BPF_OP_MEM:
++	case BPF_OP_MEM: {
++		/* An address displacement is signed, even with unsigned immediates.
++		 * Keep its sign between the base register (or skb) and the offset. */
++		const bool unsigned_num = O->unsigned_num;
++		O->unsigned_num = false;
+ 		print_token(O, "[");
+ 
+ 		if (op->is_pkt && EBPF_MODE(MI->csh->mode)) {
+@@ -376,7 +380,9 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
+ 		}
+ 
+ 		print_token(O, "]");
++		O->unsigned_num = unsigned_num;
+ 		break;
++	}
+ 	case BPF_OP_MMEM:
+ 		SStream_concat(O, "m[0x%x]", op->mmem);
+ 		break;
 diff --git a/tests/unit/bpf_decoder.c b/tests/unit/bpf_decoder.c
-index dcfb1cda..acd930e0 100644
+index acd930e0..c740060f 100644
 --- a/tests/unit/bpf_decoder.c
 +++ b/tests/unit/bpf_decoder.c
-@@ -122,8 +122,44 @@ static bool check_immediate_formatter(void)
- 	return ok;
- }
+@@ -128,12 +128,18 @@ static bool check_offsets(void)
+ 	if (cs_support(CS_SUPPORT_DIET))
+ 		return true;
  
-+/* Exercise the default writer before installing the custom memory hooks. */
-+static bool check_offsets(void)
-+{
-+	if (cs_support(CS_SUPPORT_DIET))
-+		return true;
-+
-+	static const uint8_t code[] = { 0x15, 0,    0,	  0,	0, 0, 0, 0,
-+					0x15, 0,    0xff, 0x7f, 0, 0, 0, 0,
-+					0x63, 0x77, 0,	  0x80, 0, 0, 0, 0 };
-+	static const char *const operands[][3] = {
-+		{ "r0, 0x0, +0x0", "r0, 0x0, +0x7fff", "[r7-0x8000], r7" },
-+		{ "r0, 0x0, 0", "r0, 0x0, 0x7fff" }
-+	};
-+	csh handle;
-+	if (cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED, &handle) != CS_ERR_OK)
-+		return false;
-+	bool ok = true;
-+	for (unsigned mode = 0; ok && mode < 2; ++mode) {
-+		ok = cs_option(handle, CS_OPT_UNSIGNED,
-+			       mode ? CS_OPT_ON : CS_OPT_OFF) == CS_ERR_OK;
-+		cs_insn *insns = NULL;
-+		const size_t expected_count = mode ? 2 : 3;
-+		size_t count = cs_disasm(handle, code, sizeof(code), 0,
-+					 expected_count, &insns);
-+		ok = ok && count == expected_count;
-+		for (size_t i = 0; ok && i < count; ++i)
-+			ok = strcmp(insns[i].op_str, operands[mode][i]) == 0;
-+		if (count)
-+			cs_free(insns, count);
-+	}
-+	cs_close(&handle);
-+	return ok;
-+}
-+
- int main(void)
- {
-+	if (!check_offsets())
-+		return 1;
- 	cs_opt_mem memory = { counted_malloc, calloc, realloc, counted_free,
- 			      vsnprintf };
- 	if (cs_option(0, CS_OPT_MEM, (size_t)&memory) != CS_ERR_OK)
+-	static const uint8_t code[] = { 0x15, 0,    0,	  0,	0, 0, 0, 0,
+-					0x15, 0,    0xff, 0x7f, 0, 0, 0, 0,
+-					0x63, 0x77, 0,	  0x80, 0, 0, 0, 0 };
+-	static const char *const operands[][3] = {
+-		{ "r0, 0x0, +0x0", "r0, 0x0, +0x7fff", "[r7-0x8000], r7" },
+-		{ "r0, 0x0, 0", "r0, 0x0, 0x7fff" }
++	static const uint8_t code[] = { 0x15, 0,    0,	  0,	0,    0,    0,
++					0,    0x15, 0,	  0xff, 0x7f, 0,    0,
++					0,    0,    0x63, 0x77, 0,    0x80, 0,
++					0,    0,    0,	  0x61, 0x12, 1,    0,
++					0,    0,    0,	  0,	0x20, 0,    0,
++					0,    0xff, 0xff, 0xff, 0xff, 0x30, 0,
++					0,    0,    3,	  0,	0,    0 };
++	static const char *const operands[][6] = {
++		{ "r0, 0x0, +0x0", "r0, 0x0, +0x7fff", "[r7-0x8000], r7",
++		  "r2, [r1+0x1]", "[skb-0x1]", "[skb+0x3]" },
++		{ "r0, 0x0, 0", "r0, 0x0, 0x7fff", "[r7-0x8000], r7",
++		  "r2, [r1+0x1]", "[skb-0x1]", "[skb+0x3]" }
+ 	};
+ 	csh handle;
+ 	if (cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED, &handle) != CS_ERR_OK)
+@@ -143,7 +149,7 @@ static bool check_offsets(void)
+ 		ok = cs_option(handle, CS_OPT_UNSIGNED,
+ 			       mode ? CS_OPT_ON : CS_OPT_OFF) == CS_ERR_OK;
+ 		cs_insn *insns = NULL;
+-		const size_t expected_count = mode ? 2 : 3;
++		const size_t expected_count = sizeof(code) / 8;
+ 		size_t count = cs_disasm(handle, code, sizeof(code), 0,
+ 					 expected_count, &insns);
+ 		ok = ok && count == expected_count;

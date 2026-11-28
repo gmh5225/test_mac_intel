@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
-int main(void)
+int main(int argc, char **argv)
 {
 	uint8_t jump[] = { 0x15, 0, 0, 0, 0, 0, 0, 0 };
 	uint8_t store[] = { 0x63, 0x77, 0, 0, 0, 0, 0, 0 };
@@ -15,7 +15,9 @@ int main(void)
 	cs_insn *insn = cs_malloc(handle);
 	if (!insn)
 		return 2;
-	unsigned checked = 0;
+	if (argc != 2) return 5;
+	const bool fixed = strcmp(argv[1], "fixed") == 0;
+	unsigned checked = 0, corrected = 0;
 	for (unsigned mode = 0; mode < 2; ++mode) {
 		if (cs_option(handle, CS_OPT_UNSIGNED, mode ? CS_OPT_ON : CS_OPT_OFF))
 			return 3;
@@ -32,8 +34,13 @@ int main(void)
 				uint8_t *input = forms[f];
 				input[2] = (uint8_t)raw;
 				input[3] = (uint8_t)(raw >> 8);
-				if (f)
-					snprintf(expected, sizeof(expected), "[r7%s], r7", raw ? number : "");
+				if (f) {
+					char disp[20];
+					snprintf(disp, sizeof(disp), value < 0 ? "-0x%x" : "+0x%x",
+						 (unsigned)(value < 0 ? -value : value));
+					snprintf(expected, sizeof(expected), "[r7%s], r7", raw ? (fixed ? disp : number) : "");
+					corrected += mode && raw && strcmp(number, disp) != 0;
+				}
 				else
 					snprintf(expected, sizeof(expected), "r0, 0x0, %s", number);
 				const uint8_t *pos = input;
@@ -52,6 +59,6 @@ int main(void)
 	}
 	cs_free(insn, 1);
 	cs_close(&handle);
-	printf("%u\n", checked);
+	printf("%u %u\n", checked, corrected);
 	return 0;
 }
