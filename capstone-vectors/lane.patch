@@ -1,5 +1,5 @@
 diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
-index e4628bf3..74fd1e5e 100644
+index e4628bf3..63ffcaf9 100644
 --- a/arch/X86/X86MemoryFallback32.c
 +++ b/arch/X86/X86MemoryFallback32.c
 @@ -28,11 +28,89 @@
@@ -92,7 +92,18 @@ index e4628bf3..74fd1e5e 100644
  /* The fixed-width iterator delegates uncommon encodings here. */
  CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
  X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
-@@ -94,6 +172,8 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -80,6 +158,10 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 				return true;
+ 		}
+ 		break;
++	case 0xa1:
++		if (writeAbsoluteDwordRead32(handle, code, size, 0, insn, insn_size))
++			return true;
++		break;
+ 	case 0x26:
+ 	case 0x2e:
+ 	case 0x36:
+@@ -94,6 +176,8 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
  					      x86_simple_registers))
  				return true;
  		}

@@ -142,11 +142,91 @@ index 38add9f0..8016f907 100644
  #elif defined(X86_EXTEND32_MEMORY)
  		x->opcode[0] = 0x0f;
  		x->opcode[1] = opcode;
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 727b69e9..42b96153 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -168,6 +168,40 @@ static bool writeMaskedByteMove(cs_struct *handle, const uint8_t *code,
+ }
+ #endif
+ 
++/* Extra 66/CS prefixes adjust only the encoded bytes, segment prefix and
++ * offsets of the existing 64-bit alignment record. */
++static bool writeLongPadding64(cs_struct *handle, const uint8_t *code, size_t size,
++			       cs_insn *insn, uint16_t *insn_size)
++{
++	static const uint8_t canonical[] = { 0x66, 0x0f, 0x1f, 0x84, 0,
++					     0, 0, 0, 0 };
++	size_t lead = 1;
++	while (lead < 7 && code[lead] == 0x66)
++		++lead;
++	const bool cs = code[lead] == 0x2e;
++	lead += cs;
++	if (lead < 2 || lead > 7)
++		return false;
++	const size_t length = lead + sizeof(canonical) - 1;
++	if (length > size || memcmp(code + lead, canonical + 1,
++				    sizeof(canonical) - 1))
++		return false;
++	if (X86_OUTPUT_UNSUPPORTED(handle, false) ||
++	    !X86_writeVectorOutput(canonical, sizeof(canonical), insn, insn_size,
++				   x86_simple_registers[3], true))
++		return false;
++	memcpy(insn->bytes, code, length);
++	*insn_size = insn->size = (uint16_t)length;
++	if (insn->detail) {
++		cs_x86 *x86 = &insn->detail->x86;
++		if (cs)
++			x86->prefix[1] = 0x2e;
++		x86->encoding.modrm_offset += (uint8_t)(lead - 1);
++		x86->encoding.disp_offset += (uint8_t)(lead - 1);
++	}
++	return true;
++}
++
+ /* The fixed-width AMD64 iterator has already tried its common records. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -251,6 +285,9 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 				   writeLegacyRegisterImmediate(
+ 					   code, insn, insn_size, offset, rex))
+ 				return true;
++		} else if (code[0] == 0x66 && size >= 10 &&
++			   writeLongPadding64(handle, code, size, insn, insn_size)) {
++			return true;
+ 		}
+ 	}
+ #ifdef CAPSTONE_X86_ONLY
 diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
-index f81cdc74..d2191fe5 100644
+index f81cdc74..60895d15 100644
 --- a/tests/unit/x86_simple_output.c
 +++ b/tests/unit/x86_simple_output.c
-@@ -1117,6 +1117,21 @@ static bool check_absolute_addresses32(csh handles[2])
+@@ -925,6 +925,24 @@ static bool check_padding(csh handles[2])
+ 			}
+ 		}
+ 	}
++	/* The extra CS prefix only names a segment in 32-bit mode. Check the
++	 * encoded offsets, the 15-byte limit, and every truncated suffix. */
++	for (unsigned prefixes = 1; prefixes <= 8; ++prefixes) {
++		for (unsigned cs = 0; cs <= 1; ++cs) {
++			uint8_t bytes[17] = { 0 };
++			memset(bytes, 0x66, prefixes);
++			if (cs)
++				bytes[prefixes] = 0x2e;
++			uint8_t *body = bytes + prefixes + cs;
++			body[0] = 0x0f;
++			body[1] = 0x1f;
++			body[2] = 0x84;
++			const unsigned length = prefixes + cs + 8;
++			for (unsigned n = 0; n <= length; ++n)
++				if (!compare(handles, bytes, n, n + prefixes))
++					return false;
++		}
++	}
+ 	return true;
+ }
+ 
+@@ -1117,6 +1135,21 @@ static bool check_absolute_addresses32(csh handles[2])
  			}
  		}
  	}

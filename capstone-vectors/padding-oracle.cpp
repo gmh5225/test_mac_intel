@@ -16,7 +16,7 @@ extern "C" bool observed_plain(csh, bool, const uint8_t *, size_t,
                                cs_insn *, uint16_t *);
 
 int main(int argc, char **argv) {
-    bool candidate = argc==2 && std::strcmp(argv[1],"base");
+    bool candidate = argc==2 && !std::strcmp(argv[1],"word");
     bool short_form = candidate && !std::strcmp(argv[1],"lane");
     uint64_t trials = 0, hits32 = 0, hits64 = 0;
 #ifdef _WIN32

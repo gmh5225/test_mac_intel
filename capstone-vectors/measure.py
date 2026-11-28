@@ -86,12 +86,23 @@ try:
         sp.run(args+['-I',str(base)],cwd=row['directory'],check=True)
         for file,exe in (('address-oracle.cpp','address-oracle-'),('address-count.cpp','address-count-')):
             run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/file,obj,lib,'-o',w/(exe+tag))
+        row=next(c for c in json.loads((build/'compile_commands.json').read_bytes()) if Path(c['file']).name=='X86VectorFallback64.c')
+        args=shlex.split(row['command']);obj=w/'probe.o';args[args.index('-o')+1]=str(obj);args[args.index('-c')+1]=str(r/'padding-probe.c')
+        sp.run(args+['-I',str(base)],cwd=row['directory'],check=True)
+        for file,exe in (('padding-oracle.cpp','padding-oracle-'),('padding-count.cpp','padding-count-')):
+            run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/file,obj,lib,'-o',w/(exe+tag))
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
-    for tag,objects in changed.items():
-        assert objects==['X86MemoryFallback32.c.o'],objects
+    assert changed['lane']==['X86MemoryFallback32.c.o']
+    assert sorted(changed['word'])==['X86MemoryFallback32.c.o','X86VectorFallback64.c.o']
+    nops={t:list(map(int,get(w/('padding-oracle-'+t),t).split())) for t in ('base','lane','word')}
+    assert nops['base']==nops['lane'] and nops['base'][1:]==[0,0] and nops['word'][2]>0
+    assert nops['base'][0]==nops['word'][0]
+    save('padding-domain',nops)
+    nop_hits={}
+    expected=rd(r/'joint-expected.json')
     domain={t:list(map(int,get(w/('address-oracle-'+t),t).split())) for t in ('base','lane','word')}
     assert domain['base'][1:]==[0,0] and 0<domain['lane'][2]<=domain['word'][2] and len({v[0] for v in domain.values()})==1
     save('address-domain',domain);padding={}
@@ -123,6 +134,11 @@ try:
         padding[name]={t:list(map(int,get(w/('address-count-'+t),f,path,str(bits)).splitlines()[0].split())) for t in ('base','lane','word')}
         assert len({tuple(v[:4])for v in padding[name].values()})==1
         save('address-coverage',padding)
+        nop_hits[name]={t:list(map(int,get(w/('padding-count-'+t),f,path,str(bits)).splitlines()[0].split())) for t in ('base','lane','word')}
+        for family,rows in [('address',padding[name]),('padding',nop_hits[name])]:
+            assert {t:v[7]for t,v in rows.items()}==expected[family][name]
+            assert all(v[:4]==padding[name]['base'][:4]for v in rows.values())
+        save('padding-coverage',nop_hits)
         observed={t:get(w/('replay-'+t),f,path,str(bits)) for t in ('base','lane','word')}
         assert len(set(observed.values()))==1
         census=observed['base'].splitlines();summary=list(map(int,census[0].split()));shapes={k:int(v)for k,v in (z.split()for z in census[1:])}
