@@ -51,8 +51,8 @@ try:
     links[typ][route]=stats
   if active:
    run('cmake','--build',active_build,'--target','capstone_static',*units,'--parallel','4')
-   commands=json.loads((active_build/'compile_commands.json').read_bytes());on=[x for x in commands if 'X86_ITERATOR_SCAN_PLAN' in x['command']]
-   assert bool(on)==(tag=='fixed'),(tag,on)
+   commands=json.loads((active_build/'compile_commands.json').read_bytes());on=[x for x in commands if 'X86_I386_DISP8_ENDING' in x['command']]
+   assert bool(on)==(tag=='fixed' and os.uname().machine=='aarch64'),(tag,on)
    result=sp.run(['ctest','--test-dir',active_build,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],capture_output=True,text=True)
    (e/(tag+'-static-ctest.txt')).write_text(result.stdout+result.stderr)
    if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
