@@ -53,7 +53,7 @@ try:
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         symbols[tag]={}
-        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86Mapping.c.o'))):
+        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('cs.c.o'))):
             defined=get('nm','-S','-n','--defined-only',file).splitlines()
             target={'tryOutput32','tryOutput64','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
             if file.name.startswith(('x86-','foreign-')):
@@ -75,18 +75,21 @@ try:
             with (w/(client+'-'+tag)).open('rb') as stream:
                 sections[client]={z.name:[z['sh_addr'],z['sh_size'],z['sh_addralign']] for z in ELFFile(stream).iter_sections() if (z['sh_flags'] & 2)}
         save('program-sections-'+tag,sections)
-        obj=next(build.rglob('X86Mapping.c.o'))
+        obj=next(build.rglob('cs.c.o'))
         function_list=get('nm','-S','--defined-only',obj)
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
         save('relative-object-info',object_info)
         run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'replay.cpp',lib,'-o',w/('replay-'+tag))
-        run('clang++','-O2','-std=c++17','-I',base/'include',r/'ordered.cpp',lib,'-o',w/('ordered-'+tag))
+        import shlex
+        row=next(c for c in json.loads((build/'compile_commands.json').read_bytes()) if Path(c['file']).name=='cs.c')
+        args=shlex.split(row['command']);args=args[:args.index('-o')];args.extend(['-I',str(base),'-I',str(r),str(r/'stream-check.c'),str(lib),'-lm','-o',str(w/('ordered-'+tag))])
+        sp.run(args,cwd=row['directory'],check=True)
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert objects==['X86Mapping.c.o'],objects
+        assert objects==['cs.c.o'],objects
     domain={t:int(get(w/('ordered-'+t))) for t in ('base','lane','word')}
     assert len(set(domain.values()))==1 and domain['base']>50000;save('ordered-domain',domain)
     program_hits={}
