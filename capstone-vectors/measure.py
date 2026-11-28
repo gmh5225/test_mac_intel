@@ -65,7 +65,7 @@ try:
     assert len(cases)==18
     import shlex
     cfg=next(x for x in rd(build/'compile_commands.json') if Path(x['file']).name=='cs.c')
-    cmd=shlex.split(cfg['command']);cmd[cmd.index('-o')+1]=str(w/'wrap.o');cmd[cmd.index('-c')+1]=str(r/'wrap.c');run(*cmd,cwd=cfg['directory'])
+    cmd=shlex.split(cfg['command']);cmd[cmd.index('-o')+1]=str(w/'wrap.o');cmd[cmd.index('-c')+1]=str(r/'wrap.c');cmd.extend(['-iquote',str(base)]);run(*cmd,cwd=cfg['directory'])
     run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include','-c',r/'hist.cpp','-o',w/'hist.o')
     run('clang++',w/'hist.o',lib,*flags,'-o',w/'plain')
     run('clang++',w/'hist.o',w/'wrap.o','-Wl,--wrap=cs_decode_full_insn',lib,*flags,'-o',w/'wrapped')
@@ -79,6 +79,7 @@ try:
                 key,total,full,sample=line.split('\t');values[key]=[int(total),int(full),sample]
             return hdr,values
         raw,v=inspect(w/'plain');traced,z=inspect(w/'wrapped')
+        save('census-header-'+name.split('/')[0],dict(plain=raw,wrapped=traced,differing=[k for k in v.keys() & z.keys() if v[k][0]!=z[k][0]]))
         assert raw[:4]==traced[:4] and raw[4:]==[0,0] and 0<traced[4]<=traced[5]<=traced[1]
         assert set(v)==set(z) and all(v[k][0]==z[k][0] for k in v)
         assert sum(x[0]for x in z.values())==traced[2] and sum(x[1]for x in z.values())==traced[4]
