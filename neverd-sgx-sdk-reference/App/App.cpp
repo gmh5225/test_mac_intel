@@ -3,6 +3,14 @@
 #include <cinttypes>
 #include <cstdio>
 
+static bool write_public_record(const char *name, const uint8_t *bytes, size_t size) {
+    FILE *file = std::fopen(name, "wb");
+    if (!file)
+        return false;
+    const bool complete = std::fwrite(bytes, 1, size, file) == size;
+    return std::fclose(file) == 0 && complete;
+}
+
 int main() {
     sgx_enclave_id_t enclave = 0;
     sgx_status_t status = sgx_create_enclave("enclave.signed.so", SGX_DEBUG_FLAG,
@@ -40,10 +48,14 @@ int main() {
         instruction_status[2] != 2 || instruction_status[3] != 256 ||
         instruction_status[4] != 256)
         return 4;
-    status = check_local_report(enclave, &result, &data_match);
+    uint8_t public_target[512] = {}, public_report[432] = {};
+    status = check_local_report(enclave, &result, &data_match, public_target, public_report);
     std::printf("self_report_verified=%u reportdata_match=%u result=%d status=%u\n",
                 status == SGX_SUCCESS && result == 0, data_match, result, status);
     if (status != SGX_SUCCESS || result || !data_match)
         return 5;
+    if (!write_public_record("targetinfo.bin", public_target, sizeof(public_target)) ||
+        !write_public_record("report.bin", public_report, sizeof(public_report)))
+        return 6;
     return sgx_destroy_enclave(enclave) == SGX_SUCCESS ? 0 : 3;
 }

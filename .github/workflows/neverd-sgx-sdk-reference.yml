@@ -41,7 +41,8 @@ jobs:
           mkdir "$GITHUB_WORKSPACE/software-reference"
           set -o pipefail
           timeout 30 ./app | tee "$GITHUB_WORKSPACE/software-reference/receipts.txt"
-          sha256sum app enclave.signed.so "$RUNNER_TEMP/sgxsdk/lib64/libsgx_urts_sim.so" > "$GITHUB_WORKSPACE/software-reference/artifacts.sha256"
+          cp targetinfo.bin report.bin "$GITHUB_WORKSPACE/software-reference/"
+          sha256sum targetinfo.bin report.bin app enclave.signed.so "$RUNNER_TEMP/sgxsdk/lib64/libsgx_urts_sim.so" > "$GITHUB_WORKSPACE/software-reference/artifacts.sha256"
           echo 'Intel SDK simulation checked two original-site divide retries, five raw EGETKEY errors and a self-addressed report with 64 bytes of caller data.' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

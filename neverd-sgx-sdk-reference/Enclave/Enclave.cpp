@@ -63,7 +63,7 @@ int check_key_errors(uint32_t *status, uint32_t *intact) {
     return 0;
 }
 
-int check_local_report(uint32_t *data_match) {
+int check_local_report(uint32_t *data_match, uint8_t *public_target, uint8_t *public_report) {
     sgx_target_info_t target = {};
     sgx_report_data_t data = {};
     sgx_report_t report = {};
@@ -73,5 +73,10 @@ int check_local_report(uint32_t *data_match) {
         sgx_create_report(&target, &data, &report) != SGX_SUCCESS)
         return 1;
     *data_match = memcmp(report.body.report_data.d, data.d, sizeof(data.d)) == 0;
-    return sgx_verify_report(&report) == SGX_SUCCESS ? 0 : 2;
+    if (sgx_verify_report(&report) != SGX_SUCCESS)
+        return 2;
+    static_assert(sizeof(target) == 512 && sizeof(report) == 432, "SGX1 ABI");
+    memcpy(public_target, &target, sizeof(target));
+    memcpy(public_report, &report, sizeof(report));
+    return 0;
 }
