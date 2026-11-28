@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31011ad5..d9685370 100644
+index 31011ad5..4c92df57 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1095,6 +1095,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -7,9 +7,9 @@ index 31011ad5..d9685370 100644
      target_compile_definitions(capstone_build_settings INTERFACE
          "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
 +    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+        set(capstone_public_text_record ON)
-+        target_compile_definitions(capstone_build_settings INTERFACE
-+            "$<$<CONFIG:Release>:CAPSTONE_SELECT_PUBLIC_RECORD>")
++        set(capstone_public_text_reader ON)
++        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_TEXT_READER>")
 +    endif()
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
@@ -18,7 +18,7 @@ index 31011ad5..d9685370 100644
              $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
              $<TARGET_OBJECTS:capstone_x86_native>)
          target_sources(capstone INTERFACE ${capstone_x86_objects})
-+    elseif(capstone_public_text_record)
++    elseif(capstone_public_text_reader)
 +        target_sources(capstone INTERFACE
 +            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
 +            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
@@ -27,185 +27,38 @@ index 31011ad5..d9685370 100644
  endif()
  
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..3a7aef75 100644
+index 197453cb..b6ae52fb 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3758,6 +3758,9 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+@@ -3758,6 +3758,11 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
  #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
  #define CS_PUBLIC_FIXED_RECORD
  #endif
-+#ifdef CAPSTONE_CACHED_PUBLIC_RECORD
-+#define CS_PUBLIC_RECORD_AFTER_SCAN
++#if defined(X86_PUBLIC_TEXT_READER) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++    !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
++    !defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
++#define CS_PUBLIC_FIXED_TEXT_ITER
 +#endif
  #define CS_DECODE_SCAN_IMPL decodeIteratorScan
  #include "../../cs_disasm_internal.h"
  #undef CS_DECODE_SCAN_IMPL
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 324fc05d..60a75a9f 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -261,6 +261,15 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_OUTPUT_MISS
- 
-+#ifdef CAPSTONE_CACHED_PUBLIC_RECORD
-+CS_PRESERVE_MOST bool X86_iterRecord64(cs_struct *handle, const uint8_t *code,
-+					size_t size, cs_insn *insn, uint16_t *length,
-+					bool batch)
-+{
-+	return decode_insn(handle, code, size, insn, length, false, batch);
-+}
-+#endif
-+
- #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
- bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
- 			     cs_insn *insn, uint16_t *length)
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index d6f533e0..f5285dfc 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -202,6 +202,15 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_OUTPUT_MISS
- 
-+#ifdef CAPSTONE_CACHED_PUBLIC_RECORD
-+CS_PRESERVE_MOST bool X86_iterRecord32(cs_struct *handle, const uint8_t *code,
-+					size_t size, cs_insn *insn, uint16_t *length,
-+					bool batch)
-+{
-+	return decode_insn(handle, code, size, insn, length, false, batch);
-+}
-+#endif
-+
- #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
- bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
- 			     cs_insn *insn, uint16_t *length)
-diff --git a/cs.c b/cs.c
-index 0bfa1c8b..15101ff2 100644
---- a/cs.c
-+++ b/cs.c
-@@ -856,6 +856,10 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
- 	}
- }
- 
-+#ifdef CAPSTONE_CACHED_PUBLIC_RECORD
-+static void select_iter_record(cs_struct *handle);
-+#endif
-+
- CAPSTONE_EXPORT
- cs_err CAPSTONE_API cs_open(cs_arch arch, cs_mode mode, csh *handle)
- {
-@@ -902,6 +906,9 @@ cs_err CAPSTONE_API cs_open(cs_arch arch, cs_mode mode, csh *handle)
- 	if ((err = populate_insn_map_cache(ud)))
- 		goto fail;
- 
-+#ifdef CAPSTONE_CACHED_PUBLIC_RECORD
-+	select_iter_record(ud);
-+#endif
- 	*handle = (uintptr_t)ud;
- 	return CS_ERR_OK;
- 
-@@ -977,6 +984,21 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
- 
- #include "cs_disasm_internal.h"
- 
-+#ifdef CAPSTONE_CACHED_PUBLIC_RECORD
-+/* The public iterator has already selected scan versus record and owns the
-+ * detail pointer and cursors. Only text and the exact mode select a writer. */
-+static void select_iter_record(cs_struct *handle)
-+{
-+	handle->iter_record = cs_decode_full_insn;
-+	if (handle->arch == CS_ARCH_X86 && !handle->no_text) {
-+		if (handle->mode == CS_MODE_32)
-+			handle->iter_record = X86_iterRecord32;
-+		else if (handle->mode == CS_MODE_64)
-+			handle->iter_record = X86_iterRecord64;
-+	}
-+}
-+#endif
-+
- /* Keep the generic copy specialized without the private x86 length checks. */
- #if defined(__GNUC__)
- __attribute__((always_inline))
-@@ -1404,6 +1426,9 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
- 
- 	case CS_OPT_TEXT:
- 		handle->no_text = value == CS_OPT_OFF;
-+#ifdef CAPSTONE_CACHED_PUBLIC_RECORD
-+		select_iter_record(handle);
-+#endif
- #ifdef CAPSTONE_MIPS_SCAN_BY_OPTION
- 		Mips_selectScanDecoder(handle);
- #endif
-@@ -1533,6 +1558,14 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
- 	if (!arch_configs[handle->arch].arch_option)
- 		return CS_ERR_ARCH;
- 
-+#ifdef CAPSTONE_CACHED_PUBLIC_RECORD
-+	if (type == CS_OPT_MODE) {
-+		cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
-+		if (result == CS_ERR_OK)
-+			select_iter_record(handle);
-+		return result;
-+	}
-+#endif
- 	return arch_configs[handle->arch].arch_option(handle, type, value);
- }
- 
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 08677417..3452b621 100644
+index 08677417..3e44dcb0 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
-@@ -37,6 +37,12 @@ CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
- CAPSTONE_INTERNAL bool X86_decodeFixedRecord64(cs_struct *handle,
- 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
+@@ -216,6 +216,15 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 	insn->op_str[0] = '\0';
  #endif
-+#ifdef CAPSTONE_CACHED_PUBLIC_RECORD
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool X86_iterRecord32(cs_struct *, const uint8_t *,
-+							size_t, cs_insn *, uint16_t *, bool);
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool X86_iterRecord64(cs_struct *, const uint8_t *,
-+							size_t, cs_insn *, uint16_t *, bool);
-+#endif
- CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
- 		    cs_insn *insn, uint16_t *insn_size, cs_record_request request);
-@@ -190,6 +196,10 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
- #endif
- #ifdef CS_DECODE_OUTPUT_MISS
- 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
-+#elif defined(CS_PUBLIC_RECORD_AFTER_SCAN)
-+	if (handle->arch == CS_ARCH_X86)
-+		return handle->iter_record(handle, code, size, insn, insn_size, batch);
-+	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
- #elif defined(CS_PUBLIC_FIXED_RECORD)
- 	return cs_decode_full_insn(handle, code, size, insn, insn_size,
- 				   batch ? true : CS_RECORD_PUBLIC_ITER);
-diff --git a/cs_priv.h b/cs_priv.h
-index 19ecedba..1cbb313d 100644
---- a/cs_priv.h
-+++ b/cs_priv.h
-@@ -108,6 +108,14 @@ typedef struct insn_map {
- #endif
- } insn_map;
  
-+#if defined(CAPSTONE_SELECT_PUBLIC_RECORD) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+    !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
-+    !defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
-+#define CAPSTONE_CACHED_PUBLIC_RECORD
-+typedef CS_PRESERVE_MOST bool (*cs_record_decoder)(cs_struct *, const uint8_t *,
-+						  size_t, cs_insn *, uint16_t *, bool);
++#ifdef CS_PUBLIC_FIXED_TEXT_ITER
++	/* A scan already selected its own decoder. The fixed reader owns the
++	 * complete iterator contract for either exact x86 text mode. */
++	if (!scan && handle->arch == CS_ARCH_X86 && !handle->no_text &&
++	    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64))
++		return X86_disasmIterText((csh)(uintptr_t)handle, code, size,
++					  address, insn);
 +#endif
 +
- struct cs_struct {
- 	cs_arch arch;
- 	cs_mode mode;
-@@ -155,6 +163,9 @@ struct cs_struct {
- 	void *x86_scan_adapter_data;
- 	cs_mode x86_scan_adapter_mode;
- #endif
-+#ifdef CAPSTONE_CACHED_PUBLIC_RECORD
-+	cs_record_decoder iter_record;
-+#endif
- };
- 
- #define MAX_ARCH CS_ARCH_MAX
+ 	r = decode_insn(handle, *code, *size, insn, &insn_size, scan, false);
+ 	if (CS_DECODE_LIKELY(r)) {
+ 		*code += insn_size;
