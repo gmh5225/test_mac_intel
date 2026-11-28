@@ -56,7 +56,12 @@ def prepare(r,w,build,base,stock,ice,flags,save):
     assert output('git','-C',base,'rev-parse','HEAD',text=True).strip()==source['parent']
     printer='X86IntelInstPrinter.c';name=printer+'.o'
     fixed=base/'arch/X86/X86GenAsmWriter1.inc'
-    diagnostics={}
+    diagnostics={}; changes={'stock':[]}; prechecked='X86IntelInstPrinterPrechecked.c.o'
+    def executable_sections(member):
+        with io.BytesIO(output('ar','p',stock,member)) as data:
+            return {s.name:[s['sh_size'],digest(s.data())] for s in ELFFile(data).iter_sections() if s['sh_flags'] & 4}
+    assert prechecked in members
+    side={'stock':executable_sections(prechecked)}
     def inspect(tag):
         cmd=json.loads((build/'compile_commands.json').read_bytes())
         entry,=[x for x in cmd if Path(x['file']).name==printer and Path(x['directory'],shlex.split(x['command'])[shlex.split(x['command']).index('-o')+1]).is_file()]
@@ -107,10 +112,12 @@ def prepare(r,w,build,base,stock,ice,flags,save):
         fixed.write_text(both.replace('X86_FIRST_OPERAND_CALL ','') if tag=='outlined' else both)
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         now=contents(stock);diff=[k for k in members if now[k]!=baseline[k]]
-        assert diff==[name],(tag,diff)
+        assert name in diff and set(diff)<={name,prechecked},(tag,diff)
+        if tag=='wide':assert diff==[name],diff
+        changes[tag]=diff;side[tag]=executable_sections(prechecked)
         inspect(tag);link_normal(tag,stock)
     assert file.read_bytes()==shared_body and fixed.read_text()==both and len({v['object']for v in diagnostics.values()})==4
-    save('inline-sites',dict(base_archive=archive_before,members=len(members),changed=[name],images=images,diagnostics=diagnostics,source=source))
+    save('inline-sites',dict(base_archive=archive_before,members=len(members),changed=changes,prechecked_sections=side,images=images,diagnostics=diagnostics,source=source))
 
     for route in ('public','fixed'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))
