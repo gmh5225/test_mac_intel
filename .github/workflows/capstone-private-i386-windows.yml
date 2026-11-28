@@ -1,7 +1,7 @@
-name: Verify requested operand work on both RISC-V library configurations with isolated compiler arguments
+name: Check shared RISC-V name lookup with single operand-detail guard on four real programs
 on:
   push:
-    branches: [codex/riscv-requested-operand-census]
+    branches: [codex/riscv-single-demand-programs]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: requested-operands-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
+          name: single-demand-programs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
           path: evidence
           retention-days: 7
