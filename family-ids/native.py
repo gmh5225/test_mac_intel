@@ -33,7 +33,15 @@ try:
         raw=path.read_text();rows=[bytes(int(v.strip(),0) for v in z.split(',') if v.strip())for z in re.findall(r'bytes:\s*\[([^\]]*)\]',raw)]
         assert rows and len(rows)==raw.count('bytes:')
         register(path.stem,rows,(1 if path.stem.startswith('extended')else 0)|(2 if path.stem.endswith('-be')else 0))
-    assert len(fixtures)==8
+    for cfg in range(4):
+        rows=[]
+        for opcode in range(256):
+            for reg in (0x01,0xa0,0x9a,0xff):
+                code=bytes((opcode,reg,0x02,0x00,0x11,0,0,0,0,0,0,0,0x22,0,0,0))
+                rows.append(code[:8]);rows.append(code[:(opcode%15)+1])
+                if opcode==0x18:rows.extend(code[:n]for n in range(8,17))
+        register('operand-boundaries-'+str(cfg),rows,cfg)
+    assert len(fixtures)==12
     project=w/'project';(project/'third_party').mkdir(parents=True);(project/'third_party/capstone').symlink_to(src);(project/'cmake').mkdir()
     shutil.copyfile(r/'consumer.cmake',project/'CMakeLists.txt');shutil.copyfile(r/'options.cmake',project/'cmake/NeverDCapstoneCompilerOptions.inc')
     if not mac:os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
@@ -65,6 +73,8 @@ try:
                 for name in ('names','capture'):
                     run('cc','-std=c11','-O2','-I',src/'include',r/(name+'.c'),image,'-o',w/name)
                 assert get(w/'names',env=env)=='OK'
+                run('cc','-std=c11','-O2','-I',src/'include',r/'bpf_decoder.c',image,'-o',w/'allocation-check')
+                run(w/'allocation-check',env=env)
                 trial={}
                 for name,f in fixtures.items():
                     for opt in range(4):
@@ -77,7 +87,7 @@ try:
         save('coverage',coverage);save('builds',compiled);save('checks',checks)
     assert compiled['consumer']['base']==compiled['consumer']['fixed']
     stock=compiled['release']['base']['objects'];candidate=compiled['release']['fixed']['objects']
-    assert [Path(f).name for f in stock if stock[f]!=candidate[f]]==['BPFMapping.c.o']
+    assert [Path(f).name for f in stock if stock[f]!=candidate[f]]in (['BPFMapping.c.o','BPFDisassembler.c.o'],['BPFDisassembler.c.o','BPFMapping.c.o'])
     image=FixedImage(w/'same-file',{'base':images['base'],'candidate':images['fixed']},True)
     for name in meta['programs']:
         for mode in range(4):
