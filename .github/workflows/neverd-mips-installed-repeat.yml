@@ -1,13 +1,13 @@
 name: Repeat the installed MIPS assembler comparison
 on:
   push:
-    branches: [codex/mips-r18-pic-perf-repeat]
+    branches: [codex/mips-r18-range-perf-repeat]
     paths: ['.github/workflows/neverd-mips-installed-repeat.yml']
 permissions:
   actions: read
   contents: read
 env:
-  LLVM_REVISION: 87a71cc0953c5b08818d9504b35ef29d90a091ad
+  LLVM_REVISION: 7941990111b5e6c3510c222b6f695377d4a5f0de
   PACKAGE_NAME: neverd-llvm-linux-x86_64
 jobs:
   measure:
@@ -22,7 +22,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: aa8277fa578ff6c2483b2c16f97a36b2d2fe354a
+          ref: 97f8eae4e5ffcf3cfa59805122bcc0673e14bdb4
           path: harness
           sparse-checkout: .github/scripts/mips-mnemonic
           persist-credentials: false
@@ -31,8 +31,8 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          artifact-ids: '15263412574'
-          run-id: 46143154667
+          artifact-ids: '15265330684'
+          run-id: 46147730857
           github-token: ${{ github.token }}
           merge-multiple: true
       - name: Verify and install the original SDK archive
@@ -40,7 +40,7 @@ jobs:
         run: |
           archive="$PACKAGE_NAME.tar.xz"
           sha256sum -c "$archive.sha256"
-          echo "b1ada687467b3c78b57c4988e0af0b83de4eb0dec85d707c7ad2173834cc8f00  $archive" | sha256sum -c -
+          echo "df734c00f29da8249a1ebb776d2ed675befa72332f25dd5b52b05a39f0327ffe  $archive" | sha256sum -c -
           mkdir -p "$RUNNER_TEMP/pkg"
           tar xf "$archive" -C "$RUNNER_TEMP/pkg"
           sudo apt-get update -qq
