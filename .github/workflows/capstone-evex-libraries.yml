@@ -1,7 +1,7 @@
-name: Measure the released Capstone AArch64 defaults and the NeverD dev gitlink against the iced fork
+name: Identify instruction byte operand and detail transfers on released Capstone and iced for six real programs
 on:
   push:
-    branches: [codex/released-aarch64-defaults-iced]
+    branches: [codex/real-output-buffer-copy-counts]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-aarch64-defaults-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: actual-buffer-transfers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
