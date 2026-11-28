@@ -111,11 +111,6 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install --yes clang lld ninja-build
           git -C NeverD submodule update --init --depth 1 third_party/capstone third_party/unicorn
-      - name: Grant the native KVM oracle access when present
-        run: |
-          if test -c /dev/kvm && ! test -w /dev/kvm; then
-            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          fi
       - name: Configure with the LLVM release pinned by NeverD
         working-directory: NeverD
         run: |
@@ -201,7 +196,22 @@ jobs:
           if-no-files-found: error
           retention-days: 2
       - name: Execute mixed-mode, SMM, SGX and asynchronous event regressions
-        run: python neverd-sgx-capabilities/software_semantics.py --source NeverD --build NeverD/build-check --output software-evidence
+        run: |
+          if test -c /dev/kvm; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          python - <<'PYTHON'
+          import fcntl, json, os
+          from pathlib import Path
+          try:
+              with open("/dev/kvm", "r+b", buffering=0) as kvm:
+                  result = {"api_version": fcntl.ioctl(kvm, 0xae00), "uid": os.getuid()}
+          except OSError as error:
+              result = {"errno": error.errno, "error": error.strerror, "uid": os.getuid()}
+          Path("software-evidence/kvm.json").write_text(json.dumps(result) + "\n")
+          print(result)
+          PYTHON
+          python neverd-sgx-capabilities/software_semantics.py --source NeverD --build NeverD/build-check --output software-evidence
       - name: Retain execution receipts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
