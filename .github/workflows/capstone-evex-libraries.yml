@@ -1,7 +1,7 @@
-name: Attribute active branches to native instructions over all fixed PE32 detail forms and the full executable
+name: Resolve PE32 branch events against each linked instruction and preserve overlapping local symbol names
 on:
   push:
-    branches: [codex/pe32-fixed-detail-branch-addresses]
+    branches: [codex/pe32-physical-branch-owners]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fixed-detail-branches-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: linked-branch-owners-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
