@@ -1,7 +1,7 @@
-name: Keep the actual shared register writer in its original link dependency, measure optional VEX3 memory work, PE32 hot code and exact ELF section placement
+name: Test existing vector rows for FMA memory in real SIMD clients with PE32 and other ISA controls
 on:
   push:
-    branches: [codex/vex3-preserve-register-member]
+    branches: [codex/early-packed-fma-register-rows]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 0863317f25561b495c449fafb9cd37af1772599f
+          ref: 89d709a3c9ff6cd1bd11c7a8c8d4bcfe10360f2f
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: d57e948ac5c56793740a21f96b9ae4791ac16067
+          ref: 764a88f8d6cd096b089c714108ed92491c06f79d
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex3-register-member-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex3-early-fma-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

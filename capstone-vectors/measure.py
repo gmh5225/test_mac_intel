@@ -53,7 +53,7 @@ try:
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         symbols[tag]={}
-        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86VexRegisterImmediate.c.o'))):
+        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86VectorOutput.c.o'))):
             defined=get('nm','-S','-n','--defined-only',file).splitlines()
             target={'tryOutput32','tryOutput64','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
             if file.name.startswith(('x86-','foreign-')):
@@ -66,7 +66,7 @@ try:
         for client in ('x86','foreign'):
             exe=w/(client+'-'+tag)
             syms=[ln.split() for ln in get('nm','-n','-S','--defined-only',exe).splitlines()]
-            chosen={'X86_writeVexRegisterImmediate','X86_writeVex3Memory','X86_disasmIterText','X86_disasmIter32','tryOutput32','tryOutput64','cs_disasm_iter','cs_decode_full_insn','X86_scanNativeBatch'}
+            chosen={'X86_writeVexRegisterImmediate','X86_writeVectorOutput','writeVexAddressMemory','X86_disasmIterText','X86_disasmIter32','tryOutput32','tryOutput64','cs_disasm_iter','cs_decode_full_insn','X86_scanNativeBatch'}
             addresses[client]=[row for row in syms if len(row)>=4 and row[-1] in chosen]
         save('record-placement-'+tag,addresses)
         from elftools.elf.elffile import ELFFile
@@ -75,32 +75,23 @@ try:
             with (w/(client+'-'+tag)).open('rb') as stream:
                 sections[client]={z.name:[z['sh_addr'],z['sh_size'],z['sh_addralign']] for z in ELFFile(stream).iter_sections() if (z['sh_flags'] & 2)}
         save('program-sections-'+tag,sections)
-        obj=next(build.rglob('X86VexRegisterImmediate.c.o'))
+        obj=next(build.rglob('X86VectorOutput.c.o'))
         function_list=get('nm','-S','--defined-only',obj)
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
         save('relative-object-info',object_info)
-        active=platform.machine()=='x86_64' and tag!='base'
         select_flags=[]
-        from elftools.elf.elffile import ELFFile
-        caller=next(build.rglob('X86VectorFallback64.c.o'))
-        with caller.open('rb') as stream:
-            elf=ELFFile(stream)
-            sect=elf.get_section_by_name('.cs_x86_vector_fallback64_text')
-            assert sect is not None and len(sect.data())>100
-            machine_code=hashlib.sha256(sect.data()).hexdigest()
-        new_member=[p for p in build.rglob('X86Vex3MemoryOutput.c.o')]
-        assert len(new_member)==int(active)
-        save('caller-'+tag,dict(text=machine_code,member=[p.name for p in new_member],relocations=[row.strip() for row in get('objdump','-r',caller).splitlines() if 'X86_writeVex' in row]))
+        defs=[q['command'] for q in rd(build/'compile_commands.json') if Path(q['file']).name=='X86VectorOutput.c']
+        assert len(defs)==1 and ('-DX86_PACKED_FMA_BASE_MEMORY' in defs[0])==(tag!='base')
+        save('caller-'+tag,dict(functions=function_list.splitlines(),enabled=tag!='base',table_symbols=[z.strip() for z in function_list.splitlines() if 'vex_register_' in z or 'vex_base_' in z]))
+        assert not any('vex_base_' in z for z in function_list.splitlines())
         run('clang','-O2','-std=c11','-I',base,'-I',base/'include',r/'count.c',*select_flags,
-            '-Wl,--wrap=X86_writeVexRegisterImmediate',lib,'-o',w/('count-'+tag))
+            '-Wl,--wrap=X86_writeVectorOutput',lib,'-o',w/('count-'+tag))
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert set(objects)<= {'X86VexRegisterImmediate.c.o','X86VectorFallback64.c.o'},objects
-        if platform.machine()=='x86_64':assert objects==['X86VexRegisterImmediate.c.o'],objects
-        else:assert images['base']==images[tag],objects
+        assert 'X86VectorOutput.c.o' in objects and set(objects)<={'X86VectorOutput.c.o','X86VectorFallback64.c.o'},objects
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
     guards={tag:list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))for tag in src}
     assert guards['lane']==guards['word'] and guards['word'][0]==11796480;save('memory-record-boundaries',guards)
@@ -132,10 +123,10 @@ try:
         observed={t:list(map(int,get(w/('count-'+t),str(bits),f,path).split()))for t in ('base','lane','word')}
         assert all(z[:2]==observed['base'][:2]for z in observed.values())
         assert observed['base'][3:]==[0,0]
-        if platform.machine()=='x86_64':
-            assert observed['lane']==observed['word'],(name,observed)
-            if name=='libmvec-amd64':assert observed['word'][3]>0 and observed['word'][4]>0
-        else:assert all(z==observed['base'] for z in observed.values())
+        assert all(observed['word'][i]>=observed['lane'][i] for i in (3,4)),(name,observed)
+        if bits==32:assert all(z[3:]==[0,0] for z in observed.values()),(name,observed)
+        if name=='libmvec-amd64':
+            assert sum(observed['lane'][3:])==247 and sum(observed['word'][3:])==294,observed
         program_hits[name]=observed;save('memory-program-hits',program_hits)
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))

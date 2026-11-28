@@ -6,14 +6,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-extern __typeof__(X86_writeVexRegisterImmediate) __real_X86_writeVexRegisterImmediate;
+extern __typeof__(X86_writeVectorOutput) __real_X86_writeVectorOutput;
 static uint64_t calls, rip, other;
-bool __wrap_X86_writeVexRegisterImmediate(cs_struct *h, const uint8_t *p, size_t n, cs_insn *out,
-					  uint16_t *length, const struct X86SimpleRegister regs[4][16], bool wide)
+bool __wrap_X86_writeVectorOutput(const uint8_t *p, size_t n, cs_insn *out,
+				  uint16_t *length, const struct X86SimpleRegister *regs, bool wide)
 {
-	bool ok = __real_X86_writeVexRegisterImmediate(h, p, n, out, length, regs, wide);
+	bool ok = __real_X86_writeVectorOutput(p, n, out, length, regs, wide);
 	++calls;
-	if (ok && wide && n >= 5 && p[4] < 0xc0) {
+	if (ok && wide && n >= 5 && p[0] == 0xc4 && (p[1] & 31) == 2 &&
+	    (p[2] & 3) == 1 && p[3] >= 0x98 && p[3] <= 0xbe && (p[3] & 9) == 8 &&
+	    p[4] < 0xc0 && (p[4] & 7) != 4) {
 		if ((p[4] & 0xc7) == 5) ++rip;
 		else ++other;
 	}
