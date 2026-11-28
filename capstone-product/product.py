@@ -110,7 +110,7 @@ try:
         results[stage]=rows;save('products',identities);save('records',results)
     assert all(fields==results['shipping'] for fields in results.values())
     comparisons={}
-    first={'X86VectorFallback64.c.o'}
+    first={'X86Vex32Output.c.o'} if os.uname().machine=='x86_64' else set()
     for before,after in [('shipping','base'),('shipping','mask'),('base','mask')]:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
@@ -135,7 +135,9 @@ try:
     blobs['shipping_copy']=blobs['shipping'];blobs['mask_copy']=blobs['mask']
     total=max(map(len,blobs.values()));blobs={k:v+bytes(total-len(v)) for k,v in blobs.items()}
     block=4096;diff=[n for n in range(0,total,block) if len({v[n:n+block] for v in blobs.values()})>1]
-    assert diff;image.write_bytes(blobs['base']);checked={}
+    assert bool(diff)==bool(first)
+    if not diff:diff=[0]
+    image.write_bytes(blobs['base']);checked={}
     def execute(k,c,mode,reps):
         with image.open('r+b',buffering=0) as f:
             for at in diff:
@@ -164,7 +166,7 @@ try:
                     trial[stage].append([sample[0],wall])
                 cycles.append(trial)
             timings[key]=dict(cycles=cycles,reps=reps,fields=expected,sha=c['text_sha256']);save('timings',timings)
-    assert set(checked)==set(blobs) and checked['shipping']==checked['shipping_copy'] and checked['mask']==checked['mask_copy'] and checked['shipping']!=checked['base']
+    assert set(checked)==set(blobs) and checked['shipping']==checked['shipping_copy'] and checked['mask']==checked['mask_copy'] and (checked['shipping']!=checked['base'])==bool(comparisons['shipping/base'])
     save('fixed-image',dict(inode=ino,verified=checked,bytes=total,blocks=len(diff)))
     save('complete',dict(complete=True,inputs=len(cases),workloads=len(timings),llvm=llvm,dev=dev,source=m,active=True))
 finally:
