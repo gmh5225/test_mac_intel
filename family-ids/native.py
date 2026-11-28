@@ -1,90 +1,96 @@
 from pathlib import Path
 from io import BytesIO
-import hashlib,json,math,os,platform,random,shutil,subprocess as sp,tempfile
+import hashlib,math,json,os,platform,random,re,shutil,subprocess as sp,sys,tarfile,tempfile
 from elftools.elf.elffile import ELFFile
-from corpus import deb_binary,elf_text
 from fixed_image import FixedImage
 r=Path(__file__).resolve().parent;src=r.parent/'source';ev=r.parent/'evidence';ev.mkdir(exist_ok=True)
 rd=lambda f:json.loads(f.read_bytes());digest=lambda b:hashlib.sha256(b).hexdigest()
-def save(k,v):
- f=ev/(k+'.json');tmp=f.with_suffix('.temp');tmp.write_text(json.dumps(v,indent=1)+'\n');tmp.replace(f)
-def run(*a):sp.run(a,check=True)
-def get(*a):return sp.check_output(a,text=True).strip()
-q=rd(r/'source.json');meta=rd(r/'samples.json');isa=platform.machine();mac=platform.system()=='Darwin'
-os.environ['ZERO_AR_DATE']='1';w=Path(tempfile.mkdtemp());tests={};coverage={};experiment={};compiled={};timed={}
+def save(k,z):
+    t=ev/(k+'.tmp');t.write_text(json.dumps(z,indent=1)+'\n');t.replace(ev/(k+'.json'))
+def run(*args,**kw):sp.run(args,check=True,**kw)
+def get(*args,**kw):return sp.check_output(args,text=True,**kw).strip()
+q=rd(r/'source.json');meta=rd(r/'samples.json');mac=platform.system()=='Darwin';isa=platform.machine();os.environ['ZERO_AR_DATE']='1'
+w=Path(tempfile.mkdtemp());panels={};images={};coverage={};checks={};compiled={};fixtures={}
+def register(name,rows,mode):
+    data=b''.join(rows);off=0;lines=[]
+    for row in rows:
+        lines.append(f'{off} {len(row)} {off}');off+=len(row)
+    (w/(name+'.text')).write_bytes(data);(w/(name+'.ranges')).write_text('\n'.join(lines)+'\n')
+    fixtures[name]=dict(mode=mode,bytes=off,extents=len(rows),text=digest(data))
 try:
- assert get('git','-C',src,'rev-parse','HEAD')==q['parent'] and digest((r/'candidate.patch').read_bytes())==q['sha256']
- pkg=w/'coreutils.deb'
- for url in (meta['snapshot_url'],meta['url']):
-  v=sp.run(['curl','--retry','2','--http1.1','--fail','--silent','--show-error','--location','--max-time','70',url,'-o',pkg])
-  if not v.returncode and digest(pkg.read_bytes())==meta['package_sha256']:break
- else:raise RuntimeError('Both locations failed to supply the pinned Debian package.')
- for n,z in meta['programs'].items():
-  el=deb_binary(pkg,n);assert digest(el)==z['elf_sha256'];sec=ELFFile(BytesIO(el)).get_section_by_name('.text');text=sec.data()
-  assert text==elf_text(el) and digest(text)==z['section_sha256'] and len(text)==z['bytes'] and sec['sh_addr']==z['text_address']
-  (w/(n+'.text')).write_bytes(text);(w/(n+'.ranges')).write_text('0 %d %d\n'%(len(text),z['text_address']))
- pkg.unlink()
- for name in ('records','views'):
-  run('c++','-std=c++17','-O2','-I',src/'include',r/(name+'.cpp'),*([] if mac else ['-ldl']),'-o',w/name)
- project=w/'project';(project/'third_party').mkdir(parents=True);(project/'third_party/capstone').symlink_to(src);(project/'cmake').mkdir()
- shutil.copyfile(r/'consumer.cmake',project/'CMakeLists.txt');shutil.copyfile(r/'options.cmake',project/'cmake/NeverDCapstoneCompilerOptions.inc')
- if not mac:os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
- for prof in ('loongarch','debug','diet','mixed-loongarch','consumer'):
-  b=w/'build';diet=prof=='diet';compiled[prof]={};tests[prof]={};libs={}
-  for stage in ('base','fixed'):
-   run('git','-C',src,'restore','--source','HEAD','--staged','--worktree','--','.')
-   if stage=='fixed':
-    run('git','-C',src,'apply','--index',r/'candidate.patch');assert get('git','-C',src,'write-tree')==q['tree']
-   cfg=['cmake','-G','Ninja','-S',project if prof=='consumer' else src,'-B',b,'-DCMAKE_BUILD_TYPE='+('Debug' if prof=='debug' else 'Release'),'-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
-   if mac:cfg+=['-DCAPSTONE_BUILD_MACOS_THIN=ON']
-   if prof!='consumer':
-    cfg+=['-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_LOONGARCH_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_DIET='+('ON' if diet else 'OFF')]
-    if prof=='mixed-loongarch':cfg+=['-DCAPSTONE_MIPS_SUPPORT=ON']
-   run(*cfg);targets=['capstone_static']
-   if prof!='consumer':targets+=['capstone_shared','register_descriptors']+(['loongarch_register_detail'] if stage=='fixed' and not diet else [])
-   run('cmake','--build',b,'--target',*targets,'--parallel','4')
-   lib,=b.rglob('libcapstone.a')
-   if prof!='consumer':
-    so,=[f for f in b.glob('libcapstone*.dylib' if mac else 'libcapstone.so.*') if not f.is_symlink()]
-    dll=w/(stage+'-library');shutil.copyfile(so,dll);libs[stage]=dll
-    result=get('ctest','--test-dir',b,'-R','^unit_(register_descriptors|loongarch_register_detail)$','--no-tests=error','--output-on-failure')
-    assert '100% tests passed' in result;tests[prof][stage]=dict(ctest=result)
-    if stage=='base' and not diet:
-     exe=w/'red';run('cc','-I',src/'include',r/'regression.c',lib,'-o',exe);red=sp.run([exe],text=True,capture_output=True)
-     assert red.returncode==1 and 'read 1 of 2 registers' in red.stderr and '$f27, $r13, $r31' in red.stderr
-     tests[prof][stage]['red']=red.stderr
-   if prof in ('loongarch','consumer'):
-    exe=w/'timed';run('c++','-O3','-std=c++17','-I',src/'include',r/'time.cpp',lib,*([] if mac else ['-no-pie']),'-o',exe)
-    compiled[prof][stage]=dict(objects={str(f.relative_to(b)):digest(f.read_bytes())for f in b.rglob('*.c.o')},lib=digest(lib.read_bytes()),exe=digest(exe.read_bytes()))
-    if prof=='loongarch':timed[stage]=exe.read_bytes()
-    if prof=='consumer':
-     assert not any('/arch/LoongArch/' in c['file'] for c in rd(b/'compile_commands.json'));shutil.rmtree(b)
-  if prof=='consumer':
-   assert compiled[prof]['base']==compiled[prof]['fixed'];continue
-  coverage[prof]={}
-  for name,spec in meta['programs'].items():
-   res={}
-   for tool,num in [('records',16),('views',2)]:
-    lines=[list(map(int,z.split()))for z in get(w/tool,libs['base'],libs['fixed'],w/(name+'.text'),str(spec['text_address']),str(int(diet))).splitlines()]
-    assert len(lines)==num and all(s[1]*4==spec['bytes'] for s in lines)
-    res[tool]=lines
-   coverage[prof][name]=res
-  save('coverage',coverage);shutil.rmtree(b)
- assert coverage['loongarch']==coverage['mixed-loongarch']==coverage['debug']
- # Mode 3 consumes corrected register read counts. Only compare unchanged default work for this check.
- image=FixedImage(w/'same-file',{'base':timed['base'],'candidate':timed['fixed']},True)
- for name in meta['programs']:
-  for mode in range(3):
-   key=name+'/'+str(mode)
-   def take(tag,n):
-    image.select(tag);return list(map(int,get(*([] if mac else ['setarch',isa,'-R']),image.path,'108',str(mode),w/(name+'.text'),'0',str(n),w/(name+'.ranges')).split()))
-   warm=take('base',1);reps=max(1,math.ceil(18e6/warm[0]));rng=random.Random(key);cycles=[];tags=['base','candidate','copy','repeat']
-   for _ in range(17):
-    rng.shuffle(tags);pair={k:[]for k in tags}
-    for t in tags+tags[::-1]:
-     z=take(t,reps);assert z[2]==warm[2] and min(z[:2])>0;pair[t].append(z[:2])
-    cycles.append({k:[sum(d[i] for d in v)for i in (0,1)]for k,v in pair.items()})
-   experiment[key]=dict(reps=reps,records=warm[2],cycles=cycles);save('times',experiment)
- save('builds',compiled);save('tests',tests);save('complete',dict(complete=True,tree=q,system=platform.system(),isa=isa,compiler=get('cc','--version').splitlines()[0],image=image.receipt(),samples=meta,consumer=rd(r/'consumer.json')))
+    assert get('git','-C',src,'rev-parse','HEAD')==q['parent'] and digest((r/'candidate.patch').read_bytes())==q['sha256']
+    pkg=w/'examples.tgz';run('curl','--retry','3','--fail','--silent','--show-error','--location','--max-time','100',meta['url'],'-o',pkg)
+    assert digest(pkg.read_bytes())==meta['sha256']
+    with tarfile.open(pkg) as tar:
+        for name,m in meta['programs'].items():
+            data=tar.extractfile(m['member']).read();assert digest(data)==m['sha256']
+            elf=ELFFile(BytesIO(data));assert elf['e_machine']=='EM_BPF' and elf.little_endian
+            rows=[(s.name,s.data())for s in elf.iter_sections() if s['sh_type']=='SHT_PROGBITS' and s['sh_flags'] & 4 and s['sh_size']]
+            assert [dict(name=k,sha256=digest(v),bytes=len(v))for k,v in rows]==m['sections']
+            register(name,[v for _,v in rows],1)
+    pkg.unlink()
+    for path in sorted((src/'tests/MC/BPF').glob('*.yaml')):
+        raw=path.read_text();rows=[bytes(int(v.strip(),0) for v in z.split(',') if v.strip())for z in re.findall(r'bytes:\s*\[([^\]]*)\]',raw)]
+        assert rows and len(rows)==raw.count('bytes:')
+        register(path.stem,rows,(1 if path.stem.startswith('extended')else 0)|(2 if path.stem.endswith('-be')else 0))
+    assert len(fixtures)==8
+    project=w/'project';(project/'third_party').mkdir(parents=True);(project/'third_party/capstone').symlink_to(src);(project/'cmake').mkdir()
+    shutil.copyfile(r/'consumer.cmake',project/'CMakeLists.txt');shutil.copyfile(r/'options.cmake',project/'cmake/NeverDCapstoneCompilerOptions.inc')
+    if not mac:os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
+    for profile in ('release','debug','diet','mixed','consumer'):
+        b=w/'build';compiled[profile]={};checks[profile]={}
+        for tag in ('base','fixed'):
+            run('git','-C',src,'restore','--source','HEAD','--staged','--worktree','--','.')
+            if tag=='fixed':
+                run('git','-C',src,'apply','--index',r/'candidate.patch');assert get('git','-C',src,'write-tree')==q['tree']
+            cfg=['cmake','-G','Ninja','-S',project if profile=='consumer' else src,'-B',b,'-DCMAKE_BUILD_TYPE='+('Debug' if profile=='debug'else'Release'),'-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
+            if mac:cfg+=['-DCAPSTONE_BUILD_MACOS_THIN=ON']
+            if profile!='consumer':
+                cfg+=['-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BPF_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_DIET='+('ON'if profile=='diet'else'OFF')]
+                if profile=='mixed':cfg+=['-DCAPSTONE_MIPS_SUPPORT=ON']
+            run(*cfg);targets=['capstone_static']+([]if profile=='consumer'else['capstone_shared','register_descriptors'])
+            run('cmake','--build',b,'--target',*targets,'--parallel','4');lib,=b.rglob('libcapstone.a')
+            if profile in ('release','consumer'):
+                exe=w/'timed';run('c++','-O3','-std=c++17','-I',src/'include',r/'time.cpp',lib,*([]if mac else['-no-pie']),'-o',exe)
+                objs={str(f.relative_to(b)):digest(f.read_bytes()) for f in b.rglob('*.c.o')}
+                compiled[profile][tag]=dict(objects=objs,archive=digest(lib.read_bytes()),driver=digest(exe.read_bytes()))
+                if profile=='release':images[tag]=exe.read_bytes()
+            if profile=='consumer':
+                assert all('/arch/BPF/' not in c['file']for c in rd(b/'compile_commands.json'));shutil.rmtree(b);continue
+            so,=[f for f in b.glob('libcapstone*.dylib'if mac else'libcapstone.so.*')if not f.is_symlink()]
+            test=get('ctest','--test-dir',b,'-R','^unit_register_descriptors$','--no-tests=error','--output-on-failure')
+            assert '100% tests passed' in test;checks[profile][tag]=test
+            for link,image in [('static',lib),('shared',so)]:
+                env=dict(os.environ);env['DYLD_LIBRARY_PATH'if mac else'LD_LIBRARY_PATH']=str(image.parent)
+                for name in ('names','capture'):
+                    run('cc','-std=c11','-O2','-I',src/'include',r/(name+'.c'),image,'-o',w/name)
+                assert get(w/'names',env=env)=='OK'
+                trial={}
+                for name,f in fixtures.items():
+                    for opt in range(4):
+                        target=w/'output.bin';counts=list(map(int,get(w/'capture',str(f['mode']),str(opt),w/(name+'.text'),w/(name+'.ranges'),target,env=env).split()))
+                        assert counts[0]>0 and len(counts)==2
+                        trial[name+'/'+str(opt)]=[counts,digest(target.read_bytes())];target.unlink()
+                if (previous:=coverage.get(profile)) is None:coverage[profile]=trial
+                else:assert trial==previous,[(k,v,previous[k])for k,v in trial.items()if v!=previous[k]][:5]
+        if profile!='consumer':shutil.rmtree(b)
+        save('coverage',coverage);save('builds',compiled);save('checks',checks)
+    assert compiled['consumer']['base']==compiled['consumer']['fixed']
+    stock=compiled['release']['base']['objects'];candidate=compiled['release']['fixed']['objects']
+    assert [Path(f).name for f in stock if stock[f]!=candidate[f]]==['BPFMapping.c.o']
+    image=FixedImage(w/'same-file',{'base':images['base'],'candidate':images['fixed']},True)
+    for name in meta['programs']:
+        for mode in range(4):
+            key=name+'/'+str(mode)
+            def take(tag,n):
+                image.select(tag);return list(map(int,get(*([]if mac else['setarch',isa,'-R']),image.path,'112',str(mode),w/(name+'.text'),'0',str(n),w/(name+'.ranges')).split()))
+            warm=take('base',1);reps=max(1,math.ceil(14e6/warm[0]));rng=random.Random(key);cycles=[];tags=['base','candidate','copy','repeat']
+            for _ in range(17):
+                rng.shuffle(tags);pair={k:[]for k in tags}
+                for t in tags+tags[::-1]:
+                    z=take(t,reps);assert z[2]==warm[2] and min(z[:2])>0;pair[t].append(z[:2])
+                cycles.append({k:[sum(d[i]for d in v)for i in (0,1)]for k,v in pair.items()})
+            panels[key]=dict(reps=reps,work=warm[2],cycles=cycles);save('times',panels)
+    save('complete',dict(source=q,isa=isa,system=platform.system(),compiler=get('cc','--version').splitlines()[0],fixtures=fixtures,samples=meta,image=image.receipt(),consumer=rd(r/'consumer.json')))
 finally:
- n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
+    n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
