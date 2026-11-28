@@ -1,8 +1,8 @@
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..b876f94c 100644
+index 21414e7a..fe252c6b 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -11,11 +11,11 @@
+@@ -11,8 +11,7 @@
  #include <emmintrin.h>
  #include "../../MathExtras.h"
  
@@ -11,24 +11,24 @@ index 21414e7a..b876f94c 100644
 +/* Branch targets above HEX_THRESHOLD use one ASCII byte per hex digit. */
  static void writeRelativeHex(char *out, uint64_t value)
  {
--	const uint64_t big = __builtin_bswap64(value);
-+	const uint64_t big = X86_FIXED_WIDE ? __builtin_bswap64(value) :
-+					      __builtin_bswap32((uint32_t)value);
- 	const __m128i bytes = _mm_loadl_epi64((const __m128i *)(const void *)&big);
- 	const __m128i nibbles = _mm_and_si128(
- 		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
-@@ -24,6 +24,16 @@ static void writeRelativeHex(char *out, uint64_t value)
+ 	const uint64_t big = __builtin_bswap64(value);
+@@ -24,6 +23,21 @@ static void writeRelativeHex(char *out, uint64_t value)
  	const __m128i ascii = _mm_add_epi8(
  		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
  		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
-+	if (!X86_FIXED_WIDE) {
-+		/* All eight i386 digits fit in the low lane, most significant first. */
-+		unsigned shift = 8 * (CountLeadingZeros_32((uint32_t)value) / 4);
-+		__m128i digits = _mm_srl_epi64(_mm_move_epi64(ascii),
-+					       _mm_cvtsi32_si128((int)shift));
-+		__m128i prefix = _mm_cvtsi32_si128('0' | ('x' << 8));
-+		_mm_storeu_si128((__m128i *)(void *)out,
-+				 _mm_or_si128(prefix, _mm_slli_si128(digits, 2)));
++	if (X86_FIXED_WIDE) {
++		const unsigned leading = CountLeadingZeros_64(value) / 4;
++		const uint64_t low = (uint64_t)_mm_cvtsi128_si64(_mm_srli_si128(ascii, 8));
++		memcpy(out, "0x", 2);
++		if (leading >= 8) {
++			const uint64_t digits = low >> (8 * (leading - 8));
++			memcpy(out + 2, &digits, sizeof(digits));
++		} else {
++			/* Append the low eight digits immediately after the high digits. */
++			const uint64_t high = (uint64_t)_mm_cvtsi128_si64(ascii) >> (8 * leading);
++			memcpy(out + 2, &high, sizeof(high));
++			memcpy(out + 10 - leading, &low, sizeof(low));
++		}
 +		return;
 +	}
  	char digits[32];

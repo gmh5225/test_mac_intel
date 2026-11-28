@@ -1,8 +1,8 @@
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..d5115be6 100644
+index 21414e7a..eeeb7b2e 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -11,11 +11,11 @@
+@@ -11,11 +11,12 @@
  #include <emmintrin.h>
  #include "../../MathExtras.h"
  
@@ -12,21 +12,23 @@ index 21414e7a..d5115be6 100644
  static void writeRelativeHex(char *out, uint64_t value)
  {
 -	const uint64_t big = __builtin_bswap64(value);
-+	const uint64_t big = X86_FIXED_WIDE ? __builtin_bswap64(value) :
-+					      __builtin_bswap32((uint32_t)value);
++	/* Move the first significant nibble to the start of the SIMD output. */
++	const unsigned shift = X86_FIXED_WIDE ? CountLeadingZeros_64(value) & 60 : 0;
++	const uint64_t big = __builtin_bswap64(value << shift);
  	const __m128i bytes = _mm_loadl_epi64((const __m128i *)(const void *)&big);
  	const __m128i nibbles = _mm_and_si128(
  		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
-@@ -24,6 +24,14 @@ static void writeRelativeHex(char *out, uint64_t value)
+@@ -24,6 +25,15 @@ static void writeRelativeHex(char *out, uint64_t value)
  	const __m128i ascii = _mm_add_epi8(
  		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
  		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
-+	if (!X86_FIXED_WIDE) {
-+		/* All eight i386 digits fit in the low lane, most significant first. */
-+		unsigned shift = 8 * (CountLeadingZeros_32((uint32_t)value) / 4);
-+		uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii) >> shift;
++	if (X86_FIXED_WIDE) {
++		const __m128i positions = _mm_setr_epi8(0, 1, 2, 3, 4, 5, 6, 7,
++						       8, 9, 10, 11, 12, 13, 14, 15);
++		const __m128i length = _mm_set1_epi8((char)(16 - shift / 4));
 +		memcpy(out, "0x", 2);
-+		memcpy(out + 2, &digits, sizeof(digits));
++		_mm_storeu_si128((__m128i *)(void *)(out + 2),
++				 _mm_and_si128(ascii, _mm_cmpgt_epi8(length, positions)));
 +		return;
 +	}
  	char digits[32];
