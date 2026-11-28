@@ -1,5 +1,5 @@
 diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
-index bc315806..8f05e235 100644
+index bc315806..65398b8c 100644
 --- a/arch/X86/X86GenMappingCounts.inc
 +++ b/arch/X86/X86GenMappingCounts.inc
 @@ -517,9 +517,9 @@ static const uint16_t x86_mapping_counts[] = {
@@ -7,47 +7,106 @@ index bc315806..8f05e235 100644
  	0, // X86_INCSSPD
  	0, // X86_INCSSPQ
 -	16418, // X86_INSB
-+	16419, // X86_INSB
- 	16419, // X86_INSL
+-	16419, // X86_INSL
 -	16418, // X86_INSW
-+	16419, // X86_INSW
++	35, // X86_INSB
++	35, // X86_INSL
++	35, // X86_INSW
  	1122, // X86_INT
  	1089, // X86_INT1
  	1122, // X86_INT3
+@@ -1192,10 +1192,10 @@ static const uint16_t x86_mapping_counts[] = {
+ 	33, // X86_SBB8rm
+ 	33, // X86_SBB8rr
+ 	33, // X86_SBB8rr_REV
+-	16451, // X86_SCASB
+-	16451, // X86_SCASL
+-	16451, // X86_SCASQ
+-	16451, // X86_SCASW
++	67, // X86_SCASB
++	67, // X86_SCASL
++	67, // X86_SCASQ
++	67, // X86_SCASW
+ 	1, // X86_SETAEm
+ 	1, // X86_SETAEr
+ 	1, // X86_SETAm
+@@ -1331,10 +1331,10 @@ static const uint16_t x86_mapping_counts[] = {
+ 	32, // X86_STD
+ 	2048, // X86_STGI
+ 	1024, // X86_STI
+-	16419, // X86_STOSB
+-	16419, // X86_STOSL
+-	16419, // X86_STOSQ
+-	16419, // X86_STOSW
++	35, // X86_STOSB
++	35, // X86_STOSL
++	35, // X86_STOSQ
++	35, // X86_STOSW
+ 	1024, // X86_STR16r
+ 	1024, // X86_STR32r
+ 	1024, // X86_STR64r
 @@ -2446,13 +2446,13 @@ static const uint16_t x86_mapping_counts[] = {
  	32, // X86_INC8r
  	0, // X86_INCSSPD
  	0, // X86_INCSSPQ
 -	16418, // X86_INSB
-+	16419, // X86_INSB
++	35, // X86_INSB
  	1024, // X86_INSERTPSrm
  	1024, // X86_INSERTPSrr
  	1024, // X86_INSERTQ
  	1024, // X86_INSERTQI
- 	16419, // X86_INSL
+-	16419, // X86_INSL
 -	16418, // X86_INSW
-+	16419, // X86_INSW
++	35, // X86_INSL
++	35, // X86_INSW
  	1122, // X86_INT
  	1089, // X86_INT1
  	1122, // X86_INT3
+@@ -3923,10 +3923,10 @@ static const uint16_t x86_mapping_counts[] = {
+ 	33, // X86_SBB8rm
+ 	33, // X86_SBB8rr
+ 	33, // X86_SBB8rr_REV
+-	16451, // X86_SCASB
+-	16451, // X86_SCASL
+-	16451, // X86_SCASQ
+-	16451, // X86_SCASW
++	67, // X86_SCASB
++	67, // X86_SCASL
++	67, // X86_SCASQ
++	67, // X86_SCASW
+ 	1, // X86_SETAEm
+ 	1, // X86_SETAEr
+ 	1, // X86_SETAm
+@@ -4102,10 +4102,10 @@ static const uint16_t x86_mapping_counts[] = {
+ 	2048, // X86_STGI
+ 	1024, // X86_STI
+ 	1024, // X86_STMXCSR
+-	16419, // X86_STOSB
+-	16419, // X86_STOSL
+-	16419, // X86_STOSQ
+-	16419, // X86_STOSW
++	35, // X86_STOSB
++	35, // X86_STOSL
++	35, // X86_STOSQ
++	35, // X86_STOSW
+ 	1024, // X86_STR16r
+ 	1024, // X86_STR32r
+ 	1024, // X86_STR64r
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 735660ea..20a97ed4 100644
+index 735660ea..a5fce75e 100644
 --- a/arch/X86/X86Mapping.c
 +++ b/arch/X86/X86Mapping.c
-@@ -10491,6 +10491,9 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+@@ -10491,40 +10491,6 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
  				}
  				break;
  
-+			case X86_INS_INSB:
-+			case X86_INS_INSW:
-+			case X86_INS_INSD:
- 			case X86_INS_SCASB:
- 			case X86_INS_SCASD:
- 			case X86_INS_SCASW:
-@@ -10498,32 +10501,19 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- 			case X86_INS_STOSB:
- 			case X86_INS_STOSD:
- 			case X86_INS_STOSQ:
+-			case X86_INS_SCASB:
+-			case X86_INS_SCASD:
+-			case X86_INS_SCASW:
+-			case X86_INS_SCASQ:
+-			case X86_INS_STOSB:
+-			case X86_INS_STOSD:
+-			case X86_INS_STOSQ:
 -			case X86_INS_STOSW:
 -				switch (mode) {
 -				default:
@@ -73,23 +132,12 @@ index 735660ea..20a97ed4 100644
 -						X86_REG_EDI, X86_REG_RDI);
 -					break;
 -				}
-+			case X86_INS_STOSW: {
-+				cs_detail *detail = insn->detail;
-+				x86_reg reg = X86_REG_EDI;
-+				if (detail->x86.addr_size == 2)
-+					reg = X86_REG_DI;
-+				else if (detail->x86.addr_size == 8)
-+					reg = X86_REG_RDI;
-+
-+				/* The mapping generator checks these destination slots. */
-+				detail->regs_read[1] = reg;
-+				detail->regs_write[0] = reg;
- 				break;
-+			}
- 
+-				break;
+-
  			case X86_INS_CMPSB:
  			case X86_INS_CMPSD:
-@@ -10618,35 +10608,6 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+ 			case X86_INS_CMPSQ:
+@@ -10618,35 +10584,6 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
  				}
  				break;
  
@@ -125,6 +173,37 @@ index 735660ea..20a97ed4 100644
  			case X86_INS_OUTSB:
  			case X86_INS_OUTSW:
  			case X86_INS_OUTSD:
+@@ -10845,6 +10782,30 @@ implicit_registers_done:
+ 			}
+ 
+ 			switch (insns[i].id) {
++			case X86_INSB:
++			case X86_INSW:
++			case X86_INSL:
++			case X86_SCASB:
++			case X86_SCASL:
++			case X86_SCASW:
++			case X86_SCASQ:
++			case X86_STOSB:
++			case X86_STOSL:
++			case X86_STOSQ:
++			case X86_STOSW: {
++				cs_detail *detail = insn->detail;
++				x86_reg reg = X86_REG_EDI;
++				if (detail->x86.addr_size == 2)
++					reg = X86_REG_DI;
++				else if (detail->x86.addr_size == 8)
++					reg = X86_REG_RDI;
++
++				/* The mapping generator checks these destination slots. */
++				detail->regs_read[1] = reg;
++				detail->regs_write[0] = reg;
++				break;
++			}
++
+ 			case X86_OUT8ir:
+ 			case X86_OUT16ir:
+ 			case X86_OUT32ir:
 diff --git a/arch/X86/X86MappingInsn.inc b/arch/X86/X86MappingInsn.inc
 index 42c2a56c..5c15e6b8 100644
 --- a/arch/X86/X86MappingInsn.inc
