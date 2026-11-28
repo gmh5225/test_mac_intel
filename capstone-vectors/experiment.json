@@ -267,5 +267,10 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Keep the old archive dependency from both iterators and measure a tail rejection versus a memory-only handoff. Compare allocated ELF sections and hot entry addresses in two clients."
+  "criteria": "Causal PE32 study: the released archive under a two-by-two controlled shift of i386 executable code and constant addresses. This is diagnostic only.",
+  "deltas": [
+    1488,
+    7568
+  ],
+  "observed_run": 46161017657
 }

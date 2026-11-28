@@ -41,70 +41,31 @@ try:
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
-    object_info={};images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};relative_header='arch/X86/X86VexRegisterImmediate.c'
-    for tag in ('base','lane','word'):
-        if tag!='base':
-            fix=src[tag];patch=r/(tag+'.patch')
-            assert fix['parent']==q['commit'] and sha(patch)==fix['sha256']
-            run('git','-C',base,'restore','--source='+q['commit'],'--staged','--worktree','--','.')
-            run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==fix['tree']
+    assert platform.machine()=='x86_64'
+    from layout import geometry,verify
+    unit=base/'arch/X86/X86Vex32Output.c';original=unit.read_text()
+    tags={'base':(0,0),'text':(m['deltas'][0],0),'data':(0,m['deltas'][1]),'both':tuple(m['deltas'])}
+    images={};geom={};objs={}
+    for tag,(text,data) in tags.items():
+        asm=''
+        for n,name,attr in [(text,'.cs_x86_i386_text','ax'),(data,'.cs_x86_i386_rodata','a')]:
+            if n:
+                line=f'.pushsection {name},"{attr}",@progbits\\n.zero {n}\\n.popsection'
+                asm+='__asm__('+json.dumps(line.replace('\\n','\n'))+');\n'
+        # Only the experiment's CI checkout receives this assembly prefix.
+        if asm:
+            unit.write_text(asm+original)
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
-        run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
-        symbols[tag]={}
-        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86VexRegisterImmediate.c.o'))):
-            defined=get('nm','-S','-n','--defined-only',file).splitlines()
-            target={'tryOutput32','tryOutput64','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
-            if file.name.startswith(('x86-','foreign-')):
-                import hashlib
-                code=w/'code.bin';run('objcopy','--dump-section','.text='+str(code),file)
-                symbols[tag][file.name.partition('-')[0]+'-text']=hashlib.sha256(code.read_bytes()).hexdigest();code.unlink()
-            symbols[tag][file.name.partition('-')[0]]=[row.split() for row in defined if row.split() and row.split()[-1] in target]
-        save('native-layout',symbols)
-        addresses={}
-        for client in ('x86','foreign'):
-            exe=w/(client+'-'+tag)
-            syms=[ln.split() for ln in get('nm','-n','-S','--defined-only',exe).splitlines()]
-            chosen={'X86_writeVexRegisterImmediate','X86_writeVex3Memory','X86_disasmIterText','X86_disasmIter32','tryOutput32','tryOutput64','cs_disasm_iter','cs_decode_full_insn','X86_scanNativeBatch'}
-            addresses[client]=[row for row in syms if len(row)>=4 and row[-1] in chosen]
-        save('record-placement-'+tag,addresses)
-        from elftools.elf.elffile import ELFFile
-        sections={}
-        for client in ('x86','foreign'):
-            with (w/(client+'-'+tag)).open('rb') as stream:
-                sections[client]={z.name:[z['sh_addr'],z['sh_size'],z['sh_addralign']] for z in ELFFile(stream).iter_sections() if (z['sh_flags'] & 2)}
-        save('program-sections-'+tag,sections)
-        obj=next(build.rglob('X86VexRegisterImmediate.c.o'))
-        function_list=get('nm','-S','--defined-only',obj)
-        object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
-        save('relative-object-info',object_info)
-        active=platform.machine()=='x86_64' and tag!='base'
-        select_flags=[]
-        from elftools.elf.elffile import ELFFile
-        caller=next(build.rglob('X86VectorFallback64.c.o'))
-        with caller.open('rb') as stream:
-            elf=ELFFile(stream)
-            sect=elf.get_section_by_name('.cs_x86_vector_fallback64_text')
-            assert sect is not None and len(sect.data())>100
-            machine_code=hashlib.sha256(sect.data()).hexdigest()
-        new_member=[p for p in build.rglob('X86Vex3MemoryOutput.c.o')]
-        assert len(new_member)==int(active)
-        save('caller-'+tag,dict(text=machine_code,member=[p.name for p in new_member],relocations=[row.strip() for row in get('objdump','-r',caller).splitlines() if 'X86_writeVex' in row]))
-        run('clang','-O2','-std=c11','-I',base,'-I',base/'include',r/'count.c',*select_flags,
-            '-Wl,--wrap=X86_writeVexRegisterImmediate',lib,'-o',w/('count-'+tag))
-        objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
-        images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
-    changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
-    save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
-    for tag,objects in changed.items():
-        assert set(objects)<= {'X86VexRegisterImmediate.c.o','X86VectorFallback64.c.o'},objects
-        if platform.machine()=='x86_64':assert objects==['X86VexRegisterImmediate.c.o'],objects
-        else:assert images['base']==images[tag],objects
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
-    guards={tag:list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))for tag in src}
-    assert guards['lane']==guards['word'] and guards['word'][0]==11796480;save('memory-record-boundaries',guards)
-    program_hits={}
+        obj=next(build.rglob('X86Vex32Output.c.o'))
+        geom[tag]={k:geometry(v,(text,data))for k,v in [('member',obj),('client',w/('x86-'+tag))]}
+        objs[tag]={str(z.relative_to(build)):sha(z)for z in build.rglob('*.c.o')}
+        images[tag]=dict(x86=sha(w/('x86-'+tag)),archive=sha(lib))
+    unit.write_text(original)
+    for tag in ('text','data','both'):
+        assert [Path(k).name for k,v in objs['base'].items()if objs[tag][k]!=v]==['X86Vex32Output.c.o']
+    verify(geom,tags);save('four-geometries',dict(controls=geom,images=images,tags=tags,observed=m['observed_run']))
     os.link(w/'x86-base',w/'runner')
     for route in ('public','fixed'):run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
@@ -129,21 +90,37 @@ try:
         assert sha(path)==spec['extent_sha256']
         checks=[list(map(int,row.split()))for row in get(w/'runner','audit','0','1',f,path,str(bits)).splitlines()]
         assert len(checks)==len(selected) and all(z[3]==z[4] and z[1]==z[5] for z in checks)
-        observed={t:list(map(int,get(w/('count-'+t),str(bits),f,path).split()))for t in ('base','lane','word')}
-        assert all(z[:2]==observed['base'][:2]for z in observed.values())
-        assert observed['base'][3:]==[0,0]
-        if platform.machine()=='x86_64':
-            assert observed['lane']==observed['word'],(name,observed)
-            if name=='libmvec-amd64':assert observed['word'][3]>0 and observed['word'][4]>0
-        else:assert all(z==observed['base'] for z in observed.values())
-        program_hits[name]=observed;save('memory-program-hits',program_hits)
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
-    from boundaries import verify_ranges
-    verify_ranges(w,save)
-    from compare import run_programs
-    run_programs(r,w,cases,foreign,save)
-    save('complete',dict(complete=True,source=src,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
+    records={};timings={};tags_list=list(tags)
+    for key,(mode,blob,ext,bits) in cases.items():
+        if bits!='32':continue
+        name=key.split('/')[0]
+        if mode==0:
+            for t in tags_list[1:]:
+                for route in ['public','fixed']:
+                    v=get(w/('records-'+route),w/'base.so',w/(t+'.so'),blob,ext,bits)
+                    rows=[list(map(int,z.split()))for z in v.splitlines()]
+                    assert len(rows)==4 and all(z==rows[0]for z in rows)
+                    records[name+'/'+t+'/'+route]=rows
+            save('identical-records',records)
+        for route in ('private','capstone'):
+            variants={t+a:t for t in tags for a in ('','+copy')}
+            def call(t,n):
+                return list(map(int,get('setarch',platform.machine(),'-R',w/('x86-'+variants[t]),route,str(mode),str(n),blob,ext,bits).split()))
+            warm={t:call(t,1)for t in variants};n=max(1,math.ceil(15e6/min(z[0]for z in warm.values())))
+            checks={t:call(t,n)[2:]for t in variants};assert all(v==checks['base']for v in checks.values())
+            a=list(variants);rng=random.Random('four-layouts/'+key+'/'+route);blocks=[]
+            for _ in range(35):
+                rng.shuffle(a);block={}
+                for t in a+a[::-1]:
+                    z=call(t,n);assert z[2:]==checks[t]
+                    pair=block.setdefault(t,[0,0]);pair[0]+=z[0];pair[1]+=z[1]
+                blocks.append(block)
+            timings[route+'/'+key]=dict(checks=checks,n=n,blocks=blocks);save('timings',timings)
+    assert len(records)==18 and len(timings)==18
+    save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(timings)))
+
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
