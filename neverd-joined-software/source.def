@@ -1,5 +1,5 @@
 {
-  "revision": "14d59e09bd27c2f4e4a9478037e51446679c5654",
+  "revision": "fe1af2e86d911d34bc6f0c7360373a3dfad3f6cc",
   "image_target": "NeverDArm64eLiftedImageTests",
   "unwind_target": "NeverDArm64eUnwindRecoveryTests",
   "main_min": 224,
@@ -11,12 +11,14 @@
   "required_image_properties": {
     "AArch64LiftedImage.JoinedSigningModifiersFollowEachIncomingPath": {
       "verified_distant_signing_islands": 28,
-      "refused_signing_address_cases": 34,
-      "published_signing_address_images": 92,
-      "verified_signing_rows": 410,
-      "resolved_interrupted_signing_pcs": 200,
-      "resolved_stack_signing_pcs": 8,
-      "verified_shared_authentication_exits": 24
+      "refused_signing_address_cases": 164,
+      "published_signing_address_images": 216,
+      "verified_signing_rows": 1154,
+      "resolved_interrupted_signing_pcs": 944,
+      "resolved_stack_signing_pcs": 132,
+      "verified_shared_authentication_exits": 396,
+      "rejected_image_exit_rows": 96,
+      "resolved_active_spill_snapshots": 876
     },
     "AArch64LiftedImage.EmbeddedLiteralAndJumpTablesSurviveAutomaticRelifting": {
       "verified_mixed_unwind_frames": 4
