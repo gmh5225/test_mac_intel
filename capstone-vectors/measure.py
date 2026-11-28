@@ -32,7 +32,10 @@ try:
     (ad/'Cargo.toml').write_text((r/'Cargo.toml').read_text().replace('ICED_ROOT',str(ice)))
     run('cargo','build','--release','--locked',cwd=ad)
     ice_lib=ad/'target/release/libiced_compare.a'
-    shutil.copyfile(r/'driver.cpp',w/'driver.cpp')
+    driver=(r/'driver.cpp').read_text()
+    mark='Result timed=run(reps);';assert driver.count(mark)==1
+    (w/'driver.cpp').write_text('#include <valgrind/callgrind.h>'+chr(10)+driver.replace(mark,'CALLGRIND_START_INSTRUMENTATION; CALLGRIND_ZERO_STATS; Result timed=run(reps); CALLGRIND_DUMP_STATS_AT("measure"); CALLGRIND_STOP_INSTRUMENTATION;'))
+
     flags=['-lpthread','-lm']+(['-framework','Security','-framework','CoreFoundation','-liconv']if sys.platform=='darwin'else['-ldl','-no-pie'])
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
     for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
@@ -78,8 +81,8 @@ try:
         run(*args,'-I',base,cwd=row['directory']);probes.append(obj)
     run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'label.cpp',*probes,lib,*flags,'-o',w/'label')
     assert sha(w/'runner')==clean
-    import windows
-    windows.visit(r,w,cases,save)
+    import walk
+    walk.visit(r,w,cases,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

@@ -267,5 +267,5 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Use the unmodified timing driver with the normal iced and Capstone loops. Compare full original extents, all partitions with identical record values, and equal 64-instruction windows stratified by the actual native fallback route."
+  "criteria": "Use the same unmodified decoder and formatter libraries, with Valgrind start/dump marks only around the measured driver call. Profile equal numbers of revalidated, evenly sampled, 64-instruction specialized and generic-rich windows of PuTTY32, libmvec, and the SIMD routines of libssl. Capture exclusive costs and incoming function costs separately. They are simulated machine instructions and accesses, not elapsed time."
 }
