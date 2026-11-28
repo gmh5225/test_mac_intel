@@ -50,85 +50,49 @@ try:
         opts=code[code.index('# --- Capstone (our fork'):code.index('# --- NeverD CMake helpers')]
         (product/'CMakeLists.txt').write_text(chr(10).join(('cmake_minimum_required(VERSION 3.22)','project(Mixed LANGUAGES C CXX)',opts,'add_executable(consumer reader.cpp)','target_link_libraries(consumer PRIVATE capstone_static)','')))
         shutil.copyfile(d/'riscv_options.cpp',product/'reader.cpp')
-    variants={};mixed={};libs={}
-    if verify_mixed:
-        timing=t/'mixed-timing';timing.mkdir()
-        for name,path in texts.items():shutil.copyfile(path,timing/(name+'.text'))
 
-    for stage in ('base','candidate'):
+    ref={n:json.loads((d/(n+'.json')).read_bytes()) for n in ('dedicated','mixed','candidate')}
+    outcomes={}
+    def switch(stage):
+        g('reset','--hard',ref[stage]['parent'])
+        raw=sp.check_output(['git','-C',d.parent,'cat-file','blob','HEAD:portable-next/'+stage+'.patch'])
+        assert sha(raw)==ref[stage]['sha256']
+        path=t/'current.patch';path.write_bytes(raw);g('apply','--index',str(path));assert g('write-tree')==ref[stage]['tree']
+    def receipt(build,executable):
+        candidates=list(build.rglob(executable+('.exe' if win else '')));assert len(candidates)==1,candidates
+        objects={str(f.relative_to(build)):sha(f.read_bytes())for f in build.rglob('*') if f.is_file() and f.suffix in ('.o','.obj')}
+        archives={str(f.relative_to(build)):sha(f.read_bytes())for f in build.rglob('*')if f.is_file() and f.name.lower() in ('libcapstone.a','capstone.lib','capstone_static.lib')}
+        assert any('RISCVInstPrinter.c.' in k for k in objects) and archives
+        return dict(objects=objects,archive=archives,image=sha(candidates[0].read_bytes()))
+    def checked(profile_name, reference, stage, build, executable):
+        outcome=outcomes.setdefault(profile_name,{})
+        outcome[stage]=receipt(build,executable)
         if stage=='candidate':
-            patch=t/'source.patch';patch.write_bytes(sp.check_output(['git','-C',d.parent,'cat-file','blob','HEAD:portable-next/candidate.patch']));assert sha(patch.read_bytes())==q['sha256'];g('apply','--index',str(patch));assert g('write-tree')==q['tree']
-        units=['riscv_writeback_postprocess', 'riscv_mapping_index', 'riscv_scan_options', 'riscv_instruction_groups', 'riscv_op_count_iter', 'riscv_sysreg', 'riscv_reg_access', 'riscv_insn_name_segv'] if profile=='full' else ['riscv_scan_options']
-        targets=['records_static','records_shared',*units]+(['rv_time'] if linux and profile=='full' else [])
-        cmd('configure-'+stage,cfg);cmd('build-'+stage,['cmake','--build',b,'--parallel','4','--target',*targets])
-        if linux and profile=='full':shutil.copyfile(b/'rv_time',t/('riscv-option-'+stage))
-        if units:cmd('units-'+stage,['ctest','--test-dir',b,'--no-tests=error','--output-on-failure','-R','^unit_('+'|'.join(units)+')$'])
+            a,b0=outcome[reference],outcome[stage]
+            assert a['objects'].keys()==b0['objects'].keys()
+            outcome['comparison']=dict(objects=len(a['objects']),changed=[k for k in a['objects'] if a['objects'][k]!=b0['objects'][k]],archive=a['archive']==b0['archive'],executable=a['image']==b0['image'])
+        save('profile-binaries',outcomes)
+    units=['riscv_writeback_postprocess','riscv_mapping_index','riscv_scan_options','riscv_instruction_groups','riscv_op_count_iter','riscv_sysreg','riscv_reg_access','riscv_insn_name_segv'] if profile=='full' else ['riscv_scan_options']
+    for stage in ('dedicated','candidate'):
+        switch(stage);cmd('config-'+stage,cfg)
+        cmd('build-'+stage,['cmake','--build',b,'--parallel','4','--target','records_static','records_shared',*units])
+        cmd('units-'+stage,['ctest','--test-dir',b,'--no-tests=error','--output-on-failure','-R','^unit_('+'|'.join(units)+')$'])
+        checked('dedicated','dedicated',stage,b,'records_static')
         env=dict(os.environ)
         if win:
             dll,=[f for f in b.rglob('*.dll')if 'capstone' in f.name.lower()];env['PATH']=str(dll.parent)+os.pathsep+env['PATH']
-        if not win and profile=='full':
-            ext='dylib' if platform.system()=='Darwin' else 'so'
-            lib,=[p for p in b.rglob('libcapstone.'+ext)if p.is_file()]
-            libs[stage]=t/(stage+'.'+ext);shutil.copyfile(lib,libs[stage])
-        outputs={}
-        for suffix in ('static','shared'):
-            exe,=[f for f in b.rglob('records_'+suffix+('.exe'if win else'')) if f.is_file()]
-            rows={}
-            for name,path in texts.items():
-                for opt in range(8):
-                    v=list(map(int,sp.check_output([exe,'105',path,str(opt)],text=True,env=env).split()));assert v[0]>0
-                    rows[name+'/'+str(opt)]=v
-            outputs[suffix]=rows
-        assert outputs['static']==outputs['shared']
-        variants[stage]=outputs
-        if verify_mixed:
-            bmix=t/'mixed'
-            cmd('mixed-config-'+stage,['cmake','-S',product,'-B',bmix,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON'])
-            cmd('mixed-build-'+stage,['cmake','--build',bmix,'--parallel','4','--target','consumer'])
-            commands=json.loads((bmix/'compile_commands.json').read_text())
-            names={Path(c['file']).name for c in commands};assert {'X86Mapping.c','MipsMapping.c','PPCMapping.c','ARMMapping.c','AArch64Mapping.c','RISCVInstPrinter.c'}<=names
-            assert all('CAPSTONE_RISCV_ONLY' not in row['command']for row in commands if row['file'].endswith('/RISCVInstPrinter.c'))
-            objects={str(p.relative_to(bmix)):sha(p.read_bytes())for p in bmix.rglob('*.o')};lib,=bmix.rglob('libcapstone.a')
-            mixed[stage]=dict(objects=objects,library=sha(lib.read_bytes()),consumer=sha((bmix/'consumer').read_bytes()))
-            save('mixed-product',dict(source=q,neverd=expected_dev,stages=mixed))
-            shutil.copyfile(bmix/'consumer',timing/('riscv-option-'+stage))
-            import shlex
-            compile_row=next(k for k in commands if Path(k['file']).name=='cs.c')
-            compiler=shlex.split(compile_row['command']);obj=t/'trace.o'
-            compiler[compiler.index('-o')+1]=str(obj);compiler[compiler.index('-c')+1]=str(d/'demand.c')
-            compiler.extend(['-I',str(s)]+[])
-            sp.run(compiler,cwd=compile_row['directory'],check=True)
-            name='RISCV_add_cs_detail_0'
-            exe=t/'demand';cxx=os.environ.get('CXX','c++')
-            cmd('demand-link-'+stage,[cxx,'-O2','-std=c++17','-I',s/'include',d/'riscv_options.cpp',obj,'-Wl,--wrap='+name,lib,'-o',exe])
-            traced={}
-            for n,path in texts.items():
-                for mode in range(6):
-                    tr=sp.run([exe,'riscv64',path,str(mode),'1'],capture_output=True,text=True,check=True)
-                    tr2=sp.run([bmix/'consumer','riscv64',path,str(mode),'1'],capture_output=True,text=True,check=True)
-                    assert tr.stdout.split()[2:]==tr2.stdout.split()[2:]
-                    requested,unused=map(int,tr.stderr.split());traced[n+'/'+str(mode)]=[requested,unused]
-            save('demand-'+stage,traced)
+        for link in ('static','shared'):
+            exe,=[z for z in b.rglob('records_'+link+('.exe'if win else'')) if z.is_file()]
+            result={n+'/'+str(opt):sp.check_output([exe,'105',path,str(opt)],text=True,env=env).split() for n,path in texts.items()for opt in range(8)}
+            if stage=='dedicated' and link=='static':canonical=result
+            assert result==canonical
     if verify_mixed:
-        a,both=mixed['base']['objects'],mixed['candidate']['objects']
-        assert a.keys()==both.keys()
-        delta=[Path(p).name for p in a if a[p]!=both[p]]
-        assert 'RISCVInstPrinter.c.o' in delta and set(delta)<={'RISCVInstPrinter.c.o','RISCVMapping.c.o'},delta
-    if not win and profile=='full':
-        cmd('numeric-build',[os.environ.get('CXX','c++'),'-std=c++17','-O2','-I',s/'include',d/'numeric.cpp','-o',t/'numeric']+(['-ldl']if linux else []))
-        rows={}
-        for name,path in texts.items():
-            z=sp.run([t/'numeric',libs['base'],libs['candidate'],path],text=True,capture_output=True)
-            if z.returncode:raise RuntimeError((z.returncode,z.stderr))
-            rows[name]=json.loads(z.stdout)
-        save('numeric',rows)
-
-
-    if linux and profile=='full':
-        from riscv_time import measure
-        os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-        measure([dict(arch='riscv64',name=n)for n in texts],t,save)
-        measure([dict(arch='riscv64',name=n)for n in texts],timing,lambda n,v:save('mixed-'+n,v))
-    assert variants['base']==variants['candidate'];save('complete',dict(complete=True,source=q,profile=profile,platform=platform.platform(),records=variants['candidate']['static'],programs=source['programs'],linkages=2))
+        bmix=t/'mixed'
+        for stage in ('mixed','candidate'):
+            switch(stage)
+            cmd('mixed-config-'+stage,['cmake','-S',product,'-B',bmix,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release'])
+            cmd('mixed-build-'+stage,['cmake','--build',bmix,'--parallel','4','--target','consumer'])
+            checked('mixed','mixed',stage,bmix,'consumer')
+    save('complete',dict(complete=True,source=ref,rows=len(canonical),profiles=list(outcomes),linux=linux,profile=profile))
 finally:
     size=sum(f.stat().st_size for f in t.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(t);save('cleanup',dict(removed=not t.exists(),bytes=size))

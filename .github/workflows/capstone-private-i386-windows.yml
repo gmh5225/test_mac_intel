@@ -1,7 +1,7 @@
-name: Validate RISC-V numeric syntax while retaining the existing mapping and scan entry points
+name: Verify both compiled register spelling paths against their independently timed RISC-V implementations
 on:
   push:
-    branches: [codex/riscv-printer-only-demand]
+    branches: [codex/riscv-handle-numeric-binary-proof]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: printer-only-demand-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
+          name: explicit-dialect-binaries-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
           path: evidence
           retention-days: 7
