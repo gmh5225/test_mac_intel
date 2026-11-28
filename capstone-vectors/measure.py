@@ -77,7 +77,7 @@ try:
     cmd=shlex.split(dec['command']);obj=w/Path(cmd[cmd.index('-o')+1]).name
     cmd[cmd.index('-o')+1]=str(obj);cmd[cmd.index('-c')+1]=str(traced);cmd.extend(['-iquote',str(original.parent)]);run(*cmd,cwd=dec['directory'])
     archive=w/'traced.a';shutil.copyfile(lib,archive);entries=get('ar','t',lib).splitlines()
-    assert entries.count(obj.name)==1;run('llvm-ar','rcs',archive,obj);assert entries==get('ar','t',archive).splitlines()
+    assert entries.count(obj.name)==1;run('ar','rcs',archive,obj);assert entries==get('ar','t',archive).splitlines()
     run('clang++',w/'hist.o',w/'wrap.o','-Wl,--wrap=cs_decode_full_insn',archive,*flags,'-o',w/'wrapped')
 
     results={}
