@@ -1,7 +1,7 @@
-name: Verify BPF token callbacks and fixed output on MSVC, Linux and macOS
+name: Verify typed integer formatter callbacks and BPF records across platforms
 on:
   push:
-    branches: [codex/bpf-token-callback-compatibility]
+    branches: [codex/bpf-integer-format-platforms]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 6102b82da67070c3de4802e521a50b85b1bfb086
+          ref: 8e33b3ed6ecc02557cb38af80c37945e7a519bb8
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -47,6 +47,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: bpf-token-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: bpf-integer-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
