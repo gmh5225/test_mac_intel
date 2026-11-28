@@ -9,7 +9,7 @@ def capture(w,save,get,run,fixture):
     assert get('git','-C',src,'rev-parse','HEAD').strip()==rev
     run('make','-j2','PYTHON=python3','CC=gcc','HOSTCC=gcc','EXTRAVERSION=-capstone-bench','out/bios.bin',cwd=src)
     rom=(src/'out/bios.bin').read_bytes();load=0x100000-len(rom);found={}
-    for filename,base,bits in [('rom16.o',0xf0000,16),('rom32seg.o',0xf0000,32),('rom32flat.o',0,32)]:
+    for filename,base,bits in [('rom16.o',0xf0000,16),('rom32seg.o',0xf0000,32),('rom.o',0,32)]:
         elfpath=src/'out'/filename
         with elfpath.open('rb') as f:
             elf=ELFFile(f);sym=elf.get_section_by_name('.symtab');spans=sorted((s['st_value'],s['st_size'],s.name) for s in sym.iter_symbols() if s['st_info']['type']=='STT_FUNC' and s['st_size'] and isinstance(s['st_shndx'],int) and elf.get_section(s['st_shndx'])['sh_flags']&4)
@@ -21,6 +21,7 @@ def capture(w,save,get,run,fixture):
             symbols=[name for a,n,name in spans if a<=addr and addr+len(code)<=a+n]
             if not symbols or not code or code[-1] not in (0x6c,0x6d):continue
             if not (0<=off<=len(rom)-len(code)) or rom[off:off+len(code)]!=code:continue
+            if off in found:continue
             found[off]=dict(offset=off,address=addr,elf=filename,bits=bits,bytes=code.hex(),symbols=symbols,disassembly=m[3].strip())
     assert found, 'No port input located in a ROM-backed executable function'
     subject=sorted(found.values(),key=lambda x:x['offset'])
