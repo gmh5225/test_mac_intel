@@ -1,7 +1,7 @@
-name: Check port input register semantics across 19 Capstone configurations
+name: Verify checked string register slots across 19 builds
 on:
   push:
-    branches: [codex/port-input-address-width-configurations]
+    branches: [codex/string-destination-slot-platforms]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: port-input-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: string-slot-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
