@@ -44,5 +44,6 @@ def measure(rows, w, save):
                 cycles.append({k:[sum(x[i]for x in xs)for i in (0,1)]for k,xs in pairs.items()})
             data[row['name']+'/'+str(mode)]=dict(reps=n,checks=expected,cycles=cycles)
             save('riscv-option-observations',data)
-    assert len(data)==24 and len(verified)==3
+    assert set(data) == {row['name'] + '/' + str(mode) for row in rows for mode in range(6)}
+    assert set(verified) == set(images)
     save('riscv-option-fixed',dict(inode=inode,original=image_shas,verified=verified,bytes=length,blocks=len(offsets)))
