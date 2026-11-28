@@ -1,7 +1,7 @@
-name: Measure the long-NOP legacy fallback on six x86 programs, with independent prefix and record validation
+name: Measure the 32-bit absolute MOV and SUB operand writer against native executable records
 on:
   push:
-    branches: [codex/x64-legacy-fallback-alignment]
+    branches: [codex/i386-absolute-read-fallback]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: legacy-prefix-alignment-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: absolute-dword-loads-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

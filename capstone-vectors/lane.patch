@@ -1,88 +1,159 @@
-diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
-index dceebc42..3ad20426 100644
---- a/arch/X86/X86VectorOutput.c
-+++ b/arch/X86/X86VectorOutput.c
-@@ -182,6 +182,9 @@ static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
- 	return true;
- }
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index e4628bf3..74fd1e5e 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -28,11 +28,89 @@
+ #undef X86_MEMORY_IMMEDIATE
+ #undef X86_IMMEDIATE_WIDE
  
-+static bool writeLongPadding64(const uint8_t *code, size_t size, cs_insn *insn,
-+			       uint16_t *insn_size);
-+
- static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
- 				      cs_insn *insn, uint16_t *insn_size,
- 				      bool wide)
-@@ -191,7 +194,8 @@ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
- 	const bool has_rex = wide && (code[1] & 0xf0) == 0x40;
- 	const unsigned length = 4 + has_rex;
- 	if (size < length || code[1 + has_rex] != 0x0f)
--		return false;
-+		return wide && size >= 10 &&
-+		       writeLongPadding64(code, size, insn, insn_size);
- 	const uint8_t opcode = code[2 + has_rex];
- 	const unsigned plan = legacy_register_plans[opcode];
- 	const uint8_t modrm = code[3 + has_rex];
-@@ -389,6 +393,34 @@ static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 	return true;
- }
- 
-+/* The legacy operand-size reader has already declined this prefix sequence.
-+ * The one-prefix row owns its register, group and spelling information. */
-+static bool writeLongPadding64(const uint8_t *code, size_t size, cs_insn *insn,
-+			       uint16_t *insn_size)
++static const struct X86SimpleRegister *segmentRegister32(uint8_t prefix)
 +{
-+	static const uint8_t canonical[] = { 0x66, 0x0f, 0x1f, 0x84, 0,
-+					     0, 0, 0, 0 };
-+	const size_t lead = 2 + (code[1] == 0x66);
-+	const bool cs = code[lead - 1] == 0x2e;
-+	if (!cs)
++	static const struct X86SimpleRegister segments[] = {
++		{ X86_REG_ES, 2, "es" }, { X86_REG_CS, 2, "cs" },
++		{ X86_REG_SS, 2, "ss" }, { X86_REG_DS, 2, "ds" },
++		{ X86_REG_FS, 2, "fs" }, { X86_REG_GS, 2, "gs" },
++	};
++	const unsigned segment = prefix >= 0x64 ? 4 + (prefix & 1) :
++						   (prefix >> 3) & 3;
++	return &segments[segment];
++}
++
+ #define X86_SEGMENT_LEA32 writeSegmentLea32
+ #include "X86MemoryOutputImpl.h"
+ #undef X86_SEGMENT_LEA32
+ #undef X86_MEMORY32_OUTPUT
+ 
++/* MOV moffs32 and a base-free ModR/M read spell the same unsigned
++ * address. Their encoded offsets and signed public displacements differ. */
++static bool writeAbsoluteDwordRead32(cs_struct *handle, const uint8_t *code,
++				    size_t size, unsigned lead, cs_insn *insn,
++				    uint16_t *insn_size)
++{
++	if (size < lead + 5)
 +		return false;
-+	const size_t length = lead + sizeof(canonical) - 1;
-+	if (length > size || memcmp(code + lead, canonical + 1,
-+				    sizeof(canonical) - 1))
++	const uint8_t opcode = code[lead];
++	const bool moffs = opcode == 0xa1;
++	uint8_t modrm = 0;
++	if (!moffs) {
++		if ((opcode != 0x8b && opcode != 0x2b) ||
++		    size < lead + 6 || (code[lead + 1] & 0xc7) != 5)
++			return false;
++		modrm = code[lead + 1];
++	}
++	if (X86_OUTPUT_UNSUPPORTED(handle, false))
 +		return false;
-+	writePaddingOutput(canonical, sizeof(canonical), insn, insn_size, true);
-+	memcpy(insn->bytes, code, length);
-+	*insn_size = insn->size = (uint16_t)length;
++
++	const unsigned offset = lead + 1 + !moffs;
++	const int32_t disp = X86_readDisp32(code + offset);
++	const unsigned plan = x86_simple_plans[0][0][moffs ? 0x8b : opcode];
++	const struct X86SimpleOutput *row = &x86_simple_outputs[plan >> 2];
++	const struct X86SimpleRegister *reg =
++		&x86_simple_registers[2][(modrm >> 3) & 7];
++	const struct X86SimpleRegister *segment = lead ? segmentRegister32(code[0]) : NULL;
++
++	insn->id = row->id;
++	*insn_size = insn->size = (uint16_t)(offset + 4);
++	memcpy(insn->bytes, code, insn->size);
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++	char *out = insn->op_str;
++	memcpy(out, reg->name, sizeof(reg->name));
++	out += reg->length;
++	memcpy(out, ", dword ptr ", 12);
++	out += 12;
++	if (segment) {
++		memcpy(out, segment->name, 2);
++		out[2] = ':';
++		out += 3;
++	}
++	*out++ = '[';
++	out = writeUnsignedImmediate(out, (uint32_t)disp);
++	*out = ']';
++
 +	if (insn->detail) {
-+		cs_x86 *x86 = &insn->detail->x86;
-+		if (cs)
-+			x86->prefix[1] = 0x2e;
-+		x86->encoding.modrm_offset += (uint8_t)(lead - 1);
-+		x86->encoding.disp_offset += (uint8_t)(lead - 1);
++		X86_writeSimpleDetail(insn->detail, row, opcode, 0, modrm, reg->reg, 0);
++		cs_x86 *x = &insn->detail->x86;
++		cs_x86_op *mem = &x->operands[1];
++		mem->type = X86_OP_MEM;
++		mem->mem.scale = 1;
++		mem->mem.disp = x->disp = moffs ? (int64_t)(uint32_t)disp : disp;
++		x->encoding.modrm_offset = moffs ? 0 : (uint8_t)(lead + 1);
++		x->encoding.disp_offset = (uint8_t)offset;
++		x->encoding.disp_size = 4;
++		if (segment) {
++			x->prefix[1] = code[0];
++			mem->mem.segment = (x86_reg)segment->reg;
++		}
 +	}
 +	return true;
 +}
 +
- /* The VEX register plan supplies the public fields for vvvv register operands.
-  * Memory forms and unsupported vector widths fall back before any output. */
- static bool writeVexRegisterOutput(const uint8_t *code, size_t size,
+ /* The fixed-width iterator delegates uncommon encodings here. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -94,6 +172,8 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 					      x86_simple_registers))
+ 				return true;
+ 		}
++		if (writeAbsoluteDwordRead32(handle, code, size, 1, insn, insn_size))
++			return true;
+ 		break;
+ 	}
+ 	return X86_decodeRegisterFallback32(handle, code, size, insn, insn_size, batch);
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index 38add9f0..8016f907 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -140,14 +140,8 @@ bool X86_writeMemoryOutput(
+ 	}
+ #else
+ #ifdef X86_SEGMENT_LEA32
+-	static const struct X86SimpleRegister segments[] = {
+-		{ X86_REG_ES, 2, "es" }, { X86_REG_CS, 2, "cs" },
+-		{ X86_REG_SS, 2, "ss" }, { X86_REG_DS, 2, "ds" },
+-		{ X86_REG_FS, 2, "fs" }, { X86_REG_GS, 2, "gs" },
+-	};
+-	const unsigned segment = code[0] >= 0x64 ? 4 + (code[0] & 1) :
+-						   (code[0] >> 3) & 3;
+-	memcpy(out, segments[segment].name, 2);
++	const struct X86SimpleRegister *segment = segmentRegister32(code[0]);
++	memcpy(out, segment->name, 2);
+ 	out[2] = ':';
+ 	out += 3;
+ #endif
+@@ -232,7 +226,7 @@ bool X86_writeMemoryOutput(
+ #elif defined(X86_SEGMENT_LEA32)
+ 		x->prefix[1] = code[0];
+ 		x->encoding.modrm_offset = 2;
+-		x->operands[1].mem.segment = (x86_reg)segments[segment].reg;
++		x->operands[1].mem.segment = (x86_reg)segment->reg;
+ #elif defined(X86_EXTEND32_MEMORY)
+ 		x->opcode[0] = 0x0f;
+ 		x->opcode[1] = opcode;
 diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
-index f81cdc74..da4c1c9b 100644
+index f81cdc74..d2191fe5 100644
 --- a/tests/unit/x86_simple_output.c
 +++ b/tests/unit/x86_simple_output.c
-@@ -925,6 +925,24 @@ static bool check_padding(csh handles[2])
+@@ -1117,6 +1117,21 @@ static bool check_absolute_addresses32(csh handles[2])
  			}
  		}
  	}
-+	/* The extra CS prefix only names a segment in 32-bit mode. Check the
-+	 * encoded offsets, the 15-byte limit, and every truncated suffix. */
-+	for (unsigned prefixes = 1; prefixes <= 8; ++prefixes) {
-+		for (unsigned cs = 0; cs <= 1; ++cs) {
-+			uint8_t bytes[17] = { 0 };
-+			memset(bytes, 0x66, prefixes);
-+			if (cs)
-+				bytes[prefixes] = 0x2e;
-+			uint8_t *body = bytes + prefixes + cs;
-+			body[0] = 0x0f;
-+			body[1] = 0x1f;
-+			body[2] = 0x84;
-+			const unsigned length = prefixes + cs + 8;
-+			for (unsigned n = 0; n <= length; ++n)
-+				if (!compare(handles, bytes, n, n + prefixes))
++	/* High-bit moffs32 is unsigned in detail, while ModR/M disp32 is signed. */
++	for (unsigned i = 0; i < sizeof(addresses) / sizeof(addresses[0]); ++i) {
++		const uint32_t v = addresses[i];
++		const uint8_t forms[][7] = {
++			{ 0x64, 0x8b, 0x0d, (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) },
++			{ 0x65, 0x2b, 0x35, (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) },
++			{ 0x65, 0xa1, (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24), 0x90 },
++			{ 0xa1, (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24), 0x90, 0x90 },
++		};
++		for (unsigned f = 0; f < sizeof(forms) / sizeof(forms[0]); ++f)
++			for (size_t n = 1; n <= sizeof(forms[f]); ++n)
++				if (!compare(handles, forms[f], n, i + f))
 +					return false;
-+		}
 +	}
++
  	return true;
  }
  
