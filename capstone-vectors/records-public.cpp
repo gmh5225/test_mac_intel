@@ -30,7 +30,7 @@ int main(int argc,char **argv) {
   std::ifstream input(argv[3],std::ios::binary);
   std::vector<unsigned char> data((std::istreambuf_iterator<char>(input)),{});
   int bits=std::atoi(argv[5]);cs_mode mode=bits==32?CS_MODE_32:CS_MODE_64;
-  uint64_t changes[4][3]={},stats[4][2]={};
+  uint64_t stats[4][2]={};
   for(unsigned config=0;config<4;++config){
     std::ifstream ranges(argv[4]);
     csh l{},r{};bool detail=config&1;int syntax=config&2?CS_OPT_SYNTAX_ATT:CS_OPT_SYNTAX_INTEL;
@@ -52,52 +52,13 @@ int main(int argc,char **argv) {
         if(std::memcmp(x,y,sizeof(*x)))return 9;
         x->detail=dx;y->detail=dy;
         if(detail) {
-          bool string=false;
-          if(ok) switch(y->id){
-          case X86_INS_INSB:
-          case X86_INS_INSW:
-          case X86_INS_INSD:
-          case X86_INS_SCASB:
-          case X86_INS_SCASW:
-          case X86_INS_SCASD:
-          case X86_INS_SCASQ:
-          case X86_INS_STOSB:
-          case X86_INS_STOSW:
-          case X86_INS_STOSD:
-          case X86_INS_STOSQ:
-            string=true;break;
-          }
-          auto tracked=[](uint16_t v){return v==X86_REG_DI||v==X86_REG_EDI||v==X86_REG_RDI;};
-          auto rest=[&](const uint16_t *z,unsigned n){std::vector<uint16_t> v;for(unsigned i=0;i<n;i++)if(!tracked(z[i]))v.push_back(z[i]);return v;};
-          if(std::memcmp(dx,dy,sizeof(*dx))) {
-            if(!string)return 17;
-            if(rest(dx->regs_read,dx->regs_read_count)!=rest(dy->regs_read,dy->regs_read_count)||rest(dx->regs_write,dx->regs_write_count)!=rest(dy->regs_write,dy->regs_write_count))return 18;
-            cs_detail temp=*dx;
-            std::memcpy(temp.regs_read,dy->regs_read,sizeof(temp.regs_read));temp.regs_read_count=dy->regs_read_count;
-            std::memcpy(temp.regs_write,dy->regs_write,sizeof(temp.regs_write));temp.regs_write_count=dy->regs_write_count;
-            if(std::memcmp(&temp,dy,sizeof(temp)))return 19;
-            ++changes[config][0];
-          }
+          if(std::memcmp(dx,dy,sizeof(*dx)))return 17;
           if(ok){
             cs_regs ar{},aw{},br{},bw{};uint8_t nr=0,nw=0,mr=0,mw=0;
             if(a.regs(l,x,ar,&nr,aw,&nw)||b.regs(r,y,br,&mr,bw,&mw))return 20;
-            if(string) {
-              ++changes[config][2];unsigned width=dy->x86.addr_size;
-              x86_reg di=width==2?X86_REG_DI:width==4?X86_REG_EDI:X86_REG_RDI;
-              for (auto v : {X86_REG_DI,X86_REG_EDI,X86_REG_RDI}) {
-                unsigned read=0,write=0;
-                for(unsigned j=0;j<mr;++j)read+=br[j]==v;
-                for(unsigned j=0;j<mw;++j)write+=bw[j]==v;
-                if(read!=unsigned(v==di)||write!=unsigned(v==di))return 21;
-              }
-              if(rest(ar,nr)!=rest(br,mr)||rest(aw,nw)!=rest(bw,mw))return 22;
-            }else{
-              if(nr!=mr||nw!=mw||std::memcmp(ar,br,sizeof(ar))||std::memcmp(aw,bw,sizeof(aw)))return 23;
-            }
-            if(nr!=mr||nw!=mw||std::memcmp(ar,br,sizeof(ar))||std::memcmp(aw,bw,sizeof(aw)))++changes[config][1];
+            if(nr!=mr||nw!=mw||std::memcmp(ar,br,sizeof(ar))||std::memcmp(aw,bw,sizeof(aw)))return 23;
           }
         }
-
         ++stats[config][ok];
         if(!ok){if(p!=old || !n)return 11;++p;++q;--n;--remain;++ip;++pc;}
         else if(p<=old)return 12;
@@ -106,6 +67,5 @@ int main(int argc,char **argv) {
     if(!ranges.eof()||!stats[config][1])return 13;
     a.release(x,1); b.release(y,1); a.close(&l); b.close(&r);
   }
-  for(const auto &s:changes)std::printf("%" PRIu64 " %" PRIu64 " %" PRIu64 "\n",s[0],s[1],s[2]);
   for(const auto &s:stats)std::printf("%" PRIu64 " %" PRIu64 "\n",s[0],s[1]);
 }

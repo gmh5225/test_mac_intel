@@ -1,7 +1,7 @@
-name: Validate direct string destination slots on the firmware and 51 real workloads
+name: Compare register-only i386 branch formatting and full real instruction records on four hosts
 on:
   push:
-    branches: [codex/string-destination-slot-real-firmware]
+    branches: [codex/i386-relative-significant-digits]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 6102b82da67070c3de4802e521a50b85b1bfb086
+          ref: 8e33b3ed6ecc02557cb38af80c37945e7a519bb8
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: bd0b5308b4b60b34587b7ef59cd25fe0dc3c877f
+          ref: 0e159c9c05c1f7a270c9f32edab53400a00c9016
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: bios-string-slots-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: rel32-register-digits-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
