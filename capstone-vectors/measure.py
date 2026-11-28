@@ -32,6 +32,8 @@ try:
     markers=[('arch/X86/X86Disassembler.c','bool X86_getInstruction(csh'),('arch/X86/X86IntelInstPrinter.c','void X86_Intel_printInst(MCInst'),('arch/X86/X86IntelInstPrinter.c','static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)\n{'),('arch/X86/X86IntelInstPrinter.c','static void printMemReference(MCInst *MI, unsigned Op, SStream *O)\n{'),('arch/X86/X86Mapping.c','unsigned short X86_register_map(unsigned short id)\n{'),('arch/X86/X86Mapping.c','const uint8_t *X86_get_op_access(cs_struct *h'),('SStream.c','void(SStream_concat0)(SStream *ss, const char *s)\n{'),('arch/X86/X86Mapping.c','void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)\n{')]
     for tag in ('clean','instrumented'):
         if tag=='instrumented':
+            from profile import instrument
+            instrument(base)
             for i,(f,v) in enumerate(markers):
                 src=base/f;txt=src.read_text();assert txt.count(v)==1,(f,v,txt.count(v));at=txt.index('{',txt.index(v))+1
                 txt=txt[:at]+'\n\textern uint64_t path_counts[8];\n\t++path_counts['+str(i)+'];\n'+txt[at:];src.write_text(txt)
@@ -59,10 +61,12 @@ try:
             selected=[s for s,x in zip(selected,view)if x[1]>=8 and x[1]>=.15*x[0]];emit(selected)
         assert sha(path)==spec['extent_sha256']
         for mode in (1,2):
-            v={tag:list(map(int,get(w/tag,str(bits),f,path,str(mode)).split()))for tag in ('clean','instrumented')}
+            outputs={tag:[list(map(int,line.split()))for line in get(w/tag,str(bits),f,path,str(mode)).splitlines()] for tag in ('clean','instrumented')}
+            v={tag:lines[0]for tag,lines in outputs.items()}
             assert len(v['clean'])==len(v['instrumented'])==32 and v['clean'][:7]==v['instrumented'][:7]
-            assert sum(v['clean'][7:23])==0 and sum(v['instrumented'][23:])==v['clean'][0] and v['instrumented'][8]>0
-            counts[name+'/'+str(mode)]=v;save('counts',counts)
+            assert not any(v['instrumented'][4:7]) and sum(v['clean'][7:23])==0 and sum(v['instrumented'][23:])==v['clean'][0]
+            rows=outputs['instrumented'][1:];assert len(outputs['clean'])==1 and rows and all(len(x)==8 and x[0]<2 and x[1]<2 and x[2]<3 and x[-1]>0 for x in rows)
+            counts[name+'/'+str(mode)]=dict(checks=v,shapes=rows);save('counts',counts)
     assert len(counts)==12
     save('complete',dict(complete=True,source=q,neverd=dev))
 finally:

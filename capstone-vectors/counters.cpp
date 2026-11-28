@@ -1,3 +1,4 @@
+#include <map>
 #include <capstone/capstone.h>
 #include "arch/X86/X86ScanAdapter.h"
 #include <array>
@@ -9,6 +10,12 @@
 #include <vector>
 
 extern "C" { uint64_t path_counts[8]{}; }
+using Event = std::array<unsigned,5>;
+static std::vector<Event> pending;
+static std::map<std::array<unsigned,7>,uint64_t> counts;
+extern "C" void measured_operand_set(unsigned site,unsigned set,unsigned vec,unsigned mod,unsigned shape){
+    pending.push_back({site,set,vec,mod,shape});
+}
 static uint64_t mix(uint64_t x, const void *data, size_t size) {
     auto p=static_cast<const uint8_t*>(data);
     for (size_t i=0;i<size;++i) x=(x^p[i])*UINT64_C(1099511628211);
@@ -32,9 +39,10 @@ int main(int argc,char **argv) {
         while(left[0]){
             bool ok[2];unsigned which[2];++seen;
             for(unsigned i=0;i<2;++i){
-                auto x=rec[i];std::memset(x,0,sizeof(*x));x->detail=det[i];if(det[i])std::memset(det[i],0,sizeof(*det[i]));
+                pending.clear();auto x=rec[i];std::memset(x,0,sizeof(*x));x->detail=det[i];if(det[i])std::memset(det[i],0,sizeof(*det[i]));
                 std::memset(path_counts,0,sizeof(path_counts));
                 ok[i]=i?X86_disasmIterText(h[i],&p[i],&left[i],&ip[i],x):cs_disasm_iter(h[i],&p[i],&left[i],&ip[i],x);
+                for(const auto &e:pending)++counts[{i,unsigned(ok[i]),e[0],e[1],e[2],e[3],e[4]}];
                 if(path_counts[1]>1)return 6;
                 which[i]=ok[i]?1+(path_counts[1]!=0):0;
                 for(unsigned k=0;k<8;++k)sums[i][k]+=path_counts[k];
@@ -56,5 +64,10 @@ int main(int argc,char **argv) {
     for(auto n:disagree)std::printf(" %" PRIu64,n);
     for(auto &row:sums)for(auto v:row)std::printf(" %" PRIu64,v);
     for(auto &row:groups)for(auto v:row)std::printf(" %" PRIu64,v);
-    std::puts("");for(unsigned i=0;i<2;++i){cs_free(rec[i],1);cs_close(h+i);}return 0;
+    std::puts("");
+    for(auto &kv:counts){
+        for(auto n:kv.first)std::printf("%u ",n);
+        std::printf("%" PRIu64 "\n",kv.second);
+    }
+    for(unsigned i=0;i<2;++i){cs_free(rec[i],1);cs_close(h+i);}return 0;
 }
