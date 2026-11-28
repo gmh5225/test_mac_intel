@@ -1,54 +1,88 @@
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 735660ea..558e665b 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -12005,6 +12005,29 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
- 	return insn_ops[i].access;
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index dceebc42..3ad20426 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -182,6 +182,9 @@ static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
+ 	return true;
  }
  
-+/* Exactly the reported prefix belongs to the caller. Most x86
-+ * instructions name at most three implicit registers in each list. */
-+static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
-+					 unsigned count)
++static bool writeLongPadding64(const uint8_t *code, size_t size, cs_insn *insn,
++			       uint16_t *insn_size);
++
+ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
+ 				      cs_insn *insn, uint16_t *insn_size,
+ 				      bool wide)
+@@ -191,7 +194,8 @@ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
+ 	const bool has_rex = wide && (code[1] & 0xf0) == 0x40;
+ 	const unsigned length = 4 + has_rex;
+ 	if (size < length || code[1 + has_rex] != 0x0f)
+-		return false;
++		return wide && size >= 10 &&
++		       writeLongPadding64(code, size, insn, insn_size);
+ 	const uint8_t opcode = code[2 + has_rex];
+ 	const unsigned plan = legacy_register_plans[opcode];
+ 	const uint8_t modrm = code[3 + has_rex];
+@@ -389,6 +393,34 @@ static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 	return true;
+ }
+ 
++/* The legacy operand-size reader has already declined this prefix sequence.
++ * The one-prefix row owns its register, group and spelling information. */
++static bool writeLongPadding64(const uint8_t *code, size_t size, cs_insn *insn,
++			       uint16_t *insn_size)
 +{
-+	switch (count) {
-+	case 0:
-+		break;
-+	case 1:
-+		dst[0] = src[0];
-+		break;
-+	case 2:
-+		memcpy(dst, src, 2 * sizeof(*src));
-+		break;
-+	case 3:
-+		memcpy(dst, src, 3 * sizeof(*src));
-+		break;
-+	default:
-+		memcpy(dst, src, count * sizeof(*src));
-+		break;
++	static const uint8_t canonical[] = { 0x66, 0x0f, 0x1f, 0x84, 0,
++					     0, 0, 0, 0 };
++	const size_t lead = 2 + (code[1] == 0x66);
++	const bool cs = code[lead - 1] == 0x2e;
++	if (!cs)
++		return false;
++	const size_t length = lead + sizeof(canonical) - 1;
++	if (length > size || memcmp(code + lead, canonical + 1,
++				    sizeof(canonical) - 1))
++		return false;
++	writePaddingOutput(canonical, sizeof(canonical), insn, insn_size, true);
++	memcpy(insn->bytes, code, length);
++	*insn_size = insn->size = (uint16_t)length;
++	if (insn->detail) {
++		cs_x86 *x86 = &insn->detail->x86;
++		if (cs)
++			x86->prefix[1] = 0x2e;
++		x86->encoding.modrm_offset += (uint8_t)(lead - 1);
++		x86->encoding.disp_offset += (uint8_t)(lead - 1);
 +	}
++	return true;
 +}
 +
- void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 		    uint8_t *regs_read_count, cs_regs regs_write,
- 		    uint8_t *regs_write_count)
-@@ -12016,17 +12039,8 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 	read_count = insn->detail->regs_read_count;
- 	write_count = insn->detail->regs_write_count;
+ /* The VEX register plan supplies the public fields for vvvv register operands.
+  * Memory forms and unsupported vector widths fall back before any output. */
+ static bool writeVexRegisterOutput(const uint8_t *code, size_t size,
+diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
+index f81cdc74..da4c1c9b 100644
+--- a/tests/unit/x86_simple_output.c
++++ b/tests/unit/x86_simple_output.c
+@@ -925,6 +925,24 @@ static bool check_padding(csh handles[2])
+ 			}
+ 		}
+ 	}
++	/* The extra CS prefix only names a segment in 32-bit mode. Check the
++	 * encoded offsets, the 15-byte limit, and every truncated suffix. */
++	for (unsigned prefixes = 1; prefixes <= 8; ++prefixes) {
++		for (unsigned cs = 0; cs <= 1; ++cs) {
++			uint8_t bytes[17] = { 0 };
++			memset(bytes, 0x66, prefixes);
++			if (cs)
++				bytes[prefixes] = 0x2e;
++			uint8_t *body = bytes + prefixes + cs;
++			body[0] = 0x0f;
++			body[1] = 0x1f;
++			body[2] = 0x84;
++			const unsigned length = prefixes + cs + 8;
++			for (unsigned n = 0; n <= length; ++n)
++				if (!compare(handles, bytes, n, n + prefixes))
++					return false;
++		}
++	}
+ 	return true;
+ }
  
--	// implicit registers
--	if (read_count == 1)
--		regs_read[0] = insn->detail->regs_read[0];
--	else if (read_count != 0)
--		memcpy(regs_read, insn->detail->regs_read,
--		       read_count * sizeof(insn->detail->regs_read[0]));
--	if (write_count == 1)
--		regs_write[0] = insn->detail->regs_write[0];
--	else if (write_count != 0)
--		memcpy(regs_write, insn->detail->regs_write,
--		       write_count * sizeof(insn->detail->regs_write[0]));
-+	copyImplicitRegisters(regs_read, insn->detail->regs_read, read_count);
-+	copyImplicitRegisters(regs_write, insn->detail->regs_write, write_count);
- 
- 	// explicit registers
- 	for (i = 0; i < x86->op_count; i++) {
