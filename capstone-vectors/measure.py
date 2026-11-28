@@ -63,12 +63,7 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
-    # Keep the reference driver and library used to audit instruction boundaries pristine.
-    with (ad/'iced.rs').open('a') as f:f.write((r/'sampler.rs').read_text())
-    run('cargo','build','--release','--locked',cwd=ad)
-    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'paired.cpp',lib,ice_lib,*flags,'-o',w/'paired')
-    save('sampling-build',dict(lib=sha(lib),image=sha(w/'paired'),cpp=sha(r/'paired.cpp'),rust=sha(r/'sampler.rs'),stride=32,epochs=7,labels=['private','public','iced-fast','private-copy']))
-    clean=sha(w/'paired')
+    clean=sha(w/'runner')
     # Only the separate prepass binary links the counters and output probes.
     import shlex
     original=(base/'cs.c').read_text();marker='/* Keep the generic copy specialized';assert original.count(marker)==1
@@ -82,20 +77,9 @@ try:
         args[args.index('-o')+1]=str(obj);args[args.index('-c')+1]=str(r/('probe'+str(bits)+'.c'))
         run(*args,'-I',base,cwd=row['directory']);probes.append(obj)
     run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'label.cpp',*probes,lib,*flags,'-o',w/'label')
-    assert sha(w/'paired')==clean
-    results={}
-    for name,(mode,data,spans,bits)in cases.items():
-        if not mode:continue
-        labels=w/'labels.tsv';run(w/'label',bits,str(mode),data,spans,labels)
-        rows=get(w/'paired',bits,str(mode),data,spans,labels).splitlines();kind,clock=rows.pop(0).split();assert kind=='clock' and int(clock)>0
-        forms={}
-        for row in rows:
-            key,n,*ts=row.split(chr(9))
-            assert key not in forms and len(ts)==4 and int(n)>0
-            forms[key]=[int(n),*map(int,ts)]
-        assert len(forms)>5;results[name]=dict(clock=int(clock),forms=forms)
-        save('instruction-samples',results)
-    assert len(results)==12
+    assert sha(w/'runner')==clean
+    import windows
+    windows.visit(r,w,cases,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

@@ -1,7 +1,7 @@
-name: Match every ordinal to its decoded instruction and compare the uninstrumented output paths
+name: Time intact decoding loops on equal instruction windows and control for restarting decoders
 on:
   push:
-    branches: [codex/iced-matched-output-route-ordinals]
+    branches: [codex/iced-intact-output-window-cost]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: route-labelled-iced-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: intact-output-windows-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
