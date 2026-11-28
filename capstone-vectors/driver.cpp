@@ -48,6 +48,19 @@ extern "C" void iced_destroy(void *);
 
 extern "C" Result entry_span(decltype(&X86_disasmIterText) next, const uint8_t *bytes,size_t count,csh handle,cs_insn *insn,uint64_t start_ip,unsigned mode);
 
+static decltype(&X86_disasmIterText) observed_target;
+static uintptr_t callers[2];
+static uint64_t hits[2];
+
+static bool observe_entry(csh handle, const uint8_t **cursor, size_t *left, uint64_t *ip, cs_insn *insn) {
+  uintptr_t pc = reinterpret_cast<uintptr_t>(__builtin_return_address(0));
+  unsigned i = callers[0] && callers[0]!=pc;
+  if (callers[i] && callers[i]!=pc) std::abort();
+  callers[i]=pc;
+  ++hits[i];
+  return observed_target(handle,cursor,left,ip,insn);
+}
+
 static double process_cpu_ns() {
 #ifdef _WIN32
   FILETIME created, exited, kernel, user;
@@ -220,8 +233,10 @@ int main(int argc,char **argv) {
                   (unsigned long long)f.ip,actual.size(),expected.size(),offset);
     }
   } else {
-    auto entry = engine=="direct" ? X86_disasmIter32 : X86_disasmIterText;
-    bool selected = engine=="direct" || engine=="via";
+    bool audit_site = engine=="direct-site" || engine=="via-site";
+    auto entry = engine=="direct" || engine=="direct-site" ? X86_disasmIter32 : X86_disasmIterText;
+    if(audit_site){observed_target=entry;entry=observe_entry;}
+    bool selected = audit_site || engine=="direct" || engine=="via";
     if(selected && (!mode || bits!=32)) return 6;
     if(!selected && engine!="capstone" && engine!="private" && engine!="iced" && engine!="fast") return 6;
     auto run=[&](unsigned n) {
@@ -256,6 +271,9 @@ int main(int argc,char **argv) {
     double t1=process_cpu_ns();
 #endif
     auto duration=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-start).count();
+    if(audit_site)
+      for(unsigned i=0;i<2;++i) if(hits[i])
+        std::fprintf(stderr,"%llx %llu\n",(unsigned long long)callers[i],(unsigned long long)hits[i]);
     if(warm.instructions*reps!=timed.instructions || warm.rejected*reps!=timed.rejected) return 8;
     std::printf("%llu %lld %llu %llu %llu %llu\n",(unsigned long long)(t1-t0),(long long)duration,
        (unsigned long long)timed.instructions,(unsigned long long)timed.rejected,

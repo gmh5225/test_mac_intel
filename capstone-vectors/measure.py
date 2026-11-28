@@ -40,7 +40,8 @@ try:
     code=get('objdump','-dr','--disassemble=entry_span',w/'entry.o')
     selector=r'\bblr\s+x\d+\b' if os.uname().machine=='aarch64' else r'\bcallq?\s+\*'
     sites=[line for line in code.splitlines() if re.search(selector,line)]
-    assert len(sites)==1 and not re.search('X86_disasmIter(Text|32)',code),code
+    operands={re.split(r'\b(?:blr|callq?)\s+',v)[-1].strip() for v in sites}
+    assert 1<=len(sites)<=2 and len(operands)==1 and not re.search('X86_disasmIter(Text|32)',code),code
     save('shared-loop',dict(object=sha(w/'entry.o'),sites=sites,assembly=code))
     for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
     run('clang++',w/'driver.o',w/'entry.o',lib,ice_lib,*flags,'-o',w/'runner')
@@ -70,6 +71,20 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
+    site_proof={}
+    for name,(mode,file,spans,bits) in cases.items():
+        if not mode or int(bits)!=32:continue
+        found={}
+        for tag in ('via-site','direct-site'):
+            obs=sp.run(['setarch',os.uname().machine,'-R',w/'runner',tag,str(mode),'1',file,spans,bits],text=True,capture_output=True,check=True)
+            clocks,*result=list(map(int,obs.stdout.split()))[1:]
+            addresses={p:int(c) for p,c in (x.split() for x in obs.stderr.splitlines())}
+            assert 0<len(addresses)<=len(sites) and sum(addresses.values())==2*sum(result[:2])
+            found[tag]={'return_addresses':addresses,'signature':result}
+        assert found['via-site']==found['direct-site']
+        site_proof[name]=found['via-site']
+    assert len(site_proof)==6
+    save('site-counts',site_proof)
     from observe import measure_all
     measure_all(r,w,cases,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))

@@ -1,7 +1,7 @@
-name: Measure the selected PE32 iterator in an identical loop on four CPUs
+name: Count actual call sites of both PE32 iterators and measure native hardware events
 on:
   push:
-    branches: [codex/pe32-identical-caller-counters]
+    branches: [codex/pe32-observed-common-call-sites]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-shared-loop-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-observed-callers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
