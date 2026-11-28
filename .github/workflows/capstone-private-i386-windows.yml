@@ -1,7 +1,7 @@
-name: Check BPF static and shared consumers using the common utility test
+name: Check the default BPF decoder and custom allocator contracts across three toolchains
 on:
   push:
-    branches: [codex/bpf-static-shared-platforms]
+    branches: [codex/bpf-scratch-msvc-gcc-clang]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -47,6 +47,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: bpf-library-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: bpf-storage-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
