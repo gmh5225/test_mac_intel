@@ -1,4 +1,4 @@
-"""Compare classic MIPS source assembly on r15, r16, and the MIPS16 assembler candidate."""
+"""Compare classic and compressed MIPS assembly across three native SDKs."""
 from pathlib import Path
 import hashlib
 import json
@@ -33,7 +33,16 @@ def inputs():
               "movn $3,$4,$5","movz $4,$5,$6","clo $3,$4","clz $4,$5","seb $3,$4","seh $4,$5","wsbh $5,$6",
               "ext $3,$4,4,8","ins $4,$5,2,6","mul $3,$4,$5","mthi $3","mfhi $4","lh $3,12($4)",
               "lbu $4,13($5)","lw $5,16($6)","sh $6,6($7)","sw $7,8($8)","lui $3,17","xori $4,$5,29","addu $3,$3,$4"]
-    return {"branches":branch, "arithmetic":arithmetic, "varied":prefix+("\n".join(varied)+"\n")*3072}
+    compact = "b 1f\nmove $4,$2\n1:\nmove $3,$16\nnop\n"
+    micro = "beqc $3,$4,16\nbnec $5,$6,16\nbovc $8,$9,16\nbnvc $10,$11,16\n"
+    return {"branches":branch, "arithmetic":arithmetic, "varied":prefix+("\n".join(varied)+"\n")*3072,
+            "mips16":prefix+compact*24576, "micro-r6":prefix+micro*24576}
+
+
+def assembly_flags(kind):
+    target = {"mips16": ["-mcpu=mips32r2", "-mattr=+mips16"],
+              "micro-r6": ["-mcpu=mips32r6", "-mattr=+micromips"]}.get(kind, ["-mcpu=mips32r2"])
+    return ["-triple=mipsel", *target, "-filetype=obj"]
 
 
 def measure(args):
@@ -60,7 +69,7 @@ def compare(releases, destination, original_refs=None):
     samples={k:[] for k in inputs()};outputs={}
     with tempfile.TemporaryDirectory(dir=temp_parent,prefix="mnemonic-") as tmp:
         tmp=Path(tmp);out=tmp/"object.o"
-        flags=["-triple=mipsel","-mcpu=mips32r2","-filetype=obj"]
+        flags={kind: assembly_flags(kind) for kind in samples}
         codes={}
         for kind,body in inputs().items():
             src=tmp/(kind+".s");src.write_bytes(body.encode());codes[kind]=src
@@ -77,15 +86,15 @@ def compare(releases, destination, original_refs=None):
                     order=list(slots);rng.shuffle(order)
                     row={"slot":phase,"order":order}
                     for ver in order:
-                        row[ver]=measure([slots[ver],*flags,codes[kind],"-o",out])
+                        row[ver]=measure([slots[ver],*flags[kind],codes[kind],"-o",out])
                         d=digest(out)
                         assert outputs.setdefault(kind,d)==d,(kind,ver,d)
                     if index>=0:samples[kind].append(row)
         assert outputs["branches"]=="4adfb3d63922c3d460e5bde74e9fff5557101e58955621aab25263c30079936f"
         if original_refs:
             assert outputs["branches"]==original_refs["branches"] and outputs["arithmetic"]==original_refs["arithmetic"]
-        results={k:{name:stats(rows,a,b) for name,a,b in [("r16_vs_r15","r16","r15"),("candidate_vs_r15","candidate","r15"),
-                 ("candidate_vs_r16","candidate","r16")]} for k,rows in samples.items()}
+        results={k:{name:stats(rows,a,b) for name,a,b in [("r17_vs_r16","r17","r16"),("candidate_vs_r16","candidate","r16"),
+                 ("candidate_vs_r17","candidate","r17")]} for k,rows in samples.items()}
         report={"pairs":48,"drivers":{k:digest(p) for k,p in releases.items()},"objects":outputs,"samples":samples,"result":results}
         destination.write_text(json.dumps(report,indent=2)+"\n")
         for kind,r in results.items():print(kind,{n:[round(c["cpu"]["median_pct"],2),[round(v,2) for v in c["cpu"]["ci95_pct"]]] for n,c in r.items()})

@@ -8,18 +8,18 @@ import shutil
 import subprocess
 import tempfile
 
-from compare import compare, digest, inputs
+from compare import assembly_flags, compare, digest, inputs
 
-REVISIONS = {"r15": "54143a8d7c037ee4c22f1f238bd4d50ca9a5fd00",
-             "r16": "66bcb9e672583193b1b725cccd0cee96f1b2b105",
-             "candidate": "93a7e578d2b105139e938d1da8b502d0689a25a0"}
+REVISIONS = {"r16": "66bcb9e672583193b1b725cccd0cee96f1b2b105",
+             "r17": "93a7e578d2b105139e938d1da8b502d0689a25a0",
+             "candidate": os.environ["LLVM_REVISION"]}
 ARCHIVES = {
-    "Linux": ["527eb1cc928ef53316d79ea3fb986719a8334a6f62a1f59238a48aad289c7b3f",
-              "663c9c7b01f484466fd459958eb8bcd487e3b2eb446d2b9b367db9d3710565ca"],
-    "Darwin": ["fab08ae7c4dd67263c1180f211f928d0612cc828bd0a67942f5c0c4f0f099b97",
-               "740b58b861970e025a4b6baa1fa1ac2626da1e43e8824a26470c1eb8ec506504"],
-    "Windows": ["e572879e578b074de06e0b51d6f7148e4d4cbeec01cae526478a2386e8b001d9",
-                "a79f726ee1f481fbc3bfa97a3e4422efd5d13731cc7f37b6eaa60efe6c6eca3b"],
+    "Linux": ["663c9c7b01f484466fd459958eb8bcd487e3b2eb446d2b9b367db9d3710565ca",
+              "589d35764bb0ba41971d5785b7c2df19e94c9b1cb30fed1a20ac0ceca8d709f4"],
+    "Darwin": ["740b58b861970e025a4b6baa1fa1ac2626da1e43e8824a26470c1eb8ec506504",
+               "021eee406e9a7f66b5f855ec11683800ef510ccca531e0c4e7f6b1b3cf1fa4b2"],
+    "Windows": ["a79f726ee1f481fbc3bfa97a3e4422efd5d13731cc7f37b6eaa60efe6c6eca3b",
+                "9adc3d1d90692a1f2b0ccde70d6d004029e07e4836d5c02ed81708efed3f4441"],
 }
 
 
@@ -40,7 +40,7 @@ def instruction_counts(exes, directory, evidence, objects):
         for version, exe in exes.items():
             trace, obj = directory / "trace.out", directory / "trace.o"
             subprocess.run(["valgrind", "--tool=callgrind", "--callgrind-out-file=" + str(trace),
-                            exe, "-triple=mipsel", "-mcpu=mips32r2", "-filetype=obj",
+                            exe, *assembly_flags(kind),
                             source, "-o", obj], check=True)
             sha = digest(obj)
             assert objects.setdefault(kind, sha) == sha, (kind, sha)

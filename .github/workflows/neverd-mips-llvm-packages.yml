@@ -1,12 +1,12 @@
 name: NeverSight LLVM MIPS packages
 on:
   push:
-    branches: [codex/mips16-assembly-native]
+    branches: [codex/mips-pic-sdk-r18]
     paths: ['.github/workflows/neverd-mips-llvm-packages.yml']
 permissions:
   contents: read
 env:
-  LLVM_REVISION: 93a7e578d2b105139e938d1da8b502d0689a25a0
+  LLVM_REVISION: 87a71cc0953c5b08818d9504b35ef29d90a091ad
 jobs:
   build:
     name: build ${{ matrix.name }}
@@ -465,7 +465,7 @@ jobs:
       - name: Install the instruction counter
         if: runner.os == 'Linux'
         run: sudo apt-get install --yes valgrind
-      - name: Compare the candidate SDK with the published r15 and r16 SDKs
+      - name: Compare the candidate SDK with the published r16 and r17 SDKs
         env:
           PACKAGE_NAME: ${{ matrix.pkg }}
         run: python cost-harness/.github/scripts/mips-mnemonic/run.py
