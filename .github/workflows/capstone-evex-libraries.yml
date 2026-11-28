@@ -1,4 +1,4 @@
-name: Rank sampled per-instruction format and detail gaps against iced on real PE32, PE64 and vector ELFs
+name: Rank time for matching real instructions on Capstone and iced using the observed tab-separated forms
 on:
   push:
     branches: [codex/paired-real-instruction-format-cost]

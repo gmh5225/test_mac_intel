@@ -74,7 +74,7 @@ try:
         rows=get(w/'paired',bits,str(mode),data,spans).splitlines();kind,clock=rows.pop(0).split();assert kind=='clock' and int(clock)>0
         forms={}
         for row in rows:
-            key,n,*ts=row.split('\\t')
+            key,n,*ts=row.split(chr(9))
             assert key not in forms and len(ts)==4 and int(n)>0
             forms[key]=[int(n),*map(int,ts)]
         assert len(forms)>5;results[name]=dict(clock=int(clock),forms=forms)
