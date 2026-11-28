@@ -571,7 +571,7 @@ index 65b9cbe8..85caef75 100644
  CS_DECODE_INLINE X86ScanBatchResult scanBatch(csh ud, const uint8_t *code,
  					      size_t size, uint64_t address,
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..20d42bdb 100644
+index 197453cb..6cff0cfd 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
 @@ -3758,6 +3758,11 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
@@ -591,9 +591,9 @@ index 197453cb..20d42bdb 100644
  					  bool batch)
  {
 +#ifdef X86_ITERATOR_SCAN_PLAN
-+	/* The normal iterator has nonempty input. Only reuse the native public-ID
-+	 * projections with their exact mode and canonical mapping callbacks. */
-+	if (!batch && (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64) &&
++	/* Use the projected vector record directly. Keep scalar scans in the legacy reader. */
++	if (((code[0] & 0xfe) == 0xc4 || code[0] == 0x62) &&
++	    !batch && (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64) &&
 +	    handle->disasm == X86_getInstruction && handle->insn_id == X86_get_insn_id) {
 +		const uint32_t word = X86_scanIteratorWord(handle->mode, code, size);
 +		if (word) {

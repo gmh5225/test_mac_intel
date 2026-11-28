@@ -58,6 +58,9 @@ static uint64_t calls,hits;
 uint64_t count_vex2(bool success){return success?hits:calls;}
 #ifdef VEX_COUNTER
 extern uint32_t __real_X86_scanIteratorWord(cs_mode,const uint8_t*,size_t);
+uint32_t probe_scan_word(cs_mode mode,const uint8_t *p,size_t n){
+    return __real_X86_scanIteratorWord(mode,p,n);
+}
 uint32_t __wrap_X86_scanIteratorWord(cs_mode mode,const uint8_t *p,size_t n){
     uint32_t word=__real_X86_scanIteratorWord(mode,p,n);++calls;hits+=word!=0;return word;
 }
@@ -132,6 +135,15 @@ uint32_t __wrap_X86_scanIteratorWord(cs_mode mode,const uint8_t *p,size_t n){
         assert len(checks)==len(selected) and all(z[3]==z[4] and z[1]==z[5] for z in checks)
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'projection.cpp','-ldl','-o',w/'projection')
+    census={}
+    for key,case in cases.items():
+        if case[0]:continue
+        name=key.rsplit('/',1)[0]
+        bins={tag:[list(map(int,ln.split()))for ln in get(w/'projection',w/(tag+'.so'),*case[1:]).splitlines()]for tag in ('lane','word')}
+        assert all(len(z)==4 and all(len(row)==5 and row[3]<=row[2]<=row[0] and row[3]<=row[4]<=row[1] for row in z)for z in bins.values()),(name,bins)
+        assert [v[:2]+v[4:]for v in bins['lane']]==[v[:2]+v[4:]for v in bins['word']] and bins['word'][0][2:4]==[0,0],(name,bins)
+        census[name]=bins;save('scan-program-projections',census)
     assert len(cases)==18
     from boundaries import verify_ranges
     verify_ranges(w,save)

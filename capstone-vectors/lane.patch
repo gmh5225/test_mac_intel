@@ -571,7 +571,7 @@ index 65b9cbe8..85caef75 100644
  CS_DECODE_INLINE X86ScanBatchResult scanBatch(csh ud, const uint8_t *code,
  					      size_t size, uint64_t address,
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..20d42bdb 100644
+index 197453cb..1021d129 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
 @@ -3758,6 +3758,11 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
@@ -586,27 +586,26 @@ index 197453cb..20d42bdb 100644
  #define CS_DECODE_SCAN_IMPL decodeIteratorScan
  #include "../../cs_disasm_internal.h"
  #undef CS_DECODE_SCAN_IMPL
-@@ -3773,6 +3778,20 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- 					  cs_insn *insn, uint16_t *insn_size,
- 					  bool batch)
- {
-+#ifdef X86_ITERATOR_SCAN_PLAN
-+	/* The normal iterator has nonempty input. Only reuse the native public-ID
-+	 * projections with their exact mode and canonical mapping callbacks. */
-+	if (!batch && (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64) &&
-+	    handle->disasm == X86_getInstruction && handle->insn_id == X86_get_insn_id) {
-+		const uint32_t word = X86_scanIteratorWord(handle->mode, code, size);
-+		if (word) {
-+			X86ScanResult result = { 0, word >> 8, (uint16_t)(word & 0xff), 0 };
-+			*insn_size = result.length;
-+			finish_x86_scan(handle, insn, &result, code, false, true);
-+			return true;
-+		}
-+	}
-+#endif
- 	unsigned instructionID = 0;
- 	uint16_t length;
+@@ -3778,6 +3783,19 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
  	int initial = tryInitialScanResult(handle, code, size, &instructionID,
+ 					   &length, true);
+ 	if (initial == X86_SCAN_NOT_HANDLED) {
++#ifdef X86_ITERATOR_SCAN_PLAN
++		/* The first legacy pass declined. Reuse a native record before full scan. */
++		if (!batch && (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64) &&
++		    handle->disasm == X86_getInstruction && handle->insn_id == X86_get_insn_id) {
++			const uint32_t word = X86_scanIteratorWord(handle->mode, code, size);
++			if (word) {
++				X86ScanResult result = { 0, word >> 8, (uint16_t)(word & 0xff), 0 };
++				*insn_size = result.length;
++				finish_x86_scan(handle, insn, &result, code, false, true);
++				return true;
++			}
++		}
++#endif
+ 		X86ScanResult result;
+ 		if (!getInstructionScanResultAfterInitial(
+ 			    (csh)(uintptr_t)handle, code, size, insn, &result,
 diff --git a/arch/X86/X86IteratorScanPlan.c b/arch/X86/X86IteratorScanPlan.c
 new file mode 100644
 index 00000000..a5b50697
@@ -648,21 +647,51 @@ index 246ee26c..c38845e1 100644
  	size_t count;
  	size_t bytes;
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 08677417..ce0591e1 100644
+index 08677417..1bcbfadd 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
-@@ -240,6 +240,14 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
+@@ -201,14 +201,13 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ 
+ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 					  const uint8_t **code, size_t *size,
+-					  uint64_t *address, cs_insn *insn)
++					  uint64_t *address, cs_insn *insn, bool scan)
+ {
+ 	uint16_t insn_size;
+ 	bool r;
+ 
+ 	handle->errnum = CS_ERR_OK;
+ 
+-	const bool scan = use_x86_scan(handle);
+ 	insn->address = *address;
+ #ifdef CAPSTONE_DIET
+ 	// zero out mnemonic & op_str
+@@ -240,6 +239,19 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
  	if (*size == 0 || !handle)
  		return false;
  
++	bool scan;
 +#ifdef CS_PUBLIC_FIXED_TEXT_ITER
-+	/* The fixed reader validates options and owns the complete cursor,
-+	 * detail and skip-data contract for this record. */
-+	if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
-+	    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64))
-+		return X86_disasmIterText(ud, code, size, address, insn);
++	scan = false;
++	if (handle->arch == CS_ARCH_X86) {
++		if (handle->no_text)
++			scan = !handle->detail_opt;
++		else if (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64)
++			return X86_disasmIterText(ud, code, size, address, insn);
++	}
++#else
++	scan = use_x86_scan(handle);
 +#endif
 +
  	// An instruction cs_malloc() allocated while detail was on keeps its
  	// detail after detail is turned off.  Much of the decoder tests only
  	// whether that pointer is set, so a decode without detail hides it, as
+@@ -247,7 +259,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
+ 	detail = insn->detail;
+ 	if (CS_DECODE_LIKELY(!handle->detail_opt))
+ 		insn->detail = NULL;
+-	r = cs_disasm_iter_body(handle, code, size, address, insn);
++	r = cs_disasm_iter_body(handle, code, size, address, insn, scan);
+ 	insn->detail = detail;
+ 	return r;
+ }
