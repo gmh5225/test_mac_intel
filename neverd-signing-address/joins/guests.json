@@ -7,7 +7,7 @@
       "object_sha256": "e5f9ce30fed63989dbfb8b10814eefbe6ca82d5d79d2469a99813f8e48bd51c6"
     }
   },
-  "test_binary_sha256": "c36d9c8b57bf97766e710876dc14980e9f47d7465423ff94ddb63f523dee6362",
+  "test_binary_sha256": "59641c30331865759aecbb4caa1d0ed446a35ed4d11cc1c1dbcd464b6bdc58f2",
   "assembly_sha256": "465bd87c6bfde472db731b83f30276c81b26aabfeeac682285494d4c2df872ba",
   "signing_address_inventory": "combined-signing-carriers",
   "exported_signing_address_bodies": 324

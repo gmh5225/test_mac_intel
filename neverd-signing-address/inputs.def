@@ -3,7 +3,7 @@
   "files": {
     "guests/guests.json": "49bf5946b6edc28390f0b160212d3a061eabb4ee851d1ea8b6fc29f5b0070533",
     "guests/observable-signing-address": "8c39cf4b1f8ae20373f7a2400bd261ae5de62085edbbb9d9c8752143d9a5c67b",
-    "joins/guests.json": "12dc07fe2d83569f3d0cda1af5d817dde0c4f63e3c978ac9c019b7f453d298b9",
+    "joins/guests.json": "57c2616fafd51123053cfd9308c5cca10b37f75410a23dd955e4e4913bc7ed53",
     "joins/joined-signing-address": "e1eec7d7671c98f4bec11284a0b00a8be3c255fe43789e0ea1ef6cdb213af2c4",
     "legacy/guests.json": "f2909ad561ac462a8045e94a772a835689bf4c43617d54d941c2cdf3d11947d2",
     "legacy/observable-signing-address": "cd3cb071590e01d50a384f57231cd1cc0fadac3a46c405703d2bf1b6ffdeb49d",
