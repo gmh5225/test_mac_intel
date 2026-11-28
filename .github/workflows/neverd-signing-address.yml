@@ -1,7 +1,7 @@
-name: Execute shared arm64e signing carriers and archived guests
+name: Execute combined arm64e signing paths and archived guests
 on:
   push:
-    branches: [codex/neverd-shared-carrier-model]
+    branches: [codex/neverd-combined-carrier-model]
 permissions:
   contents: read
 jobs:

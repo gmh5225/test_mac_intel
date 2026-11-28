@@ -3,12 +3,12 @@
   "guests": {
     "joined-signing-address": {
       "entry": "0x80001000",
-      "sha256": "c907b818a52ec2cca116e7c9a1b3af2b7a32341433047fe455acf27793eca191",
-      "object_sha256": "475fa5465b75b3586c25e645ed778d4fbf3dd5c00c0f19dbcbc5e55431b7dc0a"
+      "sha256": "09f4c4d53e56a5fb4763f75e53cbdef4f54418b1d562bbf7c0bf19846e8963c2",
+      "object_sha256": "e5f9ce30fed63989dbfb8b10814eefbe6ca82d5d79d2469a99813f8e48bd51c6"
     }
   },
-  "test_binary_sha256": "47881225e25da8f736e69f6ef6dd90bd578a935900bfaf09785ab5b88c98dbda",
-  "assembly_sha256": "ca74390fce1dfccb1ec2a9f9978f666faa12b316ddf05ff90005d610be8376de",
-  "signing_address_inventory": "shared-signing-carriers",
-  "exported_signing_address_bodies": 138
+  "test_binary_sha256": "4b5d062d90fc7a2bf2051947bae90ea8795dcc97aa542917e101bf976afb9737",
+  "assembly_sha256": "465bd87c6bfde472db731b83f30276c81b26aabfeeac682285494d4c2df872ba",
+  "signing_address_inventory": "combined-signing-carriers",
+  "exported_signing_address_bodies": 324
 }
