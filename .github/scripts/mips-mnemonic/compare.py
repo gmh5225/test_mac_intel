@@ -93,8 +93,8 @@ def compare(releases, destination, original_refs=None):
         assert outputs["branches"]=="4adfb3d63922c3d460e5bde74e9fff5557101e58955621aab25263c30079936f"
         if original_refs:
             assert outputs["branches"]==original_refs["branches"] and outputs["arithmetic"]==original_refs["arithmetic"]
-        results={k:{name:stats(rows,a,b) for name,a,b in [("r17_vs_r16","r17","r16"),("candidate_vs_r16","candidate","r16"),
-                 ("candidate_vs_r17","candidate","r17")]} for k,rows in samples.items()}
+        results={k:{name:stats(rows,a,b) for name,a,b in [("r18_vs_r17","r18","r17"),("candidate_vs_r17","candidate","r17"),
+                 ("candidate_vs_r18","candidate","r18")]} for k,rows in samples.items()}
         report={"pairs":48,"drivers":{k:digest(p) for k,p in releases.items()},"objects":outputs,"samples":samples,"result":results}
         destination.write_text(json.dumps(report,indent=2)+"\n")
         for kind,r in results.items():print(kind,{n:[round(c["cpu"]["median_pct"],2),[round(v,2) for v in c["cpu"]["ci95_pct"]]] for n,c in r.items()})

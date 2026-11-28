@@ -10,16 +10,16 @@ import tempfile
 
 from compare import assembly_flags, compare, digest, inputs
 
-REVISIONS = {"r16": "66bcb9e672583193b1b725cccd0cee96f1b2b105",
-             "r17": "93a7e578d2b105139e938d1da8b502d0689a25a0",
+REVISIONS = {"r17": "93a7e578d2b105139e938d1da8b502d0689a25a0",
+             "r18": "7941990111b5e6c3510c222b6f695377d4a5f0de",
              "candidate": os.environ["LLVM_REVISION"]}
 ARCHIVES = {
-    "Linux": ["663c9c7b01f484466fd459958eb8bcd487e3b2eb446d2b9b367db9d3710565ca",
-              "589d35764bb0ba41971d5785b7c2df19e94c9b1cb30fed1a20ac0ceca8d709f4"],
-    "Darwin": ["740b58b861970e025a4b6baa1fa1ac2626da1e43e8824a26470c1eb8ec506504",
-               "021eee406e9a7f66b5f855ec11683800ef510ccca531e0c4e7f6b1b3cf1fa4b2"],
-    "Windows": ["a79f726ee1f481fbc3bfa97a3e4422efd5d13731cc7f37b6eaa60efe6c6eca3b",
-                "9adc3d1d90692a1f2b0ccde70d6d004029e07e4836d5c02ed81708efed3f4441"],
+    "Linux": ["589d35764bb0ba41971d5785b7c2df19e94c9b1cb30fed1a20ac0ceca8d709f4",
+              "df734c00f29da8249a1ebb776d2ed675befa72332f25dd5b52b05a39f0327ffe"],
+    "Darwin": ["021eee406e9a7f66b5f855ec11683800ef510ccca531e0c4e7f6b1b3cf1fa4b2",
+               "aca36f37ac7d2c1093581228c4e8cbe3f8b031509927183fb39461613078fb84"],
+    "Windows": ["9adc3d1d90692a1f2b0ccde70d6d004029e07e4836d5c02ed81708efed3f4441",
+                "2c9f19ea398d61cfe5776ca89c66e40c357d40c304b6fb911c81af288cab1d6d"],
 }
 
 
