@@ -1,7 +1,7 @@
-name: Calibrate and sample the original mnemonic and operand calls across the four native workers
+name: Separate the effect of the cs_insn address from decoding and formatting work in PuTTY32 and libmvec using one diagnostic image
 on:
   push:
-    branches: [codex/calibrated-formatter-field-costs]
+    branches: [codex/returned-record-field-alignment]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -49,8 +49,6 @@ jobs:
           persist-credentials: false
       - name: Build from source and time only verified common function boundaries
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install --no-install-recommends -y gdb
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
           "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
           "$RUNNER_TEMP/capstone-elf-venv/bin/python" capstone-vectors/measure.py
@@ -59,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: observed-string-fields-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: capstone-record-spacing-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
