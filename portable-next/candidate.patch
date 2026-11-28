@@ -1,41 +1,35 @@
 diff --git a/arch/BPF/BPFDisassembler.c b/arch/BPF/BPFDisassembler.c
-index eabef4c2..bf18f0ae 100644
+index eabef4c2..8c8b9d01 100644
 --- a/arch/BPF/BPFDisassembler.c
 +++ b/arch/BPF/BPFDisassembler.c
-@@ -34,18 +34,26 @@ static bool fetchInstruction(MCInst *instr, const uint8_t *code, size_t code_len
- 		return true;
+@@ -35,8 +35,12 @@ static bool fetchInstruction(MCInst *instr, const uint8_t *code, size_t code_len
  	}
  
-+	/* An eBPF slot is eight bytes in the target byte order. The opcode
-+	 * stays at byte zero; the register nibbles exchange positions (RFC 9669). */
-+	const uint64_t slot = readBytes64(instr, code);
  	bpf->op = code[0];
 -	bpf->dst = code[1] & 0xf;
 -	bpf->src = code[1] >> 4;
-+	if (MODE_IS_BIG_ENDIAN(instr->csh->mode)) {
-+		bpf->dst = (uint8_t)((slot >> 52) & 15);
-+		bpf->src = (uint8_t)((slot >> 48) & 15);
-+		bpf->offset = (uint16_t)(slot >> 32);
-+		bpf->k = (uint32_t)slot;
-+	} else {
-+		bpf->dst = (uint8_t)((slot >> 8) & 15);
-+		bpf->src = (uint8_t)((slot >> 12) & 15);
-+		bpf->offset = (uint16_t)(slot >> 16);
-+		bpf->k = (uint32_t)(slot >> 32);
-+	}
++	/* The register nibbles change order with the eBPF target (RFC 9669, 3.1). */
++	uint8_t regs = code[1];
++	if (MODE_IS_BIG_ENDIAN(instr->csh->mode))
++		regs = (uint8_t)((regs >> 4) | (regs << 4));
++	bpf->dst = regs & 0xf;
++	bpf->src = regs >> 4;
  	if (bpf->op == (BPF_CLASS_LD | BPF_SIZE_DW | BPF_MODE_IMM)) {
  		if (code_len < 16)
  			return false;
--		bpf->k = readBytes32(instr, code + 4) |
--			 ((uint64_t)readBytes32(instr, code + 12) << 32);
-+		bpf->k |= (uint64_t)readBytes32(instr, code + 12) << 32;
- 		bpf->insn_size = 16;
--	} else {
--		bpf->offset = readBytes16(instr, code + 2);
--		bpf->k = readBytes32(instr, code + 4);
- 	}
- 	return true;
- }
+diff --git a/arch/BPF/BPFMapping.h b/arch/BPF/BPFMapping.h
+index 9e9aa367..9812d77d 100644
+--- a/arch/BPF/BPFMapping.h
++++ b/arch/BPF/BPFMapping.h
+@@ -10,7 +10,7 @@
+ 
+ bool BPF_getFeature(const cs_mode mode, const cs_mode feature);
+ 
+-#define EBPF_MODE(mode) BPF_getFeature(mode, CS_MODE_BPF_EXTENDED)
++#define EBPF_MODE(mode) (((mode) & CS_MODE_BPF_EXTENDED) != 0)
+ 
+ const char *BPF_group_name(csh handle, unsigned int id);
+ const char *BPF_insn_name(csh handle, unsigned int id);
 diff --git a/suite/MC/BPF/extended-be.cs b/suite/MC/BPF/extended-be.cs
 index eada5347..bc25d818 100644
 --- a/suite/MC/BPF/extended-be.cs

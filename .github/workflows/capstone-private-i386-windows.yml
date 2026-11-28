@@ -1,7 +1,7 @@
-name: Validate endian slot reading for 32-bit Windows and all native targets, Cilium samples and MC fixtures
+name: Qualify mode tests and register ordering across full and diet Windows macOS Linux static and shared builds
 on:
   push:
-    branches: [codex/bpf-endian-slot-hosts]
+    branches: [codex/bpf-mode-bit-hosts]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -47,6 +47,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: bpf-slot-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: bpf-mode-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
