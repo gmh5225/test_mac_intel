@@ -1,7 +1,7 @@
-name: Measure the dedicated RISC-V operand guard and require identical complete mixed product binaries
+name: Time the dedicated MIPS operand pass across real programs, check public APIs and require identical six-backend products
 on:
   push:
-    branches: [codex/riscv-dedicated-operand-pass]
+    branches: [codex/mips-dedicated-exact-operand-pass]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: dedicated-operand-mapping-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
+          name: dedicated-mips-operand-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
           path: evidence
           retention-days: 7
