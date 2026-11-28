@@ -1,7 +1,7 @@
-name: Compare a bounded hexadecimal byte-pair table and an isolated i386 SIMD converter on real scalar, SIMD, PE32 and foreign input
+name: Measure generated VEX3 memory records in the existing register reader with complete field comparisons and real hit counts
 on:
   push:
-    branches: [codex/i386-target-digit-pairs-and-helper]
+    branches: [codex/vex3-memory-from-register-reject]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 08d43aed335425a287acc8648c6000c63556ca64
+          ref: 3573e496caee36aff3c660c63cb04148aa5b4cd7
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 2a0abb2787e2db8c0f5f0648826b933dd5ca525e
+          ref: 9ce362c46ba8eaaf2d9216444d9885cb64a35831
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-target-layout-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex3-memory-rejection-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

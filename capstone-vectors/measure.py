@@ -41,19 +41,19 @@ try:
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
-    object_info={};images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};relative_header='arch/X86/X86SimpleOutputImpl.h'
+    object_info={};images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};relative_header='arch/X86/X86VexRegisterImmediate.c'
     for tag in ('base','lane','word'):
         if tag!='base':
             fix=src[tag];patch=r/(tag+'.patch')
             assert fix['parent']==q['commit'] and sha(patch)==fix['sha256']
-            run('git','-C',base,'restore','--staged','--worktree','--source='+q['commit'],'--',relative_header)
+            run('git','-C',base,'restore','--staged','--worktree','--source='+q['commit'],'--',relative_header,'CMakeLists.txt')
             run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==fix['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         symbols[tag]={}
-        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86Vex32Output.c.o'))):
+        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86VexRegisterImmediate.c.o'))):
             defined=get('nm','-S','-n','--defined-only',file).splitlines()
             target={'tryOutput32','tryOutput64','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
             if file.name.startswith(('x86-','foreign-')):
@@ -62,21 +62,24 @@ try:
                 symbols[tag][file.name.partition('-')[0]+'-text']=hashlib.sha256(code.read_bytes()).hexdigest();code.unlink()
             symbols[tag][file.name.partition('-')[0]]=[row.split() for row in defined if row.split() and row.split()[-1] in target]
         save('native-layout',symbols)
-        obj=next(build.rglob('X86Vex32Output.c.o'))
+        obj=next(build.rglob('X86VexRegisterImmediate.c.o'))
         function_list=get('nm','-S','--defined-only',obj)
-        textdump=get('objdump','-dr',obj)
-        object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines(),target_calls=[line for line in textdump.splitlines() if 'writeRelativeHex' in line])
-        if platform.machine()=='x86_64' and tag=='word':
-            assert 'writeRelativeHex' in function_list and any('call' in ln or 'jmp' in ln for ln in object_info[tag]['target_calls']),object_info[tag]
+        object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
         save('relative-object-info',object_info)
+        run('clang','-O2','-std=c11','-I',base,'-I',base/'include',r/'count.c',
+            '-Wl,--wrap=X86_writeVexRegisterImmediate',lib,'-o',w/('count-'+tag))
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert set(objects)<= {'X86Vex32Output.c.o','X86Sse64Output.c.o'},objects
-        if platform.machine()=='x86_64':assert 'X86Vex32Output.c.o' in objects,objects
+        assert set(objects)<= {'X86VexRegisterImmediate.c.o'},objects
+        if platform.machine()=='x86_64':assert 'X86VexRegisterImmediate.c.o' in objects,objects
         else:assert images['base']==images[tag],objects
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
+    guards={tag:list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))for tag in src}
+    assert guards['lane']==guards['word'] and guards['word'][0]==11796480;save('memory-record-boundaries',guards)
+    program_hits={}
     os.link(w/'x86-base',w/'runner')
     for route in ('public','fixed'):run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
@@ -101,6 +104,14 @@ try:
         assert sha(path)==spec['extent_sha256']
         checks=[list(map(int,row.split()))for row in get(w/'runner','audit','0','1',f,path,str(bits)).splitlines()]
         assert len(checks)==len(selected) and all(z[3]==z[4] and z[1]==z[5] for z in checks)
+        observed={t:list(map(int,get(w/('count-'+t),str(bits),f,path).split()))for t in ('base','lane','word')}
+        assert all(z[:2]==observed['base'][:2]for z in observed.values())
+        assert observed['base'][3:]==[0,0]
+        if platform.machine()=='x86_64':
+            assert observed['lane'][4]==0 and observed['word'][3]==observed['lane'][3]
+            if name=='libmvec-amd64':assert observed['word'][3]>0 and observed['word'][4]>0
+        else:assert all(z==observed['base'] for z in observed.values())
+        program_hits[name]=observed;save('memory-program-hits',program_hits)
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18

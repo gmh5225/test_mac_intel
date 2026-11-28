@@ -1,37 +1,46 @@
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..d30ccb58 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -11,11 +11,14 @@
- #include <emmintrin.h>
- #include "../../MathExtras.h"
- 
--/* The target is above HEX_THRESHOLD. Expand all sixteen nibbles, then use
-- * the zero-filled tail to copy its significant digits directly to op_str. */
-+/* Branch targets above HEX_THRESHOLD use one ASCII byte per hex digit. */
-+#if !X86_FIXED_WIDE
-+__attribute__((noinline))
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 31011ad5..5c4c866f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1101,6 +1101,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CACHED_OPERAND_ACCESS>")
+         set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CHECK_EVEX_WRITEMASK>")
++        set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_ON_REGISTER_MISS>")
+         # The x86-64 batch scanner needs the instruction address only on fallback.
+         set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BATCH_FALLBACK_ADDRESS>")
+diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
+index 3fe8460f..2bc4c5bd 100644
+--- a/arch/X86/X86VexRegisterImmediate.c
++++ b/arch/X86/X86VexRegisterImmediate.c
+@@ -14,6 +14,9 @@
+ #include "X86SimpleOutput.h"
+ #include "X86UnsignedImmediate.h"
+ #include "X86VectorRegisterWriter.h"
++#ifdef X86_VEX3_MEMORY_ON_REGISTER_MISS
++#include "X86VexBaseMemory.h"
 +#endif
- static void writeRelativeHex(char *out, uint64_t value)
+ 
+ struct VexRegisterImmediateRow {
+ 	struct VectorOutputRow instruction;
+@@ -31,8 +34,17 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 				   const struct X86SimpleRegister regs[4][16],
+ 				   bool wide)
  {
--	const uint64_t big = __builtin_bswap64(value);
-+	const uint64_t big = X86_FIXED_WIDE ? __builtin_bswap64(value) :
-+					      __builtin_bswap32((uint32_t)value);
- 	const __m128i bytes = _mm_loadl_epi64((const __m128i *)(const void *)&big);
- 	const __m128i nibbles = _mm_and_si128(
- 		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
-@@ -24,6 +27,14 @@ static void writeRelativeHex(char *out, uint64_t value)
- 	const __m128i ascii = _mm_add_epi8(
- 		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
- 		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
-+	if (!X86_FIXED_WIDE) {
-+		/* All eight i386 digits fit in the low lane, most significant first. */
-+		unsigned shift = 8 * (CountLeadingZeros_32((uint32_t)value) / 4);
-+		uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii) >> shift;
-+		memcpy(out, "0x", 2);
-+		memcpy(out + 2, &digits, sizeof(digits));
-+		return;
+-	if (size < 6 || (code[1] & 31) != 3 || code[4] < 0xc0)
++	if (size < 6 || (code[1] & 31) != 3 || code[4] < 0xc0) {
++#ifdef X86_VEX3_MEMORY_ON_REGISTER_MISS
++		/* The fixed reader already recognized C4. Reuse its generated
++		 * memory form when the register-immediate form declines. */
++		if (wide && size >= 5 && code[4] < 0xc0 &&
++		    !X86_OUTPUT_UNSUPPORTED(handle, false))
++			return writeVexBaseMemory(code, size, 3, insn,
++						  insn_size, regs[3]);
++#endif
+ 		return false;
 +	}
- 	char digits[32];
- 	_mm_storeu_si128((__m128i *)(void *)digits, ascii);
- 	_mm_storeu_si128((__m128i *)(void *)(digits + 16), _mm_setzero_si128());
+ 	const unsigned flags = code[2];
+ 	const unsigned src = (~flags >> 3) & 15;
+ 	if (!wide && (code[1] != 0xe3 || src >= 8))
