@@ -19,6 +19,8 @@ def register(name,rows,mode):
     fixtures[name]=dict(mode=mode,bytes=off,extents=len(rows),text=digest(data))
 try:
     assert get('git','-C',src,'rev-parse','HEAD')==q['parent'] and digest((r/'candidate.patch').read_bytes())==q['sha256']
+    import programs
+    big=programs.samples(w,rd(r/'bpfeb-samples.json'))
     pkg=w/'examples.tgz';run('curl','--retry','3','--fail','--silent','--show-error','--location','--max-time','100',meta['url'],'-o',pkg)
     assert digest(pkg.read_bytes())==meta['sha256']
     with tarfile.open(pkg) as tar:
@@ -76,18 +78,19 @@ try:
                 assert get(w/'names',env=env)=='OK'
                 run('cc','-std=c11','-O2','-I',src/'include',r/'bpf_decoder.c',image,'-o',w/'allocation-check')
                 rc=sp.run([w/'allocation-check'],env=env).returncode
-                assert rc==(1 if tag=='base' and profile!='diet' else 0),(tag,profile,rc)
-                if profile=='release':
-                    run('cc','-std=c11','-O2','-I',src/'include',r/'domain.c',image,'-o',w/'domain')
-                    assert get(w/'domain',tag,env=env)=='2430 2178 1090 1020'
-                    run('cc','-std=c11','-O2','-I',src/'include',r/'move-census.c',image,'-o',w/'move-census')
-                    repaired={}
-                    for key in meta['programs']:
-                        dest=w/'unsigned.bin'
-                        nums=list(map(int,get(w/'move-census','1','3',w/(key+'.text'),w/(key+'.ranges'),dest,env=env).split()))
-                        assert len(nums)==5 and 0<nums[3]<=nums[2]<=nums[0] and nums[4]>0
-                        repaired[key]=dict(counts=nums,normalized=digest(dest.read_bytes()));dest.unlink()
-                    save('move-'+link+'-'+tag,repaired)
+                assert rc==0
+                run('cc','-std=c11','-O2','-I',src/'include',r/'endian.c',image,'-o',w/'endian')
+                repaired={};domain={}
+                for opt in range(4):
+                    if profile=='release':
+                        nums=list(map(int,get(w/'endian',tag,str(opt),env=env).split()))
+                        assert nums[0]==198400 and (nums[2]>0)==(tag=='base')
+                        domain[str(opt)]=nums
+                    for key in big['programs']:
+                        nums=list(map(int,get(w/'endian',tag,str(opt),w/(key+'.be'),w/(key+'.spans'),env=env).split()))
+                        assert nums[1]>0 and len(nums)==6 and (tag=='base' or nums[2]==0)
+                        repaired[key+'/'+str(opt)]=nums
+                save('endian-'+profile+'-'+link+'-'+tag,dict(coverage=repaired,domain=domain))
                 trial={}
                 for name,f in fixtures.items():
                     for opt in range(4):
@@ -115,15 +118,14 @@ try:
         save('coverage',coverage);save('builds',compiled);save('checks',checks)
     assert compiled['consumer']['base']==compiled['consumer']['fixed']
     stock=compiled['release']['base']['objects'];candidate=compiled['release']['fixed']['objects']
-    assert [Path(f).name for f in stock if stock[f]!=candidate[f]]==['BPFInstPrinter.c.o']
+    assert [Path(f).name for f in stock if stock[f]!=candidate[f]]==['BPFDisassembler.c.o']
     image=FixedImage(w/'same-file',{'base':images['base'],'candidate':images['fixed']},True)
     for name in meta['programs']:
         for mode in range(4):
             key=name+'/'+str(mode)
             def take(tag,n):
                 image.select(tag);return list(map(int,get(*([]if mac else['setarch',isa,'-R']),image.path,'112',str(mode),w/(name+'.text'),'0',str(n),w/(name+'.ranges')).split()))
-            warm=take('base',1);correct=take('candidate',1);expected_delta=repaired[name]['counts'][4] if mode==3 else 0
-            assert warm[2]-correct[2]==expected_delta,(key,warm,correct,expected_delta)
+            warm=take('base',1);correct=take('candidate',1);assert warm[2]==correct[2]
             reps=max(1,math.ceil(14e6/warm[0]));rng=random.Random(key);cycles=[];tags=['base','candidate','copy','repeat']
             for _ in range(17):
                 rng.shuffle(tags);pair={k:[]for k in tags}

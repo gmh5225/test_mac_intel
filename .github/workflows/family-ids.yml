@@ -1,7 +1,7 @@
-name: Check eBPF MOV and MOVSX write sets and independent register reads on real programs, all operand nibbles and mixed builds
+name: Validate RFC 9669 big-endian registers on original Cilium objects and every opcode/register byte, measure real little-endian throughput
 on:
   push:
-    branches: [codex/bpf-move-access-real]
+    branches: [codex/bpf-target-nibble-order]
     paths: [family-ids/**, .github/workflows/family-ids.yml]
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 5f1c7f8088b86441678bec68256ba6e36100a71e
+          ref: 0863317f25561b495c449fafb9cd37af1772599f
           path: source
           persist-credentials: false
       - run: |
@@ -43,5 +43,5 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           path: evidence/
-          name: bpf-move-access-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
+          name: bpf-target-endian-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
           retention-days: 14

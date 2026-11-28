@@ -1,0 +1,95 @@
+{
+  "revision": "e3234a15a707cc0b79b78acee40773895350d5d7",
+  "url": "https://codeload.github.com/cilium/ebpf/tar.gz/e3234a15a707cc0b79b78acee40773895350d5d7",
+  "sha256": "bc2a7aac4fd5ab29c067eb5f8c140a37f4be2aa1414352479d3e434b9811b641",
+  "programs": {
+    "cgroup_skb": {
+      "member": "ebpf-e3234a15a707cc0b79b78acee40773895350d5d7/examples/cgroup_skb/bpf_bpfeb.o",
+      "sha256": "3e9553ecfbea4b3df5d9f67bf04527ce9dd9244a44490eb078614df787c1b6a0",
+      "sections": [
+        {
+          "section": "cgroup_skb/egress",
+          "bytes": 176,
+          "sha256": "172be39e25ae435d1b50c2d8565cec8dfa2eeaef7c14303282299381f912609d"
+        }
+      ]
+    },
+    "kprobe": {
+      "member": "ebpf-e3234a15a707cc0b79b78acee40773895350d5d7/examples/kprobe/bpf_bpfeb.o",
+      "sha256": "6e747e180e52ee50afab55b59b007964a214ab2b8ff9e40cd3d528fcfa543336",
+      "sections": [
+        {
+          "section": "kprobe/sys_execve",
+          "bytes": 176,
+          "sha256": "5d4b951cc0481d6d0cb7a31144ec279c8f8b941ca075aeee00ed028eff86b66e"
+        }
+      ]
+    },
+    "kprobe_percpu": {
+      "member": "ebpf-e3234a15a707cc0b79b78acee40773895350d5d7/examples/kprobe_percpu/bpf_bpfeb.o",
+      "sha256": "afeeaaddeed7ca048e7d00cc894c460c5bca9c6ef0bc19d4b6f7dc48c7b16775",
+      "sections": [
+        {
+          "section": "kprobe/sys_execve",
+          "bytes": 176,
+          "sha256": "5d4b951cc0481d6d0cb7a31144ec279c8f8b941ca075aeee00ed028eff86b66e"
+        }
+      ]
+    },
+    "ringbuffer": {
+      "member": "ebpf-e3234a15a707cc0b79b78acee40773895350d5d7/examples/ringbuffer/bpf_bpfeb.o",
+      "sha256": "6f02623ad18a9f100c6fd4f10855a9f0b55986ff3f18e5ca1841f199a2689b2f",
+      "sections": [
+        {
+          "section": "kprobe/sys_execve",
+          "bytes": 160,
+          "sha256": "dbab2697cc4319d620aad86ce8c1a87e32cc70413a05d05e32689e9eb228eb71"
+        }
+      ]
+    },
+    "tcprtt": {
+      "member": "ebpf-e3234a15a707cc0b79b78acee40773895350d5d7/examples/tcprtt/bpf_bpfeb.o",
+      "sha256": "2f94daea44a8128705e46e6443e64fae639d02508768136010f734a20ad46ff9",
+      "sections": [
+        {
+          "section": "fentry/tcp_close",
+          "bytes": 232,
+          "sha256": "bf809ef6e79d27f143075f6013eb3a9b858013e556b97b4d88cbc1b7c2c3db94"
+        }
+      ]
+    },
+    "tcx": {
+      "member": "ebpf-e3234a15a707cc0b79b78acee40773895350d5d7/examples/tcx/bpf_bpfeb.o",
+      "sha256": "5d417df3230e84761d4305cdb008e1b4162d27a6caf5e97083150bba272f22b2",
+      "sections": [
+        {
+          "section": "tc",
+          "bytes": 96,
+          "sha256": "b1d4a41d0dca7b7169eb6147d75715c40c33bf1f50e76cd718cce6480e59a78b"
+        }
+      ]
+    },
+    "tracepoint_in_c": {
+      "member": "ebpf-e3234a15a707cc0b79b78acee40773895350d5d7/examples/tracepoint_in_c/bpf_bpfeb.o",
+      "sha256": "7fe308699877cf0bf4eed103ca3779188e6f28a7d64cc7f0cca580c535338a9b",
+      "sections": [
+        {
+          "section": "tracepoint/kmem/mm_page_alloc",
+          "bytes": 176,
+          "sha256": "5d4b951cc0481d6d0cb7a31144ec279c8f8b941ca075aeee00ed028eff86b66e"
+        }
+      ]
+    },
+    "xdp": {
+      "member": "ebpf-e3234a15a707cc0b79b78acee40773895350d5d7/examples/xdp/bpf_bpfeb.o",
+      "sha256": "2c430e737355594ea61d037f8a0c4a51f3bb41020759b4a5af035ddebdef1c71",
+      "sections": [
+        {
+          "section": "xdp",
+          "bytes": 264,
+          "sha256": "ff1f039213e94e4044c0c153d06619f9436e75acde32a868c0fafd568c4dd0a3"
+        }
+      ]
+    }
+  }
+}
