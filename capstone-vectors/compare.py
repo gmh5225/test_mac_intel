@@ -2,11 +2,12 @@ import hashlib,json,math,os,random,subprocess as sp
 from pathlib import Path
 def run_programs(r,w,cases,foreign,save):
  def measure(name,cmd,visits):
-  tags={'base':'base','base+copy':'base','fixed':'fixed','fixed+copy':'fixed'}
+  tags={'base':'base','base+copy':'base','fixed':'fixed','fixed+copy':'fixed','matched':'matched','matched+copy':'matched'}
   def run(t,n):return list(map(int,sp.check_output(['setarch',os.uname().machine,'-R',*cmd(tags[t],n)],text=True).split()))
   warm={t:run(t,1)for t in tags};assert all(x[2:-1]==warm['base'][2:-1]for x in warm.values())
   n=max(1,math.ceil(15e6/min(v[0]for v in warm.values())));checks={t:run(t,n)[2:]for t in tags}
   assert checks['fixed']==checks['fixed+copy'] and checks['base']==checks['base+copy']
+  assert checks['matched']==checks['fixed']==checks['matched+copy']
   rng=random.Random('segments/'+name);order=list(tags);blocks=[]
   for _ in range(visits):
    rng.shuffle(order);b={}
