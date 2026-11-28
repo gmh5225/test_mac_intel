@@ -1,7 +1,7 @@
-name: Compare the released MIPS-index Capstone and NeverD dev consumer with both published iced formatters
+name: Measure the released Capstone AArch64 defaults and the NeverD dev gitlink against the iced fork
 on:
   push:
-    branches: [codex/published-mips-index-and-iced]
+    branches: [codex/released-aarch64-defaults-iced]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 19cb1f66cb67d44e47ae8d4a10686549cb75e73f
+          ref: 1644916677548999b3cbeb4c6833a8760dc762ff
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 298e97b8ad630a2a9d1490724a53d8e789c9ae63
+          ref: ab44fb41a3080fda467370ab58741807eba81909
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: mips-release-hardware-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: released-aarch64-defaults-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
