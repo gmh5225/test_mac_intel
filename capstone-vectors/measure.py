@@ -53,7 +53,7 @@ try:
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         symbols[tag]={}
-        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86Vex32Output.c.o'))):
+        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86Mapping.c.o'))):
             defined=get('nm','-S','-n','--defined-only',file).splitlines()
             target={'tryOutput32','tryOutput64','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
             if file.name.startswith(('x86-','foreign-')):
@@ -75,32 +75,20 @@ try:
             with (w/(client+'-'+tag)).open('rb') as stream:
                 sections[client]={z.name:[z['sh_addr'],z['sh_size'],z['sh_addralign']] for z in ELFFile(stream).iter_sections() if (z['sh_flags'] & 2)}
         save('program-sections-'+tag,sections)
-        obj=next(build.rglob('X86Vex32Output.c.o'))
+        obj=next(build.rglob('X86Mapping.c.o'))
         function_list=get('nm','-S','--defined-only',obj)
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
         save('relative-object-info',object_info)
-        candidate_archive=lib
-        if tag!='base':
-            import shlex
-            cfg=next(c for c in rd(build/'compile_commands.json') if Path(c['file']).name=='X86Vex32Output.c')
-            original=Path(cfg['file']);traced=w/('audit-'+tag);traced.mkdir()
-            code=original.read_text();fn=code.index('static inline bool writeEmpty32(');mark='insn->id = row->id;';pos=code.index(mark,fn)
-            (traced/original.name).write_text(code[:pos]+'extern unsigned long long operand_dispatch_hits; ++operand_dispatch_hits; '+code[pos:])
-            cmd=shlex.split(cfg['command']);obj=traced/Path(cmd[cmd.index('-o')+1]).name
-            cmd[cmd.index('-o')+1]=str(obj);cmd[cmd.index('-c')+1]=str(traced/original.name);cmd.extend(['-iquote',str(original.parent)])
-            run(*cmd,cwd=cfg['directory']);candidate_archive=traced/'traced.a';shutil.copyfile(lib,candidate_archive)
-            entries=get('ar','t',lib).splitlines();assert entries.count(obj.name)==1
-            run('ar','rcs',candidate_archive,obj);assert get('ar','t',candidate_archive).splitlines()==entries
-        run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'count.cpp',candidate_archive,'-o',w/('count-'+tag))
+        run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'replay.cpp',lib,'-o',w/('replay-'+tag))
+        run('clang++','-O2','-std=c++17','-I',base/'include',r/'ordered.cpp',lib,'-o',w/('ordered-'+tag))
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert objects==['X86Vex32Output.c.o'],objects
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
-    guards={tag:list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))for tag in src}
-    assert guards['lane']==guards['word'] and guards['word'][0]>1000000 and all(n>0 for n in guards['word']);save('memory-record-boundaries',guards)
+        assert objects==['X86Mapping.c.o'],objects
+    domain={t:int(get(w/('ordered-'+t))) for t in ('base','lane','word')}
+    assert len(set(domain.values()))==1 and domain['base']>50000;save('ordered-domain',domain)
     program_hits={}
     os.link(w/'x86-base',w/'runner')
     for route in ('public','fixed'):run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))
@@ -126,12 +114,11 @@ try:
         assert sha(path)==spec['extent_sha256']
         checks=[list(map(int,row.split()))for row in get(w/'runner','audit','0','1',f,path,str(bits)).splitlines()]
         assert len(checks)==len(selected) and all(z[3]==z[4] and z[1]==z[5] for z in checks)
-        observed={t:list(map(int,get(w/('count-'+t),str(bits),f,path).split()))for t in ('base','lane','word')}
-        assert all(z[:2]==observed['base'][:2]for z in observed.values())
-        assert observed['base'][2]==0
-        assert all(len(v)==4 and v[3]==observed['base'][3] for v in observed.values())
-        assert (bits==32 or observed['base'][3]==0) and (name!='putty-32-0.85' or observed['base'][3]>0) and all(observed[t][2]==observed[t][3]for t in src)
-        program_hits[name]=observed;save('memory-program-hits',program_hits)
+        observed={t:get(w/('replay-'+t),f,path,str(bits)) for t in ('base','lane','word')}
+        assert len(set(observed.values()))==1
+        census=observed['base'].splitlines();summary=list(map(int,census[0].split()));shapes={k:int(v)for k,v in (z.split()for z in census[1:])}
+        assert sum(shapes.values())==summary[0] and summary[0]>0
+        program_hits[name]=dict(summary=summary,shapes=shapes);save('real-ordered-lists',program_hits)
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18

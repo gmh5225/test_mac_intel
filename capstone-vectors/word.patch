@@ -1,125 +1,77 @@
-diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
-index 0021e8ce..1d47542d 100644
---- a/arch/X86/X86GenSimpleOutput.inc
-+++ b/arch/X86/X86GenSimpleOutput.inc
-@@ -581,3 +581,26 @@ static const uint16_t x86_push_rows[2][2] = {
- 	{ 299, 300 },
- 	{ 301, 302 },
- };
-+
-+#define X86_FOR_EACH_EMPTY32(X) \
-+	X(144) \
-+	X(152) \
-+	X(153) \
-+	X(156) \
-+	X(157) \
-+	X(158) \
-+	X(159) \
-+	X(195) \
-+	X(201) \
-+	X(203) \
-+	X(204) \
-+	X(207) \
-+	X(215) \
-+	X(244) \
-+	X(245) \
-+	X(248) \
-+	X(249) \
-+	X(250) \
-+	X(251) \
-+	X(252) \
-+	X(253)
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..f6d410cd 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -114,6 +114,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
- 		return false;
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 735660ea..fbfe4c50 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12005,6 +12005,29 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+ 	return insn_ops[i].access;
+ }
  
-+#ifdef X86_WRITE_EMPTY32
-+	if (!escaped && form == X86_SIMPLE_FIXED && plan < X86_PLAN_PUSH_IMMEDIATE &&
-+	    X86_WRITE_EMPTY32(opcode, plan >> 2, insn, insn_size))
-+		return true;
-+#endif
-+
- 	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
- 		if (plan == X86_PLAN_VECTOR) {
- #ifdef X86_FIXED_VEX2
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index d6f533e0..dd715d96 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -15,6 +15,38 @@
- #include "X86OutputOptions.h"
- #include "X86SimpleOutput.h"
- #include "X86GenSimpleOutput.inc"
-+
-+/* A bare one-byte instruction with no printed or explicit operands. The
-+ * canonical row still owns the implicit registers, groups and flags. */
-+static inline bool writeEmpty32(uint8_t opcode, const struct X86SimpleOutput *row,
-+				cs_insn *insn, uint16_t *length)
++/* Exactly the reported prefix belongs to the caller. Most x86
++ * instructions name at most three implicit registers in each list. */
++static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
++					 unsigned count)
 +{
-+	insn->id = row->id;
-+	insn->bytes[0] = opcode;
-+	*length = insn->size = 1;
-+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-+	memset(insn->mnemonic + sizeof(row->mnemonic), 0,
-+	       sizeof(insn->mnemonic) - sizeof(row->mnemonic));
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
-+	if (insn->detail)
-+		X86_writeSimpleDetail(insn->detail, row, opcode, 0, 0, 0, 0);
-+	return true;
-+}
-+
-+static inline bool tryEmpty32(uint8_t opcode, cs_insn *insn, uint16_t *length)
-+{
-+	switch (opcode) {
-+#define FIXED_BYTE(value) \
-+	case value: \
-+		return writeEmpty32(value, &x86_simple_outputs[x86_simple_plans[0][0][value] >> 2], \
-+				    insn, length);
-+	X86_FOR_EACH_EMPTY32(FIXED_BYTE)
-+#undef FIXED_BYTE
++	switch (count) {
++	case 0:
++		break;
++	case 1:
++		dst[0] = src[0];
++		break;
++	case 2:
++		memcpy(dst, src, 2 * sizeof(*src));
++		break;
++	case 3:
++		memcpy(dst, src, 3 * sizeof(*src));
++		break;
 +	default:
-+		return false;
++		memcpy(dst, src, count * sizeof(*src));
++		break;
 +	}
 +}
 +
- #include "X86VectorRegisterWriter.h"
- #define X86_MEMORY32_OUTPUT writeMemory32
- #define X86_MEMORY_IMMEDIATE writeMemoryImmediate32
-@@ -193,7 +225,9 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- #define X86_FIXED_OUTPUT tryOutput32
- #define X86_FIXED_WIDE false
- #define X86_OUTPUT_MISS writeExtraOutput32
-+#define X86_WRITE_EMPTY32(opcode, index, insn, length) tryEmpty32(opcode, insn, length)
- #include "X86SimpleOutputImpl.h"
-+#undef X86_WRITE_EMPTY32
- #undef X86_OUTPUT_MISS
- #undef X86_FIXED_WIDE
- #undef X86_FIXED_OUTPUT
-diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
-index 37cb0735..4940abcc 100644
---- a/suite/synctools/x86_simple_output.cpp
-+++ b/suite/synctools/x86_simple_output.cpp
-@@ -1382,6 +1382,19 @@ int main(int argc, char **argv)
- 	}
- 	std::cout << "};\n";
+ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		    uint8_t *regs_read_count, cs_regs regs_write,
+ 		    uint8_t *regs_write_count)
+@@ -12016,17 +12039,31 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 	read_count = insn->detail->regs_read_count;
+ 	write_count = insn->detail->regs_write_count;
  
-+	// Specialize only complete one-byte records. Use the ordinary decoder to
-+	// establish both the text and explicit-operand requirements.
-+	std::cout << "\n#define X86_FOR_EACH_EMPTY32(X)";
-+	for (unsigned op = 0; op != 256; ++op) {
-+		if (!fixed_opcode(op, false))
-+			continue;
-+		const uint8_t byte = static_cast<uint8_t>(op);
-+		x86.decode(&byte, 1, 1, 0);
-+		if (!x86.insn->detail->x86.op_count && !x86.insn->op_str[0])
-+			std::cout << " \\\n\tX(" << op << ")";
+-	// implicit registers
+-	if (read_count == 1)
+-		regs_read[0] = insn->detail->regs_read[0];
+-	else if (read_count != 0)
+-		memcpy(regs_read, insn->detail->regs_read,
+-		       read_count * sizeof(insn->detail->regs_read[0]));
+-	if (write_count == 1)
+-		regs_write[0] = insn->detail->regs_write[0];
+-	else if (write_count != 0)
+-		memcpy(regs_write, insn->detail->regs_write,
+-		       write_count * sizeof(insn->detail->regs_write[0]));
++	const cs_detail *detail = insn->detail;
++	if ((read_count | write_count) <= 3) {
++		/* Dispatch once on the two immutable prefix lengths. */
++#define COPY_PREFIX(R, W)						       \
++	case ((R) << 2) | (W):						       \
++		copyImplicitRegisters(regs_read, detail->regs_read, R);	       \
++		copyImplicitRegisters(regs_write, detail->regs_write, W);       \
++		break
++#define COPY_WRITES(R)							       \
++	COPY_PREFIX(R, 0);						       \
++	COPY_PREFIX(R, 1);						       \
++	COPY_PREFIX(R, 2);						       \
++	COPY_PREFIX(R, 3)
++		switch ((read_count << 2) | write_count) {
++			COPY_WRITES(0);
++			COPY_WRITES(1);
++			COPY_WRITES(2);
++			COPY_WRITES(3);
++		}
++#undef COPY_WRITES
++#undef COPY_PREFIX
++	} else {
++		copyImplicitRegisters(regs_read, detail->regs_read, read_count);
++		copyImplicitRegisters(regs_write, detail->regs_write, write_count);
 +	}
-+	std::cout << '\n';
-+
- 	std::cerr << "records=" << rows.size() - 1 << " plans=" << admitted
- 		  << " encodings_checked=" << checked << " table_bytes="
- 		  << sizeof(plans) + sizeof(regs) +
+ 
+ 	// explicit registers
+ 	for (i = 0; i < x86->op_count; i++) {

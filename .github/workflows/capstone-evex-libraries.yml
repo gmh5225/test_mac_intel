@@ -1,7 +1,7 @@
-name: Time 21 canonical i386 implicit-only records on real PuTTY32 and SIMD with full result checks
+name: Measure exact implicit register list copies on six real x86 programs with ordered independent replay
 on:
   push:
-    branches: [codex/i386-implicit-byte-records]
+    branches: [codex/x86-ordered-implicit-list-widths]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fixed-byte-records-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ordered-implicit-lists-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
