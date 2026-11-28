@@ -46,7 +46,7 @@ try:
         if tag!='base':
             fix=src[tag];patch=r/(tag+'.patch')
             assert fix['parent']==q['commit'] and sha(patch)==fix['sha256']
-            run('git','-C',base,'restore','--staged','--worktree','--source='+q['commit'],'--',relative_header,'arch/X86/X86SimpleOutput.h')
+            run('git','-C',base,'restore','--source='+q['commit'],'--staged','--worktree','--','.')
             run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==fix['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))

@@ -1,7 +1,7 @@
-name: Separate instruction byte copies from hexadecimal operand writes in native scalar immediates on real mixed-ISA clients
+name: Retest instruction-width copies and final decimal or hex positions against clean source trees on real programs
 on:
   push:
-    branches: [codex/scalar-immediate-copy-or-digits]
+    branches: [codex/scalar-immediate-writers-real]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scalar-immediate-writers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: scalar-immediate-real-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
