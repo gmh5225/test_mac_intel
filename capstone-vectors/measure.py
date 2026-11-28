@@ -41,7 +41,8 @@ try:
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
-    images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};changed_files=['CMakeLists.txt','arch/X86/X86DisassemblerDecoder.c','cs_disasm_internal.h']
+    images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};changed_files=['CMakeLists.txt','cs.c','cs_priv.h','arch/X86/X86DisassemblerDecoder.c','cs_disasm_internal.h','arch/X86/X86Sse64Output.c','arch/X86/X86Vex32Output.c']
+    layouts={}
     bindings={}
     for tag in ('base','lane','word'):
         if tag!='base':
@@ -53,7 +54,16 @@ try:
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang++',w/'foreign.o',lib,*flags,'-o',w/('ordinary-'+tag))
-        run('clang','-fPIC','-shared','-I',base/'include',r/'export.c',r/'handoff.c',*(['-DPUBLIC_HANDOFF']if tag!='base' else []),'-Wl,--wrap=X86_disasmIterText','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
+        import shlex
+        compiler=next(z for z in rd(build/'compile_commands.json') if Path(z['file']).name=='cs.c')
+        cmd=shlex.split(compiler['command']);end=cmd.index('-c');cmd=cmd[:end];cmd=cmd[:cmd.index('-o')]
+        run(*cmd,'-I',base,r/'layout.c','-o',w/'layout',cwd=compiler['directory'])
+        offsets=list(map(int,get(w/'layout').split()));layouts[tag]=offsets
+        if tag!='base':
+            assert offsets[:-1]==layouts['base'] and offsets[5]<offsets[-1]<offsets[6],(tag,layouts)
+        save('handle-layouts',layouts)
+        wraps=(['-DSPLIT_ROUTE','-Wl,--wrap=X86_iterText32','-Wl,--wrap=X86_iterText64']if tag=='word' else ['-Wl,--wrap=X86_disasmIterText'])
+        run('clang','-fPIC','-shared','-I',base/'include',r/'export.c',r/'handoff.c',*(['-DPUBLIC_HANDOFF']if tag!='base' else []),*wraps,'-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         bindings[tag]={}
         for client in ('ordinary','foreign','x86'):
             exe=w/(client+'-'+tag)
@@ -65,7 +75,7 @@ try:
             bindings[tag][client]={'public':names['cs_disasm_iter'],'records':{k:names[k] for k in selected}}
         import ctypes
         handoffs=ctypes.CDLL(str(w/(tag+'.so'))).public_reader_handoffs()
-        assert handoffs==(0 if tag=='base' else 4),(tag,handoffs)
+        assert handoffs==(0 if tag=='base' else 17),(tag,handoffs)
         bindings[tag]['x86']['public_text_handoffs']=handoffs
         save('actual-bindings',bindings)
         symbols[tag]={}
@@ -83,7 +93,8 @@ try:
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert objects==['X86DisassemblerDecoder.c.o'],objects
+        expected={'cs.c.o','X86DisassemblerDecoder.c.o'} | ({'X86Vex32Output.c.o','X86Sse64Output.c.o'} if tag=='word' else set())
+        assert set(objects)==expected,(tag,objects,expected)
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'options.cpp','-ldl','-o',w/'options')
     options={tag:list(map(int,get(w/'options',w/'base.so',w/(tag+'.so')).split())) for tag in src}
     assert options['lane']==options['word'] and options['lane'][0]>500000 and options['lane'][2]>0;save('entry-options',options)

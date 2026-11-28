@@ -1,6 +1,6 @@
 {
-  "checkout_commit": "08d43aed335425a287acc8648c6000c63556ca64",
-  "checkout_tree": "98e166b801e9c4d0339f6f8dfbbd3a8a16c5eb24",
+  "checkout_commit": "c0dd4b7f60f55de69a91a4fbcd1f6834ef5a6387",
+  "checkout_tree": "4698d960c624047c939fa152aa4a5e71b9dbc880",
   "iced_revision": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
   "samples": {
     "putty-32-0.85": "whole-text",
@@ -261,11 +261,11 @@
       "excluded_incompatible_extents": []
     }
   },
-  "neverd": "2a0abb2787e2db8c0f5f0648826b933dd5ca525e",
+  "neverd": "e56cbd41ad935219fe977b156c7e1706c7e51862",
   "drivers": {
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Two register-based i386 relative-target printers against shipping, complete records, 51 real workloads and identical-copy controls."
+  "criteria": "Use the same core handle across option and mode transitions; differentiate cached routing from removing repeated cursor and exact-width admission checks."
 }

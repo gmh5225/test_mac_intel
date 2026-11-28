@@ -1,7 +1,7 @@
-name: Compare two public handoff sites using unmodified fixed readers, handles and configuration callbacks
+name: Verify handle-selected text and scan paths across PE32, SIMD and five other ISAs
 on:
   push:
-    branches: [codex/public-text-existing-iterator]
+    branches: [codex/handle-iterator-cached-width]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 08d43aed335425a287acc8648c6000c63556ca64
+          ref: c0dd4b7f60f55de69a91a4fbcd1f6834ef5a6387
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 2a0abb2787e2db8c0f5f0648826b933dd5ca525e
+          ref: e56cbd41ad935219fe977b156c7e1706c7e51862
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: existing-text-iterator-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: handle-iterator-width-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
