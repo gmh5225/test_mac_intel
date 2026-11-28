@@ -53,7 +53,7 @@ try:
         run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
         run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
         symbols[tag]={}
-        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86VectorFallback64.c.o'))):
+        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86MemoryFallback32.c.o'))):
             defined=get('nm','-S','-n','--defined-only',file).splitlines()
             target={'tryOutput32','tryOutput64','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
             if file.name.startswith(('x86-','foreign-')):
@@ -75,7 +75,7 @@ try:
             with (w/(client+'-'+tag)).open('rb') as stream:
                 sections[client]={z.name:[z['sh_addr'],z['sh_size'],z['sh_addralign']] for z in ELFFile(stream).iter_sections() if (z['sh_flags'] & 2)}
         save('program-sections-'+tag,sections)
-        obj=next(build.rglob('X86VectorFallback64.c.o'))
+        obj=next(build.rglob('X86MemoryFallback32.c.o'))
         function_list=get('nm','-S','--defined-only',obj)
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
         save('relative-object-info',object_info)
@@ -96,7 +96,7 @@ try:
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert 'X86VectorFallback64.c.o' in objects and set(objects)<={'X86VectorFallback64.c.o','X86Sse64Output.c.o'},objects
+        assert set(objects)==({'X86MemoryFallback32.c.o'} if tag=='lane' else {'X86Vex32Output.c.o'}),objects
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
     guards={tag:list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))for tag in src}
     assert guards['lane']==guards['word'] and guards['word'][0]>1000000 and all(n>0 for n in guards['word']);save('memory-record-boundaries',guards)
@@ -129,7 +129,7 @@ try:
         assert all(z[:2]==observed['base'][:2]for z in observed.values())
         assert all(len(z)==6 and z[:2]==observed['base'][:2] for z in observed.values())
         assert all(observed['word'][j]<=observed['lane'][j]<=observed['base'][j] for j in range(2,6)),(name,observed)
-        if bits==32:assert observed['base']==observed['word']==observed['lane'],(name,observed)
+        if bits==64:assert observed['base']==observed['word']==observed['lane'],(name,observed)
         program_hits[name]=observed;save('memory-program-hits',program_hits)
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
@@ -144,11 +144,11 @@ try:
         assert observed['base'][:2]==[ze[name]['valid'],ze[name]['invalid']]
         assert all(len(z)==6 and z[:2]==observed['base'][:2] for z in observed.values())
         assert all(observed['word'][j]<=observed['lane'][j]<=observed['base'][j] for j in range(2,6)),(name,observed)
-        if bits==32:assert observed['base']==observed['word']==observed['lane'],(name,observed)
+        if bits==64:assert observed['base']==observed['word']==observed['lane'],(name,observed)
         program_hits[name]=observed;save('memory-program-hits',program_hits)
         for mode in (0,1,2):cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==30
-    assert program_hits['putty-64-0.85']['base'][3]>program_hits['putty-64-0.85']['lane'][3]
+    assert program_hits['libssl3t64-i386']['base'][3]>program_hits['libssl3t64-i386']['lane'][3]
     from boundaries import verify_ranges
     verify_ranges(w,save)
     from compare import run_programs

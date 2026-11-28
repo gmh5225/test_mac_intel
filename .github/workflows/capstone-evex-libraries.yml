@@ -1,7 +1,7 @@
-name: Measure indexed SIMD memory on ten x86 programs and five foreign ELFs
+name: Compare early and late i386 memory TEST writers with genuine PE and ELF binaries
 on:
   push:
-    branches: [codex/indexed-packed-memory-ten-programs]
+    branches: [codex/i386-memory-test-writer-comparison]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: packed-indexed-memory-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-memory-test-writers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

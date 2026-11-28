@@ -16,13 +16,8 @@ int main(int argc, char **argv) {
     auto *area = static_cast<uint8_t *>(mmap(nullptr, 2 * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
     check(area != MAP_FAILED && !mprotect(area + page, page, PROT_NONE), "guard page");
     const std::vector<Encoding> forms = {
-        {{0x0f,0x10},false},{{0x0f,0x11},false},{{0x0f,0x28},false},{{0x0f,0x5e},false},
-        {{0x66,0x0f,0x6f},false},{{0x66,0x0f,0x7f},false},{{0xf3,0x0f,0x6f},false},
-        {{0xf3,0x0f,0x7f},false},{{0xf2,0x0f,0x10},false},{{0xf2,0x0f,0x11},false},
-        {{0xf3,0x0f,0x10},false},{{0x66,0x0f,0x6e},false},{{0xf3,0x0f,0x7e},false},
-        {{0x66,0x43,0x0f,0x6f},false},{{0xf3,0x46,0x0f,0x7f},false},{{0xf2,0x4f,0x0f,0x10},false},
-        {{0xc5,0xf9,0x6f},false},{{0xc5,0xfd,0x7f},false},{{0xc5,0x78,0x10},false},
-        {{0xc5,0xfc,0x11},false},{{0xc5,0x71,0x6f},false},{{0x62,0xf1,0x7f,0x49,0x7f},false}
+        {{0xf6},true},{{0xf7},true},{{0xc6},true},{{0xc7},true},{{0x80},true},
+        {{0x81},true},{{0x83},true},{{0x84},false},{{0x85},false}
     };
     const std::vector<std::vector<uint8_t>> prefixes = {
         {},{0x66},{0x67},{0x65},{0x2e,0x66},{0xf0},{0xf2},{0xf3},{0x48},
@@ -40,8 +35,8 @@ int main(int argc, char **argv) {
                 s->set(CS_OPT_SYNTAX, flags == 4 ? CS_OPT_SYNTAX_ATT : flags == 5 ? CS_OPT_SYNTAX_MASM : CS_OPT_SYNTAX_INTEL);
             }
             for (const auto &form : forms) for (const auto &prefix : prefixes) {
-                for (uint8_t mr : {0x00,0x05,0x04,0x38,0x45,0x64,0x85,0xb4,0xc1,0xd8,0xe0,0xff}) {
-                    const unsigned count = bits==CS_MODE_64 && flags==1 && prefix.empty() && (mr&7)==4 && mr<0xc0 ? 256 : 3;
+                for (uint8_t mr : {0x00,0x04,0x05,0x08,0x14,0x28,0x38,0x40,0x44,0x45,0x64,0x80,0x84,0x85,0xb4,0xc0,0xd8,0xff}) {
+                    const unsigned count = bits==CS_MODE_32 && flags==1 && prefix.empty() && (form.head[0]&0xfe)==0xf6 && (mr&7)==4 && mr<0xc0 ? 256 : 3;
                     for (unsigned choice=0;choice<count;++choice) {
                         const uint8_t sib = count==256 ? uint8_t(choice) : choice==0 ? 0x25 : choice==1 ? 0x98 : 0x24;
                         std::array<uint8_t,32> data{};
@@ -49,8 +44,14 @@ int main(int argc, char **argv) {
                         at=std::copy(form.head.begin(),form.head.end(),at);
                         *at++=mr;
                         if ((mr&7)==4 && (mr>>6)!=3) *at++=sib;
-                        for (uint8_t byte : {0x80,0x01,0xff,0x7f}) *at++=byte;
-                        if (form.has_immediate) *at++=0xfe;
+                        const unsigned excess=(mr >> 6)==2 || ((mr >> 6)==0 && ((mr&7)==5 || ((mr&7)==4 && (sib&7)==5))) ? 4 : (mr >> 6)==1 ? 1 : 0;
+                        const uint32_t data_word=choice%3==0?0x80000000u:choice%3==1?0xffffffffu:0x127ffe80u;
+                        for (unsigned j=0;j<excess;++j) *at++=uint8_t(data_word>>(8*j));
+                        if (form.has_immediate) {
+                            const uint32_t masks[]={0,1,9,10,0x7f,0x80,0xff,0x7fffffff,0x80000000u,0xffffffffu};
+                            const uint32_t imm=masks[(mr+choice+prefix.size())%10];
+                            for (unsigned j=0;j<4;++j)*at++=uint8_t(imm>>(8*j));
+                        }
                         size_t extent=std::min(size_t(16),size_t(at-data.begin()));
                         for (size_t n=0; n<=extent; ++n) {
                             uint8_t *start=area+page-n;
@@ -76,12 +77,15 @@ int main(int argc, char **argv) {
                                     std::memcmp(details,details+1,sizeof(cs_detail))) {
                                     std::fprintf(stderr,"different bits=%d options=%u route=%u op=%02x mr=%02x sib=%02x prefix=%zu n=%zu\n",
                                         int(bits),flags,route,form.head.back(),mr,sib,prefix.size(),n);
+                                    std::fprintf(stderr,"bytes ");
+                                    for (size_t j=0;j<n;++j)std::fprintf(stderr,"%02x",start[j]);
+                                    std::fprintf(stderr," text [%s %s][%s %s] imm [%lld,%lld]\\n",records[0].mnemonic,records[0].op_str,records[1].mnemonic,records[1].op_str,(long long)details[0].x86.operands[1].imm,(long long)details[1].x86.operands[1].imm);
                                     return 1;
                                 }
                                 ++calls;
                                 if (ok[0]) {
                                     ++accepted;
-                                    shifts+=bits==CS_MODE_64 && detail && details[0].x86.sib_index!=X86_REG_INVALID;
+                                    shifts+=bits==CS_MODE_32 && detail && records[0].id==X86_INS_TEST && details[0].x86.operands[0].type==X86_OP_MEM;
                                     non_default+=flags>=4;
                                 }
                             }
