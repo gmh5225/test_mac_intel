@@ -44,6 +44,7 @@ try:
     inputs=rd(w/'inputs.json');(w/'inputs.json').write_text(json.dumps({n:v for n,v in inputs.items()if n in m['samples']}))
     sys.path.insert(0,str(w));import pe_panels,frozen_deb
     run(sys.executable,'-B',w/'libmvec.py');raw=rd(w/'libmvec.json')
+    survey={}
     fixtures=list(itertools.chain([('libmvec-amd64',64,w/'libmvec.text',[(0,raw['bytes'],raw['address'])],raw)],pe_panels.prepare(w),frozen_deb.prepare(w)))
     assert {row[0]for row in fixtures}==set(m["samples"])
     for name,bits,f,spans,_ in fixtures:
@@ -63,7 +64,14 @@ try:
             assert len(v['clean'])==len(v['instrumented'])==32 and v['clean'][:7]==v['instrumented'][:7]
             assert sum(v['clean'][7:23])==0 and sum(v['instrumented'][23:])==v['clean'][0] and v['instrumented'][8]>0
             counts[name+'/'+str(mode)]=v;save('counts',counts)
-    assert len(counts)==12
+            if mode==2:
+                from reuse import assess
+                trace=w/'cold-trace.bin'
+                observed=list(map(int,get(w/'instrumented',str(bits),f,path,str(mode),trace).split()))
+                assert observed==v['instrumented']
+                panel=assess(f,trace);assert panel['unique_positions']+panel['duplicate_extent_visits']==observed[0];trace.unlink()
+                survey[name]=panel;save('cold-reuse',survey)
+    assert len(counts)==12 and len(survey)==6
     save('complete',dict(complete=True,source=q,neverd=dev))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
