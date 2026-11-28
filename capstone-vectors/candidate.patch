@@ -34,10 +34,287 @@ index 58e91b39..84a36836 100644
    case 4:
      // ADC32mi, ADC32mi8, ADC32mr, ADD32mi, ADD32mi8, ADD32mr, ADD_FI32m, AND...
 diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
-index 457485ab..5ba77232 100644
+index 457485ab..56ee030c 100644
 --- a/arch/X86/X86IntelInstPrinter.c
 +++ b/arch/X86/X86IntelInstPrinter.c
-@@ -1297,7 +1297,13 @@ static X86_OPTIONAL_PRINTER void printanymem(MCInst *MI, unsigned OpNo,
+@@ -975,6 +975,144 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
+ 	}
+ }
+ 
++/* Share immediate rendering when the first fragment specializes its
++ * register path. The complete syntax and detail policy stays here. */
++#ifdef X86_INLINE_FIRST_OPERANDS
++static __attribute__((noinline))
++#elif defined(_MSC_VER)
++static __forceinline
++#elif defined(__GNUC__)
++static inline __attribute__((always_inline))
++#else
++static inline
++#endif
++void printImmediateOperand(MCInst *MI, unsigned OpNo, SStream *O, int64_t imm)
++{
++	uint8_t encsize = 0;
++	uint8_t opsize =
++		X86_immediate_size(MCInst_getOpcode(MI), &encsize);
++
++	if (opsize == 1) // print 1 byte immediate in positive form
++		imm = imm & 0xff;
++
++	// printf(">>> id = %u\n", MI->flat_insn->id);
++	switch (MI->flat_insn->id) {
++	default:
++		printImm(MI, O, imm, MI->csh->imm_unsigned);
++		break;
++
++	case X86_INS_MOVABS:
++	case X86_INS_MOV:
++		// do not print number in negative form
++		printImm(MI, O, imm, true);
++		break;
++
++	case X86_INS_IN:
++	case X86_INS_OUT:
++	case X86_INS_INT:
++		// do not print number in negative form
++		imm = imm & 0xff;
++		printImm(MI, O, imm, true);
++		break;
++
++	case X86_INS_LCALL:
++	case X86_INS_LJMP:
++	case X86_INS_JMP:
++		// always print address in positive form
++		if (OpNo == 1) { // ptr16 part
++			imm = imm & 0xffff;
++			opsize = 2;
++		} else
++			opsize = 4;
++		printImm(MI, O, imm, true);
++		break;
++
++	case X86_INS_AND:
++	case X86_INS_OR:
++	case X86_INS_XOR:
++		// do not print number in negative form
++		if (imm >= 0 && imm <= HEX_THRESHOLD)
++			printImm(MI, O, imm, true);
++		else {
++			imm = arch_masks[opsize ? opsize : MI->imm_size] &
++			      imm;
++			printImm(MI, O, imm, true);
++		}
++		break;
++
++	case X86_INS_RET:
++	case X86_INS_RETF:
++		// RET imm16
++		if (imm >= 0 && imm <= HEX_THRESHOLD)
++			printImm(MI, O, imm, true);
++		else {
++			imm = 0xffff & imm;
++			printImm(MI, O, imm, true);
++		}
++		break;
++	}
++
++	if (MI->csh->detail_opt) {
++		if (MI->csh->doing_mem) {
++			MI->flat_insn->detail->x86
++				.operands[MI->flat_insn->detail->x86
++						  .op_count]
++				.mem.disp = imm;
++		} else {
++			MI->flat_insn->detail->x86
++				.operands[MI->flat_insn->detail->x86
++						  .op_count]
++				.type = X86_OP_IMM;
++			if (opsize > 0) {
++				MI->flat_insn->detail->x86
++					.operands[MI->flat_insn->detail
++							  ->x86.op_count]
++					.size = opsize;
++				// Missing table entries retain the decoder's byte extent.
++				if (encsize != 0)
++					MI->flat_insn->detail->x86.encoding
++						.imm_size = encsize;
++			} else if (MI->flat_insn->detail->x86.op_count >
++				   0) {
++				if (MI->flat_insn->id !=
++					    X86_INS_LCALL &&
++				    MI->flat_insn->id != X86_INS_LJMP) {
++					MI->flat_insn->detail->x86
++						.operands[MI->flat_insn
++								  ->detail
++								  ->x86
++								  .op_count]
++						.size =
++						MI->flat_insn->detail
++							->x86
++							.operands[0]
++							.size;
++				} else
++					MI->flat_insn->detail->x86
++						.operands[MI->flat_insn
++								  ->detail
++								  ->x86
++								  .op_count]
++						.size = MI->imm_size;
++			} else
++				MI->flat_insn->detail->x86
++					.operands[MI->flat_insn->detail
++							  ->x86.op_count]
++					.size = MI->imm_size;
++			MI->flat_insn->detail->x86
++				.operands[MI->flat_insn->detail->x86
++						  .op_count]
++				.imm = imm;
++
++#ifndef CAPSTONE_DIET
++			set_early_operand_access(MI);
++#endif
++
++			MI->flat_insn->detail->x86.op_count++;
++		}
++	}
++}
++
+ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ {
+ 	MCOperand *Op = MCInst_getOperand(MI, OpNo);
+@@ -1017,130 +1155,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 			MI->op1_size =
+ 				MI->csh->regsize_map[X86_register_map(reg)];
+ 	} else if (MCOperand_isImm(Op)) {
+-		uint8_t encsize = 0;
+-		int64_t imm = MCOperand_getImm(Op);
+-		uint8_t opsize =
+-			X86_immediate_size(MCInst_getOpcode(MI), &encsize);
+-
+-		if (opsize == 1) // print 1 byte immediate in positive form
+-			imm = imm & 0xff;
+-
+-		// printf(">>> id = %u\n", MI->flat_insn->id);
+-		switch (MI->flat_insn->id) {
+-		default:
+-			printImm(MI, O, imm, MI->csh->imm_unsigned);
+-			break;
+-
+-		case X86_INS_MOVABS:
+-		case X86_INS_MOV:
+-			// do not print number in negative form
+-			printImm(MI, O, imm, true);
+-			break;
+-
+-		case X86_INS_IN:
+-		case X86_INS_OUT:
+-		case X86_INS_INT:
+-			// do not print number in negative form
+-			imm = imm & 0xff;
+-			printImm(MI, O, imm, true);
+-			break;
+-
+-		case X86_INS_LCALL:
+-		case X86_INS_LJMP:
+-		case X86_INS_JMP:
+-			// always print address in positive form
+-			if (OpNo == 1) { // ptr16 part
+-				imm = imm & 0xffff;
+-				opsize = 2;
+-			} else
+-				opsize = 4;
+-			printImm(MI, O, imm, true);
+-			break;
+-
+-		case X86_INS_AND:
+-		case X86_INS_OR:
+-		case X86_INS_XOR:
+-			// do not print number in negative form
+-			if (imm >= 0 && imm <= HEX_THRESHOLD)
+-				printImm(MI, O, imm, true);
+-			else {
+-				imm = arch_masks[opsize ? opsize : MI->imm_size] &
+-				      imm;
+-				printImm(MI, O, imm, true);
+-			}
+-			break;
+-
+-		case X86_INS_RET:
+-		case X86_INS_RETF:
+-			// RET imm16
+-			if (imm >= 0 && imm <= HEX_THRESHOLD)
+-				printImm(MI, O, imm, true);
+-			else {
+-				imm = 0xffff & imm;
+-				printImm(MI, O, imm, true);
+-			}
+-			break;
+-		}
+-
+-		if (MI->csh->detail_opt) {
+-			if (MI->csh->doing_mem) {
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.mem.disp = imm;
+-			} else {
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.type = X86_OP_IMM;
+-				if (opsize > 0) {
+-					MI->flat_insn->detail->x86
+-						.operands[MI->flat_insn->detail
+-								  ->x86.op_count]
+-						.size = opsize;
+-					// Missing table entries retain the decoder's byte extent.
+-					if (encsize != 0)
+-						MI->flat_insn->detail->x86.encoding
+-							.imm_size = encsize;
+-				} else if (MI->flat_insn->detail->x86.op_count >
+-					   0) {
+-					if (MI->flat_insn->id !=
+-						    X86_INS_LCALL &&
+-					    MI->flat_insn->id != X86_INS_LJMP) {
+-						MI->flat_insn->detail->x86
+-							.operands[MI->flat_insn
+-									  ->detail
+-									  ->x86
+-									  .op_count]
+-							.size =
+-							MI->flat_insn->detail
+-								->x86
+-								.operands[0]
+-								.size;
+-					} else
+-						MI->flat_insn->detail->x86
+-							.operands[MI->flat_insn
+-									  ->detail
+-									  ->x86
+-									  .op_count]
+-							.size = MI->imm_size;
+-				} else
+-					MI->flat_insn->detail->x86
+-						.operands[MI->flat_insn->detail
+-								  ->x86.op_count]
+-						.size = MI->imm_size;
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.imm = imm;
+-
+-#ifndef CAPSTONE_DIET
+-				set_early_operand_access(MI);
+-#endif
+-
+-				MI->flat_insn->detail->x86.op_count++;
+-			}
+-		}
++		printImmediateOperand(MI, OpNo, O, MCOperand_getImm(Op));
+ 	}
+ }
+ 
+@@ -1297,7 +1312,13 @@ static X86_OPTIONAL_PRINTER void printanymem(MCInst *MI, unsigned OpNo,
  #ifdef CAPSTONE_X86_REDUCE
  #include "X86GenAsmWriter1_reduce.inc"
  #else

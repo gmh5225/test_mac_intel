@@ -1,7 +1,7 @@
-name: Measure the two profile-selected Intel operand calls independently on real code
+name: Isolate register inlining from immediate code growth and count operand types on each real program
 on:
   push:
-    branches: [codex/inline-first-x86-operands]
+    branches: [codex/shared-immediate-in-first-fragment]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: first-operand-callsite-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shared-immediate-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

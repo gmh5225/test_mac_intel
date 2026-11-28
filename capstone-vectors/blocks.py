@@ -71,31 +71,45 @@ def prepare(r,w,build,base,stock,ice,flags,save):
                 return {s.name:digest(s.data()) for s in ELFFile(stream).iter_sections() if s['sh_flags'] & 4}
         assert code(obj)==code(dest)
         rows=[line for line in proc.stderr.splitlines() if ": remark: 'printOperand' inlined into 'printInstruction'" in line]
-        assert len(rows)=={'stock':0,'first':1,'second':1,'both':2}[tag],(tag,rows)
-        if tag!='stock':
-            assert all('always inline attribute at callsite' in line and 'X86GenAsmWriter1.inc:' in line for line in rows),rows
-        diagnostics[tag]=dict(lines=rows,layout=timed,object=digest(obj.read_bytes()),matches=True)
+        forced=[line for line in rows if 'always inline attribute at callsite' in line]
+        assert len(forced)=={'stock':0,'wide':2,'outlined':0,'shared':2}[tag] and all('X86GenAsmWriter1.inc:' in l for l in forced),(tag,rows)
+        extra=output('nm','-S','--defined-only',obj,text=True)
+        names=[line for line in extra.splitlines() if line.endswith(' printImmediateOperand')]
+        assert bool(names)==(tag in ('outlined','shared')),(tag,names)
+        diagnostics[tag]=dict(lines=rows,forced=forced,immediate=names,layout=timed,object=digest(obj.read_bytes()),matches=True)
         dest.unlink()
     inspect('stock');link_normal('stock',stock)
     assert digest((w/'runner').read_bytes())==images['stock']['x86']
+    clean_writer=fixed.read_text()
+    original=obj=None
+    def census_binary(tag):
+        run('clang++','-std=c++17','-O2','-I',base,'-I',base/'include',r/'counters.cpp',stock,'-o',w/('census-'+tag))
+    census_binary('clean')
+    marked=clean_writer
+    for op in (0,1):
+        line='    printOperand(MI, '+str(op)+', O);'
+        start=marked.index('  // Fragment 0');end=marked.index('  // Fragment 1',start)
+        fragment=marked[start:end];anchor=line+'\\n    break;';assert fragment.count(anchor)==1
+        feature='    { extern uint64_t path_counts[8]; MCOperand *x=MCInst_getOperand(MI,'+str(op)+'); ++path_counts['+str(3*op)+'+(MCOperand_isReg(x)?0:MCOperand_isImm(x)?1:2)]; }\\n'
+        marked=marked[:start]+fragment.replace(anchor,feature+anchor)+marked[end:]
+    fixed.write_text(marked)
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4');census_binary('marked')
+    fixed.write_text(clean_writer)
     run('git','-C',base,'update-index','--refresh')
     run('git','-C',base,'apply','--index',patch)
     assert output('git','-C',base,'write-tree',text=True).strip()==source['tree']
     for f in ('x86_printer_dispatch','x86_mnemonic_sizes'):
         run('python3','-B',base/('suite/synctools/'+f+'.py'),'--check')
     both=fixed.read_text()
-    for tag,keep in [('first',(0,)),('second',(1,)),('both',(0,1))]:
-        text=both
-        for op in (0,1):
-            call='printOperand(MI, '+str(op)+', O);'
-            assert text.count('X86_FIRST_OPERAND_CALL '+call)==1
-            if op not in keep:text=text.replace('X86_FIRST_OPERAND_CALL '+call,call)
-        fixed.write_text(text)
+    file=base/'arch/X86/X86IntelInstPrinter.c';shared_body=file.read_bytes()
+    for tag in ('wide','outlined','shared'):
+        file.write_bytes((r/'wide-printer.c').read_bytes() if tag=='wide' else shared_body)
+        fixed.write_text(both.replace('X86_FIRST_OPERAND_CALL ','') if tag=='outlined' else both)
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         now=contents(stock);diff=[k for k in members if now[k]!=baseline[k]]
         assert diff==[name],(tag,diff)
         inspect(tag);link_normal(tag,stock)
-    assert fixed.read_text()==both and len({v['object']for v in diagnostics.values()})==4
+    assert file.read_bytes()==shared_body and fixed.read_text()==both and len({v['object']for v in diagnostics.values()})==4
     save('inline-sites',dict(base_archive=archive_before,members=len(members),changed=[name],images=images,diagnostics=diagnostics,source=source))
 
     for route in ('public','fixed'):
@@ -111,15 +125,25 @@ def measure(w,cases,foreign,save):
         if mode:continue
         proof={}
         for route in ('public','fixed'):
-            for tag in ('first','second','both'):
+            for tag in ('wide','outlined','shared'):
                 out=output(w/('records-'+route),w/'stock.so',w/(tag+'.so'),code,extent,bits,text=True)
                 counts=[list(map(int,l.split())) for l in out.splitlines()]
                 assert len(counts)==4 and all(x==counts[0] and x[1]>0 for x in counts)
                 proof[route+'/'+tag]=counts
         recorded[name]=proof
     save('records',recorded)
+    census={}
+    for name,(mode,code,extent,bits) in cases.items():
+        if not mode:continue
+        obs={tag:list(map(int,output(w/('census-'+tag),bits,code,extent,str(mode)).split()))for tag in ('clean','marked')}
+        cl,marked=obs['clean'],obs['marked']
+        assert len(cl)==len(marked)==32 and cl[:7]==marked[:7] and not any(cl[7:23]) and cl[4:7]==[0,0,0]
+        assert not any(marked[i] for i in [13,14,21,22])
+        census[name]=dict(attempts=cl[0],accepted=cl[1],public=marked[7:13],private=marked[15:21])
+    save('operand-site-counts',census)
+
     def clock(key,cmd,rival=None):
-        names=[tag+copy for tag in ('stock','first','second','both') for copy in ('','+copy')]+([rival] if rival else [])
+        names=[tag+copy for tag in ('stock','wide','outlined','shared') for copy in ('','+copy')]+([rival] if rival else [])
         def take(t,n):
             return list(map(int,output('setarch',os.uname().machine,'-R',*cmd(t.partition('+')[0],n)).split()))
         warm={t:take(t,1) for t in names}
