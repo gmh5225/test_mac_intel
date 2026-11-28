@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31011ad5..7810fe95 100644
+index 31011ad5..651ffa75 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1107,6 +1107,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -8,19 +8,19 @@ index 31011ad5..7810fe95 100644
      else()
 +        # The i386 reader uses verified address spellings on AArch64 hosts.
 +        set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_BASE_WIDTH>")
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_DISP8_ENDING>")
          # On AArch64 hosts, handle RIP-relative VEX3 sources in the vector fallback.
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RIP_MEMORY>")
 diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
-index 38add9f0..9b4f4e36 100644
+index 38add9f0..1b3fad4e 100644
 --- a/arch/X86/X86MemoryOutputImpl.h
 +++ b/arch/X86/X86MemoryOutputImpl.h
-@@ -173,8 +173,14 @@ bool X86_writeMemoryOutput(
+@@ -173,16 +173,29 @@ bool X86_writeMemoryOutput(
  		out += 3;
  #endif
  	} else {
-+#if defined(X86_BASE_ONLY_SIB) && defined(X86_I386_BASE_WIDTH)
++#if defined(X86_BASE_ONLY_SIB) && defined(X86_I386_DISP8_ENDING)
 +		/* Each of the eight i386 address registers has a three-letter name. */
 +		memcpy(out, base->name, 4);
 +		out += 3;
@@ -31,3 +31,54 @@ index 38add9f0..9b4f4e36 100644
  	}
  	if (index)
  		out = X86_writeScaledIndex(out, index, scale_bits);
++#if defined(X86_BASE_ONLY_SIB) && defined(X86_I386_DISP8_ENDING)
++	if (disp_size == 1) {
++		out = writeDisp8Ending32(out, (int8_t)displacement);
++	} else
++#endif
++	{
+ #ifdef X86_MEMORY32_OUTPUT
+-	if (!disp32_only)
++		if (!disp32_only)
+ #endif
+-		out = X86_writeDisplacement(out, displacement);
+-	*out++ = ']';
++			out = X86_writeDisplacement(out, displacement);
++		*out++ = ']';
++	}
+ #ifdef X86_MEMORY_IMMEDIATE
+ 	const uint32_t encoded =
+ 		imm_size == 1 ? code[imm_offset] :
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index d6f533e0..0fe094bb 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -22,6 +22,28 @@
+ #include "X86MemoryOutputImpl.h"
+ #undef X86_IMMEDIATE_WIDE
+ #undef X86_MEMORY_IMMEDIATE
++#ifdef X86_I386_DISP8_ENDING
++/* Each digit pair ends the address, so no separate bracket store is needed. */
++static inline char *writeDisp8Ending32(char *out, int8_t displacement)
++{
++	static const char endings[] = "0]1]2]3]4]5]6]7]8]9]a]b]c]d]e]f]";
++	if (displacement == 0) {
++		*out++ = ']';
++		return out;
++	}
++	const unsigned magnitude =
++		displacement < 0 ? -(int)displacement : displacement;
++	memcpy(out, displacement < 0 ? " - 0x" : " + 0x", 5);
++	out += 3;
++	if (magnitude > HEX_THRESHOLD) {
++		out += 2;
++		if (magnitude >= 16)
++			*out++ = endings[2 * (magnitude >> 4)];
++	}
++	memcpy(out, &endings[2 * (magnitude & 15)], 2);
++	return out + 2;
++}
++#endif
+ #define X86_BASE_ONLY_SIB
+ #include "X86MemoryOutputImpl.h"
+ #undef X86_BASE_ONLY_SIB
