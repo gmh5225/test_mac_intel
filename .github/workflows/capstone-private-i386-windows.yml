@@ -1,7 +1,7 @@
-name: Verify signed branch and memory offsets with static, shared, DIET and full BPF libraries across platforms
+name: Verify the unsigned-immediate BPF address correction on Linux, macOS and Windows profiles
 on:
   push:
-    branches: [codex/bpf-signed-offset-platforms]
+    branches: [codex/bpf-memory-sign-platforms]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 08d43aed335425a287acc8648c6000c63556ca64
+          ref: 3573e496caee36aff3c660c63cb04148aa5b4cd7
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -47,6 +47,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: bpf-offset-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: bpf-memory-sign-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
