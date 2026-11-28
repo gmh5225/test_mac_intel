@@ -1,7 +1,7 @@
-name: Check the secondary x86 readers and their public records in nineteen native configurations
+name: Validate the shared i386 address writer in nineteen Capstone configurations
 on:
   push:
-    branches: [codex/secondary-output-platforms]
+    branches: [codex/i386-shared-address-multiconfiguration]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: secondary-fallback-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: compact-address-platforms-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

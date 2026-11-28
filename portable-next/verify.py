@@ -59,10 +59,13 @@ try:
    result=sp.run(['ctest','--test-dir',active_build,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],capture_output=True,text=True)
    (e/(tag+'-static-ctest.txt')).write_text(result.stdout+result.stderr)
    if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
-   exe=w/'static-check';lib=active_build/'libcapstone.a'
-   run('clang','-std=c11','-O2','-DTEST_PRIVATE','-I',s/'include',r/'branches.c',lib,'-o',exe)
-   active_rows[tag]={route:list(map(int,sp.check_output([exe,ns,str(i)]).split()))for i,route in enumerate(('public','fixed'))}
-   assert active_rows[tag]==links['static/branches']
+   active_rows[tag]={}
+   for driver in ('branches','secondary'):
+    exe=w/('active-'+driver);lib=active_build/'libcapstone.a'
+    run('clang','-std=c11','-O2','-DTEST_PRIVATE','-I',s/'include',r/(driver+'.c'),lib,'-o',exe)
+    observed={route:list(map(int,sp.check_output([exe,ns,str(i)]).split()))for i,route in enumerate(('public','fixed'))}
+    assert observed==links['static/'+driver]
+    active_rows[tag][driver]=observed
   rows[tag]=links;save('results',rows)
  assert rows['base']==rows['fixed']
  save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows))
