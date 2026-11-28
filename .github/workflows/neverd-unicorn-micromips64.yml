@@ -1,12 +1,12 @@
-name: Verify microMIPS64 execution
+name: Verify MIPS virtual TLB behavior
 on:
   push:
-    branches: [codex/micromips64-unicorn-model]
+    branches: [codex/unicorn-identity-tlb-release]
     paths: ['.github/workflows/neverd-unicorn-micromips64.yml']
 permissions:
   contents: read
 env:
-  UNICORN_REVISION: e28f3a39ebb6e31ad96ad51d2d105f5899d33b4d
+  UNICORN_REVISION: 10857dcb3c7874680a10610f3429b4c80b6bba87
 jobs:
   mips:
     strategy:
@@ -14,7 +14,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -25,7 +25,7 @@ jobs:
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
           arch: x64
-      - name: Build MIPS-only Release targets
+      - name: Build Release targets for MIPS and shared memory tests
         shell: bash
         run: |
           set -euo pipefail
@@ -34,16 +34,31 @@ jobs:
             export CC=cl CXX=cl
           fi
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DUNICORN_ARCH=mips -DUNICORN_BUILD_TESTS=ON -DUNICORN_INSTALL=OFF
+            '-DUNICORN_ARCH=mips;x86;arm;aarch64' -DUNICORN_BUILD_TESTS=ON -DUNICORN_INSTALL=OFF
           cmake --build build --parallel 4 --target test_mips test_mips_msa_integer \
-            test_mips_dsp_zero test_mips64_dsp_extract test_mips_scalar_fp
-      - name: Execute the MIPS suites
+            test_mips_dsp_zero test_mips64_dsp_extract test_mips_scalar_fp test_ctl test_mem test_arm test_arm64 test_x86
+      - name: Run the delayed-store regression and shared suites
         shell: bash
         run: |
-          build/test_mips test_micromips_r6_lsa_align_encodings > build/scaled-alu.txt
+          set -euo pipefail
+          build/test_mips --no-color test_mips_store_in_delay_slot test_mips_tlb_callback_sees_store_pc | tee build/delay-store.txt
           git rev-parse HEAD > build/source.txt
-          ctest --test-dir build --build-config Release -R '^test_mips' \
+          ctest --test-dir build --build-config Release -R '^(test_mips.*|test_ctl|test_mem|test_arm|test_arm64|test_x86)$' \
             --no-tests=error --output-on-failure --output-junit mips-result.xml
+      - name: Check that all ten suites ran
+        shell: python
+        run: |
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          rows = list(ET.parse("build/mips-result.xml").iter("testcase"))
+          names = {row.get("name") for row in rows}
+          expected = {"test_mips", "test_mips_dsp_zero", "test_mips_scalar_fp",
+                      "test_mips64_dsp_extract", "test_mips_msa_integer", "test_mem",
+                      "test_ctl", "test_arm", "test_arm64", "test_x86"}
+          assert names == expected and len(rows) == len(expected), names
+          assert all(not any(r.find(k) is not None for k in ("failure", "error", "skipped")) for r in rows)
+          log = Path("build/delay-store.txt").read_text()
+          assert "test_mips_store_in_delay_slot" in log and "test_mips_tlb_callback_sees_store_pc" in log
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
@@ -51,5 +66,5 @@ jobs:
           path: |
             build/mips-result.xml
             build/source.txt
-            build/scaled-alu.txt
+            build/delay-store.txt
           if-no-files-found: warn
