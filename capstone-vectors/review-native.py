@@ -1,39 +1,27 @@
 from pathlib import Path
-import json,statistics,collections
-r=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());run=rd(r/'native-run.json');assert run['head_sha']==(r/'native-revision.txt').read_text().strip() and run['conclusion']=='success'
-def bounds(data):
-    q=sorted(data);i={17:3,35:11}[len(q)];return [statistics.median(q),q[i],q[-1-i]]
-hosts={};cells={};src={t:rd(r/(t+'.json')) for t in ('lane','word')}
+import json,statistics
+r=Path(__file__).resolve().parent;rd=lambda p:json.loads(p.read_bytes());run=rd(r/'native-run.json')
+assert run['conclusion']=='success' and run['head_sha']==(r/'native-revision.txt').read_text().strip()
+hosts={};timed={}
 for h in sorted((r/'native').iterdir()):
-    linked=rd(h/'linked.json');cl=rd(h/'cleanup.json');complete=rd(h/'complete.json');timing=rd(h/'timings.json');records=rd(h/'identical-records.json');branches=rd(h/'branch-records.json')
-    assert len(timing)==75 and len(records)==10 and all(len(z)==4 for z in records.values()) and branches['extents']>=4500 and len(branches['counts'])==8
-    assert cl['removed'] and complete['complete'] and src==complete['source']==linked['source']
-    hosts[h.name]=dict(isa='aarch64' if 'ubuntu-24.04-arm-' in h.name else 'x86_64',cleanup=cl,branches=branches,records=records,changed=linked['changed'],identity={t:{k:v for k,v in z.items()if k!='objects'}for t,z in linked['images'].items()})
-    info=rd(h/'relative-object-info.json');assert set(info)=={'base','lane','word'}
-    assert all(z['sections'] and z['functions'] for z in info.values())
-    hosts[h.name]['object_info']=info
-    guards=rd(h/'memory-record-boundaries.json');assert guards['word']==guards['lane'] and guards['word'][0]>1000000 and all(x>0 for x in guards['word'])
-    hits=rd(h/'memory-program-hits.json');assert len(hits)==10
-    hosts[h.name]['record_guards']=guards;hosts[h.name]['program_hits']=hits
-    hosts[h.name]['placement']={t:rd(h/('record-placement-'+t+'.json')) for t in ('base','lane','word')}
-    hosts[h.name]['sections']={t:rd(h/('program-sections-'+t+'.json')) for t in ('base','lane','word')}
-    assert all('X86VectorFallback64.c.o' in v and set(v)<={'X86VectorFallback64.c.o','X86Sse64Output.c.o'} for v in linked['changed'].values())
-    for name,z in hits.items():
-        assert all(len(v)==6 and v[:2]==z['base'][:2] for v in z.values())
-        assert all(z['word'][j]<=z['lane'][j]<=z['base'][j] for j in range(2,6))
-    assert hits['putty-64-0.85']['base'][3]>hits['putty-64-0.85']['lane'][3]
-    for name,row in timing.items():
-        assert len(row['checks'])==6 and all(z==row['checks']['base']for z in row['checks'].values())
-        for t,b in [('word','base'),('lane','base'),('word','lane')]:
-            ratios={a+'/'+bb:[bounds([v[bb][i]/v[a][i]for v in row['blocks']])for i in (0,1)]for a in (t,t+'+copy')for bb in (b,b+'+copy')}
-            x=[m for z in ratios.values()for m in z];sign=int(all(z[1]>1 for z in x))-int(all(z[2]<1 for z in x))
-            cells.setdefault(t+'/'+b,{}).setdefault(name,{})[h.name]=dict(pairs=ratios,direction=sign)
-assert collections.Counter(v['isa']for v in hosts.values())=={'x86_64':2,'aarch64':2}
-repeat={}
-for contrast,cases in cells.items():
-    for isa in ('x86_64','aarch64'):
-        hs=[h for h,z in hosts.items()if z['isa']==isa]
-        repeat.setdefault(contrast,{})[isa]={k:[name for name,z in cases.items()if all(z[h]['direction']==v for h in hs)]for k,v in [('gains',1),('losses',-1)]}
-proof=dict(complete=True,run=run,source=src,hosts=hosts,comparisons=cells,repeated=repeat)
-for f in ('packed-memory-results','decision','native-review'):(r/(f+'.json')).write_text(json.dumps(proof,indent=2)+'\n')
-print({k:{a:{d:len(z)for d,z in h.items()}for a,h in v.items()}for k,v in repeat.items()})
+    prof=rd(h/'profile-result.json');done=rd(h/'complete.json');clean=rd(h/'cleanup.json')
+    assert prof['complete'] and done['complete'] and clean['removed'] and rd(h/'profile-cleanup.json')['removed'] and prof['source']==rd(r/'scoped.json')
+    hosts[h.name]=dict(profile=prof,cleanup=clean)
+    for profile,c in prof['profiles'].items():
+        if profile=='single-debug' or c['active']:continue
+        assert c['hashes']['base']==c['hashes']['scoped'],(h.name,profile,{k:[n for n,z in a.items()if z!=c['sections']['base'].get(n)]for k,a in c['sections'].items()})
+    if done['active']:
+        val=rd(h/'aarch64-defaults-evidence.json');z=rd(h/'local-pairs.json');assert len(z)==24 and len(val['inputs'])==8 and '4194304 inputs' in val['formal']
+        hosts[h.name].update(evidence=val,local_result=rd(h/'local-result.json'))
+        timed[h.name]=z
+assert len(hosts)==7 and len(timed)==2
+names=list(timed);samples=hosts[names[0]]['evidence']['inputs']
+assert {k:v['text_sha256']for k,v in samples.items()}=={k:v['text_sha256']for k,v in hosts[names[1]]['evidence']['inputs'].items()}
+results={}
+for key in timed[names[0]]:
+    rows=[v[key]for v in timed.values()];dirs={z['direction']for z in rows}
+    results[key]=dict(repeated=dirs.pop()if len(dirs)==1 else 0,cpu_medians=[z['ratios']['base/candidate'][0][0]for z in rows],wall_medians=[z['ratios']['base/candidate'][1][0]for z in rows])
+report=dict(complete=True,run=run,source=rd(r/'scoped.json'),broad=rd(r/'broad.json'),hosts=hosts,results=results,repeat_gains=[k for k,v in results.items()if v['repeated']==1],repeat_losses=[k for k,v in results.items()if v['repeated']==-1])
+for f in ('resident-scope-results','decision','native-review'):(r/(f+'.json')).write_text(json.dumps(report,indent=2)+'\n')
+print(report['repeat_gains'],report['repeat_losses'])
+

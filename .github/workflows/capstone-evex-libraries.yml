@@ -1,7 +1,7 @@
-name: Verify AArch64 operand defaults on seven compiler and host combinations
+name: Check inactive GCC section identity and time resident native AArch64 programs
 on:
   push:
-    branches: [codex/qualify-aarch64-precleared-operands]
+    branches: [codex/verify-resident-aarch64-defaults]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -40,6 +40,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: precleared-aarch64-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: resident-aarch64-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

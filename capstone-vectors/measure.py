@@ -53,7 +53,7 @@ try:
     z=once(z,' ++verified;',' ++verified;return result[0];')
     z+= (r/'actual.inc').read_text();(w/'real.cpp').write_text(z)
     for f in ('real','verify'):run('clang++','-O2','-std=c++17','-I',s/'include',w/(f+'.cpp'),'-o',w/f)
-    f=(r/'foreign.cpp').read_bytes()
+    f=(r/'resident.cpp').read_bytes()
     (w/'foreign.cpp').write_bytes(f);run('clang++','-O3','-std=c++17','-I',s/'include','-c',w/'foreign.cpp','-o',w/'foreign.o')
     stats={};samples={}
     for f in ['/bin/ls','/bin/cat','/usr/bin/true','/usr/bin/grep','/usr/bin/file','/usr/bin/sed','/usr/bin/sort','/usr/bin/otool']:
