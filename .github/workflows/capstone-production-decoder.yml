@@ -1,7 +1,7 @@
-name: Compare 32-byte digit pairs, in-member and isolated 2304-byte tables against shipping on 69 source-built product workloads
+name: Verify RISC-V operand demand and PE32 performance on 69 source-built NeverD workloads
 on:
   push:
-    branches: [codex/i386-address-constant-placement]
+    branches: [codex/riscv-operand-work-in-neverd]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 1798a0f7ca217704825aad6a3d56fe051c9f2a8f
+          ref: 2c12dfb6ace4194321adafb11546ddc2f2fc9e65
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-ending-placement-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: riscv-operand-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
