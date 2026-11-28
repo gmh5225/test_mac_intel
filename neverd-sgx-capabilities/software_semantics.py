@@ -72,6 +72,7 @@ TESTS = {
         "X86ModeSgxThreadTest.VerifyReportChecksTheLegacyHeaderBeforeVersionAndMAC",
         "X86ModeSgxThreadTest.VerifyReportPreservesTheInstructionWithAnUnboundProfile",
         "X86ModeSgxThreadTest.VerifyReportRetiresOnlyWithDeterminateResults",
+        "X86ModeSgxThreadTest.VerifyReportRejectsUnenumeratedProcessorBindings",
         "X86ModeSgxThreadTest.LocalReportMatchesIntelSDKWithAliasedDataAndOutput",
         "X86ModeSgxThreadTest.ReportSerializesKssIdentityAndZeroesReservedBytes",
         "X86ModeSgxThreadTest.KeyAndReportCheckOperandsInArchitecturalOrder",
