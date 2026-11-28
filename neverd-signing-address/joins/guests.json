@@ -3,11 +3,11 @@
   "guests": {
     "joined-signing-address": {
       "entry": "0x80001000",
-      "sha256": "e1eec7d7671c98f4bec11284a0b00a8be3c255fe43789e0ea1ef6cdb213af2c4",
+      "sha256": "25461df8bb55572e37c6b0147fa5bed4cfc3bcceb27dbe8f2677d29040411156",
       "object_sha256": "e5f9ce30fed63989dbfb8b10814eefbe6ca82d5d79d2469a99813f8e48bd51c6"
     }
   },
-  "test_binary_sha256": "59641c30331865759aecbb4caa1d0ed446a35ed4d11cc1c1dbcd464b6bdc58f2",
+  "test_binary_sha256": "670deddd4df808a2e8fd4ef098a667fc36fd63800e20f9891515e37c5cc158b8",
   "assembly_sha256": "465bd87c6bfde472db731b83f30276c81b26aabfeeac682285494d4c2df872ba",
   "signing_address_inventory": "combined-signing-carriers",
   "exported_signing_address_bodies": 324
