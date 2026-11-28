@@ -1,7 +1,7 @@
-name: Compare published native x86 decode, text and detail against both iced formatters
+name: Compare verified PE32 target formatting, complete detail and scanning with both iced formatters
 on:
   push:
-    branches: [codex/bpf-token-capstone-iced-comparison]
+    branches: [codex/i386-target-word-and-iced]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 0e159c9c05c1f7a270c9f32edab53400a00c9016
+          ref: eb9ed901953df9a77742b1ee4714836cd840dea1
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: token-release-hardware-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: word-target-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

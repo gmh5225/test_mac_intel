@@ -17,6 +17,9 @@ w=Path(tempfile.mkdtemp());project=w/'project';build=w/'build';ad=w/'adapter'
 try:
     assert get('git','-C',base,'rev-parse','HEAD').strip()==m['checkout_commit'] and get('git','-C',base,'write-tree').strip()==m['checkout_tree']
     assert get('git','-C',root,'rev-parse','HEAD').strip()==dev
+    patch=r/'candidate.patch';assert q['parent']==m['checkout_commit'] and sha(patch)==q['sha256']
+    run('git','-C',base,'apply','--index',patch)
+    assert get('git','-C',base,'write-tree').strip()==q['tree']
     assert get('git','-C',ice,'rev-parse','HEAD').strip()==m['iced_revision']
     assert all(sha(r/f)==v for f,v in m['drivers'].items())
     (project/'third_party').mkdir(parents=True);(project/'third_party/capstone').symlink_to(base)
