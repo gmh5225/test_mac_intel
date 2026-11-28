@@ -1,7 +1,7 @@
-name: Compare two i386 address writers with equal real-program coverage
+name: Check independent x86 and RISC-V changes in the actual combined source and linked consumers
 on:
   push:
-    branches: [codex/share-i386-absolute-address-formatter]
+    branches: [codex/verified-mixed-and-dedicated-archives]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -13,8 +13,8 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04, cc: gcc, replica: 2 }
+          - { host: ubuntu-24.04-arm, cc: gcc, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: e56cbd41ad935219fe977b156c7e1706c7e51862
+          ref: 6a05fc135ea86d62c72a17e1d7e627b3ca88fa89
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-address-output-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: equivalent-capstone-archives-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
