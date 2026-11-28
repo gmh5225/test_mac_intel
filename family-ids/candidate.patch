@@ -1,65 +1,117 @@
 diff --git a/arch/BPF/BPFInstPrinter.c b/arch/BPF/BPFInstPrinter.c
-index 9d7bce0d..20e37815 100644
+index 20e37815..25566301 100644
 --- a/arch/BPF/BPFInstPrinter.c
 +++ b/arch/BPF/BPFInstPrinter.c
-@@ -332,7 +332,11 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
- 		else
- 			SStream_concat(O, "+0x%" PRIx32, op->off);
- 		break;
--	case BPF_OP_MEM:
-+	case BPF_OP_MEM: {
-+		/* An address displacement is signed, even with unsigned immediates.
-+		 * Keep its sign between the base register (or skb) and the offset. */
-+		const bool unsigned_num = O->unsigned_num;
-+		O->unsigned_num = false;
- 		print_token(O, "[");
+@@ -233,32 +233,20 @@ static void convert_operands(MCInst *MI, cs_bpf *bpf)
+ 		return;
+ 	}
  
- 		if (op->is_pkt && EBPF_MODE(MI->csh->mode)) {
-@@ -376,7 +380,9 @@ static void print_operand(MCInst *MI, struct SStream *O, const cs_bpf_op *op)
- 		}
+-	/* remain cases are: eBPF mode && ALU */
+-	/* if (BPF_CLASS(opcode) == BPF_CLASS_ALU || BPF_CLASS(opcode) == BPF_CLASS_ALU64) */
+-
+-	/* We have three types:
+-	 * 1. {l,b}e dst               // dst = byteswap(dst)
+-	 * 2. neg dst                  // dst = -dst
+-	 * 3. <op> dst, {src_reg, imm} // dst = dst <op> src
+-	 * so we can simply check the number of operands,
+-	 * exactly one operand means we are in case 1. and 2.,
+-	 * otherwise in case 3.
+-	 */
+-	if (mc_op_count == 1) {
+-		op = MCInst_getOperand(MI, 0);
+-		push_op_reg(bpf, MCOperand_getReg(op),
+-			    CS_AC_READ | CS_AC_WRITE);
+-	} else { // if (mc_op_count == 2)
+-		op = MCInst_getOperand(MI, 0);
+-		push_op_reg(bpf, MCOperand_getReg(op),
+-			    CS_AC_READ | CS_AC_WRITE);
++	/* eBPF MOV and MOVSX replace the destination. Other ALU operations
++	 * use its previous value, including unary negation and byte swaps. */
++	op = MCInst_getOperand(MI, 0);
++	push_op_reg(bpf, MCOperand_getReg(op),
++		    BPF_OP(opcode) == BPF_ALU_MOV ? CS_AC_WRITE :
++						    CS_AC_READ | CS_AC_WRITE);
++	if (mc_op_count == 1)
++		return;
  
- 		print_token(O, "]");
-+		O->unsigned_num = unsigned_num;
- 		break;
-+	}
- 	case BPF_OP_MMEM:
- 		SStream_concat(O, "m[0x%x]", op->mmem);
- 		break;
+-		op = MCInst_getOperand(MI, 1);
+-		if (MCOperand_isImm(op))
+-			push_op_imm(bpf, MCOperand_getImm(op), false);
+-		else if (MCOperand_isReg(op))
+-			push_op_reg(bpf, MCOperand_getReg(op), CS_AC_READ);
+-	}
++	op = MCInst_getOperand(MI, 1);
++	if (MCOperand_isImm(op))
++		push_op_imm(bpf, MCOperand_getImm(op), false);
++	else if (MCOperand_isReg(op))
++		push_op_reg(bpf, MCOperand_getReg(op), CS_AC_READ);
+ }
+ 
+ /* BPF's built-in names and punctuation are literal format strings. A user
 diff --git a/tests/unit/bpf_decoder.c b/tests/unit/bpf_decoder.c
-index acd930e0..c740060f 100644
+index c740060f..28271712 100644
 --- a/tests/unit/bpf_decoder.c
 +++ b/tests/unit/bpf_decoder.c
-@@ -128,12 +128,18 @@ static bool check_offsets(void)
- 	if (cs_support(CS_SUPPORT_DIET))
- 		return true;
+@@ -162,9 +162,61 @@ static bool check_offsets(void)
+ 	return ok;
+ }
  
--	static const uint8_t code[] = { 0x15, 0,    0,	  0,	0, 0, 0, 0,
--					0x15, 0,    0xff, 0x7f, 0, 0, 0, 0,
--					0x63, 0x77, 0,	  0x80, 0, 0, 0, 0 };
--	static const char *const operands[][3] = {
--		{ "r0, 0x0, +0x0", "r0, 0x0, +0x7fff", "[r7-0x8000], r7" },
--		{ "r0, 0x0, 0", "r0, 0x0, 0x7fff" }
-+	static const uint8_t code[] = { 0x15, 0,    0,	  0,	0,    0,    0,
-+					0,    0x15, 0,	  0xff, 0x7f, 0,    0,
-+					0,    0,    0x63, 0x77, 0,    0x80, 0,
-+					0,    0,    0,	  0x61, 0x12, 1,    0,
-+					0,    0,    0,	  0,	0x20, 0,    0,
-+					0,    0xff, 0xff, 0xff, 0xff, 0x30, 0,
-+					0,    0,    3,	  0,	0,    0 };
-+	static const char *const operands[][6] = {
-+		{ "r0, 0x0, +0x0", "r0, 0x0, +0x7fff", "[r7-0x8000], r7",
-+		  "r2, [r1+0x1]", "[skb-0x1]", "[skb+0x3]" },
-+		{ "r0, 0x0, 0", "r0, 0x0, 0x7fff", "[r7-0x8000], r7",
-+		  "r2, [r1+0x1]", "[skb-0x1]", "[skb+0x3]" }
- 	};
- 	csh handle;
- 	if (cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED, &handle) != CS_ERR_OK)
-@@ -143,7 +149,7 @@ static bool check_offsets(void)
- 		ok = cs_option(handle, CS_OPT_UNSIGNED,
- 			       mode ? CS_OPT_ON : CS_OPT_OFF) == CS_ERR_OK;
- 		cs_insn *insns = NULL;
--		const size_t expected_count = mode ? 2 : 3;
-+		const size_t expected_count = sizeof(code) / 8;
- 		size_t count = cs_disasm(handle, code, sizeof(code), 0,
- 					 expected_count, &insns);
- 		ok = ok && count == expected_count;
++static bool check_alu_access(void)
++{
++	if (cs_support(CS_SUPPORT_DIET))
++		return true;
++
++	static const struct {
++		uint8_t bytes[8];
++		uint8_t access;
++		uint8_t read_count;
++		bpf_reg first_read;
++	} cases[] = {
++		{ { 0xb4, 0x01, 0, 0, 42 }, CS_AC_WRITE, 0, BPF_REG_INVALID },
++		{ { 0xb7, 0x01, 0, 0, 42 }, CS_AC_WRITE, 0, BPF_REG_INVALID },
++		{ { 0xbc, 0x21 }, CS_AC_WRITE, 1, BPF_REG_R2 },
++		{ { 0xbf, 0x11 }, CS_AC_WRITE, 1, BPF_REG_R1 },
++		{ { 0xbc, 0x21, 8 }, CS_AC_WRITE, 1, BPF_REG_R2 },
++		{ { 0xbf, 0x21, 16 }, CS_AC_WRITE, 1, BPF_REG_R2 },
++		{ { 0xbf, 0x21, 32 }, CS_AC_WRITE, 1, BPF_REG_R2 },
++		{ { 0x0f, 0x21 }, CS_AC_READ | CS_AC_WRITE, 2, BPF_REG_R1 },
++		{ { 0x87, 0x01 }, CS_AC_READ | CS_AC_WRITE, 1, BPF_REG_R1 },
++	};
++	csh handle;
++	if (cs_open(CS_ARCH_BPF, CS_MODE_BPF_EXTENDED, &handle) != CS_ERR_OK)
++		return false;
++	bool ok = cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) == CS_ERR_OK;
++	for (size_t i = 0; ok && i < sizeof(cases) / sizeof(cases[0]); ++i) {
++		cs_insn *insn;
++		size_t count =
++			cs_disasm(handle, cases[i].bytes, 8, 0, 1, &insn);
++		if (count != 1) {
++			ok = false;
++			break;
++		}
++		cs_regs reads, writes;
++		uint8_t nr, nw;
++		const cs_bpf *bpf = &insn->detail->bpf;
++		ok = bpf->op_count >= 1 &&
++		     bpf->operands[0].type == BPF_OP_REG &&
++		     bpf->operands[0].reg == BPF_REG_R1 &&
++		     bpf->operands[0].access == cases[i].access &&
++		     cs_regs_access(handle, insn, reads, &nr, writes, &nw) ==
++			     CS_ERR_OK &&
++		     nw == 1 && writes[0] == BPF_REG_R1 &&
++		     nr == cases[i].read_count &&
++		     (!nr || reads[0] == cases[i].first_read) &&
++		     (nr < 2 || reads[1] == BPF_REG_R2);
++		cs_free(insn, count);
++	}
++	cs_close(&handle);
++	return ok;
++}
++
+ int main(void)
+ {
+-	if (!check_offsets())
++	if (!check_offsets() || !check_alu_access())
+ 		return 1;
+ 	cs_opt_mem memory = { counted_malloc, calloc, realloc, counted_free,
+ 			      vsnprintf };

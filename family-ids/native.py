@@ -48,6 +48,7 @@ try:
     for profile in ('release','debug','diet','mixed','consumer'):
         b=w/'build';compiled[profile]={};checks[profile]={}
         for tag in ('base','fixed'):
+            os.environ['BPF_MOVE_STAGE']=tag
             run('git','-C',src,'restore','--source','HEAD','--staged','--worktree','--','.')
             if tag=='fixed':
                 run('git','-C',src,'apply','--index',r/'candidate.patch');assert get('git','-C',src,'write-tree')==q['tree']
@@ -78,15 +79,15 @@ try:
                 assert rc==(1 if tag=='base' and profile!='diet' else 0),(tag,profile,rc)
                 if profile=='release':
                     run('cc','-std=c11','-O2','-I',src/'include',r/'domain.c',image,'-o',w/'domain')
-                    assert get(w/'domain',tag,env=env)=='262144 65535'
-                    run('cc','-std=c11','-O2','-I',src/'include',r/'unsigned.c',image,'-o',w/'unsigned')
+                    assert get(w/'domain',tag,env=env)=='2430 2178 1090 1020'
+                    run('cc','-std=c11','-O2','-I',src/'include',r/'move-census.c',image,'-o',w/'move-census')
                     repaired={}
                     for key in meta['programs']:
                         dest=w/'unsigned.bin'
-                        nums=list(map(int,get(w/'unsigned','1','3',w/(key+'.text'),w/(key+'.ranges'),dest,env=env).split()))
-                        assert len(nums)==4 and nums[2]>0 and 0<=nums[3]<=nums[2]
+                        nums=list(map(int,get(w/'move-census','1','3',w/(key+'.text'),w/(key+'.ranges'),dest,env=env).split()))
+                        assert len(nums)==5 and 0<nums[3]<=nums[2]<=nums[0] and nums[4]>0
                         repaired[key]=dict(counts=nums,normalized=digest(dest.read_bytes()));dest.unlink()
-                    save('unsigned-'+link+'-'+tag,repaired)
+                    save('move-'+link+'-'+tag,repaired)
                 trial={}
                 for name,f in fixtures.items():
                     for opt in range(4):
@@ -121,13 +122,15 @@ try:
             key=name+'/'+str(mode)
             def take(tag,n):
                 image.select(tag);return list(map(int,get(*([]if mac else['setarch',isa,'-R']),image.path,'112',str(mode),w/(name+'.text'),'0',str(n),w/(name+'.ranges')).split()))
-            warm=take('base',1);reps=max(1,math.ceil(14e6/warm[0]));rng=random.Random(key);cycles=[];tags=['base','candidate','copy','repeat']
+            warm=take('base',1);correct=take('candidate',1);expected_delta=repaired[name]['counts'][4] if mode==3 else 0
+            assert warm[2]-correct[2]==expected_delta,(key,warm,correct,expected_delta)
+            reps=max(1,math.ceil(14e6/warm[0]));rng=random.Random(key);cycles=[];tags=['base','candidate','copy','repeat']
             for _ in range(17):
                 rng.shuffle(tags);pair={k:[]for k in tags}
                 for t in tags+tags[::-1]:
-                    z=take(t,reps);assert z[2]==warm[2] and min(z[:2])>0;pair[t].append(z[:2])
+                    z=take(t,reps);assert z[2]==(warm[2] if t in ('base','copy') else correct[2]) and min(z[:2])>0;pair[t].append(z[:2])
                 cycles.append({k:[sum(d[i]for d in v)for i in (0,1)]for k,v in pair.items()})
-            panels[key]=dict(reps=reps,work=warm[2],cycles=cycles);save('times',panels)
+            panels[key]=dict(reps=reps,work=warm[2],corrected_work=correct[2],cycles=cycles);save('times',panels)
     save('complete',dict(source=q,isa=isa,system=platform.system(),compiler=get('cc','--version').splitlines()[0],fixtures=fixtures,samples=meta,image=image.receipt(),consumer=rd(r/'consumer.json')))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

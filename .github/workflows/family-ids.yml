@@ -1,7 +1,7 @@
-name: Verify signed BPF memory address expressions in unsigned-immediate mode on real programs, all displacement bit patterns and existing formatter hooks
+name: Check eBPF MOV and MOVSX write sets and independent register reads on real programs, all operand nibbles and mixed builds
 on:
   push:
-    branches: [codex/bpf-signed-addresses-real]
+    branches: [codex/bpf-move-access-real]
     paths: [family-ids/**, .github/workflows/family-ids.yml]
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 3573e496caee36aff3c660c63cb04148aa5b4cd7
+          ref: 5f1c7f8088b86441678bec68256ba6e36100a71e
           path: source
           persist-credentials: false
       - run: |
@@ -43,5 +43,5 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           path: evidence/
-          name: bpf-memory-sign-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
+          name: bpf-move-access-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
           retention-days: 14
