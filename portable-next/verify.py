@@ -33,8 +33,8 @@ try:
         if tag=='fixed':
             patch=w/'source.patch';patch.write_bytes(sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/candidate.patch']));assert sha(patch.read_bytes())==q['sha256']
             run('git','-C',s,'apply','--index',patch);assert get('git','-C',s,'write-tree')==q['tree']
-        run(*cfg);run('cmake','--build',b,'--parallel','4','--target','register_descriptors','mcinst','capture_static','capture_shared','names_static','names_shared')
-        tests[tag]=get('ctest','--test-dir',b,'-R','^unit_(register_descriptors|mcinst)$','--no-tests=error','--output-on-failure');assert '100% tests passed'in tests[tag]
+        run(*cfg);run('cmake','--build',b,'--parallel','4','--target','utils','capture_static','capture_shared','names_static','names_shared')
+        tests[tag]=get('ctest','--test-dir',b,'-R','^unit_utils$','--no-tests=error','--output-on-failure');assert '100% tests passed'in tests[tag]
         env=dict(os.environ)
         if win:
             dll,=[p for p in b.rglob('*.dll') if 'capstone'in p.name.lower()];env['PATH']=str(dll.parent)+os.pathsep+env['PATH']
