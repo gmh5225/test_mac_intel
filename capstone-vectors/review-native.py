@@ -17,12 +17,17 @@ for h in sorted((r/'native').iterdir()):
     hosts[h.name]['record_guards']=guards;hosts[h.name]['program_hits']=hits
     hosts[h.name]['placement']={t:rd(h/('record-placement-'+t+'.json')) for t in ('base','lane','word')}
     hosts[h.name]['sections']={t:rd(h/('program-sections-'+t+'.json')) for t in ('base','lane','word')}
-    assert all(z==['X86Mapping.c.o'] for z in linked['changed'].values())
-    ex=rd(h/'lookup-domain.json');assert all(v==[65540*32,256] for v in ex.values()) and set(ex)==set(src)
-    hosts[h.name]['lookup_domain']=ex
-    for z in hits.values():
-        assert all(v==z['base'] and len(v)==10 for v in z.values())
-        assert all(a<=b for a,b in zip(z['base'][2:6],z['base'][6:]))
+    assert all('X86DisassemblerDecoder.c.o' in v and all(obj.startswith('X86')for obj in v) for tag,v in linked['changed'].items())
+    for name,z in hits.items():
+        assert all(len(v)==6 and v[:2]==z['base'][:2] for v in z.values())
+        assert all(z['word'][j]<=z['lane'][j]<=z['base'][j] for j in range(2,6))
+    assert all(v['base']==v['word']==v['lane'] for v in hits.values())
+    restored=rd(h/'recovered-functions.json');assert len(restored['audits']['word'])==6 and set(restored['performance'])=={'0','1','2'}
+    rec={}
+    for k,z in restored['performance'].items():
+        assert all(row[2:4]==[3277,0]for row in z['once'].values())
+        rec[k]={a+'/'+b:[bounds([v[b][i]/v[a][i]for v in z['blocks']])for i in (0,1)]for a in ('lane','word','public-word')for b in z['once'] if b!=a}
+    hosts[h.name]['recovered']=dict(shares=rec,audits=restored['audits'],records=restored['records'])
     for name,row in timing.items():
         assert len(row['checks'])==6 and all(z==row['checks']['base']for z in row['checks'].values())
         for t,b in [('word','base'),('lane','base'),('word','lane')]:
@@ -36,5 +41,5 @@ for contrast,cases in cells.items():
         hs=[h for h,z in hosts.items()if z['isa']==isa]
         repeat.setdefault(contrast,{})[isa]={k:[name for name,z in cases.items()if all(z[h]['direction']==v for h in hs)]for k,v in [('gains',1),('losses',-1)]}
 proof=dict(complete=True,run=run,source=src,hosts=hosts,comparisons=cells,repeated=repeat)
-for f in ('register-pair-lookup-results','decision','native-review'):(r/(f+'.json')).write_text(json.dumps(proof,indent=2)+'\n')
+for f in ('ifma-current-performance','decision','native-review'):(r/(f+'.json')).write_text(json.dumps(proof,indent=2)+'\n')
 print({k:{a:{d:len(z)for d,z in h.items()}for a,h in v.items()}for k,v in repeat.items()})
