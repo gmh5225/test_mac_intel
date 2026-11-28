@@ -1,7 +1,7 @@
-name: Measure fixed-size i386 address spellings on PE and ELF with dynamic width counts, guard pages and canonical table regeneration
+name: Separate instruction byte copies from hexadecimal operand writes in native scalar immediates on real mixed-ISA clients
 on:
   push:
-    branches: [codex/i386-base-disp8-writer]
+    branches: [codex/scalar-immediate-copy-or-digits]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 0863317f25561b495c449fafb9cd37af1772599f
+          ref: 89d709a3c9ff6cd1bd11c7a8c8d4bcfe10360f2f
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: d57e948ac5c56793740a21f96b9ae4791ac16067
+          ref: 9c3e8a4c8f861521b40be6a81e07315347c81e94
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-address-writers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: scalar-immediate-writers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

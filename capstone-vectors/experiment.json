@@ -1,6 +1,6 @@
 {
-  "checkout_commit": "0863317f25561b495c449fafb9cd37af1772599f",
-  "checkout_tree": "571b7fef3b91d1f9f611ff9a1b273ea79243e839",
+  "checkout_commit": "89d709a3c9ff6cd1bd11c7a8c8d4bcfe10360f2f",
+  "checkout_tree": "01bba6284dc2819d5860a6534392cc303ea243d0",
   "iced_revision": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
   "samples": {
     "putty-32-0.85": "whole-text",
@@ -261,11 +261,11 @@
       "excluded_incompatible_extents": []
     }
   },
-  "neverd": "d57e948ac5c56793740a21f96b9ae4791ac16067",
+  "neverd": "9c3e8a4c8f861521b40be6a81e07315347c81e94",
   "drivers": {
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Measure canonical i386 memory address bases and disp8 closing tokens, incl. their dynamic frequency on real programs, checked against the ordinary Intel printer and poisoned records across SIB, displacement widths and truncation."
+  "criteria": "Separate hexadecimal operand rendering from copying instruction bytes, two observed sources of variable-width memcpy. Compare complete records, guard-page tails and original consumers."
 }

@@ -46,7 +46,7 @@ try:
         if tag!='base':
             fix=src[tag];patch=r/(tag+'.patch')
             assert fix['parent']==q['commit'] and sha(patch)==fix['sha256']
-            run('git','-C',base,'restore','--source='+q['commit'],'--staged','--worktree','--','.')
+            run('git','-C',base,'restore','--staged','--worktree','--source='+q['commit'],'--',relative_header,'arch/X86/X86SimpleOutput.h')
             run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==fix['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
@@ -62,34 +62,33 @@ try:
                 symbols[tag][file.name.partition('-')[0]+'-text']=hashlib.sha256(code.read_bytes()).hexdigest();code.unlink()
             symbols[tag][file.name.partition('-')[0]]=[row.split() for row in defined if row.split() and row.split()[-1] in target]
         save('native-layout',symbols)
-        obj=next(build.rglob('X86Vex32Output.c.o'))
+        obj=next(build.rglob('X86ImmediateOutput.c.o'))
         function_list=get('nm','-S','--defined-only',obj)
         target_functions={}
         for label in ('X86Vex32Output','X86Sse64Output','X86ImmediateOutput'):
             unit=next(build.rglob(label+'.c.o'))
             target_functions[label]=[v for v in get('nm','-S','--defined-only',unit).splitlines() if 'X86_writeSimpleDetail' in v or 'tryOutput' in v]
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines(),detail=target_functions)
-        asm=get('objdump','-d','--disassemble=tryOutput32',obj)
-        object_info[tag]['try32']=asm.splitlines()
+        asm=get('objdump','-d','--disassemble=X86_writeImmediateOutput',obj)
+        object_info[tag]['immediate']=asm.splitlines()
         save('relative-object-info',object_info)
+        run('clang','-O2','-DX86_FINAL_IMMEDIATE_DIGITS','-I',base,'-I',base/'include',r/'numbers.c','-o',w/'numbers')
+        digits=int(get(w/'numbers'));assert digits==1593216,digits
+        save('numeric-domain',dict(checks=digits))
+
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
-    assert set(changed['lane'])<={'X86Vex32Output.c.o'},changed
-    assert 'X86Vex32Output.c.o' in changed['word'] and all(name.startswith('X86') for name in changed['word']),changed
+    assert all(z==['X86ImmediateOutput.c.o'] for z in changed.values()),changed
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'pairs.cpp','-ldl','-o',w/'pairs')
     guards={tag:list(map(int,get(w/'pairs',w/'base.so',w/(tag+'.so')).split())) for tag in src}
     assert guards['lane']==guards['word'] and guards['word'][0]==2654208 and guards['word'][2]==9216,guards
     save('pair-boundaries',guards)
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'addresses.cpp','-ldl','-o',w/'targets')
-    targets={t:list(map(int,get(w/'targets',w/'base.so',w/(t+'.so')).split())) for t in src}
-    assert targets['lane']==targets['word'] and targets['word'][2]==7168
-    save('independent-addresses',targets)
-    run('clang++','-O2','-std=c++17','-I',base/'include',base/'suite/synctools/x86_simple_output.cpp',lib,'-o',w/'generate')
-    gen=get(w/'generate','--i386-disp8-endings');inc=base/'arch/X86/X86GenDisp8Ending32.inc'
-    assert gen==inc.read_text()
-    save('generated-ending',dict(count=256,sha256=sha(inc)))
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'immediates.cpp','-ldl','-o',w/'immediates')
+    targets={t:int(get(w/'immediates',w/'base.so',w/(t+'.so'))) for t in src}
+    assert set(targets.values())=={786432}
+    save('immediate-boundaries',targets)
     os.link(w/'x86-base',w/'runner')
     for route in ('public','fixed'):run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
@@ -121,24 +120,6 @@ try:
     verify_ranges(w,save)
     from compare import run_programs
     run_programs(r,w,cases,foreign,save)
-    # Rebuild a separate observer only after all uninstrumented measurements.
-    run('git','-C',base,'restore','--source='+q['commit'],'--staged','--worktree','--','.')
-    unit=base/'arch/X86/X86Vex32Output.c'
-    the=unit.read_text();key='#define X86_BASE_ONLY_SIB';assert the.count(key)==1
-    unit.write_text(the.replace(key,'static uint64_t measure_counts[6];\n__attribute__((visibility("default"))) const uint64_t *measure_address_counters(void) { return measure_counts; }\n'+key))
-    hdr=base/'arch/X86/X86MemoryOutputImpl.h';v=hdr.read_text();key='\treturn true;';assert v.count(key)==1
-    hdr.write_text(v.replace(key,'#ifdef X86_BASE_ONLY_SIB\n\t++measure_counts[disp_size == 4 ? 2 : disp_size];\n\tmeasure_counts[3] += sib;\n\tmeasure_counts[4] += disp32_only;\n\tmeasure_counts[5] += index != NULL;\n#endif\n'+key))
-    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-    run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/'observer.so')
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'probe.cpp','-ldl','-o',w/'observe')
-    census={}
-    for name,bits,f,spans,_ in fixtures:
-        if bits!=32:continue
-        by=[list(map(int,get(w/'observe',w/'observer.so',f,w/(name+'.tsv'),str(opt)).split())) for opt in range(2)]
-        assert by[0]==by[1] and len(by[0])==8,census
-        census[name]=by[0]
-    assert len(census)==3 and any(z[3]>0 for z in census.values())
-    save('address-census',census)
     save('complete',dict(complete=True,source=src,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

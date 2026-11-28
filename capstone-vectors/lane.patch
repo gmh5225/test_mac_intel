@@ -1,19 +1,52 @@
-diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
-index 38add9f0..0e49da59 100644
---- a/arch/X86/X86MemoryOutputImpl.h
-+++ b/arch/X86/X86MemoryOutputImpl.h
-@@ -173,8 +173,14 @@ bool X86_writeMemoryOutput(
- 		out += 3;
- #endif
+diff --git a/arch/X86/X86ImmediateOutput.c b/arch/X86/X86ImmediateOutput.c
+index 45de9b87..980d1597 100644
+--- a/arch/X86/X86ImmediateOutput.c
++++ b/arch/X86/X86ImmediateOutput.c
+@@ -10,6 +10,7 @@
+ 	!defined(_WIN32_WCE)
+ #include "X86SimpleOutput.h"
+ 
++#define X86_FINAL_IMMEDIATE_DIGITS
+ #include "X86UnsignedImmediate.h"
+ 
+ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
+diff --git a/arch/X86/X86UnsignedImmediate.h b/arch/X86/X86UnsignedImmediate.h
+index 6f3953cc..380e61f8 100644
+--- a/arch/X86/X86UnsignedImmediate.h
++++ b/arch/X86/X86UnsignedImmediate.h
+@@ -4,6 +4,10 @@
+ #ifndef CS_X86_UNSIGNED_IMMEDIATE_H
+ #define CS_X86_UNSIGNED_IMMEDIATE_H
+ 
++#ifdef X86_FINAL_IMMEDIATE_DIGITS
++#include "../../MathExtras.h"
++#endif
++
+ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ {
+ 	if (value <= HEX_THRESHOLD) {
+@@ -11,6 +15,16 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ 		return out + 1;
  	} else {
-+#ifdef X86_BASE_ONLY_SIB
-+		/* Each of the eight i386 address registers has a three-letter name. */
-+		memcpy(out, base->name, 4);
-+		out += 3;
+ 		static const char digits[] = "0123456789abcdef";
++#ifdef X86_FINAL_IMMEDIATE_DIGITS
++		const unsigned count = (67U - CountLeadingZeros_64(value)) / 4;
++		memcpy(out, "0x", 2);
++		char *end = out + 2 + count, *p = end;
++		do {
++			*--p = digits[value & 15];
++			value >>= 4;
++		} while (value);
++		return end;
 +#else
- 		memcpy(out, base->name, sizeof(base->name));
- 		out += base->length;
+ 		char temp[16], *end = temp + sizeof(temp), *start = end;
+ 		uint64_t n = value;
+ 		do {
+@@ -20,6 +34,7 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ 		memcpy(out, "0x", 2);
+ 		memcpy(out + 2, start, end - start);
+ 		return out + 2 + (end - start);
 +#endif
  	}
- 	if (index)
- 		out = X86_writeScaledIndex(out, index, scale_bits);
+ }
+ 
