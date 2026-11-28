@@ -41,65 +41,24 @@ try:
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
     ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
     run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
-    images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};changed_files=['CMakeLists.txt','cs.c','cs_priv.h','arch/X86/X86DisassemblerDecoder.c','cs_disasm_internal.h','arch/X86/X86Sse64Output.c','arch/X86/X86Vex32Output.c']
-    layouts={}
-    bindings={}
-    for tag in ('base','lane','word'):
-        if tag!='base':
-            fix=src[tag];patch=r/(tag+'.patch')
-            assert fix['parent']==q['commit'] and sha(patch)==fix['sha256']
-            run('git','-C',base,'restore','--staged','--worktree','--source='+q['commit'],'--',*changed_files)
-            run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==fix['tree']
+    import shlex
+    images={};candidate=rd(r/'word.json')
+    for tag in ('base','word'):
+        if tag=='word':
+            assert candidate['parent']==q['commit'] and sha(r/'word.patch')==candidate['sha256']
+            run('git','-C',base,'apply','--index',r/'word.patch')
+            assert get('git','-C',base,'write-tree').strip()==candidate['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
-        run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
-        run('clang++',w/'foreign.o',lib,*flags,'-o',w/('ordinary-'+tag))
-        import shlex
-        compiler=next(z for z in rd(build/'compile_commands.json') if Path(z['file']).name=='cs.c')
-        cmd=shlex.split(compiler['command']);end=cmd.index('-c');cmd=cmd[:end];cmd=cmd[:cmd.index('-o')]
-        run(*cmd,'-I',base,r/'layout.c','-o',w/'layout',cwd=compiler['directory'])
-        offsets=list(map(int,get(w/'layout').split()));layouts[tag]=offsets
-        if tag!='base':
-            assert offsets[:-1]==layouts['base'] and offsets[5]<offsets[-1]<offsets[6],(tag,layouts)
-        save('handle-layouts',layouts)
-        wraps=(['-DSPLIT_ROUTE','-Wl,--wrap=X86_iterText32','-Wl,--wrap=X86_iterText64']if tag=='word' else ['-Wl,--wrap=X86_disasmIterText'])
-        run('clang','-fPIC','-shared','-I',base/'include',r/'export.c',r/'handoff.c',*(['-DPUBLIC_HANDOFF']if tag!='base' else []),*wraps,'-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
-        bindings[tag]={}
-        for client in ('ordinary','foreign','x86'):
-            exe=w/(client+'-'+tag)
-            lines=[v.split()for v in get('nm','-n','--defined-only',exe).splitlines()]
-            names={v[-1]:v[0] for v in lines if len(v)>=3}
-            assert 'cs_disasm_iter' in names
-            selected=[name for name in ('X86_disasmIterText','X86_disasmIter32') if name in names]
-            assert len(selected)==(0 if tag=='base' and client=='ordinary' else 2),(tag,client,selected)
-            bindings[tag][client]={'public':names['cs_disasm_iter'],'records':{k:names[k] for k in selected}}
-        import ctypes
-        handoffs=ctypes.CDLL(str(w/(tag+'.so'))).public_reader_handoffs()
-        assert handoffs==(0 if tag=='base' else 17),(tag,handoffs)
-        bindings[tag]['x86']['public_text_handoffs']=handoffs
-        save('actual-bindings',bindings)
-        symbols[tag]={}
-        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86Vex32Output.c.o'))):
-            defined=get('nm','-S','-n','--defined-only',file).splitlines()
-            target={'tryOutput32','tryOutput64','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
-            if file.name.startswith(('x86-','foreign-')):
-                import hashlib
-                code=w/'code.bin';run('objcopy','--dump-section','.text='+str(code),file)
-                symbols[tag][file.name.partition('-')[0]+'-text']=hashlib.sha256(code.read_bytes()).hexdigest();code.unlink()
-            symbols[tag][file.name.partition('-')[0]]=[row.split() for row in defined if row.split() and row.split()[-1] in target]
-        save('native-layout',symbols)
-        objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
-        images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
-    changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
-    save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
-    for tag,objects in changed.items():
-        expected={'cs.c.o','X86DisassemblerDecoder.c.o'} | ({'X86Vex32Output.c.o','X86Sse64Output.c.o'} if tag=='word' else set())
-        assert set(objects)==expected,(tag,objects,expected)
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'options.cpp','-ldl','-o',w/'options')
-    options={tag:list(map(int,get(w/'options',w/'base.so',w/(tag+'.so')).split())) for tag in src}
-    assert options['lane']==options['word'] and options['lane'][0]>500000 and options['lane'][2]>0;save('entry-options',options)
+        cfg=next(row for row in rd(build/'compile_commands.json')if Path(row['file']).name=='cs.c')
+        cmd=shlex.split(cfg['command']);obj=w/'route.o'
+        cmd[cmd.index('-o')+1]=str(obj);cmd[cmd.index('-c')+1]=str(r/'route.c');cmd.extend(['-I',str(base)])
+        run(*cmd,cwd=cfg['directory'])
+        run('clang++',w/'driver.o',obj,'-Wl,--wrap=cs_malloc',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
+        run('clang++',w/'foreign.o',w/'ref.o',obj,'-Wl,--wrap=cs_malloc',lib,*flags,'-o',w/('foreign-'+tag))
+        images[tag]={t:dict(sha=sha(w/(t+'-'+tag)),ino=(w/(t+'-'+tag)).stat().st_ino) for t in ('x86','foreign')}
+        images[tag]['archive']=sha(lib)
     os.link(w/'x86-base',w/'runner')
-    for route in ('public','fixed'):run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))
+    save('two-images',dict(images=images,candidate=candidate,checkout=q))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     cases={}
@@ -125,10 +84,8 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
-    from boundaries import verify_ranges
-    verify_ranges(w,save)
     from compare import run_programs
     run_programs(r,w,cases,foreign,save)
-    save('complete',dict(complete=True,source=src,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
+    save('complete',dict(complete=True,source=candidate,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

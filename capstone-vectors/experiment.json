@@ -267,5 +267,5 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Use the same core handle across option and mode transitions; differentiate cached routing from removing repeated cursor and exact-width admission checks."
+  "criteria": "Separate the change of x86 public text route within one executable from the effects of changing the linked production code."
 }
