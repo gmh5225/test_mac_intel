@@ -66,8 +66,23 @@ try:
         assert records==[[z['valid'],z['invalid']]]*2
         for mode in (0,1,2):cases[name+'/'+str(mode)]=(mode,f,path,bits)
     assert len(cases)==12
-    from observe import measure_all
-    measure_all(r,w,cases,save)
+    clean=sha(w/'runner')
+    # Only the separate prepass binary links the counters and output probes.
+    import shlex
+    original=(base/'cs.c').read_text();marker='/* Keep the generic copy specialized';assert original.count(marker)==1
+    orig=original.replace(marker,'unsigned long long observed_text_splits;'+chr(10)+marker);needle=chr(9)+'SStream_trimls(OS);';assert orig.count(needle)==1
+    (base/'cs.c').write_text(orig.replace(needle,chr(9)+'++observed_text_splits;'+chr(10)+needle))
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    probes=[]
+    for bits,unit in ((32,'X86Vex32Output.c'),(64,'X86Sse64Output.c')):
+        row=next(v for v in rd(build/'compile_commands.json') if Path(v['file']).name==unit)
+        args=shlex.split(row['command']);obj=w/('probe'+str(bits)+'.o')
+        args[args.index('-o')+1]=str(obj);args[args.index('-c')+1]=str(r/('probe'+str(bits)+'.c'))
+        run(*args,'-I',base,cwd=row['directory']);probes.append(obj)
+    run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'label.cpp',*probes,lib,*flags,'-o',w/'label')
+    assert sha(w/'runner')==clean
+    import windows
+    windows.visit(r,w,cases,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
