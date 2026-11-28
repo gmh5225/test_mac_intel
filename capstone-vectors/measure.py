@@ -43,7 +43,7 @@ try:
     from spans import ranges
     subjects_meta=subjects(w);assert subjects_meta==m['provenance']
     save('frozen-subjects',subjects_meta)
-    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
+    if sys.platform.startswith("linux"):os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     cases={};receipts={}
     for name,meta in subjects_meta.items():
         bits=str(meta['bits']);f=w/(name+'.text');prefix=w/name
@@ -68,6 +68,20 @@ try:
     assert len(cases)==12
     from observe import measure_all
     measure_all(r,w,cases,save)
-    save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
+    natural=sha(w/'runner')
+    original=base/'cs.c';code=original.read_text();marker='SStream_trimls(OS);'
+    assert code.count(marker)==1
+    original.write_text('unsigned long long observed_text_splits;'+chr(10)+code.replace(marker,'++observed_text_splits;'+chr(10)+chr(9)+marker))
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'count.cpp',lib,'-o',w/'routes')
+    route={}
+    for name,z in receipts.items():
+        _,image,path,bits=cases[name+'/1']
+        route[name]=list(map(int,get(w/'routes',bits,image,path).split()))
+        assert route[name][:2]==[z['valid'],z['invalid']]
+    assert natural==sha(w/'runner') and len(route)==4
+    save('routes',route)
+    arch=platform.machine();model=get('sysctl','-n','machdep.cpu.brand_string').strip() if sys.platform=='darwin' else get('lscpu')
+    save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=model,system=platform.system(),machine=arch,cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

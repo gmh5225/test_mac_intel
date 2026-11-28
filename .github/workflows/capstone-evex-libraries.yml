@@ -1,7 +1,7 @@
-name: Compare Capstone and iced on complete real zlib code sections for Windows and Linux at both x86 widths
+name: Compare the same zlib code and both public formatters across four native platform and host combinations
 on:
   push:
-    branches: [codex/zlib-windows-linux-two-widths]
+    branches: [codex/host-zlib-release-and-iced]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -15,6 +15,10 @@ jobs:
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
+          - { host: macos-15, cc: clang, replica: 1 }
+          - { host: macos-15, cc: clang, replica: 2 }
+          - { host: macos-15-intel, cc: clang, replica: 1 }
+          - { host: macos-15-intel, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -27,13 +31,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 19cb1f66cb67d44e47ae8d4a10686549cb75e73f
+          ref: 1644916677548999b3cbeb4c6833a8760dc762ff
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 298e97b8ad630a2a9d1490724a53d8e789c9ae63
+          ref: ab44fb41a3080fda467370ab58741807eba81909
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +61,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: zlib-platform-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: host-zlib-release-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
