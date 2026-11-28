@@ -1,51 +1,83 @@
 #!/usr/bin/env python3
-"""Execute each skipped KVM comparison on its own and retain its actual disposition."""
+"""Measure KVM access and run the three CPU comparisons in separate processes."""
 import argparse
+import fcntl
+import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 from xml.etree import ElementTree
+
+from software_semantics import EXECUTION_COUNTS, KVM_ORACLE, MODE
+
+NATIVE_TESTS = (
+    KVM_ORACLE,
+    MODE + "OriginalDeadlineMsrsAndPendingEdgesMatchKvm",
+    MODE + "SoftwareSmmSaveMapAndEditedRsmMatchKvm",
+)
+
+
+def probe_device():
+    device = Path("/dev/kvm")
+    result = {"euid": os.geteuid(), "egid": os.getegid(), "groups": os.getgroups()}
+    try:
+        info = device.stat()
+        result.update(mode=oct(stat.S_IMODE(info.st_mode)), owner=info.st_uid, group=info.st_gid,
+                      device=[os.major(info.st_rdev), os.minor(info.st_rdev)])
+        with device.open("r+b", buffering=0) as stream:
+            result["api_version"] = fcntl.ioctl(stream, 0xAE00)
+    except OSError as error:
+        result.update(errno=error.errno, error=error.strerror)
+    return result
+
+
+def compare(binary, out, name):
+    xml = out / (name + ".xml")
+    command = [binary, "--gtest_filter=" + name, "--gtest_output=xml:" + str(xml)]
+    before = probe_device()
+    with (out / (name + ".log")).open("w") as log:
+        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
+    after = probe_device()
+    test, = ElementTree.parse(xml).iter("testcase")
+    if test.get("classname") + "." + test.get("name") != name or test.get("status") != "run":
+        raise ValueError(f"Incorrect test in KVM receipt for {name}")
+    observed = {"name": name, "result": test.get("result"), "before": before, "after": after}
+    skipped = test.find("skipped")
+    if skipped is None:
+        prop, expected = EXECUTION_COUNTS[name]
+        observed["properties"] = {p.get("name"): p.get("value") for p in test.iter("property")}
+        if test.get("result") != "completed" or observed["properties"].get(prop) != str(expected):
+            raise ValueError(f"Missing {expected} native observations for {name}")
+    else:
+        observed["reason"] = skipped.get("message")
+        if test.get("result") != "skipped" or "KVM" not in observed["reason"]:
+            raise ValueError(f"Unexpected disposition for {name}")
+        if trace := shutil.which("strace"):
+            with (out / (name + ".open.log")).open("w") as log:
+                subprocess.run([trace, "-f", "-e", "trace=open,openat", "-P", "/dev/kvm",
+                                binary, "--gtest_filter=" + name],
+                               stdout=log, stderr=subprocess.STDOUT, check=True)
+    return observed
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    for name in ("source", "build", "output"):
+        parser.add_argument("--" + name, type=Path, required=True)
     args = parser.parse_args()
     out = args.output.resolve()
-    report = json.loads((out / "software.json").read_text())
-    descriptor = json.loads((out / "kvm.json").read_text())
+    out.mkdir(parents=True, exist_ok=True)
+    source = subprocess.check_output(["git", "-C", args.source, "rev-parse", "HEAD"], text=True).strip()
     binary = args.build.resolve() / "bin/NeverDX64PagedExecutionTests"
-    comparisons = []
-    if descriptor.get("api_version") == 12:
-        for case in report["cases"]:
-            if case["status"] != "skipped" or "KVM" not in case["reason"]:
-                continue
-            name = case["name"]
-            xml = out / (name + ".xml")
-            command = [binary, "--gtest_filter=" + name, "--gtest_output=xml:" + str(xml)]
-            with (out / (name + ".log")).open("w") as log:
-                result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT)
-            root = ElementTree.parse(xml).getroot()
-            test, = root.iter("testcase")
-            if test.get("classname") + "." + test.get("name") != name or result.returncode:
-                raise RuntimeError(f"Native comparison failed: {name}")
-            observed = {"name": name, "result": test.get("result")}
-            skipped = test.find("skipped")
-            if skipped is not None:
-                observed["reason"] = skipped.get("message")
-                if trace := shutil.which("strace"):
-                    with (out / (name + ".open.log")).open("w") as log:
-                        subprocess.run([trace, "-f", "-e", "trace=open,openat", "-P", "/dev/kvm",
-                                        binary, "--gtest_filter=" + name],
-                                       stdout=log, stderr=subprocess.STDOUT, check=True)
-            else:
-                observed["properties"] = {p.get("name"): p.get("value") for p in test.iter("property")}
-            comparisons.append(observed)
-    result = {"source_commit": report["source_commit"], "kvm": descriptor, "comparisons": comparisons}
-    (out / "kvm-comparisons.json").write_text(json.dumps(result, indent=2) + "\n")
-    print(json.dumps(result))
+    with binary.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    results = {"source_commit": source, "test_binary_sha256": digest, "kvm": probe_device(),
+               "comparisons": [compare(binary, out, name) for name in NATIVE_TESTS]}
+    (out / "kvm-comparisons.json").write_text(json.dumps(results, indent=2) + "\n")
+    print(json.dumps(results))
 
 
 if __name__ == "__main__":
