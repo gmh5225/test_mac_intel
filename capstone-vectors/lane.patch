@@ -1,25 +1,21 @@
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..70f452ef 100644
+index 21414e7a..6473fe10 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -239,11 +239,20 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 			&regs[form == X86_SIMPLE_REG_RM ? reg : rm];
- 		const struct X86SimpleRegister *b =
- 			&regs[form == X86_SIMPLE_REG_RM ? rm : reg];
-+#ifdef X86_MEMORY32_OUTPUT
-+		/* The unprefixed i386 register forms use AL..BH (two characters)
-+		 * or EAX..EDI (three). Both names include a NUL within four bytes. */
-+		memcpy(insn->op_str, a->name, 4);
-+		char *separator = insn->op_str + 2 + (opcode & 1);
-+		memcpy(separator, ", ", 2);
-+		memcpy(separator + 2, b->name, 4);
+@@ -181,7 +181,16 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 	insn->id = row->id;
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++#if defined(X86_FIXED_OUTPUT) && !X86_FIXED_WIDE
++	/* Fixed spellings and register names replace the first name-sized
++	 * block. A relative target can be as short as one digit. */
++	const size_t head = sizeof(x86_simple_registers[0][0].name);
++	memset(insn->op_str + head, 0, sizeof(insn->op_str) - head);
++	if (relative)
++		memset(insn->op_str, 0, head);
 +#else
- 		memcpy(insn->op_str, a->name, sizeof(a->name));
- 		char *separator = insn->op_str + a->length;
- 		separator[0] = ',';
- 		separator[1] = ' ';
- 		memcpy(separator + 2, b->name, sizeof(b->name));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
 +#endif
- 		first = a->reg;
- 		second = b->reg;
- 		insn->bytes[1] = code[1];
+ 	insn->bytes[0] = code[0];
+ 	if (form == X86_SIMPLE_FIXED) {
+ 		if (has_rex) {

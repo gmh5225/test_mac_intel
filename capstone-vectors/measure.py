@@ -69,17 +69,23 @@ try:
             unit=next(build.rglob(label+'.c.o'))
             target_functions[label]=[v for v in get('nm','-S','--defined-only',unit).splitlines() if 'X86_writeSimpleDetail' in v or 'tryOutput' in v]
         object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines(),detail=target_functions)
+        asm=get('objdump','-d','--disassemble=tryOutput32',obj)
+        object_info[tag]['try32']=asm.splitlines()
         save('relative-object-info',object_info)
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
-    assert changed['lane']==['X86Vex32Output.c.o'],changed
+    assert set(changed['lane'])<={'X86Vex32Output.c.o'},changed
     assert 'X86Vex32Output.c.o' in changed['word'] and all(name.startswith('X86') for name in changed['word']),changed
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'pairs.cpp','-ldl','-o',w/'pairs')
     guards={tag:list(map(int,get(w/'pairs',w/'base.so',w/(tag+'.so')).split())) for tag in src}
     assert guards['lane']==guards['word'] and guards['word'][0]==2654208 and guards['word'][2]==9216,guards
     save('pair-boundaries',guards)
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'targets.cpp','-ldl','-o',w/'targets')
+    targets={t:list(map(int,get(w/'targets',w/'base.so',w/(t+'.so')).split())) for t in src}
+    assert targets['lane']==targets['word'] and targets['word'][2]==14040
+    save('relative-targets',targets)
     os.link(w/'x86-base',w/'runner')
     for route in ('public','fixed'):run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')

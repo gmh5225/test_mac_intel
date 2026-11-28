@@ -1,39 +1,65 @@
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index 3105a881..7f292747 100644
+index 3105a881..0d38bc33 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
-@@ -206,7 +206,8 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
+@@ -183,11 +183,9 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
+ 	return out + length;
+ }
+ 
+-static inline void X86_writeSimpleDetail(cs_detail *detail,
+-					 const struct X86SimpleOutput *row,
+-					 uint8_t opcode, uint8_t rex,
+-					 uint8_t modrm, uint16_t first,
+-					 uint16_t second)
++static inline void X86_initSimpleDetail(cs_detail *detail,
++					const struct X86SimpleOutput *row,
++					uint8_t opcode, uint8_t rex, uint8_t modrm)
+ {
+ 	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+ 	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
+@@ -206,6 +204,16 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
  	x86->encoding.imm_offset = row->imm_offset;
  	x86->encoding.imm_size = row->imm_size;
  	x86->op_count = row->operand_count;
--	for (unsigned i = 0; i < x86->op_count; ++i) {
-+	/* The generated scalar row contains at most two explicit operands. */
-+	for (unsigned i = 0; i < ARR_SIZE(row->ops) && i < x86->op_count; ++i) {
++}
++
++static inline void X86_writeSimpleDetail(cs_detail *detail,
++					 const struct X86SimpleOutput *row,
++					 uint8_t opcode, uint8_t rex,
++					 uint8_t modrm, uint16_t first,
++					 uint16_t second)
++{
++	X86_initSimpleDetail(detail, row, opcode, rex, modrm);
++	cs_x86 *x86 = &detail->x86;
+ 	for (unsigned i = 0; i < x86->op_count; ++i) {
  		cs_x86_op *op = &x86->operands[i];
  		op->type = X86_OP_REG;
- 		op->reg = (x86_reg)(i ? second : first);
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..70f452ef 100644
+index 21414e7a..529156c9 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -239,11 +239,20 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 			&regs[form == X86_SIMPLE_REG_RM ? reg : rm];
- 		const struct X86SimpleRegister *b =
- 			&regs[form == X86_SIMPLE_REG_RM ? rm : reg];
-+#ifdef X86_MEMORY32_OUTPUT
-+		/* The unprefixed i386 register forms use AL..BH (two characters)
-+		 * or EAX..EDI (three). Both names include a NUL within four bytes. */
-+		memcpy(insn->op_str, a->name, 4);
-+		char *separator = insn->op_str + 2 + (opcode & 1);
-+		memcpy(separator, ", ", 2);
-+		memcpy(separator + 2, b->name, 4);
-+#else
- 		memcpy(insn->op_str, a->name, sizeof(a->name));
- 		char *separator = insn->op_str + a->length;
- 		separator[0] = ',';
- 		separator[1] = ' ';
- 		memcpy(separator + 2, b->name, sizeof(b->name));
-+#endif
- 		first = a->reg;
- 		second = b->reg;
- 		insn->bytes[1] = code[1];
+@@ -252,16 +252,20 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		*insn_size = insn->size = 2 + has_rex;
+ 	}
+ 	if (insn->detail) {
+-		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
+-				      first, second);
+ 		if (relative) {
++			X86_initSimpleDetail(insn->detail, row, opcode, rex, modrm);
+ 			cs_x86 *x = &insn->detail->x86;
+ 			if (escaped) {
+ 				x->opcode[0] = 0x0f;
+ 				x->opcode[1] = opcode;
+ 			}
+-			x->operands[0].type = X86_OP_IMM;
+-			x->operands[0].imm = (int64_t)target;
++			cs_x86_op *op = &x->operands[0];
++			op->type = X86_OP_IMM;
++			op->imm = (int64_t)target;
++			op->size = row->ops[0].size;
++			op->access = (cs_ac_type)row->ops[0].access;
++		} else {
++			X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm, first, second);
+ 		}
+ 	}
+ 	return true;

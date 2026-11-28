@@ -1,6 +1,6 @@
 {
-  "checkout_commit": "5f1c7f8088b86441678bec68256ba6e36100a71e",
-  "checkout_tree": "1fd88d6479ff0098123d498fee9044ead29c2586",
+  "checkout_commit": "0863317f25561b495c449fafb9cd37af1772599f",
+  "checkout_tree": "571b7fef3b91d1f9f611ff9a1b273ea79243e839",
   "iced_revision": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
   "samples": {
     "putty-32-0.85": "whole-text",
@@ -261,11 +261,11 @@
       "excluded_incompatible_extents": []
     }
   },
-  "neverd": "ac9547fc09bb01d67e7c6d0c023aa95ddfd4f85b",
+  "neverd": "d57e948ac5c56793740a21f96b9ae4791ac16067",
   "drivers": {
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Check i386 register spellings and bounded scalar detail slots using complete records and timed real binaries."
+  "criteria": "Measure skipped redundant spelling stores independently from constructing scalar branch operands in their final immediate type. Verify poisoned ABI tails and wrapped branch targets."
 }
