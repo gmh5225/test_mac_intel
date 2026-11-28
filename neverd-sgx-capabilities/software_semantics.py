@@ -58,6 +58,11 @@ TESTS = {
         "X86ModeSgxThreadTest.EncluEncodingFaultsPrecedeLeafAndOperandAccess",
         "X86ModeSgxThreadTest.EnclaveKeyAndReportFaultBeforePrivateOperands",
         "X86ModeSgxThreadTest.BoundKeyPlatformChecksVersionsBeforeWriting",
+        "X86ModeSgxThreadTest.WideKeyWritesExactly32BytesWithAnAliasedRequest",
+        "X86ModeSgxThreadTest.WideKeyDoesNotReuseThe128BitProvider",
+        "X86ModeSgxThreadTest.Report2RejectsTheFullSubtypeAfterCheckingOperands",
+        "X86ModeSgxThreadTest.Report2AuthenticatesAllFieldsBeforePublishing",
+        "X86ModeSgxThreadTest.CompiledBodiesReadTheUpperHalfOfTheWideKey",
         "X86ModeSgxThreadTest.LocalReportMatchesIntelSDKWithAliasedDataAndOutput",
         "X86ModeSgxThreadTest.ReportSerializesKssIdentityAndZeroesReservedBytes",
         "X86ModeSgxThreadTest.KeyAndReportCheckOperandsInArchitecturalOrder",
@@ -81,6 +86,14 @@ TESTS = {
     ],
 }
 KVM_ORACLE = "X86ModeExecutionTest.OriginalModeWritesChooseTheNativeEventFrame"
+
+EXECUTION_COUNTS = {
+    "X86ModeSgxThreadTest.CompiledBodiesUseTheAcceptedPrivatePage": ("compiled_executions", 8),
+    "X86ModeSgxThreadTest.CompiledBodiesReadTheUpperHalfOfTheWideKey": ("compiled_executions", 8),
+    KVM_ORACLE: ("continuous_native_event_comparisons", 5),
+    MODE + "OriginalDeadlineMsrsAndPendingEdgesMatchKvm": ("cpu_comparisons", 8),
+}
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -116,8 +129,16 @@ def main():
                     (name == MODE + "OriginalDeadlineMsrsAndPendingEdgesMatchKvm" and
                      ("KVM TSC-deadline timer unavailable" in reason or "KVM unavailable:" in reason))
                 )
-                report["cases"].append({"name": name, "status": status,
-                                        **({"reason": reason} if unavailable_oracle else {})})
+                row = {"name": name, "status": status}
+                if unavailable_oracle:
+                    row["reason"] = reason
+                if status == "passed" and name in EXECUTION_COUNTS:
+                    prop, expected = EXECUTION_COUNTS[name]
+                    observed = {p.get("name"): p.get("value") for p in case.iter("property")}
+                    if observed.get(prop) != str(expected):
+                        raise ValueError(f"{name} recorded {prop}={observed.get(prop)}, expected {expected}")
+                    row[prop] = expected
+                report["cases"].append(row)
                 failed |= (status != "passed" and not unavailable_oracle) or name in seen
                 seen.add(name)
         failed |= bool(code) or seen != set(names)
