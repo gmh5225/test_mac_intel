@@ -24,10 +24,14 @@ on:
         description: Optional prior run with the same NeverC revision and its compiler receipt
         type: string
         default: ''
+      neverc_revision:
+        description: Exact NeverC revision for the native 64-bit translation checks
+        type: string
+        default: 5a70f355ef14d30454128ff29b867044f7b9c583
       neverd_revision:
         description: NeverD source revision for the Linux software tests
         type: string
-        default: a6c22cea910beec41129574d70f31866ac636fef
+        default: 2e999385dc5a2175c2bf7675e9e2476eabc63919
 
 permissions:
   contents: read
@@ -95,7 +99,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: ${{ inputs.neverd_revision || 'a6c22cea910beec41129574d70f31866ac636fef' }}
+          ref: ${{ inputs.neverd_revision || '2e999385dc5a2175c2bf7675e9e2476eabc63919' }}
           path: NeverD
           persist-credentials: false
       - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba
@@ -108,7 +112,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverC
-          ref: 5a70f355ef14d30454128ff29b867044f7b9c583
+          ref: ${{ inputs.neverc_revision || '5a70f355ef14d30454128ff29b867044f7b9c583' }}
           path: NeverC
           persist-credentials: false
       - name: Install the x64 build tools

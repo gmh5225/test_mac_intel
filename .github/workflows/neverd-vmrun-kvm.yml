@@ -8,6 +8,10 @@ on:
       - .github/workflows/neverd-vmrun-kvm.yml
   workflow_dispatch:
     inputs:
+      neverc_revision:
+        description: Exact NeverC revision from the compiler receipt
+        type: string
+        default: 5a70f355ef14d30454128ff29b867044f7b9c583
       compiler_run:
         description: Prior Linux run with the portable x64 NeverC binary and source receipt for rebuilding with LLVM r17
         type: string
@@ -30,7 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverC
-          ref: 5a70f355ef14d30454128ff29b867044f7b9c583
+          ref: ${{ inputs.neverc_revision || '5a70f355ef14d30454128ff29b867044f7b9c583' }}
           path: NeverC
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -66,11 +70,17 @@ jobs:
             -DLLVM_DIR="$RUNNER_TEMP/neverd-llvm-linux-x86_64/lib/cmake/llvm"
           cmake --build sdk-driver --target emit-vmrun
       - name: Rebuild both generated C routes with the released backend
+        env:
+          EXPECTED_NEVERC: ${{ inputs.neverc_revision || '5a70f355ef14d30454128ff29b867044f7b9c583' }}
         run: |
+          projections=()
+          if test -d compiler-evidence/vmrun-exports; then
+            projections=(--software-projections compiler-evidence)
+          fi
           "$RUNNER_TEMP/fixture-python/bin/python" neverd-vmrun-kvm/rebuild_guests.py --neverc-source NeverC \
             --compiler NeverC/build-portable/bin/neverc --compiler-receipt compiler-evidence/compiler.json \
             --llvm-buildinfo "$RUNNER_TEMP/neverd-llvm-linux-x86_64/BUILDINFO.txt" \
-            --backend sdk-driver/emit-vmrun --work "$RUNNER_TEMP/guest-build" --guests rebuilt-guests
+            --backend sdk-driver/emit-vmrun --expected-neverc "$EXPECTED_NEVERC" --work "$RUNNER_TEMP/guest-build" --guests rebuilt-guests "${projections[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: neverd-r17-kvm-guests

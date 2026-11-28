@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the hosted Linux x64 software owners and retain each execution result."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ TESTS = {
     ],
     "NeverDX64ContinuationExportTests": [
         "X64ContinuationExportTest.SgxTransferRetainsPrefixedInstructionSites",
+        "X64ContinuationExportTest.VmrunTransportsOriginalStateAndStopsAtVmexit",
     ],
     "NeverDX64PagedExecutionTests": [
         MODE + "TaskGateAndNestedIretPublishBothTaskBanks",
@@ -34,8 +36,10 @@ TESTS = {
         MODE + "DeadlineAtHaltWaitsThroughSmiAndRsm",
         MODE + "OriginalDeadlineMsrsAndPendingEdgesMatchKvm",
         MODE + "SmiUsesPrivateRAMAndRsmHonorsFirmwareEdits",
+        MODE + "SoftwareSmmSaveMapAndEditedRsmMatchKvm",
         MODE + "RsmRestoresNormalizedDebugStateAndRejectsInvalidControlsBeforePaeReload",
         MODE + "RsmDebugUsesFirmwareBeforeCommitAndRestoredTablesAfterCommit",
+        MODE + "RsmChecksTheSaveImageBeforeBranchSingleStepping",
         MODE + "InactiveRsmDeliversOriginalUndefinedOpcode",
         MODE + "AuthenticatedCr8WriteSynchronizesTprBeforeTheNextEvent",
         MODE + "MachineCheckReportsRetainBankOwnershipAndPriority",
@@ -88,6 +92,8 @@ TESTS = {
 KVM_ORACLE = "X86ModeExecutionTest.OriginalModeWritesChooseTheNativeEventFrame"
 
 EXECUTION_COUNTS = {
+    MODE + "SoftwareSmmSaveMapAndEditedRsmMatchKvm": ("kvm_save_maps", 2),
+    MODE + "RsmChecksTheSaveImageBeforeBranchSingleStepping": ("software_profile_cases", 9),
     "X86ModeSgxThreadTest.CompiledBodiesUseTheAcceptedPrivatePage": ("compiled_executions", 8),
     "X86ModeSgxThreadTest.CompiledBodiesReadTheUpperHalfOfTheWideKey": ("compiled_executions", 8),
     KVM_ORACLE: ("continuous_native_event_comparisons", 5),
@@ -112,8 +118,13 @@ def main():
         log = output / (binary + ".log")
         command = [args.build.resolve() / "bin" / binary, "--gtest_filter=" + ":".join(names),
                    "--gtest_output=xml:" + str(xml)]
+        env = os.environ.copy()
+        if binary == "NeverDX64ContinuationExportTests":
+            exports = output / "vmrun-exports"
+            exports.mkdir(exist_ok=True)
+            env["NEVERD_ISA_REGRESSION_ARTIFACT_DIR"] = str(exports)
         with log.open("w") as stream:
-            code = subprocess.run(command, cwd=args.source, stdout=stream,
+            code = subprocess.run(command, cwd=args.source, env=env, stdout=stream,
                                   stderr=subprocess.STDOUT).returncode
         print(log.read_text(errors="replace"), flush=True)
         seen = set()
@@ -126,6 +137,8 @@ def main():
                 reason = skip.get("message", "") if skip is not None else ""
                 unavailable_oracle = status == "skipped" and (
                     (name == KVM_ORACLE and "KVM unavailable:" in reason) or
+                    (name == MODE + "SoftwareSmmSaveMapAndEditedRsmMatchKvm" and
+                     ("KVM SMM unavailable" in reason or "KVM unavailable:" in reason)) or
                     (name == MODE + "OriginalDeadlineMsrsAndPendingEdgesMatchKvm" and
                      ("KVM TSC-deadline timer unavailable" in reason or "KVM unavailable:" in reason))
                 )
@@ -144,6 +157,15 @@ def main():
         failed |= bool(code) or seen != set(names)
         if seen != set(names):
             print("Missing cases:", sorted(set(names) - seen), flush=True)
+    fixtures = Path(__file__).resolve().parents[1] / "neverd-vmrun-kvm/fixtures/manifest.json"
+    guests = json.loads(fixtures.read_bytes())["guests"]
+    report["vmrun_export_sha256"] = {}
+    for route in ("high", "llvm"):
+        export = output / "vmrun-exports" / f"svm-continuation-{route}.c"
+        actual = hashlib.sha256(export.read_bytes()).hexdigest()
+        if {g["source_sha256"] for g in guests if g["route"] == route} != {actual}:
+            raise ValueError(f"{route} VMRUN export differs from the executed AMD fixtures")
+        report["vmrun_export_sha256"][route] = actual
     report["passed"] = sum(case["status"] == "passed" for case in report["cases"])
     report["expected"] = sum(map(len, TESTS.values()))
     report["hardware_skipped"] = sum(case["status"] == "skipped"

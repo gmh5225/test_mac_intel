@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import lzma
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -47,15 +48,20 @@ def main():
     for name in ("neverc-source", "compiler", "compiler-receipt", "llvm-buildinfo",
                  "backend", "work", "guests"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--software-projections", type=Path,
+                        help="Hosted software receipt and current HighC/LLVM-to-C exports")
+    parser.add_argument("--expected-neverc", default=NEVERC)
     args = parser.parse_args()
+    if not re.fullmatch(r"[0-9a-f]{40}", args.expected_neverc):
+        raise ValueError("Invalid NeverC source revision")
     compiler = args.compiler.resolve()
     backend = args.backend.resolve()
     source = args.neverc_source.resolve()
     verifier = source / "tests/neverc/X86/verify_vmrun_context.py"
     cc = json.loads(args.compiler_receipt.read_text())
     require_equal(subprocess.check_output(["git", "-C", source, "rev-parse", "HEAD"],
-                                         text=True).strip(), NEVERC, "NeverC checkout")
-    require_equal(cc["source_commit"], NEVERC, "NeverC receipt")
+                                         text=True).strip(), args.expected_neverc, "NeverC checkout")
+    require_equal(cc["source_commit"], args.expected_neverc, "NeverC receipt")
     require_equal(digest(compiler), cc["binary_sha256"], "x64 compiler")
     require_equal(cc["generated_library_pointer_bytes"], 8, "compiled pointer size")
     buildinfo = dict(line.split(": ", 1) for line in args.llvm_buildinfo.read_text().splitlines()
@@ -66,10 +72,24 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     guests = args.guests.resolve()
     shutil.copytree(HERE / "fixtures", guests)
+    projection_revision = NEVERD
+    provenance = {"origin": "archived exports"}
+    if args.software_projections:
+        receipt_path = args.software_projections / "software.json"
+        software = json.loads(receipt_path.read_bytes())
+        projection_revision = software["source_commit"]
+        if not re.fullmatch(r"[0-9a-f]{40}", projection_revision):
+            raise ValueError("Invalid projection source revision")
+        provenance = {"origin": "NeverD software test exports", "software_receipt_sha256": digest(receipt_path)}
     rows = []
     for route in ("high", "llvm"):
         export = work / (route + ".c")
-        export.write_bytes(lzma.decompress((HERE / "sdk/exports" / (route + ".c.xz")).read_bytes()))
+        if args.software_projections:
+            generated = args.software_projections / "vmrun-exports" / f"svm-continuation-{route}.c"
+            require_equal(digest(generated), software["vmrun_export_sha256"][route], route + " C receipt")
+            shutil.copyfile(generated, export)
+        else:
+            export.write_bytes(lzma.decompress((HERE / "sdk/exports" / (route + ".c.xz")).read_bytes()))
         for variant in ("mapped", "tagged"):
             group = work / (variant + "-" + route)
             code, boot = write_guest_inputs(verifier, export, group, variant)
@@ -102,7 +122,7 @@ def main():
                                  source_sha256=digest(export), ir_sha256=digest(ir),
                                  object_sha256=digest(obj), image_sha256=digest(image),
                                  elf_sha256=digest(elf)))
-    report = dict(neverd=NEVERD, neverc=NEVERC, compiler_sha256=digest(compiler),
+    report = dict(neverd=projection_revision, projections=provenance, neverc=args.expected_neverc, compiler_sha256=digest(compiler),
                   llvm=LLVM, sdk_buildinfo_sha256=digest(args.llvm_buildinfo),
                   fixture_catalog_sha256=digest(guests / "manifest.json"), guests=rows)
     (guests / "rebuild.json").write_text(json.dumps(report, indent=2) + "\n")
