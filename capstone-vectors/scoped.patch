@@ -1,0 +1,40 @@
+diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c
+index 08e33cd3..5b2e7618 100644
+--- a/arch/AArch64/AArch64Mapping.c
++++ b/arch/AArch64/AArch64Mapping.c
+@@ -319,6 +319,12 @@ static const cs_aarch64 empty_aarch64_detail = {
+ };
+ #undef AARCH64_FOUR_EMPTY_OPS
+ #undef AARCH64_EMPTY_OP
++#else
++static inline void set_operand_defaults(cs_aarch64_op *op)
++{
++	op->type = AARCH64_OP_INVALID;
++	op->vector_index = -1;
++}
+ #endif
+ 
+ void AArch64_setup_op(cs_aarch64_op *op)
+@@ -327,8 +333,7 @@ void AArch64_setup_op(cs_aarch64_op *op)
+ 	memcpy(op, empty_aarch64_detail.operands, sizeof(*op));
+ #else
+ 	memset(op, 0, sizeof(cs_aarch64_op));
+-	op->type = AARCH64_OP_INVALID;
+-	op->vector_index = -1;
++	set_operand_defaults(op);
+ #endif
+ }
+ 
+@@ -347,7 +352,12 @@ void AArch64_init_cs_detail(MCInst *MI)
+ 		       offsetof(cs_detail, aarch64) + sizeof(cs_aarch64));
+ 		for (int i = 0; i < ARR_SIZE(AArch64_get_detail(MI)->operands);
+ 		     i++)
++#if defined(CAPSTONE_AARCH64_DEDICATED_SCAN) && defined(__aarch64__) && \
++	defined(__apple_build_version__) && defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__)
++			set_operand_defaults(&AArch64_get_detail(MI)->operands[i]);
++#else
+ 			AArch64_setup_op(&AArch64_get_detail(MI)->operands[i]);
++#endif
+ 		AArch64_get_detail(MI)->cc = AArch64CC_Invalid;
+ 	}
+ #endif

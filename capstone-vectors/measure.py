@@ -1,158 +1,87 @@
 from pathlib import Path
-import hashlib,itertools,json,math,os,platform,random,shutil,statistics,subprocess as sp,sys,tempfile
-r=Path(__file__).resolve().parent;p=r.parent
-e=p/'evidence';e.mkdir(exist_ok=True);rd=lambda f:json.loads(f.read_text())
-q=rd(r/'tree.json');m=rd(r/'experiment.json');dev=m['neverd'];base=p/'source';root=p/'neverd-config';ice=p/'iced-source'
-def save(name,value):
-    f=e/(name+'.json');temp=f.with_suffix('.tmp');temp.write_text(json.dumps(value,indent=2)+'\n');temp.replace(f)
-def get(*args,**kwargs):return sp.check_output(args,text=True,**kwargs)
-def run(*args,**kwargs):sp.run(args,check=True,**kwargs)
-def sha(f):return hashlib.sha256(f.read_bytes()).hexdigest()
-def interval(values):
-    x=sorted(values);n=len(x)
-    def rank(q):
-        return next(k for k in range(1,n+1) if 40*sum(math.comb(n,i)*k**i*(n-k)**(n-i) for i in range(n//2+1,n+1))>=q*n**n)-1
-    return [statistics.median(x),x[rank(1)],x[rank(39)]]
-w=Path(tempfile.mkdtemp());project=w/'project';build=w/'build';ad=w/'adapter'
+import hashlib,json,platform,shutil,struct,subprocess as sp,tempfile
+from profiles import put,select,main as compile_profiles
+r=Path(__file__).resolve().parent;rd=lambda p:json.loads(p.read_bytes());base_dir=r.parent/'source';e=r.parent/'evidence'
+parent=rd(r/'scoped.json')['parent'];q=rd(r/'scoped.json')
+import os
+if platform.system()=='Darwin':os.environ.update(CC='/usr/bin/clang',CXX='/usr/bin/clang++')
+compile_profiles()
+if platform.system()!='Darwin' or platform.machine()!='arm64':
+    put('complete',dict(complete=True,active=False));put('cleanup',dict(removed=True,bytes=0));raise SystemExit(0)
+def once(s,a,b):
+    assert s.count(a)==1,a
+    return s.replace(a,b)
+save=put
+def run(*args):
+    res=sp.run([str(a) for a in args],capture_output=True,text=True)
+    if res.returncode:print(res.stdout[-1800:],res.stderr[-2200:],flush=True);res.check_returncode()
+    return res.stdout
+def sha(x):return hashlib.sha256(x).hexdigest()
+def text_section(f):
+    raw=f.read_bytes();magic=struct.unpack_from('>I',raw)[0];data=raw
+    if magic in (0xcafebabe,0xcafebabf):
+        count=struct.unpack_from('>I',raw,4)[0];large=magic==0xcafebabf;entries=[]
+        for i in range(count):
+            pos=8+i*(32 if large else 20)
+            cpu,sub,off,size=struct.unpack_from('>IIQQ' if large else '>IIII',raw,pos)
+            if cpu==0x0100000c:entries.append((sub,off,size))
+        assert entries,f
+        sub,off,size=entries[0];data=raw[off:off+size]
+    magic,cpu,sub,kind,ncmds=struct.unpack_from('<5I',data)
+    assert magic==0xfeedfacf and cpu==0x0100000c
+    p=32
+    for i in range(ncmds):
+        cmd,n=struct.unpack_from('<II',data,p);assert n>=8 and p+n<=len(data)
+        if cmd==0x19:
+            ns=struct.unpack_from('<I',data,p+64)[0]
+            for j in range(ns):
+                k=p+72+j*80
+                sect,seg,addr,sz,pos=struct.unpack_from('<16s16sQQI',data,k)
+                if sect.rstrip(b'\0')==b'__text' and seg.rstrip(b'\0')==b'__TEXT':
+                    assert sz and sz%4==0 and pos+sz<=len(data)
+                    code=data[pos:pos+sz];return code,dict(path=str(f),cpu_subtype=sub,address=addr,bytes=sz,binary_sha256=sha(raw),text_sha256=sha(code))
+        p+=n
+    raise ValueError(f)
+w=Path(tempfile.mkdtemp(dir=r))
 try:
-    assert get('git','-C',base,'rev-parse','HEAD').strip()==m['checkout_commit'] and get('git','-C',base,'write-tree').strip()==m['checkout_tree']
-    assert get('git','-C',root,'rev-parse','HEAD').strip()==dev
-    assert get('git','-C',ice,'rev-parse','HEAD').strip()==m['iced_revision']
-    assert all(sha(r/f)==v for f,v in m['drivers'].items())
-    (project/'third_party').mkdir(parents=True);(project/'third_party/capstone').symlink_to(base)
-    (project/'cmake').mkdir();cm='cmake/NeverDCapstoneCompilerOptions.inc'
-    (project/cm).write_bytes(sp.check_output(['git','-C',root,'show',dev+':'+cm]))
-    v=get('git','-C',root,'show',dev+':CMakeLists.txt')
-    (project/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.22)\nproject(Layers LANGUAGES C CXX)\n'+v[v.index('# --- Capstone (our fork'):v.index('# --- NeverD CMake helpers')])
-    run('cmake','-G','Ninja','-S',project,'-B',build,'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
-    run('cmake','--build',build,'--target','capstone_static','--parallel','4');lib,=build.rglob('libcapstone.a')
-    files={Path(c['file']).name for c in rd(build/'compile_commands.json')};assert {'MipsMapping.c','AArch64Mapping.c','ARMMapping.c','X86Sse64Output.c'}<=files and 'X86PublicOutput.c' not in files
-    ad.mkdir()
-    for f in ('Cargo.lock','iced.rs'):shutil.copyfile(r/f,ad/f)
-    (ad/'Cargo.toml').write_text((r/'Cargo.toml').read_text().replace('ICED_ROOT',str(ice)))
-    run('cargo','build','--release','--locked',cwd=ad)
-    ice_lib=ad/'target/release/libiced_compare.a'
-    shutil.copyfile(r/'driver.cpp',w/'driver.cpp')
-    flags=['-lpthread','-lm']+(['-framework','Security','-framework','CoreFoundation','-liconv']if sys.platform=='darwin'else['-ldl','-no-pie'])
-    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
-    for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
-    from training import fetch
-    foreign=fetch(r,w);assert len(foreign)==5;save('foreign-corpus',foreign)
-    run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
-    ref=w/'native.c';ref.write_text('#include "arch/X86/X86ScanAdapter.h"\n__attribute__((used)) static __typeof__(&X86_disasmIterText) const keep = X86_disasmIterText;\n')
-    run('clang','-O2','-I',base,'-I',base/'include','-c',ref,'-o',w/'ref.o')
-    object_info={};images={};symbols={};src={t:rd(r/(t+'.json')) for t in ('lane','word')};relative_header='arch/X86/X86VexRegisterImmediate.c'
-    for tag in ('base','lane','word'):
-        if tag!='base':
-            fix=src[tag];patch=r/(tag+'.patch')
-            assert fix['parent']==q['commit'] and sha(patch)==fix['sha256']
-            run('git','-C',base,'restore','--source='+q['commit'],'--staged','--worktree','--','.')
-            run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==fix['tree']
-            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('x86-'+tag))
-        run('clang++',w/'foreign.o',w/'ref.o',lib,*flags,'-o',w/('foreign-'+tag))
-        run('clang','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(tag+'.so'))
-        symbols[tag]={}
-        for file in (w/('x86-'+tag),w/('foreign-'+tag),next(build.rglob('X86VectorFallback64.c.o'))):
-            defined=get('nm','-S','-n','--defined-only',file).splitlines()
-            target={'tryOutput32','tryOutput64','cs_disasm_iter','X86_disasmIterText','printInstruction','decodeInstructionFull','cs_decode_full_insn'}
-            if file.name.startswith(('x86-','foreign-')):
-                import hashlib
-                code=w/'code.bin';run('objcopy','--dump-section','.text='+str(code),file)
-                symbols[tag][file.name.partition('-')[0]+'-text']=hashlib.sha256(code.read_bytes()).hexdigest();code.unlink()
-            symbols[tag][file.name.partition('-')[0]]=[row.split() for row in defined if row.split() and row.split()[-1] in target]
-        save('native-layout',symbols)
-        addresses={}
-        for client in ('x86','foreign'):
-            exe=w/(client+'-'+tag)
-            syms=[ln.split() for ln in get('nm','-n','-S','--defined-only',exe).splitlines()]
-            chosen={'X86_writeVexRegisterImmediate','X86_writeVectorOutput','writeVexAddressMemory','X86_disasmIterText','X86_disasmIter32','tryOutput32','tryOutput64','cs_disasm_iter','cs_decode_full_insn','X86_scanNativeBatch'}
-            addresses[client]=[row for row in syms if len(row)>=4 and row[-1] in chosen]
-        save('record-placement-'+tag,addresses)
-        from elftools.elf.elffile import ELFFile
-        sections={}
-        for client in ('x86','foreign'):
-            with (w/(client+'-'+tag)).open('rb') as stream:
-                sections[client]={z.name:[z['sh_addr'],z['sh_size'],z['sh_addralign']] for z in ELFFile(stream).iter_sections() if (z['sh_flags'] & 2)}
-        save('program-sections-'+tag,sections)
-        obj=next(build.rglob('X86VectorFallback64.c.o'))
-        function_list=get('nm','-S','--defined-only',obj)
-        object_info[tag]=dict(sections=get('readelf','-SW',obj).splitlines(),functions=function_list.splitlines())
-        save('relative-object-info',object_info)
-        import shlex
-        cfg=next(c for c in rd(build/'compile_commands.json') if Path(c['file']).name=='cs.c')
-        traced=w/('audit-'+tag);traced.mkdir()
-        original=Path(cfg['file']);code=original.read_text();marker='SStream_trimls(OS);'
-        assert code.count(marker)==1
-        (traced/'cs.c').write_text('unsigned long long observed_text_splits;'+chr(10)+code.replace(marker,'++observed_text_splits;'+chr(10)+chr(9)+marker))
-        cmd=shlex.split(cfg['command']);obj=traced/Path(cmd[cmd.index('-o')+1]).name
-        cmd[cmd.index('-o')+1]=str(obj);cmd[cmd.index('-c')+1]=str(traced/'cs.c');cmd.extend(['-iquote',str(original.parent)])
-        run(*cmd,cwd=cfg['directory']);candidate_archive=traced/'observed.a';shutil.copyfile(lib,candidate_archive)
-        entries=get('ar','t',lib).splitlines();assert entries.count(obj.name)==1
-        run('ar','rcs',candidate_archive,obj);assert get('ar','t',candidate_archive).splitlines()==entries
-        run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'count.cpp',candidate_archive,'-o',w/('count-'+tag))
-        objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
-        images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
-    changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
-    save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
-    for tag,objects in changed.items():
-        assert 'X86VectorFallback64.c.o' in objects and set(objects)<={'X86VectorFallback64.c.o','X86Sse64Output.c.o'},objects
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
-    guards={tag:list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))for tag in src}
-    assert guards['lane']==guards['word'] and guards['word'][0]>1000000 and all(n>0 for n in guards['word']);save('memory-record-boundaries',guards)
-    program_hits={}
-    os.link(w/'x86-base',w/'runner')
-    for route in ('public','fixed'):run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-ldl','-o',w/('records-'+route))
-    run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
-    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    cases={}
-    inputs=rd(w/'inputs.json');(w/'inputs.json').write_text(json.dumps({n:v for n,v in inputs.items()if n in m['samples']}))
-    sys.path.insert(0,str(w));import pe_panels,frozen_deb
-    run(sys.executable,'-B',w/'libmvec.py');raw=rd(w/'libmvec.json')
-    fixtures=list(itertools.chain([('libmvec-amd64',64,w/'libmvec.text',[(0,raw['bytes'],raw['address'])],raw)],pe_panels.prepare(w),frozen_deb.prepare(w)))
-    assert {row[0]for row in fixtures}==set(m["samples"])
-    for name,bits,f,spans,_ in fixtures:
-        spec=m['provenance'][name]
-        assert sha(f)==spec['text_sha256']
-        selected=[s for s in spans if tuple(s) not in {tuple(a[:3]) for a in spec['excluded_incompatible_extents']}]
-        path=w/(name+'.tsv')
-        def emit(v):path.write_text(''.join('%d %d %d\n'%tuple(a) for a in v))
-        emit(selected)
-        if m['samples'][name]=='simd-functions':
-            view=[list(map(int,z.split())) for z in get(w/'vectors',str(bits),f,path).splitlines()]
-            assert len(view)==len(selected)
-            selected=[s for s,x in zip(selected,view)if x[1]>=8 and x[1]>=.15*x[0]];emit(selected)
-        assert sha(path)==spec['extent_sha256']
-        checks=[list(map(int,row.split()))for row in get(w/'runner','audit','0','1',f,path,str(bits)).splitlines()]
-        assert len(checks)==len(selected) and all(z[3]==z[4] and z[1]==z[5] for z in checks)
-        observed={t:list(map(int,get(w/('count-'+t),str(bits),f,path).split()))for t in ('base','lane','word')}
-        assert all(z[:2]==observed['base'][:2]for z in observed.values())
-        assert all(len(z)==6 and z[:2]==observed['base'][:2] for z in observed.values())
-        assert all(observed['word'][j]<=observed['lane'][j]<=observed['base'][j] for j in range(2,6)),(name,observed)
-        if bits==32:assert observed['base']==observed['word']==observed['lane'],(name,observed)
-        program_hits[name]=observed;save('memory-program-hits',program_hits)
-        for mode in (0,1,2):
-            cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
-    from zlib_inputs import subjects
-    zlib=subjects(w);assert zlib==rd(r/'inputs-zlib.json')
-    ze=rd(r/'zlib-extents.json')
-    for name,z in zlib.items():
-        bits=z['bits'];f=w/(name+'.text');path=w/(name+'.tsv')
-        assert not ze[name]['omitted'] and sha(f)==z['text_sha256']
-        path.write_text(f"0 {z['size']} {z['address']}"+chr(10))
-        observed={t:list(map(int,get(w/('count-'+t),str(bits),f,path).split())) for t in ('base','lane','word')}
-        assert observed['base'][:2]==[ze[name]['valid'],ze[name]['invalid']]
-        assert all(len(z)==6 and z[:2]==observed['base'][:2] for z in observed.values())
-        assert all(observed['word'][j]<=observed['lane'][j]<=observed['base'][j] for j in range(2,6)),(name,observed)
-        if bits==32:assert observed['base']==observed['word']==observed['lane'],(name,observed)
-        program_hits[name]=observed;save('memory-program-hits',program_hits)
-        for mode in (0,1,2):cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
-    assert len(cases)==30
-    assert program_hits['putty-64-0.85']['base'][3]>program_hits['putty-64-0.85']['lane'][3]
-    from boundaries import verify_ranges
-    verify_ranges(w,save)
-    from compare import run_programs
-    run_programs(r,w,cases,foreign,save)
-    save('complete',dict(complete=True,source=src,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
+    s=base_dir;b=w/'build';select('base')
+    run('cmake','-S',s,'-B',b,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_AARCH64_SUPPORT=ON','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF')
+    z=(r/'verify.cpp').read_text();(w/'verify.cpp').write_text(z)
+    z=z[:z.index('int main(')]
+    z=once(z,'static void compare(Machine&a, Machine&b,const uint8_t*code,unsigned n,bool detail)', 'static bool compare(Machine&a, Machine&b,const uint8_t*code,unsigned n,bool detail,uint64_t pc0)')
+    z=once(z,'uint64_t pc0=(uint64_t(word)<<32)|~word,ip[2]', 'uint64_t ip[2]')
+    z=once(z,' ++verified;',' ++verified;return result[0];')
+    z+= (r/'actual.inc').read_text();(w/'real.cpp').write_text(z)
+    for f in ('real','verify'):run('clang++','-O2','-std=c++17','-I',s/'include',w/(f+'.cpp'),'-o',w/f)
+    f=(r/'foreign.cpp').read_bytes()
+    (w/'foreign.cpp').write_bytes(f);run('clang++','-O3','-std=c++17','-I',s/'include','-c',w/'foreign.cpp','-o',w/'foreign.o')
+    stats={};samples={}
+    for f in ['/bin/ls','/bin/cat','/usr/bin/true','/usr/bin/grep','/usr/bin/file','/usr/bin/sed','/usr/bin/sort','/usr/bin/otool']:
+        name=Path(f).name;raw,samples[name]=text_section(Path(f));(w/(name+'.text')).write_bytes(raw)
+    assert len({x['text_sha256'] for x in samples.values()})==8
+    units=['aarch64_postprocess','aarch64_scan']
+    for name,rev in [('base',parent),('candidate',q['commit'])]:
+        select('base' if name=='base'else'scoped');run('cmake','--build',b,'--target','capstone_static',*units,'--parallel','4')
+        tests=run('ctest','--test-dir',b,'--no-tests=error','--output-on-failure','-R','^unit_('+'|'.join(units+['aarch64_register_names_generator'])+')$')
+        assert '100% tests passed' in tests
+        lib,=b.rglob('libcapstone.a');obj,=b.rglob('AArch64Mapping.c.o')
+        dis=run('xcrun','llvm-objdump','--no-show-raw-insn','-d',obj)
+        begin=dis.index('<_AArch64_init_cs_detail>:');body=dis[begin:].split('\n\n',1)[0]
+        (e/(name+'-initializer.txt')).write_text(body+'\n')
+        run('clang','-dynamiclib','-Wl,-force_load,'+str(lib),'-o',w/(name+'.dylib'))
+        run('clang++',w/'foreign.o',lib,'-o',w/('bench-'+name))
+        stats[name]=dict(rev=rev,tests=tests,archive=sha(lib.read_bytes()),mapping=sha(obj.read_bytes()),initializer_instructions=len(body.splitlines())-1)
+    formal=run(w/'verify',w/'base.dylib',w/'candidate.dylib')
+    assert '4194304 inputs' in formal,formal
+    for name,z in samples.items():
+        v=run(w/'real',w/'base.dylib',w/'candidate.dylib',w/(name+'.text'),z['address']).splitlines()
+        z['modes']=[list(map(int,l.split()))for l in v]
+        assert len(z['modes'])==6 and all(sum(a)==z['bytes']//4 for a in z['modes'])
+    save('aarch64-defaults-evidence',dict(complete=True,host=platform.platform(),source=q,profiles=stats,formal=formal,inputs=samples,performance_claim=False))
+    print('guarded states',formal.strip(),'instructions',{k:v['initializer_instructions']for k,v in stats.items()},flush=True)
+    from timing import measure
+    measure(w,samples,save)
+    put('complete',dict(complete=True,active=True,source=q))
 finally:
-    n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
+    n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);select('base');save('cleanup',dict(bytes=n,removed=not w.exists()))
+

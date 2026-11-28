@@ -1,7 +1,7 @@
-name: Measure indexed SIMD memory on ten x86 programs and five foreign ELFs
+name: Verify AArch64 operand defaults on seven compiler and host combinations
 on:
   push:
-    branches: [codex/indexed-packed-memory-ten-programs]
+    branches: [codex/qualify-aarch64-precleared-operands]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -13,8 +13,11 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04, cc: gcc, replica: 1 }
+          - { host: macos-15, cc: clang, replica: 1 }
+          - { host: ubuntu-24.04-arm, cc: gcc, replica: 1 }
+          - { host: macos-15, cc: clang, replica: 2 }
+          - { host: macos-15-intel, cc: clang, replica: 1 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -30,33 +33,13 @@ jobs:
           ref: 19cb1f66cb67d44e47ae8d4a10686549cb75e73f
           path: source
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: NeverSight/NeverD
-          ref: 298e97b8ad630a2a9d1490724a53d8e789c9ae63
-          path: neverd-config
-          sparse-checkout: |
-            CMakeLists.txt
-            cmake/NeverDCapstoneCompilerOptions.inc
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: NeverSight/iced
-          ref: 8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31
-          path: iced-source
-          sparse-checkout: src/rust/iced-x86
-          persist-credentials: false
-      - name: Build from source and time only verified common function boundaries
-        run: |
-          python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
-          "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
-          "$RUNNER_TEMP/capstone-elf-venv/bin/python" capstone-vectors/measure.py
+      - name: Verify compiler profiles and measure native AArch64 binaries
+        run: python3 -B capstone-vectors/measure.py
       - if: always()
-        run: rm -rf -- "$RUNNER_TEMP/capstone-elf-venv" "$GITHUB_WORKSPACE/source" "$GITHUB_WORKSPACE/neverd-config" "$GITHUB_WORKSPACE/iced-source"
+        run: rm -rf -- "$GITHUB_WORKSPACE/source"
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: packed-indexed-memory-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: precleared-aarch64-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
