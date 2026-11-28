@@ -1,0 +1,34 @@
+name: Verify the RTM export machine ABI on Windows
+on:
+  push:
+    branches: [codex/neverd-rtm-abi-nov28]
+    paths: ["native-rtm-abi/**", ".github/workflows/neverd-public-rtm-abi.yml"]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-2025
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: native-rtm-abi
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: ${{ matrix.arch }}
+      - name: Compile and run the native caller
+        run: python native-rtm-abi/verify.py ${{ matrix.arch }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rtm-abi-${{ matrix.arch }}
+          path: rtm-abi.json
+          if-no-files-found: error
