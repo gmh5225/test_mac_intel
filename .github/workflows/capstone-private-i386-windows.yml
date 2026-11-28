@@ -1,7 +1,7 @@
-name: Verify scoped RISC-V operand admission, independent AArch64 replication, and four additional real programs
+name: Validate every requested RISC-V workload in the expanded program matrix
 on:
   push:
-    branches: [codex/riscv-aarch64-single-detail-qualification]
+    branches: [codex/riscv-detail-eight-program-validation]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -61,6 +61,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: scoped-riscv-detail-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}-${{ matrix.replica || 'main' }}
+          name: eight-program-riscv-detail-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}-${{ matrix.replica || 'main' }}
           path: evidence
           retention-days: 7
