@@ -1,7 +1,7 @@
-name: Measure exact implicit register list copies on six real x86 programs with ordered independent replay
+name: Measure ordered two-operand register effects on all real x86 programs, with full aliased-output replay
 on:
   push:
-    branches: [codex/x86-ordered-implicit-list-widths]
+    branches: [codex/x86-explicit-operand-pair-effects]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ordered-implicit-lists-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: explicit-operand-effects-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

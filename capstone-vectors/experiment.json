@@ -267,5 +267,5 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Copy the exact implicit register prefixes with independent or paired lengths. Compare against mutable public records and a separate ordered-list implementation including untouched tails and overlapping outputs."
+  "criteria": "Isolate the explicit operand-type decision. Replay every public byte and register order on real records, including equal or overlapping output lists. Compare a checked common destination/source with two independent operand visits."
 }

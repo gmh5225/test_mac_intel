@@ -14,21 +14,30 @@ int main() {
     cs_x86 &x=detail.x86;uint64_t cases=0;
     for(unsigned r=0;r<=std::size(detail.regs_read);++r)
     for(unsigned w=0;w<=std::size(detail.regs_write);++w)
-    for(unsigned shape=0;shape<48;++shape)
+    for(unsigned shape=0;shape<144;++shape)
     for(unsigned overlap : {0u,1u,2u}) {
         detail.regs_read_count=r;detail.regs_write_count=w;
         for(unsigned i=0;i<r;++i)detail.regs_read[i]=1+((i*5+shape)%13);
         for(unsigned i=0;i<w;++i)detail.regs_write[i]=1+((i*7+shape)%11);
-        x.op_count=shape%9;
+        x.op_count=shape<48 ? shape%9 : 2;
         for(unsigned i=0;i<x.op_count;++i) {
-            auto &op=x.operands[i];auto type=(shape+i)%3;
+            auto &op=x.operands[i];unsigned encoded=shape-48; auto type=shape<48 ? (shape+i)%3 : (i ? encoded/3 : encoded)%3;
             op.type=type==0?X86_OP_REG:type==1?X86_OP_IMM:X86_OP_MEM;
-            op.access=static_cast<cs_ac_type>((shape+i)%4);
+            op.access=static_cast<cs_ac_type>(shape<48 ? (shape+i)%4 : (i ? encoded/36 : encoded/9)%4);
             if(op.type==X86_OP_REG) op.reg=static_cast<x86_reg>(1+(shape+i)%16);
             if(op.type==X86_OP_MEM){
                 op.mem.segment=static_cast<x86_reg>((shape&1)?X86_REG_FS:0);
                 op.mem.base=static_cast<x86_reg>(shape%2?0:1+i%9);
                 op.mem.index=static_cast<x86_reg>((shape+i)%3?1+i%9:0);
+            }
+        }
+        if (shape>=132) {
+            auto &dst=x.operands[0];dst.type=X86_OP_REG;dst.reg=X86_REG_EDX;dst.access=CS_AC_WRITE;
+            auto &src=x.operands[1];src.access=CS_AC_READ;
+            if ((shape&3)==0) {src.type=X86_OP_REG;src.reg=X86_REG_EAX;}
+            else {
+                src.type=X86_OP_MEM;src.mem.base=(shape&2)?X86_REG_INVALID:X86_REG_EBX;
+                src.mem.index=X86_REG_INVALID;src.mem.segment=X86_REG_INVALID;
             }
         }
         std::array<uint16_t,128> actual,expect;actual.fill(0x5ac3);expect=actual;
