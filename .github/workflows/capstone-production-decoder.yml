@@ -1,7 +1,7 @@
-name: Verify the VPERMIL2 metadata and generated shared-byte reading in complete source-built NeverD products
+name: Measure the released PowerPC revision and metadata and shared embedded operands in full NeverD
 on:
   push:
-    branches: [codex/vpermil-and-generated-neverd]
+    branches: [codex/released-compact-vpermil-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: ba741be6b8ae1222e68bc764d01cb7d59e30ff70
+          ref: 61cd2d32873a42c07817805fba50b8f16c3a19ef
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: generated-is4-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: released-embedded-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
