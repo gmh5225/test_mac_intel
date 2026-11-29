@@ -16,6 +16,10 @@ def interval(values):
 w=Path(tempfile.mkdtemp());project=w/'project';build=w/'build';ad=w/'adapter'
 try:
     assert get('git','-C',base,'rev-parse','HEAD').strip()==m['checkout_commit'] and get('git','-C',base,'write-tree').strip()==m['checkout_tree']
+    parent=rd(r/'array-parent.json')
+    assert sha(r/'integrated.patch')==parent['sha256'] and q['parent']==parent['source']['commit']
+    run('git','-C',base,'apply','--index',r/'integrated.patch')
+    assert get('git','-C',base,'write-tree').strip()==parent['source']['tree']
     assert get('git','-C',root,'rev-parse','HEAD').strip()==dev
     assert get('git','-C',ice,'rev-parse','HEAD').strip()==m['iced_revision']
     assert all(sha(r/f)==v for f,v in m['drivers'].items())
@@ -63,6 +67,12 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
+    ranges=r/'restored-ranges.tsv';f=cases['libssl3t64-amd64/0'][1];ex=rd(r/'experiment.json')['provenance']['libssl3t64-amd64']['excluded_incompatible_extents']
+    assert [list(map(int,k.split()))for k in ranges.read_text().splitlines()]==[a[:3]for a in ex]
+    aud=[list(map(int,row.split()))for row in get(w/'runner','audit','0','1',f,ranges,'64').splitlines()]
+    assert len(aud)==6 and sum(z[3]for z in aud)==3277 and all(z[3]==z[4]and z[1]==z[5]for z in aud)
+    for mode in (0,1,2):cases['openssl-ifma-restored/'+str(mode)]=(mode,f,ranges,'64')
+
     from training import fetch
     foreign=fetch(r,w);assert len(foreign)==5;save('foreign-corpus',foreign)
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'bulk.cpp','-o',w/'bulk.o')

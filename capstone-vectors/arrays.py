@@ -59,5 +59,5 @@ def check(w,cases,foreign,save):
                     cycles.append({t:[(v[0][j]+v[1][j])/2 for j in range(2)]for t,v in pair.items()})
                 comparisons[key2]=dict(reps=reps,checks=template,cycles=cycles)
         save('bulk-windows',windows);save('bulk-plans',plans);save('bulk-records',rows);save('bulk-times',comparisons)
-    assert len(programs)==11 and len(rows)==22 and len(comparisons)==66
+    assert len(programs)==12 and len(rows)==24 and len(comparisons)==72
 

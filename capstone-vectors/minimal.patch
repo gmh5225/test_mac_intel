@@ -1,17 +1,18 @@
 diff --git a/cs.c b/cs.c
-index 00085b20..2320abce 100644
+index 00085b20..7547e231 100644
 --- a/cs.c
 +++ b/cs.c
-@@ -1743,6 +1743,9 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
+@@ -1742,8 +1742,8 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
+ 			// already got requested number of instructions
  			break;
  
- 		if (f == cache_size) {
-+			/* The last record already occupies the final slot. */
-+			if (next_offset == size)
-+				break;
- 			// full cache, so expand the cache to contain incoming insns
+-		if (f == cache_size) {
+-			// full cache, so expand the cache to contain incoming insns
++		if (f == cache_size && next_offset != size) {
++			/* More input remains and the next record needs a slot. */
  			cache_size = cache_size * 8 / 5; // * 1.6 ~ golden ratio
  			size_t old_total_size = total_size;
+ 			total_size += (sizeof(cs_insn) * cache_size);
 diff --git a/tests/unit/api.c b/tests/unit/api.c
 index 0a86e462..42f04697 100644
 --- a/tests/unit/api.c
