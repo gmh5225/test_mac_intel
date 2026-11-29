@@ -1,25 +1,12 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 8f7dda72..2afdf5e9 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1120,6 +1120,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-    AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-     target_compile_definitions(capstone_build_settings INTERFACE
-         "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
-+    set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FIXED_MODE_SELECTED>")
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..c3f6ff2d 100644
+index 21414e7a..460328c4 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
 @@ -111,7 +111,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
  			return false;
  		}
  	}
-+#ifdef X86_FIXED_MODE_SELECTED
++#ifdef X86_FIXED_OUTPUT
 +	/* Both the iterator and the record caller select the fixed mode. */
 +	if (X86_OUTPUT_UNSUPPORTED(handle, false))
 +#else
@@ -28,3 +15,33 @@ index 21414e7a..c3f6ff2d 100644
  		return false;
  
  	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 6c0006af..cc85ddae 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -216,6 +216,7 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ #undef X86_OUTPUT_MISS
+ #undef X86_FIXED_WIDE
+ #undef X86_FIXED_OUTPUT
++#define CS_DECODE_GENERIC_SYNTAX CS_OPT_SYNTAX_ATT
+ #define CS_DECODE_TRY_OUTPUT tryOutput32
+ #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss32
+ #include "../../cs_disasm_internal.h"
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 08677417..19753738 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -184,6 +184,13 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ #endif
+ 	}
+ #endif
++#ifdef CS_DECODE_GENERIC_SYNTAX
++	/* The fixed writers handle Intel text. Send this syntax straight
++	 * to the decoder that owns its formatter and callbacks. */
++	if (handle->syntax == CS_DECODE_GENERIC_SYNTAX)
++		return cs_decode_full_insn(handle, code, size, insn, insn_size,
++					   batch);
++#endif
+ #ifdef CS_DECODE_TRY_OUTPUT
+ 	if (CS_DECODE_TRY_OUTPUT(handle, code, size, insn, insn_size))
+ 		return true;

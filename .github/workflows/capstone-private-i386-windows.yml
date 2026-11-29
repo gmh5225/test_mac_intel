@@ -1,7 +1,7 @@
-name: Verify scoped i386 mode elision in 19 native compiler and linkage profiles
+name: Verify i386 dialect routing in 19 Linux and Windows compiler and linkage profiles
 on:
   push:
-    branches: [codex/verify-host-specific-i386-builds]
+    branches: [codex/i386-dialect-compiler-contract]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: host-checked-i386-mode-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: host-i386-dialect-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
