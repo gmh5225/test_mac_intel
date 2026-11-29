@@ -15,8 +15,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         rows=[list(map(int,line.split())) for line in get(w/'runner','audit','0','1',data,index,bits).splitlines()]
         assert rows and all(x[3]==x[4] and x[5]==x[1] for x in rows)
         counts={'putty-32-0.85':282906,'jpeg-avx2-i386':7764,'openssl-ifma':3277}
-        assert sum(x[4] for x in rows)==counts[name],(name,rows[:3])
-        spans[name]=dict(text=sha(data),index=sha(index),extents=len(rows),records=counts[name],bytes=sum(x[1]for x in rows))
+        rejected=3 if name=='putty-32-0.85' else 0
+        assert sum(x[4] for x in rows)==counts[name]+rejected,(name,rows[:3])
+        spans[name]=dict(text=sha(data),index=sha(index),extents=len(rows),records=counts[name],rejected=rejected,bytes=sum(x[1]for x in rows))
         for mode in (1,2):work[name+'/'+str(mode)]=(str(mode),data,index,bits)
     save('extents',spans)
     for stage in stages:
@@ -35,7 +36,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 tag=case+'/'+engine
                 args=[exe,engine,mode,'1',data,index,bits]
                 direct=list(map(int,get(*args).split()))[2:]
-                assert direct[0]==spans[case.split('/')[0]]['records']
+                spec=spans[case.split('/')[0]]
+                assert direct[:2]==[spec['records'],spec['rejected']],(case,engine,direct)
                 oracle=expected.setdefault(tag,direct);assert direct==oracle,(stage,tag,direct,oracle)
                 dump=w/'events';log=w/'valgrind.log'
                 actual=list(map(int,get('valgrind','--tool=callgrind','--instr-atstart=no','--dump-instr=no','--dump-line=yes','--compress-pos=no','--compress-strings=no','--cache-sim=yes','--branch-sim=yes','--callgrind-out-file='+str(dump),'--log-file='+str(log),*args).split()))[2:]

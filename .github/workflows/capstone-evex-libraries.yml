@@ -1,7 +1,7 @@
-name: Attribute the unchanged PE32 path and formatter work on complete real spans
+name: Count the 282906 valid PuTTY32 instructions and three rejected bytes in the complete event profile
 on:
   push:
-    branches: [codex/pe32-attributed-execution-cost]
+    branches: [codex/complete-pe32-symbol-cost]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: full-pe32-work-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: complete-pe32-work-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
