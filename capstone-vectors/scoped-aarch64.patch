@@ -1,0 +1,47 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8d6dec672338dc5f4695ee11f361aede12cee017..e565d13fcde7ee779fc49256900b60803446fee0 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1142,6 +1142,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++        set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD>")
+         set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CACHED_OPERAND_ACCESS>")
+         set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
+diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
+index 0206ccdd78f393d21e314bd2f7e312120cb2addf..654caa7e25bc9aed5fceb8eef80c30ee00778e6a 100644
+--- a/arch/PowerPC/PPCDisassembler.c
++++ b/arch/PowerPC/PPCDisassembler.c
+@@ -398,7 +398,7 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 			    MCInst *MI, uint16_t *Size, uint64_t Address,
+ 			    void *Info)
+ {
+-#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
++#if defined(CAPSTONE_PPC_PRIMARY_DISPATCH) || defined(PPC_RETAIN_PREFIX_WORD)
+ 	if (BytesLen < 4) {
+ 		*Size = 0;
+ 		return MCDisassembler_Fail;
+@@ -406,9 +406,11 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 	const uint32_t word = readBytes32(MI, Bytes);
+ 	const unsigned major = word >> 26;
+ 	*Size = 4;
++#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
+ 	if (major != PPC_PREFIX_MAJOR &&
+ 	    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major)))
+ 		return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
++#endif
+ 	/* A prefixed instruction stores its prefix first in either endianness. */
+ 	if (major == PPC_PREFIX_MAJOR && BytesLen >= 8 &&
+ 	    PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs)) {
+@@ -428,7 +430,7 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 		}
+ 	}
+ 
+-#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
++#if defined(CAPSTONE_PPC_PRIMARY_DISPATCH) || defined(PPC_RETAIN_PREFIX_WORD)
+ 	const uint32_t Inst = word;
+ #else
+ 	// Get the four bytes of the instruction.

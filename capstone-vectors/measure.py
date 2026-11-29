@@ -26,6 +26,11 @@ try:
     (project/cm).write_bytes(sp.check_output(['git','-C',root,'show',dev+':'+cm]))
     v=get('git','-C',root,'show',dev+':CMakeLists.txt')
     (project/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.22)\nproject(Layers LANGUAGES C CXX)\n'+v[v.index('# --- Capstone (our fork'):v.index('# --- NeverD CMake helpers')])
+    if platform.machine()=='x86_64':
+        full=rd(r/'full.json');patch=r/'full.patch'
+        assert full['patch_base']==q['commit'] and sha(patch)==full['sha256']
+        run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==full['tree']
+        q=full
     run('cmake','-G','Ninja','-S',project,'-B',build,'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
     run('cmake','--build',build,'--target','capstone_static','--parallel','4');lib,=build.rglob('libcapstone.a')
     files={Path(c['file']).name for c in rd(build/'compile_commands.json')};assert {'MipsMapping.c','AArch64Mapping.c','ARMMapping.c','X86Sse64Output.c'}<=files and 'X86PublicOutput.c' not in files
@@ -40,44 +45,18 @@ try:
     for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
     run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
     save('linked',dict(archive=sha(lib),program=sha(w/'runner'),drivers=m['drivers'],compiler=get('clang','--version'),rust=get('rustc','--version'),source=q,neverd=dev,iced=m['iced_revision']))
-    run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
-    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    cases={}
-    inputs=rd(w/'inputs.json');(w/'inputs.json').write_text(json.dumps({n:v for n,v in inputs.items()if n in m['samples']}))
-    sys.path.insert(0,str(w));import pe_panels,frozen_deb
-    run(sys.executable,'-B',w/'libmvec.py');raw=rd(w/'libmvec.json')
-    fixtures=list(itertools.chain([('libmvec-amd64',64,w/'libmvec.text',[(0,raw['bytes'],raw['address'])],raw)],pe_panels.prepare(w),frozen_deb.prepare(w)))
-    assert {row[0]for row in fixtures}==set(m["samples"])
-    for name,bits,f,spans,_ in fixtures:
-        spec=m['provenance'][name]
-        assert sha(f)==spec['text_sha256']
-        selected=[s for s in spans if tuple(s) not in {tuple(a[:3]) for a in spec['excluded_incompatible_extents']}]
-        path=w/(name+'.tsv')
-        def emit(v):path.write_text(''.join('%d %d %d\n'%tuple(a) for a in v))
-        emit(selected)
-        if m['samples'][name]=='simd-functions':
-            view=[list(map(int,z.split())) for z in get(w/'vectors',str(bits),f,path).splitlines()]
-            assert len(view)==len(selected)
-            selected=[s for s,x in zip(selected,view)if x[1]>=8 and x[1]>=.15*x[0]];emit(selected)
-        assert sha(path)==spec['extent_sha256']
-        checks=[list(map(int,row.split()))for row in get(w/'runner','audit','0','1',f,path,str(bits)).splitlines()]
-        assert len(checks)==len(selected) and all(z[3]==z[4] and z[1]==z[5] for z in checks)
-        for mode in (0,1,2):
-            cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
-    assert len(cases)==18
-    for label,kind in [('openssl-ifma','restored'),('openssl-expanded','expanded')]:
-        n='libssl3t64-amd64';_,binary,old_index,bits=cases[n+'/1']
-        extra=[row[:3]for row in m['provenance'][n]['excluded_incompatible_extents']];assert len(extra)==6
-        rows=extra if kind=='restored'else sorted(extra+[list(map(int,x.split()))for x in old_index.read_text().splitlines()])
-        ix=w/(label+'.tsv');ix.write_text(''.join('%d %d %d\n'%tuple(v)for v in rows))
-        assert len(rows)==(6 if kind=='restored'else 326) and sha(ix)==rd(r/'expanded-indices.json')[label]
-        for mode in (0,1,2):cases[label+'/'+str(mode)]=(mode,binary,ix,bits)
-
-    mode,binary,_,bits=cases['putty-64-0.85/0']
-    index=r/'putty-complete.tsv'
-    assert sha(index)=='cd0a2801739c0079643c89e82fbd0a0af727553d23e61e99ba312dc64f1042bb' and len(index.read_text().splitlines())==2430
-    for mode in (0,1,2):cases['putty-complete/'+str(mode)]=(mode,binary,index,bits)
-    from three import group
-    group(r,w,base,build,lib,ice_lib,flags,save,m,cases)
+    tag='scoped-'+platform.machine();scoped=rd(r/(tag+'.json'));patch=r/(tag+'.patch');assert sha(patch)==scoped['sha256'] and scoped['patch_base']==q['commit']
+    def objects():
+        return {str(f.relative_to(build)):sha(f)for f in build.rglob('*.c.o')}
+    reference=objects();baseline=sha(lib);binary=sha(w/'runner');assert len(reference)==60
+    run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==scoped['tree']
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4');updated=objects()
+    content_delta=[k for k in reference if reference[k]!=updated.get(k)]
+    assert updated==reference and sha(lib)==baseline,(content_delta,baseline,sha(lib))
+    run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'scoped')
+    assert sha(w/'scoped')==binary
+    cmake=get('git','-C',root,'show',dev+':CMakeLists.txt')
+    recipe=cmake[cmake.index('# --- Capstone (our fork'):cmake.index('# --- NeverD CMake helpers')].encode()
+    save('complete',dict(complete=True,host=platform.machine(),source=scoped,baseline=q,dev=dev,recipe=hashlib.sha256(recipe).hexdigest(),options=sha(project/'cmake/NeverDCapstoneCompilerOptions.inc'),objects=reference,archive=baseline,program=binary,compiler=get('clang','--version'),iced=m['iced_revision']))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

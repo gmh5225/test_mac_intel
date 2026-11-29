@@ -1,0 +1,79 @@
+diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
+index 0206ccdd78f393d21e314bd2f7e312120cb2addf..ef5e60fdc0453634590ec5519b9666d86085562e 100644
+--- a/arch/PowerPC/PPCDisassembler.c
++++ b/arch/PowerPC/PPCDisassembler.c
+@@ -398,7 +398,6 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 			    MCInst *MI, uint16_t *Size, uint64_t Address,
+ 			    void *Info)
+ {
+-#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
+ 	if (BytesLen < 4) {
+ 		*Size = 0;
+ 		return MCDisassembler_Fail;
+@@ -406,20 +405,16 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 	const uint32_t word = readBytes32(MI, Bytes);
+ 	const unsigned major = word >> 26;
+ 	*Size = 4;
++#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
+ 	if (major != PPC_PREFIX_MAJOR &&
+ 	    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major)))
+ 		return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
++#endif
+ 	/* A prefixed instruction stores its prefix first in either endianness. */
+ 	if (major == PPC_PREFIX_MAJOR && BytesLen >= 8 &&
+ 	    PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs)) {
+-		const uint32_t Prefix = word;
+-#else
+-	if (PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
+-	    BytesLen >= 8) {
+-		uint32_t Prefix = readBytes32(MI, Bytes);
+-#endif
+ 		uint32_t BaseInst = readBytes32(MI, Bytes + 4);
+-		uint64_t Inst = BaseInst | (uint64_t)Prefix << 32;
++		uint64_t Inst = BaseInst | (uint64_t)word << 32;
+ 		DecodeStatus result = decodeInstruction_4(DecoderTable64, MI,
+ 							  Inst, Address, NULL);
+ 		if (result != MCDisassembler_Fail) {
+@@ -428,38 +423,24 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 		}
+ 	}
+ 
+-#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
+-	const uint32_t Inst = word;
+-#else
+-	// Get the four bytes of the instruction.
+-	*Size = 4;
+-	if (BytesLen < 4) {
+-		*Size = 0;
+-		return MCDisassembler_Fail;
+-	}
+-
+-	// Read the instruction in the proper endianness.
+-	uint64_t Inst = readBytes32(MI, Bytes);
+-#endif
+-
+ 	if (PPC_fixedFeature(MI->csh->mode, PPC_FeatureQPX)) {
+ 		DecodeStatus result = decodeInstruction_4(DecoderTableQPX32, MI,
+-							  Inst, Address, NULL);
++							  word, Address, NULL);
+ 		if (result != MCDisassembler_Fail)
+ 			return result;
+ 	} else if (PPC_fixedFeature(MI->csh->mode, PPC_FeatureSPE)) {
+ 		DecodeStatus result = decodeInstruction_4(DecoderTableSPE32, MI,
+-							  Inst, Address, NULL);
++							  word, Address, NULL);
+ 		if (result != MCDisassembler_Fail)
+ 			return result;
+ 	} else if (PPC_fixedFeature(MI->csh->mode, PPC_FeaturePS)) {
+ 		DecodeStatus result = decodeInstruction_4(DecoderTablePS32, MI,
+-							  Inst, Address, NULL);
++							  word, Address, NULL);
+ 		if (result != MCDisassembler_Fail)
+ 			return result;
+ 	}
+ 
+-	return decodeInstruction_4(DecoderTable32, MI, Inst, Address, NULL);
++	return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
+ }
+ 
+ DecodeStatus PPC_LLVM_getInstruction(csh handle, const uint8_t *Bytes,
