@@ -1,161 +1,255 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 6050d7c2..6503b5d4 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1093,14 +1093,16 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
-     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
-     if(capstone_enabled_architectures STREQUAL "X86" OR
--       (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
--        AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_C_COMPILER_ID MATCHES "Clang"
--        AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
-+       (CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
-         AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE))
-         if(capstone_enabled_architectures STREQUAL "X86")
-             target_sources(capstone_x86_native PRIVATE arch/X86/X86PublicOutput.c)
--        else()
-+        elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-+               AND CMAKE_SYSTEM_NAME STREQUAL "Darwin"
-+               AND CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
-             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
-+        else()
-+            target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_MIXED_X86_MODE_READERS)
-         endif()
-         set(capstone_x86_objects
-             $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
-diff --git a/Makefile b/Makefile
-index 06b05013..4c21bf66 100644
---- a/Makefile
-+++ b/Makefile
-@@ -311,6 +311,8 @@ ifeq ($(sort $(CAPSTONE_ARCHS)),x86)
- 	LIBOBJ_X86_STATIC_OUTPUT += $(OBJDIR)/arch/X86/X86PublicOutput.o
- else ifeq ($(MIXED_STORAGE_TARGET):$(CAPSTONE_STATIC):$(CAPSTONE_SHARED):$(CAPSTONE_DIET):$(CAPSTONE_X86_REDUCE),macos:yes:no:no:no)
- 	CFLAGS += -DCAPSTONE_STATIC_X86_READERS
-+else ifeq ($(CAPSTONE_STATIC):$(CAPSTONE_SHARED):$(CAPSTONE_DIET):$(CAPSTONE_X86_REDUCE),yes:no:no:no)
-+	CFLAGS += -DCAPSTONE_MIXED_X86_MODE_READERS
- endif
- 	LIBOBJ_X86_NUMBERS += $(OBJDIR)/arch/X86/X86IntelInstPrinterNumbers.o
- endif
-diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index 06cc61ae..6d3aa2c2 100644
---- a/arch/X86/X86Disassembler.h
-+++ b/arch/X86/X86Disassembler.h
-@@ -51,6 +51,13 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
- #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
- #endif
+diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
+index a56ed4862a9dce0721c77e74d9eb014be404ebdb..5053bb16e3acb71894bf18eff33c11df0d261ce5 100644
+--- a/arch/X86/X86DisassemblerTranslator.h
++++ b/arch/X86/X86DisassemblerTranslator.h
+@@ -299,6 +299,19 @@ translateRelativeImmediate(uint64_t immediate, const OperandSpecifier *operand,
+ 	return immediate;
+ }
  
-+#if !defined(CAPSTONE_X86_ONLY) && !defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && \
-+	!defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
-+	defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
-+	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
-+#define CAPSTONE_X86_MIXED_PUBLIC_OUTPUT
-+#endif
-+
- bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,
- 			MCInst *instr, uint16_t *size, uint64_t address,
- 			void *info);
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..ce512dca 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3757,6 +3757,8 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
- #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
- #define CS_PUBLIC_FIXED_RECORD
-+#elif defined(CAPSTONE_X86_MIXED_PUBLIC_OUTPUT)
-+#define CS_DECODE_OUTPUT_MISS X86_decodeMixedPublicRecord
- #endif
- #define CS_DECODE_SCAN_IMPL decodeIteratorScan
- #include "../../cs_disasm_internal.h"
-diff --git a/arch/X86/X86OutputIterator.c b/arch/X86/X86OutputIterator.c
-index 8c6444ab..35a07c2c 100644
---- a/arch/X86/X86OutputIterator.c
-+++ b/arch/X86/X86OutputIterator.c
-@@ -30,6 +30,30 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
- #endif
- #include "../../cs_disasm_internal.h"
- 
-+#ifdef CAPSTONE_X86_MIXED_PUBLIC_OUTPUT
-+/* The public iterator has already tried the text-free scan and validated size.
-+ * Its cursor and skipdata handling also own failed record attempts. */
-+CS_PRESERVE_MOST bool X86_decodeMixedPublicRecord(
-+	cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
-+	uint16_t *length, bool batch)
++/* The high nibble selects the vector register. /is5 instructions also use
++ * the low nibble as a separate immediate, so keep the encoded byte intact. */
++X86_TRANSLATE_INLINE void
++appendVectorImmediate(MCInst *mcInst, unsigned base, uint8_t immediate,
++		      bool emitOperands)
 +{
-+	if (handle->arch == CS_ARCH_X86 && !batch && !handle->no_text) {
-+#ifdef CAPSTONE_MIXED_X86_MODE_READERS
-+		if (handle->mode == CS_MODE_32)
-+			return X86_decodeFixedRecord32(handle, code, size, insn,
-+						       length);
-+		if (handle->mode == CS_MODE_64)
-+			return X86_decodeFixedRecord64(handle, code, size, insn,
-+						       length);
-+#else
-+		if (X86_trySimpleOutput(handle, code, size, insn, length))
-+			return true;
-+#endif
++	if (emitOperands) {
++		const unsigned index = (immediate >> 4) &
++				       mcInst->csh->x86_vector_imm_reg_mask;
++		MCOperand_CreateReg0(mcInst, base + index);
 +	}
-+	return cs_decode_full_insn(handle, code, size, insn, length, batch);
 +}
-+#endif
 +
- CAPSTONE_INTERNAL bool X86_disasmIter(csh ud, const uint8_t **code,
- 				      size_t *size, uint64_t *address,
- 				      cs_insn *insn)
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 7afca7e4..71a8fd44 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -261,7 +261,7 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_OUTPUT_MISS
+ /// translateImmediate  - Appends an immediate operand to an MCInst.
+ ///
+ /// @param mcInst       - The MCInst to append to.
+@@ -924,18 +937,15 @@ X86_TRANSLATE_INLINE void translateImmediate(MCInst *mcInst, uint64_t immediate,
  
--#ifdef CAPSTONE_X86_PUBLIC_FIXED_RECORD
-+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_MIXED_X86_MODE_READERS)
- bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
- 			     cs_insn *insn, uint16_t *length)
- {
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 7bbf1c0d..526dc4de 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -202,7 +202,7 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_OUTPUT_MISS
+ 	switch (type) {
+ 	case TYPE_XMM:
+-		createRegisterOperand(mcInst,
+-				      X86_XMM0 + ((uint32_t)immediate >> 4),
++		appendVectorImmediate(mcInst, X86_XMM0, (uint8_t)immediate,
+ 				      emitOperands);
+ 		return;
+ 	case TYPE_YMM:
+-		createRegisterOperand(mcInst,
+-				      X86_YMM0 + ((uint32_t)immediate >> 4),
++		appendVectorImmediate(mcInst, X86_YMM0, (uint8_t)immediate,
+ 				      emitOperands);
+ 		return;
+ 	case TYPE_ZMM:
+-		createRegisterOperand(mcInst,
+-				      X86_ZMM0 + ((uint32_t)immediate >> 4),
++		appendVectorImmediate(mcInst, X86_ZMM0, (uint8_t)immediate,
+ 				      emitOperands);
+ 		return;
+ 	default:
+diff --git a/arch/X86/X86Module.c b/arch/X86/X86Module.c
+index 6fcbe3f4925620ed76c9cd1633eb0d4dd4c3b403..7801484cf07fcdfa0fb79be6862c9562d1bb7fe1 100644
+--- a/arch/X86/X86Module.c
++++ b/arch/X86/X86Module.c
+@@ -10,6 +10,13 @@
+ #include "X86Mapping.h"
+ #include "X86Module.h"
  
--#ifdef CAPSTONE_X86_PUBLIC_FIXED_RECORD
-+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_MIXED_X86_MODE_READERS)
- bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
- 			     cs_insn *insn, uint16_t *length)
++static void setModeRegisterInfo(cs_struct *handle, cs_mode mode)
++{
++	handle->regsize_map = x86_has_feature(mode, CS_MODE_64) ?
++				      regsize_map_64 : regsize_map_32;
++	handle->x86_vector_imm_reg_mask = (mode & (CS_MODE_16 | CS_MODE_32)) ? 7 : 15;
++}
++
+ cs_err X86_global_init(cs_struct *ud)
  {
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 4c4c34f2..08c5fa85 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -22,18 +22,24 @@
- CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *insn_size, bool batch);
-+#elif defined(CAPSTONE_X86_MIXED_PUBLIC_OUTPUT)
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+X86_decodeMixedPublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
-+			    cs_insn *insn, uint16_t *length, bool batch);
+ 	MCRegisterInfo *mri;
+@@ -37,10 +44,7 @@ cs_err X86_global_init(cs_struct *ud)
+ 	ud->reg_access = X86_reg_access;
  #endif
- /* The public iterator can enter a fixed x86 reader once. Misses from that
-  * reader call the same full decoder with the ordinary iterator request. */
- #ifdef CAPSTONE_X86_PUBLIC_FIXED_RECORD
- typedef uint8_t cs_record_request;
- enum { CS_RECORD_PUBLIC_ITER = 2 };
-+#else
-+typedef bool cs_record_request;
-+#endif
-+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_MIXED_X86_MODE_READERS)
- CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
- 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
- CAPSTONE_INTERNAL bool X86_decodeFixedRecord64(cs_struct *handle,
- 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
--#else
--typedef bool cs_record_request;
- #endif
- CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 
+-	if (x86_has_feature(ud->mode, CS_MODE_64))
+-		ud->regsize_map = regsize_map_64;
+-	else
+-		ud->regsize_map = regsize_map_32;
++	setModeRegisterInfo(ud, ud->mode);
+ 
+ 	X86_build_lookup_tables(ud);
+ 
+@@ -57,14 +61,10 @@ cs_err X86_option(cs_struct *handle, cs_opt_type type, size_t value)
+ 		     x86_has_feature(value, CS_MODE_X86_AMD)))
+ 			return CS_ERR_OPTION;
+ 
+-		if (x86_has_feature(value, CS_MODE_64))
+-			handle->regsize_map = regsize_map_64;
+-		else
+-			handle->regsize_map = regsize_map_32;
+-
+ 		handle->mode = (cs_mode)(value &
+ 					 (CS_MODE_16 | CS_MODE_32 | CS_MODE_64 |
+ 					  CS_MODE_X86_INTEL | CS_MODE_X86_AMD));
++		setModeRegisterInfo(handle, handle->mode);
+ 		break;
+ 	case CS_OPT_SYNTAX:
+ 		switch (value) {
+diff --git a/cs_priv.h b/cs_priv.h
+index 19ecedbafdb6e15760d9e149631381df98f5e5fb..967c2b2db167c8f8dff154858615e6f453094777 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -129,6 +129,7 @@ struct cs_struct {
+ 	int syntax; // asm syntax for simple printer such as ARM, Mips & PPC
+ 	bool doing_mem; // handling memory operand in InstPrinter code
+ 	bool doing_SME_Index; // handling a SME instruction that has index
++	uint8_t x86_vector_imm_reg_mask; // register number encoded in /is4 and /is5
+ 	unsigned short *insn_cache; // index caching for mapping.c
+ 	uint32_t *x86_insn_lut; // x86 id -> public id (high 16) and insns[] index
+ 	uint32_t *x86_insn_reg_lut; // x86 packed Intel/ATT implicit register entries
+diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
+index 0974f0e27870ac67a27c434e46bd696e1abf40d7..2e1021cadd38f864d177b5d007d1e5c36bc55603 100644
+--- a/tests/unit/CMakeLists.txt
++++ b/tests/unit/CMakeLists.txt
+@@ -111,7 +111,7 @@ if(CAPSTONE_X86_SUPPORT)
+     list(APPEND UNIT_TEST_SOURCES x86_mapping_counts.c)
+     list(APPEND UNIT_TEST_SOURCES x86_vex_ifma.c)
+     if(NOT CAPSTONE_X86_REDUCE)
+-        list(APPEND UNIT_TEST_SOURCES x86_vpermil2_metadata.c)
++        list(APPEND UNIT_TEST_SOURCES x86_is4_register.c x86_vpermil2_metadata.c)
+     endif()
+     if(NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE)
+         list(APPEND UNIT_TEST_SOURCES x86_simple_output.c)
+diff --git a/tests/unit/x86_is4_register.c b/tests/unit/x86_is4_register.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..48808dd2360820a6b61ba9f93a9e642de24abe4a
+--- /dev/null
++++ b/tests/unit/x86_is4_register.c
+@@ -0,0 +1,132 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#include <capstone/capstone.h>
++#include <stdio.h>
++#include <string.h>
++
++struct form {
++	uint8_t prefix[4];
++	unsigned id, reg_operand, operands;
++	bool imm4;
++};
++
++static bool check_form(csh handle, cs_mode mode, const struct form *form,
++		       bool memory, bool att, uint8_t imm)
++{
++	uint8_t bytes[6];
++	memcpy(bytes, form->prefix, sizeof(form->prefix));
++	bytes[4] = memory ? 0x10 : 0xd3;
++	bytes[5] = imm;
++	cs_insn *insn;
++	if (cs_disasm(handle, bytes, sizeof(bytes), 0x1000, 1, &insn) != 1)
++		return false;
++	bool ok = insn->size == sizeof(bytes) && insn->id == form->id &&
++		  !memcmp(insn->bytes, bytes, sizeof(bytes));
++	if (ok && !cs_support(CS_SUPPORT_DIET)) {
++		const unsigned number = (imm >> 4) &
++					(mode == CS_MODE_64 ? 15 : 7);
++		const bool ymm = (bytes[2] & 4) != 0;
++		const x86_reg reg =
++			(x86_reg)((ymm ? X86_REG_YMM0 : X86_REG_XMM0) + number);
++		const cs_x86 *x = &insn->detail->x86;
++		const unsigned index =
++			att ? form->operands - 1 - form->reg_operand :
++			      form->reg_operand;
++		const cs_x86_op *operand = &x->operands[index];
++		ok = x->op_count == form->operands &&
++		     operand->type == X86_OP_REG && operand->reg == reg &&
++		     operand->size == (ymm ? 32 : 16) &&
++		     x->encoding.imm_offset == 5 && x->encoding.imm_size == 1;
++		if (form->imm4) {
++			ok = ok && cs_insn_group(handle, insn, X86_GRP_XOP);
++			const unsigned dst = att ? 4 : 0;
++			for (unsigned i = 0; i < 5; ++i) {
++				if (x->operands[i].type != X86_OP_IMM)
++					ok = ok &&
++					     x->operands[i].access ==
++						     (i == dst ? CS_AC_WRITE :
++								 CS_AC_READ);
++			}
++			const cs_x86_op *low =
++				&x->operands[att ? 0 : x->op_count - 1];
++			ok = ok && low->type == X86_OP_IMM &&
++			     low->imm == (imm & 15);
++		}
++		/* Choose a source distinct from the other three registers when
++		 * checking the printed spelling. */
++		if (number >= 4) {
++			const char *name = cs_reg_name(handle, reg);
++			ok = ok && name && strstr(insn->op_str, name) != NULL;
++		}
++	}
++	if (!ok)
++		fprintf(stderr,
++			"mode=%u opcode=%02x W/L/pp=%02x mem=%u att=%u byte=%02x %s %s\n",
++			(unsigned)mode, bytes[3], bytes[2], memory, att, imm,
++			insn->mnemonic, insn->op_str);
++	cs_free(insn, 1);
++	return ok;
++}
++
++int main(void)
++{
++	static const struct form forms[] = {
++		{ { 0xc4, 0xe3, 0x49, 0x4a }, X86_INS_VBLENDVPS, 3, 4, false },
++		{ { 0xc4, 0xe3, 0x4d, 0x4b }, X86_INS_VBLENDVPD, 3, 4, false },
++		{ { 0xc4, 0xe3, 0x4d, 0x4c }, X86_INS_VPBLENDVB, 3, 4, false },
++		{ { 0xc4, 0xe3, 0x49, 0x68 }, X86_INS_VFMADDPS, 3, 4, false },
++		{ { 0xc4, 0xe3, 0xc9, 0x68 }, X86_INS_VFMADDPS, 2, 4, false },
++		{ { 0x8f, 0xe8, 0x48, 0xa2 }, X86_INS_VPCMOV, 3, 4, false },
++		{ { 0xc4, 0xe3, 0x49, 0x48 }, X86_INS_VPERMIL2PS, 3, 5, true },
++		{ { 0xc4, 0xe3, 0xc9, 0x48 }, X86_INS_VPERMIL2PS, 2, 5, true },
++		{ { 0xc4, 0xe3, 0x4d, 0x48 }, X86_INS_VPERMIL2PS, 3, 5, true },
++		{ { 0xc4, 0xe3, 0xcd, 0x48 }, X86_INS_VPERMIL2PS, 2, 5, true },
++		{ { 0xc4, 0xe3, 0x49, 0x49 }, X86_INS_VPERMIL2PD, 3, 5, true },
++		{ { 0xc4, 0xe3, 0xc9, 0x49 }, X86_INS_VPERMIL2PD, 2, 5, true },
++		{ { 0xc4, 0xe3, 0x4d, 0x49 }, X86_INS_VPERMIL2PD, 3, 5, true },
++		{ { 0xc4, 0xe3, 0xcd, 0x49 }, X86_INS_VPERMIL2PD, 2, 5, true },
++	};
++	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
++	for (unsigned m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m) {
++		csh handle;
++		if (cs_open(CS_ARCH_X86, modes[m], &handle) ||
++		    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON))
++			return 1;
++		for (unsigned syntax = 0; syntax < 2; ++syntax) {
++			cs_err err = cs_option(handle, CS_OPT_SYNTAX,
++					       syntax ? CS_OPT_SYNTAX_ATT :
++							CS_OPT_SYNTAX_INTEL);
++			if (syntax &&
++			    (err == CS_ERR_X86_ATT || err == CS_ERR_DIET))
++				continue;
++			if (err)
++				return 1;
++			for (unsigned f = 0;
++			     f < sizeof(forms) / sizeof(forms[0]); ++f)
++				for (unsigned memory = 0; memory < 2; ++memory)
++					for (unsigned imm = 0; imm < 256; ++imm)
++						if (!check_form(handle,
++								modes[m],
++								&forms[f],
++								memory, syntax,
++								(uint8_t)imm))
++							return 1;
++		}
++		if (cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_INTEL))
++			return 1;
++		const cs_mode changes[] = { CS_MODE_64, CS_MODE_32, CS_MODE_16,
++					   CS_MODE_64 };
++		for (unsigned i = 0; i < sizeof(changes) / sizeof(changes[0]); ++i) {
++			if (cs_option(handle, CS_OPT_MODE, changes[i]) ||
++			    !check_form(handle, changes[i], &forms[0], false, false, 0xf2))
++				return 1;
++			if (cs_option(handle, CS_OPT_MODE,
++				      CS_MODE_X86_INTEL | CS_MODE_X86_AMD) != CS_ERR_OPTION ||
++			    !check_form(handle, changes[i], &forms[0], false, false, 0xf2))
++				return 1;
++		}
++		cs_close(&handle);
++	}
++	return 0;
++}
