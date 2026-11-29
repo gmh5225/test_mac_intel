@@ -66,9 +66,15 @@ try:
     from training import fetch
     foreign=fetch(r,w);assert len(foreign)==5;save('foreign-corpus',foreign)
     run('clang','-O2','-std=c11','-I',base/'include','-c',r/'detail.c','-o',w/'detail.o')
-    wrappers=['-Wl,--wrap=cs_malloc','-Wl,--wrap=cs_free']
+    wrappers=['-Wl,--wrap=cs_malloc','-Wl,--wrap=cs_free','-Wl,--wrap=memset']
     run('clang++',w/'driver.o',w/'detail.o',lib,ice_lib,*flags,*wrappers,'-o',w/'x86')
     run('clang++','-O3','-std=c++17','-I',base/'include',r/'foreign.cpp',w/'detail.o',lib,*flags,*wrappers,'-o',w/'foreign')
+    import re
+    body=get('objdump','-d','--disassemble=measured_clear_detail',w/'x86')
+    assert '<measured_clear_detail>:' in body and 'memset' not in body and not re.search(r'\b(?:bl|callq?|jmpq?)\s+[^\n]*<[^>]*>',body),body
+    run('clang','-O2','-I',base/'include',r/'guard-clear.c',w/'detail.o',lib,*flags,*wrappers,'-o',w/'guard-clear')
+    assert get(w/'guard-clear').strip()=='128'
+    save('clear-code',dict(assembly=body,checked_offsets=128))
     save('images',dict(x86=sha(w/'x86'),foreign=sha(w/'foreign'),archive=sha(lib),source=q))
     from positions import measure
     measure(w,cases,foreign,save)
