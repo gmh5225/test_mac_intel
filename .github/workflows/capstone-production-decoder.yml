@@ -1,7 +1,7 @@
-name: Qualify constant PowerPC feature tests and combined x86 formatting in source-built NeverD across 17 real programs
+name: Verify exact source-built NeverD Capstone archives for the dedicated PowerPC optimization
 on:
   push:
-    branches: [codex/neverd-fixed-powerpc-feature-workloads]
+    branches: [codex/neverd-scoped-powerpc-archive]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: f80a51774aefb77bd6e488a80e53606bee2eacce
+          ref: 6cb972a9c830568ec6107969e3c3d62571cbc7d3
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -65,7 +65,7 @@ jobs:
           PY
           git submodule update --init --depth 1 -- third_party/capstone third_party/unicorn third_party/mimalloc third_party/simdjson third_party/simdutf third_party/oneTBB third_party/highway
           test "$(git -C third_party/capstone rev-parse HEAD)" = "$(git rev-parse HEAD:third_party/capstone)"
-      - name: Build production decoding from source and time real PE, ELF and targeted SIMD
+      - name: Compare the six-architecture production Capstone archive from both source trees
         env:
           CC: ${{ matrix.cc }}
           CXX: clang++
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fixed-ppc-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: scoped-ppc-archive-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
