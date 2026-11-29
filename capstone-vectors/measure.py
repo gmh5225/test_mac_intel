@@ -57,7 +57,8 @@ try:
                                 records.setdefault((bits,'62f3'+format(wbit,'02x')+p2+op+mr+format(pred,'02x')),'evex-int')
     with inputs.open('w')as f:
         for bits,raw in records:print(bits,raw or '-',file=f)
-    save('inputs',dict(cases=len(records),official=official,sha256=sha(inputs),iced=q['iced']))
+    manifest=dict(cases=len(records),official=official,sha256=sha(inputs),iced=q['iced'])
+    assert manifest==json.loads((r/'expected-inputs.json').read_bytes());save('inputs',manifest)
     a=t/'ice';a.mkdir();shutil.copyfile(r/'oracle.rs',a/'iced.rs')
     (a/'Cargo.toml').write_text('[package]\nname="check"\nversion="0.1.0"\nedition="2021"\n[[bin]]\nname="check"\npath="iced.rs"\n[dependencies]\niced-x86={path="'+str(iced/'src/rust/iced-x86')+'",default-features=false,features=["std","decoder","instr_info"]}\n')
     run('cargo','build','--release','--manifest-path',a/'Cargo.toml')
@@ -70,12 +71,20 @@ try:
     (project/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.22)\nproject(Grid LANGUAGES C CXX)\n'+cmake[cmake.index('# --- Capstone (our fork'):cmake.index('# --- NeverD CMake helpers')])
     run('cmake','-S',project,'-B',build,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
     verdict={}
-    for label in ('base','candidate','record'):
+    compiler=['clang','-std=c11','-O2','-I',src,'-I',src/'include']
+    test=src/'tests/unit/x86_evex_vpcmp_id.c'
+    unitdata=(r/'regression.c').read_bytes()
+    for label in ('base','clear','mapped'):
         git('restore','--source','HEAD','--staged','--worktree','--','.')
         if label!='base':git('apply','--index',r/(label+'.patch'))
         assert git('write-tree')==q[label]['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4');lib,=build.rglob('libcapstone.a')
         objects={Path(c['file']).name for c in json.loads((build/'compile_commands.json').read_text())};assert {'MipsMapping.c','AArch64Mapping.c','ARMMapping.c','X86Sse64Output.c'}<=objects
+        if label!='base':assert test.read_bytes()==unitdata
+        run(*compiler,r/'regression.c',lib,'-o',t/'regression')
+        rr=sp.run([t/'regression'],capture_output=True,text=True)
+        assert (rr.returncode!=0 and 'floating predicate keeps its public alias ID'in rr.stderr) if label=='base' else rr.returncode==0,(label,rr.returncode,rr.stderr)
+        save('regression-'+label,dict(rc=rr.returncode,stderr=rr.stderr))
         for exe,code in [('cap','cap.cpp'),('scan','corpus-scan.cpp')]:
             run('clang++','-O2','-std=c++17','-I',src,'-I',src/'include',r/code,lib,'-o',t/exe);capture(t/exe,t/(label+'-'+exe))
         capture(t/'cap',t/(label+'-bulk'),'bulk')
@@ -120,7 +129,7 @@ try:
         proof=dict(cases=len(records),groups=groups,examples=errors,changed=by_mode,iced_overlap=kept)
         save('case-proof-'+label,proof);assert not errors and groups['old-iterator-bulk']>0 and len(kept)==12,proof
         verdict[label]=proof
-    assert verdict['candidate']==verdict['record']
-    save('complete',dict(source=q,host=platform.platform(),proof=verdict['candidate']))
+    assert verdict['clear']==verdict['mapped']
+    save('complete',dict(source=q,host=platform.platform(),proof=verdict['clear']))
 finally:
     n=sum(f.stat().st_size for f in t.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(t);save('cleanup',dict(bytes=n,removed=not t.exists()))
