@@ -1,7 +1,7 @@
-name: Test VEX and EVEX IFMA memory operand descriptions on restored OpenSSL functions and 17 NeverD programs
+name: Verify separate VEX IFMA descriptors and time corrected OpenSSL memory paths on the released NeverD product
 on:
   push:
-    branches: [codex/ifma-shared-prefix-operand-products]
+    branches: [codex/real-openssl-memory-products]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: fed6fe0a168a722bc786162d2171ea7065b5c3c8
+          ref: bc2268b7f17b8c3247d20553989c980b33c68ee9
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: prefix-tuple-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: released-ifma-memory-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

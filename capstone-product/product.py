@@ -125,7 +125,10 @@ try:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        assert 'X86DisassemblerDecoder.c.o' in delta and all(k.startswith('X86') for k in delta),(before,after,delta)
+        if (before,after)==('base','mask'):
+            assert delta=={'X86VectorFallback64.c.o'},delta
+        else:
+            assert 'X86DisassemblerDecoder.c.o' in delta and all(k.startswith('X86') for k in delta),(before,after,delta)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
@@ -176,6 +179,20 @@ try:
                 cycles.append(trial)
             timings[key]=dict(cycles=cycles,reps=reps,fields=expected,sha=c['text_sha256']);save('timings',timings)
             print('Timed',key,len(timings),'of 69',flush=True)
+    restored=dict(ssl,intervals=r/'recovered-ifma.tsv');observations={}
+    opts=('base','base_copy','mask','mask_copy')
+    for mode in range(6):
+        v,_=execute('base',restored,mode,1)
+        assert v[1:3]==[3277,0]
+        it=max(1,round(12000/v[0]));expected=execute('base',restored,mode,it)[0][1:]
+        cycles=[]
+        for i in range(23):
+            order=list(opts);rng.shuffle(order);block={tag:[] for tag in order}
+            for tag in order+order[::-1]:
+                vals,wall=execute(tag,restored,mode,it);assert vals[1:]==expected,(tag,mode,vals,expected)
+                block[tag].append([vals[0],wall])
+            cycles.append(block)
+        observations[mode]=dict(reps=it,fields=expected,cycles=cycles);save('restored-times',observations)
     assert set(checked)==set(blobs) and checked['shipping']==checked['shipping_copy'] and checked['mask']==checked['mask_copy'] and (checked['shipping']!=checked['base'])==bool(comparisons['shipping/base'])
     assert all(checked[k+'_copy']==checked[k] for k in ('base','mask','shipping'))
     save('fixed-image',dict(inode=ino,verified=checked,bytes=total,blocks=len(diff)))
