@@ -62,40 +62,8 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
-    shutil.copyfile(w/'runner',w/'prior-runner')
-    def image(tag):
-        out=w/(tag+'.so')
-        run('clang','-O2','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',out)
-        return dict(archive=sha(lib),objects={t.relative_to(build).as_posix():sha(t) for t in build.rglob('*.c.o')},program=sha(w/'runner'))
-    before=image('prior');run('git','-C',base,'restore','--source=HEAD','--worktree','--staged','--','.')
-    pat=r/'candidate.patch';assert sha(pat)==q['sha256']
-    run('git','-C',base,'apply','--index',pat);assert get('git','-C',base,'write-tree').strip()==q['tree']
-    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-    run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner');after=image('now')
-    changed=[name for name,k in before['objects'].items() if k!=after['objects'][name]]
-    assert {Path(k).name for k in changed}=={'X86Vex32Output.c.o'} and set(before['objects'])==set(after['objects']),(changed,platform.machine())
-    save('objects',dict(before=before,after=after,changed=changed,source=q))
-    gen=base/'suite/synctools/x86_simple_output.cpp';include=base/'arch/X86/X86GenSimpleOutput.inc'
-    run('clang++','-std=c++17','-O2','-I',base/'include',gen,lib,'-o',w/'generate')
-    data=sp.check_output([w/'generate'])
-    def block(x):return x.split(b'#ifdef X86_PAIR_TEXT32\n',1)[1].split(b'#endif',1)[0]
-    generated=block(data);archived=block(include.read_bytes())
-    assert generated==archived and len(generated.splitlines())==22
-    save('generated',dict(full_file_equal=data==include.read_bytes(),all_pairs=128,table=hashlib.sha256(generated).hexdigest(),whole=hashlib.sha256(data).hexdigest(),committed=sha(include)))
-    for name in ('pairs','mode-changes','records-public','records-fixed'):
-        run('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
-    images=[w/'prior.so',w/'now.so']
-    trial=list(map(int,get(w/'mode-changes',*images).split()));assert trial[0]==294912 and 0<trial[1]<trial[0]
-    real={}
-    for name in m['samples']:
-        _,blob,ext,bits=cases[name+'/0']
-        real[name]={route:get(w/('records-'+route),*images,blob,ext,bits).split() for route in ('public','fixed')}
-        assert all(len(v)==8 for v in real[name].values())
-    save('differential',dict(changed_mode=trial,programs=real))
-    boundary=list(map(int,get(w/'pairs',*images).split()));assert boundary[0]==2654208 and boundary[2]==9216,boundary
-    save('pair-boundaries',dict(checked=boundary,source=q))
-    from pair import compare_releases
-    compare_releases(w,cases,save)
-    save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
+    from study import measure
+    result=measure(r,w,base,build,lib,ice_lib,flags,cases,m,save)
+    save('complete',dict(complete=True,result=result,capstone=m['checkout_commit'],neverd=m['neverd'],iced=m['iced_revision'],cpu=get('lscpu'),isa=platform.machine()))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

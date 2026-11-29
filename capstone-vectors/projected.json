@@ -1,0 +1,72 @@
+{
+  "10aef814fdcd58219d70a1edc675e876c177f2ce": {
+    "words": {
+      "layout": "words",
+      "opcodes": 15289,
+      "paths": 766,
+      "fragment_count": 9,
+      "rows_sha256": "0ab27cbdb37480acde3ee8cf360802a70252a5ea16b5318960cc72051c63ff7e",
+      "storage_bytes": 122312,
+      "max_calls": 12,
+      "verified_actions": 90316,
+      "ordered_sha256": "0081d48e915ddf600d50298ac672c96257ff390980c50578766d65b8aabdd0f4"
+    },
+    "dictionary": {
+      "layout": "dictionary",
+      "opcodes": 15289,
+      "paths": 766,
+      "fragment_count": 9,
+      "rows_sha256": "fd86aeab207ea0f7ea99d57dca6fa032bde887f339545e2a91a2f4fc10041cd9",
+      "storage_bytes": 67284,
+      "max_calls": 12,
+      "verified_actions": 90316,
+      "ordered_sha256": "0081d48e915ddf600d50298ac672c96257ff390980c50578766d65b8aabdd0f4"
+    },
+    "direct": {
+      "layout": "direct",
+      "opcodes": 15289,
+      "paths": 766,
+      "fragment_count": 9,
+      "rows_sha256": "fd86aeab207ea0f7ea99d57dca6fa032bde887f339545e2a91a2f4fc10041cd9",
+      "storage_bytes": 61156,
+      "max_calls": 12,
+      "verified_actions": 90316,
+      "ordered_sha256": "0081d48e915ddf600d50298ac672c96257ff390980c50578766d65b8aabdd0f4"
+    }
+  },
+  "1a45b12d1c35dada90d561623aedd8dea5bc8be6": {
+    "words": {
+      "layout": "words",
+      "opcodes": 15297,
+      "paths": 766,
+      "fragment_count": 9,
+      "rows_sha256": "d79670a33f05029fc83851f98b24a5d2149354e6f300f9c5a81cb3c5b522277d",
+      "storage_bytes": 122376,
+      "max_calls": 12,
+      "verified_actions": 90356,
+      "ordered_sha256": "4bdc0abe9b8f34a71825e85afd86a0a4a34ba5b1048838b547049f8aa9ff6436"
+    },
+    "dictionary": {
+      "layout": "dictionary",
+      "opcodes": 15297,
+      "paths": 766,
+      "fragment_count": 9,
+      "rows_sha256": "4c680894a5e21c7f600c9b314d8c6a86d094cc7e9ea04f910e9de58e4fa7143f",
+      "storage_bytes": 67316,
+      "max_calls": 12,
+      "verified_actions": 90356,
+      "ordered_sha256": "4bdc0abe9b8f34a71825e85afd86a0a4a34ba5b1048838b547049f8aa9ff6436"
+    },
+    "direct": {
+      "layout": "direct",
+      "opcodes": 15297,
+      "paths": 766,
+      "fragment_count": 9,
+      "rows_sha256": "4c680894a5e21c7f600c9b314d8c6a86d094cc7e9ea04f910e9de58e4fa7143f",
+      "storage_bytes": 61188,
+      "max_calls": 12,
+      "verified_actions": 90356,
+      "ordered_sha256": "4bdc0abe9b8f34a71825e85afd86a0a4a34ba5b1048838b547049f8aa9ff6436"
+    }
+  }
+}
