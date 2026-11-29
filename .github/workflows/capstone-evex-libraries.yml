@@ -1,7 +1,7 @@
-name: Measure i386 Intel and AT&T output dispatch and count secondary entries on real workloads
+name: Compare isolated i386 register spellings to released Capstone and the iced fork on six real x86 programs
 on:
   push:
-    branches: [codex/i386-dialect-at-record-dispatch]
+    branches: [codex/i386-isolated-pair-strings]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 04c17b6ceed05fc4e0c3e15e75e0310ce5b64a25
+          ref: 393b634ab8cb37aeb3d0977403e03359597d7a6e
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-dialect-record-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: isolated-i386-pair-text-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
