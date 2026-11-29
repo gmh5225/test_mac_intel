@@ -1,7 +1,7 @@
-name: Compare the canonical-ID release and public scalar and VEX record paths against both iced formatters
+name: Measure public and private x86 against iced with the single-fetch PowerPC backend in the same archive
 on:
   push:
-    branches: [codex/public-vex-memory-real-programs]
+    branches: [codex/linked-ppc-x86-real-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-vex-records-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ppc-x86-linked-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

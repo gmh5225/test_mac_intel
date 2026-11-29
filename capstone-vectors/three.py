@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'families', 'scoped', 'memory')
+    stages=('base', 'families', 'powerpc', 'guard_with_ppc')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -53,8 +53,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        allowed={'families':{'X86Mapping.c.o','X86InstPrinterCommon.c.o'},'scoped':{'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o'},'memory':{'X86PublicOutput.c.o'}}
-        if platform.machine()=='aarch64' and b in ('scoped','memory'):
+        allowed={'families':{'X86Mapping.c.o','X86InstPrinterCommon.c.o'},'powerpc':{'PPCDisassembler.c.o'},'guard_with_ppc':{'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o'}}
+        if platform.machine()=='aarch64' and b=='guard_with_ppc':
             assert not delta and images[a]['archive']==images[b]['archive'] and images[a]['executable']==images[b]['executable']
         else:assert delta and delta<=allowed[b],(b,delta)
         diff[a+'/'+b]=sorted(delta)
