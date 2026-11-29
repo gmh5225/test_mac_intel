@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'metadata', 'shared')
+    stages=('base', 'metadata', 'select')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -56,7 +56,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta==({'X86Mapping.c.o'} if b=='metadata' else {'X86DisassemblerDecoder.c.o'}),(b,delta)
+        if b=='metadata':
+            assert delta=={'X86Mapping.c.o'},(b,delta)
+        else:
+            assert delta and delta<={'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'},(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
