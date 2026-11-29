@@ -1,7 +1,7 @@
-name: Separate non-x86 array dispatch from linked layout on complete real inputs
+name: Measure PowerPC generation feature checks on complete Debian programs
 on:
   push:
-    branches: [codex/measure-non-x86-array-dispatch]
+    branches: [codex/powerpc-cpu-generation]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: foreign-array-dispatch-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ppc-cpu-modes-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

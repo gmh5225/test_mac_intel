@@ -1,90 +1,105 @@
 from pathlib import Path
-import hashlib,itertools,json,math,os,platform,random,shutil,statistics,subprocess as sp,sys,tempfile
-r=Path(__file__).resolve().parent;p=r.parent
-e=p/'evidence';e.mkdir(exist_ok=True);rd=lambda f:json.loads(f.read_text())
-q=rd(r/'tree.json');m=rd(r/'experiment.json');dev=m['neverd'];base=p/'source';root=p/'neverd-config';ice=p/'iced-source'
-def save(name,value):
-    f=e/(name+'.json');temp=f.with_suffix('.tmp');temp.write_text(json.dumps(value,indent=2)+'\n');temp.replace(f)
-def get(*args,**kwargs):return sp.check_output(args,text=True,**kwargs)
-def run(*args,**kwargs):sp.run(args,check=True,**kwargs)
-def sha(f):return hashlib.sha256(f.read_bytes()).hexdigest()
-def interval(values):
-    x=sorted(values);n=len(x)
-    def rank(q):
-        return next(k for k in range(1,n+1) if 40*sum(math.comb(n,i)*k**i*(n-k)**(n-i) for i in range(n//2+1,n+1))>=q*n**n)-1
-    return [statistics.median(x),x[rank(1)],x[rank(39)]]
-w=Path(tempfile.mkdtemp());project=w/'project';build=w/'build';ad=w/'adapter'
+from collections import Counter
+import hashlib,io,json,math,os,platform,random,shutil,subprocess as sp,tempfile
+from elftools.elf.elffile import ELFFile
+from profile_corpus import deb_binary
+from fixed_program import FixedProgram
+r=Path(__file__).resolve().parent
+s=r.parent/'source';e=r.parent/'evidence';e.mkdir(exist_ok=True)
+rd=lambda p:json.loads(p.read_bytes());q=rd(r/'tree.json');isa=platform.machine()
+def go(*args,**kw):sp.run(args,check=True,**kw)
+def get(*args,**kw):return sp.check_output(args,text=True,**kw)
+def digest(data):return hashlib.sha256(data).hexdigest()
+def save(name,obj):
+    path=e/(name+'.json');tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(obj,indent=2)+'\n');tmp.replace(path)
+def switch(tag):
+    go('git','-C',s,'restore','--source=HEAD','--staged','--worktree','--','.')
+    if tag=='fixed':
+        assert digest((r/'candidate.patch').read_bytes())==q['sha256']
+        go('git','-C',s,'apply','--index',r/'candidate.patch')
+        assert get('git','-C',s,'write-tree').strip()==q['tree']
+w=Path(tempfile.mkdtemp());programs={};fields={};images={};measurements={};predicate={}
 try:
-    assert get('git','-C',base,'rev-parse','HEAD').strip()==m['checkout_commit'] and get('git','-C',base,'write-tree').strip()==m['checkout_tree']
-    parent=rd(r/'array-parent.json')
-    assert parent['source']['commit']==m['checkout_commit']==q['parent']==rd(r/'minimal.json')['parent']
-    assert get('git','-C',root,'rev-parse','HEAD').strip()==dev
-    assert get('git','-C',ice,'rev-parse','HEAD').strip()==m['iced_revision']
-    assert all(sha(r/f)==v for f,v in m['drivers'].items())
-    (project/'third_party').mkdir(parents=True);(project/'third_party/capstone').symlink_to(base)
-    (project/'cmake').mkdir();cm='cmake/NeverDCapstoneCompilerOptions.inc'
-    (project/cm).write_bytes(sp.check_output(['git','-C',root,'show',dev+':'+cm]))
-    v=get('git','-C',root,'show',dev+':CMakeLists.txt')
-    (project/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.22)\nproject(Layers LANGUAGES C CXX)\n'+v[v.index('# --- Capstone (our fork'):v.index('# --- NeverD CMake helpers')])
-    run('cmake','-G','Ninja','-S',project,'-B',build,'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
-    run('cmake','--build',build,'--target','capstone_static','--parallel','4');lib,=build.rglob('libcapstone.a')
-    files={Path(c['file']).name for c in rd(build/'compile_commands.json')};assert {'MipsMapping.c','AArch64Mapping.c','ARMMapping.c','X86Sse64Output.c'}<=files and 'X86PublicOutput.c' not in files
-    import shlex
-    sys.path.insert(0,str(r))
-    from training import fetch
-    programs=fetch(r,w)
-    assert len(programs)==5 and all(v['arch'] not in ('32','64')for v in programs)
-    save('foreign-corpus',programs)
-    patch=r/'candidate.patch'
-    assert q['sha256']==sha(patch)
-    run('git','-C',base,'apply','--index',patch)
-    assert get('git','-C',base,'write-tree').strip()==q['tree']
-    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-    commands=rd(build/'compile_commands.json')
-    core,=[c for c in commands if Path(c['file']).name=='cs.c']
-    command=shlex.split(core['command']);command=command[:command.index('-o')]
-    assert '-DCAPSTONE_X86_FIXED_BATCH' in command
-    run(*command,'-I',base,'-c',r/'foreign-array.c','-o',w/'foreign-array.o')
-    (w/'bulk_shared.h').write_text((r/'bulk.cpp').read_text().split('static void plan(')[0])
-    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base/'include','-I',w,'-c',r/'non-x86-replay.cpp','-o',w/'replay.o')
-    exes={};symbols={}
-    for label in ('before','after'):
-        exe=w/label;exes[label]=exe
-        pair=[w/'foreign-array.o',lib] if label=='before' else [lib,w/'foreign-array.o']
-        run('clang++',w/'replay.o','-Wl,--start-group',*pair,'-Wl,--end-group','-no-pie','-o',exe)
-        rows=[line.split() for line in get('nm','-an',exe).splitlines()]
-        symbols[label]={z[2]:z[0] for z in rows if len(z)==3 and z[2]in ('cs_disasm','cs_disasm_default','full_foreign_array','cs_decode_full_insn')}
-        assert len(symbols[label])==4
-    assert symbols['before']!=symbols['after'],symbols
+    assert get('git','-C',s,'rev-parse','HEAD').strip()==q['parent']
+    row,=[v for v in rd(r/'training.json')if v['arch']=='ppc64el']
+    deb=w/'coreutils.deb'
+    go('curl','--retry','3','--max-time','120','-fsSL',row['url'],'-o',deb)
+    assert digest(deb.read_bytes())==row['package_sha256']
+    for name in ('cat','ls','sort','cp'):
+        orig=deb_binary(deb,name);elf=ELFFile(io.BytesIO(orig))
+        assert elf.little_endian and elf.elfclass==64 and elf['e_machine']=='EM_PPC64'
+        sec=elf.get_section_by_name('.text');data=sec.data()
+        (w/(name+'.text')).write_bytes(data)
+        programs[name]=dict(sha256=digest(data),original=digest(orig),bytes=len(data),address=sec['sh_addr'])
+    deb.unlink();save('inputs',dict(package=row,programs=programs))
+    go('clang++','-O3','-std=c++17','-I',s/'include','-c',r/'cpu-time.cpp','-o',w/'time.o')
+    go('clang++','-O2','-std=c++17','-I',s/'include',r/'cpu-records.cpp','-ldl','-o',w/'records')
+    (w/'counter.c').write_text('unsigned long long stream_census[9];\n')
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    save('linked-routes',dict(programs={k:sha(v) for k,v in exes.items()},symbols=symbols,source=q,library=sha(lib),cpu=get('lscpu')))
-    timing={};fields={}
-    for v in programs:
-        name,guest=v['name'],v['arch'];f=w/(name+'.text');rg=w/(name+'.ranges')
-        assert sha(f)==v['text_sha256']
-        for detail in (0,1):
-            k=name+'/'+str(detail)
-            def invoke(tag,action,reps):
-                layout,method=tag.split('/')
-                vals=list(map(int,get('setarch',os.uname().machine,'-R',exes[layout],action,guest,f,rg,str(detail),str(reps),method).split()))
-                assert len(vals)==16 and vals[4]+vals[5]==v['bytes']*reps
-                return vals
-            tags=[layout+'/'+method for layout in exes for method in ('public','generic','foreign')]
-            oracle=invoke('before/public','oracle',1)[2:7];audits={t:invoke(t,'audit',1)[2:]for t in tags}
-            assert len({tuple(x)for x in audits.values()})==1 and all(x[:5]==oracle for x in audits.values())
-            fields[k]=dict(oracle=oracle,record=audits['before/public'],variants=tags);save('all-records',fields)
-            samples=[invoke(t,'time',1)for t in tags];n=max(1,round(18_000_000/min(v[0]for v in samples)))
-            expected=invoke(tags[0],'time',n)[2:];blocks=[];rng=random.Random('foreign-array-distinguish/'+k)
-            for unused in range(25):
-                order=tags.copy();rng.shuffle(order);block={}
-                for tag in order+order[::-1]:
-                    vals=invoke(tag,'time',n);assert vals[2:]==expected and min(vals[:2])>0
-                    entry=block.setdefault(tag,[0,0]);entry[0]+=vals[0];entry[1]+=vals[1]
-                blocks.append(block)
-            timing[k]=dict(reps=n,cycles=blocks);save('route-times',timing)
-    assert len(fields)==len(timing)==10
-    save('complete',dict(complete=True,count=10,source=q,neverd=m['neverd']))
+    for recipe,enabled in [('dedicated',['PPC']),('mixed',['AARCH64','ARM','PPC','MIPS','RISCV','X86'])]:
+        b=w/recipe;b.mkdir()
+        switch('fixed');unit=w/'feature_mode.c';unit.write_bytes((s/'tests/unit/feature_mode.c').read_bytes())
+        imgs=images[recipe]={};hashes={}
+        for tag in ('base','fixed'):
+            switch(tag)
+            if tag=='base':
+                go('cmake','-G','Ninja','-S',s,'-B',b,'-DCMAKE_BUILD_TYPE=Release',
+                    '-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON',
+                    '-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF',
+                    '-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF',
+                    *['-DCAPSTONE_'+f+'_SUPPORT=ON'for f in enabled])
+            go('cmake','--build',b,'--target','capstone_static','--parallel','4')
+            lib,=b.rglob('libcapstone.a')
+            exe=b/('program-'+tag);go('clang++',w/'time.o',lib,'-lm','-no-pie','-o',exe)
+            shutil.copyfile(exe,b/('program-'+tag+'-copy'))
+            go('clang','-I',s/'include',unit,lib,'-lm','-o',b/'feature_mode')
+            go(b/'feature_mode')
+            go('clang','-O2','-I',s,'-I',s/'include',r/'predicates.c',lib,'-lm','-o',b/'predicates')
+            with (b/'predicate.bits').open('wb')as out:go(b/'predicates',stdout=out)
+            bits=(b/'predicate.bits').read_bytes();assert len(bits)==2*65536*114//8
+            hashes[tag]=digest(bits);(b/'predicate.bits').unlink()
+            go('clang','-shared','-fPIC',w/'counter.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',b/(tag+'.so'))
+            imgs[tag]=dict(archive=digest(lib.read_bytes()),objects={f.relative_to(b).as_posix():digest(f.read_bytes())for f in b.rglob('*.c.o')})
+        assert hashes['base']==hashes['fixed']
+        predicate[recipe]=dict(decisions=2*65536*114,hashes=hashes)
+        assert imgs['base']['objects'].keys()==imgs['fixed']['objects'].keys()
+        changed=[k for k,v in imgs['base']['objects'].items() if imgs['fixed']['objects'][k]!=v]
+        assert [Path(f).name for f in changed]==['PPCMapping.c.o'],changed
+        save('images',images);save('feature-decisions',predicate)
+        for name,p in programs.items():
+            for mode in (0,512,1024,2048,4096,8192,512|4096,1024|8192):
+                for detail in (0,1):
+                    rejects=name=='cat' and not mode and not detail
+                    env=dict(os.environ,**({'PPC_REJECTS':str(b/'rejects')}if rejects else {}))
+                    vals=list(map(int,get(w/'records',b/'base.so',b/'fixed.so',w/(name+'.text'),'ppc64el',str(p['address']),str(detail),str(mode),env=env).split()))
+                    assert len(vals)==11 and vals[0]>0 and not any(vals[2:])
+                    fields[f'{recipe}/{name}/{mode}/{detail}']=vals[:2]
+                    if rejects:
+                        entries=(b/'rejects').read_text().splitlines()
+                        assert len(entries)==vals[1]
+                        save('rejected-'+recipe,dict(counts=Counter(line.split()[1]for line in entries),offsets=entries))
+        save('record-compare',fields)
+        selected=FixedProgram(b,'program',lambda n,z:save(recipe+'-'+n,z))
+        for name,p in programs.items():
+            for mode in (0,1024,4096):
+                for output in (0,1,2):
+                    key=f'{recipe}/{name}/{mode}/{output}'
+                    def invoke(tag,n):
+                        exe=selected.select(tag)
+                        return list(map(int,get('setarch',isa,'-R',exe,'ppc64el',w/(name+'.text'),str(output),str(n),str(p['address']),str(mode)).split()))
+                    n=max(1,round(15_000_000/min(invoke(t,1)[0]for t in ('base','fixed'))))
+                    expected=invoke('base',n)[2:];assert expected[:2]==[n*v for v in fields[f'{recipe}/{name}/{mode}/0']]
+                    rng=random.Random('power-generation/'+key);blocks=[]
+                    for i in range(17):
+                        order=['base','base-copy','fixed','fixed-copy'];rng.shuffle(order);block={}
+                        for tag in order+order[::-1]:
+                            v=invoke(tag,n);assert len(v)==6 and v[2:]==expected and min(v[:2])>0
+                            pair=block.setdefault(tag,[0,0]);pair[0]+=v[0];pair[1]+=v[1]
+                        blocks.append(block)
+                    measurements[key]=dict(repetitions=n,cycles=blocks,checks=expected);save('times',measurements)
+    assert len(fields)==128 and len(measurements)==72
+    save('complete',dict(complete=True,source=q,host=isa,cpu=get('lscpu'),workloads=len(measurements)))
 finally:
-    count=sum(z.stat().st_size for z in w.rglob('*')if z.is_file()and not z.is_symlink())
-    shutil.rmtree(w);save('cleanup',dict(bytes=count,removed=not w.exists()))
+    n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file()and not f.is_symlink())
+    shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))
 
