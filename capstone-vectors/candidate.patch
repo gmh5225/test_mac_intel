@@ -1,17 +1,86 @@
 diff --git a/cs.c b/cs.c
-index 00085b20..2320abce 100644
+index 00085b20..ce4c190a 100644
 --- a/cs.c
 +++ b/cs.c
-@@ -1743,6 +1743,9 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
+@@ -1638,6 +1638,38 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
+ 	insn_cache = total;
+ 
+ 	while (size > 0) {
++		if (f == cache_size) {
++			/* Grow only when the next input record needs a slot. */
++			cache_size = cache_size * 8 / 5; // * 1.6 ~ golden ratio
++			size_t old_total_size = total_size;
++			total_size += (sizeof(cs_insn) * cache_size);
++			tmp = cs_mem_realloc(total, total_size);
++			if (tmp == NULL) { // insufficient memory
++				if (handle->detail_opt) {
++					insn_cache = (cs_insn *)total;
++					for (i = 0; i < c; i++, insn_cache++)
++						cs_mem_free(insn_cache->detail);
++				}
++
++				cs_mem_free(total);
++				*insn = NULL;
++				handle->errnum = CS_ERR_MEM;
++				return 0;
++			}
++			// Zero reallocated memory to prevent
++			// access to uninitialized memory down the line.
++			memset(((uint8_t *)tmp) + old_total_size, 0,
++			       total_size - old_total_size);
++
++			total = tmp;
++			// continue to fill in the cache after the last instruction
++			insn_cache = (cs_insn *)((char *)total +
++						 sizeof(cs_insn) * c);
++
++			/* Start filling the newly allocated slots. */
++			f = 0;
++		}
++
+ 		/* Preserve this selection across detail-allocation callbacks. */
+ 		const bool scan = use_x86_scan(handle);
+ 
+@@ -1742,38 +1774,7 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
+ 			// already got requested number of instructions
  			break;
  
- 		if (f == cache_size) {
-+			/* The last record already occupies the final slot. */
-+			if (next_offset == size)
-+				break;
- 			// full cache, so expand the cache to contain incoming insns
- 			cache_size = cache_size * 8 / 5; // * 1.6 ~ golden ratio
- 			size_t old_total_size = total_size;
+-		if (f == cache_size) {
+-			// full cache, so expand the cache to contain incoming insns
+-			cache_size = cache_size * 8 / 5; // * 1.6 ~ golden ratio
+-			size_t old_total_size = total_size;
+-			total_size += (sizeof(cs_insn) * cache_size);
+-			tmp = cs_mem_realloc(total, total_size);
+-			if (tmp == NULL) { // insufficient memory
+-				if (handle->detail_opt) {
+-					insn_cache = (cs_insn *)total;
+-					for (i = 0; i < c; i++, insn_cache++)
+-						cs_mem_free(insn_cache->detail);
+-				}
+-
+-				cs_mem_free(total);
+-				*insn = NULL;
+-				handle->errnum = CS_ERR_MEM;
+-				return 0;
+-			}
+-			// Zero reallocated memory to prevent
+-			// access to uninitialized memory down the line.
+-			memset(((uint8_t *)tmp) + old_total_size, 0,
+-			       total_size - old_total_size);
+-
+-			total = tmp;
+-			// continue to fill in the cache after the last instruction
+-			insn_cache = (cs_insn *)((char *)total +
+-						 sizeof(cs_insn) * c);
+-
+-			// reset f back to 0, so we fill in the cache from beginning
+-			f = 0;
+-		} else
+-			insn_cache++;
++		insn_cache++;
+ 
+ 		buffer += next_offset;
+ 		size -= next_offset;
 diff --git a/tests/unit/api.c b/tests/unit/api.c
 index 0a86e462..42f04697 100644
 --- a/tests/unit/api.c

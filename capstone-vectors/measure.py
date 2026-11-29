@@ -67,14 +67,17 @@ try:
     foreign=fetch(r,w);assert len(foreign)==5;save('foreign-corpus',foreign)
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'bulk.cpp','-o',w/'bulk.o')
     libs={}
-    for stage in ('base','fixed'):
-        if stage=='fixed':
-            patch=r/'candidate.patch';assert sha(patch)==q['sha256']
+    for stage in ('base','minimal','fixed'):
+        if stage!='base':
+            if stage=='fixed':run('git','-C',base,'apply','--index','--reverse',r/'minimal.patch')
+            item=q if stage=='fixed' else rd(r/'minimal.json')
+            patch=r/('candidate.patch' if stage=='fixed' else 'minimal.patch');assert sha(patch)==item['sha256']
             run('git','-C',base,'apply','--index',patch)
-            assert get('git','-C',base,'write-tree').strip()==q['tree']
+            assert get('git','-C',base,'write-tree').strip()==item['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         path=w/('bulk-'+stage);run('clang++',w/'bulk.o',lib,*flags,'-o',path)
         libs[stage]=dict(archive=sha(lib),exe=sha(path))
+    for tag in ('base','fixed','minimal'):shutil.copy2(w/('bulk-'+tag),w/('bulk-'+tag+'-copy'))
     save('bulk-images',libs)
     from arrays import check
     check(w,cases,foreign,save)

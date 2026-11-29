@@ -1,7 +1,7 @@
-name: Verify final result allocation on real ELF and PE ranges across six architectures
+name: Compare deferred result-array growth and a final-byte check on whole real programs and boundary windows
 on:
   push:
-    branches: [codex/bulk-final-array-real-programs]
+    branches: [codex/defer-result-array-growth-on-demand]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: bulk-final-array-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: defer-array-growth-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
