@@ -1,7 +1,7 @@
-name: Measure source-owned AMD64 VEX3 output against both canonical and general memory readers
+name: Compare the actual formatter candidates to iced Intel and Fast on complete PuTTY and OpenSSL ranges
 on:
   push:
-    branches: [codex/vex3-separate-output-full-corpus]
+    branches: [codex/actual-output-plans-iced-full-ranges]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex3-output-owner-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: release-output-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

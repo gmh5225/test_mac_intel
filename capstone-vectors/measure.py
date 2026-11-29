@@ -77,6 +77,10 @@ try:
         assert len(rows)==(6 if kind=='restored'else 326) and sha(ix)==rd(r/'expanded-indices.json')[label]
         for mode in (0,1,2):cases[label+'/'+str(mode)]=(mode,binary,ix,bits)
 
+    mode,binary,_,bits=cases['putty-64-0.85/0']
+    index=r/'putty-complete.tsv'
+    assert sha(index)=='cd0a2801739c0079643c89e82fbd0a0af727553d23e61e99ba312dc64f1042bb' and len(index.read_text().splitlines())==2430
+    for mode in (0,1,2):cases['putty-complete/'+str(mode)]=(mode,binary,index,bits)
     from three import group
     group(r,w,base,build,lib,ice_lib,flags,save,m,cases)
 finally:

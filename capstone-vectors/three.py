@@ -5,12 +5,12 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base','wide','owned')
+    stages=('base', 'aligned', 'both', 'vector')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
-            descriptor=json.loads((r/('memory.json'if stage=='wide'else'owned.json')).read_bytes())
-            patch=r/('memory.patch'if stage=='wide'else'owned.patch')
+            descriptor=json.loads((r/(stage+'.json')).read_bytes())
+            patch=r/(stage+'.patch')
             assert sha(patch)==descriptor.get('increment_sha256',descriptor['sha256']) and descriptor.get('patch_base',descriptor['parent'])==previous
             get('git','-C',base,'apply','--index',patch)
             assert get('git','-C',base,'write-tree')==descriptor['tree']
@@ -23,13 +23,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         from elftools.elf.elffile import ELFFile
         with exe.open('rb')as f:
             el=ELFFile(f)
-            names={'X86_disasmIterText','X86_disasmIter32','X86_decodeOutputMiss32','X86_decodeOutputMiss64','X86_writeVexRegisterImmediate','X86_writeVex3Output64','cs_disasm_iter','cs_decode_full_insn','X86_getInstruction'}
+            names={'X86_disasmIterText','X86_disasmIter32','X86_decodeOutputMiss32','X86_decodeOutputMiss64','X86_writeVexRegisterImmediate','X86_writeVexRegisterPair64','cs_disasm_iter','cs_decode_full_insn','X86_getInstruction','X86_ATT_printInst','printInstruction'}
             positions={}
             for z in el.get_section_by_name('.symtab').iter_symbols():
                 if z.name in names and z.entry.st_size and isinstance(z.entry.st_shndx,int):
                     sec=el.get_section(z.entry.st_shndx);start=z.entry.st_value-sec['sh_addr'];raw=sec.data()[start:start+z.entry.st_size]
                     positions[z.name]=[z.entry.st_value,z.entry.st_size,hashlib.sha256(raw).hexdigest()]
-            assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and ('X86_writeVex3Output64' in positions)==(stage=='owned')
+            assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and ('X86_writeVexRegisterPair64' in positions)==(stage in ('both','vector'))
             images[stage]['functions']=positions
         spans={}
         for k,(mode,raw,idx,bits)in cases.items():
@@ -38,10 +38,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             assert all(z[3]==z[4] and z[1]==z[5]for z in rows)
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
-    diff={a+'/'+b:[Path(k).name for k in objects[a]if objects[a][k]!=objects[b][k]]for a,b in [('base','wide'),('wide','owned'),('base','owned')]}
-    assert len(objects['base'])==len(objects['wide'])==60 and len(objects['owned'])==61
-    assert all(z==['X86VectorFallback64.c.o']for z in diff.values()),diff
-    assert [Path(k).name for k in objects['owned'].keys()-objects['wide'].keys()]==['X86Vex3Output64.c.o']
+    assert all(len(v)==60 and set(v)==set(objects['base'])for v in objects.values())
+    att={'X86ATTInstPrinter.c.o'}if platform.machine()=='x86_64'else set()
+    vec={'X86VectorFallback64.c.o','X86VexRegisterImmediate.c.o'}
+    diff={}
+    for a,b,want in [('base','aligned',att),('aligned','both',vec),('both','vector',att),('base','vector',vec),('base','both',att|vec)]:
+        changes={Path(k).name for k in objects[a]if objects[a][k]!=objects[b][k]}
+        assert changes==want,(a,b,changes,want)
+        if not want:assert all(images[a][k]==images[b][k]for k in ('executable','archive','functions'))
+        diff[a+'/'+b]=sorted(changes)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
     for case,(mode,f,index,bits)in cases.items():
