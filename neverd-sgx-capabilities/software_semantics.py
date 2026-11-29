@@ -143,6 +143,14 @@ def main():
                 names = names + ["X86PagingTest.ShadowStackPageRightsAndFaultCodeUseEveryPagingLevel"]
             if binary == "NeverDX64PagedExecutionTests":
                 names = names + ["X86ModeSgxThreadTest.CETSaveAreaShadowAccessAndResumeUseTheSelectedThread"]
+        if (binary == "NeverDX64PagedExecutionTests" and
+                (args.source / "lib/analysis/arch/x86_64/X86SgxCETBranch.cpp").is_file()):
+            names = names + [
+                "X86ModeSgxSupervisorTest.AugmentRestrictAndTrimRequireTheCorrectPageState",
+                "X86ModeSgxThreadTest.ExtendedComponentsCrossPagesAndHonorXstateBV",
+                "X86ModeSgxThreadTest.NearTransfersCheckReturnAddressesAndIndirectTargets",
+                "X86InterruptRouterTest.RemappedDevicesAndIpisSharePrioritiesAndInterruptBanks",
+            ]
         expected_count += len(names)
         command = [args.build.resolve() / "bin" / binary, "--gtest_filter=" + ":".join(names),
                    "--gtest_output=xml:" + str(xml)]

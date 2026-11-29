@@ -206,7 +206,16 @@ jobs:
           retention-days: 2
       - name: Execute mixed-mode, SMM, SGX and asynchronous event regressions
         run: |
-          bash neverd-sgx-capabilities/run_with_kvm_group.sh "$(command -v python)" - <<'PYTHON'
+          if test -c /dev/kvm; then
+            # Apply the runner's KVM permission to subsequent udev add/change
+            # events as well, retaining the device's 0660 access mode.
+            printf 'KERNEL=="kvm", OWNER="%s", GROUP="kvm", MODE="0660"\n' "$(id -un)" |
+              sudo tee /etc/udev/rules.d/99-neverd-kvm.rules >/dev/null
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            sudo udevadm settle
+          fi
+          python - <<'PYTHON'
           import fcntl, json, os
           from pathlib import Path
           try:
@@ -217,11 +226,11 @@ jobs:
           Path("software-evidence/kvm.json").write_text(json.dumps(result) + "\n")
           print(result)
           PYTHON
-          bash neverd-sgx-capabilities/run_with_kvm_group.sh "$(command -v python)" neverd-sgx-capabilities/kvm_comparisons.py --source NeverD --build NeverD/build-check --output software-evidence/before-software
-          bash neverd-sgx-capabilities/run_with_kvm_group.sh "$(command -v python)" neverd-sgx-capabilities/software_semantics.py --source NeverD --build NeverD/build-check --output software-evidence
+          python neverd-sgx-capabilities/kvm_comparisons.py --source NeverD --build NeverD/build-check --output software-evidence/before-software
+          python neverd-sgx-capabilities/software_semantics.py --source NeverD --build NeverD/build-check --output software-evidence
       - name: Repeat the three native comparisons after the software suite
         run: |
-          bash neverd-sgx-capabilities/run_with_kvm_group.sh "$(command -v python)" neverd-sgx-capabilities/kvm_comparisons.py --source NeverD --build NeverD/build-check --output software-evidence
+          python neverd-sgx-capabilities/kvm_comparisons.py --source NeverD --build NeverD/build-check --output software-evidence
       - name: Retain execution receipts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
