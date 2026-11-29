@@ -62,12 +62,17 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
+    parent=rd(r/'prior.json');prior_patch=r/'prior.patch'
+    assert parent['parent']==q['parent']==m['checkout_commit'] and sha(prior_patch)==parent['sha256']
+    run('git','-C',base,'apply','--index',prior_patch);assert get('git','-C',base,'write-tree').strip()==parent['tree']
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4');run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
     shutil.copyfile(w/'runner',w/'prior-runner')
     def image(tag):
         out=w/(tag+'.so')
         run('clang','-O2','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',out)
         return dict(archive=sha(lib),objects={t.relative_to(build).as_posix():sha(t) for t in build.rglob('*.c.o')},program=sha(w/'runner'))
-    before=image('prior');pat=r/'candidate.patch';assert sha(pat)==q['sha256']
+    before=image('prior');run('git','-C',base,'restore','--source=HEAD','--worktree','--staged','--','.')
+    pat=r/'candidate.patch';assert sha(pat)==q['sha256']
     run('git','-C',base,'apply','--index',pat);assert get('git','-C',base,'write-tree').strip()==q['tree']
     run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner');after=image('now')
