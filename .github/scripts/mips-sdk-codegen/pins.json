@@ -8,14 +8,6 @@
     }
   },
   "base": {
-    "source": "56319b0fc82aa0b1d29f6efe3310f1667e75ff08",
-    "packages": {
-      "neverd-llvm-linux-x86_64.tar.xz": "6e9c9fbea330a09458e127e42a19291ef337e039824f1567b4def3d031161403",
-      "neverd-llvm-macos-arm64.tar.xz": "fcd51745865e3cdc1a387fc0de1d0e6f64bb21c990fc9803ab146aabe6fd6a32",
-      "neverd-llvm-windows-x64.zip": "e3ad21e4e00bcd591c14e5d198ba9736be100ae6f55d3c3e1f0db008a449f265"
-    }
-  },
-  "new": {
     "source": "305c231283a1fa31d6052ff78446c307715a484e",
     "packages": {
       "neverd-llvm-linux-x86_64.tar.xz": "7705149936d56961aed7576dcb16c00368d02f59945cf840ed4aec8e5cfc9185",
@@ -23,11 +15,20 @@
       "neverd-llvm-windows-x64.zip": "345085ca32a38480369d19a78c3e415b0cf62b4c83d192cfbf9e6cb6c70d9e44"
     }
   },
+  "new": {
+    "source": "c1cc128e790dbd381c80d93c0fea2d79261cfa09",
+    "packages": {
+      "neverd-llvm-linux-x86_64.tar.xz": "9caf2fda8d64fbc7ef886f26a03b7c1f6b563dd2cbd3367bea9b6b1250dff116",
+      "neverd-llvm-macos-arm64.tar.xz": "8ac7b2d2b67caf2fead7ae377c6858805527d3a12dafe4f79c1620e659354bff",
+      "neverd-llvm-windows-x64.zip": "05310f33b5e69d28ace26faa95afe841015613bb45a8302d0c700a18ecdb7255"
+    }
+  },
   "inputs": {
     "global-address": "9087246c636119de4125c0ad27b1c7fe033f265841e670ce047c54d8fc0695d8",
     "select": "ccf05b8773331e899919a2e0c3644886df14da7774bfa2f0580b314aebaa9d77",
     "micromips64-scalar": "a496fbf64b60186d4b2ef6a0a9d1a51dda0a95dead7fa651332dee9fff21c573",
     "micromips64r6-scalar": "8946e5535dcb38ec6fce8de7b536b86ac58a91c9ebbd060726f60448e9551656",
-    "mul": "afec1cd171a40b83365308f000e4734fe7fcb431d25f878a3a38b12629dd5219"
+    "mul": "afec1cd171a40b83365308f000e4734fe7fcb431d25f878a3a38b12629dd5219",
+    "o32-fp-conditions": "bf94e1fa708ec419a00ed7aebe21e2c47caf78b59807bb1aa3ae3e161d72fd6a"
   }
 }

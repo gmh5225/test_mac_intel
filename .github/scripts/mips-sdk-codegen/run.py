@@ -17,6 +17,7 @@ CASES = [
     ("select", "n32", "mips64r2", ""),
     ("micromips64-scalar", "n32", "mips64r2", "+micromips"),
     ("select", "o32", "mips32r2", "+micromips"),
+    ("o32-fp-conditions", "o32", "mips32r2", "+micromips,+fpxx,+nooddspreg"),
     ("micromips64r6-scalar", "n64", "mips64r6", "+micromips"),
     ("mul", "n64", "mips64r6", ""),
 ]
@@ -72,8 +73,11 @@ def main():
     filename = package + (".zip" if windows else ".tar.xz")
     inputs = root / "fork" / "llvm/test/CodeGen/Mips"
     assert output(["git", "-C", root / "fork", "rev-parse", "HEAD"]) == cfg["new"]["source"]
+    def input_path(stem):
+        return (recipe if stem == "o32-fp-conditions" else inputs) / (stem + ".ll")
+
     for name, sha in cfg["inputs"].items():
-        actual = digest(inputs / (name + ".ll"))
+        actual = digest(input_path(name))
         assert actual == sha, (name, actual, sha)
     with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temp:
         work = Path(temp)
@@ -120,7 +124,7 @@ def main():
 
         def command(tag, case, repeat):
             stem, abi, cpu, features = case
-            return [exes[tag], inputs / (stem + ".ll"), TRIPLES[abi], cpu, abi, features,
+            return [exes[tag], input_path(stem), TRIPLES[abi], cpu, abi, features,
                     str(repeat), sample]
 
         def verify(case):

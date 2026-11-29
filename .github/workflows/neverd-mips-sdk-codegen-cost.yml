@@ -1,7 +1,7 @@
-name: Final MIPS SDK object emission comparison
+name: MIPS o32 and complete SDK object emission comparison
 on:
   push:
-    branches: [codex/mips-r22-release-sdk-cost]
+    branches: [codex/mips-r22-final-o32-sdk-cost]
     paths:
       - '.github/workflows/neverd-mips-sdk-codegen-cost.yml'
       - '.github/scripts/mips-sdk-codegen/**'
@@ -16,18 +16,27 @@ jobs:
         include:
           - runner: ubuntu-24.04
             package: neverd-llvm-linux-x86_64
+            artifact: 15299261547
             label: Linux
           - runner: ubuntu-24.04
             package: neverd-llvm-linux-x86_64
+            artifact: 15299261547
             label: Linux2
           - runner: ubuntu-24.04
             package: neverd-llvm-linux-x86_64
+            artifact: 15299261547
             label: Linux3
           - runner: macos-15
             package: neverd-llvm-macos-arm64
+            artifact: 15301590779
             label: macOS
+          - runner: macos-15
+            package: neverd-llvm-macos-arm64
+            artifact: 15301590779
+            label: macOS2
           - runner: windows-latest
             package: neverd-llvm-windows-x64
+            artifact: 15298904478
             label: Windows
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 70
@@ -43,7 +52,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/llvm-project
-          ref: 305c231283a1fa31d6052ff78446c307715a484e
+          ref: c1cc128e790dbd381c80d93c0fea2d79261cfa09
           path: fork
           persist-credentials: false
           sparse-checkout: llvm/test/CodeGen/Mips
@@ -52,13 +61,14 @@ jobs:
           name: ${{ matrix.package }}
           path: packages/base
           github-token: ${{ github.token }}
-          run-id: 46222755980
+          run-id: 46227968260
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: ${{ matrix.package }}
+          artifact-ids: ${{ matrix.artifact }}
+          merge-multiple: true
           path: packages/new
           github-token: ${{ github.token }}
-          run-id: 46227968260
+          run-id: 46231934654
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
           python-version: '3.12'
