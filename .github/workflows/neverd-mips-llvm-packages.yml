@@ -1,12 +1,12 @@
 name: NeverSight LLVM MIPS packages
 on:
   push:
-    branches: [codex/mips-r22-o32-fpr-abi]
+    branches: [codex/mips-r23-elf-fpr]
     paths: ['.github/workflows/neverd-mips-llvm-packages.yml']
 permissions:
   contents: read
 env:
-  LLVM_REVISION: c1cc128e790dbd381c80d93c0fea2d79261cfa09
+  LLVM_REVISION: 0ccdf2738499c52055a83cc962cd71bc2356b499
 jobs:
   build:
     name: build ${{ matrix.name }}
