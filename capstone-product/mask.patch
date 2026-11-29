@@ -28,3 +28,35 @@ index 21414e7a..c3f6ff2d 100644
  		return false;
  
  	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 6c0006af..5e51819e 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -216,6 +216,9 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ #undef X86_OUTPUT_MISS
+ #undef X86_FIXED_WIDE
+ #undef X86_FIXED_OUTPUT
++#ifdef X86_FIXED_MODE_SELECTED
++#define CS_DECODE_GENERIC_SYNTAX CS_OPT_SYNTAX_ATT
++#endif
+ #define CS_DECODE_TRY_OUTPUT tryOutput32
+ #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss32
+ #include "../../cs_disasm_internal.h"
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 08677417..19753738 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -184,6 +184,13 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ #endif
+ 	}
+ #endif
++#ifdef CS_DECODE_GENERIC_SYNTAX
++	/* The fixed writers handle Intel text. Send this syntax straight
++	 * to the decoder that owns its formatter and callbacks. */
++	if (handle->syntax == CS_DECODE_GENERIC_SYNTAX)
++		return cs_decode_full_insn(handle, code, size, insn, insn_size,
++					   batch);
++#endif
+ #ifdef CS_DECODE_TRY_OUTPUT
+ 	if (CS_DECODE_TRY_OUTPUT(handle, code, size, insn, insn_size))
+ 		return true;
