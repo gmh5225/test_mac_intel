@@ -1,0 +1,28 @@
+diff --git a/arch/X86/X86VectorRegisterWriter.h b/arch/X86/X86VectorRegisterWriter.h
+index 9c434eac622b458599125b50be19936fd4f3c8c9..b3197f445b97a38df6d78fe993a810eac918e8d7 100644
+--- a/arch/X86/X86VectorRegisterWriter.h
++++ b/arch/X86/X86VectorRegisterWriter.h
+@@ -7,13 +7,16 @@
+ static char *writeVectorRegister(char *out, unsigned length_code,
+ 				 unsigned number)
+ {
+-	*out++ = "xyz"[length_code];
+-	*out++ = 'm';
+-	*out++ = 'm';
+-	if (number >= 10)
+-		*out++ = (char)('0' + number / 10);
+-	*out++ = (char)('0' + number % 10);
+-	return out;
++	static const char suffixes[] =
++		"m0m1m2m3m4m5m6m7m8m9"
++		"10111213141516171819202122232425262728293031";
++	const unsigned extra = number >= 10;
++	out[0] = "xyz"[length_code];
++	out[1] = 'm';
++	out[2] = 'm';
++	/* For a single-digit register the pair starts with its second 'm'. */
++	memcpy(out + 2 + extra, suffixes + 2 * number, 2);
++	return out + 4 + extra;
+ }
+ 
+ #endif
