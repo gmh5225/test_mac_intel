@@ -16,6 +16,10 @@ on:
         description: Prior Linux run with the portable x64 NeverC binary and source receipt for rebuilding with LLVM r17
         type: string
         default: ''
+      require_execution:
+        description: Require guest SVM execution on each selected runner
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -115,6 +119,15 @@ jobs:
             sudo setfacl -m "u:$(id -un):rw" /dev/kvm
           fi
           python3 neverd-vmrun-kvm/check.py --report evidence/kvm-svm.json
+      - name: Require a guest SVM execution host
+        if: ${{ inputs.require_execution && steps.discovery.outputs.available != 'true' }}
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          host = json.loads(Path("evidence/kvm-svm.json").read_bytes())
+          raise SystemExit(f"Guest SVM unavailable on {host['cpu']}; no VMRUN guest executed")
+          PY
       - name: Execute qualified guest images with KVM
         if: steps.discovery.outputs.available == 'true'
         run: |
