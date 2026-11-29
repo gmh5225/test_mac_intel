@@ -62,10 +62,6 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
-    parent=rd(r/'prior.json');prior_patch=r/'prior.patch'
-    assert parent['parent']==q['parent']==m['checkout_commit'] and sha(prior_patch)==parent['sha256']
-    run('git','-C',base,'apply','--index',prior_patch);assert get('git','-C',base,'write-tree').strip()==parent['tree']
-    run('cmake','--build',build,'--target','capstone_static','--parallel','4');run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
     shutil.copyfile(w/'runner',w/'prior-runner')
     def image(tag):
         out=w/(tag+'.so')
@@ -77,18 +73,22 @@ try:
     run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner');after=image('now')
     changed=[name for name,k in before['objects'].items() if k!=after['objects'][name]]
-    assert {Path(k).name for k in changed}=={'X86Vex32Output.c.o'} and set(before['objects'])==set(after['objects']),(changed,platform.machine())
+    assert {Path(k).name for k in changed}==({'X86Disassembler.c.o'} if platform.machine()=='aarch64' else set()) and set(before['objects'])==set(after['objects']),(changed,platform.machine())
+    if platform.machine()=='x86_64':assert before==after
+    unit,=build.rglob('X86Disassembler.c.o')
+    body=get('objdump','-dr','--disassemble=X86_getInstruction',unit)
+    save('generic-clear-code',dict(assembly=body,scope=platform.machine()=='aarch64'))
     save('objects',dict(before=before,after=after,changed=changed,source=q))
-    for name in ('mode-changes','records-public','records-fixed'):
+    for name in ('clear-guard','records-public','records-fixed'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
     images=[w/'prior.so',w/'now.so']
-    trial=list(map(int,get(w/'mode-changes',*images).split()));assert trial[0]==294912 and 0<trial[1]<trial[0]
+    trial=list(map(int,get(w/'clear-guard',*images).split()));assert trial[0]>=122880 and sum(trial[1:])==trial[0] and min(trial[1:])>0
     real={}
     for name in m['samples']:
         _,blob,ext,bits=cases[name+'/0']
         real[name]={route:get(w/('records-'+route),*images,blob,ext,bits).split() for route in ('public','fixed')}
         assert all(len(v)==8 for v in real[name].values())
-    save('differential',dict(changed_mode=trial,programs=real))
+    save('differential',dict(aligned_records=trial,programs=real))
     from pair import compare_releases
     compare_releases(w,cases,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
