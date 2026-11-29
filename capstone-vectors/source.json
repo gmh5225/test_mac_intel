@@ -7,20 +7,20 @@
     "increment_sha256": "c6a963146f49d43a7e2b62fb89bb51929e785dd36327ee4b9e77e202ae325124",
     "patch_base": "5c38dd03e3c3ca5f888e5600fd929f44e7db92fd"
   },
-  "live": {
-    "commit": "f2a15d9e8e6ba5c017ba470d88f4e4e979323240",
+  "slot": {
     "parent": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-    "tree": "b7d338a400e325a99cdb2b6c0fb3cd00eb01973b",
-    "sha256": "9a09cf79777f52eb334e622d26fed303a8c1ae67b57c144b6e7d98ddf869c34c",
+    "commit": "f1df89188879e1b047dfd32890fe4a8e673297c1",
+    "tree": "5bd7b447eb5ca97d0ecb7fd9a2f5d92a4a246353",
+    "sha256": "ea563dca838093b1bef1cc518c87822e503012f37e32c0cab5edb7cc4945f3f5",
     "patch_base": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-    "increment_sha256": "9a09cf79777f52eb334e622d26fed303a8c1ae67b57c144b6e7d98ddf869c34c"
+    "increment_sha256": "ea563dca838093b1bef1cc518c87822e503012f37e32c0cab5edb7cc4945f3f5"
   },
-  "bound": {
-    "commit": "0b68c0855de346e66769a99671d57d1e3afeaf4c",
+  "existing": {
     "parent": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-    "tree": "d87adc7afc070355262a420a1b8383be97e37978",
-    "sha256": "a39d008f8a09cc0d84f7f20f9d2eef79c3abb6d0881b1dd625936d4ee96f0cab",
-    "patch_base": "f2a15d9e8e6ba5c017ba470d88f4e4e979323240",
-    "increment_sha256": "65135544f2c6384896f433014c00f72c9ba509183c5bedcc867930c46f011dd3"
+    "commit": "ef9e77ce47249286ae7bbd6499dce11dbcc19573",
+    "tree": "da2327dc67496e69583255e3efb80f94d4e2ad41",
+    "sha256": "4f76fcaab617de005cce921f45faa2b23c938dc0920a1ca43f3d0d875aea4a34",
+    "patch_base": "f1df89188879e1b047dfd32890fe4a8e673297c1",
+    "increment_sha256": "db0188bfac3672599120de1ce929b6880cf9f8749411cf58452a18499574d79a"
   }
 }

@@ -1,7 +1,7 @@
-name: Verify cached fixed-width record dispatch after the public cursor scan decision (programs)
+name: Measure early public cursor selection using the original allocation and width readers (programs)
 on:
   push:
-    branches: [codex/bound-record-after-scan-programs]
+    branches: [codex/same-size-bound-cursor-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: bound-record-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: same-size-cursor-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
