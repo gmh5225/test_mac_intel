@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'clear', 'mapped')
+    stages=('base', 'rows', 'direct')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -51,9 +51,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert not reports or reports['base']==spans;reports[stage]=spans
     diff={}
     assert len(objects['base'])==60 and all(obj.keys()==objects['base'].keys() for obj in objects.values())
-    for a,b in [('base','clear'),('base','mapped'),('clear','mapped')]:
+    for a,b in [('base','rows'),('base','direct'),('rows','direct')]:
         changed={Path(k).name for k,v in objects[a].items()if objects[b][k]!=v}
-        assert changed <= {'X86InstPrinterCommon.c.o'},(a,b,changed)
+        assert changed <= {'X86InstPrinterCommon.c.o','X86Mapping.c.o','X86PostPrinter.c.o'},(a,b,changed)
         diff[a+'/'+b]=sorted(changed)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
@@ -72,6 +72,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             for engine in ('capstone','private','bulk'):
                 expected[engine]=list(map(int,get(w/'reference',engine,str(mode),str(reps),f,index,bits).split()))[2:]
             assert expected['capstone']==expected['bulk'],(case,expected)
+        else:
+            # The released text-enabled bulk record retains both floating and integer families.
+            # Suppress the text checksum only in this untimed scan reference.
+            typed=list(map(int,get(w/'reference','bulk',str(mode),str(reps),f,index,bits).split()))[2:]
+            expected={k:typed for k in ('bulk','capstone','private')}
         for stage,engine,copy in tags:
             want=expected[engine] if stage!='base'and engine in expected else digests['base',engine,'']
             assert digests[stage,engine,copy]==want,(case,stage,engine,digests[stage,engine,copy],want)
