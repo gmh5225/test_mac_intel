@@ -51,10 +51,10 @@ try:
     if win:
      runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON'in(b/'CMakeCache.txt').read_text() else '/MD'
      lib=b/('capstone_static.lib'if typ=='static'else'capstone.lib')
-     run('cl','/nologo','/std:c11','/O2',runtime,*(['/DTEST_OLD_COMPARE'] if tag=='base' else []),*(['/DCAPSTONE_X86_ATT_DISABLE'] if profile=='noatt' else []),*(['/DTEST_PRIVATE'] if typ=='static' else []),'/I'+str(s/'include'),src,lib,'/Fo:'+str(w/'driver.obj'),'/Fe:'+str(exe))
+     run('cl','/nologo','/std:c11','/O2',runtime,*(['/DTEST_OLD_COMPARE'] if tag in ('base','integer') else []),*(['/DCAPSTONE_X86_ATT_DISABLE'] if profile=='noatt' else []),*(['/DTEST_PRIVATE'] if typ=='static' else []),'/I'+str(s/'include'),src,lib,'/Fo:'+str(w/'driver.obj'),'/Fe:'+str(exe))
     else:
      lib=b/('libcapstone.a'if typ=='static'else ('libcapstone.dylib'if os.sys.platform=='darwin'else 'libcapstone.so'))
-     run('gcc' if profile=='gcc'else 'clang','-std=c11','-O2',*(['-DTEST_OLD_COMPARE'] if tag=='base' else []),*(['-DCAPSTONE_X86_ATT_DISABLE'] if profile=='noatt' else []),*(['-DTEST_PRIVATE'] if typ=='static' else []),'-I',s/'include',src,lib,'-Wl,-rpath,'+str(b),'-o',exe)
+     run('gcc' if profile=='gcc'else 'clang','-std=c11','-O2',*(['-DTEST_OLD_COMPARE'] if tag in ('base','integer') else []),*(['-DCAPSTONE_X86_ATT_DISABLE'] if profile=='noatt' else []),*(['-DTEST_PRIVATE'] if typ=='static' else []),'-I',s/'include',src,lib,'-Wl,-rpath,'+str(b),'-o',exe)
     if driver in ('ifma','compare'):
      run(exe);continue
     links[typ+"/"+driver]={}
@@ -74,7 +74,7 @@ try:
    active_rows[tag]={}
    for driver in ('branches','evex'):
     exe=w/('active-'+driver);lib=active_build/'libcapstone.a'
-    run('clang','-std=c11','-O2','-DTEST_PRIVATE',*(['-DTEST_OLD_COMPARE'] if tag=='base' else []),'-I',s/'include',r/(driver+'.c'),lib,'-o',exe)
+    run('clang','-std=c11','-O2','-DTEST_PRIVATE',*(['-DTEST_OLD_COMPARE'] if tag in ('base','integer') else []),'-I',s/'include',r/(driver+'.c'),lib,'-o',exe)
     observed={route:list(map(int,sp.check_output([exe,ns,str(i)]).split()))for i,route in enumerate(('public','fixed'))}
     assert observed==links['static/'+driver]
     active_rows[tag][driver]=observed
