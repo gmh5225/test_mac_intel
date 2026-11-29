@@ -11,7 +11,7 @@ r = Path(__file__).resolve().parent
 source = r.parent / 'source'
 evidence = r.parent / 'evidence'
 evidence.mkdir(exist_ok=True)
-manifest = json.loads((r / 'array-variants.json').read_bytes())
+manifest = json.loads((r / 'powerpc-config.json').read_bytes())
 profile = os.environ['SCAN_PROFILE']
 work = Path(tempfile.mkdtemp())
 build = work / 'build'
@@ -29,19 +29,19 @@ def save(key, value):
     (evidence / (key + '.json')).write_text(json.dumps(value, indent=2) + '\n')
 
 def compile_driver(shared):
-    flags = ['-I' + str(source / 'tests/unit'), '-I' + str(source / 'tests/unit/include')]
+    flags = ['-I' + str(source / 'include')]
     mode = 'shared' if shared else 'static'
     if os.name == 'nt':
         exe = (build if shared else work) / ('driver-' + mode + '.exe')
         lib = build / ('capstone.lib' if shared else 'capstone_static.lib')
         crt = '/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (build / 'CMakeCache.txt').read_text() else '/MD'
         run('cl', '/nologo', '/std:c11', '/O2', crt, *['/I' + flag[2:] for flag in flags],
-            r / 'array-api.c', lib, '/Fo:' + str(work / 'array-api.obj'), '/Fe:' + str(exe))
+            r / 'modes.c', lib, '/Fo:' + str(work / 'array-api.obj'), '/Fe:' + str(exe))
     else:
         exe = work / ('driver-' + mode)
         suffix = 'dylib' if sys.platform == 'darwin' else 'so'
         lib = build / (('libcapstone.' + suffix) if shared else 'libcapstone.a')
-        run('gcc' if profile == 'gcc' else 'clang', '-std=c11', '-O2', *flags, r / 'array-api.c',
+        run('gcc' if profile == 'gcc' else 'clang', '-std=c11', '-O2', *flags, r / 'modes.c',
             lib, '-Wl,-rpath,' + str(build), '-o', exe)
     return exe
 
@@ -59,12 +59,12 @@ try:
               'clang':['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],
               'diet':['-DCAPSTONE_BUILD_DIET=ON'], 'reduced':['-DCAPSTONE_X86_REDUCE=ON'],
               'noatt':['-DCAPSTONE_X86_ATT_DISABLE=ON'], 'full':[]}[profile]
-    units = ['api', 'instruction_bytes', 'x86_buffer_bounds', 'text_option', 'x86_reg_access']
+    units = ['feature_mode','api', 'instruction_bytes', 'x86_buffer_bounds', 'text_option', 'x86_reg_access']
     if six:
         units += ['arm_reg_access','aarch64_scan','mips_scan','riscv_reg_access','detail_views']
     run('cmake','-G','Ninja','-S',source,'-B',build,*flags)
     results = {}
-    for tag in ('base','owned','default-free','isolated'):
+    for tag in ('base','fixed'):
         if tag != 'base':
             spec = manifest[tag]
             git('restore', '--source=HEAD', '--staged', '--worktree', '--', '.')
@@ -82,16 +82,16 @@ try:
         (evidence / (tag + '-ctest.txt')).write_text(proc.stdout + proc.stderr)
         assert proc.returncode == 0 and all('unit_' + name in proc.stdout for name in units), (proc.stdout,proc.stderr)
         commands = json.loads((build / 'compile_commands.json').read_bytes())
-        selection = [c for c in commands if Path(c['file']).name == 'X86BatchArray.c']
-        assert bool(selection) == (tag == 'isolated' and active), (tag,profile,len(selection))
-        stage = {}
+        assert any(Path(c['file']).name=='PPCDisassembler.c' for c in commands)
+        corpus=r/'ppc-rows.bin';data=corpus.read_bytes()
+        assert len(data)==9*manifest['unique'] and hashlib.sha256(data).hexdigest()==manifest['sha256']
+        stage={}
         for shared in ([False] if active else [False,True]):
-            exe = compile_driver(shared)
-            tests = {key:sp.run([exe,key],check=False).returncode for key in ('shrink','truncated','grow','callback')}
-            leak = int(tag in ('base','isolated'))
-            assert tests == {'shrink':leak, 'truncated':leak, 'grow':leak, 'callback':0}, (profile,tag,shared,tests)
-            stage['shared' if shared else 'static'] = tests
-        results[tag] = dict(tests=stage, unit_tests=units, active_array=bool(selection),tree=git('write-tree'))
+            exe=compile_driver(shared);row=get(exe,corpus).split()
+            assert len(row)==3 and int(row[0])>0 and int(row[1])>0 and int(row[0])+int(row[1])==17*2*4*manifest['unique'],row
+            stage['shared' if shared else 'static']=row
+        results[tag]=dict(tests=stage,unit_tests=units,tree=git('write-tree'))
+        if tag=='fixed':assert stage==results['base']['tests'],(profile,stage,results['base']['tests'])
         save('config-results',results)
     save('complete',dict(complete=True,source=manifest,profile=profile,active=active,
                          system=sys.platform,archs=archs,stages=results))

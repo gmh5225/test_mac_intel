@@ -1,7 +1,7 @@
-name: Verify result-array ownership and layout across Capstone APIs and link profiles
+name: Validate PowerPC feature modes on committed MC encodings and library configurations
 on:
   push:
-    branches: [codex/array-result-ownership-profiles]
+    branches: [codex/powerpc-feature-configurations]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -44,6 +44,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: array-api-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: ppc-feature-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

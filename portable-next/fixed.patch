@@ -1,161 +1,378 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 6050d7c2..6503b5d4 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1093,14 +1093,16 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
-     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
-     if(capstone_enabled_architectures STREQUAL "X86" OR
--       (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
--        AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_C_COMPILER_ID MATCHES "Clang"
--        AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
-+       (CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
-         AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE))
-         if(capstone_enabled_architectures STREQUAL "X86")
-             target_sources(capstone_x86_native PRIVATE arch/X86/X86PublicOutput.c)
--        else()
-+        elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-+               AND CMAKE_SYSTEM_NAME STREQUAL "Darwin"
-+               AND CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
-             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
-+        else()
-+            target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_MIXED_X86_MODE_READERS)
-         endif()
-         set(capstone_x86_objects
-             $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
-diff --git a/Makefile b/Makefile
-index 06b05013..4c21bf66 100644
---- a/Makefile
-+++ b/Makefile
-@@ -311,6 +311,8 @@ ifeq ($(sort $(CAPSTONE_ARCHS)),x86)
- 	LIBOBJ_X86_STATIC_OUTPUT += $(OBJDIR)/arch/X86/X86PublicOutput.o
- else ifeq ($(MIXED_STORAGE_TARGET):$(CAPSTONE_STATIC):$(CAPSTONE_SHARED):$(CAPSTONE_DIET):$(CAPSTONE_X86_REDUCE),macos:yes:no:no:no)
- 	CFLAGS += -DCAPSTONE_STATIC_X86_READERS
-+else ifeq ($(CAPSTONE_STATIC):$(CAPSTONE_SHARED):$(CAPSTONE_DIET):$(CAPSTONE_X86_REDUCE),yes:no:no:no)
-+	CFLAGS += -DCAPSTONE_MIXED_X86_MODE_READERS
- endif
- 	LIBOBJ_X86_NUMBERS += $(OBJDIR)/arch/X86/X86IntelInstPrinterNumbers.o
- endif
-diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index 06cc61ae..6d3aa2c2 100644
---- a/arch/X86/X86Disassembler.h
-+++ b/arch/X86/X86Disassembler.h
-@@ -51,6 +51,13 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
- #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
- #endif
+diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
+index 1c549d35..f099fc55 100644
+--- a/arch/PowerPC/PPCDisassembler.c
++++ b/arch/PowerPC/PPCDisassembler.c
+@@ -36,7 +36,7 @@
+ #include "../../utils.h"
+ #include "PPCLinkage.h"
+ #include "PPCMapping.h"
+-#include "PPCMCTargetDesc.h"
++#include "PPCFeatureBits.h"
+ #include "PPCPredicates.h"
  
-+#if !defined(CAPSTONE_X86_ONLY) && !defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && \
-+	!defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
-+	defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
-+	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
-+#define CAPSTONE_X86_MIXED_PUBLIC_OUTPUT
-+#endif
+ #define CONCAT(a, b) CONCAT_(a, b)
+@@ -420,7 +420,7 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 	// TODO: In this function we call decodeInstruction several times with
+ 	//       different decoder tables. It may be possible to only call once by
+ 	//       looking at the top 6 bits of the instruction.
+-	if (PPC_getFeatureBits(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
++	if (PPC_featureInMode(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
+ 	    BytesLen >= 8) {
+ 		uint32_t Prefix = readBytes32(MI, Bytes);
+ 		uint32_t BaseInst = readBytes32(MI, Bytes + 4);
+@@ -443,17 +443,17 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 	// Read the instruction in the proper endianness.
+ 	uint64_t Inst = readBytes32(MI, Bytes);
+ 
+-	if (PPC_getFeatureBits(MI->csh->mode, PPC_FeatureQPX)) {
++	if (PPC_featureInMode(MI->csh->mode, PPC_FeatureQPX)) {
+ 		DecodeStatus result = decodeInstruction_4(DecoderTableQPX32, MI,
+ 							  Inst, Address, NULL);
+ 		if (result != MCDisassembler_Fail)
+ 			return result;
+-	} else if (PPC_getFeatureBits(MI->csh->mode, PPC_FeatureSPE)) {
++	} else if (PPC_featureInMode(MI->csh->mode, PPC_FeatureSPE)) {
+ 		DecodeStatus result = decodeInstruction_4(DecoderTableSPE32, MI,
+ 							  Inst, Address, NULL);
+ 		if (result != MCDisassembler_Fail)
+ 			return result;
+-	} else if (PPC_getFeatureBits(MI->csh->mode, PPC_FeaturePS)) {
++	} else if (PPC_featureInMode(MI->csh->mode, PPC_FeaturePS)) {
+ 		DecodeStatus result = decodeInstruction_4(DecoderTablePS32, MI,
+ 							  Inst, Address, NULL);
+ 		if (result != MCDisassembler_Fail)
+diff --git a/arch/PowerPC/PPCFeatureBits.h b/arch/PowerPC/PPCFeatureBits.h
+new file mode 100644
+index 00000000..2abd37e8
+--- /dev/null
++++ b/arch/PowerPC/PPCFeatureBits.h
+@@ -0,0 +1,84 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
 +
- bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,
- 			MCInst *instr, uint16_t *size, uint64_t address,
- 			void *info);
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..ce512dca 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3757,6 +3757,8 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
- #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
- #define CS_PUBLIC_FIXED_RECORD
-+#elif defined(CAPSTONE_X86_MIXED_PUBLIC_OUTPUT)
-+#define CS_DECODE_OUTPUT_MISS X86_decodeMixedPublicRecord
- #endif
- #define CS_DECODE_SCAN_IMPL decodeIteratorScan
- #include "../../cs_disasm_internal.h"
-diff --git a/arch/X86/X86OutputIterator.c b/arch/X86/X86OutputIterator.c
-index 8c6444ab..35a07c2c 100644
---- a/arch/X86/X86OutputIterator.c
-+++ b/arch/X86/X86OutputIterator.c
-@@ -30,6 +30,30 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
- #endif
- #include "../../cs_disasm_internal.h"
- 
-+#ifdef CAPSTONE_X86_MIXED_PUBLIC_OUTPUT
-+/* The public iterator has already tried the text-free scan and validated size.
-+ * Its cursor and skipdata handling also own failed record attempts. */
-+CS_PRESERVE_MOST bool X86_decodeMixedPublicRecord(
-+	cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
-+	uint16_t *length, bool batch)
++#ifndef CS_PPC_FEATURE_BITS_H
++#define CS_PPC_FEATURE_BITS_H
++
++#include "PPCMCTargetDesc.h"
++
++/* Decode and print sites query a fixed feature. Keep the mode predicate
++ * visible there so those sites test only the applicable bits. */
++static inline bool PPC_featureInMode(unsigned int mode, unsigned int feature)
 +{
-+	if (handle->arch == CS_ARCH_X86 && !batch && !handle->no_text) {
-+#ifdef CAPSTONE_MIXED_X86_MODE_READERS
-+		if (handle->mode == CS_MODE_32)
-+			return X86_decodeFixedRecord32(handle, code, size, insn,
-+						       length);
-+		if (handle->mode == CS_MODE_64)
-+			return X86_decodeFixedRecord64(handle, code, size, insn,
-+						       length);
-+#else
-+		if (X86_trySimpleOutput(handle, code, size, insn, length))
-+			return true;
-+#endif
++	if (feature == PPC_FeatureQPX) {
++		return (mode & CS_MODE_QPX) != 0;
++	} else if (feature == PPC_FeatureSPE) {
++		return (mode & CS_MODE_SPE) != 0;
++	} else if (feature == PPC_FeatureBookE) {
++		return (mode & CS_MODE_BOOKE) != 0;
++	} else if (feature == PPC_FeaturePS) {
++		return (mode & CS_MODE_PS) != 0;
++	} else if (feature == PPC_FeatureModernAIXAs) {
++		return (mode & CS_MODE_MODERN_AIX_AS) != 0;
++	} else if (feature == PPC_AIXOS) {
++		return (mode & CS_MODE_AIX_OS) != 0 ||
++		       (mode & CS_MODE_MODERN_AIX_AS) != 0;
++	} else if (feature == PPC_FeatureMSYNC) {
++		return (mode & CS_MODE_MSYNC) != 0;
 +	}
-+	return cs_decode_full_insn(handle, code, size, insn, length, batch);
-+}
-+#endif
++	if ((mode & (CS_MODE_PWR7 | CS_MODE_PWR8 | CS_MODE_PWR9 |
++		     CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE)) == 0) {
++		// By default support everything
++		return true;
++	}
 +
- CAPSTONE_INTERNAL bool X86_disasmIter(csh ud, const uint8_t **code,
- 				      size_t *size, uint64_t *address,
- 				      cs_insn *insn)
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 7afca7e4..71a8fd44 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -261,7 +261,7 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_OUTPUT_MISS
- 
--#ifdef CAPSTONE_X86_PUBLIC_FIXED_RECORD
-+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_MIXED_X86_MODE_READERS)
- bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
- 			     cs_insn *insn, uint16_t *length)
- {
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 7bbf1c0d..526dc4de 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -202,7 +202,7 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_OUTPUT_MISS
- 
--#ifdef CAPSTONE_X86_PUBLIC_FIXED_RECORD
-+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_MIXED_X86_MODE_READERS)
- bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
- 			     cs_insn *insn, uint16_t *length)
- {
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 4c4c34f2..08c5fa85 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -22,18 +22,24 @@
- CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *insn_size, bool batch);
-+#elif defined(CAPSTONE_X86_MIXED_PUBLIC_OUTPUT)
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+X86_decodeMixedPublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
-+			    cs_insn *insn, uint16_t *length, bool batch);
- #endif
- /* The public iterator can enter a fixed x86 reader once. Misses from that
-  * reader call the same full decoder with the ordinary iterator request. */
- #ifdef CAPSTONE_X86_PUBLIC_FIXED_RECORD
- typedef uint8_t cs_record_request;
- enum { CS_RECORD_PUBLIC_ITER = 2 };
-+#else
-+typedef bool cs_record_request;
++	// A feature introduced after POWER7 is also available on later CPUs.
++	switch (feature) {
++	case PPC_DirectivePwr8:
++	case PPC_FeatureP8Altivec:
++	case PPC_FeatureP8Vector:
++	case PPC_FeatureP8Crypto:
++	case PPC_FeatureHTM:
++	case PPC_FeatureDirectMove:
++	case PPC_FeatureICBT:
++	case PPC_FeaturePartwordAtomic:
++	case PPC_FeatureQuadwordAtomic:
++	case PPC_FeaturePredictableSelectIsExpensive:
++	case PPC_FeatureISA2_07:
++	case PPC_FeatureCRBits:
++	case PPC_FeatureAddiLoadFusion:
++	case PPC_FeatureAddisLoadFusion:
++		return (mode & (CS_MODE_PWR8 | CS_MODE_PWR9 | CS_MODE_PWR10 |
++				CS_MODE_PPC_ISA_FUTURE)) != 0;
++	case PPC_DirectivePwr9:
++	case PPC_FeatureP9Altivec:
++	case PPC_FeatureP9Vector:
++	case PPC_FeaturePPCPreRASched:
++	case PPC_FeaturePPCPostRASched:
++	case PPC_FeatureISA3_0:
++	case PPC_FeatureVectorsUseTwoUnits:
++		return (mode & (CS_MODE_PWR9 | CS_MODE_PWR10 |
++				CS_MODE_PPC_ISA_FUTURE)) != 0;
++	case PPC_FeatureStoreFusion:
++	case PPC_FeatureAddLogicalFusion:
++	case PPC_FeatureLogicalAddFusion:
++	case PPC_FeatureLogicalFusion:
++	case PPC_FeatureArithAddFusion:
++	case PPC_FeatureSha3Fusion:
++	case PPC_DirectivePwr10:
++	case PPC_FeatureISA3_1:
++	case PPC_FeaturePrefixInstrs:
++	case PPC_FeaturePCRelativeMemops:
++	case PPC_FeatureP10Vector:
++	case PPC_FeatureMMA:
++	case PPC_FeaturePairedVectorMemops:
++	case PPC_FeatureFastMFLR:
++		return (mode & (CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE)) != 0;
++	case PPC_FeatureISAFuture:
++		return (mode & CS_MODE_PPC_ISA_FUTURE) != 0;
++	default:
++		return true;
++	}
++}
++
 +#endif
-+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_MIXED_X86_MODE_READERS)
- CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
- 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
- CAPSTONE_INTERNAL bool X86_decodeFixedRecord64(cs_struct *handle,
- 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
--#else
--typedef bool cs_record_request;
+diff --git a/arch/PowerPC/PPCInstPrinter.c b/arch/PowerPC/PPCInstPrinter.c
+index 93a4f6ab..b96c0d9c 100644
+--- a/arch/PowerPC/PPCInstPrinter.c
++++ b/arch/PowerPC/PPCInstPrinter.c
+@@ -38,7 +38,7 @@
+ #include "../../MCRegisterInfo.h"
+ #include "PPCInstrInfo.h"
+ #include "PPCLinkage.h"
+-#include "PPCMCTargetDesc.h"
++#include "PPCFeatureBits.h"
+ #include "PPCMapping.h"
+ #include "PPCPredicates.h"
+ #include "PPCRegisterInfo.h"
+@@ -67,7 +67,7 @@ static inline bool showRegistersWithPercentPrefix(const MCInst *MI,
+ {
+ 	if ((MI->csh->syntax & CS_OPT_SYNTAX_NOREGNAME) ||
+ 	    !(MI->csh->syntax & CS_OPT_SYNTAX_PERCENT) ||
+-	    PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs))
++	    PPC_featureInMode(MI->csh->mode, PPC_FeatureModernAIXAs))
+ 		return false;
+ 
+ 	switch (RegName[0]) {
+@@ -429,7 +429,7 @@ static inline void printBranchOperand(MCInst *MI, uint64_t Address,
+ 		// Branches can take an immediate operand. This is used by the branch
+ 		// selection pass to print, for example `.+8` (for ELF) or `$+8` (for
+ 		// AIX) to express an eight byte displacement from the program counter.
+-		if (!PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs))
++		if (!PPC_featureInMode(MI->csh->mode, PPC_FeatureModernAIXAs))
+ 			SStream_concat0(O, ".");
+ 		else
+ 			SStream_concat0(O, "$");
+@@ -589,7 +589,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
+ 	// symbol reference, the instruction syntax is changed to look like a load
+ 	// operation, i.e:
+ 	//     Transform:  addis $rD, $rA, $src --> addis $rD, $src($rA).
+-	if (PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs) &&
++	if (PPC_featureInMode(MI->csh->mode, PPC_FeatureModernAIXAs) &&
+ 	    (MCInst_getOpcode(MI) == PPC_ADDIS8 ||
+ 	     MCInst_getOpcode(MI) == PPC_ADDIS) &&
+ 	    MCOperand_isExpr(MCInst_getOperand(MI, (2)))) {
+@@ -684,7 +684,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
+ 	// the "modern assembler" is available.
+ 	if ((MCInst_getOpcode(MI) == PPC_DCBT ||
+ 	     MCInst_getOpcode(MI) == PPC_DCBTST) &&
+-	    (!PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs))) {
++	    (!PPC_featureInMode(MI->csh->mode, PPC_FeatureModernAIXAs))) {
+ 		unsigned char TH = MCOperand_getImm(MCInst_getOperand(MI, (0)));
+ 		SStream_concat0(O, "dcbt");
+ 		if (MCInst_getOpcode(MI) == PPC_DCBTST)
+@@ -694,7 +694,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
+ 		SStream_concat0(O, " ");
+ 
+ 		bool IsBookE =
+-			PPC_getFeatureBits(MI->csh->mode, PPC_FeatureBookE);
++			PPC_featureInMode(MI->csh->mode, PPC_FeatureBookE);
+ 		if (IsBookE && TH != 0 && TH != 16) {
+ 			printUInt32(O, (unsigned int)TH);
+ 			SStream_concat0(O, ", ");
+diff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c
+index 9acc6e7f..f13ce035 100644
+--- a/arch/PowerPC/PPCMapping.c
++++ b/arch/PowerPC/PPCMapping.c
+@@ -19,100 +19,7 @@
+ #ifdef CAPSTONE_DIET
+ #include "PPCGenCSMappingInsnOpDiet.inc"
  #endif
- CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+-#include "PPCMCTargetDesc.h"
+-
+-static int P7InheritableFeatures[] = {
+-	PPC_DirectivePwr7,     PPC_FeatureAltivec,
+-	PPC_FeatureVSX,	       PPC_FeatureMFOCRF,
+-	PPC_FeatureFCPSGN,     PPC_FeatureFSqrt,
+-	PPC_FeatureFRE,	       PPC_FeatureFRES,
+-	PPC_FeatureFRSQRTE,    PPC_FeatureFRSQRTES,
+-	PPC_FeatureRecipPrec,  PPC_FeatureSTFIWX,
+-	PPC_FeatureLFIWAX,     PPC_FeatureFPRND,
+-	PPC_FeatureFPCVT,      PPC_FeatureISEL,
+-	PPC_FeaturePOPCNTD,    PPC_FeatureCMPB,
+-	PPC_FeatureLDBRX,      PPC_Feature64Bit,
+-	PPC_FeatureBPERMD,     PPC_FeatureExtDiv,
+-	PPC_FeatureMFTB,       PPC_DeprecatedDST,
+-	PPC_FeatureTwoConstNR, PPC_FeatureUnalignedFloats,
+-	PPC_FeatureISA2_06,    INT_MAX
+-};
+-
+-static int *P7Features[] = { P7InheritableFeatures };
+-
+-// Power8
+-static int P8AdditionalFeatures[] = { PPC_DirectivePwr8,
+-				      PPC_FeatureP8Altivec,
+-				      PPC_FeatureP8Vector,
+-				      PPC_FeatureP8Crypto,
+-				      PPC_FeatureHTM,
+-				      PPC_FeatureDirectMove,
+-				      PPC_FeatureICBT,
+-				      PPC_FeaturePartwordAtomic,
+-				      PPC_FeatureQuadwordAtomic,
+-				      PPC_FeaturePredictableSelectIsExpensive,
+-				      PPC_FeatureISA2_07,
+-				      PPC_FeatureCRBits,
+-				      INT_MAX };
+-
+-static int P8SpecificFeatures[] = { PPC_FeatureAddiLoadFusion,
+-				    PPC_FeatureAddisLoadFusion, INT_MAX };
+-
+-static int *P8Features[] = { P7InheritableFeatures, P8AdditionalFeatures,
+-			     P8SpecificFeatures };
+-
+-static int P9AdditionalFeatures[] = { PPC_DirectivePwr9,
+-				      PPC_FeatureP9Altivec,
+-				      PPC_FeatureP9Vector,
+-				      PPC_FeaturePPCPreRASched,
+-				      PPC_FeaturePPCPostRASched,
+-				      PPC_FeatureISA3_0,
+-				      PPC_FeaturePredictableSelectIsExpensive,
+-				      INT_MAX };
+-
+-static int P9SpecificFeatures[] = { PPC_FeatureVectorsUseTwoUnits, INT_MAX };
+-
+-static int *P9Features[] = { P7InheritableFeatures, P8AdditionalFeatures,
+-			     P9AdditionalFeatures, P9SpecificFeatures };
+-
+-static int P10AdditionalFeatures[] = { PPC_FeatureStoreFusion,
+-				       PPC_FeatureAddLogicalFusion,
+-				       PPC_FeatureLogicalAddFusion,
+-				       PPC_FeatureLogicalFusion,
+-				       PPC_FeatureArithAddFusion,
+-				       PPC_FeatureSha3Fusion,
+-				       PPC_DirectivePwr10,
+-				       PPC_FeatureISA3_1,
+-				       PPC_FeaturePrefixInstrs,
+-				       PPC_FeaturePCRelativeMemops,
+-				       PPC_FeatureP10Vector,
+-				       PPC_FeatureMMA,
+-				       PPC_FeaturePairedVectorMemops,
+-				       PPC_FeatureFastMFLR,
+-				       INT_MAX };
+-
+-static int *P10Features[] = { P7InheritableFeatures, P8AdditionalFeatures,
+-			      P9AdditionalFeatures, P10AdditionalFeatures };
+-
+-static int FutureAdditionalFeatures[] = { PPC_FeatureISAFuture, INT_MAX };
+-
+-static int *FutureFeatures[] = { P7InheritableFeatures, P8AdditionalFeatures,
+-				 P9AdditionalFeatures, P10AdditionalFeatures,
+-				 FutureAdditionalFeatures };
+-
+-static inline bool is_feature_of(int feature, int **feature_set, int set_size)
+-{
+-	for (size_t i = 0; i < set_size; ++i) {
+-		size_t j = 0;
+-		while (feature_set[i][j] != INT_MAX) {
+-			if (feature == feature_set[i][j]) {
+-				return true;
+-			}
+-			++j;
+-		}
+-	}
+-	return false;
+-}
++#include "PPCFeatureBits.h"
+ 
+ #define GET_REGINFO_MC_DESC
+ #include "PPCGenRegisterInfo.inc"
+@@ -373,49 +280,7 @@ bool PPC_getInstruction(csh handle, const uint8_t *bytes, size_t bytes_len,
+ 
+ bool PPC_getFeatureBits(unsigned int mode, unsigned int feature)
+ {
+-	if (feature == PPC_FeatureQPX) {
+-		return (mode & CS_MODE_QPX) != 0;
+-	} else if (feature == PPC_FeatureSPE) {
+-		return (mode & CS_MODE_SPE) != 0;
+-	} else if (feature == PPC_FeatureBookE) {
+-		return (mode & CS_MODE_BOOKE) != 0;
+-	} else if (feature == PPC_FeaturePS) {
+-		return (mode & CS_MODE_PS) != 0;
+-	} else if (feature == PPC_FeatureModernAIXAs) {
+-		return (mode & CS_MODE_MODERN_AIX_AS) != 0;
+-	} else if (feature == PPC_AIXOS) {
+-		return (mode & CS_MODE_AIX_OS) != 0 ||
+-		       (mode & CS_MODE_MODERN_AIX_AS) != 0;
+-	} else if (feature == PPC_FeatureMSYNC) {
+-		return (mode & CS_MODE_MSYNC) != 0;
+-	}
+-	if ((mode & (CS_MODE_PWR7 | CS_MODE_PWR8 | CS_MODE_PWR9 |
+-		     CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE)) == 0) {
+-		// By default support everything
+-		return true;
+-	}
+-
+-	if (is_feature_of(feature, P7Features, ARR_SIZE(P7Features))) {
+-		return (mode & (CS_MODE_PWR7 | CS_MODE_PWR8 | CS_MODE_PWR9 |
+-				CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE));
+-	}
+-	if (is_feature_of(feature, P8Features, ARR_SIZE(P8Features))) {
+-		return (mode & (CS_MODE_PWR8 | CS_MODE_PWR9 | CS_MODE_PWR10 |
+-				CS_MODE_PPC_ISA_FUTURE));
+-	}
+-	if (is_feature_of(feature, P9Features, ARR_SIZE(P9Features))) {
+-		return (mode & (CS_MODE_PWR9 | CS_MODE_PWR10 |
+-				CS_MODE_PPC_ISA_FUTURE));
+-	}
+-	if (is_feature_of(feature, P10Features, ARR_SIZE(P10Features))) {
+-		return (mode & (CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE));
+-	}
+-	if (is_feature_of(feature, FutureFeatures, ARR_SIZE(FutureFeatures))) {
+-		return (mode & CS_MODE_PPC_ISA_FUTURE);
+-	}
+-
+-	// By default support everything
+-	return true;
++	return PPC_featureInMode(mode, feature);
+ }
+ 
+ #ifndef CAPSTONE_DIET
+diff --git a/tests/unit/feature_mode.c b/tests/unit/feature_mode.c
+index bdb9b2d5..2d95662e 100644
+--- a/tests/unit/feature_mode.c
++++ b/tests/unit/feature_mode.c
+@@ -28,6 +28,16 @@ static const struct FeatureCase cases[] = {
+ 	  CS_MODE_V8,
+ 	  ARM_INS_CRC32B,
+ 	  { 0xc1, 0xfa, 0x82, 0xf0 } },
++	{ CS_ARCH_PPC,
++	  CS_MODE_BIG_ENDIAN | CS_MODE_64 | CS_MODE_PWR7,
++	  CS_MODE_PWR8,
++	  PPC_INS_LBARX,
++	  { 0x7c, 0x43, 0x20, 0x68 } },
++	{ CS_ARCH_PPC,
++	  CS_MODE_BIG_ENDIAN | CS_MODE_64 | CS_MODE_PWR10,
++	  CS_MODE_PPC_ISA_FUTURE,
++	  PPC_INS_SUBFUS,
++	  { 0x7c, 0x64, 0x28, 0x90 } },
+ 	{ CS_ARCH_RISCV,
+ 	  CS_MODE_RISCV32,
+ 	  CS_MODE_RISCV_FD,
+@@ -63,7 +73,7 @@ int main(void)
+ 			cs_insn *insn = cs_malloc(handle);
+ 			if (!insn)
+ 				return 1;
+-			// RISC-V replaces its mode; ARM backends currently add mode bits.
++			// RISC-V replaces its mode; the ARM and PowerPC backends add mode bits.
+ 			// Reopen those handles to test a disabled feature again.
+ 			for (unsigned attempt = 0; attempt < 4; ++attempt) {
+ 				if (attempt == 2 &&
