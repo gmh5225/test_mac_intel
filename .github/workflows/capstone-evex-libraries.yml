@@ -1,7 +1,7 @@
-name: Measure native reader ownership and option-selected scan work on nine x86 and five other architecture workloads
+name: Isolate the effect of native handle allocation size on the remaining PuTTY32 detail regression
 on:
   push:
-    branches: [codex/selected-full-scan-benchmarks]
+    branches: [codex/pe32-handle-allocation-control]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: selected-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: handle-size-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
