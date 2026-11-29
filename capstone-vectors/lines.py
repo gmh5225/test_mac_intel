@@ -71,11 +71,19 @@ def verified_lines(r,w,hot,symbols,starts,locate,exe_name,save):
     valid=sorted(addresses);loc={}
     if valid:
         lines=sp.check_output(['addr2line','-e',dbg],input=''.join(hex(ip)+'\n'for ip in valid),text=True).splitlines();assert len(lines)==len(valid)
+        examples=[];repo=s.resolve()
         for ip,z in zip(valid,lines):
-            file,_,number=z.partition(' (discriminator')[0].rpartition(':')
-            path=Path(file)
-            if path.is_absolute()and path.is_relative_to(s)and number.isdigit()and int(number)>0:
-                loc[ip]=dict(unit=str(path.relative_to(s)),line=int(number),function=addresses[ip])
+            if len(examples)<24 and z not in examples:examples.append(z)
+            line=re.match(r'^(.*?):(\d+)(?::\d+)?(?: \(discriminator.*)?$',z)
+            if not line or not int(line[2]):continue
+            file=Path(line[1])
+            for candidate in ([file]if file.is_absolute()else[build/file,s/file]):
+                path=candidate.resolve()
+                if path.is_relative_to(repo) and path.is_file():
+                    loc[ip]=dict(unit=str(path.relative_to(repo)),line=int(line[2]),function=addresses[ip]);break
+        save('line-map-diagnostics',dict(first_locations=examples,linked_debug_sections=[v.split()[-1]for v in out('objdump','-h',dbg).splitlines()if '.debug_'in v],units=sorted(units),numerical=len(valid),resolved=len(loc)))
+        counts={k:{hex(ip):n for ip,n in v.items()}for k,v in grouped.items()}
+        save('sampled-line-addresses',dict(symbols=verified,pc=counts,locations={hex(ip):z for ip,z in zip(valid,lines)}))
         for key,samples in grouped.items():
             table=Counter()
             for address,n in samples.items():
@@ -84,3 +92,5 @@ def verified_lines(r,w,hot,symbols,starts,locate,exe_name,save):
             line_stats[key]=dict(mapped=sum(table.values()),sampled=sum(samples.values()),top=[dict(function=fn,file=file,line=line,count=n,source=(s/file).read_text().splitlines()[line-1].strip())for (fn,file,line),n in table.most_common(36)])
     save('verified-lines',dict(objects=provenance,targets=targets,verified=verified,data=line_stats,visible=len(loc),sampled_sites=len(valid)))
 
+
+    if valid:assert len(loc)>len(valid)//2,(len(loc),len(valid),examples)
