@@ -59,12 +59,21 @@ try:
             bits=(b/'predicate.bits').read_bytes();assert len(bits)==2*65536*114//8
             hashes[tag]=digest(bits);(b/'predicate.bits').unlink()
             go('clang','-shared','-fPIC',w/'counter.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',b/(tag+'.so'))
-            imgs[tag]=dict(archive=digest(lib.read_bytes()),objects={f.relative_to(b).as_posix():digest(f.read_bytes())for f in b.rglob('*.c.o')})
+            names=get('ar','t',lib).splitlines()
+            assert len(set(names))==len(names) and 'PPCMapping.c.o' in names,names
+            members={name:digest(sp.check_output(['ar','p',lib,name])) for name in names}
+            addrs=[v for v in get('nm','-S',exe).splitlines()if v.endswith(' PPC_getFeatureBits')]
+            assert len(addrs)==1,addrs
+            ss=s/'arch/PowerPC/PPCMapping.c'
+            assert ('static int P7InheritableFeatures[]' in ss.read_text())==(tag=='base')
+            imgs[tag]=dict(archive=digest(lib.read_bytes()),source=digest(ss.read_bytes()),exe=digest(exe.read_bytes()),feature_symbol=addrs[0],objects=members)
+            save('images',images);save('predicate-'+recipe,hashes)
         assert hashes['base']==hashes['fixed']
         predicate[recipe]=dict(decisions=2*65536*114,hashes=hashes)
         assert imgs['base']['objects'].keys()==imgs['fixed']['objects'].keys()
         changed=[k for k,v in imgs['base']['objects'].items() if imgs['fixed']['objects'][k]!=v]
-        assert [Path(f).name for f in changed]==['PPCMapping.c.o'],changed
+        assert imgs['base']['source']!=imgs['fixed']['source']
+        assert changed==['PPCMapping.c.o'],(recipe,changed,[(z['source'],z['archive'],z['feature_symbol'])for z in imgs.values()])
         save('images',images);save('feature-decisions',predicate)
         for name,p in programs.items():
             for mode in (0,512,1024,2048,4096,8192,512|4096,1024|8192):
