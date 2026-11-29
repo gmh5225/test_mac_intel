@@ -1,50 +1,29 @@
 from pathlib import Path
-import json,statistics,collections
-r=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());run=rd(r/'native-run.json');assert run['head_sha']==(r/'native-revision.txt').read_text().strip() and run['conclusion']=='success'
-def bounds(data):
-    q=sorted(data);i={17:3,35:11}[len(q)];return [statistics.median(q),q[i],q[-1-i]]
-hosts={};cells={};src={t:rd(r/(t+'.json')) for t in ('lane','word')}
-for h in sorted((r/'native').iterdir()):
-    linked=rd(h/'linked.json');cl=rd(h/'cleanup.json');complete=rd(h/'complete.json');timing=rd(h/'timings.json');records=rd(h/'identical-records.json');branches=rd(h/'branch-records.json')
-    assert len(timing)==75 and len(records)==10 and all(len(z)==4 for z in records.values()) and branches['extents']>=4500 and len(branches['counts'])==8
-    assert cl['removed'] and complete['complete'] and src==complete['source']==linked['source']
-    hosts[h.name]=dict(isa='aarch64' if 'ubuntu-24.04-arm-' in h.name else 'x86_64',cleanup=cl,branches=branches,records=records,changed=linked['changed'],identity={t:{k:v for k,v in z.items()if k!='objects'}for t,z in linked['images'].items()})
-    info=rd(h/'relative-object-info.json');assert set(info)=={'base','lane','word'}
-    assert all(z['sections'] and z['functions'] for z in info.values())
-    hosts[h.name]['object_info']=info
-    guards=rd(h/'memory-record-boundaries.json');assert guards['word']==guards['lane'] and guards['word'][0]>1000000 and all(x>0 for x in guards['word'])
-    hits=rd(h/'memory-program-hits.json');assert len(hits)==10
-    hosts[h.name]['record_guards']=guards;hosts[h.name]['program_hits']=hits
-    hosts[h.name]['placement']={t:rd(h/('record-placement-'+t+'.json')) for t in ('base','lane','word')}
-    hosts[h.name]['sections']={t:rd(h/('program-sections-'+t+'.json')) for t in ('base','lane','word')}
-    assert all('X86VectorOutput.c.o' in v and all(obj.startswith('X86')for obj in v) for tag,v in linked['changed'].items())
-    for name,z in hits.items():
-        assert all(len(v)==6 and v[:2]==z['base'][:2] for v in z.values())
-        assert all(z['word'][j]<=z['lane'][j]<=z['base'][j] for j in range(2,6))
-    assert all(v['word']==v['lane'] for v in hits.values())
-    assert hits['libmvec-amd64']['word'][3]<hits['libmvec-amd64']['base'][3]
-    ext=rd(h/'map38-records.json');pairs=rd(h/'restored-text-splits.json')
-    assert all(z[0]==3932160 and all(n>0 for n in z)for z in ext.values())and set(ext)=={'public','fixed'}
-    assert all(v[:2]==[3277,0]for v in pairs.values()) and pairs['lane']==pairs['word']
-    hosts[h.name]['map38_records']=ext;hosts[h.name]['restored_splits']=pairs
-    restored=rd(h/'recovered-functions.json');assert len(restored['audits']['word'])==6 and set(restored['performance'])=={'0','1','2'}
-    rec={}
-    for k,z in restored['performance'].items():
-        assert all(row[2:4]==[3277,0]for row in z['once'].values())
-        rec[k]={a+'/'+b:[bounds([v[b][i]/v[a][i]for v in z['blocks']])for i in (0,1)]for a in ('lane','word','public-word')for b in z['once'] if b!=a}
-    hosts[h.name]['recovered']=dict(shares=rec,audits=restored['audits'],records=restored['records'])
-    for name,row in timing.items():
-        assert len(row['checks'])==6 and all(z==row['checks']['base']for z in row['checks'].values())
-        for t,b in [('word','base'),('lane','base'),('word','lane')]:
-            ratios={a+'/'+bb:[bounds([v[bb][i]/v[a][i]for v in row['blocks']])for i in (0,1)]for a in (t,t+'+copy')for bb in (b,b+'+copy')}
-            x=[m for z in ratios.values()for m in z];sign=int(all(z[1]>1 for z in x))-int(all(z[2]<1 for z in x))
-            cells.setdefault(t+'/'+b,{}).setdefault(name,{})[h.name]=dict(pairs=ratios,direction=sign)
-assert collections.Counter(v['isa']for v in hosts.values())=={'x86_64':2,'aarch64':2}
-repeat={}
-for contrast,cases in cells.items():
-    for isa in ('x86_64','aarch64'):
-        hs=[h for h,z in hosts.items()if z['isa']==isa]
-        repeat.setdefault(contrast,{})[isa]={k:[name for name,z in cases.items()if all(z[h]['direction']==v for h in hs)]for k,v in [('gains',1),('losses',-1)]}
-proof=dict(complete=True,run=run,source=src,hosts=hosts,comparisons=cells,repeated=repeat)
-for f in ('canonical-map38-programs','decision','native-review'):(r/(f+'.json')).write_text(json.dumps(proof,indent=2)+'\n')
-print({k:{a:{d:len(z)for d,z in h.items()}for a,h in v.items()}for k,v in repeat.items()})
+import collections,json,statistics
+r=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());q=rd(r/'split-candidate.json');run=rd(r/'native-run.json')
+assert run['conclusion']=='success' and run['head_sha']==(r/'native-revision.txt').read_text().strip()
+hw={};comparisons={}
+for h in (r/'native').iterdir():
+ z=rd(h/'complete.json');cl=rd(h/'cleanup.json');timings=rd(h/'timings.json');arch=z['host'];raw=rd(h/'record-counts.json');programs=rd(h/'programs.json');imgs=rd(h/'images.json')
+ assert z['source']==q and z['complete']and cl['removed']and len(timings)==36 and len(raw)==24 and imgs['mixed']['stock']==imgs['mixed']['view']
+ hw[h.name]=dict(isa=arch,cleanup=cl,guards=rd(h/'guards.json'),records=raw,inputs=programs,identical_mixed=imgs['mixed']['view']['exe'])
+ for k,v in timings.items():
+  rows=v['cycles'];assert len(rows)==17
+  pairs={}
+  for a,b in [(a,b)for a in ('view','view+copy')for b in ('stock','stock+copy')]+[('view+copy','view'),('stock+copy','stock')]:
+   stats=[]
+   for col in (0,1):
+    obs=sorted(x[b][col]/x[a][col]for x in rows);stats.append([statistics.median(obs),obs[3],obs[-4]])
+   pairs[a+'/'+b]=stats
+  def dir(keys):
+   data=[i for n in keys for i in pairs[n]];return int(all(v[1]>1 for v in data))-int(all(v[2]<1 for v in data))
+  comparisons.setdefault(k,{})[h.name]=dict(pairs=pairs,effect=dir(list(pairs)[:4]),stock_control=dir(['stock+copy/stock']),candidate_control=dir(['view+copy/view']))
+assert collections.Counter(h['isa']for h in hw.values())=={'x86_64':2,'aarch64':2}
+first=next(iter(hw.values()));assert all(h['inputs']==first['inputs']and h['records']==first['records']for h in hw.values())
+rep={}
+for isa in ('x86_64','aarch64'):
+ cohort=[h for h,v in hw.items()if v['isa']==isa];rep[isa]={field:{key:[k for k,z in comparisons.items()if all(z[h][field]==sign for h in cohort)]for key,sign in [('gains',1),('losses',-1)]}for field in ('effect','stock_control','candidate_control')}
+out=dict(complete=True,source=q,run=run,hosts=hw,comparisons=comparisons,repeated=rep)
+for name in ('dedicated-text-results','native-review','decision'):(r/(name+'.json')).write_text(json.dumps(out,indent=2)+'\n')
+print(rep)
+
