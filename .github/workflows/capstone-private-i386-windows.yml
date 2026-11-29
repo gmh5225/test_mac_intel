@@ -1,7 +1,7 @@
-name: Verify mode-sensitive operand reading and the low immediate in static, shared and reduced builds
+name: Verify VPERMIL2 identity and shared-register reading on the released tree in 19 build configurations
 on:
   push:
-    branches: [codex/is4-read-portability]
+    branches: [codex/released-vpermil-and-shared-profiles]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 037c6c53bd28aeb95da08d362e54f5e50e382c21
+          ref: 5c38dd03e3c3ca5f888e5600fd929f44e7db92fd
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: is4-read-profile-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: vpermil-shared-profile-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

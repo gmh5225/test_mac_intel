@@ -1,17 +1,74 @@
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cbfaf3eabbe335000dee47ee478ad4fc96..5af3bb110334c948a434c9c75f7abfdd42f37428 100644
+index 197453cbfaf3eabbe335000dee47ee478ad4fc96..06473ff8a27a85edc3a76a4795d02d29cef14e91 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -2399,7 +2399,7 @@ static int readOperands(struct InternalInstruction *insn)
+@@ -2212,6 +2212,25 @@ static int readImmediate(struct InternalInstruction *insn, uint8_t size)
+ 	return readImmediateImpl(insn, size, true);
+ }
+ 
++#ifndef CAPSTONE_X86_REDUCE
++/* An /is4 or /is5 is the only encoded immediate in these operand sets.
++ * Keep the original byte in the public instruction and the encoding offset
++ * from readImmediate(). Only the translated register is mode-dependent. */
++static int readVectorRegisterImmediate(struct InternalInstruction *insn, bool imm4)
++{
++	if (readImmediate(insn, 1))
++		return -1;
++	const uint8_t encoded = (uint8_t)insn->immediates[0];
++	if (insn->mode != MODE_64BIT)
++		insn->immediates[0] = encoded & 0x7f;
++	if (imm4) {
++		insn->immediates[1] = encoded & 15;
++		insn->numImmediatesConsumed = 2;
++	}
++	return 0;
++}
++#endif
++
+ X86_DECODE_INLINE int readMemoryOffset(struct InternalInstruction *insn,
+ 				       bool materialize)
+ {
+@@ -2385,6 +2404,31 @@ X86_DECODE_INLINE int readVVVVOperand(struct InternalInstruction *insn,
+ 	return 0;
+ }
+ 
++#ifndef CAPSTONE_X86_REDUCE
++/* Both W orderings read REG and VVVV first. Preserve the descriptor order
++ * of the effective address and immediate, including their failure paths. */
++static int readEmbeddedVectorOperands(struct InternalInstruction *insn, int hasVVVV)
++{
++	const OperandSpecifier *ops = insn->operands;
++	const OperandType vector = (OperandType)ops[0].type;
++	const bool imm4 = ops[4].encoding == ENCODING_IB;
++	int needVVVV = 0;
++
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, vector) ||
++	    readVVVVOperand(insn, vector, hasVVVV, &needVVVV))
++		return -1;
++	if (ops[2].encoding == ENCODING_IB) {
++		if (readVectorRegisterImmediate(insn, imm4))
++			return -1;
++		return fixupRMOperand(insn, (OperandType)ops[3].type, ENCODING_RM);
++	}
++	if (fixupRMOperand(insn, (OperandType)ops[2].type, ENCODING_RM))
++		return -1;
++	return readVectorRegisterImmediate(insn, imm4);
++}
++#endif
++
+ /*
+  * readOperands - Consults the specifier for an instruction and consumes all
+  *   operands for that instruction, interpreting them as it goes.
+@@ -2399,7 +2443,6 @@ static int readOperands(struct InternalInstruction *insn)
  		{ { ENCODING_REG, TYPE_R32 }, { ENCODING_RM, TYPE_M } },
  	};
  	int hasVVVV, needVVVV;
 -	int sawRegImm = 0;
-+	int pendingImm4 = -1;
  	int i;
  
  	insn->operands = &x86OperandSets[insn->spec->operands][0];
-@@ -2455,21 +2455,27 @@ CASE_ENCODING_RM:
+@@ -2455,21 +2498,8 @@ CASE_ENCODING_RM:
  			break;
  
  		case ENCODING_IB:
@@ -24,57 +81,15 @@ index 197453cbfaf3eabbe335000dee47ee478ad4fc96..5af3bb110334c948a434c9c75f7abfdd
 -						 1] &
 -					0xf;
 -				++insn->numImmediatesConsumed;
-+			if (pendingImm4 >= 0) {
-+				insn->immediates[insn->numImmediatesConsumed++] =
-+					(unsigned)pendingImm4;
-+				pendingImm4 = -1;
- 				break;
- 			}
+-				break;
+-			}
  			if (readImmediate(insn, 1))
  				return -1;
 -			if (op->type == TYPE_XMM || op->type == TYPE_YMM)
 -				sawRegImm = 1;
-+			if (op->type == TYPE_XMM || op->type == TYPE_YMM ||
-+			    op->type == TYPE_ZMM) {
-+				/* /is4 and /is5 share one encoded byte. Decode its
-+				 * register here, retaining the optional imm4. */
-+				uint64_t *operand =
-+					&insn->immediates
-+						 [insn->numImmediatesConsumed -
-+						  1];
-+				const unsigned byte = (unsigned)*operand;
-+				pendingImm4 = byte & 15;
-+				*operand = (byte >> 4) &
-+					   (insn->mode == MODE_64BIT ? 15 : 7);
-+			}
  			break;
  
  		case ENCODING_IW:
-diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
-index a56ed4862a9dce0721c77e74d9eb014be404ebdb..7de7428f6f00b5f0c5210fb8377dc46f0e15af93 100644
---- a/arch/X86/X86DisassemblerTranslator.h
-+++ b/arch/X86/X86DisassemblerTranslator.h
-@@ -925,17 +925,17 @@ X86_TRANSLATE_INLINE void translateImmediate(MCInst *mcInst, uint64_t immediate,
- 	switch (type) {
- 	case TYPE_XMM:
- 		createRegisterOperand(mcInst,
--				      X86_XMM0 + ((uint32_t)immediate >> 4),
-+				      X86_XMM0 + (unsigned)immediate,
- 				      emitOperands);
- 		return;
- 	case TYPE_YMM:
- 		createRegisterOperand(mcInst,
--				      X86_YMM0 + ((uint32_t)immediate >> 4),
-+				      X86_YMM0 + (unsigned)immediate,
- 				      emitOperands);
- 		return;
- 	case TYPE_ZMM:
- 		createRegisterOperand(mcInst,
--				      X86_ZMM0 + ((uint32_t)immediate >> 4),
-+				      X86_ZMM0 + (unsigned)immediate,
- 				      emitOperands);
- 		return;
- 	default:
 diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
 index 63590acce5177aa00f09839944a35eab70c38881..68c19d1465fc77330d7573d2c16fa02a77b119f9 100644
 --- a/arch/X86/X86GenMappingCounts.inc
@@ -112,6 +127,34 @@ index 63590acce5177aa00f09839944a35eab70c38881..68c19d1465fc77330d7573d2c16fa02a
  	1024, // X86_VPERMILPDYmi
  	1024, // X86_VPERMILPDYri
  	1024, // X86_VPERMILPDYrm
+diff --git a/arch/X86/X86GenOperandRead.inc b/arch/X86/X86GenOperandRead.inc
+index 45018f74e602958a89a200c7916ce56b2c3dc0a7..b7d901fad91253ae370eeceba0ae61ed0d8b4238 100644
+--- a/arch/X86/X86GenOperandRead.inc
++++ b/arch/X86/X86GenOperandRead.inc
+@@ -477,6 +477,23 @@ default:
+ }
+ #else
+ switch (insn->spec->operands) {
++case 301:
++case 302:
++case 303:
++case 304:
++case 548:
++case 549:
++case 550:
++case 551:
++case 783:
++case 784:
++case 785:
++case 786:
++case 787:
++case 788:
++case 789:
++case 790:
++	return readEmbeddedVectorOperands(insn, hasVVVV);
+ case 0:
+ 	return needVVVV ? -1 : 0;
+ case 1:
 diff --git a/arch/X86/X86MappingInsn.inc b/arch/X86/X86MappingInsn.inc
 index c7f53f887f45d7d72379b203f567049e76e4d20b..35a67844f0ae95c83ce7bd76c88d0d01fe120eee 100644
 --- a/arch/X86/X86MappingInsn.inc
@@ -276,6 +319,44 @@ index 38831ec83a141f55dd3e956795847a641f6c280f..735a67881a77b1261d40b3ca2ec2489c
  },
  
  {	/* X86_VPERMILPDYmi, X86_INS_VPERMILPD: vpermilpd */
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 529fb90a0bf7b5dde0265479107f8ef97b9d8a38..8a66dae7a3d5adc693221c01a670bfa34f83a868 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -182,7 +182,33 @@ def emit_switch(suffix):
+     for index, operands in read_specializations(suffix):
+         groups[operands].append(index)
+ 
++    # A register in the high nibble consumes the same imm8 as the optional
++    # fifth operand. Both W orderings share the reader; check its contract
++    # against the unfiltered descriptor, including duplicate operands.
++    embedded = []
++    vector_types = {"TYPE_XMM", "TYPE_YMM", "TYPE_ZMM"}
++    for index, ops in enumerate(read_sets(
++        X86 / f"X86GenDisassemblerTables{suffix}.inc", include_duplicates=True
++    )):
++        if not any(e == "ENCODING_IB" and t in vector_types for e, t in ops):
++            continue
++        vector = ops[0][1]
++        body = ops[2:4]
++        tables.require(
++            vector in vector_types
++            and ops[:2] == (("ENCODING_REG", vector), ("ENCODING_VVVV", vector))
++            and len(body) == 2
++            and ("ENCODING_IB", vector) in body
++            and any(e == "ENCODING_RM" and t in {vector, "TYPE_M"} for e, t in body)
++            and ops[4:] in ((), (("ENCODING_IB", "TYPE_UIMM8"),)),
++            f"Unsupported embedded-register operands in set {index}{suffix}: {ops}",
++        )
++        embedded.append(index)
++
+     lines = ["switch (insn->spec->operands) {"]
++    if embedded:
++        lines.extend(f"case {index}:" for index in embedded)
++        lines.append("\treturn readEmbeddedVectorOperands(insn, hasVVVV);")
+     for operands, indices in groups.items():
+         lines.extend(f"case {index}:" for index in indices)
+         calls = read_operand_calls(operands)
 diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
 index 298f0db1854a065174f0ccdc0d7c63d5e056c590..844fee5f11cb824c1244120141c3525843e3ead9 100644
 --- a/tests/unit/CMakeLists.txt

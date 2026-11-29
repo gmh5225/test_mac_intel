@@ -18,12 +18,13 @@ try:
         assert git('write-tree')==stage['tree']
         run(sys.executable,'-B',src/'suite/synctools/x86_mapping_counts.py','--check')
         units=['x86_reg_access','x86_mapping_counts','x86_buffer_bounds','text_option','x86_vex_ifma','x86_evex_vpcmp_id']
-        if tag!='shipping' and profile!='reduced':units.append('x86_is4_register')
+        regression='x86_vpermil2_metadata' if tag=='base' else 'x86_is4_register'
+        if tag!='shipping' and profile!='reduced':units.append(regression)
         run('cmake','--build',b,'--target','capstone_static','capstone_shared',*units,'--parallel','4')
         res=sp.run(['ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],capture_output=True,text=True);(ev/(tag+'-ctest.txt')).write_text(res.stdout+res.stderr);print(res.stdout,res.stderr,flush=True);res.check_returncode()
         links=[]
         if tag!='shipping' and profile!='reduced':
-            f=src/'tests/unit/x86_is4_register.c'
+            f=src/'tests/unit'/(regression+'.c')
             for typ in ('static','shared'):
                 if os.name=='nt':
                     exe=(b if typ=='shared' else w)/('is4-'+tag+'-'+typ+'.exe')
