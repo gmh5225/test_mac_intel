@@ -1,5 +1,5 @@
 from pathlib import Path
-import collections,hashlib,json,os,shutil,subprocess as sp,tempfile
+import struct,re,platform,collections,hashlib,json,os,shutil,subprocess as sp,tempfile
 r=Path(__file__).resolve().parent;e=r.parent/'evidence';e.mkdir(exist_ok=True);s=r.parent/'source'
 q=json.loads((r/'source.json').read_bytes());profile=os.environ['SCAN_PROFILE']
 git=lambda *a:sp.check_output(['git','-C',s,*a],text=True).strip()
@@ -30,19 +30,22 @@ try:
  objects={}
  def selected(build,tag,enabled):
   commands=json.loads((build/'compile_commands.json').read_bytes())
-  flags=('X86_MIXED_VEX_BASE_MEMORY','X86_MIXED_VEX3_OUTPUT64')
-  found={Path(z['file']).name for z in commands if any(f in z['command']for f in flags)}
-  wanted={'wide':{'X86VectorFallback64.c'},'vex3':{'X86VectorFallback64.c','X86Vex3Output64.c'},'corrected':set()}[tag] if enabled else set()
-  assert found==wanted,(tag,enabled,found,wanted)
-  assert any(Path(z['file']).name=='X86Vex3Output64.c'for z in commands)==(enabled and tag=='vex3')
+  found={Path(z['file']).name for z in commands if 'X86_ATT_PRINT_WORDS' in z['command']}
+  activated=enabled and platform.machine().lower()in('x86_64','amd64')
+  assert found==({'X86ATTInstPrinter.c'} if activated and tag!='corrected'else set()),(tag,enabled,found)
   if os.sys.platform=='linux':
    scope='static' if enabled else 'joint'
    objects.setdefault(scope,{})[tag]={str(f.relative_to(build)):sha(f.read_bytes())for f in build.rglob('*.c.o')if any(k in str(f)for k in ('CMakeFiles/capstone.dir/','CMakeFiles/capstone_x86_native.dir/','CMakeFiles/capstone_x86_iter32.dir/','CMakeFiles/capstone_x86_iter64.dir/'))}
- for tag in ('corrected','wide','vex3'):
+ for tag in ('corrected','words','aligned'):
   git('restore','--source=HEAD','--staged','--worktree','--','.')
   patch('corrected')
   if tag!='corrected':patch(tag)
   run(os.sys.executable,'-B',s/'suite/synctools/x86_mapping_counts.py','--check')
+  run(os.sys.executable,'-B',s/'suite/synctools/x86_mnemonic_sizes.py','--check')
+  if tag!='corrected':
+   words=[int(v,16)for v in re.findall(r'UINT64_C\(0x([0-9a-fA-F]+)\)',(s/'arch/X86/X86GenATTPrintWords.inc').read_text())]
+   assert len(words)==q['entries'] and sha(b''.join(struct.pack('<Q',v) for v in words))==q['storage_sha256']
+
   run('cmake','--build',b,'--target','capstone_static','capstone_shared',*units,'--parallel','4')
   result=sp.run(['ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],text=True,capture_output=True);(e/(tag+'-ctest.txt')).write_text(result.stdout+result.stderr)
   if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
@@ -84,15 +87,14 @@ try:
     assert observed==links['static/'+driver]
     active_rows[tag][driver]=observed
   rows[tag]=links;save('results',rows)
- assert rows['corrected']==rows['wide']==rows['vex3']
+ assert rows['corrected']==rows['words']==rows['aligned']
  for scope,groups in objects.items():
-  a,b,c=[groups[t]for t in ('corrected','wide','vex3')]
+  a,b,c=[groups[t]for t in ('corrected','words','aligned')]
   assert len(a)>45 and set(a)==set(b) and set(a)<=set(c)
-  if scope=='joint':assert a==b==c
+  assert a.keys()==b.keys()==c.keys()
+  if scope=='joint' or platform.machine().lower()not in('x86_64','amd64'):assert a==b==c
   else:
-   assert sorted(Path(k).name for k in a if a[k]!=b[k])==['X86VectorFallback64.c.o']
-   assert sorted(Path(k).name for k in a if a[k]!=c[k])==['X86VectorFallback64.c.o']
-   assert sorted(Path(k).name for k in c.keys()-a.keys())==['X86Vex3Output64.c.o']
+   for u,v in ((a,b),(b,c),(a,c)):assert [Path(k).name for k in u if u[k]!=v[k]]==['X86ATTInstPrinter.c.o']
  save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows,objects=objects))
 finally:
  n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))

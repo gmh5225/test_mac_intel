@@ -1,7 +1,7 @@
-name: Verify VEX memory operand selection and all record bytes in nineteen native Capstone configurations
+name: Verify the aligned AT&T lookup across nineteen native profiles and both library interfaces
 on:
   push:
-    branches: [codex/vex-memory-output-19-configs]
+    branches: [codex/aligned-att-print-word-native-profiles]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vex-memory-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: aligned-att-word-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
