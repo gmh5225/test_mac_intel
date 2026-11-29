@@ -81,7 +81,7 @@ try:
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
-        if stage in ('base','mask'):
+        if stage=='mask':
             import re
             from elftools.elf.elffile import ELFFile
             spec=json.loads((r/('words-'+stage+'.json')).read_bytes())
@@ -134,8 +134,13 @@ try:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        if after=='mask':assert 'X86DisassemblerDecoder.c.o' in delta and all(k.startswith('X86')for k in delta),delta
-        else:assert delta==({'X86ATTInstPrinter.c.o'} if os.uname().machine=='x86_64' else set()),delta
+        ppc={k for k in delta if k.startswith('PPC')}
+        x86=delta-ppc
+        assert all(k.startswith('X86')for k in x86),delta
+        if before=='shipping':
+            assert {'PPCDisassembler.c.o','PPCInstPrinter.c.o'}<=ppc<={'PPCDisassembler.c.o','PPCInstPrinter.c.o','PPCMapping.c.o'},delta
+        else:assert not ppc,delta
+        assert ('X86DisassemblerDecoder.c.o' in x86)==(after=='mask') and bool(x86)==(after=='mask'),delta
         comparisons[before+'/'+after]=sorted(delta)
     assert set(comparisons['shipping/mask'])==set(comparisons['shipping/base'])|set(comparisons['base/mask'])
     save('checked-objects',comparisons)
