@@ -41,7 +41,7 @@ try:
     assert reports['base']['static']['binary']!=reports['scoped']['static']['binary']
     run(cc,'-O2','-I',src/'include',r/'domain.c','-ldl','-o',w/'domain')
     cases=list(map(int,get(w/'domain',w/'base.so',w/'scoped.so').split()));save('domain',cases)
-    assert cases[0]==786432 and cases[1]>100000
+    assert cases[0]==3145728 and cases[1]>100000
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     compare(r,w,save)
     save('complete',dict(complete=True,isa=platform.machine(),cc=cc,compiler=get(cc,'--version').splitlines()[0],source=q,platform=platform.system(),units=units,domain=cases))
