@@ -1,7 +1,7 @@
-name: Hold the AArch64 record builder constant while timing stream trimming and suffix views on eight ELF executables
+name: Measure direct and inverse AArch64 condition output across eight Debian programs
 on:
   push:
-    branches: [codex/aarch64-split-helper-placement]
+    branches: [codex/aarch64-direct-inverse-condition-widths]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: de1552e856c26859e50020cc5ecd56d860de06ad
+          ref: 325a07b449964fa897a9805fd492936f0bbc2aa7
           path: source
           persist-credentials: false
       - name: Build from source and time only verified common function boundaries
@@ -40,6 +40,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: aarch64-split-owner-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: aarch64-condition-widths-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

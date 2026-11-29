@@ -14,6 +14,7 @@ struct Reader {
     decltype(&cs_disasm_iter) next;
     decltype(&cs_errno) error;
     decltype(&cs_close) close;
+    decltype(&cs_regs_access) access;
     uint64_t *counts;
     cs_insn insn{};
     cs_detail detail{};
@@ -25,7 +26,8 @@ struct Reader {
         error = reinterpret_cast<decltype(error)>(dlsym(lib,"cs_errno"));
         close = reinterpret_cast<decltype(close)>(dlsym(lib,"cs_close"));
         counts = static_cast<uint64_t *>(dlsym(lib,"stream_census"));
-        if (!open || !option || !next || !error || !close || !counts ||
+        access = reinterpret_cast<decltype(access)>(dlsym(lib,"cs_regs_access"));
+        if (!access || !open || !option || !next || !error || !close || !counts ||
             open(arch,mode,&handle) || option(handle,CS_OPT_DETAIL,full ? CS_OPT_ON : CS_OPT_OFF)) std::exit(3);
         std::memset(&insn,0,sizeof(insn));
         std::memset(&detail,0xa5,sizeof(detail));
@@ -68,6 +70,13 @@ int main(int argc,char **argv) {
             show("insn",&a.insn,&b.insn,sizeof(cs_insn));show("detail",&a.detail,&b.detail,sizeof(cs_detail));return 6;
         }
         a.insn.detail=da;b.insn.detail=db;
+        if (full && ok) {
+            cs_regs reads[2]{}, writes[2]{};
+            uint8_t nr[2]{}, nw[2]{};
+            auto x=a.access(a.handle,&a.insn,reads[0],nr,writes[0],nw);
+            auto y=b.access(b.handle,&b.insn,reads[1],nr+1,writes[1],nw+1);
+            if(x!=y || nr[0]!=nr[1] || nw[0]!=nw[1] || std::memcmp(reads[0],reads[1],sizeof(cs_regs)) || std::memcmp(writes[0],writes[1],sizeof(cs_regs))) return 9;
+        }
         if(ok) { if(la>=left || pa-p!=a.insn.size) return 7; p=pa;left=la;ip=ia;++good; }
         else { size_t n=left<mode->skip?left:mode->skip;p+=n;left-=n;ip+=n;++bad; }
     }
