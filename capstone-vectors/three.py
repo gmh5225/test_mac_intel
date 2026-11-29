@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'compact', 'syntax')
+    stages=('base', 'address', 'prefix')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -65,7 +65,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         paths[0].write_text(core.replace(mark,'\t\textern unsigned long long path_count[3]; ++path_count[2];\n'+mark))
         at=miss.index('{',miss.index('X86_decodeOutputMiss64(cs_struct'))+1
         paths[1].write_text(miss[:at]+'\n\textern unsigned long long path_count[3]; ++path_count[0];'+miss[at:])
-        func='X86_writeVex3Record64(' if stage!='base' and platform.machine()=='x86_64' else 'X86_writeVexRegisterImmediate('
+        func='X86_writeVexRegisterImmediate('
         at=record.index('{',record.index(func))+1
         paths[2].write_text(record[:at]+'\n\textern unsigned long long path_count[3]; ++path_count[1];'+record[at:])
         sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
@@ -86,11 +86,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        allowed={'X86VectorFallback64.c.o'}
-        if b=='compact':allowed.add('X86VexRegisterImmediate.c.o')
-        if platform.machine()=='aarch64':
-            assert delta<=({'X86VectorFallback64.c.o'} if b=='compact' else set()),(b,delta)
-        else:assert delta==allowed,(b,delta)
+        assert delta==({'X86VectorFallback64.c.o'} if platform.machine()=='aarch64' else set()),(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))

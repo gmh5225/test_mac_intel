@@ -1,0 +1,49 @@
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index d5634eef19de83fe08fe762363cf78a5da4e65ca..ebb1f7a09860eb8abab8165b31135bc5cb388f94 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -213,7 +213,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
+ 		return true;
+ #ifdef X86_VEX3_BASE_MEMORY
+-	if (size >= 9 && code[0] == 0xc4 && (code[4] & 7) != 4 &&
++	if (size >= 9 && code[0] == 0xc4 && (code[2] & 3) == 1 &&
+ 	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+ 	    writeVexBaseMemory(code, size, 3, insn, insn_size,
+ 			       x86_simple_registers[3]))
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index 9ea6e387a70c81bd9d1af27ce5b59143e9421abb..f339e92c0bb15f84d1f49e74d2f388561c0588dc 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -75,8 +75,8 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 	return true;
+ }
+ 
+-/* The fixed VEX3 caller excludes SIB addresses. Other callers have
+- * already checked that the ModR/M selects memory. */
++/* The fixed VEX3 caller has verified the 66 mandatory prefix. Other
++ * callers have already checked that the ModR/M selects memory. */
+ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix,
+ 			    cs_insn *insn, uint16_t *insn_size,
+ 			    const struct X86SimpleRegister *regs)
+@@ -86,6 +86,8 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
+ 	const unsigned map = short_prefix ? 1 : code[1] & 31;
+ #ifdef CS_X86_VEX_SIB_TRANSFER_H
+ 	if (map < 1 || map > 3)
++#elif defined(X86_VEX3_BASE_MEMORY)
++	if (map < 1 || map > 3 || code[prefix + 1] >= 0xc0)
+ #else
+ 	if (map < 1 || map > 3 || (flags & 3) != 1)
+ #endif
+@@ -112,11 +114,7 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
+ 	const unsigned dst = ((code[prefix + 1] >> 3) & 7) | ((rxb & 4) << 1);
+ 	const unsigned mod = code[prefix + 1] >> 6;
+ 	const unsigned rm = code[prefix + 1] & 7;
+-#ifdef X86_VEX3_BASE_MEMORY
+-	if (mod == 3)
+-#else
+ 	if (rm == 4)
+-#endif
+ 		return false;
+ 	const bool rip = mod == 0 && rm == 5;
+ 	const unsigned disp_size = rip || mod == 2 ? 4 : mod;
