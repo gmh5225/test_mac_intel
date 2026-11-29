@@ -37,7 +37,6 @@ try:
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
     for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
     run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
-    save('linked',dict(archive=sha(lib),program=sha(w/'runner'),drivers=m['drivers'],compiler=get('clang','--version'),rust=get('rustc','--version'),source=q,neverd=dev,iced=m['iced_revision']))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     cases={}
@@ -63,14 +62,30 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
-    before=dict(archive=sha(lib),program=sha(w/'runner'),objects={x.relative_to(build).as_posix():sha(x)for x in build.rglob('*.c.o')})
-    patch=r/'candidate.patch';assert sha(patch)==q['sha256'];run('git','-C',base,'apply','--index','--reverse',patch)
-    assert get('git','-C',base,'write-tree').strip()==m['previous_tree'];run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-    run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'parent')
-    after=dict(archive=sha(lib),program=sha(w/'parent'),objects={x.relative_to(build).as_posix():sha(x)for x in build.rglob('*.c.o')})
-    assert before==after and len(before['objects'])>=60;save('mixed-identity',dict(before=before,after=after))
-    from observe import measure_all
-    measure_all(r,w,cases,save)
+    shutil.copyfile(w/'runner',w/'prior-runner')
+    def image(tag):
+        out=w/(tag+'.so')
+        run('clang','-O2','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',out)
+        return dict(archive=sha(lib),objects={t.relative_to(build).as_posix():sha(t) for t in build.rglob('*.c.o')},program=sha(w/'runner'))
+    before=image('prior');pat=r/'candidate.patch';assert sha(pat)==q['sha256']
+    run('git','-C',base,'apply','--index',pat);assert get('git','-C',base,'write-tree').strip()==q['tree']
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner');after=image('now')
+    changed=[name for name,k in before['objects'].items() if k!=after['objects'][name]]
+    assert {Path(k).name for k in changed}=={'X86Mapping.c.o'} and set(before['objects'])==set(after['objects']),(changed,platform.machine())
+    save('objects',dict(before=before,after=after,changed=changed,source=q))
+    for name in ('access-states','records-public','records-fixed'):
+        run('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
+    images=[w/'prior.so',w/'now.so']
+    trial=list(map(int,get(w/'access-states',*images).split()));assert trial==[294912,384,48]
+    real={}
+    for name in m['samples']:
+        _,blob,ext,bits=cases[name+'/0']
+        real[name]={route:get(w/('records-'+route),*images,blob,ext,bits).split() for route in ('public','fixed')}
+        assert len(real[name]['fixed'])==11 and len(real[name]['public'])==8
+    save('differential',dict(access_states=trial,programs=real))
+    from pair import compare_releases
+    compare_releases(w,cases,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
