@@ -261,12 +261,12 @@
       "excluded_incompatible_extents": []
     }
   },
-  "neverd": "ab44fb41a3080fda467370ab58741807eba81909",
+  "neverd": "a962c1e4113b73b35c2287b0e4e6aa3a4cfbb633",
   "drivers": {
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Measure the complete checked i386 TEST candidate tree against the unmodified iced fork with the same frozen PE, ELF, scalar and SIMD inputs, including both public and private modes. This is a qualification build.",
-  "candidate": "c9e59d3aa06080f090c3cda750465a258c354ecb"
+  "criteria": "Verify the compiled scope and compare the qualified i386 field copier directly with both iced formatters on native PE32/64 and ELF32/64 programs.",
+  "candidate": "26276957c093f52fe0e706bd38acfa70255b182b"
 }

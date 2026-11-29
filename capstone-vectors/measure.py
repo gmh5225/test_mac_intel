@@ -39,7 +39,21 @@ try:
     flags=['-lpthread','-lm']+(['-framework','Security','-framework','CoreFoundation','-liconv']if sys.platform=='darwin'else['-ldl','-no-pie'])
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
     for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
-    run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
+    images={}
+    for tag in ('shipping','broad','inline','candidate'):
+        run('git','-C',base,'restore','--source=HEAD','--staged','--worktree','--','.')
+        if tag!='shipping':
+            spec=q if tag=='candidate'else rd(r/(tag+'.json'));patch=r/(tag+'.patch');assert spec['parent']==m['checkout_commit'] and sha(patch)==spec['sha256'];run('git','-C',base,'apply','--index',patch)
+            assert get('git','-C',base,'write-tree').strip()==spec['tree']
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
+        images[tag]=dict(archive=sha(lib),program=sha(w/'runner'),objects={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o')})
+    expect='broad' if platform.machine()=='x86_64'else 'shipping'
+    changed=[f for f,h in images['shipping']['objects'].items()if h!=images['broad']['objects'][f]]
+    assert [Path(f).name for f in changed]==['X86Vex32Output.c.o'],changed
+    save('encoding-identity',dict(reference=expect,images=images,source={'inline':rd(r/'inline.json'),'broad':rd(r/'broad.json'),'candidate':q}))
+    assert images['candidate']==images[expect]
+
     save('linked',dict(archive=sha(lib),program=sha(w/'runner'),drivers=m['drivers'],compiler=get('clang','--version'),rust=get('rustc','--version'),source=q,neverd=dev,iced=m['iced_revision']))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})

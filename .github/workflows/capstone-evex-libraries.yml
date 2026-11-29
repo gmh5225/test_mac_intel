@@ -1,7 +1,7 @@
-name: Measure the verified i386 memory TEST tree directly against both iced formatters and the decoder
+name: Compare the qualified native Linux i386 encoding copy to both iced paths and prove linked image identity
 on:
   push:
-    branches: [codex/i386-memory-test-fast-formatter]
+    branches: [codex/scoped-field-copy-iced-comparison]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: ab44fb41a3080fda467370ab58741807eba81909
+          ref: a962c1e4113b73b35c2287b0e4e6aa3a4cfbb633
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-test-vs-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: qualified-field-vs-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
