@@ -1,26 +1,24 @@
 {
   "base": {
-    "parent": "5c38dd03e3c3ca5f888e5600fd929f44e7db92fd",
-    "commit": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-    "tree": "fa9612e7d7877673c9456334adfa6ea427f43cbf",
-    "sha256": "c6a963146f49d43a7e2b62fb89bb51929e785dd36327ee4b9e77e202ae325124",
-    "increment_sha256": "c6a963146f49d43a7e2b62fb89bb51929e785dd36327ee4b9e77e202ae325124",
-    "patch_base": "5c38dd03e3c3ca5f888e5600fd929f44e7db92fd"
-  },
-  "slot": {
     "parent": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-    "commit": "f1df89188879e1b047dfd32890fe4a8e673297c1",
-    "tree": "5bd7b447eb5ca97d0ecb7fd9a2f5d92a4a246353",
-    "sha256": "ea563dca838093b1bef1cc518c87822e503012f37e32c0cab5edb7cc4945f3f5",
-    "patch_base": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-    "increment_sha256": "ea563dca838093b1bef1cc518c87822e503012f37e32c0cab5edb7cc4945f3f5"
+    "commit": "1776b87a1888efccab631e062d02f16e2b7ca59e",
+    "tree": "3786fc1fe59ea5856c20eaeafc522dd189f08c47",
+    "sha256": "bcf58968a7199336938baa83557436f7295836bfc3be0fafee916e1554898533"
   },
-  "existing": {
-    "parent": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-    "commit": "ef9e77ce47249286ae7bbd6499dce11dbcc19573",
-    "tree": "da2327dc67496e69583255e3efb80f94d4e2ad41",
-    "sha256": "4f76fcaab617de005cce921f45faa2b23c938dc0920a1ca43f3d0d875aea4a34",
-    "patch_base": "f1df89188879e1b047dfd32890fe4a8e673297c1",
-    "increment_sha256": "db0188bfac3672599120de1ce929b6880cf9f8749411cf58452a18499574d79a"
+  "arm": {
+    "parent": "1776b87a1888efccab631e062d02f16e2b7ca59e",
+    "commit": "89634f4ce90efde0ab8ee62d366e10442aa79e65",
+    "tree": "5522de79e03d0fce35a1fd15894756bec2c7d60e",
+    "sha256": "29d7341d9449b5d8e2dd9ed5812531b88c7f923f9ed78684eb3e3752d02fb3f6",
+    "patch_base": "1776b87a1888efccab631e062d02f16e2b7ca59e",
+    "increment_sha256": "29d7341d9449b5d8e2dd9ed5812531b88c7f923f9ed78684eb3e3752d02fb3f6"
+  },
+  "both": {
+    "commit": "b03edd0e181a95992cad3c93502fbdd3ce4e5df6",
+    "parent": "df58c773e9f36040b7685346220570282c92052d",
+    "tree": "6ed5e8515033b4024f824857325900a7ac648fdc",
+    "sha256": "b0aedad2d4bbf9db61580ec09315e8c598f77b5cecdd2186fd0575a252e578b5",
+    "patch_base": "89634f4ce90efde0ab8ee62d366e10442aa79e65",
+    "increment_sha256": "4bf68f43f7464cdd5431fe3f14738fe8ae998eccaf6bc9a480ef62da57548f44"
   }
 }
