@@ -27,9 +27,10 @@ def classify(row):
             return "retained"
         if restored == toggled == initial:
             return "not-retained"
+        return "unexpected"
     sites = {"read_initial": "0f32", "write_toggle": "0f30", "read_toggle": "0f32",
              "write_restore": "0f30", "read_restore": "0f32"}
-    if row["site"] not in sites or row.get("site_bytes") != sites[row["site"]]:
+    if row.get("site") not in sites or row.get("site_bytes") != sites[row["site"]]:
         return "unexpected"
     if row["exit"] == 0x1002 and row.get("vector") == 13 and row.get("error_code") == 0:
         return "guest-msr-gp"

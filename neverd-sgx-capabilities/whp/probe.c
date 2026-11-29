@@ -114,17 +114,25 @@ int main(int argc, char **argv) {
              "WHvGetVirtualProcessorRegisters");
   const uint64_t rip = ctx.VpContext.Rip;
   printf("{\"case\":\"%s\",\"exit\":%u,\"long_mode\":%s,\"cpl\":%u,"
-         "\"rip\":\"0x%" PRIx64 "\",\"site\":\"%s\",\"r8\":\"0x%" PRIx64 "\","
-         "\"rcx\":\"0x%" PRIx64 "\",\"initial\":\"0x%" PRIx64 "\","
-         "\"toggled\":\"0x%" PRIx64 "\",\"restored\":\"0x%" PRIx64 "\","
-         "\"completion_marker\":\"0x%" PRIx64 "\"",
+         "\"rip\":\"0x%" PRIx64 "\"",
          argv[1], (unsigned)ctx.ExitReason, ctx.VpContext.ExecutionState.EferLma ? "true" : "false",
-         (unsigned)ctx.VpContext.ExecutionState.Cpl, rip, instruction_at(rip), (uint64_t)regs[0].Reg64,
-         (uint64_t)regs[6].Reg64, msr_pair(regs[0].Reg64, regs[1].Reg64),
-         msr_pair(regs[2].Reg64, regs[3].Reg64), msr_pair(regs[4].Reg64, regs[5].Reg64),
-         (uint64_t)regs[7].Reg64);
-  if (rip >= Code && rip < guest_pc(guest_end) - 1)
-    printf(",\"site_bytes\":\"%02x%02x\"", (unsigned)mem[rip], (unsigned)mem[rip + 1]);
+         (unsigned)ctx.VpContext.ExecutionState.Cpl, rip);
+  if (entry == guest_control)
+    printf(",\"r8\":\"0x%" PRIx64 "\"", (uint64_t)regs[0].Reg64);
+  if (entry == guest_btf) {
+    printf(",\"rcx\":\"0x%" PRIx64 "\"", (uint64_t)regs[6].Reg64);
+    if (ctx.ExitReason == WHvRunVpExitReasonX64Halt)
+      printf(",\"initial\":\"0x%" PRIx64 "\",\"toggled\":\"0x%" PRIx64 "\","
+             "\"restored\":\"0x%" PRIx64 "\",\"completion_marker\":\"0x%" PRIx64 "\"",
+             msr_pair(regs[0].Reg64, regs[1].Reg64), msr_pair(regs[2].Reg64, regs[3].Reg64),
+             msr_pair(regs[4].Reg64, regs[5].Reg64), (uint64_t)regs[7].Reg64);
+  }
+  /* WHP's HLT exit can already point at the next, unexecuted instruction. */
+  if (ctx.ExitReason == WHvRunVpExitReasonException || ctx.ExitReason == WHvRunVpExitReasonX64MsrAccess) {
+    printf(",\"site\":\"%s\"", instruction_at(rip));
+    if (rip >= Code && rip < guest_pc(guest_end) - 1)
+      printf(",\"site_bytes\":\"%02x%02x\"", (unsigned)mem[rip], (unsigned)mem[rip + 1]);
+  }
   if (ctx.ExitReason == WHvRunVpExitReasonException) {
     printf(",\"vector\":%u", (unsigned)ctx.VpException.ExceptionType);
     if (ctx.VpException.ExceptionInfo.ErrorCodeValid)

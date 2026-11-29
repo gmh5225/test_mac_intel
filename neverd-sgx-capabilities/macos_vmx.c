@@ -13,20 +13,28 @@ static int probe_vcpu(void) {
   if (created != HV_SUCCESS)
     return 1;
   const uint64_t btf = UINT64_C(2);
-  uint64_t must = 0, may = 0, initial = 0;
-  hv_return_t caps = hv_vmx_vcpu_get_cap_write_vmcs(cpu, VMCS_GUEST_IA32_DEBUGCTL, &must, &may);
+  uint64_t zero_mask = 0, one_mask = 0, initial = 0;
+  hv_return_t entry = hv_vmx_vcpu_get_cap_write_vmcs(cpu, VMCS_CTRL_VMENTRY_CONTROLS,
+                                                      &zero_mask, &one_mask);
+  printf(",\"vcpu_vmentry_cap_status\":\"0x%x\"", (unsigned)entry);
+  if (entry == HV_SUCCESS)
+    printf(",\"vcpu_smm_entry_allowed\":%s", (one_mask & VMENTRY_SMM) ? "true" : "false");
+  hv_return_t caps = hv_vmx_vcpu_get_cap_write_vmcs(cpu, VMCS_GUEST_IA32_DEBUGCTL,
+                                                     &zero_mask, &one_mask);
   hv_return_t first = hv_vmx_vcpu_read_vmcs(cpu, VMCS_GUEST_IA32_DEBUGCTL, &initial);
   printf(",\"debugctl_cap_status\":\"0x%x\",\"debugctl_read_status\":\"0x%x\"",
          (unsigned)caps, (unsigned)first);
   if (caps == HV_SUCCESS)
-    printf(",\"debugctl_must\":\"0x%" PRIx64 "\",\"debugctl_may\":\"0x%" PRIx64 "\"", must, may);
+    printf(",\"debugctl_zero_mask\":\"0x%" PRIx64 "\",\"debugctl_one_mask\":\"0x%" PRIx64 "\"",
+           zero_mask, one_mask);
   if (first == HV_SUCCESS)
     printf(",\"debugctl_initial\":\"0x%" PRIx64 "\"", initial);
   int failed = 0;
-  if (caps == HV_SUCCESS && first == HV_SUCCESS && (may & btf) && !(must & btf)) {
+  if (caps == HV_SUCCESS && first == HV_SUCCESS && (one_mask & btf)) {
     uint64_t observed = 0, restored = 0;
-    hv_return_t write = hv_vmx_vcpu_write_vmcs(cpu, VMCS_GUEST_IA32_DEBUGCTL, initial ^ btf);
-    printf(",\"debugctl_toggle_status\":\"0x%x\"", (unsigned)write);
+    hv_return_t write = hv_vmx_vcpu_write_vmcs(cpu, VMCS_GUEST_IA32_DEBUGCTL, initial | btf);
+    printf(",\"debugctl_requested\":\"0x%" PRIx64 "\",\"debugctl_write_status\":\"0x%x\"",
+           initial | btf, (unsigned)write);
     if (write == HV_SUCCESS) {
       hv_return_t read = hv_vmx_vcpu_read_vmcs(cpu, VMCS_GUEST_IA32_DEBUGCTL, &observed);
       hv_return_t undo = hv_vmx_vcpu_write_vmcs(cpu, VMCS_GUEST_IA32_DEBUGCTL, initial);
