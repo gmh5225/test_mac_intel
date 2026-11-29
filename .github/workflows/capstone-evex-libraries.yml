@@ -1,7 +1,7 @@
-name: Compare the published PowerPC release and iced on the six real x86 programs and verify exact predecessor binaries
+name: Measure published i386 operand dispatch against its exact parent and both iced formatters on real inputs
 on:
   push:
-    branches: [codex/released-powerpc-features-iced]
+    branches: [codex/published-i386-operand-plans-iced]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 6ab95846cfd6fe596b14fdca1515f146a4d06863
+          ref: 984571ce7b0e7ab3633c912cabe9ba770bec0745
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 3729d34fbda50e45e9c69d6f3f5a3682a40fd455
+          ref: fed6fe0a168a722bc786162d2171ea7065b5c3c8
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-ppc-constant-features-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: released-i386-operand-plan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

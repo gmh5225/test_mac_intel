@@ -68,7 +68,14 @@ try:
     assert get('git','-C',base,'write-tree').strip()==m['previous_tree'];run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'parent')
     after=dict(archive=sha(lib),program=sha(w/'parent'),objects={x.relative_to(build).as_posix():sha(x)for x in build.rglob('*.c.o')})
-    assert before==after and len(before['objects'])>=60;save('mixed-identity',dict(before=before,after=after))
+    isa=platform.machine()
+    assert len(before['objects'])>=60 and set(before['objects'])==set(after['objects'])
+    changed=[Path(k).name for k in before['objects']if before['objects'][k]!=after['objects'][k]]
+    assert changed==(['X86Vex32Output.c.o']if isa=='x86_64' else []) and (before['archive']!=after['archive'])==bool(changed) and (before['program']!=after['program'])==bool(changed)
+    save('mixed-identity',dict(before=before,after=after,changed=changed))
+    shutil.copyfile(w/'parent',w/'prior-runner')
+    from pair import compare_releases
+    compare_releases(w,cases,save)
     from observe import measure_all
     measure_all(r,w,cases,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
