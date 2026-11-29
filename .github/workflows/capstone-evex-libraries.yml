@@ -1,7 +1,7 @@
-name: Measure nine real x86 programs and five other architectures on the combined metadata and PowerPC revision
+name: Time both public APIs and the nine real x86 programs on the exact host-scoped IFMA revision
 on:
   push:
-    branches: [codex/ppc-aligned-on-metadata-direct]
+    branches: [codex/qualified-ifma-direct]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: combined-ppc-metadata-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: qualified-ifma-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
