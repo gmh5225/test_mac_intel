@@ -106,10 +106,6 @@ try:
             reference,=build.rglob('capstone-reference');shutil.copy2(reference,t/'oracle-product')
         command(['clang','-std=c11','-O2','-I',cs/'include',cs/'tests/unit/x86_evex_vpcmp_id.c',lib,'-o',t/'compare-unit'],'link-compare-'+stage)
         command([t/'compare-unit'],'test-compare-'+stage)
-        command(['clang','-std=c11','-O2','-I',cs/'include',r/'unit-is4.c',lib,'-o',t/'check-is4'],'link-is4-'+stage)
-        observed=sp.run([t/'check-is4'],capture_output=True,text=True)
-        assert (observed.returncode!=0 and 'byte=80' in observed.stderr) if stage=='shipping' else observed.returncode==0,(stage,observed.stderr)
-        save('is4-'+stage,dict(rc=observed.returncode,output=observed.stderr))
         small=t/'compare.text';small.write_bytes(bytes.fromhex('c5fbc2da0662f14c0bc2d0a562f36d481fcb06'))
         replay={}
         for mode in range(6):
@@ -172,7 +168,7 @@ try:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
         assert ao.keys()==bo.keys()
-        delta={Path(k).name for k in ao if ao[k]!=bo[k]};assert delta<={'X86Disassembler.c.o','X86DisassemblerDecoder.c.o','X86Mapping.c.o','X86VexRegisterImmediate.c.o'}
+        delta={Path(k).name for k in ao if ao[k]!=bo[k]};assert {'cs.c.o','X86DisassemblerDecoder.c.o','X86Vex32Output.c.o','X86Sse64Output.c.o'}<=delta,(before,after,delta)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.

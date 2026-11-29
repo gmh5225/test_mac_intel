@@ -1,7 +1,7 @@
-name: Measure the deployed decoder and two mode-correct immediate readers in a full source-built NeverD
+name: Measure option-bound public x86 iteration in complete source-built NeverD
 on:
   push:
-    branches: [codex/is4-read-time-products]
+    branches: [codex/bound-public-record-cursor-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: ba741be6b8ae1222e68bc764d01cb7d59e30ff70
+          ref: d5e5330a8c1507f5dc6cfd3dfc43fa9884a93a26
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: is4-read-time-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: bound-public-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
