@@ -33,7 +33,7 @@ try:
   if os.sys.platform=='linux':
    scope='static' if enabled else 'joint'
    objects.setdefault(scope,{})[tag]={str(f.relative_to(build)):sha(f.read_bytes())for f in build.rglob('*.c.o')if any(k in str(f)for k in ('CMakeFiles/capstone.dir/','CMakeFiles/capstone_x86_native.dir/','CMakeFiles/capstone_x86_iter32.dir/','CMakeFiles/capstone_x86_iter64.dir/'))}
- for tag in ('base','rows','typed','scan','core'):
+ for tag in ('base','integer','table'):
   git('restore','--source=HEAD','--staged','--worktree','--','.')
   if tag!='base':patch(tag)
   assert git('write-tree')==q['stages'][tag]['tree']
