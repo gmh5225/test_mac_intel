@@ -1,12 +1,112 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 782a2293..8f7dda72 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -239,6 +239,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTON
-    AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
-    AND CMAKE_SIZEOF_VOID_P EQUAL 8
-    AND ((capstone_enabled_architectures STREQUAL "PPC" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-+     OR (capstone_enabled_architectures STREQUAL "AARCH64" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-      OR (capstone_enabled_architectures STREQUAL "RISCV" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")))
-     set_property(SOURCE cs.c APPEND PROPERTY
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_SPLIT_ALIAS_TEXT>")
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 727b69e9..e9f5cb60 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -13,6 +13,8 @@
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+ #include "X86OutputOptions.h"
++#define GET_INSTRINFO_ENUM
++#include "X86GenInstrInfo.inc"
+ #include "X86EvexAdmission.h"
+ #include "X86SimpleOutput.h"
+ #include "X86VectorRegisterOutput.h"
+@@ -168,6 +170,88 @@ static bool writeMaskedByteMove(cs_struct *handle, const uint8_t *code,
+ }
+ #endif
+ 
++/* VEX.0F 92 and 93 transfer a mask register to or from a GPR. The
++ * W/pp pair selects the public operand width and the ordinary mapping. */
++static bool writeMaskGpr64(cs_struct *handle, const uint8_t *code, size_t size,
++			   cs_insn *insn, uint16_t *insn_size)
++{
++	const bool vex3 = code[0] == 0xc4;
++	const unsigned prefix = vex3 ? 3 : 2;
++	if (size < prefix + 2 || (code[prefix] & 0xfe) != 0x92 ||
++	    code[prefix + 1] < 0xc0 || (vex3 && (code[1] & 31) != 1))
++		return false;
++	const unsigned flags = code[prefix - 1];
++	if ((flags & 0x7c) != 0x78)
++		return false;
++
++	static const uint8_t by_w_pp[2][4] = { { 1, 2, 0, 3 }, { 0, 0, 0, 4 } };
++	static const struct {
++		uint16_t id, from_gpr, to_gpr;
++		uint8_t width;
++		char suffix;
++	} forms[] = {
++		{ 0 },
++		{ X86_INS_KMOVW, X86_KMOVWkr, X86_KMOVWrk, 2, 'w' },
++		{ X86_INS_KMOVB, X86_KMOVBkr, X86_KMOVBrk, 1, 'b' },
++		{ X86_INS_KMOVD, X86_KMOVDkr, X86_KMOVDrk, 4, 'd' },
++		{ X86_INS_KMOVQ, X86_KMOVQkr, X86_KMOVQrk, 8, 'q' },
++	};
++	const unsigned w = vex3 ? flags >> 7 : 0;
++	const unsigned form = by_w_pp[w][flags & 3];
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & (vex3 ? 7 : 4);
++	const bool to_gpr = code[prefix] == 0x93;
++	if (!form || (!to_gpr && (rxb & 4)) ||
++	    X86_OUTPUT_UNSUPPORTED(handle, false))
++		return false;
++
++	const unsigned modrm = code[prefix + 1];
++	const unsigned reg = (modrm >> 3) & 7, rm = modrm & 7;
++	const unsigned mask = to_gpr ? rm : reg;
++	const unsigned number = to_gpr ? reg | ((rxb & 4) << 1) :
++					 rm | ((rxb & 1) << 3);
++	const struct X86SimpleRegister *gpr =
++		&x86_simple_registers[w ? 3 : 2][number];
++	insn->id = forms[form].id;
++	insn->size = *insn_size = (uint16_t)(prefix + 2);
++	memcpy(insn->bytes, code, prefix + 2);
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, "kmov", 4);
++	insn->mnemonic[4] = forms[form].suffix;
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++	if (to_gpr) {
++		memcpy(insn->op_str, gpr->name, sizeof(gpr->name));
++		char *next = insn->op_str + gpr->length;
++		memcpy(next, ", k", 3);
++		next[3] = (char)('0' + mask);
++	} else {
++		memcpy(insn->op_str, "k0, ", 4);
++		insn->op_str[1] = (char)('0' + mask);
++		memcpy(insn->op_str + 4, gpr->name, sizeof(gpr->name));
++	}
++	if (insn->detail) {
++		cs_detail *detail = insn->detail;
++		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++		X86_get_insn_id(handle, insn, to_gpr ? forms[form].to_gpr :
++						      forms[form].from_gpr);
++		cs_x86 *x = &detail->x86;
++		memcpy(x->opcode, code, prefix);
++		x->rex = (uint8_t)(0x40 | (w << 3) | rxb);
++		x->addr_size = 8;
++		x->modrm = (uint8_t)modrm;
++		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
++		x->op_count = 2;
++		x->operands[0].type = x->operands[1].type = X86_OP_REG;
++		x->operands[0].access = CS_AC_WRITE;
++		x->operands[1].access = CS_AC_READ;
++		x->operands[to_gpr ? 0 : 1].reg = (x86_reg)gpr->reg;
++		x->operands[to_gpr ? 0 : 1].size = w ? 8 : 4;
++		x->operands[to_gpr ? 1 : 0].reg = (x86_reg)(X86_REG_K0 + mask);
++		x->operands[to_gpr ? 1 : 0].size = forms[form].width;
++	}
++	return true;
++}
++
++
+ /* The fixed-width AMD64 iterator has already tried its common records. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -263,6 +347,9 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 			return true;
+ 	}
+ #endif
++	if ((code[0] & 0xfe) == 0xc4 &&
++	    writeMaskGpr64(handle, code, size, insn, insn_size))
++		return true;
+ fallback:
+ #if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && \
+ 	defined(__x86_64__)
