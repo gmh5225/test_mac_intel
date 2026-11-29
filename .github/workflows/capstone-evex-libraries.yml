@@ -1,7 +1,7 @@
-name: Measure EVEX register records against the released decoder and iced with verified native symbols
+name: Compare compact EVEX records and operand reads against published next and the iced fork
 on:
   push:
-    branches: [codex/full-evex-register-source-links]
+    branches: [codex/compact-evex-public-operand-tuples]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: e9c9b08bbfcd2874cd71d03b6cc4b3fa9caa7963
+          ref: 727dc6bbcc62f8c695b6700e2e434cabbe8537db
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: bc2268b7f17b8c3247d20553989c980b33c68ee9
+          ref: 56c03e478063f8e122ca2100e8452191ff081989
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: evex-register-linked-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: compact-evex-link-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
