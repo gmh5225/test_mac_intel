@@ -1,81 +1,98 @@
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 4f3e909a004ede08548eb9f4b1ac0112f87c5c7e..5af3bb110334c948a434c9c75f7abfdd42f37428 100644
+index fcdb7dd1a459e74a1e859362c1d139230b75fce0..941ee0c1cd9f315b7a73995ccad77915dac53e38 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -2399,7 +2399,7 @@ static int readOperands(struct InternalInstruction *insn)
- 		{ { ENCODING_REG, TYPE_R32 }, { ENCODING_RM, TYPE_M } },
- 	};
- 	int hasVVVV, needVVVV;
--	int sawRegImm = 0;
-+	int pendingImm4 = -1;
- 	int i;
+@@ -3801,11 +3801,22 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ 				 uint64_t *address, cs_insn *insn)
+ {
+ #ifdef CS_HAS_X86_TEXT_ITER
+-	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
+-	if (handle && handle->public_iter_kind == CS_PUBLIC_ITER_TEXT)
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	if (*size == 0 || !handle)
++		return false;
++	switch (handle->public_iter_kind) {
++	case CS_PUBLIC_ITER_SCAN:
++		return cs_disasm_iter_selected(handle, code, size, address,
++					       insn, true);
++	case CS_PUBLIC_ITER_TEXT:
+ 		return X86_disasmIterText(ud, code, size, address, insn);
+-#endif
++	default:
++		return cs_disasm_iter_selected(handle, code, size, address,
++					       insn, false);
++	}
++#else
+ 	return cs_disasm_iter_core(ud, code, size, address, insn);
++#endif
+ }
  
- 	insn->operands = &x86OperandSets[insn->spec->operands][0];
-@@ -2455,28 +2455,26 @@ CASE_ENCODING_RM:
- 			break;
+ X86_DECODE_ALIGN
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index e5d627e1fb5ed1a47962a2a86e568b36affc9f0d..e54420761d713427cfa8c709f8eaa8b3e4f110a4 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -195,18 +195,13 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
  
- 		case ENCODING_IB:
--			if (sawRegImm) {
--				/* Saw a register immediate so don't read again and instead split the
--					   previous immediate.  FIXME: This is a hack. */
--				insn->immediates[insn->numImmediatesConsumed] =
--					insn->immediates
--						[insn->numImmediatesConsumed -
--						 1] &
--					0xf;
--				++insn->numImmediatesConsumed;
-+			if (pendingImm4 >= 0) {
-+				insn->immediates[insn->numImmediatesConsumed++] =
-+					(unsigned)pendingImm4;
-+				pendingImm4 = -1;
- 				break;
- 			}
- 			if (readImmediate(insn, 1))
- 				return -1;
- 			if (op->type == TYPE_XMM || op->type == TYPE_YMM ||
- 			    op->type == TYPE_ZMM) {
--				sawRegImm = 1;
--				/* Bit 7 extends the register only in 64-bit mode.
--				 * Leave the low /is5 operand intact. */
--				if (insn->mode != MODE_64BIT)
--					insn->immediates
--						[insn->numImmediatesConsumed -
--						 1] &= 0x7f;
-+				/* /is4 and /is5 share one encoded byte. Decode its
-+				 * register here, retaining the optional imm4. */
-+				uint64_t *operand =
-+					&insn->immediates
-+						 [insn->numImmediatesConsumed -
-+						  1];
-+				const unsigned byte = (unsigned)*operand;
-+				pendingImm4 = byte & 15;
-+				*operand = (byte >> 4) &
-+					   (insn->mode == MODE_64BIT ? 15 : 7);
- 			}
- 			break;
+ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 					  const uint8_t **code, size_t *size,
+-					  uint64_t *address, cs_insn *insn)
++					  uint64_t *address, cs_insn *insn, bool scan)
+ {
+ 	uint16_t insn_size;
+ 	bool r;
  
-diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
-index a56ed4862a9dce0721c77e74d9eb014be404ebdb..7de7428f6f00b5f0c5210fb8377dc46f0e15af93 100644
---- a/arch/X86/X86DisassemblerTranslator.h
-+++ b/arch/X86/X86DisassemblerTranslator.h
-@@ -925,17 +925,17 @@ X86_TRANSLATE_INLINE void translateImmediate(MCInst *mcInst, uint64_t immediate,
- 	switch (type) {
- 	case TYPE_XMM:
- 		createRegisterOperand(mcInst,
--				      X86_XMM0 + ((uint32_t)immediate >> 4),
-+				      X86_XMM0 + (unsigned)immediate,
- 				      emitOperands);
- 		return;
- 	case TYPE_YMM:
- 		createRegisterOperand(mcInst,
--				      X86_YMM0 + ((uint32_t)immediate >> 4),
-+				      X86_YMM0 + (unsigned)immediate,
- 				      emitOperands);
- 		return;
- 	case TYPE_ZMM:
- 		createRegisterOperand(mcInst,
--				      X86_ZMM0 + ((uint32_t)immediate >> 4),
-+				      X86_ZMM0 + (unsigned)immediate,
- 				      emitOperands);
- 		return;
- 	default:
+ 	handle->errnum = CS_ERR_OK;
+ 
+-#if defined(CS_HAS_X86_TEXT_ITER) && defined(CS_DECODE_SCAN_IMPL)
+-	const bool scan = handle->public_iter_kind == CS_PUBLIC_ITER_SCAN;
+-#else
+-	const bool scan = use_x86_scan(handle);
+-#endif
+ 	insn->address = *address;
+ #ifdef CAPSTONE_DIET
+ 	// zero out mnemonic & op_str
+@@ -227,17 +222,14 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 	return true;
+ }
+ 
+-CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
+-					  size_t *size, uint64_t *address,
+-					  cs_insn *insn)
++CS_DECODE_INLINE bool cs_disasm_iter_selected(cs_struct *handle,
++					       const uint8_t **code, size_t *size,
++					       uint64_t *address, cs_insn *insn,
++					       bool scan)
+ {
+-	struct cs_struct *handle = (struct cs_struct *)(uintptr_t)ud;
+ 	cs_detail *detail;
+ 	bool r;
+ 
+-	if (*size == 0 || !handle)
+-		return false;
+-
+ 	// An instruction cs_malloc() allocated while detail was on keeps its
+ 	// detail after detail is turned off.  Much of the decoder tests only
+ 	// whether that pointer is set, so a decode without detail hides it, as
+@@ -245,9 +237,20 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
+ 	detail = insn->detail;
+ 	if (CS_DECODE_LIKELY(!handle->detail_opt))
+ 		insn->detail = NULL;
+-	r = cs_disasm_iter_body(handle, code, size, address, insn);
++	r = cs_disasm_iter_body(handle, code, size, address, insn, scan);
+ 	insn->detail = detail;
+ 	return r;
+ }
+ 
++CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
++					  size_t *size, uint64_t *address,
++					  cs_insn *insn)
++{
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	if (*size == 0 || !handle)
++		return false;
++	return cs_disasm_iter_selected(handle, code, size, address, insn,
++				       use_x86_scan(handle));
++}
++
+ #endif
