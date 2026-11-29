@@ -39,12 +39,20 @@ def compare(binary, out, name):
     command = [binary, "--gtest_filter=" + name, "--gtest_output=xml:" + str(xml)]
     before = probe_device()
     with (out / (name + ".log")).open("w") as log:
-        subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, check=True)
+        process = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT)
     after = probe_device()
+    if not xml.is_file():
+        return {"name": name, "result": "failed", "before": before, "after": after,
+                "returncode": process.returncode, "reason": "No test XML produced"}
     test, = ElementTree.parse(xml).iter("testcase")
     if test.get("classname") + "." + test.get("name") != name or test.get("status") != "run":
         raise ValueError(f"Incorrect test in KVM receipt for {name}")
     observed = {"name": name, "result": test.get("result"), "before": before, "after": after}
+    if process.returncode or test.find("failure") is not None:
+        observed.update(result="failed", returncode=process.returncode,
+                        failures=[failure.get("message") for failure in test.iter("failure")],
+                        properties={p.get("name"): p.get("value") for p in test.iter("property")})
+        return observed
     skipped = test.find("skipped")
     if skipped is None:
         prop, expected = EXECUTION_COUNTS[name]
@@ -78,7 +86,8 @@ def main():
                "comparisons": [compare(binary, out, name) for name in NATIVE_TESTS]}
     (out / "kvm-comparisons.json").write_text(json.dumps(results, indent=2) + "\n")
     print(json.dumps(results))
+    return int(any(row["result"] == "failed" for row in results["comparisons"]))
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

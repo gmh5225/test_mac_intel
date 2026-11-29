@@ -226,9 +226,14 @@ jobs:
           Path("software-evidence/kvm.json").write_text(json.dumps(result) + "\n")
           print(result)
           PYTHON
-          python neverd-sgx-capabilities/kvm_comparisons.py --source NeverD --build NeverD/build-check --output software-evidence/before-software
-          python neverd-sgx-capabilities/software_semantics.py --source NeverD --build NeverD/build-check --output software-evidence
+      - name: Record native comparisons before the software suite
+        id: native_before
+        run: python neverd-sgx-capabilities/kvm_comparisons.py --source NeverD --build NeverD/build-check --output software-evidence/before-software
+      - name: Run the software qualification cases
+        if: ${{ !cancelled() && (steps.native_before.outcome == 'success' || steps.native_before.outcome == 'failure') }}
+        run: python neverd-sgx-capabilities/software_semantics.py --source NeverD --build NeverD/build-check --output software-evidence
       - name: Repeat the three native comparisons after the software suite
+        if: ${{ !cancelled() && (steps.native_before.outcome == 'success' || steps.native_before.outcome == 'failure') }}
         run: |
           python neverd-sgx-capabilities/kvm_comparisons.py --source NeverD --build NeverD/build-check --output software-evidence
       - name: Retain execution receipts
