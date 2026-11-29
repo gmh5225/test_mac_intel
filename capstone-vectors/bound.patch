@@ -1,0 +1,16 @@
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index e154cb216bd784732021a95f836b5fa627f5cc6a..6b06c4f9f9c6d861bcd2f11aeb57f6c6c6c3dd2e 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -213,7 +213,11 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 
+ 	handle->errnum = CS_ERR_OK;
+ 
++#if defined(CS_HAS_X86_TEXT_ITER) && defined(CS_DECODE_SCAN_IMPL)
++	const bool scan = handle->public_iter_kind == CS_PUBLIC_ITER_SCAN;
++#else
+ 	const bool scan = use_x86_scan(handle);
++#endif
+ 	insn->address = *address;
+ #ifdef CAPSTONE_DIET
+ 	// zero out mnemonic & op_str
