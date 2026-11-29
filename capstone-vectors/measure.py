@@ -17,6 +17,12 @@ w=Path(tempfile.mkdtemp());project=w/'project';build=w/'build';ad=w/'adapter'
 try:
     assert get('git','-C',base,'rev-parse','HEAD').strip()==m['checkout_commit'] and get('git','-C',base,'write-tree').strip()==m['checkout_tree']
     assert get('git','-C',root,'rev-parse','HEAD').strip()==dev
+    parent=m['checkout_commit']
+    for st in ('ifma','memory'):
+        q0=rd(r/(st+'.json'));patch=r/(st+'.patch');assert q0['parent']==parent and sha(patch)==q0['sha256']
+        run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==q0['tree'];parent=q0['commit']
+    assert parent==m['base_commit']
+
     assert get('git','-C',ice,'rev-parse','HEAD').strip()==m['iced_revision']
     assert all(sha(r/f)==v for f,v in m['drivers'].items())
     (project/'third_party').mkdir(parents=True);(project/'third_party/capstone').symlink_to(base)
@@ -63,6 +69,14 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
+    for label,kind in [('openssl-ifma','restored'),('openssl-expanded','expanded')]:
+        n='libssl3t64-amd64';_,binary,old_index,bits=cases[n+'/1']
+        extra=[row[:3]for row in m['provenance'][n]['excluded_incompatible_extents']];assert len(extra)==6
+        rows=extra if kind=='restored'else sorted(extra+[list(map(int,x.split()))for x in old_index.read_text().splitlines()])
+        ix=w/(label+'.tsv');ix.write_text(''.join('%d %d %d\n'%tuple(v)for v in rows))
+        assert len(rows)==(6 if kind=='restored'else 326) and sha(ix)==rd(r/'expanded-indices.json')[label]
+        for mode in (0,1,2):cases[label+'/'+str(mode)]=(mode,binary,ix,bits)
+
     from three import group
     group(r,w,base,build,lib,ice_lib,flags,save,m,cases)
 finally:

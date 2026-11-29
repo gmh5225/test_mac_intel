@@ -268,5 +268,6 @@
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
   "criteria": "Released six-architecture Capstone versus both iced formatters, with a second counter-free timing control and independent user-space hardware-event windows.",
-  "previous_tree": "7057f3c51de823fd7b4d7efa7df93bc75a0135e7"
+  "previous_tree": "7057f3c51de823fd7b4d7efa7df93bc75a0135e7",
+  "base_commit": "634c84ba6be6829f54f01317aa367c81acb5281d"
 }
