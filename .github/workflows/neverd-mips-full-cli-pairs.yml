@@ -1,22 +1,21 @@
-name: MIPS macOS small relinks with independent controls
+name: MIPS Linux page checks in native Linux and Windows Release builds
 on:
   push:
-    branches: [codex/mips-r23-macos-disjoint-e30e9033699a]
+    branches: [codex/mips-linux-pages-host-cost-b8611d1e26a2]
 permissions:
   contents: read
 env:
-  BASE_PROJECT: 84d40712ee03fcf2ed4fd45f3274d6b9883d2094
-  NEW_PROJECT: e30e9033699a3e9e8f3e9276b070508cf8c69145
-  BASE_LLVM: c1cc128e790dbd381c80d93c0fea2d79261cfa09
-  NEW_LLVM: 0ccdf2738499c52055a83cc962cd71bc2356b499
+  BASE_PROJECT: 976b72e49d533fbd2b3d3682dfe70b433954b27e
+  NEW_PROJECT: b8611d1e26a2e29974fed9617e3dc589ae03b470
+  LLVM_FORK: 0ccdf2738499c52055a83cc962cd71bc2356b499
 jobs:
   compare:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {os: macos-15, cc: clang, cxx: clang++, label: macOS}
-          - {os: macos-15, cc: clang, cxx: clang++, label: macOS2}
+          - {os: ubuntu-24.04, cc: clang-18, cxx: clang++-18, label: Linux}
+          - {os: windows-latest, cc: clang-cl, cxx: clang-cl, label: Windows}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 330
     defaults:
@@ -36,7 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/llvm-project
-          ref: ${{ env.BASE_LLVM }}
+          ref: ${{ env.LLVM_FORK }}
           path: llvm-src
           sparse-checkout: |
             cmake
@@ -52,10 +51,6 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install --yes ninja-build clang-18 lld-18 g++-14
-      - if: runner.os == 'macOS'
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
-        run: brew install ninja
       - if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
@@ -68,7 +63,6 @@ jobs:
           echo 'pyelftools==0.33 --hash=sha256:f215ad5f47d3f1373a21496a6c9e0707c622840d0622f23ff7ce08678b020036' > paired-requirements.txt
           python -m pip install --require-hashes --no-deps -r paired-requirements.txt
           git -C project fetch --no-tags --depth=1 origin "$NEW_PROJECT"
-          git -C llvm-src fetch --no-tags --depth=1 --filter=blob:none origin "$NEW_LLVM"
           if [[ "$RUNNER_OS" == Windows ]]; then python .github/scripts/neverd_windows_child_cpu.py; fi
       - name: Build and stage each complete Release configuration
         env:
@@ -79,28 +73,27 @@ jobs:
           suffix=
           if [[ "$RUNNER_OS" == Windows ]]; then suffix=.exe; fi
           if [[ "$RUNNER_OS" == Linux ]]; then extra+=('-DCMAKE_CXX_FLAGS=--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/14'); fi
-          for release in r22 r23; do
+          test "$(git -C llvm-src rev-parse HEAD)" = "$LLVM_FORK"
+          cmake -S llvm-src/llvm -B build-mips-tools -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DLLVM_ENABLE_PROJECTS=lld -DLLVM_TARGETS_TO_BUILD=Mips -DLLVM_ENABLE_RTTI=ON \
+            -DLLVM_ENABLE_ASSERTIONS=ON -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
+            -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_ZLIB=OFF \
+            -DLLVM_ENABLE_ZSTD=OFF -DLLVM_PARALLEL_LINK_JOBS=1 "${extra[@]}"
+          cmake --build build-mips-tools --parallel 4 --target llc llvm-mc lld
+          "build-mips-tools/bin/ld.lld$suffix" --version | grep -F -- "$LLVM_FORK"
+          for label in parent candidate; do
             rev="$BASE_PROJECT"
-            fork="$BASE_LLVM"
-            if [[ "$release" == r23 ]]; then rev="$NEW_PROJECT"; fork="$NEW_LLVM"; fi
+            if [[ "$label" == candidate ]]; then rev="$NEW_PROJECT"; fi
             git -C project checkout --detach "$rev"
             git -C project submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures
-            git -C llvm-src checkout --detach "$fork"
-            cmake -S llvm-src/llvm -B build-mips-tools -G Ninja -DCMAKE_BUILD_TYPE=Release \
-              -DLLVM_ENABLE_PROJECTS=lld -DLLVM_TARGETS_TO_BUILD=Mips -DLLVM_ENABLE_RTTI=ON \
-              -DLLVM_ENABLE_ASSERTIONS=ON -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
-              -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_ZLIB=OFF \
-              -DLLVM_ENABLE_ZSTD=OFF -DLLVM_PARALLEL_LINK_JOBS=1 "${extra[@]}"
-            cmake --build build-mips-tools --parallel 4 --target llc llvm-mc lld
-            "build-mips-tools/bin/ld.lld$suffix" --version | grep -F -- "$fork"
             cmake -S project -B project/build-neverd-pair -G Ninja -DCMAKE_BUILD_TYPE=Release \
               -DBUILD_TESTING=OFF -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_CPU_EMULATION=OFF \
               -DNEVERD_ENABLE_WEB_ANALYSIS=OFF "${extra[@]}"
             (cd project && python scripts/build.py build-neverd-pair --config Release --parallel 4 --target neverd)
-            python .github/scripts/neverd_pair_stage.py project project/build-neverd-pair "pair-installs/$release" "$rev" "$fork" "$release"
-            for tool in llc llvm-mc ld.lld; do cp -L "build-mips-tools/bin/$tool$suffix" "pair-installs/$release/"; done
-            cmake -E rm -rf project/build-neverd-pair
+            python .github/scripts/neverd_pair_stage.py project project/build-neverd-pair "pair-installs/$label" "$rev" "$LLVM_FORK" r23
+            for tool in llc llvm-mc ld.lld; do cp -L "build-mips-tools/bin/$tool$suffix" "pair-installs/$label/"; done
           done
+          cmake -E rm -rf project/build-neverd-pair build-mips-tools
       - name: Compare public commands with the full installations at swapped paths
         id: public_pairs
         env:
@@ -108,11 +101,11 @@ jobs:
         run: |
           dest=project/build-neverd-pair/paired
           mkdir -p "$dest"
-          rounds=96
+          rounds=32
           cp .github/scripts/neverd-relink-bench.py "$dest/bench.py"
           cp .github/scripts/neverd_windows_child_cpu.py "$dest/"
-          mv pair-installs/r22 "$dest/slot-0"
-          mv pair-installs/r23 "$dest/slot-1"
+          mv pair-installs/parent "$dest/slot-0"
+          mv pair-installs/candidate "$dest/slot-1"
           for slot in 2 3; do cp -R "$dest/slot-0" "$dest/slot-$slot"; done
           python "$dest/bench.py" "$rounds" pairs-0.json "$dest/slot-0" "$dest/slot-1" "$dest/slot-2" "$dest/slot-3"
           for initial in 0 2; do

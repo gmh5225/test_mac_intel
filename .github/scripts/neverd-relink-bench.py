@@ -31,7 +31,7 @@ suffix = ".exe" if windows else ""
 locations = [Path(arg).resolve() for arg in sys.argv[3:7]]
 if not locations:
     locations = [p / "r22-bin", p / "r23-bin"]
-toolchains = dict(zip(("r22", "r23", "control_a", "control_b"), locations, strict=True))
+toolchains = dict(zip(("parent", "candidate", "control_a", "control_b"), locations, strict=True))
 full_pair = os.environ.get("NEVERD_PAIR_FULL_INSTALLATIONS") == "1"
 cli = p.parent / "bin" / ("neverd" + suffix)
 clis = {label: folder / ("neverd" + suffix) if full_pair else cli for label, folder in toolchains.items()}
@@ -58,11 +58,23 @@ for label, executable in clis.items():
         assert any(str(folder) in line and "libneverd" in line for line in probe.stderr.splitlines())
     cli_envs[executable] = env
     provenance[label] = record
-if full_pair and "neverd" in provenance["r22"]:
-    assert provenance["r22"]["dependencies"] == provenance["r23"]["dependencies"]
-    assert provenance["r23"]["dependencies"]['third_party/capstone'] == '727dc6bbcc62f8c695b6700e2e434cabbe8537db'
-    assert provenance["r23"]["dependencies"]['third_party/unicorn'] == 'c3b31533f0707790afbb294427d6a99d7232259a'
-    assert provenance["r23"]["dependencies"]['signatures'] == 'ef1af4c1447bbb38a227335c51e8afc7631772f0'
+assert full_pair
+assert provenance["parent"]["neverd"] == "976b72e49d533fbd2b3d3682dfe70b433954b27e"
+assert provenance["candidate"]["neverd"] == "b8611d1e26a2e29974fed9617e3dc589ae03b470"
+pinned_dependencies = {
+    "neverd_highway": "1693ca7926ed12c5520623564e465cff97d93374",
+    "neverd_mimalloc": "e8e7bc41ce904b4c83fe20e87d93f24d5286315a",
+    "neverd_simdjson": "edb7016c62efbe6155226896cdba5736307190e3",
+    "neverd_simdutf": "8d82299606e675b50de8dc16fd118aae4b65bfde",
+    "neverd_tbb": "d26e0502ca39f888c1266cbbf1e2c2226d31e41b",
+    "signatures": "ef1af4c1447bbb38a227335c51e8afc7631772f0",
+    "third_party/capstone": "1776b87a1888efccab631e062d02f16e2b7ca59e",
+    "third_party/unicorn": "c3b31533f0707790afbb294427d6a99d7232259a"
+}
+for record in provenance.values():
+    assert record["llvm"] == "0ccdf2738499c52055a83cc962cd71bc2356b499"
+    assert record["sdk"] == "neverd-llvm-v23.0.0-r23"
+    assert record["dependencies"] == pinned_dependencies
 rng = random.Random(20261126)
 rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 32
 receipt = sys.argv[2] if len(sys.argv) > 2 else "perf.json"
@@ -108,32 +120,43 @@ def file_id(path):
     return (value.st_dev, value.st_ino, value.st_ctime_ns, value.st_nlink)
 
 
+cli_name = "neverd" + suffix
+library_name = "neverd.dll" if windows else "libneverd.so"
+linker_name = "ld.lld" + suffix
 identities = {
-    label: {name: file_id(folder / name) for name in ("neverd", "libneverd.dylib", "ld.lld")}
+    label: {name: file_id(folder / name) for name in (cli_name, library_name, linker_name)}
     for label, folder in toolchains.items()
 }
-for name in identities["r22"]:
+for name in identities["parent"]:
     assert len({row[name][:2] for row in identities.values()}) == 4
 for label in ("control_a", "control_b"):
-    assert provenance[label] == provenance["r22"]
-    assert m.digest(toolchains[label] / "ld.lld") == m.digest(toolchains["r22"] / "ld.lld")
+    assert provenance[label] == provenance["parent"]
+assert provenance["candidate"]["files"][cli_name] != provenance["parent"]["files"][cli_name]
+for label in toolchains:
+    assert provenance[label]["files"][library_name] == provenance["parent"]["files"][library_name]
+assert len({m.digest(folder / linker_name) for folder in toolchains.values()}) == 1
 
 
 with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
     base = Path(tmp)
     assert full_pair
+    shapes = {"large-segments": "large", "callback-table": "callbacks"}
     matrix = [
-        m.Profile("o32", True),
-        m.Profile("n32", False, historical_isa=5, shrinking=True),
+        *(m.Profile(abi, little) for abi in ("o32", "n32", "n64") for little in (False, True)),
+        m.Profile("o32", False, linkage="callback-table"),
+        m.Profile("n64", True, linkage="callback-table"),
+        m.Profile("n32", True, linkage="large-segments"),
+        m.Profile("n64", False, linkage="large-segments"),
     ]
-    kinds = m.MODES
+    public_kinds = (*m.MODES, *(f"{shape}-{mode}" for shape in shapes.values() for mode in m.MODES))
+    kinds = public_kinds
     commands = {k: {label: [] for label in toolchains} for k in kinds}
     know = {}
     references = {}
     for pf in matrix:
         folder = base / pf.name
         folder.mkdir()
-        builder = toolchains["r23"]
+        builder = toolchains["candidate"]
         args = SimpleNamespace(mc=builder / ("llvm-mc" + suffix), llc=builder / ("llc" + suffix))
         objects = (
             m.build_linkage_objects(args, folder, pf, m.run)
@@ -194,10 +217,16 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
                 wanted = m.digest(reference)
                 assert m.digest(output) == wanted, (pf.name, mode, label)
                 references[str(output)] = wanted
-                commands[mode][label].append(cmd)
+                kind = f"{shapes[pf.linkage]}-{mode}" if pf.linkage in shapes else mode
+                commands[kind][label].append(cmd)
             if pf.name in know:
                 assert know[pf.name] == hashes, pf.name
             know[pf.name] = hashes
+    # Windows child CPU accounting needs batches that exceed its timer resolution.
+    if windows:
+        for workload in commands.values():
+            for batch in workload.values():
+                batch *= (8 + len(batch) - 1) // len(batch)
     names = tuple(toolchains)
     assert rounds % 4 == 0
     for mode in kinds:
@@ -226,8 +255,8 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
     result = dict(
         sources=provenance, programs=know, host=platform.platform(), rounds=rounds,
         installations={side: folder.name for side, folder in toolchains.items()},
-        files=identities, linker_sha256={side: m.digest(folder / "ld.lld") for side, folder in toolchains.items()},
-        commands_per_mode={mode: len(commands[mode]["r22"]) for mode in kinds},
+        files=identities, linker_sha256={side: m.digest(folder / linker_name) for side, folder in toolchains.items()},
+        commands_per_mode={mode: len(commands[mode]["parent"]) for mode in kinds},
         samples=rows,
     )
     m.encode(p / receipt, result)
