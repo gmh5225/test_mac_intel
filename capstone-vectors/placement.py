@@ -37,8 +37,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         if tag!='base':
             patch=r/(tag+'.patch');q=sources[tag];assert sha(patch)==q['sha256']
             sp.run(['git','-C',base,'apply','--index',patch],check=True);assert get('git','-C',base,'write-tree')==q['tree']
-        if tag=='header':continue
-        if tag=='fused':sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
+        if tag!='base':sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
         a=w/(tag+'.a');shutil.copyfile(lib,a);archives[tag]=sha(a);link(a,out(tag));images[tag]=layout(out(tag));pads[tag]=0
     assert sha(out('base'))==sha(w/'runner')
     names={k for k in images['base']['sections']if k.startswith('.cs_')}
@@ -64,28 +63,6 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
     for a,b in [('shifted','fused'),('basepage','fusedpage')]:
         assert all(images[a]['sections'][n]==images[b]['sections'][n]for n in names)
         assert all(images[a]['functions'][k]==rows for k,rows in images[b]['functions'].items()if k.partition('/')[0] in names)
-    for tag in stages:
-        shutil.copyfile(out(tag),out(tag+'-copy'))
     save('placement',dict(archives=archives,images=images,source=sources,original_shift=delta,second_address=y2,first_section=first,static_padding=pads))
-    selected={'putty-32-0.85':(0,1,2),'libssl3t64-i386':(1,2),'jpeg-avx2-i386':(1,2),'openssl-expanded':(1,2)}
-    cycles={};fixed=FixedProgram(w,'score',save);affinity=['setarch',arch,'-R']
-    for name,modes in selected.items():
-        for mode in modes:
-            case=name+'/'+str(mode);_,data,ix,bits=cases[case]
-            tags=[s+'/'+api+copy for s in stages for api in ('private','capstone')for copy in ('','-copy')]
-            def visit(t,reps):
-                s,api=t.split('/');copy=api.endswith('-copy');api=api.removesuffix('-copy')
-                return list(map(int,get(*affinity,fixed.select(s+('-copy' if copy else '')),api,str(mode),str(reps),data,ix,bits).split()))
-            once={t:visit(t,1)for t in tags};assert len({tuple(x[2:5])for x in once.values()})==1
-            reps=max(1,math.ceil(5e6/min(x[0]for x in once.values())));dig={t:visit(t,reps)[2:]for t in tags}
-            assert all(dig[t]==dig['base/'+t.split('/')[1].removesuffix('-copy')]for t in tags)
-            rng=random.Random('evex ELF placement '+case);blocks=[]
-            for _ in range(19):
-                rng.shuffle(tags);block={}
-                for tag in tags+tags[::-1]:
-                    z=visit(tag,reps);assert dig[tag]==z[2:] and min(z[:2])>0
-                    sums=block.setdefault(tag,[0,0]);sums[0]+=z[0];sums[1]+=z[1]
-                blocks.append(block)
-            cycles[case]=dict(repetitions=reps,checks=dig,blocks=blocks);save('timings',cycles)
-    save('complete',dict(complete=True,source=sources,cases=len(cycles),isa=arch,delta=delta,cpu=get('lscpu')))
-
+    from paired import compare
+    compare(r,w,stages,arch,save,cases,images,pads,delta,sources)
