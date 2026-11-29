@@ -1,71 +1,82 @@
-diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
-index 639b47450a6ed78259937da85e2bbb524e0503e1..e519ff647abc931f0b21c746e55e83fca1844ddf 100644
---- a/arch/X86/X86Disassembler.c
-+++ b/arch/X86/X86Disassembler.c
-@@ -782,6 +782,21 @@ bool X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
- 					     extension_opcode, true);
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index e565d13fcde7ee779fc49256900b60803446fee0..80c3250c8c715ed6d34631e07266fec81a26b81b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1140,6 +1140,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+    AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
+     target_compile_definitions(capstone_build_settings INTERFACE
+         "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
++    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
++        set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
++    endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
+index 654caa7e25bc9aed5fceb8eef80c30ee00778e6a..d65bd4ae1da2033bdb336e2571a8576789ed5c45 100644
+--- a/arch/PowerPC/PPCDisassembler.c
++++ b/arch/PowerPC/PPCDisassembler.c
+@@ -392,6 +392,13 @@ static DecodeStatus decodeCRBitMOperand(MCInst *Inst, uint64_t Imm,
  }
  
-+#if defined(_MSC_VER)
-+__declspec(noinline)
-+#elif defined(__GNUC__)
-+__attribute__((noinline))
+ #include "PPCGenDisassemblerTables.inc"
++#ifdef PPC_ALIGN_DIRECT_DECODER
++/* Retain the table dispatcher's alignment after the shorter prefix reader. */
++static DecodeStatus directInstruction_4(const uint8_t *Table, MCInst *MI,
++					uint64_t insn, uint64_t Address,
++					const void *Decoder)
++	__attribute__((aligned(8)));
 +#endif
-+void X86_appendVectorImmediateRegister(MCInst *mcInst, OperandType type,
-+				       uint8_t immediate, DisassemblerMode mode)
-+{
-+	static const uint16_t first[] = { X86_XMM0, X86_YMM0, X86_ZMM0 };
-+	/* /is4 and /is5 use the high nibble. Its top bit is ignored
-+     * outside 64-bit mode. The low nibble belongs to the original byte. */
-+	unsigned index = (immediate >> 4) & (mode == MODE_64BIT ? 15 : 7);
-+	MCOperand_CreateReg0(mcInst, first[type - TYPE_XMM] + index);
-+}
-+
- #undef X86_BACKEND_INLINE
+ #include "PPCGenDirectDecoder.inc"
  
- #endif
+ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
 diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
-index a56ed4862a9dce0721c77e74d9eb014be404ebdb..4b9b9d3279e988becab6241ac250ccd0ca0e3fc5 100644
+index a56ed4862a9dce0721c77e74d9eb014be404ebdb..5053bb16e3acb71894bf18eff33c11df0d261ce5 100644
 --- a/arch/X86/X86DisassemblerTranslator.h
 +++ b/arch/X86/X86DisassemblerTranslator.h
-@@ -299,6 +299,14 @@ translateRelativeImmediate(uint64_t immediate, const OperandSpecifier *operand,
+@@ -299,6 +299,19 @@ translateRelativeImmediate(uint64_t immediate, const OperandSpecifier *operand,
  	return immediate;
  }
  
-+/* Append the vector register encoded in the upper half of an immediate. */
-+#if defined(__GNUC__)
-+__attribute__((cold))
-+#endif
-+CAPSTONE_INTERNAL void
-+X86_appendVectorImmediateRegister(MCInst *mcInst, OperandType type,
-+				  uint8_t immediate, DisassemblerMode mode);
++/* The high nibble selects the vector register. /is5 instructions also use
++ * the low nibble as a separate immediate, so keep the encoded byte intact. */
++X86_TRANSLATE_INLINE void
++appendVectorImmediate(MCInst *mcInst, unsigned base, uint8_t immediate,
++		      bool emitOperands)
++{
++	if (emitOperands) {
++		const unsigned index = (immediate >> 4) &
++				       mcInst->csh->x86_vector_imm_reg_mask;
++		MCOperand_CreateReg0(mcInst, base + index);
++	}
++}
 +
  /// translateImmediate  - Appends an immediate operand to an MCInst.
  ///
  /// @param mcInst       - The MCInst to append to.
-@@ -924,19 +932,11 @@ X86_TRANSLATE_INLINE void translateImmediate(MCInst *mcInst, uint64_t immediate,
+@@ -924,18 +937,15 @@ X86_TRANSLATE_INLINE void translateImmediate(MCInst *mcInst, uint64_t immediate,
  
  	switch (type) {
  	case TYPE_XMM:
 -		createRegisterOperand(mcInst,
 -				      X86_XMM0 + ((uint32_t)immediate >> 4),
--				      emitOperands);
--		return;
++		appendVectorImmediate(mcInst, X86_XMM0, (uint8_t)immediate,
+ 				      emitOperands);
+ 		return;
  	case TYPE_YMM:
 -		createRegisterOperand(mcInst,
 -				      X86_YMM0 + ((uint32_t)immediate >> 4),
--				      emitOperands);
--		return;
++		appendVectorImmediate(mcInst, X86_YMM0, (uint8_t)immediate,
+ 				      emitOperands);
+ 		return;
  	case TYPE_ZMM:
 -		createRegisterOperand(mcInst,
 -				      X86_ZMM0 + ((uint32_t)immediate >> 4),
--				      emitOperands);
-+		if (emitOperands)
-+			X86_appendVectorImmediateRegister(mcInst, type, immediate,
-+							  insn->mode);
++		appendVectorImmediate(mcInst, X86_ZMM0, (uint8_t)immediate,
+ 				      emitOperands);
  		return;
  	default:
- 		// operand is 64 bits wide.  Do nothing.
 diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
 index 63590acce5177aa00f09839944a35eab70c38881..68c19d1465fc77330d7573d2c16fa02a77b119f9 100644
 --- a/arch/X86/X86GenMappingCounts.inc
@@ -267,6 +278,64 @@ index 38831ec83a141f55dd3e956795847a641f6c280f..735a67881a77b1261d40b3ca2ec2489c
  },
  
  {	/* X86_VPERMILPDYmi, X86_INS_VPERMILPD: vpermilpd */
+diff --git a/arch/X86/X86Module.c b/arch/X86/X86Module.c
+index 6fcbe3f4925620ed76c9cd1633eb0d4dd4c3b403..7801484cf07fcdfa0fb79be6862c9562d1bb7fe1 100644
+--- a/arch/X86/X86Module.c
++++ b/arch/X86/X86Module.c
+@@ -10,6 +10,13 @@
+ #include "X86Mapping.h"
+ #include "X86Module.h"
+ 
++static void setModeRegisterInfo(cs_struct *handle, cs_mode mode)
++{
++	handle->regsize_map = x86_has_feature(mode, CS_MODE_64) ?
++				      regsize_map_64 : regsize_map_32;
++	handle->x86_vector_imm_reg_mask = (mode & (CS_MODE_16 | CS_MODE_32)) ? 7 : 15;
++}
++
+ cs_err X86_global_init(cs_struct *ud)
+ {
+ 	MCRegisterInfo *mri;
+@@ -37,10 +44,7 @@ cs_err X86_global_init(cs_struct *ud)
+ 	ud->reg_access = X86_reg_access;
+ #endif
+ 
+-	if (x86_has_feature(ud->mode, CS_MODE_64))
+-		ud->regsize_map = regsize_map_64;
+-	else
+-		ud->regsize_map = regsize_map_32;
++	setModeRegisterInfo(ud, ud->mode);
+ 
+ 	X86_build_lookup_tables(ud);
+ 
+@@ -57,14 +61,10 @@ cs_err X86_option(cs_struct *handle, cs_opt_type type, size_t value)
+ 		     x86_has_feature(value, CS_MODE_X86_AMD)))
+ 			return CS_ERR_OPTION;
+ 
+-		if (x86_has_feature(value, CS_MODE_64))
+-			handle->regsize_map = regsize_map_64;
+-		else
+-			handle->regsize_map = regsize_map_32;
+-
+ 		handle->mode = (cs_mode)(value &
+ 					 (CS_MODE_16 | CS_MODE_32 | CS_MODE_64 |
+ 					  CS_MODE_X86_INTEL | CS_MODE_X86_AMD));
++		setModeRegisterInfo(handle, handle->mode);
+ 		break;
+ 	case CS_OPT_SYNTAX:
+ 		switch (value) {
+diff --git a/cs_priv.h b/cs_priv.h
+index 19ecedbafdb6e15760d9e149631381df98f5e5fb..967c2b2db167c8f8dff154858615e6f453094777 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -129,6 +129,7 @@ struct cs_struct {
+ 	int syntax; // asm syntax for simple printer such as ARM, Mips & PPC
+ 	bool doing_mem; // handling memory operand in InstPrinter code
+ 	bool doing_SME_Index; // handling a SME instruction that has index
++	uint8_t x86_vector_imm_reg_mask; // register number encoded in /is4 and /is5
+ 	unsigned short *insn_cache; // index caching for mapping.c
+ 	uint32_t *x86_insn_lut; // x86 id -> public id (high 16) and insns[] index
+ 	uint32_t *x86_insn_reg_lut; // x86 packed Intel/ATT implicit register entries
 diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
 index 298f0db1854a065174f0ccdc0d7c63d5e056c590..2e1021cadd38f864d177b5d007d1e5c36bc55603 100644
 --- a/tests/unit/CMakeLists.txt
@@ -283,10 +352,10 @@ index 298f0db1854a065174f0ccdc0d7c63d5e056c590..2e1021cadd38f864d177b5d007d1e5c3
          list(APPEND UNIT_TEST_SOURCES x86_valign_access.c)
 diff --git a/tests/unit/x86_is4_register.c b/tests/unit/x86_is4_register.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..2db23347bfaf70fe705d10cfecc8300a17ec5884
+index 0000000000000000000000000000000000000000..48808dd2360820a6b61ba9f93a9e642de24abe4a
 --- /dev/null
 +++ b/tests/unit/x86_is4_register.c
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,132 @@
 +/* Capstone Disassembly Engine */
 +/* SPDX-License-Identifier: BSD-3-Clause */
 +
@@ -401,6 +470,19 @@ index 0000000000000000000000000000000000000000..2db23347bfaf70fe705d10cfecc8300a
 +								memory, syntax,
 +								(uint8_t)imm))
 +							return 1;
++		}
++		if (cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_INTEL))
++			return 1;
++		const cs_mode changes[] = { CS_MODE_64, CS_MODE_32, CS_MODE_16,
++					   CS_MODE_64 };
++		for (unsigned i = 0; i < sizeof(changes) / sizeof(changes[0]); ++i) {
++			if (cs_option(handle, CS_OPT_MODE, changes[i]) ||
++			    !check_form(handle, changes[i], &forms[0], false, false, 0xf2))
++				return 1;
++			if (cs_option(handle, CS_OPT_MODE,
++				      CS_MODE_X86_INTEL | CS_MODE_X86_AMD) != CS_ERR_OPTION ||
++			    !check_form(handle, changes[i], &forms[0], false, false, 0xf2))
++				return 1;
 +		}
 +		cs_close(&handle);
 +	}

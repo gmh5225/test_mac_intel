@@ -113,6 +113,19 @@ int main(void)
 								(uint8_t)imm))
 							return 1;
 		}
+		if (cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_INTEL))
+			return 1;
+		const cs_mode changes[] = { CS_MODE_64, CS_MODE_32, CS_MODE_16,
+					   CS_MODE_64 };
+		for (unsigned i = 0; i < sizeof(changes) / sizeof(changes[0]); ++i) {
+			if (cs_option(handle, CS_OPT_MODE, changes[i]) ||
+			    !check_form(handle, changes[i], &forms[0], false, false, 0xf2))
+				return 1;
+			if (cs_option(handle, CS_OPT_MODE,
+				      CS_MODE_X86_INTEL | CS_MODE_X86_AMD) != CS_ERR_OPTION ||
+			    !check_form(handle, changes[i], &forms[0], false, false, 0xf2))
+				return 1;
+		}
 		cs_close(&handle);
 	}
 	return 0;
