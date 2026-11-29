@@ -1,17 +1,42 @@
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cbfaf3eabbe335000dee47ee478ad4fc96..5af3bb110334c948a434c9c75f7abfdd42f37428 100644
+index 197453cbfaf3eabbe335000dee47ee478ad4fc96..f7ee7ba2d62cf38c6deaac3a5321a466191eb610 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -2399,7 +2399,7 @@ static int readOperands(struct InternalInstruction *insn)
+@@ -2212,6 +2212,25 @@ static int readImmediate(struct InternalInstruction *insn, uint8_t size)
+ 	return readImmediateImpl(insn, size, true);
+ }
+ 
++#ifndef CAPSTONE_X86_REDUCE
++/* An /is4 or /is5 is the only encoded immediate in these operand sets.
++ * Keep the original byte in the public instruction and the encoding offset
++ * from readImmediate(). Only the translated register is mode-dependent. */
++static int readVectorRegisterImmediate(struct InternalInstruction *insn, bool imm4)
++{
++	if (readImmediate(insn, 1))
++		return -1;
++	const uint8_t encoded = (uint8_t)insn->immediates[0];
++	if (insn->mode != MODE_64BIT)
++		insn->immediates[0] = encoded & 0x7f;
++	if (imm4) {
++		insn->immediates[1] = encoded & 15;
++		insn->numImmediatesConsumed = 2;
++	}
++	return 0;
++}
++#endif
++
+ X86_DECODE_INLINE int readMemoryOffset(struct InternalInstruction *insn,
+ 				       bool materialize)
+ {
+@@ -2399,7 +2418,6 @@ static int readOperands(struct InternalInstruction *insn)
  		{ { ENCODING_REG, TYPE_R32 }, { ENCODING_RM, TYPE_M } },
  	};
  	int hasVVVV, needVVVV;
 -	int sawRegImm = 0;
-+	int pendingImm4 = -1;
  	int i;
  
  	insn->operands = &x86OperandSets[insn->spec->operands][0];
-@@ -2455,21 +2455,27 @@ CASE_ENCODING_RM:
+@@ -2455,21 +2473,8 @@ CASE_ENCODING_RM:
  			break;
  
  		case ENCODING_IB:
@@ -24,57 +49,15 @@ index 197453cbfaf3eabbe335000dee47ee478ad4fc96..5af3bb110334c948a434c9c75f7abfdd
 -						 1] &
 -					0xf;
 -				++insn->numImmediatesConsumed;
-+			if (pendingImm4 >= 0) {
-+				insn->immediates[insn->numImmediatesConsumed++] =
-+					(unsigned)pendingImm4;
-+				pendingImm4 = -1;
- 				break;
- 			}
+-				break;
+-			}
  			if (readImmediate(insn, 1))
  				return -1;
 -			if (op->type == TYPE_XMM || op->type == TYPE_YMM)
 -				sawRegImm = 1;
-+			if (op->type == TYPE_XMM || op->type == TYPE_YMM ||
-+			    op->type == TYPE_ZMM) {
-+				/* /is4 and /is5 share one encoded byte. Decode its
-+				 * register here, retaining the optional imm4. */
-+				uint64_t *operand =
-+					&insn->immediates
-+						 [insn->numImmediatesConsumed -
-+						  1];
-+				const unsigned byte = (unsigned)*operand;
-+				pendingImm4 = byte & 15;
-+				*operand = (byte >> 4) &
-+					   (insn->mode == MODE_64BIT ? 15 : 7);
-+			}
  			break;
  
  		case ENCODING_IW:
-diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
-index a56ed4862a9dce0721c77e74d9eb014be404ebdb..7de7428f6f00b5f0c5210fb8377dc46f0e15af93 100644
---- a/arch/X86/X86DisassemblerTranslator.h
-+++ b/arch/X86/X86DisassemblerTranslator.h
-@@ -925,17 +925,17 @@ X86_TRANSLATE_INLINE void translateImmediate(MCInst *mcInst, uint64_t immediate,
- 	switch (type) {
- 	case TYPE_XMM:
- 		createRegisterOperand(mcInst,
--				      X86_XMM0 + ((uint32_t)immediate >> 4),
-+				      X86_XMM0 + (unsigned)immediate,
- 				      emitOperands);
- 		return;
- 	case TYPE_YMM:
- 		createRegisterOperand(mcInst,
--				      X86_YMM0 + ((uint32_t)immediate >> 4),
-+				      X86_YMM0 + (unsigned)immediate,
- 				      emitOperands);
- 		return;
- 	case TYPE_ZMM:
- 		createRegisterOperand(mcInst,
--				      X86_ZMM0 + ((uint32_t)immediate >> 4),
-+				      X86_ZMM0 + (unsigned)immediate,
- 				      emitOperands);
- 		return;
- 	default:
 diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
 index 63590acce5177aa00f09839944a35eab70c38881..68c19d1465fc77330d7573d2c16fa02a77b119f9 100644
 --- a/arch/X86/X86GenMappingCounts.inc
@@ -112,6 +95,145 @@ index 63590acce5177aa00f09839944a35eab70c38881..68c19d1465fc77330d7573d2c16fa02a
  	1024, // X86_VPERMILPDYmi
  	1024, // X86_VPERMILPDYri
  	1024, // X86_VPERMILPDYrm
+diff --git a/arch/X86/X86GenOperandRead.inc b/arch/X86/X86GenOperandRead.inc
+index 45018f74e602958a89a200c7916ce56b2c3dc0a7..4c2b2643f87d4ac12ac030bbe11cd14224aac723 100644
+--- a/arch/X86/X86GenOperandRead.inc
++++ b/arch/X86/X86GenOperandRead.inc
+@@ -4297,6 +4297,134 @@ case 926:
+ 	    fixupRMOperand(insn, TYPE_R32, ENCODING_RM))
+ 		return -1;
+ 	return needVVVV ? -1 : 0;
++case 301:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_YMM) ||
++	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
++	    fixupRMOperand(insn, TYPE_M, ENCODING_RM) ||
++	    readVectorRegisterImmediate(insn, false))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 302:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_YMM) ||
++	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
++	    fixupRMOperand(insn, TYPE_YMM, ENCODING_RM) ||
++	    readVectorRegisterImmediate(insn, false))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 303:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_XMM) ||
++	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
++	    fixupRMOperand(insn, TYPE_M, ENCODING_RM) ||
++	    readVectorRegisterImmediate(insn, false))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 304:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_XMM) ||
++	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
++	    fixupRMOperand(insn, TYPE_XMM, ENCODING_RM) ||
++	    readVectorRegisterImmediate(insn, false))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 548:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_YMM) ||
++	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
++	    readVectorRegisterImmediate(insn, false) ||
++	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 549:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_YMM) ||
++	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
++	    readVectorRegisterImmediate(insn, false) ||
++	    fixupRMOperand(insn, TYPE_YMM, ENCODING_RM))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 550:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_XMM) ||
++	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
++	    readVectorRegisterImmediate(insn, false) ||
++	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 551:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_XMM) ||
++	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
++	    readVectorRegisterImmediate(insn, false) ||
++	    fixupRMOperand(insn, TYPE_XMM, ENCODING_RM))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 783:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_YMM) ||
++	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
++	    fixupRMOperand(insn, TYPE_M, ENCODING_RM) ||
++	    readVectorRegisterImmediate(insn, true))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 784:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_YMM) ||
++	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
++	    readVectorRegisterImmediate(insn, true) ||
++	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 785:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_YMM) ||
++	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
++	    fixupRMOperand(insn, TYPE_YMM, ENCODING_RM) ||
++	    readVectorRegisterImmediate(insn, true))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 786:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_YMM) ||
++	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
++	    readVectorRegisterImmediate(insn, true) ||
++	    fixupRMOperand(insn, TYPE_YMM, ENCODING_RM))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 787:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_XMM) ||
++	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
++	    fixupRMOperand(insn, TYPE_M, ENCODING_RM) ||
++	    readVectorRegisterImmediate(insn, true))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 788:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_XMM) ||
++	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
++	    readVectorRegisterImmediate(insn, true) ||
++	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 789:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_XMM) ||
++	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
++	    fixupRMOperand(insn, TYPE_XMM, ENCODING_RM) ||
++	    readVectorRegisterImmediate(insn, true))
++		return -1;
++	return needVVVV ? -1 : 0;
++case 790:
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_XMM) ||
++	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
++	    readVectorRegisterImmediate(insn, true) ||
++	    fixupRMOperand(insn, TYPE_XMM, ENCODING_RM))
++		return -1;
++	return needVVVV ? -1 : 0;
+ default:
+ 	break;
+ }
 diff --git a/arch/X86/X86MappingInsn.inc b/arch/X86/X86MappingInsn.inc
 index c7f53f887f45d7d72379b203f567049e76e4d20b..35a67844f0ae95c83ce7bd76c88d0d01fe120eee 100644
 --- a/arch/X86/X86MappingInsn.inc
@@ -276,6 +398,79 @@ index 38831ec83a141f55dd3e956795847a641f6c280f..735a67881a77b1261d40b3ca2ec2489c
  },
  
  {	/* X86_VPERMILPDYmi, X86_INS_VPERMILPD: vpermilpd */
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 529fb90a0bf7b5dde0265479107f8ef97b9d8a38..542bd0b815b6f27dbd59aecd188e5330b6acdca1 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -41,7 +41,7 @@ TERMINAL_ROWS = (
+ )
+ 
+ # These scalar immediate types cannot split an immediate into registers.
+-# Register-immediates and opcode-changing predicates stay with the generic reader.
++# Register-immediates use a generated shared-byte reader.
+ TYPES = {
+     "TYPE_R8",
+     "TYPE_R16",
+@@ -132,7 +132,16 @@ def read_specializations(suffix, *, scalar_limit=2):
+             yield index, operands
+ 
+ 
+-def read_operand_calls(operands, *, materialize=True):
++# An /is4 or /is5 embeds a vector register in an imm8. Some descriptors
++# also expose the low four bits as a separate public immediate.
++IMM8_VECTOR_TYPES = {"TYPE_XMM", "TYPE_YMM", "TYPE_ZMM"}
++
++
++def vector_register_immediate(operands):
++    return any(e == "ENCODING_IB" and t in IMM8_VECTOR_TYPES for e, t in operands)
++
++
++def read_operand_calls(operands, *, materialize=True, shared_imm4=None):
+     calls = []
+     has_modrm = False
+     for encoding, operand_type in operands:
+@@ -165,6 +174,11 @@ def read_operand_calls(operands, *, materialize=True):
+             calls.append(
+                 f"readMemoryOffset(insn, {'true' if materialize else 'false'})"
+             )
++        elif shared_imm4 is not None and encoding == "ENCODING_IB":
++            if operand_type in IMM8_VECTOR_TYPES:
++                imm4 = "true" if shared_imm4 else "false"
++                calls.append(f"readVectorRegisterImmediate(insn, {imm4})")
++            # The optional scalar imm4 came from the same byte.
+         elif encoding in IMMEDIATES:
+             reader = (
+                 f"readImmediate(insn, {IMMEDIATES[encoding]})"
+@@ -181,11 +195,28 @@ def emit_switch(suffix):
+     groups = defaultdict(list)
+     for index, operands in read_specializations(suffix):
+         groups[operands].append(index)
++    # The generic reader consumes one byte per ordinary ENCODING_IB. Own
++    # every shared-byte form here, including descriptors with five operands.
++    for index, operands in enumerate(read_sets(X86 / f"X86GenDisassemblerTables{suffix}.inc")):
++        if not vector_register_immediate(operands):
++            continue
++        fields = [(e, t) for e, t in operands if e in IMMEDIATES]
++        tables.require(
++            fields[0][0] == "ENCODING_IB" and fields[0][1] in IMM8_VECTOR_TYPES
++            and fields[1:] in ([], [("ENCODING_IB", "TYPE_UIMM8")])
++            and all(e in {"ENCODING_REG", "ENCODING_VVVV", "ENCODING_RM", "ENCODING_IB"}
++                    for e, _ in operands),
++            f"Unsupported embedded vector register in operand set {index}{suffix}",
++        )
++        groups[operands].append(index)
+ 
+     lines = ["switch (insn->spec->operands) {"]
+     for operands, indices in groups.items():
+         lines.extend(f"case {index}:" for index in indices)
+-        calls = read_operand_calls(operands)
++        shared_imm4 = None
++        if vector_register_immediate(operands):
++            shared_imm4 = ("ENCODING_IB", "TYPE_UIMM8") in operands
++        calls = read_operand_calls(operands, shared_imm4=shared_imm4)
+         if calls:
+             lines.append("\tif (" + " ||\n\t    ".join(calls) + ")")
+             lines.append("\t\treturn -1;")
 diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
 index 298f0db1854a065174f0ccdc0d7c63d5e056c590..844fee5f11cb824c1244120141c3525843e3ead9 100644
 --- a/tests/unit/CMakeLists.txt
