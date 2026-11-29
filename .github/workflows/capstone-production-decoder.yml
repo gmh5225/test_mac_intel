@@ -1,7 +1,7 @@
-name: Check aligned PowerPC on the exact VPERMIL2 metadata tree in the complete source-built product
+name: Measure the x86-64 IFMA memory writer in four complete source-built NeverD configurations
 on:
   push:
-    branches: [codex/ppc-aligned-on-vector-metadata]
+    branches: [codex/ifma-qualified-profile-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-metadata-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: qualified-ifma-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
