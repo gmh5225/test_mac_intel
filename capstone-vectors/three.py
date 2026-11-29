@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'aligned', 'both', 'vector')
+    stages=('base', 'memory', 'typed')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -23,13 +23,22 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         from elftools.elf.elffile import ELFFile
         with exe.open('rb')as f:
             el=ELFFile(f)
-            names={'X86_disasmIterText','X86_disasmIter32','X86_decodeOutputMiss32','X86_decodeOutputMiss64','X86_writeVexRegisterImmediate','X86_writeVexRegisterPair64','cs_disasm_iter','cs_decode_full_insn','X86_getInstruction','X86_ATT_printInst','printInstruction'}
+            names={'X86_disasmIterText','X86_disasmIter32','X86_decodeOutputMiss32','X86_decodeOutputMiss64','X86_writeVexRegisterImmediate','X86_decodeVexOutputMiss64','cs_disasm_iter','cs_decode_full_insn','X86_getInstruction','X86_ATT_printInst','printInstruction'}
             positions={}
+            sections={sec.name:[sec['sh_addr'],sec['sh_size'],sec['sh_addralign']] for sec in el.iter_sections() if sec['sh_flags']&4 and sec['sh_size']}
+            all_functions={}
+            for sym in el.get_section_by_name('.symtab').iter_symbols():
+                if not isinstance(sym.entry.st_shndx,int) or sym.entry.st_info.type!='STT_FUNC' or not sym.entry.st_size:continue
+                sec=el.get_section(sym.entry.st_shndx);key=sec.name+'/'+sym.name
+                all_functions.setdefault(key,[]).append([sym.entry.st_value,sym.entry.st_size])
+            for key,v in all_functions.items():v.sort()
+            save('layout-'+stage,dict(sections=sections,functions=all_functions))
+            names.update(('X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch'))
             for z in el.get_section_by_name('.symtab').iter_symbols():
                 if z.name in names and z.entry.st_size and isinstance(z.entry.st_shndx,int):
                     sec=el.get_section(z.entry.st_shndx);start=z.entry.st_value-sec['sh_addr'];raw=sec.data()[start:start+z.entry.st_size]
                     positions[z.name]=[z.entry.st_value,z.entry.st_size,hashlib.sha256(raw).hexdigest()]
-            assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and ('X86_writeVexRegisterPair64' in positions)==(stage in ('both','vector'))
+            assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and ('X86_decodeVexOutputMiss64' in positions)==(stage!='base')
             images[stage]['functions']=positions
         spans={}
         for k,(mode,raw,idx,bits)in cases.items():
@@ -38,14 +47,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             assert all(z[3]==z[4] and z[1]==z[5]for z in rows)
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
-    assert all(len(v)==60 and set(v)==set(objects['base'])for v in objects.values())
-    att={'X86ATTInstPrinter.c.o'}if platform.machine()=='x86_64'else set()
-    vec={'X86VectorFallback64.c.o','X86VexRegisterImmediate.c.o'}
     diff={}
-    for a,b,want in [('base','aligned',att),('aligned','both',vec),('both','vector',att),('base','vector',vec),('base','both',att|vec)]:
-        changes={Path(k).name for k in objects[a]if objects[a][k]!=objects[b][k]}
-        assert changes==want,(a,b,changes,want)
-        if not want:assert all(images[a][k]==images[b][k]for k in ('executable','archive','functions'))
+    assert len(objects['base'])==60 and len(objects['memory'])==len(objects['typed'])==61
+    new={k for k in objects['memory']if k not in objects['base']}
+    assert len(new)==1 and Path(next(iter(new))).name=='X86VexOutputMiss64.c.o'
+    assert set(objects['base'])|new==set(objects['memory'])==set(objects['typed'])
+    for a,b in [('base','memory'),('base','typed'),('memory','typed')]:
+        changes={Path(k).name for k in set(objects[a])&set(objects[b]) if objects[a][k]!=objects[b][k]}
+        if a=='base':
+            expected={'X86VectorFallback64.c.o'}
+            assert expected<=changes<=expected|({'X86VexRegisterImmediate.c.o'} if b=='typed'else set()),(a,b,changes)
+        else:assert 'X86VexOutputMiss64.c.o' in changes and changes<={'X86VexOutputMiss64.c.o','X86VexRegisterImmediate.c.o'},changes
         diff[a+'/'+b]=sorted(changes)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}

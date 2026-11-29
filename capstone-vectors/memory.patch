@@ -1,55 +1,92 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 868d7b1f..bd61faa7 100644
+index 868d7b1f..967ef6c8 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1151,11 +1151,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BATCH_FALLBACK_ADDRESS>")
+@@ -1156,6 +1156,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FIXED_MASKED_SUFFIX>")
--    else()
--        # On AArch64 hosts, handle RIP-relative VEX3 sources in the vector fallback.
--        set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
--            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RIP_MEMORY>")
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RIP_MEMORY>")
      endif()
-+    # The fixed AMD64 iterator can reuse the generated VEX memory rows on a miss.
-+    set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_VEX_BASE_MEMORY>")
++    # The fixed AMD64 reader delegates its final miss to the optional VEX writer.
++    set(capstone_vex_miss_source "$<$<CONFIG:Release>:arch/X86/X86VexOutputMiss64.c>")
++    set_property(SOURCE arch/X86/X86VectorFallback64.c arch/X86/X86VexOutputMiss64.c APPEND PROPERTY
++        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX_OUTPUT_MISS64>")
  endif()
  add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
  target_link_libraries(capstone PUBLIC capstone_build_settings)
+@@ -1176,7 +1180,7 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         target_compile_definitions(capstone_x86_iter64 PRIVATE CAPSTONE_X86_NEAR_INDIRECT_OUTPUT)
+     endif()
+     set_target_properties(capstone_x86_iter64 PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+-    add_library(capstone_x86_native OBJECT arch/X86/X86MemoryFallback32.c arch/X86/X86BatchScan.c arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
++    add_library(capstone_x86_native OBJECT arch/X86/X86MemoryFallback32.c arch/X86/X86BatchScan.c arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c ${capstone_vex_miss_source})
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+     if(capstone_enabled_architectures STREQUAL "X86" OR
 diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 727b69e9..a3561536 100644
+index 727b69e9..f19cc867 100644
 --- a/arch/X86/X86VectorFallback64.c
 +++ b/arch/X86/X86VectorFallback64.c
-@@ -27,7 +27,7 @@
+@@ -274,7 +274,11 @@ fallback:
+ 		return cs_decode_full_insn_body(handle, code, size, insn,
+ 						insn_size, batch);
  #endif
- 
- #include "X86GenSimpleOutput.inc"
--#if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_RIP_MEMORY)
-+#if defined(CAPSTONE_X86_ONLY) || defined(X86_MIXED_VEX_BASE_MEMORY)
- #include "X86VexBaseMemory.h"
++#ifdef X86_VEX_OUTPUT_MISS64
++	return X86_decodeVexOutputMiss64(handle, code, size, insn, insn_size, batch);
++#else
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++#endif
+ }
  #endif
- #define X86_LEGACY_PACKED_MEMORY
-@@ -212,13 +212,6 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 	if (size >= 10 && code[0] == 0x62 && (code[5] & 0xc7) == 5 &&
- 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
- 		return true;
--#ifdef X86_VEX3_RIP_MEMORY
--	if (size >= 9 && code[0] == 0xc4 && (code[4] & 0xc7) == 5 &&
--	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
--	    writeVexBaseMemory(code, size, 3, insn, insn_size,
--			       x86_simple_registers[3]))
--		return true;
--#endif
- 	if (code[0] == 0xc4 &&
- 	    X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
- 					  x86_simple_registers, true))
-@@ -253,7 +246,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 				return true;
- 		}
- 	}
--#ifdef CAPSTONE_X86_ONLY
-+#if defined(CAPSTONE_X86_ONLY) || defined(X86_MIXED_VEX_BASE_MEMORY)
- 	if ((code[0] & 0xfe) == 0xc4) {
- 		const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
- 		if (size >= prefix + 2 && code[prefix + 1] < 0xc0 &&
+ #endif
+diff --git a/arch/X86/X86VexOutputMiss64.c b/arch/X86/X86VexOutputMiss64.c
+new file mode 100644
+index 00000000..d5a31806
+--- /dev/null
++++ b/arch/X86/X86VexOutputMiss64.c
+@@ -0,0 +1,30 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section text = ".cs_x86_vex_output_miss64_text" rodata = \
++	".cs_x86_vex_output_miss64_rodata"
++#endif
++
++#include "../../cs_disasm_internal.h"
++#include "X86OutputOptions.h"
++#include "X86VexBaseMemory.h"
++#include "X86GenSimpleOutput.inc"
++
++/* The mixed fixed-mode AMD64 iterator has exhausted its existing plans.
++ * An unhandled or incomplete form continues with the original full request. */
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeVexOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
++			  cs_insn *insn, uint16_t *insn_size,
++			  cs_record_request request)
++{
++	if ((code[0] & 0xfe) == 0xc4) {
++		const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
++		if (size >= prefix + 2 && code[prefix + 1] < 0xc0 &&
++		    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++		    writeVexBaseMemory(code, size, prefix, insn, insn_size,
++				       x86_simple_registers[3]))
++			return true;
++	}
++	return cs_decode_full_insn(handle, code, size, insn, insn_size, request);
++}
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 08677417..ca8604eb 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -37,6 +37,11 @@ CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
+ CAPSTONE_INTERNAL bool X86_decodeFixedRecord64(cs_struct *handle,
+ 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
+ #endif
++#ifdef X86_VEX_OUTPUT_MISS64
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeVexOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
++                          cs_insn *insn, uint16_t *insn_size, cs_record_request request);
++#endif
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    cs_insn *insn, uint16_t *insn_size, cs_record_request request);

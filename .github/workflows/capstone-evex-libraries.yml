@@ -1,7 +1,7 @@
-name: Compare the actual formatter candidates to iced Intel and Fast on complete PuTTY and OpenSSL ranges
+name: Compare VEX memory and register output at the final AMD64 miss in stock native links
 on:
   push:
-    branches: [codex/actual-output-plans-iced-full-ranges]
+    branches: [codex/terminal-vex-writers-in-native-images]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: release-output-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: terminal-vex-real-images-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
