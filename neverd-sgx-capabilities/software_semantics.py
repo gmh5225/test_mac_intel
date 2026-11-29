@@ -122,7 +122,14 @@ def main():
         [compiler, "--version"], text=True).strip(), "cases": []}
     failed = False
     expected_count = 0
-    for binary, names in TESTS.items():
+    suites = dict(TESTS)
+    if "X64ShadowStackOperandsAndFlagsSurviveBothCRoutes" in (
+            args.source / "unittests/lift/x86_64/X86VirtualizationSourceTests.cpp").read_text():
+        suites["NeverDX86VirtualizationSourceTests"] = [
+            "X86SystemStateSource.X64ShadowStackOperandsAndFlagsSurviveBothCRoutes"]
+        suites["NeverDX86RdSspAccuracyTests"] = [
+            "X86RdSspContract.ShadowMutatorsRetainAddressCountAndCarryAtTheInstruction"]
+    for binary, names in suites.items():
         if (binary == "NeverDX64PagedExecutionTests" and
             (args.source / "lib/analysis/arch/x86_64/X86SgxSupervisor.cpp").is_file()):
             names = names + [
