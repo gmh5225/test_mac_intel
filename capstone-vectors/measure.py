@@ -20,7 +20,7 @@ try:
     assert q==rd(r/'source.json')['base'] and q['commit']==m['base_commit']
     assert get('git','-C',root,'rev-parse',dev+':third_party/capstone').strip()==m['checkout_commit']
     patch=r/'source-parent.patch';assert sha(patch)==m['source_patch_sha256']
-    run('git','-C',base,'apply','--index',patch)
+    if patch.stat().st_size:run('git','-C',base,'apply','--index',patch)
     assert get('git','-C',base,'write-tree').strip()==q['tree']
     assert get('git','-C',ice,'rev-parse','HEAD').strip()==m['iced_revision']
     assert all(sha(r/f)==v for f,v in m['drivers'].items())
