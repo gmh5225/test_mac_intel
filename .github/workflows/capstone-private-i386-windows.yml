@@ -1,4 +1,4 @@
-name: Verify 32-bit MSVC with distinct executable paths for each test link
+name: Build and run the original and scoped 32-bit no-ATT clients at distinct output paths
 on:
   push:
     branches: [codex/windows-unique-i386-test-programs]
