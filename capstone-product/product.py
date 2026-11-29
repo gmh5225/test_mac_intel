@@ -143,13 +143,9 @@ try:
     for before,after in [('shipping','base'),('shipping','mask'),('base','mask')]:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
-        new={Path(k).name for k in bo.keys()-ao.keys()};lost=ao.keys()-bo.keys()
-        assert not lost and new==({'X86VexOutputMiss64.c.o'}if before=='shipping'else set()),(before,after,new,lost)
-        delta={Path(k).name for k in ao.keys()&bo.keys() if ao[k]!=bo[k]}|new
-        low={'X86VexOutputMiss64.c.o'}
-        if before=='shipping':low.add('X86VectorFallback64.c.o')
-        high=low|({'X86VexRegisterImmediate.c.o'}if after=='mask'else set())
-        assert low<=delta<=high,(before,after,delta,low,high)
+        assert not ao.keys()-bo.keys()
+        delta={Path(k).name for k,v in bo.items() if ao.get(k)!=v}
+        assert delta==({'X86DisassemblerDecoder.c.o','X86PublicOutput.c.o'} if before=='shipping' else {'X86PublicOutput.c.o'}),(before,after,delta)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.

@@ -1,7 +1,7 @@
-name: Measure terminal VEX records on the current NeverD dev product with source-built LLVM
+name: Compare full public record dispatch on the current production decoder with fork LLVM built from source
 on:
   push:
-    branches: [codex/terminal-vex-actual-neverd-products]
+    branches: [codex/public-full-record-production]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: b2506b3f002b4b163a60a807a7175ce356ac872c
+          ref: 0de4cde0b60d53054aab0e94970fa603f2c51e26
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: terminal-vex-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: public-final-record-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
