@@ -1,7 +1,7 @@
-name: Compare the published Capstone and NeverD revisions directly with the iced fork on four hosts
+name: Measure single-owner fixed i386 mode admission with complete records and paired copies
 on:
   push:
-    branches: [codex/released-ppc-riscv-text-iced]
+    branches: [codex/profiled-fixed32-mode-comparison]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-ppc-riscv-split-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fixed-mode-check-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
