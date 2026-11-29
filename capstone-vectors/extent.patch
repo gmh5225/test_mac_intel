@@ -1,0 +1,18 @@
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index c9fab39e128f1673d72547e3a02a9b092eeca61a..9086b105aa992cfad103d8186c7cf0b502739299 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -213,11 +213,9 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
+ 		return true;
+ #ifdef X86_VEX_BASE_MEMORY
+-	/* Nine available bytes cover VEX3, ModR/M and a full displacement.
+-	 * Short tails remain with the ordinary decoder. */
+-	if (size >= 9 && (code[0] & 0xfe) == 0xc4) {
++	if (size >= 4 && (code[0] & 0xfe) == 0xc4) {
+ 		const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
+-		if (code[prefix + 1] < 0xc0 &&
++		if (size >= prefix + 2 && code[prefix + 1] < 0xc0 &&
+ 		    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+ 		    writeVexBaseMemory(code, size, prefix, insn, insn_size,
+ 				       x86_simple_registers[3]))
