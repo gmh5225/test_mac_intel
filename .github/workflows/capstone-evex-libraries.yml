@@ -1,7 +1,7 @@
-name: Test feature-to-mode masks on unrestricted and generation-specific PowerPC programs
+name: Measure constant PowerPC feature tests at real decode and print sites on Clang and GCC
 on:
   push:
-    branches: [codex/ppc-mode-mask-programs]
+    branches: [codex/powerpc-fold-fixed-features]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -61,6 +61,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-mode-mask-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ppc-fixed-feature-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

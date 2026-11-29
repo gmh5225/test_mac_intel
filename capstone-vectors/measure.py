@@ -65,15 +65,24 @@ try:
             addrs=[v for v in get('nm','-S',exe).splitlines()if v.endswith(' PPC_getFeatureBits')]
             assert len(addrs)==1,addrs
             ss=s/'arch/PowerPC/PPCMapping.c'
-            assert ('static unsigned int feature_modes(' in ss.read_text())==(tag=='fixed')
+            assert ('return PPC_featureInMode(mode, feature);' in ss.read_text())==(tag=='fixed')
             imgs[tag]=dict(archive=digest(lib.read_bytes()),source=digest(ss.read_bytes()),exe=digest(exe.read_bytes()),feature_symbol=addrs[0],objects=members)
+            imgs[tag]['relocs']={name:[line for line in get('objdump','-r',next(b.rglob(name))).splitlines() if 'PPC_getFeatureBits' in line] for name in ('PPCDisassembler.c.o','PPCInstPrinter.c.o')}
             save('images',images);save('predicate-'+recipe,hashes)
         assert hashes['base']==hashes['fixed']
         predicate[recipe]=dict(decisions=2*65536*114,hashes=hashes)
         assert imgs['base']['objects'].keys()==imgs['fixed']['objects'].keys()
         changed=[k for k,v in imgs['base']['objects'].items() if imgs['fixed']['objects'][k]!=v]
         assert imgs['base']['source']!=imgs['fixed']['source']
-        assert changed in ([],['PPCMapping.c.o']),changed
+        assert {'PPCInstPrinter.c.o','PPCDisassembler.c.o'}<=set(changed)<={'PPCMapping.c.o','PPCInstPrinter.c.o','PPCDisassembler.c.o'},changed
+        for stage in ('base','fixed'):
+            parts={}
+            for object_name in ('PPCDisassembler.c.o','PPCInstPrinter.c.o'):
+                obj=next(b.rglob(object_name))
+                # Collect relocations from the actual linked archive member of each stage.
+                parts[object_name]=sum('PPC_getFeatureBits' in ln for ln in imgs[stage]['relocs'][object_name])
+            imgs[stage]['feature_calls']=parts
+        assert all(imgs['fixed']['feature_calls'][k]<imgs['base']['feature_calls'][k] for k in imgs['base']['feature_calls']),imgs['fixed']['feature_calls']
         identical=not changed
         assert identical==(imgs['base']['archive']==imgs['fixed']['archive'])==(imgs['base']['exe']==imgs['fixed']['exe'])
         save('compiler-'+recipe,dict(command=os.environ['CC'],version=get(os.environ['CC'],'--version'),identical=identical,changed=changed))

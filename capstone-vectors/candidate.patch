@@ -1,11 +1,204 @@
+diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
+index 1c549d35..f099fc55 100644
+--- a/arch/PowerPC/PPCDisassembler.c
++++ b/arch/PowerPC/PPCDisassembler.c
+@@ -36,7 +36,7 @@
+ #include "../../utils.h"
+ #include "PPCLinkage.h"
+ #include "PPCMapping.h"
+-#include "PPCMCTargetDesc.h"
++#include "PPCFeatureBits.h"
+ #include "PPCPredicates.h"
+ 
+ #define CONCAT(a, b) CONCAT_(a, b)
+@@ -420,7 +420,7 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 	// TODO: In this function we call decodeInstruction several times with
+ 	//       different decoder tables. It may be possible to only call once by
+ 	//       looking at the top 6 bits of the instruction.
+-	if (PPC_getFeatureBits(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
++	if (PPC_featureInMode(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
+ 	    BytesLen >= 8) {
+ 		uint32_t Prefix = readBytes32(MI, Bytes);
+ 		uint32_t BaseInst = readBytes32(MI, Bytes + 4);
+@@ -443,17 +443,17 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 	// Read the instruction in the proper endianness.
+ 	uint64_t Inst = readBytes32(MI, Bytes);
+ 
+-	if (PPC_getFeatureBits(MI->csh->mode, PPC_FeatureQPX)) {
++	if (PPC_featureInMode(MI->csh->mode, PPC_FeatureQPX)) {
+ 		DecodeStatus result = decodeInstruction_4(DecoderTableQPX32, MI,
+ 							  Inst, Address, NULL);
+ 		if (result != MCDisassembler_Fail)
+ 			return result;
+-	} else if (PPC_getFeatureBits(MI->csh->mode, PPC_FeatureSPE)) {
++	} else if (PPC_featureInMode(MI->csh->mode, PPC_FeatureSPE)) {
+ 		DecodeStatus result = decodeInstruction_4(DecoderTableSPE32, MI,
+ 							  Inst, Address, NULL);
+ 		if (result != MCDisassembler_Fail)
+ 			return result;
+-	} else if (PPC_getFeatureBits(MI->csh->mode, PPC_FeaturePS)) {
++	} else if (PPC_featureInMode(MI->csh->mode, PPC_FeaturePS)) {
+ 		DecodeStatus result = decodeInstruction_4(DecoderTablePS32, MI,
+ 							  Inst, Address, NULL);
+ 		if (result != MCDisassembler_Fail)
+diff --git a/arch/PowerPC/PPCFeatureBits.h b/arch/PowerPC/PPCFeatureBits.h
+new file mode 100644
+index 00000000..2abd37e8
+--- /dev/null
++++ b/arch/PowerPC/PPCFeatureBits.h
+@@ -0,0 +1,84 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_PPC_FEATURE_BITS_H
++#define CS_PPC_FEATURE_BITS_H
++
++#include "PPCMCTargetDesc.h"
++
++/* Decode and print sites query a fixed feature. Keep the mode predicate
++ * visible there so those sites test only the applicable bits. */
++static inline bool PPC_featureInMode(unsigned int mode, unsigned int feature)
++{
++	if (feature == PPC_FeatureQPX) {
++		return (mode & CS_MODE_QPX) != 0;
++	} else if (feature == PPC_FeatureSPE) {
++		return (mode & CS_MODE_SPE) != 0;
++	} else if (feature == PPC_FeatureBookE) {
++		return (mode & CS_MODE_BOOKE) != 0;
++	} else if (feature == PPC_FeaturePS) {
++		return (mode & CS_MODE_PS) != 0;
++	} else if (feature == PPC_FeatureModernAIXAs) {
++		return (mode & CS_MODE_MODERN_AIX_AS) != 0;
++	} else if (feature == PPC_AIXOS) {
++		return (mode & CS_MODE_AIX_OS) != 0 ||
++		       (mode & CS_MODE_MODERN_AIX_AS) != 0;
++	} else if (feature == PPC_FeatureMSYNC) {
++		return (mode & CS_MODE_MSYNC) != 0;
++	}
++	if ((mode & (CS_MODE_PWR7 | CS_MODE_PWR8 | CS_MODE_PWR9 |
++		     CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE)) == 0) {
++		// By default support everything
++		return true;
++	}
++
++	// A feature introduced after POWER7 is also available on later CPUs.
++	switch (feature) {
++	case PPC_DirectivePwr8:
++	case PPC_FeatureP8Altivec:
++	case PPC_FeatureP8Vector:
++	case PPC_FeatureP8Crypto:
++	case PPC_FeatureHTM:
++	case PPC_FeatureDirectMove:
++	case PPC_FeatureICBT:
++	case PPC_FeaturePartwordAtomic:
++	case PPC_FeatureQuadwordAtomic:
++	case PPC_FeaturePredictableSelectIsExpensive:
++	case PPC_FeatureISA2_07:
++	case PPC_FeatureCRBits:
++	case PPC_FeatureAddiLoadFusion:
++	case PPC_FeatureAddisLoadFusion:
++		return (mode & (CS_MODE_PWR8 | CS_MODE_PWR9 | CS_MODE_PWR10 |
++				CS_MODE_PPC_ISA_FUTURE)) != 0;
++	case PPC_DirectivePwr9:
++	case PPC_FeatureP9Altivec:
++	case PPC_FeatureP9Vector:
++	case PPC_FeaturePPCPreRASched:
++	case PPC_FeaturePPCPostRASched:
++	case PPC_FeatureISA3_0:
++	case PPC_FeatureVectorsUseTwoUnits:
++		return (mode & (CS_MODE_PWR9 | CS_MODE_PWR10 |
++				CS_MODE_PPC_ISA_FUTURE)) != 0;
++	case PPC_FeatureStoreFusion:
++	case PPC_FeatureAddLogicalFusion:
++	case PPC_FeatureLogicalAddFusion:
++	case PPC_FeatureLogicalFusion:
++	case PPC_FeatureArithAddFusion:
++	case PPC_FeatureSha3Fusion:
++	case PPC_DirectivePwr10:
++	case PPC_FeatureISA3_1:
++	case PPC_FeaturePrefixInstrs:
++	case PPC_FeaturePCRelativeMemops:
++	case PPC_FeatureP10Vector:
++	case PPC_FeatureMMA:
++	case PPC_FeaturePairedVectorMemops:
++	case PPC_FeatureFastMFLR:
++		return (mode & (CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE)) != 0;
++	case PPC_FeatureISAFuture:
++		return (mode & CS_MODE_PPC_ISA_FUTURE) != 0;
++	default:
++		return true;
++	}
++}
++
++#endif
+diff --git a/arch/PowerPC/PPCInstPrinter.c b/arch/PowerPC/PPCInstPrinter.c
+index 93a4f6ab..b96c0d9c 100644
+--- a/arch/PowerPC/PPCInstPrinter.c
++++ b/arch/PowerPC/PPCInstPrinter.c
+@@ -38,7 +38,7 @@
+ #include "../../MCRegisterInfo.h"
+ #include "PPCInstrInfo.h"
+ #include "PPCLinkage.h"
+-#include "PPCMCTargetDesc.h"
++#include "PPCFeatureBits.h"
+ #include "PPCMapping.h"
+ #include "PPCPredicates.h"
+ #include "PPCRegisterInfo.h"
+@@ -67,7 +67,7 @@ static inline bool showRegistersWithPercentPrefix(const MCInst *MI,
+ {
+ 	if ((MI->csh->syntax & CS_OPT_SYNTAX_NOREGNAME) ||
+ 	    !(MI->csh->syntax & CS_OPT_SYNTAX_PERCENT) ||
+-	    PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs))
++	    PPC_featureInMode(MI->csh->mode, PPC_FeatureModernAIXAs))
+ 		return false;
+ 
+ 	switch (RegName[0]) {
+@@ -429,7 +429,7 @@ static inline void printBranchOperand(MCInst *MI, uint64_t Address,
+ 		// Branches can take an immediate operand. This is used by the branch
+ 		// selection pass to print, for example `.+8` (for ELF) or `$+8` (for
+ 		// AIX) to express an eight byte displacement from the program counter.
+-		if (!PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs))
++		if (!PPC_featureInMode(MI->csh->mode, PPC_FeatureModernAIXAs))
+ 			SStream_concat0(O, ".");
+ 		else
+ 			SStream_concat0(O, "$");
+@@ -589,7 +589,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
+ 	// symbol reference, the instruction syntax is changed to look like a load
+ 	// operation, i.e:
+ 	//     Transform:  addis $rD, $rA, $src --> addis $rD, $src($rA).
+-	if (PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs) &&
++	if (PPC_featureInMode(MI->csh->mode, PPC_FeatureModernAIXAs) &&
+ 	    (MCInst_getOpcode(MI) == PPC_ADDIS8 ||
+ 	     MCInst_getOpcode(MI) == PPC_ADDIS) &&
+ 	    MCOperand_isExpr(MCInst_getOperand(MI, (2)))) {
+@@ -684,7 +684,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
+ 	// the "modern assembler" is available.
+ 	if ((MCInst_getOpcode(MI) == PPC_DCBT ||
+ 	     MCInst_getOpcode(MI) == PPC_DCBTST) &&
+-	    (!PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs))) {
++	    (!PPC_featureInMode(MI->csh->mode, PPC_FeatureModernAIXAs))) {
+ 		unsigned char TH = MCOperand_getImm(MCInst_getOperand(MI, (0)));
+ 		SStream_concat0(O, "dcbt");
+ 		if (MCInst_getOpcode(MI) == PPC_DCBTST)
+@@ -694,7 +694,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
+ 		SStream_concat0(O, " ");
+ 
+ 		bool IsBookE =
+-			PPC_getFeatureBits(MI->csh->mode, PPC_FeatureBookE);
++			PPC_featureInMode(MI->csh->mode, PPC_FeatureBookE);
+ 		if (IsBookE && TH != 0 && TH != 16) {
+ 			printUInt32(O, (unsigned int)TH);
+ 			SStream_concat0(O, ", ");
 diff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c
-index 9acc6e7f..b60e4e45 100644
+index 9acc6e7f..f13ce035 100644
 --- a/arch/PowerPC/PPCMapping.c
 +++ b/arch/PowerPC/PPCMapping.c
-@@ -21,99 +21,6 @@
+@@ -19,100 +19,7 @@
+ #ifdef CAPSTONE_DIET
+ #include "PPCGenCSMappingInsnOpDiet.inc"
  #endif
- #include "PPCMCTargetDesc.h"
- 
+-#include "PPCMCTargetDesc.h"
+-
 -static int P7InheritableFeatures[] = {
 -	PPC_DirectivePwr7,     PPC_FeatureAltivec,
 -	PPC_FeatureVSX,	       PPC_FeatureMFOCRF,
@@ -98,18 +291,13 @@ index 9acc6e7f..b60e4e45 100644
 -	}
 -	return false;
 -}
--
++#include "PPCFeatureBits.h"
+ 
  #define GET_REGINFO_MC_DESC
  #include "PPCGenRegisterInfo.inc"
+@@ -373,49 +280,7 @@ bool PPC_getInstruction(csh handle, const uint8_t *bytes, size_t bytes_len,
  
-@@ -371,51 +278,81 @@ bool PPC_getInstruction(csh handle, const uint8_t *bytes, size_t bytes_len,
- 	return result != MCDisassembler_Fail;
- }
- 
--bool PPC_getFeatureBits(unsigned int mode, unsigned int feature)
-+/* A zero mask denotes an unrestricted feature. Each generation mask
-+ * includes subsequent CPUs that implement that feature. */
-+static unsigned int feature_modes(unsigned int feature)
+ bool PPC_getFeatureBits(unsigned int mode, unsigned int feature)
  {
 -	if (feature == PPC_FeatureQPX) {
 -		return (mode & CS_MODE_QPX) != 0;
@@ -131,68 +319,8 @@ index 9acc6e7f..b60e4e45 100644
 -		     CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE)) == 0) {
 -		// By default support everything
 -		return true;
-+	switch (feature) {
-+	case PPC_FeatureQPX:
-+		return CS_MODE_QPX;
-+	case PPC_FeatureSPE:
-+		return CS_MODE_SPE;
-+	case PPC_FeatureBookE:
-+		return CS_MODE_BOOKE;
-+	case PPC_FeaturePS:
-+		return CS_MODE_PS;
-+	case PPC_FeatureModernAIXAs:
-+		return CS_MODE_MODERN_AIX_AS;
-+	case PPC_AIXOS:
-+		return CS_MODE_AIX_OS | CS_MODE_MODERN_AIX_AS;
-+	case PPC_FeatureMSYNC:
-+		return CS_MODE_MSYNC;
-+	case PPC_DirectivePwr8:
-+	case PPC_FeatureP8Altivec:
-+	case PPC_FeatureP8Vector:
-+	case PPC_FeatureP8Crypto:
-+	case PPC_FeatureHTM:
-+	case PPC_FeatureDirectMove:
-+	case PPC_FeatureICBT:
-+	case PPC_FeaturePartwordAtomic:
-+	case PPC_FeatureQuadwordAtomic:
-+	case PPC_FeaturePredictableSelectIsExpensive:
-+	case PPC_FeatureISA2_07:
-+	case PPC_FeatureCRBits:
-+	case PPC_FeatureAddiLoadFusion:
-+	case PPC_FeatureAddisLoadFusion:
-+		return CS_MODE_PWR8 | CS_MODE_PWR9 | CS_MODE_PWR10 |
-+				CS_MODE_PPC_ISA_FUTURE;
-+	case PPC_DirectivePwr9:
-+	case PPC_FeatureP9Altivec:
-+	case PPC_FeatureP9Vector:
-+	case PPC_FeaturePPCPreRASched:
-+	case PPC_FeaturePPCPostRASched:
-+	case PPC_FeatureISA3_0:
-+	case PPC_FeatureVectorsUseTwoUnits:
-+		return CS_MODE_PWR9 | CS_MODE_PWR10 |
-+				CS_MODE_PPC_ISA_FUTURE;
-+	case PPC_FeatureStoreFusion:
-+	case PPC_FeatureAddLogicalFusion:
-+	case PPC_FeatureLogicalAddFusion:
-+	case PPC_FeatureLogicalFusion:
-+	case PPC_FeatureArithAddFusion:
-+	case PPC_FeatureSha3Fusion:
-+	case PPC_DirectivePwr10:
-+	case PPC_FeatureISA3_1:
-+	case PPC_FeaturePrefixInstrs:
-+	case PPC_FeaturePCRelativeMemops:
-+	case PPC_FeatureP10Vector:
-+	case PPC_FeatureMMA:
-+	case PPC_FeaturePairedVectorMemops:
-+	case PPC_FeatureFastMFLR:
-+		return CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE;
-+	case PPC_FeatureISAFuture:
-+		return CS_MODE_PPC_ISA_FUTURE;
-+	default:
-+		return 0;
- 	}
-+}
- 
+-	}
+-
 -	if (is_feature_of(feature, P7Features, ARR_SIZE(P7Features))) {
 -		return (mode & (CS_MODE_PWR7 | CS_MODE_PWR8 | CS_MODE_PWR9 |
 -				CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE));
@@ -210,18 +338,11 @@ index 9acc6e7f..b60e4e45 100644
 -	}
 -	if (is_feature_of(feature, FutureFeatures, ARR_SIZE(FutureFeatures))) {
 -		return (mode & CS_MODE_PPC_ISA_FUTURE);
-+bool PPC_getFeatureBits(unsigned int mode, unsigned int feature)
-+{
-+	const unsigned int modes = feature_modes(feature);
-+	if (!(mode & (CS_MODE_PWR7 | CS_MODE_PWR8 | CS_MODE_PWR9 | CS_MODE_PWR10 |
-+		      CS_MODE_PPC_ISA_FUTURE))) {
-+		/* An unspecified generation admits every generation feature. */
-+		mode |= CS_MODE_PPC_ISA_FUTURE;
- 	}
+-	}
 -
 -	// By default support everything
 -	return true;
-+	return !modes || (mode & modes) != 0;
++	return PPC_featureInMode(mode, feature);
  }
  
  #ifndef CAPSTONE_DIET
