@@ -93,7 +93,7 @@ try:
     for st in ('base','live','bound'):
         if st!='base':
             patch=r/(st+'.patch');expected=stages[st];assert sha(patch)==expected['increment_sha256']
-            run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==expected['tree']
+            if patch.stat().st_size:run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==expected['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         suites[st]={}
         for config in configs:
