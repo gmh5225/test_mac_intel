@@ -75,11 +75,14 @@ try:
         else:inputs[label]=body.replace(prefix,'size_t CAPSTONE_API study_'+label+'(csh',1)
     for layout in ('ab','ba'):
         labels=list(inputs);labels=labels if layout=='ab'else list(reversed(labels))
-        (base/'cs.c').write_text(original+'\n'+'\n'.join(inputs[k]for k in labels)+'\n')
+        marker='\nCAPSTONE_EXPORT\nvoid CAPSTONE_API cs_free';assert original.count(marker)==1
+        (base/'cs.c').write_text(original.replace(marker,'\n'+'\n'.join(inputs[k]for k in labels)+'\n'+marker))
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         path=w/('bulk-'+layout);run('clang++',w/'bulk.o',lib,*flags,'-o',path)
         sizes=get('nm','-S','--defined-only',path);symbols={parts[-1]:[int(parts[0],16),int(parts[1],16)]for line in sizes.splitlines()if len(parts:=line.split())==4 and parts[-1]in {'cs_disasm',*['study_'+k for k in inputs]}}
         assert len(symbols)==5
+        run('clang++','-std=c++17','-O2','-I',base/'include',r/'callbacks.cpp',lib,*flags,'-o',w/'hooks')
+        checks=int(get(w/'hooks').strip());assert checks==570;save('allocator-callbacks-'+layout,dict(checks=checks))
         images[layout]=dict(program=sha(path),archive=sha(lib),symbols=symbols)
     assert images['ab']['program']!=images['ba']['program'];save('same-image',images)
     from same_image import measure
