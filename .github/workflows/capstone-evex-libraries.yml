@@ -1,7 +1,7 @@
-name: Measure shared register records for VMOVMSK and other VEX pairs against both iced formatters
+name: Measure mode-correct and typed permute records and inline blend output on nine real x86 workloads
 on:
   push:
-    branches: [codex/public-typed-pair-real-programs]
+    branches: [codex/blend-permute-record-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: typed-register-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: blend-permute-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
