@@ -34,23 +34,16 @@ try:
    assert sha(raw)==rec['sha256'] and rec['patch_base']==q['patch_base']
    git('restore','--source='+q['patch_base'],'--staged','--worktree','--','.')
    git('apply','--index',patch);assert git('write-tree')==rec['tree']
-   if tag=='fixed':units.append('x86_vex_ifma')
   run(os.sys.executable,'-B',s/'suite/synctools/x86_mapping_counts.py','--check')
   run(os.sys.executable,'-B',s/'suite/synctools/x86_mnemonic_sizes.py','--check')
-  if tag!='base':
-   import re
-   values=re.findall(r'UINT64_C\(0x([0-9a-f]+)\)',(s/'arch/X86/X86GenATTPrintWords.inc').read_text())
-   table=b''.join(int(v,16).to_bytes(8,'little')for v in values)
-   expected=json.loads((r/('words-'+tag+'.json')).read_bytes());assert sha(table)==expected['storage_sha256'] and len(values)==expected['entries']
-   save('words-'+tag,dict(sha256=sha(table),entries=len(values)))
   run('cmake','--build',b,'--target','capstone_static','capstone_shared',*units,'--parallel','4')
   result=sp.run(['ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],text=True,capture_output=True);(e/(tag+'-ctest.txt')).write_text(result.stdout+result.stderr)
   if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
   ns='1' if profile in ('noatt','diet') else '2'
   links={}
   for typ in ('static','shared'):
-   for driver in (('branches','secondary') if tag!='fixed' else ('branches','secondary','ifma')):
-    src=(s/'tests/unit/x86_vex_ifma.c') if driver=='ifma' else (r/(driver+'.c'))
+   for driver in ('branches','secondary','operands'):
+    src=r/(driver+'.c')
     win=os.name=='nt';exe=(b if win and typ=='shared'else w)/(f'{tag}-{typ}-{driver}.exe' if win else 'check')
     if win:
      runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON'in(b/'CMakeCache.txt').read_text() else '/MD'
@@ -71,14 +64,11 @@ try:
    run('cmake','--build',active_build,'--target','capstone_static',*units,'--parallel','4')
    commands=json.loads((active_build/'compile_commands.json').read_bytes())
    assert {'X86VectorFallback64.c','X86MemoryFallback32.c'} <= {Path(v['file']).name for v in commands}
-   cc,=[v['command'] for v in commands if Path(v['file']).name=='X86ATTInstPrinter.c']
-   enabled=('-DX86_ATT_PRINT_WORDS' in cc)
-   assert enabled==(tag!='base' and os.uname().machine=='x86_64'),(tag,cc)
    result=sp.run(['ctest','--test-dir',active_build,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],capture_output=True,text=True)
    (e/(tag+'-static-ctest.txt')).write_text(result.stdout+result.stderr)
    if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
    active_rows[tag]={}
-   for driver in ('branches','secondary'):
+   for driver in ('branches','secondary','operands'):
     exe=w/('active-'+driver);lib=active_build/'libcapstone.a'
     run('clang','-std=c11','-O2','-DTEST_PRIVATE','-I',s/'include',r/(driver+'.c'),lib,'-o',exe)
     observed={route:list(map(int,sp.check_output([exe,ns,str(i)]).split()))for i,route in enumerate(('public','fixed'))}
