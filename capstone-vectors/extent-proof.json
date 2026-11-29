@@ -1,0 +1,389 @@
+{
+  "complete": true,
+  "released": "984571ce7b0e7ab3633c912cabe9ba770bec0745",
+  "iced": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
+  "input_sha256": "c000443a8b8924ed28e75eec48a68f7a77dbb09b41244c60313d4c84237d32ab",
+  "function": [
+    82048,
+    18284,
+    5368795264
+  ],
+  "code_bytes": 14632,
+  "instructions": 2916,
+  "endpoint": [
+    [
+      5368809877,
+      "lea rcx,[140116617h]"
+    ],
+    [
+      5368809884,
+      "mov r8d,13BCh"
+    ],
+    [
+      5368809890,
+      "call 00000001400062B0h"
+    ],
+    [
+      5368809895,
+      "int3"
+    ]
+  ],
+  "boundaries_sha256": "dc52ff153e2bc1bdd923338344b591d658a9721823f13a590250234d121d7d45",
+  "table_bytes": 3652,
+  "table_entries": 913,
+  "tables": [
+    {
+      "start": 5368809896,
+      "end": 5368809988,
+      "jump": 5368796137,
+      "entries": 23,
+      "distinct_targets": 12,
+      "reader": [
+        [
+          5368796123,
+          "lea rdx,[1400189A8h]"
+        ],
+        [
+          5368796130,
+          "movsxd rcx,[rdx+r8*4]"
+        ],
+        [
+          5368796134,
+          "add rcx,rdx"
+        ],
+        [
+          5368796137,
+          "jmp rcx"
+        ]
+      ],
+      "sha256": "77ecadec9a3a906c3154047e4dcd1ec88f002b4de658dbd22cb783d53b385986"
+    },
+    {
+      "start": 5368809988,
+      "end": 5368810048,
+      "jump": 5368796320,
+      "entries": 15,
+      "distinct_targets": 15,
+      "reader": [
+        [
+          5368796306,
+          "lea rcx,[140018A04h]"
+        ],
+        [
+          5368796313,
+          "movsxd rax,[rcx+rax*4]"
+        ],
+        [
+          5368796317,
+          "add rax,rcx"
+        ],
+        [
+          5368796320,
+          "jmp rax"
+        ]
+      ],
+      "sha256": "98c3b316ee86cff1ad9773f8670b549884c7b601ec057c20ffee7b33ae317e92"
+    },
+    {
+      "start": 5368810048,
+      "end": 5368810288,
+      "jump": 5368797015,
+      "entries": 60,
+      "distinct_targets": 35,
+      "reader": [
+        [
+          5368797001,
+          "lea rcx,[140018A40h]"
+        ],
+        [
+          5368797008,
+          "movsxd rax,[rcx+r8*4]"
+        ],
+        [
+          5368797012,
+          "add rax,rcx"
+        ],
+        [
+          5368797015,
+          "jmp rax"
+        ]
+      ],
+      "sha256": "2023a2b29cdd3b440685280ba1ba65c8ec31f2534163d57c9fd629011c70ffe2"
+    },
+    {
+      "start": 5368810288,
+      "end": 5368810372,
+      "jump": 5368796924,
+      "entries": 21,
+      "distinct_targets": 4,
+      "reader": [
+        [
+          5368796910,
+          "lea rcx,[140018B30h]"
+        ],
+        [
+          5368796917,
+          "movsxd rax,[rcx+rax*4]"
+        ],
+        [
+          5368796921,
+          "add rax,rcx"
+        ],
+        [
+          5368796924,
+          "jmp rax"
+        ]
+      ],
+      "sha256": "7dab00de04f9efbc61ae86a5998b163e682a49af97f9c144233b83a7f8ae9b9d"
+    },
+    {
+      "start": 5368810372,
+      "end": 5368810960,
+      "jump": 5368796496,
+      "entries": 147,
+      "distinct_targets": 9,
+      "reader": [
+        [
+          5368796482,
+          "lea rcx,[140018B84h]"
+        ],
+        [
+          5368796489,
+          "movsxd rax,[rcx+rax*4]"
+        ],
+        [
+          5368796493,
+          "add rax,rcx"
+        ],
+        [
+          5368796496,
+          "jmp rax"
+        ]
+      ],
+      "sha256": "360ee0ae0b32e4ceadb311542e7b5521468a4744eb1bc159aa3f409ce7fab30f"
+    },
+    {
+      "start": 5368810960,
+      "end": 5368812164,
+      "jump": 5368798436,
+      "entries": 301,
+      "distinct_targets": 35,
+      "reader": [
+        [
+          5368798422,
+          "lea rbx,[140018DD0h]"
+        ],
+        [
+          5368798429,
+          "movsxd rcx,[rbx+rdx*4]"
+        ],
+        [
+          5368798433,
+          "add rcx,rbx"
+        ],
+        [
+          5368798436,
+          "jmp rcx"
+        ]
+      ],
+      "sha256": "7023e85f15ed25ee91e2a9780f8e1c74d1384323ecb6a84bf7cf96e495600f60"
+    },
+    {
+      "start": 5368812164,
+      "end": 5368812296,
+      "jump": 5368802186,
+      "entries": 33,
+      "distinct_targets": 8,
+      "reader": [
+        [
+          5368802172,
+          "lea rcx,[140019284h]"
+        ],
+        [
+          5368802179,
+          "movsxd rax,[rcx+rax*4]"
+        ],
+        [
+          5368802183,
+          "add rax,rcx"
+        ],
+        [
+          5368802186,
+          "jmp rax"
+        ]
+      ],
+      "sha256": "0399a25526a1065223f548625c9ef3aca5aa2bc9dd58f94628f79a51222169ec"
+    },
+    {
+      "start": 5368812296,
+      "end": 5368812548,
+      "jump": 5368803890,
+      "entries": 63,
+      "distinct_targets": 7,
+      "reader": [
+        [
+          5368803876,
+          "lea rdx,[140019308h]"
+        ],
+        [
+          5368803883,
+          "movsxd rcx,[rdx+rax*4]"
+        ],
+        [
+          5368803887,
+          "add rcx,rdx"
+        ],
+        [
+          5368803890,
+          "jmp rcx"
+        ]
+      ],
+      "sha256": "1c2a83b884567c06fef3f4807f06ebf632828ba7fdba2a92e910d5343241e3b9"
+    },
+    {
+      "start": 5368812548,
+      "end": 5368812632,
+      "jump": 5368808265,
+      "entries": 21,
+      "distinct_targets": 15,
+      "reader": [
+        [
+          5368808251,
+          "lea rdx,[140019404h]"
+        ],
+        [
+          5368808258,
+          "movsxd rcx,[rdx+rcx*4]"
+        ],
+        [
+          5368808262,
+          "add rcx,rdx"
+        ],
+        [
+          5368808265,
+          "jmp rcx"
+        ]
+      ],
+      "sha256": "718fe67fbdc3543829e191c0676d76880dc0964367d01436f5b74f9beb27f489"
+    },
+    {
+      "start": 5368812632,
+      "end": 5368813064,
+      "jump": 5368806453,
+      "entries": 108,
+      "distinct_targets": 26,
+      "reader": [
+        [
+          5368806435,
+          "lea rbp,[140019458h]"
+        ],
+        [
+          5368806442,
+          "movsxd rdx,[rbp+rdx*4]"
+        ],
+        [
+          5368806447,
+          "add rdx,rbp"
+        ],
+        [
+          5368806450,
+          "mov rbp,rbx"
+        ],
+        [
+          5368806453,
+          "jmp rdx"
+        ]
+      ],
+      "sha256": "eff6b5a9201d20df1d5cb04f4e013c48b67bc1dbe445f367524c95d457549f68"
+    },
+    {
+      "start": 5368813064,
+      "end": 5368813244,
+      "jump": 5368797358,
+      "entries": 45,
+      "distinct_targets": 14,
+      "reader": [
+        [
+          5368797344,
+          "lea rcx,[140019608h]"
+        ],
+        [
+          5368797351,
+          "movsxd rax,[rcx+rax*4]"
+        ],
+        [
+          5368797355,
+          "add rax,rcx"
+        ],
+        [
+          5368797358,
+          "jmp rax"
+        ]
+      ],
+      "sha256": "acc466dde57647f574865c7e61123a19cfac13ce5a89ee45ba8852f7d974dd2a"
+    },
+    {
+      "start": 5368813244,
+      "end": 5368813396,
+      "jump": 5368798616,
+      "entries": 38,
+      "distinct_targets": 5,
+      "reader": [
+        [
+          5368798602,
+          "lea rdx,[1400196BCh]"
+        ],
+        [
+          5368798609,
+          "movsxd rax,[rdx+rcx*4]"
+        ],
+        [
+          5368798613,
+          "add rax,rdx"
+        ],
+        [
+          5368798616,
+          "jmp rax"
+        ]
+      ],
+      "sha256": "d89761c9852e76fbdde4d6d2762bda405a21b642194d5812bcfc258c5c24c842"
+    },
+    {
+      "start": 5368813396,
+      "end": 5368813548,
+      "jump": 5368798229,
+      "entries": 38,
+      "distinct_targets": 5,
+      "reader": [
+        [
+          5368798215,
+          "lea rdx,[140019754h]"
+        ],
+        [
+          5368798222,
+          "movsxd rax,[rdx+rcx*4]"
+        ],
+        [
+          5368798226,
+          "add rax,rdx"
+        ],
+        [
+          5368798229,
+          "jmp rax"
+        ]
+      ],
+      "sha256": "ae7801b8385b6f5fbf7f765698fa9f2f7347af52a3a741ce3af96da40d31c5d4"
+    }
+  ],
+  "first_disagreement": 5368813313,
+  "disagreement_table": 5368813244,
+  "all_targets_are_instruction_starts": true,
+  "observed_modes": [
+    "scan",
+    "text",
+    "detail"
+  ],
+  "old_functions": 2429,
+  "new_functions": 2430,
+  "new_extent_sha256": "cd0a2801739c0079643c89e82fbd0a0af727553d23e61e99ba312dc64f1042bb"
+}
