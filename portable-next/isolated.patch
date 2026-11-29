@@ -1,0 +1,585 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8f7dda72..5ed3beea 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1120,6 +1120,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+    AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
+     target_compile_definitions(capstone_build_settings INTERFACE
+         "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
++    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
++        set(capstone_fixed_batch_readers ON)
++        target_compile_definitions(capstone_build_settings INTERFACE
++            "$<$<CONFIG:Release>:CAPSTONE_X86_FIXED_BATCH>")
++    endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+@@ -1176,6 +1181,8 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+             $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
+             $<TARGET_OBJECTS:capstone_x86_native>)
+         target_sources(capstone INTERFACE ${capstone_x86_objects})
++    elseif(capstone_fixed_batch_readers)
++        target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/X86/X86BatchArray.c>")
+     endif()
+ endif()
+ 
+diff --git a/arch/X86/X86BatchArray.c b/arch/X86/X86BatchArray.c
+new file mode 100644
+index 00000000..b73eafcd
+--- /dev/null
++++ b/arch/X86/X86BatchArray.c
+@@ -0,0 +1,35 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++#include <stdlib.h>
++#include "X86OutputOptions.h"
++#include "X86SimpleOutput.h"
++#include "X86GenSimpleOutput.inc"
++#include "X86SimpleOutputImpl.h"
++#include "../../cs_disasm_array.h"
++
++/* cs_disasm_array owns skip-data, allocation and the public cursor. */
++static bool readArrayRecord(cs_struct *handle, const uint8_t *code, size_t size,
++			    cs_insn *insn, uint16_t *length)
++{
++	return X86_trySimpleOutput(handle, code, size, insn, length) ||
++	       cs_decode_full_insn(handle, code, size, insn, length, true);
++}
++
++CAPSTONE_EXPORT
++size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
++			      uint64_t offset, size_t count, cs_insn **insn)
++{
++	cs_struct *h = (cs_struct *)(uintptr_t)ud;
++	/* A custom callback can change options between records. */
++	if (!h || h->arch != CS_ARCH_X86 ||
++	    (h->mode != CS_MODE_32 && h->mode != CS_MODE_64) ||
++	    X86_OUTPUT_UNSUPPORTED(h, false) || h->skipdata_setup.callback ||
++	    h->reg_access != X86_reg_access || h->reg_name != X86_reg_name ||
++	    h->insn_name != X86_insn_name || h->group_name != X86_group_name ||
++	    cs_mem_malloc != malloc || cs_mem_calloc != calloc ||
++	    cs_mem_realloc != realloc || cs_mem_free != free)
++		return cs_disasm_default(ud, buffer, size, offset, count, insn);
++
++	return cs_disasm_array(ud, buffer, size, offset, count, insn,
++			       readArrayRecord);
++}
+diff --git a/cs.c b/cs.c
+index 00085b20..8425e20f 100644
+--- a/cs.c
++++ b/cs.c
+@@ -41,14 +41,6 @@
+ #endif
+ #endif // defined(_KERNEL_MODE) && !defined(CAPSTONE_DIET)
+ 
+-#if !defined(CAPSTONE_HAS_OSXKERNEL) && !defined(CAPSTONE_DIET) && \
+-	!defined(_KERNEL_MODE)
+-#define INSN_CACHE_SIZE 32
+-#else
+-// reduce stack variable size for kernel/firmware
+-#define INSN_CACHE_SIZE 8
+-#endif
+-
+ // default SKIPDATA mnemonic
+ #ifndef CAPSTONE_DIET
+ #define SKIPDATA_MNEM ".byte"
+@@ -1585,231 +1577,17 @@ void cs_skipdata_opstr(char *opstr, const uint8_t *buffer, size_t size)
+ }
+ #endif
+ 
+-// dynamically allocate memory to contain disasm insn
+-// NOTE: caller must free() the allocated memory itself to avoid memory leaking
+-CAPSTONE_EXPORT
+-size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
+-			      uint64_t offset, size_t count, cs_insn **insn)
+-{
+-	struct cs_struct *handle;
+-	uint16_t insn_size;
+-	size_t c = 0, i;
+-	unsigned int f = 0; // index of the next instruction in the cache
+-	cs_insn *insn_cache; // cache contains disassembled instructions
+-	void *total = NULL;
+-	size_t total_size =
+-		0; // total size of output buffer containing all insns
+-	bool r;
+-	void *tmp;
+-	size_t skipdata_bytes;
+-	uint64_t offset_org; // save all the original info of the buffer
+-	size_t size_org;
+-	const uint8_t *buffer_org;
+-	unsigned int cache_size = INSN_CACHE_SIZE;
+-	size_t next_offset;
+-
+-	handle = (struct cs_struct *)(uintptr_t)ud;
+-	if (!handle) {
+-		// FIXME: how to handle this case:
+-		// handle->errnum = CS_ERR_HANDLE;
+-		return 0;
+-	}
+-
+-	handle->errnum = CS_ERR_OK;
+-
+-#ifdef CAPSTONE_USE_SYS_DYN_MEM
+-	if (count > 0 && count <= INSN_CACHE_SIZE)
+-		cache_size = (unsigned int)count;
+-#endif
+-
+-	// save the original offset for SKIPDATA
+-	buffer_org = buffer;
+-	offset_org = offset;
+-	size_org = size;
+-
+-	total_size = sizeof(cs_insn) * cache_size;
+-	total = cs_mem_calloc(sizeof(cs_insn), cache_size);
+-	if (total == NULL) {
+-		// insufficient memory
+-		handle->errnum = CS_ERR_MEM;
+-		return 0;
+-	}
+-
+-	insn_cache = total;
+-
+-	while (size > 0) {
+-		/* Preserve this selection across detail-allocation callbacks. */
+-		const bool scan = use_x86_scan(handle);
+-
+-		if (handle->detail_opt) {
+-			// allocate memory for @detail pointer
+-			insn_cache->detail =
+-				cs_mem_calloc(1, sizeof(cs_detail));
+-			if (!insn_cache->detail) {
+-				insn_cache = (cs_insn *)total;
+-				for (i = 0; i < c; i++, insn_cache++)
+-					cs_mem_free(insn_cache->detail);
+-
+-				cs_mem_free(total);
+-				*insn = NULL;
+-
+-				handle->errnum = CS_ERR_MEM;
+-				return 0;
+-			}
+-		} else {
+-			insn_cache->detail = NULL;
+-		}
++#include "cs_disasm_array.h"
+ 
+-		// save all the information for non-detailed mode
+-		insn_cache->address = offset;
+-#ifdef CAPSTONE_DIET
+-		// zero out mnemonic & op_str
+-		insn_cache->mnemonic[0] = '\0';
+-		insn_cache->op_str[0] = '\0';
+-#endif
+-
+-#ifdef CAPSTONE_X86_BATCH_OUTPUT
+-		/* A detail allocator can switch options after it supplies the
+-		 * slot. The full decoder owns that transition. */
+-		if (!scan && !handle->no_text &&
+-		    (!insn_cache->detail || handle->detail_opt) &&
+-		    X86_tryBatchOutput(handle, buffer, size, insn_cache,
+-				       &insn_size))
+-			r = true;
+-		else
+-#endif
+-			r = decode_insn(handle, buffer, size, insn_cache,
+-					&insn_size, scan, true);
+-		if (CS_DECODE_LIKELY(r)) {
+-			next_offset = insn_size;
+-		} else {
+-			// encounter a broken instruction
+-
+-			// free memory of @detail pointer
+-			if (handle->detail_opt) {
+-				cs_mem_free(insn_cache->detail);
+-			}
+-
+-			// if there is no request to skip data, or remaining data is too small,
+-			// then bail out
+-			if (!handle->skipdata || handle->skipdata_size > size)
+-				break;
+-
+-			if (handle->skipdata_setup.callback) {
+-				skipdata_bytes = handle->skipdata_setup.callback(
+-					buffer_org, size_org,
+-					(size_t)(offset - offset_org),
+-					handle->skipdata_setup.user_data);
+-				if (skipdata_bytes > size)
+-					// remaining data is not enough
+-					break;
+-
+-				if (!skipdata_bytes)
+-					// user requested not to skip data, so bail out
+-					break;
+-			} else
+-				skipdata_bytes = handle->skipdata_size;
+-
+-			// we have to skip some amount of data, depending on arch & mode
+-			// invalid ID for this "data" instruction
+-			insn_cache->id = 0;
+-			insn_cache->address = offset;
+-			insn_cache->size = (uint16_t)MIN(
+-				skipdata_bytes, sizeof(insn_cache->bytes));
+-			memcpy(insn_cache->bytes, buffer,
+-			       MIN(skipdata_bytes, sizeof(insn_cache->bytes)));
+-#ifdef CAPSTONE_DIET
+-			insn_cache->mnemonic[0] = '\0';
+-			insn_cache->op_str[0] = '\0';
++#ifdef CAPSTONE_X86_FIXED_BATCH
++CAPSTONE_INTERNAL size_t cs_disasm_default(
+ #else
+-			strncpy(insn_cache->mnemonic,
+-				handle->skipdata_setup.mnemonic,
+-				sizeof(insn_cache->mnemonic) - 1);
+-			cs_skipdata_opstr(insn_cache->op_str, buffer,
+-					  skipdata_bytes);
++CAPSTONE_EXPORT size_t CAPSTONE_API cs_disasm(
+ #endif
+-			insn_cache->detail = NULL;
+-
+-			next_offset = skipdata_bytes;
+-		}
+-
+-		// one more instruction entering the cache
+-		f++;
+-
+-		// one more instruction disassembled
+-		c++;
+-		if (count > 0 && c == count)
+-			// already got requested number of instructions
+-			break;
+-
+-		if (f == cache_size) {
+-			// full cache, so expand the cache to contain incoming insns
+-			cache_size = cache_size * 8 / 5; // * 1.6 ~ golden ratio
+-			size_t old_total_size = total_size;
+-			total_size += (sizeof(cs_insn) * cache_size);
+-			tmp = cs_mem_realloc(total, total_size);
+-			if (tmp == NULL) { // insufficient memory
+-				if (handle->detail_opt) {
+-					insn_cache = (cs_insn *)total;
+-					for (i = 0; i < c; i++, insn_cache++)
+-						cs_mem_free(insn_cache->detail);
+-				}
+-
+-				cs_mem_free(total);
+-				*insn = NULL;
+-				handle->errnum = CS_ERR_MEM;
+-				return 0;
+-			}
+-			// Zero reallocated memory to prevent
+-			// access to uninitialized memory down the line.
+-			memset(((uint8_t *)tmp) + old_total_size, 0,
+-			       total_size - old_total_size);
+-
+-			total = tmp;
+-			// continue to fill in the cache after the last instruction
+-			insn_cache = (cs_insn *)((char *)total +
+-						 sizeof(cs_insn) * c);
+-
+-			// reset f back to 0, so we fill in the cache from beginning
+-			f = 0;
+-		} else
+-			insn_cache++;
+-
+-		buffer += next_offset;
+-		size -= next_offset;
+-		offset += next_offset;
+-	}
+-
+-	if (!c) {
+-		// we did not disassemble any instruction
+-		cs_mem_free(total);
+-		total = NULL;
+-	} else if (f != cache_size) {
+-		// total did not fully use the last cache, so downsize it
+-		tmp = cs_mem_realloc(total,
+-				     total_size - (cache_size - f) *
+-							  sizeof(*insn_cache));
+-		if (tmp == NULL) { // insufficient memory
+-			// free all detail pointers
+-			if (handle->detail_opt) {
+-				insn_cache = (cs_insn *)total;
+-				for (i = 0; i < c; i++, insn_cache++)
+-					cs_mem_free(insn_cache->detail);
+-			}
+-
+-			cs_mem_free(total);
+-			*insn = NULL;
+-
+-			handle->errnum = CS_ERR_MEM;
+-			return 0;
+-		}
+-
+-		total = tmp;
+-	}
+-
+-	*insn = total;
+-
+-	return c;
++	csh ud, const uint8_t *buffer, size_t size, uint64_t offset,
++	size_t count, cs_insn **insn)
++{
++	return cs_disasm_array(ud, buffer, size, offset, count, insn, NULL);
+ }
+ 
+ CAPSTONE_EXPORT
+diff --git a/cs_disasm_array.h b/cs_disasm_array.h
+new file mode 100644
+index 00000000..5b645c9a
+--- /dev/null
++++ b/cs_disasm_array.h
+@@ -0,0 +1,254 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++#ifndef CS_DISASM_ARRAY_H
++#define CS_DISASM_ARRAY_H
++
++#include "cs_disasm_internal.h"
++
++#if !defined(CAPSTONE_HAS_OSXKERNEL) && !defined(CAPSTONE_DIET) && \
++	!defined(_KERNEL_MODE)
++#define INSN_CACHE_SIZE 32
++#else
++// reduce stack variable size for kernel/firmware
++#define INSN_CACHE_SIZE 8
++#endif
++
++typedef bool (*cs_array_reader)(cs_struct *, const uint8_t *, size_t,
++				cs_insn *, uint16_t *);
++
++#ifdef CAPSTONE_X86_FIXED_BATCH
++CAPSTONE_INTERNAL size_t cs_disasm_default(csh ud, const uint8_t *buffer,
++					  size_t size, uint64_t offset,
++					  size_t count, cs_insn **insn);
++#endif
++
++/* Both array entries use the same allocation, skip-data and cleanup logic. */
++CS_DECODE_INLINE size_t cs_disasm_array(csh ud, const uint8_t *buffer,
++				       size_t size, uint64_t offset, size_t count,
++				       cs_insn **insn, cs_array_reader reader)
++{
++	struct cs_struct *handle;
++	uint16_t insn_size;
++	size_t c = 0, i;
++	unsigned int f = 0; // index of the next instruction in the cache
++	cs_insn *insn_cache; // cache contains disassembled instructions
++	void *total = NULL;
++	size_t total_size =
++		0; // total size of output buffer containing all insns
++	bool r;
++	void *tmp;
++	size_t skipdata_bytes;
++	uint64_t offset_org; // save all the original info of the buffer
++	size_t size_org;
++	const uint8_t *buffer_org;
++	unsigned int cache_size = INSN_CACHE_SIZE;
++	size_t next_offset;
++
++	handle = (struct cs_struct *)(uintptr_t)ud;
++	if (!handle) {
++		// FIXME: how to handle this case:
++		// handle->errnum = CS_ERR_HANDLE;
++		return 0;
++	}
++
++	handle->errnum = CS_ERR_OK;
++
++#ifdef CAPSTONE_USE_SYS_DYN_MEM
++	if (count > 0 && count <= INSN_CACHE_SIZE)
++		cache_size = (unsigned int)count;
++#endif
++
++	// save the original offset for SKIPDATA
++	buffer_org = buffer;
++	offset_org = offset;
++	size_org = size;
++
++	total_size = sizeof(cs_insn) * cache_size;
++	total = cs_mem_calloc(sizeof(cs_insn), cache_size);
++	if (total == NULL) {
++		// insufficient memory
++		handle->errnum = CS_ERR_MEM;
++		return 0;
++	}
++
++	insn_cache = total;
++
++	while (size > 0) {
++		/* Preserve this selection across detail-allocation callbacks. */
++		const bool scan = use_x86_scan(handle);
++
++		if (handle->detail_opt) {
++			// allocate memory for @detail pointer
++			insn_cache->detail =
++				cs_mem_calloc(1, sizeof(cs_detail));
++			if (!insn_cache->detail) {
++				insn_cache = (cs_insn *)total;
++				for (i = 0; i < c; i++, insn_cache++)
++					cs_mem_free(insn_cache->detail);
++
++				cs_mem_free(total);
++				*insn = NULL;
++
++				handle->errnum = CS_ERR_MEM;
++				return 0;
++			}
++		} else {
++			insn_cache->detail = NULL;
++		}
++
++		// save all the information for non-detailed mode
++		insn_cache->address = offset;
++#ifdef CAPSTONE_DIET
++		// zero out mnemonic & op_str
++		insn_cache->mnemonic[0] = '\0';
++		insn_cache->op_str[0] = '\0';
++#endif
++
++		if (reader)
++			r = reader(handle, buffer, size, insn_cache, &insn_size);
++		else
++#ifdef CAPSTONE_X86_BATCH_OUTPUT
++		/* A detail allocator can switch options after it supplies the
++		 * slot. The full decoder owns that transition. */
++		if (!scan && !handle->no_text &&
++		    (!insn_cache->detail || handle->detail_opt) &&
++		    X86_tryBatchOutput(handle, buffer, size, insn_cache,
++				       &insn_size))
++			r = true;
++		else
++#endif
++			r = decode_insn(handle, buffer, size, insn_cache,
++					&insn_size, scan, true);
++		if (CS_DECODE_LIKELY(r)) {
++			next_offset = insn_size;
++		} else {
++			// encounter a broken instruction
++
++			// free memory of @detail pointer
++			if (handle->detail_opt) {
++				cs_mem_free(insn_cache->detail);
++			}
++
++			// if there is no request to skip data, or remaining data is too small,
++			// then bail out
++			if (!handle->skipdata || handle->skipdata_size > size)
++				break;
++
++			if (handle->skipdata_setup.callback) {
++				skipdata_bytes = handle->skipdata_setup.callback(
++					buffer_org, size_org,
++					(size_t)(offset - offset_org),
++					handle->skipdata_setup.user_data);
++				if (skipdata_bytes > size)
++					// remaining data is not enough
++					break;
++
++				if (!skipdata_bytes)
++					// user requested not to skip data, so bail out
++					break;
++			} else
++				skipdata_bytes = handle->skipdata_size;
++
++			// we have to skip some amount of data, depending on arch & mode
++			// invalid ID for this "data" instruction
++			insn_cache->id = 0;
++			insn_cache->address = offset;
++			insn_cache->size = (uint16_t)MIN(
++				skipdata_bytes, sizeof(insn_cache->bytes));
++			memcpy(insn_cache->bytes, buffer,
++			       MIN(skipdata_bytes, sizeof(insn_cache->bytes)));
++#ifdef CAPSTONE_DIET
++			insn_cache->mnemonic[0] = '\0';
++			insn_cache->op_str[0] = '\0';
++#else
++			strncpy(insn_cache->mnemonic,
++				handle->skipdata_setup.mnemonic,
++				sizeof(insn_cache->mnemonic) - 1);
++			cs_skipdata_opstr(insn_cache->op_str, buffer,
++					  skipdata_bytes);
++#endif
++			insn_cache->detail = NULL;
++
++			next_offset = skipdata_bytes;
++		}
++
++		// one more instruction entering the cache
++		f++;
++
++		// one more instruction disassembled
++		c++;
++		if (count > 0 && c == count)
++			// already got requested number of instructions
++			break;
++
++		if (f == cache_size) {
++			// full cache, so expand the cache to contain incoming insns
++			cache_size = cache_size * 8 / 5; // * 1.6 ~ golden ratio
++			size_t old_total_size = total_size;
++			total_size += (sizeof(cs_insn) * cache_size);
++			tmp = cs_mem_realloc(total, total_size);
++			if (tmp == NULL) { // insufficient memory
++				if (handle->detail_opt) {
++					insn_cache = (cs_insn *)total;
++					for (i = 0; i < c; i++, insn_cache++)
++						cs_mem_free(insn_cache->detail);
++				}
++
++				cs_mem_free(total);
++				*insn = NULL;
++				handle->errnum = CS_ERR_MEM;
++				return 0;
++			}
++			// Zero reallocated memory to prevent
++			// access to uninitialized memory down the line.
++			memset(((uint8_t *)tmp) + old_total_size, 0,
++			       total_size - old_total_size);
++
++			total = tmp;
++			// continue to fill in the cache after the last instruction
++			insn_cache = (cs_insn *)((char *)total +
++						 sizeof(cs_insn) * c);
++
++			// reset f back to 0, so we fill in the cache from beginning
++			f = 0;
++		} else
++			insn_cache++;
++
++		buffer += next_offset;
++		size -= next_offset;
++		offset += next_offset;
++	}
++
++	if (!c) {
++		// we did not disassemble any instruction
++		cs_mem_free(total);
++		total = NULL;
++	} else if (f != cache_size) {
++		// total did not fully use the last cache, so downsize it
++		tmp = cs_mem_realloc(total,
++				     total_size - (cache_size - f) *
++							  sizeof(*insn_cache));
++		if (tmp == NULL) { // insufficient memory
++			// free all detail pointers
++			if (handle->detail_opt) {
++				insn_cache = (cs_insn *)total;
++				for (i = 0; i < c; i++, insn_cache++)
++					cs_mem_free(insn_cache->detail);
++			}
++
++			cs_mem_free(total);
++			*insn = NULL;
++
++			handle->errnum = CS_ERR_MEM;
++			return 0;
++		}
++
++		total = tmp;
++	}
++
++	*insn = total;
++
++	return c;
++}
++
++#endif

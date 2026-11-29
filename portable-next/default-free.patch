@@ -1,0 +1,251 @@
+diff --git a/cs.c b/cs.c
+index 00085b20..35aabfa2 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1585,6 +1585,17 @@ void cs_skipdata_opstr(char *opstr, const uint8_t *buffer, size_t size)
+ }
+ #endif
+ 
++/* A custom allocator may change CS_OPT_DETAIL while resizing the array.
++ * Existing entries still own their individual detail allocations. */
++static void free_failed_disassembly(cs_insn *insns, size_t count, bool free_null)
++{
++	for (size_t i = 0; i < count; ++i) {
++		if (free_null || insns[i].detail)
++			cs_mem_free(insns[i].detail);
++	}
++	cs_mem_free(insns);
++}
++
+ // dynamically allocate memory to contain disasm insn
+ // NOTE: caller must free() the allocated memory itself to avoid memory leaking
+ CAPSTONE_EXPORT
+@@ -1593,7 +1604,7 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
+ {
+ 	struct cs_struct *handle;
+ 	uint16_t insn_size;
+-	size_t c = 0, i;
++	size_t c = 0;
+ 	unsigned int f = 0; // index of the next instruction in the cache
+ 	cs_insn *insn_cache; // cache contains disassembled instructions
+ 	void *total = NULL;
+@@ -1646,11 +1657,7 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
+ 			insn_cache->detail =
+ 				cs_mem_calloc(1, sizeof(cs_detail));
+ 			if (!insn_cache->detail) {
+-				insn_cache = (cs_insn *)total;
+-				for (i = 0; i < c; i++, insn_cache++)
+-					cs_mem_free(insn_cache->detail);
+-
+-				cs_mem_free(total);
++				free_failed_disassembly(total, c, true);
+ 				*insn = NULL;
+ 
+ 				handle->errnum = CS_ERR_MEM;
+@@ -1686,7 +1693,7 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
+ 			// encounter a broken instruction
+ 
+ 			// free memory of @detail pointer
+-			if (handle->detail_opt) {
++			if (insn_cache->detail || handle->detail_opt) {
+ 				cs_mem_free(insn_cache->detail);
+ 			}
+ 
+@@ -1749,13 +1756,7 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
+ 			total_size += (sizeof(cs_insn) * cache_size);
+ 			tmp = cs_mem_realloc(total, total_size);
+ 			if (tmp == NULL) { // insufficient memory
+-				if (handle->detail_opt) {
+-					insn_cache = (cs_insn *)total;
+-					for (i = 0; i < c; i++, insn_cache++)
+-						cs_mem_free(insn_cache->detail);
+-				}
+-
+-				cs_mem_free(total);
++				free_failed_disassembly(total, c, handle->detail_opt);
+ 				*insn = NULL;
+ 				handle->errnum = CS_ERR_MEM;
+ 				return 0;
+@@ -1790,14 +1791,7 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
+ 				     total_size - (cache_size - f) *
+ 							  sizeof(*insn_cache));
+ 		if (tmp == NULL) { // insufficient memory
+-			// free all detail pointers
+-			if (handle->detail_opt) {
+-				insn_cache = (cs_insn *)total;
+-				for (i = 0; i < c; i++, insn_cache++)
+-					cs_mem_free(insn_cache->detail);
+-			}
+-
+-			cs_mem_free(total);
++			free_failed_disassembly(total, c, handle->detail_opt);
+ 			*insn = NULL;
+ 
+ 			handle->errnum = CS_ERR_MEM;
+@@ -1815,10 +1809,19 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
+ CAPSTONE_EXPORT
+ void CAPSTONE_API cs_free(cs_insn *insn, size_t count)
+ {
+-	size_t i;
++	size_t i = 0;
++#if defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
++	!defined(_KERNEL_MODE)
++	/* Text-only arrays have no detail allocations. A custom free callback
++	 * must still see every slot, including null ones. */
++	if (cs_mem_free == free) {
++		while (i < count && !insn[i].detail)
++			++i;
++	}
++#endif
+ 
+-	// free all detail pointers
+-	for (i = 0; i < count; i++)
++	// free all remaining detail pointers
++	for (; i < count; i++)
+ 		cs_mem_free(insn[i].detail);
+ 
+ 	// then free pointer to cs_insn array
+diff --git a/tests/unit/api.c b/tests/unit/api.c
+index 0a86e462..d9745a04 100644
+--- a/tests/unit/api.c
++++ b/tests/unit/api.c
+@@ -81,6 +81,130 @@ static bool test_iterator_allocation(void)
+ 	return cs_option(0, CS_OPT_MEM, (size_t)&mem) == CS_ERR_OK && ok;
+ }
+ 
++/* The result array owns earlier details even if an allocator changes the
++ * handle option while finishing the array. */
++static csh array_handle;
++static void *last_array_detail;
++static bool disable_on_detail;
++
++static void *track_array_detail(size_t count, size_t size)
++{
++	void *p = calloc(count, size);
++	if (p && count == 1 && size == sizeof(cs_detail)) {
++		last_array_detail = p;
++		if (disable_on_detail)
++			cs_option(array_handle, CS_OPT_DETAIL, CS_OPT_OFF);
++	}
++	return p;
++}
++
++static void free_array_detail(void *p)
++{
++	if (p == last_array_detail)
++		last_array_detail = NULL;
++	free(p);
++}
++
++static void *reject_array_resize(void *p, size_t size)
++{
++	(void)p;
++	(void)size;
++	cs_option(array_handle, CS_OPT_DETAIL, CS_OPT_OFF);
++	return NULL;
++}
++
++static bool test_result_array_detail_ownership(void)
++{
++	const bool x86 = cs_support(CS_ARCH_X86);
++	if (!x86 && !cs_support(CS_ARCH_AARCH64))
++		return true;
++	const uint8_t x86_nop[] = { 0x90 };
++	const uint8_t arm_nop[] = { 0x1f, 0x20, 0x03, 0xd5 };
++	const uint8_t short_x86[] = { 0x0f };
++	uint8_t repeated[33 * sizeof(arm_nop)];
++	const uint8_t *nop = x86 ? x86_nop : arm_nop;
++	const size_t width = x86 ? sizeof(x86_nop) : sizeof(arm_nop);
++	if (cs_open(x86 ? CS_ARCH_X86 : CS_ARCH_AARCH64,
++		    x86 ? CS_MODE_32 : CS_MODE_LITTLE_ENDIAN, &array_handle))
++		return false;
++
++	for (size_t i = 0; i < 33; ++i)
++		memcpy(repeated + i * width, nop, width);
++	const struct {
++		const uint8_t *bytes;
++		size_t size;
++		bool disable_on_alloc;
++		cs_err error;
++	} cases[] = {
++		{ nop, width, false, CS_ERR_MEM }, /* Final shrink. */
++		{ x86 ? short_x86 : arm_nop, 1, true, CS_ERR_OK },
++		{ repeated, 33 * width, true, CS_ERR_MEM }, /* First growth. */
++	};
++
++	cs_opt_mem mem = { malloc, track_array_detail, reject_array_resize,
++			   free_array_detail, vsnprintf };
++	bool ok = cs_option(0, CS_OPT_MEM, (size_t)&mem) == CS_ERR_OK;
++	for (unsigned i = 0; ok && i < sizeof(cases) / sizeof(cases[0]); ++i) {
++		disable_on_detail = cases[i].disable_on_alloc;
++		ok = cs_option(array_handle, CS_OPT_DETAIL, CS_OPT_ON) == CS_ERR_OK;
++		cs_insn *insns = NULL;
++		size_t n = ok ? cs_disasm(array_handle, cases[i].bytes,
++					  cases[i].size, 0, 0, &insns) : 0;
++		ok = ok && !n && !insns && !last_array_detail &&
++		     cs_errno(array_handle) == cases[i].error;
++		if (last_array_detail)
++			free_array_detail(last_array_detail);
++		if (insns)
++			cs_free(insns, n);
++	}
++	mem.calloc = calloc;
++	mem.realloc = realloc;
++	mem.free = free;
++	ok = cs_option(0, CS_OPT_MEM, (size_t)&mem) == CS_ERR_OK && ok;
++	cs_close(&array_handle);
++	return ok;
++}
++
++
++static unsigned freed_slots;
++static void *observed_frees[5];
++
++static void record_result_free(void *p)
++{
++	if (freed_slots < sizeof(observed_frees) / sizeof(observed_frees[0]))
++		observed_frees[freed_slots] = p;
++	++freed_slots;
++	/* Check the addresses before freeing any objects. */
++}
++
++static bool test_result_free_callback(void)
++{
++	cs_insn *rows = calloc(3, sizeof(*rows));
++	if (!rows)
++		return false;
++	rows[1].detail = calloc(1, sizeof(*rows[1].detail));
++	if (!rows[1].detail) {
++		free(rows);
++		return false;
++	}
++	cs_opt_mem mem = { malloc, calloc, realloc, record_result_free,
++			   vsnprintf };
++	bool ok = cs_option(0, CS_OPT_MEM, (size_t)&mem) == CS_ERR_OK;
++	if (ok) {
++		freed_slots = 0;
++		cs_free(rows, 3);
++		cs_free(NULL, 0);
++		ok = freed_slots == 5 && !observed_frees[0] &&
++		     observed_frees[1] == rows[1].detail && !observed_frees[2] &&
++		     observed_frees[3] == rows && !observed_frees[4];
++	}
++	mem.free = free;
++	ok = cs_option(0, CS_OPT_MEM, (size_t)&mem) == CS_ERR_OK && ok;
++	free(rows[1].detail);
++	free(rows);
++	return ok;
++}
++
+ static bool test_iterator_results(void)
+ {
+ 	static const struct {
+@@ -203,6 +327,8 @@ int main()
+ 	result &= test_cs_mem_setup_fail();
+ 	result &= test_iterator_allocation();
+ 	result &= test_iterator_results();
++	result &= test_result_array_detail_ownership();
++	result &= test_result_free_callback();
+ 
+ 	if (result) {
+ 		printf("All tests passed.\n");
