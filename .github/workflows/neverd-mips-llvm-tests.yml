@@ -1,11 +1,11 @@
 name: NeverSight LLVM MIPS source tests
 on:
   push:
-    branches: [codex/mips-r22-fp-word-encoding]
+    branches: [codex/mips-r22-o32-fpr-abi]
 permissions:
   contents: read
 env:
-  LLVM_REVISION: 305c231283a1fa31d6052ff78446c307715a484e
+  LLVM_REVISION: c1cc128e790dbd381c80d93c0fea2d79261cfa09
 jobs:
   test:
     strategy:
@@ -69,6 +69,38 @@ jobs:
         run: |
           sudo apt-get install --yes --no-install-recommends g++-mipsel-linux-gnu qemu-user
           python host-qualification/.github/scripts/mips-exceptions/run.py
+      - name: Preserve the tested macOS compiler and linker
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --build build-mips16 --target llvm-ar clang-resource-headers --parallel 4
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib,json,subprocess,tarfile
+          root=Path.cwd()
+          build=root/'build-mips16'
+          evidence=root/'mips16-evidence'
+          names=['clang','ld.lld','llc','llvm-ar','llvm-mc','llvm-objdump','llvm-readobj','FileCheck']
+          commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          tree=subprocess.check_output(['git','rev-parse','HEAD^{tree}'],text=True).strip()
+          assert json.loads((evidence/'complete.json').read_bytes())['source']==commit
+          for name in ['clang','ld.lld']:
+              assert commit in subprocess.check_output([build/'bin'/name,'--version'],text=True)
+          resource=Path(subprocess.check_output([build/'bin/clang','-print-resource-dir'],text=True).strip())
+          assert resource.parent==build/'lib/clang' and (resource/'include/stddef.h').is_file()
+          paths=[build/'bin'/n for n in names]+sorted(x for x in (resource/'include').rglob('*') if x.is_file())
+          manifest={}
+          archive=evidence/'mac-fork-tools.tar.gz'
+          with tarfile.open(archive,'w:gz',compresslevel=1,dereference=True) as tar:
+              for path in paths:
+                  name=path.relative_to(build).as_posix()
+                  assert name not in manifest
+                  tar.add(path,arcname=name,recursive=False)
+                  with path.open('rb') as f:manifest[name]=hashlib.file_digest(f,'sha256').hexdigest()
+          with archive.open('rb') as f:digest=hashlib.file_digest(f,'sha256').hexdigest()
+          (evidence/'mac-fork-tools.json').write_text(json.dumps(dict(source=commit,tree=tree,archive=digest,files=manifest),sort_keys=True)+'\n')
+          PY
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
