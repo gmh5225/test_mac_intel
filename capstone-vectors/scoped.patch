@@ -1,39 +1,68 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 8d525a08..75582b14 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -256,6 +256,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTON
-      OR (capstone_enabled_architectures STREQUAL "RISCV" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")))
-     set_property(SOURCE cs.c APPEND PROPERTY
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_SPLIT_ALIAS_TEXT>")
-+    if(capstone_enabled_architectures STREQUAL "PPC" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
-+        set_property(SOURCE arch/PowerPC/PPCMapping.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_PPC_CANONICAL_CR>")
-+    endif()
- endif()
- 
- if(capstone_enabled_architectures STREQUAL "WASM")
-diff --git a/include/capstone/ppc.h b/include/capstone/ppc.h
-index 532af50f..106aee8b 100644
---- a/include/capstone/ppc.h
-+++ b/include/capstone/ppc.h
-@@ -255,13 +255,18 @@ static inline ppc_pred PPC_get_branch_pred(uint8_t bi, uint8_t bo,
- 		return PPC_get_no_hint_pred(
- 			(ppc_pred)((bo | PPC_BO_TEST_CR) & ~PPC_BO_CR_CMP));
+diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
+index a337d4a9..0206ccdd 100644
+--- a/arch/PowerPC/PPCDisassembler.c
++++ b/arch/PowerPC/PPCDisassembler.c
+@@ -399,30 +399,25 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 			    void *Info)
+ {
+ #ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
+-	/* Only these primary opcodes can reach a prefixed or extension decoder. */
+-	if (BytesLen >= 4) {
+-		const uint32_t word = readBytes32(MI, Bytes);
+-		const unsigned major = word >> 26;
+-		if (major != PPC_PREFIX_MAJOR &&
+-		    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major))) {
+-			*Size = 4;
+-			return decodeInstruction_4(DecoderTable32, MI, word,
+-						   Address, NULL);
+-		}
++	if (BytesLen < 4) {
++		*Size = 0;
++		return MCDisassembler_Fail;
  	}
-+#ifdef CAPSTONE_PPC_CANONICAL_CR
-+	/* Discard the CTR condition. The hint normalization below also
-+	 * discards the low CTR comparison bit of a CR predicate. */
-+	bo |= PPC_BO_DECR_CTR;
+-#endif
+-	// If this is an 8-byte prefixed instruction, handle it here.
+-	// Note: prefixed instructions aren't technically 8-byte entities - the
+-	// prefix
+-	//       appears in memory at an address 4 bytes prior to that of the base
+-	//       instruction regardless of endianness. So we read the two pieces and
+-	//       rebuild the 8-byte instruction.
+-	// TODO: In this function we call decodeInstruction several times with
+-	//       different decoder tables. It may be possible to only call once by
+-	//       looking at the top 6 bits of the instruction.
++	const uint32_t word = readBytes32(MI, Bytes);
++	const unsigned major = word >> 26;
++	*Size = 4;
++	if (major != PPC_PREFIX_MAJOR &&
++	    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major)))
++		return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
++	/* A prefixed instruction stores its prefix first in either endianness. */
++	if (major == PPC_PREFIX_MAJOR && BytesLen >= 8 &&
++	    PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs)) {
++		const uint32_t Prefix = word;
 +#else
- 	if (TestCR && DecrCTR) {
- 		// The CR-bit condition without the CTR condition.
- 		unsigned cr_bo_cond = (bo | PPC_BO_DECR_CTR) & ~PPC_BO_CTR_CMP;
- 		return PPC_get_no_hint_pred(
- 			(ppc_pred)(((bi % 4) << 5) | cr_bo_cond));
- 	}
--	// BO doesn't need any separation
+ 	if (PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
+ 	    BytesLen >= 8) {
+ 		uint32_t Prefix = readBytes32(MI, Bytes);
 +#endif
- 	return PPC_get_no_hint_pred((ppc_pred)(((bi % 4) << 5) | bo));
- }
+ 		uint32_t BaseInst = readBytes32(MI, Bytes + 4);
+ 		uint64_t Inst = BaseInst | (uint64_t)Prefix << 32;
+ 		DecodeStatus result = decodeInstruction_4(DecoderTable64, MI,
+@@ -433,6 +428,9 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 		}
+ 	}
  
++#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
++	const uint32_t Inst = word;
++#else
+ 	// Get the four bytes of the instruction.
+ 	*Size = 4;
+ 	if (BytesLen < 4) {
+@@ -442,6 +440,7 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 
+ 	// Read the instruction in the proper endianness.
+ 	uint64_t Inst = readBytes32(MI, Bytes);
++#endif
+ 
+ 	if (PPC_fixedFeature(MI->csh->mode, PPC_FeatureQPX)) {
+ 		DecodeStatus result = decodeInstruction_4(DecoderTableQPX32, MI,

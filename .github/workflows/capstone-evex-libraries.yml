@@ -1,7 +1,7 @@
-name: Verify the real six-backend NeverD library and linked consumer for the dedicated PowerPC change
+name: Verify the normal NeverD Capstone archive, objects and x86 consumer with the dedicated single-read PPC change
 on:
   push:
-    branches: [codex/ppc-current-neverd-archive]
+    branches: [codex/ppc-read-product-identity]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 0de4cde0b60d53054aab0e94970fa603f2c51e26
+          ref: 3f80d4533eca83e50d543c07c9ff54b0e8cc2dc8
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -55,6 +55,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-ppc-condition-link-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: neverd-ppc-read-link-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
