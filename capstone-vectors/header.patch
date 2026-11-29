@@ -1,0 +1,160 @@
+diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
+index 639b4745..d1d9a500 100644
+--- a/arch/X86/X86Disassembler.c
++++ b/arch/X86/X86Disassembler.c
+@@ -336,7 +336,7 @@ static int
+ decodeEVEXInstruction(InternalInstruction *insn, const uint8_t *code,
+ 		      size_t code_len, cs_mode mode,
+ 		      bool *scalar_compare_p2_normalized,
+-		      uint8_t *original_scalar_compare_p2)
++		      uint8_t *original_scalar_compare_p2, MCInst *fullInst)
+ {
+ 	const uint8_t *decode_code = code;
+ 	size_t decode_size = code_len;
+@@ -582,7 +582,15 @@ decodeEVEXInstruction(InternalInstruction *insn, const uint8_t *code,
+ 		}
+ 	}
+ 
+-	const int ret = decodeInstruction(insn, decode_code, decode_size, mode);
++	/* A plain register form needs no displacement repair. APX and scalar
++	 * compare normalization retain their original restoration order. */
++	const int ret =
++		fullInst && mode == CS_MODE_64 && decode_code == code &&
++				code_len >= 6 && code[0] == 0x62 &&
++				x86HasEVEXFixedBits(code[1], code[2]) &&
++				code[5] >= 0xc0 ?
++			decodeEVEXRegisters64(insn, code, code_len, fullInst) :
++			decodeInstruction(insn, decode_code, decode_size, mode);
+ 
+ 	/* No further byte reads follow decoding; keep the input pointer valid
+ 	 * when the local normalization buffer goes out of scope. */
+@@ -660,7 +668,10 @@ getInstructionAfterExtensions(csh ud, const uint8_t *code, size_t code_len,
+ 	if (extension_opcode == 0x62)
+ 		ret = decodeEVEXInstruction(&insn, code, code_len, handle->mode,
+ 					    &scalar_compare_p2_normalized,
+-					    &original_scalar_compare_p2);
++					    &original_scalar_compare_p2,
++					    scanOnly || (handle->no_text &&
++							 !handle->detail_opt) ?
++						    NULL : instr);
+ 	else if (scanOnly || (handle->no_text && !handle->detail_opt)) {
+ 		ret = decodeInstructionScan(&insn, code, code_len, handle->mode,
+ 					    instr, size);
+@@ -670,12 +681,12 @@ getInstructionAfterExtensions(csh ud, const uint8_t *code, size_t code_len,
+ 	} else {
+ 		ret = decodeInstructionFull(&insn, code, code_len, handle->mode,
+ 					    instr, size);
+-		if (ret == X86_DECODE_OPERANDS_READY) {
+-			operands_ready = true;
+-			ret = 0;
+-		}
+ 	}
+ 
++	if (ret == X86_DECODE_OPERANDS_READY) {
++		operands_ready = true;
++		ret = 0;
++	}
+ 	if (ret) {
+ 		return false;
+ 	} else {
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 197453cb..b5669e69 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -488,6 +488,12 @@ X86_DECODE_INLINE bool readVexPrefix(struct InternalInstruction *insn,
+ 	return false;
+ }
+ 
++X86_DECODE_INLINE uint8_t evexRexPrefix(uint8_t p0, uint8_t p1)
++{
++	return 0x40 | (wFromEVEX3of4(p1) << 3) | (rFromEVEX2of4(p0) << 2) |
++	       (xFromEVEX2of4(p0) << 1) | bFromEVEX2of4(p0);
++}
++
+ /*
+  * readPrefixes - Consumes all of an instruction's prefix bytes, and marks the
+  *   instruction as having them.  Also sets the instruction's default operand,
+@@ -660,7 +666,7 @@ legacyPrefixesRead:
+ 		} else {
+ 			if ((insn->mode == MODE_64BIT ||
+ 			     (byte1 & 0xc0) == 0xc0) &&
+-			    ((~byte1 & 0xc) == 0xc) && ((byte2 & 0x4) == 0x4)) {
++			    x86HasEVEXFixedBits(byte1, byte2)) {
+ 				insn->vectorExtensionType = TYPE_EVEX;
+ 			} else {
+ 				unconsumeByte(insn); /* unconsume byte1 */
+@@ -683,23 +689,10 @@ legacyPrefixesRead:
+ 				return PREFIX_READ_INVALID;
+ 			}
+ 
+-			/* We simulate the REX prefix for simplicity's sake */
+-			if (insn->mode == MODE_64BIT) {
+-				insn->rexPrefix =
+-					0x40 |
+-					(wFromEVEX3of4(
+-						 insn->vectorExtensionPrefix[2])
+-					 << 3) |
+-					(rFromEVEX2of4(
+-						 insn->vectorExtensionPrefix[1])
+-					 << 2) |
+-					(xFromEVEX2of4(
+-						 insn->vectorExtensionPrefix[1])
+-					 << 1) |
+-					(bFromEVEX2of4(
+-						 insn->vectorExtensionPrefix[1])
+-					 << 0);
+-			}
++			if (insn->mode == MODE_64BIT)
++				insn->rexPrefix = evexRexPrefix(
++					insn->vectorExtensionPrefix[1],
++					insn->vectorExtensionPrefix[2]);
+ 
+ 			// dbgprintf(insn, "Found EVEX prefix 0x%hhx 0x%hhx 0x%hhx 0x%hhx",
+ 			// 		insn->vectorExtensionPrefix[0], insn->vectorExtensionPrefix[1],
+@@ -3095,6 +3088,24 @@ int decodeInstructionFull(struct InternalInstruction *insn, const uint8_t *code,
+ 				     false, mcInst);
+ }
+ 
++int decodeEVEXRegisters64(struct InternalInstruction *insn, const uint8_t *code,
++			  size_t codeSize, MCInst *mcInst)
++{
++	initializeInstructionHeader(insn, code, codeSize, CS_MODE_64);
++	insn->readerCursor = 4;
++	insn->vectorExtensionType = TYPE_EVEX;
++	memcpy(insn->vectorExtensionPrefix, code, 4);
++	insn->rexPrefix = evexRexPrefix(code[1], code[2]);
++	setInstructionSizes(insn, false, false);
++	if (readOpcode(insn, false, false) || getID(insn, CS_MODE_64) ||
++	    insn->instructionID == 0 || checkPrefix(insn))
++		return X86_SCAN_INVALID;
++	(void)mcInst;
++	if (readOperands(insn) || finishDecodedInstruction(insn, true))
++		return X86_SCAN_INVALID;
++	return X86_SCAN_RAW_READY;
++}
++
+ enum { X86_SCAN_NOT_HANDLED = 3 };
+ 
+ /* Only the compact readers see this state. Generic/raw decoding starts its
+diff --git a/arch/X86/X86DisassemblerDecoder.h b/arch/X86/X86DisassemblerDecoder.h
+index ae3428b5..44fc81e7 100644
+--- a/arch/X86/X86DisassemblerDecoder.h
++++ b/arch/X86/X86DisassemblerDecoder.h
+@@ -694,6 +694,17 @@ int decodeInstruction(struct InternalInstruction *insn, const uint8_t *code,
+ 
+ struct MCInst;
+ 
++/* Bits fixed by the original EVEX decoder after APX normalization. */
++static inline bool x86HasEVEXFixedBits(uint8_t p0, uint8_t p1)
++{
++	return (p0 & 0x0c) == 0 && (p1 & 0x04) != 0;
++}
++
++/* The caller supplies an unprefixed, unmodified 64-bit EVEX encoding with
++ * a complete register ModR/M. RAW_READY still requires translation. */
++int decodeEVEXRegisters64(struct InternalInstruction *insn, const uint8_t *code,
++			  size_t codeSize, struct MCInst *mcInst);
++
+ /* Private scan result; raw decoding retains its existing 0/-1 contract. */
+ enum X86DecodeScanResult {
+ 	X86_SCAN_INVALID = -1,

@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'memory', 'typed')
+    stages=('base', 'header', 'fused')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -18,6 +18,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             sp.run(['clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('score-'+stage)],check=True)
         else:shutil.copyfile(w/'runner',w/'score-base')
         exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
+        import profile_windows
+        profile_windows.visit(r,w,base,lib,ice_lib,flags,stage,cases,save)
         objects[stage]={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o')}
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from elftools.elf.elffile import ELFFile
@@ -33,7 +35,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 all_functions.setdefault(key,[]).append([sym.entry.st_value,sym.entry.st_size])
             for key,v in all_functions.items():v.sort()
             save('layout-'+stage,dict(sections=sections,functions=all_functions))
-            names.update(('X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch'))
+            names.update(('decodeEVEXRegisters64','decodeEVEXInstruction','decodeInstructionScan','decodeInstructionFull','X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch'))
             for z in el.get_section_by_name('.symtab').iter_symbols():
                 if z.name in names and z.entry.st_size and isinstance(z.entry.st_shndx,int):
                     sec=el.get_section(z.entry.st_shndx);start=z.entry.st_value-sec['sh_addr'];raw=sec.data()[start:start+z.entry.st_size]
@@ -48,17 +50,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
     diff={}
-    assert len(objects['base'])==60 and len(objects['memory'])==len(objects['typed'])==61
-    new={k for k in objects['memory']if k not in objects['base']}
-    assert len(new)==1 and Path(next(iter(new))).name=='X86VexOutputMiss64.c.o'
-    assert set(objects['base'])|new==set(objects['memory'])==set(objects['typed'])
-    for a,b in [('base','memory'),('base','typed'),('memory','typed')]:
-        changes={Path(k).name for k in set(objects[a])&set(objects[b]) if objects[a][k]!=objects[b][k]}
-        if a=='base':
-            expected={'X86VectorFallback64.c.o'}
-            assert expected<=changes<=expected|({'X86VexRegisterImmediate.c.o'} if b=='typed'else set()),(a,b,changes)
-        else:assert 'X86VexOutputMiss64.c.o' in changes and changes<={'X86VexOutputMiss64.c.o','X86VexRegisterImmediate.c.o'},changes
-        diff[a+'/'+b]=sorted(changes)
+    assert len(objects['base'])==60 and all(obj.keys()==objects['base'].keys() for obj in objects.values())
+    for a,b in [('base','header'),('base','fused'),('header','fused')]:
+        changed={Path(k).name for k,v in objects[a].items()if objects[b][k]!=v}
+        assert 'X86DisassemblerDecoder.c.o' in changed and changed<={'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'},(a,b,changed)
+        diff[a+'/'+b]=sorted(changed)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
     for case,(mode,f,index,bits)in cases.items():
