@@ -65,10 +65,21 @@ jobs:
         with:
           persist-credentials: false
       - name: Probe CPUID, EPC and SGX driver access
+        id: cpuid
         run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} neverd-sgx-capabilities/probe.py --output sgx-capabilities
       - name: Query Windows Hypervisor Platform entry controls
         if: inputs.hosted_hardware && runner.os == 'Windows'
         run: python neverd-sgx-capabilities/windows_capabilities.py sgx-capabilities/whp.json
+      - name: Attempt x64 SGX and SGX2 creation in the current Windows process
+        if: ${{ !cancelled() && inputs.hosted_hardware && runner.os == 'Windows' && steps.cpuid.outcome == 'success' }}
+        run: python neverd-sgx-capabilities/windows_sgx_create.py sgx-capabilities
+      - name: Execute the BTF toggle and out-of-SMM RSM in isolated x64 WHP guests
+        if: ${{ !cancelled() && inputs.hosted_hardware && runner.os == 'Windows' && steps.cpuid.outcome == 'success' }}
+        shell: bash
+        run: |
+          clang -std=c11 -O2 -Wall -Wextra -Werror neverd-sgx-capabilities/whp/probe.c \
+            neverd-sgx-capabilities/whp/guest.S -lWinHvPlatform -o whp-probe.exe
+          python neverd-sgx-capabilities/whp/check.py whp-probe.exe sgx-capabilities
       - name: Query Intel Hypervisor.framework SMM entry controls
         if: inputs.hosted_hardware && runner.os == 'macOS'
         run: |
