@@ -64,6 +64,19 @@ try:
    run('cmake','--build',active_build,'--target','capstone_static',*units,'--parallel','4')
    commands=json.loads((active_build/'compile_commands.json').read_bytes())
    assert {'X86VectorFallback64.c','X86MemoryFallback32.c'} <= {Path(v['file']).name for v in commands}
+   import re,shlex
+   rows_att=[z for z in commands if Path(z['file']).name=='X86ATTInstPrinter.c']
+   assert len(rows_att)==1
+   command=shlex.split(rows_att[0]['command']);command=command[:command.index('-o')]
+   assert ('-DX86_ATT_VECTOR_REGISTER_NAMES' in command)==(tag=='fixed' and os.uname().machine=='x86_64'),command
+   if tag=='fixed':
+    names=(s/'arch/X86/X86GenRegisterName.inc').read_text()
+    (w/'original-att-register-names.inc').write_text(names)
+    total=sum(bool(v.strip())for v in re.search(r'RegAsmOffset\[\]\s*=\s*\{([^}]+)\}',names)[1].split(','))
+    driver=r/'register-stream.c';exe=w/'stream';archive=active_build/'libcapstone.a'
+    run(*command,'-I',s,'-I',w,'-DLEGACY_REGS='+str(total),driver,archive,'-o',exe)
+    streams=json.loads(sp.check_output([exe],text=True));assert streams['names']==340 and streams['states']==11206400 and streams['callbacks']==4169760
+    save('vector-stream',streams)
    result=sp.run(['ctest','--test-dir',active_build,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],capture_output=True,text=True)
    (e/(tag+'-static-ctest.txt')).write_text(result.stdout+result.stderr)
    if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
