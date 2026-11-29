@@ -1,7 +1,7 @@
-name: Compare the published alias release with iced and verify its six-backend consumer against its predecessor
+name: Separate per-handle lookup allocation from the canonical IFMA decoder in PuTTY and libmvec
 on:
   push:
-    branches: [codex/released-aarch64-alias-x86-iced]
+    branches: [codex/compare-ifma-lookup-allocation-geometry]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-aarch64-alias-split-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ifma-lookup-geometry-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

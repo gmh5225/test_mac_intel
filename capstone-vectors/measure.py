@@ -63,14 +63,18 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
-    before=dict(archive=sha(lib),program=sha(w/'runner'),objects={x.relative_to(build).as_posix():sha(x)for x in build.rglob('*.c.o')})
-    patch=r/'candidate.patch';assert sha(patch)==q['sha256'];run('git','-C',base,'apply','--index','--reverse',patch)
-    assert get('git','-C',base,'write-tree').strip()==m['previous_tree'];run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-    run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'parent')
-    after=dict(archive=sha(lib),program=sha(w/'parent'),objects={x.relative_to(build).as_posix():sha(x)for x in build.rglob('*.c.o')})
-    assert before==after and len(before['objects'])>=60;save('mixed-identity',dict(before=before,after=after))
-    from observe import measure_all
-    measure_all(r,w,cases,save)
+    import shlex
+    row=next(v for v in rd(build/'compile_commands.json') if Path(v['file']).name=='X86Mapping.c')
+    cmd=shlex.split(row['command']);cmd[cmd.index('-o')+1]=str(w/'control.o');cmd[cmd.index('-c')+1]=str(r/'observe-open.c')
+    run(*cmd,'-I',base,cwd=row['directory'])
+    wraps=['-Wl,--wrap=cs_open','-Wl,--wrap=cs_malloc'];patch=r/'candidate.patch';assert sha(patch)==q['sha256']
+    for stage in ('base','fixed'):
+        if stage=='fixed':
+            run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==q['tree']
+            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        run('clang++',w/'driver.o',w/'control.o',lib,ice_lib,*wraps,*flags,'-o',w/(stage+'-linked'))
+    from heap import measure
+    measure(w,cases,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
