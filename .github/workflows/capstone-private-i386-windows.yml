@@ -1,7 +1,7 @@
-name: Exercise fixed-footprint VEX memory records in eight native configurations and static and shared clients
+name: Verify dedicated RISC-V on native Windows Linux and macOS Release and DIET
 on:
   push:
-    branches: [codex/fixed-footprint-portable-consumers]
+    branches: [codex/dedicated-riscv-portability]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -14,10 +14,10 @@ jobs:
           - { host: ubuntu-22.04, arch: x86_64, profile: gcc }
           - { host: ubuntu-24.04, arch: x86_64, profile: clang }
           - { host: ubuntu-24.04-arm, arch: arm64, profile: clang }
-          - { host: windows-2022, arch: amd64, profile: noatt }
+          - { host: windows-2022, arch: amd64, profile: full }
           - { host: windows-2022, arch: amd64_x86, profile: full }
           - { host: windows-2022, arch: amd64_x86, profile: diet }
-          - { host: macos-15, arch: arm64, profile: reduced }
+          - { host: macos-15, arch: arm64, profile: full }
           - { host: macos-15-intel, arch: x86_64, profile: full }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 175
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: footprint-configuration-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: dedicated-riscv-portable-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
