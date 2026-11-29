@@ -159,6 +159,7 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
                 layout="base.ld",
                 sectionLayout="section.ld",
                 section=".calc.update",
+                linuxPageSize=65536,
             ),
         )
         staged = folder / "updated" / "calc.o"
