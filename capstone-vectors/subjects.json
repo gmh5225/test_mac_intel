@@ -1,34 +1,22 @@
 {
   "base": {
-    "commit": "63c95dea4674398d2a7382ba5914f7c7528f9c3c",
-    "parent": "727dc6bbcc62f8c695b6700e2e434cabbe8537db",
-    "tree": "87e5e74c38afdda33e49acd3131ab8d5748c9ea8",
-    "sha256": "dd34ea0ecdcdfaed5d0204436188bb90591725f03929cdd8c769b9e3d9356341"
-  },
-  "fixed": {
+    "commit": "037c6c53bd28aeb95da08d362e54f5e50e382c21",
     "parent": "63c95dea4674398d2a7382ba5914f7c7528f9c3c",
-    "commit": "a1c4905e966a6f275ada590889dfde0ba2e053e5",
-    "tree": "f43f4b1a045b52370c859bbbc0bb14d707fa9793",
-    "sha256": "1c192c471a4ac38b1bebd5562fb16063b0dbd441b38e69e1aefea02011939b02"
+    "tree": "6db535ca572a19e0d68e94af3ce3b794786b82ac",
+    "sha256": "a12a6c99b8183a70721a96e8020e89aef0d6f652e3c03ab2c3195ea041f44f88"
   },
-  "iced": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
-  "neverd": "5ed05608b8cb69b0034ecf84a956855ca37813d0",
-  "blends": {
-    "parent": "a1c4905e966a6f275ada590889dfde0ba2e053e5",
-    "commit": "b032b0fc12f5e24ad31a9898496c1de92d280e05",
-    "tree": "bb53e52f7cb8427ef18398139b5430da44036a1f",
-    "sha256": "47aff95974864d34e5613f48c61fc3dec8589a328a4ff54dd653810218dc9014"
+  "reader": {
+    "parent": "037c6c53bd28aeb95da08d362e54f5e50e382c21",
+    "commit": "01b3968d72ef61f631f8356cdf286907fe560546",
+    "tree": "e462de76542938ea49904a946eb5f3a77b109e07",
+    "sha256": "c8420e907ca9413dfe3f03939be440b0897c1b76aae7ddb3e2eb8c663d553c1b"
   },
-  "perms": {
-    "parent": "a1c4905e966a6f275ada590889dfde0ba2e053e5",
-    "commit": "c8294ca625bbe94d84296eecf7630a5b02e37283",
-    "tree": "4ae1ef1499b569d0b2edb33de3539442446cfe98",
-    "sha256": "61f0e691895fe51dbbcec4350d4088e1c58fffb962c429e3f06e0d25b7d82363"
+  "split": {
+    "parent": "037c6c53bd28aeb95da08d362e54f5e50e382c21",
+    "commit": "154d67f113ce922b4d49e185582fc7f20cc75a76",
+    "tree": "e4afcb68c76af850825bd6f94fec0efb56b2ea8d",
+    "sha256": "a061655c3a0b06c51f5e91133b42a701ca8a5e69e740017bfe3520be4c67f33a"
   },
-  "both": {
-    "parent": "c8294ca625bbe94d84296eecf7630a5b02e37283",
-    "commit": "e362871b88126c2a7039e7d67d4e79d3a4acee22",
-    "tree": "f2adc02dfc1676aa3b8a9bad5f45d8e905b488ae",
-    "sha256": "47aff95974864d34e5613f48c61fc3dec8589a328a4ff54dd653810218dc9014"
-  }
+  "neverd": "a8a4e8af2e70961009aa6339f00965c938f4214c",
+  "iced": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31"
 }
