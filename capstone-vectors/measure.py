@@ -32,22 +32,22 @@ try:
     save('inputs',dict(count=len(words),reg_fields=sum(len(a)>1 for a in oracle),digest=hashlib.sha256(req.read_bytes()).hexdigest()))
     build=w/'build';common=['-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_X86_SUPPORT=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=OFF']
     run('cmake','-S',src,'-B',build,*common)
-    for tag in ('base','shared',):
+    for tag in ('base','metadata','select'):
         git(src,'restore','--source','HEAD','--staged','--worktree','--','.')
         if tag!='base':git(src,'apply','--index',r/(tag+'.patch'))
         assert git(src,'write-tree')==q[tag]['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4');lib,=build.rglob('libcapstone.a')
         run('clang++','-std=c++17','-O2','-I',src,'-I',src/'include',r/'records.cpp',lib,'-o',w/'records')
         run('clang','-O2','-I',src/'include',r/'unit.c',lib,'-o',w/'unit')
-        unit=sp.run([w/'unit'],capture_output=True,text=True);save('unit-'+tag,dict(rc=unit.returncode,diagnostic=unit.stderr));assert (unit.returncode!=0 and 'byte=80' in unit.stderr) if tag=='base' else unit.returncode==0
+        unit=sp.run([w/'unit'],capture_output=True,text=True);save('unit-'+tag,dict(rc=unit.returncode,diagnostic=unit.stderr));assert (unit.returncode!=0 and 'byte=80' in unit.stderr) if tag!='select' else unit.returncode==0
         for api in ('bulk','iter','native'):
-            for choice in (('raw','effective') if tag=='base' else ('raw',)):
+            for choice in (('raw','effective') if tag=='metadata' else ('raw',)):
                 pipe([w/'records',api,choice],req,w/(tag+'-'+api+'-'+choice))
     reports={}
-    for tag in ('shared',):
+    for tag in ('select',):
         for api in ('bulk','iter','native'):
-            original=(w/('base-'+api+'-raw')).read_text().splitlines()
-            expected=(w/('base-'+api+'-effective')).read_text().splitlines()
+            original=(w/('metadata-'+api+'-raw')).read_text().splitlines()
+            expected=(w/('metadata-'+api+'-effective')).read_text().splitlines()
             result=(w/(tag+'-'+api+'-raw')).read_text().splitlines()
             counts=collections.Counter();examples=[]
             for (bits,raw),truth,old,norm,new in zip(words,oracle,original,expected,result,strict=True):
@@ -64,7 +64,7 @@ try:
             reports[tag+'/'+api]=dict(counts=counts,examples=examples)
     save('domain',reports)
     for panel in reports.values():
-        z=panel['counts'];assert not panel['examples'] and z['changed-16']>1000 and z['changed-32']>1000 and z['changed-64']>0,panel
+        z=panel['counts'];assert not panel['examples'] and z['changed-16']>1000 and z['changed-32']>1000 and z.get('changed-64',0)==0,panel
     save('complete',dict(complete=True,source=q,host=platform.machine(),platform=platform.system(),domain=reports))
 finally:
     size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))

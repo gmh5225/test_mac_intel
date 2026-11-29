@@ -1,7 +1,7 @@
-name: Compare the shared descriptor reader on the release tree against hardware and iced
+name: Check the encoded register nibble against iced, actual execution and metadata-correct 64-bit records
 on:
   push:
-    branches: [codex/released-shared-vector-corpus]
+    branches: [codex/projected-vector-register-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-shared-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: projected-is4-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
