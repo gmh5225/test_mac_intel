@@ -1,7 +1,7 @@
-name: Measure VPERMIL2 metadata and the common embedded-register reader on the released mixed PowerPC tree
+name: Measure demand-driven RISC-V expansion on eight binaries and x86 and foreign controls
 on:
   push:
-    branches: [codex/released-ppc-shared-embedded]
+    branches: [codex/expanded-riscv-eight-coreutils]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-shared-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-expanded-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
