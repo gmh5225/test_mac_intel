@@ -1,7 +1,7 @@
-name: Test the published PPC parent and both predicate families in NeverD with freshly built LLVM
+name: Verify and time the vector register correction and blend writer against the deployed predicate release
 on:
   push:
-    branches: [codex/standalone-ppc-products]
+    branches: [codex/is4-shipping-mode-products]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 3f80d4533eca83e50d543c07c9ff54b0e8cc2dc8
+          ref: a8a4e8af2e70961009aa6339f00965c938f4214c
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: standalone-ppc-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: is4-shipping-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
