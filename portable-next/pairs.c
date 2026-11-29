@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #ifdef TEST_PRIVATE
 extern bool X86_disasmIterText(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
@@ -42,6 +43,10 @@ static int inspect(csh handle, cs_insn *insn, const uint8_t *code, size_t size, 
     record(&left, sizeof(left));
     record(&pc, sizeof(pc));
     if (insn->detail != storage) return 2;
+    if (ok && getenv("SHOW_REDUCED_REGISTERS")) {
+        for (size_t i = 0; i < size; ++i) fprintf(stderr, "%02x", code[i]);
+        fprintf(stderr, " %u %u %s %s\n", (unsigned)insn->id, (unsigned)insn->size, insn->mnemonic, insn->op_str);
+    }
     insn->detail = NULL;
     record(insn, sizeof(*insn));
     insn->detail = storage;

@@ -38,6 +38,8 @@ try:
   if os.sys.platform=='linux':
    scope='static' if enabled else 'joint'
    objects.setdefault(scope,{})[tag]={str(f.relative_to(build)):sha(f.read_bytes())for f in build.rglob('*.c.o')if any(k in str(f)for k in ('CMakeFiles/capstone.dir/','CMakeFiles/capstone_x86_native.dir/','CMakeFiles/capstone_x86_iter32.dir/','CMakeFiles/capstone_x86_iter64.dir/'))}
+ assert profile=='reduced'
+ observed_pairs={}
  for tag in ('corrected','vector','both'):
   git('restore','--source=HEAD','--staged','--worktree','--','.')
   patch('corrected')
@@ -74,7 +76,13 @@ try:
      stats=list(map(int,sp.check_output([exe,ns,str(int(route=='fixed'))]).split()))
      assert len(stats)==3 and stats[0]>0 and stats[2]
      if profile=='reduced' and driver in ('vexmem','pairs'):
-      assert stats[1]==0,(driver,typ,route,stats)
+      if driver=='vexmem':assert stats[:2]==[250880,0],(driver,typ,route,stats)
+      else:
+       assert stats[:2]==[26016,96],(driver,typ,route,stats)
+       ret=sp.run([exe,ns,str(int(route=='fixed'))],env=dict(os.environ,SHOW_REDUCED_REGISTERS='1'),capture_output=True,check=True,text=True)
+       lines=ret.stderr.splitlines()
+       assert list(map(int,ret.stdout.split()))==stats and len(lines)==stats[1]
+       observed_pairs[tag+'/'+typ+'/'+route]=lines
      else:
       assert 0<stats[1]<stats[0],(driver,typ,route,stats)
      assert driver not in ('branches',) or stats[1]>20000
@@ -106,6 +114,8 @@ try:
   else:
    assert change(a,b)<={'X86VexRegisterImmediate.c.o'}
   assert change(b,c)==({'X86ATTInstPrinter.c.o'}if scope=='static' and platform.machine().lower() in ('x86_64','amd64')else set())
+ assert all(lines==observed_pairs['corrected/static/public']for lines in observed_pairs.values())
+ save('retained-registers',observed_pairs['corrected/static/public'])
  save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows,objects=objects))
 finally:
  n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))
