@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'clear', 'mapped')
+    stages=('base', 'common', 'aligned')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -51,7 +51,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert not reports or reports['base']==spans;reports[stage]=spans
     diff={}
     assert len(objects['base'])==60 and all(obj.keys()==objects['base'].keys() for obj in objects.values())
-    for a,b in [('base','clear'),('base','mapped'),('clear','mapped')]:
+    for a,b in [('base','common'),('base','aligned'),('common','aligned')]:
         changed={Path(k).name for k,v in objects[a].items()if objects[b][k]!=v}
         assert changed <= {'X86InstPrinterCommon.c.o'},(a,b,changed)
         diff[a+'/'+b]=sorted(changed)
