@@ -1,7 +1,7 @@
-name: Verify outlined VEX3 memory records in eight native static and shared configurations
+name: Verify integrated VEX3 formatter trees on eight native static and shared clients
 on:
   push:
-    branches: [codex/outlined-vex3-portability]
+    branches: [codex/combined-vex3-native-clients]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 1776b87a1888efccab631e062d02f16e2b7ca59e
+          ref: 98bc2b2f7432dbb9ee0459175bdd1b97844e3a65
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: outlined-vex3-configuration-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: combined-formatter-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
