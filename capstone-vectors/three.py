@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'families', 'memory', 'pairs')
+    stages=('base', 'ppc', 'fixed', 'blends')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -53,10 +53,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        allowed={'families':{'X86Mapping.c.o','X86InstPrinterCommon.c.o'},'memory':{'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o'},'pairs':{'X86PublicOutput.c.o','X86VexRegisterImmediate.c.o'}}
-        if platform.machine()=='aarch64' and b=='memory':assert not delta
-        if platform.machine()=='aarch64' and b=='pairs':assert delta<={'X86VexRegisterImmediate.c.o'}
-        elif not (platform.machine()=='aarch64' and b=='memory'):assert delta and delta<=allowed[b],(b,delta)
+        wanted={'ppc':set(), 'fixed':{'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'}, 'blends':{'X86VexRegisterImmediate.c.o'}}
+        if b=='fixed':assert 'X86Disassembler.c.o' in delta and delta<=wanted[b],(b,delta)
+        else:assert delta==wanted[b],(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
@@ -77,12 +76,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 expected[engine]=list(map(int,get(w/'reference',engine,str(mode),str(reps),f,index,bits).split()))[2:]
             assert expected['capstone']==expected['bulk'],(case,expected)
         else:
-            # The released text-enabled bulk record retains both floating and integer families.
+            # The released text-enabled bulk record retains both floating and integer ppc.
             # Suppress the text checksum only in this untimed scan reference.
             typed=list(map(int,get(w/'reference','bulk',str(mode),str(reps),f,index,bits).split()))[2:]
             expected={k:typed for k in ('bulk','capstone','private')}
         for stage,engine,copy in tags:
-            want=expected[engine] if stage!='base' and engine in expected else digests['base',engine,'']
+            want=digests['base',engine,'']
             assert digests[stage,engine,copy]==want,(case,stage,engine,digests[stage,engine,copy],want)
         save('oracle-'+case.replace('/','-'),dict(bulk=expected,checks={stage+'/'+engine:digests[stage,engine,'']for stage in stages for engine in engines}))
         rng=random.Random('three linked subjects '+case);blocks=[]

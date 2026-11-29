@@ -5,7 +5,7 @@ import shutil
 
 class FixedProgram:
     def __init__(self, work, stem, save):
-        stages = ('base', 'families', 'memory', 'pairs')
+        stages = ('base', 'ppc', 'fixed', 'blends')
         digest = lambda data: hashlib.sha256(data).hexdigest()
         raw = {}
         for stage in stages:
@@ -14,7 +14,7 @@ class FixedProgram:
             raw[stage]=original
         size=max(map(len,raw.values()))
         padded={k:v+bytes(size-len(v)) for k,v in raw.items()}
-        self.data={k:memoryview(v)for k,v in padded.items()}
+        self.data={k:fixedview(v)for k,v in padded.items()}
         spans=[]
         for off in range(0,size,4096):
             end=min(size,off+4096)
