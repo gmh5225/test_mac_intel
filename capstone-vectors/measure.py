@@ -71,7 +71,7 @@ try:
     isa=platform.machine()
     assert len(before['objects'])>=60 and set(before['objects'])==set(after['objects'])
     changed=[Path(k).name for k in before['objects']if before['objects'][k]!=after['objects'][k]]
-    assert changed==(['X86Vex32Output.c.o']if isa=='x86_64' else []) and (before['archive']!=after['archive'])==bool(changed) and (before['program']!=after['program'])==bool(changed)
+    assert changed==(['X86Sse64Output.c.o']if isa=='x86_64' else []) and (before['archive']!=after['archive'])==bool(changed) and (before['program']!=after['program'])==bool(changed)
     save('mixed-identity',dict(before=before,after=after,changed=changed))
     shutil.copyfile(w/'parent',w/'prior-runner')
     from pair import compare_releases
