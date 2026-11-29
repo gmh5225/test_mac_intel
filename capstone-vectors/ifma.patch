@@ -1,43 +1,405 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e565d13fcde7ee779fc49256900b60803446fee0..05ce98bc2d517104fbf0888199408a21a7014aa4 100644
+index e565d13fcde7ee779fc49256900b60803446fee0..7e88cb51b500655ca3251f8af3f67cc4efff954f 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1163,9 +1163,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     else()
-         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
--        # On AArch64 hosts, handle RIP-relative VEX3 sources in the vector fallback.
-+        # On AArch64 hosts, reuse the VEX3 base-memory writer in the vector fallback.
-         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
--            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RIP_MEMORY>")
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
-     endif()
- endif()
- add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
+@@ -1140,8 +1140,15 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+    AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
+     target_compile_definitions(capstone_build_settings INTERFACE
+         "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
++    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
++        set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
++    endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++        # The fixed AMD64 fallback has already identified a three-byte VEX prefix.
++        set_property(SOURCE arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_RECORD>")
+         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD>")
+         set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
+index 654caa7e25bc9aed5fceb8eef80c30ee00778e6a..d65bd4ae1da2033bdb336e2571a8576789ed5c45 100644
+--- a/arch/PowerPC/PPCDisassembler.c
++++ b/arch/PowerPC/PPCDisassembler.c
+@@ -392,6 +392,13 @@ static DecodeStatus decodeCRBitMOperand(MCInst *Inst, uint64_t Imm,
+ }
+ 
+ #include "PPCGenDisassemblerTables.inc"
++#ifdef PPC_ALIGN_DIRECT_DECODER
++/* Retain the table dispatcher's alignment after the shorter prefix reader. */
++static DecodeStatus directInstruction_4(const uint8_t *Table, MCInst *MI,
++					uint64_t insn, uint64_t Address,
++					const void *Decoder)
++	__attribute__((aligned(8)));
++#endif
+ #include "PPCGenDirectDecoder.inc"
+ 
+ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
+index 63590acce5177aa00f09839944a35eab70c38881..68c19d1465fc77330d7573d2c16fa02a77b119f9 100644
+--- a/arch/X86/X86GenMappingCounts.inc
++++ b/arch/X86/X86GenMappingCounts.inc
+@@ -11322,22 +11322,22 @@ static const uint16_t x86_mapping_counts[] = {
+ 	0, // X86_VPERMI2Wrr
+ 	0, // X86_VPERMI2Wrrk
+ 	0, // X86_VPERMI2Wrrkz
+-	0, // X86_VPERMIL2PDYmr
+-	0, // X86_VPERMIL2PDYrm
+-	0, // X86_VPERMIL2PDYrr
+-	0, // X86_VPERMIL2PDYrr_REV
++	1024, // X86_VPERMIL2PDYmr
++	1024, // X86_VPERMIL2PDYrm
++	1024, // X86_VPERMIL2PDYrr
++	1024, // X86_VPERMIL2PDYrr_REV
+ 	1024, // X86_VPERMIL2PDmr
+ 	1024, // X86_VPERMIL2PDrm
+ 	1024, // X86_VPERMIL2PDrr
+-	0, // X86_VPERMIL2PDrr_REV
+-	0, // X86_VPERMIL2PSYmr
+-	0, // X86_VPERMIL2PSYrm
+-	0, // X86_VPERMIL2PSYrr
+-	0, // X86_VPERMIL2PSYrr_REV
++	1024, // X86_VPERMIL2PDrr_REV
++	1024, // X86_VPERMIL2PSYmr
++	1024, // X86_VPERMIL2PSYrm
++	1024, // X86_VPERMIL2PSYrr
++	1024, // X86_VPERMIL2PSYrr_REV
+ 	1024, // X86_VPERMIL2PSmr
+ 	1024, // X86_VPERMIL2PSrm
+ 	1024, // X86_VPERMIL2PSrr
+-	0, // X86_VPERMIL2PSrr_REV
++	1024, // X86_VPERMIL2PSrr_REV
+ 	1024, // X86_VPERMILPDYmi
+ 	1024, // X86_VPERMILPDYri
+ 	1024, // X86_VPERMILPDYrm
+diff --git a/arch/X86/X86MappingInsn.inc b/arch/X86/X86MappingInsn.inc
+index c7f53f887f45d7d72379b203f567049e76e4d20b..35a67844f0ae95c83ce7bd76c88d0d01fe120eee 100644
+--- a/arch/X86/X86MappingInsn.inc
++++ b/arch/X86/X86MappingInsn.inc
+@@ -68361,28 +68361,28 @@
+ {
+ 	X86_VPERMIL2PDYmr, X86_INS_VPERMIL2PD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PDYrm, X86_INS_VPERMIL2PD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PDYrr, X86_INS_VPERMIL2PD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+-	X86_VPERMIL2PDYrr_REV, X86_INS_VPERMILPD, 0,
++	X86_VPERMIL2PDYrr_REV, X86_INS_VPERMIL2PD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+@@ -68410,35 +68410,35 @@
+ {
+ 	X86_VPERMIL2PDrr_REV, X86_INS_VPERMIL2PD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PSYmr, X86_INS_VPERMIL2PS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PSYrm, X86_INS_VPERMIL2PS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PSYrr, X86_INS_VPERMIL2PS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+-	X86_VPERMIL2PSYrr_REV, X86_INS_VPERMILPS, 0,
++	X86_VPERMIL2PSYrr_REV, X86_INS_VPERMIL2PS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+@@ -68466,7 +68466,7 @@
+ {
+ 	X86_VPERMIL2PSrr_REV, X86_INS_VPERMIL2PS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
+index 38831ec83a141f55dd3e956795847a641f6c280f..735a67881a77b1261d40b3ca2ec2489c683c3972 100644
+--- a/arch/X86/X86MappingInsnOp.inc
++++ b/arch/X86/X86MappingInsnOp.inc
+@@ -48830,22 +48830,22 @@
+ 
+ {	/* X86_VPERMIL2PDYmr, X86_INS_VPERMIL2PD: vpermil2pd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PDYrm, X86_INS_VPERMIL2PD: vpermil2pd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PDYrr, X86_INS_VPERMIL2PD: vpermil2pd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+-{	/* X86_VPERMIL2PDYrr_REV, X86_INS_VPERMILPD: vpermilpd */
++{	/* X86_VPERMIL2PDYrr_REV, X86_INS_VPERMIL2PD: vpermil2pd */
+ 	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PDmr, X86_INS_VPERMIL2PD: vpermil2pd */
+@@ -48865,27 +48865,27 @@
+ 
+ {	/* X86_VPERMIL2PDrr_REV, X86_INS_VPERMIL2PD: vpermil2pd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PSYmr, X86_INS_VPERMIL2PS: vpermil2ps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PSYrm, X86_INS_VPERMIL2PS: vpermil2ps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PSYrr, X86_INS_VPERMIL2PS: vpermil2ps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+-{	/* X86_VPERMIL2PSYrr_REV, X86_INS_VPERMILPS: vpermilps */
++{	/* X86_VPERMIL2PSYrr_REV, X86_INS_VPERMIL2PS: vpermil2ps */
+ 	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PSmr, X86_INS_VPERMIL2PS: vpermil2ps */
+@@ -48905,7 +48905,7 @@
+ 
+ {	/* X86_VPERMIL2PSrr_REV, X86_INS_VPERMIL2PS: vpermil2ps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMILPDYmi, X86_INS_VPERMILPD: vpermilpd */
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 8a139246d7856a4de5e64f85e7491fbd32fe8492..45bf8c71deebc2f05f3af23a705cc2ff97261036 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -96,6 +96,14 @@ X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 			      const struct X86SimpleRegister regs[4][16],
+ 			      bool wide);
+ 
++#ifdef X86_VEX3_MEMORY_RECORD
++/* The fixed AMD64 fallback has identified C4. */
++CAPSTONE_INTERNAL bool
++X86_writeVex3Record64(cs_struct *handle, const uint8_t *code, size_t size,
++		      cs_insn *insn, uint16_t *insn_size,
++		      const struct X86SimpleRegister regs[4][16]);
++#endif
++
+ /* Six bytes, bare EVEX, register ModR/M and 64-bit mode were checked by the iterator. */
+ CAPSTONE_INTERNAL bool X86_writePlainEvexRegisters(cs_struct *handle,
+ 						   const uint8_t *code,
 diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 727b69e9678d9c1e1765b6b5445a905fab15b0ef..a2b6a60328817d97422ccafea4b87143e15cf4b5 100644
+index 727b69e9678d9c1e1765b6b5445a905fab15b0ef..c022129543341c80872186ecc30282b6ee58cfd4 100644
 --- a/arch/X86/X86VectorFallback64.c
 +++ b/arch/X86/X86VectorFallback64.c
-@@ -27,7 +27,7 @@
- #endif
- 
- #include "X86GenSimpleOutput.inc"
--#if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_RIP_MEMORY)
-+#if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_BASE_MEMORY)
- #include "X86VexBaseMemory.h"
- #endif
- #define X86_LEGACY_PACKED_MEMORY
-@@ -212,8 +212,11 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 	if (size >= 10 && code[0] == 0x62 && (code[5] & 0xc7) == 5 &&
- 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
- 		return true;
--#ifdef X86_VEX3_RIP_MEMORY
--	if (size >= 9 && code[0] == 0xc4 && (code[4] & 0xc7) == 5 &&
-+#ifdef X86_VEX3_BASE_MEMORY
-+	if (size >= 5 && code[0] == 0xc4 && code[4] < 0xc0 &&
-+	    ((code[4] & 0xc7) == 5 ||
-+	     ((code[1] & 31) == 2 && (code[2] & 0x83) == 0x81 &&
-+	      (code[3] & 0xfe) == 0xb4)) &&
- 	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
- 	    writeVexBaseMemory(code, size, 3, insn, insn_size,
+@@ -219,10 +219,17 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
  			       x86_simple_registers[3]))
+ 		return true;
+ #endif
++#ifdef X86_VEX3_MEMORY_RECORD
++	if (code[0] == 0xc4 &&
++	    X86_writeVex3Record64(handle, code, size, insn, insn_size,
++				  x86_simple_registers))
++		return true;
++#else
+ 	if (code[0] == 0xc4 &&
+ 	    X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
+ 					  x86_simple_registers, true))
+ 		return true;
++#endif
+ 	if (size >= 4 && (code[0] == 0x66 || (code[0] & 0xfe) == 0xf2)) {
+ 		const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
+ 		const unsigned offset = 4 + (rex != 0);
+diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
+index 3fe8460ff01fb2977252a1fc9d86809ada073ee8..182a664132f18e938c781331601504ecb3dcb5bd 100644
+--- a/arch/X86/X86VexRegisterImmediate.c
++++ b/arch/X86/X86VexRegisterImmediate.c
+@@ -108,5 +108,27 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 	writeUnsignedImmediate(out, code[5]);
+ 	return true;
+ }
++#ifdef X86_VEX3_MEMORY_RECORD
++#include "X86VexBaseMemory.h"
++
++bool X86_writeVex3Record64(cs_struct *handle, const uint8_t *code, size_t size,
++			  cs_insn *insn, uint16_t *insn_size,
++			  const struct X86SimpleRegister regs[4][16])
++{
++	if (size < 5)
++		return false;
++	if (code[4] < 0xc0) {
++		/* Map 0F38, W1, 66, B4/B5 select the two IFMA memory rows. */
++		if ((code[1] & 31) != 2 || (code[2] & 0x83) != 0x81 ||
++		    (code[3] & 0xfe) != 0xb4)
++			return false;
++		return !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++		       writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
++	}
++	return X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
++					     regs, true);
++}
++#endif
++
+ #endif
+ #endif
+diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
+index 298f0db1854a065174f0ccdc0d7c63d5e056c590..0974f0e27870ac67a27c434e46bd696e1abf40d7 100644
+--- a/tests/unit/CMakeLists.txt
++++ b/tests/unit/CMakeLists.txt
+@@ -110,6 +110,9 @@ if(CAPSTONE_X86_SUPPORT)
+     list(APPEND UNIT_TEST_SOURCES x86_scan_batch.c x86_call_target.c x86_immediate_size.c)
+     list(APPEND UNIT_TEST_SOURCES x86_mapping_counts.c)
+     list(APPEND UNIT_TEST_SOURCES x86_vex_ifma.c)
++    if(NOT CAPSTONE_X86_REDUCE)
++        list(APPEND UNIT_TEST_SOURCES x86_vpermil2_metadata.c)
++    endif()
+     if(NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE)
+         list(APPEND UNIT_TEST_SOURCES x86_simple_output.c)
+         list(APPEND UNIT_TEST_SOURCES x86_valign_access.c)
+diff --git a/tests/unit/x86_vpermil2_metadata.c b/tests/unit/x86_vpermil2_metadata.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..ae3fdbb119a7b9dbd4bd0993365efc0445a40531
+--- /dev/null
++++ b/tests/unit/x86_vpermil2_metadata.c
+@@ -0,0 +1,73 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#include <capstone/capstone.h>
++#include <stdio.h>
++
++static bool check_form(csh handle, bool att, bool pd, bool wide, bool reverse,
++		       bool memory)
++{
++	const uint8_t bytes[] = { 0xc4,
++				  0xe3,
++				  (uint8_t)(0x49 | (wide << 2) |
++					    (reverse << 7)),
++				  (uint8_t)(pd ? 0x49 : 0x48),
++				  (uint8_t)(memory ? 0x10 : 0xd3),
++				  0x43 };
++	cs_insn *insn;
++	if (cs_disasm(handle, bytes, sizeof(bytes), 0, 1, &insn) != 1)
++		return false;
++	const unsigned id = pd ? X86_INS_VPERMIL2PD : X86_INS_VPERMIL2PS;
++	bool ok = insn->size == sizeof(bytes) && insn->id == id;
++	if (!cs_support(CS_SUPPORT_DIET)) {
++		const cs_x86 *x = &insn->detail->x86;
++		const unsigned rm = reverse ? 3 : 2;
++		ok = ok && cs_insn_group(handle, insn, X86_GRP_XOP) &&
++		     x->op_count == 5;
++		for (unsigned i = 0; ok && i < 5; ++i) {
++			const cs_x86_op *op = &x->operands[att ? 4 - i : i];
++			if (i == 4)
++				ok = op->type == X86_OP_IMM && op->imm == 3;
++			else
++				ok = op->type == (i == rm && memory ?
++							  X86_OP_MEM :
++							  X86_OP_REG) &&
++				     op->access == (i == 0 ? CS_AC_WRITE :
++							     CS_AC_READ) &&
++				     op->size == (wide ? 32 : 16);
++		}
++	}
++	if (!ok)
++		fprintf(stderr,
++			"VPERMIL2 id=%u pp=%02x op=%02x modrm=%02x att=%d\n",
++			insn->id, bytes[2], bytes[3], bytes[4], att);
++	cs_free(insn, 1);
++	return ok;
++}
++
++int main(void)
++{
++	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
++	for (unsigned m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m) {
++		csh handle;
++		if (cs_open(CS_ARCH_X86, modes[m], &handle) ||
++		    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON))
++			return 1;
++		for (unsigned syntax = 0; syntax < 2; ++syntax) {
++			cs_err err = cs_option(handle, CS_OPT_SYNTAX,
++					       syntax ? CS_OPT_SYNTAX_ATT :
++							CS_OPT_SYNTAX_INTEL);
++			if (syntax &&
++			    (err == CS_ERR_X86_ATT || err == CS_ERR_DIET))
++				continue;
++			if (err)
++				return 1;
++			for (unsigned form = 0; form < 16; ++form)
++				if (!check_form(handle, syntax, form & 1,
++						form & 2, form & 4, form & 8))
++					return 1;
++		}
++		cs_close(&handle);
++	}
++	return 0;
++}

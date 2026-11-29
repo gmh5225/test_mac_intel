@@ -1,14 +1,42 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7e88cb51b500655ca3251f8af3f67cc4efff954f..9b24c8cf46e2dc7840d2047108f6f7a67bd05b9d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1170,9 +1170,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     else()
+         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
+-        # On AArch64 hosts, handle RIP-relative VEX3 sources in the vector fallback.
++        # On AArch64 hosts, reuse the VEX3 memory writer for complete address windows.
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RIP_MEMORY>")
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
+     endif()
+ endif()
+ add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
 diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index a2b6a60328817d97422ccafea4b87143e15cf4b5..45b4cd23166d5a9453e8aeffcf04d6ec47ea6a70 100644
+index c022129543341c80872186ecc30282b6ee58cfd4..4d4ef968a89e194ec57081227d06b89cedf2c32f 100644
 --- a/arch/X86/X86VectorFallback64.c
 +++ b/arch/X86/X86VectorFallback64.c
-@@ -214,9 +214,6 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -27,7 +27,7 @@
+ #endif
+ 
+ #include "X86GenSimpleOutput.inc"
+-#if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_RIP_MEMORY)
++#if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_BASE_MEMORY)
+ #include "X86VexBaseMemory.h"
+ #endif
+ #define X86_LEGACY_PACKED_MEMORY
+@@ -212,8 +212,10 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 	if (size >= 10 && code[0] == 0x62 && (code[5] & 0xc7) == 5 &&
+ 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
  		return true;
- #ifdef X86_VEX3_BASE_MEMORY
- 	if (size >= 5 && code[0] == 0xc4 && code[4] < 0xc0 &&
--	    ((code[4] & 0xc7) == 5 ||
--	     ((code[1] & 31) == 2 && (code[2] & 0x83) == 0x81 &&
--	      (code[3] & 0xfe) == 0xb4)) &&
+-#ifdef X86_VEX3_RIP_MEMORY
+-	if (size >= 9 && code[0] == 0xc4 && (code[4] & 0xc7) == 5 &&
++#ifdef X86_VEX3_BASE_MEMORY
++	/* Three VEX bytes, opcode, ModR/M and disp32 cover every base
++	 * address handled here. Shorter tails use the ordinary decoder. */
++	if (size >= 9 && code[0] == 0xc4 && code[4] < 0xc0 &&
  	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
  	    writeVexBaseMemory(code, size, 3, insn, insn_size,
  			       x86_simple_registers[3]))

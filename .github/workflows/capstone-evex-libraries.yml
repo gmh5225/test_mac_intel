@@ -1,7 +1,7 @@
-name: Verify the widened VEX3 base-memory dispatcher on exact public and private records and page boundaries
+name: Verify the complete host-specific VEX3 memory implementation against the x86-64-only revision (domain)
 on:
   push:
-    branches: [codex/existing-vex-memory-domain]
+    branches: [codex/capstone-host-memory-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: existing-vex3-memory-domains-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: host-memory-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
