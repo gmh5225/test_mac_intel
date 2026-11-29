@@ -1,12 +1,12 @@
 name: NeverSight LLVM MIPS packages
 on:
   push:
-    branches: [codex/mips-r20-compressed-eh]
+    branches: [codex/mips-r21-cursor-ip]
     paths: ['.github/workflows/neverd-mips-llvm-packages.yml']
 permissions:
   contents: read
 env:
-  LLVM_REVISION: fdc434ee78ce15f30b884cdb2a5957c386be3e29
+  LLVM_REVISION: a4fd66862e9367b2bc1d10286ce9e4fc6f81c83c
 jobs:
   build:
     name: build ${{ matrix.name }}
