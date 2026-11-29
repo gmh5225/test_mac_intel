@@ -1,7 +1,7 @@
-name: Compare both i386 byte writers and VEX tuple decoding on real PE ELF and five target architectures on four Macs
+name: Verify the Intel macOS short encoding copy on PuTTY, OpenSSL, SIMD, four zlib images and five other backends
 on:
   push:
-    branches: [codex/darwin-verified-memory-byte-writers]
+    branches: [codex/macos-i386-memory-copy-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: darwin-copies-and-ifma-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: darwin-real-memory-copy-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

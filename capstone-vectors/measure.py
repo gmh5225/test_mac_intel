@@ -14,7 +14,7 @@ def interval(values):
         return next(k for k in range(1,n+1) if 40*sum(math.comb(n,i)*k**i*(n-k)**(n-i) for i in range(n//2+1,n+1))>=q*n**n)-1
     return [statistics.median(x),x[rank(1)],x[rank(39)]]
 def compare(key,cmd):
-    tags=[t+dup for t in ('base','bounded','fields','ifma')for dup in ('','+copy')]
+    tags=[t+dup for t in ('base','bounded','scoped')for dup in ('','+copy')]
     def go(tag,n):return list(map(int,get(*cmd(tag.partition('+')[0],n)).split()))
     warm={t:go(t,1) for t in tags};assert all(v[2:]==warm['base'][2:]for v in warm.values())
     n=max(1,math.ceil(22e6/min(v[0]for v in warm.values())))
@@ -80,13 +80,38 @@ try:
         assert records==[[z['valid'],z['invalid']]]*2
         for mode in (0,1,2):cases[name+'/'+str(mode)]=(mode,f,path,bits)
     assert len(cases)==12
+    import itertools
+    core=rd(r/'core-programs.json')
+    for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
+    run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
+    inputs=rd(w/'inputs.json');(w/'inputs.json').write_text(json.dumps({n:v for n,v in inputs.items()if n in core['samples']}))
+    sys.path.insert(0,str(w));import pe_panels,frozen_deb
+    run(sys.executable,'-B',w/'libmvec.py');raw=rd(w/'libmvec.json')
+    fixtures=list(itertools.chain([('libmvec-amd64',64,w/'libmvec.text',[(0,raw['bytes'],raw['address'])],raw)],pe_panels.prepare(w),frozen_deb.prepare(w)))
+    assert {row[0]for row in fixtures}==set(core["samples"])
+    for name,bits,f,spans,_ in fixtures:
+        spec=core['provenance'][name]
+        assert sha(f)==spec['text_sha256']
+        selected=[s for s in spans if tuple(s) not in {tuple(a[:3]) for a in spec['excluded_incompatible_extents']}]
+        path=w/(name+'.tsv')
+        def emit(v):path.write_text(''.join('%d %d %d\n'%tuple(a) for a in v))
+        emit(selected)
+        if core['samples'][name]=='simd-functions':
+            view=[list(map(int,z.split())) for z in get(w/'vectors',str(bits),f,path).splitlines()]
+            assert len(view)==len(selected)
+            selected=[s for s,x in zip(selected,view)if x[1]>=8 and x[1]>=.15*x[0]];emit(selected)
+        assert sha(path)==spec['extent_sha256']
+        checks=[list(map(int,row.split()))for row in get(w/'runner','audit','0','1',f,path,str(bits)).splitlines()]
+        assert len(checks)==len(selected) and all(z[3]==z[4] and z[1]==z[5] for z in checks)
+        for mode in (0,1,2):cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
+    assert len(cases)==30
     from training import fetch
     foreign=fetch(r,w);assert len(foreign)==5;save('foreign-corpus',foreign)
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
     for route in ('public','fixed'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/('records-'+route+'.cpp'),'-o',w/('records-'+route))
-    identities={};targets={t:rd(r/(t+'.json'))for t in ('bounded','fields','ifma')}
-    for tag in ('base','bounded','fields','ifma'):
+    identities={};targets={t:rd(r/(t+'.json'))for t in ('bounded','scoped')}
+    for tag in ('base','bounded','scoped'):
         run('git','-C',base,'restore','--source=HEAD','--staged','--worktree','--','.')
         if tag!='base':
             spec=targets[tag];patch=r/(tag+'.patch')
@@ -103,19 +128,19 @@ try:
         identities[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),objects={str(f.relative_to(build)):sha(f)for f in build.rglob('*.c.o')})
     changed={tag:[f for f,h in identities['base']['objects'].items() if identities[tag]['objects'][f]!=h]for tag in targets}
     save('compiled',dict(source=targets,changed=changed,images=identities))
-    for tag in ('bounded','fields'):
-        assert [Path(f).name for f in changed[tag]]==['X86Vex32Output.c.o'],changed[tag]
-    fx=[Path(f).name for f in changed['ifma']]
-    assert 'X86DisassemblerDecoder.c.o' in fx and all(n.startswith('X86') for n in fx),fx
+    assert [Path(f).name for f in changed['bounded']]==['X86Vex32Output.c.o']
+    active=platform.machine()=='x86_64'
+    ref='bounded' if active else 'base'
+    assert identities['scoped']==identities[ref],(platform.machine(),changed)
     timing={};checks={}
-    for name,z in subjects_meta.items():
+    for name in dict.fromkeys(key.split('/')[0]for key in cases):
         _,image,ext,bits=cases[name+'/1']
         checks[name]={t+'/'+route:get(w/('records-'+route),w/'base.dylib',w/(t+'.dylib'),image,ext,bits).splitlines()for t in targets for route in ('public','fixed')}
         assert all(len(v)==4 and all(t==v[0]for t in v) for v in checks[name].values())
         for mode in (0,1,2):
             for route in ('capstone','private'):
                 key=route+'/'+name+'/'+str(mode)
-                cmds={tag:[w/('x86-'+tag),route,str(mode)]for tag in ('base','bounded','fields','ifma')}
+                cmds={tag:[w/('x86-'+tag),route,str(mode)]for tag in ('base','bounded','scoped')}
                 timing[key]=compare(key,lambda tag,n:[*cmds[tag],str(n),image,ext,bits])
                 save('timings',timing)
     for item in foreign:
@@ -124,7 +149,7 @@ try:
             key='foreign/'+name+'/'+str(mode)
             timing[key]=compare(key,lambda tag,n:[w/('foreign-'+tag),item['arch'],w/(name+'.text'),str(mode),str(n)])
             save('timings',timing)
-    assert len(timing)==39
+    assert len(timing)==75
     save('records',checks)
     save('complete',dict(complete=True,source=targets,base=q,neverd=dev,cpu=get('sysctl','-n','machdep.cpu.brand_string').strip(),machine=platform.machine(),cases=list(timing)))
 finally:
