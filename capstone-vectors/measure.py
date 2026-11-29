@@ -14,13 +14,17 @@ def save(name,obj):
     path=e/(name+'.json');tmp=path.with_suffix('.tmp');tmp.write_text(json.dumps(obj,indent=2)+'\n');tmp.replace(path)
 def switch(tag):
     go('git','-C',s,'restore','--source=HEAD','--staged','--worktree','--','.')
+    parent=rd(r/'parent.json')
+    assert q['parent']==parent['commit'] and digest((r/'parent.patch').read_bytes())==parent['sha256']
+    go('git','-C',s,'apply','--index',r/'parent.patch')
+    assert get('git','-C',s,'write-tree').strip()==parent['tree']
     if tag=='fixed':
         assert digest((r/'candidate.patch').read_bytes())==q['sha256']
         go('git','-C',s,'apply','--index',r/'candidate.patch')
         assert get('git','-C',s,'write-tree').strip()==q['tree']
 w=Path(tempfile.mkdtemp());programs={};fields={};images={};measurements={};predicate={}
 try:
-    assert get('git','-C',s,'rev-parse','HEAD').strip()==q['parent']
+    assert get('git','-C',s,'rev-parse','HEAD').strip()==rd(r/'parent.json')['parent']
     row,=[v for v in rd(r/'training.json')if v['arch']=='ppc64el']
     deb=w/'coreutils.deb'
     go('curl','--retry','3','--max-time','120','-fsSL',row['url'],'-o',deb)
@@ -64,8 +68,8 @@ try:
             members={name:digest(sp.check_output(['ar','p',lib,name])) for name in names}
             addrs=[v for v in get('nm','-S',exe).splitlines()if v.endswith(' PPC_getFeatureBits')]
             assert len(addrs)==1,addrs
-            ss=s/'arch/PowerPC/PPCMapping.c'
-            assert ('return PPC_featureInMode(mode, feature);' in ss.read_text())==(tag=='fixed')
+            ss=s/'arch/PowerPC/PPCDisassembler.c'
+            assert ('#define PPC_getFeatureBits PPC_featureInMode' in ss.read_text())==(tag=='fixed')
             imgs[tag]=dict(archive=digest(lib.read_bytes()),source=digest(ss.read_bytes()),exe=digest(exe.read_bytes()),feature_symbol=addrs[0],objects=members)
             imgs[tag]['relocs']={name:[line for line in get('objdump','-r',next(b.rglob(name))).splitlines() if 'PPC_getFeatureBits' in line] for name in ('PPCDisassembler.c.o','PPCInstPrinter.c.o')}
             save('images',images);save('predicate-'+recipe,hashes)
@@ -74,7 +78,7 @@ try:
         assert imgs['base']['objects'].keys()==imgs['fixed']['objects'].keys()
         changed=[k for k,v in imgs['base']['objects'].items() if imgs['fixed']['objects'][k]!=v]
         assert imgs['base']['source']!=imgs['fixed']['source']
-        assert {'PPCInstPrinter.c.o','PPCDisassembler.c.o'}<=set(changed)<={'PPCMapping.c.o','PPCInstPrinter.c.o','PPCDisassembler.c.o'},changed
+        assert set(changed)=={'PPCDisassembler.c.o'},changed
         for stage in ('base','fixed'):
             parts={}
             for object_name in ('PPCDisassembler.c.o','PPCInstPrinter.c.o'):
@@ -82,7 +86,7 @@ try:
                 # Collect relocations from the actual linked archive member of each stage.
                 parts[object_name]=sum('PPC_getFeatureBits' in ln for ln in imgs[stage]['relocs'][object_name])
             imgs[stage]['feature_calls']=parts
-        assert all(imgs['fixed']['feature_calls'][k]<imgs['base']['feature_calls'][k] for k in imgs['base']['feature_calls']),imgs['fixed']['feature_calls']
+        assert imgs['base']['feature_calls']['PPCDisassembler.c.o']>0 and imgs['fixed']['feature_calls']['PPCDisassembler.c.o']==0, imgs['fixed']['feature_calls']
         identical=not changed
         assert identical==(imgs['base']['archive']==imgs['fixed']['archive'])==(imgs['base']['exe']==imgs['fixed']['exe'])
         save('compiler-'+recipe,dict(command=os.environ['CC'],version=get(os.environ['CC'],'--version'),identical=identical,changed=changed))
