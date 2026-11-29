@@ -22,8 +22,8 @@
     "combined/guests.json": "6cf43b52b72f48569e4896d9bfce37fc787474030816f0673e62ff3adb844e71",
     "cross-block/joined-signing-address": "830bc23f5aa2e133de163ff620db0d842996631b2367a8b775d614c8932da38c",
     "cross-block/guests.json": "0b12db0fe06c7a7a4fbc6f080b66c1939819e6bd787434760d674beeba3a9e0f",
-    "loop-exits/joined-signing-address": "124bc94f029a8de144fab067ee5d19e5241ffc639571daeefe74dc1b181ecea7",
-    "loop-exits/guests.json": "af0b7c236bec25deaedec6bedb746acb7274d51c001e9b43ef903abba81f9771"
+    "loop-exits/joined-signing-address": "c8b8654ad0e8cc31d24369f16f05fbc4d485275364c0decb89c43bb7367f329b",
+    "loop-exits/guests.json": "e09de1a44767f8d5e14329d554d223c8a0d99e79874c2fba97600f0b0b24323d"
   },
   "inventories": [
     [
