@@ -1,0 +1,43 @@
+diff --git a/include/capstone/ppc.h b/include/capstone/ppc.h
+index 532af50f..80271684 100644
+--- a/include/capstone/ppc.h
++++ b/include/capstone/ppc.h
+@@ -242,27 +242,18 @@ static inline ppc_br_hint PPC_get_hint(uint8_t bo)
+ static inline ppc_pred PPC_get_branch_pred(uint8_t bi, uint8_t bo,
+ 					   bool get_cr_pred)
+ {
+-	bool TestCR = ((bo & PPC_BO_TEST_CR) == 0);
+-	bool DecrCTR = ((bo & PPC_BO_DECR_CTR) == 0);
+-
+-	if ((get_cr_pred && !TestCR) || (!get_cr_pred && !DecrCTR))
+-		return PPC_PRED_INVALID;
+-
+-	if (!get_cr_pred) {
+-		// The CTR condition without the CR-bit condition. BI selects a
+-		// CR bit, so it is ignored here whether or not BO also encodes
+-		// a CR-bit condition.
+-		return PPC_get_no_hint_pred(
+-			(ppc_pred)((bo | PPC_BO_TEST_CR) & ~PPC_BO_CR_CMP));
++	if (get_cr_pred) {
++		if (bo & PPC_BO_TEST_CR)
++			return PPC_PRED_INVALID;
++		/* Isolate the CR condition. The low hint bits do not change it. */
++		unsigned code = ((bi % 4u) << 5) | bo | PPC_BO_DECR_CTR;
++		return PPC_get_no_hint_pred((ppc_pred)code);
+ 	}
+-	if (TestCR && DecrCTR) {
+-		// The CR-bit condition without the CTR condition.
+-		unsigned cr_bo_cond = (bo | PPC_BO_DECR_CTR) & ~PPC_BO_CTR_CMP;
+-		return PPC_get_no_hint_pred(
+-			(ppc_pred)(((bi % 4) << 5) | cr_bo_cond));
+-	}
+-	// BO doesn't need any separation
+-	return PPC_get_no_hint_pred((ppc_pred)(((bi % 4) << 5) | bo));
++	if (bo & PPC_BO_DECR_CTR)
++		return PPC_PRED_INVALID;
++	/* BI selects a CR bit and is immaterial to the CTR test. */
++	return PPC_get_no_hint_pred(
++		(ppc_pred)((bo | PPC_BO_TEST_CR) & ~PPC_BO_CR_CMP));
+ }
+ 
+ /// Operand type for instruction's operands

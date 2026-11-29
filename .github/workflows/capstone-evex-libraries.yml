@@ -1,7 +1,7 @@
-name: Measure PowerPC branch detail construction on both byte orders and real coreutils
+name: Measure direct BO and BI predicate construction in the mapping used by real PowerPC binaries
 on:
   push:
-    branches: [codex/powerpc-verified-branch-predicates]
+    branches: [codex/powerpc-encoded-cr-ctr-fields]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -40,6 +40,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-branch-predicate-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ppc-encoded-fields-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
