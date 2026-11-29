@@ -33,7 +33,8 @@ try:
     build=w/'build';common=['-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_X86_SUPPORT=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=OFF']
     run('cmake','-S',src,'-B',build,*common)
     for tag in ('base','perms','both'):
-        if tag=='fixed':git(src,'apply','--index',r/'fixed.patch')
+        git(src,'restore','--source','HEAD','--staged','--worktree','--','.')
+        if tag!='base':git(src,'apply','--index',r/(tag+'.patch'))
         assert git(src,'write-tree')==q[tag]['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4');lib,=build.rglob('libcapstone.a')
         run('clang++','-std=c++17','-O2','-I',src,'-I',src/'include',r/'records.cpp',lib,'-o',w/'records')
