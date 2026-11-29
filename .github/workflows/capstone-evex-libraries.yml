@@ -1,7 +1,7 @@
-name: Measure the leading word reads and extension tables reached by real PowerPC instructions
+name: Compare exact dedicated and six-backend binaries with the one-read PPC path on eight real executables
 on:
   push:
-    branches: [codex/powerpc-word-and-extension-dispatch]
+    branches: [codex/dedicated-powerpc-leading-word]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -40,6 +40,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: powerpc-leading-word-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: dedicated-ppc-word-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
