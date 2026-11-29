@@ -19,6 +19,8 @@ try:
     assert get('git','-C',root,'rev-parse','HEAD').strip()==dev
     assert get('git','-C',ice,'rev-parse','HEAD').strip()==m['iced_revision']
     assert all(sha(r/f)==v for f,v in m['drivers'].items())
+    prior=rd(r/'ifma.json');patch=r/'ifma.patch';assert sha(patch)==prior['sha256'] and prior['commit']==q['parent']
+    run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==prior['tree']
     (project/'third_party').mkdir(parents=True);(project/'third_party/capstone').symlink_to(base)
     (project/'cmake').mkdir();cm='cmake/NeverDCapstoneCompilerOptions.inc'
     (project/cm).write_bytes(sp.check_output(['git','-C',root,'show',dev+':'+cm]))
@@ -69,7 +71,7 @@ try:
         out=w/(tag+'.so')
         run('clang','-O2','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',out)
         return dict(archive=sha(lib),objects={t.relative_to(build).as_posix():sha(t) for t in build.rglob('*.c.o')},program=sha(w/'runner'))
-    before=image('prior');run('git','-C',base,'restore','--source=HEAD','--worktree','--staged','--','.')
+    before=image('prior');assert get('git','-C',base,'write-tree').strip()==prior['tree']
     pat=r/'candidate.patch';assert sha(pat)==q['sha256']
     run('git','-C',base,'apply','--index',pat);assert get('git','-C',base,'write-tree').strip()==q['tree']
     run('cmake','--build',build,'--target','capstone_static','--parallel','4')
@@ -87,6 +89,8 @@ try:
         real[name]={route:get(w/('records-'+route),*images,blob,ext,bits).split() for route in ('public','fixed')}
         assert all(len(v)==8 for v in real[name].values())
     save('differential',dict(changed_mode=trial,programs=real))
+    from restored import measure as measure_restored
+    measure_restored(w,cases,m,save)
     dialect.measure(w,cases,save)
     from pair import compare_releases
     compare_releases(w,cases,save)
