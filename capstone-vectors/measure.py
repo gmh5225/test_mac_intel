@@ -74,7 +74,7 @@ try:
     compiler=['clang','-std=c11','-O2','-I',src,'-I',src/'include']
     test=src/'tests/unit/x86_evex_vpcmp_id.c'
     unitdata=(r/'regression.c').read_bytes()
-    for label in ('base','rows','direct'):
+    for label in ('base','scan','core'):
         git('restore','--source','HEAD','--staged','--worktree','--','.')
         if label!='base':git('apply','--index',r/(label+'.patch'))
         assert git('write-tree')==q[label]['tree']
@@ -129,7 +129,7 @@ try:
         proof=dict(cases=len(records),groups=groups,examples=errors,changed=by_mode,iced_overlap=kept)
         save('case-proof-'+label,proof);assert not errors and groups['old-iterator-bulk']==groups['corrected-float']==22414 and groups['corrected-integer-scan']==1738 and len(kept)==12,proof
         verdict[label]=proof
-    assert verdict['rows']==verdict['direct']
-    save('complete',dict(source=q,host=platform.platform(),proof=verdict['rows']))
+    assert verdict['scan']==verdict['core']
+    save('complete',dict(source=q,host=platform.platform(),proof=verdict['scan']))
 finally:
     n=sum(f.stat().st_size for f in t.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(t);save('cleanup',dict(bytes=n,removed=not t.exists()))
