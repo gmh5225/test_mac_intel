@@ -1,67 +1,12 @@
-diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index bc67e4c3..5d33ecf5 100644
---- a/arch/X86/X86VectorFallback64.c
-+++ b/arch/X86/X86VectorFallback64.c
-@@ -27,9 +27,7 @@
- #endif
- 
- #include "X86GenSimpleOutput.inc"
--#ifdef CAPSTONE_X86_ONLY
- #include "X86VexBaseMemory.h"
--#endif
- #define X86_LEGACY_PACKED_MEMORY
- #include "X86PackedMemoryOutput.h"
- #undef X86_LEGACY_PACKED_MEMORY
-@@ -255,6 +253,12 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 				       x86_simple_registers[3]))
- 			return true;
- 	}
-+#else
-+	if (size >= 9 && code[0] == 0xc4 && (code[4] & 0xc7) == 5 &&
-+	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
-+	    writeVexBaseMemory(code, size, 3, insn, insn_size,
-+			       x86_simple_registers[3]))
-+		return true;
- #endif
- fallback:
- #if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && \
-diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
-index 7a66d1f6..f81cdc74 100644
---- a/tests/unit/x86_simple_output.c
-+++ b/tests/unit/x86_simple_output.c
-@@ -1310,6 +1310,27 @@ static bool check_extend32(csh handles[2])
- 	return true;
- }
- 
-+static bool check_vex3_rip_arithmetic(csh handles[2])
-+{
-+	const uint8_t opcodes[] = { 0x98, 0xa8, 0xb8, 0xfe };
-+	for (unsigned map = 1; map <= 3; ++map) {
-+		for (size_t op = 0; op < sizeof(opcodes); ++op) {
-+			for (unsigned flags = 0; flags < 256; ++flags) {
-+				const uint8_t b[] = {
-+					0xc4, (uint8_t)(((flags & 7) << 5) | map),
-+					(uint8_t)flags, opcodes[op],
-+					(uint8_t)(((flags & 7) << 3) | 5),
-+					0xbc, 0x9a, 0x78, 0x80
-+				};
-+				if (!compare(handles, b, sizeof(b), flags) ||
-+				    !compare(handles, b, flags % sizeof(b), map))
-+					return false;
-+			}
-+		}
-+	}
-+	return true;
-+}
-+
- static bool check_vex_packed_memory(csh handles[2])
- {
- 	const uint8_t opcodes[] = { 0x10, 0x11, 0x28, 0x29, 0x51, 0x6f, 0x7f };
-@@ -1710,6 +1731,7 @@ static bool check_mode(cs_mode mode)
- 			!check_legacy_memory(handles, 0xf2) ||
- 			!check_legacy_memory(handles, 0xf3) ||
- 			!check_vex_sib_transfers(handles) ||
-+			!check_vex3_rip_arithmetic(handles) ||
- 			!check_vex_packed_memory(handles))))) ||
- 		    !check_rex_stack(handles) ||
- 		    (mode == CS_MODE_64 && !check_broadcast(handles)) ||
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 782a2293..8f7dda72 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -239,6 +239,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTON
+    AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
+    AND CMAKE_SIZEOF_VOID_P EQUAL 8
+    AND ((capstone_enabled_architectures STREQUAL "PPC" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
++     OR (capstone_enabled_architectures STREQUAL "AARCH64" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+      OR (capstone_enabled_architectures STREQUAL "RISCV" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")))
+     set_property(SOURCE cs.c APPEND PROPERTY
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_SPLIT_ALIAS_TEXT>")
