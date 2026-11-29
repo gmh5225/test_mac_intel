@@ -1,7 +1,7 @@
-name: Measure shared x86 array rows and original iterators at a fixed executable pathname and inode
+name: Separate non-x86 array dispatch from linked layout on complete real inputs
 on:
   push:
-    branches: [codex/public-array-constant-executable]
+    branches: [codex/measure-non-x86-array-dispatch]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fixed-path-array-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: foreign-array-dispatch-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
