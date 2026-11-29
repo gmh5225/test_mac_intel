@@ -1,7 +1,7 @@
-name: Measure code and data placement independently in the full source-built NeverD product on native x86-64
+name: Isolate AT&T executable and data footprints with verified exact production link commands
 on:
   push:
-    branches: [codex/isolate-att-product-code-and-data-placement]
+    branches: [codex/att-production-link-only-controls]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-placement-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: att-link-controls-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

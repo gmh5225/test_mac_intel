@@ -37,17 +37,46 @@ def compare(r,t,build,nd,cases,lib,binary,member,save,command):
         p=t/('layouts-'+n);shutil.copyfile(src,p);p.chmod(0o755);shutil.copyfile(p,t/(p.name+'-copy'))
         images[n]=sha(p);regions[n],symbols[n]=image(p)
     copied('base',t/'shipping.exe');copied('words',t/'base.exe')
-    # Each control changes one allocated section's trailing footprint only.
-    # Use the observed size difference in the two ordinary linked products.
-    for tag,src,section,change in [('base_data','shipping','.rodata',regions['words']['.rodata'][1]-regions['base']['.rodata'][1]),('words_code','base','.text',regions['base']['.text'][1]-regions['words']['.text'][1])]:
-        dest=t/(tag+'.o');padded(t/(src+'.o'),dest,section,change,t/'section.bin')
-        shutil.copyfile(dest,member);os.utime(member,None)
-        command([os.sys.executable,nd/'scripts/build.py',build,'--target','capstone-product','--parallel','4'],'relink-'+tag,nd)
-        assert sha(member)==sha(dest)
-        archived=sp.check_output(['ar','p',lib,member.name]);assert hashlib.sha256(archived).hexdigest()==sha(dest)
-        copied(tag,binary);edits[tag]=dict(parent='base'if src=='shipping'else'words',section=section,bytes=change,object=sha(dest),archive=sha(lib))
-    assert len(set(images.values()))==4
-    labels=('base/words','base/base_data','words/words_code','base_data/words_code')
+    def link_command(product):
+        target=product.relative_to(build).as_posix()
+        query=sp.check_output(['ninja','-C',build,'-t','query',target],text=True)
+        rule,=[line.split(':',1)[1].strip() for line in query.splitlines() if line.startswith('  input:')]
+        entries=json.loads(sp.check_output(['ninja','-C',build,'-t','compdb','-x',rule]))
+        task,=[j for j in entries if j['output']==target]
+        assert Path(task['directory']).resolve()==build.resolve() and task['command']
+        return task['command']
+    commands=[link_command(p)for p in (lib,binary)]
+    def relink(tag,obj):
+        shutil.copyfile(obj,member)
+        for name,cmd in zip(('archive','executable'),commands):
+            command(['/bin/sh','-c',cmd],'relink-'+tag+'-'+name,build)
+        digest=sha(obj)
+        assert sha(member)==digest
+        archived=sp.check_output(['ar','p',lib,member.name]);assert hashlib.sha256(archived).hexdigest()==digest
+        return digest
+    controls={}
+    for original,tag in [('shipping','base'),('base','words')]:
+        relink('control-'+tag,t/(original+'.o'))
+        expected=sha(t/(original+'.exe'));actual=sha(binary)
+        controls[tag]=dict(expected=expected,actual=actual)
+        assert actual==expected,(tag,expected,actual)
+    save('relink-controls',dict(products=controls,command_sha256=[hashlib.sha256(c.encode()).hexdigest()for c in commands]))
+    # Each control changes only the trailing extent of one allocated section.
+    for tag,src,goal,section in [('base_data','shipping','words','.rodata'),('words_code','base','base','.text')]:
+        parent='base' if src=='shipping'else 'words'
+        want=regions[goal][section][1];pad=want-regions[parent][section][1]
+        for attempt in range(4):
+            dst=t/(tag+'.o');padded(t/(src+'.o'),dst,section,pad,t/'section.bin')
+            digest=relink(tag+'-'+str(attempt),dst)
+            copied(tag,binary)
+            current=regions[tag][section][1]
+            if current==want:break
+            pad+=want-current
+        assert current==want,(tag,current,want)
+        edits[tag]=dict(parent=parent,section=section,bytes=pad,source_member=sha(t/(src+'.o')),padded_member=digest)
+    assert regions['base_data']['.text']==regions['base']['.text']
+    assert regions['words_code']['.rodata']==regions['words']['.rodata']
+    assert regions['base_data']['.data.rel.ro']==regions['words_code']['.data.rel.ro']
     layouts={}
     for pair in labels:
         a,b=pair.split('/');x,y=symbols[a],symbols[b];common=x.keys()&y.keys();hist={};foreign={}
