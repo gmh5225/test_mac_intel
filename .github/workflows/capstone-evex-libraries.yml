@@ -1,7 +1,7 @@
-name: Compare exact two-part Intel formatting programs with direct dispatch and iced FastFormatter on real PE and ELF
+name: Compare supplemental Intel operand programs while preserving the original short handlers and complete public output
 on:
   push:
-    branches: [codex/intel-two-stage-operand-programs]
+    branches: [codex/intel-original-short-recipe-paths]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: intel-factored-print-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: intel-rare-program-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

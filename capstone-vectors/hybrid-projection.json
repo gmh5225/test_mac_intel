@@ -1,0 +1,84 @@
+{
+  "6ab95846cfd6fe596b14fdca1515f146a4d06863": {
+    "residual": {
+      "layout": "residual",
+      "rows": 15289,
+      "quick_handlers": 85,
+      "quick_rows": 7343,
+      "projected_paths": 700,
+      "projected_rows": 7946,
+      "general_rows": 0,
+      "table_bytes": 61156,
+      "table_sha256": "efa446531213cfdcdf66bd62c9ea43252ba309397fe70394e97d78f37e8c1268",
+      "actions": 4995,
+      "ordered_sha256": "afe18d9eafceeb085ab98562ff67b5197da90dd8f0ed694cb6186f3e1d16df03"
+    },
+    "memory": {
+      "layout": "memory",
+      "rows": 15289,
+      "quick_handlers": 85,
+      "quick_rows": 7343,
+      "projected_paths": 199,
+      "projected_rows": 2309,
+      "general_rows": 5637,
+      "table_bytes": 61156,
+      "table_sha256": "3c0e7610ae4cebfc6cd78bce6393c85f8672aec39e0195368abad6b78b27260c",
+      "actions": 1449,
+      "ordered_sha256": "afe18d9eafceeb085ab98562ff67b5197da90dd8f0ed694cb6186f3e1d16df03"
+    },
+    "factored": {
+      "layout": "factored",
+      "rows": 15289,
+      "quick_handlers": 85,
+      "quick_rows": 7343,
+      "projected_paths": 700,
+      "projected_rows": 7946,
+      "general_rows": 0,
+      "table_bytes": 62556,
+      "table_sha256": "5601c5e7f023b07b2318b29f167ab0bf80bdc96b29b9f77366993e2625812dea",
+      "actions": 1384,
+      "ordered_sha256": "afe18d9eafceeb085ab98562ff67b5197da90dd8f0ed694cb6186f3e1d16df03"
+    }
+  },
+  "1a45b12d1c35dada90d561623aedd8dea5bc8be6": {
+    "residual": {
+      "layout": "residual",
+      "rows": 15297,
+      "quick_handlers": 85,
+      "quick_rows": 7351,
+      "projected_paths": 700,
+      "projected_rows": 7946,
+      "general_rows": 0,
+      "table_bytes": 61188,
+      "table_sha256": "47ac5b6de147e32ae74e47293c495f30e277f2a419e1d40fab293e5edd49801a",
+      "actions": 4995,
+      "ordered_sha256": "25d2da247c56c0dcba77ab8c81c13324215a680cc603337a1bfa634679ff20c5"
+    },
+    "memory": {
+      "layout": "memory",
+      "rows": 15297,
+      "quick_handlers": 85,
+      "quick_rows": 7351,
+      "projected_paths": 199,
+      "projected_rows": 2309,
+      "general_rows": 5637,
+      "table_bytes": 61188,
+      "table_sha256": "8190747f37dedb7a9bf0a57a21936769dea640a92e190e2d8eacb99813053b16",
+      "actions": 1449,
+      "ordered_sha256": "25d2da247c56c0dcba77ab8c81c13324215a680cc603337a1bfa634679ff20c5"
+    },
+    "factored": {
+      "layout": "factored",
+      "rows": 15297,
+      "quick_handlers": 85,
+      "quick_rows": 7351,
+      "projected_paths": 700,
+      "projected_rows": 7946,
+      "general_rows": 0,
+      "table_bytes": 62588,
+      "table_sha256": "1e47cd72ab7ad7314add824ea3cacc765968f26646af3623405e8803f3a1890e",
+      "actions": 1384,
+      "ordered_sha256": "25d2da247c56c0dcba77ab8c81c13324215a680cc603337a1bfa634679ff20c5"
+    }
+  }
+}
