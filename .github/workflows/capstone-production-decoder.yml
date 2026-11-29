@@ -1,7 +1,7 @@
-name: Time two VEX3 memory validations of the original code size in the source-built NeverD decoder
+name: Check VEX3 memory output with early printer selection (products)
 on:
   push:
-    branches: [codex/fixed-footprint-vex-production]
+    branches: [codex/printer-first-products]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fixed-footprint-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: printer-first-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
