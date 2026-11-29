@@ -180,6 +180,10 @@ def main():
                 names = names + ["X86ModeSgxThreadTest.PagingWaitsForPriorEntriesAcrossEexitAndPeerIpi"]
             if (args.source / "unittests/translate/x86/X86ModeSgxMeasurementTests.inc").is_file():
                 names = names + ["X86ModeSgxSupervisorTest.WideBuildAndLaunchUseTheBoundMeasurementFormat"]
+            router_tests = args.source / "unittests/translate/x86/X86ModeInterruptRouterTests.inc"
+            pin_test = "DevicePinsRouteSystemEdgesAndLevelArbitration"
+            if router_tests.is_file() and pin_test in router_tests.read_text():
+                names = names + ["X86InterruptRouterTest." + pin_test]
         expected_count += len(names)
         command = [args.build.resolve() / "bin" / binary, "--gtest_filter=" + ":".join(names),
                    "--gtest_output=xml:" + str(xml)]
@@ -216,6 +220,11 @@ def main():
                     if observed.get(prop) != str(expected):
                         raise ValueError(f"{name} recorded {prop}={observed.get(prop)}, expected {expected}")
                     row[prop] = expected
+                    if (name == MODE + "SoftwareSmmSaveMapAndEditedRsmMatchKvm" and
+                            "kvm_device_smi" in (args.source / "unittests/translate/x86/X86ModeSmmTests.inc").read_text()):
+                        if observed.get("kvm_device_smi") != "1":
+                            raise ValueError("Missing I/O APIC SMI / RSM comparison")
+                        row["kvm_device_smi"] = 1
                 report["cases"].append(row)
                 failed |= (status != "passed" and not unavailable_oracle) or name in seen
                 seen.add(name)
