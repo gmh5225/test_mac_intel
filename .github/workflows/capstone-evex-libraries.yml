@@ -1,7 +1,7 @@
-name: Verify scoped native AArch64 condition strings in the actual dedicated and mixed links
+name: Compare native AArch64 batch and iterator output and cstool against the released library
 on:
   push:
-    branches: [codex/native-scoped-aarch64-condition-storage]
+    branches: [codex/aarch64-batch-condition-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -11,9 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
@@ -40,6 +38,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scoped-condition-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: condition-batch-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
