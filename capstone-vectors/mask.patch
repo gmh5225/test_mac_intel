@@ -1,0 +1,31 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f4966075c535951abf2b75b1695d38dd652f9d3c..80c3250c8c715ed6d34631e07266fec81a26b81b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1142,7 +1142,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD>")
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
+     endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
+index 654caa7e25bc9aed5fceb8eef80c30ee00778e6a..d65bd4ae1da2033bdb336e2571a8576789ed5c45 100644
+--- a/arch/PowerPC/PPCDisassembler.c
++++ b/arch/PowerPC/PPCDisassembler.c
+@@ -392,6 +392,13 @@ static DecodeStatus decodeCRBitMOperand(MCInst *Inst, uint64_t Imm,
+ }
+ 
+ #include "PPCGenDisassemblerTables.inc"
++#ifdef PPC_ALIGN_DIRECT_DECODER
++/* Retain the table dispatcher's alignment after the shorter prefix reader. */
++static DecodeStatus directInstruction_4(const uint8_t *Table, MCInst *MI,
++					uint64_t insn, uint64_t Address,
++					const void *Decoder)
++	__attribute__((aligned(8)));
++#endif
+ #include "PPCGenDirectDecoder.inc"
+ 
+ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
