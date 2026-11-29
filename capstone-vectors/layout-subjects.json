@@ -1,0 +1,48 @@
+{
+  "stages": {
+    "base": {
+      "parent": "037c6c53bd28aeb95da08d362e54f5e50e382c21",
+      "commit": "5c38dd03e3c3ca5f888e5600fd929f44e7db92fd",
+      "tree": "658c4a5ad7c10bec9712eddf41b693499049746f",
+      "sha256": "d73d00a6d0a7de401f58102a28bd46ada701a872dd442472db0a51dfe775505e"
+    },
+    "ifma": {
+      "commit": "3f80a31085f77f7186a298d9dc13766541c7c357",
+      "parent": "5c38dd03e3c3ca5f888e5600fd929f44e7db92fd",
+      "tree": "287b3dc55e6216699efb587c7dbb3d55d5abad66",
+      "sha256": "203b0f46a3e3c87f89bde1200579be88fd4a1e326a6095f942a1f439400b8067",
+      "increment_sha256": "203b0f46a3e3c87f89bde1200579be88fd4a1e326a6095f942a1f439400b8067",
+      "patch_base": "5c38dd03e3c3ca5f888e5600fd929f44e7db92fd"
+    },
+    "memory": {
+      "commit": "08d470397ca854092e77195724f6f0e35b50bb53",
+      "parent": "5c38dd03e3c3ca5f888e5600fd929f44e7db92fd",
+      "tree": "2a03eda81fd14930cb004cd6fa0c023e22978b48",
+      "sha256": "72986f75d6b3d4be053953b5654ee635c20aeb3265ffd62253b67213dbee5afe",
+      "increment_sha256": "fddfd19c3af2362afce1eca37d56ce58b444fd927eec31a16fc65b4c38aff76d",
+      "patch_base": "3f80a31085f77f7186a298d9dc13766541c7c357"
+    }
+  },
+  "reference": {
+    "base": {
+      "archive": "ac1349e32dfc0f9231e2e7306598ba9130d3dc61e3cf93352268d2576c869277",
+      "executable": "7e7233be11c6afac3f579ebf78fc995ad1750d49ce6319b95c0cfeb63a712bbe"
+    },
+    "ifma": {
+      "archive": "95f5d05597cee0e4dc5ff35ba7ef8abfa9a920591aaabb32cd67c7bb8ccf2474",
+      "executable": "a28279580a00c7198119af43d4222b265cebeef5681fc2b33aa25f3d55f44ec2"
+    },
+    "memory": {
+      "archive": "96fe4f1e1acf355de45017b4ffc9939c5331f275b94d103ec68e63bd52264870",
+      "executable": "f42f84ca144f33a0ecd3daf8575452fed32a44c3bbd66d423ecdda91d6e63f33"
+    }
+  },
+  "original": {
+    "id": 46304612403,
+    "head_sha": "447a433b48d49fe416e6f5d8927d752bef0be8e2",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/gmh5225/test_mac_intel/actions/runs/46304612403",
+    "run_attempt": 1
+  }
+}
