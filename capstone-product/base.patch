@@ -1,59 +1,46 @@
 diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
-index a337d4a9..ef5e60fd 100644
+index 0206ccdd78f393d21e314bd2f7e312120cb2addf..ef5e60fdc0453634590ec5519b9666d86085562e 100644
 --- a/arch/PowerPC/PPCDisassembler.c
 +++ b/arch/PowerPC/PPCDisassembler.c
-@@ -398,33 +398,23 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+@@ -398,7 +398,6 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
  			    MCInst *MI, uint16_t *Size, uint64_t Address,
  			    void *Info)
  {
 -#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
--	/* Only these primary opcodes can reach a prefixed or extension decoder. */
--	if (BytesLen >= 4) {
--		const uint32_t word = readBytes32(MI, Bytes);
--		const unsigned major = word >> 26;
--		if (major != PPC_PREFIX_MAJOR &&
--		    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major))) {
--			*Size = 4;
--			return decodeInstruction_4(DecoderTable32, MI, word,
--						   Address, NULL);
--		}
-+	if (BytesLen < 4) {
-+		*Size = 0;
-+		return MCDisassembler_Fail;
- 	}
-+	const uint32_t word = readBytes32(MI, Bytes);
-+	const unsigned major = word >> 26;
-+	*Size = 4;
+ 	if (BytesLen < 4) {
+ 		*Size = 0;
+ 		return MCDisassembler_Fail;
+@@ -406,20 +405,16 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 	const uint32_t word = readBytes32(MI, Bytes);
+ 	const unsigned major = word >> 26;
+ 	*Size = 4;
 +#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
-+	if (major != PPC_PREFIX_MAJOR &&
-+	    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major)))
-+		return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
- #endif
--	// If this is an 8-byte prefixed instruction, handle it here.
--	// Note: prefixed instructions aren't technically 8-byte entities - the
--	// prefix
--	//       appears in memory at an address 4 bytes prior to that of the base
--	//       instruction regardless of endianness. So we read the two pieces and
--	//       rebuild the 8-byte instruction.
--	// TODO: In this function we call decodeInstruction several times with
--	//       different decoder tables. It may be possible to only call once by
--	//       looking at the top 6 bits of the instruction.
+ 	if (major != PPC_PREFIX_MAJOR &&
+ 	    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major)))
+ 		return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
++#endif
+ 	/* A prefixed instruction stores its prefix first in either endianness. */
+ 	if (major == PPC_PREFIX_MAJOR && BytesLen >= 8 &&
+ 	    PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs)) {
+-		const uint32_t Prefix = word;
+-#else
 -	if (PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
 -	    BytesLen >= 8) {
 -		uint32_t Prefix = readBytes32(MI, Bytes);
-+	/* A prefixed instruction stores its prefix first in either endianness. */
-+	if (major == PPC_PREFIX_MAJOR && BytesLen >= 8 &&
-+	    PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs)) {
+-#endif
  		uint32_t BaseInst = readBytes32(MI, Bytes + 4);
 -		uint64_t Inst = BaseInst | (uint64_t)Prefix << 32;
 +		uint64_t Inst = BaseInst | (uint64_t)word << 32;
  		DecodeStatus result = decodeInstruction_4(DecoderTable64, MI,
  							  Inst, Address, NULL);
  		if (result != MCDisassembler_Fail) {
-@@ -433,34 +423,24 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+@@ -428,38 +423,24 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
  		}
  	}
  
+-#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
+-	const uint32_t Inst = word;
+-#else
 -	// Get the four bytes of the instruction.
 -	*Size = 4;
 -	if (BytesLen < 4) {
@@ -63,6 +50,7 @@ index a337d4a9..ef5e60fd 100644
 -
 -	// Read the instruction in the proper endianness.
 -	uint64_t Inst = readBytes32(MI, Bytes);
+-#endif
 -
  	if (PPC_fixedFeature(MI->csh->mode, PPC_FeatureQPX)) {
  		DecodeStatus result = decodeInstruction_4(DecoderTableQPX32, MI,

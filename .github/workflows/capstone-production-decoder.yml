@@ -1,7 +1,7 @@
-name: Test the published PPC parent and both predicate families in NeverD with freshly built LLVM
+name: Time the single-read PowerPC decoder before and after isolating its four-byte layout effect in the full product
 on:
   push:
-    branches: [codex/standalone-ppc-products]
+    branches: [codex/ppc-controlled-entry-products]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 3f80d4533eca83e50d543c07c9ff54b0e8cc2dc8
+          ref: f54a86e66c472c1632e884532fbc751c11eda971
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: standalone-ppc-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: controlled-ppc-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
