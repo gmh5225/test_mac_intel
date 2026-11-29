@@ -1,7 +1,7 @@
-name: Verify the combined IFMA and i386 dialect tree against both predecessors in source-built NeverD
+name: Compare VEX-IFMA and AT&T vector register output with both source-built predecessors on real programs
 on:
   push:
-    branches: [codex/integrated-ifma-dialect-product]
+    branches: [codex/ifma-and-vector-names-neverd]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 09a7a9f2659db9642ead2a9f24469f8544367fcf
+          ref: bfa9d7ca2f1f146856b0f251d7e30ab235599820
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: integrated-ifma-dialect-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: ifma-vector-names-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

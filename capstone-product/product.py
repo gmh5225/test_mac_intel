@@ -81,6 +81,13 @@ try:
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
+        if os.uname().machine=='x86_64' and stage in ('shipping','base'):
+            try:
+                from att_tables import locate
+                save('table-addresses-'+stage,locate(binary,cs))
+            except Exception:
+                import traceback
+                save('table-address-error-'+stage,traceback.format_exc())
         if stage=='shipping':
             import frozen_ssl64
             name,bits,path,spans,metadata=next(iter(frozen_ssl64.prepare(t)));q=json.loads((r/'ssl64-extents.json').read_text())
@@ -123,7 +130,7 @@ try:
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
         if before=='shipping':assert 'X86DisassemblerDecoder.c.o' in delta and all(k.startswith('X86')for k in delta),delta
-        else:assert delta==({'X86Vex32Output.c.o'} if os.uname().machine=='x86_64' else set()),delta
+        else:assert delta==({'X86ATTInstPrinter.c.o'} if os.uname().machine=='x86_64' else set()),delta
         comparisons[before+'/'+after]=sorted(delta)
     assert set(comparisons['shipping/mask'])==set(comparisons['shipping/base'])|set(comparisons['base/mask'])
     save('checked-objects',comparisons)
@@ -165,7 +172,7 @@ try:
             first,_=execute('base',c,mode,1)
             reps=max(1,round(15000/first[0]));expected=execute('base',c,mode,reps)[0][1:]
             focus=c['name'].startswith('ppc64el-') or c['name'] in ('putty-64-0.85','putty-32-0.85','libssl3t64-i386','libmvec-amd64','jpeg-avx2-i386')
-            count=35 if focus else 17;cycles=[]
+            count=35 if (mode in (4,5) and c['selector'] in (32,64)) else 17;cycles=[]
             for rep in range(count):
                 order=list(blobs);rng.shuffle(order);trial={k:[]for k in order}
                 for stage in order+order[::-1]:
@@ -179,5 +186,11 @@ try:
     assert all(checked[k+'_copy']==checked[k] for k in ('base','mask','shipping'))
     save('fixed-image',dict(inode=ino,verified=checked,bytes=total,blocks=len(diff)))
     save('complete',dict(complete=True,inputs=len(cases),workloads=len(timings),llvm=llvm,dev=dev,source=m,active=True))
+    try:
+        import warm_study
+        warm_study.run(r,nd,cs,build,binary,t,cases,results,m,save,command,git)
+    except Exception:
+        import traceback
+        save('warmed-diagnostic-error',traceback.format_exc())
 finally:
     size=sum(f.stat().st_size for f in t.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(t);save('cleanup',dict(bytes=size,removed=not t.exists()))

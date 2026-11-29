@@ -1,16 +1,46 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 8f7dda72..2ac83e3a 100644
+index 8f7dda72..4418df80 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1122,6 +1122,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1122,6 +1122,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-+        set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FIXED_MODE_SELECTED>")
++        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
++            set_property(SOURCE arch/X86/X86ATTInstPrinter.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_VECTOR_REGISTER_NAMES>")
++        endif()
          set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CACHED_OPERAND_ACCESS>")
          set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 4fda2efd..9fa01ae5 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -1029,6 +1029,23 @@ static void printanymem(MCInst *MI, unsigned OpNo, SStream *O)
+ 
+ static void printRegName(SStream *OS, unsigned RegNo)
+ {
++#ifdef X86_ATT_VECTOR_REGISTER_NAMES
++	/* The generated XMM, YMM and ZMM spellings have four or five letters
++	 * and digits. Retain the format callback for custom or partial writes. */
++	if (RegNo >= X86_XMM0 && RegNo <= X86_ZMM31 &&
++	    cs_vsnprintf == cs_default_vsnprintf && !OS->is_closed &&
++	    !(OS->markup_stream && OS->prefixed_by_markup) &&
++	    OS->index <= sizeof(OS->buffer) - sizeof("%zmm31")) {
++		const char *name = getRegisterName(RegNo);
++		char *out = OS->buffer + OS->index;
++		const size_t length = 5 + (name[4] != '\0');
++		out[0] = '%';
++		memcpy(out + 1, name, 5);
++		out[length] = '\0';
++		OS->index += length;
++		return;
++	}
++#endif
+ 	const char *extension_name =
+ 		RegNo >= X86_FEATURE_MC_GPR_BASE ?
+ 			X86_featureExtensionMCRegisterName(RegNo) :
 diff --git a/arch/X86/X86GenAsmWriter.inc b/arch/X86/X86GenAsmWriter.inc
 index 3df20da6..8106704a 100644
 --- a/arch/X86/X86GenAsmWriter.inc
@@ -691,55 +721,6 @@ index ea7be346..2da1c334 100644
 +	0,
 +	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
 +},
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..c3f6ff2d 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -111,7 +111,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 			return false;
- 		}
- 	}
-+#ifdef X86_FIXED_MODE_SELECTED
-+	/* Both the iterator and the record caller select the fixed mode. */
-+	if (X86_OUTPUT_UNSUPPORTED(handle, false))
-+#else
- 	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
-+#endif
- 		return false;
- 
- 	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 6c0006af..5e51819e 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -216,6 +216,9 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- #undef X86_OUTPUT_MISS
- #undef X86_FIXED_WIDE
- #undef X86_FIXED_OUTPUT
-+#ifdef X86_FIXED_MODE_SELECTED
-+#define CS_DECODE_GENERIC_SYNTAX CS_OPT_SYNTAX_ATT
-+#endif
- #define CS_DECODE_TRY_OUTPUT tryOutput32
- #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss32
- #include "../../cs_disasm_internal.h"
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 08677417..19753738 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -184,6 +184,13 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
- #endif
- 	}
- #endif
-+#ifdef CS_DECODE_GENERIC_SYNTAX
-+	/* The fixed writers handle Intel text. Send this syntax straight
-+	 * to the decoder that owns its formatter and callbacks. */
-+	if (handle->syntax == CS_DECODE_GENERIC_SYNTAX)
-+		return cs_decode_full_insn(handle, code, size, insn, insn_size,
-+					   batch);
-+#endif
- #ifdef CS_DECODE_TRY_OUTPUT
- 	if (CS_DECODE_TRY_OUTPUT(handle, code, size, insn, insn_size))
- 		return true;
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 index 05b8ea9c..19e7f59b 100644
 --- a/docs/ARCHITECTURE.md
