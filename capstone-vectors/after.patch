@@ -1,0 +1,30 @@
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index e8e84ec418a7588f3c446a61e0d28a482c2dbe98..02160ee9f30899cbf6d9cc445b6b20a6440616af 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3667,10 +3667,14 @@ X86_DECODE_INLINE int tryInitialScanResult(cs_struct *handle,
+ 					       feature64, instructionID, length,
+ 					       readerFlags);
+ 	else {
++		initial = tryInitialLegacyScan(code, code_len, CS_MODE_32,
++					       feature64, instructionID, length,
++					       readerFlags);
+ #ifdef X86_I386_VEX2_SCAN_PLAN
+ 		/* The unprefixed C5 map has no feature-extension callback. In
+ 		 * legacy mode both high bits distinguish it from LDS. */
+-		if (code_len >= 3 && code[0] == 0xc5 &&
++		if (initial == X86_SCAN_NOT_HANDLED &&
++		    code_len >= 3 && code[0] == 0xc5 &&
+ 		    (code[1] & 0xc0) == 0xc0 && handle->mode == CS_MODE_32 &&
+ 		    handle->insn_id == X86_get_insn_id &&
+ 		    handle->disasm == X86_getInstruction) {
+@@ -3682,9 +3686,6 @@ X86_DECODE_INLINE int tryInitialScanResult(cs_struct *handle,
+ 			}
+ 		}
+ #endif
+-		initial = tryInitialLegacyScan(code, code_len, CS_MODE_32,
+-					       feature64, instructionID, length,
+-					       readerFlags);
+ 	}
+ 	return initial;
+ }
