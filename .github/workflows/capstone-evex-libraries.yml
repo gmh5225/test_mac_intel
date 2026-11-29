@@ -1,7 +1,7 @@
-name: Measure option-bound public x86 readers against iced and five other Capstone backends
+name: Measure one generated read and validation dispatch for embedded registers against the deployed decoder
 on:
   push:
-    branches: [codex/public-bound-readers-real]
+    branches: [codex/generated-embedded-operands-real]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: bound-reader-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: generated-register-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
