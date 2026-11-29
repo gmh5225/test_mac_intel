@@ -1,0 +1,14 @@
+{
+  "return_profile": "joined-signing-address",
+  "guests": {
+    "joined-signing-address": {
+      "entry": "0x80001000",
+      "sha256": "38b31bc25c7e0c97c83c5347afdab2babfd795c422c65eaea69cbf4ab54437e4",
+      "object_sha256": "89172d7ce50ef8d30e8c04e3b082a56f93fc0c7544c27bd9091f2c9595103fe1"
+    }
+  },
+  "test_binary_sha256": "19471bb1fab673d2c326c7685b01ee8fc41ce72591a83c104531a7e1d5adde21",
+  "assembly_sha256": "1ab7c88230bdfcfb0cb535e08ad19d4ebf8e6fca668c0be81c146a8ae939bb4c",
+  "signing_address_inventory": "convergent-index-signing-carriers",
+  "exported_signing_address_bodies": 352
+}
