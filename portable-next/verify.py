@@ -30,19 +30,23 @@ try:
  objects={}
  def selected(build,tag,enabled):
   commands=json.loads((build/'compile_commands.json').read_bytes())
-  found={Path(z['file']).name for z in commands if 'X86_ATT_PRINT_WORDS' in z['command']}
-  activated=enabled and platform.machine().lower()in('x86_64','amd64')
-  assert found==({'X86ATTInstPrinter.c'} if activated and tag!='corrected'else set()),(tag,enabled,found)
+  for flag,expected in [('X86_MIXED_VEX_BASE_MEMORY',{'X86VectorFallback64.c'}),
+                       ('X86_MIXED_VEX_REGISTER_PAIRS',{'X86VectorFallback64.c','X86VexRegisterImmediate.c'}),
+                       ('X86_ATT_PRINT_WORDS',{'X86ATTInstPrinter.c'} if tag=='both' and platform.machine().lower() in ('x86_64','amd64') else set())]:
+   actual={Path(v['file']).name for v in commands if flag in v['command']}
+   assert actual==(expected if enabled and tag!='corrected' else set()),(tag,flag,actual)
   if os.sys.platform=='linux':
    scope='static' if enabled else 'joint'
    objects.setdefault(scope,{})[tag]={str(f.relative_to(build)):sha(f.read_bytes())for f in build.rglob('*.c.o')if any(k in str(f)for k in ('CMakeFiles/capstone.dir/','CMakeFiles/capstone_x86_native.dir/','CMakeFiles/capstone_x86_iter32.dir/','CMakeFiles/capstone_x86_iter64.dir/'))}
- for tag in ('corrected','words','aligned'):
+ for tag in ('corrected','vector','both'):
   git('restore','--source=HEAD','--staged','--worktree','--','.')
   patch('corrected')
-  if tag!='corrected':patch(tag)
+  if tag!='corrected':patch('vector')
+  if tag=='both':patch('both')
   run(os.sys.executable,'-B',s/'suite/synctools/x86_mapping_counts.py','--check')
   run(os.sys.executable,'-B',s/'suite/synctools/x86_mnemonic_sizes.py','--check')
-  if tag!='corrected':
+  if tag!='corrected':assert sha((s/'arch/X86/X86GenVexRegisterPairs.inc').read_bytes().replace(b'\r\n',b'\n'))==q['pair_table']
+  if tag=='both':
    words=[int(v,16)for v in re.findall(r'UINT64_C\(0x([0-9a-fA-F]+)\)',(s/'arch/X86/X86GenATTPrintWords.inc').read_text())]
    assert len(words)==q['entries'] and sha(b''.join(struct.pack('<Q',v) for v in words))==q['storage_sha256']
 
@@ -53,7 +57,7 @@ try:
   ns='1' if profile in ('noatt','diet') else '2'
   links={}
   for typ in ('static','shared'):
-   for driver in ('branches','secondary','vexmem','ifma'):
+   for driver in ('branches','secondary','vexmem','pairs','ifma'):
     src=(s/'tests/unit/x86_vex_ifma.c') if driver=='ifma' else (r/(driver+'.c'))
     win=os.name=='nt';exe=(b if win and typ=='shared'else w)/(f'{tag}-{typ}-{driver}.exe' if win else 'check')
     if win:
@@ -68,7 +72,11 @@ try:
     links[typ+"/"+driver]={}
     for route in (('public','fixed') if typ=='static' else ('public',)):
      stats=list(map(int,sp.check_output([exe,ns,str(int(route=='fixed'))]).split()))
-     assert len(stats)==3 and 0<stats[1]<stats[0] and stats[2],(profile,typ,route,stats)
+     assert len(stats)==3 and stats[0]>0 and stats[2]
+     if profile=='reduced' and driver in ('vexmem','pairs'):
+      assert stats[1]==0,(driver,typ,route,stats)
+     else:
+      assert 0<stats[1]<stats[0],(driver,typ,route,stats)
      assert driver not in ('branches',) or stats[1]>20000
      links[typ+"/"+driver][route]=stats
   if active:
@@ -80,21 +88,24 @@ try:
    (e/(tag+'-static-ctest.txt')).write_text(result.stdout+result.stderr)
    if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
    active_rows[tag]={}
-   for driver in ('branches','secondary','vexmem'):
+   for driver in ('branches','secondary','vexmem','pairs'):
     exe=w/('active-'+driver);lib=active_build/'libcapstone.a'
     run('clang','-std=c11','-O2','-DTEST_PRIVATE','-I',s/'include',r/(driver+'.c'),lib,'-o',exe)
     observed={route:list(map(int,sp.check_output([exe,ns,str(i)]).split()))for i,route in enumerate(('public','fixed'))}
     assert observed==links['static/'+driver]
     active_rows[tag][driver]=observed
   rows[tag]=links;save('results',rows)
- assert rows['corrected']==rows['words']==rows['aligned']
+ assert rows['corrected']==rows['vector']==rows['both']
  for scope,groups in objects.items():
-  a,b,c=[groups[t]for t in ('corrected','words','aligned')]
+  a,b,c=[groups[t]for t in ('corrected','vector','both')]
   assert len(a)>45 and set(a)==set(b) and set(a)<=set(c)
   assert a.keys()==b.keys()==c.keys()
-  if scope=='joint' or platform.machine().lower()not in('x86_64','amd64'):assert a==b==c
+  change=lambda x,y:{Path(k).name for k in x if x[k]!=y[k]}
+  if scope=='static':
+   assert change(a,b)=={'X86VexRegisterImmediate.c.o','X86VectorFallback64.c.o'}
   else:
-   for u,v in ((a,b),(b,c),(a,c)):assert [Path(k).name for k in u if u[k]!=v[k]]==['X86ATTInstPrinter.c.o']
+   assert change(a,b)<={'X86VexRegisterImmediate.c.o'}
+  assert change(b,c)==({'X86ATTInstPrinter.c.o'}if scope=='static' and platform.machine().lower() in ('x86_64','amd64')else set())
  save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows,objects=objects))
 finally:
  n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))
