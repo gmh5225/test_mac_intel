@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'metadata', 'shared')
+    stages=('base', 'ifma', 'memory')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -53,10 +53,33 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             assert all(z[3]==z[4] and z[1]==z[5]for z in rows)
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
+        # Change only the full decoder's construction counter in the count image,
+        # then restore and hash the archive used for the timing images.
+        core=base/'cs.c';original=core.read_text();site='\t\tMCInst_InitX86(&mci);';assert original.count(site)==1
+        core.write_text(original.replace(site,'\t\textern unsigned long long path_count[3]; ++path_count[2];\n'+site))
+        sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
+        obs=w/'visits'
+        sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'records.cpp',lib,*flags,'-o',obs],check=True)
+        visits={}
+        for name in ('openssl-ifma','openssl-expanded','libmvec-amd64','putty-32-0.85'):
+            _,raw,idx,bits=cases[name+'/0']
+            for detail in ('0','1'):
+                lines=get(obs,raw,idx,bits,detail,'1').splitlines();summary=list(map(int,lines[0].split()))
+                row=[line.split('\t')for line in lines[1:]]
+                results={col[0]:int(col[4])for col in row if col[0]!='(invalid)'}
+                count=sum(results.values())
+                if name=='openssl-ifma':
+                    assert summary[:2]==[3277,0]
+                    assert all(results['vpmadd52'+f+'uq/vex3/mem']==(308 if stage=='base' else 0) for f in ('h','l'))
+                visits[name+'/'+detail]=dict(summary=summary,full=count)
+        save('full-visits-'+stage,visits)
+        core.write_text(original)
+        sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
+        assert sha(lib)==images[stage]['archive']
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta==({'X86Mapping.c.o'} if b=='metadata' else {'X86DisassemblerDecoder.c.o'}),(b,delta)
+        assert delta==({'X86VectorFallback64.c.o','X86VexRegisterImmediate.c.o'} if b=='ifma' else {'X86VexRegisterImmediate.c.o'}),(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
