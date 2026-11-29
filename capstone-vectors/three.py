@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'mapping', 'translated', 'reader', 'split')
+    stages=('base', 'record', 'cursor')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -17,6 +17,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             previous=descriptor['commit'];sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
             sp.run(['clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('score-'+stage)],check=True)
         else:shutil.copyfile(w/'runner',w/'score-base')
+        foreign=w/('foreign-'+stage)
+        sp.run(['clang++','-O3','-std=c++17','-I',base/'include',r/'split-timing.cpp',lib,*flags,'-o',foreign],check=True)
+        shutil.copyfile(foreign,w/('foreign-'+stage+'-copy'))
         exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
         if stage=='base':
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
@@ -53,17 +56,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        decoder='X86DisassemblerDecoder.c.o'
-        translator='X86Disassembler.c.o'
-        if b=='mapping':
-            assert delta=={'X86Mapping.c.o'},(b,delta)
-        elif b=='translated':
-            assert translator in delta and delta<={decoder,translator},(b,delta)
-        else:
-            assert decoder in delta and delta<={decoder,translator},(b,delta)
+        assert {'cs.c.o','X86DisassemblerDecoder.c.o','X86Vex32Output.c.o','X86Sse64Output.c.o'}<=delta,(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
+    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
+    from foreign_program import compare
+    compare(r,w,save)
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
     for case,(mode,f,index,bits)in cases.items():
         engines=('capstone','private','iced','fast')if mode else ('capstone','private','iced')
