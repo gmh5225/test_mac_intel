@@ -1,7 +1,7 @@
-name: Measure one generated read and validation dispatch for embedded registers against the deployed decoder
+name: Measure VPERMIL2 metadata and the common embedded-register reader on the released mixed PowerPC tree
 on:
   push:
-    branches: [codex/generated-embedded-operands-real]
+    branches: [codex/released-ppc-shared-embedded]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 037c6c53bd28aeb95da08d362e54f5e50e382c21
+          ref: 5c38dd03e3c3ca5f888e5600fd929f44e7db92fd
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: a8a4e8af2e70961009aa6339f00965c938f4214c
+          ref: 61cd2d32873a42c07817805fba50b8f16c3a19ef
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: generated-register-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: released-shared-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

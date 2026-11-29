@@ -1,209 +1,375 @@
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..f57d3343 100644
+index 197453cbfaf3eabbe335000dee47ee478ad4fc96..06473ff8a27a85edc3a76a4795d02d29cef14e91 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3037,6 +3037,26 @@ legacyTerminalDecision(const struct InternalInstruction *insn,
- /* Private result of the direct scan entry. */
- enum { X86_SCAN_UID_READY = 2 };
- 
-+/* A nonzero tuple describes a register destination, VVVV source and
-+ * register r/m. Descriptor generation verifies the widths and immediate. */
-+static int readEVEXRegisterTuple(struct InternalInstruction *insn,
-+				 MCInst *mcInst, uint8_t plan)
-+{
-+	int needVVVV = 0;
-+	const int hasVVVV = !readVVVV(insn);
-+	const OperandType type = evexTupleType(plan);
-+	insn->operands = x86OperandSets[insn->spec->operands];
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRegisterOperand(insn, type) ||
-+	    readVVVVOperand(insn, type, hasVVVV, &needVVVV) ||
-+	    fixupRMOperand(insn, type, ENCODING_RM) ||
-+	    ((plan & X86_EVEX_TUPLE_IMM8) && readImmediate(insn, 1)) ||
-+	    finishDecodedInstruction(insn, true) ||
-+	    translateEVEXRegisterTuple(mcInst, insn, plan))
-+		return X86_SCAN_INVALID;
-+	return X86_DECODE_OPERANDS_READY;
-+}
-+
- /* Ordinary legacy terminals have no LOCK, REX2 or vector prefixes. Other
-  * encodings retain generic ID selection and prefix validation before operands.
-  * EVEX keeps its raw policy and backend restoration order. */
-@@ -3074,6 +3094,12 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
- 		return X86_SCAN_INVALID;
- 	if (mcInst)
- 		return readOperandsScan(insn, mcInst, size);
-+	if (fullMCInst && insn->vectorExtensionType == TYPE_EVEX &&
-+	    x86IsPlainEVEXRegister64(code, codeSize, mode)) {
-+		uint8_t plan = x86EvexRegisterTuple(insn->spec->operands);
-+		if (plan)
-+			return readEVEXRegisterTuple(insn, fullMCInst, plan);
-+	}
- 	if (readOperands(insn) || finishDecodedInstruction(insn, true))
- 		return X86_SCAN_INVALID;
- 	return X86_SCAN_RAW_READY;
-diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
-index a56ed486..5a70c799 100644
---- a/arch/X86/X86DisassemblerTranslator.h
-+++ b/arch/X86/X86DisassemblerTranslator.h
-@@ -1403,6 +1403,49 @@ X86_TRANSLATE_INLINE bool beginTranslation(MCInst *mcInst,
- 	return false;
+@@ -2212,6 +2212,25 @@ static int readImmediate(struct InternalInstruction *insn, uint8_t size)
+ 	return readImmediateImpl(insn, size, true);
  }
  
-+#include "X86GenEVEXRegisterTuples.inc"
-+
-+/* Each admitted descriptor has a register destination, VVVV source and
-+ * register r/m source. The tied destination precedes both sources. */
-+enum {
-+	X86_EVEX_TUPLE_WIDTH = 3,
-+	X86_EVEX_TUPLE_TIED = 4,
-+	X86_EVEX_TUPLE_IMM8 = 8,
-+};
-+
-+X86_TRANSLATE_INLINE OperandType evexTupleType(uint8_t plan)
++#ifndef CAPSTONE_X86_REDUCE
++/* An /is4 or /is5 is the only encoded immediate in these operand sets.
++ * Keep the original byte in the public instruction and the encoding offset
++ * from readImmediate(). Only the translated register is mode-dependent. */
++static int readVectorRegisterImmediate(struct InternalInstruction *insn, bool imm4)
 +{
-+	switch (plan & X86_EVEX_TUPLE_WIDTH) {
-+	case 1:
-+		return TYPE_XMM;
-+	case 2:
-+		return TYPE_YMM;
-+	default:
-+		return TYPE_ZMM;
++	if (readImmediate(insn, 1))
++		return -1;
++	const uint8_t encoded = (uint8_t)insn->immediates[0];
++	if (insn->mode != MODE_64BIT)
++		insn->immediates[0] = encoded & 0x7f;
++	if (imm4) {
++		insn->immediates[1] = encoded & 15;
++		insn->numImmediatesConsumed = 2;
 +	}
-+}
-+
-+X86_TRANSLATE_INLINE bool translateEVEXRegisterTuple(MCInst *mcInst,
-+		InternalInstruction *insn, uint8_t plan)
-+{
-+	static const OperandSpecifier imm8 = { ENCODING_IB, TYPE_UIMM8 };
-+	if (beginTranslation(mcInst, insn))
-+		return true;
-+	/* The unmodified EVEX header excludes REX2. For a validated vector
-+	 * destination translateRegRegister emits this register directly. */
-+	translateRegister(mcInst, insn->reg, true);
-+	if (plan & X86_EVEX_TUPLE_TIED)
-+		translateRegister(mcInst, insn->reg, true);
-+	translateRegister(mcInst, insn->vvvv, true);
-+	if (translateRMRegister(mcInst, insn, evexTupleType(plan), true))
-+		return true;
-+	if (plan & X86_EVEX_TUPLE_IMM8)
-+		translateImmediate(mcInst, insn->immediates[insn->numImmediatesTranslated++],
-+				   &imm8, insn, true);
-+	return false;
-+}
-+
-+
- X86_TRANSLATE_INLINE bool translateInstruction(MCInst *mcInst,
- 					       InternalInstruction *insn,
- 					       bool emitOperands)
-diff --git a/arch/X86/X86GenEVEXRegisterTuples.inc b/arch/X86/X86GenEVEXRegisterTuples.inc
-new file mode 100644
-index 00000000..8c6db0c3
---- /dev/null
-+++ b/arch/X86/X86GenEVEXRegisterTuples.inc
-@@ -0,0 +1,58 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+/* Generated by suite/synctools/x86_operand_specializations.py; do not edit. */
-+
-+#ifdef CAPSTONE_X86_REDUCE
-+static inline uint8_t x86EvexRegisterTuple(unsigned operands)
-+{
-+	(void)operands;
 +	return 0;
 +}
-+#else
-+/* Indexed by the operand set of the validated instruction ID. */
-+static inline uint8_t x86EvexRegisterTuple(unsigned operands)
++#endif
++
+ X86_DECODE_INLINE int readMemoryOffset(struct InternalInstruction *insn,
+ 				       bool materialize)
+ {
+@@ -2385,6 +2404,31 @@ X86_DECODE_INLINE int readVVVVOperand(struct InternalInstruction *insn,
+ 	return 0;
+ }
+ 
++#ifndef CAPSTONE_X86_REDUCE
++/* Both W orderings read REG and VVVV first. Preserve the descriptor order
++ * of the effective address and immediate, including their failure paths. */
++static int readEmbeddedVectorOperands(struct InternalInstruction *insn, int hasVVVV)
 +{
-+	static const uint8_t plans[] = {
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0,
-+	0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 11, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 13, 0, 0, 14, 0, 0, 15, 15, 0, 0, 0, 0, 15, 0, 13, 0, 13, 0, 0,
-+	6, 0, 5, 0, 0, 6, 0, 0, 7, 0, 0, 5, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 9, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 3, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 11, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0,
-+	};
-+	return plans[operands];
++	const OperandSpecifier *ops = insn->operands;
++	const OperandType vector = (OperandType)ops[0].type;
++	const bool imm4 = ops[4].encoding == ENCODING_IB;
++	int needVVVV = 0;
++
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, vector) ||
++	    readVVVVOperand(insn, vector, hasVVVV, &needVVVV))
++		return -1;
++	if (ops[2].encoding == ENCODING_IB) {
++		if (readVectorRegisterImmediate(insn, imm4))
++			return -1;
++		return fixupRMOperand(insn, (OperandType)ops[3].type, ENCODING_RM);
++	}
++	if (fixupRMOperand(insn, (OperandType)ops[2].type, ENCODING_RM))
++		return -1;
++	return readVectorRegisterImmediate(insn, imm4);
 +}
 +#endif
++
+ /*
+  * readOperands - Consults the specifier for an instruction and consumes all
+  *   operands for that instruction, interpreting them as it goes.
+@@ -2399,7 +2443,6 @@ static int readOperands(struct InternalInstruction *insn)
+ 		{ { ENCODING_REG, TYPE_R32 }, { ENCODING_RM, TYPE_M } },
+ 	};
+ 	int hasVVVV, needVVVV;
+-	int sawRegImm = 0;
+ 	int i;
+ 
+ 	insn->operands = &x86OperandSets[insn->spec->operands][0];
+@@ -2455,21 +2498,8 @@ CASE_ENCODING_RM:
+ 			break;
+ 
+ 		case ENCODING_IB:
+-			if (sawRegImm) {
+-				/* Saw a register immediate so don't read again and instead split the
+-					   previous immediate.  FIXME: This is a hack. */
+-				insn->immediates[insn->numImmediatesConsumed] =
+-					insn->immediates
+-						[insn->numImmediatesConsumed -
+-						 1] &
+-					0xf;
+-				++insn->numImmediatesConsumed;
+-				break;
+-			}
+ 			if (readImmediate(insn, 1))
+ 				return -1;
+-			if (op->type == TYPE_XMM || op->type == TYPE_YMM)
+-				sawRegImm = 1;
+ 			break;
+ 
+ 		case ENCODING_IW:
+diff --git a/arch/X86/X86GenOperandRead.inc b/arch/X86/X86GenOperandRead.inc
+index 45018f74e602958a89a200c7916ce56b2c3dc0a7..b7d901fad91253ae370eeceba0ae61ed0d8b4238 100644
+--- a/arch/X86/X86GenOperandRead.inc
++++ b/arch/X86/X86GenOperandRead.inc
+@@ -477,6 +477,23 @@ default:
+ }
+ #else
+ switch (insn->spec->operands) {
++case 301:
++case 302:
++case 303:
++case 304:
++case 548:
++case 549:
++case 550:
++case 551:
++case 783:
++case 784:
++case 785:
++case 786:
++case 787:
++case 788:
++case 789:
++case 790:
++	return readEmbeddedVectorOperands(insn, hasVVVV);
+ case 0:
+ 	return needVVVV ? -1 : 0;
+ case 1:
 diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
-index 529fb90a..3b92c3d2 100644
+index 529fb90a0bf7b5dde0265479107f8ef97b9d8a38..8a66dae7a3d5adc693221c01a670bfa34f83a868 100644
 --- a/suite/synctools/x86_operand_specializations.py
 +++ b/suite/synctools/x86_operand_specializations.py
-@@ -380,6 +380,34 @@ def emit_scan(suffix):
-     return "\n".join(lines)
+@@ -182,7 +182,33 @@ def emit_switch(suffix):
+     for index, operands in read_specializations(suffix):
+         groups[operands].append(index)
  
- 
-+def emit_evex_register_tuples(suffix):
-+    """Classify homogeneous register triples, including tied destinations and imm8."""
-+    sets = read_sets(X86 / f"X86GenDisassemblerTables{suffix}.inc", include_duplicates=True)
-+    widths = {"TYPE_XMM": 1, "TYPE_YMM": 2, "TYPE_ZMM": 3}
-+    plans = []
-+    for row in sets:
-+        reads = tuple(op for op in row if op[0] != "ENCODING_DUP")
-+        plan = 0
-+        if len(reads) in (3, 4):
-+            reg, vvvv, rm = reads[:3]
-+            width = widths.get(reg[1], 0)
-+            if (reg[0] == "ENCODING_REG" and width and vvvv == ("ENCODING_VVVV", reg[1])
-+                    and rm[0] in RM_ENCODINGS and rm[1] == reg[1]
-+                    and reads[3:] in ((), (("ENCODING_IB", "TYPE_UIMM8"),))):
-+                translated = tuple(map(translation_operand, resolve_duplicates(row)))
-+                ordinary = (reg, vvvv, translation_operand(rm), *reads[3:])
-+                if translated in (ordinary, (reg, *ordinary)):
-+                    plan = width | (4 if translated != ordinary else 0) | (8 if reads[3:] else 0)
-+        plans.append(plan)
++    # A register in the high nibble consumes the same imm8 as the optional
++    # fifth operand. Both W orderings share the reader; check its contract
++    # against the unfiltered descriptor, including duplicate operands.
++    embedded = []
++    vector_types = {"TYPE_XMM", "TYPE_YMM", "TYPE_ZMM"}
++    for index, ops in enumerate(read_sets(
++        X86 / f"X86GenDisassemblerTables{suffix}.inc", include_duplicates=True
++    )):
++        if not any(e == "ENCODING_IB" and t in vector_types for e, t in ops):
++            continue
++        vector = ops[0][1]
++        body = ops[2:4]
++        tables.require(
++            vector in vector_types
++            and ops[:2] == (("ENCODING_REG", vector), ("ENCODING_VVVV", vector))
++            and len(body) == 2
++            and ("ENCODING_IB", vector) in body
++            and any(e == "ENCODING_RM" and t in {vector, "TYPE_M"} for e, t in body)
++            and ops[4:] in ((), (("ENCODING_IB", "TYPE_UIMM8"),)),
++            f"Unsupported embedded-register operands in set {index}{suffix}: {ops}",
++        )
++        embedded.append(index)
 +
-+    if not any(plans):
-+        return "static inline uint8_t x86EvexRegisterTuple(unsigned operands)\n{\n\t(void)operands;\n\treturn 0;\n}"
-+    rows = ["\t" + ", ".join(map(str, plans[i:i+24])) + "," for i in range(0, len(plans), 24)]
-+    return "\n".join(["/* Indexed by the operand set of the validated instruction ID. */",
-+                      "static inline uint8_t x86EvexRegisterTuple(unsigned operands)", "{",
-+                      "\tstatic const uint8_t plans[] = {", *rows, "\t};", "\treturn plans[operands];", "}"])
+     lines = ["switch (insn->spec->operands) {"]
++    if embedded:
++        lines.extend(f"case {index}:" for index in embedded)
++        lines.append("\treturn readEmbeddedVectorOperands(insn, hasVVVV);")
+     for operands, indices in groups.items():
+         lines.extend(f"case {index}:" for index in indices)
+         calls = read_operand_calls(operands)
+diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
+index 0974f0e27870ac67a27c434e46bd696e1abf40d7..844fee5f11cb824c1244120141c3525843e3ead9 100644
+--- a/tests/unit/CMakeLists.txt
++++ b/tests/unit/CMakeLists.txt
+@@ -111,7 +111,7 @@ if(CAPSTONE_X86_SUPPORT)
+     list(APPEND UNIT_TEST_SOURCES x86_mapping_counts.c)
+     list(APPEND UNIT_TEST_SOURCES x86_vex_ifma.c)
+     if(NOT CAPSTONE_X86_REDUCE)
+-        list(APPEND UNIT_TEST_SOURCES x86_vpermil2_metadata.c)
++        list(APPEND UNIT_TEST_SOURCES x86_is4_register.c)
+     endif()
+     if(NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE)
+         list(APPEND UNIT_TEST_SOURCES x86_simple_output.c)
+diff --git a/tests/unit/x86_is4_register.c b/tests/unit/x86_is4_register.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..2db23347bfaf70fe705d10cfecc8300a17ec5884
+--- /dev/null
++++ b/tests/unit/x86_is4_register.c
+@@ -0,0 +1,119 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
 +
++#include <capstone/capstone.h>
++#include <stdio.h>
++#include <string.h>
 +
- def ud1_opcode(suffix):
-     return int(
-         re.search(
-@@ -1676,6 +1704,7 @@ def main():
-         (OUTPUT, emit_switch),
-         (TRANSLATE_OUTPUT, emit_translation),
-         (SCAN_OUTPUT, emit_scan),
-+        (X86 / "X86GenEVEXRegisterTuples.inc", emit_evex_register_tuples),
-         (TERMINAL_OUTPUT, emit_terminal),
-         (X86 / "X86GenBatchPrimary.inc", emit_batch_primary),
-         (X86 / "X86GenVexScan.inc", emit_vex_scan),
++struct form {
++	uint8_t prefix[4];
++	unsigned id, reg_operand, operands;
++	bool imm4;
++};
++
++static bool check_form(csh handle, cs_mode mode, const struct form *form,
++		       bool memory, bool att, uint8_t imm)
++{
++	uint8_t bytes[6];
++	memcpy(bytes, form->prefix, sizeof(form->prefix));
++	bytes[4] = memory ? 0x10 : 0xd3;
++	bytes[5] = imm;
++	cs_insn *insn;
++	if (cs_disasm(handle, bytes, sizeof(bytes), 0x1000, 1, &insn) != 1)
++		return false;
++	bool ok = insn->size == sizeof(bytes) && insn->id == form->id &&
++		  !memcmp(insn->bytes, bytes, sizeof(bytes));
++	if (ok && !cs_support(CS_SUPPORT_DIET)) {
++		const unsigned number = (imm >> 4) &
++					(mode == CS_MODE_64 ? 15 : 7);
++		const bool ymm = (bytes[2] & 4) != 0;
++		const x86_reg reg =
++			(x86_reg)((ymm ? X86_REG_YMM0 : X86_REG_XMM0) + number);
++		const cs_x86 *x = &insn->detail->x86;
++		const unsigned index =
++			att ? form->operands - 1 - form->reg_operand :
++			      form->reg_operand;
++		const cs_x86_op *operand = &x->operands[index];
++		ok = x->op_count == form->operands &&
++		     operand->type == X86_OP_REG && operand->reg == reg &&
++		     operand->size == (ymm ? 32 : 16) &&
++		     x->encoding.imm_offset == 5 && x->encoding.imm_size == 1;
++		if (form->imm4) {
++			ok = ok && cs_insn_group(handle, insn, X86_GRP_XOP);
++			const unsigned dst = att ? 4 : 0;
++			for (unsigned i = 0; i < 5; ++i) {
++				if (x->operands[i].type != X86_OP_IMM)
++					ok = ok &&
++					     x->operands[i].access ==
++						     (i == dst ? CS_AC_WRITE :
++								 CS_AC_READ);
++			}
++			const cs_x86_op *low =
++				&x->operands[att ? 0 : x->op_count - 1];
++			ok = ok && low->type == X86_OP_IMM &&
++			     low->imm == (imm & 15);
++		}
++		/* Choose a source distinct from the other three registers when
++		 * checking the printed spelling. */
++		if (number >= 4) {
++			const char *name = cs_reg_name(handle, reg);
++			ok = ok && name && strstr(insn->op_str, name) != NULL;
++		}
++	}
++	if (!ok)
++		fprintf(stderr,
++			"mode=%u opcode=%02x W/L/pp=%02x mem=%u att=%u byte=%02x %s %s\n",
++			(unsigned)mode, bytes[3], bytes[2], memory, att, imm,
++			insn->mnemonic, insn->op_str);
++	cs_free(insn, 1);
++	return ok;
++}
++
++int main(void)
++{
++	static const struct form forms[] = {
++		{ { 0xc4, 0xe3, 0x49, 0x4a }, X86_INS_VBLENDVPS, 3, 4, false },
++		{ { 0xc4, 0xe3, 0x4d, 0x4b }, X86_INS_VBLENDVPD, 3, 4, false },
++		{ { 0xc4, 0xe3, 0x4d, 0x4c }, X86_INS_VPBLENDVB, 3, 4, false },
++		{ { 0xc4, 0xe3, 0x49, 0x68 }, X86_INS_VFMADDPS, 3, 4, false },
++		{ { 0xc4, 0xe3, 0xc9, 0x68 }, X86_INS_VFMADDPS, 2, 4, false },
++		{ { 0x8f, 0xe8, 0x48, 0xa2 }, X86_INS_VPCMOV, 3, 4, false },
++		{ { 0xc4, 0xe3, 0x49, 0x48 }, X86_INS_VPERMIL2PS, 3, 5, true },
++		{ { 0xc4, 0xe3, 0xc9, 0x48 }, X86_INS_VPERMIL2PS, 2, 5, true },
++		{ { 0xc4, 0xe3, 0x4d, 0x48 }, X86_INS_VPERMIL2PS, 3, 5, true },
++		{ { 0xc4, 0xe3, 0xcd, 0x48 }, X86_INS_VPERMIL2PS, 2, 5, true },
++		{ { 0xc4, 0xe3, 0x49, 0x49 }, X86_INS_VPERMIL2PD, 3, 5, true },
++		{ { 0xc4, 0xe3, 0xc9, 0x49 }, X86_INS_VPERMIL2PD, 2, 5, true },
++		{ { 0xc4, 0xe3, 0x4d, 0x49 }, X86_INS_VPERMIL2PD, 3, 5, true },
++		{ { 0xc4, 0xe3, 0xcd, 0x49 }, X86_INS_VPERMIL2PD, 2, 5, true },
++	};
++	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
++	for (unsigned m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m) {
++		csh handle;
++		if (cs_open(CS_ARCH_X86, modes[m], &handle) ||
++		    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON))
++			return 1;
++		for (unsigned syntax = 0; syntax < 2; ++syntax) {
++			cs_err err = cs_option(handle, CS_OPT_SYNTAX,
++					       syntax ? CS_OPT_SYNTAX_ATT :
++							CS_OPT_SYNTAX_INTEL);
++			if (syntax &&
++			    (err == CS_ERR_X86_ATT || err == CS_ERR_DIET))
++				continue;
++			if (err)
++				return 1;
++			for (unsigned f = 0;
++			     f < sizeof(forms) / sizeof(forms[0]); ++f)
++				for (unsigned memory = 0; memory < 2; ++memory)
++					for (unsigned imm = 0; imm < 256; ++imm)
++						if (!check_form(handle,
++								modes[m],
++								&forms[f],
++								memory, syntax,
++								(uint8_t)imm))
++							return 1;
++		}
++		cs_close(&handle);
++	}
++	return 0;
++}
+diff --git a/tests/unit/x86_vpermil2_metadata.c b/tests/unit/x86_vpermil2_metadata.c
+deleted file mode 100644
+index ae3fdbb119a7b9dbd4bd0993365efc0445a40531..0000000000000000000000000000000000000000
+--- a/tests/unit/x86_vpermil2_metadata.c
++++ /dev/null
+@@ -1,73 +0,0 @@
+-/* Capstone Disassembly Engine */
+-/* SPDX-License-Identifier: BSD-3-Clause */
+-
+-#include <capstone/capstone.h>
+-#include <stdio.h>
+-
+-static bool check_form(csh handle, bool att, bool pd, bool wide, bool reverse,
+-		       bool memory)
+-{
+-	const uint8_t bytes[] = { 0xc4,
+-				  0xe3,
+-				  (uint8_t)(0x49 | (wide << 2) |
+-					    (reverse << 7)),
+-				  (uint8_t)(pd ? 0x49 : 0x48),
+-				  (uint8_t)(memory ? 0x10 : 0xd3),
+-				  0x43 };
+-	cs_insn *insn;
+-	if (cs_disasm(handle, bytes, sizeof(bytes), 0, 1, &insn) != 1)
+-		return false;
+-	const unsigned id = pd ? X86_INS_VPERMIL2PD : X86_INS_VPERMIL2PS;
+-	bool ok = insn->size == sizeof(bytes) && insn->id == id;
+-	if (!cs_support(CS_SUPPORT_DIET)) {
+-		const cs_x86 *x = &insn->detail->x86;
+-		const unsigned rm = reverse ? 3 : 2;
+-		ok = ok && cs_insn_group(handle, insn, X86_GRP_XOP) &&
+-		     x->op_count == 5;
+-		for (unsigned i = 0; ok && i < 5; ++i) {
+-			const cs_x86_op *op = &x->operands[att ? 4 - i : i];
+-			if (i == 4)
+-				ok = op->type == X86_OP_IMM && op->imm == 3;
+-			else
+-				ok = op->type == (i == rm && memory ?
+-							  X86_OP_MEM :
+-							  X86_OP_REG) &&
+-				     op->access == (i == 0 ? CS_AC_WRITE :
+-							     CS_AC_READ) &&
+-				     op->size == (wide ? 32 : 16);
+-		}
+-	}
+-	if (!ok)
+-		fprintf(stderr,
+-			"VPERMIL2 id=%u pp=%02x op=%02x modrm=%02x att=%d\n",
+-			insn->id, bytes[2], bytes[3], bytes[4], att);
+-	cs_free(insn, 1);
+-	return ok;
+-}
+-
+-int main(void)
+-{
+-	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
+-	for (unsigned m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m) {
+-		csh handle;
+-		if (cs_open(CS_ARCH_X86, modes[m], &handle) ||
+-		    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON))
+-			return 1;
+-		for (unsigned syntax = 0; syntax < 2; ++syntax) {
+-			cs_err err = cs_option(handle, CS_OPT_SYNTAX,
+-					       syntax ? CS_OPT_SYNTAX_ATT :
+-							CS_OPT_SYNTAX_INTEL);
+-			if (syntax &&
+-			    (err == CS_ERR_X86_ATT || err == CS_ERR_DIET))
+-				continue;
+-			if (err)
+-				return 1;
+-			for (unsigned form = 0; form < 16; ++form)
+-				if (!check_form(handle, syntax, form & 1,
+-						form & 2, form & 4, form & 8))
+-					return 1;
+-		}
+-		cs_close(&handle);
+-	}
+-	return 0;
+-}

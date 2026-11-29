@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'metadata', 'generated')
+    stages=('base', 'metadata', 'shared')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
