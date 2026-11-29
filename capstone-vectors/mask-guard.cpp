@@ -21,17 +21,25 @@ int main(int argc, char **argv) {
           s->set(CS_OPT_SYNTAX,config==2?CS_OPT_SYNTAX_ATT:CS_OPT_SYNTAX_INTEL);
           s->set(CS_OPT_UNSIGNED,config==3?CS_OPT_ON:CS_OPT_OFF);
         }
-        for (unsigned p : {2U,3U}) for (unsigned ext=0;ext<(p==2?2:8);++ext)
-        for (unsigned i=0;i<(p==2?16:32);++i) for (unsigned op=0x92;op<=0x93;++op)
-        for (unsigned mr=0;mr<256;++mr) {
-          const uint8_t ctl = uint8_t(0x78 ^ ((i&7) | ((i&8)?8:0) | (p==3 && (i&16)?0x80:0)));
-          uint8_t code[15]={};
-          code[0] = p==2?0xc5:0xc4;
-          if (p==3) code[1]=uint8_t((ext<<5)|1);
-          code[p-1]=uint8_t(ctl | ((p==2 && ext)?0x80:0)); code[p]=uint8_t(op); code[p+1]=uint8_t(mr);
-          for(unsigned j=p+2;j<15;++j) code[j]=uint8_t(mr*7+j*13);
-          unsigned truncated = ((mr+ext+i)% (p+2));
-          for (unsigned len : {truncated,p+2,15U}) {
+        struct Vex { uint8_t lead, ext, flags; };
+        const Vex forms[] = {
+          {0xc5,0,0xf8},{0xc5,0,0xf9},{0xc5,0,0xfa},{0xc5,0,0xfb},{0xc5,0,0x79},
+          {0xc5,0,0x7a},{0xc5,0,0xe9},{0xc5,0,0xfc},{0xc4,0xe1,0x78},{0xc4,0xe1,0x79},
+          {0xc4,0xc1,0xf8},{0xc4,0x81,0xf9},{0xc4,0x41,0x79},{0xc4,0x61,0x7a},
+          {0xc4,0xa1,0x7b},{0xc4,0xe1,0x7a},{0xc4,0xe1,0x7d},{0xc4,0xe2,0x79},
+          {0xc4,0xe3,0x79},{0xc4,0x01,0xfb} };
+        for (const auto &v:forms)
+        for (unsigned op:{0x90U,0x91U,0x6eU,0x7eU,0x10U,0x11U,0x28U})
+        for (unsigned sib=0;sib<256;++sib) for(unsigned mod=0;mod<4;++mod) {
+          unsigned p=v.lead==0xc5?2:3;
+          uint8_t code[15]={};code[0]=v.lead;code[1]=v.ext;code[p-1]=v.flags;
+          code[p]=op;
+          const unsigned mr=(mod<<6)|(((sib+op+v.ext)&7)<<3)|4;
+          code[p+1]=mr;code[p+2]=sib;
+          for(unsigned j=p+3;j<15;++j)code[j]=uint8_t(j*43+sib*31);
+          unsigned full=p+2+(mod!=3)+(mod==1?1:mod==2 || (mod==0 && (sib&7)==5)?4:0);
+          unsigned tail=(sib+op+v.flags+mod)%(full+1);
+          for(unsigned len : { tail==full?15U:tail,full }) {
             auto *input=buf+page-len;std::memcpy(input,code,len);
             const uint8_t *x=input,*y=input;size_t nx=len,ny=len;uint64_t ip=UINT64_MAX-2,pc=ip;
             cs_insn left,right;cs_detail dl,dr;
@@ -49,7 +57,7 @@ int main(int argc, char **argv) {
               for(unsigned n=0;n<sizeof(left);++n)if(((const uint8_t*)&left)[n]!=((const uint8_t*)&right)[n]){std::fprintf(stderr," insn@%u",n);break;}
               std::fputc('\n',stderr);return 7;
             }
-            ++count;accepted+=u;mask_records+=u && left.id>=X86_INS_KMOVB && left.id<=X86_INS_KMOVW;
+            ++count;accepted+=u;mask_records+=u && ((left.id>=X86_INS_KMOVB && left.id<=X86_INS_KMOVW) || left.id==X86_INS_VMOVSD || left.id==X86_INS_VMOVSS || left.id==X86_INS_VMOVD);
           }
         }
       }

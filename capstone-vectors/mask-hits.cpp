@@ -30,9 +30,9 @@ int main(int argc,char **argv) {
   std::ifstream input(argv[3],std::ios::binary);
   std::vector<unsigned char> data((std::istreambuf_iterator<char>(input)),{});
   int bits=std::atoi(argv[5]);cs_mode mode=bits==32?CS_MODE_32:CS_MODE_64;
-  uint64_t stats[4][2]={}; uint64_t hits[4]={}; const uint64_t *counter=static_cast<const uint64_t*>(dlsym(b.lib,"measure_mask_hits")); if(!counter)return 30;
+  uint64_t stats[4][2]={}; uint64_t hits[4][7]={}; const uint64_t *counter=static_cast<const uint64_t*>(dlsym(b.lib,"measure_transfer_hits")); if(!counter)return 30;
   for(unsigned config=0;config<4;++config){
-    const uint64_t before=*counter;
+    uint64_t before[7]; std::memcpy(before,counter,sizeof(before));
     std::ifstream ranges(argv[4]);
     csh l{},r{};bool detail=config&1;int syntax=config&2?CS_OPT_SYNTAX_ATT:CS_OPT_SYNTAX_INTEL;
     if(a.open(CS_ARCH_X86,mode,&l)||b.open(CS_ARCH_X86,mode,&r))return 4;
@@ -66,9 +66,9 @@ int main(int argc,char **argv) {
       }
     }
     if(!ranges.eof()||!stats[config][1])return 13;
-    hits[config]=*counter-before;
+    for(unsigned j=0;j<7;j++)hits[config][j]=counter[j]-before[j];
     a.release(x,1); b.release(y,1); a.close(&l); b.close(&r);
   }
-  for(auto n:hits)std::printf("%" PRIu64 " ",n);
+  for(auto &row:hits)for(auto n:row)std::printf("%" PRIu64 " ",n);
   for(const auto &s:stats)std::printf("%" PRIu64 " %" PRIu64 "\n",s[0],s[1]);
 }

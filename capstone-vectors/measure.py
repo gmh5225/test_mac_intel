@@ -72,13 +72,13 @@ try:
     run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner');after=image('now')
     changed=[name for name,k in before['objects'].items() if k!=after['objects'][name]]
-    assert {Path(k).name for k in changed}=={'X86VectorFallback64.c.o'} and set(before['objects'])==set(after['objects']),(changed,platform.machine())
+    assert {Path(k).name for k in changed}=={'X86VectorOutput.c.o'} and set(before['objects'])==set(after['objects']),(changed,platform.machine())
     save('objects',dict(before=before,after=after,changed=changed,source=q))
     for name in ('mask-guard','records-public','records-fixed'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
     images=[w/'prior.so',w/'now.so']
     trial={str(i):list(map(int,get(w/'mask-guard',*images,str(i)).split())) for i in (0,1)}
-    assert all(v[0]==6635520 and 0<v[2]<v[1]<v[0] for v in trial.values())
+    assert all(v[0]==4300800 and 0<v[2]<v[1]<v[0] for v in trial.values())
     real={}
     for name in m['samples']:
         _,blob,ext,bits=cases[name+'/0']
@@ -86,19 +86,19 @@ try:
         assert all(len(v)==8 for v in real[name].values())
     save('differential',dict(mask_guard=trial,programs=real))
     # Compile a second image for counting. The clocked executable keeps the original bytes.
-    src=base/'arch/X86/X86VectorFallback64.c';v=src.read_text()
-    marker='static bool writeMaskGpr64(';assert v.count(marker)==1
-    v=v.replace(marker,'__attribute__((visibility("default"))) uint64_t measure_mask_hits;\n'+marker)
-    i=v.index(marker);j=v.index('\n\treturn true;',i);v=v[:j]+'\n\t++measure_mask_hits;'+v[j:];src.write_text(v)
+    src=base/'arch/X86/X86VectorOutput.c';v=src.read_text();m='#include "X86VexSibTransfer.h"';assert v.count(m)==1
+    src.write_text(v.replace(m,'__attribute__((visibility("default"))) uint64_t measure_transfer_hits[7];'+chr(10)+'#define COUNT_MIXED_SIB'+chr(10)+m))
+    header=base/'arch/X86/X86VexSibTransfer.h';v=header.read_text();mark=chr(10)+chr(9)+'return true;';assert v.count(mark)==1
+    header.write_text(v.replace(mark,chr(10)+'#ifdef COUNT_MIXED_SIB'+chr(10)+chr(9)+'++measure_transfer_hits[form];'+chr(10)+'#endif'+mark))
     run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     image('labeled')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'mask-hits.cpp','-ldl','-o',w/'mask-hits')
     hits={}
     for name in m['samples']:
         _,blob,ext,bits=cases[name+'/0'];vals=list(map(int,get(w/'mask-hits',images[0],w/'labeled.so',blob,ext,bits).split()))
-        assert len(vals)==12 and vals[4:]==list(map(int,real[name]['fixed'])) and vals[0]==vals[1] and vals[2:4]==[0,0] and (bits!='32' or vals[0]==0)
-        hits[name]=vals[:4]
-    assert hits['libmvec-amd64'][0]>0 and hits['libssl3t64-amd64'][0]>0 and sha(w/'runner')==after['program'] and sha(w/'prior-runner')==before['program']
+        assert len(vals)==36 and vals[28:]==list(map(int,real[name]['fixed'])) and vals[:7]==vals[7:14] and not any(vals[14:28]) and (bits!='32' or not any(vals[:7]))
+        hits[name]=[vals[i:i+7] for i in (0,7,14,21)]
+    assert all(sum(hits[n][0])>0 for n in ('libmvec-amd64','libssl3t64-amd64')) and sha(w/'runner')==after['program'] and sha(w/'prior-runner')==before['program']
     save('mask-hits',hits)
     from pair import compare_releases
     compare_releases(w,cases,save)
