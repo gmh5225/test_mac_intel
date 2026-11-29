@@ -17,12 +17,8 @@ w=Path(tempfile.mkdtemp());project=w/'project';build=w/'build';ad=w/'adapter'
 try:
     assert get('git','-C',base,'rev-parse','HEAD').strip()==m['checkout_commit'] and get('git','-C',base,'write-tree').strip()==m['checkout_tree']
     assert get('git','-C',root,'rev-parse','HEAD').strip()==dev
-    parent=m['checkout_commit']
-    for st in ('ifma',):
-        q0=rd(r/(st+'.json'));patch=r/(st+'.patch');assert q0['parent']==parent and sha(patch)==q0['sha256']
-        run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==q0['tree'];parent=q0['commit']
-    assert parent==m['base_commit']
-
+    assert q==rd(r/'source.json')['base'] and q['commit']==m['base_commit']==m['checkout_commit']
+    assert get('git','-C',root,'rev-parse',dev+':third_party/capstone').strip()==q['commit']
     assert get('git','-C',ice,'rev-parse','HEAD').strip()==m['iced_revision']
     assert all(sha(r/f)==v for f,v in m['drivers'].items())
     (project/'third_party').mkdir(parents=True);(project/'third_party/capstone').symlink_to(base)

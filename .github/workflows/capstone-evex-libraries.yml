@@ -1,7 +1,7 @@
-name: Verify identical six-backend NeverD archives and consumers after the dedicated AArch64 improvement
+name: Verify the real six-backend NeverD library and linked consumer for the dedicated PowerPC change
 on:
   push:
-    branches: [codex/neverd-current-aarch64-storage-link]
+    branches: [codex/ppc-current-neverd-archive]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: e9c9b08bbfcd2874cd71d03b6cc4b3fa9caa7963
+          ref: 727dc6bbcc62f8c695b6700e2e434cabbe8537db
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 682febcc46665812deb32c1c724cf9edbed79d9c
+          ref: 0de4cde0b60d53054aab0e94970fa603f2c51e26
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -55,6 +55,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-current-condition-link-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: neverd-ppc-condition-link-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

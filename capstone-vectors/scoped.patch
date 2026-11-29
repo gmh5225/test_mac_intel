@@ -1,98 +1,39 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 868d7b1f..8d525a08 100644
+index 8d525a08..75582b14 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -267,6 +267,13 @@ if(capstone_enabled_architectures STREQUAL "SPARC")
- endif()
- 
- if(capstone_enabled_architectures STREQUAL "AARCH64")
-+    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
-+       AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
-+       AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
-+       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
-+        set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_AARCH64_PACKED_CONDITION_NAMES>")
+@@ -256,6 +256,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTON
+      OR (capstone_enabled_architectures STREQUAL "RISCV" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")))
+     set_property(SOURCE cs.c APPEND PROPERTY
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_SPLIT_ALIAS_TEXT>")
++    if(capstone_enabled_architectures STREQUAL "PPC" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
++        set_property(SOURCE arch/PowerPC/PPCMapping.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_PPC_CANONICAL_CR>")
 +    endif()
-     add_compile_definitions(CAPSTONE_AARCH64_SHORT_REGISTER_NAMES CAPSTONE_AARCH64_INIT_CONSTRUCTED_OPERANDS CAPSTONE_AARCH64_DEDICATED_SCAN CAPSTONE_AARCH64_SKIP_UNUSED_OPERAND_DETAIL)
  endif()
  
-diff --git a/include/capstone/aarch64.h b/include/capstone/aarch64.h
-index aeb39239..b9519a6e 100644
---- a/include/capstone/aarch64.h
-+++ b/include/capstone/aarch64.h
-@@ -117,42 +117,43 @@ typedef enum AArch64CondCode { // Meaning (integer) Meaning (floating-point)
- 
- inline static const char *AArch64CC_getCondCodeName(AArch64CC_CondCode Code)
- {
-+#ifdef CAPSTONE_AARCH64_PACKED_CONDITION_NAMES
-+	/* The condition field indexes sixteen two-character spellings. */
-+	static const char names[][3] = {
-+#define AARCH64_CONDITION_NAME(CC, Name) Name,
-+#else
- 	switch (Code) {
- 	default:
- 		assert(0 && "Unknown condition code");
--	case AArch64CC_EQ:
--		return "eq";
--	case AArch64CC_NE:
--		return "ne";
--	case AArch64CC_HS:
--		return "hs";
--	case AArch64CC_LO:
--		return "lo";
--	case AArch64CC_MI:
--		return "mi";
--	case AArch64CC_PL:
--		return "pl";
--	case AArch64CC_VS:
--		return "vs";
--	case AArch64CC_VC:
--		return "vc";
--	case AArch64CC_HI:
--		return "hi";
--	case AArch64CC_LS:
--		return "ls";
--	case AArch64CC_GE:
--		return "ge";
--	case AArch64CC_LT:
--		return "lt";
--	case AArch64CC_GT:
--		return "gt";
--	case AArch64CC_LE:
--		return "le";
--	case AArch64CC_AL:
--		return "al";
--	case AArch64CC_NV:
--		return "nv";
-+#define AARCH64_CONDITION_NAME(CC, Name) case AArch64CC_##CC: return Name;
-+#endif
-+	AARCH64_CONDITION_NAME(EQ, "eq")
-+	AARCH64_CONDITION_NAME(NE, "ne")
-+	AARCH64_CONDITION_NAME(HS, "hs")
-+	AARCH64_CONDITION_NAME(LO, "lo")
-+	AARCH64_CONDITION_NAME(MI, "mi")
-+	AARCH64_CONDITION_NAME(PL, "pl")
-+	AARCH64_CONDITION_NAME(VS, "vs")
-+	AARCH64_CONDITION_NAME(VC, "vc")
-+	AARCH64_CONDITION_NAME(HI, "hi")
-+	AARCH64_CONDITION_NAME(LS, "ls")
-+	AARCH64_CONDITION_NAME(GE, "ge")
-+	AARCH64_CONDITION_NAME(LT, "lt")
-+	AARCH64_CONDITION_NAME(GT, "gt")
-+	AARCH64_CONDITION_NAME(LE, "le")
-+	AARCH64_CONDITION_NAME(AL, "al")
-+	AARCH64_CONDITION_NAME(NV, "nv")
-+#undef AARCH64_CONDITION_NAME
-+#ifdef CAPSTONE_AARCH64_PACKED_CONDITION_NAMES
-+	};
-+	if ((unsigned)Code >= sizeof(names) / sizeof(names[0])) {
-+		assert(0 && "Unknown condition code");
-+		return names[AArch64CC_EQ];
+ if(capstone_enabled_architectures STREQUAL "WASM")
+diff --git a/include/capstone/ppc.h b/include/capstone/ppc.h
+index 532af50f..106aee8b 100644
+--- a/include/capstone/ppc.h
++++ b/include/capstone/ppc.h
+@@ -255,13 +255,18 @@ static inline ppc_pred PPC_get_branch_pred(uint8_t bi, uint8_t bo,
+ 		return PPC_get_no_hint_pred(
+ 			(ppc_pred)((bo | PPC_BO_TEST_CR) & ~PPC_BO_CR_CMP));
  	}
-+	return names[Code];
++#ifdef CAPSTONE_PPC_CANONICAL_CR
++	/* Discard the CTR condition. The hint normalization below also
++	 * discards the low CTR comparison bit of a CR predicate. */
++	bo |= PPC_BO_DECR_CTR;
 +#else
-+	}
+ 	if (TestCR && DecrCTR) {
+ 		// The CR-bit condition without the CTR condition.
+ 		unsigned cr_bo_cond = (bo | PPC_BO_DECR_CTR) & ~PPC_BO_CTR_CMP;
+ 		return PPC_get_no_hint_pred(
+ 			(ppc_pred)(((bi % 4) << 5) | cr_bo_cond));
+ 	}
+-	// BO doesn't need any separation
 +#endif
+ 	return PPC_get_no_hint_pred((ppc_pred)(((bi % 4) << 5) | bo));
  }
  
- inline static AArch64CC_CondCode
