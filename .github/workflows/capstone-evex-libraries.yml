@@ -1,7 +1,7 @@
-name: Measure VPERMIL2 metadata and the common embedded-register reader on the released mixed PowerPC tree
+name: Attribute full record construction in the released public and private cursors on nine real x86 programs
 on:
   push:
-    branches: [codex/released-ppc-shared-embedded]
+    branches: [codex/release-output-path-counts]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -13,8 +13,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -58,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-shared-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: release-output-paths-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
