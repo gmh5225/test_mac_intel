@@ -7,7 +7,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     get=lambda *a:sp.check_output(a,text=True).strip()
     stages=('base','control','pairs')
     objects={};images={};previous=m['base_commit'];reports={}
-    from elftools.elf.elffile import ELFFile
+    from sections import snapshot,difference
     sections={}
     for stage in stages:
         if stage!='base':
@@ -20,8 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             sp.run(['clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('score-'+stage)],check=True)
         else:shutil.copyfile(w/'runner',w/'score-base')
         obj,=build.rglob('X86VexRegisterImmediate.c.o')
-        with obj.open('rb')as stream:
-            elf=ELFFile(stream);sections[stage]={z.name:[z['sh_size'],hashlib.sha256(z.data()).hexdigest()]for z in elf.iter_sections()if z['sh_flags']&2 or z['sh_type'] in ('SHT_RELA','SHT_REL')}
+        sections[stage]=[] if stage=='base' else snapshot(obj)
         exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
         objects[stage]={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o')}
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
@@ -34,10 +33,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert not reports or reports['base']==spans;reports[stage]=spans
     diff={a+'/'+b:[Path(k).name for k in objects[a]if objects[a][k]!=objects[b][k]]for a,b in [('base','control'),('control','pairs')]}
     assert len(objects['base'])==60 and diff['control/pairs']==['X86VexRegisterImmediate.c.o'] and sorted(diff['base/control'])==['X86VectorFallback64.c.o','X86VexRegisterImmediate.c.o']
-    cc=sections['control'];candidate=sections['pairs']
-    assert set(cc)==set(candidate) and all(cc[k]==candidate[k]for k in cc if k!='.cs_x86_vex_immediate_rodata')
-    assert cc['.cs_x86_vex_immediate_rodata'][0]==candidate['.cs_x86_vex_immediate_rodata'][0] and cc!=candidate
     save('section-identity',sections)
+    difference(sections['control'],sections['pairs'],json.loads((r/'expected.json').read_bytes()))
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
     for case,(mode,f,index,bits)in cases.items():

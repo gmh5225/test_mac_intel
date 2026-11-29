@@ -1,7 +1,7 @@
-name: Measure typed VEX register pairs on PE, ELF and recovered OpenSSL ranges
+name: Retest VEX register pairs with distinct ELF section identities and all-code equivalence
 on:
   push:
-    branches: [codex/typed-vex-register-pairs-real]
+    branches: [codex/typed-vex-pair-elf-identities]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: typed-vex-registers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-pairs-elf-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
