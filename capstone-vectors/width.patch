@@ -1,0 +1,21 @@
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index acf56cfc..ff551cd6 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -34,8 +34,15 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ 	if (!batch && !handle->skipdata && !handle->no_text &&
+ 	    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64)) {
+ 		uint64_t address = insn->address;
+-		bool ok = X86_disasmIterText((csh)(uintptr_t)handle, &code,
++		bool ok;
++#ifdef CAPSTONE_X86_MIXED_PUBLIC_RECORD
++		if (handle->mode == CS_MODE_32)
++			ok = X86_disasmIter32((csh)(uintptr_t)handle, &code,
+ 					     &size, &address, insn);
++		else
++#endif
++			ok = X86_disasmIterText((csh)(uintptr_t)handle, &code,
++						&size, &address, insn);
+ 		if (ok)
+ 			*length = insn->size;
+ 		return ok;

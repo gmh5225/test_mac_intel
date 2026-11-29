@@ -1,7 +1,7 @@
-name: Verify complete public and private iterator records, options, guard pages and cursor updates
+name: Verify full-record routing against every published cursor, option and detail field
 on:
   push:
-    branches: [codex/public-cursor-record-equivalence]
+    branches: [codex/public-final-record-domains]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-cursor-domains-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-final-domains-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
