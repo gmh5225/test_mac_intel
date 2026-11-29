@@ -1,7 +1,7 @@
-name: Check the standalone PPC change and both complete predicate printers against iced on identical input windows
+name: Compare the exact combined PowerPC and predicate trees and both iced formatters on nine x86 workloads
 on:
   push:
-    branches: [codex/released-ppc-predicate-programs]
+    branches: [codex/linked-predicate-blend-revisions]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-ppc-predicates-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: combined-release-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

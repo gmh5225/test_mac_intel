@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'ppc', 'slot', 'table')
+    stages=('base', 'ppc', 'slot', 'blend')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -53,8 +53,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        allowed={'ppc':{'PPCDisassembler.c.o'},'slot':{'X86InstPrinterCommon.c.o','X86Mapping.c.o','PPCDisassembler.c.o'},'table':{'X86InstPrinterCommon.c.o'}}
-        assert delta==allowed[b],(b,delta)
+        allowed={'ppc':{'PPCDisassembler.c.o'},'slot':{'X86InstPrinterCommon.c.o','X86Mapping.c.o'},'blend':{'X86Disassembler.c.o','X86DisassemblerDecoder.c.o','X86Mapping.c.o','X86VexRegisterImmediate.c.o'}}
+        if b=='blend':assert (allowed[b]-{'X86DisassemblerDecoder.c.o'})<=delta<=allowed[b],(b,delta)
+        else:assert delta==allowed[b],(b,delta)
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
@@ -79,7 +80,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             typed=list(map(int,get(w/'reference','bulk',str(mode),str(reps),f,index,bits).split()))[2:]
             expected={k:typed for k in ('bulk','capstone','private')}
         for stage,engine,copy in tags:
-            want=expected[engine] if stage in ('slot','table') and engine in expected else digests['base',engine,'']
+            want=expected[engine] if stage in ('slot','blend') and engine in expected else digests['base',engine,'']
             assert digests[stage,engine,copy]==want,(case,stage,engine,digests[stage,engine,copy],want)
         save('oracle-'+case.replace('/','-'),dict(bulk=expected,checks={stage+'/'+engine:digests[stage,engine,'']for stage in stages for engine in engines}))
         rng=random.Random('three linked subjects '+case);blocks=[]
