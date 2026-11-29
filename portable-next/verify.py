@@ -26,6 +26,7 @@ try:
  active_rows={}
  if active:run('cmake','-G','Ninja','-S',s,'-B',active_build,*flags,'-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
  import platform
+ eligible=active and platform.machine()=='x86_64'
  rows={};hashes={};intel=platform.system()=='Darwin' and platform.machine()=='x86_64'
  def digest_object(f):
   data=f.read_bytes()
@@ -53,7 +54,7 @@ try:
   for typ in ('static','shared'):
    for driver in ('branches','secondary'):
     src=r/(driver+'.c')
-    win=os.name=='nt';exe=(b if win and typ=='shared'else w)/('check.exe'if win else 'check')
+    win=os.name=='nt';exe=(b if win and typ=='shared'else w)/(f'{tag}-{typ}-{driver}.exe'if win else 'check')
     if win:
      runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON'in(b/'CMakeCache.txt').read_text() else '/MD'
      lib=b/('capstone_static.lib'if typ=='static'else'capstone.lib')
@@ -88,14 +89,14 @@ try:
   assert all(v for v in hashes[tag].values())
   rows[tag]=links;save('results',rows);save('copy-object-hashes',hashes)
  assert rows['base']==rows['fixed'] and (not active or rows['canonical']==rows['base'])
- refs={t:('canonical' if t.startswith('linux-static') else 'base')for t in hashes['fixed']}
+ refs={t:('canonical' if eligible and t.startswith('linux-static') else 'base')for t in hashes['fixed']}
  for group,ref in refs.items():
   diff=[k for k,v in hashes['fixed'][group].items()if v!=hashes[ref][group].get(k)]
   assert not diff,(profile,group,ref,diff)
- if active:
+ if eligible:
   delta=[Path(k).name for k,h in hashes['fixed']['linux-static'].items()if h!=hashes['base']['linux-static'][k]]
   assert delta==['X86Vex32Output.c.o'] and hashes['fixed']['linux-static-linked']['archive']!=hashes['base']['linux-static-linked']['archive']
- save('scope',dict(equal=True,reference=refs))
+ save('scope',dict(equal=True,reference=refs,enabled=eligible))
  save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows))
 finally:
  n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))
