@@ -1,257 +1,35 @@
-diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
-index a56ed4862..e4360f131 100644
---- a/arch/X86/X86DisassemblerTranslator.h
-+++ b/arch/X86/X86DisassemblerTranslator.h
-@@ -924,20 +924,19 @@ X86_TRANSLATE_INLINE void translateImmediate(MCInst *mcInst, uint64_t immediate,
- 
- 	switch (type) {
- 	case TYPE_XMM:
--		createRegisterOperand(mcInst,
--				      X86_XMM0 + ((uint32_t)immediate >> 4),
--				      emitOperands);
--		return;
- 	case TYPE_YMM:
--		createRegisterOperand(mcInst,
--				      X86_YMM0 + ((uint32_t)immediate >> 4),
--				      emitOperands);
--		return;
--	case TYPE_ZMM:
--		createRegisterOperand(mcInst,
--				      X86_ZMM0 + ((uint32_t)immediate >> 4),
--				      emitOperands);
-+	case TYPE_ZMM: {
-+		/* The register in the high nibble of /is4 or /is5 can name
-+		 * registers 8 through 15 only in 64-bit mode. */
-+		const unsigned base = type == TYPE_XMM ? X86_XMM0 :
-+				      type == TYPE_YMM ? X86_YMM0 :
-+							 X86_ZMM0;
-+		const unsigned mask = insn->mode == MODE_64BIT ? 15 : 7;
-+		createRegisterOperand(
-+			mcInst, base + (((unsigned)immediate >> 4) & mask),
-+			emitOperands);
- 		return;
-+	}
- 	default:
- 		// operand is 64 bits wide.  Do nothing.
- 		break;
-diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
-index 63590acce..68c19d146 100644
---- a/arch/X86/X86GenMappingCounts.inc
-+++ b/arch/X86/X86GenMappingCounts.inc
-@@ -11322,22 +11322,22 @@ static const uint16_t x86_mapping_counts[] = {
- 	0, // X86_VPERMI2Wrr
- 	0, // X86_VPERMI2Wrrk
- 	0, // X86_VPERMI2Wrrkz
--	0, // X86_VPERMIL2PDYmr
--	0, // X86_VPERMIL2PDYrm
--	0, // X86_VPERMIL2PDYrr
--	0, // X86_VPERMIL2PDYrr_REV
-+	1024, // X86_VPERMIL2PDYmr
-+	1024, // X86_VPERMIL2PDYrm
-+	1024, // X86_VPERMIL2PDYrr
-+	1024, // X86_VPERMIL2PDYrr_REV
- 	1024, // X86_VPERMIL2PDmr
- 	1024, // X86_VPERMIL2PDrm
- 	1024, // X86_VPERMIL2PDrr
--	0, // X86_VPERMIL2PDrr_REV
--	0, // X86_VPERMIL2PSYmr
--	0, // X86_VPERMIL2PSYrm
--	0, // X86_VPERMIL2PSYrr
--	0, // X86_VPERMIL2PSYrr_REV
-+	1024, // X86_VPERMIL2PDrr_REV
-+	1024, // X86_VPERMIL2PSYmr
-+	1024, // X86_VPERMIL2PSYrm
-+	1024, // X86_VPERMIL2PSYrr
-+	1024, // X86_VPERMIL2PSYrr_REV
- 	1024, // X86_VPERMIL2PSmr
- 	1024, // X86_VPERMIL2PSrm
- 	1024, // X86_VPERMIL2PSrr
--	0, // X86_VPERMIL2PSrr_REV
-+	1024, // X86_VPERMIL2PSrr_REV
- 	1024, // X86_VPERMILPDYmi
- 	1024, // X86_VPERMILPDYri
- 	1024, // X86_VPERMILPDYrm
-diff --git a/arch/X86/X86MappingInsn.inc b/arch/X86/X86MappingInsn.inc
-index 0d233d760..1f448053d 100644
---- a/arch/X86/X86MappingInsn.inc
-+++ b/arch/X86/X86MappingInsn.inc
-@@ -68361,28 +68361,28 @@
+diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
+index 109054677857b6bb1942fa43440a88ec8da17f51..e519ff647abc931f0b21c746e55e83fca1844ddf 100644
+--- a/arch/X86/X86Disassembler.c
++++ b/arch/X86/X86Disassembler.c
+@@ -791,8 +791,9 @@ void X86_appendVectorImmediateRegister(MCInst *mcInst, OperandType type,
+ 				       uint8_t immediate, DisassemblerMode mode)
  {
- 	X86_VPERMIL2PDYmr, X86_INS_VPERMIL2PD, 0,
- #ifndef CAPSTONE_DIET
--	{ 0 }, { 0 }, { 0 }, 0, 0
-+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
- #endif
- },
+ 	static const uint16_t first[] = { X86_XMM0, X86_YMM0, X86_ZMM0 };
+-	unsigned index = immediate >> 4;
+-	(void)mode;
++	/* /is4 and /is5 use the high nibble. Its top bit is ignored
++     * outside 64-bit mode. The low nibble belongs to the original byte. */
++	unsigned index = (immediate >> 4) & (mode == MODE_64BIT ? 15 : 7);
+ 	MCOperand_CreateReg0(mcInst, first[type - TYPE_XMM] + index);
+ }
  
- {
- 	X86_VPERMIL2PDYrm, X86_INS_VPERMIL2PD, 0,
- #ifndef CAPSTONE_DIET
--	{ 0 }, { 0 }, { 0 }, 0, 0
-+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
- #endif
- },
- 
- {
- 	X86_VPERMIL2PDYrr, X86_INS_VPERMIL2PD, 0,
- #ifndef CAPSTONE_DIET
--	{ 0 }, { 0 }, { 0 }, 0, 0
-+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
- #endif
- },
- 
- {
--	X86_VPERMIL2PDYrr_REV, X86_INS_VPERMILPD, 0,
-+	X86_VPERMIL2PDYrr_REV, X86_INS_VPERMIL2PD, 0,
- #ifndef CAPSTONE_DIET
--	{ 0 }, { 0 }, { 0 }, 0, 0
-+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
- #endif
- },
- 
-@@ -68410,35 +68410,35 @@
- {
- 	X86_VPERMIL2PDrr_REV, X86_INS_VPERMIL2PD, 0,
- #ifndef CAPSTONE_DIET
--	{ 0 }, { 0 }, { 0 }, 0, 0
-+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
- #endif
- },
- 
- {
- 	X86_VPERMIL2PSYmr, X86_INS_VPERMIL2PS, 0,
- #ifndef CAPSTONE_DIET
--	{ 0 }, { 0 }, { 0 }, 0, 0
-+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
- #endif
- },
- 
- {
- 	X86_VPERMIL2PSYrm, X86_INS_VPERMIL2PS, 0,
- #ifndef CAPSTONE_DIET
--	{ 0 }, { 0 }, { 0 }, 0, 0
-+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
- #endif
- },
- 
- {
- 	X86_VPERMIL2PSYrr, X86_INS_VPERMIL2PS, 0,
- #ifndef CAPSTONE_DIET
--	{ 0 }, { 0 }, { 0 }, 0, 0
-+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
- #endif
- },
- 
- {
--	X86_VPERMIL2PSYrr_REV, X86_INS_VPERMILPS, 0,
-+	X86_VPERMIL2PSYrr_REV, X86_INS_VPERMIL2PS, 0,
- #ifndef CAPSTONE_DIET
--	{ 0 }, { 0 }, { 0 }, 0, 0
-+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
- #endif
- },
- 
-@@ -68466,7 +68466,7 @@
- {
- 	X86_VPERMIL2PSrr_REV, X86_INS_VPERMIL2PS, 0,
- #ifndef CAPSTONE_DIET
--	{ 0 }, { 0 }, { 0 }, 0, 0
-+	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
- #endif
- },
- 
-diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
-index 2da1c3347..9b6cb0f03 100644
---- a/arch/X86/X86MappingInsnOp.inc
-+++ b/arch/X86/X86MappingInsnOp.inc
-@@ -48830,22 +48830,22 @@
- 
- {	/* X86_VPERMIL2PDYmr, X86_INS_VPERMIL2PD: vpermil2pd */
- 	0,
--	{ 0 }
-+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
- },
- 
- {	/* X86_VPERMIL2PDYrm, X86_INS_VPERMIL2PD: vpermil2pd */
- 	0,
--	{ 0 }
-+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
- },
- 
- {	/* X86_VPERMIL2PDYrr, X86_INS_VPERMIL2PD: vpermil2pd */
- 	0,
--	{ 0 }
-+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
- },
- 
--{	/* X86_VPERMIL2PDYrr_REV, X86_INS_VPERMILPD: vpermilpd */
-+{	/* X86_VPERMIL2PDYrr_REV, X86_INS_VPERMIL2PD: vpermil2pd */
- 	0,
--	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
-+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
- },
- 
- {	/* X86_VPERMIL2PDmr, X86_INS_VPERMIL2PD: vpermil2pd */
-@@ -48865,27 +48865,27 @@
- 
- {	/* X86_VPERMIL2PDrr_REV, X86_INS_VPERMIL2PD: vpermil2pd */
- 	0,
--	{ 0 }
-+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
- },
- 
- {	/* X86_VPERMIL2PSYmr, X86_INS_VPERMIL2PS: vpermil2ps */
- 	0,
--	{ 0 }
-+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
- },
- 
- {	/* X86_VPERMIL2PSYrm, X86_INS_VPERMIL2PS: vpermil2ps */
- 	0,
--	{ 0 }
-+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
- },
- 
- {	/* X86_VPERMIL2PSYrr, X86_INS_VPERMIL2PS: vpermil2ps */
- 	0,
--	{ 0 }
-+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
- },
- 
--{	/* X86_VPERMIL2PSYrr_REV, X86_INS_VPERMILPS: vpermilps */
-+{	/* X86_VPERMIL2PSYrr_REV, X86_INS_VPERMIL2PS: vpermil2ps */
- 	0,
--	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
-+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
- },
- 
- {	/* X86_VPERMIL2PSmr, X86_INS_VPERMIL2PS: vpermil2ps */
-@@ -48905,7 +48905,7 @@
- 
- {	/* X86_VPERMIL2PSrr_REV, X86_INS_VPERMIL2PS: vpermil2ps */
- 	0,
--	{ 0 }
-+	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
- },
- 
- {	/* X86_VPERMILPDYmi, X86_INS_VPERMILPD: vpermilpd */
 diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
-index 298f0db18..844fee5f1 100644
+index 0974f0e27870ac67a27c434e46bd696e1abf40d7..2e1021cadd38f864d177b5d007d1e5c36bc55603 100644
 --- a/tests/unit/CMakeLists.txt
 +++ b/tests/unit/CMakeLists.txt
-@@ -110,6 +110,9 @@ if(CAPSTONE_X86_SUPPORT)
-     list(APPEND UNIT_TEST_SOURCES x86_scan_batch.c x86_call_target.c x86_immediate_size.c)
+@@ -111,7 +111,7 @@ if(CAPSTONE_X86_SUPPORT)
      list(APPEND UNIT_TEST_SOURCES x86_mapping_counts.c)
      list(APPEND UNIT_TEST_SOURCES x86_vex_ifma.c)
-+    if(NOT CAPSTONE_X86_REDUCE)
-+        list(APPEND UNIT_TEST_SOURCES x86_is4_register.c)
-+    endif()
+     if(NOT CAPSTONE_X86_REDUCE)
+-        list(APPEND UNIT_TEST_SOURCES x86_vpermil2_metadata.c)
++        list(APPEND UNIT_TEST_SOURCES x86_is4_register.c x86_vpermil2_metadata.c)
+     endif()
      if(NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE)
          list(APPEND UNIT_TEST_SOURCES x86_simple_output.c)
-         list(APPEND UNIT_TEST_SOURCES x86_valign_access.c)
 diff --git a/tests/unit/x86_is4_register.c b/tests/unit/x86_is4_register.c
 new file mode 100644
-index 000000000..2db23347b
+index 0000000000000000000000000000000000000000..2db23347bfaf70fe705d10cfecc8300a17ec5884
 --- /dev/null
 +++ b/tests/unit/x86_is4_register.c
 @@ -0,0 +1,119 @@
