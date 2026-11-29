@@ -16,7 +16,7 @@ try:
  arches=['X86','ARM','AARCH64','MIPS','PPC','RISCV']if profile not in('reduced','diet')else['X86','PPC']
  flags=['-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON']
  flags+=dict(gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],full=[],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'],reduced=['-DCAPSTONE_X86_REDUCE=ON'])[profile]
- run('cmake','-G','Ninja','-S',s,'-B',b,*flags);units=['x86_reg_access','x86_mapping_counts','x86_buffer_bounds','text_option']
+ run('cmake','-G','Ninja','-S',s,'-B',b,*flags,'-DCMAKE_EXPORT_COMPILE_COMMANDS=ON');units=['x86_reg_access','x86_mapping_counts','x86_buffer_bounds','text_option']
  if profile not in('diet','reduced'):units+=['x86_simple_output','x86_evex_detail','x86_vex_legacy_prefix']
  if len(arches)>2:units+=['arm_reg_access','aarch64_scan','mips_scan','riscv_reg_access']
  # The production selector exists only in static six-backend Linux Clang 18 Release.
@@ -37,6 +37,7 @@ try:
   run(os.sys.executable,'-B',s/'suite/synctools/x86_mapping_counts.py','--check')
   run(os.sys.executable,'-B',s/'suite/synctools/x86_mnemonic_sizes.py','--check')
   run('cmake','--build',b,'--target','capstone_static','capstone_shared',*units,'--parallel','4')
+  cc_entries=json.loads((b/'compile_commands.json').read_bytes());assert not any('X86_I386_MODRM_PLANS' in x['command'] for x in cc_entries)
   result=sp.run(['ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],text=True,capture_output=True);(e/(tag+'-ctest.txt')).write_text(result.stdout+result.stderr)
   if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
   ns='1' if profile in ('noatt','diet') else '2'
@@ -64,6 +65,8 @@ try:
    run('cmake','--build',active_build,'--target','capstone_static',*units,'--parallel','4')
    commands=json.loads((active_build/'compile_commands.json').read_bytes())
    assert {'X86VectorFallback64.c','X86MemoryFallback32.c'} <= {Path(v['file']).name for v in commands}
+   entries=json.loads((active_build/'compile_commands.json').read_bytes());selected=[Path(x['file']).name for x in entries if 'X86_I386_MODRM_PLANS' in x['command']]
+   assert set(selected)==({'X86Vex32Output.c'} if tag=='fixed' and os.uname().machine=='x86_64' else set()),(tag,selected)
    result=sp.run(['ctest','--test-dir',active_build,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],capture_output=True,text=True)
    (e/(tag+'-static-ctest.txt')).write_text(result.stdout+result.stderr)
    if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()

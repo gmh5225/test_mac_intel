@@ -1,40 +1,37 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8f7dda72..4802ce01 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -156,6 +156,15 @@ endforeach()
+ 
+ if(capstone_enabled_architectures STREQUAL "X86")
+     add_compile_definitions(CAPSTONE_X86_ONLY)
++    # Classify i386 register and memory operand forms with the opcode lookup.
++    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
++       AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE
++       AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
++       AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
++       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
++        set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
++    endif()
+ elseif(capstone_enabled_architectures STREQUAL "MIPS;X86")
+     add_compile_definitions(CAPSTONE_X86_MIPS_ONLY)
+ elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;X86")
+@@ -1126,6 +1135,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CACHED_OPERAND_ACCESS>")
+         set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CHECK_EVEX_WRITEMASK>")
++        set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
+         # The i386 base-memory reader has already determined its SIB and displacement lengths.
+         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_COPY_I386_MEMORY_FIELDS>")
 diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
-index 0021e8ce..4ad528c7 100644
+index 0021e8ce..b46cb26d 100644
 --- a/arch/X86/X86GenSimpleOutput.inc
 +++ b/arch/X86/X86GenSimpleOutput.inc
-@@ -564,6 +564,31 @@ static const struct X86SimpleRegister x86_simple_registers[4][16] = {
- 	},
- };
- 
-+#ifdef X86_PAIR_TEXT32
-+static const char x86_pair_text32[2][8][8][8] = {
-+	{
-+		{ "al, al", "al, cl", "al, dl", "al, bl", "al, ah", "al, ch", "al, dh", "al, bh" },
-+		{ "cl, al", "cl, cl", "cl, dl", "cl, bl", "cl, ah", "cl, ch", "cl, dh", "cl, bh" },
-+		{ "dl, al", "dl, cl", "dl, dl", "dl, bl", "dl, ah", "dl, ch", "dl, dh", "dl, bh" },
-+		{ "bl, al", "bl, cl", "bl, dl", "bl, bl", "bl, ah", "bl, ch", "bl, dh", "bl, bh" },
-+		{ "ah, al", "ah, cl", "ah, dl", "ah, bl", "ah, ah", "ah, ch", "ah, dh", "ah, bh" },
-+		{ "ch, al", "ch, cl", "ch, dl", "ch, bl", "ch, ah", "ch, ch", "ch, dh", "ch, bh" },
-+		{ "dh, al", "dh, cl", "dh, dl", "dh, bl", "dh, ah", "dh, ch", "dh, dh", "dh, bh" },
-+		{ "bh, al", "bh, cl", "bh, dl", "bh, bl", "bh, ah", "bh, ch", "bh, dh", "bh, bh" },
-+	},
-+	{
-+		{ "eax, eax", "eax, ecx", "eax, edx", "eax, ebx", "eax, esp", "eax, ebp", "eax, esi", "eax, edi" },
-+		{ "ecx, eax", "ecx, ecx", "ecx, edx", "ecx, ebx", "ecx, esp", "ecx, ebp", "ecx, esi", "ecx, edi" },
-+		{ "edx, eax", "edx, ecx", "edx, edx", "edx, ebx", "edx, esp", "edx, ebp", "edx, esi", "edx, edi" },
-+		{ "ebx, eax", "ebx, ecx", "ebx, edx", "ebx, ebx", "ebx, esp", "ebx, ebp", "ebx, esi", "ebx, edi" },
-+		{ "esp, eax", "esp, ecx", "esp, edx", "esp, ebx", "esp, esp", "esp, ebp", "esp, esi", "esp, edi" },
-+		{ "ebp, eax", "ebp, ecx", "ebp, edx", "ebp, ebx", "ebp, esp", "ebp, ebp", "ebp, esi", "ebp, edi" },
-+		{ "esi, eax", "esi, ecx", "esi, edx", "esi, ebx", "esi, esp", "esi, ebp", "esi, esi", "esi, edi" },
-+		{ "edi, eax", "edi, ecx", "edi, edx", "edi, ebx", "edi, esp", "edi, ebp", "edi, esi", "edi, edi" },
-+	},
-+};
-+#endif
-+
- static const uint16_t x86_shift_rows[2][3][8] = {
- 	{
- 		{ 267, 268, 269, 270, 271, 272, 273, 274 },
-@@ -581,3 +606,76 @@ static const uint16_t x86_push_rows[2][2] = {
+@@ -581,3 +581,76 @@ static const uint16_t x86_push_rows[2][2] = {
  	{ 299, 300 },
  	{ 301, 302 },
  };
@@ -112,7 +109,7 @@ index 0021e8ce..4ad528c7 100644
 +};
 +#endif
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..f36292f8 100644
+index 21414e7a..2270ff59 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
 @@ -64,7 +64,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
@@ -149,83 +146,11 @@ index 21414e7a..f36292f8 100644
  	}
  	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
  		return false;
-@@ -235,6 +247,14 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 		const unsigned rm = ((rex & 1) << 3) | (modrm & 7);
- 		const struct X86SimpleRegister *regs =
- 			x86_simple_registers[width];
-+#ifdef X86_PAIR_TEXT32
-+		const unsigned dst = form == X86_SIMPLE_REG_RM ? reg : rm;
-+		const unsigned src = form == X86_SIMPLE_REG_RM ? rm : reg;
-+		const char *text = x86_pair_text32[opcode & 1][dst][src];
-+		memcpy(insn->op_str, text, sizeof(x86_pair_text32[0][0][0]));
-+		first = regs[dst].reg;
-+		second = regs[src].reg;
-+#else
- 		const struct X86SimpleRegister *a =
- 			&regs[form == X86_SIMPLE_REG_RM ? reg : rm];
- 		const struct X86SimpleRegister *b =
-@@ -246,6 +266,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 		memcpy(separator + 2, b->name, sizeof(b->name));
- 		first = a->reg;
- 		second = b->reg;
-+#endif
- 		insn->bytes[1] = code[1];
- 		if (has_rex)
- 			insn->bytes[2] = code[2];
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 6c0006af..412141fe 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -14,6 +14,8 @@
- 	!defined(_WIN32_WCE)
- #include "X86OutputOptions.h"
- #include "X86SimpleOutput.h"
-+#define X86_I386_MODRM_PLANS
-+#define X86_PAIR_TEXT32
- #include "X86GenSimpleOutput.inc"
- #include "X86VectorRegisterWriter.h"
- #define X86_MEMORY32_OUTPUT writeMemory32
 diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
-index 37cb0735..bc89f67e 100644
+index 37cb0735..ac36b7f7 100644
 --- a/suite/synctools/x86_simple_output.cpp
 +++ b/suite/synctools/x86_simple_output.cpp
-@@ -596,6 +596,35 @@ void emit_test32(const PlanTable &plans, const RegisterTable &regs,
- 	std::cout << "};\n";
- }
- 
-+// The longest pair ("eax, eax") fills the octet. The destination's
-+// pre-cleared ninth byte always terminates the spelling.
-+void emit_pair_text32(Decoder &decoder)
-+{
-+	std::cout << "\n#ifdef X86_PAIR_TEXT32\n"
-+		     "static const char x86_pair_text32[2][8][8][8] = {\n";
-+	for (unsigned width = 0; width < 2; ++width) {
-+		std::cout << "\t{\n";
-+		for (unsigned dst = 0; dst < 8; ++dst) {
-+			std::cout << "\t\t{";
-+			for (unsigned src = 0; src < 8; ++src) {
-+				const uint8_t bytes[] = {
-+					uint8_t(0x8a | width),
-+					uint8_t(0xc0 | dst << 3 | src),
-+				};
-+				decoder.decode(bytes, 2, 2, 0);
-+				const auto &insn = *decoder.insn;
-+				if (insn.id != X86_INS_MOV ||
-+				    std::strlen(insn.op_str) != 6 + 2 * width)
-+					throw std::runtime_error("unexpected i386 register pair");
-+				std::cout << (src ? ", " : " ") << '"' << insn.op_str << '"';
-+			}
-+			std::cout << " },\n";
-+		}
-+		std::cout << "\t},\n";
-+	}
-+	std::cout << "};\n#endif\n";
-+}
-+
- void emit_tables(const PlanTable &plans, const RegisterTable &regs,
- 		 const std::vector<std::string> &rows)
- {
-@@ -1190,6 +1219,36 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
+@@ -1190,6 +1190,36 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
  
  } // namespace
  
@@ -262,15 +187,7 @@ index 37cb0735..bc89f67e 100644
  int main(int argc, char **argv)
  {
  	if (argc == 2 && std::strcmp(argv[1], "--vex64-packed-memory") == 0) {
-@@ -1362,6 +1421,7 @@ int main(int argc, char **argv)
- 		return 0;
- 	}
- 	emit_tables(plans, regs, rows);
-+	emit_pair_text32(x86);
- 	std::cout << "\nstatic const uint16_t x86_shift_rows[2][3][8] = {\n";
- 	for (const auto &mode : shifts) {
- 		std::cout << "\t{\n";
-@@ -1382,6 +1442,7 @@ int main(int argc, char **argv)
+@@ -1382,6 +1412,7 @@ int main(int argc, char **argv)
  	}
  	std::cout << "};\n";
  

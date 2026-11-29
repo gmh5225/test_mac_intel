@@ -1,7 +1,7 @@
-name: Verify i386 operand plans and generated register spelling across nineteen Capstone profiles
+name: Verify scoped i386 plan selection and complete public output in nineteen Capstone configurations
 on:
   push:
-    branches: [codex/i386-operand-forms-all-configs]
+    branches: [codex/scoped-operand-plans-19-profiles]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: i386-operand-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: scoped-i386-operand-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
