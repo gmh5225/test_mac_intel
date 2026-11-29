@@ -1,0 +1,11 @@
+{
+  "source": {
+    "parent": "10aef814fdcd58219d70a1edc675e876c177f2ce",
+    "commit": "9a4637848129c894e0e451b653414449d00f1231",
+    "tree": "0f6bc3fe5c9164cf4b35ce5443424e8038501a49",
+    "sha256": "c8e40afb3511615132bdc461ea8754caeb5a469d723de9341d7ed50c851570e9"
+  },
+  "entries": 512,
+  "modrm_states": 131072,
+  "admitted_nonzero": 38984
+}

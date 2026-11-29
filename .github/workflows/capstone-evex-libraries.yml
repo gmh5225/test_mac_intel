@@ -1,7 +1,7 @@
-name: Compare isolated i386 register spellings to released Capstone and the iced fork on six real x86 programs
+name: Verify all i386 ModR/M formatting classes and compare generated plan selection against iced
 on:
   push:
-    branches: [codex/i386-isolated-pair-strings]
+    branches: [codex/i386-operand-form-classification]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: isolated-i386-pair-text-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-modrm-format-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

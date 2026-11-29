@@ -23,7 +23,7 @@ struct API {
     API(const char *path): library(dlopen(path, RTLD_NOW|RTLD_LOCAL)) {
         if (!library) { std::fprintf(stderr, "%s\n", dlerror()); std::exit(2); }
         open=get<decltype(open)>("cs_open"); close=get<decltype(close)>("cs_close");
-        option=get<decltype(option)>("cs_option"); next=get<decltype(next)>("measure_fixed_iterator");
+        option=get<decltype(option)>("cs_option"); next=get<decltype(next)>(std::getenv("MODRM_PUBLIC") ? "cs_disasm_iter" : "measure_fixed_iterator");
         error=get<decltype(error)>("cs_errno"); access=get<decltype(access)>("cs_regs_access");
     }
 };
@@ -42,7 +42,7 @@ int main(int argc, char **argv) {
         for(unsigned detail=0;detail<2;++detail) {
             for(unsigned i=0;i<2;++i)if(api[i]->option(h[i],CS_OPT_DETAIL,detail?CS_OPT_ON:CS_OPT_OFF))return 5;
             for(unsigned pf=0;pf<prefixes.size();++pf)for(unsigned op=0;op<256;++op) {
-                for(unsigned mr=0xc0;mr<256;++mr) {
+                for(unsigned mr=0;mr<256;++mr) {
                     unsigned n=prelen[pf];uint8_t data[12]={};
                     std::memcpy(data,prefixes[pf].data(),n);data[n++]=op;data[n++]=mr;
                     for(unsigned at=n;at<sizeof(data);++at)data[at]=uint8_t(at*41+mr);
@@ -68,7 +68,7 @@ int main(int argc, char **argv) {
                             std::fprintf(stderr,"mode %u pref %u opcode %x modrm %x detail %u length %u\n",
                                          unsigned(mode),pf,op,mr,detail,size);return 7;
                         }
-                        if(mode==CS_MODE_32 && pf==0 && size>=n &&
+                        if(mode==CS_MODE_32 && pf==0 && mr>=0xc0 && size>=n &&
                            ((op<0x40 && (op&7)<4) || (op&0xfc)==0x88)) {
                             unsigned a=mr&7,b=(mr>>3)&7;
                             if(op&2){auto t=a;a=b;b=t;}

@@ -78,10 +78,10 @@ try:
     gen=base/'suite/synctools/x86_simple_output.cpp';include=base/'arch/X86/X86GenSimpleOutput.inc'
     run('clang++','-std=c++17','-O2','-I',base/'include',gen,lib,'-o',w/'generate')
     data=sp.check_output([w/'generate'])
-    def block(x):return x.split(b'#ifdef X86_PAIR_TEXT32\n',1)[1].split(b'#endif',1)[0]
+    def block(x):return x.split(b'#ifdef X86_I386_MODRM_PLANS\n',1)[1].split(b'#endif',1)[0]
     generated=block(data);archived=block(include.read_bytes())
-    assert generated==archived and len(generated.splitlines())==22
-    save('generated',dict(full_file_equal=data==include.read_bytes(),all_pairs=128,table=hashlib.sha256(generated).hexdigest(),whole=hashlib.sha256(data).hexdigest(),committed=sha(include)))
+    assert generated==archived and data==include.read_bytes()
+    save('generated',dict(full_file_equal=data==include.read_bytes(),entries=512,table=hashlib.sha256(generated).hexdigest(),whole=hashlib.sha256(data).hexdigest(),committed=sha(include)))
     for name in ('pairs','mode-changes','records-public','records-fixed'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
     images=[w/'prior.so',w/'now.so']
@@ -92,8 +92,14 @@ try:
         real[name]={route:get(w/('records-'+route),*images,blob,ext,bits).split() for route in ('public','fixed')}
         assert all(len(v)==8 for v in real[name].values())
     save('differential',dict(changed_mode=trial,programs=real))
-    boundary=list(map(int,get(w/'pairs',*images).split()));assert boundary[0]==2654208 and boundary[2]==9216,boundary
-    save('pair-boundaries',dict(checked=boundary,source=q))
+    edges={}
+    for route in ('private','public'):
+        env=dict(os.environ)
+        if route=='public':env['MODRM_PUBLIC']='1'
+        values=list(map(int,get(w/'pairs',*images,env=env).split()));assert values[0]==10616832 and values[2]==9216,(route,values)
+        edges[route]=values
+    assert edges['public']==edges['private']
+    save('pair-boundaries',dict(checked=edges['private'],routes=edges,source=q))
     from pair import compare_releases
     compare_releases(w,cases,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
