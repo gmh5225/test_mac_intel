@@ -17,7 +17,7 @@ w=Path(tempfile.mkdtemp());project=w/'project';build=w/'build';ad=w/'adapter'
 try:
     assert get('git','-C',base,'rev-parse','HEAD').strip()==m['checkout_commit'] and get('git','-C',base,'write-tree').strip()==m['checkout_tree']
     parent=rd(r/'array-parent.json')
-    assert sha(r/'integrated.patch')==parent['sha256'] and q['parent']==parent['source']['commit']
+    assert sha(r/'integrated.patch')==parent['sha256'] and rd(r/'minimal.json')['parent']==parent['source']['commit'] and q['parent']==rd(r/'minimal.json')['commit']
     run('git','-C',base,'apply','--index',r/'integrated.patch')
     assert get('git','-C',base,'write-tree').strip()==parent['source']['tree']
     assert get('git','-C',root,'rev-parse','HEAD').strip()==dev
@@ -76,19 +76,41 @@ try:
     from training import fetch
     foreign=fetch(r,w);assert len(foreign)==5;save('foreign-corpus',foreign)
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'bulk.cpp','-o',w/'bulk.o')
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'api-compare.cpp','-ldl','-o',w/'api-compare')
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
     libs={}
     for stage in ('base','minimal','fixed'):
         if stage!='base':
-            if stage=='fixed':run('git','-C',base,'apply','--index','--reverse',r/'minimal.patch')
+            assert get('git','-C',base,'write-tree').strip()==(rd(r/'minimal.json')['tree']if stage=='fixed'else parent['source']['tree'])
             item=q if stage=='fixed' else rd(r/'minimal.json')
             patch=r/('candidate.patch' if stage=='fixed' else 'minimal.patch');assert sha(patch)==item['sha256']
             run('git','-C',base,'apply','--index',patch)
             assert get('git','-C',base,'write-tree').strip()==item['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         path=w/('bulk-'+stage);run('clang++',w/'bulk.o',lib,*flags,'-o',path)
-        libs[stage]=dict(archive=sha(lib),exe=sha(path))
+        assert ('CAPSTONE_X86_FIXED_BATCH' in (build/'compile_commands.json').read_text())==(stage!='base')
+        symbols=get('nm','--defined-only',path)
+        assert (' X86_decodeBatch32' in symbols)==(' X86_decodeBatch64' in symbols)==(stage!='base')
+        run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('iter-'+stage))
+        run('clang++',w/'foreign.o',lib,*flags,'-o',w/('foreign-'+stage))
+        run('clang','-shared','-Wl,-Bsymbolic','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(stage+'.so'))
+        for stem in ('iter','foreign'):
+            binary=w/(stem+'-'+stage);shutil.copy2(binary,w/(binary.name+'-copy'))
+        libs[stage]=dict(archive=sha(lib),exe=sha(path),size=path.stat().st_size,normal=sha(w/('iter-'+stage)),foreign=sha(w/('foreign-'+stage)))
     for tag in ('base','fixed','minimal'):shutil.copy2(w/('bulk-'+tag),w/('bulk-'+tag+'-copy'))
     save('bulk-images',libs)
+    verified={}
+    for key,(mode,file,rg,bits)in cases.items():
+        if mode:continue
+        for stage in ('minimal','fixed'):
+            for scene in range(6):
+                v=list(map(int,get(w/'api-compare',bits,str(scene),file,rg,w/'base.so',w/(stage+'.so')).split()))
+                assert len(v)==3 and v[0]>0 and v[1]>0 and v[2]==0
+                verified['/'.join((key,stage,str(scene)))]=v
+        save('api-fields',verified)
+    assert len(verified)==84
+    from iterators import compare
+    compare(w,cases,foreign,save)
     from arrays import check
     check(w,cases,foreign,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
