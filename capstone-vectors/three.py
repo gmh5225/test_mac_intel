@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'record', 'width')
+    stages=('base', 'scoped', 'fixed', 'shared')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -18,7 +18,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             sp.run(['clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('score-'+stage)],check=True)
         else:shutil.copyfile(w/'runner',w/'score-base')
         exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
-        objects[stage]={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o')}
+        members=get('ar','t',lib).splitlines();assert len(members)==len(set(members))
+        objects[stage]={name:hashlib.sha256(sp.check_output(['ar','p',lib,name])).hexdigest() for name in members}
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from elftools.elf.elffile import ELFFile
         with exe.open('rb')as f:
@@ -33,14 +34,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 all_functions.setdefault(key,[]).append([sym.entry.st_value,sym.entry.st_size])
             for key,v in all_functions.items():v.sort()
             save('layout-'+stage,dict(sections=sections,functions=all_functions))
-            names.update(('X86_decodePublicRecord','decodeEVEXRegisters64','decodeEVEXInstruction','decodeInstructionScan','decodeInstructionFull','X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch'))
+            names.update(('X86_decodeFixedRecord32','X86_decodeFixedRecord64','X86_decodePublicRecord','decodeEVEXRegisters64','decodeEVEXInstruction','decodeInstructionScan','decodeInstructionFull','X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch'))
             for z in el.get_section_by_name('.symtab').iter_symbols():
                 if z.name in names and z.entry.st_size and isinstance(z.entry.st_shndx,int):
                     sec=el.get_section(z.entry.st_shndx);start=z.entry.st_value-sec['sh_addr'];raw=sec.data()[start:start+z.entry.st_size]
                     positions[z.name]=[z.entry.st_value,z.entry.st_size,hashlib.sha256(raw).hexdigest()]
             assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and 'decodeEVEXRegisters64' not in positions
             assert positions['X86_disasmIterText'][0]!=positions['cs_disasm_iter'][0]
-            assert ('X86_decodePublicRecord' in positions)==(stage!='base')
+            assert ('X86_decodePublicRecord' in positions)==(stage=='fixed' or stage=='scoped' and platform.machine()=='x86_64')
+            assert all((k in positions)==(stage in ('fixed','shared')) for k in ('X86_decodeFixedRecord32','X86_decodeFixedRecord64'))
             images[stage]['functions']=positions
         spans={}
         for k,(mode,raw,idx,bits)in cases.items():
@@ -51,12 +53,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert not reports or reports['base']==spans;reports[stage]=spans
     diff={}
     assert len(objects['base'])==60
-    for a,b in [('base','record'),('base','width'),('record','width')]:
-        before,after=objects[a],objects[b]
-        assert not before.keys()-after.keys()
-        changed={Path(k).name for k in after if after[k]!=before.get(k)}
-        assert changed==({'X86DisassemblerDecoder.c.o','X86PublicOutput.c.o'} if a=='base' else {'X86PublicOutput.c.o'}),(a,b,changed)
-        diff[a+'/'+b]=sorted(changed)
+    for tag in stages[1:]:
+        before,after=objects['base'],objects[tag];all_names=set(before)|set(after)
+        changed={k for k in all_names if before.get(k)!=after.get(k)}
+        if tag=='scoped' and platform.machine()=='aarch64':
+            assert not changed and images['base']['archive']==images[tag]['archive'] and images['base']['executable']==images[tag]['executable']
+        else:
+            assert changed and changed<={'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o','X86Vex32Output.c.o','X86Sse64Output.c.o','cs.c.o','X86MemoryFallback32.c.o','X86VectorFallback64.c.o','X86RegisterFallback32.c.o','X86OutputIterator.c.o','X86BatchScan.c.o'},(tag,changed)
+        diff['base/'+tag]=sorted(changed)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
     for case,(mode,f,index,bits)in cases.items():

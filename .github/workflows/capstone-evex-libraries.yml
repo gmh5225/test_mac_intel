@@ -1,7 +1,7 @@
-name: Measure the full-record call after public scan selection in native mixed-architecture releases
+name: Measure per-width output construction and the common architecture dispatch on real programs
 on:
   push:
-    branches: [codex/public-final-record-real-binaries]
+    branches: [codex/compare-fixed-record-architecture-dispatch]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: final-public-record-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fixed-record-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
