@@ -1,7 +1,7 @@
-name: Measure one generated read and validation dispatch for embedded registers against the deployed decoder
+name: Attribute the unchanged PE32 path and formatter work on complete real spans
 on:
   push:
-    branches: [codex/generated-embedded-operands-real]
+    branches: [codex/pe32-attributed-execution-cost]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -13,8 +13,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -58,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: generated-register-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: full-pe32-work-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

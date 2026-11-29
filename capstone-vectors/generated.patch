@@ -1,5 +1,5 @@
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cbfaf3eabbe335000dee47ee478ad4fc96..f7ee7ba2d62cf38c6deaac3a5321a466191eb610 100644
+index 4f3e909a004ede08548eb9f4b1ac0112f87c5c7e..f7ee7ba2d62cf38c6deaac3a5321a466191eb610 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
 @@ -2212,6 +2212,25 @@ static int readImmediate(struct InternalInstruction *insn, uint8_t size)
@@ -36,7 +36,7 @@ index 197453cbfaf3eabbe335000dee47ee478ad4fc96..f7ee7ba2d62cf38c6deaac3a5321a466
  	int i;
  
  	insn->operands = &x86OperandSets[insn->spec->operands][0];
-@@ -2455,21 +2473,8 @@ CASE_ENCODING_RM:
+@@ -2455,29 +2473,8 @@ CASE_ENCODING_RM:
  			break;
  
  		case ENCODING_IB:
@@ -53,8 +53,16 @@ index 197453cbfaf3eabbe335000dee47ee478ad4fc96..f7ee7ba2d62cf38c6deaac3a5321a466
 -			}
  			if (readImmediate(insn, 1))
  				return -1;
--			if (op->type == TYPE_XMM || op->type == TYPE_YMM)
+-			if (op->type == TYPE_XMM || op->type == TYPE_YMM ||
+-			    op->type == TYPE_ZMM) {
 -				sawRegImm = 1;
+-				/* Bit 7 extends the register only in 64-bit mode.
+-				 * Leave the low /is5 operand intact. */
+-				if (insn->mode != MODE_64BIT)
+-					insn->immediates
+-						[insn->numImmediatesConsumed -
+-						 1] &= 0x7f;
+-			}
  			break;
  
  		case ENCODING_IW:
@@ -270,220 +278,3 @@ index 529fb90a0bf7b5dde0265479107f8ef97b9d8a38..542bd0b815b6f27dbd59aecd188e5330
          if calls:
              lines.append("\tif (" + " ||\n\t    ".join(calls) + ")")
              lines.append("\t\treturn -1;")
-diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
-index 0974f0e27870ac67a27c434e46bd696e1abf40d7..844fee5f11cb824c1244120141c3525843e3ead9 100644
---- a/tests/unit/CMakeLists.txt
-+++ b/tests/unit/CMakeLists.txt
-@@ -111,7 +111,7 @@ if(CAPSTONE_X86_SUPPORT)
-     list(APPEND UNIT_TEST_SOURCES x86_mapping_counts.c)
-     list(APPEND UNIT_TEST_SOURCES x86_vex_ifma.c)
-     if(NOT CAPSTONE_X86_REDUCE)
--        list(APPEND UNIT_TEST_SOURCES x86_vpermil2_metadata.c)
-+        list(APPEND UNIT_TEST_SOURCES x86_is4_register.c)
-     endif()
-     if(NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE)
-         list(APPEND UNIT_TEST_SOURCES x86_simple_output.c)
-diff --git a/tests/unit/x86_is4_register.c b/tests/unit/x86_is4_register.c
-new file mode 100644
-index 0000000000000000000000000000000000000000..2db23347bfaf70fe705d10cfecc8300a17ec5884
---- /dev/null
-+++ b/tests/unit/x86_is4_register.c
-@@ -0,0 +1,119 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#include <capstone/capstone.h>
-+#include <stdio.h>
-+#include <string.h>
-+
-+struct form {
-+	uint8_t prefix[4];
-+	unsigned id, reg_operand, operands;
-+	bool imm4;
-+};
-+
-+static bool check_form(csh handle, cs_mode mode, const struct form *form,
-+		       bool memory, bool att, uint8_t imm)
-+{
-+	uint8_t bytes[6];
-+	memcpy(bytes, form->prefix, sizeof(form->prefix));
-+	bytes[4] = memory ? 0x10 : 0xd3;
-+	bytes[5] = imm;
-+	cs_insn *insn;
-+	if (cs_disasm(handle, bytes, sizeof(bytes), 0x1000, 1, &insn) != 1)
-+		return false;
-+	bool ok = insn->size == sizeof(bytes) && insn->id == form->id &&
-+		  !memcmp(insn->bytes, bytes, sizeof(bytes));
-+	if (ok && !cs_support(CS_SUPPORT_DIET)) {
-+		const unsigned number = (imm >> 4) &
-+					(mode == CS_MODE_64 ? 15 : 7);
-+		const bool ymm = (bytes[2] & 4) != 0;
-+		const x86_reg reg =
-+			(x86_reg)((ymm ? X86_REG_YMM0 : X86_REG_XMM0) + number);
-+		const cs_x86 *x = &insn->detail->x86;
-+		const unsigned index =
-+			att ? form->operands - 1 - form->reg_operand :
-+			      form->reg_operand;
-+		const cs_x86_op *operand = &x->operands[index];
-+		ok = x->op_count == form->operands &&
-+		     operand->type == X86_OP_REG && operand->reg == reg &&
-+		     operand->size == (ymm ? 32 : 16) &&
-+		     x->encoding.imm_offset == 5 && x->encoding.imm_size == 1;
-+		if (form->imm4) {
-+			ok = ok && cs_insn_group(handle, insn, X86_GRP_XOP);
-+			const unsigned dst = att ? 4 : 0;
-+			for (unsigned i = 0; i < 5; ++i) {
-+				if (x->operands[i].type != X86_OP_IMM)
-+					ok = ok &&
-+					     x->operands[i].access ==
-+						     (i == dst ? CS_AC_WRITE :
-+								 CS_AC_READ);
-+			}
-+			const cs_x86_op *low =
-+				&x->operands[att ? 0 : x->op_count - 1];
-+			ok = ok && low->type == X86_OP_IMM &&
-+			     low->imm == (imm & 15);
-+		}
-+		/* Choose a source distinct from the other three registers when
-+		 * checking the printed spelling. */
-+		if (number >= 4) {
-+			const char *name = cs_reg_name(handle, reg);
-+			ok = ok && name && strstr(insn->op_str, name) != NULL;
-+		}
-+	}
-+	if (!ok)
-+		fprintf(stderr,
-+			"mode=%u opcode=%02x W/L/pp=%02x mem=%u att=%u byte=%02x %s %s\n",
-+			(unsigned)mode, bytes[3], bytes[2], memory, att, imm,
-+			insn->mnemonic, insn->op_str);
-+	cs_free(insn, 1);
-+	return ok;
-+}
-+
-+int main(void)
-+{
-+	static const struct form forms[] = {
-+		{ { 0xc4, 0xe3, 0x49, 0x4a }, X86_INS_VBLENDVPS, 3, 4, false },
-+		{ { 0xc4, 0xe3, 0x4d, 0x4b }, X86_INS_VBLENDVPD, 3, 4, false },
-+		{ { 0xc4, 0xe3, 0x4d, 0x4c }, X86_INS_VPBLENDVB, 3, 4, false },
-+		{ { 0xc4, 0xe3, 0x49, 0x68 }, X86_INS_VFMADDPS, 3, 4, false },
-+		{ { 0xc4, 0xe3, 0xc9, 0x68 }, X86_INS_VFMADDPS, 2, 4, false },
-+		{ { 0x8f, 0xe8, 0x48, 0xa2 }, X86_INS_VPCMOV, 3, 4, false },
-+		{ { 0xc4, 0xe3, 0x49, 0x48 }, X86_INS_VPERMIL2PS, 3, 5, true },
-+		{ { 0xc4, 0xe3, 0xc9, 0x48 }, X86_INS_VPERMIL2PS, 2, 5, true },
-+		{ { 0xc4, 0xe3, 0x4d, 0x48 }, X86_INS_VPERMIL2PS, 3, 5, true },
-+		{ { 0xc4, 0xe3, 0xcd, 0x48 }, X86_INS_VPERMIL2PS, 2, 5, true },
-+		{ { 0xc4, 0xe3, 0x49, 0x49 }, X86_INS_VPERMIL2PD, 3, 5, true },
-+		{ { 0xc4, 0xe3, 0xc9, 0x49 }, X86_INS_VPERMIL2PD, 2, 5, true },
-+		{ { 0xc4, 0xe3, 0x4d, 0x49 }, X86_INS_VPERMIL2PD, 3, 5, true },
-+		{ { 0xc4, 0xe3, 0xcd, 0x49 }, X86_INS_VPERMIL2PD, 2, 5, true },
-+	};
-+	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
-+	for (unsigned m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m) {
-+		csh handle;
-+		if (cs_open(CS_ARCH_X86, modes[m], &handle) ||
-+		    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON))
-+			return 1;
-+		for (unsigned syntax = 0; syntax < 2; ++syntax) {
-+			cs_err err = cs_option(handle, CS_OPT_SYNTAX,
-+					       syntax ? CS_OPT_SYNTAX_ATT :
-+							CS_OPT_SYNTAX_INTEL);
-+			if (syntax &&
-+			    (err == CS_ERR_X86_ATT || err == CS_ERR_DIET))
-+				continue;
-+			if (err)
-+				return 1;
-+			for (unsigned f = 0;
-+			     f < sizeof(forms) / sizeof(forms[0]); ++f)
-+				for (unsigned memory = 0; memory < 2; ++memory)
-+					for (unsigned imm = 0; imm < 256; ++imm)
-+						if (!check_form(handle,
-+								modes[m],
-+								&forms[f],
-+								memory, syntax,
-+								(uint8_t)imm))
-+							return 1;
-+		}
-+		cs_close(&handle);
-+	}
-+	return 0;
-+}
-diff --git a/tests/unit/x86_vpermil2_metadata.c b/tests/unit/x86_vpermil2_metadata.c
-deleted file mode 100644
-index ae3fdbb119a7b9dbd4bd0993365efc0445a40531..0000000000000000000000000000000000000000
---- a/tests/unit/x86_vpermil2_metadata.c
-+++ /dev/null
-@@ -1,73 +0,0 @@
--/* Capstone Disassembly Engine */
--/* SPDX-License-Identifier: BSD-3-Clause */
--
--#include <capstone/capstone.h>
--#include <stdio.h>
--
--static bool check_form(csh handle, bool att, bool pd, bool wide, bool reverse,
--		       bool memory)
--{
--	const uint8_t bytes[] = { 0xc4,
--				  0xe3,
--				  (uint8_t)(0x49 | (wide << 2) |
--					    (reverse << 7)),
--				  (uint8_t)(pd ? 0x49 : 0x48),
--				  (uint8_t)(memory ? 0x10 : 0xd3),
--				  0x43 };
--	cs_insn *insn;
--	if (cs_disasm(handle, bytes, sizeof(bytes), 0, 1, &insn) != 1)
--		return false;
--	const unsigned id = pd ? X86_INS_VPERMIL2PD : X86_INS_VPERMIL2PS;
--	bool ok = insn->size == sizeof(bytes) && insn->id == id;
--	if (!cs_support(CS_SUPPORT_DIET)) {
--		const cs_x86 *x = &insn->detail->x86;
--		const unsigned rm = reverse ? 3 : 2;
--		ok = ok && cs_insn_group(handle, insn, X86_GRP_XOP) &&
--		     x->op_count == 5;
--		for (unsigned i = 0; ok && i < 5; ++i) {
--			const cs_x86_op *op = &x->operands[att ? 4 - i : i];
--			if (i == 4)
--				ok = op->type == X86_OP_IMM && op->imm == 3;
--			else
--				ok = op->type == (i == rm && memory ?
--							  X86_OP_MEM :
--							  X86_OP_REG) &&
--				     op->access == (i == 0 ? CS_AC_WRITE :
--							     CS_AC_READ) &&
--				     op->size == (wide ? 32 : 16);
--		}
--	}
--	if (!ok)
--		fprintf(stderr,
--			"VPERMIL2 id=%u pp=%02x op=%02x modrm=%02x att=%d\n",
--			insn->id, bytes[2], bytes[3], bytes[4], att);
--	cs_free(insn, 1);
--	return ok;
--}
--
--int main(void)
--{
--	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
--	for (unsigned m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m) {
--		csh handle;
--		if (cs_open(CS_ARCH_X86, modes[m], &handle) ||
--		    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON))
--			return 1;
--		for (unsigned syntax = 0; syntax < 2; ++syntax) {
--			cs_err err = cs_option(handle, CS_OPT_SYNTAX,
--					       syntax ? CS_OPT_SYNTAX_ATT :
--							CS_OPT_SYNTAX_INTEL);
--			if (syntax &&
--			    (err == CS_ERR_X86_ATT || err == CS_ERR_DIET))
--				continue;
--			if (err)
--				return 1;
--			for (unsigned form = 0; form < 16; ++form)
--				if (!check_form(handle, syntax, form & 1,
--						form & 2, form & 4, form & 8))
--					return 1;
--		}
--		cs_close(&handle);
--	}
--	return 0;
--}

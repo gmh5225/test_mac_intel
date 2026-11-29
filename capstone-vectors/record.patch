@@ -32,10 +32,66 @@ index 8d6dec672338dc5f4695ee11f361aede12cee017..125b4b0dc69eb02bccd481814e47f3b1
          endif()
          set(capstone_x86_objects
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cbfaf3eabbe335000dee47ee478ad4fc96..43b1c006e82c91a872ab1113c76d1a24f6dd25c5 100644
+index f7ee7ba2d62cf38c6deaac3a5321a466191eb610..43b1c006e82c91a872ab1113c76d1a24f6dd25c5 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3753,7 +3753,9 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+@@ -2212,25 +2212,6 @@ static int readImmediate(struct InternalInstruction *insn, uint8_t size)
+ 	return readImmediateImpl(insn, size, true);
+ }
+ 
+-#ifndef CAPSTONE_X86_REDUCE
+-/* An /is4 or /is5 is the only encoded immediate in these operand sets.
+- * Keep the original byte in the public instruction and the encoding offset
+- * from readImmediate(). Only the translated register is mode-dependent. */
+-static int readVectorRegisterImmediate(struct InternalInstruction *insn, bool imm4)
+-{
+-	if (readImmediate(insn, 1))
+-		return -1;
+-	const uint8_t encoded = (uint8_t)insn->immediates[0];
+-	if (insn->mode != MODE_64BIT)
+-		insn->immediates[0] = encoded & 0x7f;
+-	if (imm4) {
+-		insn->immediates[1] = encoded & 15;
+-		insn->numImmediatesConsumed = 2;
+-	}
+-	return 0;
+-}
+-#endif
+-
+ X86_DECODE_INLINE int readMemoryOffset(struct InternalInstruction *insn,
+ 				       bool materialize)
+ {
+@@ -2418,6 +2399,7 @@ static int readOperands(struct InternalInstruction *insn)
+ 		{ { ENCODING_REG, TYPE_R32 }, { ENCODING_RM, TYPE_M } },
+ 	};
+ 	int hasVVVV, needVVVV;
++	int sawRegImm = 0;
+ 	int i;
+ 
+ 	insn->operands = &x86OperandSets[insn->spec->operands][0];
+@@ -2473,8 +2455,21 @@ CASE_ENCODING_RM:
+ 			break;
+ 
+ 		case ENCODING_IB:
++			if (sawRegImm) {
++				/* Saw a register immediate so don't read again and instead split the
++					   previous immediate.  FIXME: This is a hack. */
++				insn->immediates[insn->numImmediatesConsumed] =
++					insn->immediates
++						[insn->numImmediatesConsumed -
++						 1] &
++					0xf;
++				++insn->numImmediatesConsumed;
++				break;
++			}
+ 			if (readImmediate(insn, 1))
+ 				return -1;
++			if (op->type == TYPE_XMM || op->type == TYPE_YMM)
++				sawRegImm = 1;
+ 			break;
+ 
+ 		case ENCODING_IW:
+@@ -3758,7 +3753,9 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
  					  cs_insn *insn, uint16_t *insn_size,
  					  bool batch);
  
@@ -46,6 +102,346 @@ index 197453cbfaf3eabbe335000dee47ee478ad4fc96..43b1c006e82c91a872ab1113c76d1a24
  #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
  #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
  #define CS_PUBLIC_FIXED_RECORD
+diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
+index 68c19d1465fc77330d7573d2c16fa02a77b119f9..63590acce5177aa00f09839944a35eab70c38881 100644
+--- a/arch/X86/X86GenMappingCounts.inc
++++ b/arch/X86/X86GenMappingCounts.inc
+@@ -11322,22 +11322,22 @@ static const uint16_t x86_mapping_counts[] = {
+ 	0, // X86_VPERMI2Wrr
+ 	0, // X86_VPERMI2Wrrk
+ 	0, // X86_VPERMI2Wrrkz
+-	1024, // X86_VPERMIL2PDYmr
+-	1024, // X86_VPERMIL2PDYrm
+-	1024, // X86_VPERMIL2PDYrr
+-	1024, // X86_VPERMIL2PDYrr_REV
++	0, // X86_VPERMIL2PDYmr
++	0, // X86_VPERMIL2PDYrm
++	0, // X86_VPERMIL2PDYrr
++	0, // X86_VPERMIL2PDYrr_REV
+ 	1024, // X86_VPERMIL2PDmr
+ 	1024, // X86_VPERMIL2PDrm
+ 	1024, // X86_VPERMIL2PDrr
+-	1024, // X86_VPERMIL2PDrr_REV
+-	1024, // X86_VPERMIL2PSYmr
+-	1024, // X86_VPERMIL2PSYrm
+-	1024, // X86_VPERMIL2PSYrr
+-	1024, // X86_VPERMIL2PSYrr_REV
++	0, // X86_VPERMIL2PDrr_REV
++	0, // X86_VPERMIL2PSYmr
++	0, // X86_VPERMIL2PSYrm
++	0, // X86_VPERMIL2PSYrr
++	0, // X86_VPERMIL2PSYrr_REV
+ 	1024, // X86_VPERMIL2PSmr
+ 	1024, // X86_VPERMIL2PSrm
+ 	1024, // X86_VPERMIL2PSrr
+-	1024, // X86_VPERMIL2PSrr_REV
++	0, // X86_VPERMIL2PSrr_REV
+ 	1024, // X86_VPERMILPDYmi
+ 	1024, // X86_VPERMILPDYri
+ 	1024, // X86_VPERMILPDYrm
+diff --git a/arch/X86/X86GenOperandRead.inc b/arch/X86/X86GenOperandRead.inc
+index 4c2b2643f87d4ac12ac030bbe11cd14224aac723..45018f74e602958a89a200c7916ce56b2c3dc0a7 100644
+--- a/arch/X86/X86GenOperandRead.inc
++++ b/arch/X86/X86GenOperandRead.inc
+@@ -4297,134 +4297,6 @@ case 926:
+ 	    fixupRMOperand(insn, TYPE_R32, ENCODING_RM))
+ 		return -1;
+ 	return needVVVV ? -1 : 0;
+-case 301:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_YMM) ||
+-	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
+-	    fixupRMOperand(insn, TYPE_M, ENCODING_RM) ||
+-	    readVectorRegisterImmediate(insn, false))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 302:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_YMM) ||
+-	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
+-	    fixupRMOperand(insn, TYPE_YMM, ENCODING_RM) ||
+-	    readVectorRegisterImmediate(insn, false))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 303:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_XMM) ||
+-	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
+-	    fixupRMOperand(insn, TYPE_M, ENCODING_RM) ||
+-	    readVectorRegisterImmediate(insn, false))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 304:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_XMM) ||
+-	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
+-	    fixupRMOperand(insn, TYPE_XMM, ENCODING_RM) ||
+-	    readVectorRegisterImmediate(insn, false))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 548:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_YMM) ||
+-	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
+-	    readVectorRegisterImmediate(insn, false) ||
+-	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 549:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_YMM) ||
+-	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
+-	    readVectorRegisterImmediate(insn, false) ||
+-	    fixupRMOperand(insn, TYPE_YMM, ENCODING_RM))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 550:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_XMM) ||
+-	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
+-	    readVectorRegisterImmediate(insn, false) ||
+-	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 551:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_XMM) ||
+-	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
+-	    readVectorRegisterImmediate(insn, false) ||
+-	    fixupRMOperand(insn, TYPE_XMM, ENCODING_RM))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 783:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_YMM) ||
+-	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
+-	    fixupRMOperand(insn, TYPE_M, ENCODING_RM) ||
+-	    readVectorRegisterImmediate(insn, true))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 784:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_YMM) ||
+-	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
+-	    readVectorRegisterImmediate(insn, true) ||
+-	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 785:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_YMM) ||
+-	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
+-	    fixupRMOperand(insn, TYPE_YMM, ENCODING_RM) ||
+-	    readVectorRegisterImmediate(insn, true))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 786:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_YMM) ||
+-	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
+-	    readVectorRegisterImmediate(insn, true) ||
+-	    fixupRMOperand(insn, TYPE_YMM, ENCODING_RM))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 787:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_XMM) ||
+-	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
+-	    fixupRMOperand(insn, TYPE_M, ENCODING_RM) ||
+-	    readVectorRegisterImmediate(insn, true))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 788:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_XMM) ||
+-	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
+-	    readVectorRegisterImmediate(insn, true) ||
+-	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 789:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_XMM) ||
+-	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
+-	    fixupRMOperand(insn, TYPE_XMM, ENCODING_RM) ||
+-	    readVectorRegisterImmediate(insn, true))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+-case 790:
+-	if ((!insn->consumedModRM && readModRM(insn)) ||
+-	    fixupRegisterOperand(insn, TYPE_XMM) ||
+-	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
+-	    readVectorRegisterImmediate(insn, true) ||
+-	    fixupRMOperand(insn, TYPE_XMM, ENCODING_RM))
+-		return -1;
+-	return needVVVV ? -1 : 0;
+ default:
+ 	break;
+ }
+diff --git a/arch/X86/X86MappingInsn.inc b/arch/X86/X86MappingInsn.inc
+index 35a67844f0ae95c83ce7bd76c88d0d01fe120eee..c7f53f887f45d7d72379b203f567049e76e4d20b 100644
+--- a/arch/X86/X86MappingInsn.inc
++++ b/arch/X86/X86MappingInsn.inc
+@@ -68361,28 +68361,28 @@
+ {
+ 	X86_VPERMIL2PDYmr, X86_INS_VPERMIL2PD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
++	{ 0 }, { 0 }, { 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PDYrm, X86_INS_VPERMIL2PD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
++	{ 0 }, { 0 }, { 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PDYrr, X86_INS_VPERMIL2PD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
++	{ 0 }, { 0 }, { 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+-	X86_VPERMIL2PDYrr_REV, X86_INS_VPERMIL2PD, 0,
++	X86_VPERMIL2PDYrr_REV, X86_INS_VPERMILPD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
++	{ 0 }, { 0 }, { 0 }, 0, 0
+ #endif
+ },
+ 
+@@ -68410,35 +68410,35 @@
+ {
+ 	X86_VPERMIL2PDrr_REV, X86_INS_VPERMIL2PD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
++	{ 0 }, { 0 }, { 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PSYmr, X86_INS_VPERMIL2PS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
++	{ 0 }, { 0 }, { 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PSYrm, X86_INS_VPERMIL2PS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
++	{ 0 }, { 0 }, { 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PSYrr, X86_INS_VPERMIL2PS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
++	{ 0 }, { 0 }, { 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+-	X86_VPERMIL2PSYrr_REV, X86_INS_VPERMIL2PS, 0,
++	X86_VPERMIL2PSYrr_REV, X86_INS_VPERMILPS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
++	{ 0 }, { 0 }, { 0 }, 0, 0
+ #endif
+ },
+ 
+@@ -68466,7 +68466,7 @@
+ {
+ 	X86_VPERMIL2PSrr_REV, X86_INS_VPERMIL2PS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
++	{ 0 }, { 0 }, { 0 }, 0, 0
+ #endif
+ },
+ 
+diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
+index 735a67881a77b1261d40b3ca2ec2489c683c3972..38831ec83a141f55dd3e956795847a641f6c280f 100644
+--- a/arch/X86/X86MappingInsnOp.inc
++++ b/arch/X86/X86MappingInsnOp.inc
+@@ -48830,22 +48830,22 @@
+ 
+ {	/* X86_VPERMIL2PDYmr, X86_INS_VPERMIL2PD: vpermil2pd */
+ 	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	{ 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PDYrm, X86_INS_VPERMIL2PD: vpermil2pd */
+ 	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	{ 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PDYrr, X86_INS_VPERMIL2PD: vpermil2pd */
+ 	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	{ 0 }
+ },
+ 
+-{	/* X86_VPERMIL2PDYrr_REV, X86_INS_VPERMIL2PD: vpermil2pd */
++{	/* X86_VPERMIL2PDYrr_REV, X86_INS_VPERMILPD: vpermilpd */
+ 	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PDmr, X86_INS_VPERMIL2PD: vpermil2pd */
+@@ -48865,27 +48865,27 @@
+ 
+ {	/* X86_VPERMIL2PDrr_REV, X86_INS_VPERMIL2PD: vpermil2pd */
+ 	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	{ 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PSYmr, X86_INS_VPERMIL2PS: vpermil2ps */
+ 	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	{ 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PSYrm, X86_INS_VPERMIL2PS: vpermil2ps */
+ 	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	{ 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PSYrr, X86_INS_VPERMIL2PS: vpermil2ps */
+ 	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	{ 0 }
+ },
+ 
+-{	/* X86_VPERMIL2PSYrr_REV, X86_INS_VPERMIL2PS: vpermil2ps */
++{	/* X86_VPERMIL2PSYrr_REV, X86_INS_VPERMILPS: vpermilps */
+ 	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PSmr, X86_INS_VPERMIL2PS: vpermil2ps */
+@@ -48905,7 +48905,7 @@
+ 
+ {	/* X86_VPERMIL2PSrr_REV, X86_INS_VPERMIL2PS: vpermil2ps */
+ 	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
++	{ 0 }
+ },
+ 
+ {	/* X86_VPERMILPDYmi, X86_INS_VPERMILPD: vpermilpd */
 diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
 index 2d21c649739cdd9efc1717a2846e9c8e9c507913..c465a3bade86cd5ba4128ca6f5e3abd948f3d3da 100644
 --- a/arch/X86/X86Sse64Output.c
@@ -186,3 +582,215 @@ index 19ecedbafdb6e15760d9e149631381df98f5e5fb..5acfc585e7287a66ac978e492888c437
  #define MAX_ARCH CS_ARCH_MAX
  
  // Returns a bool (0 or 1) whether big endian is enabled for a mode
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 542bd0b815b6f27dbd59aecd188e5330b6acdca1..529fb90a0bf7b5dde0265479107f8ef97b9d8a38 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -41,7 +41,7 @@ TERMINAL_ROWS = (
+ )
+ 
+ # These scalar immediate types cannot split an immediate into registers.
+-# Register-immediates use a generated shared-byte reader.
++# Register-immediates and opcode-changing predicates stay with the generic reader.
+ TYPES = {
+     "TYPE_R8",
+     "TYPE_R16",
+@@ -132,16 +132,7 @@ def read_specializations(suffix, *, scalar_limit=2):
+             yield index, operands
+ 
+ 
+-# An /is4 or /is5 embeds a vector register in an imm8. Some descriptors
+-# also expose the low four bits as a separate public immediate.
+-IMM8_VECTOR_TYPES = {"TYPE_XMM", "TYPE_YMM", "TYPE_ZMM"}
+-
+-
+-def vector_register_immediate(operands):
+-    return any(e == "ENCODING_IB" and t in IMM8_VECTOR_TYPES for e, t in operands)
+-
+-
+-def read_operand_calls(operands, *, materialize=True, shared_imm4=None):
++def read_operand_calls(operands, *, materialize=True):
+     calls = []
+     has_modrm = False
+     for encoding, operand_type in operands:
+@@ -174,11 +165,6 @@ def read_operand_calls(operands, *, materialize=True, shared_imm4=None):
+             calls.append(
+                 f"readMemoryOffset(insn, {'true' if materialize else 'false'})"
+             )
+-        elif shared_imm4 is not None and encoding == "ENCODING_IB":
+-            if operand_type in IMM8_VECTOR_TYPES:
+-                imm4 = "true" if shared_imm4 else "false"
+-                calls.append(f"readVectorRegisterImmediate(insn, {imm4})")
+-            # The optional scalar imm4 came from the same byte.
+         elif encoding in IMMEDIATES:
+             reader = (
+                 f"readImmediate(insn, {IMMEDIATES[encoding]})"
+@@ -195,28 +181,11 @@ def emit_switch(suffix):
+     groups = defaultdict(list)
+     for index, operands in read_specializations(suffix):
+         groups[operands].append(index)
+-    # The generic reader consumes one byte per ordinary ENCODING_IB. Own
+-    # every shared-byte form here, including descriptors with five operands.
+-    for index, operands in enumerate(read_sets(X86 / f"X86GenDisassemblerTables{suffix}.inc")):
+-        if not vector_register_immediate(operands):
+-            continue
+-        fields = [(e, t) for e, t in operands if e in IMMEDIATES]
+-        tables.require(
+-            fields[0][0] == "ENCODING_IB" and fields[0][1] in IMM8_VECTOR_TYPES
+-            and fields[1:] in ([], [("ENCODING_IB", "TYPE_UIMM8")])
+-            and all(e in {"ENCODING_REG", "ENCODING_VVVV", "ENCODING_RM", "ENCODING_IB"}
+-                    for e, _ in operands),
+-            f"Unsupported embedded vector register in operand set {index}{suffix}",
+-        )
+-        groups[operands].append(index)
+ 
+     lines = ["switch (insn->spec->operands) {"]
+     for operands, indices in groups.items():
+         lines.extend(f"case {index}:" for index in indices)
+-        shared_imm4 = None
+-        if vector_register_immediate(operands):
+-            shared_imm4 = ("ENCODING_IB", "TYPE_UIMM8") in operands
+-        calls = read_operand_calls(operands, shared_imm4=shared_imm4)
++        calls = read_operand_calls(operands)
+         if calls:
+             lines.append("\tif (" + " ||\n\t    ".join(calls) + ")")
+             lines.append("\t\treturn -1;")
+diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
+index 844fee5f11cb824c1244120141c3525843e3ead9..298f0db1854a065174f0ccdc0d7c63d5e056c590 100644
+--- a/tests/unit/CMakeLists.txt
++++ b/tests/unit/CMakeLists.txt
+@@ -110,9 +110,6 @@ if(CAPSTONE_X86_SUPPORT)
+     list(APPEND UNIT_TEST_SOURCES x86_scan_batch.c x86_call_target.c x86_immediate_size.c)
+     list(APPEND UNIT_TEST_SOURCES x86_mapping_counts.c)
+     list(APPEND UNIT_TEST_SOURCES x86_vex_ifma.c)
+-    if(NOT CAPSTONE_X86_REDUCE)
+-        list(APPEND UNIT_TEST_SOURCES x86_is4_register.c)
+-    endif()
+     if(NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE)
+         list(APPEND UNIT_TEST_SOURCES x86_simple_output.c)
+         list(APPEND UNIT_TEST_SOURCES x86_valign_access.c)
+diff --git a/tests/unit/x86_is4_register.c b/tests/unit/x86_is4_register.c
+deleted file mode 100644
+index 2db23347bfaf70fe705d10cfecc8300a17ec5884..0000000000000000000000000000000000000000
+--- a/tests/unit/x86_is4_register.c
++++ /dev/null
+@@ -1,119 +0,0 @@
+-/* Capstone Disassembly Engine */
+-/* SPDX-License-Identifier: BSD-3-Clause */
+-
+-#include <capstone/capstone.h>
+-#include <stdio.h>
+-#include <string.h>
+-
+-struct form {
+-	uint8_t prefix[4];
+-	unsigned id, reg_operand, operands;
+-	bool imm4;
+-};
+-
+-static bool check_form(csh handle, cs_mode mode, const struct form *form,
+-		       bool memory, bool att, uint8_t imm)
+-{
+-	uint8_t bytes[6];
+-	memcpy(bytes, form->prefix, sizeof(form->prefix));
+-	bytes[4] = memory ? 0x10 : 0xd3;
+-	bytes[5] = imm;
+-	cs_insn *insn;
+-	if (cs_disasm(handle, bytes, sizeof(bytes), 0x1000, 1, &insn) != 1)
+-		return false;
+-	bool ok = insn->size == sizeof(bytes) && insn->id == form->id &&
+-		  !memcmp(insn->bytes, bytes, sizeof(bytes));
+-	if (ok && !cs_support(CS_SUPPORT_DIET)) {
+-		const unsigned number = (imm >> 4) &
+-					(mode == CS_MODE_64 ? 15 : 7);
+-		const bool ymm = (bytes[2] & 4) != 0;
+-		const x86_reg reg =
+-			(x86_reg)((ymm ? X86_REG_YMM0 : X86_REG_XMM0) + number);
+-		const cs_x86 *x = &insn->detail->x86;
+-		const unsigned index =
+-			att ? form->operands - 1 - form->reg_operand :
+-			      form->reg_operand;
+-		const cs_x86_op *operand = &x->operands[index];
+-		ok = x->op_count == form->operands &&
+-		     operand->type == X86_OP_REG && operand->reg == reg &&
+-		     operand->size == (ymm ? 32 : 16) &&
+-		     x->encoding.imm_offset == 5 && x->encoding.imm_size == 1;
+-		if (form->imm4) {
+-			ok = ok && cs_insn_group(handle, insn, X86_GRP_XOP);
+-			const unsigned dst = att ? 4 : 0;
+-			for (unsigned i = 0; i < 5; ++i) {
+-				if (x->operands[i].type != X86_OP_IMM)
+-					ok = ok &&
+-					     x->operands[i].access ==
+-						     (i == dst ? CS_AC_WRITE :
+-								 CS_AC_READ);
+-			}
+-			const cs_x86_op *low =
+-				&x->operands[att ? 0 : x->op_count - 1];
+-			ok = ok && low->type == X86_OP_IMM &&
+-			     low->imm == (imm & 15);
+-		}
+-		/* Choose a source distinct from the other three registers when
+-		 * checking the printed spelling. */
+-		if (number >= 4) {
+-			const char *name = cs_reg_name(handle, reg);
+-			ok = ok && name && strstr(insn->op_str, name) != NULL;
+-		}
+-	}
+-	if (!ok)
+-		fprintf(stderr,
+-			"mode=%u opcode=%02x W/L/pp=%02x mem=%u att=%u byte=%02x %s %s\n",
+-			(unsigned)mode, bytes[3], bytes[2], memory, att, imm,
+-			insn->mnemonic, insn->op_str);
+-	cs_free(insn, 1);
+-	return ok;
+-}
+-
+-int main(void)
+-{
+-	static const struct form forms[] = {
+-		{ { 0xc4, 0xe3, 0x49, 0x4a }, X86_INS_VBLENDVPS, 3, 4, false },
+-		{ { 0xc4, 0xe3, 0x4d, 0x4b }, X86_INS_VBLENDVPD, 3, 4, false },
+-		{ { 0xc4, 0xe3, 0x4d, 0x4c }, X86_INS_VPBLENDVB, 3, 4, false },
+-		{ { 0xc4, 0xe3, 0x49, 0x68 }, X86_INS_VFMADDPS, 3, 4, false },
+-		{ { 0xc4, 0xe3, 0xc9, 0x68 }, X86_INS_VFMADDPS, 2, 4, false },
+-		{ { 0x8f, 0xe8, 0x48, 0xa2 }, X86_INS_VPCMOV, 3, 4, false },
+-		{ { 0xc4, 0xe3, 0x49, 0x48 }, X86_INS_VPERMIL2PS, 3, 5, true },
+-		{ { 0xc4, 0xe3, 0xc9, 0x48 }, X86_INS_VPERMIL2PS, 2, 5, true },
+-		{ { 0xc4, 0xe3, 0x4d, 0x48 }, X86_INS_VPERMIL2PS, 3, 5, true },
+-		{ { 0xc4, 0xe3, 0xcd, 0x48 }, X86_INS_VPERMIL2PS, 2, 5, true },
+-		{ { 0xc4, 0xe3, 0x49, 0x49 }, X86_INS_VPERMIL2PD, 3, 5, true },
+-		{ { 0xc4, 0xe3, 0xc9, 0x49 }, X86_INS_VPERMIL2PD, 2, 5, true },
+-		{ { 0xc4, 0xe3, 0x4d, 0x49 }, X86_INS_VPERMIL2PD, 3, 5, true },
+-		{ { 0xc4, 0xe3, 0xcd, 0x49 }, X86_INS_VPERMIL2PD, 2, 5, true },
+-	};
+-	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
+-	for (unsigned m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m) {
+-		csh handle;
+-		if (cs_open(CS_ARCH_X86, modes[m], &handle) ||
+-		    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON))
+-			return 1;
+-		for (unsigned syntax = 0; syntax < 2; ++syntax) {
+-			cs_err err = cs_option(handle, CS_OPT_SYNTAX,
+-					       syntax ? CS_OPT_SYNTAX_ATT :
+-							CS_OPT_SYNTAX_INTEL);
+-			if (syntax &&
+-			    (err == CS_ERR_X86_ATT || err == CS_ERR_DIET))
+-				continue;
+-			if (err)
+-				return 1;
+-			for (unsigned f = 0;
+-			     f < sizeof(forms) / sizeof(forms[0]); ++f)
+-				for (unsigned memory = 0; memory < 2; ++memory)
+-					for (unsigned imm = 0; imm < 256; ++imm)
+-						if (!check_form(handle,
+-								modes[m],
+-								&forms[f],
+-								memory, syntax,
+-								(uint8_t)imm))
+-							return 1;
+-		}
+-		cs_close(&handle);
+-	}
+-	return 0;
+-}
