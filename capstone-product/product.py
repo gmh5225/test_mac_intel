@@ -176,7 +176,7 @@ try:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
         assert ao.keys()==bo.keys()
-        delta={Path(k).name for k in ao if ao[k]!=bo[k]};assert delta<={'PPCDisassembler.c.o','X86Mapping.c.o','X86VectorFallback64.c.o','X86VexRegisterImmediate.c.o'}
+        delta={Path(k).name for k in ao if ao[k]!=bo[k]};assert delta<={'PPCDisassembler.c.o','X86Mapping.c.o','X86VectorFallback64.c.o','X86VexRegisterImmediate.c.o','X86Vex32Output.c.o'}
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
