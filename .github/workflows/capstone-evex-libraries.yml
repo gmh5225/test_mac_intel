@@ -1,7 +1,7 @@
-name: Compare fused RISC-V membership queries across eight real binaries and both host ISAs
+name: Measure generated RISC-V register class intervals in eight Debian programs on two host ISAs
 on:
   push:
-    branches: [codex/fused-riscv-class-programs]
+    branches: [codex/riscv-class-interval-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fused-riscv-class-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: range-riscv-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
