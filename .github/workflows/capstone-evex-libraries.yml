@@ -1,7 +1,7 @@
-name: Check VEX3 memory output with early printer selection (programs)
+name: Compare six-backend NeverD Release objects archives and score executables on both host ISAs
 on:
   push:
-    branches: [codex/printer-first-programs]
+    branches: [codex/scoped-riscv-neverd-images]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -13,8 +13,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -27,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 5a94f0d9c9e6084e59abe0900c35a8d25e1927a8
+          ref: 1776b87a1888efccab631e062d02f16e2b7ca59e
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 2079c400833ef29ef2c0db50eaabf2f4614b2e9e
+          ref: ed67e092bdb43c460ae7ea9886657982c53501e1
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -58,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: printer-first-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mixed-release-images-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
