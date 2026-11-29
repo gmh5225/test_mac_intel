@@ -65,7 +65,7 @@ try:
             addrs=[v for v in get('nm','-S',exe).splitlines()if v.endswith(' PPC_getFeatureBits')]
             assert len(addrs)==1,addrs
             ss=s/'arch/PowerPC/PPCMapping.c'
-            assert ('static int P7InheritableFeatures[]' in ss.read_text())==(tag=='base')
+            assert ('static unsigned int feature_modes(' in ss.read_text())==(tag=='fixed')
             imgs[tag]=dict(archive=digest(lib.read_bytes()),source=digest(ss.read_bytes()),exe=digest(exe.read_bytes()),feature_symbol=addrs[0],objects=members)
             save('images',images);save('predicate-'+recipe,hashes)
         assert hashes['base']==hashes['fixed']

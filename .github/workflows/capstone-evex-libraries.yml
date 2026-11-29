@@ -1,7 +1,7 @@
-name: Compare Clang and GCC output for PowerPC generation predicates and time unique programs
+name: Test feature-to-mode masks on unrestricted and generation-specific PowerPC programs
 on:
   push:
-    branches: [codex/ppc-generation-compiler-programs]
+    branches: [codex/ppc-mode-mask-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -61,6 +61,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-mode-compiler-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ppc-mode-mask-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

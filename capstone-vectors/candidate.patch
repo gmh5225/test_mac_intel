@@ -1,5 +1,5 @@
 diff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c
-index 9acc6e7f..9ad8efc1 100644
+index 9acc6e7f..b60e4e45 100644
 --- a/arch/PowerPC/PPCMapping.c
 +++ b/arch/PowerPC/PPCMapping.c
 @@ -21,99 +21,6 @@
@@ -102,17 +102,50 @@ index 9acc6e7f..9ad8efc1 100644
  #define GET_REGINFO_MC_DESC
  #include "PPCGenRegisterInfo.inc"
  
-@@ -395,27 +302,53 @@ bool PPC_getFeatureBits(unsigned int mode, unsigned int feature)
- 		return true;
- 	}
+@@ -371,51 +278,81 @@ bool PPC_getInstruction(csh handle, const uint8_t *bytes, size_t bytes_len,
+ 	return result != MCDisassembler_Fail;
+ }
  
--	if (is_feature_of(feature, P7Features, ARR_SIZE(P7Features))) {
--		return (mode & (CS_MODE_PWR7 | CS_MODE_PWR8 | CS_MODE_PWR9 |
--				CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE));
+-bool PPC_getFeatureBits(unsigned int mode, unsigned int feature)
++/* A zero mask denotes an unrestricted feature. Each generation mask
++ * includes subsequent CPUs that implement that feature. */
++static unsigned int feature_modes(unsigned int feature)
+ {
+-	if (feature == PPC_FeatureQPX) {
+-		return (mode & CS_MODE_QPX) != 0;
+-	} else if (feature == PPC_FeatureSPE) {
+-		return (mode & CS_MODE_SPE) != 0;
+-	} else if (feature == PPC_FeatureBookE) {
+-		return (mode & CS_MODE_BOOKE) != 0;
+-	} else if (feature == PPC_FeaturePS) {
+-		return (mode & CS_MODE_PS) != 0;
+-	} else if (feature == PPC_FeatureModernAIXAs) {
+-		return (mode & CS_MODE_MODERN_AIX_AS) != 0;
+-	} else if (feature == PPC_AIXOS) {
+-		return (mode & CS_MODE_AIX_OS) != 0 ||
+-		       (mode & CS_MODE_MODERN_AIX_AS) != 0;
+-	} else if (feature == PPC_FeatureMSYNC) {
+-		return (mode & CS_MODE_MSYNC) != 0;
 -	}
--	if (is_feature_of(feature, P8Features, ARR_SIZE(P8Features))) {
-+	// A feature introduced after POWER7 is also available on later CPUs.
+-	if ((mode & (CS_MODE_PWR7 | CS_MODE_PWR8 | CS_MODE_PWR9 |
+-		     CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE)) == 0) {
+-		// By default support everything
+-		return true;
 +	switch (feature) {
++	case PPC_FeatureQPX:
++		return CS_MODE_QPX;
++	case PPC_FeatureSPE:
++		return CS_MODE_SPE;
++	case PPC_FeatureBookE:
++		return CS_MODE_BOOKE;
++	case PPC_FeaturePS:
++		return CS_MODE_PS;
++	case PPC_FeatureModernAIXAs:
++		return CS_MODE_MODERN_AIX_AS;
++	case PPC_AIXOS:
++		return CS_MODE_AIX_OS | CS_MODE_MODERN_AIX_AS;
++	case PPC_FeatureMSYNC:
++		return CS_MODE_MSYNC;
 +	case PPC_DirectivePwr8:
 +	case PPC_FeatureP8Altivec:
 +	case PPC_FeatureP8Vector:
@@ -127,11 +160,8 @@ index 9acc6e7f..9ad8efc1 100644
 +	case PPC_FeatureCRBits:
 +	case PPC_FeatureAddiLoadFusion:
 +	case PPC_FeatureAddisLoadFusion:
- 		return (mode & (CS_MODE_PWR8 | CS_MODE_PWR9 | CS_MODE_PWR10 |
--				CS_MODE_PPC_ISA_FUTURE));
--	}
--	if (is_feature_of(feature, P9Features, ARR_SIZE(P9Features))) {
-+				CS_MODE_PPC_ISA_FUTURE)) != 0;
++		return CS_MODE_PWR8 | CS_MODE_PWR9 | CS_MODE_PWR10 |
++				CS_MODE_PPC_ISA_FUTURE;
 +	case PPC_DirectivePwr9:
 +	case PPC_FeatureP9Altivec:
 +	case PPC_FeatureP9Vector:
@@ -139,15 +169,8 @@ index 9acc6e7f..9ad8efc1 100644
 +	case PPC_FeaturePPCPostRASched:
 +	case PPC_FeatureISA3_0:
 +	case PPC_FeatureVectorsUseTwoUnits:
- 		return (mode & (CS_MODE_PWR9 | CS_MODE_PWR10 |
--				CS_MODE_PPC_ISA_FUTURE));
--	}
--	if (is_feature_of(feature, P10Features, ARR_SIZE(P10Features))) {
--		return (mode & (CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE));
--	}
--	if (is_feature_of(feature, FutureFeatures, ARR_SIZE(FutureFeatures))) {
--		return (mode & CS_MODE_PPC_ISA_FUTURE);
-+				CS_MODE_PPC_ISA_FUTURE)) != 0;
++		return CS_MODE_PWR9 | CS_MODE_PWR10 |
++				CS_MODE_PPC_ISA_FUTURE;
 +	case PPC_FeatureStoreFusion:
 +	case PPC_FeatureAddLogicalFusion:
 +	case PPC_FeatureLogicalAddFusion:
@@ -162,15 +185,43 @@ index 9acc6e7f..9ad8efc1 100644
 +	case PPC_FeatureMMA:
 +	case PPC_FeaturePairedVectorMemops:
 +	case PPC_FeatureFastMFLR:
-+		return (mode & (CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE)) != 0;
++		return CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE;
 +	case PPC_FeatureISAFuture:
-+		return (mode & CS_MODE_PPC_ISA_FUTURE) != 0;
++		return CS_MODE_PPC_ISA_FUTURE;
 +	default:
-+		return true;
++		return 0;
+ 	}
++}
+ 
+-	if (is_feature_of(feature, P7Features, ARR_SIZE(P7Features))) {
+-		return (mode & (CS_MODE_PWR7 | CS_MODE_PWR8 | CS_MODE_PWR9 |
+-				CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE));
+-	}
+-	if (is_feature_of(feature, P8Features, ARR_SIZE(P8Features))) {
+-		return (mode & (CS_MODE_PWR8 | CS_MODE_PWR9 | CS_MODE_PWR10 |
+-				CS_MODE_PPC_ISA_FUTURE));
+-	}
+-	if (is_feature_of(feature, P9Features, ARR_SIZE(P9Features))) {
+-		return (mode & (CS_MODE_PWR9 | CS_MODE_PWR10 |
+-				CS_MODE_PPC_ISA_FUTURE));
+-	}
+-	if (is_feature_of(feature, P10Features, ARR_SIZE(P10Features))) {
+-		return (mode & (CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE));
+-	}
+-	if (is_feature_of(feature, FutureFeatures, ARR_SIZE(FutureFeatures))) {
+-		return (mode & CS_MODE_PPC_ISA_FUTURE);
++bool PPC_getFeatureBits(unsigned int mode, unsigned int feature)
++{
++	const unsigned int modes = feature_modes(feature);
++	if (!(mode & (CS_MODE_PWR7 | CS_MODE_PWR8 | CS_MODE_PWR9 | CS_MODE_PWR10 |
++		      CS_MODE_PPC_ISA_FUTURE))) {
++		/* An unspecified generation admits every generation feature. */
++		mode |= CS_MODE_PPC_ISA_FUTURE;
  	}
 -
 -	// By default support everything
 -	return true;
++	return !modes || (mode & modes) != 0;
  }
  
  #ifndef CAPSTONE_DIET
