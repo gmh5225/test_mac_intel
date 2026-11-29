@@ -134,7 +134,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             once={t:visit(t,1) for t in tags};assert len({tuple(s[2:]) for s in once.values()})==1
             reps=max(1,math.ceil(9e6/min(v[0]for v in once.values())));digests={t:visit(t,reps)[2:]for t in tags}
             assert len({tuple(v)for v in digests.values()})==1
-            rng=random.Random('AT&T linked programs '+name+str(detail));blocks=[]
+            seed='AT&T linked programs '+name+str(detail)+' '+os.environ.get('RUNNER_NAME',platform.node())+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('att-seed-'+name+'-'+str(detail),seed);blocks=[]
             for _ in range(23):
                 rng.shuffle(tags);block={}
                 for t in tags+tags[::-1]:

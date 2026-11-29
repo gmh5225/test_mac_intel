@@ -1,16 +1,16 @@
 diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index d5634eef19de83fe08fe762363cf78a5da4e65ca..ebb1f7a09860eb8abab8165b31135bc5cb388f94 100644
+index df12d2a4a4b7d52d2c37a2e5ef36a7220bd9b5b1..7230143d66b1c6a15e3376f15b07ea918361eb65 100644
 --- a/arch/X86/X86VectorFallback64.c
 +++ b/arch/X86/X86VectorFallback64.c
-@@ -213,7 +213,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
+@@ -214,7 +214,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
  		return true;
  #ifdef X86_VEX3_BASE_MEMORY
+ 	/* AT&T requests skip the Intel writer's remaining option checks. */
 -	if (size >= 9 && code[0] == 0xc4 && (code[4] & 7) != 4 &&
 +	if (size >= 9 && code[0] == 0xc4 && (code[2] & 3) == 1 &&
+ 	    handle->printer == X86_Intel_printInst &&
  	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
  	    writeVexBaseMemory(code, size, 3, insn, insn_size,
- 			       x86_simple_registers[3]))
 diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
 index 9ea6e387a70c81bd9d1af27ce5b59143e9421abb..f339e92c0bb15f84d1f49e74d2f388561c0588dc 100644
 --- a/arch/X86/X86VexBaseMemory.h
