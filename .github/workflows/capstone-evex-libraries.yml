@@ -1,7 +1,7 @@
-name: Compare the release-parent predicate correction and its typed scan mapping on real PE and ELF binaries
+name: Compare the canonical-ID release and public scalar and VEX record paths against both iced formatters
 on:
   push:
-    branches: [codex/aligned-mapped-families-real-programs]
+    branches: [codex/public-vex-memory-real-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: aligned-families-real-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-vex-records-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

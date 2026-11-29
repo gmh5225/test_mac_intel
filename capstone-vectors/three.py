@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'floating', 'families')
+    stages=('base', 'families', 'scoped', 'memory')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -20,7 +20,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
         if stage=='base':
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
-        objects[stage]={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o')}
+        names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
+        objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from elftools.elf.elffile import ELFFile
         with exe.open('rb')as f:
@@ -50,11 +51,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
     diff={}
-    assert len(objects['base'])==60 and all(obj.keys()==objects['base'].keys() for obj in objects.values())
-    for a,b in [('base','floating'),('base','families'),('floating','families')]:
-        changed={Path(k).name for k,v in objects[a].items()if objects[b][k]!=v}
-        assert changed <= {'X86InstPrinterCommon.c.o','X86Mapping.c.o','X86PostPrinter.c.o'},(a,b,changed)
-        diff[a+'/'+b]=sorted(changed)
+    for a,b in zip(stages,stages[1:]):
+        x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
+        allowed={'families':{'X86Mapping.c.o','X86InstPrinterCommon.c.o'},'scoped':{'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o'},'memory':{'X86PublicOutput.c.o'}}
+        if platform.machine()=='aarch64' and b in ('scoped','memory'):
+            assert not delta and images[a]['archive']==images[b]['archive'] and images[a]['executable']==images[b]['executable']
+        else:assert delta and delta<=allowed[b],(b,delta)
+        diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
     for case,(mode,f,index,bits)in cases.items():
@@ -78,7 +81,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             typed=list(map(int,get(w/'reference','bulk',str(mode),str(reps),f,index,bits).split()))[2:]
             expected={k:typed for k in ('bulk','capstone','private')}
         for stage,engine,copy in tags:
-            want=expected[engine] if (stage=='families' or stage=='floating' and mode) and engine in expected else digests['base',engine,'']
+            want=expected[engine] if stage!='base' and engine in expected else digests['base',engine,'']
             assert digests[stage,engine,copy]==want,(case,stage,engine,digests[stage,engine,copy],want)
         save('oracle-'+case.replace('/','-'),dict(bulk=expected,checks={stage+'/'+engine:digests[stage,engine,'']for stage in stages for engine in engines}))
         rng=random.Random('three linked subjects '+case);blocks=[]
