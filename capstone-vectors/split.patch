@@ -1,0 +1,81 @@
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 4f3e909a004ede08548eb9f4b1ac0112f87c5c7e..5af3bb110334c948a434c9c75f7abfdd42f37428 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -2399,7 +2399,7 @@ static int readOperands(struct InternalInstruction *insn)
+ 		{ { ENCODING_REG, TYPE_R32 }, { ENCODING_RM, TYPE_M } },
+ 	};
+ 	int hasVVVV, needVVVV;
+-	int sawRegImm = 0;
++	int pendingImm4 = -1;
+ 	int i;
+ 
+ 	insn->operands = &x86OperandSets[insn->spec->operands][0];
+@@ -2455,28 +2455,26 @@ CASE_ENCODING_RM:
+ 			break;
+ 
+ 		case ENCODING_IB:
+-			if (sawRegImm) {
+-				/* Saw a register immediate so don't read again and instead split the
+-					   previous immediate.  FIXME: This is a hack. */
+-				insn->immediates[insn->numImmediatesConsumed] =
+-					insn->immediates
+-						[insn->numImmediatesConsumed -
+-						 1] &
+-					0xf;
+-				++insn->numImmediatesConsumed;
++			if (pendingImm4 >= 0) {
++				insn->immediates[insn->numImmediatesConsumed++] =
++					(unsigned)pendingImm4;
++				pendingImm4 = -1;
+ 				break;
+ 			}
+ 			if (readImmediate(insn, 1))
+ 				return -1;
+ 			if (op->type == TYPE_XMM || op->type == TYPE_YMM ||
+ 			    op->type == TYPE_ZMM) {
+-				sawRegImm = 1;
+-				/* Bit 7 extends the register only in 64-bit mode.
+-				 * Leave the low /is5 operand intact. */
+-				if (insn->mode != MODE_64BIT)
+-					insn->immediates
+-						[insn->numImmediatesConsumed -
+-						 1] &= 0x7f;
++				/* /is4 and /is5 share one encoded byte. Decode its
++				 * register here, retaining the optional imm4. */
++				uint64_t *operand =
++					&insn->immediates
++						 [insn->numImmediatesConsumed -
++						  1];
++				const unsigned byte = (unsigned)*operand;
++				pendingImm4 = byte & 15;
++				*operand = (byte >> 4) &
++					   (insn->mode == MODE_64BIT ? 15 : 7);
+ 			}
+ 			break;
+ 
+diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
+index a56ed4862a9dce0721c77e74d9eb014be404ebdb..7de7428f6f00b5f0c5210fb8377dc46f0e15af93 100644
+--- a/arch/X86/X86DisassemblerTranslator.h
++++ b/arch/X86/X86DisassemblerTranslator.h
+@@ -925,17 +925,17 @@ X86_TRANSLATE_INLINE void translateImmediate(MCInst *mcInst, uint64_t immediate,
+ 	switch (type) {
+ 	case TYPE_XMM:
+ 		createRegisterOperand(mcInst,
+-				      X86_XMM0 + ((uint32_t)immediate >> 4),
++				      X86_XMM0 + (unsigned)immediate,
+ 				      emitOperands);
+ 		return;
+ 	case TYPE_YMM:
+ 		createRegisterOperand(mcInst,
+-				      X86_YMM0 + ((uint32_t)immediate >> 4),
++				      X86_YMM0 + (unsigned)immediate,
+ 				      emitOperands);
+ 		return;
+ 	case TYPE_ZMM:
+ 		createRegisterOperand(mcInst,
+-				      X86_ZMM0 + ((uint32_t)immediate >> 4),
++				      X86_ZMM0 + (unsigned)immediate,
+ 				      emitOperands);
+ 		return;
+ 	default:

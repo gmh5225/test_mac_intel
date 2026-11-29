@@ -1,232 +1,36 @@
-diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
-index 639b4745..bd3ade4d 100644
---- a/arch/X86/X86Disassembler.c
-+++ b/arch/X86/X86Disassembler.c
-@@ -336,7 +336,7 @@ static int
- decodeEVEXInstruction(InternalInstruction *insn, const uint8_t *code,
- 		      size_t code_len, cs_mode mode,
- 		      bool *scalar_compare_p2_normalized,
--		      uint8_t *original_scalar_compare_p2)
-+		      uint8_t *original_scalar_compare_p2, MCInst *fullInst)
- {
- 	const uint8_t *decode_code = code;
- 	size_t decode_size = code_len;
-@@ -599,6 +599,14 @@ decodeEVEXInstruction(InternalInstruction *insn, const uint8_t *code,
- 	if (*scalar_compare_p2_normalized)
- 		*original_scalar_compare_p2 =
- 			code[evex_normalization_offset + 3];
-+	if (fullInst && mode == CS_MODE_64 && decode_code == code &&
-+		    code_len >= 6 && code[0] == 0x62 &&
-+		    x86HasEVEXFixedBits(code[1], code[2]) && code[5] >= 0xc0) {
-+		const uint8_t tuple = x86EvexRegisterTuple(insn->spec->operands);
-+		if (tuple)
-+			return translateEVEXRegisterTuple(fullInst, insn, tuple) ?
-+				       X86_SCAN_INVALID : X86_DECODE_OPERANDS_READY;
-+	}
- 	return 0;
- }
- 
-@@ -657,11 +665,18 @@ getInstructionAfterExtensions(csh ud, const uint8_t *code, size_t code_len,
- 	bool result;
- 
- 	InternalInstruction insn = { 0 };
--	if (extension_opcode == 0x62)
-+	if (extension_opcode == 0x62) {
- 		ret = decodeEVEXInstruction(&insn, code, code_len, handle->mode,
- 					    &scalar_compare_p2_normalized,
--					    &original_scalar_compare_p2);
--	else if (scanOnly || (handle->no_text && !handle->detail_opt)) {
-+					    &original_scalar_compare_p2,
-+					    scanOnly || (handle->no_text &&
-+							 !handle->detail_opt) ?
-+						    NULL : instr);
-+		if (ret == X86_DECODE_OPERANDS_READY) {
-+			operands_ready = true;
-+			ret = 0;
-+		}
-+	} else if (scanOnly || (handle->no_text && !handle->detail_opt)) {
- 		ret = decodeInstructionScan(&insn, code, code_len, handle->mode,
- 					    instr, size);
- 		if (ret != X86_SCAN_RAW_READY)
-diff --git a/arch/X86/X86DisassemblerDecoder.h b/arch/X86/X86DisassemblerDecoder.h
-index ae3428b5..48903e97 100644
---- a/arch/X86/X86DisassemblerDecoder.h
-+++ b/arch/X86/X86DisassemblerDecoder.h
-@@ -694,6 +694,12 @@ int decodeInstruction(struct InternalInstruction *insn, const uint8_t *code,
- 
- struct MCInst;
- 
-+/* Bits fixed by the original EVEX decoder after APX normalization. */
-+static inline bool x86HasEVEXFixedBits(uint8_t p0, uint8_t p1)
-+{
-+	return (p0 & 0x0c) == 0 && (p1 & 0x04) != 0;
-+}
-+
- /* Private scan result; raw decoding retains its existing 0/-1 contract. */
- enum X86DecodeScanResult {
- 	X86_SCAN_INVALID = -1,
 diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
-index a56ed486..5a70c799 100644
+index a56ed4862a9dce0721c77e74d9eb014be404ebdb..e4360f1314daeda8b22a7739073377e99e3ee830 100644
 --- a/arch/X86/X86DisassemblerTranslator.h
 +++ b/arch/X86/X86DisassemblerTranslator.h
-@@ -1403,6 +1403,49 @@ X86_TRANSLATE_INLINE bool beginTranslation(MCInst *mcInst,
- 	return false;
- }
+@@ -924,20 +924,19 @@ X86_TRANSLATE_INLINE void translateImmediate(MCInst *mcInst, uint64_t immediate,
  
-+#include "X86GenEVEXRegisterTuples.inc"
-+
-+/* Each admitted descriptor has a register destination, VVVV source and
-+ * register r/m source. The tied destination precedes both sources. */
-+enum {
-+	X86_EVEX_TUPLE_WIDTH = 3,
-+	X86_EVEX_TUPLE_TIED = 4,
-+	X86_EVEX_TUPLE_IMM8 = 8,
-+};
-+
-+X86_TRANSLATE_INLINE OperandType evexTupleType(uint8_t plan)
-+{
-+	switch (plan & X86_EVEX_TUPLE_WIDTH) {
-+	case 1:
-+		return TYPE_XMM;
-+	case 2:
-+		return TYPE_YMM;
-+	default:
-+		return TYPE_ZMM;
+ 	switch (type) {
+ 	case TYPE_XMM:
+-		createRegisterOperand(mcInst,
+-				      X86_XMM0 + ((uint32_t)immediate >> 4),
+-				      emitOperands);
+-		return;
+ 	case TYPE_YMM:
+-		createRegisterOperand(mcInst,
+-				      X86_YMM0 + ((uint32_t)immediate >> 4),
+-				      emitOperands);
+-		return;
+-	case TYPE_ZMM:
+-		createRegisterOperand(mcInst,
+-				      X86_ZMM0 + ((uint32_t)immediate >> 4),
+-				      emitOperands);
++	case TYPE_ZMM: {
++		/* The register in the high nibble of /is4 or /is5 can name
++		 * registers 8 through 15 only in 64-bit mode. */
++		const unsigned base = type == TYPE_XMM ? X86_XMM0 :
++				      type == TYPE_YMM ? X86_YMM0 :
++							 X86_ZMM0;
++		const unsigned mask = insn->mode == MODE_64BIT ? 15 : 7;
++		createRegisterOperand(
++			mcInst, base + (((unsigned)immediate >> 4) & mask),
++			emitOperands);
+ 		return;
 +	}
-+}
-+
-+X86_TRANSLATE_INLINE bool translateEVEXRegisterTuple(MCInst *mcInst,
-+		InternalInstruction *insn, uint8_t plan)
-+{
-+	static const OperandSpecifier imm8 = { ENCODING_IB, TYPE_UIMM8 };
-+	if (beginTranslation(mcInst, insn))
-+		return true;
-+	/* The unmodified EVEX header excludes REX2. For a validated vector
-+	 * destination translateRegRegister emits this register directly. */
-+	translateRegister(mcInst, insn->reg, true);
-+	if (plan & X86_EVEX_TUPLE_TIED)
-+		translateRegister(mcInst, insn->reg, true);
-+	translateRegister(mcInst, insn->vvvv, true);
-+	if (translateRMRegister(mcInst, insn, evexTupleType(plan), true))
-+		return true;
-+	if (plan & X86_EVEX_TUPLE_IMM8)
-+		translateImmediate(mcInst, insn->immediates[insn->numImmediatesTranslated++],
-+				   &imm8, insn, true);
-+	return false;
-+}
-+
-+
- X86_TRANSLATE_INLINE bool translateInstruction(MCInst *mcInst,
- 					       InternalInstruction *insn,
- 					       bool emitOperands)
-diff --git a/arch/X86/X86GenEVEXRegisterTuples.inc b/arch/X86/X86GenEVEXRegisterTuples.inc
-new file mode 100644
-index 00000000..8c6db0c3
---- /dev/null
-+++ b/arch/X86/X86GenEVEXRegisterTuples.inc
-@@ -0,0 +1,58 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+/* Generated by suite/synctools/x86_operand_specializations.py; do not edit. */
-+
-+#ifdef CAPSTONE_X86_REDUCE
-+static inline uint8_t x86EvexRegisterTuple(unsigned operands)
-+{
-+	(void)operands;
-+	return 0;
-+}
-+#else
-+/* Indexed by the operand set of the validated instruction ID. */
-+static inline uint8_t x86EvexRegisterTuple(unsigned operands)
-+{
-+	static const uint8_t plans[] = {
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0,
-+	0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 11, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 13, 0, 0, 14, 0, 0, 15, 15, 0, 0, 0, 0, 15, 0, 13, 0, 13, 0, 0,
-+	6, 0, 5, 0, 0, 6, 0, 0, 7, 0, 0, 5, 0, 0, 0, 0, 5, 0, 5, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 9, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 3, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 11, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0,
-+	};
-+	return plans[operands];
-+}
-+#endif
-diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
-index 529fb90a..3b92c3d2 100644
---- a/suite/synctools/x86_operand_specializations.py
-+++ b/suite/synctools/x86_operand_specializations.py
-@@ -380,6 +380,34 @@ def emit_scan(suffix):
-     return "\n".join(lines)
- 
- 
-+def emit_evex_register_tuples(suffix):
-+    """Classify homogeneous register triples, including tied destinations and imm8."""
-+    sets = read_sets(X86 / f"X86GenDisassemblerTables{suffix}.inc", include_duplicates=True)
-+    widths = {"TYPE_XMM": 1, "TYPE_YMM": 2, "TYPE_ZMM": 3}
-+    plans = []
-+    for row in sets:
-+        reads = tuple(op for op in row if op[0] != "ENCODING_DUP")
-+        plan = 0
-+        if len(reads) in (3, 4):
-+            reg, vvvv, rm = reads[:3]
-+            width = widths.get(reg[1], 0)
-+            if (reg[0] == "ENCODING_REG" and width and vvvv == ("ENCODING_VVVV", reg[1])
-+                    and rm[0] in RM_ENCODINGS and rm[1] == reg[1]
-+                    and reads[3:] in ((), (("ENCODING_IB", "TYPE_UIMM8"),))):
-+                translated = tuple(map(translation_operand, resolve_duplicates(row)))
-+                ordinary = (reg, vvvv, translation_operand(rm), *reads[3:])
-+                if translated in (ordinary, (reg, *ordinary)):
-+                    plan = width | (4 if translated != ordinary else 0) | (8 if reads[3:] else 0)
-+        plans.append(plan)
-+
-+    if not any(plans):
-+        return "static inline uint8_t x86EvexRegisterTuple(unsigned operands)\n{\n\t(void)operands;\n\treturn 0;\n}"
-+    rows = ["\t" + ", ".join(map(str, plans[i:i+24])) + "," for i in range(0, len(plans), 24)]
-+    return "\n".join(["/* Indexed by the operand set of the validated instruction ID. */",
-+                      "static inline uint8_t x86EvexRegisterTuple(unsigned operands)", "{",
-+                      "\tstatic const uint8_t plans[] = {", *rows, "\t};", "\treturn plans[operands];", "}"])
-+
-+
- def ud1_opcode(suffix):
-     return int(
-         re.search(
-@@ -1676,6 +1704,7 @@ def main():
-         (OUTPUT, emit_switch),
-         (TRANSLATE_OUTPUT, emit_translation),
-         (SCAN_OUTPUT, emit_scan),
-+        (X86 / "X86GenEVEXRegisterTuples.inc", emit_evex_register_tuples),
-         (TERMINAL_OUTPUT, emit_terminal),
-         (X86 / "X86GenBatchPrimary.inc", emit_batch_primary),
-         (X86 / "X86GenVexScan.inc", emit_vex_scan),
+ 	default:
+ 		// operand is 64 bits wide.  Do nothing.
+ 		break;

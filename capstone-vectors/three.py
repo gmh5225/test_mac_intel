@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'ppc', 'fixed', 'blends')
+    stages=('base', 'mapping', 'translated', 'reader', 'split')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -53,9 +53,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        wanted={'ppc':set(), 'fixed':{'X86Disassembler.c.o','X86DisassemblerDecoder.c.o','X86Mapping.c.o'}, 'blends':{'X86VexRegisterImmediate.c.o'}}
-        if b=='fixed':assert {'X86Disassembler.c.o','X86Mapping.c.o'}<=delta and delta<=wanted[b],(b,delta)
-        else:assert delta==wanted[b],(b,delta)
+        decoder='X86DisassemblerDecoder.c.o'
+        translator='X86Disassembler.c.o'
+        if b=='mapping':
+            assert delta=={'X86Mapping.c.o'},(b,delta)
+        elif b=='translated':
+            assert translator in delta and delta<={decoder,translator},(b,delta)
+        else:
+            assert decoder in delta and delta<={decoder,translator},(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
@@ -76,7 +81,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 expected[engine]=list(map(int,get(w/'reference',engine,str(mode),str(reps),f,index,bits).split()))[2:]
             assert expected['capstone']==expected['bulk'],(case,expected)
         else:
-            # The released text-enabled bulk record retains both floating and integer ppc.
+            # The text-enabled bulk record retains the floating and integer compare families.
             # Suppress the text checksum only in this untimed scan reference.
             typed=list(map(int,get(w/'reference','bulk',str(mode),str(reps),f,index,bits).split()))[2:]
             expected={k:typed for k in ('bulk','capstone','private')}
