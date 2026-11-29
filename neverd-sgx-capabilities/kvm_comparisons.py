@@ -11,7 +11,7 @@ import stat
 import subprocess
 from xml.etree import ElementTree
 
-from software_semantics import EXECUTION_COUNTS, KVM_ORACLE, MODE
+from software_semantics import CET_KVM, EXECUTION_COUNTS, KVM_ORACLE, MODE
 
 NATIVE_TESTS = (
     MODE + "SoftwareSmmSaveMapAndEditedRsmMatchKvm",
@@ -85,6 +85,8 @@ def main():
     tests = list(NATIVE_TESTS)
     if (args.source / "unittests/translate/x86/X86ModeInterruptRouterKvmTests.inc").is_file():
         tests.append(MODE + "OriginalPeerIpiAndDeviceInterruptsMatchKvm")
+    if (args.source / "unittests/translate/x86/X86ModeCETSupervisorTests.inc").is_file():
+        tests.extend(CET_KVM)
     results = {"source_commit": source, "test_binary_sha256": digest, "kvm": probe_device(),
                "comparisons": [compare(binary, out, name) for name in tests]}
     (out / "kvm-comparisons.json").write_text(json.dumps(results, indent=2) + "\n")
