@@ -15,7 +15,7 @@ index 80c3250c8c715ed6d34631e07266fec81a26b81b..373c2daf1ed1eece7e8aa64606116f50
  endif()
  add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
 diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 727b69e9678d9c1e1765b6b5445a905fab15b0ef..ebb1f7a09860eb8abab8165b31135bc5cb388f94 100644
+index 727b69e9678d9c1e1765b6b5445a905fab15b0ef..7230143d66b1c6a15e3376f15b07ea918361eb65 100644
 --- a/arch/X86/X86VectorFallback64.c
 +++ b/arch/X86/X86VectorFallback64.c
 @@ -27,7 +27,7 @@
@@ -27,14 +27,16 @@ index 727b69e9678d9c1e1765b6b5445a905fab15b0ef..ebb1f7a09860eb8abab8165b31135bc5
  #include "X86VexBaseMemory.h"
  #endif
  #define X86_LEGACY_PACKED_MEMORY
-@@ -212,8 +212,8 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -212,8 +212,10 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
  	if (size >= 10 && code[0] == 0x62 && (code[5] & 0xc7) == 5 &&
  	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
  		return true;
 -#ifdef X86_VEX3_RIP_MEMORY
 -	if (size >= 9 && code[0] == 0xc4 && (code[4] & 0xc7) == 5 &&
 +#ifdef X86_VEX3_BASE_MEMORY
++	/* AT&T requests skip the Intel writer's remaining option checks. */
 +	if (size >= 9 && code[0] == 0xc4 && (code[2] & 3) == 1 &&
++	    handle->printer == X86_Intel_printInst &&
  	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
  	    writeVexBaseMemory(code, size, 3, insn, insn_size,
  			       x86_simple_registers[3]))
