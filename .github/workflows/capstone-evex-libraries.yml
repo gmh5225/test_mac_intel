@@ -1,7 +1,7 @@
-name: Measure and verify two same-size VEX3 memory predicates (domain)
+name: Test optional VEX3 memory output with the original caller ABI (domain)
 on:
   push:
-    branches: [codex/footprint-domain]
+    branches: [codex/outlined-vex3-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: footprint-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: outlined-vex3-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
