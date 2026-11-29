@@ -36,13 +36,14 @@ try:
   if os.sys.platform=='linux':
    scope='static' if enabled else 'joint'
    objects.setdefault(scope,{})[tag]={str(f.relative_to(build)):sha(f.read_bytes())for f in build.rglob('*.c.o')if any(k in str(f)for k in ('CMakeFiles/capstone.dir/','CMakeFiles/capstone_x86_native.dir/','CMakeFiles/capstone_x86_iter32.dir/','CMakeFiles/capstone_x86_iter64.dir/'))}
- for tag in ('corrected','words','aligned'):
+ assert profile=='reduced'
+ for tag in ('corrected','wide','vex3','words','aligned'):
   git('restore','--source=HEAD','--staged','--worktree','--','.')
   patch('corrected')
   if tag!='corrected':patch(tag)
   run(os.sys.executable,'-B',s/'suite/synctools/x86_mapping_counts.py','--check')
   run(os.sys.executable,'-B',s/'suite/synctools/x86_mnemonic_sizes.py','--check')
-  if tag!='corrected':
+  if tag in ('words','aligned'):
    words=[int(v,16)for v in re.findall(r'UINT64_C\(0x([0-9a-fA-F]+)\)',(s/'arch/X86/X86GenATTPrintWords.inc').read_text())]
    assert len(words)==q['entries'] and sha(b''.join(struct.pack('<Q',v) for v in words))==q['storage_sha256']
 
@@ -68,7 +69,11 @@ try:
     links[typ+"/"+driver]={}
     for route in (('public','fixed') if typ=='static' else ('public',)):
      stats=list(map(int,sp.check_output([exe,ns,str(int(route=='fixed'))]).split()))
-     assert len(stats)==3 and 0<stats[1]<stats[0] and stats[2],(profile,typ,route,stats)
+     assert len(stats)==3 and stats[0]>0 and stats[2]
+     if driver=='vexmem':
+      assert stats[0]==250880 and stats[1]==0,(profile,typ,route,stats)
+     else:
+      assert 0<stats[1]<stats[0],(profile,typ,route,stats)
      assert driver not in ('branches',) or stats[1]>20000
      links[typ+"/"+driver][route]=stats
   if active:
@@ -87,7 +92,7 @@ try:
     assert observed==links['static/'+driver]
     active_rows[tag][driver]=observed
   rows[tag]=links;save('results',rows)
- assert rows['corrected']==rows['words']==rows['aligned']
+ assert all(row==rows['corrected']for row in rows.values())
  for scope,groups in objects.items():
   a,b,c=[groups[t]for t in ('corrected','words','aligned')]
   assert len(a)>45 and set(a)==set(b) and set(a)<=set(c)

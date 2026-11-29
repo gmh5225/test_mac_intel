@@ -18,6 +18,18 @@
       "commit": "64d7c112fe112da9e1fa6119f214f2bd6c45b5d7",
       "tree": "907cd8148d71914ac5294e433e157fe61058e55f",
       "sha256": "054616de9dae9d1a2473909435a081bcb27a2d1766c9b57f9507f906949a2a86"
+    },
+    "wide": {
+      "parent": "325a07b449964fa897a9805fd492936f0bbc2aa7",
+      "commit": "634c84ba6be6829f54f01317aa367c81acb5281d",
+      "tree": "02e2863c329e340e1361b4d0dc2496de90d7e850",
+      "sha256": "20c73e3a205812eb1c3670a6f80df45bc1d2a7ba25d394e5403cd29790d5a5ec"
+    },
+    "vex3": {
+      "parent": "325a07b449964fa897a9805fd492936f0bbc2aa7",
+      "commit": "a801196310d1291eedc5bfb4cc4de64ce5d39277",
+      "tree": "4ab2e35af39159fda7e1ad44324425978ce58da9",
+      "sha256": "0cadd8d4da15770a05b344ee426da1f86fc4d0d7571f784e46da40e20905d5eb"
     }
   },
   "entries": 15297,
