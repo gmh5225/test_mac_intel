@@ -67,25 +67,45 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
     for tag in stages:
         shutil.copyfile(out(tag),out(tag+'-copy'))
     save('placement',dict(archives=archives,images=images,source=sources,original_shift=delta,second_address=y2,first_section=first,static_padding=pads))
-    selected={'putty-32-0.85':(0,1,2),'libssl3t64-i386':(1,2),'jpeg-avx2-i386':(1,2),'openssl-expanded':(1,2)}
-    cycles={};fixed=FixedProgram(w,'score',save);affinity=['setarch',arch,'-R']
-    for name,modes in selected.items():
-        for mode in modes:
-            case=name+'/'+str(mode);_,data,ix,bits=cases[case]
-            tags=[s+'/'+api+copy for s in stages for api in ('private','capstone')for copy in ('','-copy')]
-            def visit(t,reps):
-                s,api=t.split('/');copy=api.endswith('-copy');api=api.removesuffix('-copy')
-                return list(map(int,get(*affinity,fixed.select(s+('-copy' if copy else '')),api,str(mode),str(reps),data,ix,bits).split()))
-            once={t:visit(t,1)for t in tags};assert len({tuple(x[2:5])for x in once.values()})==1
-            reps=max(1,math.ceil(5e6/min(x[0]for x in once.values())));dig={t:visit(t,reps)[2:]for t in tags}
-            assert all(dig[t]==dig['base/'+t.split('/')[1].removesuffix('-copy')]for t in tags)
-            rng=random.Random('evex ELF placement '+case);blocks=[]
-            for _ in range(19):
-                rng.shuffle(tags);block={}
-                for tag in tags+tags[::-1]:
-                    z=visit(tag,reps);assert dig[tag]==z[2:] and min(z[:2])>0
-                    sums=block.setdefault(tag,[0,0]);sums[0]+=z[0];sums[1]+=z[1]
-                blocks.append(block)
-            cycles[case]=dict(repetitions=reps,checks=dig,blocks=blocks);save('timings',cycles)
-    save('complete',dict(complete=True,source=sources,cases=len(cycles),isa=arch,delta=delta,cpu=get('lscpu')))
+    # Check exactly the executable used for the original PE32 regression.
+    expected=json.loads((r/'natural-images.json').read_bytes())[arch]
+    assert expected=={s:images[s]['elf']for s in stages}
+    from probe import hardware
+    windows=json.loads((r/'windows.json').read_bytes())[arch]
+    common,exe,saved=FixedProgram(w,'score',save),None,{}
+    key='putty-32-0.85/2';mode,data,entire,bits=cases[key];affinity=['setarch',arch,'-R']
+    inputs={'complete':entire}
+    for kind in ('mixed','bypass'):
+        ix=w/('sample-'+kind+'.tsv');view=windows[key+'/'+kind]
+        ix.write_text(''.join('%d %d %d\n'%tuple(rec) for rec in view['windows']))
+        assert sha(ix)==view['span_sha'];inputs[kind]=ix
+    tags=[s+c for s in stages for c in ('','-copy')]
+    def cmd(tag,ix,reps):
+        return [common.select(tag),'private',str(mode),str(reps),data,ix,bits]
+    def visit(tag,ix,n):return list(map(int,get(*affinity,*cmd(tag,ix,n)).split()))
+    with hardware(r,w,save) as (groups,measure):
+        for name,ix in inputs.items():
+            first=visit('base',ix,1)
+            if name!='complete':assert first[2:5]==windows[key+'/'+name]['checks']
+            reps=max(1,math.ceil(18e6/first[0]));signature=visit('base',ix,reps)[2:]
+            assert signature[0]==first[2]*reps and all(visit(t,ix,reps)[2:]==signature for t in tags)
+            def run_block(labels,seed,blocks,read):
+                rng=random.Random('natural PE32 hardware '+name+seed);records=[]
+                for i in range(blocks):
+                    rng.shuffle(labels);row={}
+                    for t in labels+labels[::-1]:
+                        values=read(t);slot=row.setdefault(t,{k:0 for k in values})
+                        for k,v in values.items():slot[k]+=v
+                    records.append(row)
+                return records
+            def plain(t):
+                a=visit(t,ix,reps);assert a[2:]==signature;return dict(cpu=a[0],wall=a[1])
+            row=dict(once=first[2:],reps=reps,signature=signature,sha=sha(ix),timing=run_block(tags[:],'cpu',17,plain),groups={})
+            saved[name]=row;save('windows-measured',saved)
+            for group,events in groups.items():
+                def observed(t):
+                    ok,ct,out,diag=measure(events,cmd(t,ix,reps));assert ok and list(map(int,out.split()))[2:]==signature,(group,t,diag)
+                    return ct
+                row['groups'][group]=run_block(list(stages),'hardware '+group,9,observed);save('windows-measured',saved)
+    save('complete',dict(complete=True,source=sources,isa=arch,hashes=expected,cpu=get('lscpu'),cases=list(inputs),events=list(groups)))
 

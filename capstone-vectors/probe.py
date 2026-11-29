@@ -12,6 +12,7 @@ GROUPS={
     'icache_stalls':['icache_data.stalls:u','icache_tag.stalls:u'],
     'cache':['L1-dcache-loads:u','L1-dcache-load-misses:u'],
 }
+GROUPS.update({'itlb':['iTLB-loads:u','iTLB-load-misses:u'],'icache':['L1-icache-loads:u','L1-icache-load-misses:u']})
 @contextmanager
 def hardware(source,work,save):
     sp.run(['clang','-std=c11','-O2','-fPIC','-shared',source/'window.c','-ldl','-o',work/'window.so'],check=True)
@@ -20,8 +21,8 @@ def hardware(source,work,save):
     tool=str(paths[-1])if paths else 'perf'
     setting=Path('/proc/sys/kernel/perf_event_paranoid')
     original=setting.read_text().strip()
-    permission=sp.run(['sudo','-n','sysctl','-w','kernel.perf_event_paranoid=2'],capture_output=True,text=True) if int(original)>2 else None
-    audit=dict(original=original,permission_returncode=permission.returncode if permission else None,perf=tool,groups={},cpu=sp.check_output(['lscpu'],text=True))
+    permission=sp.run(['sudo','-n','sysctl','-w','kernel.perf_event_paranoid=-1'],capture_output=True,text=True)
+    audit=dict(original=original,permission_returncode=permission.returncode,perf=tool,groups={},cpu=sp.check_output(['lscpu'],text=True))
     def measure(events,command):
         inp,send=os.pipe();receive,ack=os.pipe()
         log=work/'current-stat.txt';log.unlink(missing_ok=True)
@@ -57,8 +58,29 @@ def hardware(source,work,save):
         save('hardware-capability',audit)
         yield supported,measure
     finally:
-        if permission and permission.returncode==0:
+        if permission.returncode==0:
             sp.run(['sudo','-n','sysctl','-w','kernel.perf_event_paranoid='+original],check=True,capture_output=True)
         audit['restored']=setting.read_text().strip()==original
         save('hardware-capability',audit)
         assert audit['restored']
+
+def record(groups,measure,w,image,select,visit,fixture,extents,bits,mode,reps,save):
+    rows={}
+    for group,events in groups.items():
+        labels=['base','off','on','duplicate']
+        need=visit('base',reps)[2:]
+        blocks=[];rng=random.Random('printer-table/'+group+'/'+str(mode))
+        for block in range(17):
+            rng.shuffle(labels);pair={}
+            for tag in labels+labels[::-1]:
+                select(tag);args=[image,'private',str(mode),str(reps),fixture,extents,str(bits)]
+                ok,counts,stdout,diag=measure(events,args)
+                assert ok,(group,tag,diag)
+                signature=list(map(int,stdout.split()))
+                assert signature[2:]==need
+                one=pair.setdefault(tag,{event:0 for event in events})
+                for event,count in counts.items():one[event]+=count
+            blocks.append(pair)
+        rows[group]=dict(reps=reps,records=need[0],cycles=blocks,signature=need)
+        save('hardware-mode-'+str(mode),rows)
+    return rows

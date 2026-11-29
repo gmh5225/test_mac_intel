@@ -1,0 +1,16 @@
+{
+  "x86_64": {
+    "base": "fcd598e6602856db99805c39b7f2a01767d8d4eb713e086788157b627568fb24",
+    "fused": "adaaf629c0d47250fb91a9b97452a80076ca344aea6ef4844f1d15cb05a1dad1",
+    "shifted": "80460a930fd705adee31990c7e06ba944ac818d5d5ec89cd1c65d77b95d31dd0",
+    "basepage": "ee0114ca66d8bdbf3429b6ef89f2ab009ea1221d266e01bcabff54fa9fc18afe",
+    "fusedpage": "20b7864aeff32525c916aae4a9294d657e12e5c533067c1c2ca26256b8d2f031"
+  },
+  "aarch64": {
+    "base": "24869a5bcce7cbb193d55198c645ce849fcc0a6c266edfb7f5dcc343d1bbc2b5",
+    "fused": "475a4a1f624aa6136a95c2a50cb2e15b60c955deffdd1179d3ffe438781fe6ed",
+    "shifted": "e068eced9506581230a19438308f0774ccfe315f045843ef83fc81a32cac57af",
+    "basepage": "4f1b3af9fc28250450e71682b0cb95cf25d8b56003c40a046cf9d73862ae6911",
+    "fusedpage": "f883b5bb967ebbf484e7bc0c57b57985e45c5adbb7a623d8336f403e59bcce0a"
+  }
+}
