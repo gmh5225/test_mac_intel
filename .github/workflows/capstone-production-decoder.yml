@@ -1,7 +1,7 @@
-name: Measure the four verified AT&T product layouts and both CPU clocks across real programs
+name: Isolate printer code and data placement while retaining every ELF relocation in the real consumer
 on:
   push:
-    branches: [codex/att-verified-footprint-timings]
+    branches: [codex/att-preserve-product-relocations]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: checked-att-layout-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: relocated-att-layout-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

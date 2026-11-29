@@ -18,16 +18,7 @@ def image(exe):
             symbols.setdefault((typ,sym.name),[]).append((sym['st_value'],sym['st_size']))
     return out,{k:sorted(v)for k,v in symbols.items()}
 
-def padded(src,dest,name,delta,tmp):
-    assert delta>0 and name in ('.text','.rodata')
-    with src.open('rb')as stream:
-        elf=ELFFile(stream);sec=elf.get_section_by_name(name);assert sec['sh_type']=='SHT_PROGBITS' and sec['sh_flags']&2
-        assert (name=='.text')==bool(sec['sh_flags']&4)
-        before=sec.data();tmp.write_bytes(before+(b'\x90' if name=='.text' else b'\0')*delta)
-    sp.run(['objcopy','--update-section',name+'='+str(tmp),src,dest],check=True)
-    with dest.open('rb')as stream:
-        after=ELFFile(stream).get_section_by_name(name).data()
-    assert after==tmp.read_bytes() and after[:len(before)]==before
+from pad import padded
 
 def compare(r,t,build,nd,cases,lib,binary,member,save,command):
     stages=('base','words','base_data','words_code')
@@ -54,6 +45,21 @@ def compare(r,t,build,nd,cases,lib,binary,member,save,command):
         assert sha(member)==digest
         archived=sp.check_output(['ar','p',lib,member.name]);assert hashlib.sha256(archived).hexdigest()==digest
         return digest
+    proofs={}
+    for source,section in [('shipping','.rodata'),('base','.text')]:
+        target=t/(source+'.o');example=t/'section-proof.o';payload=t/'section-proof.bin'
+        with target.open('rb')as f:
+            elf=ELFFile(f);sec=elf.get_section_by_name(section);payload.write_bytes(sec.data()+bytes(32))
+            rel={z.name:[z.num_relocations(),hashlib.sha256(z.data()).hexdigest()] for z in elf.iter_sections() if z['sh_type'] in ('SHT_REL','SHT_RELA')}
+        sp.run(['objcopy','--update-section',section+'='+str(payload),target,example],check=True)
+        with example.open('rb')as f:
+            elf=ELFFile(f);legacy={z.name:z.num_relocations() for z in elf.iter_sections()if z['sh_type']in('SHT_REL','SHT_RELA')}
+        padded(target,example,section,32)
+        with example.open('rb')as f:
+            elf=ELFFile(f);checked={z.name:[z.num_relocations(),hashlib.sha256(z.data()).hexdigest()] for z in elf.iter_sections() if z['sh_type']in('SHT_REL','SHT_RELA')}
+        assert checked==rel
+        proofs[source]=dict(section=section,relocations=rel,legacy_counts=legacy,source_sha256=sha(target))
+    save('relocation-controls',proofs)
     controls={}
     for original,tag in [('shipping','base'),('base','words')]:
         relink('control-'+tag,t/(original+'.o'))
