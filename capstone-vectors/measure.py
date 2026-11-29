@@ -65,71 +65,50 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
-    ranges=r/'restored-ranges.tsv';f=cases['libssl3t64-amd64/0'][1];ex=rd(r/'experiment.json')['provenance']['libssl3t64-amd64']['excluded_incompatible_extents']
-    assert [list(map(int,k.split()))for k in ranges.read_text().splitlines()]==[a[:3]for a in ex]
-    aud=[list(map(int,row.split()))for row in get(w/'runner','audit','0','1',f,ranges,'64').splitlines()]
-    assert len(aud)==6 and all(z[3]!=z[4] or z[1]!=z[5] for z in aud);save('outstanding-ifma-boundaries',aud)
-    for mode in (0,1,2):cases['openssl-ifma-restored/'+str(mode)]=(mode,f,ranges,'64')
-
-    from training import fetch
-    foreign=fetch(r,w);assert len(foreign)==5;save('foreign-corpus',foreign)
-    run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'bulk.cpp','-o',w/'bulk.o')
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'api-compare.cpp','-ldl','-o',w/'api-compare')
-    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
-    shared=(r/'bulk.cpp').read_text().split('static void plan(')[0]
-    assert 'static csh open_handle(' in shared and 'int main(' not in shared
-    (w/'bulk_shared.h').write_text(shared)
-    run('clang++','-O3','-std=c++17','-I',base/'include','-I',w,'-c',r/'replay.cpp','-o',w/'replay.o')
-    libs={}
-    for stage in ('base','minimal','fixed'):
-        if stage!='base':
-            if stage=='fixed':
-                run('git','-C',base,'apply','--index','--reverse',r/'minimal.patch')
-            assert get('git','-C',base,'write-tree').strip()==parent['source']['tree']
-            item=q if stage=='fixed' else rd(r/'minimal.json')
-            patch=r/('candidate.patch' if stage=='fixed' else 'minimal.patch');assert sha(patch)==item['sha256']
-            run('git','-C',base,'apply','--index',patch)
-            assert get('git','-C',base,'write-tree').strip()==item['tree']
-            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        path=w/('bulk-'+stage);run('clang++',w/'bulk.o',lib,*flags,'-o',path)
-        assert ('CAPSTONE_X86_FIXED_BATCH' in (build/'compile_commands.json').read_text())==(stage!='base')
-        symbols=get('nm','--defined-only',path)
-        assert ' X86_decodeBatch32' not in symbols and ' X86_decodeBatch64' not in symbols
-        assert (' cs_disasm_default' in symbols)==(stage!='base')
-        assert (' X86_tryFixedOutput32' in symbols)==(' X86_tryFixedOutput64' in symbols)==(stage=='minimal')
-        units=('X86Vex32Output.c.o','X86Sse64Output.c.o','X86MemoryFallback32.c.o','X86VectorFallback64.c.o')
-        obj={key:sha(next(build.rglob(key))) for key in units};save('width-objects-'+stage,obj)
-        if stage=='fixed':assert obj==rd(e/'width-objects-base.json')
-        run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('iter-'+stage))
-        run('clang++',w/'foreign.o',lib,*flags,'-o',w/('foreign-'+stage))
-        run('clang++',w/'replay.o',lib,*flags,'-o',w/('replay-'+stage))
-        shutil.copy2(w/('replay-'+stage),w/('replay-'+stage+'-copy'))
-        run('clang','-shared','-Wl,-Bsymbolic','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(stage+'.so'))
-        for stem in ('iter','foreign'):
-            binary=w/(stem+'-'+stage);shutil.copy2(binary,w/(binary.name+'-copy'))
-        libs[stage]=dict(archive=sha(lib),exe=sha(path),size=path.stat().st_size,normal=sha(w/('iter-'+stage)),foreign=sha(w/('foreign-'+stage)))
-        import elf_layout
-        for stem,link in [('bulk',path),('iterator',w/('iter-'+stage)),('foreign',w/('foreign-'+stage))]:
-            info=elf_layout.inspect(link)
-            libs[stage][stem+'_layout']=info
-            assert info['symbols']['cs_disasm']==(stage=='base' or stem=='bulk'),(stage,stem,info['symbols'])
-        save('bulk-images',libs)
-    for tag in ('base','fixed','minimal'):shutil.copy2(w/('bulk-'+tag),w/('bulk-'+tag+'-copy'))
-    save('bulk-images',libs)
-    verified={}
-    for key,(mode,file,rg,bits)in cases.items():
-        if mode:continue
-        for stage in ('minimal','fixed'):
-            for scene in range(6):
-                v=list(map(int,get(w/'api-compare',bits,str(scene),file,rg,w/'base.so',w/(stage+'.so')).split()))
-                assert len(v)==3 and v[0]>0 and v[1]>0 and v[2]==0
-                verified['/'.join((key,stage,str(scene)))]=v
-        save('api-fields',verified)
-    assert len(verified)==84
-    from iterators import compare
-    compare(w,cases,foreign,save)
-    from arrays import check
-    check(w,cases,foreign,save)
-    save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
+    held=w/'retained-cargo';held.mkdir()
+    for item in ('Cargo.toml','Cargo.lock'):shutil.copyfile(ad/item,held/item)
+    shutil.copyfile(r/'retained.rs',held/'iced.rs')
+    run('cargo','build','--release','--locked',cwd=held)
+    (w/'bulk_shared.h').write_text((r/'bulk.cpp').read_text().split('static void plan(')[0])
+    retained=w/'retained'
+    run('clang++','-std=c++17','-O3','-DNDEBUG','-I',base/'include','-I',w,r/'retained.cpp',lib,held/'target/release/libiced_compare.a',*flags,'-o',retained)
+    reference=rd(r/'retained-reference.json')
+    methods=('time','intel','fast','fast-fresh')
+    receipts={};timing={};natural={}
+    cpuid=get('lscpu');save('allocation-sources',dict(revision=m['checkout_commit'],iced=m['iced_revision'],neverd=dev,program=sha(retained),library=sha(lib),active_cpu=sorted(os.sched_getaffinity(0)),cpu=cpuid))
+    for name in ('putty-32-0.85','putty-64-0.85','libmvec-amd64','libssl3t64-i386'):
+        unused,text,bounds,guest=cases[name+'/0']
+        for detail in (0,1):
+            key=name+'/'+str(detail)
+            for limit in (0,64,1024):
+                cell=key+'/'+str(limit)
+                def invoke(method,reps):
+                    vals=list(map(int,get(retained,method,guest,text,bounds,str(detail),str(reps),str(limit)).split()))
+                    assert len(vals)==13 and min(vals[:2])>0 and vals[-1]>0
+                    return vals
+                once={t:invoke(t,1)for t in (*methods,'oracle','audit')}
+                assert all(v[2:7]==reference['shipping/'+key]for v in once.values()),(cell,once)
+                assert {tuple(once[t][9:11]) for t in (*methods,'audit')}=={tuple(once['time'][9:11])}
+                assert once['audit'][-5]==once['time'][-5] and once['fast'][8:12]==once['fast-fresh'][8:12]
+                if limit==0:natural[key]={t:v[2:9]for t,v in once.items()}
+                else:assert natural[key]=={t:v[2:9]for t,v in once.items()},(cell,once,natural[key])
+                receipts[cell]={t:v[2:]for t,v in once.items()}
+                save('retained-groups',receipts)
+                reps=max(1,round(18_000_000/max(once['time'][:2])))
+                expected={t:invoke(t,reps)[2:12]for t in methods}
+                rng=random.Random('complete-instruction-groups/'+cell);blocks=[]
+                for pair in range(11):
+                    order=list(methods);rng.shuffle(order);z={}
+                    for t in order+order[::-1]:
+                        v=invoke(t,reps);assert v[2:12]==expected[t],(cell,t,v,expected[t])
+                        rec=z.setdefault(t,[0,0,0])
+                        rec[0]+=v[0];rec[1]+=v[1];rec[2]=max(rec[2],v[12])
+                    blocks.append(z)
+                timing[cell]=dict(reps=reps,cycles=blocks)
+                save('retained-timing',timing)
+    assert len(timing)==len(receipts)==24
+    save('complete',dict(complete=True,samples=4,cases=24,capstone=m['checkout_commit'],iced=m['iced_revision'],neverd=dev))
 finally:
-    n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
+    size=sum(a.stat().st_size for a in w.rglob('*')if a.is_file()and not a.is_symlink())
+    shutil.rmtree(w);save('cleanup',dict(bytes=size,removed=not w.exists()))
+
