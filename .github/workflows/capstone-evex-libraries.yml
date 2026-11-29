@@ -1,7 +1,7 @@
-name: Isolate cs_detail placement without changing the allocator or decoder on six guest architectures
+name: Measure the contribution of per-instruction calls and width selection with identical real text and detail consumers
 on:
   push:
-    branches: [codex/detail-record-alignment-all-backends]
+    branches: [codex/text-detail-decoder-loop-boundary]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: detail-record-alignment-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: text-detail-span-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
