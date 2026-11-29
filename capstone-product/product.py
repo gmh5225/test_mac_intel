@@ -114,9 +114,12 @@ try:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        expected = ({'X86Vex32Output.c.o'} if before=='base' or after=='base' else set()) | ({'X86Mapping.c.o'} if after=='mask' else set())
+        active={'base', 'mask'} if os.uname().machine=='x86_64' else {'base'}
+        expected={'X86Vex32Output.c.o'} if (before in active)!=(after in active) else set()
         assert delta == expected, (before, after, delta)
         comparisons[before+'/'+after]=sorted(delta)
+    reference='base' if os.uname().machine=='x86_64' else 'shipping'
+    assert identities['mask']==identities[reference]
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
     from product_layout import all_functions
