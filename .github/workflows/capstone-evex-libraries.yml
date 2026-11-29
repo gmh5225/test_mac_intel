@@ -1,7 +1,7 @@
-name: Compare option-bound public x86 cursors and readers across guarded inputs, real programs and mode changes
+name: Verify option-selected full and scan cursor semantics across domains and architectures
 on:
   push:
-    branches: [codex/option-bound-public-domains]
+    branches: [codex/selected-full-scan-domains]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: bound-public-domains-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: selected-public-domains-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
