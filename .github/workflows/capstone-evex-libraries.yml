@@ -1,7 +1,7 @@
-name: Verify the normal NeverD Capstone archive, objects and x86 consumer with the dedicated single-read PPC change
+name: Verify the tested x86 predicate fix on the actually deployed PowerPC parent
 on:
   push:
-    branches: [codex/ppc-read-product-identity]
+    branches: [codex/shipping-predicate-identity]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -55,6 +55,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-ppc-read-link-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shipping-predicate-link-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

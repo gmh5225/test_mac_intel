@@ -26,6 +26,9 @@ try:
     (project/cm).write_bytes(sp.check_output(['git','-C',root,'show',dev+':'+cm]))
     v=get('git','-C',root,'show',dev+':CMakeLists.txt')
     (project/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.22)\nproject(Layers LANGUAGES C CXX)\n'+v[v.index('# --- Capstone (our fork'):v.index('# --- NeverD CMake helpers')])
+    slot=rd(r/'slot.json');patch=r/'slot.patch';assert slot['parent']==q['commit'] and sha(patch)==slot['sha256']
+    run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==slot['tree']
+    q=slot
     run('cmake','-G','Ninja','-S',project,'-B',build,'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
     run('cmake','--build',build,'--target','capstone_static','--parallel','4');lib,=build.rglob('libcapstone.a')
     files={Path(c['file']).name for c in rd(build/'compile_commands.json')};assert {'MipsMapping.c','AArch64Mapping.c','ARMMapping.c','X86Sse64Output.c'}<=files and 'X86PublicOutput.c' not in files
@@ -40,7 +43,7 @@ try:
     for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
     run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
     save('linked',dict(archive=sha(lib),program=sha(w/'runner'),drivers=m['drivers'],compiler=get('clang','--version'),rust=get('rustc','--version'),source=q,neverd=dev,iced=m['iced_revision']))
-    scoped=rd(r/'scoped.json');patch=r/'scoped.patch';assert sha(patch)==scoped['sha256'] and scoped['parent']==q['commit']
+    scoped=rd(r/'scoped.json');patch=r/'scoped.patch';assert sha(patch)==scoped['increment_sha256'] and scoped['patch_base']==q['commit']
     def objects():
         return {str(f.relative_to(build)):sha(f)for f in build.rglob('*.c.o')}
     reference=objects();baseline=sha(lib);binary=sha(w/'runner');assert len(reference)==60

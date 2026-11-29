@@ -1,5 +1,5 @@
 diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
-index a337d4a9..0206ccdd 100644
+index a337d4a92..0206ccdd7 100644
 --- a/arch/PowerPC/PPCDisassembler.c
 +++ b/arch/PowerPC/PPCDisassembler.c
 @@ -399,30 +399,25 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
