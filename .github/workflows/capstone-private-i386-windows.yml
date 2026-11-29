@@ -1,7 +1,7 @@
-name: Verify VPERMIL2 identity and shared-register reading on the released tree in 19 build configurations
+name: Verify six backend register class clients across 19 portable build profiles
 on:
   push:
-    branches: [codex/released-vpermil-and-shared-profiles]
+    branches: [codex/read-only-class-query-profiles]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 5c38dd03e3c3ca5f888e5600fd929f44e7db92fd
+          ref: 5a94f0d9c9e6084e59abe0900c35a8d25e1927a8
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vpermil-shared-profile-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: register-query-profile-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
