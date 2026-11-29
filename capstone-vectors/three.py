@@ -25,7 +25,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         core=base/'cs.c';original=core.read_text();site='\t\tMCInst_InitX86(&mci);';assert original.count(site)==1
         for traced in (False,True):
             if traced:
-                core.write_text(original.replace(site,'extern unsigned long long observed_x86_full;\\n++observed_x86_full;\\n'+site))
+                core.write_text(original.replace(site,'\t\textern unsigned long long observed_x86_full; ++observed_x86_full; '+site))
                 sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
             sp.run(['clang++','-O2','-std=c++17','-I',base/'include',r/'records.cpp',lib,*flags,'-o',w/'records'],check=True)
             observations={}
