@@ -35,7 +35,8 @@ try:
   return sha(data)
  def objects(folder):
   return {p.relative_to(folder).as_posix():digest_object(p) for p in folder.rglob('X86*.c.*') if p.suffix.lower() in ('.o','.obj')}
- for tag in ('base','canonical','fixed','helper'):
+ for tag in ('base','canonical','fixed'):
+  if tag=='canonical' and not active:continue
   if tag!='base':
    patchname='candidate' if tag=='fixed' else tag
    rec=q if tag=='fixed' else json.loads((r/(tag+'.json')).read_text())
@@ -86,13 +87,15 @@ try:
    hashes[tag]['linux-static-linked']={name:sha(file.read_bytes())for name,file in [('archive',active_build/'libcapstone.a'),('branch-program',w/'active-branches'),('secondary-program',w/'active-secondary')]}
   assert all(v for v in hashes[tag].values())
   rows[tag]=links;save('results',rows);save('copy-object-hashes',hashes)
- assert rows['base']==rows['fixed']==rows['canonical']==rows['helper']
- is_x64=platform.system()=='Linux' and platform.machine()=='x86_64'
- for stage in ('helper','fixed'):
-  refs={t:('canonical' if is_x64 and t.startswith('linux-static') else 'base')for t in hashes[stage]}
-  equal={t:hashes[stage][t]==hashes[ref][t] for t,ref in refs.items()}
-  assert stage!='helper' or all(equal.values()),(profile,stage,refs,{t:[k for k,x in z.items()if x!=hashes[refs[t]][t].get(k)]for t,z in hashes[stage].items()})
-  save('copy-scope-'+stage,dict(reference=refs,counts={k:len(v)for k,v in hashes[stage].items()},equal=equal))
+ assert rows['base']==rows['fixed'] and (not active or rows['canonical']==rows['base'])
+ refs={t:('canonical' if t.startswith('linux-static') else 'base')for t in hashes['fixed']}
+ for group,ref in refs.items():
+  diff=[k for k,v in hashes['fixed'][group].items()if v!=hashes[ref][group].get(k)]
+  assert not diff,(profile,group,ref,diff)
+ if active:
+  delta=[Path(k).name for k,h in hashes['fixed']['linux-static'].items()if h!=hashes['base']['linux-static'][k]]
+  assert delta==['X86Vex32Output.c.o'] and hashes['fixed']['linux-static-linked']['archive']!=hashes['base']['linux-static-linked']['archive']
+ save('scope',dict(equal=True,reference=refs))
  save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows))
 finally:
  n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))
