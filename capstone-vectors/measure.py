@@ -48,9 +48,10 @@ try:
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
             run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
         images[name]=dict(objects={k.relative_to(build).as_posix():sha(k) for k in build.rglob('*.c.o')},archive=sha(lib),program=sha(w/'runner'))
+    active=platform.machine()=='x86_64'
     before=images['shipping']['objects'];after=images['candidate']['objects']
-    assert set(before)==set(after) and len(before)>=60 and {Path(k).name for k in before if before[k]!=after[k]}=={'X86Vex32Output.c.o'}
-    assert images['broad']==images['candidate'] and images['shipping']['program']==sha(w/'prior-runner');save('scope',images)
+    assert set(before)==set(after) and len(before)>=60 and {Path(k).name for k in before if before[k]!=after[k]}==({'X86Vex32Output.c.o'} if active else set())
+    assert images['broad' if active else 'shipping']==images['candidate'] and images['shipping']['program']==sha(w/'prior-runner');save('scope',images)
     save('linked',dict(archive=sha(lib),program=sha(w/'runner'),drivers=m['drivers'],compiler=get('clang','--version'),rust=get('rustc','--version'),source=q,neverd=dev,iced=m['iced_revision']))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})

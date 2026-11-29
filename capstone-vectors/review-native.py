@@ -20,7 +20,7 @@ for h in sorted((r/'native').iterdir()):
  isa='aarch64' if 'ubuntu-24.04-arm-' in host else 'x86_64';assert isa in done['cpu']
  available=[k for k,v in caps['groups'].items()if v['supported']]
  hosts[host]=dict(isa=isa,cpu=done['cpu'],linked=linked,groups=available,capability=caps,cleanup=cleanup)
- pairs=raw(r,host,'within-release-pairs');images=raw(r,host,'paired-images');assert len(pairs)==36 and images['digests']['prior']!=images['digests']['now'] and images['digests']['now']==linked['program']
+ pairs=raw(r,host,'within-release-pairs');images=raw(r,host,'paired-images');assert len(pairs)==36 and (images['digests']['prior']!=images['digests']['now'])==(isa=='x86_64') and images['digests']['now']==linked['program']
  def interval(z):
   z=sorted(z);assert len(z)==17;return [statistics.median(z),z[3],z[-4]]
  hosts[host]['release_pairs']={}
@@ -29,7 +29,7 @@ for h in sorted((r/'native').iterdir()):
   ratio={a+'/'+b:[interval(t[b][i]/t[a][i]for t in cycles)for i in (0,1)]for a in ('now','now-copy','prior','prior-copy')for b in ('prior','prior-copy',engine)if a!=b}
   hosts[host]['release_pairs'][name]=ratio
  hosts[host]['release_pair_images']=images
- scope=raw(r,host,'scope');assert scope['candidate']==scope['broad'] and scope['candidate']['program']==images['digests']['now'] and scope['shipping']['program']==images['digests']['prior'];hosts[host]['scope']=scope
+ scope=raw(r,host,'scope');assert scope['candidate']==scope['broad' if isa=='x86_64' else 'shipping'] and scope['candidate']['program']==images['digests']['now'] and scope['shipping']['program']==images['digests']['prior'];hosts[host]['scope']=scope
  for k,v in timed.items():
   program,mode=k.split('/');blocks=v['blocks'];checks=v['checks'];denom=2*v['reps']*v['attempts']
   assert len(blocks)==17 and denom>0 and all(z[:3]==checks['private'][:3]and sum(z[:2])*2==denom for z in checks.values())
