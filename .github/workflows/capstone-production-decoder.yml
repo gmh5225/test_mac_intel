@@ -1,7 +1,7 @@
-name: Verify a cache-line-aligned AT&T printer and measure all real architectures in the actual NeverD product
+name: Verify direct VEX record construction and its interaction with AT&T text on real NeverD builds
 on:
   push:
-    branches: [codex/cacheline-att-word-product]
+    branches: [codex/typed-vex-and-att-final-products]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: aligned-att-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: typed-vector-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

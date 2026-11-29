@@ -146,7 +146,9 @@ try:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        expected={'X86ATTInstPrinter.c.o'} if os.uname().machine=='x86_64' else set()
+        vector={'X86VectorFallback64.c.o','X86VexRegisterImmediate.c.o'}
+        att={'X86ATTInstPrinter.c.o'} if os.uname().machine=='x86_64' else set()
+        expected={('shipping','base'):vector,('base','mask'):att,('shipping','mask'):vector|att}[(before,after)]
         assert delta==expected,(before,after,delta,expected)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
@@ -182,6 +184,20 @@ try:
         assert len(values)==6 and min(values[0],values[-1])>0
         return values[:-1],values[-1]
     rng=random.Random(3849);timings={}
+    restored=dict(ssl,intervals=r/'recovered-ifma.tsv');observations={}
+    opts=tuple(blobs)
+    for mode in range(6):
+        v,_=execute('base',restored,mode,1)
+        assert v[1:3]==[3277,0]
+        it=max(1,round(12000/v[0]));expected=execute('base',restored,mode,it)[0][1:]
+        cycles=[]
+        for i in range(23):
+            order=list(opts);rng.shuffle(order);sample_block={tag:[] for tag in order}
+            for tag in order+order[::-1]:
+                vals,wall=execute(tag,restored,mode,it);assert vals[1:]==expected,(tag,mode,vals,expected)
+                sample_block[tag].append([vals[0],wall])
+            cycles.append(sample_block)
+        observations[mode]=dict(reps=it,fields=expected,cycles=cycles);save('restored-times',observations)
     for c in cases:
         for mode in (range(6) if c['selector'] in (32,64) else range(3)):
             key=c['name']+'/'+str(mode)
