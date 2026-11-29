@@ -129,7 +129,7 @@ try:
         assert all(z[:2]==observed['base'][:2]for z in observed.values())
         assert all(len(z)==6 and z[:2]==observed['base'][:2] for z in observed.values())
         assert all(observed['word'][j]<=observed['lane'][j]<=observed['base'][j] for j in range(2,6)),(name,observed)
-        if bits==64:assert observed['base']==observed['word']==observed['lane'],(name,observed)
+        if bits==32:assert observed['base']==observed['word']==observed['lane'],(name,observed)
         program_hits[name]=observed;save('memory-program-hits',program_hits)
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
@@ -144,13 +144,30 @@ try:
         assert observed['base'][:2]==[ze[name]['valid'],ze[name]['invalid']]
         assert all(len(z)==6 and z[:2]==observed['base'][:2] for z in observed.values())
         assert all(observed['word'][j]<=observed['lane'][j]<=observed['base'][j] for j in range(2,6)),(name,observed)
-        if bits==64:assert observed['base']==observed['word']==observed['lane'],(name,observed)
+        if bits==32:assert observed['base']==observed['word']==observed['lane'],(name,observed)
         program_hits[name]=observed;save('memory-program-hits',program_hits)
         for mode in (0,1,2):cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==30
-    assert all(v['base']==v['lane']==v['word'] for v in program_hits.values())
+    assert all(v['base']==v['lane'] for v in program_hits.values())
+    assert program_hits['libmvec-amd64']['word'][3]<program_hits['libmvec-amd64']['lane'][3]
+    extra={}
+    for api in ('fixed','public'):
+        conf=(r/'trial-compare.cpp').read_text()
+        if api=='public':conf=conf.replace('"measure_fixed_iterator"','"cs_disasm_iter"')
+        (w/'api.cpp').write_text(conf)
+        check=(r/'vex3-domain.cpp').read_text().replace('trial-compare.cpp','api.cpp').replace('for(unsigned m:{1,2,3})','for(unsigned m:{2})')
+        (w/'map38.cpp').write_text(check)
+        run('clang++','-std=c++17','-O2','-I',base/'include',w/'map38.cpp','-ldl','-o',w/'map38')
+        extra[api]=list(map(int,get(w/'map38',w/'lane.so',w/'word.so').split()))
+        assert extra[api][0]==3932160 and all(n>0 for n in extra[api])
+    save('map38-records',extra)
     from recovered import measure
     measure(r,w,cases,m,save)
+    _,file,_,bits=cases['libssl3t64-amd64/1'];restored=w/'restored.tsv'
+    pairs={t:list(map(int,get(w/('count-'+t),bits,file,restored).split()))for t in ('lane','word')}
+    assert all(v[:2]==[3277,0]for v in pairs.values())
+    assert pairs['lane'][3]-pairs['word'][3]>=616 and pairs['lane'][5]-pairs['word'][5]>=616
+    save('restored-text-splits',pairs)
     from boundaries import verify_ranges
     verify_ranges(w,save)
     from compare import run_programs

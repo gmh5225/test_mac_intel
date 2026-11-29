@@ -21,7 +21,12 @@ for h in sorted((r/'native').iterdir()):
     for name,z in hits.items():
         assert all(len(v)==6 and v[:2]==z['base'][:2] for v in z.values())
         assert all(z['word'][j]<=z['lane'][j]<=z['base'][j] for j in range(2,6))
-    assert all(v['base']==v['word']==v['lane'] for v in hits.values())
+    assert all(v['base']==v['lane'] for v in hits.values())
+    assert hits['libmvec-amd64']['word'][3]<hits['libmvec-amd64']['lane'][3]
+    ext=rd(h/'map38-records.json');pairs=rd(h/'restored-text-splits.json')
+    assert all(z[0]==3932160 and all(n>0 for n in z)for z in ext.values())and set(ext)=={'public','fixed'}
+    assert all(v[:2]==[3277,0]for v in pairs.values()) and pairs['lane'][3]-pairs['word'][3]>=616
+    hosts[h.name]['map38_records']=ext;hosts[h.name]['restored_splits']=pairs
     restored=rd(h/'recovered-functions.json');assert len(restored['audits']['word'])==6 and set(restored['performance'])=={'0','1','2'}
     rec={}
     for k,z in restored['performance'].items():
@@ -41,5 +46,5 @@ for contrast,cases in cells.items():
         hs=[h for h,z in hosts.items()if z['isa']==isa]
         repeat.setdefault(contrast,{})[isa]={k:[name for name,z in cases.items()if all(z[h]['direction']==v for h in hs)]for k,v in [('gains',1),('losses',-1)]}
 proof=dict(complete=True,run=run,source=src,hosts=hosts,comparisons=cells,repeated=repeat)
-for f in ('ifma-current-performance','decision','native-review'):(r/(f+'.json')).write_text(json.dumps(proof,indent=2)+'\n')
+for f in ('map38-program-results','decision','native-review'):(r/(f+'.json')).write_text(json.dumps(proof,indent=2)+'\n')
 print({k:{a:{d:len(z)for d,z in h.items()}for a,h in v.items()}for k,v in repeat.items()})

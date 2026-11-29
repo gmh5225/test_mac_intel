@@ -1,5 +1,5 @@
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..1c7b5925 100644
+index 197453cb..476ee972 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
 @@ -2302,8 +2302,10 @@ X86_DECODE_INLINE int fixupRMOperand(struct InternalInstruction *insn,
@@ -8,9 +8,9 @@ index 197453cb..1c7b5925 100644
  
 -	// Apply the AVX512 compressed displacement scaling factor.
 -	if (insn->eaDisplacement == EA_DISP_8)
-+	/* VEX and EVEX IFMA share an operand descriptor. Only the EVEX
-+	 * encoding scales its encoded disp8 by the tuple size. */
-+	if (insn->eaDisplacement == EA_DISP_8 &&
++	/* A plain RM operand has no tuple scale. VEX IFMA shares the
++	 * EVEX descriptor, but still encodes an ordinary signed disp8. */
++	if (encoding != ENCODING_RM && insn->eaDisplacement == EA_DISP_8 &&
 +	    insn->vectorExtensionType == TYPE_EVEX)
  		insn->displacement *= 1 << (encoding - ENCODING_RM);
  	return 0;

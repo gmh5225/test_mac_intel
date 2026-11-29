@@ -1,7 +1,7 @@
-name: Verify the restored OpenSSL IFMA functions and compare decoder tuple handling on real mixed programs
+name: Compare VEX map 38 memory dispatch on restored OpenSSL functions and original mixed workloads
 on:
   push:
-    branches: [codex/avx-ifma-encoded-tuple-guard]
+    branches: [codex/vex38-address-dispatch]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ifma-operand-encoding-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: map38-memory-output-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
