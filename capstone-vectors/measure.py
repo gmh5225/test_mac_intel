@@ -3,7 +3,7 @@ import hashlib,io,json,math,os,platform,random,shlex,shutil,subprocess as sp,tem
 from elftools.elf.elffile import ELFFile
 from profile_corpus import deb_binary
 r=Path(__file__).resolve().parent;root=r.parent;s=root/'source';e=root/'evidence';e.mkdir(exist_ok=True);rd=lambda f:json.loads(f.read_bytes())
-q=rd(r/'scoped.json')
+q=rd(r/'reused.json')
 def get(*a,**kw):return sp.check_output([str(x)for x in a],text=True,**kw)
 def go(*a,**kw):sp.run([str(x)for x in a],check=True,**kw)
 def save(name,z):
@@ -19,7 +19,7 @@ try:
  assert get('git','-C',s,'rev-parse','HEAD').strip()==rd(r/'stock.json')['commit']
  for row in rd(r/'training.json'):
   name=row['arch'];config={'arm64':('aarch64','EM_AARCH64'),'ppc64el':('ppc64el','EM_PPC64'),'riscv64':('riscv64','EM_RISCV')}.get(name)
-  if name!='arm64':continue
+  if name!='ppc64el':continue
   arch,machine=config;p=w/(name+'.deb');go('curl','--retry','3','--max-time','120','-fsSL',row['url'],'-o',p);assert digest(p.read_bytes())==row['package_sha256']
   for cmd in ('ls','cp','sort','wc','cat','du','head','mkdir'):
    orig=deb_binary(p,cmd);elf=ELFFile(io.BytesIO(orig));assert elf.little_endian and elf.elfclass==64 and elf['e_machine']==machine
@@ -27,14 +27,16 @@ try:
    corpus[k]=dict(arch=arch,source=row['url'],package=row['package_sha256'],binary=digest(orig),text=digest(data),bytes=len(data),address=sec['sh_addr'])
   p.unlink()
  assert len(corpus)==8;save('programs',corpus)
- go('clang','-target','aarch64-linux-gnu','-c',r/'conditions.s','-o',w/'conditions.o')
- with (w/'conditions.o').open('rb') as ff:data=ELFFile(ff).get_section_by_name('.text').data()
- assert len(data)==3968*4;(w/'condition-domain.text').write_bytes(data)
+ # Every BI, BO, displacement boundary, relative/absolute/link choice, and XL branch hint.
+ words=[(16<<26)|(bo<<21)|(bi<<16)|(bd<<2)|(aa<<1)|lk for bo in range(32)for bi in range(32)for bd in (0,0x1fff,0x2000,0x3fff)for aa in range(2)for lk in range(2)]
+ words +=[(19<<26)|(bo<<21)|(bi<<16)|(bh<<11)|(xo<<1)|lk for bo in range(32)for bi in range(32)for bh in range(4)for xo in (16,528,560)for lk in range(2)]
+ assert len(words)==len(set(words))==40960
+ for endian in ('little','big'):(w/('domain-'+endian+'.text')).write_bytes(b''.join(x.to_bytes(4,endian)for x in words))
  go('clang++','-O3','-std=c++17','-I',s/'include','-c',r/'split-timing.cpp','-o',w/'driver.o')
  go('clang++','-O2','-std=c++17','-I',s/'include',r/'split-records.cpp','-ldl','-o',w/'records');(w/'counters.c').write_text('unsigned long long stream_census[9];\n')
- for arch,flags in [('aarch64',['AARCH64']),('mixed',['AARCH64','ARM','PPC','MIPS','RISCV','X86'])]:
+ for arch,flags in [('ppc',['PPC']),('mixed',['AARCH64','ARM','PPC','MIPS','RISCV','X86'])]:
   b=w/arch;images[arch]={};guards[arch]={}
-  for tag in ('stock', 'packed', 'scoped'):
+  for tag in ('stock', 'normalized', 'reused'):
    select(tag)
    if tag=='stock':
     go('cmake','-G','Ninja','-S',s,'-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF',*['-DCAPSTONE_'+x+'_SUPPORT=ON' for x in flags])
@@ -42,61 +44,39 @@ try:
    exe=b/'program';go('clang++',w/'driver.o',lib,'-lm','-o',exe);shutil.copy2(exe,b/tag)
    objs={f.relative_to(b).as_posix():digest(f.read_bytes())for f in b.rglob('*.c.o')}
    images[arch][tag]=dict(archive=digest(lib.read_bytes()),exe=digest(exe.read_bytes()),objects=objs)
-   from elftools.elf.relocation import RelocationSection
-   with next(b.rglob('AArch64InstPrinter.c.o')).open('rb')as f:
-    elf=ELFFile(f);sy=elf.get_section_by_name('.symtab')
-    funcs={}
-    for sym in sy.iter_symbols():
-     if sym.name not in ('printCondCode','printInverseCondCode','printInstruction','AArch64_printInst') or not sym.entry.st_size:continue
-     sec=elf.get_section(sym.entry.st_shndx);start=sym.entry.st_value;size=sym.entry.st_size;rel=[]
-     for rs in elf.iter_sections():
-      if not isinstance(rs,RelocationSection)or rs['sh_info']!=sym.entry.st_shndx:continue
-      target=elf.get_section(rs['sh_link'])
-      for rr in rs.iter_relocations():
-       off=rr['r_offset']
-       if start<=off<start+size:
-        name=target.get_symbol(rr['r_info_sym']).name
-        if name:rel.append([off-start,name])
-     funcs[sym.name]=dict(offset=start,bytes=size,code=digest(sec.data()[start:start+size]),relocations=rel)
-    assert {'printCondCode','printInverseCondCode'}<=funcs.keys()
-    regions={sec.name:sec['sh_size']for sec in elf.iter_sections()if sec['sh_flags']&2 and sec['sh_size']}
-   save('object-'+arch+'-'+tag,dict(sections=regions,functions=funcs))
    go('clang','-shared','-fPIC',w/'counters.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',b/(tag+'.so'))
-   row=next(v for v in rd(b/'compile_commands.json')if Path(v['file']).name=='cs.c');args=shlex.split(row['command']);args=args[:args.index('-o')]
-   go(*args,'-I',s,r/'conditions.c',lib,'-lm','-o',b/'guard',cwd=row['directory']);guards[arch][tag]=int(get(b/'guard'));assert guards[arch][tag]==131328
   imgs=images[arch]
-  active=isa=='aarch64' and arch=='aarch64'
-  assert imgs['scoped']==imgs['packed' if active else 'stock'],(arch,isa,{t:imgs[t]['exe'] for t in imgs})
-  assert imgs['packed']['objects'].keys()==imgs['stock']['objects'].keys()
-  assert [Path(k).name for k,v in imgs['stock']['objects'].items() if v!=imgs['packed']['objects'][k]]==['AArch64InstPrinter.c.o']
-  commands=rd(b/'compile_commands.json')
-  enabled=[Path(x['file']).name for x in commands if 'CAPSTONE_AARCH64_PACKED_CONDITION_NAMES' in x['command']]
-  assert enabled==(['AArch64InstPrinter.c'] if active else []),(arch,isa,enabled)
-  for unit in ('aarch64_scan','aarch64_postprocess'):
-   go(*args,'-I',s,s/'tests/unit'/(unit+'.c'),lib,'-lm','-o',b/unit,cwd=row['directory']);go(b/unit)
-  save('qualify-'+arch,dict(active=active,enabled=enabled,units=['aarch64_scan','aarch64_postprocess'],comparison='packed' if active else 'stock',archive=imgs['scoped']['archive'],exe=imgs['scoped']['exe']))
-  for k,v in dict(corpus,**{'condition-domain':dict(address=4096)}).items():
-   for mode in (0,1):
-    for tag in ('packed','scoped'):
-     z=list(map(int,get(w/'records',b/'stock.so',b/(tag+'.so'),w/(k+'.text'),arch if arch!='mixed'else'aarch64',v['address'],mode).split()))
-     assert len(z)==11 and z[0]>0 and not any(z[2:]);raw[arch+'/'+tag+'/'+k+'/'+str(mode)]=z[:2]
-     if k=='condition-domain':assert z[:2]==[3968,0]
-  # Count the two condition printers on a separate copy of the library. The timed images above are already linked.
-  printer=s/'arch/AArch64/AArch64InstPrinter.c';before=printer.read_text();v=before
-  for idx,name in enumerate(('printCondCode','printInverseCondCode')):
-   at='void '+name+'(MCInst *MI, unsigned OpNum, SStream *O)\n{';assert v.count(at)==1
-   v=v.replace(at,at+'\n\textern unsigned long long stream_census[9];\n\t++stream_census['+str(idx)+'];')
-  printer.write_text(v);go('cmake','--build',b,'--parallel','4','--target','capstone_static')
-  go('clang','-shared','-fPIC',w/'counters.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',b/'traced.so');printer.write_text(before)
+  changes={t:[Path(k).name for k,v in imgs['stock']['objects'].items()if v!=imgs[t]['objects'][k]]for t in ('normalized','reused')}
+  assert all(set(a)<={'PPCInstPrinter.c.o','PPCMapping.c.o','PPCDisassembler.c.o'}for a in changes.values()),changes
+  save('changed-'+arch,changes)
+  datasets=[(k,'ppc64el',w/(k+'.text'),v['address'])for k,v in corpus.items()]
+  datasets += [('domain-'+k,k,w/('domain-'+('big'if k.endswith('be')else'little')+'.text'),0x7ffffffe0000)for k in ('ppc32el','ppc64el','ppc32be','ppc64be')]
+  for case,mode,path,addr in datasets:
+   for view in range(4):
+    for tag in ('normalized','reused'):
+     z=list(map(int,get(w/'records',b/'stock.so',b/(tag+'.so'),path,mode,addr,view).split()))
+     assert len(z)==11 and z[0]>0 and not any(z[2:]),(case,mode,view,z)
+     if case.startswith('domain-'):assert sum(z[:2])==40960
+     raw[arch+'/'+tag+'/'+case+'/'+str(view)]=z[:2]
+  # Profile a separate link after all timed executables have been saved.
+  mp=s/'arch/PowerPC/PPCMapping.c';before=mp.read_text();v=before
+  marker='\t\t\tif (bc->bi != bi || bc->bo != bo)';assert v.count(marker)==1
+  v=v.replace(marker,'\t\t\textern unsigned long long stream_census[9];\n\t\t\t++stream_census[0];\n\t\t\tstream_census[1] += bc->bi == bi && bc->bo == bo;\n'+marker)
+  mark='\tPPC_set_branch_condition(bc, bi, bo);\n\tbc->hint';assert v.count(mark)==1
+  v=v.replace(mark,'\textern unsigned long long stream_census[9];\n\t++stream_census[2];\n'+mark);mp.write_text(v)
+  go('cmake','--build',b,'--parallel','4','--target','capstone_static')
+  go('clang','-shared','-fPIC',w/'counters.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',b/'traced.so');mp.write_text(before)
   calls={}
-  for k,v in dict(corpus,**{'condition-domain':dict(address=4096)}).items():
-   z=list(map(int,get(w/'records',b/'stock.so',b/'traced.so',w/(k+'.text'),'aarch64',v['address'],0).split()))
-   assert z[:2]==raw[arch+'/scoped/'+k+'/0']and z[2]>0 and not any(z[4:]);calls[k]=z[2:4]
-  assert calls['condition-domain'][1]>0;save('condition-calls-'+arch,calls)
- save('images',images);save('guards',guards);save('record-counts',raw);assert len(raw)==72
+  for case,mode,path,addr in datasets:
+   for view in (1,2,3):
+    z=list(map(int,get(w/'records',b/'stock.so',b/'traced.so',path,mode,addr,view).split()))
+    assert z[:2]==raw[arch+'/reused/'+case+'/'+str(view)]and not any(z[5:]) and z[2]>=z[3] and z[4]>0,(case,view,z)
+    calls[case+'/'+str(view)]=z[2:5]
+  save('calls-'+arch,calls)
+ save('images',images);save('record-counts',raw);assert len(raw)==192
  os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
- for arch in ('aarch64','mixed'):
-  b=w/arch;bytesets={t:(b/t).read_bytes()for t in ('stock', 'packed', 'scoped')};length=max(map(len,bytesets.values()));bytesets={k:v.ljust(length,b'\0')for k,v in bytesets.items()};offsets=[i for i in range(0,length,4096) if len({v[i:i+4096] for v in bytesets.values()})>1]
+ for arch in ('ppc','mixed'):
+  b=w/arch;bytesets={t:(b/t).read_bytes()for t in ('stock', 'normalized', 'reused')};length=max(map(len,bytesets.values()));bytesets={k:v.ljust(length,b'\0')for k,v in bytesets.items()};offsets=[i for i in range(0,length,4096) if len({v[i:i+4096] for v in bytesets.values()})>1]
   path=b/'timed';path.write_bytes(bytesets['stock']);path.chmod(0o755);inode=path.stat().st_ino;seen=set()
   def visit(tag,k,mode,n):
    actual=tag.partition('+')[0];image=bytesets[actual]
@@ -104,12 +84,12 @@ try:
     for i in offsets:f.seek(i);assert f.write(image[i:i+4096])==len(image[i:i+4096])
    assert path.stat().st_ino==inode
    if tag not in seen:assert digest(path.read_bytes())==digest(image);seen.add(tag)
-   return list(map(int,get('setarch',isa,'-R',path,'aarch64',w/(k+'.text'),mode,n,corpus[k]['address']).split()))
+   return list(map(int,get('setarch',isa,'-R',path,'ppc64el',w/(k+'.text'),mode,n,corpus[k]['address']).split()))
   for k,v in corpus.items():
-   assert v['arch']=='aarch64'
+   assert v['arch']=='ppc64el'
    for mode in (0,1,2):
     key=arch+'/'+k+'/'+str(mode);n=max(1,math.ceil(18e6/visit('stock',k,mode,1)[0]));expect=visit('stock',k,mode,n)[2:];assert expect[0]>0
-    rng=random.Random('dedicated-alias/'+key);labels=[a+b for a in ['packed','scoped','stock']for b in ('','+copy')];rows=[]
+    rng=random.Random('dedicated-alias/'+key);labels=[a+b for a in ['normalized','reused','stock']for b in ('','+copy')];rows=[]
     for _ in range(17):
      rng.shuffle(labels);pairs={}
      for tag in labels+labels[::-1]:

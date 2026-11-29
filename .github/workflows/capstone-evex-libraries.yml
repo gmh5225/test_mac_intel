@@ -1,7 +1,7 @@
-name: Verify scoped native AArch64 condition strings in the actual dedicated and mixed links
+name: Measure PowerPC branch detail construction on both byte orders and real coreutils
 on:
   push:
-    branches: [codex/native-scoped-aarch64-condition-storage]
+    branches: [codex/powerpc-verified-branch-predicates]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 325a07b449964fa897a9805fd492936f0bbc2aa7
+          ref: 727dc6bbcc62f8c695b6700e2e434cabbe8537db
           path: source
           persist-credentials: false
       - name: Build from source and time only verified common function boundaries
@@ -40,6 +40,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scoped-condition-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ppc-branch-predicate-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

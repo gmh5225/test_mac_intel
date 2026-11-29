@@ -1,0 +1,140 @@
+diff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c
+index f13ce035..36f370e0 100644
+--- a/arch/PowerPC/PPCMapping.c
++++ b/arch/PowerPC/PPCMapping.c
+@@ -140,6 +140,16 @@ void PPC_check_updates_cr0(MCInst *MI)
+ #endif // CAPSTONE_DIET
+ }
+ 
++static inline void PPC_set_branch_condition(ppc_bc *bc, uint8_t bi, uint8_t bo)
++{
++	bc->bo = bo;
++	bc->bi = bi;
++	bc->crX_bit = bi % 4;
++	bc->crX = PPC_REG_CR0 + (bi / 4);
++	bc->pred_cr = PPC_get_branch_pred(bi, bo, true);
++	bc->pred_ctr = PPC_get_branch_pred(bi, bo, false);
++}
++
+ /// Parses and adds the branch predicate information and the BH field.
+ static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
+ 				      size_t BytesLen)
+@@ -170,13 +180,9 @@ static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
+ 	else
+ 		bo = (Inst & PPC_INSN_FORM_XL_BO_MASK) >> 21;
+ 
+-	PPC_get_detail(MI)->bc.bo = bo;
+-	PPC_get_detail(MI)->bc.bi = bi;
+-	PPC_get_detail(MI)->bc.crX_bit = bi % 4;
+-	PPC_get_detail(MI)->bc.crX = PPC_REG_CR0 + (bi / 4);
+-	PPC_get_detail(MI)->bc.hint = PPC_get_hint(bo);
+-	PPC_get_detail(MI)->bc.pred_cr = PPC_get_branch_pred(bi, bo, true);
+-	PPC_get_detail(MI)->bc.pred_ctr = PPC_get_branch_pred(bi, bo, false);
++	ppc_bc *bc = &PPC_get_detail(MI)->bc;
++	PPC_set_branch_condition(bc, bi, bo);
++	bc->hint = PPC_get_hint(bo);
+ 
+ 	if (ppc_is_b_form(form))
+ 		return;
+@@ -492,15 +498,11 @@ void PPC_add_cs_detail_1(MCInst *MI, ppc_op_group op_group, unsigned OpNum,
+ 			unsigned Val = MCInst_getOpVal(MI, OpNum);
+ 			unsigned bo = Val & 0x1f;
+ 			unsigned bi = (Val & 0x1e0) >> 5;
+-			PPC_get_detail(MI)->bc.bo = bo;
+-			PPC_get_detail(MI)->bc.bi = bi;
+-			PPC_get_detail(MI)->bc.crX_bit = bi % 4;
+-			PPC_get_detail(MI)->bc.crX = PPC_REG_CR0 + (bi / 4);
+-			PPC_get_detail(MI)->bc.pred_cr =
+-				PPC_get_branch_pred(bi, bo, true);
+-			PPC_get_detail(MI)->bc.pred_ctr =
+-				PPC_get_branch_pred(bi, bo, false);
+-			PPC_get_detail(MI)->bc.hint = PPC_get_hint(bo);
++			ppc_bc *bc = &PPC_get_detail(MI)->bc;
++			if (bc->bi != bi || bc->bo != bo)
++				PPC_set_branch_condition(bc, bi, bo);
++			/* A printed hint operand can override this field. */
++			bc->hint = PPC_get_hint(bo);
+ 		}
+ 		return;
+ 	}
+diff --git a/include/capstone/ppc.h b/include/capstone/ppc.h
+index 532af50f..e0712976 100644
+--- a/include/capstone/ppc.h
++++ b/include/capstone/ppc.h
+@@ -156,65 +156,28 @@ typedef enum {
+ /// Returns the predicate without branch hint information.
+ inline static ppc_pred PPC_get_no_hint_pred(ppc_pred Code)
+ {
+-	switch (Code) {
+-	default:
+-		return PPC_PRED_INVALID;
++	if (Code == PPC_PRED_BIT_SET || Code == PPC_PRED_BIT_UNSET)
++		return Code;
++
++	/* CR hints occupy the low two bits. CTR uses the CR comparison bit
++	 * for its high hint bit and keeps its own comparison bit. */
++	unsigned condition = (unsigned)Code & ~(unsigned)PPC_BR_HINT_MASK;
++	switch (condition) {
+ 	case PPC_PRED_LT:
+-	case PPC_PRED_LT_MINUS:
+-	case PPC_PRED_LT_PLUS:
+-	case PPC_PRED_LT_RESERVED:
+-		return PPC_PRED_LT;
+ 	case PPC_PRED_LE:
+-	case PPC_PRED_LE_MINUS:
+-	case PPC_PRED_LE_PLUS:
+-	case PPC_PRED_LE_RESERVED:
+-		return PPC_PRED_LE;
+ 	case PPC_PRED_EQ:
+-	case PPC_PRED_EQ_MINUS:
+-	case PPC_PRED_EQ_PLUS:
+-	case PPC_PRED_EQ_RESERVED:
+-		return PPC_PRED_EQ;
+ 	case PPC_PRED_GE:
+-	case PPC_PRED_GE_MINUS:
+-	case PPC_PRED_GE_PLUS:
+-	case PPC_PRED_GE_RESERVED:
+-		return PPC_PRED_GE;
+ 	case PPC_PRED_GT:
+-	case PPC_PRED_GT_MINUS:
+-	case PPC_PRED_GT_PLUS:
+-	case PPC_PRED_GT_RESERVED:
+-		return PPC_PRED_GT;
+ 	case PPC_PRED_NE:
+-	case PPC_PRED_NE_MINUS:
+-	case PPC_PRED_NE_PLUS:
+-	case PPC_PRED_NE_RESERVED:
+-		return PPC_PRED_NE;
+ 	case PPC_PRED_UN:
+-	case PPC_PRED_UN_MINUS:
+-	case PPC_PRED_UN_PLUS:
+-	case PPC_PRED_UN_RESERVED:
+-		return PPC_PRED_UN;
+ 	case PPC_PRED_NU:
+-	case PPC_PRED_NU_MINUS:
+-	case PPC_PRED_NU_PLUS:
+-	case PPC_PRED_NU_RESERVED:
+-		return PPC_PRED_NU;
++		return (ppc_pred)condition;
+ 	case PPC_PRED_NZ:
+ 	case PPC_PRED_NZ_MINUS:
+-	case PPC_PRED_NZ_PLUS:
+-	case PPC_PRED_NZ_RESERVED:
+-		return PPC_PRED_NZ;
+-	case PPC_PRED_Z:
+-	case PPC_PRED_Z_MINUS:
+-	case PPC_PRED_Z_PLUS:
+-	case PPC_PRED_Z_RESERVED:
+-		return PPC_PRED_Z;
+-	case PPC_PRED_BIT_SET:
+-		return PPC_PRED_BIT_SET;
+-	case PPC_PRED_BIT_UNSET:
+-		return PPC_PRED_BIT_UNSET;
++		return (Code & PPC_BO_CTR_CMP) ? PPC_PRED_Z : PPC_PRED_NZ;
++	default:
++		return PPC_PRED_INVALID;
+ 	}
+-	return PPC_PRED_INVALID;
+ }
+ 
+ /// Returns the hint encoded in the BO bits a and t.

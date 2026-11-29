@@ -18,7 +18,7 @@ struct Reader {
     uint64_t *counts;
     cs_insn insn{};
     cs_detail detail{};
-    Reader(const char *path, cs_arch arch, cs_mode mode, bool full) : lib(dlopen(path, RTLD_NOW | RTLD_LOCAL)) {
+    Reader(const char *path, cs_arch arch, cs_mode mode, int view) : lib(dlopen(path, RTLD_NOW | RTLD_LOCAL)) {
         if (!lib) { std::fprintf(stderr,"%s\n",dlerror()); std::exit(2); }
         auto open = reinterpret_cast<decltype(&cs_open)>(dlsym(lib,"cs_open"));
         auto option = reinterpret_cast<decltype(&cs_option)>(dlsym(lib,"cs_option"));
@@ -27,8 +27,9 @@ struct Reader {
         close = reinterpret_cast<decltype(close)>(dlsym(lib,"cs_close"));
         counts = static_cast<uint64_t *>(dlsym(lib,"stream_census"));
         access = reinterpret_cast<decltype(access)>(dlsym(lib,"cs_regs_access"));
+        const bool full = view != 0;
         if (!access || !open || !option || !next || !error || !close || !counts ||
-            open(arch,mode,&handle) || option(handle,CS_OPT_DETAIL,full ? CS_OPT_ON : CS_OPT_OFF)) std::exit(3);
+            open(arch,mode,&handle) || option(handle,CS_OPT_DETAIL,view == 2 ? CS_OPT_DETAIL_REAL : view == 3 ? CS_OPT_DETAIL_ALIAS : full ? CS_OPT_ON : CS_OPT_OFF)) std::exit(3);
         std::memset(&insn,0,sizeof(insn));
         std::memset(&detail,0xa5,sizeof(detail));
         insn.detail = full ? &detail : nullptr;
@@ -42,14 +43,18 @@ int main(int argc,char **argv) {
     const Mode modes[]={{"aarch64",CS_ARCH_AARCH64,CS_MODE_LITTLE_ENDIAN,4},
         {"arm",CS_ARCH_ARM,CS_MODE_ARM,4},{"mips64el",CS_ARCH_MIPS,CS_MODE_MIPS64,4},
         {"ppc64el",CS_ARCH_PPC,CS_MODE_64,4},
+        {"ppc32el",CS_ARCH_PPC,CS_MODE_32,4},
+        {"ppc32be",CS_ARCH_PPC,cs_mode(CS_MODE_32|CS_MODE_BIG_ENDIAN),4},
+        {"ppc64be",CS_ARCH_PPC,cs_mode(CS_MODE_64|CS_MODE_BIG_ENDIAN),4},
         {"riscv64",CS_ARCH_RISCV,cs_mode(CS_MODE_RISCV64|CS_MODE_RISCV_C|CS_MODE_RISCV_FD|CS_MODE_RISCV_A),2},
         {"x86-32",CS_ARCH_X86,CS_MODE_32,1},{"x86-64",CS_ARCH_X86,CS_MODE_64,1}};
     const Mode *mode = nullptr; for (const auto &spec : modes) if (!std::strcmp(spec.name, argv[4])) mode = &spec;
     if (!mode) return 2;
     std::ifstream input(argv[3],std::ios::binary); std::vector<uint8_t> bytes(std::istreambuf_iterator<char>(input),{});
     if (bytes.empty()) return 3;
-    const bool full=std::atoi(argv[6])!=0;
-    Reader a(argv[1],mode->arch,mode->mode,full),b(argv[2],mode->arch,mode->mode,full);
+    const int view=std::atoi(argv[6]);
+    const bool full=view!=0;
+    Reader a(argv[1],mode->arch,mode->mode,view),b(argv[2],mode->arch,mode->mode,view);
     const uint8_t *p=bytes.data(); size_t left=bytes.size(),good=0,bad=0;
     uint64_t ip=std::strtoull(argv[5],nullptr,0);
     while(left) {

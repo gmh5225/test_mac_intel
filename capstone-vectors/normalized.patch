@@ -1,0 +1,81 @@
+diff --git a/include/capstone/ppc.h b/include/capstone/ppc.h
+index 532af50f..e0712976 100644
+--- a/include/capstone/ppc.h
++++ b/include/capstone/ppc.h
+@@ -156,65 +156,28 @@ typedef enum {
+ /// Returns the predicate without branch hint information.
+ inline static ppc_pred PPC_get_no_hint_pred(ppc_pred Code)
+ {
+-	switch (Code) {
+-	default:
+-		return PPC_PRED_INVALID;
++	if (Code == PPC_PRED_BIT_SET || Code == PPC_PRED_BIT_UNSET)
++		return Code;
++
++	/* CR hints occupy the low two bits. CTR uses the CR comparison bit
++	 * for its high hint bit and keeps its own comparison bit. */
++	unsigned condition = (unsigned)Code & ~(unsigned)PPC_BR_HINT_MASK;
++	switch (condition) {
+ 	case PPC_PRED_LT:
+-	case PPC_PRED_LT_MINUS:
+-	case PPC_PRED_LT_PLUS:
+-	case PPC_PRED_LT_RESERVED:
+-		return PPC_PRED_LT;
+ 	case PPC_PRED_LE:
+-	case PPC_PRED_LE_MINUS:
+-	case PPC_PRED_LE_PLUS:
+-	case PPC_PRED_LE_RESERVED:
+-		return PPC_PRED_LE;
+ 	case PPC_PRED_EQ:
+-	case PPC_PRED_EQ_MINUS:
+-	case PPC_PRED_EQ_PLUS:
+-	case PPC_PRED_EQ_RESERVED:
+-		return PPC_PRED_EQ;
+ 	case PPC_PRED_GE:
+-	case PPC_PRED_GE_MINUS:
+-	case PPC_PRED_GE_PLUS:
+-	case PPC_PRED_GE_RESERVED:
+-		return PPC_PRED_GE;
+ 	case PPC_PRED_GT:
+-	case PPC_PRED_GT_MINUS:
+-	case PPC_PRED_GT_PLUS:
+-	case PPC_PRED_GT_RESERVED:
+-		return PPC_PRED_GT;
+ 	case PPC_PRED_NE:
+-	case PPC_PRED_NE_MINUS:
+-	case PPC_PRED_NE_PLUS:
+-	case PPC_PRED_NE_RESERVED:
+-		return PPC_PRED_NE;
+ 	case PPC_PRED_UN:
+-	case PPC_PRED_UN_MINUS:
+-	case PPC_PRED_UN_PLUS:
+-	case PPC_PRED_UN_RESERVED:
+-		return PPC_PRED_UN;
+ 	case PPC_PRED_NU:
+-	case PPC_PRED_NU_MINUS:
+-	case PPC_PRED_NU_PLUS:
+-	case PPC_PRED_NU_RESERVED:
+-		return PPC_PRED_NU;
++		return (ppc_pred)condition;
+ 	case PPC_PRED_NZ:
+ 	case PPC_PRED_NZ_MINUS:
+-	case PPC_PRED_NZ_PLUS:
+-	case PPC_PRED_NZ_RESERVED:
+-		return PPC_PRED_NZ;
+-	case PPC_PRED_Z:
+-	case PPC_PRED_Z_MINUS:
+-	case PPC_PRED_Z_PLUS:
+-	case PPC_PRED_Z_RESERVED:
+-		return PPC_PRED_Z;
+-	case PPC_PRED_BIT_SET:
+-		return PPC_PRED_BIT_SET;
+-	case PPC_PRED_BIT_UNSET:
+-		return PPC_PRED_BIT_UNSET;
++		return (Code & PPC_BO_CTR_CMP) ? PPC_PRED_Z : PPC_PRED_NZ;
++	default:
++		return PPC_PRED_INVALID;
+ 	}
+-	return PPC_PRED_INVALID;
+ }
+ 
+ /// Returns the hint encoded in the BO bits a and t.
