@@ -1,7 +1,7 @@
-name: Verify the aligned AT&T lookup across nineteen native profiles and both library interfaces
+name: Verify register-only EVEX decoding on published next across native full and reduced profiles
 on:
   push:
-    branches: [codex/aligned-att-print-word-native-profiles]
+    branches: [codex/register-evex-next-native-profiles]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: e9c9b08bbfcd2874cd71d03b6cc4b3fa9caa7963
+          ref: 727dc6bbcc62f8c695b6700e2e434cabbe8537db
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: aligned-att-word-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: evex-next-profile-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

@@ -30,22 +30,18 @@ try:
  objects={}
  def selected(build,tag,enabled):
   commands=json.loads((build/'compile_commands.json').read_bytes())
-  found={Path(z['file']).name for z in commands if 'X86_ATT_PRINT_WORDS' in z['command']}
-  activated=enabled and platform.machine().lower()in('x86_64','amd64')
-  assert found==({'X86ATTInstPrinter.c'} if activated and tag!='corrected'else set()),(tag,enabled,found)
   if os.sys.platform=='linux':
    scope='static' if enabled else 'joint'
    objects.setdefault(scope,{})[tag]={str(f.relative_to(build)):sha(f.read_bytes())for f in build.rglob('*.c.o')if any(k in str(f)for k in ('CMakeFiles/capstone.dir/','CMakeFiles/capstone_x86_native.dir/','CMakeFiles/capstone_x86_iter32.dir/','CMakeFiles/capstone_x86_iter64.dir/'))}
- for tag in ('corrected','words','aligned'):
+ for tag in ('base','fused','register'):
   git('restore','--source=HEAD','--staged','--worktree','--','.')
-  patch('corrected')
-  if tag!='corrected':patch(tag)
-  run(os.sys.executable,'-B',s/'suite/synctools/x86_mapping_counts.py','--check')
-  run(os.sys.executable,'-B',s/'suite/synctools/x86_mnemonic_sizes.py','--check')
-  if tag!='corrected':
-   words=[int(v,16)for v in re.findall(r'UINT64_C\(0x([0-9a-fA-F]+)\)',(s/'arch/X86/X86GenATTPrintWords.inc').read_text())]
-   assert len(words)==q['entries'] and sha(b''.join(struct.pack('<Q',v) for v in words))==q['storage_sha256']
-
+  if tag!='base':patch(tag)
+  assert git('write-tree')==q['stages'][tag]['tree']
+  if tag=='fused':
+   run(os.sys.executable,'-B',s/'suite/synctools/x86_operand_specializations.py','--check')
+  if tag!='base':
+   table=(s/'arch/X86/X86GenEVEXFullRegisters.inc').read_text()
+   assert table.count('return X86_DECODE_OPERANDS_READY;')==12
   run('cmake','--build',b,'--target','capstone_static','capstone_shared',*units,'--parallel','4')
   result=sp.run(['ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],text=True,capture_output=True);(e/(tag+'-ctest.txt')).write_text(result.stdout+result.stderr)
   if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
@@ -53,7 +49,7 @@ try:
   ns='1' if profile in ('noatt','diet') else '2'
   links={}
   for typ in ('static','shared'):
-   for driver in ('branches','secondary','vexmem','ifma'):
+   for driver in ('branches','evex','ifma'):
     src=(s/'tests/unit/x86_vex_ifma.c') if driver=='ifma' else (r/(driver+'.c'))
     win=os.name=='nt';exe=(b if win and typ=='shared'else w)/(f'{tag}-{typ}-{driver}.exe' if win else 'check')
     if win:
@@ -80,21 +76,19 @@ try:
    (e/(tag+'-static-ctest.txt')).write_text(result.stdout+result.stderr)
    if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
    active_rows[tag]={}
-   for driver in ('branches','secondary','vexmem'):
+   for driver in ('branches','evex'):
     exe=w/('active-'+driver);lib=active_build/'libcapstone.a'
     run('clang','-std=c11','-O2','-DTEST_PRIVATE','-I',s/'include',r/(driver+'.c'),lib,'-o',exe)
     observed={route:list(map(int,sp.check_output([exe,ns,str(i)]).split()))for i,route in enumerate(('public','fixed'))}
     assert observed==links['static/'+driver]
     active_rows[tag][driver]=observed
   rows[tag]=links;save('results',rows)
- assert rows['corrected']==rows['words']==rows['aligned']
+ assert rows['base']==rows['fused']==rows['register']
  for scope,groups in objects.items():
-  a,b,c=[groups[t]for t in ('corrected','words','aligned')]
-  assert len(a)>45 and set(a)==set(b) and set(a)<=set(c)
-  assert a.keys()==b.keys()==c.keys()
-  if scope=='joint' or platform.machine().lower()not in('x86_64','amd64'):assert a==b==c
-  else:
-   for u,v in ((a,b),(b,c),(a,c)):assert [Path(k).name for k in u if u[k]!=v[k]]==['X86ATTInstPrinter.c.o']
+  a,b,c=[groups[k]for k in ('base','fused','register')];assert len(a)>=35 and a.keys()==b.keys()==c.keys()
+  for x,y in ((a,b),(a,c),(b,c)):
+   changes={Path(k).name for k in x if x[k]!=y[k]}
+   assert changes<={'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'},changes
  save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows,objects=objects))
 finally:
  n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))

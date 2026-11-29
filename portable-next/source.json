@@ -1,25 +1,25 @@
 {
-  "checkout": "e9c9b08bbfcd2874cd71d03b6cc4b3fa9caa7963",
+  "checkout": "727dc6bbcc62f8c695b6700e2e434cabbe8537db",
   "stages": {
-    "corrected": {
-      "parent": "e9c9b08bbfcd2874cd71d03b6cc4b3fa9caa7963",
-      "commit": "325a07b449964fa897a9805fd492936f0bbc2aa7",
-      "tree": "ef57010a74fae13ac00e90f9fd308cd911e8716a",
-      "sha256": "6d1de4adb27b15e7cbca00bce5f5b0e4b918889b948f02d2dca1ccfa10392929"
-    },
-    "words": {
+    "base": {
       "parent": "325a07b449964fa897a9805fd492936f0bbc2aa7",
-      "commit": "224222fff9bfbd0785e6e8e5b6fde0896f04a99a",
-      "tree": "780268d9da34c8527e80c7985f2b8e0b12eb69bc",
-      "sha256": "7ae40e4ad1ee130a7b6a013887cbf5753d30a307499f45dfe74b86ead5430632"
+      "commit": "727dc6bbcc62f8c695b6700e2e434cabbe8537db",
+      "tree": "13245bf3f33642e6734e36859abf7402e4018d82",
+      "sha256": "c3b5898678ae6c46369c7356c1043a5d056bd0bdbef1735efe83198642e07866"
     },
-    "aligned": {
-      "parent": "325a07b449964fa897a9805fd492936f0bbc2aa7",
-      "commit": "64d7c112fe112da9e1fa6119f214f2bd6c45b5d7",
-      "tree": "907cd8148d71914ac5294e433e157fe61058e55f",
-      "sha256": "054616de9dae9d1a2473909435a081bcb27a2d1766c9b57f9507f906949a2a86"
+    "fused": {
+      "commit": "c23d1974e0de3521a93cf745b0be9b94788e2f41",
+      "parent": "727dc6bbcc62f8c695b6700e2e434cabbe8537db",
+      "tree": "7201e352ee751f43c8c888054f44b6d4b7fe774d",
+      "sha256": "7b231f3f0424453cb84e14f2c1bbd2e30ae84abeb20499ed43986c161f96d535",
+      "prior": "a4b276c3d496133b67dd6d6c165888a3b4bb1c40"
+    },
+    "register": {
+      "commit": "0dbd53e833df0d448e3109e0ea3dc021cc71748f",
+      "parent": "727dc6bbcc62f8c695b6700e2e434cabbe8537db",
+      "tree": "800c63e4b6f8164421383b33b7d5bb1fb2e0c016",
+      "sha256": "357fad85aac299cfe02c82a44da2cf8cc8cdd1db59cbf82cb4c56f62ce72f5d8",
+      "prior": "9642a7675d23c98ce198fb118ba5b3389c73f578"
     }
-  },
-  "entries": 15297,
-  "storage_sha256": "d79670a33f05029fc83851f98b24a5d2149354e6f300f9c5a81cb3c5b522277d"
+  }
 }
