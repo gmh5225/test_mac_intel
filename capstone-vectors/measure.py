@@ -32,7 +32,7 @@ try:
     save('inputs',dict(count=len(words),reg_fields=sum(len(a)>1 for a in oracle),digest=hashlib.sha256(req.read_bytes()).hexdigest()))
     build=w/'build';common=['-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_X86_SUPPORT=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=OFF']
     run('cmake','-S',src,'-B',build,*common)
-    for tag in ('base','reader','split'):
+    for tag in ('base','generated',):
         git(src,'restore','--source','HEAD','--staged','--worktree','--','.')
         if tag!='base':git(src,'apply','--index',r/(tag+'.patch'))
         assert git(src,'write-tree')==q[tag]['tree']
@@ -44,7 +44,7 @@ try:
             for choice in (('raw','effective') if tag=='base' else ('raw',)):
                 pipe([w/'records',api,choice],req,w/(tag+'-'+api+'-'+choice))
     reports={}
-    for tag in ('reader','split'):
+    for tag in ('generated',):
         for api in ('bulk','iter','native'):
             original=(w/('base-'+api+'-raw')).read_text().splitlines()
             expected=(w/('base-'+api+'-effective')).read_text().splitlines()
