@@ -1,5 +1,5 @@
 from pathlib import Path
-import struct,re,platform,collections,hashlib,json,os,shutil,subprocess as sp,tempfile
+import sys,struct,re,platform,collections,hashlib,json,os,shutil,subprocess as sp,tempfile
 r=Path(__file__).resolve().parent;e=r.parent/'evidence';e.mkdir(exist_ok=True);s=r.parent/'source'
 q=json.loads((r/'source.json').read_bytes());profile=os.environ['SCAN_PROFILE']
 git=lambda *a:sp.check_output(['git','-C',s,*a],text=True).strip()
@@ -33,10 +33,11 @@ try:
   if os.sys.platform=='linux':
    scope='static' if enabled else 'joint'
    objects.setdefault(scope,{})[tag]={str(f.relative_to(build)):sha(f.read_bytes())for f in build.rglob('*.c.o')if any(k in str(f)for k in ('CMakeFiles/capstone.dir/','CMakeFiles/capstone_x86_native.dir/','CMakeFiles/capstone_x86_iter32.dir/','CMakeFiles/capstone_x86_iter64.dir/'))}
- for tag in ('base','clear','mapped'):
+ for tag in ('base','rows','typed','scan','core'):
   git('restore','--source=HEAD','--staged','--worktree','--','.')
   if tag!='base':patch(tag)
   assert git('write-tree')==q['stages'][tag]['tree']
+  run(sys.executable,'-B',s/'suite/synctools/x86_mapping_counts.py','--check')
   run('cmake','--build',b,'--target','capstone_static','capstone_shared',*units,'--parallel','4')
   result=sp.run(['ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],text=True,capture_output=True);(e/(tag+'-ctest.txt')).write_text(result.stdout+result.stderr)
   if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
@@ -78,12 +79,9 @@ try:
     assert observed==links['static/'+driver]
     active_rows[tag][driver]=observed
   rows[tag]=links;save('results',rows)
- assert rows['base']==rows['clear']==rows['mapped']
+ assert all(v==rows['base']for v in rows.values())
  for scope,groups in objects.items():
-  a,b,c=[groups[k]for k in ('base','clear','mapped')];assert len(a)>=35 and a.keys()==b.keys()==c.keys()
-  for x,y in ((a,b),(a,c),(b,c)):
-   changes={Path(k).name for k in x if x[k]!=y[k]}
-   assert changes<={'X86InstPrinterCommon.c.o'},changes
+  base=groups['base'];assert len(base)>=35 and all(g.keys()==base.keys()for g in groups.values())
  save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows,objects=objects))
 finally:
  n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))

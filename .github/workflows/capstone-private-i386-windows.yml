@@ -1,7 +1,7 @@
-name: Test the public compare ID in static and shared libraries across all native profiles
+name: Check canonical x86 predicate mapping, object clients and compare IDs in native full, reduced and diet profiles
 on:
   push:
-    branches: [codex/vcmp-iterator-register-profiles]
+    branches: [codex/mapped-family-profile-matrix]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vcmp-family-profile-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: mapped-family-profile-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
