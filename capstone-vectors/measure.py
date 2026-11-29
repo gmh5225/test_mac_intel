@@ -63,14 +63,26 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
-    before=dict(archive=sha(lib),program=sha(w/'runner'),objects={x.relative_to(build).as_posix():sha(x)for x in build.rglob('*.c.o')})
-    patch=r/'candidate.patch';assert sha(patch)==q['sha256'];run('git','-C',base,'apply','--index','--reverse',patch)
-    assert get('git','-C',base,'write-tree').strip()==m['previous_tree'];run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-    run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'parent')
-    after=dict(archive=sha(lib),program=sha(w/'parent'),objects={x.relative_to(build).as_posix():sha(x)for x in build.rglob('*.c.o')})
-    assert before==after and len(before['objects'])>=60;save('mixed-identity',dict(before=before,after=after))
-    from observe import measure_all
-    measure_all(r,w,cases,save)
+    clean=sha(w/'runner')
+    # Only the separate prepass binary links the counters and output probes.
+    import shlex
+    original=(base/'cs.c').read_text();marker='/* Keep the generic copy specialized';assert original.count(marker)==1
+    body='// Copy only decoded instruction bytes before the postprinter observes them.'
+    assert original.count(body)==1
+    (base/'cs.c').write_text(original.replace(marker,'unsigned long long observed_text_splits;'+chr(10)+marker).replace(body,'++observed_text_splits;'+chr(10)+chr(9)+body))
+    header=base/'arch/X86/X86SimpleOutputImpl.h';source=header.read_text();lookup='const unsigned plan = x86_simple_plans[wide][prefix_class][opcode];';assert source.count(lookup)==1
+    header.write_text(source.replace(lookup,lookup+chr(10)+'#ifdef OBSERVE_FIXED_PLAN'+chr(10)+chr(9)+'OBSERVE_FIXED_PLAN(plan);'+chr(10)+'#endif'))
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    probes=[]
+    for bits,unit in ((32,'X86Vex32Output.c'),(64,'X86Sse64Output.c')):
+        row=next(v for v in rd(build/'compile_commands.json') if Path(v['file']).name==unit)
+        args=shlex.split(row['command']);obj=w/('probe'+str(bits)+'.o')
+        args[args.index('-o')+1]=str(obj);args[args.index('-c')+1]=str(r/('probe'+str(bits)+'.c'))
+        run(*args,'-I',base,cwd=row['directory']);probes.append(obj)
+    run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'label.cpp',*probes,lib,*flags,'-o',w/'label')
+    assert sha(w/'runner')==clean
+    import windows
+    windows.visit(r,w,cases,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
