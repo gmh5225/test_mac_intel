@@ -1,7 +1,7 @@
-name: Measure shared operand materialization against the unchanged projection and fork iced (programs)
+name: Exercise mode-specific /is4 and /is5 register decoding (programs)
 on:
   push:
-    branches: [codex/shared-vector-register-programs]
+    branches: [codex/cached-is4-mask-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-operand-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mode-mask-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

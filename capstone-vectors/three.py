@@ -56,7 +56,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta and delta<={'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'},(b,delta)
+        if b=='fixed':assert delta=={'X86Module.c.o'},(b,delta)
+        else:assert {'X86Module.c.o','X86Disassembler.c.o'}<=delta,(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
