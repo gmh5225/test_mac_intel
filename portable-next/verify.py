@@ -8,7 +8,7 @@ def save(name,v):(e/(name+'.json')).write_text(json.dumps(v,indent=2)+'\n')
 def sha(b):return hashlib.sha256(b).hexdigest()
 w=Path(tempfile.mkdtemp());b=w/'build'
 try:
- assert git('rev-parse','HEAD')==q['parent']
+ assert git('rev-parse','HEAD')==q['patch_base']
  blob=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/candidate.patch']);assert sha(blob)==q['sha256']
  worktree=(r/'candidate.patch').read_bytes()
  assert worktree.replace(b'\r\n',b'\n')==blob
@@ -31,8 +31,8 @@ try:
    patchname='canonical' if tag=='canonical' else 'candidate'
    rec=json.loads((r/'canonical.json').read_text()) if tag=='canonical' else q
    patch=w/(patchname+'.patch');raw=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+patch.name]);patch.write_bytes(raw)
-   assert sha(raw)==rec['sha256'] and rec['parent']==q['parent']
-   git('restore','--source='+q['parent'],'--staged','--worktree','--','.')
+   assert sha(raw)==rec['sha256'] and rec['parent']==q['patch_base']
+   git('restore','--source='+q['patch_base'],'--staged','--worktree','--','.')
    git('apply','--index',patch);assert git('write-tree')==rec['tree']
    if 'x86_vex_ifma' not in units:units.append('x86_vex_ifma')
   run(os.sys.executable,'-B',s/'suite/synctools/x86_mapping_counts.py','--check')

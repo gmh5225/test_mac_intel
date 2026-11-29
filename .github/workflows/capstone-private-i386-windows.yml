@@ -1,7 +1,7 @@
-name: Verify supplemental IFMA mappings, public records and decode tests in 19 native profiles
+name: Verify the integrated IFMA and AT&T dispatch tree on 19 compiler and library configurations
 on:
   push:
-    branches: [codex/canonical-ifma-native-compilers]
+    branches: [codex/ifma-i386-dialect-compilers]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: canonical-ifma-mapping-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: integrated-ifma-dialect-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
