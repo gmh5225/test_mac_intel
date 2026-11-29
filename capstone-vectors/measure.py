@@ -74,16 +74,17 @@ try:
     compiler=['clang','-std=c11','-O2','-I',src,'-I',src/'include']
     test=src/'tests/unit/x86_evex_vpcmp_id.c'
     unitdata=(r/'regression.c').read_bytes()
-    for label in ('base','rows','direct'):
+    for label in ('base','integer','table'):
         git('restore','--source','HEAD','--staged','--worktree','--','.')
         if label!='base':git('apply','--index',r/(label+'.patch'))
         assert git('write-tree')==q[label]['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4');lib,=build.rglob('libcapstone.a')
         objects={Path(c['file']).name for c in json.loads((build/'compile_commands.json').read_text())};assert {'MipsMapping.c','AArch64Mapping.c','ARMMapping.c','X86Sse64Output.c'}<=objects
-        if label!='base':assert test.read_bytes()==unitdata
+        if label=='table':assert test.read_bytes()==unitdata
+        run(*compiler,test,lib,'-o',t/'unit');run(t/'unit')
         run(*compiler,r/'regression.c',lib,'-o',t/'regression')
         rr=sp.run([t/'regression'],capture_output=True,text=True)
-        assert (rr.returncode!=0 and 'floating predicate keeps its public alias ID'in rr.stderr and 'integer scan keeps signedness and element width'in rr.stderr) if label=='base' else rr.returncode==0,(label,rr.returncode,rr.stderr)
+        assert (rr.returncode!=0 and 'floating predicate keeps its public alias ID'in rr.stderr and 'integer scan keeps signedness and element width'in rr.stderr) if label=='base' else (rr.returncode!=0 and 'floating predicate keeps its public alias ID'in rr.stderr and 'integer scan keeps signedness and element width'not in rr.stderr) if label=='integer' else rr.returncode==0,(label,rr.returncode,rr.stderr)
         save('regression-'+label,dict(rc=rr.returncode,stderr=rr.stderr))
         for exe,code in [('cap','cap.cpp'),('scan','corpus-scan.cpp')]:
             run('clang++','-O2','-std=c++17','-I',src,'-I',src/'include',r/code,lib,'-o',t/exe);capture(t/exe,t/(label+'-'+exe))
@@ -111,8 +112,8 @@ try:
                 if before!=now:
                     if not corrected_float(before,now):record_problem('changed-printed-record')
                     else:groups['corrected-float']+=1
-                if bulk!=current or now!=current:record_problem('changed-bulk-record')
-                if cm or (bx&255)!=(cx&255):record_problem('scan-boundary-or-id')
+                if bulk!=current or (now!=before if label=='integer' else now!=current):record_problem('changed-bulk-record')
+                if cm!=int(label=='integer' and before!=bulk) or (bx&255)!=(cx&255):record_problem('scan-boundary-or-id')
                 if bm:groups['old-scan']+=1
                 if newscan!=oldscan:
                     families=('vpcmpb','vpcmpub','vpcmpw','vpcmpuw','vpcmpd','vpcmpud','vpcmpq','vpcmpuq')
@@ -123,13 +124,13 @@ try:
                     op=oracle.split()[1]
                     if now.split()[0]!=oracle.split()[0]:record_problem('oracle-length')
                     if origin=='evex-int' and now.split()[1]!=op:record_problem('integer-family')
-                    if origin.endswith('-fp') and now.split()[1] not in ('vcmp',op): record_problem('floating-family')
+                    if origin.endswith('-fp') and current.split()[1] not in ('vcmp',op): record_problem('floating-family')
                     kept[op]+=1
                 if origin.startswith('DecoderTest') and bm:groups['original-corpus-differences']+=1
         proof=dict(cases=len(records),groups=groups,examples=errors,changed=by_mode,iced_overlap=kept)
-        save('case-proof-'+label,proof);assert not errors and groups['old-iterator-bulk']==groups['corrected-float']==22414 and groups['corrected-integer-scan']==1738 and len(kept)==12,proof
+        save('case-proof-'+label,proof);assert not errors and groups['old-iterator-bulk']==22414 and groups['corrected-float']==(22414 if label=='table' else 0) and groups['corrected-integer-scan']==1738 and len(kept)==12,proof
         verdict[label]=proof
-    assert verdict['rows']==verdict['direct']
-    save('complete',dict(source=q,host=platform.platform(),proof=verdict['rows']))
+    assert verdict['integer']['iced_overlap']==verdict['table']['iced_overlap']
+    save('complete',dict(source=q,host=platform.platform(),proof=verdict))
 finally:
     n=sum(f.stat().st_size for f in t.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(t);save('cleanup',dict(bytes=n,removed=not t.exists()))
