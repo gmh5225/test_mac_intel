@@ -20,8 +20,8 @@ on:
         description: Check enclave execution and SMM interfaces across the hosted x64 runner images
         type: boolean
         default: false
-      hvf_rsm:
-        description: Check actual x64 branch single-step and RSM outside SMM on both Intel Mac images
+      macos_user_rsm:
+        description: Capture the x64 macOS user-mode signal frames for single-step and RSM
         type: boolean
         default: false
       linux_branch_step:
@@ -51,7 +51,7 @@ permissions:
 
 jobs:
   capabilities:
-    if: ${{ !inputs.hvf_rsm && !inputs.linux_branch_step && (inputs.hosted_hardware || !inputs.software_only || inputs.capabilities_only) }}
+    if: ${{ !inputs.macos_user_rsm && !inputs.linux_branch_step && (inputs.hosted_hardware || !inputs.software_only || inputs.capabilities_only) }}
     name: SGX discovery / ${{ matrix.image }}
     runs-on: ${{ matrix.image }}
     timeout-minutes: 12
@@ -131,9 +131,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  hvf-rsm:
-    if: inputs.hvf_rsm
-    name: Intel x64 branch step and RSM outside SMM / ${{ matrix.image }}
+  macos-user-rsm:
+    if: inputs.macos_user_rsm
+    name: Intel x64 user-mode TF and RSM / ${{ matrix.image }}
     runs-on: ${{ matrix.image }}
     timeout-minutes: 5
     strategy:
@@ -144,21 +144,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Build and sign the Intel Hypervisor.framework probe
+      - name: Build the native x64 user-mode signal probe
         run: |
-          probe="$RUNNER_TEMP/hvf-branch-rsm"
-          clang -arch x86_64 -std=c11 -O2 -Wall -Wextra -Werror \
-            neverd-sgx-capabilities/hvf/branch_rsm.c -framework Hypervisor -o "$probe"
-          python3 -c 'import plistlib, sys; sys.stdout.buffer.write(plistlib.dumps({"com.apple.security.hypervisor": True}))' > "$probe.plist"
-          codesign --force --sign - --entitlements "$probe.plist" "$probe"
-      - name: Compare the two debug traps and the original RSM exception
-        run: python3 neverd-sgx-capabilities/hvf/check.py "$RUNNER_TEMP/hvf-branch-rsm" hvf-execution.json
-      - name: Retain the three guest observations
+          clang -arch x86_64 -std=c11 -O2 -Wall -Wextra -Werror neverd-sgx-capabilities/macos_user_rsm.c \
+            -o "$RUNNER_TEMP/macos-user-rsm"
+      - name: Compile-check the Intel HVF fixture against the installed SDK
+        run: clang -arch x86_64 -std=c11 -Wall -Wextra -Werror -fsyntax-only neverd-sgx-capabilities/hvf/branch_rsm.c
+      - name: Compare ordinary single-step and the RSM fault
+        run: |
+          mkdir macos-rsm
+          result=0
+          for case_name in step rsm; do
+            "$RUNNER_TEMP/macos-user-rsm" "$case_name" > "macos-rsm/$case_name.json" || result=1
+            cat "macos-rsm/$case_name.json"
+          done
+          exit "$result"
+      - name: Retain the two signal frames
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: intel-hvf-branch-rsm-${{ matrix.image }}
-          path: hvf-execution.json
+          name: macos-user-rsm-${{ matrix.image }}
+          path: macos-rsm
           if-no-files-found: error
           retention-days: 14
 
@@ -191,7 +197,7 @@ jobs:
           retention-days: 14
 
   software:
-    if: ${{ !inputs.hvf_rsm && !inputs.linux_branch_step && !inputs.capabilities_only && !inputs.hosted_hardware }}
+    if: ${{ !inputs.macos_user_rsm && !inputs.linux_branch_step && !inputs.capabilities_only && !inputs.hosted_hardware }}
     name: NeverD x86 software semantics / Linux x64
     runs-on: ubuntu-24.04
     timeout-minutes: 320
