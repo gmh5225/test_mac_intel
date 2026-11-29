@@ -1,11 +1,11 @@
 name: NeverSight LLVM MIPS source tests
 on:
   push:
-    branches: [codex/mips-r22-fp-select]
+    branches: [codex/mips-r22-fp-word-encoding]
 permissions:
   contents: read
 env:
-  LLVM_REVISION: 54ef5d505c454666555ade0b5de77f18ae8e393c
+  LLVM_REVISION: 305c231283a1fa31d6052ff78446c307715a484e
 jobs:
   test:
     strategy:
