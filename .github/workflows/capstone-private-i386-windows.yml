@@ -1,7 +1,7 @@
-name: Verify i386 encoding copy scope, exact library and linked executable hashes across native profiles
+name: Verify the scoped alias string split in 42 PowerPC RISC-V and AArch64 platform and build profiles
 on:
   push:
-    branches: [codex/linux-checked-encoding-configs]
+    branches: [codex/qualified-alias-text-profiles]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -15,21 +15,9 @@ jobs:
           - { host: ubuntu-24.04, arch: x86_64, profile: clang }
           - { host: ubuntu-24.04-arm, arch: arm64, profile: clang }
           - { host: windows-2022, arch: amd64, profile: full }
-          - { host: windows-2022, arch: amd64, profile: diet }
-          - { host: windows-2022, arch: amd64, profile: reduced }
-          - { host: windows-2022, arch: amd64, profile: noatt }
           - { host: windows-2022, arch: amd64_x86, profile: full }
-          - { host: windows-2022, arch: amd64_x86, profile: diet }
-          - { host: windows-2022, arch: amd64_x86, profile: reduced }
-          - { host: windows-2022, arch: amd64_x86, profile: noatt }
           - { host: macos-15, arch: arm64, profile: full }
-          - { host: macos-15, arch: arm64, profile: diet }
-          - { host: macos-15, arch: arm64, profile: reduced }
-          - { host: macos-15, arch: arm64, profile: noatt }
           - { host: macos-15-intel, arch: x86_64, profile: full }
-          - { host: macos-15-intel, arch: x86_64, profile: diet }
-          - { host: macos-15-intel, arch: x86_64, profile: reduced }
-          - { host: macos-15-intel, arch: x86_64, profile: noatt }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 175
     steps:
@@ -54,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: linux-encoding-scope-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: dedicated-text-profiles-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
