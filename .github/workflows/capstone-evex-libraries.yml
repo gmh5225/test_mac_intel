@@ -1,7 +1,7 @@
-name: Verify remaining-input and output-limit fixes in normally linked binaries including recovered OpenSSL ranges
+name: Measure direct built-in Intel decoding and printing on normally linked real programs and restored OpenSSL functions
 on:
   push:
-    branches: [codex/linked-array-boundary-conditions]
+    branches: [codex/canonical-full-decoder-real-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: linked-array-boundaries-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: canonical-intel-full-decoder-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

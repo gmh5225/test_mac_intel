@@ -75,22 +75,29 @@ try:
 
     from training import fetch
     foreign=fetch(r,w);assert len(foreign)==5;save('foreign-corpus',foreign)
-    run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'bulk.cpp','-o',w/'bulk.o')
-    libs={}
-    for stage in ('base','minimal','fixed'):
-        if stage!='base':
-            if stage=='fixed':run('git','-C',base,'apply','--index','--reverse',r/'minimal.patch')
-            item=q if stage=='fixed' else rd(r/'minimal.json')
-            patch=r/('candidate.patch' if stage=='fixed' else 'minimal.patch');assert sha(patch)==item['sha256']
-            run('git','-C',base,'apply','--index',patch)
-            assert get('git','-C',base,'write-tree').strip()==item['tree']
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o');images={}
+    for stage in ('base','fixed'):
+        if stage=='fixed':
+            assert get('git','-C',base,'write-tree').strip()==parent['source']['tree'] and sha(r/'candidate.patch')==q['sha256']
+            run('git','-C',base,'apply','--index',r/'candidate.patch');assert get('git','-C',base,'write-tree').strip()==q['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        path=w/('bulk-'+stage);run('clang++',w/'bulk.o',lib,*flags,'-o',path)
-        libs[stage]=dict(archive=sha(lib),exe=sha(path))
-    for tag in ('base','fixed','minimal'):shutil.copy2(w/('bulk-'+tag),w/('bulk-'+tag+'-copy'))
-    save('bulk-images',libs)
-    from arrays import check
-    check(w,cases,foreign,save)
+        run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('iter-'+stage))
+        run('clang++',w/'foreign.o',lib,*flags,'-o',w/('foreign-'+stage))
+        run('clang','-O2','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,-Bsymbolic','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(stage+'.so'))
+        for t in ('iter','foreign'):shutil.copy2(w/(t+'-'+stage),w/(t+'-'+stage+'-copy'))
+        images[stage]=dict(archive=sha(lib),objects={p.relative_to(build).as_posix():sha(p)for p in build.rglob('*.c.o')},exe=sha(w/('iter-'+stage)),foreign=sha(w/('foreign-'+stage)))
+    objs=images['base']['objects'];assert [Path(k).name for k,v in objs.items()if images['fixed']['objects'][k]!=v]==['cs.c.o']
+    save('canonical-images',images)
+    for name in ('mode-changes','records-public','records-fixed'):
+        run('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
+    libs=[w/'base.so',w/'fixed.so'];guard=list(map(int,get(w/'mode-changes',*libs).split()));assert guard[0]==294912 and 0<guard[1]<guard[0];real={}
+    for name in (*m['samples'],'openssl-ifma-restored'):
+        _,f,rg,bits=cases[name+'/0']
+        real[name]={route:list(map(int,get(w/('records-'+route),*libs,f,rg,bits).split()))for route in ('public','fixed')}
+        assert all(len(a)==8 for a in real[name].values())
+    save('canonical-fields',dict(guard=guard,real=real))
+    from iterators import compare
+    compare(w,cases,foreign,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

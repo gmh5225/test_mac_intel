@@ -1,117 +1,72 @@
 diff --git a/cs.c b/cs.c
-index 00085b20..90500fbe 100644
+index 00085b20..b66480ef 100644
 --- a/cs.c
 +++ b/cs.c
-@@ -1738,8 +1738,10 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
- 
- 		// one more instruction disassembled
- 		c++;
--		if (count > 0 && c == count)
--			// already got requested number of instructions
-+		buffer += next_offset;
-+		size -= next_offset;
-+		offset += next_offset;
-+		if (!size || (count && c == count))
- 			break;
- 
- 		if (f == cache_size) {
-@@ -1775,9 +1777,6 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
- 		} else
- 			insn_cache++;
- 
--		buffer += next_offset;
--		size -= next_offset;
--		offset += next_offset;
- 	}
- 
- 	if (!c) {
-diff --git a/tests/unit/api.c b/tests/unit/api.c
-index 0a86e462..42f04697 100644
---- a/tests/unit/api.c
-+++ b/tests/unit/api.c
-@@ -81,6 +81,77 @@ static bool test_iterator_allocation(void)
- 	return cs_option(0, CS_OPT_MEM, (size_t)&mem) == CS_ERR_OK && ok;
+@@ -1093,6 +1093,55 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
+ #undef CS_SPLIT_TEXT
  }
  
-+/* Measure the actual first result array, including small-cache builds. */
-+static size_t first_array_bytes;
++#if defined(CAPSTONE_X86_COMPACT_SCALAR_ROWS) && !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE)
++#include "arch/X86/X86OutputOptions.h"
++#include <stdlib.h>
 +
-+static void *record_array_calloc(size_t count, size_t size)
++/* A custom allocator or naming function can change handle options while an
++ * instruction is being decoded. Select the direct calls only for the built-in
++ * implementation. */
++static bool x86_builtin_intel_output(cs_struct *h)
 +{
-+	if (!first_array_bytes)
-+		first_array_bytes = count * size;
-+	return calloc(count, size);
++	return (h->mode == CS_MODE_32 || h->mode == CS_MODE_64) &&
++	       !X86_OUTPUT_UNSUPPORTED(h, false) &&
++	       h->reg_name == X86_reg_name && h->insn_name == X86_insn_name &&
++	       h->group_name == X86_group_name &&
++	       cs_mem_malloc == malloc && cs_mem_calloc == calloc &&
++	       cs_mem_realloc == realloc && cs_mem_free == free;
 +}
 +
-+static void *bounded_array_realloc(void *ptr, size_t bytes)
++static bool x86_decode_builtin_intel(cs_struct *handle, const uint8_t *code,
++				     size_t size, cs_insn *insn,
++				     uint16_t *insn_size, bool batch)
 +{
-+	return bytes <= first_array_bytes ? realloc(ptr, bytes) : NULL;
-+}
-+
-+static bool test_completed_disassembly_array(void)
-+{
-+	const bool x86 = cs_support(CS_ARCH_X86);
-+	if (!x86 && !cs_support(CS_ARCH_AARCH64))
-+		return true;
-+	static const uint8_t arm_nop[] = { 0x1f, 0x20, 0x03, 0xd5 };
-+	static const uint8_t x86_nop[] = { 0x90 };
-+	const uint8_t *nop = x86 ? x86_nop : arm_nop;
-+	const size_t width = x86 ? sizeof(x86_nop) : sizeof(arm_nop);
-+	csh handle;
-+	if (cs_open(x86 ? CS_ARCH_X86 : CS_ARCH_AARCH64,
-+		    x86 ? CS_MODE_32 : CS_MODE_LITTLE_ENDIAN, &handle))
++	MCInst mci;
++	MCInst_InitX86(&mci);
++	mci.csh = handle;
++	mci.address = insn->address;
++	mci.flat_insn = insn;
++	if (!X86_getInstruction((csh)(uintptr_t)handle, code, size, &mci,
++				insn_size, insn->address, handle->getinsn_info))
 +		return false;
++	insn->size = *insn_size;
++	if (!X86_get_insn_id_no_detail(handle, insn, mci.Opcode))
++		X86_get_insn_id(handle, insn, mci.Opcode);
 +
-+	cs_opt_mem mem = { malloc, record_array_calloc, bounded_array_realloc,
-+			   free, vsnprintf };
-+	first_array_bytes = 0;
-+	bool ok = cs_option(0, CS_OPT_MEM, (size_t)&mem) == CS_ERR_OK;
-+	cs_insn *probe = NULL;
-+	size_t count = ok ? cs_disasm(handle, nop, width, 0, 0, &probe) : 0;
-+	cs_free(probe, count);
-+	const size_t capacity = first_array_bytes / sizeof(cs_insn);
-+	ok = count == 1 && capacity > 0;
-+	uint8_t *bytes = ok ? malloc((capacity + 1) * width) : NULL;
-+	ok = ok && bytes;
-+	if (ok) {
-+		for (size_t i = 0; i <= capacity; ++i)
-+			memcpy(bytes + i * width, nop, width);
-+	}
-+	for (unsigned detail = 0; ok && detail < 2; ++detail) {
-+		ok = cs_option(handle, CS_OPT_DETAIL,
-+			       detail ? CS_OPT_ON : CS_OPT_OFF) == CS_ERR_OK;
-+		for (size_t n = capacity; ok && n <= capacity + 1; ++n) {
-+			cs_insn *insns = NULL;
-+			count = cs_disasm(handle, bytes, n * width, 0x1000, 0,
-+					  &insns);
-+			if (n == capacity) {
-+				ok = count == n && cs_errno(handle) == CS_ERR_OK;
-+				for (size_t i = 0; ok && i < count; ++i)
-+					ok = insns[i].size == width &&
-+					     insns[i].address == 0x1000 + i * width;
-+			} else {
-+				ok = !count && !insns &&
-+				     cs_errno(handle) == CS_ERR_MEM;
-+			}
-+			cs_free(insns, count);
-+		}
-+	}
-+	free(bytes);
-+	mem.calloc = calloc;
-+	mem.realloc = realloc;
-+	ok = cs_option(0, CS_OPT_MEM, (size_t)&mem) == CS_ERR_OK && ok;
-+	cs_close(&handle);
-+	return ok;
++	SStream ss;
++	ss.buffer[0] = '\0';
++	ss.index = 0;
++	ss.is_closed = false;
++	ss.markup_stream = false;
++	ss.prefixed_by_markup = false;
++	ss.unsigned_num = false;
++	X86_Intel_printInst(&mci, &ss, handle->printer_info);
++	fill_insn(handle, insn, &ss, &mci, X86_postprinter, code,
++		  !mci.assembly[0]);
++	if (!batch || insn->id != X86_INS_VCMP)
++		insn->id += mci.popcode_adjust;
++	return true;
 +}
++#endif
 +
- static bool test_iterator_results(void)
- {
- 	static const struct {
-@@ -203,6 +274,7 @@ int main()
- 	result &= test_cs_mem_setup_fail();
- 	result &= test_iterator_allocation();
- 	result &= test_iterator_results();
-+	result &= test_completed_disassembly_array();
- 
- 	if (result) {
- 		printf("All tests passed.\n");
+ /* Keep the full decoder's stack frame off generated-output hits, while
+  * retaining the public iterator's scan code and private calling convention. */
+ #if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && defined(__x86_64__)
+@@ -1138,6 +1187,11 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 				return X86_decodeFixedRecord64(handle, code, size,
+ 							       insn, insn_size);
+ 		}
++#endif
++#if defined(CAPSTONE_X86_COMPACT_SCALAR_ROWS) && !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE)
++		if (x86_builtin_intel_output(handle))
++			return x86_decode_builtin_intel(handle, code, size, insn,
++							insn_size, batch);
+ #endif
+ 		MCInst_InitX86(&mci);
+ 	} else
