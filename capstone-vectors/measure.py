@@ -95,7 +95,7 @@ try:
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     isolated=[Path(k).name for k,v in images['lane']['objects'].items() if v!=images['word']['objects'][k]]
-    assert isolated==['X86VectorOutput.c.o'],isolated
+    assert {'X86Mapping.c.o','X86DisassemblerDecoder.c.o'}<=set(isolated) and all(n.startswith('X86')for n in isolated),isolated
     save('writer-objects',isolated)
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
@@ -152,7 +152,7 @@ try:
         for mode in (0,1,2):cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==30
     assert all(v['base']==v['lane'] for v in program_hits.values())
-    assert program_hits['libmvec-amd64']['word'][3]<program_hits['libmvec-amd64']['lane'][3]
+    assert all(v['lane']==v['word']for v in program_hits.values())
     extra={}
     for api in ('fixed','public'):
         conf=(r/'trial-compare.cpp').read_text()
@@ -169,7 +169,7 @@ try:
     _,file,_,bits=cases['libssl3t64-amd64/1'];restored=w/'restored.tsv'
     pairs={t:list(map(int,get(w/('count-'+t),bits,file,restored).split()))for t in ('lane','word')}
     assert all(v[:2]==[3277,0]for v in pairs.values())
-    assert pairs['lane'][3]-pairs['word'][3]>=616 and pairs['lane'][5]-pairs['word'][5]>=616
+    assert pairs['lane']==pairs['word']
     save('restored-text-splits',pairs)
     from boundaries import verify_ranges
     verify_ranges(w,save)

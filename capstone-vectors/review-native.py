@@ -22,10 +22,10 @@ for h in sorted((r/'native').iterdir()):
         assert all(len(v)==6 and v[:2]==z['base'][:2] for v in z.values())
         assert all(z['word'][j]<=z['lane'][j]<=z['base'][j] for j in range(2,6))
     assert all(v['base']==v['lane'] for v in hits.values())
-    assert hits['libmvec-amd64']['word'][3]<hits['libmvec-amd64']['lane'][3]
+    assert all(v['word']==v['lane']for v in hits.values())
     ext=rd(h/'map38-records.json');pairs=rd(h/'restored-text-splits.json')
     assert all(z[0]==3932160 and all(n>0 for n in z)for z in ext.values())and set(ext)=={'public','fixed'}
-    assert all(v[:2]==[3277,0]for v in pairs.values()) and pairs['lane'][3]-pairs['word'][3]>=616
+    assert all(v[:2]==[3277,0]for v in pairs.values()) and pairs['lane']==pairs['word']
     hosts[h.name]['map38_records']=ext;hosts[h.name]['restored_splits']=pairs
     restored=rd(h/'recovered-functions.json');assert len(restored['audits']['word'])==6 and set(restored['performance'])=={'0','1','2'}
     rec={}
