@@ -8,7 +8,7 @@ def measure(r,w,base,build,lib,ice,flags,cases,manifest,save):
     def run(*argv):sp.run(argv,check=True)
     def get(*argv):return sp.check_output(argv,text=True)
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'all-records.cpp','-ldl','-o',w/'all-records')
-    stages=('base','separate','unified','paired')
+    stages=('base','separate','isolated','single')
     spec=json.loads((r/'plan-sources.json').read_bytes());baseline={};inputs={n.rsplit('/',1)[0]:(f,rg,b)for n,(_,f,rg,b)in cases.items()}
     evidence={};fields={};timings={}
     for stage in stages:
@@ -56,7 +56,7 @@ def measure(r,w,base,build,lib,ice,flags,cases,manifest,save):
                     return list(map(int,get('setarch',os.uname().machine,'-R',program.select('base' if tag.startswith('fast') else tag),('iced' if mode==0 else 'fast') if tag.startswith('fast') else route,str(mode),str(n),f,rg,str(bits)).split()))
                 first=take('base',1);reps=max(1,math.ceil(10_000_000/first[0]))
                 expected={tag:take(tag,reps)[2:]for tag in tags};assert len({tuple(v[:3])for v in expected.values()})==1 and len({tuple(v)for t,v in expected.items()if not t.startswith('fast')})==1
-                rng=random.Random('i386-single-plan-row-lookup/'+key);cycles=[]
+                rng=random.Random('i386-all-three-consumers/'+key);cycles=[]
                 for _ in range(17):
                     order=tags.copy();rng.shuffle(order);block={}
                     for tag in order+order[::-1]:

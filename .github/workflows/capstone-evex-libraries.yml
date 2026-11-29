@@ -1,7 +1,7 @@
-name: Measure i386 encoding plans and immediate-row reuse in x86-only and six-architecture libraries
+name: Remove the final fixed i386 plan reference and verify the linked operand writer on eight runners
 on:
   push:
-    branches: [codex/i386-consume-selected-row]
+    branches: [codex/i386-last-scalar-plan-reference]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scalar-plan-consumer-${{ matrix.profile }}-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: scalar-final-reference-${{ matrix.profile }}-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
