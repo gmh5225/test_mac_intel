@@ -104,7 +104,7 @@ try:
         save('object-clients',suites)
         libs[st]=sha(lib);run('clang','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(st+'.so'))
         if st=='base':continue
-        pair=[w/'base.so',w/(st+'.so')];outputs[st]={};states[st]={}
+        pair=[w/('ifma.so' if st=='memory' else 'base.so'),w/(st+'.so')];outputs[st]={};states[st]={}
         switches[st]=list(map(int,get(w/'switches',*pair).split()));assert switches[st][0]>10000
         save('option-transitions',switches)
         vex[st]=list(map(int,get(w/'public-vex',*pair).split()))
