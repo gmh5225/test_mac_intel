@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Discover KVM's guest SVM capability and execute the original and exported VMRUN guest images."""
 import argparse
+from contextlib import ExitStack
 import fcntl
 import hashlib
 import json
@@ -12,8 +13,49 @@ import subprocess
 
 KVM_API_VERSION = 12
 KVM_GET_API_VERSION = 0xAE00
+KVM_CREATE_VM = 0xAE01
+KVM_CHECK_EXTENSION = 0xAE03
 KVM_GET_SUPPORTED_CPUID = 0xC008AE05
+KVM_CREATE_VCPU = 0xAE41
+KVM_GET_MSRS = 0xC008AE88
+KVM_SET_MSRS = 0x4008AE89
+KVM_SET_CPUID2 = 0x4008AE90
+KVM_CAP_X86_SMM = 117
+IA32_DEBUGCTL = 0x1D9
+DEBUGCTL_BTF = 1 << 1
 CPUID_ENTRY = struct.Struct("=10I")
+SINGLE_MSR = struct.Struct("=4IQ")
+
+
+def smm_branch_trace(kvm, cpuid):
+    """Check whether a fresh SMM-capable guest retains the branch-trace flag."""
+    if not fcntl.ioctl(kvm, KVM_CHECK_EXTENSION, KVM_CAP_X86_SMM):
+        return {"status": "no_smm"}
+    with ExitStack() as close:
+        vm = fcntl.ioctl(kvm, KVM_CREATE_VM, 0)
+        close.callback(os.close, vm)
+        cpu = fcntl.ioctl(vm, KVM_CREATE_VCPU, 0)
+        close.callback(os.close, cpu)
+        fcntl.ioctl(cpu, KVM_SET_CPUID2, cpuid, True)
+
+        def msr(request, value=0):
+            data = bytearray(SINGLE_MSR.pack(1, 0, IA32_DEBUGCTL, 0, value))
+            count = fcntl.ioctl(cpu, request, data, True)
+            return count, SINGLE_MSR.unpack(data)[-1]
+
+        count, initial = msr(KVM_GET_MSRS)
+        report = {"initial_get_count": count, "observations": []}
+        if count != 1:
+            return dict(report, status="msr_unavailable")
+        clear = initial & ~DEBUGCTL_BTF
+        for value in (clear, clear | DEBUGCTL_BTF, initial):
+            written, _ = msr(KVM_SET_MSRS, value)
+            read, seen = msr(KVM_GET_MSRS)
+            report["observations"].append(dict(requested=value, set_count=written,
+                                               get_count=read, observed=seen if read == 1 else None))
+        retained = all(row["set_count"] == row["get_count"] == 1 and
+                       row["observed"] == row["requested"] for row in report["observations"])
+        return dict(report, status="retained" if retained else "not_retained")
 
 
 def discover():
@@ -37,6 +79,11 @@ def discover():
             struct.pack_into("=I", data, 0, count)
             fcntl.ioctl(fd, KVM_GET_SUPPORTED_CPUID, data, True)
             size = struct.unpack_from("=I", data)[0]
+            try:
+                report["smm_branch_trace"] = smm_branch_trace(fd, data)
+            except OSError as error:
+                report["smm_branch_trace"] = {"status": "error", "errno": error.errno,
+                                              "diagnostic": error.strerror}
             for function, _, _, _, _, ecx, _, _, _, _ in CPUID_ENTRY.iter_unpack(
                     memoryview(data)[8:8 + size * CPUID_ENTRY.size]):
                 if function == 0x80000001:
