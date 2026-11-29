@@ -74,7 +74,7 @@ try:
     compiler=['clang','-std=c11','-O2','-I',src,'-I',src/'include']
     test=src/'tests/unit/x86_evex_vpcmp_id.c'
     unitdata=(r/'regression.c').read_bytes()
-    for label in ('base','clear','mapped'):
+    for label in ('base','rows','direct'):
         git('restore','--source','HEAD','--staged','--worktree','--','.')
         if label!='base':git('apply','--index',r/(label+'.patch'))
         assert git('write-tree')==q[label]['tree']
@@ -83,7 +83,7 @@ try:
         if label!='base':assert test.read_bytes()==unitdata
         run(*compiler,r/'regression.c',lib,'-o',t/'regression')
         rr=sp.run([t/'regression'],capture_output=True,text=True)
-        assert (rr.returncode!=0 and 'floating predicate keeps its public alias ID'in rr.stderr) if label=='base' else rr.returncode==0,(label,rr.returncode,rr.stderr)
+        assert (rr.returncode!=0 and 'floating predicate keeps its public alias ID'in rr.stderr and 'integer scan keeps signedness and element width'in rr.stderr) if label=='base' else rr.returncode==0,(label,rr.returncode,rr.stderr)
         save('regression-'+label,dict(rc=rr.returncode,stderr=rr.stderr))
         for exe,code in [('cap','cap.cpp'),('scan','corpus-scan.cpp')]:
             run('clang++','-O2','-std=c++17','-I',src,'-I',src/'include',r/code,lib,'-o',t/exe);capture(t/exe,t/(label+'-'+exe))
@@ -109,16 +109,16 @@ try:
                     return int(oldid)==int(newid)+1+(int(raw[offset-2:offset],16)&31)
                 if before!=bulk:groups['old-iterator-bulk']+=1
                 if before!=now:
-                    by_mode[str(bits)+'/'+origin]+=1
-                    if not corrected_float(before,now):record_problem('changed-public-record')
-                if bulk!=current:record_problem('changed-bulk-record')
-                if now!=current:record_problem('bulk-iterator')
-                if cm:
-                    if cm!=bm or bx!=cx or oldscan!=newscan or not now.split()[1].startswith('vpcmp'):record_problem('unexplained-scan')
-                    groups['inherited-integer-scan']+=1
-                    if origin.startswith('DecoderTest'):groups['inherited-original-integer']+=1
-                if ((bx>>8)!=(cx>>8) and before==now) or (bx&255)!=(cx&255):record_problem('scan')
+                    if not corrected_float(before,now):record_problem('changed-printed-record')
+                    else:groups['corrected-float']+=1
+                if bulk!=current or now!=current:record_problem('changed-bulk-record')
+                if cm or (bx&255)!=(cx&255):record_problem('scan-boundary-or-id')
                 if bm:groups['old-scan']+=1
+                if newscan!=oldscan:
+                    families=('vpcmpb','vpcmpub','vpcmpw','vpcmpuw','vpcmpd','vpcmpud','vpcmpq','vpcmpuq')
+                    if before=='-' or before!=bulk or before.split()[1] not in families or not bm or newscan!=(cx>>8):record_problem('invalid-integer-family')
+                    else:groups['corrected-integer-scan']+=1
+                if before!=now or newscan!=oldscan:by_mode[str(bits)+'/'+origin]+=1
                 if origin.startswith(('vex-','evex-')) and now!='-' and oracle!='-':
                     op=oracle.split()[1]
                     if now.split()[0]!=oracle.split()[0]:record_problem('oracle-length')
@@ -127,9 +127,9 @@ try:
                     kept[op]+=1
                 if origin.startswith('DecoderTest') and bm:groups['original-corpus-differences']+=1
         proof=dict(cases=len(records),groups=groups,examples=errors,changed=by_mode,iced_overlap=kept)
-        save('case-proof-'+label,proof);assert not errors and groups['old-iterator-bulk']>0 and len(kept)==12,proof
+        save('case-proof-'+label,proof);assert not errors and groups['old-iterator-bulk']==groups['corrected-float']==22414 and groups['corrected-integer-scan']==1738 and len(kept)==12,proof
         verdict[label]=proof
-    assert verdict['clear']==verdict['mapped']
-    save('complete',dict(source=q,host=platform.platform(),proof=verdict['clear']))
+    assert verdict['rows']==verdict['direct']
+    save('complete',dict(source=q,host=platform.platform(),proof=verdict['rows']))
 finally:
     n=sum(f.stat().st_size for f in t.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(t);save('cleanup',dict(bytes=n,removed=not t.exists()))

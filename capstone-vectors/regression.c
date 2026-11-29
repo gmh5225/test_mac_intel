@@ -99,6 +99,51 @@ static bool test_floating_compare(csh handle)
 	return ok;
 }
 
+static bool test_integer_scan(csh handle)
+{
+	static const struct {
+		uint8_t opcode;
+		unsigned int family[2];
+	} forms[] = {
+		{ 0x1e, { X86_INS_VPCMPUD, X86_INS_VPCMPUQ } },
+		{ 0x1f, { X86_INS_VPCMPD, X86_INS_VPCMPQ } },
+		{ 0x3e, { X86_INS_VPCMPUB, X86_INS_VPCMPUW } },
+		{ 0x3f, { X86_INS_VPCMPB, X86_INS_VPCMPW } },
+	};
+	bool ok = true;
+	if (!check(cs_option(handle, CS_OPT_TEXT, CS_OPT_OFF) == CS_ERR_OK,
+		   "disable instruction text"))
+		return false;
+	cs_insn *slot = cs_malloc(handle);
+	if (!check(slot != NULL, "allocate integer compare iterator"))
+		return false;
+	for (size_t i = 0; i < sizeof(forms) / sizeof(forms[0]); ++i) {
+		for (unsigned int w = 0; w < 2; ++w) {
+			uint8_t raw[] = { 0x62, 0xf3, (uint8_t)(0x6d | (w << 7)),
+					  0x4a, forms[i].opcode, 0xcb, 0x06 };
+			const uint8_t *cursor = raw;
+			size_t left = sizeof(raw);
+			uint64_t address = 0x1000;
+			cs_insn *many = NULL;
+			bool found = cs_disasm_iter(handle, &cursor, &left, &address, slot);
+			size_t count = cs_disasm(handle, raw, sizeof(raw), 0x1000, 1, &many);
+			if (cs_support(CS_SUPPORT_X86_REDUCE)) {
+				ok &= check(!found && count == 0, "reduced table omits integer compare");
+			} else {
+				ok &= check(found && count == 1 && left == 0 && address == 0x1000 + sizeof(raw),
+					    "integer scan consumes exactly one instruction");
+				if (found && count == 1)
+					ok &= check(slot->id == forms[i].family[w] &&
+						    many[0].id == forms[i].family[w],
+						    "integer scan keeps signedness and element width");
+			}
+			cs_free(many, count);
+		}
+	}
+	cs_free(slot, 1);
+	return ok;
+}
+
 int main(void)
 {
 	csh handle = 0;
@@ -127,6 +172,10 @@ int main(void)
 		success &= test_floating_compare(handle);
 	}
 #endif
+	if (cs_option(handle, CS_OPT_DETAIL, CS_OPT_OFF) == CS_ERR_OK)
+		success &= test_integer_scan(handle);
+	else
+		success = false;
 	cs_close(&handle);
 	return success ? 0 : 1;
 }

@@ -1,7 +1,7 @@
-name: Verify current floating compare family IDs in the iterator and bulk API against the iced decoder corpus
+name: Check typed packed integer scan IDs and floating iterator IDs against the source-built iced decoder
 on:
   push:
-    branches: [codex/vcmp-public-family-oracle]
+    branches: [codex/typed-compare-current-iced]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vcmp-family-next-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: typed-compare-next-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
