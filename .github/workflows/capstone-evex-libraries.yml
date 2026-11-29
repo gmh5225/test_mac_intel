@@ -1,7 +1,7 @@
-name: Verify linked PowerPC mapping objects and measure CPU-specific feature checks
+name: Compare Clang and GCC output for PowerPC generation predicates and time unique programs
 on:
   push:
-    branches: [codex/powerpc-generation-linked-members]
+    branches: [codex/ppc-generation-compiler-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -15,6 +15,10 @@ jobs:
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04, cc: gcc, replica: 1 }
+          - { host: ubuntu-24.04-arm, cc: gcc, replica: 1 }
+          - { host: ubuntu-24.04, cc: gcc, replica: 2 }
+          - { host: ubuntu-24.04-arm, cc: gcc, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -57,6 +61,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-members-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ppc-mode-compiler-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

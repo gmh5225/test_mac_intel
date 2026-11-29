@@ -73,7 +73,10 @@ try:
         assert imgs['base']['objects'].keys()==imgs['fixed']['objects'].keys()
         changed=[k for k,v in imgs['base']['objects'].items() if imgs['fixed']['objects'][k]!=v]
         assert imgs['base']['source']!=imgs['fixed']['source']
-        assert changed==['PPCMapping.c.o'],(recipe,changed,[(z['source'],z['archive'],z['feature_symbol'])for z in imgs.values()])
+        assert changed in ([],['PPCMapping.c.o']),changed
+        identical=not changed
+        assert identical==(imgs['base']['archive']==imgs['fixed']['archive'])==(imgs['base']['exe']==imgs['fixed']['exe'])
+        save('compiler-'+recipe,dict(command=os.environ['CC'],version=get(os.environ['CC'],'--version'),identical=identical,changed=changed))
         save('images',images);save('feature-decisions',predicate)
         for name,p in programs.items():
             for mode in (0,512,1024,2048,4096,8192,512|4096,1024|8192):
@@ -88,6 +91,7 @@ try:
                         assert len(entries)==vals[1]
                         save('rejected-'+recipe,dict(counts=Counter(line.split()[1]for line in entries),offsets=entries))
         save('record-compare',fields)
+        if identical:continue
         selected=FixedProgram(b,'program',lambda n,z:save(recipe+'-'+n,z))
         for name,p in programs.items():
             for mode in (0,1024,4096):
@@ -106,7 +110,9 @@ try:
                             pair=block.setdefault(tag,[0,0]);pair[0]+=v[0];pair[1]+=v[1]
                         blocks.append(block)
                     measurements[key]=dict(repetitions=n,cycles=blocks,checks=expected);save('times',measurements)
-    assert len(fields)==128 and len(measurements)==72
+    count=sum(36 for k in images if images[k]['base']['exe']!=images[k]['fixed']['exe'])
+    assert len(fields)==128 and len(measurements)==count
+    save('times',measurements)
     save('complete',dict(complete=True,source=q,host=isa,cpu=get('lscpu'),workloads=len(measurements)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file()and not f.is_symlink())
