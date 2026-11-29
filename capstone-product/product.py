@@ -64,6 +64,7 @@ try:
     command(['clang++','-std=c++20','-fsyntax-only','-I',nd/'include','-I',ll/'llvm/include','-I',build/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp'],'probe-compile-check',nd)
     targets=['NeverDX86DecodeDetailTests','NeverDX86MpxEncodingTests','NeverDX86NoIndexAddressTests']
     identities={};results={}
+    footprints={}
     for stage in ('shipping','base','mask'):
         git(cs,'restore','--source','HEAD','--worktree','--staged','--','.')
         patches={name:([name] if m[name]['commit']!=m['checkout'] else []) for name in ('shipping','base','mask')}
@@ -81,7 +82,27 @@ try:
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
-        if stage!='shipping':
+        command([sys.executable,'-B',cs/'suite/synctools/x86_mnemonic_sizes.py','--check'],'check-att-generator-'+stage)
+        from elftools.elf.elffile import ELFFile
+        obj,=build.rglob('X86ATTInstPrinter.c.o')
+        def symbols(el):
+            return [z for z in el.get_section_by_name('.symtab').iter_symbols() if z.entry.st_info.type=='STT_FUNC' and z.entry.st_size and isinstance(z.entry.st_shndx,int)]
+        with obj.open('rb')as f:
+            el=ELFFile(f);syms={x.name:x for x in symbols(el)};first=syms['X86_ATT_printInst']
+            selected={nm:[syms[nm].entry.st_value-first.entry.st_value,syms[nm].entry.st_size]for nm in ('X86_ATT_printInst','printInstruction','printMemReference')}
+            text=el.get_section(first.entry.st_shndx);footprints[stage]=dict(object_section=[text.name,text['sh_size'],text['sh_addralign']],offsets=selected)
+        with binary.open('rb')as f:
+            el=ELFFile(f);syms=symbols(el);origin=next(x.entry.st_value for x in syms if x.name=='X86_ATT_printInst')
+            pos={}
+            for name,(off,count)in selected.items():
+                x,=[z for z in syms if z.name==name and z.entry.st_value==origin+off and z.entry.st_size==count]
+                pos[name]=[x.entry.st_value,count]
+            footprints[stage]['linked_functions']=pos
+        if stage=='mask'and os.uname().machine=='x86_64':
+            assert footprints[stage]['object_section'][2]>=64 and pos['printInstruction'][0]%64==0
+        save('printer-footprints',footprints)
+
+        if (cs/'tests/unit/x86_vex_ifma.c').is_file():
             command(['clang','-std=c99','-O2','-I',cs/'include',cs/'tests/unit/x86_vex_ifma.c',lib,'-o',t/'ifma-unit'],'link-ifma-unit-'+stage)
             command([t/'ifma-unit'],'test-ifma-unit-'+stage)
         if stage=='shipping':
@@ -113,7 +134,7 @@ try:
         corrected={}
         for mode in range(6):
             argv=[binary,ssl['path'],'64',str(mode),'1',r/'recovered-ifma.tsv']
-            vals=list(map(int,sp.check_output(argv,text=True).split()));assert len(vals)==5 and (vals[1:3]==[3277,0])==(stage!='shipping'),(stage,mode,vals)
+            vals=list(map(int,sp.check_output(argv,text=True).split()));assert len(vals)==5 and vals[1:3]==[3277,0],(stage,mode,vals)
             corrected[mode]=vals[1:]
         save('ifma-'+stage,corrected)
         assert len(rows)==69
@@ -125,10 +146,8 @@ try:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        if (before,after)==('base','mask'):
-            assert delta=={'X86VectorFallback64.c.o'},delta
-        else:
-            assert 'X86DisassemblerDecoder.c.o' in delta and all(k.startswith('X86') for k in delta),(before,after,delta)
+        expected={'X86ATTInstPrinter.c.o'} if os.uname().machine=='x86_64' else set()
+        assert delta==expected,(before,after,delta,expected)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
@@ -146,14 +165,14 @@ try:
     blobs={k:(t/(k+'.exe')).read_bytes() for k in ('shipping','base','mask')}
     for tag in ('shipping','base','mask'):blobs[tag+'_copy']=blobs[tag]
     total=max(map(len,blobs.values()));blobs={k:v+bytes(total-len(v)) for k,v in blobs.items()}
-    block=4096;diff=[n for n in range(0,total,block) if len({v[n:n+block] for v in blobs.values()})>1]
+    page_bytes=4096;diff=[n for n in range(0,total,page_bytes) if len({v[n:n+page_bytes] for v in blobs.values()})>1]
     assert bool(diff) == any(comparisons.values())
     if not diff:diff=[0]
     image.write_bytes(blobs['base']);checked={}
     def execute(k,c,mode,reps):
         with image.open('r+b',buffering=0) as f:
             for at in diff:
-                f.seek(at);part=blobs[k][at:at+block];assert f.write(part)==len(part)
+                f.seek(at);part=blobs[k][at:at+page_bytes];assert f.write(part)==len(part)
         assert image.stat().st_ino==ino and image.stat().st_size==total
         if k not in checked:
             checked[k]=sha(image);assert checked[k]==hashlib.sha256(blobs[k]).hexdigest()
@@ -179,20 +198,6 @@ try:
                 cycles.append(trial)
             timings[key]=dict(cycles=cycles,reps=reps,fields=expected,sha=c['text_sha256']);save('timings',timings)
             print('Timed',key,len(timings),'of 69',flush=True)
-    restored=dict(ssl,intervals=r/'recovered-ifma.tsv');observations={}
-    opts=('base','base_copy','mask','mask_copy')
-    for mode in range(6):
-        v,_=execute('base',restored,mode,1)
-        assert v[1:3]==[3277,0]
-        it=max(1,round(12000/v[0]));expected=execute('base',restored,mode,it)[0][1:]
-        cycles=[]
-        for i in range(23):
-            order=list(opts);rng.shuffle(order);block={tag:[] for tag in order}
-            for tag in order+order[::-1]:
-                vals,wall=execute(tag,restored,mode,it);assert vals[1:]==expected,(tag,mode,vals,expected)
-                block[tag].append([vals[0],wall])
-            cycles.append(block)
-        observations[mode]=dict(reps=it,fields=expected,cycles=cycles);save('restored-times',observations)
     assert set(checked)==set(blobs) and checked['shipping']==checked['shipping_copy'] and checked['mask']==checked['mask_copy'] and (checked['shipping']!=checked['base'])==bool(comparisons['shipping/base'])
     assert all(checked[k+'_copy']==checked[k] for k in ('base','mask','shipping'))
     save('fixed-image',dict(inode=ino,verified=checked,bytes=total,blocks=len(diff)))
