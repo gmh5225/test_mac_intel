@@ -1,7 +1,7 @@
-name: Test i386 operand-form selection and paired register spelling in 17 source-built NeverD program workloads
+name: Verify AMD64 compact operand plans against the published NeverD program across 69 real workloads
 on:
   push:
-    branches: [codex/neverd-i386-operand-form-products]
+    branches: [codex/amd64-compact-output-neverd-products]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 3729d34fbda50e45e9c69d6f3f5a3682a40fd455
+          ref: fed6fe0a168a722bc786162d2171ea7065b5c3c8
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-operand-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: amd64-plan-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

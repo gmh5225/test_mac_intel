@@ -85,7 +85,7 @@ try:
             gen=cs/'suite/synctools/x86_simple_output.cpp'
             command(['clang++','-std=c++17','-O2','-I',cs/'include',gen,lib,'-o',t/'generator'],'compile-generator-'+stage)
             output=sp.check_output([t/'generator']);committed=(cs/'arch/X86/X86GenSimpleOutput.inc').read_bytes()
-            assert output==committed and b'#ifdef X86_I386_MODRM_PLANS' in output and (b'#ifdef X86_PAIR_TEXT32' in output)==(stage=='mask')
+            assert output==committed and b'#ifdef X86_AMD64_MODRM_PLANS' in output
             save('table-'+stage,dict(bytes=len(output),sha256=hashlib.sha256(output).hexdigest()))
         if stage=='shipping':
             import frozen_ssl64
@@ -128,9 +128,12 @@ try:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        assert delta=={'X86Vex32Output.c.o'},(before,after,delta)
+        x64=os.uname().machine=='x86_64'
+        active={'base'}|({'mask'}if x64 else set())
+        expected={'X86Sse64Output.c.o'} if (before in active)!=(after in active) else set()
+        assert delta==expected,(before,after,delta,expected)
+        assert (a['archive']!=b['archive'])==(a['exe']!=b['exe'])==bool(expected)
         comparisons[before+'/'+after]=sorted(delta)
-    assert set(comparisons['shipping/mask'])==set(comparisons['shipping/base'])|set(comparisons['base/mask'])
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
     from product_layout import all_functions
@@ -170,7 +173,7 @@ try:
             first,_=execute('base',c,mode,1)
             reps=max(1,round(15000/first[0]));expected=execute('base',c,mode,reps)[0][1:]
             focus=c['name'].startswith('ppc64el-') or c['name'] in ('putty-64-0.85','putty-32-0.85','libssl3t64-i386','libmvec-amd64','jpeg-avx2-i386')
-            count=35 if mode in (1,2) and c['selector']==32 else 17;cycles=[]
+            count=35 if mode in (1,2) and c['selector']==64 else 17;cycles=[]
             for rep in range(count):
                 order=list(blobs);rng.shuffle(order);trial={k:[]for k in order}
                 for stage in order+order[::-1]:
