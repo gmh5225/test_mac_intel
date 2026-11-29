@@ -1,64 +1,56 @@
-diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
-index dceebc42..26c79c01 100644
---- a/arch/X86/X86VectorOutput.c
-+++ b/arch/X86/X86VectorOutput.c
-@@ -22,6 +22,10 @@ struct PaddingOutput {
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 727b69e9..76b7b060 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -168,6 +168,13 @@ static bool writeMaskedByteMove(cs_struct *handle, const uint8_t *code,
+ }
+ #endif
  
- #include "X86GenVectorOutput.inc"
- #include "X86VectorRegisterOutput.h"
 +#if defined(__clang__) && !defined(CAPSTONE_X86_ONLY)
 +#define X86_MIXED_SIB_TRANSFERS
-+#include "X86VexSibTransfer.h"
++static CS_PRESERVE_MOST bool decodeVexSibFallback64(
++	cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
++	uint16_t *insn_size, bool batch);
 +#endif
- 
- #ifndef CAPSTONE_X86_EVEX_MEMORY_OUTPUT
- static bool writeEvexBroadcast(const uint8_t *code, size_t size, cs_insn *insn,
-@@ -83,7 +87,7 @@ __attribute__((noinline))
++
+ /* The fixed-width AMD64 iterator has already tried its common records. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -274,7 +281,37 @@ fallback:
+ 		return cs_decode_full_insn_body(handle, code, size, insn,
+ 						insn_size, batch);
  #endif
- static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
- 				  cs_insn *insn, uint16_t *insn_size,
--				  const struct X86SimpleRegister *regs)
-+				  const struct X86SimpleRegister *regs, bool wide)
- {
- 	const bool fma = code[0] == 0xc4;
- 	const unsigned prefix = fma ? 3 : 2;
-@@ -93,9 +97,9 @@ static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
- 	if (fma) {
- 		if ((code[1] & 0x1f) != 2 || (flags & 0x83) != 1 ||
- 		    code[prefix] != 0xa8)
--			return false;
-+			goto other_transfer;
- 	} else if ((flags & 0x7b) != 0x78 || code[prefix] != 0x28) {
--		return false;
-+		goto other_transfer;
- 	}
- 	const unsigned modrm = code[prefix + 1];
- 	const unsigned sib = code[prefix + 2];
-@@ -180,6 +184,18 @@ static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
- 		op->access = (cs_ac_type)row->access[reg_count];
- 	}
- 	return true;
-+other_transfer:
 +#ifdef X86_MIXED_SIB_TRANSFERS
-+	/* These AMD64 VEX map 1 transfers use the same SIB text and detail
-+	 * writer as the dedicated backend. Its caller supplies a complete SIB. */
-+	if (wide && regs && (code[0] == 0xc5 ||
-+	     (code[0] == 0xc4 && (code[1] & 31) == 1)) &&
-+	    code[prefix + 1] < 0xc0 && (code[prefix + 1] & 7) == 4)
-+		return writeVexSibTransfer(code, size, prefix, insn, insn_size, regs);
++	return decodeVexSibFallback64(handle, code, size, insn, insn_size, batch);
 +#else
-+	(void)wide;
++	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
 +#endif
-+	return false;
++}
++#ifdef X86_MIXED_SIB_TRANSFERS
++/* The common record readers precede this optional AMD64 fallback. */
++#if defined(__ELF__)
++#pragma clang section text = ".cs_x86_sib_fallback64_text" rodata = \
++	".cs_x86_sib_fallback64_rodata"
++#endif
++#include "X86VexSibTransfer.h"
++
++static __attribute__((noinline)) CS_PRESERVE_MOST bool decodeVexSibFallback64(
++	cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
++	uint16_t *insn_size, bool batch)
++{
++	if ((code[0] & 0xfe) == 0xc4) {
++		const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
++		if (size >= prefix + 3 &&
++		    (prefix == 2 || (code[1] & 31) == 1) &&
++		    code[prefix + 1] < 0xc0 && (code[prefix + 1] & 7) == 4 &&
++		    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++		    writeVexSibTransfer(code, size, prefix, insn, insn_size,
++					x86_simple_registers[3]))
++			return true;
++	}
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
  }
- 
- static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
-@@ -449,7 +465,7 @@ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 	if (size >= prefix + 2 && code[prefix + 1] >= 0xc0)
- 		return writeVexRegisterOutput(code, size, insn, insn_size,
- 					      prefix);
--	return writeVexIndexedOutput(code, size, insn, insn_size, regs);
-+	return writeVexIndexedOutput(code, size, insn, insn_size, regs, wide);
- }
- /* A regular base, an unmasked destination and a full 128-bit memory tuple.
-  * Indexed, absolute and RIP-relative addresses go through the ordinary reader. */
++#endif
++
+ #endif
+ #endif

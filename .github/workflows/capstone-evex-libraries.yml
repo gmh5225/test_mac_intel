@@ -1,7 +1,7 @@
-name: Collect per-form VEX hits and time the clean six-backend library on four Linux machines
+name: Measure the isolated AMD64 fallback, PE32 controls and final linked locations
 on:
   push:
-    branches: [codex/count-and-time-indexed-vex-transfers]
+    branches: [codex/amd64-final-indexed-vex-record]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: verified-indexed-vex-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: late-indexed-vex-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

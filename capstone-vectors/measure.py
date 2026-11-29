@@ -66,13 +66,17 @@ try:
     def image(tag):
         out=w/(tag+'.so')
         run('clang','-O2','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',out)
+        if tag in ('prior','now'):
+            from layout import symbols
+            unit,=build.rglob('X86VectorFallback64.c.o')
+            save('layout-'+tag,dict(program=symbols(w/'runner'),unit=symbols(unit,True)))
         return dict(archive=sha(lib),objects={t.relative_to(build).as_posix():sha(t) for t in build.rglob('*.c.o')},program=sha(w/'runner'))
     before=image('prior');pat=r/'candidate.patch';assert sha(pat)==q['sha256']
     run('git','-C',base,'apply','--index',pat);assert get('git','-C',base,'write-tree').strip()==q['tree']
     run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner');after=image('now')
     changed=[name for name,k in before['objects'].items() if k!=after['objects'][name]]
-    assert {Path(k).name for k in changed}=={'X86VectorOutput.c.o'} and set(before['objects'])==set(after['objects']),(changed,platform.machine())
+    assert {Path(k).name for k in changed}=={'X86VectorFallback64.c.o'} and set(before['objects'])==set(after['objects']),(changed,platform.machine())
     save('objects',dict(before=before,after=after,changed=changed,source=q))
     for name in ('mask-guard','records-public','records-fixed'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
@@ -86,7 +90,7 @@ try:
         assert all(len(v)==8 for v in real[name].values())
     save('differential',dict(mask_guard=trial,programs=real))
     # Compile a second image for counting. The clocked executable keeps the original bytes.
-    src=base/'arch/X86/X86VectorOutput.c';v=src.read_text();include_marker='#include "X86VexSibTransfer.h"';assert v.count(include_marker)==1
+    src=base/'arch/X86/X86VectorFallback64.c';v=src.read_text();include_marker='#include "X86VexSibTransfer.h"';assert v.count(include_marker)==1
     src.write_text(v.replace(include_marker,'__attribute__((visibility("default"))) uint64_t measure_transfer_hits[7];'+chr(10)+'#define COUNT_MIXED_SIB'+chr(10)+include_marker))
     header=base/'arch/X86/X86VexSibTransfer.h';v=header.read_text();mark=chr(10)+chr(9)+'return true;';assert v.count(mark)==1
     header.write_text(v.replace(mark,chr(10)+'#ifdef COUNT_MIXED_SIB'+chr(10)+chr(9)+'++measure_transfer_hits[form];'+chr(10)+'#endif'+mark))

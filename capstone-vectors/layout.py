@@ -1,25 +1,23 @@
+from hashlib import sha256
 from pathlib import Path
+from elftools.elf.elffile import ELFFile
 
+def symbols(path, all_functions=False):
+    with path.open('rb') as file:
+        elf=ELFFile(file)
+        table=elf.get_section_by_name('.symtab')
+        names={'X86_decodeOutputMiss64','decodeVexSibFallback64','writeVexSibTransfer','tryOutput32','tryOutput64','X86_disasmIterText','cs_disasm_iter','X86_reg_access','X86_writeVectorOutput','writeVexIndexedOutput','X86_disasmIter32','X86_getInstruction','cs_decode_full_insn'}
+        rows={}
+        section_bytes={}
+        for sym in table.iter_symbols():
+            idx=sym['st_shndx'];size=sym['st_size']
+            if sym['st_info']['type']!='STT_FUNC' or not isinstance(idx,int) or not size:continue
+            if not all_functions and sym.name not in names:continue
+            section=elf.get_section(idx);start=sym['st_value']-section['sh_addr']
+            if idx not in section_bytes:section_bytes[idx]=section.data()
+            code=section_bytes[idx][start:start+size]
+            assert len(code)==size
+            rows.setdefault(sym.name,[]).append(dict(address=sym['st_value'],length=size,sha256=sha256(code).hexdigest(),section=section.name))
+        assert 'X86_decodeOutputMiss64' in rows
+        return rows
 
-def linked_layout(before, after, label):
-    from collections import defaultdict
-    import re
-    assert label == 'memory'
-
-    def symbols(path, kinds):
-        result = defaultdict(list)
-        for line in Path(path).read_text().splitlines():
-            match = re.match(r'([0-9a-fA-F]+) ([0-9a-fA-F]+) (\S) (.+)$', line)
-            if match and match[3] in kinds:
-                result[match[4]].append((match[3], int(match[1], 16), int(match[2], 16)))
-        return dict(result)
-
-    result = dict(captured=True, criterion='Report every linked symbol position independently of object identity; iterator code intentionally changes.')
-    for category, kinds in (('text', 'tTwW'), ('readonly', 'rR'), ('writable', 'bBdDgGsSvV')):
-        left, right = symbols(before, kinds), symbols(after, kinds)
-        common = left.keys() & right.keys()
-        result[category] = dict(original_symbols=len(left), unchanged=sum(left[k] == right[k] for k in common),
-            changed=[dict(symbol=k, before=left[k], after=right[k]) for k in sorted(common) if left[k] != right[k]],
-            added=[dict(symbol=k, positions=right[k]) for k in sorted(right.keys() - left.keys())],
-            removed=[dict(symbol=k, positions=left[k]) for k in sorted(left.keys() - right.keys())])
-    return result
