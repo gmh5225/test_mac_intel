@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e565d13fcde7ee779fc49256900b60803446fee0..91debe69d9e3276be9289f59497397bbd361aa99 100644
+index e565d13fcde7ee779fc49256900b60803446fee0..bd298813d3d8a590923c69afd6588b9b592f5858 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1140,8 +1140,15 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1140,6 +1140,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
     AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
      target_compile_definitions(capstone_build_settings INTERFACE
          "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
@@ -12,13 +12,8 @@ index e565d13fcde7ee779fc49256900b60803446fee0..91debe69d9e3276be9289f59497397bb
 +    endif()
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-+        # The fixed AMD64 fallback has already identified a three-byte VEX prefix.
-+        set_property(SOURCE arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_RECORD>")
          set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD>")
-         set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-@@ -1163,9 +1170,12 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1163,9 +1167,12 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
      else()
          set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
@@ -51,27 +46,8 @@ index 654caa7e25bc9aed5fceb8eef80c30ee00778e6a..d65bd4ae1da2033bdb336e2571a85767
  #include "PPCGenDirectDecoder.inc"
  
  DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
-diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index 8a139246d7856a4de5e64f85e7491fbd32fe8492..45bf8c71deebc2f05f3af23a705cc2ff97261036 100644
---- a/arch/X86/X86SimpleOutput.h
-+++ b/arch/X86/X86SimpleOutput.h
-@@ -96,6 +96,14 @@ X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 			      const struct X86SimpleRegister regs[4][16],
- 			      bool wide);
- 
-+#ifdef X86_VEX3_MEMORY_RECORD
-+/* The fixed AMD64 fallback has identified C4. */
-+CAPSTONE_INTERNAL bool
-+X86_writeVex3Record64(cs_struct *handle, const uint8_t *code, size_t size,
-+		      cs_insn *insn, uint16_t *insn_size,
-+		      const struct X86SimpleRegister regs[4][16]);
-+#endif
-+
- /* Six bytes, bare EVEX, register ModR/M and 64-bit mode were checked by the iterator. */
- CAPSTONE_INTERNAL bool X86_writePlainEvexRegisters(cs_struct *handle,
- 						   const uint8_t *code,
 diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 727b69e9678d9c1e1765b6b5445a905fab15b0ef..4d4ef968a89e194ec57081227d06b89cedf2c32f 100644
+index 727b69e9678d9c1e1765b6b5445a905fab15b0ef..1a5d1b3fe2a86d6c107abfeee5088474e9dadbb9 100644
 --- a/arch/X86/X86VectorFallback64.c
 +++ b/arch/X86/X86VectorFallback64.c
 @@ -27,7 +27,7 @@
@@ -83,7 +59,7 @@ index 727b69e9678d9c1e1765b6b5445a905fab15b0ef..4d4ef968a89e194ec57081227d06b89c
  #include "X86VexBaseMemory.h"
  #endif
  #define X86_LEGACY_PACKED_MEMORY
-@@ -212,17 +212,26 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -212,8 +212,10 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
  	if (size >= 10 && code[0] == 0x62 && (code[5] & 0xc7) == 5 &&
  	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
  		return true;
@@ -96,22 +72,6 @@ index 727b69e9678d9c1e1765b6b5445a905fab15b0ef..4d4ef968a89e194ec57081227d06b89c
  	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
  	    writeVexBaseMemory(code, size, 3, insn, insn_size,
  			       x86_simple_registers[3]))
- 		return true;
- #endif
-+#ifdef X86_VEX3_MEMORY_RECORD
-+	if (code[0] == 0xc4 &&
-+	    X86_writeVex3Record64(handle, code, size, insn, insn_size,
-+				  x86_simple_registers))
-+		return true;
-+#else
- 	if (code[0] == 0xc4 &&
- 	    X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
- 					  x86_simple_registers, true))
- 		return true;
-+#endif
- 	if (size >= 4 && (code[0] == 0x66 || (code[0] & 0xfe) == 0xf2)) {
- 		const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
- 		const unsigned offset = 4 + (rex != 0);
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
 index 6c0006afaf1b7da90ef91978e27eb4f12bb01202..d77e3434ba69e91a38a4464b1ef16578d96eb696 100644
 --- a/arch/X86/X86Vex32Output.c
@@ -126,35 +86,3 @@ index 6c0006afaf1b7da90ef91978e27eb4f12bb01202..d77e3434ba69e91a38a4464b1ef16578
  CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
  					size_t *size, uint64_t *address,
  					cs_insn *insn)
-diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
-index 3fe8460ff01fb2977252a1fc9d86809ada073ee8..182a664132f18e938c781331601504ecb3dcb5bd 100644
---- a/arch/X86/X86VexRegisterImmediate.c
-+++ b/arch/X86/X86VexRegisterImmediate.c
-@@ -108,5 +108,27 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 	writeUnsignedImmediate(out, code[5]);
- 	return true;
- }
-+#ifdef X86_VEX3_MEMORY_RECORD
-+#include "X86VexBaseMemory.h"
-+
-+bool X86_writeVex3Record64(cs_struct *handle, const uint8_t *code, size_t size,
-+			  cs_insn *insn, uint16_t *insn_size,
-+			  const struct X86SimpleRegister regs[4][16])
-+{
-+	if (size < 5)
-+		return false;
-+	if (code[4] < 0xc0) {
-+		/* Map 0F38, W1, 66, B4/B5 select the two IFMA memory rows. */
-+		if ((code[1] & 31) != 2 || (code[2] & 0x83) != 0x81 ||
-+		    (code[3] & 0xfe) != 0xb4)
-+			return false;
-+		return !X86_OUTPUT_UNSUPPORTED(handle, false) &&
-+		       writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
-+	}
-+	return X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
-+					     regs, true);
-+}
-+#endif
-+
- #endif
- #endif
