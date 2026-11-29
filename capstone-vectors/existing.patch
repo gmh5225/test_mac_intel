@@ -1,0 +1,90 @@
+diff --git a/arch/X86/X86OutputIterator.c b/arch/X86/X86OutputIterator.c
+index 8c6444ab6c85406ad96887fc87424c586e766cb6..26cb275c1efcc70c8309062734ab1bbde41d8681 100644
+--- a/arch/X86/X86OutputIterator.c
++++ b/arch/X86/X86OutputIterator.c
+@@ -39,6 +39,10 @@ CAPSTONE_INTERNAL bool X86_disasmIter(csh ud, const uint8_t **code,
+ 	if (handle && handle->arch == CS_ARCH_X86 && !handle->no_text)
+ 		return cs_disasm_iter_core(ud, code, size, address, insn);
+ #endif
++#ifdef CS_HAS_BOUND_X86_CURSOR
++	return cs_read_generic_cursor(ud, code, size, address, insn);
++#else
+ 	return cs_disasm_iter(ud, code, size, address, insn);
++#endif
+ }
+ #endif
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index a66fb87b219dc3e1a9ab3728f12dc7352d5ff48e..2d21c649739cdd9efc1717a2846e9c8e9c507913 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -288,12 +288,4 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+ #endif
+ 	return X86_disasmIter32(ud, code, size, address, insn);
+ }
+-
+-#ifdef CS_HAS_BOUND_X86_CURSOR
+-bool X86_readPublicCursor64(csh ud, const uint8_t **code, size_t *size,
+-			uint64_t *address, cs_insn *insn)
+-{
+-	return cs_disasm_iter_core(ud, code, size, address, insn);
+-}
+-#endif
+ #endif
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 67c387de0f28237c6eda53b54ad09c49a2294271..6c0006afaf1b7da90ef91978e27eb4f12bb01202 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -242,12 +242,4 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
+ #endif
+ 	return X86_disasmIter(ud, code, size, address, insn);
+ }
+-
+-#ifdef CS_HAS_BOUND_X86_CURSOR
+-bool X86_readPublicCursor32(csh ud, const uint8_t **code, size_t *size,
+-			uint64_t *address, cs_insn *insn)
+-{
+-	return cs_disasm_iter_core(ud, code, size, address, insn);
+-}
+-#endif
+ #endif
+diff --git a/cs.c b/cs.c
+index e273e461730f4dbb0e88dfad1474eb1fdb000cdd..e4d1c5c31c9024257c0a2657493f77fd87699549 100644
+--- a/cs.c
++++ b/cs.c
+@@ -983,6 +983,9 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
+ #endif
+ 
+ #include "cs_disasm_internal.h"
++#ifdef CS_HAS_BOUND_X86_CURSOR
++#include "arch/X86/X86ScanAdapter.h"
++#endif
+ 
+ #ifdef CS_HAS_BOUND_X86_CURSOR
+ /* Only width and option changes change the reader. Each writer still checks
+@@ -992,9 +995,9 @@ static void select_iter_reader(cs_struct *handle)
+ 	handle->iter_cursor = cs_read_generic_cursor;
+ 	if (handle->arch == CS_ARCH_X86 && !handle->no_text && !handle->skipdata) {
+ 		if (handle->mode == CS_MODE_32)
+-			handle->iter_cursor = X86_readPublicCursor32;
++			handle->iter_cursor = X86_disasmIter32;
+ 		else if (handle->mode == CS_MODE_64)
+-			handle->iter_cursor = X86_readPublicCursor64;
++			handle->iter_cursor = X86_disasmIterText;
+ 	}
+ }
+ #endif
+diff --git a/cs_priv.h b/cs_priv.h
+index 6971881db3adee0fef17a70fad78231cffeadeab..6a1c073bc1d07d40a9924c1d6953c4ba032ad771 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -172,10 +172,6 @@ struct cs_struct {
+ };
+ 
+ #ifdef CS_HAS_BOUND_X86_CURSOR
+-CAPSTONE_INTERNAL bool X86_readPublicCursor32(csh ud, const uint8_t **code, size_t *size,
+-			uint64_t *address, cs_insn *insn);
+-CAPSTONE_INTERNAL bool X86_readPublicCursor64(csh ud, const uint8_t **code, size_t *size,
+-			uint64_t *address, cs_insn *insn);
+ CAPSTONE_INTERNAL bool cs_read_generic_cursor(csh ud, const uint8_t **code, size_t *size,
+ 			uint64_t *address, cs_insn *insn);
+ #endif
