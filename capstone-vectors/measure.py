@@ -65,6 +65,12 @@ try:
     assert len(cases)==18
     from observe import measure_all
     measure_all(r,w,cases,save)
+    patch=r/'candidate.patch';assert sha(patch)==q['sha256']
+    run('git','-C',base,'apply','--reverse','--index',patch);assert get('git','-C',base,'write-tree').strip()==m['previous_tree']
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'prior-runner')
+    from pair import compare_releases
+    compare_releases(w,cases,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
