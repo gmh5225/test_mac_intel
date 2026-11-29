@@ -44,8 +44,6 @@ static void observe(Session &a, Session &b, const uint8_t *p, unsigned n,
 int main(int argc,char **argv){
     if(argc!=3)return 2;
     Api old(argv[1]),trial(argv[2]);
-    old.next=old.sym<decltype(old.next)>("cs_disasm_iter");
-    trial.next=trial.sym<decltype(trial.next)>("cs_disasm_iter");
     long page=sysconf(_SC_PAGESIZE);
     auto mem=static_cast<uint8_t*>(mmap(nullptr,2*page,PROT_READ|PROT_WRITE,
                                          MAP_PRIVATE|MAP_ANONYMOUS,-1,0));
