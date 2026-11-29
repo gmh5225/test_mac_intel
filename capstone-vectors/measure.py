@@ -18,7 +18,7 @@ try:
     assert get('git','-C',base,'rev-parse','HEAD').strip()==m['checkout_commit'] and get('git','-C',base,'write-tree').strip()==m['checkout_tree']
     assert get('git','-C',root,'rev-parse','HEAD').strip()==dev
     parent=m['checkout_commit']
-    for st in ('ifma','vector'):
+    for st in ('ifma',):
         q0=rd(r/(st+'.json'));patch=r/(st+'.patch');assert q0['parent']==parent and sha(patch)==q0['sha256']
         run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==q0['tree'];parent=q0['commit']
     assert parent==m['base_commit']
@@ -38,7 +38,8 @@ try:
     (ad/'Cargo.toml').write_text((r/'Cargo.toml').read_text().replace('ICED_ROOT',str(ice)))
     run('cargo','build','--release','--locked',cwd=ad)
     ice_lib=ad/'target/release/libiced_compare.a'
-    shutil.copyfile(r/'driver.cpp',w/'driver.cpp')
+    original=(r/'driver.cpp').read_text();site='Result timed=run(reps);';assert original.count(site)==1
+    (w/'driver.cpp').write_text('#include <valgrind/callgrind.h>\n'+original.replace(site,'CALLGRIND_START_INSTRUMENTATION; CALLGRIND_ZERO_STATS; Result timed=run(reps); CALLGRIND_DUMP_STATS_AT("measure"); CALLGRIND_STOP_INSTRUMENTATION;'))
     flags=['-lpthread','-lm']+(['-framework','Security','-framework','CoreFoundation','-liconv']if sys.platform=='darwin'else['-ldl','-no-pie'])
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
     for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
@@ -81,13 +82,7 @@ try:
     index=r/'putty-complete.tsv'
     assert sha(index)=='cd0a2801739c0079643c89e82fbd0a0af727553d23e61e99ba312dc64f1042bb' and len(index.read_text().splitlines())==2430
     for mode in (0,1,2):cases['putty-complete/'+str(mode)]=(mode,binary,index,bits)
-    # Keep the reference driver and library used to audit instruction boundaries pristine.
-    with (ad/'iced.rs').open('a') as f:f.write((r/'sampler.rs').read_text())
-    run('cargo','build','--release','--locked',cwd=ad)
-    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'paired.cpp',lib,ice_lib,*flags,'-o',w/'paired')
-    save('sampling-build',dict(lib=sha(lib),image=sha(w/'paired'),cpp=sha(r/'paired.cpp'),rust=sha(r/'sampler.rs'),stride=32,epochs=7,labels=['private','public','iced-fast','private-copy']))
-    clean=sha(w/'paired')
-    # Only the separate prepass binary links the counters and output probes.
+    clean=sha(w/'runner')
     target=base/'cs.c'
     original=target.read_text()
     tag='\t\tMCInst_InitX86(&mci);'
@@ -95,20 +90,9 @@ try:
     target.write_text('unsigned long long full_record_calls;\n'+original.replace(tag,'\t\t++full_record_calls;\n'+tag))
     run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'label.cpp',lib,*flags,'-o',w/'label')
-    assert sha(w/'paired')==clean
-    results={}
-    for name,(mode,data,spans,bits)in cases.items():
-        if not mode:continue
-        labels=w/'labels.tsv';run(w/'label',bits,str(mode),data,spans,labels)
-        rows=get(w/'paired',bits,str(mode),data,spans,labels).splitlines();kind,clock=rows.pop(0).split();assert kind=='clock' and int(clock)>0
-        forms={}
-        for row in rows:
-            key,n,*ts=row.split(chr(9))
-            assert key not in forms and len(ts)==4 and int(n)>0
-            forms[key]=[int(n),*map(int,ts)]
-        assert len(forms)>5;results[name]=dict(clock=int(clock),forms=forms)
-        save('instruction-samples',results)
-    assert len(results)==18
-    save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
+    assert sha(w/'runner')==clean
+    import windows
+    windows.inspect(r,w,cases,save)
+    save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),isa=platform.machine(),version=get('valgrind','--version'),archive=rd(e/'linked.json')['archive'],program=clean))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

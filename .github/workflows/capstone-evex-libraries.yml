@@ -1,7 +1,7 @@
-name: Locate remaining public and private formatter costs by actual record construction on PE and ELF
+name: Profile public and private output against iced Fast on identical classified windows of shipped code
 on:
   push:
-    branches: [codex/current-vex-fallback-sampled-cost]
+    branches: [codex/public-and-private-release-symbol-cost]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -47,6 +47,7 @@ jobs:
           persist-credentials: false
       - name: Build from source and time only verified common function boundaries
         run: |
+          if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
           "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
           "$RUNNER_TEMP/capstone-elf-venv/bin/python" capstone-vectors/measure.py
@@ -55,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: real-format-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-private-symbol-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
