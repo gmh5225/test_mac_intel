@@ -14,9 +14,9 @@ from xml.etree import ElementTree
 from software_semantics import EXECUTION_COUNTS, KVM_ORACLE, MODE
 
 NATIVE_TESTS = (
+    MODE + "SoftwareSmmSaveMapAndEditedRsmMatchKvm",
     KVM_ORACLE,
     MODE + "OriginalDeadlineMsrsAndPendingEdgesMatchKvm",
-    MODE + "SoftwareSmmSaveMapAndEditedRsmMatchKvm",
 )
 
 

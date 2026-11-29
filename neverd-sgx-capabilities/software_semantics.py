@@ -122,6 +122,19 @@ def main():
         [compiler, "--version"], text=True).strip(), "cases": []}
     failed = False
     for binary, names in TESTS.items():
+        if (binary == "NeverDX64PagedExecutionTests" and
+            (args.source / "lib/analysis/arch/x86_64/X86SgxSupervisor.cpp").is_file()):
+            names = names + [
+                MODE + "GuestWritesX2ApicAndPeerAcceptsAtBoundary",
+                "X86InterruptRouterTest.LogicalMulticastAndIpiShorthandsUseIndependentBanks",
+                "X86InterruptRouterTest.DeviceEdgesLevelsMaskAndDirectedEOI",
+                "X86ModeSgxThreadTest.ProtectionKeysUseSelectedStandardStateAndCPInfo",
+                "X86ModeSgxSupervisorTest.ConstructionMeasurementAndPageLifecycle",
+                "X86ModeSgxSupervisorTest.PrefixAndOperandFaultsDoNotPublishEPC",
+                "X86ModeSgxSupervisorTest.InitializesOnlyTheMeasuredEnclaveWithAnAuthorizedSignature",
+                "X86ModeSgxSupervisorTest.AuthenticatedPagingRelocationTrackingAndReplay",
+                "X86ModeSgxSupervisorTest.PagedSECSRetainsMeasurementOnADifferentEPCPage",
+            ]
         xml = output / (binary + ".xml")
         log = output / (binary + ".log")
         command = [args.build.resolve() / "bin" / binary, "--gtest_filter=" + ":".join(names),
