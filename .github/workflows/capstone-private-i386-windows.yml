@@ -1,7 +1,7 @@
-name: Verify scoped i386 plan selection and complete public output in nineteen Capstone configurations
+name: Verify AMD64 output plans with full instruction records across nineteen Windows macOS and Linux builds
 on:
   push:
-    branches: [codex/scoped-operand-plans-19-profiles]
+    branches: [codex/amd64-scalar-plans-19-profiles]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 6ab95846cfd6fe596b14fdca1515f146a4d06863
+          ref: 984571ce7b0e7ab3633c912cabe9ba770bec0745
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: scoped-i386-operand-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: packed-amd64-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

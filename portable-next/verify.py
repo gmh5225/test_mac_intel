@@ -37,13 +37,13 @@ try:
   run(os.sys.executable,'-B',s/'suite/synctools/x86_mapping_counts.py','--check')
   run(os.sys.executable,'-B',s/'suite/synctools/x86_mnemonic_sizes.py','--check')
   run('cmake','--build',b,'--target','capstone_static','capstone_shared',*units,'--parallel','4')
-  cc_entries=json.loads((b/'compile_commands.json').read_bytes());assert not any('X86_I386_MODRM_PLANS' in x['command'] for x in cc_entries)
+  cc_entries=json.loads((b/'compile_commands.json').read_bytes());assert not any('X86_AMD64_MODRM_PLANS' in x['command'] for x in cc_entries)
   result=sp.run(['ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],text=True,capture_output=True);(e/(tag+'-ctest.txt')).write_text(result.stdout+result.stderr)
   if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
   ns='1' if profile in ('noatt','diet') else '2'
   links={}
   for typ in ('static','shared'):
-   for driver in ('branches','secondary','operands'):
+   for driver in ('branches','secondary','operands','amd64'):
     src=r/(driver+'.c')
     win=os.name=='nt';exe=(b if win and typ=='shared'else w)/(f'{tag}-{typ}-{driver}.exe' if win else 'check')
     if win:
@@ -65,13 +65,13 @@ try:
    run('cmake','--build',active_build,'--target','capstone_static',*units,'--parallel','4')
    commands=json.loads((active_build/'compile_commands.json').read_bytes())
    assert {'X86VectorFallback64.c','X86MemoryFallback32.c'} <= {Path(v['file']).name for v in commands}
-   entries=json.loads((active_build/'compile_commands.json').read_bytes());selected=[Path(x['file']).name for x in entries if 'X86_I386_MODRM_PLANS' in x['command']]
-   assert set(selected)==({'X86Vex32Output.c'} if tag=='fixed' and os.uname().machine=='x86_64' else set()),(tag,selected)
+   entries=json.loads((active_build/'compile_commands.json').read_bytes());selected=[Path(x['file']).name for x in entries if 'X86_AMD64_MODRM_PLANS' in x['command']]
+   assert set(selected)==({'X86Sse64Output.c'} if tag=='fixed' and os.uname().machine=='x86_64' else set()),(tag,selected)
    result=sp.run(['ctest','--test-dir',active_build,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],capture_output=True,text=True)
    (e/(tag+'-static-ctest.txt')).write_text(result.stdout+result.stderr)
    if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
    active_rows[tag]={}
-   for driver in ('branches','secondary','operands'):
+   for driver in ('branches','secondary','operands','amd64'):
     exe=w/('active-'+driver);lib=active_build/'libcapstone.a'
     run('clang','-std=c11','-O2','-DTEST_PRIVATE','-I',s/'include',r/(driver+'.c'),lib,'-o',exe)
     observed={route:list(map(int,sp.check_output([exe,ns,str(i)]).split()))for i,route in enumerate(('public','fixed'))}
