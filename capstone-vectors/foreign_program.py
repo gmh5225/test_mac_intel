@@ -4,7 +4,7 @@ from elftools.elf.elffile import ELFFile
 from fixed_program import FixedProgram
 from profile_corpus import deb_binary
 def compare(r,w,save):
-    target=FixedProgram(w,'foreign',save);tags=[s+c for s in ('base', 'address', 'prefix')for c in ('','-copy')]
+    target=FixedProgram(w,'foreign',save);tags=[s+c for s in ('base', 'live', 'bound')for c in ('','-copy')]
     results={};fingerprints={}
     for sample in json.loads((r/'training.json').read_bytes()):
         arch=sample['arch'];mode='aarch64'if arch=='arm64'else arch
@@ -21,7 +21,9 @@ def compare(r,w,save):
             for _ in range(17):
                 rng.shuffle(tags);block={}
                 for t in tags+tags[::-1]:
-                    v=visit(t,n);assert v[2:]==truth and min(v[:2])>0
+                    try:v=visit(t,n)
+                    except sp.CalledProcessError as error:raise RuntimeError((arch,output,t,n)) from error
+                    assert v[2:]==truth and min(v[:2])>0
                     x=block.setdefault(t,[0,0]);x[0]+=v[0];x[1]+=v[1]
                 rows.append(block)
             results[arch+'/'+str(output)]=dict(reps=n,truth=truth,one=first[2:],blocks=rows)

@@ -1,16 +1,84 @@
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index e154cb216bd784732021a95f836b5fa627f5cc6a..6b06c4f9f9c6d861bcd2f11aeb57f6c6c6c3dd2e 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -213,7 +213,11 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 80cb4a0524020d7d67bce20469d7b916ee5326ff..691263cd0060851bd65305d5ebd9db492b4e990f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1148,6 +1148,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set(capstone_mixed_public_text ON)
+         set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
+             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_TEXT>")
++        target_compile_definitions(capstone_build_settings INTERFACE "$<$<CONFIG:Release>:X86_BOUND_PUBLIC_WIDTH>")
+     endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+diff --git a/arch/X86/X86Module.c b/arch/X86/X86Module.c
+index 6fcbe3f4925620ed76c9cd1633eb0d4dd4c3b403..67eb0f63d0bb8d3a4095bc5b9d36b354bad04211 100644
+--- a/arch/X86/X86Module.c
++++ b/arch/X86/X86Module.c
+@@ -10,6 +10,13 @@
+ #include "X86Mapping.h"
+ #include "X86Module.h"
  
- 	handle->errnum = CS_ERR_OK;
- 
-+#if defined(CS_HAS_X86_TEXT_ITER) && defined(CS_DECODE_SCAN_IMPL)
-+	const bool scan = handle->public_iter_kind == CS_PUBLIC_ITER_SCAN;
-+#else
- 	const bool scan = use_x86_scan(handle);
++#ifdef X86_BOUND_PUBLIC_WIDTH
++static uint8_t publicTextWidth(cs_mode mode)
++{
++	return mode == CS_MODE_32 ? 1 : mode == CS_MODE_64 ? 2 : 0;
++}
 +#endif
- 	insn->address = *address;
- #ifdef CAPSTONE_DIET
- 	// zero out mnemonic & op_str
++
+ cs_err X86_global_init(cs_struct *ud)
+ {
+ 	MCRegisterInfo *mri;
+@@ -42,6 +49,9 @@ cs_err X86_global_init(cs_struct *ud)
+ 	else
+ 		ud->regsize_map = regsize_map_32;
+ 
++#ifdef X86_BOUND_PUBLIC_WIDTH
++	ud->x86_public_text_width = publicTextWidth(ud->mode);
++#endif
+ 	X86_build_lookup_tables(ud);
+ 
+ 	return CS_ERR_OK;
+@@ -65,6 +75,9 @@ cs_err X86_option(cs_struct *handle, cs_opt_type type, size_t value)
+ 		handle->mode = (cs_mode)(value &
+ 					 (CS_MODE_16 | CS_MODE_32 | CS_MODE_64 |
+ 					  CS_MODE_X86_INTEL | CS_MODE_X86_AMD));
++#ifdef X86_BOUND_PUBLIC_WIDTH
++		handle->x86_public_text_width = publicTextWidth(handle->mode);
++#endif
+ 		break;
+ 	case CS_OPT_SYNTAX:
+ 		switch (value) {
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index 0899eb07f602d1511b9aab47fa09f449887e73a5..d56d17510094c49d9d4a3c974c3bcb08286c59aa 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -73,12 +73,11 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ 					    cs_insn *insn, uint16_t *length,
+ 					    bool batch)
+ {
+-	if (handle->arch == CS_ARCH_X86 && !batch && !handle->no_text &&
+-	    !handle->skipdata) {
+-		if (handle->mode == CS_MODE_32) {
++	if (!batch && !handle->no_text && !handle->skipdata) {
++		if (handle->x86_public_text_width == 1) {
+ 			__attribute__((musttail)) return readPublicText32(handle, code, size, insn, length, batch);
+ 		}
+-		if (handle->mode == CS_MODE_64) {
++		if (handle->x86_public_text_width == 2) {
+ 			__attribute__((musttail)) return readPublicText64(handle, code, size, insn, length, batch);
+ 		}
+ 	}
+diff --git a/cs_priv.h b/cs_priv.h
+index 19ecedbafdb6e15760d9e149631381df98f5e5fb..22e3f28db1cbf111969fe2f77fe0a6dc929203ac 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -142,6 +142,9 @@ struct cs_struct {
+ 	bool no_text; // CS_OPT_TEXT is off: instructions are not printed
+ 	bool skipdata; // set this to True if we skip data when disassembling
+ 	uint8_t skipdata_size; // how many bytes to skip
++#ifdef X86_BOUND_PUBLIC_WIDTH
++	uint8_t x86_public_text_width; // 0 for the generic public reader
++#endif
+ 	cs_opt_skipdata skipdata_setup; // user-defined skipdata setup
+ 	const uint8_t *regsize_map; // map to register size (x86-only for now)
+ 	GetRegisterAccess_t reg_access;
