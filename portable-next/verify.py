@@ -14,7 +14,8 @@ try:
     for tag,stage in q['stages'].items():
         git('restore','--source=HEAD','--staged','--worktree','--','.')
         f=r/(tag+'.patch');raw=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+f.name]);assert hashlib.sha256(raw).hexdigest()==stage['sha256'];f=w/f.name;f.write_bytes(raw)
-        git('apply','--index',f);assert git('write-tree')==stage['tree']
+        if raw:git('apply','--index',f)
+        assert git('write-tree')==stage['tree']
         run(sys.executable,'-B',src/'suite/synctools/x86_mapping_counts.py','--check')
         units=['x86_reg_access','x86_mapping_counts','x86_buffer_bounds','text_option','x86_vex_ifma','x86_evex_vpcmp_id']
         if tag!='shipping' and profile!='reduced':units.append('x86_is4_register')
