@@ -1,12 +1,12 @@
-name: MIPS Linux page checks in native Linux and Windows Release builds
+name: MIPS Linux program headers on native Linux and Windows
 on:
   push:
-    branches: [codex/mips-linux-pages-host-cost-b8611d1e26a2]
+    branches: [codex/mips-linux-auxv-host-cost-e3f5149860b9]
 permissions:
   contents: read
 env:
-  BASE_PROJECT: 976b72e49d533fbd2b3d3682dfe70b433954b27e
-  NEW_PROJECT: b8611d1e26a2e29974fed9617e3dc589ae03b470
+  BASE_PROJECT: b8611d1e26a2e29974fed9617e3dc589ae03b470
+  NEW_PROJECT: e3f5149860b97c5a2f1997589f79b812ad8238f6
   LLVM_FORK: 0ccdf2738499c52055a83cc962cd71bc2356b499
 jobs:
   compare:
@@ -75,11 +75,11 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then extra+=('-DCMAKE_CXX_FLAGS=--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/14'); fi
           test "$(git -C llvm-src rev-parse HEAD)" = "$LLVM_FORK"
           cmake -S llvm-src/llvm -B build-mips-tools -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DLLVM_ENABLE_PROJECTS=lld -DLLVM_TARGETS_TO_BUILD=Mips -DLLVM_ENABLE_RTTI=ON \
+            -DLLVM_ENABLE_PROJECTS='clang;lld' -DLLVM_TARGETS_TO_BUILD=Mips -DLLVM_ENABLE_RTTI=ON \
             -DLLVM_ENABLE_ASSERTIONS=ON -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
             -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_ZLIB=OFF \
             -DLLVM_ENABLE_ZSTD=OFF -DLLVM_PARALLEL_LINK_JOBS=1 "${extra[@]}"
-          cmake --build build-mips-tools --parallel 4 --target llc llvm-mc lld
+          cmake --build build-mips-tools --parallel 4 --target clang llc llvm-mc lld
           "build-mips-tools/bin/ld.lld$suffix" --version | grep -F -- "$LLVM_FORK"
           for label in parent candidate; do
             rev="$BASE_PROJECT"
@@ -93,6 +93,9 @@ jobs:
             python .github/scripts/neverd_pair_stage.py project project/build-neverd-pair "pair-installs/$label" "$rev" "$LLVM_FORK" r23
             for tool in llc llvm-mc ld.lld; do cp -L "build-mips-tools/bin/$tool$suffix" "pair-installs/$label/"; done
           done
+          mkdir pair-frontend
+          cp -L "build-mips-tools/bin/clang$suffix" "pair-frontend/clang$suffix"
+          "pair-frontend/clang$suffix" --version | grep -F -- "$LLVM_FORK"
           cmake -E rm -rf project/build-neverd-pair build-mips-tools
       - name: Compare public commands with the full installations at swapped paths
         id: public_pairs
@@ -101,6 +104,7 @@ jobs:
         run: |
           dest=project/build-neverd-pair/paired
           mkdir -p "$dest"
+          mv pair-frontend "$dest/frontend"
           rounds=32
           cp .github/scripts/neverd-relink-bench.py "$dest/bench.py"
           cp .github/scripts/neverd_windows_child_cpu.py "$dest/"

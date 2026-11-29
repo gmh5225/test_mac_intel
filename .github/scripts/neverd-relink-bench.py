@@ -59,8 +59,8 @@ for label, executable in clis.items():
     cli_envs[executable] = env
     provenance[label] = record
 assert full_pair
-assert provenance["parent"]["neverd"] == "976b72e49d533fbd2b3d3682dfe70b433954b27e"
-assert provenance["candidate"]["neverd"] == "b8611d1e26a2e29974fed9617e3dc589ae03b470"
+assert provenance["parent"]["neverd"] == "b8611d1e26a2e29974fed9617e3dc589ae03b470"
+assert provenance["candidate"]["neverd"] == "e3f5149860b97c5a2f1997589f79b812ad8238f6"
 pinned_dependencies = {
     "neverd_highway": "1693ca7926ed12c5520623564e465cff97d93374",
     "neverd_mimalloc": "e8e7bc41ce904b4c83fe20e87d93f24d5286315a",
@@ -140,13 +140,18 @@ assert len({m.digest(folder / linker_name) for folder in toolchains.values()}) =
 with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
     base = Path(tmp)
     assert full_pair
-    shapes = {"large-segments": "large", "callback-table": "callbacks"}
+    compiler = p / "frontend" / ("clang" + suffix)
+    compiler_id = m.digest(compiler)
+    assert "0ccdf2738499c52055a83cc962cd71bc2356b499" in subprocess.check_output([compiler, "--version"], text=True)
+    shapes = {"large-segments": "large", "callback-table": "callbacks", "entry-stack": "headers"}
     matrix = [
         *(m.Profile(abi, little) for abi in ("o32", "n32", "n64") for little in (False, True)),
         m.Profile("o32", False, linkage="callback-table"),
         m.Profile("n64", True, linkage="callback-table"),
         m.Profile("n32", True, linkage="large-segments"),
         m.Profile("n64", False, linkage="large-segments"),
+        m.Profile("o32", False, linkage="entry-stack"),
+        m.Profile("n64", True, linkage="entry-stack"),
     ]
     public_kinds = (*m.MODES, *(f"{shape}-{mode}" for shape in shapes.values() for mode in m.MODES))
     kinds = public_kinds
@@ -157,9 +162,11 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
         folder = base / pf.name
         folder.mkdir()
         builder = toolchains["candidate"]
-        args = SimpleNamespace(mc=builder / ("llvm-mc" + suffix), llc=builder / ("llc" + suffix))
+        args = SimpleNamespace(clang=compiler, mc=builder / ("llvm-mc" + suffix), llc=builder / ("llc" + suffix))
         objects = (
-            m.build_linkage_objects(args, folder, pf, m.run)
+            m.build_entry_stack_objects(args, folder, pf)
+            if pf.linkage == "entry-stack"
+            else m.build_linkage_objects(args, folder, pf, m.run)
             if pf.linkage
             else m.build_arithmetic_objects(args, folder, pf)
         )
@@ -252,7 +259,8 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
     for side, folder in toolchains.items():
         for name in identities[side]:
             assert identities[side][name] == file_id(folder / name)
-    result = dict(
+    assert m.digest(compiler) == compiler_id
+    result = dict(compiler_sha256=compiler_id,
         sources=provenance, programs=know, host=platform.platform(), rounds=rounds,
         installations={side: folder.name for side, folder in toolchains.items()},
         files=identities, linker_sha256={side: m.digest(folder / linker_name) for side, folder in toolchains.items()},
