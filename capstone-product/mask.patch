@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 8d525a08..8d6dec67 100644
+index 8d525a08ffc5543e11430c165e2f1c56eb237b1b..8d6dec672338dc5f4695ee11f361aede12cee017 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -12,61 +12,48 @@ index 8d525a08..8d6dec67 100644
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RIP_MEMORY>")
 diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
-index a337d4a9..ef5e60fd 100644
+index 0206ccdd78f393d21e314bd2f7e312120cb2addf..ef5e60fdc0453634590ec5519b9666d86085562e 100644
 --- a/arch/PowerPC/PPCDisassembler.c
 +++ b/arch/PowerPC/PPCDisassembler.c
-@@ -398,33 +398,23 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+@@ -398,7 +398,6 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
  			    MCInst *MI, uint16_t *Size, uint64_t Address,
  			    void *Info)
  {
 -#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
--	/* Only these primary opcodes can reach a prefixed or extension decoder. */
--	if (BytesLen >= 4) {
--		const uint32_t word = readBytes32(MI, Bytes);
--		const unsigned major = word >> 26;
--		if (major != PPC_PREFIX_MAJOR &&
--		    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major))) {
--			*Size = 4;
--			return decodeInstruction_4(DecoderTable32, MI, word,
--						   Address, NULL);
--		}
-+	if (BytesLen < 4) {
-+		*Size = 0;
-+		return MCDisassembler_Fail;
- 	}
-+	const uint32_t word = readBytes32(MI, Bytes);
-+	const unsigned major = word >> 26;
-+	*Size = 4;
+ 	if (BytesLen < 4) {
+ 		*Size = 0;
+ 		return MCDisassembler_Fail;
+@@ -406,20 +405,16 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 	const uint32_t word = readBytes32(MI, Bytes);
+ 	const unsigned major = word >> 26;
+ 	*Size = 4;
 +#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
-+	if (major != PPC_PREFIX_MAJOR &&
-+	    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major)))
-+		return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
- #endif
--	// If this is an 8-byte prefixed instruction, handle it here.
--	// Note: prefixed instructions aren't technically 8-byte entities - the
--	// prefix
--	//       appears in memory at an address 4 bytes prior to that of the base
--	//       instruction regardless of endianness. So we read the two pieces and
--	//       rebuild the 8-byte instruction.
--	// TODO: In this function we call decodeInstruction several times with
--	//       different decoder tables. It may be possible to only call once by
--	//       looking at the top 6 bits of the instruction.
+ 	if (major != PPC_PREFIX_MAJOR &&
+ 	    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major)))
+ 		return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
++#endif
+ 	/* A prefixed instruction stores its prefix first in either endianness. */
+ 	if (major == PPC_PREFIX_MAJOR && BytesLen >= 8 &&
+ 	    PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs)) {
+-		const uint32_t Prefix = word;
+-#else
 -	if (PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
 -	    BytesLen >= 8) {
 -		uint32_t Prefix = readBytes32(MI, Bytes);
-+	/* A prefixed instruction stores its prefix first in either endianness. */
-+	if (major == PPC_PREFIX_MAJOR && BytesLen >= 8 &&
-+	    PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs)) {
+-#endif
  		uint32_t BaseInst = readBytes32(MI, Bytes + 4);
 -		uint64_t Inst = BaseInst | (uint64_t)Prefix << 32;
 +		uint64_t Inst = BaseInst | (uint64_t)word << 32;
  		DecodeStatus result = decodeInstruction_4(DecoderTable64, MI,
  							  Inst, Address, NULL);
  		if (result != MCDisassembler_Fail) {
-@@ -433,34 +423,24 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+@@ -428,38 +423,24 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
  		}
  	}
  
+-#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
+-	const uint32_t Inst = word;
+-#else
 -	// Get the four bytes of the instruction.
 -	*Size = 4;
 -	if (BytesLen < 4) {
@@ -76,6 +63,7 @@ index a337d4a9..ef5e60fd 100644
 -
 -	// Read the instruction in the proper endianness.
 -	uint64_t Inst = readBytes32(MI, Bytes);
+-#endif
 -
  	if (PPC_fixedFeature(MI->csh->mode, PPC_FeatureQPX)) {
  		DecodeStatus result = decodeInstruction_4(DecoderTableQPX32, MI,
@@ -102,8 +90,146 @@ index a337d4a9..ef5e60fd 100644
  }
  
  DecodeStatus PPC_LLVM_getInstruction(csh handle, const uint8_t *Bytes,
+diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
+index a56ed4862a9dce0721c77e74d9eb014be404ebdb..e4360f1314daeda8b22a7739073377e99e3ee830 100644
+--- a/arch/X86/X86DisassemblerTranslator.h
++++ b/arch/X86/X86DisassemblerTranslator.h
+@@ -924,20 +924,19 @@ X86_TRANSLATE_INLINE void translateImmediate(MCInst *mcInst, uint64_t immediate,
+ 
+ 	switch (type) {
+ 	case TYPE_XMM:
+-		createRegisterOperand(mcInst,
+-				      X86_XMM0 + ((uint32_t)immediate >> 4),
+-				      emitOperands);
+-		return;
+ 	case TYPE_YMM:
+-		createRegisterOperand(mcInst,
+-				      X86_YMM0 + ((uint32_t)immediate >> 4),
+-				      emitOperands);
+-		return;
+-	case TYPE_ZMM:
+-		createRegisterOperand(mcInst,
+-				      X86_ZMM0 + ((uint32_t)immediate >> 4),
+-				      emitOperands);
++	case TYPE_ZMM: {
++		/* The register in the high nibble of /is4 or /is5 can name
++		 * registers 8 through 15 only in 64-bit mode. */
++		const unsigned base = type == TYPE_XMM ? X86_XMM0 :
++				      type == TYPE_YMM ? X86_YMM0 :
++							 X86_ZMM0;
++		const unsigned mask = insn->mode == MODE_64BIT ? 15 : 7;
++		createRegisterOperand(
++			mcInst, base + (((unsigned)immediate >> 4) & mask),
++			emitOperands);
+ 		return;
++	}
+ 	default:
+ 		// operand is 64 bits wide.  Do nothing.
+ 		break;
+diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
+index 63590acce5177aa00f09839944a35eab70c38881..68c19d1465fc77330d7573d2c16fa02a77b119f9 100644
+--- a/arch/X86/X86GenMappingCounts.inc
++++ b/arch/X86/X86GenMappingCounts.inc
+@@ -11322,22 +11322,22 @@ static const uint16_t x86_mapping_counts[] = {
+ 	0, // X86_VPERMI2Wrr
+ 	0, // X86_VPERMI2Wrrk
+ 	0, // X86_VPERMI2Wrrkz
+-	0, // X86_VPERMIL2PDYmr
+-	0, // X86_VPERMIL2PDYrm
+-	0, // X86_VPERMIL2PDYrr
+-	0, // X86_VPERMIL2PDYrr_REV
++	1024, // X86_VPERMIL2PDYmr
++	1024, // X86_VPERMIL2PDYrm
++	1024, // X86_VPERMIL2PDYrr
++	1024, // X86_VPERMIL2PDYrr_REV
+ 	1024, // X86_VPERMIL2PDmr
+ 	1024, // X86_VPERMIL2PDrm
+ 	1024, // X86_VPERMIL2PDrr
+-	0, // X86_VPERMIL2PDrr_REV
+-	0, // X86_VPERMIL2PSYmr
+-	0, // X86_VPERMIL2PSYrm
+-	0, // X86_VPERMIL2PSYrr
+-	0, // X86_VPERMIL2PSYrr_REV
++	1024, // X86_VPERMIL2PDrr_REV
++	1024, // X86_VPERMIL2PSYmr
++	1024, // X86_VPERMIL2PSYrm
++	1024, // X86_VPERMIL2PSYrr
++	1024, // X86_VPERMIL2PSYrr_REV
+ 	1024, // X86_VPERMIL2PSmr
+ 	1024, // X86_VPERMIL2PSrm
+ 	1024, // X86_VPERMIL2PSrr
+-	0, // X86_VPERMIL2PSrr_REV
++	1024, // X86_VPERMIL2PSrr_REV
+ 	1024, // X86_VPERMILPDYmi
+ 	1024, // X86_VPERMILPDYri
+ 	1024, // X86_VPERMILPDYrm
+diff --git a/arch/X86/X86GenVexRegisterImmediates.inc b/arch/X86/X86GenVexRegisterImmediates.inc
+index 860e50758b97347f8639aa6df4e2bc09a64c6567..cb434c58caec2087e55f8a00c5efdb2468a80b9b 100644
+--- a/arch/X86/X86GenVexRegisterImmediates.inc
++++ b/arch/X86/X86GenVexRegisterImmediates.inc
+@@ -11,6 +11,12 @@ static const struct VexRegisterImmediateRow vex_immediate_rows[] = {
+ 	{ { X86_INS_VEXTRACTF128, "vextractf128", 1, { 132, 0, 0, 0 }, { 2, 1, 0, 0 }, 1 }, { 8, 1, 0 }, 2, false },
+ 	{ { X86_INS_VINSERTI128, "vinserti128", 1, { 133, 0, 0, 0 }, { 2, 1, 1, 0 }, 1 }, { 1, 5, 8 }, 3, true },
+ 	{ { X86_INS_VEXTRACTI128, "vextracti128", 1, { 133, 0, 0, 0 }, { 2, 1, 0, 0 }, 1 }, { 8, 1, 0 }, 2, false },
++	{ { X86_INS_VBLENDVPS, "vblendvps", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 0, 4, 8 }, 3, true },
++	{ { X86_INS_VBLENDVPS, "vblendvps", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 1, 5, 9 }, 3, true },
++	{ { X86_INS_VBLENDVPD, "vblendvpd", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 0, 4, 8 }, 3, true },
++	{ { X86_INS_VBLENDVPD, "vblendvpd", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 1, 5, 9 }, 3, true },
++	{ { X86_INS_VPBLENDVB, "vpblendvb", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 0, 4, 8 }, 3, true },
++	{ { X86_INS_VPBLENDVB, "vpblendvb", 1, { 133, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 1, 5, 9 }, 3, true },
+ 	{ { X86_INS_RORX, "rorx", 1, { 136, 0, 0, 0 }, { 2, 1, 0, 0 }, 1 }, { 2, 10, 0 }, 2, false },
+ 	{ { X86_INS_RORX, "rorx", 1, { 136, 0, 0, 0 }, { 2, 1, 0, 0 }, 1 }, { 3, 11, 0 }, 2, false },
+ };
+@@ -26,8 +32,11 @@ static const uint8_t vex_immediate_prefixes[][16] = {
+ 	{ 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
+ 	{ 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
+ 	{ 0, 0, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
+-	{ 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, },
+-	{ 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 13, 0, 0, 0, 0, },
++	{ 0, 12, 0, 0, 0, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
++	{ 0, 14, 0, 0, 0, 15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
++	{ 0, 16, 0, 0, 0, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
++	{ 0, 0, 0, 18, 0, 0, 0, 0, 0, 0, 0, 18, 0, 0, 0, 0, },
++	{ 0, 0, 0, 18, 0, 0, 0, 0, 0, 0, 0, 19, 0, 0, 0, 0, },
+ };
+ static const uint8_t vex_immediate_opcodes[2][256] = {
+ 	{
+@@ -35,6 +44,7 @@ static const uint8_t vex_immediate_opcodes[2][256] = {
+ 		0, 0, 0, 0, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 9, 10, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11, 12, 13, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+@@ -45,14 +55,14 @@ static const uint8_t vex_immediate_opcodes[2][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-		11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		14, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 	},
+ 	{
+ 		1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 9, 10, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11, 12, 13, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+@@ -63,7 +73,6 @@ static const uint8_t vex_immediate_opcodes[2][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-		12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 	},
+ };
 diff --git a/arch/X86/X86InstPrinterCommon.c b/arch/X86/X86InstPrinterCommon.c
-index 2ee82ef7..47c14d85 100644
+index 2ee82ef7aa487a128316502c0ccb79c144c79867..47c14d853c29947a50e4394961326809833c1530 100644
 --- a/arch/X86/X86InstPrinterCommon.c
 +++ b/arch/X86/X86InstPrinterCommon.c
 @@ -215,11 +215,18 @@ void printSSEAVXCC(MCInst *MI, unsigned Op, SStream *O)
@@ -127,7 +253,7 @@ index 2ee82ef7..47c14d85 100644
  {
  	int64_t Imm = MCOperand_getImm(MCInst_getOperand(MI, Op));
 diff --git a/arch/X86/X86MappingInsn.inc b/arch/X86/X86MappingInsn.inc
-index 0d233d76..c7f53f88 100644
+index 0d233d760537acf6d7ff8f97ffd7e5ae0ba4143d..35a67844f0ae95c83ce7bd76c88d0d01fe120eee 100644
 --- a/arch/X86/X86MappingInsn.inc
 +++ b/arch/X86/X86MappingInsn.inc
 @@ -62479,7 +62479,7 @@
@@ -1210,8 +1336,93 @@ index 0d233d76..c7f53f88 100644
  #ifndef CAPSTONE_DIET
  	{ 0 }, { 0 }, { X86_GRP_BWI, 0 }, 0, 0
  #endif
+@@ -68361,28 +68361,28 @@
+ {
+ 	X86_VPERMIL2PDYmr, X86_INS_VPERMIL2PD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PDYrm, X86_INS_VPERMIL2PD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PDYrr, X86_INS_VPERMIL2PD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+-	X86_VPERMIL2PDYrr_REV, X86_INS_VPERMILPD, 0,
++	X86_VPERMIL2PDYrr_REV, X86_INS_VPERMIL2PD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+@@ -68410,35 +68410,35 @@
+ {
+ 	X86_VPERMIL2PDrr_REV, X86_INS_VPERMIL2PD, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PSYmr, X86_INS_VPERMIL2PS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PSYrm, X86_INS_VPERMIL2PS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+ 	X86_VPERMIL2PSYrr, X86_INS_VPERMIL2PS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+ {
+-	X86_VPERMIL2PSYrr_REV, X86_INS_VPERMILPS, 0,
++	X86_VPERMIL2PSYrr_REV, X86_INS_VPERMIL2PS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
+@@ -68466,7 +68466,7 @@
+ {
+ 	X86_VPERMIL2PSrr_REV, X86_INS_VPERMIL2PS, 0,
+ #ifndef CAPSTONE_DIET
+-	{ 0 }, { 0 }, { 0 }, 0, 0
++	{ 0 }, { 0 }, { X86_GRP_XOP, 0 }, 0, 0
+ #endif
+ },
+ 
 diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
-index 2da1c334..38831ec8 100644
+index 2da1c33472dfc709cebdefc19f6b74f902858bcd..735a67881a77b1261d40b3ca2ec2489c683c3972 100644
 --- a/arch/X86/X86MappingInsnOp.inc
 +++ b/arch/X86/X86MappingInsnOp.inc
 @@ -44628,7 +44628,7 @@
@@ -2294,8 +2505,129 @@ index 2da1c334..38831ec8 100644
  	0,
  	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
  },
+@@ -48830,22 +48830,22 @@
+ 
+ {	/* X86_VPERMIL2PDYmr, X86_INS_VPERMIL2PD: vpermil2pd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PDYrm, X86_INS_VPERMIL2PD: vpermil2pd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PDYrr, X86_INS_VPERMIL2PD: vpermil2pd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+-{	/* X86_VPERMIL2PDYrr_REV, X86_INS_VPERMILPD: vpermilpd */
++{	/* X86_VPERMIL2PDYrr_REV, X86_INS_VPERMIL2PD: vpermil2pd */
+ 	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PDmr, X86_INS_VPERMIL2PD: vpermil2pd */
+@@ -48865,27 +48865,27 @@
+ 
+ {	/* X86_VPERMIL2PDrr_REV, X86_INS_VPERMIL2PD: vpermil2pd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PSYmr, X86_INS_VPERMIL2PS: vpermil2ps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PSYrm, X86_INS_VPERMIL2PS: vpermil2ps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PSYrr, X86_INS_VPERMIL2PS: vpermil2ps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+-{	/* X86_VPERMIL2PSYrr_REV, X86_INS_VPERMILPS: vpermilps */
++{	/* X86_VPERMIL2PSYrr_REV, X86_INS_VPERMIL2PS: vpermil2ps */
+ 	0,
+-	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMIL2PSmr, X86_INS_VPERMIL2PS: vpermil2ps */
+@@ -48905,7 +48905,7 @@
+ 
+ {	/* X86_VPERMIL2PSrr_REV, X86_INS_VPERMIL2PS: vpermil2ps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ, CS_AC_IGNORE, 0 }
+ },
+ 
+ {	/* X86_VPERMILPDYmi, X86_INS_VPERMILPD: vpermilpd */
+diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
+index 3fe8460ff01fb2977252a1fc9d86809ada073ee8..79842999cba19029c753dcdc7fdc4446535b5356 100644
+--- a/arch/X86/X86VexRegisterImmediate.c
++++ b/arch/X86/X86VexRegisterImmediate.c
+@@ -47,6 +47,10 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 	if ((!row->uses_vvvv && src) || X86_OUTPUT_UNSUPPORTED(handle, false))
+ 		return false;
+ 	const struct VectorOutputRow *record = &row->instruction;
++	/* The trailing byte is an imm8 or the fourth vector register (/is4).
++	 * Their encoding offset and byte count are identical. */
++	const unsigned ll = (flags >> 2) & 1;
++	const unsigned mask_reg = (code[5] >> 4) & (wide ? 15 : 7);
+ 	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
+ 	const unsigned mr = code[4];
+ 	const unsigned numbers[] = { ((mr >> 3) & 7) | ((rxb & 4) << 1), src,
+@@ -72,11 +76,17 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 		x->encoding.imm_offset = 5;
+ 		x->encoding.imm_size = 1;
+ 		x->op_count = row->register_count + 1;
+-		cs_x86_op *imm = &x->operands[row->register_count];
+-		imm->type = X86_OP_IMM;
+-		imm->imm = code[5];
+-		imm->size = 1;
+-		imm->access = (cs_ac_type)record->access[row->register_count];
++		cs_x86_op *last = &x->operands[row->register_count];
++		if (record->immediate) {
++			last->type = X86_OP_IMM;
++			last->imm = code[5];
++			last->size = 1;
++		} else {
++			last->type = X86_OP_REG;
++			last->reg = (x86_reg)((ll ? X86_REG_YMM0 : X86_REG_XMM0) + mask_reg);
++			last->size = (uint8_t)(16 << ll);
++		}
++		last->access = (cs_ac_type)record->access[row->register_count];
+ 	}
+ 	char *out = insn->op_str;
+ 	for (unsigned i = 0; i < row->register_count; ++i) {
+@@ -105,7 +115,10 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 		memcpy(out, ", ", 2);
+ 		out += 2;
+ 	}
+-	writeUnsignedImmediate(out, code[5]);
++	if (record->immediate)
++		writeUnsignedImmediate(out, code[5]);
++	else
++		writeVectorRegister(out, ll, mask_reg);
+ 	return true;
+ }
+ #endif
 diff --git a/suite/synctools/x86_mapping_counts.py b/suite/synctools/x86_mapping_counts.py
-index e7704042..dba05bba 100644
+index e77040422611a637bb3e96ea0eff396d21eb3762..dba05bbae0b52536cdf841336b21e545808d24c1 100644
 --- a/suite/synctools/x86_mapping_counts.py
 +++ b/suite/synctools/x86_mapping_counts.py
 @@ -123,14 +123,12 @@ def generate(directory, suffix):
@@ -2318,8 +2650,108 @@ index e7704042..dba05bba 100644
              )
          name = row[1]
          require(
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index 50321d7a41028cf57ffa18757e849141c8ac61a5..711bbf6fccb9285354081c8580faf97a4cf52426 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -778,7 +778,9 @@ std::string checked_vex_registers(Decoder &decoder, const uint8_t *bytes,
+ 				  bool immediate,
+ 				  const VexRegisterOperand *selected = nullptr)
+ {
+-	unsigned id = decoder.decode(bytes, prefix + 2 + immediate);
++	// Four vector registers use the trailing /is4 byte for the last one.
++	const bool is4 = reg_count == 4;
++	unsigned id = decoder.decode(bytes, prefix + 2 + (immediate || is4));
+ 	if (!id)
+ 		return {};
+ 	const cs_insn &insn = *decoder.insn;
+@@ -821,6 +823,10 @@ std::string checked_vex_registers(Decoder &decoder, const uint8_t *bytes,
+ 			text += std::to_string(numbers[i]);
+ 		}
+ 	}
++	if (immediate || is4) {
++		expected.encoding.imm_offset = uint8_t(prefix + 2);
++		expected.encoding.imm_size = 1;
++	}
+ 	if (immediate) {
+ 		const unsigned value = bytes[prefix + 2];
+ 		auto &op = expected.operands[reg_count];
+@@ -829,8 +835,6 @@ std::string checked_vex_registers(Decoder &decoder, const uint8_t *bytes,
+ 		op.size = 1;
+ 		op.access = x.operands[reg_count].access;
+ 		access[reg_count] = unsigned(op.access);
+-		expected.encoding.imm_offset = uint8_t(prefix + 2);
+-		expected.encoding.imm_size = 1;
+ 		char digits[8];
+ 		std::snprintf(digits, sizeof(digits),
+ 			      value <= 9 ? "%u" : "0x%x", value);
+@@ -900,8 +904,9 @@ std::string vex_mixed_immediate_row(Decoder &decoder,
+ 			return {};
+ 	}
+ 	const cs_x86 &x = decoder.insn->detail->x86;
++	const bool is4 = x.op_count == 4 && x.operands[3].type == X86_OP_REG;
+ 	if (x.op_count < 3 || x.op_count > 4 ||
+-	    x.operands[x.op_count - 1].type != X86_OP_IMM)
++	    (!is4 && x.operands[x.op_count - 1].type != X86_OP_IMM))
+ 		return {};
+ 	const unsigned reg_count = x.op_count - 1;
+ 	const std::array<unsigned, 3> numbers = { 3, sample_src, 1 };
+@@ -931,15 +936,20 @@ std::string vex_mixed_immediate_row(Decoder &decoder,
+ 						       rm, xbit, imm);
+ 		const unsigned rxb = ((reg >> 3) << 2) | xbit | (rm >> 3);
+ 		const unsigned ids[] = { reg, src, rm };
+-		VexRegisterOperand selected[3]{};
++		VexRegisterOperand selected[4]{};
+ 		for (unsigned i = 0; i < reg_count; ++i) {
+ 			const unsigned bank = operands[i] & 3;
+ 			selected[i] = { banks[bank][ids[operands[i] >> 2]],
+ 					uint8_t(widths[bank]) };
+ 		}
++		if (is4) {
++			const unsigned bank = (wlpp >> 2) & 1;
++			const unsigned number = (imm >> 4) & (mode32 ? 7 : 15);
++			selected[3] = { banks[bank][number], uint8_t(widths[bank]) };
++		}
+ 		return checked_vex_registers(decoder, bytes.data(), 3, mode32,
+ 					     (wlpp & 8) | rxb, 0, nullptr,
+-					     reg_count, true, selected);
++					     reg_count + is4, !is4, selected);
+ 	};
+ 	const auto row = probe(3, uses_vvvv ? 2 : 0, 1, 0, 0x80);
+ 	if (row.empty())
+@@ -970,7 +980,7 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
+ 	Decoder decoder32(CS_MODE_32);
+ 	const auto banks = vex_register_banks(decoder64);
+ 	constexpr unsigned opcodes[] = { 0x00, 0x01, 0x14, 0x15, 0x16, 0x17,
+-					 0x18, 0x19, 0x38, 0x39, 0xf0 };
++					 0x18, 0x19, 0x38, 0x39, 0x4a, 0x4b, 0x4c, 0xf0 };
+ 	using PrefixRows = std::array<unsigned, 16>;
+ 	std::vector<std::string> rows;
+ 	std::vector<PrefixRows> prefixes(1);
+@@ -998,6 +1008,7 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
+ 		}
+ 	}
+ 	if (!plans[0][0x38] || !plans[1][0x18] || !plans[1][0xf0] ||
++	    !plans[0][0x4b] || !plans[1][0x4b] ||
+ 	    rows.size() > UINT8_MAX || prefixes.size() > UINT8_MAX + 1u)
+ 		throw std::runtime_error(
+ 			"unrepresentable VEX register-immediate plans");
+diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
+index 298f0db1854a065174f0ccdc0d7c63d5e056c590..844fee5f11cb824c1244120141c3525843e3ead9 100644
+--- a/tests/unit/CMakeLists.txt
++++ b/tests/unit/CMakeLists.txt
+@@ -110,6 +110,9 @@ if(CAPSTONE_X86_SUPPORT)
+     list(APPEND UNIT_TEST_SOURCES x86_scan_batch.c x86_call_target.c x86_immediate_size.c)
+     list(APPEND UNIT_TEST_SOURCES x86_mapping_counts.c)
+     list(APPEND UNIT_TEST_SOURCES x86_vex_ifma.c)
++    if(NOT CAPSTONE_X86_REDUCE)
++        list(APPEND UNIT_TEST_SOURCES x86_is4_register.c)
++    endif()
+     if(NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE)
+         list(APPEND UNIT_TEST_SOURCES x86_simple_output.c)
+         list(APPEND UNIT_TEST_SOURCES x86_valign_access.c)
 diff --git a/tests/unit/x86_evex_vpcmp_id.c b/tests/unit/x86_evex_vpcmp_id.c
-index dfa9b451..95df22ed 100644
+index dfa9b451dbf97eb98f541ff5a79cf07929b43e06..95df22ed05f2e4050260d24672a70265885d79ba 100644
 --- a/tests/unit/x86_evex_vpcmp_id.c
 +++ b/tests/unit/x86_evex_vpcmp_id.c
 @@ -55,6 +55,95 @@ static bool test_vpcmp(csh handle, bool expect_detail)
@@ -2448,3 +2880,128 @@ index dfa9b451..95df22ed 100644
  	cs_close(&handle);
  	return success ? 0 : 1;
  }
+diff --git a/tests/unit/x86_is4_register.c b/tests/unit/x86_is4_register.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..2db23347bfaf70fe705d10cfecc8300a17ec5884
+--- /dev/null
++++ b/tests/unit/x86_is4_register.c
+@@ -0,0 +1,119 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#include <capstone/capstone.h>
++#include <stdio.h>
++#include <string.h>
++
++struct form {
++	uint8_t prefix[4];
++	unsigned id, reg_operand, operands;
++	bool imm4;
++};
++
++static bool check_form(csh handle, cs_mode mode, const struct form *form,
++		       bool memory, bool att, uint8_t imm)
++{
++	uint8_t bytes[6];
++	memcpy(bytes, form->prefix, sizeof(form->prefix));
++	bytes[4] = memory ? 0x10 : 0xd3;
++	bytes[5] = imm;
++	cs_insn *insn;
++	if (cs_disasm(handle, bytes, sizeof(bytes), 0x1000, 1, &insn) != 1)
++		return false;
++	bool ok = insn->size == sizeof(bytes) && insn->id == form->id &&
++		  !memcmp(insn->bytes, bytes, sizeof(bytes));
++	if (ok && !cs_support(CS_SUPPORT_DIET)) {
++		const unsigned number = (imm >> 4) &
++					(mode == CS_MODE_64 ? 15 : 7);
++		const bool ymm = (bytes[2] & 4) != 0;
++		const x86_reg reg =
++			(x86_reg)((ymm ? X86_REG_YMM0 : X86_REG_XMM0) + number);
++		const cs_x86 *x = &insn->detail->x86;
++		const unsigned index =
++			att ? form->operands - 1 - form->reg_operand :
++			      form->reg_operand;
++		const cs_x86_op *operand = &x->operands[index];
++		ok = x->op_count == form->operands &&
++		     operand->type == X86_OP_REG && operand->reg == reg &&
++		     operand->size == (ymm ? 32 : 16) &&
++		     x->encoding.imm_offset == 5 && x->encoding.imm_size == 1;
++		if (form->imm4) {
++			ok = ok && cs_insn_group(handle, insn, X86_GRP_XOP);
++			const unsigned dst = att ? 4 : 0;
++			for (unsigned i = 0; i < 5; ++i) {
++				if (x->operands[i].type != X86_OP_IMM)
++					ok = ok &&
++					     x->operands[i].access ==
++						     (i == dst ? CS_AC_WRITE :
++								 CS_AC_READ);
++			}
++			const cs_x86_op *low =
++				&x->operands[att ? 0 : x->op_count - 1];
++			ok = ok && low->type == X86_OP_IMM &&
++			     low->imm == (imm & 15);
++		}
++		/* Choose a source distinct from the other three registers when
++		 * checking the printed spelling. */
++		if (number >= 4) {
++			const char *name = cs_reg_name(handle, reg);
++			ok = ok && name && strstr(insn->op_str, name) != NULL;
++		}
++	}
++	if (!ok)
++		fprintf(stderr,
++			"mode=%u opcode=%02x W/L/pp=%02x mem=%u att=%u byte=%02x %s %s\n",
++			(unsigned)mode, bytes[3], bytes[2], memory, att, imm,
++			insn->mnemonic, insn->op_str);
++	cs_free(insn, 1);
++	return ok;
++}
++
++int main(void)
++{
++	static const struct form forms[] = {
++		{ { 0xc4, 0xe3, 0x49, 0x4a }, X86_INS_VBLENDVPS, 3, 4, false },
++		{ { 0xc4, 0xe3, 0x4d, 0x4b }, X86_INS_VBLENDVPD, 3, 4, false },
++		{ { 0xc4, 0xe3, 0x4d, 0x4c }, X86_INS_VPBLENDVB, 3, 4, false },
++		{ { 0xc4, 0xe3, 0x49, 0x68 }, X86_INS_VFMADDPS, 3, 4, false },
++		{ { 0xc4, 0xe3, 0xc9, 0x68 }, X86_INS_VFMADDPS, 2, 4, false },
++		{ { 0x8f, 0xe8, 0x48, 0xa2 }, X86_INS_VPCMOV, 3, 4, false },
++		{ { 0xc4, 0xe3, 0x49, 0x48 }, X86_INS_VPERMIL2PS, 3, 5, true },
++		{ { 0xc4, 0xe3, 0xc9, 0x48 }, X86_INS_VPERMIL2PS, 2, 5, true },
++		{ { 0xc4, 0xe3, 0x4d, 0x48 }, X86_INS_VPERMIL2PS, 3, 5, true },
++		{ { 0xc4, 0xe3, 0xcd, 0x48 }, X86_INS_VPERMIL2PS, 2, 5, true },
++		{ { 0xc4, 0xe3, 0x49, 0x49 }, X86_INS_VPERMIL2PD, 3, 5, true },
++		{ { 0xc4, 0xe3, 0xc9, 0x49 }, X86_INS_VPERMIL2PD, 2, 5, true },
++		{ { 0xc4, 0xe3, 0x4d, 0x49 }, X86_INS_VPERMIL2PD, 3, 5, true },
++		{ { 0xc4, 0xe3, 0xcd, 0x49 }, X86_INS_VPERMIL2PD, 2, 5, true },
++	};
++	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
++	for (unsigned m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m) {
++		csh handle;
++		if (cs_open(CS_ARCH_X86, modes[m], &handle) ||
++		    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON))
++			return 1;
++		for (unsigned syntax = 0; syntax < 2; ++syntax) {
++			cs_err err = cs_option(handle, CS_OPT_SYNTAX,
++					       syntax ? CS_OPT_SYNTAX_ATT :
++							CS_OPT_SYNTAX_INTEL);
++			if (syntax &&
++			    (err == CS_ERR_X86_ATT || err == CS_ERR_DIET))
++				continue;
++			if (err)
++				return 1;
++			for (unsigned f = 0;
++			     f < sizeof(forms) / sizeof(forms[0]); ++f)
++				for (unsigned memory = 0; memory < 2; ++memory)
++					for (unsigned imm = 0; imm < 256; ++imm)
++						if (!check_form(handle,
++								modes[m],
++								&forms[f],
++								memory, syntax,
++								(uint8_t)imm))
++							return 1;
++		}
++		cs_close(&handle);
++	}
++	return 0;
++}
