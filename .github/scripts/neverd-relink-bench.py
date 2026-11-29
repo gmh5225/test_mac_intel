@@ -59,10 +59,13 @@ for label, executable in clis.items():
     cli_envs[executable] = env
     provenance[label] = record
 if full_pair and "neverd" in provenance["r21"]:
-    assert provenance["r21"]["dependencies"] == provenance["r22"]["dependencies"]
-    expected_pins = {'third_party/capstone': 'c0dd4b7f60f55de69a91a4fbcd1f6834ef5a6387', 'third_party/unicorn': 'c3b31533f0707790afbb294427d6a99d7232259a', 'signatures': 'ef1af4c1447bbb38a227335c51e8afc7631772f0'}
-    for path, sha in expected_pins.items():
-        assert provenance["r22"]["dependencies"][path] == sha
+    old_dependencies = dict(provenance["r21"]["dependencies"])
+    new_dependencies = dict(provenance["r22"]["dependencies"])
+    assert old_dependencies.pop("third_party/capstone") == "c0dd4b7f60f55de69a91a4fbcd1f6834ef5a6387"
+    assert new_dependencies.pop("third_party/capstone") == "325a07b449964fa897a9805fd492936f0bbc2aa7"
+    assert old_dependencies == new_dependencies
+    assert new_dependencies['third_party/unicorn'] == 'c3b31533f0707790afbb294427d6a99d7232259a'
+    assert new_dependencies['signatures'] == 'ef1af4c1447bbb38a227335c51e8afc7631772f0'
 rng = random.Random(20261126)
 rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 32
 receipt = sys.argv[2] if len(sys.argv) > 2 else "perf.json"
