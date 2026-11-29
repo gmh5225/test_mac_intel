@@ -30,8 +30,8 @@ windows = sys.platform == "win32"
 suffix = ".exe" if windows else ""
 locations = [Path(arg).resolve() for arg in sys.argv[3:5]]
 if not locations:
-    locations = [p / "r12-bin", p / "r20-bin"]
-toolchains = dict(zip(("r12", "r20"), locations, strict=True))
+    locations = [p / "r20-bin", p / "r21-bin"]
+toolchains = dict(zip(("r20", "r21"), locations, strict=True))
 full_pair = os.environ.get("NEVERD_PAIR_FULL_INSTALLATIONS") == "1"
 cli = p.parent / "bin" / ("neverd" + suffix)
 clis = {label: folder / ("neverd" + suffix) if full_pair else cli for label, folder in toolchains.items()}
@@ -58,11 +58,11 @@ for label, executable in clis.items():
         assert any(str(folder) in line and "libneverd" in line for line in probe.stderr.splitlines())
     cli_envs[executable] = env
     provenance[label] = record
-if full_pair and "neverd" in provenance["r12"]:
-    pinned = {'r12': {'third_party/capstone': '19cb1f66cb67d44e47ae8d4a10686549cb75e73f', 'third_party/unicorn': '456fbb3b4f4b1c08ac95a562b736cd289c286ff4', 'signatures': 'ef1af4c1447bbb38a227335c51e8afc7631772f0'}, 'r20': {'third_party/capstone': '19cb1f66cb67d44e47ae8d4a10686549cb75e73f', 'third_party/unicorn': 'c3b31533f0707790afbb294427d6a99d7232259a', 'signatures': 'ef1af4c1447bbb38a227335c51e8afc7631772f0'}}
-    for release, expected in pinned.items():
-        assert all(provenance[release]["dependencies"][name] == revision for name, revision in expected.items())
-    assert {k: v for k, v in provenance["r12"]["dependencies"].items() if k not in pinned["r12"]} == {k: v for k, v in provenance["r20"]["dependencies"].items() if k not in pinned["r20"]}
+if full_pair and "neverd" in provenance["r20"]:
+    assert provenance["r20"]["dependencies"] == provenance["r21"]["dependencies"]
+    expected_pins = {'third_party/capstone': 'c0dd4b7f60f55de69a91a4fbcd1f6834ef5a6387', 'third_party/unicorn': 'c3b31533f0707790afbb294427d6a99d7232259a', 'signatures': 'ef1af4c1447bbb38a227335c51e8afc7631772f0'}
+    for path, sha in expected_pins.items():
+        assert provenance["r21"]["dependencies"][path] == sha
 rng = random.Random(20261126)
 rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 32
 receipt = sys.argv[2] if len(sys.argv) > 2 else "perf.json"
@@ -106,13 +106,13 @@ def measure(commands):
 def report(rows):
     result = {}
     for key in ("cpu", "wall"):
-        ratios = [(r["r20"][key] / r["r12"][key] - 1) * 100 for r in rows]
+        ratios = [(r["r21"][key] / r["r20"][key] - 1) * 100 for r in rows]
         estimates = sorted(
             stats.median(rng.choices(ratios, k=len(ratios))) for _ in range(6000)
         )
         result[key] = {
-            "r12_s": stats.median(r["r12"][key] for r in rows),
             "r20_s": stats.median(r["r20"][key] for r in rows),
+            "r21_s": stats.median(r["r21"][key] for r in rows),
             "paired_pct": stats.median(ratios),
             "median_95_pct": [estimates[149], estimates[5849]],
             "iqr_pct": [stats.quantiles(ratios)[0], stats.quantiles(ratios)[2]],
@@ -140,7 +140,7 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
     for pf in matrix:
         folder = base / pf.name
         folder.mkdir()
-        builder = toolchains["r20"]
+        builder = toolchains["r21"]
         args = SimpleNamespace(mc=builder / ("llvm-mc" + suffix), llc=builder / ("llc" + suffix))
         objects = (
             m.build_linkage_objects(args, folder, pf, m.run)
@@ -231,7 +231,7 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
             for control in ((True, False) if reverse_modes else (False, True)):
                 row = {"order": order, "reverse_modes": reverse_modes}
                 for label in order:
-                    row[label] = measure(commands[k]["r20" if control else label])
+                    row[label] = measure(commands[k]["r21" if control else label])
                 (same_rows if control else rows)[k].append(row)
     for path, wanted in references.items():
         assert m.digest(Path(path)) == wanted, path
@@ -245,14 +245,14 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
         cli_sha256={label: m.digest(path) for label, path in clis.items()} if full_pair else m.digest(cli),
         sources=provenance,
         programs=know,
-        cli_commands_per_trial=sum(len(commands[k]["r12"]) for k in public_kinds),
+        cli_commands_per_trial=sum(len(commands[k]["r20"]) for k in public_kinds),
         installations={label: folder.name for label, folder in toolchains.items()},
         rounds=rounds,
         summary={k: report(v) for k, v in rows.items()},
         samples=rows,
         same_installation_samples=same_rows,
         same_installation_summary={k: report(values) for k, values in same_rows.items()},
-        commands_per_shape={k: len(commands[k]["r12"]) for k in public_kinds},
+        commands_per_shape={k: len(commands[k]["r20"]) for k in public_kinds},
     )
     m.encode(p / receipt, result)
     print(json.dumps(result["summary"], indent=2))
