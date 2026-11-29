@@ -1,12 +1,12 @@
 name: MIPS native Release CLI comparison
 on:
   push:
-    branches: [codex/mips-r21-r22-cli-cost]
+    branches: [codex/mips-r22-small-native-cost]
 permissions:
   contents: read
 env:
   BASE_PROJECT: 54f38f55207ff3f40858196e41caa6e6bbfbd3e8
-  NEW_PROJECT: 38d6e5f13359ece83c57a9cd573dfc0cfb04a734
+  NEW_PROJECT: c030f9ae7d9fb5a433ccbf9edc06a0d7e59334f2
   BASE_LLVM: a4fd66862e9367b2bc1d10286ce9e4fc6f81c83c
   NEW_LLVM: c1cc128e790dbd381c80d93c0fea2d79261cfa09
 jobs:
