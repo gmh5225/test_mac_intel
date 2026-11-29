@@ -121,6 +121,7 @@ def main():
     report = {"source_commit": revision, "neverc_version": subprocess.check_output(
         [compiler, "--version"], text=True).strip(), "cases": []}
     failed = False
+    expected_count = 0
     for binary, names in TESTS.items():
         if (binary == "NeverDX64PagedExecutionTests" and
             (args.source / "lib/analysis/arch/x86_64/X86SgxSupervisor.cpp").is_file()):
@@ -137,6 +138,12 @@ def main():
             ]
         xml = output / (binary + ".xml")
         log = output / (binary + ".log")
+        if (args.source / "lib/analysis/arch/x86_64/X86SgxCET.cpp").is_file():
+            if binary == "NeverDX86PagingTests":
+                names = names + ["X86PagingTest.ShadowStackPageRightsAndFaultCodeUseEveryPagingLevel"]
+            if binary == "NeverDX64PagedExecutionTests":
+                names = names + ["X86ModeSgxThreadTest.CETSaveAreaShadowAccessAndResumeUseTheSelectedThread"]
+        expected_count += len(names)
         command = [args.build.resolve() / "bin" / binary, "--gtest_filter=" + ":".join(names),
                    "--gtest_output=xml:" + str(xml)]
         env = os.environ.copy()
@@ -188,7 +195,7 @@ def main():
             raise ValueError(f"{route} VMRUN export differs from the executed AMD fixtures")
         report["vmrun_export_sha256"][route] = actual
     report["passed"] = sum(case["status"] == "passed" for case in report["cases"])
-    report["expected"] = sum(map(len, TESTS.values()))
+    report["expected"] = expected_count
     report["hardware_skipped"] = sum(case["status"] == "skipped"
                                       for case in report["cases"])
     (output / "software.json").write_text(json.dumps(report, indent=2) + "\n")

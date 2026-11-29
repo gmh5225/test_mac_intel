@@ -206,10 +206,7 @@ jobs:
           retention-days: 2
       - name: Execute mixed-mode, SMM, SGX and asynchronous event regressions
         run: |
-          if test -c /dev/kvm; then
-            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          fi
-          python - <<'PYTHON'
+          bash neverd-sgx-capabilities/run_with_kvm_group.sh "$(command -v python)" - <<'PYTHON'
           import fcntl, json, os
           from pathlib import Path
           try:
@@ -220,11 +217,11 @@ jobs:
           Path("software-evidence/kvm.json").write_text(json.dumps(result) + "\n")
           print(result)
           PYTHON
-          python neverd-sgx-capabilities/kvm_comparisons.py --source NeverD --build NeverD/build-check --output software-evidence/before-software
-          python neverd-sgx-capabilities/software_semantics.py --source NeverD --build NeverD/build-check --output software-evidence
+          bash neverd-sgx-capabilities/run_with_kvm_group.sh "$(command -v python)" neverd-sgx-capabilities/kvm_comparisons.py --source NeverD --build NeverD/build-check --output software-evidence/before-software
+          bash neverd-sgx-capabilities/run_with_kvm_group.sh "$(command -v python)" neverd-sgx-capabilities/software_semantics.py --source NeverD --build NeverD/build-check --output software-evidence
       - name: Repeat the three native comparisons after the software suite
         run: |
-          python neverd-sgx-capabilities/kvm_comparisons.py --source NeverD --build NeverD/build-check --output software-evidence
+          bash neverd-sgx-capabilities/run_with_kvm_group.sh "$(command -v python)" neverd-sgx-capabilities/kvm_comparisons.py --source NeverD --build NeverD/build-check --output software-evidence
       - name: Retain execution receipts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
