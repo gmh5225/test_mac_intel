@@ -1,0 +1,46 @@
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index aadc3862f8967fc995b334f705e92e5e77ed2483..4eec2e30b1fdd1df62602a111d13d0331129cc59 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3304,20 +3304,6 @@ decodeScanResultGeneric(csh ud, const uint8_t *code, size_t code_len,
+ 			bool tryExtension)
+ {
+ 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+-#ifdef X86_I386_VEX2_SCAN_PLAN
+-	if (!tryExtension && code_len >= 3 && code[0] == 0xc5 && (code[1] & 0xc0) == 0xc0 &&
+-	    handle->mode == CS_MODE_32 && handle->insn_id == X86_get_insn_id &&
+-	    handle->disasm == X86_getInstruction) {
+-		const uint32_t word = X86_scanVex2Word(code, code_len);
+-		if (word) {
+-			result->opcode = 0;
+-			result->opcode_pub = word >> 8;
+-			result->length = (uint16_t)(word & 0xff);
+-			result->popcode_adjust = 0;
+-			return true;
+-		}
+-	}
+-#endif
+ 	MCInst instr;
+ 	instr.Opcode = 0;
+ 	instr.OpcodePub = 0;
+@@ -3347,6 +3333,20 @@ decodeScanResultGeneric(csh ud, const uint8_t *code, size_t code_len,
+ 			if (status != X86_SCAN_NOT_HANDLED)
+ 				return status == X86_SCAN_COMPLETE;
+ 		}
++#ifdef X86_I386_VEX2_SCAN_PLAN
++		if (code_len >= 3 && code[0] == 0xc5 && (code[1] & 0xc0) == 0xc0 &&
++		    handle->mode == CS_MODE_32 && handle->insn_id == X86_get_insn_id &&
++		    handle->disasm == X86_getInstruction) {
++			const uint32_t word = X86_scanVex2Word(code, code_len);
++			if (word) {
++				result->opcode = 0;
++				result->opcode_pub = word >> 8;
++				result->length = (uint16_t)(word & 0xff);
++				result->popcode_adjust = 0;
++				return true;
++			}
++		}
++#endif
+ 		bool decoded = opcode == 0x62 ?
+ 				       X86_getInstructionAfterExtensions(
+ 					       ud, code, code_len, &instr,
