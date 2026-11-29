@@ -1,7 +1,7 @@
-name: Measure and verify i386 initial scan VEX2 projections (domain)
+name: Compare the i386 VEX2 route scoped to the public reader (domain)
 on:
   push:
-    branches: [codex/initial-scan-domain]
+    branches: [codex/public-prefix-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 5a94f0d9c9e6084e59abe0900c35a8d25e1927a8
+          ref: 98bc2b2f7432dbb9ee0459175bdd1b97844e3a65
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 2079c400833ef29ef2c0db50eaabf2f4614b2e9e
+          ref: 334c17256519068311e73afa5ad5a75f4f947ab6
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: initial-scan-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-prefix-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
