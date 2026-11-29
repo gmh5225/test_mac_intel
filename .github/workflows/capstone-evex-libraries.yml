@@ -1,4 +1,4 @@
-name: Measure VEX mask register formatting and complete records on PE and ELF
+name: Measure validated VEX mask transfer formatting on complete PE and ELF workloads
 on:
   push:
     branches: [codex/validate-vex-mask-gpr]

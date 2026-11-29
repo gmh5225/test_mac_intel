@@ -88,8 +88,8 @@ try:
     # Compile a second image for counting. The clocked executable keeps the original bytes.
     src=base/'arch/X86/X86VectorFallback64.c';v=src.read_text()
     marker='static bool writeMaskGpr64(';assert v.count(marker)==1
-    v=v.replace(marker,'__attribute__((visibility("default"))) uint64_t measure_mask_hits;\\n'+marker)
-    i=v.index(marker);j=v.index('\\n\\treturn true;',i);v=v[:j]+'\\n\\t++measure_mask_hits;'+v[j:];src.write_text(v)
+    v=v.replace(marker,'__attribute__((visibility("default"))) uint64_t measure_mask_hits;\n'+marker)
+    i=v.index(marker);j=v.index('\n\treturn true;',i);v=v[:j]+'\n\t++measure_mask_hits;'+v[j:];src.write_text(v)
     run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     image('labeled')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'mask-hits.cpp','-ldl','-o',w/'mask-hits')
