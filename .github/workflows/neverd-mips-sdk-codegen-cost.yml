@@ -1,0 +1,83 @@
+name: NeverSight MIPS SDK code generation cost
+on:
+  push:
+    branches: [codex/mips-r22-sdk-codegen-cost]
+    paths:
+      - '.github/workflows/neverd-mips-sdk-codegen-cost.yml'
+      - '.github/scripts/mips-sdk-codegen/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            package: neverd-llvm-linux-x86_64
+          - runner: macos-15
+            package: neverd-llvm-macos-arm64
+          - runner: windows-latest
+            package: neverd-llvm-windows-x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts/mips-sdk-codegen
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/llvm-project
+          ref: 54ef5d505c454666555ade0b5de77f18ae8e393c
+          path: fork
+          persist-credentials: false
+          sparse-checkout: llvm/test/CodeGen/Mips
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ matrix.package }}
+          path: packages/base
+          github-token: ${{ github.token }}
+          run-id: 46222755980
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ matrix.package }}
+          path: packages/new
+          github-token: ${{ github.token }}
+          run-id: 46224955422
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Enable the MSVC x64 environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+      - name: Checkout the pinned Windows compiler bootstrap
+        if: runner.os == 'Windows'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: 9f40f81d1458de3e44c1de0b35f5e2d33e5d8966
+          path: host-tools
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+      - name: Select the matching Windows compiler
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./host-tools/scripts/ci/Install-WindowsFixtureClang.ps1 -AddToPath
+      - name: Install the Linux instruction counter
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --yes valgrind
+      - name: Measure object emission for three SDK revisions
+        run: python .github/scripts/mips-sdk-codegen/run.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: sdk-codegen-${{ runner.os }}
+          path: codegen-evidence
+          if-no-files-found: error

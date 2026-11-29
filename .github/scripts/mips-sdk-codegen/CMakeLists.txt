@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22)
+project(MipsObjectEmission LANGUAGES C CXX)
+find_package(LLVM REQUIRED CONFIG)
+add_executable(emit-object emit.cpp)
+target_compile_features(emit-object PRIVATE cxx_std_17)
+target_include_directories(emit-object PRIVATE ${LLVM_INCLUDE_DIRS})
+target_link_libraries(emit-object PRIVATE LLVMMipsCodeGen LLVMMipsAsmParser LLVMIRReader)
