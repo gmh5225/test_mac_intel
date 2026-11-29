@@ -3,7 +3,7 @@ import hashlib,io,json,math,os,platform,random,shlex,shutil,subprocess as sp,tem
 from elftools.elf.elffile import ELFFile
 from profile_corpus import deb_binary
 r=Path(__file__).resolve().parent;root=r.parent;s=root/'source';e=root/'evidence';e.mkdir(exist_ok=True);rd=lambda f:json.loads(f.read_bytes())
-q=rd(r/'width.json')
+q=rd(r/'scoped.json')
 def get(*a,**kw):return sp.check_output([str(x)for x in a],text=True,**kw)
 def go(*a,**kw):sp.run([str(x)for x in a],check=True,**kw)
 def save(name,z):
@@ -34,7 +34,7 @@ try:
  go('clang++','-O2','-std=c++17','-I',s/'include',r/'split-records.cpp','-ldl','-o',w/'records');(w/'counters.c').write_text('unsigned long long stream_census[9];\n')
  for arch,flags in [('aarch64',['AARCH64']),('mixed',['AARCH64','ARM','PPC','MIPS','RISCV','X86'])]:
   b=w/arch;images[arch]={};guards[arch]={}
-  for tag in ('stock', 'packed', 'width'):
+  for tag in ('stock', 'packed', 'scoped'):
    select(tag)
    if tag=='stock':
     go('cmake','-G','Ninja','-S',s,'-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF',*['-DCAPSTONE_'+x+'_SUPPORT=ON' for x in flags])
@@ -65,12 +65,19 @@ try:
    row=next(v for v in rd(b/'compile_commands.json')if Path(v['file']).name=='cs.c');args=shlex.split(row['command']);args=args[:args.index('-o')]
    go(*args,'-I',s,r/'conditions.c',lib,'-lm','-o',b/'guard',cwd=row['directory']);guards[arch][tag]=int(get(b/'guard'));assert guards[arch][tag]==131328
   imgs=images[arch]
-  for tag in ('packed','width'):
-   changes=[Path(k).name for k,v in imgs['stock']['objects'].items()if v!=imgs[tag]['objects'][k]]
-   assert changes==['AArch64InstPrinter.c.o'],(arch,tag,changes)
+  active=isa=='aarch64' and arch=='aarch64'
+  assert imgs['scoped']==imgs['packed' if active else 'stock'],(arch,isa,{t:imgs[t]['exe'] for t in imgs})
+  assert imgs['packed']['objects'].keys()==imgs['stock']['objects'].keys()
+  assert [Path(k).name for k,v in imgs['stock']['objects'].items() if v!=imgs['packed']['objects'][k]]==['AArch64InstPrinter.c.o']
+  commands=rd(b/'compile_commands.json')
+  enabled=[Path(x['file']).name for x in commands if 'CAPSTONE_AARCH64_PACKED_CONDITION_NAMES' in x['command']]
+  assert enabled==(['AArch64InstPrinter.c'] if active else []),(arch,isa,enabled)
+  for unit in ('aarch64_scan','aarch64_postprocess'):
+   go(*args,'-I',s,s/'tests/unit'/(unit+'.c'),lib,'-lm','-o',b/unit,cwd=row['directory']);go(b/unit)
+  save('qualify-'+arch,dict(active=active,enabled=enabled,units=['aarch64_scan','aarch64_postprocess'],comparison='packed' if active else 'stock',archive=imgs['scoped']['archive'],exe=imgs['scoped']['exe']))
   for k,v in dict(corpus,**{'condition-domain':dict(address=4096)}).items():
    for mode in (0,1):
-    for tag in ('packed','width'):
+    for tag in ('packed','scoped'):
      z=list(map(int,get(w/'records',b/'stock.so',b/(tag+'.so'),w/(k+'.text'),arch if arch!='mixed'else'aarch64',v['address'],mode).split()))
      assert len(z)==11 and z[0]>0 and not any(z[2:]);raw[arch+'/'+tag+'/'+k+'/'+str(mode)]=z[:2]
      if k=='condition-domain':assert z[:2]==[3968,0]
@@ -84,12 +91,12 @@ try:
   calls={}
   for k,v in dict(corpus,**{'condition-domain':dict(address=4096)}).items():
    z=list(map(int,get(w/'records',b/'stock.so',b/'traced.so',w/(k+'.text'),'aarch64',v['address'],0).split()))
-   assert z[:2]==raw[arch+'/width/'+k+'/0']and z[2]>0 and not any(z[4:]);calls[k]=z[2:4]
+   assert z[:2]==raw[arch+'/scoped/'+k+'/0']and z[2]>0 and not any(z[4:]);calls[k]=z[2:4]
   assert calls['condition-domain'][1]>0;save('condition-calls-'+arch,calls)
  save('images',images);save('guards',guards);save('record-counts',raw);assert len(raw)==72
  os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
  for arch in ('aarch64','mixed'):
-  b=w/arch;bytesets={t:(b/t).read_bytes()for t in ('stock', 'packed', 'width')};length=max(map(len,bytesets.values()));bytesets={k:v.ljust(length,b'\0')for k,v in bytesets.items()};offsets=[i for i in range(0,length,4096) if len({v[i:i+4096] for v in bytesets.values()})>1]
+  b=w/arch;bytesets={t:(b/t).read_bytes()for t in ('stock', 'packed', 'scoped')};length=max(map(len,bytesets.values()));bytesets={k:v.ljust(length,b'\0')for k,v in bytesets.items()};offsets=[i for i in range(0,length,4096) if len({v[i:i+4096] for v in bytesets.values()})>1]
   path=b/'timed';path.write_bytes(bytesets['stock']);path.chmod(0o755);inode=path.stat().st_ino;seen=set()
   def visit(tag,k,mode,n):
    actual=tag.partition('+')[0];image=bytesets[actual]
@@ -102,7 +109,7 @@ try:
    assert v['arch']=='aarch64'
    for mode in (0,1,2):
     key=arch+'/'+k+'/'+str(mode);n=max(1,math.ceil(18e6/visit('stock',k,mode,1)[0]));expect=visit('stock',k,mode,n)[2:];assert expect[0]>0
-    rng=random.Random('dedicated-alias/'+key);labels=[a+b for a in ['packed','width','stock']for b in ('','+copy')];rows=[]
+    rng=random.Random('dedicated-alias/'+key);labels=[a+b for a in ['packed','scoped','stock']for b in ('','+copy')];rows=[]
     for _ in range(17):
      rng.shuffle(labels);pairs={}
      for tag in labels+labels[::-1]:

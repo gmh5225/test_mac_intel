@@ -1,7 +1,7 @@
-name: Measure packed AArch64 condition names in mixed and dedicated full-record consumers
+name: Verify scoped native AArch64 condition strings in the actual dedicated and mixed links
 on:
   push:
-    branches: [codex/aarch64-condition-row-storage]
+    branches: [codex/native-scoped-aarch64-condition-storage]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -40,6 +40,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: aarch64-condition-rows-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: scoped-condition-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
