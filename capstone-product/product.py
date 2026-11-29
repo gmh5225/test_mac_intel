@@ -112,7 +112,7 @@ try:
         save('is4-'+stage,dict(rc=observed.returncode,output=observed.stderr))
         command(['clang','-std=c11','-O2','-I',cs/'include',r/'unit-vpermil2.c',lib,'-o',t/'check-vpermil2'],'link-vpermil2-'+stage)
         observed=sp.run([t/'check-vpermil2'],capture_output=True,text=True)
-        assert (observed.returncode!=0 and 'VPERMIL2 id=' in observed.stderr) if stage=='shipping' else observed.returncode==0,(stage,observed.stderr)
+        assert observed.returncode==0,(stage,observed.stderr)
         save('vpermil2-'+stage,dict(rc=observed.returncode,output=observed.stderr))
         small=t/'compare.text';small.write_bytes(bytes.fromhex('c5fbc2da0662f14c0bc2d0a562f36d481fcb06'))
         replay={}
