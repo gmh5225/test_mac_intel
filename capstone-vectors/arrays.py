@@ -29,8 +29,7 @@ def check(w,cases,foreign,save):
             for tag,path in [('natural',natural),('exact',exact),('neighbors',nearby)]:
                 z={t:invoke(t,'trace',path,detail)[2:]for t in tags};audit[tag]=z
                 save('bulk-records',rows)
-                a,b=z['base'],z['fixed'];assert z['minimal']==a and a[:3]==b[:3] and a[4:]==b[4:] and a[4]==0,(key,tag,a,b)
-                assert a[3]-b[3]==2*a[5],(key,tag,a,b)
+                a=z['base'];assert a==z['minimal']==z['fixed']and a[4]==0,(key,tag,z)
                 if tag=='exact':assert a[5]==len(path.read_text().splitlines())
                 if tag=='neighbors':assert a[5]==0
             errors={}
@@ -39,7 +38,7 @@ def check(w,cases,foreign,save):
                 for k in (n,n+1):
                     p=put('fail-one',[next(s for s in ws if int(s.split()[3])==k)])
                     z={t:invoke(t,'trace',p,detail,limit=n)[2:]for t in tags}
-                    assert z['minimal']==z['base'] and z['base'][4]==1 and z['fixed'][4]==int(k!=n) and z['fixed'][0]==(n if k==n else 0),(key,n,k,z)
+                    assert z['minimal']==z['base']==z['fixed'] and z['base'][4]==1,(key,n,k,z)
                     errors[str(n)+'/'+str(k)]=z
             audit['bounded']=errors
             for label,path in [('natural',natural),('exact',exact),('neighbors',nearby)]:

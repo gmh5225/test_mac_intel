@@ -1,7 +1,7 @@
-name: Validate real public Capstone arrays, allocator behavior, and iterator impact in normally linked products
+name: Compare optional public arrays with the original dispatch and inspect linked reader code on six ISAs
 on:
   push:
-    branches: [codex/normal-fixed-width-batch-reader]
+    branches: [codex/array-only-reader-member]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 04c17b6ceed05fc4e0c3e15e75e0310ce5b64a25
+          ref: b9c65f2d9885053b480f4d2555caf7d67ccb36df
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-fixed-batch-reader-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: separate-array-reader-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

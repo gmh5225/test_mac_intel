@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 2ac83e3a..dbde02a3 100644
+index 8f7dda72..fa8fae46 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1120,6 +1120,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -13,8 +13,8 @@ index 2ac83e3a..dbde02a3 100644
 +    endif()
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-@@ -1178,6 +1183,11 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+@@ -1176,6 +1181,11 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
              $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
              $<TARGET_OBJECTS:capstone_x86_native>)
          target_sources(capstone INTERFACE ${capstone_x86_objects})
@@ -46,10 +46,10 @@ index 324fc05d..ee89e3c1 100644
  bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
  			     cs_insn *insn, uint16_t *length)
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 5e51819e..caf940c4 100644
+index 6c0006af..04da8e1e 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
-@@ -224,6 +224,14 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+@@ -221,6 +221,14 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
  #include "../../cs_disasm_internal.h"
  #undef CS_DECODE_OUTPUT_MISS
  
@@ -119,7 +119,7 @@ index 00085b20..4b2918bd 100644
  		 * slot. The full decoder owns that transition. */
  		if (!scan && !handle->no_text &&
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 19753738..a987995d 100644
+index 08677417..84518667 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
 @@ -23,6 +23,15 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool

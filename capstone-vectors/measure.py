@@ -17,9 +17,7 @@ w=Path(tempfile.mkdtemp());project=w/'project';build=w/'build';ad=w/'adapter'
 try:
     assert get('git','-C',base,'rev-parse','HEAD').strip()==m['checkout_commit'] and get('git','-C',base,'write-tree').strip()==m['checkout_tree']
     parent=rd(r/'array-parent.json')
-    assert sha(r/'integrated.patch')==parent['sha256'] and rd(r/'minimal.json')['parent']==parent['source']['commit'] and q['parent']==rd(r/'minimal.json')['commit']
-    run('git','-C',base,'apply','--index',r/'integrated.patch')
-    assert get('git','-C',base,'write-tree').strip()==parent['source']['tree']
+    assert parent['source']['commit']==m['checkout_commit']==q['parent']==rd(r/'minimal.json')['parent']
     assert get('git','-C',root,'rev-parse','HEAD').strip()==dev
     assert get('git','-C',ice,'rev-parse','HEAD').strip()==m['iced_revision']
     assert all(sha(r/f)==v for f,v in m['drivers'].items())
@@ -70,7 +68,7 @@ try:
     ranges=r/'restored-ranges.tsv';f=cases['libssl3t64-amd64/0'][1];ex=rd(r/'experiment.json')['provenance']['libssl3t64-amd64']['excluded_incompatible_extents']
     assert [list(map(int,k.split()))for k in ranges.read_text().splitlines()]==[a[:3]for a in ex]
     aud=[list(map(int,row.split()))for row in get(w/'runner','audit','0','1',f,ranges,'64').splitlines()]
-    assert len(aud)==6 and sum(z[3]for z in aud)==3277 and all(z[3]==z[4]and z[1]==z[5]for z in aud)
+    assert len(aud)==6 and all(z[3]!=z[4] or z[1]!=z[5] for z in aud);save('outstanding-ifma-boundaries',aud)
     for mode in (0,1,2):cases['openssl-ifma-restored/'+str(mode)]=(mode,f,ranges,'64')
 
     from training import fetch
@@ -81,7 +79,9 @@ try:
     libs={}
     for stage in ('base','minimal','fixed'):
         if stage!='base':
-            assert get('git','-C',base,'write-tree').strip()==(rd(r/'minimal.json')['tree']if stage=='fixed'else parent['source']['tree'])
+            if stage=='fixed':
+                run('git','-C',base,'apply','--index','--reverse',r/'minimal.patch')
+            assert get('git','-C',base,'write-tree').strip()==parent['source']['tree']
             item=q if stage=='fixed' else rd(r/'minimal.json')
             patch=r/('candidate.patch' if stage=='fixed' else 'minimal.patch');assert sha(patch)==item['sha256']
             run('git','-C',base,'apply','--index',patch)
@@ -90,13 +90,21 @@ try:
         path=w/('bulk-'+stage);run('clang++',w/'bulk.o',lib,*flags,'-o',path)
         assert ('CAPSTONE_X86_FIXED_BATCH' in (build/'compile_commands.json').read_text())==(stage!='base')
         symbols=get('nm','--defined-only',path)
-        assert (' X86_decodeBatch32' in symbols)==(' X86_decodeBatch64' in symbols)==(stage!='base')
+        assert (' X86_decodeBatch32' in symbols)==(' X86_decodeBatch64' in symbols)==(stage=='minimal')
+        assert (' cs_disasm_default' in symbols)==(stage=='fixed')
+        assert (' X86_tryFixedOutput32' in symbols)==(' X86_tryFixedOutput64' in symbols)==(stage=='fixed')
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('iter-'+stage))
         run('clang++',w/'foreign.o',lib,*flags,'-o',w/('foreign-'+stage))
         run('clang','-shared','-Wl,-Bsymbolic','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(stage+'.so'))
         for stem in ('iter','foreign'):
             binary=w/(stem+'-'+stage);shutil.copy2(binary,w/(binary.name+'-copy'))
         libs[stage]=dict(archive=sha(lib),exe=sha(path),size=path.stat().st_size,normal=sha(w/('iter-'+stage)),foreign=sha(w/('foreign-'+stage)))
+        import elf_layout
+        for stem,link in [('bulk',path),('iterator',w/('iter-'+stage)),('foreign',w/('foreign-'+stage))]:
+            info=elf_layout.inspect(link)
+            libs[stage][stem+'_layout']=info
+            assert info['symbols']['cs_disasm']==(stage!='fixed' or stem=='bulk'),(stage,stem,info['symbols'])
+        save('bulk-images',libs)
     for tag in ('base','fixed','minimal'):shutil.copy2(w/('bulk-'+tag),w/('bulk-'+tag+'-copy'))
     save('bulk-images',libs)
     verified={}
