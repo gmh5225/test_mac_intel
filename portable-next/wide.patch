@@ -1,0 +1,55 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 868d7b1f..bd61faa7 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1151,11 +1151,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BATCH_FALLBACK_ADDRESS>")
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FIXED_MASKED_SUFFIX>")
+-    else()
+-        # On AArch64 hosts, handle RIP-relative VEX3 sources in the vector fallback.
+-        set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RIP_MEMORY>")
+     endif()
++    # The fixed AMD64 iterator can reuse the generated VEX memory rows on a miss.
++    set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
++        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_VEX_BASE_MEMORY>")
+ endif()
+ add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
+ target_link_libraries(capstone PUBLIC capstone_build_settings)
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 727b69e9..a3561536 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -27,7 +27,7 @@
+ #endif
+ 
+ #include "X86GenSimpleOutput.inc"
+-#if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_RIP_MEMORY)
++#if defined(CAPSTONE_X86_ONLY) || defined(X86_MIXED_VEX_BASE_MEMORY)
+ #include "X86VexBaseMemory.h"
+ #endif
+ #define X86_LEGACY_PACKED_MEMORY
+@@ -212,13 +212,6 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 	if (size >= 10 && code[0] == 0x62 && (code[5] & 0xc7) == 5 &&
+ 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
+ 		return true;
+-#ifdef X86_VEX3_RIP_MEMORY
+-	if (size >= 9 && code[0] == 0xc4 && (code[4] & 0xc7) == 5 &&
+-	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+-	    writeVexBaseMemory(code, size, 3, insn, insn_size,
+-			       x86_simple_registers[3]))
+-		return true;
+-#endif
+ 	if (code[0] == 0xc4 &&
+ 	    X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
+ 					  x86_simple_registers, true))
+@@ -253,7 +246,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 				return true;
+ 		}
+ 	}
+-#ifdef CAPSTONE_X86_ONLY
++#if defined(CAPSTONE_X86_ONLY) || defined(X86_MIXED_VEX_BASE_MEMORY)
+ 	if ((code[0] & 0xfe) == 0xc4) {
+ 		const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
+ 		if (size >= prefix + 2 && code[prefix + 1] < 0xc0 &&

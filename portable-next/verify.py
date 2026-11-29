@@ -8,13 +8,13 @@ def save(name,v):(e/(name+'.json')).write_text(json.dumps(v,indent=2)+'\n')
 def sha(b):return hashlib.sha256(b).hexdigest()
 w=Path(tempfile.mkdtemp());b=w/'build'
 try:
- assert git('rev-parse','HEAD')==q['parent']
- blob=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/candidate.patch']);assert sha(blob)==q['sha256']
- worktree=(r/'candidate.patch').read_bytes()
- assert worktree.replace(b'\r\n',b'\n')==blob
- save('patch-input',dict(blob_sha256=sha(blob),checkout_sha256=sha(worktree),crlf_checkout=blob!=worktree,parent=git('rev-parse','HEAD')))
+ assert git('rev-parse','HEAD')==q['checkout']
+ def patch(tag):
+  row=q['stages'][tag];path=w/(tag+'.patch')
+  raw=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+path.name])
+  assert sha(raw)==row['sha256'];path.write_bytes(raw);git('apply','--index',path);assert git('write-tree')==row['tree']
  arches=['X86','ARM','AARCH64','MIPS','PPC','RISCV']if profile not in('reduced','diet')else['X86','PPC']
- flags=['-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON']
+ flags=['-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTEST=ON','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON']
  flags+=dict(gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],full=[],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'],reduced=['-DCAPSTONE_X86_REDUCE=ON'])[profile]
  run('cmake','-G','Ninja','-S',s,'-B',b,*flags);units=['x86_reg_access','x86_mapping_counts','x86_buffer_bounds','text_option']
  if profile not in('diet','reduced'):units+=['x86_simple_output','x86_evex_detail','x86_vex_legacy_prefix']
@@ -26,23 +26,31 @@ try:
  active_rows={}
  if active:run('cmake','-G','Ninja','-S',s,'-B',active_build,*flags,'-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
  rows={};hashes={}
- for tag in ('base','canonical','fixed'):
-  if tag!='base':
-   patchname='canonical' if tag=='canonical' else 'candidate'
-   rec=json.loads((r/'canonical.json').read_text()) if tag=='canonical' else q
-   patch=w/(patchname+'.patch');raw=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+patch.name]);patch.write_bytes(raw)
-   assert sha(raw)==rec['sha256'] and rec['parent']==q['parent']
-   git('restore','--source='+q['parent'],'--staged','--worktree','--','.')
-   git('apply','--index',patch);assert git('write-tree')==rec['tree']
-   if 'x86_vex_ifma' not in units:units.append('x86_vex_ifma')
+ units.append('x86_vex_ifma')
+ objects={}
+ def selected(build,tag,enabled):
+  commands=json.loads((build/'compile_commands.json').read_bytes())
+  flags=('X86_MIXED_VEX_BASE_MEMORY','X86_MIXED_VEX3_OUTPUT64')
+  found={Path(z['file']).name for z in commands if any(f in z['command']for f in flags)}
+  wanted={'wide':{'X86VectorFallback64.c'},'vex3':{'X86VectorFallback64.c','X86Vex3Output64.c'},'corrected':set()}[tag] if enabled else set()
+  assert found==wanted,(tag,enabled,found,wanted)
+  assert any(Path(z['file']).name=='X86Vex3Output64.c'for z in commands)==(enabled and tag=='vex3')
+  if os.sys.platform=='linux':
+   scope='static' if enabled else 'joint'
+   objects.setdefault(scope,{})[tag]={str(f.relative_to(build)):sha(f.read_bytes())for f in build.rglob('*.c.o')if any(k in str(f)for k in ('CMakeFiles/capstone.dir/','CMakeFiles/capstone_x86_native.dir/','CMakeFiles/capstone_x86_iter32.dir/','CMakeFiles/capstone_x86_iter64.dir/'))}
+ for tag in ('corrected','wide','vex3'):
+  git('restore','--source=HEAD','--staged','--worktree','--','.')
+  patch('corrected')
+  if tag!='corrected':patch(tag)
   run(os.sys.executable,'-B',s/'suite/synctools/x86_mapping_counts.py','--check')
   run('cmake','--build',b,'--target','capstone_static','capstone_shared',*units,'--parallel','4')
   result=sp.run(['ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],text=True,capture_output=True);(e/(tag+'-ctest.txt')).write_text(result.stdout+result.stderr)
   if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
+  selected(b,tag,False)
   ns='1' if profile in ('noatt','diet') else '2'
   links={}
   for typ in ('static','shared'):
-   for driver in (('branches','secondary') if tag=='base' else ('branches','secondary','ifma')):
+   for driver in ('branches','secondary','vexmem','ifma'):
     src=(s/'tests/unit/x86_vex_ifma.c') if driver=='ifma' else (r/(driver+'.c'))
     win=os.name=='nt';exe=(b if win and typ=='shared'else w)/(f'{tag}-{typ}-{driver}.exe' if win else 'check')
     if win:
@@ -58,25 +66,34 @@ try:
     for route in (('public','fixed') if typ=='static' else ('public',)):
      stats=list(map(int,sp.check_output([exe,ns,str(int(route=='fixed'))]).split()))
      assert len(stats)==3 and 0<stats[1]<stats[0] and stats[2],(profile,typ,route,stats)
-     assert driver=='secondary' or stats[1]>20000
+     assert driver not in ('branches',) or stats[1]>20000
      links[typ+"/"+driver][route]=stats
   if active:
    run('cmake','--build',active_build,'--target','capstone_static',*units,'--parallel','4')
+   selected(active_build,tag,True)
    commands=json.loads((active_build/'compile_commands.json').read_bytes())
    assert {'X86VectorFallback64.c','X86MemoryFallback32.c'} <= {Path(v['file']).name for v in commands}
    result=sp.run(['ctest','--test-dir',active_build,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],capture_output=True,text=True)
    (e/(tag+'-static-ctest.txt')).write_text(result.stdout+result.stderr)
    if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
    active_rows[tag]={}
-   for driver in ('branches','secondary'):
+   for driver in ('branches','secondary','vexmem'):
     exe=w/('active-'+driver);lib=active_build/'libcapstone.a'
     run('clang','-std=c11','-O2','-DTEST_PRIVATE','-I',s/'include',r/(driver+'.c'),lib,'-o',exe)
     observed={route:list(map(int,sp.check_output([exe,ns,str(i)]).split()))for i,route in enumerate(('public','fixed'))}
     assert observed==links['static/'+driver]
     active_rows[tag][driver]=observed
   rows[tag]=links;save('results',rows)
- assert rows['base']==rows['fixed']==rows['canonical']
- save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows))
+ assert rows['corrected']==rows['wide']==rows['vex3']
+ for scope,groups in objects.items():
+  a,b,c=[groups[t]for t in ('corrected','wide','vex3')]
+  assert len(a)>45 and set(a)==set(b) and set(a)<=set(c)
+  if scope=='joint':assert a==b==c
+  else:
+   assert sorted(Path(k).name for k in a if a[k]!=b[k])==['X86VectorFallback64.c.o']
+   assert sorted(Path(k).name for k in a if a[k]!=c[k])==['X86VectorFallback64.c.o']
+   assert sorted(Path(k).name for k in c.keys()-a.keys())==['X86Vex3Output64.c.o']
+ save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows,objects=objects))
 finally:
  n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))
 
