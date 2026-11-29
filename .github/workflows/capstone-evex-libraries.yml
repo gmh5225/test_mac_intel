@@ -1,7 +1,7 @@
-name: Verify and count full EVEX register dispatch on both native Linux ISAs and both syntaxes
+name: Measure Linux EVEX dispatch coverage with source-verified counter locations
 on:
   push:
-    branches: [codex/linux-evex-public-fused-operation-coverage]
+    branches: [codex/linux-evex-verified-coverage]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: evex-record-coverage-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: evex-verified-counts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

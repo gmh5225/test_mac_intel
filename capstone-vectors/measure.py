@@ -100,10 +100,10 @@ try:
             n=key.rsplit('/',1)[0];outputs[st][n]=[list(map(int,get(w/'compare',*pair,data,index,bits,str(i)).split()))for i in range(8)]
         save('record-comparisons',outputs)
     assert states['header']==states['fused'] and outputs['header']==outputs['fused']
-    unit=base/'arch/X86/X86DisassemblerDecoder.c';src=unit.read_text();mark='\\tinitializeInstructionHeader(insn, code, codeSize, CS_MODE_64);';assert src.count(mark)==1
-    unit.write_text('unsigned long long evex_register_headers,evex_register_tuples;\\n'+src.replace(mark,'\\t++evex_register_headers;\\n'+mark))
-    inc=base/'arch/X86/X86GenEVEXFullRegisters.inc';src=inc.read_text();mark='\\treturn X86_DECODE_OPERANDS_READY;';assert src.count(mark)==12
-    inc.write_text(src.replace(mark,'\\t++evex_register_tuples;\\n'+mark))
+    unit=base/'arch/X86/X86DisassemblerDecoder.c';src=unit.read_text();mark='\tinitializeInstructionHeader(insn, code, codeSize, CS_MODE_64);';assert src.count(mark)==1
+    unit.write_text('unsigned long long evex_register_headers,evex_register_tuples;\n'+src.replace(mark,'\t++evex_register_headers;\n'+mark))
+    inc=base/'arch/X86/X86GenEVEXFullRegisters.inc';src=inc.read_text();mark='\treturn X86_DECODE_OPERANDS_READY;';assert src.count(mark)==12
+    inc.write_text(src.replace(mark,'\t++evex_register_tuples;\n'+mark))
     run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'counts.cpp',lib,'-ldl','-lm','-o',w/'counts')
     for key,(mode,data,index,bits)in cases.items():
