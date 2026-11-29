@@ -1,5 +1,7 @@
 #include "bulk_shared.h"
 #include <sys/resource.h>
+#include <malloc.h>
+#include <climits>
 
 struct Counts {
     uint64_t accepted = 0;
@@ -54,7 +56,14 @@ static void value(Counts& c, const cs_insn& x, csh handle, bool detail) {
 }
 
 int main(int argc, char** argv) {
-    require(argc == 8);
+    require(argc == 9);
+    const std::string allocator=argv[8];
+    if (allocator!="default") {
+        // Match the mmap threshold in both halves of the trim comparison.
+        require(mallopt(M_MMAP_THRESHOLD,128 * 1024));
+        require(mallopt(M_TRIM_THRESHOLD,allocator.find("keep")==0 ? INT_MAX : 128 * 1024));
+        if (allocator.find("brk")!=std::string::npos) require(mallopt(M_MMAP_MAX,0));
+    }
     const size_t limit = std::stoull(argv[7]);
     const std::string action = argv[1], guest = argv[2];
     const bool oracle = action == "oracle", audit = action == "audit";
@@ -79,6 +88,7 @@ int main(int argc, char** argv) {
     require(!oracle || one);
     const size_t step = guest == "32" || guest == "64" ? 1 : guest == "riscv64" ? 2 : 4;
     Counts c;
+    struct rusage at_start{}; require(getrusage(RUSAGE_SELF,&at_start)==0);
     const auto wall = std::chrono::steady_clock::now();
     const auto cpu = std::clock();
     for (unsigned repeat = 0; repeat < reps; ++repeat) for (const Span& span : spans) {
@@ -131,11 +141,12 @@ int main(int argc, char** argv) {
     }
     const auto cpu_ns = (std::clock()-cpu)*1000000000ull/CLOCKS_PER_SEC;
     const auto wall_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-wall).count();
+    struct rusage at_end{}; require(getrusage(RUSAGE_SELF,&at_end)==0);
     if (one) cs_free(one,1);
     if (state) retain_delete(state);
     if (h) require(cs_close(&h) == CS_ERR_OK);
     struct rusage usage{};
     require(getrusage(RUSAGE_SELF,&usage)==0);
-    std::cout << cpu_ns << ' ' << wall_ns << ' ' << c.accepted << ' ' << c.rejected << ' ' << c.decoded_bytes << ' ' << c.skipped_bytes << ' ' << c.boundaries << ' ' << c.fields << ' ' << c.values << ' ' << c.batches << ' ' << c.max_records << ' ' << c.live_output_bytes << ' ' << usage.ru_maxrss << '\n';
+    std::cout << cpu_ns << ' ' << wall_ns << ' ' << c.accepted << ' ' << c.rejected << ' ' << c.decoded_bytes << ' ' << c.skipped_bytes << ' ' << c.boundaries << ' ' << c.fields << ' ' << c.values << ' ' << c.batches << ' ' << c.max_records << ' ' << c.live_output_bytes << ' ' << usage.ru_maxrss << ' ' << (at_end.ru_minflt-at_start.ru_minflt) << ' ' << (at_end.ru_majflt-at_start.ru_majflt) << ' ' << (at_end.ru_nvcsw-at_start.ru_nvcsw) << ' ' << (at_end.ru_nivcsw-at_start.ru_nivcsw) << '\n';
 }
 

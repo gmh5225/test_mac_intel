@@ -1,7 +1,7 @@
-name: Measure retained public arrays and iced on identical bounded and complete instruction runs
+name: Measure page faults and memory release under identical PE instruction and output boundaries
 on:
   push:
-    branches: [codex/retained-array-lifetimes]
+    branches: [codex/public-detail-faults]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -55,6 +55,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: retained-array-lifetime-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: array-page-faults-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
