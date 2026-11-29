@@ -94,6 +94,9 @@ try:
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
+    isolated=[Path(k).name for k,v in images['lane']['objects'].items() if v!=images['word']['objects'][k]]
+    assert isolated==['X86VectorOutput.c.o'],isolated
+    save('writer-objects',isolated)
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
         assert 'X86DisassemblerDecoder.c.o' in objects and all(n.startswith('X86')for n in objects),objects
