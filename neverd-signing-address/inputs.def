@@ -1,5 +1,5 @@
 {
-  "purpose": "Run nested signing paths through zero, one and three iterations and all three authenticated exits",
+  "purpose": "Execute inner and outer break, continue and distinct backedges through three authenticated exits",
   "files": {
     "guests/guests.json": "49bf5946b6edc28390f0b160212d3a061eabb4ee851d1ea8b6fc29f5b0070533",
     "guests/observable-signing-address": "8c39cf4b1f8ae20373f7a2400bd261ae5de62085edbbb9d9c8752143d9a5c67b",
@@ -12,8 +12,8 @@
     "run.py": "d05b121b2d1e93387cc2ece33e275f10427fc645035b02860db62e223d967ebf",
     "scratch-free/guests.json": "c3f458df4c4575db2f07f5f4b5b90483ef3eeac1316aa32a112c48eca48bc48a",
     "scratch-free/joined-signing-address": "21bb77850e1868f43500aac80ad6a305d5211411648b49d7d0205eae8e933996",
-    "verify_arm64e_return_model.def": "d8aba07c46ca447e10afd9f7ca60d6a904e870051ef90d9e609ec2ac2ae6e2da",
-    "verify_arm64e_return_model.py": "8e729f86c8072a2f7b86867bfd86656a9162a339e693ddd8551e7c8e2486d8e8",
+    "verify_arm64e_return_model.def": "b15944c7449fda5b7f5d8982c13cdfead9d357ab920b3e567a7207c12391083d",
+    "verify_arm64e_return_model.py": "52271dfca99aabed6925ea6a0360c95c7813101f8c0814f08404bcd062cdede8",
     "distant/guests.json": "f096f0f995888970137d41dd8f4b426ede7a350793339e76f4f094bb39ecfc4b",
     "distant/joined-signing-address": "d9ff77a720a9559d372b5ea76a8f6a92c009edec0ec38477eacf9bb700fb7b8f",
     "carriers/guests.json": "131140c90a1034e31043f416f40cf20e6ddf713ded4bd4ba786a7cd116491399",
@@ -21,9 +21,16 @@
     "combined/joined-signing-address": "25461df8bb55572e37c6b0147fa5bed4cfc3bcceb27dbe8f2677d29040411156",
     "combined/guests.json": "6cf43b52b72f48569e4896d9bfce37fc787474030816f0673e62ff3adb844e71",
     "cross-block/joined-signing-address": "830bc23f5aa2e133de163ff620db0d842996631b2367a8b775d614c8932da38c",
-    "cross-block/guests.json": "0b12db0fe06c7a7a4fbc6f080b66c1939819e6bd787434760d674beeba3a9e0f"
+    "cross-block/guests.json": "0b12db0fe06c7a7a4fbc6f080b66c1939819e6bd787434760d674beeba3a9e0f",
+    "loop-exits/joined-signing-address": "124bc94f029a8de144fab067ee5d19e5241ffc639571daeefe74dc1b181ecea7",
+    "loop-exits/guests.json": "af0b7c236bec25deaedec6bedb746acb7274d51c001e9b43ef903abba81f9771"
   },
   "inventories": [
+    [
+      "loop-exits",
+      "loop-exit-execution",
+      "loop-exit-guests.json"
+    ],
     [
       "joins",
       "joined-execution",
