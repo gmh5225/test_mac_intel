@@ -1,7 +1,7 @@
-name: Time naturally aligned PE32 iteration with the qualified IFMA parent and the widened VEX memory reader
+name: Compare fused RISC-V membership queries across eight real binaries and both host ISAs
 on:
   push:
-    branches: [codex/arm-vex-preserve-i386-entry]
+    branches: [codex/fused-riscv-class-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: aligned-pe32-entry-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fused-riscv-class-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

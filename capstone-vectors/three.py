@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'wide', 'aligned')
+    stages=('base', 'fused', 'readonly')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -25,6 +25,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
+        import re
+        raw=sp.check_output(['nm','-A','-u',lib],text=True)
+        names=re.findall(r':RISCVInstPrinter[.]c[.]o:\s+U\s+(MCRegister\w+)$',raw,re.M)
+        selected=set(names)&{'MCRegisterInfo_getRegClass','MCRegisterClass_contains','MCRegisterInfo_regClassContains'}
+        expected={'MCRegisterInfo_getRegClass','MCRegisterClass_contains'} if stage=='base'else{'MCRegisterInfo_regClassContains'}
+        assert selected==expected,(stage,names)
+        save('class-symbols-'+stage,sorted(selected))
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from elftools.elf.elffile import ELFFile
         with exe.open('rb')as f:
@@ -56,8 +63,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        allowed={'X86VectorFallback64.c.o'} if b=='wide' else {'X86Vex32Output.c.o'}
-        assert delta==(allowed if platform.machine()=='aarch64' else set()),(b,delta)
+        if b=='fused':assert delta=={'MCRegisterInfo.c.o','RISCVInstPrinter.c.o'},(b,delta)
+        else:assert delta<={'MCRegisterInfo.c.o','RISCVInstPrinter.c.o'},(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
