@@ -3,7 +3,7 @@ import hashlib,io,json,math,os,platform,random,shlex,shutil,subprocess as sp,tem
 from elftools.elf.elffile import ELFFile
 from profile_corpus import deb_binary
 r=Path(__file__).resolve().parent;root=r.parent;s=root/'source';e=root/'evidence';e.mkdir(exist_ok=True);rd=lambda f:json.loads(f.read_bytes())
-q=rd(r/'encoded.json')
+q=rd(r/'scoped.json')
 def get(*a,**kw):return sp.check_output([str(x)for x in a],text=True,**kw)
 def go(*a,**kw):sp.run([str(x)for x in a],check=True,**kw)
 def save(name,z):
@@ -36,7 +36,7 @@ try:
  go('clang++','-O2','-std=c++17','-I',s/'include',r/'split-records.cpp','-ldl','-o',w/'records');(w/'counters.c').write_text('unsigned long long stream_census[9];\n')
  for arch,flags in [('ppc',['PPC']),('mixed',['AARCH64','ARM','PPC','MIPS','RISCV','X86'])]:
   b=w/arch;images[arch]={};guards[arch]={}
-  for tag in ('stock', 'canonical', 'encoded'):
+  for tag in ('stock', 'canonical', 'scoped'):
    select(tag)
    if tag=='stock':
     go('cmake','-G','Ninja','-S',s,'-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF',*['-DCAPSTONE_'+x+'_SUPPORT=ON' for x in flags])
@@ -46,14 +46,17 @@ try:
    images[arch][tag]=dict(archive=digest(lib.read_bytes()),exe=digest(exe.read_bytes()),objects=objs)
    go('clang','-shared','-fPIC',w/'counters.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',b/(tag+'.so'))
   imgs=images[arch]
-  changes={t:[Path(k).name for k,v in imgs['stock']['objects'].items()if v!=imgs[t]['objects'][k]]for t in ('canonical','encoded')}
+  changes={t:[Path(k).name for k,v in imgs['stock']['objects'].items()if v!=imgs[t]['objects'][k]]for t in ('canonical','scoped')}
   assert all(set(a)<={'PPCInstPrinter.c.o','PPCMapping.c.o','PPCDisassembler.c.o'}for a in changes.values()),changes
+  active=isa=='aarch64' and arch=='ppc'
+  assert changes['scoped']==(['PPCMapping.c.o'] if active else []),(isa,arch,changes)
+  assert active or imgs['stock']==imgs['scoped']
   save('changed-'+arch,changes)
   datasets=[(k,'ppc64el',w/(k+'.text'),v['address'])for k,v in corpus.items()]
   datasets += [('domain-'+k,k,w/('domain-'+('big'if k.endswith('be')else'little')+'.text'),0x7ffffffe0000)for k in ('ppc32el','ppc64el','ppc32be','ppc64be')]
   for case,mode,path,addr in datasets:
    for view in range(4):
-    for tag in ('canonical','encoded'):
+    for tag in ('canonical','scoped'):
      z=list(map(int,get(w/'records',b/'stock.so',b/(tag+'.so'),path,mode,addr,view).split()))
      assert len(z)==11 and z[0]>0 and not any(z[2:]),(case,mode,view,z)
      if case.startswith('domain-'):assert sum(z[:2])==40960
@@ -68,13 +71,13 @@ try:
   for case,mode,path,addr in datasets:
    for view in (1,2,3):
     z=list(map(int,get(w/'records',b/'stock.so',b/'traced.so',path,mode,addr,view).split()))
-    assert z[:2]==raw[arch+'/encoded/'+case+'/'+str(view)]and not any(z[5:]) and z[2]>0 and max(z[3:5])<=z[2],(case,view,z)
+    assert z[:2]==raw[arch+'/scoped/'+case+'/'+str(view)]and not any(z[5:]) and z[2]>0 and max(z[3:5])<=z[2],(case,view,z)
     calls[case+'/'+str(view)]=z[2:5]
   save('calls-'+arch,calls)
  save('images',images);save('record-counts',raw);assert len(raw)==192
  os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
  for arch in ('ppc','mixed'):
-  b=w/arch;bytesets={t:(b/t).read_bytes()for t in ('stock', 'canonical', 'encoded')};length=max(map(len,bytesets.values()));bytesets={k:v.ljust(length,b'\0')for k,v in bytesets.items()};offsets=[i for i in range(0,length,4096) if len({v[i:i+4096] for v in bytesets.values()})>1]
+  b=w/arch;bytesets={t:(b/t).read_bytes()for t in ('stock', 'canonical', 'scoped')};length=max(map(len,bytesets.values()));bytesets={k:v.ljust(length,b'\0')for k,v in bytesets.items()};offsets=[i for i in range(0,length,4096) if len({v[i:i+4096] for v in bytesets.values()})>1]
   path=b/'timed';path.write_bytes(bytesets['stock']);path.chmod(0o755);inode=path.stat().st_ino;seen=set()
   def visit(tag,k,mode,n):
    actual=tag.partition('+')[0];image=bytesets[actual]
@@ -87,7 +90,7 @@ try:
    assert v['arch']=='ppc64el'
    for mode in (0,1,2):
     key=arch+'/'+k+'/'+str(mode);n=max(1,math.ceil(18e6/visit('stock',k,mode,1)[0]));expect=visit('stock',k,mode,n)[2:];assert expect[0]>0
-    rng=random.Random('dedicated-alias/'+key);labels=[a+b for a in ['canonical','encoded','stock']for b in ('','+copy')];rows=[]
+    rng=random.Random('dedicated-alias/'+key);labels=[a+b for a in ['canonical','scoped','stock']for b in ('','+copy')];rows=[]
     for _ in range(17):
      rng.shuffle(labels);pairs={}
      for tag in labels+labels[::-1]:
