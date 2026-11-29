@@ -1,0 +1,26 @@
+name: Execute native ARM64 virtual-tail regressions
+on:
+  push:
+    branches: [codex/neverd-virtual-tail-arm64-0ed5bcb781]
+    paths:
+      - native-virtual-tail/**
+      - .github/workflows/neverd-virtual-tail-arm64.yml
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: native-virtual-tail
+          persist-credentials: false
+      - name: Compare the original and recovered calls on native ARM64
+        run: python3 native-virtual-tail/verify.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: native-arm64-virtual-tail
+          path: native-virtual-tail/result.json
+          if-no-files-found: error
+          retention-days: 14
