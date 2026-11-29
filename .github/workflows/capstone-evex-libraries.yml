@@ -1,7 +1,7 @@
-name: Measure VPERMIL2 metadata and the common embedded-register reader on the released mixed PowerPC tree
+name: Measure existing native x86 cursor reuse and direct foreign fallback against the released six-backend library
 on:
   push:
-    branches: [codex/released-ppc-shared-embedded]
+    branches: [codex/reuse-native-cursor-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-shared-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: reused-native-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
