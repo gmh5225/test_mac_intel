@@ -1,7 +1,7 @@
-name: Compare full public record dispatch on the current production decoder with fork LLVM built from source
+name: Check the chosen x86 public record dispatches above canonical compare IDs on all six source-built decoder backends
 on:
   push:
-    branches: [codex/public-full-record-production]
+    branches: [codex/corrected-public-iter-production]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-final-record-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: corrected-record-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

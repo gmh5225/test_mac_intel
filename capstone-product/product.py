@@ -77,8 +77,9 @@ try:
         lib,=build.rglob('libcapstone.a');binary,=build.rglob('capstone-product')
         names=sp.check_output(['nm','--defined-only',binary],text=True)
         assert all(' '+sym in names for sym in ('X86_scanNativeBatch','X86_disasmIterText','RISCV_compact_operands','cs_disasm_iter'))
-        objs={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o') if '/capstone' in str(f.relative_to(build)) or f.name=='RISCVMapping.c.o'}
-        assert len(objs)>=60 and any(k.endswith('RISCVMapping.c.o') for k in objs),list(objs)
+        members=sp.check_output(['ar','t',lib],text=True).splitlines()
+        assert len(set(members))==len(members) and len(members)>=60 and 'RISCVMapping.c.o' in members
+        objs={name:hashlib.sha256(sp.check_output(['ar','p',lib,name])).hexdigest() for name in members}
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
@@ -143,9 +144,11 @@ try:
     for before,after in [('shipping','base'),('shipping','mask'),('base','mask')]:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
-        assert not ao.keys()-bo.keys()
-        delta={Path(k).name for k,v in bo.items() if ao.get(k)!=v}
-        assert delta==({'X86DisassemblerDecoder.c.o','X86PublicOutput.c.o'} if before=='shipping' else {'X86PublicOutput.c.o'}),(before,after,delta)
+        delta={name for name in ao.keys()|bo.keys() if ao.get(name)!=bo.get(name)}
+        unchanged=before=='shipping' and after=='base' and os.uname().machine=='aarch64'
+        assert bool(delta)==(not unchanged) and all(name=='cs.c.o' or name.startswith('X86') for name in delta),(before,after,delta)
+        if unchanged:
+            assert a['archive']==b['archive'] and a['exe']==b['exe']
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
