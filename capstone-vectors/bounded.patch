@@ -1,0 +1,15 @@
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 8a139246d7856a4de5e64f85e7491fbd32fe8492..4db44cb56b154670ed4598482efbdb544633f723 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -211,7 +211,9 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 	x86->encoding.imm_offset = row->imm_offset;
+ 	x86->encoding.imm_size = row->imm_size;
+ 	x86->op_count = row->operand_count;
+-	for (unsigned i = 0; i < x86->op_count; ++i) {
++	for (unsigned i = 0; i < ARR_SIZE(row->ops); ++i) {
++		if (i >= row->operand_count)
++			break;
+ 		cs_x86_op *op = &x86->operands[i];
+ 		op->type = X86_OP_REG;
+ 		op->reg = (x86_reg)(i ? second : first);

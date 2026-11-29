@@ -1,0 +1,42 @@
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 4db44cb56b154670ed4598482efbdb544633f723..1b873df99c3a1f44be3b385a1e561aab2da8aa97 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -188,6 +188,16 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
+ 	return out + length;
+ }
+ 
++static inline void X86_writeSimpleRegister(cs_x86_op *op,
++					   const struct X86SimpleOperand *operand,
++					   uint16_t reg)
++{
++	op->type = X86_OP_REG;
++	op->reg = (x86_reg)reg;
++	op->size = operand->size;
++	op->access = (cs_ac_type)operand->access;
++}
++
+ static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 					 const struct X86SimpleOutput *row,
+ 					 uint8_t opcode, uint8_t rex,
+@@ -211,15 +221,11 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 	x86->encoding.imm_offset = row->imm_offset;
+ 	x86->encoding.imm_size = row->imm_size;
+ 	x86->op_count = row->operand_count;
+-	for (unsigned i = 0; i < ARR_SIZE(row->ops); ++i) {
+-		if (i >= row->operand_count)
+-			break;
+-		cs_x86_op *op = &x86->operands[i];
+-		op->type = X86_OP_REG;
+-		op->reg = (x86_reg)(i ? second : first);
+-		op->size = row->ops[i].size;
+-		op->access = (cs_ac_type)row->ops[i].access;
+-	}
++	/* Generated scalar rows describe at most two explicit operands. */
++	if (row->operand_count == 2)
++		X86_writeSimpleRegister(&x86->operands[1], &row->ops[1], second);
++	if (row->operand_count != 0)
++		X86_writeSimpleRegister(&x86->operands[0], &row->ops[0], first);
+ }
+ 
+ #endif

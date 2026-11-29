@@ -1,7 +1,7 @@
-name: Measure VPERMIL2 metadata and the common embedded-register reader on the released mixed PowerPC tree
+name: Measure bounded scalar detail materialization on real x86 and foreign workloads against the current Capstone release
 on:
   push:
-    branches: [codex/released-ppc-shared-embedded]
+    branches: [codex/bounded-scalar-details]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-shared-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: bounded-details-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
