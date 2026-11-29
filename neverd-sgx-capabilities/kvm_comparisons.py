@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure KVM access and run the three CPU comparisons in separate processes."""
+"""Measure KVM access and run the native CPU comparisons in separate processes."""
 import argparse
 import fcntl
 import hashlib
@@ -82,8 +82,11 @@ def main():
     binary = args.build.resolve() / "bin/NeverDX64PagedExecutionTests"
     with binary.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    tests = list(NATIVE_TESTS)
+    if (args.source / "unittests/translate/x86/X86ModeInterruptRouterKvmTests.inc").is_file():
+        tests.append(MODE + "OriginalPeerIpiAndDeviceInterruptsMatchKvm")
     results = {"source_commit": source, "test_binary_sha256": digest, "kvm": probe_device(),
-               "comparisons": [compare(binary, out, name) for name in NATIVE_TESTS]}
+               "comparisons": [compare(binary, out, name) for name in tests]}
     (out / "kvm-comparisons.json").write_text(json.dumps(results, indent=2) + "\n")
     print(json.dumps(results))
     return int(any(row["result"] == "failed" for row in results["comparisons"]))

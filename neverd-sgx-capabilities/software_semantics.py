@@ -106,6 +106,7 @@ EXECUTION_COUNTS = {
     "X86ModeSgxThreadTest.VerifyReportChecksTheLegacyHeaderBeforeVersionAndMAC": ("legacy_verification_cases", 10),
     KVM_ORACLE: ("continuous_native_event_comparisons", 5),
     MODE + "OriginalDeadlineMsrsAndPendingEdgesMatchKvm": ("cpu_comparisons", 8),
+    MODE + "OriginalPeerIpiAndDeviceInterruptsMatchKvm": ("peer_device_stages", 5),
 }
 
 
@@ -161,6 +162,15 @@ def main():
         if (binary == "NeverDX64PagedExecutionTests" and
                 (args.source / "lib/analysis/arch/x86_64/X86SgxShadowStack.cpp").is_file()):
             names = names + ["X86ModeSgxThreadTest.FreshShadowStackLinksRestoresAndChecksItsTokens"]
+        if (binary == "NeverDX64PagedExecutionTests" and
+                (args.source / "unittests/translate/x86/X86ModeSgxXStateTests.inc").is_file()):
+            names = names + [
+                "X86ModeSgxThreadTest.ExtendedFeatureDisableFaultsEntryAndResumeBeforePublishingState",
+                "X86ModeSgxThreadTest.IndirectMemoryBranchesRespectAddressAndNoTrackPrefixes",
+            ]
+        if (binary == "NeverDX64PagedExecutionTests" and
+                (args.source / "unittests/translate/x86/X86ModeInterruptRouterKvmTests.inc").is_file()):
+            names = names + [MODE + "OriginalPeerIpiAndDeviceInterruptsMatchKvm"]
         expected_count += len(names)
         command = [args.build.resolve() / "bin" / binary, "--gtest_filter=" + ":".join(names),
                    "--gtest_output=xml:" + str(xml)]

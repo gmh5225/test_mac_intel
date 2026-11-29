@@ -232,7 +232,7 @@ jobs:
       - name: Run the software qualification cases
         if: ${{ !cancelled() && (steps.native_before.outcome == 'success' || steps.native_before.outcome == 'failure') }}
         run: python neverd-sgx-capabilities/software_semantics.py --source NeverD --build NeverD/build-check --output software-evidence
-      - name: Repeat the three native comparisons after the software suite
+      - name: Repeat the native comparisons after the software suite
         if: ${{ !cancelled() && (steps.native_before.outcome == 'success' || steps.native_before.outcome == 'failure') }}
         run: |
           python neverd-sgx-capabilities/kvm_comparisons.py --source NeverD --build NeverD/build-check --output software-evidence
