@@ -1,7 +1,7 @@
-name: Check the chosen x86 public record dispatches above canonical compare IDs on all six source-built decoder backends
+name: Compare the PowerPC leading word in the actual six-backend decoder against the scoped x86 public reader
 on:
   push:
-    branches: [codex/corrected-public-iter-production]
+    branches: [codex/powerpc-and-public-reader-products]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: corrected-record-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: leading-word-record-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
