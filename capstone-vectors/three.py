@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'route', 'shared')
+    stages=('base', 'clear', 'mapped')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -18,8 +18,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             sp.run(['clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('score-'+stage)],check=True)
         else:shutil.copyfile(w/'runner',w/'score-base')
         exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
-        import profile_windows
-        profile_windows.visit(r,w,base,lib,ice_lib,flags,stage,cases,save)
+        if stage=='base':
+            sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
         objects[stage]={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o')}
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from elftools.elf.elffile import ELFFile
@@ -51,9 +51,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert not reports or reports['base']==spans;reports[stage]=spans
     diff={}
     assert len(objects['base'])==60 and all(obj.keys()==objects['base'].keys() for obj in objects.values())
-    for a,b in [('base','route'),('base','shared'),('route','shared')]:
+    for a,b in [('base','clear'),('base','mapped'),('clear','mapped')]:
         changed={Path(k).name for k,v in objects[a].items()if objects[b][k]!=v}
-        assert changed and changed <= {'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'},(a,b,changed)
+        assert changed <= {'X86InstPrinterCommon.c.o'},(a,b,changed)
         diff[a+'/'+b]=sorted(changed)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
@@ -67,7 +67,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert len({tuple(s[2:5])for s in once.values()})==1
         reps=max(1,math.ceil(5e6/min(v[0]for v in once.values())))
         digests={t:visit(t,reps)[2:]for t in tags}
-        assert all(digests[t]==digests[('base',t[1],'')]for t in tags)
+        expected={}
+        if mode:
+            for engine in ('capstone','private','bulk'):
+                expected[engine]=list(map(int,get(w/'reference',engine,str(mode),str(reps),f,index,bits).split()))[2:]
+            assert expected['capstone']==expected['bulk'],(case,expected)
+        for stage,engine,copy in tags:
+            want=expected[engine] if stage!='base'and engine in expected else digests['base',engine,'']
+            assert digests[stage,engine,copy]==want,(case,stage,engine,digests[stage,engine,copy],want)
+        save('oracle-'+case.replace('/','-'),dict(bulk=expected,checks={stage+'/'+engine:digests[stage,engine,'']for stage in stages for engine in engines}))
         rng=random.Random('three linked subjects '+case);blocks=[]
         for _ in range(17):
             rng.shuffle(tags);block={}
