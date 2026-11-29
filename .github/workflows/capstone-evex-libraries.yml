@@ -1,7 +1,7 @@
-name: Verify corrected public records and masked, truncated and ordinary VEX operands on both native host architectures
+name: Verify every register class, prefix guard and final operand record against the original canonical bulk decoder
 on:
   push:
-    branches: [codex/public-vex-memory-equivalence]
+    branches: [codex/guarded-public-register-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-vex-guarded-clients-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-typed-pair-guards-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

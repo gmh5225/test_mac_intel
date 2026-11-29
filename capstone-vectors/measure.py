@@ -81,14 +81,15 @@ try:
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'all-records.cpp','-ldl','-o',w/'compare')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'public-vex-domain.cpp','-ldl','-o',w/'public-vex')
-    vex={}
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'public-pair-domain.cpp','-ldl','-o',w/'public-pairs')
+    selected={};vex={}
     multibuild=w/'multi' 
     units=['text_option','x86_simple_output','x86_buffer_bounds','x86_mapping_counts','arm_reg_access','aarch64_scan','mips_scan','riscv_reg_access']
     configs=('Release','Debug')
     arches=('X86','ARM','AARCH64','MIPS','PPC','RISCV')
     run('cmake','-G','Ninja Multi-Config','-S',base,'-B',multibuild,'-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_CONFIGURATION_TYPES=Debug;Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF')
     suites={}
-    for st in ('families','scoped','memory'):
+    for st in ('families','memory','pairs'):
         if st in stages:
             patch=r/(st+'.patch');expected=stages[st];assert sha(patch)==expected['increment_sha256']
             run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==expected['tree']
@@ -101,11 +102,20 @@ try:
             suites[st][config]=sorted(units)
         save('object-clients',suites)
         libs[st]=sha(lib);run('clang','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(st+'.so'))
-        if st=='families':continue
+        if st=='families':
+            shutil.copyfile(lib,w/'reference.a')
+            continue
+        if st=='pairs':
+            run('clang++','-O2','-std=c++17','-I',base/'include',base/'suite/synctools/x86_vector_output.cpp',w/'reference.a','-lm','-o',w/'generator')
+            for flag,inc in [('vex-register-pairs','X86GenVexRegisterPairs.inc'),('vex-register-immediates','X86GenVexRegisterImmediates.inc')]:
+                emitted=sp.check_output([w/'generator','--'+flag]);assert emitted==(base/'arch/X86'/inc).read_bytes(),inc
+
         pair=[w/'families.so',w/(st+'.so')];outputs[st]={};states[st]={}
         vex[st]=list(map(int,get(w/'public-vex',*pair).split()))
         assert vex[st][0]==8386560 and 0<vex[st][2]<=vex[st][1]<vex[st][0]
         save('public-vex-domain',vex)
+        selected[st]=list(map(int,get(w/'public-pairs',*pair,r/'plans.tsv').split()));assert selected[st]==[346752,257608,128804]
+        save('public-pair-domain',selected)
         for api in (0,1):
             obs=list(map(int,get(w/'domain',*pair,str(api)).split()));assert obs[0]==4423680 and obs[2]>0;states[st][str(api)]=obs
         save('evex-domain',states)
@@ -113,7 +123,7 @@ try:
             if mode!=0:continue
             n=key.rsplit('/',1)[0];outputs[st][n]=[list(map(int,get(w/'compare',*pair,data,index,bits,str(i)).split()))for i in range(8)]
         save('record-comparisons',outputs)
-    assert all(v==states['memory']for v in states.values()) and all(v==outputs['memory']for v in outputs.values())
-    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['memory'].values()for x in row),domains=states,object_clients=suites,public_vex=vex))
+    assert all(v==states['pairs']for v in states.values()) and all(v==outputs['pairs']for v in outputs.values())
+    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['pairs'].values()for x in row),domains=states,object_clients=suites,public_vex=vex))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
