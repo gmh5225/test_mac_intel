@@ -176,6 +176,10 @@ def main():
             bitmap = "LegacyBitmapRestartsTheOriginalTargetWithOneAttempt"
             if cet_tests.is_file() and bitmap in cet_tests.read_text():
                 names = names + ["X86ModeSgxThreadTest." + bitmap]
+            if (args.source / "unittests/translate/x86/X86ModeSgxTrackingTests.inc").is_file():
+                names = names + ["X86ModeSgxThreadTest.PagingWaitsForPriorEntriesAcrossEexitAndPeerIpi"]
+            if (args.source / "unittests/translate/x86/X86ModeSgxMeasurementTests.inc").is_file():
+                names = names + ["X86ModeSgxSupervisorTest.WideBuildAndLaunchUseTheBoundMeasurementFormat"]
         expected_count += len(names)
         command = [args.build.resolve() / "bin" / binary, "--gtest_filter=" + ":".join(names),
                    "--gtest_output=xml:" + str(xml)]
