@@ -142,18 +142,28 @@ index a337d4a9..ef5e60fd 100644
  
  DecodeStatus PPC_LLVM_getInstruction(csh handle, const uint8_t *Bytes,
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..07956d49 100644
+index 197453cb..2c0b2bbd 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3753,7 +3753,7 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+@@ -3753,7 +3753,9 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
  					  cs_insn *insn, uint16_t *insn_size,
  					  bool batch);
  
 -#ifdef CAPSTONE_X86_PUBLIC_OUTPUT
-+#if defined(CAPSTONE_X86_PUBLIC_OUTPUT) || defined(CAPSTONE_X86_MIXED_PUBLIC_RECORD)
++#ifdef CAPSTONE_X86_MIXED_PUBLIC_RECORD
++#define CS_DECODE_X86_PUBLIC_RECORD
++#elif defined(CAPSTONE_X86_PUBLIC_OUTPUT)
  #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
  #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
  #define CS_PUBLIC_FIXED_RECORD
+@@ -3761,6 +3763,7 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ #define CS_DECODE_SCAN_IMPL decodeIteratorScan
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_SCAN_IMPL
++#undef CS_DECODE_X86_PUBLIC_RECORD
+ #ifdef CS_DECODE_OUTPUT_MISS
+ #undef CS_DECODE_OUTPUT_MISS
+ #endif
 diff --git a/arch/X86/X86InstPrinterCommon.c b/arch/X86/X86InstPrinterCommon.c
 index 2ee82ef7..a55a1aad 100644
 --- a/arch/X86/X86InstPrinterCommon.c
@@ -2346,7 +2356,7 @@ index 2da1c334..38831ec8 100644
  	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
  },
 diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
-index a03a42e9..ff551cd6 100644
+index a03a42e9..bb91dd99 100644
 --- a/arch/X86/X86PublicOutput.c
 +++ b/arch/X86/X86PublicOutput.c
 @@ -4,7 +4,7 @@
@@ -2358,18 +2368,7 @@ index a03a42e9..ff551cd6 100644
  #if defined(__ELF__) && defined(__clang__)
  #pragma clang section text = ".cs_x86_public_output_text"
  #endif
-@@ -13,6 +13,10 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
- 					    cs_insn *insn, uint16_t *length,
- 					    bool batch)
- {
-+#ifdef CAPSTONE_X86_MIXED_PUBLIC_RECORD
-+	if (handle->arch != CS_ARCH_X86)
-+		return cs_decode_full_insn(handle, code, size, insn, length, batch);
-+#endif
- #ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
- 	/* The outer iterator owns detail visibility, skipdata and cursor updates.
- 	 * Its fixed text path only needs the decoded record and its length. */
-@@ -30,8 +34,15 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+@@ -30,8 +30,15 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
  	if (!batch && !handle->skipdata && !handle->no_text &&
  	    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64)) {
  		uint64_t address = insn->address;
@@ -2387,7 +2386,7 @@ index a03a42e9..ff551cd6 100644
  			*length = insn->size;
  		return ok;
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 08677417..59580466 100644
+index 08677417..10b3a8dc 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
 @@ -18,7 +18,7 @@
@@ -2399,6 +2398,18 @@ index 08677417..59580466 100644
  CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
  X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
  		       cs_insn *insn, uint16_t *insn_size, bool batch);
+@@ -188,6 +188,11 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ 	if (CS_DECODE_TRY_OUTPUT(handle, code, size, insn, insn_size))
+ 		return true;
+ #endif
++#ifdef CS_DECODE_X86_PUBLIC_RECORD
++	if (handle->arch == CS_ARCH_X86)
++		return X86_decodePublicRecord(handle, code, size, insn, insn_size,
++					      batch);
++#endif
+ #ifdef CS_DECODE_OUTPUT_MISS
+ 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
+ #elif defined(CS_PUBLIC_FIXED_RECORD)
 diff --git a/suite/synctools/x86_mapping_counts.py b/suite/synctools/x86_mapping_counts.py
 index e7704042..dba05bba 100644
 --- a/suite/synctools/x86_mapping_counts.py

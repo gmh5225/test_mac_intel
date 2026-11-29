@@ -1,7 +1,7 @@
-name: Compare the PowerPC leading word in the actual six-backend decoder against the scoped x86 public reader
+name: Time PowerPC independently and compare a public record dispatch that leaves foreign architectures on the full decoder
 on:
   push:
-    branches: [codex/powerpc-and-public-reader-products]
+    branches: [codex/powerpc-alone-and-x86-guard]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 0de4cde0b60d53054aab0e94970fa603f2c51e26
+          ref: 3f80d4533eca83e50d543c07c9ff54b0e8cc2dc8
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: leading-word-record-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: foreign-dispatch-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

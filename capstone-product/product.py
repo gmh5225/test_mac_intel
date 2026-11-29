@@ -145,10 +145,10 @@ try:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
         delta={name for name in ao.keys()|bo.keys() if ao.get(name)!=bo.get(name)}
-        unchanged=before=='shipping' and after=='base' and os.uname().machine=='aarch64'
+        unchanged=before=='base' and after=='mask' and os.uname().machine=='aarch64'
         assert bool(delta)!=unchanged and all(name in ('PPCDisassembler.c.o','X86PublicOutput.c.o','X86DisassemblerDecoder.c.o') for name in delta),(before,after,delta)
-        assert ('PPCDisassembler.c.o' in delta)==(after=='mask'),(before,after,delta)
-        if before=='base':assert delta=={'PPCDisassembler.c.o'}
+        assert ('PPCDisassembler.c.o' in delta)==(before=='shipping'),(before,after,delta)
+        if after=='base':assert delta=={'PPCDisassembler.c.o'}
         if unchanged:
             assert a['archive']==b['archive'] and a['exe']==b['exe']
         comparisons[before+'/'+after]=sorted(delta)
