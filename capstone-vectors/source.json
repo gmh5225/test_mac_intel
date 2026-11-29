@@ -5,20 +5,10 @@
     "tree": "3786fc1fe59ea5856c20eaeafc522dd189f08c47",
     "sha256": "bcf58968a7199336938baa83557436f7295836bfc3be0fafee916e1554898533"
   },
-  "compactregs": {
-    "commit": "3156dfd716494ea8111d3365ce6244e2226e5a07",
-    "tree": "114519ccfc636bbab01d8f9ee8311a8715ef274c",
+  "scoped": {
     "parent": "1776b87a1888efccab631e062d02f16e2b7ca59e",
-    "sha256": "67cff7f39df1045edc2b071877f653990b52b720e6e09728225731034c096d39",
-    "patch_base": "1776b87a1888efccab631e062d02f16e2b7ca59e",
-    "increment_sha256": "67cff7f39df1045edc2b071877f653990b52b720e6e09728225731034c096d39"
-  },
-  "ranges": {
-    "commit": "1ad7f69ded64c76c9815ba5a090d9ae701069611",
-    "tree": "5beb4d1ec6e6b3ef12168e2743a30cbd6df8e66d",
-    "parent": "1776b87a1888efccab631e062d02f16e2b7ca59e",
-    "sha256": "f46b6b6bf45ec203fac713a5e92d782928cfdd974a56f762b3848bb064f96738",
-    "patch_base": "3156dfd716494ea8111d3365ce6244e2226e5a07",
-    "increment_sha256": "9ab8bef8fb2a2670b5fecc7fb4f057273e783222adfc3fed84f6346f0e61d4bb"
+    "commit": "98bc2b2f7432dbb9ee0459175bdd1b97844e3a65",
+    "tree": "a0c0414ca955f8810560db0efb9f711719737943",
+    "sha256": "f2f6468157fc4c3525ce4d89ed6a91db675b01f73c333160170c7ddab64ba486"
   }
 }

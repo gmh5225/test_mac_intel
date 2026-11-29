@@ -4,9 +4,9 @@ from elftools.elf.elffile import ELFFile
 from fixed_program import FixedProgram
 from profile_corpus import deb_binary
 def compare(r,w,save):
-    target=FixedProgram(w,'foreign',save);tags=[s+c for s in ('base', 'compactregs', 'ranges')for c in ('','-copy')]
+    target=FixedProgram(w,'foreign',save);tags=[s+c for s in ('base', 'scoped')for c in ('','-copy')]
     results={};fingerprints={}
-    for sample in json.loads((r/'training.json').read_bytes()):
+    for sample in [s for s in json.loads((r/'training.json').read_bytes()) if s['arch']=='riscv64']:
         arch=sample['arch'];mode='aarch64'if arch=='arm64'else arch
         deb=w/(arch+'.deb');sp.run(['curl','-fsSL','--retry','3','--max-time','120',sample['url'],'-o',deb],check=True)
         assert hashlib.sha256(deb.read_bytes()).hexdigest()==sample['package_sha256']
@@ -24,7 +24,7 @@ def compare(r,w,save):
                     exe=target.select(t);args=['setarch',platform.machine(),'-R',exe,mode,p,str(output),str(n),str(sec['sh_addr'])]
                     return list(map(int,sp.check_output(args,text=True).split()))
                 first=visit('base',1);assert first[0]>0 and first[2]>0
-                n=max(1,math.ceil(12e6/first[0]));truth=visit('base',n)[2:];rows=[];rng=random.Random('foreign-guard-'+label+str(output))
+                n=max(1,math.ceil(12e6/first[0]));truth=visit('base',n)[2:];rows=[];rng=random.Random('dedicated RISC-V '+label+str(output)+os.environ['RUNNER_NAME']+os.environ['GITHUB_RUN_ID'])
                 for _ in range(17):
                     rng.shuffle(tags);block={}
                     for t in tags+tags[::-1]:
@@ -34,4 +34,4 @@ def compare(r,w,save):
                 results[label+'/'+str(output)]=dict(reps=n,truth=truth,one=first[2:],blocks=rows)
                 save('foreign-times',results)
         deb.unlink()
-    assert len(results)==36 and len(fingerprints)==12;save('foreign-fixtures',fingerprints)
+    assert len(results)==24 and len(fingerprints)==8;save('foreign-fixtures',fingerprints)
