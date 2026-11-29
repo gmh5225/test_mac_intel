@@ -1,7 +1,7 @@
-name: Measure demand-driven RISC-V expansion on eight binaries and x86 and foreign controls
+name: Time read-only register class queries in six backends on eight RISC-V programs and nine real x86 workloads
 on:
   push:
-    branches: [codex/expanded-riscv-eight-coreutils]
+    branches: [codex/read-only-class-query-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-expanded-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: read-only-class-query-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -1,0 +1,27 @@
+diff --git a/MCRegisterInfo.h b/MCRegisterInfo.h
+index 7b9fd9d6e6f31fdb832378db976bdd4b648579de..0fef77df6a73acf283fc167cc207f3378b54ae9e 100644
+--- a/MCRegisterInfo.h
++++ b/MCRegisterInfo.h
+@@ -109,11 +109,22 @@ unsigned MCRegisterInfo_getMatchingSuperReg(const MCRegisterInfo *RI,
+ unsigned MCRegisterInfo_getSubReg(const MCRegisterInfo *RI, unsigned Reg,
+ 				  unsigned Idx);
+ 
++/* Register-class queries only read the supplied descriptor and its tables. */
++#if defined(__GNUC__)
++#define CS_REGCLASS_PURE __attribute__((pure))
++#else
++#define CS_REGCLASS_PURE
++#endif
++
++CS_REGCLASS_PURE
+ const MCRegisterClass *MCRegisterInfo_getRegClass(const MCRegisterInfo *RI,
+ 						  unsigned i);
+ 
++CS_REGCLASS_PURE
+ bool MCRegisterClass_contains(const MCRegisterClass *c, unsigned Reg);
+ 
++#undef CS_REGCLASS_PURE
++
+ unsigned MCRegisterClass_getRegister(const MCRegisterClass *c, unsigned i);
+ 
+ #endif
