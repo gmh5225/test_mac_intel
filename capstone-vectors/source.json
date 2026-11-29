@@ -15,12 +15,12 @@
     "patch_base": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
     "increment_sha256": "b3728523a7f022436fb5cd414a03fcb75e9d9c23c8d3807a835dcbe7ba59c325"
   },
-  "memory": {
+  "aligned": {
+    "commit": "b03edd0e181a95992cad3c93502fbdd3ce4e5df6",
     "parent": "df58c773e9f36040b7685346220570282c92052d",
-    "commit": "7bea73de7c61c026d516a6afec199658123ae5c9",
-    "tree": "ca717f0f3d4b4696d699d88237c88d72a56f116c",
-    "sha256": "1f88b597736fc4b48a6a468786f4a10c301ae27411814d40d8710bc425adf0be",
+    "tree": "6ed5e8515033b4024f824857325900a7ac648fdc",
+    "sha256": "b0aedad2d4bbf9db61580ec09315e8c598f77b5cecdd2186fd0575a252e578b5",
     "patch_base": "df58c773e9f36040b7685346220570282c92052d",
-    "increment_sha256": "1f88b597736fc4b48a6a468786f4a10c301ae27411814d40d8710bc425adf0be"
+    "increment_sha256": "b0aedad2d4bbf9db61580ec09315e8c598f77b5cecdd2186fd0575a252e578b5"
   }
 }

@@ -90,7 +90,7 @@ try:
     arches=('X86','ARM','AARCH64','MIPS','PPC','RISCV')
     run('cmake','-G','Ninja Multi-Config','-S',base,'-B',multibuild,'-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_CONFIGURATION_TYPES=Debug;Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF')
     suites={}
-    for st in ('base','ifma','memory'):
+    for st in ('base','ifma','aligned'):
         if st!='base':
             patch=r/(st+'.patch');expected=stages[st];assert sha(patch)==expected['increment_sha256']
             run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==expected['tree']
@@ -104,7 +104,7 @@ try:
         save('object-clients',suites)
         libs[st]=sha(lib);run('clang','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(st+'.so'))
         if st=='base':continue
-        pair=[w/('ifma.so' if st=='memory' else 'base.so'),w/(st+'.so')];outputs[st]={};states[st]={}
+        pair=[w/('ifma.so' if st=='aligned' else 'base.so'),w/(st+'.so')];outputs[st]={};states[st]={}
         switches[st]=list(map(int,get(w/'switches',*pair).split()));assert switches[st][0]>10000
         save('option-transitions',switches)
         vex[st]=list(map(int,get(w/'public-vex',*pair).split()))
@@ -119,7 +119,7 @@ try:
             if mode!=0:continue
             n=key.rsplit('/',1)[0];outputs[st][n]=[list(map(int,get(w/'compare',*pair,data,index,bits,str(i)).split()))for i in range(8)]
         save('record-comparisons',outputs)
-    assert all(v==states['memory']for v in states.values()) and all(v==outputs['memory']for v in outputs.values())
-    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['memory'].values()for x in row),domains=states,object_clients=suites,public_vex=vex,option_transitions=switches))
+    assert all(v==states['aligned']for v in states.values()) and all(v==outputs['aligned']for v in outputs.values())
+    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['aligned'].values()for x in row),domains=states,object_clients=suites,public_vex=vex,option_transitions=switches))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
