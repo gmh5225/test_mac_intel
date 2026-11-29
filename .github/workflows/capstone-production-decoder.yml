@@ -1,7 +1,7 @@
-name: Verify public predicate IDs and NeverD width normalization in the source-built LLVM production decoder
+name: Verify a data-only typed scan repair and single-read PowerPC decoder in the source-built NeverD product
 on:
   push:
-    branches: [codex/normalized-compare-end-to-end]
+    branches: [codex/isolated-integer-ppc-products]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 0de4cde0b60d53054aab0e94970fa603f2c51e26
+          ref: 3f80d4533eca83e50d543c07c9ff54b0e8cc2dc8
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: canonical-compare-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: isolated-integer-ppc-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

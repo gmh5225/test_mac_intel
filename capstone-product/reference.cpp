@@ -115,7 +115,6 @@ int main(int argc, char **argv) {
       if (size_t(count) > left || !insn.Raw) return 4;
       if (mode == 0 || mode == 3)
         insn.Id = scan_id(insn.Id, code, left, span.address + off - span.start, count);
-      cs_insn canonical;
       const cs_insn *regs_source = insn.Raw;
       if ((target == "32" || target == "64") && (mode == 1 || mode == 2) &&
           !std::strncmp(insn.Raw->mnemonic, "vcmp", 4)) {
@@ -130,10 +129,7 @@ int main(int argc, char **argv) {
         } else if (insn.Id != bulk->id) {
           if (bulk->id != X86_INS_VCMP || insn.Id != bulk->id + 1 + (code[count-1] & 31))
             return 20;
-          insn.Id = bulk->id;
-          canonical = *insn.Raw;
-          canonical.id = bulk->id;
-          regs_source = &canonical;
+          // The published floating iterator is unchanged by the integer-only table.
         }
         cs_free(bulk, 1);
       }
