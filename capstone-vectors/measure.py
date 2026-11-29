@@ -32,19 +32,19 @@ try:
     save('inputs',dict(count=len(words),reg_fields=sum(len(a)>1 for a in oracle),digest=hashlib.sha256(req.read_bytes()).hexdigest()))
     build=w/'build';common=['-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_X86_SUPPORT=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=OFF']
     run('cmake','-S',src,'-B',build,*common)
-    for tag in ('base','metadata','select'):
+    for tag in ('base','metadata','fixed'):
         git(src,'restore','--source','HEAD','--staged','--worktree','--','.')
         if tag!='base':git(src,'apply','--index',r/(tag+'.patch'))
         assert git(src,'write-tree')==q[tag]['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4');lib,=build.rglob('libcapstone.a')
         run('clang++','-std=c++17','-O2','-I',src,'-I',src/'include',r/'records.cpp',lib,'-o',w/'records')
         run('clang','-O2','-I',src/'include',r/'unit.c',lib,'-o',w/'unit')
-        unit=sp.run([w/'unit'],capture_output=True,text=True);save('unit-'+tag,dict(rc=unit.returncode,diagnostic=unit.stderr));assert (unit.returncode!=0 and 'byte=80' in unit.stderr) if tag!='select' else unit.returncode==0
+        unit=sp.run([w/'unit'],capture_output=True,text=True);save('unit-'+tag,dict(rc=unit.returncode,diagnostic=unit.stderr));assert (unit.returncode!=0 and 'byte=80' in unit.stderr) if tag!='fixed' else unit.returncode==0
         for api in ('bulk','iter','native'):
             for choice in (('raw','effective') if tag=='metadata' else ('raw',)):
                 pipe([w/'records',api,choice],req,w/(tag+'-'+api+'-'+choice))
     reports={}
-    for tag in ('select',):
+    for tag in ('fixed',):
         for api in ('bulk','iter','native'):
             original=(w/('metadata-'+api+'-raw')).read_text().splitlines()
             expected=(w/('metadata-'+api+'-effective')).read_text().splitlines()
