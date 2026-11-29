@@ -1,7 +1,7 @@
-name: Measure a single VEX3 memory dispatcher without duplicating the existing AArch64-host writer
+name: Measure full VEX3 address-window preconditions, emitted instructions and PE32 throughput on both host architectures
 on:
   push:
-    branches: [codex/existing-vex-memory-programs]
+    branches: [codex/vex3-complete-window-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 5c38dd03e3c3ca5f888e5600fd929f44e7db92fd
+          ref: 5a94f0d9c9e6084e59abe0900c35a8d25e1927a8
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 61cd2d32873a42c07817805fba50b8f16c3a19ef
+          ref: 2079c400833ef29ef2c0db50eaabf2f4614b2e9e
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: existing-vex3-memory-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: full-window-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

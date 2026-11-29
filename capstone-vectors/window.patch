@@ -1,0 +1,13 @@
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 1a5d1b3fe2a86d6c107abfeee5088474e9dadbb9..655e5ed20888e689e9678359a2776069be26e9d2 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -217,7 +217,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 	 * address handled here. Shorter tails use the ordinary decoder. */
+ 	if (size >= 9 && code[0] == 0xc4 && code[4] < 0xc0 &&
+ 	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+-	    writeVexBaseMemory(code, size, 3, insn, insn_size,
++	    writeVexBaseMemory(code, 9, 3, insn, insn_size,
+ 			       x86_simple_registers[3]))
+ 		return true;
+ #endif
