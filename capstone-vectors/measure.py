@@ -74,7 +74,10 @@ try:
         assert imgs['base']['objects'].keys()==imgs['fixed']['objects'].keys()
         changed=[k for k,v in imgs['base']['objects'].items() if imgs['fixed']['objects'][k]!=v]
         assert imgs['base']['source']!=imgs['fixed']['source']
-        assert {'PPCInstPrinter.c.o','PPCDisassembler.c.o'}<=set(changed)<={'PPCMapping.c.o','PPCInstPrinter.c.o','PPCDisassembler.c.o'},changed
+        if recipe=='dedicated':
+            assert {'PPCInstPrinter.c.o','PPCDisassembler.c.o'}<=set(changed)<={'PPCMapping.c.o','PPCInstPrinter.c.o','PPCDisassembler.c.o'},changed
+        else:
+            assert set(changed)<={'PPCMapping.c.o'},changed
         for stage in ('base','fixed'):
             parts={}
             for object_name in ('PPCDisassembler.c.o','PPCInstPrinter.c.o'):
@@ -82,7 +85,10 @@ try:
                 # Collect relocations from the actual linked archive member of each stage.
                 parts[object_name]=sum('PPC_getFeatureBits' in ln for ln in imgs[stage]['relocs'][object_name])
             imgs[stage]['feature_calls']=parts
-        assert all(imgs['fixed']['feature_calls'][k]<imgs['base']['feature_calls'][k] for k in imgs['base']['feature_calls']),imgs['fixed']['feature_calls']
+        if recipe=='dedicated':
+            assert all(imgs['fixed']['feature_calls'][k]<imgs['base']['feature_calls'][k] for k in imgs['base']['feature_calls']),imgs['fixed']['feature_calls']
+        else:
+            assert imgs['fixed']['feature_calls']==imgs['base']['feature_calls']
         identical=not changed
         assert identical==(imgs['base']['archive']==imgs['fixed']['archive'])==(imgs['base']['exe']==imgs['fixed']['exe'])
         save('compiler-'+recipe,dict(command=os.environ['CC'],version=get(os.environ['CC'],'--version'),identical=identical,changed=changed))
