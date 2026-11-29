@@ -65,13 +65,19 @@ try:
     assert len(cases)==18
     from training import fetch
     foreign=fetch(r,w);assert len(foreign)==5;save('foreign-corpus',foreign)
-    run('clang','-O2','-std=c11','-I',base/'include','-c',r/'detail.c','-o',w/'detail.o')
-    wrappers=['-Wl,--wrap=cs_malloc','-Wl,--wrap=cs_free']
-    run('clang++',w/'driver.o',w/'detail.o',lib,ice_lib,*flags,*wrappers,'-o',w/'x86')
-    run('clang++','-O3','-std=c++17','-I',base/'include',r/'foreign.cpp',w/'detail.o',lib,*flags,*wrappers,'-o',w/'foreign')
-    save('images',dict(x86=sha(w/'x86'),foreign=sha(w/'foreign'),archive=sha(lib),source=q))
-    from positions import measure
-    measure(w,cases,foreign,save)
+    run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'bulk.cpp','-o',w/'bulk.o')
+    libs={}
+    for stage in ('base','fixed'):
+        if stage=='fixed':
+            patch=r/'candidate.patch';assert sha(patch)==q['sha256']
+            run('git','-C',base,'apply','--index',patch)
+            assert get('git','-C',base,'write-tree').strip()==q['tree']
+            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        path=w/('bulk-'+stage);run('clang++',w/'bulk.o',lib,*flags,'-o',path)
+        libs[stage]=dict(archive=sha(lib),exe=sha(path))
+    save('bulk-images',libs)
+    from arrays import check
+    check(w,cases,foreign,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
