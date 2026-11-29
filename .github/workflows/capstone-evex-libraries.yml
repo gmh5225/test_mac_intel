@@ -1,7 +1,7 @@
-name: Measure direct built-in Intel decoding and printing on normally linked real programs and restored OpenSSL functions
+name: Include the mode-transition oracle and time normally linked built-in full decoding
 on:
   push:
-    branches: [codex/canonical-full-decoder-real-programs]
+    branches: [codex/verified-full-decoder-real-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: canonical-intel-full-decoder-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: verified-intel-full-decoder-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
