@@ -1,7 +1,7 @@
-name: Qualify constant PowerPC feature tests and combined x86 formatting in source-built NeverD across 17 real programs
+name: Test i386 operand-form selection and paired register spelling in 17 source-built NeverD program workloads
 on:
   push:
-    branches: [codex/neverd-fixed-powerpc-feature-workloads]
+    branches: [codex/neverd-i386-operand-form-products]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: f80a51774aefb77bd6e488a80e53606bee2eacce
+          ref: 3729d34fbda50e45e9c69d6f3f5a3682a40fd455
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fixed-ppc-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: i386-operand-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

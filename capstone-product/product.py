@@ -81,18 +81,12 @@ try:
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
-        if stage=='mask':
-            import re
-            from elftools.elf.elffile import ELFFile
-            spec=json.loads((r/('words-'+stage+'.json')).read_bytes())
-            values=re.findall(r'UINT64_C\(0x([0-9a-f]+)\)',(cs/'arch/X86/X86GenATTPrintWords.inc').read_text())
-            packed=b''.join(int(x,16).to_bytes(8,'little')for x in values)
-            assert len(values)==spec['entries'] and hashlib.sha256(packed).hexdigest()==spec['storage_sha256']
-            with binary.open('rb')as stream:
-                sec=ELFFile(stream).get_section_by_name('.rodata');data_bytes=sec.data();off=data_bytes.find(packed)
-                assert (off>=0)==(os.uname().machine=='x86_64') and (off==-1 or data_bytes.find(packed,off+1)==-1)
-                save('table-'+stage,dict(sha256=spec['storage_sha256'],entries=spec['entries'],address=sec['sh_addr']+off if off>=0 else None))
-            command([sys.executable,'-B',cs/'suite/synctools/x86_mnemonic_sizes.py','--check'],'check-generator-'+stage,cs)
+        if stage!='shipping':
+            gen=cs/'suite/synctools/x86_simple_output.cpp'
+            command(['clang++','-std=c++17','-O2','-I',cs/'include',gen,lib,'-o',t/'generator'],'compile-generator-'+stage)
+            output=sp.check_output([t/'generator']);committed=(cs/'arch/X86/X86GenSimpleOutput.inc').read_bytes()
+            assert output==committed and b'#ifdef X86_I386_MODRM_PLANS' in output and (b'#ifdef X86_PAIR_TEXT32' in output)==(stage=='mask')
+            save('table-'+stage,dict(bytes=len(output),sha256=hashlib.sha256(output).hexdigest()))
         if stage=='shipping':
             import frozen_ssl64
             name,bits,path,spans,metadata=next(iter(frozen_ssl64.prepare(t)));q=json.loads((r/'ssl64-extents.json').read_text())
@@ -122,7 +116,7 @@ try:
         corrected={}
         for mode in range(6):
             argv=[binary,ssl['path'],'64',str(mode),'1',r/'recovered-ifma.tsv']
-            vals=list(map(int,sp.check_output(argv,text=True).split()));assert len(vals)==5 and (vals[1:3]==[3277,0])==(stage=='mask'),(stage,mode,vals)
+            vals=list(map(int,sp.check_output(argv,text=True).split()));assert len(vals)==5 and vals[1:3]!=[3277,0],(stage,mode,vals)
             corrected[mode]=vals[1:]
         save('ifma-'+stage,corrected)
         assert len(rows)==69
@@ -134,13 +128,7 @@ try:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        ppc={k for k in delta if k.startswith('PPC')}
-        x86=delta-ppc
-        assert all(k.startswith('X86')for k in x86),delta
-        if before=='shipping':
-            assert {'PPCDisassembler.c.o','PPCInstPrinter.c.o'}<=ppc<={'PPCDisassembler.c.o','PPCInstPrinter.c.o','PPCMapping.c.o'},delta
-        else:assert not ppc,delta
-        assert ('X86DisassemblerDecoder.c.o' in x86)==(after=='mask') and bool(x86)==(after=='mask'),delta
+        assert delta=={'X86Vex32Output.c.o'},(before,after,delta)
         comparisons[before+'/'+after]=sorted(delta)
     assert set(comparisons['shipping/mask'])==set(comparisons['shipping/base'])|set(comparisons['base/mask'])
     save('checked-objects',comparisons)
@@ -182,7 +170,7 @@ try:
             first,_=execute('base',c,mode,1)
             reps=max(1,round(15000/first[0]));expected=execute('base',c,mode,reps)[0][1:]
             focus=c['name'].startswith('ppc64el-') or c['name'] in ('putty-64-0.85','putty-32-0.85','libssl3t64-i386','libmvec-amd64','jpeg-avx2-i386')
-            count=35 if (mode in (4,5) and c['selector'] in (32,64)) else 17;cycles=[]
+            count=35 if mode in (1,2) and c['selector']==32 else 17;cycles=[]
             for rep in range(count):
                 order=list(blobs);rng.shuffle(order);trial={k:[]for k in order}
                 for stage in order+order[::-1]:

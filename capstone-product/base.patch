@@ -1,378 +1,180 @@
-diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
-index 1c549d35..f099fc55 100644
---- a/arch/PowerPC/PPCDisassembler.c
-+++ b/arch/PowerPC/PPCDisassembler.c
-@@ -36,7 +36,7 @@
- #include "../../utils.h"
- #include "PPCLinkage.h"
- #include "PPCMapping.h"
--#include "PPCMCTargetDesc.h"
-+#include "PPCFeatureBits.h"
- #include "PPCPredicates.h"
+diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
+index 0021e8ce..b46cb26d 100644
+--- a/arch/X86/X86GenSimpleOutput.inc
++++ b/arch/X86/X86GenSimpleOutput.inc
+@@ -581,3 +581,76 @@ static const uint16_t x86_push_rows[2][2] = {
+ 	{ 299, 300 },
+ 	{ 301, 302 },
+ };
++
++#ifdef X86_I386_MODRM_PLANS
++static const uint32_t x86_i386_modrm_plans[2][256] = {
++	{
++		33488901U, 33488905U, 33488902U, 33488906U, 0U, 0U, 0U, 0U,
++		33488909U, 33488913U, 33488910U, 33488914U, 0U, 0U, 0U, 0U,
++		33488917U, 33488921U, 33488918U, 33488922U, 0U, 0U, 0U, 0U,
++		33488925U, 33488929U, 33488926U, 33488930U, 0U, 0U, 0U, 0U,
++		33488933U, 33488937U, 33488934U, 33488938U, 0U, 0U, 0U, 0U,
++		33488941U, 33488945U, 33488942U, 33488946U, 0U, 0U, 0U, 0U,
++		33488949U, 33488953U, 33488950U, 33488954U, 0U, 0U, 0U, 0U,
++		33488957U, 33488961U, 33488958U, 33488962U, 0U, 0U, 0U, 0U,
++		68U, 72U, 76U, 80U, 84U, 88U, 92U, 96U,
++		100U, 104U, 108U, 112U, 116U, 120U, 124U, 128U,
++		132U, 136U, 140U, 144U, 148U, 152U, 156U, 160U,
++		164U, 168U, 172U, 176U, 180U, 184U, 188U, 192U,
++		0U, 0U, 0U, 0U, 0U, 0U, 65535U, 0U,
++		65528U, 0U, 65528U, 0U, 0U, 0U, 0U, 0U,
++		199U, 203U, 207U, 211U, 215U, 219U, 223U, 227U,
++		231U, 235U, 239U, 243U, 247U, 251U, 255U, 259U,
++		0U, 16842750U, 0U, 16842750U, 33489157U, 33489161U, 16777485U, 16777489U,
++		33489173U, 33489177U, 33489174U, 33489178U, 0U, 16711966U, 0U, 0U,
++		288U, 292U, 296U, 300U, 304U, 308U, 312U, 316U,
++		320U, 324U, 0U, 0U, 328U, 332U, 336U, 340U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		65532U, 65532U, 65532U, 65532U, 65532U, 65532U, 65532U, 65532U,
++		0U, 16842749U, 0U, 344U, 0U, 0U, 0U, 0U,
++		0U, 348U, 0U, 352U, 356U, 0U, 0U, 360U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 364U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		371U, 375U, 0U, 379U, 380U, 384U, 388U, 392U,
++		0U, 0U, 0U, 65535U, 396U, 400U, 0U, 0U,
++		404U, 408U, 412U, 416U, 420U, 424U, 0U, 5505453U,
++	},
++	{
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 65535U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		435U, 439U, 443U, 447U, 451U, 455U, 459U, 463U,
++		467U, 471U, 475U, 479U, 483U, 487U, 491U, 495U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++	},
++};
++#endif
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 21414e7a..2270ff59 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -64,7 +64,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 	const unsigned prefix_class = escaped ? 3 :
+ 				      has_rex ? ((rex & 8) ? 2 : 1) :
+ 						0;
++#ifdef X86_I386_MODRM_PLANS
++	const uint32_t descriptor = x86_i386_modrm_plans[escaped][opcode];
++	const unsigned plan = (uint16_t)descriptor;
++#else
+ 	const unsigned plan = x86_simple_plans[wide][prefix_class][opcode];
++#endif
+ 	if (!plan) {
+ #ifdef X86_OUTPUT_MISS
+ 		return X86_OUTPUT_MISS(handle, code, size, insn, insn_size);
+@@ -88,6 +93,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 						  rex, modrm);
+ 		}
+ #endif
++#ifdef X86_I386_MODRM_PLANS
++		base_memory = modrm < 0xc0;
++		const unsigned kind = base_memory ? ((modrm >> 3) & 7) : 8;
++		if (!(descriptor & (1u << (16 + kind))))
++			return false;
++#else
+ 		if (modrm < 0xc0) {
+ 			/* The generated ALU, TEST and MOV register rows also
+              * describe their memory forms. XCHG and immediates
+@@ -110,6 +121,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		} else if (opcode == 0x8d || opcode == 0xff) {
+ 			return false;
+ 		}
++#endif
+ 	}
+ 	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
+ 		return false;
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 6c0006af..078d8a25 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -14,6 +14,7 @@
+ 	!defined(_WIN32_WCE)
+ #include "X86OutputOptions.h"
+ #include "X86SimpleOutput.h"
++#define X86_I386_MODRM_PLANS
+ #include "X86GenSimpleOutput.inc"
+ #include "X86VectorRegisterWriter.h"
+ #define X86_MEMORY32_OUTPUT writeMemory32
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 37cb0735..ac36b7f7 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -1190,6 +1190,36 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
  
- #define CONCAT(a, b) CONCAT_(a, b)
-@@ -420,7 +420,7 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
- 	// TODO: In this function we call decodeInstruction several times with
- 	//       different decoder tables. It may be possible to only call once by
- 	//       looking at the top 6 bits of the instruction.
--	if (PPC_getFeatureBits(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
-+	if (PPC_featureInMode(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
- 	    BytesLen >= 8) {
- 		uint32_t Prefix = readBytes32(MI, Bytes);
- 		uint32_t BaseInst = readBytes32(MI, Bytes + 4);
-@@ -443,17 +443,17 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
- 	// Read the instruction in the proper endianness.
- 	uint64_t Inst = readBytes32(MI, Bytes);
+ } // namespace
  
--	if (PPC_getFeatureBits(MI->csh->mode, PPC_FeatureQPX)) {
-+	if (PPC_featureInMode(MI->csh->mode, PPC_FeatureQPX)) {
- 		DecodeStatus result = decodeInstruction_4(DecoderTableQPX32, MI,
- 							  Inst, Address, NULL);
- 		if (result != MCDisassembler_Fail)
- 			return result;
--	} else if (PPC_getFeatureBits(MI->csh->mode, PPC_FeatureSPE)) {
-+	} else if (PPC_featureInMode(MI->csh->mode, PPC_FeatureSPE)) {
- 		DecodeStatus result = decodeInstruction_4(DecoderTableSPE32, MI,
- 							  Inst, Address, NULL);
- 		if (result != MCDisassembler_Fail)
- 			return result;
--	} else if (PPC_getFeatureBits(MI->csh->mode, PPC_FeaturePS)) {
-+	} else if (PPC_featureInMode(MI->csh->mode, PPC_FeaturePS)) {
- 		DecodeStatus result = decodeInstruction_4(DecoderTablePS32, MI,
- 							  Inst, Address, NULL);
- 		if (result != MCDisassembler_Fail)
-diff --git a/arch/PowerPC/PPCFeatureBits.h b/arch/PowerPC/PPCFeatureBits.h
-new file mode 100644
-index 00000000..2abd37e8
---- /dev/null
-+++ b/arch/PowerPC/PPCFeatureBits.h
-@@ -0,0 +1,84 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#ifndef CS_PPC_FEATURE_BITS_H
-+#define CS_PPC_FEATURE_BITS_H
-+
-+#include "PPCMCTargetDesc.h"
-+
-+/* Decode and print sites query a fixed feature. Keep the mode predicate
-+ * visible there so those sites test only the applicable bits. */
-+static inline bool PPC_featureInMode(unsigned int mode, unsigned int feature)
++/* Pack the existing plan and its permitted ModR/M forms into one i386
++ * descriptor. Bits 16..23 select memory groups and bit 24 admits a register.
++ * XCHG and immediate register rows do not describe their memory forms. */
++static void emit_i386_modrm_plans(const PlanTable &plans)
 +{
-+	if (feature == PPC_FeatureQPX) {
-+		return (mode & CS_MODE_QPX) != 0;
-+	} else if (feature == PPC_FeatureSPE) {
-+		return (mode & CS_MODE_SPE) != 0;
-+	} else if (feature == PPC_FeatureBookE) {
-+		return (mode & CS_MODE_BOOKE) != 0;
-+	} else if (feature == PPC_FeaturePS) {
-+		return (mode & CS_MODE_PS) != 0;
-+	} else if (feature == PPC_FeatureModernAIXAs) {
-+		return (mode & CS_MODE_MODERN_AIX_AS) != 0;
-+	} else if (feature == PPC_AIXOS) {
-+		return (mode & CS_MODE_AIX_OS) != 0 ||
-+		       (mode & CS_MODE_MODERN_AIX_AS) != 0;
-+	} else if (feature == PPC_FeatureMSYNC) {
-+		return (mode & CS_MODE_MSYNC) != 0;
++	std::cout << "\n#ifdef X86_I386_MODRM_PLANS\n"
++		     "static const uint32_t x86_i386_modrm_plans[2][256] = {\n";
++	for (unsigned cls : { 0u, 3u }) {
++		std::cout << "\t{\n";
++		for (unsigned opcode = 0; opcode < 256; ++opcode) {
++			uint32_t record = plans[0][cls][opcode];
++			const unsigned form = record & 3;
++			if (form == X86_SIMPLE_REG_RM || form == X86_SIMPLE_RM_REG) {
++				const bool pair_memory = pair_opcode(opcode) &&
++							 (opcode & 0xfe) != 0x86;
++				const unsigned groups = pair_memory || opcode == 0x8d ?
++					0xff : opcode == 0xff ? 0x54 : 0;
++				record |= groups << 16;
++				if (opcode != 0x8d && opcode != 0xff)
++					record |= 1u << 24;
++			}
++			if (opcode % 8 == 0)
++				std::cout << "\t\t";
++			std::cout << record << "U," << (opcode % 8 == 7 ? '\n' : ' ');
++		}
++		std::cout << "\t},\n";
 +	}
-+	if ((mode & (CS_MODE_PWR7 | CS_MODE_PWR8 | CS_MODE_PWR9 |
-+		     CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE)) == 0) {
-+		// By default support everything
-+		return true;
-+	}
-+
-+	// A feature introduced after POWER7 is also available on later CPUs.
-+	switch (feature) {
-+	case PPC_DirectivePwr8:
-+	case PPC_FeatureP8Altivec:
-+	case PPC_FeatureP8Vector:
-+	case PPC_FeatureP8Crypto:
-+	case PPC_FeatureHTM:
-+	case PPC_FeatureDirectMove:
-+	case PPC_FeatureICBT:
-+	case PPC_FeaturePartwordAtomic:
-+	case PPC_FeatureQuadwordAtomic:
-+	case PPC_FeaturePredictableSelectIsExpensive:
-+	case PPC_FeatureISA2_07:
-+	case PPC_FeatureCRBits:
-+	case PPC_FeatureAddiLoadFusion:
-+	case PPC_FeatureAddisLoadFusion:
-+		return (mode & (CS_MODE_PWR8 | CS_MODE_PWR9 | CS_MODE_PWR10 |
-+				CS_MODE_PPC_ISA_FUTURE)) != 0;
-+	case PPC_DirectivePwr9:
-+	case PPC_FeatureP9Altivec:
-+	case PPC_FeatureP9Vector:
-+	case PPC_FeaturePPCPreRASched:
-+	case PPC_FeaturePPCPostRASched:
-+	case PPC_FeatureISA3_0:
-+	case PPC_FeatureVectorsUseTwoUnits:
-+		return (mode & (CS_MODE_PWR9 | CS_MODE_PWR10 |
-+				CS_MODE_PPC_ISA_FUTURE)) != 0;
-+	case PPC_FeatureStoreFusion:
-+	case PPC_FeatureAddLogicalFusion:
-+	case PPC_FeatureLogicalAddFusion:
-+	case PPC_FeatureLogicalFusion:
-+	case PPC_FeatureArithAddFusion:
-+	case PPC_FeatureSha3Fusion:
-+	case PPC_DirectivePwr10:
-+	case PPC_FeatureISA3_1:
-+	case PPC_FeaturePrefixInstrs:
-+	case PPC_FeaturePCRelativeMemops:
-+	case PPC_FeatureP10Vector:
-+	case PPC_FeatureMMA:
-+	case PPC_FeaturePairedVectorMemops:
-+	case PPC_FeatureFastMFLR:
-+		return (mode & (CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE)) != 0;
-+	case PPC_FeatureISAFuture:
-+		return (mode & CS_MODE_PPC_ISA_FUTURE) != 0;
-+	default:
-+		return true;
-+	}
++	std::cout << "};\n#endif\n";
 +}
 +
-+#endif
-diff --git a/arch/PowerPC/PPCInstPrinter.c b/arch/PowerPC/PPCInstPrinter.c
-index 93a4f6ab..b96c0d9c 100644
---- a/arch/PowerPC/PPCInstPrinter.c
-+++ b/arch/PowerPC/PPCInstPrinter.c
-@@ -38,7 +38,7 @@
- #include "../../MCRegisterInfo.h"
- #include "PPCInstrInfo.h"
- #include "PPCLinkage.h"
--#include "PPCMCTargetDesc.h"
-+#include "PPCFeatureBits.h"
- #include "PPCMapping.h"
- #include "PPCPredicates.h"
- #include "PPCRegisterInfo.h"
-@@ -67,7 +67,7 @@ static inline bool showRegistersWithPercentPrefix(const MCInst *MI,
+ int main(int argc, char **argv)
  {
- 	if ((MI->csh->syntax & CS_OPT_SYNTAX_NOREGNAME) ||
- 	    !(MI->csh->syntax & CS_OPT_SYNTAX_PERCENT) ||
--	    PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs))
-+	    PPC_featureInMode(MI->csh->mode, PPC_FeatureModernAIXAs))
- 		return false;
+ 	if (argc == 2 && std::strcmp(argv[1], "--vex64-packed-memory") == 0) {
+@@ -1382,6 +1412,7 @@ int main(int argc, char **argv)
+ 	}
+ 	std::cout << "};\n";
  
- 	switch (RegName[0]) {
-@@ -429,7 +429,7 @@ static inline void printBranchOperand(MCInst *MI, uint64_t Address,
- 		// Branches can take an immediate operand. This is used by the branch
- 		// selection pass to print, for example `.+8` (for ELF) or `$+8` (for
- 		// AIX) to express an eight byte displacement from the program counter.
--		if (!PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs))
-+		if (!PPC_featureInMode(MI->csh->mode, PPC_FeatureModernAIXAs))
- 			SStream_concat0(O, ".");
- 		else
- 			SStream_concat0(O, "$");
-@@ -589,7 +589,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
- 	// symbol reference, the instruction syntax is changed to look like a load
- 	// operation, i.e:
- 	//     Transform:  addis $rD, $rA, $src --> addis $rD, $src($rA).
--	if (PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs) &&
-+	if (PPC_featureInMode(MI->csh->mode, PPC_FeatureModernAIXAs) &&
- 	    (MCInst_getOpcode(MI) == PPC_ADDIS8 ||
- 	     MCInst_getOpcode(MI) == PPC_ADDIS) &&
- 	    MCOperand_isExpr(MCInst_getOperand(MI, (2)))) {
-@@ -684,7 +684,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
- 	// the "modern assembler" is available.
- 	if ((MCInst_getOpcode(MI) == PPC_DCBT ||
- 	     MCInst_getOpcode(MI) == PPC_DCBTST) &&
--	    (!PPC_getFeatureBits(MI->csh->mode, PPC_FeatureModernAIXAs))) {
-+	    (!PPC_featureInMode(MI->csh->mode, PPC_FeatureModernAIXAs))) {
- 		unsigned char TH = MCOperand_getImm(MCInst_getOperand(MI, (0)));
- 		SStream_concat0(O, "dcbt");
- 		if (MCInst_getOpcode(MI) == PPC_DCBTST)
-@@ -694,7 +694,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
- 		SStream_concat0(O, " ");
- 
- 		bool IsBookE =
--			PPC_getFeatureBits(MI->csh->mode, PPC_FeatureBookE);
-+			PPC_featureInMode(MI->csh->mode, PPC_FeatureBookE);
- 		if (IsBookE && TH != 0 && TH != 16) {
- 			printUInt32(O, (unsigned int)TH);
- 			SStream_concat0(O, ", ");
-diff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c
-index 9acc6e7f..f13ce035 100644
---- a/arch/PowerPC/PPCMapping.c
-+++ b/arch/PowerPC/PPCMapping.c
-@@ -19,100 +19,7 @@
- #ifdef CAPSTONE_DIET
- #include "PPCGenCSMappingInsnOpDiet.inc"
- #endif
--#include "PPCMCTargetDesc.h"
--
--static int P7InheritableFeatures[] = {
--	PPC_DirectivePwr7,     PPC_FeatureAltivec,
--	PPC_FeatureVSX,	       PPC_FeatureMFOCRF,
--	PPC_FeatureFCPSGN,     PPC_FeatureFSqrt,
--	PPC_FeatureFRE,	       PPC_FeatureFRES,
--	PPC_FeatureFRSQRTE,    PPC_FeatureFRSQRTES,
--	PPC_FeatureRecipPrec,  PPC_FeatureSTFIWX,
--	PPC_FeatureLFIWAX,     PPC_FeatureFPRND,
--	PPC_FeatureFPCVT,      PPC_FeatureISEL,
--	PPC_FeaturePOPCNTD,    PPC_FeatureCMPB,
--	PPC_FeatureLDBRX,      PPC_Feature64Bit,
--	PPC_FeatureBPERMD,     PPC_FeatureExtDiv,
--	PPC_FeatureMFTB,       PPC_DeprecatedDST,
--	PPC_FeatureTwoConstNR, PPC_FeatureUnalignedFloats,
--	PPC_FeatureISA2_06,    INT_MAX
--};
--
--static int *P7Features[] = { P7InheritableFeatures };
--
--// Power8
--static int P8AdditionalFeatures[] = { PPC_DirectivePwr8,
--				      PPC_FeatureP8Altivec,
--				      PPC_FeatureP8Vector,
--				      PPC_FeatureP8Crypto,
--				      PPC_FeatureHTM,
--				      PPC_FeatureDirectMove,
--				      PPC_FeatureICBT,
--				      PPC_FeaturePartwordAtomic,
--				      PPC_FeatureQuadwordAtomic,
--				      PPC_FeaturePredictableSelectIsExpensive,
--				      PPC_FeatureISA2_07,
--				      PPC_FeatureCRBits,
--				      INT_MAX };
--
--static int P8SpecificFeatures[] = { PPC_FeatureAddiLoadFusion,
--				    PPC_FeatureAddisLoadFusion, INT_MAX };
--
--static int *P8Features[] = { P7InheritableFeatures, P8AdditionalFeatures,
--			     P8SpecificFeatures };
--
--static int P9AdditionalFeatures[] = { PPC_DirectivePwr9,
--				      PPC_FeatureP9Altivec,
--				      PPC_FeatureP9Vector,
--				      PPC_FeaturePPCPreRASched,
--				      PPC_FeaturePPCPostRASched,
--				      PPC_FeatureISA3_0,
--				      PPC_FeaturePredictableSelectIsExpensive,
--				      INT_MAX };
--
--static int P9SpecificFeatures[] = { PPC_FeatureVectorsUseTwoUnits, INT_MAX };
--
--static int *P9Features[] = { P7InheritableFeatures, P8AdditionalFeatures,
--			     P9AdditionalFeatures, P9SpecificFeatures };
--
--static int P10AdditionalFeatures[] = { PPC_FeatureStoreFusion,
--				       PPC_FeatureAddLogicalFusion,
--				       PPC_FeatureLogicalAddFusion,
--				       PPC_FeatureLogicalFusion,
--				       PPC_FeatureArithAddFusion,
--				       PPC_FeatureSha3Fusion,
--				       PPC_DirectivePwr10,
--				       PPC_FeatureISA3_1,
--				       PPC_FeaturePrefixInstrs,
--				       PPC_FeaturePCRelativeMemops,
--				       PPC_FeatureP10Vector,
--				       PPC_FeatureMMA,
--				       PPC_FeaturePairedVectorMemops,
--				       PPC_FeatureFastMFLR,
--				       INT_MAX };
--
--static int *P10Features[] = { P7InheritableFeatures, P8AdditionalFeatures,
--			      P9AdditionalFeatures, P10AdditionalFeatures };
--
--static int FutureAdditionalFeatures[] = { PPC_FeatureISAFuture, INT_MAX };
--
--static int *FutureFeatures[] = { P7InheritableFeatures, P8AdditionalFeatures,
--				 P9AdditionalFeatures, P10AdditionalFeatures,
--				 FutureAdditionalFeatures };
--
--static inline bool is_feature_of(int feature, int **feature_set, int set_size)
--{
--	for (size_t i = 0; i < set_size; ++i) {
--		size_t j = 0;
--		while (feature_set[i][j] != INT_MAX) {
--			if (feature == feature_set[i][j]) {
--				return true;
--			}
--			++j;
--		}
--	}
--	return false;
--}
-+#include "PPCFeatureBits.h"
- 
- #define GET_REGINFO_MC_DESC
- #include "PPCGenRegisterInfo.inc"
-@@ -373,49 +280,7 @@ bool PPC_getInstruction(csh handle, const uint8_t *bytes, size_t bytes_len,
- 
- bool PPC_getFeatureBits(unsigned int mode, unsigned int feature)
- {
--	if (feature == PPC_FeatureQPX) {
--		return (mode & CS_MODE_QPX) != 0;
--	} else if (feature == PPC_FeatureSPE) {
--		return (mode & CS_MODE_SPE) != 0;
--	} else if (feature == PPC_FeatureBookE) {
--		return (mode & CS_MODE_BOOKE) != 0;
--	} else if (feature == PPC_FeaturePS) {
--		return (mode & CS_MODE_PS) != 0;
--	} else if (feature == PPC_FeatureModernAIXAs) {
--		return (mode & CS_MODE_MODERN_AIX_AS) != 0;
--	} else if (feature == PPC_AIXOS) {
--		return (mode & CS_MODE_AIX_OS) != 0 ||
--		       (mode & CS_MODE_MODERN_AIX_AS) != 0;
--	} else if (feature == PPC_FeatureMSYNC) {
--		return (mode & CS_MODE_MSYNC) != 0;
--	}
--	if ((mode & (CS_MODE_PWR7 | CS_MODE_PWR8 | CS_MODE_PWR9 |
--		     CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE)) == 0) {
--		// By default support everything
--		return true;
--	}
--
--	if (is_feature_of(feature, P7Features, ARR_SIZE(P7Features))) {
--		return (mode & (CS_MODE_PWR7 | CS_MODE_PWR8 | CS_MODE_PWR9 |
--				CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE));
--	}
--	if (is_feature_of(feature, P8Features, ARR_SIZE(P8Features))) {
--		return (mode & (CS_MODE_PWR8 | CS_MODE_PWR9 | CS_MODE_PWR10 |
--				CS_MODE_PPC_ISA_FUTURE));
--	}
--	if (is_feature_of(feature, P9Features, ARR_SIZE(P9Features))) {
--		return (mode & (CS_MODE_PWR9 | CS_MODE_PWR10 |
--				CS_MODE_PPC_ISA_FUTURE));
--	}
--	if (is_feature_of(feature, P10Features, ARR_SIZE(P10Features))) {
--		return (mode & (CS_MODE_PWR10 | CS_MODE_PPC_ISA_FUTURE));
--	}
--	if (is_feature_of(feature, FutureFeatures, ARR_SIZE(FutureFeatures))) {
--		return (mode & CS_MODE_PPC_ISA_FUTURE);
--	}
--
--	// By default support everything
--	return true;
-+	return PPC_featureInMode(mode, feature);
- }
- 
- #ifndef CAPSTONE_DIET
-diff --git a/tests/unit/feature_mode.c b/tests/unit/feature_mode.c
-index bdb9b2d5..2d95662e 100644
---- a/tests/unit/feature_mode.c
-+++ b/tests/unit/feature_mode.c
-@@ -28,6 +28,16 @@ static const struct FeatureCase cases[] = {
- 	  CS_MODE_V8,
- 	  ARM_INS_CRC32B,
- 	  { 0xc1, 0xfa, 0x82, 0xf0 } },
-+	{ CS_ARCH_PPC,
-+	  CS_MODE_BIG_ENDIAN | CS_MODE_64 | CS_MODE_PWR7,
-+	  CS_MODE_PWR8,
-+	  PPC_INS_LBARX,
-+	  { 0x7c, 0x43, 0x20, 0x68 } },
-+	{ CS_ARCH_PPC,
-+	  CS_MODE_BIG_ENDIAN | CS_MODE_64 | CS_MODE_PWR10,
-+	  CS_MODE_PPC_ISA_FUTURE,
-+	  PPC_INS_SUBFUS,
-+	  { 0x7c, 0x64, 0x28, 0x90 } },
- 	{ CS_ARCH_RISCV,
- 	  CS_MODE_RISCV32,
- 	  CS_MODE_RISCV_FD,
-@@ -63,7 +73,7 @@ int main(void)
- 			cs_insn *insn = cs_malloc(handle);
- 			if (!insn)
- 				return 1;
--			// RISC-V replaces its mode; ARM backends currently add mode bits.
-+			// RISC-V replaces its mode; the ARM and PowerPC backends add mode bits.
- 			// Reopen those handles to test a disabled feature again.
- 			for (unsigned attempt = 0; attempt < 4; ++attempt) {
- 				if (attempt == 2 &&
++	emit_i386_modrm_plans(plans);
+ 	std::cerr << "records=" << rows.size() - 1 << " plans=" << admitted
+ 		  << " encodings_checked=" << checked << " table_bytes="
+ 		  << sizeof(plans) + sizeof(regs) +
