@@ -16,11 +16,11 @@
     }
   },
   "new": {
-    "source": "54ef5d505c454666555ade0b5de77f18ae8e393c",
+    "source": "305c231283a1fa31d6052ff78446c307715a484e",
     "packages": {
-      "neverd-llvm-linux-x86_64.tar.xz": "6ec868936cb05e90c77e101956a30ab9b90df410401aebfed616bdd188e7f150",
-      "neverd-llvm-macos-arm64.tar.xz": "42e1129ac9f430692167bf2ccf1538426ed4edb82e787f0aced52345c74f0e29",
-      "neverd-llvm-windows-x64.zip": "fb53d554af1dfcf8dc22728d86401f01adb2343276ab2a5f5b19c7e0029fbfdc"
+      "neverd-llvm-linux-x86_64.tar.xz": "7705149936d56961aed7576dcb16c00368d02f59945cf840ed4aec8e5cfc9185",
+      "neverd-llvm-macos-arm64.tar.xz": "d18e534bf309f0effd8217679fc5f7e7b81280b08c0f0a75b4d0b32239c17cd1",
+      "neverd-llvm-windows-x64.zip": "345085ca32a38480369d19a78c3e415b0cf62b4c83d192cfbf9e6cb6c70d9e44"
     }
   },
   "inputs": {

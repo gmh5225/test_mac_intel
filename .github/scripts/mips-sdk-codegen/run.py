@@ -62,6 +62,11 @@ def main():
     cfg = json.loads((recipe / "pins.json").read_bytes())
     system = platform.system()
     windows = system == "Windows"
+    host = {"system": system, "processor": platform.processor()}
+    if system == "Linux":
+        available = sorted(os.sched_getaffinity(0))
+        os.sched_setaffinity(0, {available[0]})
+        host.update(available=available, cpu=available[0], topology=output(["lscpu", "--json"]))
     package = {"Linux": "neverd-llvm-linux-x86_64", "Windows": "neverd-llvm-windows-x64",
                "Darwin": "neverd-llvm-macos-arm64"}[system]
     filename = package + (".zip" if windows else ".tar.xz")
@@ -73,7 +78,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temp:
         work = Path(temp)
         exes = {}
-        identity = {"platform": platform.platform(), "archives": {}, "buildinfo": {},
+        identity = {"platform": platform.platform(), "host": host, "archives": {}, "buildinfo": {},
                     "executables": {}, "driver": digest(recipe / "emit.cpp"), "input_ir": cfg["inputs"]}
         for tag in ("r21", "base", "new"):
             sdk_parent = work / ("sdk-" + tag)
@@ -144,6 +149,23 @@ def main():
               {"rounds": rows, "objects": objects, "compilations": 128, "warmups": 3,
                "aggregate": summarize([list(r.values()) for r in rows]),
                "per_case": {name: summarize([[row[name]] for row in rows]) for name in objects}})
+        # r21 rejects this particular GOT load. Compare the two revisions
+        # which both produce the same microMIPS object, keeping it separate
+        # from the common six-input timing above.
+        case = ("global-address", "n32", "mips64r6", "+micromips")
+        extra_rows, extra_object = [], None
+        for i in range(18):
+            order = ("base", "new", "repeat") if i % 2 == 0 else ("repeat", "new", "base")
+            shift = i // 2 % 3
+            row = {}
+            for tag in order[shift:] + order[:shift]:
+                row[tag] = float(output(command(tag, case, 128)))
+                sha = digest(sample)
+                if extra_object is None:
+                    extra_object = sha
+                assert row[tag] > 0 and extra_object == sha
+            extra_rows.append(row)
+        write(evidence / "micro-got.json", {"rounds": extra_rows, "object": extra_object})
         if system == "Linux":
             counts = {}
             trace = work / "trace.out"
