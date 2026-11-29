@@ -1,7 +1,7 @@
-name: Measure VEX3 memory records in the existing AMD64 fallback and count full decoding avoided
+name: Measure a single VEX3 memory dispatcher without duplicating the existing AArch64-host writer
 on:
   push:
-    branches: [codex/native-vex3-memory-entry-programs]
+    branches: [codex/existing-vex-memory-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex3-entry-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: existing-vex3-memory-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

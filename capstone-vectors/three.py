@@ -70,7 +70,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 count=sum(results.values())
                 if name=='openssl-ifma':
                     assert summary[:2]==[3277,0]
-                    assert all(results['vpmadd52'+f+'uq/vex3/mem']==(308 if stage=='base' else 0) for f in ('h','l'))
+                    assert all(results['vpmadd52'+f+'uq/vex3/mem']==(308 if stage=='base' or platform.machine()!='aarch64' else 0) for f in ('h','l'))
                 visits[name+'/'+detail]=dict(summary=summary,full=count)
         save('full-visits-'+stage,visits)
         core.write_text(original)
@@ -79,7 +79,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta==({'X86VectorFallback64.c.o','X86VexRegisterImmediate.c.o'} if b=='ifma' else {'X86VexRegisterImmediate.c.o'}),(b,delta)
+        assert delta==({'X86VectorFallback64.c.o'} if platform.machine()=='aarch64' else set()),(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
