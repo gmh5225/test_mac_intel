@@ -12,7 +12,7 @@ def git(path,*args):return sp.check_output(['git','-C',path,*args],text=True).st
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 m=json.loads((r/'source.json').read_text());dev=m['dev']
 assert git(nd,'rev-parse','HEAD')==dev and git(cs,'rev-parse','HEAD')==m['checkout']
-assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('shipping','base','mask','ifma'))
+assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('shipping','base','mask'))
 assert git(cs,'write-tree')==git(cs,'rev-parse','HEAD^{tree}')
 llvm=git(ll,'rev-parse','HEAD');remote=git(ll,'ls-remote','origin','refs/heads/main').split()[0];assert llvm==remote
 save('source',dict(m,llvm=llvm,main_at_start=remote,prebuilt=False))
@@ -64,9 +64,9 @@ try:
     command(['clang++','-std=c++20','-fsyntax-only','-I',nd/'include','-I',ll/'llvm/include','-I',build/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp'],'probe-compile-check',nd)
     targets=['NeverDX86DecodeDetailTests','NeverDX86MpxEncodingTests','NeverDX86NoIndexAddressTests']
     identities={};results={}
-    for stage in ('shipping','base','mask','ifma'):
+    for stage in ('shipping','base','mask'):
         git(cs,'restore','--source','HEAD','--worktree','--staged','--','.')
-        patches={name:([name] if m[name]['commit']!=m['checkout'] else []) for name in ('shipping','base','mask','ifma')}
+        patches={name:([name] if m[name]['commit']!=m['checkout'] else []) for name in ('shipping','base','mask')}
         for name in patches[stage]:
             command(['git','apply','--index',r/(name+'.patch')],'apply-'+stage+'-'+name,cs)
         assert git(cs,'write-tree')==m[stage]['tree']
@@ -110,26 +110,28 @@ try:
         corrected={}
         for mode in range(6):
             argv=[binary,ssl['path'],'64',str(mode),'1',r/'recovered-ifma.tsv']
-            vals=list(map(int,sp.check_output(argv,text=True).split()));assert len(vals)==5 and (vals[1:3]==[3277,0])==(stage=='ifma'),(stage,mode,vals)
+            vals=list(map(int,sp.check_output(argv,text=True).split()));assert len(vals)==5 and (vals[1:3]==[3277,0])==(stage!='shipping'),(stage,mode,vals)
             corrected[mode]=vals[1:]
         save('ifma-'+stage,corrected)
         assert len(rows)==69
         results[stage]=rows;save('products',identities);save('records',results)
+    assert json.loads((out/'ifma-base.json').read_bytes())==json.loads((out/'ifma-mask.json').read_bytes())
     assert all(fields==results['shipping'] for fields in results.values())
     comparisons={}
-    for before,after in [('shipping','base'),('shipping','mask'),('base','mask'),('shipping','ifma')]:
+    for before,after in [('shipping','base'),('shipping','mask'),('base','mask')]:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        if after=='ifma':assert 'X86DisassemblerDecoder.c.o' in delta and all(k.startswith('X86')for k in delta),delta
+        if before=='shipping':assert 'X86DisassemblerDecoder.c.o' in delta and all(k.startswith('X86')for k in delta),delta
         else:assert delta==({'X86Vex32Output.c.o'} if os.uname().machine=='x86_64' else set()),delta
         comparisons[before+'/'+after]=sorted(delta)
+    assert set(comparisons['shipping/mask'])==set(comparisons['shipping/base'])|set(comparisons['base/mask'])
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
     from product_layout import all_functions
-    funcs={stage:all_functions(t/(stage+'.exe')) for stage in ('shipping','base','mask','ifma')}
+    funcs={stage:all_functions(t/(stage+'.exe')) for stage in ('shipping','base','mask')}
     delta={}
-    for previous,next_stage in [('shipping','base'),('base','mask'),('shipping','ifma')]:
+    for previous,next_stage in [('shipping','base'),('base','mask')]:
         x,y=funcs[previous],funcs[next_stage]
         keys=set(x)|set(y)
         changed={k:[x.get(k),y.get(k)] for k in sorted(keys) if x.get(k)!=y.get(k)}
@@ -137,8 +139,8 @@ try:
     save('all-function-changes',delta)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     image=t/'selected';shutil.copy2(t/'base.exe',image);ino=image.stat().st_ino
-    blobs={k:(t/(k+'.exe')).read_bytes() for k in ('shipping','base','mask','ifma')}
-    for tag in ('shipping','base','mask','ifma'):blobs[tag+'_copy']=blobs[tag]
+    blobs={k:(t/(k+'.exe')).read_bytes() for k in ('shipping','base','mask')}
+    for tag in ('shipping','base','mask'):blobs[tag+'_copy']=blobs[tag]
     total=max(map(len,blobs.values()));blobs={k:v+bytes(total-len(v)) for k,v in blobs.items()}
     block=4096;diff=[n for n in range(0,total,block) if len({v[n:n+block] for v in blobs.values()})>1]
     assert bool(diff) == any(comparisons.values())
@@ -174,7 +176,7 @@ try:
             timings[key]=dict(cycles=cycles,reps=reps,fields=expected,sha=c['text_sha256']);save('timings',timings)
             print('Timed',key,len(timings),'of 69',flush=True)
     assert set(checked)==set(blobs) and checked['shipping']==checked['shipping_copy'] and checked['mask']==checked['mask_copy'] and (checked['shipping']!=checked['base'])==bool(comparisons['shipping/base'])
-    assert all(checked[k+'_copy']==checked[k] for k in ('base','mask','ifma','shipping'))
+    assert all(checked[k+'_copy']==checked[k] for k in ('base','mask','shipping'))
     save('fixed-image',dict(inode=ino,verified=checked,bytes=total,blocks=len(diff)))
     save('complete',dict(complete=True,inputs=len(cases),workloads=len(timings),llvm=llvm,dev=dev,source=m,active=True))
 finally:
