@@ -86,6 +86,8 @@ try:
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'public-vex-domain.cpp','-ldl','-o',w/'public-vex')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'public-pair-domain.cpp','-ldl','-o',w/'public-pairs')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'switches.cpp','-ldl','-o',w/'switches')
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'scan.cpp','-ldl','-o',w/'scan')
+    scan_domains={}
     selected={};vex={};switches={}
     multibuild=w/'multi' 
     units=['text_option','x86_simple_output','x86_buffer_bounds','x86_mapping_counts','arm_reg_access','aarch64_scan','mips_scan','riscv_reg_access']
@@ -93,7 +95,7 @@ try:
     arches=('X86','ARM','AARCH64','MIPS','PPC','RISCV')
     run('cmake','-G','Ninja Multi-Config','-S',base,'-B',multibuild,'-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_CONFIGURATION_TYPES=Debug;Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF')
     suites={}
-    for st in ('base','arm','both'):
+    for st in ('base','before','after'):
         if st!='base':
             patch=r/(st+'.patch');expected=stages[st];assert sha(patch)==expected['increment_sha256']
             run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==expected['tree']
@@ -105,9 +107,11 @@ try:
             assert '100% tests passed' in raw and all('unit_'+name in raw for name in units)
             suites[st][config]=sorted(units)
         save('object-clients',suites)
-        libs[st]=sha(lib);run('clang','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(st+'.so'))
+        wrap=['-DCOUNT_C5','-Wl,--wrap=X86_scanVex2Word'] if st!='base' else []
+        libs[st]=sha(lib);run('clang','-shared','-fPIC','-I',base,'-I',base/'include',r/'scan-export.c',*wrap,'-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(st+'.so'))
         if st=='base':continue
         pair=[w/'base.so',w/(st+'.so')];outputs[st]={};states[st]={}
+        scan_domains[st]=list(map(int,get(w/'scan',*pair).split()));save('cold-scan-domain',scan_domains)
         switches[st]=list(map(int,get(w/'switches',*pair).split()));assert switches[st][0]>10000
         save('option-transitions',switches)
         vex[st]=list(map(int,get(w/'public-vex',*pair).split()))
@@ -122,7 +126,7 @@ try:
             if mode!=0:continue
             n=key.rsplit('/',1)[0];outputs[st][n]=[list(map(int,get(w/'compare',*pair,data,index,bits,str(i)).split()))for i in range(8)]
         save('record-comparisons',outputs)
-    assert all(v==states['both']for v in states.values()) and all(v==outputs['both']for v in outputs.values())
-    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['both'].values()for x in row),domains=states,object_clients=suites,public_vex=vex,option_transitions=switches))
+    assert all(v==states['after']for v in states.values()) and all(v==outputs['after']for v in outputs.values())
+    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['after'].values()for x in row),domains=states,object_clients=suites,public_vex=vex,option_transitions=switches))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
