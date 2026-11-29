@@ -1,7 +1,7 @@
-name: Verify direct VEX record construction and its interaction with AT&T text on real NeverD builds
+name: Measure terminal VEX records on the current NeverD dev product with source-built LLVM
 on:
   push:
-    branches: [codex/typed-vex-and-att-final-products]
+    branches: [codex/terminal-vex-actual-neverd-products]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 225cd5bd15d9c2ff68cda7211fde102c389e1df0
+          ref: b2506b3f002b4b163a60a807a7175ce356ac872c
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: typed-vector-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: terminal-vex-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
