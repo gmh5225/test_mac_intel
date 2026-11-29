@@ -1,10 +1,10 @@
 {
-  "purpose": "Qualify cross-block signing copies, active frame slots and three independent exits",
+  "purpose": "Run nested signing paths through zero, one and three iterations and all three authenticated exits",
   "files": {
     "guests/guests.json": "49bf5946b6edc28390f0b160212d3a061eabb4ee851d1ea8b6fc29f5b0070533",
     "guests/observable-signing-address": "8c39cf4b1f8ae20373f7a2400bd261ae5de62085edbbb9d9c8752143d9a5c67b",
-    "joins/guests.json": "0b12db0fe06c7a7a4fbc6f080b66c1939819e6bd787434760d674beeba3a9e0f",
-    "joins/joined-signing-address": "830bc23f5aa2e133de163ff620db0d842996631b2367a8b775d614c8932da38c",
+    "joins/guests.json": "e0b436a69888c4c0abff8b08bfe3c3147d4adaf074661806e558ffa8f3ccbed6",
+    "joins/joined-signing-address": "4ddd5c15945febd6d5a1c15aeafd42ca089e2e4d46b4903650f44558149022ed",
     "legacy/guests.json": "f2909ad561ac462a8045e94a772a835689bf4c43617d54d941c2cdf3d11947d2",
     "legacy/observable-signing-address": "cd3cb071590e01d50a384f57231cd1cc0fadac3a46c405703d2bf1b6ffdeb49d",
     "previous/guests.json": "5a28a445cf0770148e4daff31da14e81ffdf36d9b2b1a59e2fe438a1a1958985",
@@ -12,20 +12,27 @@
     "run.py": "d05b121b2d1e93387cc2ece33e275f10427fc645035b02860db62e223d967ebf",
     "scratch-free/guests.json": "c3f458df4c4575db2f07f5f4b5b90483ef3eeac1316aa32a112c48eca48bc48a",
     "scratch-free/joined-signing-address": "21bb77850e1868f43500aac80ad6a305d5211411648b49d7d0205eae8e933996",
-    "verify_arm64e_return_model.def": "b1f8e7be1924e2ab6850daafa86b1064836c889ca23d7d7c845a347b38fd5182",
+    "verify_arm64e_return_model.def": "d8aba07c46ca447e10afd9f7ca60d6a904e870051ef90d9e609ec2ac2ae6e2da",
     "verify_arm64e_return_model.py": "8e729f86c8072a2f7b86867bfd86656a9162a339e693ddd8551e7c8e2486d8e8",
     "distant/guests.json": "f096f0f995888970137d41dd8f4b426ede7a350793339e76f4f094bb39ecfc4b",
     "distant/joined-signing-address": "d9ff77a720a9559d372b5ea76a8f6a92c009edec0ec38477eacf9bb700fb7b8f",
     "carriers/guests.json": "131140c90a1034e31043f416f40cf20e6ddf713ded4bd4ba786a7cd116491399",
     "carriers/joined-signing-address": "c907b818a52ec2cca116e7c9a1b3af2b7a32341433047fe455acf27793eca191",
     "combined/joined-signing-address": "25461df8bb55572e37c6b0147fa5bed4cfc3bcceb27dbe8f2677d29040411156",
-    "combined/guests.json": "6cf43b52b72f48569e4896d9bfce37fc787474030816f0673e62ff3adb844e71"
+    "combined/guests.json": "6cf43b52b72f48569e4896d9bfce37fc787474030816f0673e62ff3adb844e71",
+    "cross-block/joined-signing-address": "830bc23f5aa2e133de163ff620db0d842996631b2367a8b775d614c8932da38c",
+    "cross-block/guests.json": "0b12db0fe06c7a7a4fbc6f080b66c1939819e6bd787434760d674beeba3a9e0f"
   },
   "inventories": [
     [
       "joins",
       "joined-execution",
       "joined-guests.json"
+    ],
+    [
+      "cross-block",
+      "cross-block-execution",
+      "cross-block-guests.json"
     ],
     [
       "combined",
