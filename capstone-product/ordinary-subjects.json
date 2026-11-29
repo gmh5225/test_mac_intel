@@ -1,0 +1,36 @@
+{
+  "x86_64": {
+    "shipping": {
+      "exe": "0fbd53266e09abfdf85efef5bc7f51e06bb6a53c06f42c02c39485726cf79b3d",
+      "archive": "d5af88a58dfc5ace493c66043050b2d2b94570c128343da3a0c68ab538a4d9f7",
+      "llvm": "2275b7e13c3c944627f4d3391d20d276866824a9"
+    },
+    "base": {
+      "exe": "9fa806079fd78e380f56175a7d60d217c1572bdb457b7fec5bdc4558eccf7aaa",
+      "archive": "b80e1b4e9703167cf43b2bcaaaf33aa2540e3e02773f22167fed82ac829fa39d",
+      "llvm": "2275b7e13c3c944627f4d3391d20d276866824a9"
+    },
+    "mask": {
+      "exe": "64eb660c4d42b69cc13c10019c97842defdf97d436bb05a2bfc85e721adba962",
+      "archive": "0ff311d34cebd06afab2a7833c0656adde9882c13f8a4ddc4108f0dbfb1afdca",
+      "llvm": "2275b7e13c3c944627f4d3391d20d276866824a9"
+    }
+  },
+  "aarch64": {
+    "shipping": {
+      "exe": "9331572c47d2c7b5b2dd3bed5080e7cb1cc38e087a67d8cb14ff44bcb13f63f3",
+      "archive": "999a1142659fffb00e5ec8a0f1bc5eca2683a39dbc7972fe386145650f3e0e93",
+      "llvm": "2275b7e13c3c944627f4d3391d20d276866824a9"
+    },
+    "base": {
+      "exe": "3e589908c742574b0e7aa0757aa2b0d1ad8849794a2a472aafefeba15b2287a3",
+      "archive": "4bdac6c89b53a73f3d9c20c31724dc547bcae514b89ca6e1f24971ea71151eed",
+      "llvm": "2275b7e13c3c944627f4d3391d20d276866824a9"
+    },
+    "mask": {
+      "exe": "186ed69deed642756b91fe05a905cd17b88a0d8529817b95dbf51a7150704472",
+      "archive": "11a51948d488e6dacd1248f9629b2755145b67869c5f6764f577b9ff6bce3a59",
+      "llvm": "2275b7e13c3c944627f4d3391d20d276866824a9"
+    }
+  }
+}

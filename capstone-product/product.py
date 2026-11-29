@@ -146,14 +146,14 @@ try:
     blobs={k:(t/(k+'.exe')).read_bytes() for k in ('shipping','base','mask')}
     for tag in ('shipping','base','mask'):blobs[tag+'_copy']=blobs[tag]
     total=max(map(len,blobs.values()));blobs={k:v+bytes(total-len(v)) for k,v in blobs.items()}
-    block=4096;diff=[n for n in range(0,total,block) if len({v[n:n+block] for v in blobs.values()})>1]
+    page_bytes=4096;diff=[n for n in range(0,total,page_bytes) if len({v[n:n+page_bytes] for v in blobs.values()})>1]
     assert bool(diff) == any(comparisons.values())
     if not diff:diff=[0]
     image.write_bytes(blobs['base']);checked={}
     def execute(k,c,mode,reps):
         with image.open('r+b',buffering=0) as f:
             for at in diff:
-                f.seek(at);part=blobs[k][at:at+block];assert f.write(part)==len(part)
+                f.seek(at);part=blobs[k][at:at+page_bytes];assert f.write(part)==len(part)
         assert image.stat().st_ino==ino and image.stat().st_size==total
         if k not in checked:
             checked[k]=sha(image);assert checked[k]==hashlib.sha256(blobs[k]).hexdigest()
@@ -163,22 +163,35 @@ try:
         assert len(values)==6 and min(values[0],values[-1])>0
         return values[:-1],values[-1]
     rng=random.Random(3849);timings={}
-    for c in cases:
-        for mode in (range(6) if c['selector'] in (32,64) else range(3)):
-            key=c['name']+'/'+str(mode)
-            first,_=execute('base',c,mode,1)
-            reps=max(1,round(15000/first[0]));expected=execute('base',c,mode,reps)[0][1:]
-            focus=c['name'].startswith('ppc64el-') or c['name'] in ('putty-64-0.85','putty-32-0.85','libssl3t64-i386','libmvec-amd64','jpeg-avx2-i386')
-            count=35 if mode in (1,2) and c['selector']==32 else 17;cycles=[]
-            for rep in range(count):
-                order=list(blobs);rng.shuffle(order);trial={k:[]for k in order}
-                for stage in order+order[::-1]:
-                    sample,wall=execute(stage,c,mode,reps)
-                    assert sample[1:]==expected,(key,stage,reps,sample,expected)
-                    trial[stage].append([sample[0],wall])
-                cycles.append(trial)
-            timings[key]=dict(cycles=cycles,reps=reps,fields=expected,sha=c['text_sha256']);save('timings',timings)
-            print('Timed',key,len(timings),'of 69',flush=True)
+    control=None
+    for st in blobs:
+        vals,_=execute(st,cases[0],0,1)
+        if control is None:control=vals[1:]
+        assert vals[1:]==control
+    assert set(checked)==set(blobs) and checked['shipping']==checked['shipping_copy'] and checked['mask']==checked['mask_copy'] and (checked['shipping']!=checked['base'])==bool(comparisons['shipping/base'])
+    assert all(checked[k+'_copy']==checked[k] for k in ('base','mask','shipping'))
+    save('fixed-image',dict(inode=ino,verified=checked,bytes=total,blocks=len(diff)))
+    expected_images=json.loads((r/'ordinary-subjects.json').read_bytes())[os.uname().machine]
+    current={k:{v:row[v] for v in ('archive','exe','llvm')}for k,row in identities.items()}
+    reuse=current==expected_images
+    save('ordinary-subject-identity',dict(reused=reuse,expected=expected_images,current=current))
+    if not reuse:
+        for c in cases:
+            for mode in (range(6) if c['selector'] in (32,64) else range(3)):
+                key=c['name']+'/'+str(mode)
+                first,_=execute('base',c,mode,1)
+                reps=max(1,round(15000/first[0]));expected=execute('base',c,mode,reps)[0][1:]
+                focus=c['name'].startswith('ppc64el-') or c['name'] in ('putty-64-0.85','putty-32-0.85','libssl3t64-i386','libmvec-amd64','jpeg-avx2-i386')
+                count=35 if mode in (1,2) and c['selector']==32 else 17;cycles=[]
+                for rep in range(count):
+                    order=list(blobs);rng.shuffle(order);trial={k:[]for k in order}
+                    for stage in order+order[::-1]:
+                        sample,wall=execute(stage,c,mode,reps)
+                        assert sample[1:]==expected,(key,stage,reps,sample,expected)
+                        trial[stage].append([sample[0],wall])
+                    cycles.append(trial)
+                timings[key]=dict(cycles=cycles,reps=reps,fields=expected,sha=c['text_sha256']);save('timings',timings)
+                print('Timed',key,len(timings),'of 69',flush=True)
     restored=dict(ssl,intervals=r/'recovered-ifma.tsv');observations={}
     opts=('base','base_copy','mask','mask_copy')
     for mode in range(6):
@@ -187,15 +200,15 @@ try:
         it=max(1,round(12000/v[0]));expected=execute('base',restored,mode,it)[0][1:]
         cycles=[]
         for i in range(23):
-            order=list(opts);rng.shuffle(order);block={tag:[] for tag in order}
+            order=list(opts);rng.shuffle(order);sample_block={tag:[] for tag in order}
             for tag in order+order[::-1]:
                 vals,wall=execute(tag,restored,mode,it);assert vals[1:]==expected,(tag,mode,vals,expected)
-                block[tag].append([vals[0],wall])
-            cycles.append(block)
+                sample_block[tag].append([vals[0],wall])
+            cycles.append(sample_block)
         observations[mode]=dict(reps=it,fields=expected,cycles=cycles);save('restored-times',observations)
     assert set(checked)==set(blobs) and checked['shipping']==checked['shipping_copy'] and checked['mask']==checked['mask_copy'] and (checked['shipping']!=checked['base'])==bool(comparisons['shipping/base'])
     assert all(checked[k+'_copy']==checked[k] for k in ('base','mask','shipping'))
     save('fixed-image',dict(inode=ino,verified=checked,bytes=total,blocks=len(diff)))
-    save('complete',dict(complete=True,inputs=len(cases),workloads=len(timings),llvm=llvm,dev=dev,source=m,active=True))
+    save('complete',dict(complete=True,inputs=len(cases),workloads=len(results['shipping']),fresh_ordinary_timings=len(timings),llvm=llvm,dev=dev,source=m,active=True))
 finally:
     size=sum(f.stat().st_size for f in t.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(t);save('cleanup',dict(bytes=size,removed=not t.exists()))

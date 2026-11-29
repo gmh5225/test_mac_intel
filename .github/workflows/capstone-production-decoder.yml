@@ -1,7 +1,7 @@
-name: Verify separate VEX IFMA descriptors and time corrected OpenSSL memory paths on the released NeverD product
+name: Finish VEX IFMA source-built product timing and verify the earlier 69 workloads against the identical executables
 on:
   push:
-    branches: [codex/real-openssl-memory-products]
+    branches: [codex/recovered-vex-fixed-product-timings]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-ifma-memory-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: restored-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
