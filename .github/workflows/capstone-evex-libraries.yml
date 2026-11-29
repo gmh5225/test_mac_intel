@@ -1,7 +1,7 @@
-name: Compare optional public arrays with the original dispatch and inspect linked reader code on six ISAs
+name: Measure shared x86 array rows and original iterators at a fixed executable pathname and inode
 on:
   push:
-    branches: [codex/array-only-reader-member]
+    branches: [codex/public-array-constant-executable]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: b9c65f2d9885053b480f4d2555caf7d67ccb36df
+          ref: bfa9d7ca2f1f146856b0f251d7e30ab235599820
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: separate-array-reader-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fixed-path-array-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

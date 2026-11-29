@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 8f7dda72..7312e629 100644
+index 8f7dda72..5ed3beea 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1120,6 +1120,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -14,43 +14,36 @@ index 8f7dda72..7312e629 100644
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
          set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-@@ -1176,6 +1181,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+@@ -1176,6 +1181,8 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
              $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
              $<TARGET_OBJECTS:capstone_x86_native>)
          target_sources(capstone INTERFACE ${capstone_x86_objects})
 +    elseif(capstone_fixed_batch_readers)
 +        target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/X86/X86BatchArray.c>")
-+        target_sources(capstone INTERFACE
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
      endif()
  endif()
  
 diff --git a/arch/X86/X86BatchArray.c b/arch/X86/X86BatchArray.c
 new file mode 100644
-index 00000000..a49752a6
+index 00000000..b73eafcd
 --- /dev/null
 +++ b/arch/X86/X86BatchArray.c
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,35 @@
 +/* Capstone Disassembly Engine */
 +/* SPDX-License-Identifier: BSD-3-Clause */
 +#include <stdlib.h>
 +#include "X86OutputOptions.h"
++#include "X86SimpleOutput.h"
++#include "X86GenSimpleOutput.inc"
++#include "X86SimpleOutputImpl.h"
 +#include "../../cs_disasm_array.h"
 +
-+static bool read32(cs_struct *handle, const uint8_t *code, size_t size,
-+		   cs_insn *insn, uint16_t *length)
++/* cs_disasm_array owns skip-data, allocation and the public cursor. */
++static bool readArrayRecord(cs_struct *handle, const uint8_t *code, size_t size,
++			    cs_insn *insn, uint16_t *length)
 +{
-+	return X86_tryFixedOutput32(handle, code, size, insn, length) ||
-+	       X86_decodeOutputMiss32(handle, code, size, insn, length, true);
-+}
-+
-+static bool read64(cs_struct *handle, const uint8_t *code, size_t size,
-+		   cs_insn *insn, uint16_t *length)
-+{
-+	return X86_tryFixedOutput64(handle, code, size, insn, length) ||
-+	       X86_decodeOutputMiss64(handle, code, size, insn, length, true);
++	return X86_trySimpleOutput(handle, code, size, insn, length) ||
++	       cs_decode_full_insn(handle, code, size, insn, length, true);
 +}
 +
 +CAPSTONE_EXPORT
@@ -69,87 +62,8 @@ index 00000000..a49752a6
 +		return cs_disasm_default(ud, buffer, size, offset, count, insn);
 +
 +	return cs_disasm_array(ud, buffer, size, offset, count, insn,
-+			       h->mode == CS_MODE_32 ? read32 : read64);
++			       readArrayRecord);
 +}
-diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
-index 62d4288a..2774edbe 100644
---- a/arch/X86/X86OutputOptions.h
-+++ b/arch/X86/X86OutputOptions.h
-@@ -11,6 +11,13 @@
- #include "X86InstPrinterCommon.h"
- #include "X86Mapping.h"
- 
-+#ifdef CAPSTONE_X86_FIXED_BATCH
-+CAPSTONE_INTERNAL bool X86_tryFixedOutput32(cs_struct *handle, const uint8_t *code,
-+					  size_t size, cs_insn *insn, uint16_t *length);
-+CAPSTONE_INTERNAL bool X86_tryFixedOutput64(cs_struct *handle, const uint8_t *code,
-+					  size_t size, cs_insn *insn, uint16_t *length);
-+#endif
-+
- /* Called by the static i386 iterator with at least one input byte. */
- CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 21414e7a..5ca9517d 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -37,7 +37,12 @@ static void writeRelativeHex(char *out, uint64_t value)
- #include "X86GenIndirectMemory.inc"
- #endif
- #ifdef X86_FIXED_OUTPUT
--static bool X86_FIXED_OUTPUT(cs_struct *handle, const uint8_t *code,
-+#ifdef CAPSTONE_X86_FIXED_BATCH
-+CAPSTONE_INTERNAL
-+#else
-+static
-+#endif
-+bool X86_FIXED_OUTPUT(cs_struct *handle, const uint8_t *code,
- 			     size_t size, cs_insn *insn, uint16_t *insn_size)
- #else
- #ifdef CAPSTONE_X86_DEDICATED_OUTPUT
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 324fc05d..92750228 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -249,7 +249,7 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
- }
- 
- #define X86_FIXED_ROUNDED writeRoundedRegisters
--#define X86_FIXED_OUTPUT tryOutput64
-+#define X86_FIXED_OUTPUT X86_tryFixedOutput64
- #define X86_FIXED_WIDE true
- #define X86_OUTPUT_MISS writeExtraOutput64
- #include "X86SimpleOutputImpl.h"
-@@ -257,7 +257,7 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
- #undef X86_FIXED_WIDE
- #undef X86_FIXED_OUTPUT
- #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss64
--#define CS_DECODE_TRY_OUTPUT tryOutput64
-+#define CS_DECODE_TRY_OUTPUT X86_tryFixedOutput64
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_OUTPUT_MISS
- 
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 6c0006af..32ec3670 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -209,14 +209,14 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- 	return true;
- }
- 
--#define X86_FIXED_OUTPUT tryOutput32
-+#define X86_FIXED_OUTPUT X86_tryFixedOutput32
- #define X86_FIXED_WIDE false
- #define X86_OUTPUT_MISS writeExtraOutput32
- #include "X86SimpleOutputImpl.h"
- #undef X86_OUTPUT_MISS
- #undef X86_FIXED_WIDE
- #undef X86_FIXED_OUTPUT
--#define CS_DECODE_TRY_OUTPUT tryOutput32
-+#define CS_DECODE_TRY_OUTPUT X86_tryFixedOutput32
- #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss32
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_OUTPUT_MISS
 diff --git a/cs.c b/cs.c
 index 00085b20..8425e20f 100644
 --- a/cs.c

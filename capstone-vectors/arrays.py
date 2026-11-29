@@ -1,6 +1,8 @@
 import os,hashlib,json,random,statistics,subprocess as sp
 
 def check(w,cases,foreign,save):
+    from fixed_program import FixedProgram
+    program=FixedProgram(w,"bulk",save)
     def sha(f):return hashlib.sha256(f.read_bytes()).hexdigest()
     programs={key.rsplit('/',1)[0]:(f,path,guest)for key,(_,f,path,guest)in cases.items()}
     programs.update({z['name']:(w/(z['name']+'.text'),w/(z['name']+'.ranges'),z['arch'])for z in foreign})
@@ -11,7 +13,7 @@ def check(w,cases,foreign,save):
         assert nat
         natural.write_text('\n'.join(nat)+'\n')
         def invoke(tag,action,path,detail,reps=1,limit=-1):
-            raw=sp.check_output(['setarch',os.uname().machine,'-R',w/('bulk-'+tag),action,guest,f,path,str(detail),str(reps),str(limit)],text=True)
+            raw=sp.check_output(['setarch',os.uname().machine,'-R',program.select(tag),action,guest,f,path,str(detail),str(reps),str(limit)],text=True)
             if action=='plan':return raw
             vals=list(map(int,raw.split()));assert len(vals)==8;return vals
         plan=[invoke(t,'plan',natural,0)for t in tags]
@@ -59,4 +61,9 @@ def check(w,cases,foreign,save):
                 comparisons[key2]=dict(reps=reps,checks=template,cycles=cycles)
         save('bulk-windows',windows);save('bulk-plans',plans);save('bulk-records',rows);save('bulk-times',comparisons)
     assert len(programs)==12 and len(rows)==24 and len(comparisons)==72
+    from whole import compare as replay_all
+    replay_all(w,programs,save)
 
+
+    from path_study import run
+    run(w,programs,save)

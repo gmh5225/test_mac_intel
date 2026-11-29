@@ -76,6 +76,10 @@ try:
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'bulk.cpp','-o',w/'bulk.o')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'api-compare.cpp','-ldl','-o',w/'api-compare')
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base/'include','-c',r/'foreign.cpp','-o',w/'foreign.o')
+    shared=(r/'bulk.cpp').read_text().split('static void plan(')[0]
+    assert 'static csh open_handle(' in shared and 'int main(' not in shared
+    (w/'bulk_shared.h').write_text(shared)
+    run('clang++','-O3','-std=c++17','-I',base/'include','-I',w,'-c',r/'replay.cpp','-o',w/'replay.o')
     libs={}
     for stage in ('base','minimal','fixed'):
         if stage!='base':
@@ -90,11 +94,16 @@ try:
         path=w/('bulk-'+stage);run('clang++',w/'bulk.o',lib,*flags,'-o',path)
         assert ('CAPSTONE_X86_FIXED_BATCH' in (build/'compile_commands.json').read_text())==(stage!='base')
         symbols=get('nm','--defined-only',path)
-        assert (' X86_decodeBatch32' in symbols)==(' X86_decodeBatch64' in symbols)==(stage=='minimal')
-        assert (' cs_disasm_default' in symbols)==(stage=='fixed')
-        assert (' X86_tryFixedOutput32' in symbols)==(' X86_tryFixedOutput64' in symbols)==(stage=='fixed')
+        assert ' X86_decodeBatch32' not in symbols and ' X86_decodeBatch64' not in symbols
+        assert (' cs_disasm_default' in symbols)==(stage!='base')
+        assert (' X86_tryFixedOutput32' in symbols)==(' X86_tryFixedOutput64' in symbols)==(stage=='minimal')
+        units=('X86Vex32Output.c.o','X86Sse64Output.c.o','X86MemoryFallback32.c.o','X86VectorFallback64.c.o')
+        obj={key:sha(next(build.rglob(key))) for key in units};save('width-objects-'+stage,obj)
+        if stage=='fixed':assert obj==rd(e/'width-objects-base.json')
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('iter-'+stage))
         run('clang++',w/'foreign.o',lib,*flags,'-o',w/('foreign-'+stage))
+        run('clang++',w/'replay.o',lib,*flags,'-o',w/('replay-'+stage))
+        shutil.copy2(w/('replay-'+stage),w/('replay-'+stage+'-copy'))
         run('clang','-shared','-Wl,-Bsymbolic','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',w/(stage+'.so'))
         for stem in ('iter','foreign'):
             binary=w/(stem+'-'+stage);shutil.copy2(binary,w/(binary.name+'-copy'))
@@ -103,7 +112,7 @@ try:
         for stem,link in [('bulk',path),('iterator',w/('iter-'+stage)),('foreign',w/('foreign-'+stage))]:
             info=elf_layout.inspect(link)
             libs[stage][stem+'_layout']=info
-            assert info['symbols']['cs_disasm']==(stage!='fixed' or stem=='bulk'),(stage,stem,info['symbols'])
+            assert info['symbols']['cs_disasm']==(stage=='base' or stem=='bulk'),(stage,stem,info['symbols'])
         save('bulk-images',libs)
     for tag in ('base','fixed','minimal'):shutil.copy2(w/('bulk-'+tag),w/('bulk-'+tag+'-copy'))
     save('bulk-images',libs)
