@@ -12,5 +12,23 @@
     "sha256": "1c192c471a4ac38b1bebd5562fb16063b0dbd441b38e69e1aefea02011939b02"
   },
   "iced": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
-  "neverd": "5ed05608b8cb69b0034ecf84a956855ca37813d0"
+  "neverd": "5ed05608b8cb69b0034ecf84a956855ca37813d0",
+  "blends": {
+    "parent": "a1c4905e966a6f275ada590889dfde0ba2e053e5",
+    "commit": "b032b0fc12f5e24ad31a9898496c1de92d280e05",
+    "tree": "bb53e52f7cb8427ef18398139b5430da44036a1f",
+    "sha256": "47aff95974864d34e5613f48c61fc3dec8589a328a4ff54dd653810218dc9014"
+  },
+  "perms": {
+    "parent": "a1c4905e966a6f275ada590889dfde0ba2e053e5",
+    "commit": "c8294ca625bbe94d84296eecf7630a5b02e37283",
+    "tree": "4ae1ef1499b569d0b2edb33de3539442446cfe98",
+    "sha256": "61f0e691895fe51dbbcec4350d4088e1c58fffb962c429e3f06e0d25b7d82363"
+  },
+  "both": {
+    "parent": "c8294ca625bbe94d84296eecf7630a5b02e37283",
+    "commit": "e362871b88126c2a7039e7d67d4e79d3a4acee22",
+    "tree": "f2adc02dfc1676aa3b8a9bad5f45d8e905b488ae",
+    "sha256": "47aff95974864d34e5613f48c61fc3dec8589a328a4ff54dd653810218dc9014"
+  }
 }

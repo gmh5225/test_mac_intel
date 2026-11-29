@@ -1,7 +1,7 @@
-name: Check immediate-encoded x86 vector registers against iced and native 32-bit and 64-bit execution
+name: Verify both vector widths and permute input roles against iced and physical compatibility-mode execution
 on:
   push:
-    branches: [codex/is4-register-hardware]
+    branches: [codex/is4-complete-operand-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: is4-hardware-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: is4-complete-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

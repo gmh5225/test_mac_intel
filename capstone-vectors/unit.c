@@ -39,6 +39,15 @@ static bool check_form(csh handle, cs_mode mode, const struct form *form,
 		     operand->size == (ymm ? 32 : 16) &&
 		     x->encoding.imm_offset == 5 && x->encoding.imm_size == 1;
 		if (form->imm4) {
+			ok = ok && cs_insn_group(handle, insn, X86_GRP_XOP);
+			const unsigned dst = att ? 4 : 0;
+			for (unsigned i = 0; i < 5; ++i) {
+				if (x->operands[i].type != X86_OP_IMM)
+					ok = ok &&
+					     x->operands[i].access ==
+						     (i == dst ? CS_AC_WRITE :
+								 CS_AC_READ);
+			}
 			const cs_x86_op *low =
 				&x->operands[att ? 0 : x->op_count - 1];
 			ok = ok && low->type == X86_OP_IMM &&
@@ -69,7 +78,14 @@ int main(void)
 		{ { 0xc4, 0xe3, 0x49, 0x68 }, X86_INS_VFMADDPS, 3, 4, false },
 		{ { 0xc4, 0xe3, 0xc9, 0x68 }, X86_INS_VFMADDPS, 2, 4, false },
 		{ { 0x8f, 0xe8, 0x48, 0xa2 }, X86_INS_VPCMOV, 3, 4, false },
+		{ { 0xc4, 0xe3, 0x49, 0x48 }, X86_INS_VPERMIL2PS, 3, 5, true },
+		{ { 0xc4, 0xe3, 0xc9, 0x48 }, X86_INS_VPERMIL2PS, 2, 5, true },
+		{ { 0xc4, 0xe3, 0x4d, 0x48 }, X86_INS_VPERMIL2PS, 3, 5, true },
+		{ { 0xc4, 0xe3, 0xcd, 0x48 }, X86_INS_VPERMIL2PS, 2, 5, true },
 		{ { 0xc4, 0xe3, 0x49, 0x49 }, X86_INS_VPERMIL2PD, 3, 5, true },
+		{ { 0xc4, 0xe3, 0xc9, 0x49 }, X86_INS_VPERMIL2PD, 2, 5, true },
+		{ { 0xc4, 0xe3, 0x4d, 0x49 }, X86_INS_VPERMIL2PD, 3, 5, true },
+		{ { 0xc4, 0xe3, 0xcd, 0x49 }, X86_INS_VPERMIL2PD, 2, 5, true },
 	};
 	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
 	for (unsigned m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m) {

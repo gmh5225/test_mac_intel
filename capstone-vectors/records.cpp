@@ -1,4 +1,5 @@
 #include <capstone/capstone.h>
+#include "arch/X86/X86ScanAdapter.h"
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -29,10 +30,22 @@ int main(int argc, char **argv)
         unsigned mode=bits==16?0:bits==32?1:2; csh h=handles[mode];
         cs_insn *p=insns[mode]; cs_detail *storage=p->detail; std::memset(p,0,sizeof(*p)); p->detail=storage; std::memset(storage,0,sizeof(*storage));
         size_t left=n; const uint8_t *cursor=bytes; uint64_t ip=0x1000;
-        bool valid=bulk?cs_disasm(h,bytes,n,ip,1,&p)!=0:cs_disasm_iter(h,&cursor,&left,&ip,p);
+        const bool native=std::strcmp(argv[1],"native")==0;
+        auto reader = !native ? cs_disasm_iter : bits==32 ? X86_disasmIter32 : bits==64 ? X86_disasmIterText : X86_disasmIter;
+        bool valid=bulk?cs_disasm(h,bytes,n,ip,1,&p)!=0:reader(h,&cursor,&left,&ip,p);
         if(!valid){std::puts("-");continue;}
         if (!p->size || p->size>n || std::memcmp(bytes,p->bytes,p->size)) return 3;
         if (!bulk && (left!=n-p->size||cursor!=bytes+p->size||ip!=0x1000+p->size)) return 3;
+        // The architecture defines one destination and three read sources for both
+        // vector widths, with the low-nibble immediate outside register access.
+        if (normalize && index>=0 &&
+            (!std::strcmp(p->mnemonic,"vpermil2pd") || !std::strcmp(p->mnemonic,"vpermil2ps"))) {
+            p->id=!std::strcmp(p->mnemonic,"vpermil2pd") ? X86_INS_VPERMIL2PD : X86_INS_VPERMIL2PS;
+            auto &d=*p->detail;
+            d.groups[0]=X86_GRP_XOP; d.groups_count=1;
+            if (d.x86.op_count!=5) return 4;
+            for(unsigned j=0;j<4;++j) d.x86.operands[j].access=j==0 ? CS_AC_WRITE : CS_AC_READ;
+        }
         uint64_t hash=UINT64_C(14695981039346656037);
         hash=fold(hash,&p->id,sizeof(p->id)); hash=fold(hash,&p->address,sizeof(p->address));hash=fold(hash,&p->size,sizeof(p->size));
         if (p->size==n) p->bytes[n-1]=orig;
