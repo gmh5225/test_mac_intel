@@ -1,7 +1,7 @@
-name: Verify VEX3 memory on guard pages and compare complete public and private records on real programs
+name: Verify the widened VEX3 base-memory dispatcher on exact public and private records and page boundaries
 on:
   push:
-    branches: [codex/native-vex3-memory-entry-domain]
+    branches: [codex/existing-vex-memory-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex3-entry-domains-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: existing-vex3-memory-domains-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
