@@ -12,6 +12,8 @@ for h in sorted((r/'native').iterdir()):
     info=rd(h/'relative-object-info.json');assert set(info)=={'base','lane','word'}
     assert all(z['sections'] and z['functions'] for z in info.values())
     hosts[h.name]['object_info']=info
+    hosts[h.name]['lookup']={t:rd(h/('lookup-'+t+'.json'))['slots'] for t in ('base','lane','word')}
+    assert hosts[h.name]['lookup']==dict(base=15289,lane=15289,word=15255)
     guards=rd(h/'memory-record-boundaries.json');assert guards['word']==guards['lane'] and guards['word'][0]>1000000 and all(x>0 for x in guards['word'])
     hits=rd(h/'memory-program-hits.json');assert len(hits)==10
     hosts[h.name]['record_guards']=guards;hosts[h.name]['program_hits']=hits

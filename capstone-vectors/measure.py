@@ -91,11 +91,20 @@ try:
         entries=get('ar','t',lib).splitlines();assert entries.count(obj.name)==1
         run('ar','rcs',candidate_archive,obj);assert get('ar','t',candidate_archive).splitlines()==entries
         run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'count.cpp',candidate_archive,'-o',w/('count-'+tag))
+        lookup=w/('lookup-'+tag)
+        ref=next(c for c in rd(build/'compile_commands.json') if Path(c['file']).name=='X86Mapping.c')
+        command=shlex.split(ref['command']);helper=w/('lookup-'+tag+'.o')
+        command[command.index('-o')+1]=str(helper);command[command.index('-c')+1]=str(r/'lookup.c')
+        run(*command,'-I',base,cwd=ref['directory'])
+        run('clang',helper,lib,'-o',lookup)
+        slots=int(get(lookup));expected_slots={'base':15289,'lane':15289,'word':15255}
+        assert slots==expected_slots[tag],(tag,slots)
+        save('lookup-'+tag,dict(slots=slots))
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     isolated=[Path(k).name for k,v in images['lane']['objects'].items() if v!=images['word']['objects'][k]]
-    assert {'X86Mapping.c.o','X86DisassemblerDecoder.c.o'}<=set(isolated) and all(n.startswith('X86')for n in isolated),isolated
+    assert set(isolated)=={'X86Mapping.c.o'},isolated
     save('writer-objects',isolated)
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
