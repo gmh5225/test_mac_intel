@@ -1,7 +1,7 @@
-name: Verify the source-scoped AArch64 alias reader against current shipping and measured machine code
+name: Compare the Windows debug reader with an unchanged control and embedded CodeView
 on:
   push:
-    branches: [codex/aarch64-alias-release-configurations]
+    branches: [codex/windows-debug-aarch64-coff]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -11,13 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-22.04, arch: x86_64, profile: gcc }
-          - { host: ubuntu-24.04, arch: x86_64, profile: clang }
-          - { host: ubuntu-24.04-arm, arch: arm64, profile: clang }
           - { host: windows-2022, arch: amd64, profile: full }
           - { host: windows-2022, arch: amd64_x86, profile: full }
-          - { host: macos-15, arch: arm64, profile: full }
-          - { host: macos-15-intel, arch: x86_64, profile: full }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 175
     steps:
@@ -42,6 +37,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: aarch64-alias-linux-x64-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: debug-alias-coff-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
