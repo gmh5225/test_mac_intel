@@ -1,7 +1,7 @@
-name: Check VEX-IFMA and AT&T vector output across native Capstone profiles
+name: Verify generated AT&T word tables alone and with IFMA across 19 Capstone profiles
 on:
   push:
-    branches: [codex/verify-ifma-att-vector-profiles]
+    branches: [codex/verify-att-word-tables]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: ifma-vector-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: att-word-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
