@@ -86,8 +86,8 @@ try:
         assert all(len(v)==8 for v in real[name].values())
     save('differential',dict(mask_guard=trial,programs=real))
     # Compile a second image for counting. The clocked executable keeps the original bytes.
-    src=base/'arch/X86/X86VectorOutput.c';v=src.read_text();m='#include "X86VexSibTransfer.h"';assert v.count(m)==1
-    src.write_text(v.replace(m,'__attribute__((visibility("default"))) uint64_t measure_transfer_hits[7];'+chr(10)+'#define COUNT_MIXED_SIB'+chr(10)+m))
+    src=base/'arch/X86/X86VectorOutput.c';v=src.read_text();include_marker='#include "X86VexSibTransfer.h"';assert v.count(include_marker)==1
+    src.write_text(v.replace(include_marker,'__attribute__((visibility("default"))) uint64_t measure_transfer_hits[7];'+chr(10)+'#define COUNT_MIXED_SIB'+chr(10)+include_marker))
     header=base/'arch/X86/X86VexSibTransfer.h';v=header.read_text();mark=chr(10)+chr(9)+'return true;';assert v.count(mark)==1
     header.write_text(v.replace(mark,chr(10)+'#ifdef COUNT_MIXED_SIB'+chr(10)+chr(9)+'++measure_transfer_hits[form];'+chr(10)+'#endif'+mark))
     run('cmake','--build',build,'--target','capstone_static','--parallel','4')
