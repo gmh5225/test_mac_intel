@@ -1,0 +1,18 @@
+{
+  "7": {
+    "entries": 15297,
+    "packed_width": 7,
+    "bytes": 107080,
+    "canonical_sha256": "d79670a33f05029fc83851f98b24a5d2149354e6f300f9c5a81cb3c5b522277d",
+    "storage_sha256": "025c8afc35666a0939d1b4951f79da5da28593634a166cb83507c1af6312945c",
+    "name_order": "26c7d2b0134cf646b92dc4c7b4a6c736167e4257c94f1be429b5195286850216"
+  },
+  "8": {
+    "entries": 15297,
+    "packed_width": 8,
+    "bytes": 122376,
+    "canonical_sha256": "d79670a33f05029fc83851f98b24a5d2149354e6f300f9c5a81cb3c5b522277d",
+    "storage_sha256": "d79670a33f05029fc83851f98b24a5d2149354e6f300f9c5a81cb3c5b522277d",
+    "name_order": "26c7d2b0134cf646b92dc4c7b4a6c736167e4257c94f1be429b5195286850216"
+  }
+}

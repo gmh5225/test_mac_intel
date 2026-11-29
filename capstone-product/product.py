@@ -65,14 +65,24 @@ try:
     targets=['NeverDX86DecodeDetailTests','NeverDX86MpxEncodingTests','NeverDX86NoIndexAddressTests']
     from att_tables import locate,modify,compare
     identities={};results={};layouts={}
-    for stage in ('shipping','base'):
+    for stage in ('shipping','base','seven','eight'):
+        patch_stage=stage if stage in ('shipping','base')else 'base'
         git(cs,'restore','--source','HEAD','--worktree','--staged','--','.')
         patches={name:([name] if m[name]['commit']!=m['checkout'] else []) for name in ('shipping','base','mask')}
-        for name in patches[stage]:
+        for name in patches[patch_stage]:
             command(['git','apply','--index',r/(name+'.patch')],'apply-'+stage+'-'+name,cs)
-        assert git(cs,'write-tree')==m[stage]['tree']
-        command([sys.executable,nd/'scripts/build.py',build,'--target','LLVMSwiftDemangle','capstone-product',*targets,'--parallel','4'],'build-'+stage,nd)
-        assert git(cs,'write-tree')==m[stage]['tree'] and not git(cs,'diff','--name-only') and git(ll,'rev-parse','HEAD')==llvm and not git(ll,'diff','HEAD','--name-only')
+        assert git(cs,'write-tree')==m[patch_stage]['tree']
+        expected_dirty=[]
+        if stage in ('seven','eight'):
+            import plans
+            width=7 if stage=='seven'else 8
+            meta=plans.build(cs,width);stored=meta.pop('storage')
+            assert meta==json.loads((r/'reference-tables.json').read_bytes())[str(width)]
+            command(['cmake','--build',build,'--target','capstone-product',*targets,'--parallel','4'],'build-'+stage,nd)
+            expected_dirty=['arch/X86/X86GenAsmWriter.inc']
+        else:
+            command([sys.executable,nd/'scripts/build.py',build,'--target','LLVMSwiftDemangle','capstone-product',*targets,'--parallel','4'],'build-'+stage,nd)
+        assert git(cs,'write-tree')==m[patch_stage]['tree'] and git(cs,'diff','--name-only').splitlines()==expected_dirty and git(ll,'rev-parse','HEAD')==llvm and not git(ll,'diff','HEAD','--name-only')
         command(['ctest','--test-dir',build,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',out/(stage+'.xml'),'-L','^('+'|'.join(targets)+')$'],'tests-'+stage)
         lib,=build.rglob('libcapstone.a');binary,=build.rglob('capstone-product')
         names=sp.check_output(['nm','--defined-only',binary],text=True)
@@ -82,7 +92,12 @@ try:
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
-        layouts[stage]=locate(binary,cs);save('source-layouts',layouts)
+        if stage in ('seven','eight'):
+            from static_study import observe_table
+            layouts[stage]=observe_table(binary,dict(storage=stored))
+        else:
+            layouts[stage]=locate(binary,cs)
+        save('source-layouts',layouts)
         if stage=='shipping':
             import frozen_ssl64
             name,bits,path,spans,metadata=next(iter(frozen_ssl64.prepare(t)));q=json.loads((r/'ssl64-extents.json').read_text())
@@ -117,15 +132,15 @@ try:
         save('ifma-'+stage,corrected)
         assert len(rows)==69
         results[stage]=rows;save('products',identities);save('records',results)
-    assert results['shipping']==results['base']
-    modify(cs)
-    command(['cmake','--build',build,'--target','capstone-product','--parallel','4'],'build-study',nd)
-    shutil.copy2(binary,t/'study.exe')
-    assert sha(t/'study.exe') not in (sha(t/'base.exe'),sha(t/'shipping.exe'))
-    only=git(cs,'diff','--name-only').splitlines()
-    assert only==['arch/X86/X86GenAsmWriter.inc']
-    n=compare(t,cases,layouts,results,save)
-    assert n==12
-    save('complete',dict(complete=True,workloads=n,source=m,dev=dev,llvm=llvm,study_only=only,products=identities,active=True))
+    assert all(v==results['base']for v in results.values())
+    assert all(json.loads((out/('ifma-'+stage+'.json')).read_bytes())==json.loads((out/'ifma-base.json').read_bytes())for stage in ('seven','eight'))
+    originals=identities['base']['objects']
+    for stage in ('seven','eight'):
+        new=identities[stage]['objects'];assert set(new)==set(originals)
+        diff=sorted(Path(k).name for k in new if new[k]!=originals[k])
+        assert diff==['X86ATTInstPrinter.c.o'],(stage,diff)
+    from static_study import compare
+    compare(t,cases,save)
+    save('complete',dict(complete=True,workloads=12,common=len(results['base']),source=m,dev=dev,llvm=llvm,products=identities,active=True))
 finally:
     size=sum(f.stat().st_size for f in t.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(t);save('cleanup',dict(bytes=size,removed=not t.exists()))
