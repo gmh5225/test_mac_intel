@@ -1,7 +1,7 @@
-name: Exercise fixed-footprint VEX memory records in eight native configurations and static and shared clients
+name: Verify outlined VEX3 memory records in eight native static and shared configurations
 on:
   push:
-    branches: [codex/fixed-footprint-portable-consumers]
+    branches: [codex/outlined-vex3-portability]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: footprint-configuration-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: outlined-vex3-configuration-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
