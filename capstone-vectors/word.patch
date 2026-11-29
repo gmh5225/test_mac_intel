@@ -547,52 +547,25 @@ index 30ec95c8..ae4280a7 100644
  
  static inline bool x86HasWritemaskOperand(unsigned opcode)
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 735660ea..08ed81ef 100644
+index 735660ea..49837a5e 100644
 --- a/arch/X86/X86Mapping.c
 +++ b/arch/X86/X86Mapping.c
-@@ -10267,6 +10267,11 @@ unsigned int find_insn(unsigned int id)
- 		// not found
- 		return -1;
- 
-+	/* The generated mappings are ordered and have distinct IDs. A dense
-+	 * range needs no search, including when a handle has no cache. */
-+	if (insns[right].id - insns[0].id == right)
-+		return id - insns[0].id;
-+
- 	left = 0;
- 
- 	while (left <= right) {
-@@ -11247,14 +11252,28 @@ void X86_build_lookup_tables(cs_struct *h)
+@@ -11247,6 +11247,15 @@ void X86_build_lookup_tables(cs_struct *h)
  	CS_ASSERT_RET(h && !h->x86_insn_lut);
  	CS_ASSERT_RET(max <= INT16_MAX && X86_INS_ENDING < UINT16_MAX);
  
--	id_max = insns[max - 1].id;
-+	/* Both lookup tables share a bound. IDs above the last embedded
-+	 * register have only the public mapping, available in insns[]. */
-+#define LAST_REGISTER_ID(table) ((table)[ARR_SIZE(table) - 1].insn)
-+	const unsigned int last_registers[] = {
-+		LAST_REGISTER_ID(insn_regs_intel),
-+		LAST_REGISTER_ID(insn_regs_intel_extra),
-+		LAST_REGISTER_ID(insn_regs_att),
-+		LAST_REGISTER_ID(insn_regs_att_extra),
-+	};
-+#undef LAST_REGISTER_ID
-+	id_max = 0;
-+	for (i = 0; i < ARR_SIZE(last_registers); ++i)
-+		if (last_registers[i] > id_max)
-+			id_max = last_registers[i];
-+	id_max = MIN(id_max, insns[max - 1].id);
++#ifndef CAPSTONE_X86_REDUCE
++	/* These trailing VEX-IFMA forms have no embedded registers. Serve
++	 * their mappings from the sorted rows without growing both per-handle
++	 * tables. Use the full cache if the generated table layout changes. */
++	const unsigned int ifma_rows = X86_VPMADD52HUQYrr - X86_VPMADD52LUQrm + 1;
++	if (ifma_rows < max && insns[max - 1].id == X86_VPMADD52HUQYrr &&
++	    insns[max - ifma_rows].id == X86_VPMADD52LUQrm)
++		max -= ifma_rows;
++#endif
+ 	id_max = insns[max - 1].id;
  	h->x86_insn_lut_max = id_max;
  	h->x86_insn_lut =
- 		(uint32_t *)cs_mem_malloc((id_max + 1) * sizeof(uint32_t));
- 	CS_ASSERT_RET(h->x86_insn_lut);
- 
- 	memset(h->x86_insn_lut, 0xff, (id_max + 1) * sizeof(uint32_t));
--	for (i = 0; i < max; i++)
-+	for (i = 0; i < max && insns[i].id <= id_max; i++)
- 		h->x86_insn_lut[insns[i].id] =
- 			((uint32_t)insns[i].mapid << 16) | i;
- 
 diff --git a/arch/X86/X86MappingInsn.inc b/arch/X86/X86MappingInsn.inc
 index 42c2a56c..0d233d76 100644
 --- a/arch/X86/X86MappingInsn.inc

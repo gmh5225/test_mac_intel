@@ -232,6 +232,24 @@ index 87550f49..37fc950b 100644
  };
  
  #endif // GET_INSTRINFO_ENUM
+diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
+index bc315806..63590acc 100644
+--- a/arch/X86/X86GenMappingCounts.inc
++++ b/arch/X86/X86GenMappingCounts.inc
+@@ -16700,5 +16700,13 @@ static const uint16_t x86_mapping_counts[] = {
+ 	1024, // X86_MOVSX32rr32
+ 	1024, // X86_MOVSX16rm32
+ 	1024, // X86_MOVSX16rr32
++	0, // X86_VPMADD52LUQrm
++	0, // X86_VPMADD52LUQrr
++	0, // X86_VPMADD52HUQrm
++	0, // X86_VPMADD52HUQrr
++	0, // X86_VPMADD52LUQYrm
++	0, // X86_VPMADD52LUQYrr
++	0, // X86_VPMADD52HUQYrm
++	0, // X86_VPMADD52HUQYrr
+ };
+ #endif
 diff --git a/arch/X86/X86GenPrinterQuick.inc b/arch/X86/X86GenPrinterQuick.inc
 index 7fe5bf9a..211c06bc 100644
 --- a/arch/X86/X86GenPrinterQuick.inc
@@ -528,49 +546,118 @@ index 30ec95c8..ae4280a7 100644
  };
  
  static inline bool x86HasWritemaskOperand(unsigned opcode)
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 735660ea..4de651cd 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -10263,9 +10263,21 @@ unsigned int find_insn(unsigned int id)
- 
- 	right = max - 1;
- 
--	if (id < insns[0].id || id > insns[right].id)
--		// not found
-+	if (id < insns[0].id || id > insns[right].id) {
-+#ifndef CAPSTONE_X86_REDUCE
-+		/* VEX-IFMA uses its own displacement descriptors. Its public
-+		 * ID, access and implicit registers match unmasked EVEX. */
-+		switch (id) {
-+#define X86_IFMA_MAPPING(vex, evex) case vex: id = evex; break;
-+#include "X86VexIfmaMappings.inc"
-+#undef X86_IFMA_MAPPING
-+		default:
-+			return -1;
-+		}
-+#else
- 		return -1;
+diff --git a/arch/X86/X86MappingInsn.inc b/arch/X86/X86MappingInsn.inc
+index 42c2a56c..0d233d76 100644
+--- a/arch/X86/X86MappingInsn.inc
++++ b/arch/X86/X86MappingInsn.inc
+@@ -106003,3 +106003,59 @@
+ 	{ 0 }, { 0 }, { X86_GRP_MODE64, 0 }, 0, 0
+ #endif
+ },
++
++{
++	X86_VPMADD52LUQrm, X86_INS_VPMADD52LUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
 +#endif
-+	}
- 
- 	left = 0;
- 
-diff --git a/arch/X86/X86VexIfmaMappings.inc b/arch/X86/X86VexIfmaMappings.inc
-new file mode 100644
-index 00000000..8643fa08
---- /dev/null
-+++ b/arch/X86/X86VexIfmaMappings.inc
-@@ -0,0 +1,9 @@
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+X86_IFMA_MAPPING(X86_VPMADD52LUQrm, X86_VPMADD52LUQZ128m)
-+X86_IFMA_MAPPING(X86_VPMADD52LUQrr, X86_VPMADD52LUQZ128r)
-+X86_IFMA_MAPPING(X86_VPMADD52HUQrm, X86_VPMADD52HUQZ128m)
-+X86_IFMA_MAPPING(X86_VPMADD52HUQrr, X86_VPMADD52HUQZ128r)
-+X86_IFMA_MAPPING(X86_VPMADD52LUQYrm, X86_VPMADD52LUQZ256m)
-+X86_IFMA_MAPPING(X86_VPMADD52LUQYrr, X86_VPMADD52LUQZ256r)
-+X86_IFMA_MAPPING(X86_VPMADD52HUQYrm, X86_VPMADD52HUQZ256m)
-+X86_IFMA_MAPPING(X86_VPMADD52HUQYrr, X86_VPMADD52HUQZ256r)
++},
++
++{
++	X86_VPMADD52LUQrr, X86_INS_VPMADD52LUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
++
++{
++	X86_VPMADD52HUQrm, X86_INS_VPMADD52HUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
++
++{
++	X86_VPMADD52HUQrr, X86_INS_VPMADD52HUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
++
++{
++	X86_VPMADD52LUQYrm, X86_INS_VPMADD52LUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
++
++{
++	X86_VPMADD52LUQYrr, X86_INS_VPMADD52LUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
++
++{
++	X86_VPMADD52HUQYrm, X86_INS_VPMADD52HUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
++
++{
++	X86_VPMADD52HUQYrr, X86_INS_VPMADD52HUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
+diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
+index ea7be346..2da1c334 100644
+--- a/arch/X86/X86MappingInsnOp.inc
++++ b/arch/X86/X86MappingInsnOp.inc
+@@ -75717,3 +75717,43 @@
+ 	0,
+ 	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
++
++{	/* X86_VPMADD52LUQrm, X86_INS_VPMADD52LUQ: vpmadd52luq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
++
++{	/* X86_VPMADD52LUQrr, X86_INS_VPMADD52LUQ: vpmadd52luq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
++
++{	/* X86_VPMADD52HUQrm, X86_INS_VPMADD52HUQ: vpmadd52huq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
++
++{	/* X86_VPMADD52HUQrr, X86_INS_VPMADD52HUQ: vpmadd52huq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
++
++{	/* X86_VPMADD52LUQYrm, X86_INS_VPMADD52LUQ: vpmadd52luq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
++
++{	/* X86_VPMADD52LUQYrr, X86_INS_VPMADD52LUQ: vpmadd52luq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
++
++{	/* X86_VPMADD52HUQYrm, X86_INS_VPMADD52HUQ: vpmadd52huq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
++
++{	/* X86_VPMADD52HUQYrr, X86_INS_VPMADD52HUQ: vpmadd52huq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 index 05b8ea9c..19e7f59b 100644
 --- a/docs/ARCHITECTURE.md
@@ -587,27 +674,6 @@ index 05b8ea9c..19e7f59b 100644
  The prefix reader shares the selector's byte classification. A first ordinary
  opcode, optionally after one REX in 64-bit mode, skips the legacy prefix loop;
  vector escapes reuse the existing payload parser. Other prefix sequences keep
-diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
-index 529fb90a..ac3ae68b 100644
---- a/suite/synctools/x86_operand_specializations.py
-+++ b/suite/synctools/x86_operand_specializations.py
-@@ -497,6 +497,16 @@ def public_instruction_ids(suffix):
-             0 < mapid < (1 << TERMINAL_UID_BITS), "Public ID exceeds terminal storage"
-         )
-         mapping[uid] = mapid
-+    if not suffix:
-+        aliases = tables.uncomment((X86 / "X86VexIfmaMappings.inc").read_text())
-+        for source, target in tables.scan_entries(
-+            aliases,
-+            re.compile(r"\s*X86_IFMA_MAPPING\((X86_\w+),\s*(X86_\w+)\)"),
-+            "VEX-IFMA public mapping",
-+        ):
-+            uid = internal[source]
-+            tables.require(uid not in mapping, "Duplicate mapped instruction ID")
-+            mapping[uid] = mapping[internal[target]]
-     return mapping
- 
- 
 diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
 index 2855f4ee..298f0db1 100644
 --- a/tests/unit/CMakeLists.txt

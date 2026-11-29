@@ -97,9 +97,10 @@ try:
         command[command.index('-o')+1]=str(helper);command[command.index('-c')+1]=str(r/'lookup.c')
         run(*command,'-I',base,cwd=ref['directory'])
         run('clang',helper,lib,'-o',lookup)
-        slots=int(get(lookup));expected_slots={'base':15289,'lane':15289,'word':15255}
-        assert slots==expected_slots[tag],(tag,slots)
-        save('lookup-'+tag,dict(slots=slots))
+        slots,cases_checked,digest,*differences=map(int,get(lookup).split())
+        assert slots=={'base':15289,'lane':15297,'word':15289}[tag] and cases_checked==393264
+        save('lookup-'+tag,dict(slots=slots,cases=cases_checked,digest=digest,cache_vs_search=differences))
+        if tag=='word':assert [digest,differences]==[rd(e/'lookup-lane.json')[k] for k in ('digest','cache_vs_search')]
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}

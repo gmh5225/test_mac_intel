@@ -1,7 +1,7 @@
-name: Isolate VEX IFMA metadata reuse and range-bounded lookup allocation on 75 real workloads
+name: Keep existing lookup code and isolate supplemental IFMA mapping storage across real programs
 on:
   push:
-    branches: [codex/vex-ifma-semantic-mapping-storage]
+    branches: [codex/ifma-canonical-cold-mappings]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: bounded-ifma-mapping-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: supplemental-ifma-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
