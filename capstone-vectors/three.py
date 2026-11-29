@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'address', 'prefix')
+    stages=('base', 'bounded', 'general')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -22,6 +22,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         att=w/('att-'+stage)
         sp.run(['clang++',w/'att.o',lib,ice_lib,*flags,'-o',att],check=True)
         shutil.copyfile(att,w/('att-'+stage+'-copy'))
+        from elftools.elf.elffile import ELFFile
+        with att.open('rb') as file:
+            ef=ELFFile(file)
+            allocated={sec.name:[sec['sh_addr'],sec['sh_size'],sec['sh_addralign']] for sec in ef.iter_sections() if sec['sh_flags']&4 and sec['sh_size']}
+            functions={}
+            for sym in ef.get_section_by_name('.symtab').iter_symbols():
+                if sym['st_info']['type']=='STT_FUNC' and sym['st_size'] and isinstance(sym['st_shndx'],int):
+                    functions.setdefault(ef.get_section(sym['st_shndx']).name+'/'+sym.name,[]).append([sym['st_value'],sym['st_size']])
+            save('att-layout-'+stage,dict(sections=allocated,functions={k:sorted(v)for k,v in functions.items()}))
         foreign=w/('foreign-'+stage)
         sp.run(['clang++','-O3','-std=c++17','-I',base/'include',r/'split-timing.cpp',lib,*flags,'-o',foreign],check=True)
         shutil.copyfile(foreign,w/('foreign-'+stage+'-copy'))
@@ -60,12 +69,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert not reports or reports['base']==spans;reports[stage]=spans
         # Count work in separate images and restore the archive used for the timings.
         paths=[base/'cs.c',base/'arch/X86/X86VectorFallback64.c',base/'arch/X86/X86VexRegisterImmediate.c']
+        outlined=stage!='base' and platform.machine()=='x86_64'
+        if outlined:paths[2]=base/'arch/X86/X86Vex3MemoryOutput.c'
         saved=[p.read_text()for p in paths];core,miss,record=saved
         mark='\t\tMCInst_InitX86(&mci);';assert core.count(mark)==1
         paths[0].write_text(core.replace(mark,'\t\textern unsigned long long path_count[3]; ++path_count[2];\n'+mark))
         at=miss.index('{',miss.index('X86_decodeOutputMiss64(cs_struct'))+1
         paths[1].write_text(miss[:at]+'\n\textern unsigned long long path_count[3]; ++path_count[0];'+miss[at:])
-        func='X86_writeVexRegisterImmediate('
+        func='X86_writeVex3Output(' if outlined else 'X86_writeVexRegisterImmediate('
         at=record.index('{',record.index(func))+1
         paths[2].write_text(record[:at]+'\n\textern unsigned long long path_count[3]; ++path_count[1];'+record[at:])
         sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
@@ -86,7 +97,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta==({'X86VectorFallback64.c.o'} if platform.machine()=='aarch64' else set()),(b,delta)
+        expected={'X86Vex3MemoryOutput.c.o'}
+        if b=='bounded':expected.add('X86VectorFallback64.c.o')
+        assert delta==(expected if platform.machine()=='x86_64' else set()),(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
