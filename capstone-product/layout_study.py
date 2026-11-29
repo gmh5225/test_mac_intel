@@ -77,6 +77,7 @@ def compare(r,t,build,nd,cases,lib,binary,member,save,command):
     assert regions['base_data']['.text']==regions['base']['.text']
     assert regions['words_code']['.rodata']==regions['words']['.rodata']
     assert regions['base_data']['.data.rel.ro']==regions['words_code']['.data.rel.ro']
+    labels=('base/words','base/base_data','words/words_code','base_data/words_code')
     layouts={}
     for pair in labels:
         a,b=pair.split('/');x,y=symbols[a],symbols[b];common=x.keys()&y.keys();hist={};foreign={}

@@ -1,7 +1,7 @@
-name: Isolate AT&T executable and data footprints with verified exact production link commands
+name: Measure the four verified AT&T product layouts and both CPU clocks across real programs
 on:
   push:
-    branches: [codex/att-production-link-only-controls]
+    branches: [codex/att-verified-footprint-timings]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-link-controls-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: checked-att-layout-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
