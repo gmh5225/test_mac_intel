@@ -30,6 +30,7 @@ static inline bool admit_run(cs_struct *h)
                 params='csh,const uint8_t *,size_t,uint64_t,cs_insn *,unsigned,MeasuredTotal *'if name.startswith('span')else 'csh,const uint8_t **,size_t *,uint64_t *,cs_insn *,bool *'
                 declarations.append('extern "C" '+('void'if name.startswith('span')else 'bool')+' '+name+'('+params+');')
             span=(r/'span.inc').read_text().replace('    const uint8_t *p=bytes;', '    bool eligible=false;\n    const uint8_t *p=bytes;')
+            if kind=='inner':span=span.replace('    bool eligible=false;\n','')
             nex='cs_disasm_iter_core' if kind=='inner'else 'run_next(a,b,c,d,e,&eligible)'
             tail+='#define MEASURE_SPAN span_'+symbol+'\n#define MEASURE_NEXT'+(' '+nex if kind=='inner'else '(a,b,c,d,e) '+nex)+'\n'+span
             src.write_text(src_text+tail+'\n#endif\n#endif\n')
@@ -50,9 +51,10 @@ static inline bool admit_run(cs_struct *h)
     src=(r/'trace.cpp').read_text().replace('/* STEP_DECLARATIONS */','\n'.join(s for s in declarations if ' step_' in s))
     (w/'trace.cpp').write_text(src);run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include','-c',w/'trace.cpp','-o',w/'trace.o')
     images={}
+    run('clang++',w/'trace.o',*objs,lib,*flags,'-o',w/'trace')
+    if ice is None:return
     for tag,ordered in [('ab',objs),('ba',list(reversed(objs)))]:
         f=w/tag;run('clang++',w/'scope.o',*ordered,lib,ice,*flags,'-o',f);images[tag]=hashlib.sha256(f.read_bytes()).hexdigest()
-    run('clang++',w/'trace.o',*objs,lib,*flags,'-o',w/'trace')
     assert images['ab']!=images['ba']
     save('scope-images',dict(images=images,archive=hashlib.sha256(lib.read_bytes()).hexdigest(),objects={p.stem:hashlib.sha256(p.read_bytes()).hexdigest()for p in objs}))
 
