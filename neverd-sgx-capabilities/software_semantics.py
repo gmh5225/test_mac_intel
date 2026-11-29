@@ -171,6 +171,11 @@ def main():
         if (binary == "NeverDX64PagedExecutionTests" and
                 (args.source / "unittests/translate/x86/X86ModeInterruptRouterKvmTests.inc").is_file()):
             names = names + [MODE + "OriginalPeerIpiAndDeviceInterruptsMatchKvm"]
+        if binary == "NeverDX64PagedExecutionTests":
+            cet_tests = args.source / "unittests/translate/x86/X86ModeSgxCETTests.inc"
+            bitmap = "LegacyBitmapRestartsTheOriginalTargetWithOneAttempt"
+            if cet_tests.is_file() and bitmap in cet_tests.read_text():
+                names = names + ["X86ModeSgxThreadTest." + bitmap]
         expected_count += len(names)
         command = [args.build.resolve() / "bin" / binary, "--gtest_filter=" + ":".join(names),
                    "--gtest_output=xml:" + str(xml)]
