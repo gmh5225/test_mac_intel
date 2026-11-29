@@ -63,9 +63,22 @@ try:
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
     shutil.copyfile(w/'runner',w/'prior-runner')
+    def scalar_symbols(path):
+        from collections import defaultdict
+        import re
+        symbols=defaultdict(list)
+        for line in get('nm','-A','-S','-P','--defined-only',path).splitlines():
+            match=re.search(r' (x86_simple_(?:outputs|plans|registers)|x86_shift_rows|x86_push_rows) [rR] ([0-9a-fA-F]+) ([0-9a-fA-F]+)$',line)
+            if match:
+                symbol,addr,size=match.groups()
+                owner=line[:match.start()].rsplit('/',1)[-1].rstrip(':')
+                symbols[symbol].append(dict(owner=owner,offset=int(addr,16),bytes=int(size,16)))
+        assert 'x86_simple_outputs' in symbols and 'x86_simple_plans' in symbols,(path,symbols)
+        return dict(symbols)
     def image(tag):
         out=w/(tag+'.so')
         run('clang','-O2','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-o',out)
+        save('scalar-storage-'+tag,dict(archive=scalar_symbols(lib),program=scalar_symbols(w/'runner')))
         return dict(archive=sha(lib),objects={t.relative_to(build).as_posix():sha(t) for t in build.rglob('*.c.o')},program=sha(w/'runner'))
     before=image('prior');run('git','-C',base,'restore','--source=HEAD','--worktree','--staged','--','.')
     pat=r/'candidate.patch';assert sha(pat)==q['sha256']
@@ -78,10 +91,11 @@ try:
     gen=base/'suite/synctools/x86_simple_output.cpp';include=base/'arch/X86/X86GenSimpleOutput.inc'
     run('clang++','-std=c++17','-O2','-I',base/'include',gen,lib,'-o',w/'generate')
     data=sp.check_output([w/'generate'])
-    def block(x):return x.split(b'#ifdef X86_I386_MODRM_PLANS\n',1)[1].split(b'#endif',1)[0]
-    generated=block(data);archived=block(include.read_bytes())
-    assert generated==archived and data==include.read_bytes()
-    save('generated',dict(full_file_equal=data==include.read_bytes(),entries=512,table=hashlib.sha256(generated).hexdigest(),whole=hashlib.sha256(data).hexdigest(),committed=sha(include)))
+    ref=rd(r/'scalar-row-domain.json');assert ref['source']==q
+    compact=sp.check_output([w/'generate','--i386-scalar']);inc=base/'arch/X86/X86GenSimple32Output.inc'
+    assert data==include.read_bytes() and compact==inc.read_bytes()
+    assert sha(inc)==ref['i386_sha256'] and sha(include)==ref['full_sha256']
+    save('generated',dict(full_file_equal=True,compact_equal=True,full=sha(include),compact=sha(inc),rows=ref['i386_rows']))
     for name in ('pairs','mode-changes','records-public','records-fixed'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
     images=[w/'prior.so',w/'now.so']
