@@ -269,6 +269,6 @@
   },
   "criteria": "Released six-architecture Capstone versus both iced formatters, with a second counter-free timing control and independent user-space hardware-event windows.",
   "previous_tree": "6db535ca572a19e0d68e94af3ce3b794786b82ac",
-  "base_commit": "98bc2b2f7432dbb9ee0459175bdd1b97844e3a65",
-  "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  "base_commit": "9691e19a09a1704883710a32fd122b0c8504bb18",
+  "source_patch_sha256": "412b4e5995b952c05f5de86ce6ae0eb36b2633f89cdeef487e2b5b862b1f8eec"
 }
