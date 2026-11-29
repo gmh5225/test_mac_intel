@@ -1,19 +1,29 @@
 {
-  "checkout": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
+  "checkout": "1776b87a1888efccab631e062d02f16e2b7ca59e",
   "stages": {
-    "shipping": {
-      "parent": "5c38dd03e3c3ca5f888e5600fd929f44e7db92fd",
-      "commit": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-      "tree": "fa9612e7d7877673c9456334adfa6ea427f43cbf",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "increment_sha256": "c6a963146f49d43a7e2b62fb89bb51929e785dd36327ee4b9e77e202ae325124",
-      "patch_base": "5c38dd03e3c3ca5f888e5600fd929f44e7db92fd"
-    },
-    "queries": {
+    "base": {
       "parent": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-      "commit": "188d979e77639ce599e9fc5d8db946587d940a4a",
-      "tree": "cf5c62adb770b9054d16f730c1199c4b523242d3",
-      "sha256": "7b4c3151dcaa2ab46645feba74eb7712586d0ef8e71f30b7593bb59b878b797d"
+      "commit": "1776b87a1888efccab631e062d02f16e2b7ca59e",
+      "tree": "3786fc1fe59ea5856c20eaeafc522dd189f08c47",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "arm": {
+      "parent": "1776b87a1888efccab631e062d02f16e2b7ca59e",
+      "commit": "89634f4ce90efde0ab8ee62d366e10442aa79e65",
+      "tree": "5522de79e03d0fce35a1fd15894756bec2c7d60e",
+      "sha256": "29d7341d9449b5d8e2dd9ed5812531b88c7f923f9ed78684eb3e3752d02fb3f6"
+    },
+    "compact": {
+      "commit": "c5083631732c90809a7a3b0afba2dbdd3c81e0cb",
+      "parent": "1776b87a1888efccab631e062d02f16e2b7ca59e",
+      "tree": "6666f202438c76ce2103b6be4009c217bddf6fd3",
+      "sha256": "7e38fb80ce1cbfaf7884f404e73f09115c308114aa0c1046e9dc29e7179301cc"
+    },
+    "syntax": {
+      "commit": "f31280e634d795318e93c287b2c9dcc520b399dd",
+      "parent": "1776b87a1888efccab631e062d02f16e2b7ca59e",
+      "tree": "882a3bac4d36ede5ff35227b07ec1375b226c21d",
+      "sha256": "0d9fc55e418875f93872baca7ab28e97f242c233a352f7ecf8b6613327ae16c9"
     }
   }
 }
