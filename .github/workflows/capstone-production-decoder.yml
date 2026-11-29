@@ -1,7 +1,7 @@
-name: Verify exact source-built NeverD Capstone archives for the dedicated PowerPC optimization
+name: Build the original and scoped i386 operand classifiers using the exact NeverD product and x86-only configurations
 on:
   push:
-    branches: [codex/neverd-scoped-powerpc-archive]
+    branches: [codex/verify-i386-plan-release-archives]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 6cb972a9c830568ec6107969e3c3d62571cbc7d3
+          ref: 3729d34fbda50e45e9c69d6f3f5a3682a40fd455
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scoped-ppc-archive-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: scoped-i386-plans-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
