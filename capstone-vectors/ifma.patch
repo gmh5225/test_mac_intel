@@ -1,141 +1,158 @@
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..a85bf015 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -2290,6 +2290,19 @@ X86_DECODE_INLINE int fixupRegisterOperand(struct InternalInstruction *insn,
- 	return 0;
- }
+diff --git a/arch/X86/X86GenAsmWriter.inc b/arch/X86/X86GenAsmWriter.inc
+index 3df20da6..8106704a 100644
+--- a/arch/X86/X86GenAsmWriter.inc
++++ b/arch/X86/X86GenAsmWriter.inc
+@@ -16998,6 +16998,14 @@ static void printInstruction(MCInst *MI, SStream *O)
+     551836916U,	// MOVSX32rr32
+     551902452U,	// MOVSX16rm32
+     551836916U,	// MOVSX16rr32
++    890576902U,	// VPMADD52LUQrm
++    890281990U,	// VPMADD52LUQrr
++    890576889U,	// VPMADD52HUQrm
++    890281977U,	// VPMADD52HUQrr
++    890609670U,	// VPMADD52LUQYrm
++    890281990U,	// VPMADD52LUQYrr
++    890609657U,	// VPMADD52HUQYrm
++    890281977U,	// VPMADD52HUQYrr
+   };
  
-+#ifndef CAPSTONE_X86_REDUCE
-+/* Only memory operands shared between VEX and EVEX have a prefix-dependent
-+ * displacement scale. Ordinary ModR/M operands keep their fixed encoding. */
-+X86_DECODE_INLINE OperandEncoding
-+vectorTupleEncoding(const struct InternalInstruction *insn, OperandEncoding encoding)
-+{
-+	if (insn->vectorExtensionType != TYPE_EVEX)
-+		return ENCODING_RM;
-+	return encoding == ENCODING_RM_VEX_EVEX_CD16 ? ENCODING_RM_CD16 :
-+						      ENCODING_RM_CD32;
-+}
-+#endif
-+
- X86_DECODE_INLINE int fixupRMOperand(struct InternalInstruction *insn,
- 				      OperandType type,
- 				      OperandEncoding encoding)
-@@ -2447,6 +2460,16 @@ CASE_ENCODING_VSIB:
- 				return -1;
- 			break;
+   static const uint16_t OpInfo1[] = {
+@@ -32290,6 +32298,14 @@ static void printInstruction(MCInst *MI, SStream *O)
+     0U,	// MOVSX32rr32
+     0U,	// MOVSX16rm32
+     0U,	// MOVSX16rr32
++    4U,	// VPMADD52LUQrm
++    4U,	// VPMADD52LUQrr
++    4U,	// VPMADD52HUQrm
++    4U,	// VPMADD52HUQrr
++    4U,	// VPMADD52LUQYrm
++    4U,	// VPMADD52LUQYrr
++    4U,	// VPMADD52HUQYrm
++    4U,	// VPMADD52HUQYrr
+   };
  
-+#ifndef CAPSTONE_X86_REDUCE
-+		case ENCODING_RM_VEX_EVEX_CD16:
-+		case ENCODING_RM_VEX_EVEX_CD32:
-+			if (readModRM(insn) ||
-+			    fixupRMOperand(insn, (OperandType)op->type,
-+					   vectorTupleEncoding(insn, (OperandEncoding)op->encoding)))
-+				return -1;
-+			break;
-+#endif
-+
- CASE_ENCODING_RM:
- 			if (readModRM(insn) ||
- 			    fixupRMOperand(insn, (OperandType)op->type,
-diff --git a/arch/X86/X86DisassemblerDecoderCommon.h b/arch/X86/X86DisassemblerDecoderCommon.h
-index db0cd597..99bae49d 100644
---- a/arch/X86/X86DisassemblerDecoderCommon.h
-+++ b/arch/X86/X86DisassemblerDecoderCommon.h
-@@ -489,7 +489,11 @@ typedef enum { MODRMTYPES MODRM_max } ModRMDecisionType;
- 		   "in type") \
- 	ENUM_ENTRY(ENCODING_SI, \
- 		   "Source index; encoded in OpSize/Adsize prefix") \
--	ENUM_ENTRY(ENCODING_DI, "Destination index; encoded in prefixes")
-+	ENUM_ENTRY(ENCODING_DI, "Destination index; encoded in prefixes") \
-+	ENUM_ENTRY(ENCODING_RM_VEX_EVEX_CD16, \
-+		   "Memory operand with unscaled VEX or 16-byte EVEX disp8") \
-+	ENUM_ENTRY(ENCODING_RM_VEX_EVEX_CD32, \
-+		   "Memory operand with unscaled VEX or 32-byte EVEX disp8")
+   static const uint8_t OpInfo2[] = {
+@@ -47582,6 +47598,14 @@ static void printInstruction(MCInst *MI, SStream *O)
+     28U,	// MOVSX32rr32
+     28U,	// MOVSX16rm32
+     28U,	// MOVSX16rr32
++    48U,	// VPMADD52LUQrm
++    48U,	// VPMADD52LUQrr
++    48U,	// VPMADD52HUQrm
++    48U,	// VPMADD52HUQrr
++    48U,	// VPMADD52LUQYrm
++    48U,	// VPMADD52LUQYrr
++    48U,	// VPMADD52HUQYrm
++    48U,	// VPMADD52HUQYrr
+   };
  
- #define ENUM_ENTRY(n, d) n,
- typedef enum { ENCODINGS ENCODING_max } OperandEncoding;
-diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
-index a56ed486..3901b9a0 100644
---- a/arch/X86/X86DisassemblerTranslator.h
-+++ b/arch/X86/X86DisassemblerTranslator.h
-@@ -1331,6 +1331,10 @@ static bool translateOperand(MCInst *mcInst, const OperandSpecifier *operand,
- 	case ENCODING_WRITEMASK:
- 		return translateMaskRegister(mcInst, insn->writemask,
- 					     emitOperands);
-+#ifndef CAPSTONE_X86_REDUCE
-+	case ENCODING_RM_VEX_EVEX_CD16:
-+	case ENCODING_RM_VEX_EVEX_CD32:
-+#endif
- CASE_ENCODING_RM:
- CASE_ENCODING_VSIB:
- 		return translateRM(mcInst, operand, insn, emitOperands);
+   unsigned int opcode = MCInst_getOpcode(MI);
+diff --git a/arch/X86/X86GenAsmWriter1.inc b/arch/X86/X86GenAsmWriter1.inc
+index 58e91b39..1b34626f 100644
+--- a/arch/X86/X86GenAsmWriter1.inc
++++ b/arch/X86/X86GenAsmWriter1.inc
+@@ -16632,6 +16632,14 @@ static void printInstruction(MCInst *MI, SStream *O)
+     370168085U,	// MOVSX32rr32
+     403722517U,	// MOVSX16rm32
+     370168085U,	// MOVSX16rr32
++    2182109633U,	// VPMADD52LUQrm
++    2182109633U,	// VPMADD52LUQrr
++    2182109620U,	// VPMADD52HUQrm
++    2182109620U,	// VPMADD52HUQrr
++    2182109633U,	// VPMADD52LUQYrm
++    2182109633U,	// VPMADD52LUQYrr
++    2182109620U,	// VPMADD52HUQYrm
++    2182109620U,	// VPMADD52HUQYrr
+   };
+ 
+   static const uint32_t OpInfo1[] = {
+@@ -31924,6 +31932,14 @@ static void printInstruction(MCInst *MI, SStream *O)
+     939524096U,	// MOVSX32rr32
+     939524096U,	// MOVSX16rm32
+     939524096U,	// MOVSX16rr32
++    1610613408U,	// VPMADD52LUQrm
++    1610613024U,	// VPMADD52LUQrr
++    1610613408U,	// VPMADD52HUQrm
++    1610613024U,	// VPMADD52HUQrr
++    1610613440U,	// VPMADD52LUQYrm
++    1610613024U,	// VPMADD52LUQYrr
++    1610613440U,	// VPMADD52HUQYrm
++    1610613024U,	// VPMADD52HUQYrr
+   };
+ 
+   unsigned int opcode = MCInst_getOpcode(MI);
 diff --git a/arch/X86/X86GenDisassemblerTables.inc b/arch/X86/X86GenDisassemblerTables.inc
-index 5b8fd49c..6ac4127c 100644
+index 5b8fd49c..81c92f58 100644
 --- a/arch/X86/X86GenDisassemblerTables.inc
 +++ b/arch/X86/X86GenDisassemblerTables.inc
-@@ -7426,6 +7426,22 @@ static const struct OperandSpecifier x86OperandSets[][6] = {
-     { ENCODING_NONE, TYPE_NONE },
-     { ENCODING_NONE, TYPE_NONE },
+@@ -7428,7 +7428,7 @@ static const struct OperandSpecifier x86OperandSets[][6] = {
    },
-+  { /* 927 */
-+    { ENCODING_DUP, TYPE_DUP1 },
-+    { ENCODING_REG, TYPE_XMM },
-+    { ENCODING_VVVV, TYPE_XMM },
-+    { ENCODING_RM_VEX_EVEX_CD16, TYPE_M },
-+    { ENCODING_NONE, TYPE_NONE },
-+    { ENCODING_NONE, TYPE_NONE },
+ };
+ 
+-static const struct InstructionSpecifier x86DisassemblerInstrSpecifiers[15289] = {
++static const struct InstructionSpecifier x86DisassemblerInstrSpecifiers[15297] = {
+   { /* 0 */
+     0,
+     /*  */
+@@ -68585,6 +68585,38 @@ static const struct InstructionSpecifier x86DisassemblerInstrSpecifiers[15289] =
+     926,
+     /* MOVSX16rr32 */
+   },
++  { /* 15289 */
++    538,
++    /* VPMADD52LUQrm */
 +  },
-+  { /* 928 */
-+    { ENCODING_DUP, TYPE_DUP1 },
-+    { ENCODING_REG, TYPE_YMM },
-+    { ENCODING_VVVV, TYPE_YMM },
-+    { ENCODING_RM_VEX_EVEX_CD32, TYPE_M },
-+    { ENCODING_NONE, TYPE_NONE },
-+    { ENCODING_NONE, TYPE_NONE },
++  { /* 15290 */
++    539,
++    /* VPMADD52LUQrr */
++  },
++  { /* 15291 */
++    538,
++    /* VPMADD52HUQrm */
++  },
++  { /* 15292 */
++    539,
++    /* VPMADD52HUQrr */
++  },
++  { /* 15293 */
++    527,
++    /* VPMADD52LUQYrm */
++  },
++  { /* 15294 */
++    528,
++    /* VPMADD52LUQYrr */
++  },
++  { /* 15295 */
++    527,
++    /* VPMADD52HUQYrm */
++  },
++  { /* 15296 */
++    528,
++    /* VPMADD52HUQYrr */
 +  },
  };
  
- static const struct InstructionSpecifier x86DisassemblerInstrSpecifiers[15289] = {
-@@ -49706,7 +49722,7 @@ static const struct InstructionSpecifier x86DisassemblerInstrSpecifiers[15289] =
-     /* VPMADCSWDrr */
-   },
-   { /* 10569 */
--    202,
-+    927,
-     /* VPMADD52HUQZ128m */
-   },
-   { /* 10570 */
-@@ -49742,7 +49758,7 @@ static const struct InstructionSpecifier x86DisassemblerInstrSpecifiers[15289] =
-     /* VPMADD52HUQZ128rkz */
-   },
-   { /* 10578 */
--    531,
-+    928,
-     /* VPMADD52HUQZ256m */
-   },
-   { /* 10579 */
-@@ -49814,7 +49830,7 @@ static const struct InstructionSpecifier x86DisassemblerInstrSpecifiers[15289] =
-     /* VPMADD52HUQZrkz */
-   },
-   { /* 10596 */
--    202,
-+    927,
-     /* VPMADD52LUQZ128m */
-   },
-   { /* 10597 */
-@@ -49850,7 +49866,7 @@ static const struct InstructionSpecifier x86DisassemblerInstrSpecifiers[15289] =
-     /* VPMADD52LUQZ128rkz */
-   },
-   { /* 10605 */
--    531,
-+    928,
-     /* VPMADD52LUQZ256m */
-   },
-   { /* 10606 */
+ static const uint8_t x86DisassemblerContexts[16384] = {
+@@ -113045,5 +113077,17 @@ static const InstrUID modRMTableDirect[] = {
+ /* Table20031 */
+   0x139, /* AND8mr */
+   0x13d, /* AND8rr */
++/* Table20033 */
++  0x3bb9, /* VPMADD52LUQrm */
++  0x3bba, /* VPMADD52LUQrr */
++/* Table20035 */
++  0x3bbb, /* VPMADD52HUQrm */
++  0x3bbc, /* VPMADD52HUQrr */
++/* Table20037 */
++  0x3bbd, /* VPMADD52LUQYrm */
++  0x3bbe, /* VPMADD52LUQYrr */
++/* Table20039 */
++  0x3bbf, /* VPMADD52HUQYrm */
++  0x3bc0, /* VPMADD52HUQYrr */
+ };
+ #endif
 diff --git a/arch/X86/X86GenDisassemblerTables2.inc b/arch/X86/X86GenDisassemblerTables2.inc
-index 626482ea..e7482278 100644
+index 626482ea..936be6b7 100644
 --- a/arch/X86/X86GenDisassemblerTables2.inc
 +++ b/arch/X86/X86GenDisassemblerTables2.inc
 @@ -59835,8 +59835,8 @@ static const struct OpcodeDecision x86DisassemblerThreeByte38Opcodes[] = {
@@ -144,8 +161,8 @@ index 626482ea..e7482278 100644
      { MODRM_ONEENTRY, 0 },
 -    { MODRM_ONEENTRY, 0 },
 -    { MODRM_ONEENTRY, 0 },
-+    { MODRM_SPLITRM, 12063 },
-+    { MODRM_SPLITRM, 12065 },
++    { MODRM_SPLITRM, 20033 },
++    { MODRM_SPLITRM, 20035 },
      { MODRM_SPLITRM, 11351 },
      { MODRM_SPLITRM, 11353 },
      { MODRM_SPLITRM, 11355 },
@@ -155,13 +172,13 @@ index 626482ea..e7482278 100644
      { MODRM_ONEENTRY, 0 },
 -    { MODRM_ONEENTRY, 0 },
 -    { MODRM_ONEENTRY, 0 },
-+    { MODRM_SPLITRM, 12501 },
-+    { MODRM_SPLITRM, 12503 },
++    { MODRM_SPLITRM, 20037 },
++    { MODRM_SPLITRM, 20039 },
      { MODRM_SPLITRM, 11599 },
      { MODRM_SPLITRM, 11601 },
      { MODRM_SPLITRM, 11603 },
 diff --git a/arch/X86/X86GenDisassemblerTablesPacked.inc b/arch/X86/X86GenDisassemblerTablesPacked.inc
-index b6dbca38..014dd43b 100644
+index b6dbca38..703aeddb 100644
 --- a/arch/X86/X86GenDisassemblerTablesPacked.inc
 +++ b/arch/X86/X86GenDisassemblerTablesPacked.inc
 @@ -7329,7 +7329,7 @@ static const struct OpcodeDecision x86DisassemblerThreeByte38Opcodes[] = {
@@ -169,7 +186,7 @@ index b6dbca38..014dd43b 100644
      { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x4a829504u }, { 0x4b86970cu },
      { 0x49ec93d8u }, { 0x4a051408u }, { 0x4b009600u }, { 0x4b191630u }, { 0x4c149828u }, { 0x4c2d1858u }, { 0x4cba9974u }, { 0x4cd319a4u },
 -    { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x4aa49548u }, { 0x4ba89750u },
-+    { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x54b52964u }, { 0x54a7a949u }, { 0x4aa49548u }, { 0x4ba89750u },
++    { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x5ddd3bb9u }, { 0x5dde3bbbu }, { 0x4aa49548u }, { 0x4ba89750u },
      { 0x4a1e943cu }, { 0x4a37146cu }, { 0x4b329664u }, { 0x4b4b1694u }, { 0x4c46988cu }, { 0x4c5f18bcu }, { 0x4cec99d8u }, { 0x4d051a08u },
      { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u },
      { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u },
@@ -178,55 +195,104 @@ index b6dbca38..014dd43b 100644
      { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x4a7294e4u }, { 0x4b7696ecu },
      { 0x49dc93b8u }, { 0x4a051408u }, { 0x4af095e0u }, { 0x4b191630u }, { 0x4c049808u }, { 0x4c2d1858u }, { 0x4caa9954u }, { 0x4cd319a4u },
 -    { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x4a949528u }, { 0x4b989730u },
-+    { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x54b9a96du }, { 0x54ac2952u }, { 0x4a949528u }, { 0x4b989730u },
++    { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x5ddf3bbdu }, { 0x5de03bbfu }, { 0x4a949528u }, { 0x4b989730u },
      { 0x4a0e941cu }, { 0x4a37146cu }, { 0x4b229644u }, { 0x4b4b1694u }, { 0x4c36986cu }, { 0x4c5f18bcu }, { 0x4cdc99b8u }, { 0x4d051a08u },
      { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u },
      { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u }, { 0x00000000u },
-diff --git a/arch/X86/X86GenOperandRead.inc b/arch/X86/X86GenOperandRead.inc
-index 45018f74..63022f07 100644
---- a/arch/X86/X86GenOperandRead.inc
-+++ b/arch/X86/X86GenOperandRead.inc
-@@ -4297,6 +4297,20 @@ case 926:
- 	    fixupRMOperand(insn, TYPE_R32, ENCODING_RM))
- 		return -1;
- 	return needVVVV ? -1 : 0;
-+case 927:
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRegisterOperand(insn, TYPE_XMM) ||
-+	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
-+	    fixupRMOperand(insn, TYPE_M, vectorTupleEncoding(insn, ENCODING_RM_VEX_EVEX_CD16)))
-+		return -1;
-+	return needVVVV ? -1 : 0;
-+case 928:
-+	if ((!insn->consumedModRM && readModRM(insn)) ||
-+	    fixupRegisterOperand(insn, TYPE_YMM) ||
-+	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
-+	    fixupRMOperand(insn, TYPE_M, vectorTupleEncoding(insn, ENCODING_RM_VEX_EVEX_CD32)))
-+		return -1;
-+	return needVVVV ? -1 : 0;
- default:
- 	break;
- }
-diff --git a/arch/X86/X86GenOperandTranslate.inc b/arch/X86/X86GenOperandTranslate.inc
-index dff912d0..7a1ca17b 100644
---- a/arch/X86/X86GenOperandTranslate.inc
-+++ b/arch/X86/X86GenOperandTranslate.inc
-@@ -3322,6 +3322,7 @@ case 202:
- case 529:
- case 538:
- case 540:
-+case 927:
- {
- 	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_XMM };
- 	static const OperandSpecifier op1 = { ENCODING_REG, TYPE_XMM };
-@@ -4908,6 +4909,7 @@ case 527:
- case 531:
- case 532:
- case 541:
-+case 928:
- {
- 	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_YMM };
- 	static const OperandSpecifier op1 = { ENCODING_REG, TYPE_YMM };
+diff --git a/arch/X86/X86GenImmSize.inc b/arch/X86/X86GenImmSize.inc
+index be4573aa..cc59c46e 100644
+--- a/arch/X86/X86GenImmSize.inc
++++ b/arch/X86/X86GenImmSize.inc
+@@ -712,6 +712,6 @@ static const uint8_t x86_imm_sizes[] = {
+ 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 34, 34, 18, 0, 34, 18, 0, 0, 0, 68, 68, 20, 0,
+ 	68, 20, 0, 0, 0, 72, 72, 24, 0, 72, 24, 0, 0, 0, 17, 17, 17, 0, 17, 17, 0, 0, 0, 0,
+ 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-	0,
++	0, 0, 0, 0, 0, 0, 0, 0, 0,
+ };
+ #endif
+diff --git a/arch/X86/X86GenInstrInfo.inc b/arch/X86/X86GenInstrInfo.inc
+index 87550f49..37fc950b 100644
+--- a/arch/X86/X86GenInstrInfo.inc
++++ b/arch/X86/X86GenInstrInfo.inc
+@@ -15156,7 +15156,15 @@ enum {
+ 	X86_MOVSX32rr32	= 15286,
+ 	X86_MOVSX16rm32	= 15287,
+ 	X86_MOVSX16rr32	= 15288,
+-	X86_INSTRUCTION_LIST_END = 15289
++	X86_VPMADD52LUQrm	= 15289,
++	X86_VPMADD52LUQrr	= 15290,
++	X86_VPMADD52HUQrm	= 15291,
++	X86_VPMADD52HUQrr	= 15292,
++	X86_VPMADD52LUQYrm	= 15293,
++	X86_VPMADD52LUQYrr	= 15294,
++	X86_VPMADD52HUQYrm	= 15295,
++	X86_VPMADD52HUQYrr	= 15296,
++	X86_INSTRUCTION_LIST_END = 15297
+ };
+ 
+ #endif // GET_INSTRINFO_ENUM
+diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
+index bc315806..63590acc 100644
+--- a/arch/X86/X86GenMappingCounts.inc
++++ b/arch/X86/X86GenMappingCounts.inc
+@@ -16700,5 +16700,13 @@ static const uint16_t x86_mapping_counts[] = {
+ 	1024, // X86_MOVSX32rr32
+ 	1024, // X86_MOVSX16rm32
+ 	1024, // X86_MOVSX16rr32
++	0, // X86_VPMADD52LUQrm
++	0, // X86_VPMADD52LUQrr
++	0, // X86_VPMADD52HUQrm
++	0, // X86_VPMADD52HUQrr
++	0, // X86_VPMADD52LUQYrm
++	0, // X86_VPMADD52LUQYrr
++	0, // X86_VPMADD52HUQYrm
++	0, // X86_VPMADD52HUQYrr
+ };
+ #endif
+diff --git a/arch/X86/X86GenPrinterQuick.inc b/arch/X86/X86GenPrinterQuick.inc
+index 7fe5bf9a..211c06bc 100644
+--- a/arch/X86/X86GenPrinterQuick.inc
++++ b/arch/X86/X86GenPrinterQuick.inc
+@@ -232,7 +232,7 @@ static const uint8_t x86_diet_broadcast_index[] = {
+ 	160, 0, 0, 101, 161, 129, 0, 0, 0, 50, 162, 163, 164, 165, 166, 167,
+ 	168, 124, 169, 170, 171, 91, 92, 8, 80, 172, 173, 174, 175, 6, 50, 176,
+ 	177, 178, 179, 180, 181, 182, 18, 183, 0, 184, 185, 186, 187, 188, 75, 76,
+-	24, 189, 190, 0, 176, 191, 192, 193, 194, 195, 175, 0, 0, 0,
++	24, 189, 190, 0, 176, 191, 192, 193, 194, 195, 175, 0, 0, 0, 0,
+ };
+ static const x86_avx_bcast x86_diet_broadcast_kinds[] = {
+ 	X86_AVX_BCAST_INVALID, X86_AVX_BCAST_2, X86_AVX_BCAST_4,
+@@ -15529,6 +15529,14 @@ static const x86_avx_bcast x86_diet_broadcast_kinds[] = {
+     18, // MOVSX32rr32
+     24, // MOVSX16rm32
+     18, // MOVSX16rr32
++    78, // VPMADD52LUQrm
++    69, // VPMADD52LUQrr
++    78, // VPMADD52HUQrm
++    69, // VPMADD52HUQrr
++    79, // VPMADD52LUQYrm
++    69, // VPMADD52LUQYrr
++    79, // VPMADD52HUQYrm
++    69, // VPMADD52HUQYrr
+   };
+ #elif defined(CAPSTONE_X86_PRECHECKED_PRINT)
+ /* Capstone Disassembly Engine, http://www.capstone-engine.org */
+@@ -32995,6 +33003,14 @@ static const uint32_t X86RecipeRecords[] = {
+   9556245U, // MOVSX32rr32
+   12701973U, // MOVSX16rm32
+   9556245U, // MOVSX16rr32
++  41097665U, // VPMADD52LUQrm
++  36379073U, // VPMADD52LUQrr
++  41097652U, // VPMADD52HUQrm
++  36379060U, // VPMADD52HUQrr
++  41621953U, // VPMADD52LUQYrm
++  36379073U, // VPMADD52LUQYrr
++  41621940U, // VPMADD52HUQYrm
++  36379060U, // VPMADD52HUQYrr
+ };
+ 
+ static void printInstruction(MCInst *MI, SStream *O)
 diff --git a/arch/X86/X86GenVectorOutput.inc b/arch/X86/X86GenVectorOutput.inc
 index 7d3a6e84..09b6a790 100644
 --- a/arch/X86/X86GenVectorOutput.inc
@@ -384,46 +450,250 @@ index eedf177c..272bea7a 100644
  		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
  		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
  	},
+diff --git a/arch/X86/X86GenVexPublicPlans.inc b/arch/X86/X86GenVexPublicPlans.inc
+index 4e15216d..12297c22 100644
+--- a/arch/X86/X86GenVexPublicPlans.inc
++++ b/arch/X86/X86GenVexPublicPlans.inc
+@@ -170,32 +170,32 @@ static const uint8_t x86Vex3OpcodeRows[3][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 166, 0, 166, 0,
+ 		0, 0, 0, 0, 0, 0, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176,
+ 		0, 0, 0, 0, 0, 0, 177, 178, 179, 180, 181, 182, 183, 184, 185, 186,
+-		0, 0, 0, 0, 0, 0, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196,
+-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 197,
+-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 198, 199, 200, 201, 202,
++		0, 0, 0, 0, 187, 188, 189, 190, 191, 192, 193, 194, 195, 196, 197, 198,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 199,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 200, 201, 202, 203, 204,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 203, 0, 0, 204, 205, 206, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 205, 0, 0, 206, 207, 208, 0, 0, 0, 0, 0, 0, 0, 0,
+ 	},
+ 	{
+-		207, 208, 209, 0, 210, 211, 212, 0, 213, 214, 215, 216, 217, 218, 219, 220,
+-		0, 0, 0, 0, 221, 222, 223, 224, 225, 226, 0, 0, 0, 227, 0, 0,
+-		228, 229, 230, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0, 231, 232, 0, 0, 0, 0, 0, 0,
+-		233, 234, 235, 0, 236, 0, 237, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		209, 210, 211, 0, 212, 213, 214, 0, 215, 216, 217, 218, 219, 220, 221, 222,
++		0, 0, 0, 0, 223, 224, 225, 226, 227, 228, 0, 0, 0, 229, 0, 0,
++		230, 231, 232, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 233, 234, 0, 0, 0, 0, 0, 0,
++		235, 236, 237, 0, 238, 0, 239, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-		238, 239, 240, 241, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		240, 241, 242, 243, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 242, 243,
+-		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 244,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 244, 245,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 246,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-		245, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		247, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 	},
+ };
+-static const uint16_t x86Vex3PublicRows[246][16] = {
++static const uint16_t x86Vex3PublicRows[248][16] = {
+ 	{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+ 	{ 0, 0, 0, 0, 0, 0, 0, 0, 8414, 8406, 32768, 32769, 8414, 8406, 32768, 32769 },
+ 	{ 0, 0, 0, 0, 0, 0, 0, 0, 32770, 32771, 8390, 8198, 0, 0, 8390, 8198 },
+@@ -383,6 +383,8 @@ static const uint16_t x86Vex3PublicRows[246][16] = {
+ 	{ 0, 7452, 0, 0, 0, 7452, 0, 0, 0, 7444, 0, 0, 0, 7444, 0, 0 },
+ 	{ 0, 7564, 0, 0, 0, 7564, 0, 0, 0, 7556, 0, 0, 0, 7556, 0, 0 },
+ 	{ 0, 7580, 0, 0, 0, 7580, 0, 0, 0, 7572, 0, 0, 0, 7572, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 9820, 0, 0, 0, 9820, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 9812, 0, 0, 0, 9812, 0, 0 },
+ 	{ 0, 7180, 0, 0, 0, 7180, 0, 0, 0, 7172, 0, 0, 0, 7172, 0, 0 },
+ 	{ 0, 7340, 0, 0, 0, 7340, 0, 0, 0, 7332, 0, 0, 0, 7332, 0, 0 },
+ 	{ 0, 7084, 0, 0, 0, 7084, 0, 0, 0, 7076, 0, 0, 0, 7076, 0, 0 },
+diff --git a/arch/X86/X86GenVexScan.inc b/arch/X86/X86GenVexScan.inc
+index 2087d365..51d25703 100644
+--- a/arch/X86/X86GenVexScan.inc
++++ b/arch/X86/X86GenVexScan.inc
+@@ -381,7 +381,7 @@ static const struct ModRMDecision *const x86VexScanRows[3][16] = {
+ 	},
+ };
+ 
+-/* 4542 admitted UIDs, 10 immediate patterns. */
++/* 4550 admitted UIDs, 10 immediate patterns. */
+ enum { X86_VEX_SCAN_MEMORY = 1, X86_VEX_SCAN_REGISTER = 2,
+        X86_VEX_SCAN_MODRM = 4, X86_VEX_SCAN_VVVV = 8,
+        X86_VEX_SCAN_PATTERN_SHIFT = 4, X86_VEX_SCAN_PUBLIC_SHIFT = 8 };
+@@ -2297,7 +2297,8 @@ static const uint32_t x86VexScanMetadata[] X86_DECODE_ALIGN = {
+ 	0x0005e006u, 0x0005e105u, 0x0005e106u, 0x0005e203u, 0x0005e305u, 0x0005e405u, 0x0005e505u, 0x0005e605u,
+ 	0x0005e705u, 0x0005e805u, 0x0005e905u, 0x0005ea05u, 0x0005eb05u, 0x0005ec05u, 0x0005ed05u, 0x0005ee05u,
+ 	0x0005ef03u, 0x0005f003u, 0x0005f103u, 0x0005f203u, 0x0005f303u, 0x0001ed05u, 0x0001ed06u, 0x0001ed05u,
+-	0x0001ed06u,
++	0x0001ed06u, 0x0004cb0du, 0x0004cb0eu, 0x0004ca0du, 0x0004ca0eu, 0x0004cb0du, 0x0004cb0eu, 0x0004ca0du,
++	0x0004ca0eu,
+ };
+ 
+ X86_DECODE_INLINE int readVexScanImmediates(struct InternalInstruction *insn, unsigned pattern)
+diff --git a/arch/X86/X86GenWritemask.inc b/arch/X86/X86GenWritemask.inc
+index 30ec95c8..ae4280a7 100644
+--- a/arch/X86/X86GenWritemask.inc
++++ b/arch/X86/X86GenWritemask.inc
+@@ -129,7 +129,7 @@ static const uint8_t x86WritemaskOpcodes[] = {
+ 	0x03, 0xb3, 0x01, 0xbc, 0x79, 0xf3, 0x3c, 0xf0, 0xe6, 0xcd, 0xf3, 0x30, 0x1b, 0x98, 0x0d, 0x00,
+ 	0x00, 0x00, 0xc0, 0x9b, 0x37, 0x6f, 0xe0, 0xcd, 0x9b, 0x37, 0xf0, 0xe6, 0xcd, 0x1b, 0x78, 0xf3,
+ 	0xe6, 0x0d, 0xbc, 0x79, 0xf3, 0x06, 0xde, 0xbc, 0x79, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+-	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+ };
+ 
+ static inline bool x86HasWritemaskOperand(unsigned opcode)
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 735660ea..49837a5e 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -11247,6 +11247,15 @@ void X86_build_lookup_tables(cs_struct *h)
+ 	CS_ASSERT_RET(h && !h->x86_insn_lut);
+ 	CS_ASSERT_RET(max <= INT16_MAX && X86_INS_ENDING < UINT16_MAX);
+ 
++#ifndef CAPSTONE_X86_REDUCE
++	/* These trailing VEX-IFMA forms have no embedded registers. Serve
++	 * their mappings from the sorted rows without growing both per-handle
++	 * tables. Use the full cache if the generated table layout changes. */
++	const unsigned int ifma_rows = X86_VPMADD52HUQYrr - X86_VPMADD52LUQrm + 1;
++	if (ifma_rows < max && insns[max - 1].id == X86_VPMADD52HUQYrr &&
++	    insns[max - ifma_rows].id == X86_VPMADD52LUQrm)
++		max -= ifma_rows;
++#endif
+ 	id_max = insns[max - 1].id;
+ 	h->x86_insn_lut_max = id_max;
+ 	h->x86_insn_lut =
+diff --git a/arch/X86/X86MappingInsn.inc b/arch/X86/X86MappingInsn.inc
+index 42c2a56c..0d233d76 100644
+--- a/arch/X86/X86MappingInsn.inc
++++ b/arch/X86/X86MappingInsn.inc
+@@ -106003,3 +106003,59 @@
+ 	{ 0 }, { 0 }, { X86_GRP_MODE64, 0 }, 0, 0
+ #endif
+ },
++
++{
++	X86_VPMADD52LUQrm, X86_INS_VPMADD52LUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
++
++{
++	X86_VPMADD52LUQrr, X86_INS_VPMADD52LUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
++
++{
++	X86_VPMADD52HUQrm, X86_INS_VPMADD52HUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
++
++{
++	X86_VPMADD52HUQrr, X86_INS_VPMADD52HUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
++
++{
++	X86_VPMADD52LUQYrm, X86_INS_VPMADD52LUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
++
++{
++	X86_VPMADD52LUQYrr, X86_INS_VPMADD52LUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
++
++{
++	X86_VPMADD52HUQYrm, X86_INS_VPMADD52HUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
++
++{
++	X86_VPMADD52HUQYrr, X86_INS_VPMADD52HUQ, 0,
++#ifndef CAPSTONE_DIET
++	{ 0 }, { 0 }, { 0 }, 0, 0
++#endif
++},
+diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
+index ea7be346..2da1c334 100644
+--- a/arch/X86/X86MappingInsnOp.inc
++++ b/arch/X86/X86MappingInsnOp.inc
+@@ -75717,3 +75717,43 @@
+ 	0,
+ 	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
++
++{	/* X86_VPMADD52LUQrm, X86_INS_VPMADD52LUQ: vpmadd52luq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
++
++{	/* X86_VPMADD52LUQrr, X86_INS_VPMADD52LUQ: vpmadd52luq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
++
++{	/* X86_VPMADD52HUQrm, X86_INS_VPMADD52HUQ: vpmadd52huq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
++
++{	/* X86_VPMADD52HUQrr, X86_INS_VPMADD52HUQ: vpmadd52huq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
++
++{	/* X86_VPMADD52LUQYrm, X86_INS_VPMADD52LUQ: vpmadd52luq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
++
++{	/* X86_VPMADD52LUQYrr, X86_INS_VPMADD52LUQ: vpmadd52luq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
++
++{	/* X86_VPMADD52HUQYrm, X86_INS_VPMADD52HUQ: vpmadd52huq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
++
++{	/* X86_VPMADD52HUQYrr, X86_INS_VPMADD52HUQ: vpmadd52huq */
++	0,
++	{ CS_AC_READ | CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++},
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 05b8ea9c..f11b90ab 100644
+index 05b8ea9c..19e7f59b 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -446,6 +446,12 @@ address-size overrides and 16-bit addressing. The handler rejects LOCK,
+@@ -446,6 +446,11 @@ address-size overrides and 16-bit addressing. The handler rejects LOCK,
  register-only operands, conflicting mandatory prefixes and reserved VEX
  fields before returning a decoded instruction.
  
 +The full x86 decoder recognizes the 128- and 256-bit VEX forms of
-+VPMADD52LUQ and VPMADD52HUQ (AVX-IFMA). They reuse the unmasked operation's
-+printer and access metadata. The original opcode tables select these operations for
-+VEX.W1 and both vector lengths. Only EVEX applies tuple scaling to a signed
-+disp8.
++VPMADD52LUQ and VPMADD52HUQ (AVX-IFMA). The memory forms have their own internal opcodes and use
++the ordinary signed VEX disp8. Their printer and operand access records
++match the existing unmasked operations. EVEX retains tuple-scaled disp8.
 +
  The prefix reader shares the selector's byte classification. A first ordinary
  opcode, optionally after one REX in 64-bit mode, skips the legacy prefix loop;
  vector escapes reuse the existing payload parser. Other prefix sequences keep
-diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
-index 529fb90a..66e6ea4e 100644
---- a/suite/synctools/x86_operand_specializations.py
-+++ b/suite/synctools/x86_operand_specializations.py
-@@ -103,7 +103,8 @@ def read_sets(path, *, include_duplicates=False):
-     return result
- 
- 
--RM_ENCODINGS = {"ENCODING_RM"} | {f"ENCODING_RM_CD{n}" for n in (2, 4, 8, 16, 32, 64)}
-+VEX_EVEX_RM_ENCODINGS = {"ENCODING_RM_VEX_EVEX_CD16", "ENCODING_RM_VEX_EVEX_CD32"}
-+RM_ENCODINGS = {"ENCODING_RM"} | VEX_EVEX_RM_ENCODINGS | {f"ENCODING_RM_CD{n}" for n in (2, 4, 8, 16, 32, 64)}
- VSIB_ENCODINGS = {"ENCODING_VSIB"} | {
-     f"ENCODING_VSIB_CD{n}" for n in (2, 4, 8, 16, 32, 64)
- }
-@@ -151,6 +152,8 @@ def read_operand_calls(operands, *, materialize=True):
-                 calls.append(f"fixupRegisterOperand(insn, {operand_type})")
-         elif encoding in RM_ENCODINGS:
-             if materialize:
-+                if encoding in VEX_EVEX_RM_ENCODINGS:
-+                    encoding = f"vectorTupleEncoding(insn, {encoding})"
-                 calls.append(f"fixupRMOperand(insn, {operand_type}, {encoding})")
-         elif encoding in VSIB_ENCODINGS:
-             calls.append(
 diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
 index 2855f4ee..298f0db1 100644
 --- a/tests/unit/CMakeLists.txt

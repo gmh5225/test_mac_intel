@@ -11,7 +11,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m):
         path=w/(name+'.tsv');path.write_text(''.join('%d %d %d\n'%tuple(v) for v in rows));return path
     spec=m['provenance'];proof=rd(r/'extent-proof.json')
     putty='putty-64-0.85';ssl='libssl3t64-amd64'
-    assert proof['released']==m['checkout_commit'] and proof['iced']==m['iced_revision'] and proof['all_targets_are_instruction_starts']
+    assert proof['released']=='984571ce7b0e7ab3633c912cabe9ba770bec0745' and proof['input_sha256']==spec[putty]['text_sha256'] and proof['iced']==m['iced_revision'] and proof['all_targets_are_instruction_starts']
     assert sha(r/'complete-code.tsv')==proof['new_extent_sha256']
     images=rd(w/'pe-images.json');(w/'pe-images.json').write_text(json.dumps([v for v in images if v['name']==putty]))
     inputs=rd(w/'inputs.json');(w/'inputs.json').write_text(json.dumps({ssl:inputs[ssl]}))
@@ -48,12 +48,18 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m):
     assert set(special)<=set(simd)
     def attempts(lines):return sum(v[4]for v in lines)
     audit=dict(putty_functions=len(pu),putty_attempts=attempts(pucheck),restored_instructions=proof['instructions'],putty_data_bytes=proof['table_bytes'],openssl_functions=len(sslcheck),openssl_simd=len(simd),openssl_all_attempts=attempts(sslcheck),original_disagreements=dropped,repaired_rows=new,records={k:dict(functions=len(spans(s)),bytes=sum(v[1]for v in spans(s)),index=sha(s))for k,(f,s)in files.items()})
+    mem=rd(r/'memory.json');patch=r/'memory.patch'
+    assert mem['parent']==fix['commit'] and sha(patch)==mem['sha256']
+    run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==mem['tree']
+    run('cmake','--build',build,'--parallel','4','--target','capstone_static')
+    writer=w/'writer';run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',writer)
+    assert check(writer,raw,all_path)==sslcheck and check(writer,*files['putty64-all'])==pucheck
+    assert check(writer,*files['openssl-ifma'])==new
     save('audit',audit);timings={}
-    affinity=['setarch',platform.machine(),'-R'];copies=('a','b');stages={'shipping':pre,'corrected':fixed}
+    affinity=['setarch',platform.machine(),'-R'];copies=('a','b');stages={'corrected':fixed,'memory':writer}
     for label,(f,path) in files.items():
         for mode in range(3):
             for stage,exe in stages.items():
-                if stage=='shipping' and label.startswith('openssl'):continue
                 key=f'{stage}/{label}/{mode}';engines=('capstone','private','iced')if mode==0 else ('capstone','private','iced','fast')
                 def visit(engine,n):return list(map(int,get(*affinity,exe,engine,str(mode),str(n),f,path,'64').split()))
                 warm={t:visit(t,1)for t in engines};assert all(v[2:5]==warm['iced'][2:5] for v in warm.values())
@@ -67,6 +73,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m):
                         v=block.setdefault(t+'/'+c,[0,0]);v[0]+=sample[0];v[1]+=sample[1]
                     blocks.append(block)
                 timings[key]=dict(reps=n,warm=warm,cycles=blocks);save('timings',timings)
-    assert len(timings)==18
-    save('complete',dict(complete=True,checkout=m['checkout_commit'],corrected=fix,neverd=m['neverd'],iced=m['iced_revision'],isa=platform.machine(),cpu=get('lscpu'),images={s:sha(exe)for s,exe in stages.items()},rows=len(timings)))
+    assert len(timings)==24
+    save('complete',dict(complete=True,checkout=m['checkout_commit'],corrected=fix,memory=mem,neverd=m['neverd'],iced=m['iced_revision'],isa=platform.machine(),cpu=get('lscpu'),images={s:sha(exe)for s,exe in stages.items()},rows=len(timings)))
 
