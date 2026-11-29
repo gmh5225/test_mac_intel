@@ -99,13 +99,13 @@ int main(int argc, char **argv)
                 }
                 key = form(*s);
             }
+            path_count[1] = path_count[0] != 0;
             auto &row = rows[key];
             ++row.counts[0];
             for (unsigned i = 0; i < 3; ++i) {
-                if (path_count[i] > 1) return 11;
                 row.counts[i + 1] += path_count[i];
             }
-            if (path_count[2] && row.example.empty()) {
+            if (path_count[0] > 1 && row.example.empty()) {
                 for (unsigned i = 0; i < (key == "(invalid)" ? 1 : s->size); ++i) {
                     char hex[3];
                     std::snprintf(hex, sizeof(hex), "%02x", start[i]);

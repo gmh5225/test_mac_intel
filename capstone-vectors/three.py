@@ -10,26 +10,28 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         return hashlib.sha256(f.read_bytes()).hexdigest()
     def get(*args):
         return sp.check_output(args,text=True).strip()
-    def mark(name, signature, index):
-        f=base/name
-        original=f.read_text()
-        assert original.count(signature)==1,(f,signature)
-        brace=original.index('\n{\n',original.index(signature))+3
-        counter='extern unsigned long long path_count[3];'
-        f.write_text(original[:brace]+'\t'+counter+' ++path_count['+str(index)+'];\n'+original[brace:])
     outputs={}
     control={}
     archives={}
     for traced in (False,True):
         if traced:
-            mark('arch/X86/X86MemoryFallback32.c','\nX86_decodeOutputMiss32(',0)
-            mark('arch/X86/X86VectorFallback64.c','\nX86_decodeOutputMiss64(',0)
-            mark('arch/X86/X86RegisterFallback32.c','\nX86_decodeRegisterFallback32(',1)
-            core=base/'cs.c'
-            site='\t\tMCInst_InitX86(&mci);'
-            raw=core.read_text()
-            assert raw.count(site)==1
-            core.write_text(raw.replace(site,'\t\textern unsigned long long path_count[3]; ++path_count[2];\n'+site))
+            f=base/'arch/X86/X86OutputOptions.h'
+            h=f.read_text()
+            original='#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch)'
+            assert h.count(original)==1
+            h=h.replace(original,'#define OBSERVE_OUTPUT_OPTIONS(handle, mode_mismatch)')
+            pos=h.rindex('#endif')
+            observe = """extern unsigned long long path_count[3];
+static inline bool observeOutputOptions(bool unsupported)
+{
+    ++path_count[0];
+    path_count[2] += unsupported;
+    return unsupported;
+}
+#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) observeOutputOptions(OBSERVE_OUTPUT_OPTIONS(handle, mode_mismatch))
+
+"""
+            f.write_text(h[:pos]+observe+h[pos:])
             sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
         archives[str(int(traced))]=sha(lib)
         exe=w/'observe'

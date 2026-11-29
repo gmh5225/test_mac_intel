@@ -1,7 +1,7 @@
-name: Attribute full record construction in the released public and private cursors on nine real x86 programs
+name: Attribute repeated fixed-writer option checks per real instruction on the published metadata revision
 on:
   push:
-    branches: [codex/release-output-path-counts]
+    branches: [codex/writer-live-option-census]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 5c38dd03e3c3ca5f888e5600fd929f44e7db92fd
+          ref: 5a94f0d9c9e6084e59abe0900c35a8d25e1927a8
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 61cd2d32873a42c07817805fba50b8f16c3a19ef
+          ref: 2079c400833ef29ef2c0db50eaabf2f4614b2e9e
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: release-output-paths-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: release-live-options-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
