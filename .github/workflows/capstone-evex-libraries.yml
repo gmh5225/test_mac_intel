@@ -1,7 +1,7 @@
-name: Compare EVEX operand fusion using one existing decoder for opcode selection and validation
+name: Compare public x86 iteration using the same machine-code entry as the static Intel reader
 on:
   push:
-    branches: [codex/shared-evex-full-operand-reader]
+    branches: [codex/same-public-fixed-entry]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-evex-reader-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shared-public-entry-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

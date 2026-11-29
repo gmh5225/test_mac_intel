@@ -1,0 +1,24 @@
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 2a6e78d7..53641cf7 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -290,8 +290,16 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+ }
+ 
+ #ifdef CAPSTONE_X86_STATIC_PUBLIC_ITER
+-/* Public and private entries have the same cursor and option contract. */
+-CAPSTONE_EXPORT __typeof__(X86_disasmIterText) cs_disasm_iter
+-	__attribute__((alias("X86_disasmIterText")));
++/* A scan or another backend can reach the generic cursor owner directly. */
++CAPSTONE_EXPORT bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code,
++						size_t *size, uint64_t *address,
++						cs_insn *insn)
++{
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	if (handle && handle->arch == CS_ARCH_X86 && !handle->no_text &&
++	    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64))
++		return X86_disasmIterText(ud, code, size, address, insn);
++	return X86_disasmIterGeneric(ud, code, size, address, insn);
++}
+ #endif
+ #endif

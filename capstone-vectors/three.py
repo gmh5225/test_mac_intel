@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'route', 'shared')
+    stages=('base', 'alias', 'guarded')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -18,8 +18,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             sp.run(['clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('score-'+stage)],check=True)
         else:shutil.copyfile(w/'runner',w/'score-base')
         exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
-        import profile_windows
-        profile_windows.visit(r,w,base,lib,ice_lib,flags,stage,cases,save)
         objects[stage]={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o')}
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from elftools.elf.elffile import ELFFile
@@ -41,6 +39,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     sec=el.get_section(z.entry.st_shndx);start=z.entry.st_value-sec['sh_addr'];raw=sec.data()[start:start+z.entry.st_size]
                     positions[z.name]=[z.entry.st_value,z.entry.st_size,hashlib.sha256(raw).hexdigest()]
             assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and 'decodeEVEXRegisters64' not in positions
+            assert (positions['X86_disasmIterText'][0]==positions['cs_disasm_iter'][0])==(stage=='alias')
+            if stage!='base':
+                assert get('nm','--defined-only',exe).count(' X86_disasmIterGeneric')==1
             images[stage]['functions']=positions
         spans={}
         for k,(mode,raw,idx,bits)in cases.items():
@@ -51,9 +52,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert not reports or reports['base']==spans;reports[stage]=spans
     diff={}
     assert len(objects['base'])==60 and all(obj.keys()==objects['base'].keys() for obj in objects.values())
-    for a,b in [('base','route'),('base','shared'),('route','shared')]:
+    for a,b in [('base','alias'),('base','guarded'),('alias','guarded')]:
         changed={Path(k).name for k,v in objects[a].items()if objects[b][k]!=v}
-        assert changed and changed <= {'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'},(a,b,changed)
+        assert 'X86Sse64Output.c.o' in changed and changed <= {'X86DisassemblerDecoder.c.o','X86OutputIterator.c.o','X86Sse64Output.c.o'},(a,b,changed)
         diff[a+'/'+b]=sorted(changed)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
