@@ -2,6 +2,7 @@
 #include "sgx_urts.h"
 #include <cinttypes>
 #include <cstdio>
+#include <cstring>
 
 static bool write_public_record(const char *name, const uint8_t *bytes, size_t size) {
     FILE *file = std::fopen(name, "wb");
@@ -11,7 +12,10 @@ static bool write_public_record(const char *name, const uint8_t *bytes, size_t s
     return std::fclose(file) == 0 && complete;
 }
 
-int main() {
+int main(int argc, char **argv) {
+    const bool entry_only = argc == 2 && std::strcmp(argv[1], "--entry-only") == 0;
+    if (argc != 1 && !entry_only)
+        return 64;
     sgx_enclave_id_t enclave = 0;
     sgx_status_t status = sgx_create_enclave("enclave.signed.so", SGX_DEBUG_FLAG,
                                              nullptr, nullptr, &enclave, nullptr);
@@ -37,6 +41,8 @@ int main() {
                           receipt[5] != 0 || receipt[6] != 0x1122334455667788ULL)))
             return 2;
     }
+    if (entry_only)
+        return sgx_destroy_enclave(enclave) == SGX_SUCCESS ? 0 : 3;
     uint32_t instruction_status[5] = {}, intact = 0, data_match = 0;
     int result = -1;
     status = check_key_errors(enclave, &result, instruction_status, &intact);
