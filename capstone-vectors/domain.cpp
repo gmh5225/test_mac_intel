@@ -54,7 +54,7 @@ int main(int argc,char **argv) {
             if(!(imm&255)) for(unsigned len=0;len<4;++len) {accepted+=equal_step(a,b,buf,len,0x1000,opt>=2,used);++cases;}
         }
         if(thumb||be)continue;
-        for(const char *name:{"cat","ls","cp","sort"}) {
+        for(const char *name:{"cat","ls","cp","sort","wc","head","tail","mkdir"}) {
             const std::string stem=std::string(argv[3])+"/arm-"+name;
             std::ifstream input(stem+".text",std::ios::binary),ranges(stem+".ranges");
             check(input.good()&&ranges.good(),"missing ELF corpus");

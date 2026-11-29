@@ -1,5 +1,5 @@
 diff --git a/arch/ARM/ARMInstPrinter.c b/arch/ARM/ARMInstPrinter.c
-index 5a84376e..eef5b8fa 100644
+index 5a84376e..4402867c 100644
 --- a/arch/ARM/ARMInstPrinter.c
 +++ b/arch/ARM/ARMInstPrinter.c
 @@ -94,6 +94,16 @@ static inline void printRegImmShift(MCInst *MI, SStream *O,
@@ -28,3 +28,21 @@ index 5a84376e..eef5b8fa 100644
  }
  
  static void printRegName(SStream *OS, unsigned RegNo)
+@@ -872,7 +882,7 @@ static inline void printMandatoryPredicateOperand(MCInst *MI, unsigned OpNum,
+ 	ARM_add_cs_detail_0(MI, ARM_OP_GROUP_MandatoryPredicateOperand, OpNum);
+ 	ARMCC_CondCodes CC = (ARMCC_CondCodes)MCOperand_getImm(
+ 		MCInst_getOperand(MI, (OpNum)));
+-	SStream_concat0(O, ARMCondCodeToString(CC));
++	printConditionCode(O, CC);
+ }
+ 
+ static inline void
+@@ -895,7 +905,7 @@ printMandatoryInvertedPredicateOperand(MCInst *MI, unsigned OpNum, SStream *O)
+ 			    OpNum);
+ 	ARMCC_CondCodes CC = (ARMCC_CondCodes)MCOperand_getImm(
+ 		MCInst_getOperand(MI, (OpNum)));
+-	SStream_concat0(O, ARMCondCodeToString(ARMCC_getOppositeCondition(CC)));
++	printConditionCode(O, ARMCC_getOppositeCondition(CC));
+ }
+ #endif
+ 

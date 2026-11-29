@@ -1,7 +1,7 @@
-name: Measure ARM predicate appends on four real programs with A32 Thumb endianness and output boundary checks
+name: Test ARM conditional text and detail on eight coreutils with six-backend and AArch64-scoped product identity
 on:
   push:
-    branches: [codex/arm-condition-token-append]
+    branches: [codex/arm-eight-condition-formatters]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -50,6 +50,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-condition-token-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: arm-condition-eight-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

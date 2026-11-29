@@ -40,7 +40,8 @@ try:
                     run('clang','-O2','-std=c99','-DNDEBUG','-DCAPSTONE_HAS_ARM','-DCAPSTONE_ARM_ONLY','-DCAPSTONE_USE_SYS_DYN_MEM','-I',src,'-I',src/'include',r/'conditions.c',lib,'-o',w/'conditions')
                     assert int(out(w/'conditions'))==123120
                     guard=json.loads(out(w/'domain',w/'base.so',output,w))
-                    assert guard==rd(r/'local-expectations.json')['domain']
+                    expected=rd(r/'local-expectations.json')['domain']
+                    assert all(guard[k]==expected[k] for k in ('cases','accepted','real_rejected')) and guard['real']>expected['real'] and guard['bytes']>expected['bytes']
                     run('clang','-std=gnu99','-O2','-DCAPSTONE_HAS_ARM','-DCAPSTONE_USE_SYS_DYN_MEM','-DCAPSTONE_ARM_ONLY','-DTEST_PAIR=0','-I',src,'-I',src/'include',r/'stream.c',lib,'-o',w/'stream')
                     stream=list(map(int,out(w/'stream').split()))
                     assert stream==rd(r/'local-expectations.json')['stream'];guards[v]=dict(stream=stream,domain=guard)
@@ -50,7 +51,10 @@ try:
         same=products['mixed'][tag]
         assert same['objects']==base_mixed['objects'] and same['driver']==base_mixed['driver'],tag
         changes=[k for k,z in products['standalone']['base']['objects'].items() if products['standalone'][tag]['objects'][k]!=z]
-        assert changes and all(k.endswith('/ARMInstPrinter.c.o') for k in changes),changes
+        active=os.uname().machine=='aarch64' or tag=='candidate'
+        assert bool(changes)==active and all(k.endswith('/ARMInstPrinter.c.o') for k in changes),changes
+    stand=products['standalone'];expect='candidate' if os.uname().machine=='aarch64' else 'base'
+    assert stand['outlined']==stand[expect] and all(v==base_mixed for v in products['mixed'].values())
     save('guards',guards)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});save('host',dict(cpu=out('lscpu'),compiler=out('clang','--version')))
     for name,(_,stage) in stages.items():

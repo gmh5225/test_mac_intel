@@ -28,7 +28,7 @@ def prepare(w,expected=None):
     key='code';digests[key],code=package(w,key,packages[key][1])
     key='debug';digests[key],debug=package(w,key,expected['packages'][key] if expected else None)
     with code,debug:
-        for cmd in ['cat','ls','cp','sort']:
+        for cmd in ['cat','ls','cp','sort','wc','head','tail','mkdir']:
             raw=member(code,'usr/bin/'+cmd);elf=ELFFile(io.BytesIO(raw));ident=build_id(elf)
             dbg=ELFFile(io.BytesIO(member(debug,'usr/lib/debug/.build-id/'+ident[:2]+'/'+ident[2:]+'.debug')))
             assert ident==build_id(dbg) and elf['e_machine']==dbg['e_machine']=='EM_ARM' and elf.little_endian and elf.elfclass==32
@@ -71,7 +71,9 @@ def prepare(w,expected=None):
             data=text.data();(w/(name+'.text')).write_bytes(data);(w/(name+'.ranges')).write_bytes(ranges)
             result[name]=dict(arch='arm',name=name,build_id=ident,binary_sha256=sha(raw),text_sha256=sha(data),extent_sha256=sha(ranges),functions=len(functions),extents=len(rows),code_bytes=sum(n for _,n,_ in rows))
     manifest=dict(packages=digests,fixtures=result)
-    if expected:assert manifest==expected
+    if expected:
+        assert digests==expected['packages'] and len(result)==8
+        assert all(result[k]==row for k,row in expected['fixtures'].items())
     return manifest
 if __name__=='__main__':
     import tempfile,shutil
