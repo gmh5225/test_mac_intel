@@ -151,6 +151,9 @@ def main():
                 "X86ModeSgxThreadTest.NearTransfersCheckReturnAddressesAndIndirectTargets",
                 "X86InterruptRouterTest.RemappedDevicesAndIpisSharePrioritiesAndInterruptBanks",
             ]
+        if (binary == "NeverDX64PagedExecutionTests" and
+                (args.source / "lib/analysis/arch/x86_64/X86SgxShadowStack.cpp").is_file()):
+            names = names + ["X86ModeSgxThreadTest.FreshShadowStackLinksRestoresAndChecksItsTokens"]
         expected_count += len(names)
         command = [args.build.resolve() / "bin" / binary, "--gtest_filter=" + ":".join(names),
                    "--gtest_output=xml:" + str(xml)]
