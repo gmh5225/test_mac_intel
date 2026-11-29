@@ -16,6 +16,10 @@ on:
         description: Check native SGX availability on the three runners
         type: boolean
         default: false
+      hosted_hardware:
+        description: Check enclave execution and SMM interfaces across the hosted x64 runner images
+        type: boolean
+        default: false
       software_only:
         description: Run the Linux execution and KVM comparisons using prior SGX discovery
         type: boolean
@@ -39,24 +43,49 @@ permissions:
 
 jobs:
   capabilities:
-    if: ${{ !inputs.software_only || inputs.capabilities_only }}
+    if: ${{ inputs.hosted_hardware || !inputs.software_only || inputs.capabilities_only }}
     name: SGX discovery / ${{ matrix.image }}
     runs-on: ${{ matrix.image }}
     timeout-minutes: 12
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: ${{ inputs.hosted_hardware && 6 || 1 }}
       matrix:
         image:
           - ${{ inputs.linux_runner || 'ubuntu-24.04' }}
           - macos-15-intel
           - macos-26-intel
+        include: >-
+          ${{ inputs.hosted_hardware &&
+              fromJSON('[{"image":"ubuntu-22.04"},{"image":"ubuntu-26.04"},{"image":"ubuntu-slim"},
+                         {"image":"windows-2022"},{"image":"windows-2025"},{"image":"windows-2025-vs2026"}]') ||
+              fromJSON('[]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Probe CPUID, EPC and SGX driver access
-        run: python3 neverd-sgx-capabilities/probe.py --output sgx-capabilities
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} neverd-sgx-capabilities/probe.py --output sgx-capabilities
+      - name: Query Windows Hypervisor Platform entry controls
+        if: inputs.hosted_hardware && runner.os == 'Windows'
+        run: python neverd-sgx-capabilities/windows_capabilities.py sgx-capabilities/whp.json
+      - name: Query Intel Hypervisor.framework SMM entry controls
+        if: inputs.hosted_hardware && runner.os == 'macOS'
+        run: |
+          probe="$RUNNER_TEMP/neverd-vmx"
+          clang -arch x86_64 -std=c11 -Wall -Wextra -Werror \
+            neverd-sgx-capabilities/macos_vmx.c -framework Hypervisor -o "$probe"
+          python3 -c 'import plistlib, sys; sys.stdout.buffer.write(plistlib.dumps({"com.apple.security.hypervisor": True}))' > "$probe.plist"
+          codesign --force --sign - --entitlements "$probe.plist" "$probe"
+          set -o pipefail
+          "$probe" | tee sgx-capabilities/hvf.json
+      - name: Read back BTF on an isolated KVM vCPU
+        if: inputs.hosted_hardware && runner.os == 'Linux'
+        run: |
+          if test -c /dev/kvm && ! test -w /dev/kvm; then
+            sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          python3 neverd-vmrun-kvm/check.py --report sgx-capabilities/kvm.json
       - name: Check out the Linux SGX selftests
         if: runner.os == 'Linux'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -84,7 +113,7 @@ jobs:
           retention-days: 14
 
   software:
-    if: ${{ !inputs.capabilities_only }}
+    if: ${{ !inputs.capabilities_only && !inputs.hosted_hardware }}
     name: NeverD x86 software semantics / Linux x64
     runs-on: ubuntu-24.04
     timeout-minutes: 320

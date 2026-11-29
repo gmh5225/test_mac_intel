@@ -33,6 +33,7 @@ def main():
         "source": "tools/testing/selftests/sgx",
         "status": "build-failed",
         "cases": {},
+        "fixture_invocations": {},
     }
     build = subprocess.run(["make", "CC=gcc"], cwd=fixture, text=True,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -42,23 +43,32 @@ def main():
             report[filename + "_sha256"] = hashlib.sha256(
                 (fixture / filename).read_bytes()).hexdigest()
         reasons = list(capabilities["reasons"])
-        if not any(device["path"] == "/dev/sgx_enclave" and
-                   device["opened_read_write"] for device in capabilities["devices"]):
+        accessible = any(device["path"] == "/dev/sgx_enclave" and
+                         device["opened_read_write"] for device in capabilities["devices"])
+        if not accessible:
             reasons.append("The Linux selftest needs read/write access to /dev/sgx_enclave")
-        if reasons:
+        for case in CASES:
+            result = subprocess.run(["./test_sgx", "-r", case], cwd=fixture, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    env={**os.environ, "LC_ALL": "C"}, timeout=90)
+            (dest / (case + ".tap")).write_text(result.stdout)
+            passed = result.returncode == 0 and accepted_tap(result.stdout, case)
+            open_failed = (result.returncode != 0 and
+                           "Unable to open /dev/sgx_enclave:" in result.stdout and
+                           any(line == f"not ok 1 {case}" or line.startswith(f"not ok 1 {case} #")
+                               for line in result.stdout.splitlines()))
+            report["fixture_invocations"][case] = {"exit_code": result.returncode,
+                                                   "driver_open_failed": open_failed}
+            if not open_failed:
+                report["cases"][case] = {"exit_code": result.returncode, "passed": passed}
+        if not accessible and all(row["driver_open_failed"]
+                                  for row in report["fixture_invocations"].values()):
             report.update(status="unavailable", reasons=reasons)
+        elif not reasons and len(report["cases"]) == len(CASES) and all(
+                row["passed"] for row in report["cases"].values()):
+            report["status"] = "passed"
         else:
-            for case in CASES:
-                result = subprocess.run(["./test_sgx", "-r", case], cwd=fixture,
-                                        text=True, stdout=subprocess.PIPE,
-                                        stderr=subprocess.STDOUT)
-                (dest / (case + ".tap")).write_text(result.stdout)
-                report["cases"][case] = {
-                    "exit_code": result.returncode,
-                    "passed": result.returncode == 0 and accepted_tap(result.stdout, case),
-                }
-            report["status"] = ("passed" if all(result["passed"]
-                                for result in report["cases"].values()) else "failed")
+            report.update(status="failed", reasons=reasons)
     report_path = dest / "native-kselftest.json"
     report_path.write_text(json.dumps(report, indent=2) + "\n")
     print(report_path.read_text(), end="")
