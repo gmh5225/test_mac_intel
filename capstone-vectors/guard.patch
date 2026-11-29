@@ -1,0 +1,17 @@
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 4d4ef968a89e194ec57081227d06b89cedf2c32f..e6b4a750fe05e03ea2b02fa2c5f36fe7041ef398 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -173,6 +173,12 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 		       cs_insn *insn, uint16_t *insn_size, bool batch)
+ {
++#ifdef X86_VEX3_MEMORY_RECORD
++	/* These vector writers use Intel operand order. AT&T output goes
++	 * directly to the configured instruction printer. */
++	if (handle->syntax == CS_OPT_SYNTAX_ATT)
++		goto fallback;
++#endif
+ 	if (size >= 7 && code[0] == 0x62 && code[5] >= 0xc0 &&
+ 	    (code[1] & 0x9f) == 0x91 && code[4] >= 0x71 && code[4] <= 0x73 &&
+ 	    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size) &&

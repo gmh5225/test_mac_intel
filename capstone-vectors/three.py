@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'compact', 'syntax')
+    stages=('base', 'wide', 'guard')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -86,11 +86,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        allowed={'X86VectorFallback64.c.o'}
-        if b=='compact':allowed.add('X86VexRegisterImmediate.c.o')
-        if platform.machine()=='aarch64':
-            assert delta<=({'X86VectorFallback64.c.o'} if b=='compact' else set()),(b,delta)
-        else:assert delta==allowed,(b,delta)
+        expected={'X86VectorFallback64.c.o'}
+        if b=='wide':expected.add('X86VexRegisterImmediate.c.o')
+        assert delta==(expected if platform.machine()=='x86_64' else set()),(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
