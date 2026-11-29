@@ -1,7 +1,7 @@
-name: Compare the corrected VEX memory output to iced on expanded real code
+name: Measure public and private readers and both iced formatters in each linked image
 on:
   push:
-    branches: [codex/corrected-vex-memory-vs-iced]
+    branches: [codex/ifma-correction-and-memory-release-scores]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: corrected-memory-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: three-linked-readers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -40,7 +40,30 @@ try:
     save('linked',dict(archive=sha(lib),program=sha(w/'runner'),drivers=m['drivers'],compiler=get('clang','--version'),rust=get('rustc','--version'),source=q,neverd=dev,iced=m['iced_revision']))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    from expanded import group
-    group(r,w,base,build,lib,ice_lib,flags,save,m)
+    cases={}
+    inputs=rd(w/'inputs.json');(w/'inputs.json').write_text(json.dumps({n:v for n,v in inputs.items()if n in m['samples']}))
+    sys.path.insert(0,str(w));import pe_panels,frozen_deb
+    run(sys.executable,'-B',w/'libmvec.py');raw=rd(w/'libmvec.json')
+    fixtures=list(itertools.chain([('libmvec-amd64',64,w/'libmvec.text',[(0,raw['bytes'],raw['address'])],raw)],pe_panels.prepare(w),frozen_deb.prepare(w)))
+    assert {row[0]for row in fixtures}==set(m["samples"])
+    for name,bits,f,spans,_ in fixtures:
+        spec=m['provenance'][name]
+        assert sha(f)==spec['text_sha256']
+        selected=[s for s in spans if tuple(s) not in {tuple(a[:3]) for a in spec['excluded_incompatible_extents']}]
+        path=w/(name+'.tsv')
+        def emit(v):path.write_text(''.join('%d %d %d\n'%tuple(a) for a in v))
+        emit(selected)
+        if m['samples'][name]=='simd-functions':
+            view=[list(map(int,z.split())) for z in get(w/'vectors',str(bits),f,path).splitlines()]
+            assert len(view)==len(selected)
+            selected=[s for s,x in zip(selected,view)if x[1]>=8 and x[1]>=.15*x[0]];emit(selected)
+        assert sha(path)==spec['extent_sha256']
+        checks=[list(map(int,row.split()))for row in get(w/'runner','audit','0','1',f,path,str(bits)).splitlines()]
+        assert len(checks)==len(selected) and all(z[3]==z[4] and z[1]==z[5] for z in checks)
+        for mode in (0,1,2):
+            cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
+    assert len(cases)==18
+    from three import group
+    group(r,w,base,build,lib,ice_lib,flags,save,m,cases)
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
