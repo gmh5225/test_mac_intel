@@ -47,5 +47,11 @@
     "tests/details/ppc.yaml": 19
   },
   "unique": 2929,
-  "sha256": "6e5306def6453c6cbb967510e82616a5ed60a61e9fcb243cfe04748aab3bc695"
+  "sha256": "6e5306def6453c6cbb967510e82616a5ed60a61e9fcb243cfe04748aab3bc695",
+  "scoped": {
+    "parent": "10aef814fdcd58219d70a1edc675e876c177f2ce",
+    "commit": "6ab95846cfd6fe596b14fdca1515f146a4d06863",
+    "tree": "7057f3c51de823fd7b4d7efa7df93bc75a0135e7",
+    "sha256": "fbaa641669e9fdbf7410b54409c8079e81d9ad56f279ef06f9f711c0cf0808cb"
+  }
 }

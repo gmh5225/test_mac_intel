@@ -1,7 +1,7 @@
-name: Validate PowerPC feature modes on committed MC encodings and library configurations
+name: Compare dedicated PowerPC generation checks on static and shared native configurations
 on:
   push:
-    branches: [codex/powerpc-feature-configurations]
+    branches: [codex/ppc-only-original-feature-lists]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -44,6 +44,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: ppc-feature-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: ppc-only-feature-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
