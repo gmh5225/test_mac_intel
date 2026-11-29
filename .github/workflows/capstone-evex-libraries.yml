@@ -1,7 +1,7 @@
-name: Compare six-backend NeverD Release objects archives and score executables on both host ISAs
+name: Verify combined VEX3 formatter commits against the measured six-architecture programs
 on:
   push:
-    branches: [codex/scoped-riscv-neverd-images]
+    branches: [codex/combined-neverd-vex3-images]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 1776b87a1888efccab631e062d02f16e2b7ca59e
+          ref: 98bc2b2f7432dbb9ee0459175bdd1b97844e3a65
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: ed67e092bdb43c460ae7ea9886657982c53501e1
+          ref: 334c17256519068311e73afa5ad5a75f4f947ab6
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: mixed-release-images-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: combined-formatter-images-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

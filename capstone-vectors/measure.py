@@ -54,8 +54,7 @@ try:
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         obj={name:hashlib.sha256(sp.check_output(['ar','p',lib,name])).hexdigest() for name in names}
         images[tag]=dict(archive=sha(lib),score_program=sha(w/'runner'),objects=obj)
-    for a,b in [('base','scoped'),*((k,'scoped-'+k)for k in ('address','prefix','bounded','general'))]:
-        assert images[a]==images[b],(a,b)
+    assert images==rd(r/'expected.json')[platform.machine()],{tag:im['archive']for tag,im in images.items()}
     assert len(images['base']['objects'])==60
     save('complete',dict(complete=True,source=rd(r/'source.json'),dev=dev,isa=platform.machine(),compiler=get('clang','--version').splitlines()[0],images=images))
 
