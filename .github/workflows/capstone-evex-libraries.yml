@@ -1,7 +1,7 @@
-name: Measure the contribution of per-instruction calls and width selection with identical real text and detail consumers
+name: Measure repeated formatter admission within verified record runs against iced FastFormatter in two link layouts
 on:
   push:
-    branches: [codex/verified-span-loop-control]
+    branches: [codex/verified-formatter-runs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: verified-text-detail-span-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: verified-formatter-runs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

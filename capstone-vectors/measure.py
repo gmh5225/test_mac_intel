@@ -65,7 +65,7 @@ try:
     assert len(cases)==18
     from instrument import build as build_spans
     build_spans(r,w,base,build,lib,ice_lib,flags,save)
-    from measure_spans import measure
+    from admission_times import measure
     measure(w,cases,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
