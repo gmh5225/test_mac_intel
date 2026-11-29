@@ -25,7 +25,16 @@ try:
  active=profile=='clang' and os.sys.platform=='linux'
  active_rows={}
  if active:run('cmake','-G','Ninja','-S',s,'-B',active_build,*flags,'-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
- rows={};hashes={}
+ import platform
+ rows={};hashes={};intel=platform.system()=='Darwin' and platform.machine()=='x86_64'
+ def digest_object(f):
+  data=f.read_bytes()
+  if f.suffix.lower()=='.obj':
+   off=8 if data[:4]==bytes.fromhex('0000ffff') else 4
+   data=data[:off]+bytes(4)+data[off+4:]
+  return sha(data)
+ def objects(folder):
+  return {p.relative_to(folder).as_posix():digest_object(p) for p in folder.rglob('X86*.c.*') if p.suffix.lower() in ('.o','.obj')}
  for tag in ('base','canonical','fixed'):
   if tag!='base':
    patchname='canonical' if tag=='canonical' else 'candidate'
@@ -71,8 +80,14 @@ try:
     observed={route:list(map(int,sp.check_output([exe,ns,str(i)]).split()))for i,route in enumerate(('public','fixed'))}
     assert observed==links['static/'+driver]
     active_rows[tag][driver]=observed
-  rows[tag]=links;save('results',rows)
+  hashes[tag]={'ordinary':objects(b)}
+  if active: hashes[tag]['linux-static']=objects(active_build)
+  assert all(v for v in hashes[tag].values())
+  rows[tag]=links;save('results',rows);save('copy-object-hashes',hashes)
  assert rows['base']==rows['fixed']==rows['canonical']
+ ref='canonical' if intel else 'base'
+ assert hashes['fixed']==hashes[ref],(profile,ref,[(k,p)for k,v in hashes['fixed'].items()for p,h in v.items()if h!=hashes[ref][k].get(p)])
+ save('copy-scope',dict(intel=intel,reference=ref,counts={k:len(v)for k,v in hashes['fixed'].items()},equal=True))
  save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows))
 finally:
  n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))

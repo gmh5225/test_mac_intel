@@ -15,29 +15,29 @@ index 38add9f0..a3b62859 100644
  	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
  	memset(insn->op_str, 0, sizeof(insn->op_str));
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index d6f533e0..f231d93a 100644
+index d6f533e0..c8dea386 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
 @@ -22,9 +22,26 @@
  #include "X86MemoryOutputImpl.h"
  #undef X86_IMMEDIATE_WIDE
  #undef X86_MEMORY_IMMEDIATE
-+/* The base-memory reader has consumed a two-byte opcode and ModR/M
-+ * header, optionally followed by a SIB and a one- or four-byte displacement. */
++/* Bare i386 base-memory instructions occupy two through seven bytes.
++ * Overlapping copies stop exactly at the checked instruction boundary. */
 +static inline void copyMemory32Bytes(uint8_t *out, const uint8_t *code,
-+				     unsigned offset, unsigned disp_size)
++				     unsigned length)
 +{
-+	memcpy(out, code, 2);
-+	if (offset == 3)
-+		out[2] = code[2];
-+	if (disp_size == 1)
-+		out[offset] = code[offset];
-+	else if (disp_size == 4)
-+		memcpy(out + offset, code + offset, 4);
++	if (length >= 4) {
++		memcpy(out, code, 4);
++		memcpy(out + length - 4, code + length - 4, 4);
++	} else {
++		memcpy(out, code, 2);
++		out[length - 1] = code[length - 1];
++	}
 +}
 +
 +#define X86_COPY_MEMORY_BYTES(out, code, length, offset, disp_size) \
-+	copyMemory32Bytes(out, code, offset, disp_size)
++	copyMemory32Bytes(out, code, length)
  #define X86_BASE_ONLY_SIB
  #include "X86MemoryOutputImpl.h"
  #undef X86_BASE_ONLY_SIB

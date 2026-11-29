@@ -12,6 +12,9 @@ for h in (r/'native').iterdir():
     if j['profile']=='clang':
         assert set(j['active_rows']['base'])=={'branches','secondary'} and len(j['active_rows'])==3 and j['active_rows']['base']==j['active_rows']['fixed']==j['active_rows']['canonical'] and all('100% tests passed' in (h/(t+'-static-ctest.txt')).read_text() for t in ('base','canonical','fixed'))
     hosts[h.name]=dict(profile=j['profile'],tests=j['units'],observations=j['rows']['fixed'],cleanup=cl,active=j['active_rows'])
+    scope=rd(h/'copy-scope.json');hashes=rd(h/'copy-object-hashes.json')
+    assert scope['equal'] and hashes['fixed']==hashes[scope['reference']]
+    hosts[h.name]['scope']=scope
 assert len(hosts)==19
 result=dict(complete=True,hosts=hosts,run=run,source=q)
 for f in ('decision','native-review','portability'):(r/(f+'.json')).write_text(json.dumps(result,indent=2)+'\n')

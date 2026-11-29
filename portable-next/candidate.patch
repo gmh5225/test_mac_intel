@@ -15,13 +15,14 @@ index 38add9f0..a3b62859 100644
  	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
  	memset(insn->op_str, 0, sizeof(insn->op_str));
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index d6f533e0..c8dea386 100644
+index d6f533e0..14deb4ea 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
-@@ -22,9 +22,26 @@
+@@ -22,9 +22,28 @@
  #include "X86MemoryOutputImpl.h"
  #undef X86_IMMEDIATE_WIDE
  #undef X86_MEMORY_IMMEDIATE
++#if defined(__APPLE__) && defined(__x86_64__) && defined(__clang__)
 +/* Bare i386 base-memory instructions occupy two through seven bytes.
 + * Overlapping copies stop exactly at the checked instruction boundary. */
 +static inline void copyMemory32Bytes(uint8_t *out, const uint8_t *code,
@@ -38,6 +39,7 @@ index d6f533e0..c8dea386 100644
 +
 +#define X86_COPY_MEMORY_BYTES(out, code, length, offset, disp_size) \
 +	copyMemory32Bytes(out, code, length)
++#endif
  #define X86_BASE_ONLY_SIB
  #include "X86MemoryOutputImpl.h"
  #undef X86_BASE_ONLY_SIB
