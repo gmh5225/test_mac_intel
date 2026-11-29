@@ -8,7 +8,7 @@ def measure(r,w,base,build,lib,ice,flags,cases,manifest,save):
     def run(*argv):sp.run(argv,check=True)
     def get(*argv):return sp.check_output(argv,text=True)
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'all-records.cpp','-ldl','-o',w/'all-records')
-    stages=('base','separate','isolated','single')
+    stages=('base','packed','mov','test')
     spec=json.loads((r/'plan-sources.json').read_bytes());baseline={};inputs={n.rsplit('/',1)[0]:(f,rg,b)for n,(_,f,rg,b)in cases.items()}
     evidence={};fields={};timings={}
     for stage in stages:
@@ -22,17 +22,18 @@ def measure(r,w,base,build,lib,ice,flags,cases,manifest,save):
         if stage=='base':baseline=objects
         assert set(objects)==set(baseline)
         delta=[k for k in objects if objects[k]!=baseline[k]]
-        obj,=build.rglob('X86Vex32Output.c.o')
+        obj,=build.rglob('X86Sse64Output.c.o')
         with obj.open('rb')as stream:
             elf=ELFFile(stream)
             code_bytes=sum(s['sh_size']for s in elf.iter_sections() if s['sh_flags']&4)
+            body={sec.name:hashlib.sha256(sec.data()).hexdigest() for sec in elf.iter_sections() if sec['sh_flags']&4 and sec['sh_size']}
             rodata_bytes=sum(s['sh_size']for s in elf.iter_sections() if s['sh_flags']&2 and not s['sh_flags']&5)
-            syms={x.name:[x['st_size'],x['st_value']]for x in elf.get_section_by_name('.symtab').iter_symbols()if x.name.startswith(('x86_simple_plans','x86_i386_modrm_plans','x86_simple_outputs','x86_shift_rows','x86_push_rows'))}
+            syms={x.name:[x['st_size'],x['st_value']]for x in elf.get_section_by_name('.symtab').iter_symbols()if x.name.startswith(('x86_simple_plans','x86_amd64_modrm_plans','x86_simple_outputs','x86_shift_rows','x86_push_rows'))}
         exe=w/('plans-'+stage)
         run('clang++',w/'driver.o',lib,ice,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         so=w/(stage+'.so')
         run('clang','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',so)
-        evidence[stage]=dict(archive=sha(lib),exe=sha(exe),printer_object=sha(obj),object_count=len(objects),code_bytes=code_bytes,rodata_bytes=rodata_bytes,symbols=syms,delta=delta)
+        evidence[stage]=dict(archive=sha(lib),exe=sha(exe),printer_object=sha(obj),object_count=len(objects),text_sha256=body,code_bytes=code_bytes,rodata_bytes=rodata_bytes,symbols=syms,delta=delta)
         save('projection-images',evidence)
         if stage!='base':
             for name,(f,rg,bits)in inputs.items():
@@ -44,6 +45,8 @@ def measure(r,w,base,build,lib,ice,flags,cases,manifest,save):
                     fields[key]=row
             save('all-records',dict(through=stage,rows=fields))
     assert len(fields)==48 and len({v['exe']for v in evidence.values()})==4
+    from count import count
+    count(base,build,lib,r,w,inputs,save)
     run('git','-C',base,'restore','--source=HEAD','--worktree','--staged','--','.')
     assert not get('git','-C',base,'diff','--name-only').strip()
     program=FixedProgram(w,'plans',save)
@@ -56,7 +59,7 @@ def measure(r,w,base,build,lib,ice,flags,cases,manifest,save):
                     return list(map(int,get('setarch',os.uname().machine,'-R',program.select('base' if tag.startswith('fast') else tag),('iced' if mode==0 else 'fast') if tag.startswith('fast') else route,str(mode),str(n),f,rg,str(bits)).split()))
                 first=take('base',1);reps=max(1,math.ceil(10_000_000/first[0]))
                 expected={tag:take(tag,reps)[2:]for tag in tags};assert len({tuple(v[:3])for v in expected.values()})==1 and len({tuple(v)for t,v in expected.items()if not t.startswith('fast')})==1
-                rng=random.Random('i386-all-three-consumers/'+key);cycles=[]
+                rng=random.Random('amd64-secondary-writer/'+key);cycles=[]
                 for _ in range(17):
                     order=tags.copy();rng.shuffle(order);block={}
                     for tag in order+order[::-1]:
