@@ -24,9 +24,12 @@ try:
     (project/cm).write_bytes(sp.check_output(['git','-C',root,'show',dev+':'+cm]))
     v=get('git','-C',root,'show',dev+':CMakeLists.txt')
     (project/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.22)\nproject(Layers LANGUAGES C CXX)\n'+v[v.index('# --- Capstone (our fork'):v.index('# --- NeverD CMake helpers')])
-    run('cmake','-G','Ninja','-S',project,'-B',build,'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
+    profile=os.environ['SCALAR_PROFILE'];assert profile in ('six','x86')
+    settings=[] if profile=='six' else ['-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_X86_SUPPORT=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_INSTALL=OFF']
+    run('cmake','-G','Ninja','-S',project if profile=='six'else base,'-B',build,'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON',*settings)
     run('cmake','--build',build,'--target','capstone_static','--parallel','4');lib,=build.rglob('libcapstone.a')
-    files={Path(c['file']).name for c in rd(build/'compile_commands.json')};assert {'MipsMapping.c','AArch64Mapping.c','ARMMapping.c','X86Sse64Output.c'}<=files and 'X86PublicOutput.c' not in files
+    files={Path(c['file']).name for c in rd(build/'compile_commands.json')}
+    assert ('MipsMapping.c' in files)==(profile=='six') and 'X86Vex32Output.c' in files
     ad.mkdir()
     for f in ('Cargo.lock','iced.rs'):shutil.copyfile(r/f,ad/f)
     (ad/'Cargo.toml').write_text((r/'Cargo.toml').read_text().replace('ICED_ROOT',str(ice)))
@@ -64,6 +67,6 @@ try:
     assert len(cases)==18
     from study import measure
     result=measure(r,w,base,build,lib,ice_lib,flags,cases,m,save)
-    save('complete',dict(complete=True,result=result,capstone=m['checkout_commit'],neverd=m['neverd'],iced=m['iced_revision'],cpu=get('lscpu'),isa=platform.machine()))
+    save('complete',dict(complete=True,result=result,profile=profile,capstone=m['checkout_commit'],neverd=m['neverd'],iced=m['iced_revision'],cpu=get('lscpu'),isa=platform.machine()))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

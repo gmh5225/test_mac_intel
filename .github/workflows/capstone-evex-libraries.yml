@@ -1,7 +1,7 @@
-name: Compare supplemental Intel operand programs while preserving the original short handlers and complete public output
+name: Measure i386 encoding plans and immediate-row reuse in x86-only and six-architecture libraries
 on:
   push:
-    branches: [codex/intel-original-short-recipe-paths]
+    branches: [codex/i386-consume-selected-row]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -11,13 +11,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04, cc: clang, replica: 1, profile: six }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 1, profile: six }
+          - { host: ubuntu-24.04, cc: clang, replica: 2, profile: six }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 2, profile: six }
+          - { host: ubuntu-24.04, cc: clang, replica: 1, profile: x86 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 1, profile: x86 }
+          - { host: ubuntu-24.04, cc: clang, replica: 2, profile: x86 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 2, profile: x86 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
+      SCALAR_PROFILE: ${{ matrix.profile }}
       CC: ${{ matrix.cc }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -57,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: intel-rare-program-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: scalar-plan-consumer-${{ matrix.profile }}-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -2,43 +2,37 @@ import hashlib,math,os,random,runpy,shutil,subprocess as sp
 from pathlib import Path
 from elftools.elf.elffile import ELFFile
 from fixed_program import FixedProgram
-from hybrid import generate
+import json
 def measure(r,w,base,build,lib,ice,flags,cases,manifest,save):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     def run(*argv):sp.run(argv,check=True)
     def get(*argv):return sp.check_output(argv,text=True)
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'all-records.cpp','-ldl','-o',w/'all-records')
-    stages=('base','residual','memory','factored')
-    src=base/'arch/X86/X86GenPrinterQuick.inc';original=src.read_text()
-    definition=(src.parent/'X86GenAsmWriter1.inc').read_text()
-    baseline={};inputs={n.rsplit('/',1)[0]:(f,rg,b) for n,(_,f,rg,b)in cases.items()}
+    stages=('base','separate','unified','paired')
+    spec=json.loads((r/'plan-sources.json').read_bytes());baseline={};inputs={n.rsplit('/',1)[0]:(f,rg,b)for n,(_,f,rg,b)in cases.items()}
     evidence={};fields={};timings={}
-    spec=__import__('json').loads((r/'hybrid-projection.json').read_bytes())[manifest['checkout_commit']]
     for stage in stages:
-        packed=None;meta=None
         if stage!='base':
-            rendered,packed,suffix,meta=generate(definition,original,base/'suite/synctools',stage);assert meta==spec[stage]
-            src.write_text(rendered);run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+            run('git','-C',base,'restore','--source=HEAD','--worktree','--staged','--','.')
+            pat=r/(stage+'-plan.patch');assert sha(pat)==spec[stage]['sha256']
+            run('git','-C',base,'apply','--index',pat)
+            assert get('git','-C',base,'write-tree').strip()==spec[stage]['tree']
+            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         objects={str(f.relative_to(build)):sha(f)for f in build.rglob('*.c.o')}
         if stage=='base':baseline=objects
-        assert sorted(Path(k).name for k in baseline if objects[k]!=baseline[k])==([] if stage=='base'else ['X86IntelInstPrinterPrechecked.c.o'])
-        obj=next(build.rglob('X86IntelInstPrinterPrechecked.c.o'))
+        assert set(objects)==set(baseline)
+        delta=[k for k in objects if objects[k]!=baseline[k]]
+        obj,=build.rglob('X86Vex32Output.c.o')
         with obj.open('rb')as stream:
             elf=ELFFile(stream)
             code_bytes=sum(s['sh_size']for s in elf.iter_sections() if s['sh_flags']&4)
-            rodata_bytes=sum(s['sh_size']for s in elf.iter_sections() if s.name.startswith('.rodata'))
+            rodata_bytes=sum(s['sh_size']for s in elf.iter_sections() if s['sh_flags']&2 and not s['sh_flags']&5)
+            syms={x.name:[x['st_size'],x['st_value']]for x in elf.get_section_by_name('.symtab').iter_symbols()if x.name.startswith(('x86_simple_plans','x86_i386_modrm_plans','x86_simple_outputs','x86_shift_rows','x86_push_rows'))}
         exe=w/('plans-'+stage)
         run('clang++',w/'driver.o',lib,ice,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         so=w/(stage+'.so')
         run('clang','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',so)
-        pos=None
-        if packed is not None:
-            with exe.open('rb')as stream:
-                sec=ELFFile(stream).get_section_by_name('.rodata');b=sec.data()
-                off=b.index(packed);assert b.find(packed,off+1)==-1
-                pos=off+sec['sh_addr']
-                if suffix:assert b.count(suffix)==1
-        evidence[stage]=dict(archive=sha(lib),exe=sha(exe),printer_object=sha(obj),object_count=len(objects),code_bytes=code_bytes,rodata_bytes=rodata_bytes,table_address=pos,meta=meta)
+        evidence[stage]=dict(archive=sha(lib),exe=sha(exe),printer_object=sha(obj),object_count=len(objects),code_bytes=code_bytes,rodata_bytes=rodata_bytes,symbols=syms,delta=delta)
         save('projection-images',evidence)
         if stage!='base':
             for name,(f,rg,bits)in inputs.items():
@@ -50,19 +44,19 @@ def measure(r,w,base,build,lib,ice,flags,cases,manifest,save):
                     fields[key]=row
             save('all-records',dict(through=stage,rows=fields))
     assert len(fields)==48 and len({v['exe']for v in evidence.values()})==4
-    src.write_text(original)
+    run('git','-C',base,'restore','--source=HEAD','--worktree','--staged','--','.')
     assert not get('git','-C',base,'diff','--name-only').strip()
     program=FixedProgram(w,'plans',save)
     tags=[x+s for x in stages for s in ('','-copy')]+['fast','fast-copy']
     for name,(f,rg,bits)in inputs.items():
         for route in ('private','capstone'):
-            for mode in (1,2):
+            for mode in (0,1,2):
                 key=route+'/'+name+'/'+str(mode)
                 def take(tag,n):
-                    return list(map(int,get('setarch',os.uname().machine,'-R',program.select('base' if tag.startswith('fast') else tag),'fast' if tag.startswith('fast') else route,str(mode),str(n),f,rg,str(bits)).split()))
+                    return list(map(int,get('setarch',os.uname().machine,'-R',program.select('base' if tag.startswith('fast') else tag),('iced' if mode==0 else 'fast') if tag.startswith('fast') else route,str(mode),str(n),f,rg,str(bits)).split()))
                 first=take('base',1);reps=max(1,math.ceil(10_000_000/first[0]))
                 expected={tag:take(tag,reps)[2:]for tag in tags};assert len({tuple(v[:3])for v in expected.values()})==1 and len({tuple(v)for t,v in expected.items()if not t.startswith('fast')})==1
-                rng=random.Random('intel-supplemental-operand-sequence/'+key);cycles=[]
+                rng=random.Random('i386-single-plan-row-lookup/'+key);cycles=[]
                 for _ in range(17):
                     order=tags.copy();rng.shuffle(order);block={}
                     for tag in order+order[::-1]:
@@ -70,6 +64,6 @@ def measure(r,w,base,build,lib,ice,flags,cases,manifest,save):
                         pair=block.setdefault(tag,[0,0]);pair[0]+=vals[0];pair[1]+=vals[1]
                     cycles.append(block)
                 timings[key]=dict(repeats=reps,checks=expected,cycles=cycles);save('timings',timings)
-    assert len(timings)==24
+    assert len(timings)==36
     return dict(stages=stages,records=3*sum(v[0]for v in fields.values()),cells=len(timings))
 
