@@ -58,7 +58,7 @@ def smm_branch_trace(kvm, cpuid):
         return dict(report, status="retained" if retained else "not_retained")
 
 
-def discover():
+def discover(handles):
     cpu = dict((key.strip(), value.strip()) for line in
                Path("/proc/cpuinfo").read_text().split("\n\n")[0].splitlines()
                if ":" in line for key, value in [line.split(":", 1)])
@@ -67,34 +67,33 @@ def discover():
               "guest_svm": False, "kvm_api": None, "guest_runs": []}
     nested = Path("/sys/module/kvm_amd/parameters/nested")
     report["kvm_amd_nested"] = nested.read_text().strip() if nested.is_file() else None
+    fd = None
     try:
         fd = os.open("/dev/kvm", os.O_RDWR | os.O_CLOEXEC)
     except OSError as error:
         report["device_diagnostic"] = str(error)
     else:
+        handles.callback(os.close, fd)
+        report["kvm_api"] = fcntl.ioctl(fd, KVM_GET_API_VERSION, 0)
+        count = 512
+        data = bytearray(8 + CPUID_ENTRY.size * count)
+        struct.pack_into("=I", data, 0, count)
+        fcntl.ioctl(fd, KVM_GET_SUPPORTED_CPUID, data, True)
+        size = struct.unpack_from("=I", data)[0]
+        for function, _, _, _, _, ecx, _, _, _, _ in CPUID_ENTRY.iter_unpack(
+                memoryview(data)[8:8 + size * CPUID_ENTRY.size]):
+            if function == 0x80000001:
+                report["guest_svm"] = bool(ecx & (1 << 2))
         try:
-            report["kvm_api"] = fcntl.ioctl(fd, KVM_GET_API_VERSION, 0)
-            count = 512
-            data = bytearray(8 + CPUID_ENTRY.size * count)
-            struct.pack_into("=I", data, 0, count)
-            fcntl.ioctl(fd, KVM_GET_SUPPORTED_CPUID, data, True)
-            size = struct.unpack_from("=I", data)[0]
-            try:
-                report["smm_branch_trace"] = smm_branch_trace(fd, data)
-            except OSError as error:
-                report["smm_branch_trace"] = {"status": "error", "errno": error.errno,
-                                              "diagnostic": error.strerror}
-            for function, _, _, _, _, ecx, _, _, _, _ in CPUID_ENTRY.iter_unpack(
-                    memoryview(data)[8:8 + size * CPUID_ENTRY.size]):
-                if function == 0x80000001:
-                    report["guest_svm"] = bool(ecx & (1 << 2))
-        finally:
-            os.close(fd)
+            report["smm_branch_trace"] = smm_branch_trace(fd, data)
+        except OSError as error:
+            report["smm_branch_trace"] = {"status": "error", "errno": error.errno,
+                                          "diagnostic": error.strerror}
     report["available"] = (report["vendor"] == "AuthenticAMD" and report["host_svm"]
                            and report["kvm_api"] == KVM_API_VERSION and report["guest_svm"]
                            and report["kvm_amd_nested"] not in ("0", "N"))
     report["status"] = "available" if report["available"] else "unavailable"
-    return report
+    return report, fd
 
 
 def generated_addr32_site(directory, guest):
@@ -213,24 +212,22 @@ def main():
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--guests", type=Path)
     parser.add_argument("--runner", type=Path)
+    parser.add_argument("--allow-unavailable", action="store_true",
+                        help="Record an unavailable host during an optional discovery run")
     opts = parser.parse_args()
     if bool(opts.guests) != bool(opts.runner):
         parser.error("--guests and --runner are used together")
-    report = discover()
+    with ExitStack() as handles:
+        report, kvm_fd = discover(handles)
+        if opts.guests and report["available"]:
+            manifest = json.loads((opts.guests / "manifest.json").read_text())
+            for guest in manifest["guests"]:
+                report["guest_runs"].append(run_guest(opts.guests, guest, opts.runner, kvm_fd))
     opts.report.parent.mkdir(parents=True, exist_ok=True)
     if out := os.getenv("GITHUB_OUTPUT"):
         with open(out, "a") as stream:
             stream.write("available=" + str(report["available"]).lower() + "\n")
-    if opts.guests:
-        if not report["available"]:
-            raise RuntimeError("KVM SVM was lost after capability discovery")
-        manifest = json.loads((opts.guests / "manifest.json").read_text())
-        kvm_fd = os.open("/dev/kvm", os.O_RDWR | os.O_CLOEXEC)
-        try:
-            for guest in manifest["guests"]:
-                report["guest_runs"].append(run_guest(opts.guests, guest, opts.runner, kvm_fd))
-        finally:
-            os.close(kvm_fd)
+    if opts.guests and report["available"]:
         mapped = [r for r in report["guest_runs"] if r["vmcb_input"] == "mapped"]
         tagged = [r for r in report["guest_runs"] if r["vmcb_input"] == "tagged"]
         report["mapped_guest_runs_completed"] = sum(r["completed"] for r in mapped)
@@ -256,6 +253,8 @@ def main():
     result = json.dumps(report, indent=2)
     opts.report.write_text(result + "\n")
     print(result)
+    if opts.guests and not report["available"] and not opts.allow_unavailable:
+        return 1
     return int(report["status"] == "failed")
 
 
