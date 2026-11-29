@@ -59,6 +59,8 @@ try:
     cases.append(data)
     shutil.copyfile(r/'probe.cpp',nd/'capstone-product.cpp')
     with (nd/'CMakeLists.txt').open('a') as f:f.write('\nadd_executable(capstone-product capstone-product.cpp)\ntarget_link_libraries(capstone-product PRIVATE NeverDDecode)\n')
+    shutil.copyfile(r/'reference.cpp',nd/'capstone-reference.cpp')
+    with (nd/'CMakeLists.txt').open('a') as f:f.write('\nadd_executable(capstone-reference capstone-reference.cpp)\ntarget_link_libraries(capstone-reference PRIVATE NeverDDecode)\n')
     command(['cmake','-S',nd,'-B',build,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types-discards-qualifiers','-DNEVERD_LLVM_PREBUILT=OFF','-DBUILD_TESTING=ON','-DNEVERD_ENABLE_WEB_ANALYSIS=OFF','-DNEVERD_ENABLE_CPU_EMULATION=OFF','-DNEVERD_ENABLE_DRIVER_EMULATION=OFF','-DNEVERD_ENABLE_PYTHON_PLUGINS=OFF','-DNEVERD_BUILD_GUI=OFF'],'configure')
     assert 'NEVERD_LLVM_PREBUILT:BOOL=OFF'in (build/'CMakeCache.txt').read_text()
     command(['clang++','-std=c++20','-fsyntax-only','-I',nd/'include','-I',ll/'llvm/include','-I',build/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp'],'probe-compile-check',nd)
@@ -71,7 +73,7 @@ try:
         for name in patches[stage]:
             command(['git','apply','--index',r/(name+'.patch')],'apply-'+stage+'-'+name,cs)
         assert git(cs,'write-tree')==m[stage]['tree']
-        command([sys.executable,nd/'scripts/build.py',build,'--target','LLVMSwiftDemangle','capstone-product',*targets,'--parallel','4'],'build-'+stage,nd)
+        command([sys.executable,nd/'scripts/build.py',build,'--target','LLVMSwiftDemangle','capstone-product',*(['capstone-reference'] if stage=='shipping' else []),*targets,'--parallel','4'],'build-'+stage,nd)
         assert git(cs,'write-tree')==m[stage]['tree'] and not git(cs,'diff','--name-only') and git(ll,'rev-parse','HEAD')==llvm and not git(ll,'diff','HEAD','--name-only')
         command(['ctest','--test-dir',build,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',out/(stage+'.xml'),'-L','^('+'|'.join(targets)+')$'],'tests-'+stage)
         lib,=build.rglob('libcapstone.a');binary,=build.rglob('capstone-product')
@@ -100,6 +102,19 @@ try:
             footprints[stage]['linked_functions']=pos
         save('printer-footprints',footprints)
 
+        if stage=='shipping':
+            reference,=build.rglob('capstone-reference');shutil.copy2(reference,t/'oracle-product')
+        command(['clang','-std=c11','-O2','-I',cs/'include',cs/'tests/unit/x86_evex_vpcmp_id.c',lib,'-o',t/'compare-unit'],'link-compare-'+stage)
+        command([t/'compare-unit'],'test-compare-'+stage)
+        small=t/'compare.text';small.write_bytes(bytes.fromhex('c5fbc2da0662f14c0bc2d0a5'))
+        replay={}
+        for mode in range(6):
+            argv=[small,'64',str(mode),'1'];actual=list(map(int,sp.check_output([binary,*argv]).split()))[1:];oracle=list(map(int,sp.check_output([t/'oracle-product',*argv]).split()))[1:]
+            assert actual[:3]==oracle[:3] and actual[:2]==[2,0]
+            if stage!='shipping' or mode in (0,3):assert actual==oracle,(stage,mode,actual,oracle)
+            if stage=='shipping' and mode in (1,2):assert actual!=oracle,(stage,mode,actual,oracle)
+            replay[mode]=dict(actual=actual,oracle=oracle)
+        save('replay-'+stage,replay)
         if (cs/'tests/unit/x86_vex_ifma.c').is_file():
             command(['clang','-std=c99','-O2','-I',cs/'include',cs/'tests/unit/x86_vex_ifma.c',lib,'-o',t/'ifma-unit'],'link-ifma-unit-'+stage)
             command([t/'ifma-unit'],'test-ifma-unit-'+stage)
@@ -120,7 +135,7 @@ try:
         assert len(cases)==17 and len({v['name'] for v in cases})==17
         assert sum(6 if c['selector'] in (32,64) else 3 for c in cases)==69
         shutil.copyfile(binary,t/(stage+'.exe'));(t/(stage+'.exe')).chmod(0o755)
-        rows={}
+        rows={};reference_rows={}
         for c in cases:
             sel=str(c['selector']) if c['selector'] in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[c['selector']]
             for mode in (range(6) if c['selector'] in (32,64) else range(3)):
@@ -128,6 +143,11 @@ try:
                 values=list(map(int,sp.check_output(args,text=True).split()))
                 assert len(values)==5 and values[0]>0 and values[1]>0,(c['name'],mode,values)
                 rows[c['name']+'/'+str(mode)]=dict(text=c['text_sha256'],counts=values[1:3],boundary=values[3],score=values[4])
+                if stage=='shipping':
+                    truth=list(map(int,sp.check_output([t/'oracle-product',*args[1:]]).split()))
+                    assert truth[1:4]==values[1:4]
+                    reference_rows[c['name']+'/'+str(mode)]=dict(rows[c['name']+'/'+str(mode)],score=truth[4])
+        if stage=='shipping':save('reference-records',reference_rows)
         ssl=next(c for c in cases if c['name']=='libssl3t64-amd64')
         corrected={}
         for mode in range(6):
@@ -138,18 +158,13 @@ try:
         assert len(rows)==69
         results[stage]=rows;save('products',identities);save('records',results)
     assert json.loads((out/'ifma-base.json').read_bytes())==json.loads((out/'ifma-mask.json').read_bytes())
-    assert all(fields==results['shipping'] for fields in results.values())
+    oracle=json.loads((out/'reference-records.json').read_bytes());assert results['base']==results['mask']==oracle
     comparisons={}
     for before,after in [('shipping','base'),('shipping','mask'),('base','mask')]:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
-        new={Path(k).name for k in bo.keys()-ao.keys()};lost=ao.keys()-bo.keys()
-        assert not lost and new==({'X86VexOutputMiss64.c.o'}if before=='shipping'else set()),(before,after,new,lost)
-        delta={Path(k).name for k in ao.keys()&bo.keys() if ao[k]!=bo[k]}|new
-        low={'X86VexOutputMiss64.c.o'}
-        if before=='shipping':low.add('X86VectorFallback64.c.o')
-        high=low|({'X86VexRegisterImmediate.c.o'}if after=='mask'else set())
-        assert low<=delta<=high,(before,after,delta,low,high)
+        assert ao.keys()==bo.keys()
+        delta={Path(k).name for k in ao if ao[k]!=bo[k]};assert delta<={'X86InstPrinterCommon.c.o'}
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
@@ -203,13 +218,15 @@ try:
             key=c['name']+'/'+str(mode)
             first,_=execute('base',c,mode,1)
             reps=max(1,round(15000/first[0]));expected=execute('base',c,mode,reps)[0][1:]
+            wanted={stage:[*expected[:3],results[stage][key]['score']*reps]for stage in ('shipping','base','mask')}
+            assert wanted['base']==expected
             focus=c['name'].startswith('ppc64el-') or c['name'] in ('putty-64-0.85','putty-32-0.85','libssl3t64-i386','libmvec-amd64','jpeg-avx2-i386')
             count=35 if mode in (1,2) and c['selector']==32 else 17;cycles=[]
             for rep in range(count):
                 order=list(blobs);rng.shuffle(order);trial={k:[]for k in order}
                 for stage in order+order[::-1]:
                     sample,wall=execute(stage,c,mode,reps)
-                    assert sample[1:]==expected,(key,stage,reps,sample,expected)
+                    assert sample[1:]==wanted[stage.removesuffix('_copy')],(key,stage,reps,sample,wanted)
                     trial[stage].append([sample[0],wall])
                 cycles.append(trial)
             timings[key]=dict(cycles=cycles,reps=reps,fields=expected,sha=c['text_sha256']);save('timings',timings)
