@@ -54,10 +54,12 @@ int main(int argc,char **argv){
     uint64_t hash=14695981039346656037ULL,accepted=0,failed=0,checks=0,hits=0;
     auto add=[&](const void *v,size_t n){auto p=static_cast<const uint8_t*>(v);for(size_t i=0;i<n;++i)hash=(hash^p[i])*1099511628211ULL;};
     auto step=bits==32?(kind=="checked"?step_checked32:step_hoisted32):(kind=="checked"?step_checked64:step_hoisted64);
+    if(kind=="extent")step=bits==32?step_extent32:step_extent64;
     for(auto s:ranges){
-        req(s.offset+s.size<=bytes.size());const auto *p=bytes.data()+s.offset;size_t left=s.size;auto ip=s.ip;bool eligible=false;
+        req(s.offset+s.size<=bytes.size());const auto *p=bytes.data()+s.offset;size_t left=s.size;auto ip=s.ip;bool eligible=kind=="extent" && (bits==32?enter_extent32(h):enter_extent64(h));
+        if(kind=="extent")++checks;
         while(left){
-            auto before=left;checks+=!eligible;
+            auto before=left;checks+=kind!="extent" && !eligible;
             bool ok=kind=="stock"?X86_disasmIterText(h,&p,&left,&ip,ins):step(h,&p,&left,&ip,ins,&eligible);
             hits+=eligible;
             add(&ok,sizeof(ok));add(&ip,sizeof(ip));add(&left,sizeof(left));auto err=cs_errno(h);add(&err,sizeof(err));

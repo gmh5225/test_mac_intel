@@ -5,8 +5,8 @@ def measure(w,cases,save):
     def get(args):
         return list(map(int,sp.check_output(prefix+list(map(str,args)),text=True).split()))
     def verify(bits,detail,scenario,f,rg):
-        group={t:get([w/'trace',t,bits,detail,scenario,f,rg])for t in ('stock','checked','hoisted')}
-        assert group['stock'][:4]==group['checked'][:4] and group['checked']==group['hoisted'],(bits,detail,scenario,group)
+        group={t:get([w/'trace',t,bits,detail,scenario,f,rg])for t in ('stock','checked','hoisted','extent')}
+        assert group['stock'][:4]==group['checked'][:4] and group['checked']==group['hoisted'] and group['extent'][:4]==group['stock'][:4],(bits,detail,scenario,group)
         return group
     for bits in (32,64):
         for detail in (0,1):
@@ -18,7 +18,7 @@ def measure(w,cases,save):
         traces[key]=verify(bits,int(mode==2),0,blob,rg);save('scope-records',traces)
         def read(tag,reps):
             image,engine=tag.split('/');return get([w/image,engine,mode,reps,blob,rg,bits])
-        names=[i+'/'+t for i in ('ab','ba')for t in ('inner','checked','hoisted','private','fast')]
+        names=[i+'/'+t for i in ('ab','ba')for t in ('inner','checked','hoisted','extent','private','fast')]
         warm={t:read(t,1)for t in names}
         def verify_counts(z):
             for t,a in z.items():

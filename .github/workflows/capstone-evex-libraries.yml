@@ -1,7 +1,7 @@
-name: Measure checked formatter runs after verifying actual records and live callbacks locally
+name: Time built-in-only formatting extents with live mutable callbacks routed through the stock iterator
 on:
   push:
-    branches: [codex/scoped-formatter-with-callback-controls]
+    branches: [codex/builtin-default-formatter-extent]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: checked-formatter-runs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: builtin-formatter-extent-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
