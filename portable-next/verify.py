@@ -58,8 +58,10 @@ try:
    variants[stage]=dict(command=command,directory=directory,object=raw,sections=regular,embedded=content(p),embedded_sections=sections(p),enabled=enabled,tests=out,native=None)
    p.unlink() # force the original compiler flags on the next iteration, including the unchanged control
    save('variants',variants)
+  def link_info(k,v):
+   return k.split('/',1)[1]=='.chks64' and v['flags'] & 0xa00==0xa00
   def runtime(z):
-   return {k:v for k,v in z.items() if not k.split('/',1)[1].startswith('.debug')}
+   return {k:v for k,v in z.items() if not k.split('/',1)[1].startswith('.debug') and not link_info(k,v)}
   base=variants['base']
   diffs={}
   for name in ('base','control','scoped'):
@@ -68,6 +70,8 @@ try:
    assert runtime(v['embedded_sections'])==runtime(base['embedded_sections'])
    diffs[name]={s:[k for k,p in v[s].items() if p!=base[s].get(k)] for s in ('sections','embedded_sections')}
   same_embedded=(variants['scoped']['embedded']==base['embedded'])
+  assert variants['control']['embedded']==base['embedded']==variants['scoped']['embedded']
+  assert diffs['scoped']['sections']==diffs['control']['sections'] and not diffs['scoped']['embedded_sections']
   save('debug-proof',dict(command_equal=True,runtime_equal=True,embedded_equal=same_embedded,section_differences=diffs,variants=variants))
   results[tag]=dict(active=False,equal_object=True,native=False,embedded_equal=same_embedded,variants=variants);save('profiles',results)
   shutil.rmtree(b)
