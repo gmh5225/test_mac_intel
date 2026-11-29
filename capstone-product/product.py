@@ -199,7 +199,16 @@ try:
     if not diff:diff=[0]
     image.write_bytes(blobs['base']);checked={}
     def execute(k,c,mode,reps):
-        with image.open('r+b',buffering=0) as f:
+        import errno
+        deadline=time.monotonic()+2
+        while True:
+            try:
+                out_image=image.open('r+b',buffering=0)
+                break
+            except OSError as error:
+                if error.errno!=errno.ETXTBSY or time.monotonic()>=deadline:raise
+                time.sleep(0.001)
+        with out_image as f:
             for at in diff:
                 f.seek(at);part=blobs[k][at:at+page_bytes];assert f.write(part)==len(part)
         assert image.stat().st_ino==ino and image.stat().st_size==total
