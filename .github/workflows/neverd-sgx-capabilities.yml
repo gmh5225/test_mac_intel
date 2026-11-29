@@ -24,6 +24,10 @@ on:
         description: Check actual x64 branch single-step and RSM outside SMM on both Intel Mac images
         type: boolean
         default: false
+      linux_branch_step:
+        description: Compare x64 single-step, block-step and the user-mode RSM signal frame
+        type: boolean
+        default: false
       software_only:
         description: Run the Linux execution and KVM comparisons using prior SGX discovery
         type: boolean
@@ -47,7 +51,7 @@ permissions:
 
 jobs:
   capabilities:
-    if: ${{ !inputs.hvf_rsm && (inputs.hosted_hardware || !inputs.software_only || inputs.capabilities_only) }}
+    if: ${{ !inputs.hvf_rsm && !inputs.linux_branch_step && (inputs.hosted_hardware || !inputs.software_only || inputs.capabilities_only) }}
     name: SGX discovery / ${{ matrix.image }}
     runs-on: ${{ matrix.image }}
     timeout-minutes: 12
@@ -158,8 +162,36 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  linux-branch-step:
+    if: inputs.linux_branch_step
+    name: Linux x64 user branch step and RSM / ${{ matrix.image }}
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ubuntu-22.04, ubuntu-24.04, ubuntu-26.04, ubuntu-slim]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build the private child and compare the kernel's stops
+        run: |
+          probe="$RUNNER_TEMP/linux-branch-step"
+          cc -std=c11 -O2 -Wall -Wextra -Werror neverd-sgx-capabilities/linux/branch_step.c \
+            neverd-sgx-capabilities/linux/branch_step.S -o "$probe"
+          python3 neverd-sgx-capabilities/linux/check.py "$probe" linux-branch-step.json
+      - name: Retain the x64 signal observations
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: linux-branch-rsm-${{ matrix.image }}
+          path: linux-branch-step.json
+          if-no-files-found: error
+          retention-days: 14
+
   software:
-    if: ${{ !inputs.hvf_rsm && !inputs.capabilities_only && !inputs.hosted_hardware }}
+    if: ${{ !inputs.hvf_rsm && !inputs.linux_branch_step && !inputs.capabilities_only && !inputs.hosted_hardware }}
     name: NeverD x86 software semantics / Linux x64
     runs-on: ubuntu-24.04
     timeout-minutes: 320
