@@ -111,6 +111,7 @@ CET_FAST_KVM = CET + "OriginalFastSystemTransfersAndMsrsMatchKvm"
 
 EXECUTION_COUNTS = {
     CET_FAST_KVM: ("cet_system_steps", 21),
+    "X86SystemStateSource.GenericX64CUsesFunctionTargetForNativeShadowBuiltins": ("native_c_modules", 20),
     CET_SOFTWARE[1]: ("compiled_executions", 8),
     CET_KVM[0]: ("cet_interrupt_roundtrips", 4),
     CET_KVM[1]: ("supervisor_shadow_instructions", 6),
@@ -147,6 +148,9 @@ def main():
             "X86SystemStateSource.X64ShadowStackOperandsAndFlagsSurviveBothCRoutes"]
         suites["NeverDX86RdSspAccuracyTests"] = [
             "X86RdSspContract.ShadowMutatorsRetainAddressCountAndCarryAtTheInstruction"]
+    native_shadow = "GenericX64CUsesFunctionTargetForNativeShadowBuiltins"
+    if native_shadow in (args.source / "unittests/lift/x86_64/X86VirtualizationSourceTests.cpp").read_text():
+        suites["NeverDX86VirtualizationSourceTests"].append("X86SystemStateSource." + native_shadow)
     for binary, names in suites.items():
         if (binary == "NeverDX64PagedExecutionTests" and
             (args.source / "lib/analysis/arch/x86_64/X86SgxSupervisor.cpp").is_file()):
