@@ -70,8 +70,15 @@ static void hash(const void *data,size_t bytes) {
     auto p=static_cast<const unsigned char *>(data);
     for (size_t i=0;i<bytes;++i) digest=(digest^p[i])*1099511628211ULL;
 }
+extern "C" size_t CAPSTONE_API study_final(csh,const uint8_t*,size_t,uint64_t,size_t,cs_insn **);
+extern "C" size_t CAPSTONE_API study_next(csh,const uint8_t*,size_t,uint64_t,size_t,cs_insn **);
+extern "C" size_t CAPSTONE_API study_remain(csh,const uint8_t*,size_t,uint64_t,size_t,cs_insn **);
+extern "C" size_t CAPSTONE_API study_stop(csh,const uint8_t*,size_t,uint64_t,size_t,cs_insn **);
 int main(int argc,char **argv) {
-    require(argc==8);
+    require(argc==9);
+    const int index=std::stoi(argv[8]);require(index>=0 && index<5);
+    const decltype(&cs_disasm) choices[]={cs_disasm,study_final,study_next,study_remain,study_stop};
+    const auto decode=choices[index];
     const std::string action=argv[1],target=argv[2];
     const bool detail=std::stoi(argv[5])!=0; const int reps=std::stoi(argv[6]), limit=std::stoi(argv[7]);
     std::ifstream bin(argv[3],std::ios::binary), ranges(argv[4]); require(bin.good()&&ranges.good()&&reps>0);
@@ -95,7 +102,7 @@ int main(int argc,char **argv) {
     for (int rep=0;rep<reps;++rep) for (const auto s:spans) {
         cs_insn *out=nullptr;
         recording=trace;
-        const size_t n=cs_disasm(h,bytes.data()+s.offset,s.length,s.address,0,&out);
+        const size_t n=decode(h,bytes.data()+s.offset,s.length,s.address,0,&out);
         recording=false;
         const auto error=cs_errno(h);
         if (error!=CS_ERR_OK) { require(trace && limit>=0 && error==CS_ERR_MEM && !n && !out); ++failed; continue; }

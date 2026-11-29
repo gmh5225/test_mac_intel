@@ -66,21 +66,24 @@ try:
     from training import fetch
     foreign=fetch(r,w);assert len(foreign)==5;save('foreign-corpus',foreign)
     run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'bulk.cpp','-o',w/'bulk.o')
-    libs={}
-    for stage in ('base','minimal','fixed'):
-        if stage!='base':
-            if stage=='fixed':run('git','-C',base,'apply','--index','--reverse',r/'minimal.patch')
-            item=q if stage=='fixed' else rd(r/'minimal.json')
-            patch=r/('candidate.patch' if stage=='fixed' else 'minimal.patch');assert sha(patch)==item['sha256']
-            run('git','-C',base,'apply','--index',patch)
-            assert get('git','-C',base,'write-tree').strip()==item['tree']
-            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        path=w/('bulk-'+stage);run('clang++',w/'bulk.o',lib,*flags,'-o',path)
-        libs[stage]=dict(archive=sha(lib),exe=sha(path))
-    for tag in ('base','fixed','minimal'):shutil.copy2(w/('bulk-'+tag),w/('bulk-'+tag+'-copy'))
-    save('bulk-images',libs)
-    from arrays import check
-    check(w,cases,foreign,save)
+    original=(base/'cs.c').read_text();proof=rd(r/'array-sources.json');images={}
+    prefix='size_t CAPSTONE_API cs_disasm(csh';inputs={}
+    for label,spec in proof.items():
+        f=r/(label+'-body.inc');assert sha(f)==spec['sha256']
+        body=f.read_text()
+        if label=='stock':assert body in original
+        else:inputs[label]=body.replace(prefix,'size_t CAPSTONE_API study_'+label+'(csh',1)
+    for layout in ('ab','ba'):
+        labels=list(inputs);labels=labels if layout=='ab'else list(reversed(labels))
+        (base/'cs.c').write_text(original+'\n'+'\n'.join(inputs[k]for k in labels)+'\n')
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        path=w/('bulk-'+layout);run('clang++',w/'bulk.o',lib,*flags,'-o',path)
+        sizes=get('nm','-S','--defined-only',path);symbols={parts[-1]:[int(parts[0],16),int(parts[1],16)]for line in sizes.splitlines()if len(parts:=line.split())==4 and parts[-1]in {'cs_disasm',*['study_'+k for k in inputs]}}
+        assert len(symbols)==5
+        images[layout]=dict(program=sha(path),archive=sha(lib),symbols=symbols)
+    assert images['ab']['program']!=images['ba']['program'];save('same-image',images)
+    from same_image import measure
+    measure(w,cases,foreign,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

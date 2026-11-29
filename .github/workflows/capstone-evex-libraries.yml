@@ -1,7 +1,7 @@
-name: Compare deferred result-array growth and a final-byte check on whole real programs and boundary windows
+name: Separate array completion and code placement with five real disassembly loops in two shared images
 on:
   push:
-    branches: [codex/defer-result-array-growth-on-demand]
+    branches: [codex/array-completion-with-shared-backends]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: defer-array-growth-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shared-array-completion-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
