@@ -1,7 +1,7 @@
-name: Compare the published alias release with iced and verify its six-backend consumer against its predecessor
+name: Compare the published PowerPC release and iced on the six real x86 programs and verify exact predecessor binaries
 on:
   push:
-    branches: [codex/released-aarch64-alias-x86-iced]
+    branches: [codex/released-powerpc-features-iced]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 10aef814fdcd58219d70a1edc675e876c177f2ce
+          ref: 6ab95846cfd6fe596b14fdca1515f146a4d06863
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 04c17b6ceed05fc4e0c3e15e75e0310ce5b64a25
+          ref: 3729d34fbda50e45e9c69d6f3f5a3682a40fd455
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-aarch64-alias-split-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: released-ppc-constant-features-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
