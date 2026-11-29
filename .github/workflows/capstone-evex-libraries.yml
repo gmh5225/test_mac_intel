@@ -1,7 +1,7 @@
-name: Check executable sections and every linked function of the shorter PowerPC decoder on both hosts
+name: Check real linked images, public operand records and collateral code changes at register materialization
 on:
   push:
-    branches: [codex/ppc-aligned-linked-layout]
+    branches: [codex/is4-at-materialization-layout]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-linked-functions-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: is4-materialized-functions-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

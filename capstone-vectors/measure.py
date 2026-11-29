@@ -62,7 +62,7 @@ try:
         return dict(sections=sections,functions=addresses,code=code)
     stages=rd(r/'subjects.json');prev=q
     store={};layouts={};changes={}
-    for tag in ('shipping','base','mask'):
+    for tag in stages:
         spec=stages[tag]
         if tag!='shipping':
             patch=r/(tag+'.patch');assert sha(patch)==spec['increment_sha256']and spec['patch_base']==prev['commit']
@@ -71,13 +71,23 @@ try:
         fn=w/('image-'+tag)
         run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',fn)
         store[tag]=dict(archive=sha(lib),image=sha(fn),objects=objects());assert len(store[tag]['objects'])==60
+        run('clang','-O2','-I',base/'include',r/'unit-is4.c',lib,'-o',w/'is4')
+        unit=sp.run([w/'is4'],text=True,capture_output=True)
+        save('unit-'+tag,dict(rc=unit.returncode,diagnostic=unit.stderr[:500]))
+        if tag in ('select','lookup'):
+            assert unit.returncode==0,unit.stderr
+        else:
+            assert unit.returncode and 'byte=80' in unit.stderr,unit.stderr
         layouts[tag]=inventory(fn)
         if tag!='shipping':
-            ref=store['shipping'];a=layouts['shipping'];b=layouts[tag]
+            control='shipping' if tag=='metadata' else 'metadata';ref=store[control];a=layouts[control];b=layouts[tag]
             delta=[k for k,v in ref['objects'].items()if v!=store[tag]['objects'][k]]
             assert bool(delta)==(ref['image']!=store[tag]['image'])==(ref['archive']!=store[tag]['archive'])
-            if platform.machine()=='x86_64':assert not delta
-            else:assert len(delta)==1 and Path(delta[0]).name=='PPCDisassembler.c.o'
+            objs={Path(k).name for k in delta}
+            if tag=='metadata':
+                assert objs=={'X86Mapping.c.o'},objs
+            else:
+                assert objs and objs<={'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'},objs
             report={}
             for k in ('sections','functions','code'):
                 x,y=a[k],b[k];report[k]=[name for name in sorted(set(x)|set(y))if x.get(name)!=y.get(name)]

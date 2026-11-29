@@ -1,0 +1,16 @@
+diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
+index 9edb6e7d1c59b97d70e7bdb169d1698eb952dc9d..22d081a96779b4a72cc63b0710011cc1f9d5fbef 100644
+--- a/arch/X86/X86DisassemblerTranslator.h
++++ b/arch/X86/X86DisassemblerTranslator.h
+@@ -304,7 +304,10 @@ translateRelativeImmediate(uint64_t immediate, const OperandSpecifier *operand,
+ X86_TRANSLATE_INLINE unsigned vectorImmediateRegister(uint8_t immediate,
+ 						      DisassemblerMode mode)
+ {
+-	const unsigned mask = mode == MODE_64BIT ? 15 : 7;
++	static const uint8_t masks[] = { [MODE_16BIT] = 7,
++					 [MODE_32BIT] = 7,
++					 [MODE_64BIT] = 15 };
++	const unsigned mask = masks[mode];
+ 	return (immediate >> 4) & mask;
+ }
+ 
