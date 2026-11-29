@@ -44,7 +44,7 @@ try:
   for typ in ('static','shared'):
    for driver in (('branches','secondary') if tag=='base' else ('branches','secondary','ifma')):
     src=(s/'tests/unit/x86_vex_ifma.c') if driver=='ifma' else (r/(driver+'.c'))
-    win=os.name=='nt';exe=(b if win and typ=='shared'else w)/('check.exe'if win else 'check')
+    win=os.name=='nt';exe=(b if win and typ=='shared'else w)/(f'{tag}-{typ}-{driver}.exe' if win else 'check')
     if win:
      runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON'in(b/'CMakeCache.txt').read_text() else '/MD'
      lib=b/('capstone_static.lib'if typ=='static'else'capstone.lib')
