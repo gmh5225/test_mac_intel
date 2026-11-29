@@ -1,0 +1,55 @@
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index fa2c190ba0d021d44fc4ad6b8fad626bcb910477..b1de420162b3373e06f4c3b03c24ade4e60c5f69 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3801,21 +3801,12 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ 				 uint64_t *address, cs_insn *insn)
+ {
+ #ifdef CAPSTONE_X86_BOUND_CURSOR
+-	if (!ud)
+-		return false;
+-	return ((cs_struct *)(uintptr_t)ud)->iter_cursor(ud, code, size,
+-							 address, insn);
+-#else
+-	return cs_disasm_iter_core(ud, code, size, address, insn);
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	if (handle && handle->iter_cursor)
++		return handle->iter_cursor(ud, code, size, address, insn);
+ #endif
+-}
+-#ifdef CAPSTONE_X86_BOUND_CURSOR
+-bool cs_read_generic_cursor(csh ud, const uint8_t **code, size_t *size,
+-			uint64_t *address, cs_insn *insn)
+-{
+ 	return cs_disasm_iter_core(ud, code, size, address, insn);
+ }
+-#endif
+ 
+ X86_DECODE_ALIGN
+ CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index b2c3466fc8ddf5ef1a1dd1a7c3b71e96f75ffa80..1417743d30fdb4c9035591371e83b984cabc6cb2 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -293,7 +293,7 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+ /* Select a cursor alongside the width-specific text readers it depends on. */
+ void X86_selectPublicCursor(cs_struct *handle)
+ {
+-	handle->iter_cursor = cs_read_generic_cursor;
++	handle->iter_cursor = NULL;
+ #ifdef CS_DECODE_TRY_OUTPUT
+ 	if (handle->arch != CS_ARCH_X86 || handle->no_text || handle->skipdata)
+ 		return;
+diff --git a/cs_priv.h b/cs_priv.h
+index 2a6141e1b9a72935b7f3a9521ac5e05e17ba6774..384748f05fbf6ef3d114c683f509d2a5f55e6256 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -163,8 +163,6 @@ struct cs_struct {
+ 
+ #ifdef CAPSTONE_X86_BOUND_CURSOR
+ CAPSTONE_INTERNAL void X86_selectPublicCursor(cs_struct *handle);
+-CAPSTONE_INTERNAL bool cs_read_generic_cursor(csh ud, const uint8_t **code, size_t *size,
+-			uint64_t *address, cs_insn *insn);
+ #endif
+ 
+ #define MAX_ARCH CS_ARCH_MAX
