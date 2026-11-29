@@ -1,0 +1,114 @@
+diff --git a/MCRegisterInfo.c b/MCRegisterInfo.c
+index 66a2eb0ffdaeeb97d5aa31617b2be3007781106f..4fd34b4159edbcc38f2516ef548ebf3948c359f2 100644
+--- a/MCRegisterInfo.c
++++ b/MCRegisterInfo.c
+@@ -14,7 +14,9 @@
+ /* Capstone Disassembly Engine */
+ /* By Nguyen Anh Quynh <aquynh@gmail.com>, 2013-2019 */
+ 
++#define CS_REGCLASS_LINKAGE
+ #include "MCRegisterInfo.h"
++#undef CS_REGCLASS_LINKAGE
+ 
+ /// DiffListIterator - Base iterator class that can traverse the
+ /// differentially encoded register and regunit lists in DiffLists.
+@@ -129,34 +131,6 @@ unsigned MCRegisterInfo_getSubReg(const MCRegisterInfo *RI, unsigned Reg,
+ 	return 0;
+ }
+ 
+-const MCRegisterClass *MCRegisterInfo_getRegClass(const MCRegisterInfo *RI,
+-						  unsigned i)
+-{
+-	//assert(i < getNumRegClasses() && "Register Class ID out of range");
+-	if (i >= RI->NumClasses)
+-		return 0;
+-	return &(RI->Classes[i]);
+-}
+-
+-bool MCRegisterClass_contains(const MCRegisterClass *c, unsigned Reg)
+-{
+-	unsigned InByte = 0;
+-	unsigned Byte = 0;
+-
+-	// Make sure that MCRegisterInfo_getRegClass didn't return 0
+-	// (for calls to GETREGCLASS_CONTAIN0)
+-	if (!c)
+-		return false;
+-
+-	InByte = Reg % 8;
+-	Byte = Reg / 8;
+-
+-	if (Byte >= c->RegSetSize)
+-		return false;
+-
+-	return (c->RegSet[Byte] & (1 << InByte)) != 0;
+-}
+-
+ unsigned MCRegisterClass_getRegister(const MCRegisterClass *c, unsigned RegNo)
+ {
+ 	return c->RegsBegin[RegNo];
+diff --git a/MCRegisterInfo.h b/MCRegisterInfo.h
+index 7b9fd9d6e6f31fdb832378db976bdd4b648579de..0c7b71c27d198506f757a0d944e4f92fbfbcd2ba 100644
+--- a/MCRegisterInfo.h
++++ b/MCRegisterInfo.h
+@@ -109,10 +109,45 @@ unsigned MCRegisterInfo_getMatchingSuperReg(const MCRegisterInfo *RI,
+ unsigned MCRegisterInfo_getSubReg(const MCRegisterInfo *RI, unsigned Reg,
+ 				  unsigned Idx);
+ 
++/* Selected generated callers can inline these bounds-checked queries.
++ * MCRegisterInfo.c emits the external definitions from the same bodies. */
++#ifdef CS_REGCLASS_LINKAGE
++CS_REGCLASS_LINKAGE
++const MCRegisterClass *MCRegisterInfo_getRegClass(const MCRegisterInfo *RI,
++						  unsigned i)
++{
++	//assert(i < getNumRegClasses() && "Register Class ID out of range");
++	if (i >= RI->NumClasses)
++		return 0;
++	return &(RI->Classes[i]);
++}
++
++CS_REGCLASS_LINKAGE
++bool MCRegisterClass_contains(const MCRegisterClass *c, unsigned Reg)
++{
++	unsigned InByte = 0;
++	unsigned Byte = 0;
++
++	// Make sure that MCRegisterInfo_getRegClass didn't return 0
++	// (for calls to GETREGCLASS_CONTAIN0)
++	if (!c)
++		return false;
++
++	InByte = Reg % 8;
++	Byte = Reg / 8;
++
++	if (Byte >= c->RegSetSize)
++		return false;
++
++	return (c->RegSet[Byte] & (1 << InByte)) != 0;
++}
++
++#else
+ const MCRegisterClass *MCRegisterInfo_getRegClass(const MCRegisterInfo *RI,
+ 						  unsigned i);
+ 
+ bool MCRegisterClass_contains(const MCRegisterClass *c, unsigned Reg);
++#endif
+ 
+ unsigned MCRegisterClass_getRegister(const MCRegisterClass *c, unsigned i);
+ 
+diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
+index a60d3d2465dade0a2ebe909bf4416b3f2858e0c8..216bad4de8c17adb5adfb4e80b073ecab9bbdb6e 100644
+--- a/arch/RISCV/RISCVInstPrinter.c
++++ b/arch/RISCV/RISCVInstPrinter.c
+@@ -24,6 +24,10 @@
+ //
+ //===----------------------------------------------------------------------===//
+ 
++#define CS_REGCLASS_LINKAGE static inline
++#include "../../MCRegisterInfo.h"
++#undef CS_REGCLASS_LINKAGE
++
+ #include <capstone/capstone.h>
+ #include <capstone/platform.h>
+ #include "../../MathExtras.h"

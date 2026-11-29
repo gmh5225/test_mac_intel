@@ -13,12 +13,12 @@
     "increment_sha256": "c6a963146f49d43a7e2b62fb89bb51929e785dd36327ee4b9e77e202ae325124",
     "patch_base": "5c38dd03e3c3ca5f888e5600fd929f44e7db92fd"
   },
-  "queries": {
+  "local": {
     "parent": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-    "commit": "188d979e77639ce599e9fc5d8db946587d940a4a",
-    "tree": "cf5c62adb770b9054d16f730c1199c4b523242d3",
-    "sha256": "7b4c3151dcaa2ab46645feba74eb7712586d0ef8e71f30b7593bb59b878b797d",
+    "commit": "d5a15eece2b5957a620af01471f86482699a8507",
+    "tree": "303f7853f51fecb4e189de55791c0ff159881e30",
+    "sha256": "411aa4195a0773484b8260aae1b17e8c2fbd70fc67f1c2d627599d4474e35b7a",
     "patch_base": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-    "increment_sha256": "7b4c3151dcaa2ab46645feba74eb7712586d0ef8e71f30b7593bb59b878b797d"
+    "increment_sha256": "411aa4195a0773484b8260aae1b17e8c2fbd70fc67f1c2d627599d4474e35b7a"
   }
 }
