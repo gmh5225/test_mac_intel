@@ -1,0 +1,29 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 782a2293..6e727a64 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -233,6 +233,11 @@ if(capstone_enabled_architectures STREQUAL "RISCV")
+     endif()
+ endif()
+ 
++if(capstone_enabled_architectures STREQUAL "AARCH64" AND NOT CAPSTONE_BUILD_DIET)
++    set_property(SOURCE cs.c SStream.c APPEND PROPERTY
++        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_AARCH64_SPLIT_ALIAS_VIEW>")
++endif()
++
+ # These dedicated readers can split an alias mnemonic without moving its leading tab.
+ if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
+    AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+diff --git a/cs.c b/cs.c
+index 00085b20..759b7c40 100644
+--- a/cs.c
++++ b/cs.c
+@@ -986,7 +986,7 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
+ 			     PostPrinter_t postprinter, const uint8_t *code,
+ 			     bool stream_length_valid)
+ {
+-#ifdef CAPSTONE_SPLIT_ALIAS_TEXT
++#if defined(CAPSTONE_SPLIT_ALIAS_TEXT) || defined(CAPSTONE_AARCH64_SPLIT_ALIAS_VIEW)
+ 	const char *text = OS->buffer;
+ #define CS_SPLIT_TEXT text
+ 	/* Alias writers begin their mnemonic with a tab. When splitting a

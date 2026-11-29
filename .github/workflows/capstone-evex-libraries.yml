@@ -1,7 +1,7 @@
-name: Confirm the final PowerPC and RISC-V library and executable identities and repeat all 36 real workloads
+name: Hold the AArch64 record builder constant while timing stream trimming and suffix views on eight ELF executables
 on:
   push:
-    branches: [codex/scoped-dedicated-alias-text]
+    branches: [codex/aarch64-split-helper-placement]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 1644916677548999b3cbeb4c6833a8760dc762ff
+          ref: de1552e856c26859e50020cc5ecd56d860de06ad
           path: source
           persist-credentials: false
       - name: Build from source and time only verified common function boundaries
@@ -40,6 +40,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scoped-dedicated-alias-output-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: aarch64-split-owner-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
