@@ -1,0 +1,12 @@
+diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
+index e232fb4839ddb146147db9c3c37c0818437256be..9dcee2750b04f4f7614472e8b0c8fd1d248f383d 100644
+--- a/arch/X86/X86BatchScan.c
++++ b/arch/X86/X86BatchScan.c
+@@ -358,7 +358,6 @@ X86ScanBatchResult X86_scanNativeBatch(csh ud, const uint8_t *code, size_t size,
+ }
+ 
+ #ifdef X86_I386_VEX2_SCAN_PLAN
+-__attribute__((section(".cs_x86_vex2_scan_fallback")))
+ CAPSTONE_INTERNAL bool X86_decodeVex2ScanFallback(const uint8_t *code, size_t length,
+ 		cs_mode mode, MCInst *instr, uint16_t *size)
+ {

@@ -17,11 +17,17 @@ X86ScanBatchResult measure_scan_batch(unsigned native, csh h, const uint8_t *p, 
 static uint64_t hits;
 uint64_t measure_vex2_hits(void) { return hits; }
 #ifdef COUNT_C5
-extern uint32_t __real_X86_scanVex2Word(const uint8_t *, size_t);
-uint32_t __wrap_X86_scanVex2Word(const uint8_t *p, size_t n)
+#include "arch/X86/X86Disassembler.h"
+extern bool __real_X86_decodeVex2ScanFallback(const uint8_t *, size_t, cs_mode, MCInst *, uint16_t *);
+extern bool __real_X86_decodeGenericScanBase(const uint8_t *, size_t, cs_mode, MCInst *, uint16_t *);
+bool __wrap_X86_decodeVex2ScanFallback(const uint8_t *p, size_t n, cs_mode mode, MCInst *inst, uint16_t *size)
 {
-	uint32_t word = __real_X86_scanVex2Word(p, n);
-	hits += word != 0;
-	return word;
+    ++hits;
+    return __real_X86_decodeVex2ScanFallback(p, n, mode, inst, size);
+}
+bool __wrap_X86_decodeGenericScanBase(const uint8_t *p, size_t n, cs_mode mode, MCInst *inst, uint16_t *size)
+{
+    --hits;
+    return __real_X86_decodeGenericScanBase(p, n, mode, inst, size);
 }
 #endif
