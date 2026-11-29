@@ -1,24 +1,24 @@
 {
   "base": {
-    "commit": "df58c773e9f36040b7685346220570282c92052d",
-    "parent": "1776b87a1888efccab631e062d02f16e2b7ca59e",
-    "tree": "5b5587a199dbefed58afc895d374b99271cd1518",
-    "sha256": "aab0666245b6d8e98b69d65b9da6f35423a332911d20943544635e93fdb9249b"
-  },
-  "wide": {
-    "parent": "df58c773e9f36040b7685346220570282c92052d",
-    "commit": "7bea73de7c61c026d516a6afec199658123ae5c9",
-    "tree": "ca717f0f3d4b4696d699d88237c88d72a56f116c",
-    "sha256": "1f88b597736fc4b48a6a468786f4a10c301ae27411814d40d8710bc425adf0be",
-    "patch_base": "df58c773e9f36040b7685346220570282c92052d",
-    "increment_sha256": "1f88b597736fc4b48a6a468786f4a10c301ae27411814d40d8710bc425adf0be"
-  },
-  "aligned": {
     "commit": "b03edd0e181a95992cad3c93502fbdd3ce4e5df6",
     "parent": "df58c773e9f36040b7685346220570282c92052d",
     "tree": "6ed5e8515033b4024f824857325900a7ac648fdc",
-    "sha256": "b0aedad2d4bbf9db61580ec09315e8c598f77b5cecdd2186fd0575a252e578b5",
-    "patch_base": "7bea73de7c61c026d516a6afec199658123ae5c9",
-    "increment_sha256": "fbf92ab43529ff6841641d110421fe83a522979c471b46a2a2bfaed790db2499"
+    "sha256": "b0aedad2d4bbf9db61580ec09315e8c598f77b5cecdd2186fd0575a252e578b5"
+  },
+  "rip": {
+    "commit": "1e54b188e02c35e6a8d389aa4b975da6ad24c50d",
+    "tree": "b14d86ecb4ba9d1141b9b44de3e4818df9aae511",
+    "parent": "b03edd0e181a95992cad3c93502fbdd3ce4e5df6",
+    "sha256": "45c4557d77ccbf808413dd88d18e417bab46d88e417f9c87914dd7f1d000c154",
+    "patch_base": "b03edd0e181a95992cad3c93502fbdd3ce4e5df6",
+    "increment_sha256": "45c4557d77ccbf808413dd88d18e417bab46d88e417f9c87914dd7f1d000c154"
+  },
+  "address": {
+    "commit": "bf39b162ca8656b24685ca3b31159c0e663450fd",
+    "tree": "a09a94bd0168fec1b5fd724efb9429a4f1abbfeb",
+    "parent": "b03edd0e181a95992cad3c93502fbdd3ce4e5df6",
+    "sha256": "5ac6652200b997c921a16fa642b4deab23d2d926496ed4ca254afc837b6400f7",
+    "patch_base": "1e54b188e02c35e6a8d389aa4b975da6ad24c50d",
+    "increment_sha256": "11367f67d2814476d0b9962606dc0e1a35e04fff1aef2e86f5bc4b1490612960"
   }
 }

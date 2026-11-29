@@ -1,0 +1,13 @@
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 6894dc9db91c5137da8d1501897f203c46fa6bd3..f709e2ffc1ff30fa845fd374905dd2584f2c564a 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -137,7 +137,7 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
+ 			return true;
+ 	}
+ #ifdef X86_VEX2_ARITHMETIC_MEMORY
+-	if (size >= 8 && (code[3] & 0xc7) == 5 &&
++	if (size >= 4 && code[3] < 0xc0 &&
+ 	    writeVexBaseMemory(code, size, 2, insn, insn_size,
+ 			       x86_simple_registers[3]))
+ 		return true;

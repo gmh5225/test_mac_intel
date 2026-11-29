@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e565d13fcde7ee779fc49256900b60803446fee0..7e88cb51b500655ca3251f8af3f67cc4efff954f 100644
+index e565d13fcde7ee779fc49256900b60803446fee0..91debe69d9e3276be9289f59497397bbd361aa99 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1140,8 +1140,15 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -18,6 +18,21 @@ index e565d13fcde7ee779fc49256900b60803446fee0..7e88cb51b500655ca3251f8af3f67cc4
          set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD>")
          set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+@@ -1163,9 +1170,12 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     else()
+         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
+-        # On AArch64 hosts, handle RIP-relative VEX3 sources in the vector fallback.
++        # On AArch64 hosts, reuse the VEX3 memory writer for complete address windows.
++        # Keep the independent i386 iterator on an eight-byte boundary as this writer changes size.
++        set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ALIGN_I386_ITERATOR>")
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RIP_MEMORY>")
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
+     endif()
+ endif()
+ add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
 diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
 index 654caa7e25bc9aed5fceb8eef80c30ee00778e6a..d65bd4ae1da2033bdb336e2571a8576789ed5c45 100644
 --- a/arch/PowerPC/PPCDisassembler.c
@@ -56,10 +71,30 @@ index 8a139246d7856a4de5e64f85e7491fbd32fe8492..45bf8c71deebc2f05f3af23a705cc2ff
  CAPSTONE_INTERNAL bool X86_writePlainEvexRegisters(cs_struct *handle,
  						   const uint8_t *code,
 diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 727b69e9678d9c1e1765b6b5445a905fab15b0ef..c022129543341c80872186ecc30282b6ee58cfd4 100644
+index 727b69e9678d9c1e1765b6b5445a905fab15b0ef..4d4ef968a89e194ec57081227d06b89cedf2c32f 100644
 --- a/arch/X86/X86VectorFallback64.c
 +++ b/arch/X86/X86VectorFallback64.c
-@@ -219,10 +219,17 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -27,7 +27,7 @@
+ #endif
+ 
+ #include "X86GenSimpleOutput.inc"
+-#if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_RIP_MEMORY)
++#if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_BASE_MEMORY)
+ #include "X86VexBaseMemory.h"
+ #endif
+ #define X86_LEGACY_PACKED_MEMORY
+@@ -212,17 +212,26 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 	if (size >= 10 && code[0] == 0x62 && (code[5] & 0xc7) == 5 &&
+ 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
+ 		return true;
+-#ifdef X86_VEX3_RIP_MEMORY
+-	if (size >= 9 && code[0] == 0xc4 && (code[4] & 0xc7) == 5 &&
++#ifdef X86_VEX3_BASE_MEMORY
++	/* Three VEX bytes, opcode, ModR/M and disp32 cover every base
++	 * address handled here. Shorter tails use the ordinary decoder. */
++	if (size >= 9 && code[0] == 0xc4 && code[4] < 0xc0 &&
+ 	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+ 	    writeVexBaseMemory(code, size, 3, insn, insn_size,
  			       x86_simple_registers[3]))
  		return true;
  #endif
@@ -77,6 +112,20 @@ index 727b69e9678d9c1e1765b6b5445a905fab15b0ef..c022129543341c80872186ecc30282b6
  	if (size >= 4 && (code[0] == 0x66 || (code[0] & 0xfe) == 0xf2)) {
  		const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
  		const unsigned offset = 4 + (rex != 0);
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 6c0006afaf1b7da90ef91978e27eb4f12bb01202..d77e3434ba69e91a38a4464b1ef16578d96eb696 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -230,6 +230,9 @@ bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size
+ #endif
+ #endif
+ 
++#ifdef X86_ALIGN_I386_ITERATOR
++__attribute__((aligned(8)))
++#endif
+ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
+ 					size_t *size, uint64_t *address,
+ 					cs_insn *insn)
 diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
 index 3fe8460ff01fb2977252a1fc9d86809ada073ee8..182a664132f18e938c781331601504ecb3dcb5bd 100644
 --- a/arch/X86/X86VexRegisterImmediate.c

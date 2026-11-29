@@ -1,0 +1,41 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 91debe69d9e3276be9289f59497397bbd361aa99..c9800caa7e5a91333afe97c85107a4c1e679e940 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1144,6 +1144,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
+     endif()
++    # The fixed VEX2 reader can share the generated arithmetic memory records.
++    set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
++        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX2_ARITHMETIC_MEMORY>")
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         # The fixed AMD64 fallback has already identified a three-byte VEX prefix.
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 2d21c649739cdd9efc1717a2846e9c8e9c507913..6894dc9db91c5137da8d1501897f203c46fa6bd3 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -29,6 +29,9 @@
+ #include "X86PackedMemoryOutput.h"
+ #include "X86GenSse64RegisterOutput.inc"
+ #include "X86GenVex64PackedMemory.inc"
++#ifdef X86_VEX2_ARITHMETIC_MEMORY
++#include "X86VexBaseMemory.h"
++#endif
+ 
+ #define X86_EXTEND64_MEMORY writeExtendMemory64
+ #include "X86MemoryOutputImpl.h"
+@@ -133,6 +136,12 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
+ 					      size, true))
+ 			return true;
+ 	}
++#ifdef X86_VEX2_ARITHMETIC_MEMORY
++	if (size >= 8 && (code[3] & 0xc7) == 5 &&
++	    writeVexBaseMemory(code, size, 2, insn, insn_size,
++			       x86_simple_registers[3]))
++		return true;
++#endif
+ 	return X86_writeVectorOutput(code, size, insn, insn_size,
+ 				     x86_simple_registers[3], true);
+ }
