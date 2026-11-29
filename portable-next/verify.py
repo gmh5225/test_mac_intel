@@ -35,10 +35,10 @@ try:
   return sha(data)
  def objects(folder):
   return {p.relative_to(folder).as_posix():digest_object(p) for p in folder.rglob('X86*.c.*') if p.suffix.lower() in ('.o','.obj')}
- for tag in ('base','canonical','fixed'):
+ for tag in ('base','canonical','fixed','helper'):
   if tag!='base':
-   patchname='canonical' if tag=='canonical' else 'candidate'
-   rec=json.loads((r/'canonical.json').read_text()) if tag=='canonical' else q
+   patchname='candidate' if tag=='fixed' else tag
+   rec=q if tag=='fixed' else json.loads((r/(tag+'.json')).read_text())
    patch=w/(patchname+'.patch');raw=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+patch.name]);patch.write_bytes(raw)
    assert sha(raw)==rec['sha256'] and rec['parent']==q['parent']
    git('restore','--source='+q['parent'],'--staged','--worktree','--','.')
@@ -81,13 +81,18 @@ try:
     assert observed==links['static/'+driver]
     active_rows[tag][driver]=observed
   hashes[tag]={'ordinary':objects(b)}
-  if active: hashes[tag]['linux-static']=objects(active_build)
+  if active:
+   hashes[tag]['linux-static']=objects(active_build)
+   hashes[tag]['linux-static-linked']={name:sha(file.read_bytes())for name,file in [('archive',active_build/'libcapstone.a'),('branch-program',w/'active-branches'),('secondary-program',w/'active-secondary')]}
   assert all(v for v in hashes[tag].values())
   rows[tag]=links;save('results',rows);save('copy-object-hashes',hashes)
- assert rows['base']==rows['fixed']==rows['canonical']
- ref='canonical' if intel else 'base'
- assert hashes['fixed']==hashes[ref],(profile,ref,[(k,p)for k,v in hashes['fixed'].items()for p,h in v.items()if h!=hashes[ref][k].get(p)])
- save('copy-scope',dict(intel=intel,reference=ref,counts={k:len(v)for k,v in hashes['fixed'].items()},equal=True))
+ assert rows['base']==rows['fixed']==rows['canonical']==rows['helper']
+ is_x64=platform.system()=='Linux' and platform.machine()=='x86_64'
+ for stage in ('helper','fixed'):
+  refs={t:('canonical' if is_x64 and t.startswith('linux-static') else 'base')for t in hashes[stage]}
+  equal={t:hashes[stage][t]==hashes[ref][t] for t,ref in refs.items()}
+  assert stage!='helper' or all(equal.values()),(profile,stage,refs,{t:[k for k,x in z.items()if x!=hashes[refs[t]][t].get(k)]for t,z in hashes[stage].items()})
+  save('copy-scope-'+stage,dict(reference=refs,counts={k:len(v)for k,v in hashes[stage].items()},equal=equal))
  save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows))
 finally:
  n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))

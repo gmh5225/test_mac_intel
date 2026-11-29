@@ -1,49 +1,37 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index e8328cb5..74d68fe0 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1114,6 +1114,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CACHED_OPERAND_ACCESS>")
+         set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CHECK_EVEX_WRITEMASK>")
++        # The i386 base-memory reader has already determined its SIB and displacement lengths.
++        set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_COPY_I386_MEMORY_FIELDS>")
+         # The x86-64 batch scanner needs the instruction address only on fallback.
+         set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BATCH_FALLBACK_ADDRESS>")
 diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
-index 38add9f0..a3b62859 100644
+index 38add9f0..2b131493 100644
 --- a/arch/X86/X86MemoryOutputImpl.h
 +++ b/arch/X86/X86MemoryOutputImpl.h
-@@ -115,7 +115,11 @@ bool X86_writeMemoryOutput(
+@@ -115,7 +115,18 @@ bool X86_writeMemoryOutput(
  	}
  	insn->id = row->id;
  	*insn_size = insn->size = (uint16_t)length;
-+#ifdef X86_COPY_MEMORY_BYTES
-+	X86_COPY_MEMORY_BYTES(insn->bytes, code, length, offset, disp_size);
++#if defined(X86_BASE_ONLY_SIB) && defined(X86_COPY_I386_MEMORY_FIELDS)
++	/* The opcode and ModR/M are followed by an optional SIB and displacement. */
++	memcpy(insn->bytes, code, 2);
++	if (offset == 3)
++		insn->bytes[2] = code[2];
++	if (disp_size == 1)
++		insn->bytes[offset] = code[offset];
++	else if (disp_size == 4)
++		memcpy(insn->bytes + offset, code + offset, 4);
 +#else
  	memcpy(insn->bytes, code, length);
 +#endif
  	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
  	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
  	memset(insn->op_str, 0, sizeof(insn->op_str));
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index d6f533e0..14deb4ea 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -22,9 +22,28 @@
- #include "X86MemoryOutputImpl.h"
- #undef X86_IMMEDIATE_WIDE
- #undef X86_MEMORY_IMMEDIATE
-+#if defined(__APPLE__) && defined(__x86_64__) && defined(__clang__)
-+/* Bare i386 base-memory instructions occupy two through seven bytes.
-+ * Overlapping copies stop exactly at the checked instruction boundary. */
-+static inline void copyMemory32Bytes(uint8_t *out, const uint8_t *code,
-+				     unsigned length)
-+{
-+	if (length >= 4) {
-+		memcpy(out, code, 4);
-+		memcpy(out + length - 4, code + length - 4, 4);
-+	} else {
-+		memcpy(out, code, 2);
-+		out[length - 1] = code[length - 1];
-+	}
-+}
-+
-+#define X86_COPY_MEMORY_BYTES(out, code, length, offset, disp_size) \
-+	copyMemory32Bytes(out, code, length)
-+#endif
- #define X86_BASE_ONLY_SIB
- #include "X86MemoryOutputImpl.h"
- #undef X86_BASE_ONLY_SIB
-+#undef X86_COPY_MEMORY_BYTES
- 
- #define X86_EXTEND32_MEMORY writeExtendMemory32
- #include "X86MemoryOutputImpl.h"
