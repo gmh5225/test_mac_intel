@@ -1,8 +1,21 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8d525a08..bb7e4207 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FIXED_MASKED_SUFFIX>")
+     else()
++        set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ALIGN_PREDICATE_ENTRY>")
+         # On AArch64 hosts, handle RIP-relative VEX3 sources in the vector fallback.
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RIP_MEMORY>")
 diff --git a/arch/X86/X86InstPrinterCommon.c b/arch/X86/X86InstPrinterCommon.c
-index 2ee82ef7..b7b32551 100644
+index 2ee82ef7..a55a1aad 100644
 --- a/arch/X86/X86InstPrinterCommon.c
 +++ b/arch/X86/X86InstPrinterCommon.c
-@@ -215,7 +215,8 @@ void printSSEAVXCC(MCInst *MI, unsigned Op, SStream *O)
+@@ -215,11 +215,17 @@ void printSSEAVXCC(MCInst *MI, unsigned Op, SStream *O)
  			MI->flat_insn->detail->x86.avx_cc = X86_AVX_CC_INVALID;
  		break;
  	default:
@@ -12,6 +25,15 @@ index 2ee82ef7..b7b32551 100644
  		break;
  	}
  }
+ 
++#ifdef X86_ALIGN_PREDICATE_ENTRY
++/* Keep the following predicate printer on an eight-byte boundary when
++ * the preceding AVX alias printer changes size. */
++__attribute__((aligned(8)))
++#endif
+ void printXOPCC(MCInst *MI, unsigned Op, SStream *O)
+ {
+ 	int64_t Imm = MCOperand_getImm(MCInst_getOperand(MI, Op));
 diff --git a/tests/unit/x86_evex_vpcmp_id.c b/tests/unit/x86_evex_vpcmp_id.c
 index dfa9b451..37732962 100644
 --- a/tests/unit/x86_evex_vpcmp_id.c

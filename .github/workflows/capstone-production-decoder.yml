@@ -1,7 +1,7 @@
-name: Verify canonical AVX predicate IDs in the real NeverD decoder with source-built fork LLVM
+name: Verify public predicate IDs and NeverD width normalization in the source-built LLVM production decoder
 on:
   push:
-    branches: [codex/vcmp-actual-neverd-products]
+    branches: [codex/normalized-compare-end-to-end]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vcmp-family-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: canonical-compare-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

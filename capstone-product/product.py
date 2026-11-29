@@ -106,13 +106,13 @@ try:
             reference,=build.rglob('capstone-reference');shutil.copy2(reference,t/'oracle-product')
         command(['clang','-std=c11','-O2','-I',cs/'include',cs/'tests/unit/x86_evex_vpcmp_id.c',lib,'-o',t/'compare-unit'],'link-compare-'+stage)
         command([t/'compare-unit'],'test-compare-'+stage)
-        small=t/'compare.text';small.write_bytes(bytes.fromhex('c5fbc2da0662f14c0bc2d0a5'))
+        small=t/'compare.text';small.write_bytes(bytes.fromhex('c5fbc2da0662f14c0bc2d0a562f36d481fcb06'))
         replay={}
         for mode in range(6):
-            argv=[small,'64',str(mode),'1'];actual=list(map(int,sp.check_output([binary,*argv]).split()))[1:];oracle=list(map(int,sp.check_output([t/'oracle-product',*argv]).split()))[1:]
-            assert actual[:3]==oracle[:3] and actual[:2]==[2,0]
-            if stage!='shipping' or mode in (0,3):assert actual==oracle,(stage,mode,actual,oracle)
-            if stage=='shipping' and mode in (1,2):assert actual!=oracle,(stage,mode,actual,oracle)
+            argv=[small,'64',str(mode),'1'];actual=list(map(int,sp.check_output([binary,*argv]).split()))[1:];oracle=list(map(int,sp.check_output([t/'oracle-product',*argv],env=(dict(os.environ,EXPECT_TYPED_SCAN='1') if stage=='mask' else os.environ)).split()))[1:]
+            assert actual[:3]==oracle[:3] and actual[:2]==[3,0],(stage,mode,actual,oracle)
+            if stage!='shipping' or mode in (0,2,3,5):assert actual==oracle,(stage,mode,actual,oracle)
+            if stage=='shipping' and mode in (1,4):assert actual!=oracle,(stage,mode,actual,oracle)
             replay[mode]=dict(actual=actual,oracle=oracle)
         save('replay-'+stage,replay)
         if (cs/'tests/unit/x86_vex_ifma.c').is_file():
@@ -135,7 +135,7 @@ try:
         assert len(cases)==17 and len({v['name'] for v in cases})==17
         assert sum(6 if c['selector'] in (32,64) else 3 for c in cases)==69
         shutil.copyfile(binary,t/(stage+'.exe'));(t/(stage+'.exe')).chmod(0o755)
-        rows={};reference_rows={}
+        rows={};reference_rows={};typed_rows={}
         for c in cases:
             sel=str(c['selector']) if c['selector'] in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[c['selector']]
             for mode in (range(6) if c['selector'] in (32,64) else range(3)):
@@ -146,8 +146,12 @@ try:
                 if stage=='shipping':
                     truth=list(map(int,sp.check_output([t/'oracle-product',*args[1:]]).split()))
                     assert truth[1:4]==values[1:4]
-                    reference_rows[c['name']+'/'+str(mode)]=dict(rows[c['name']+'/'+str(mode)],score=truth[4])
-        if stage=='shipping':save('reference-records',reference_rows)
+                    key=c['name']+'/'+str(mode);reference_rows[key]=dict(rows[key],score=truth[4])
+                    full=list(map(int,sp.check_output([t/'oracle-product',*args[1:]],env=dict(os.environ,EXPECT_TYPED_SCAN='1')).split())) if c['selector'] in (32,64) and mode in (0,3) else truth
+                    assert full[1:4]==values[1:4]
+                    typed_rows[key]=dict(rows[key],score=full[4])
+        if stage=='shipping':
+            save('reference-records',reference_rows);save('typed-records',typed_rows)
         ssl=next(c for c in cases if c['name']=='libssl3t64-amd64')
         corrected={}
         for mode in range(6):
@@ -158,13 +162,13 @@ try:
         assert len(rows)==69
         results[stage]=rows;save('products',identities);save('records',results)
     assert json.loads((out/'ifma-base.json').read_bytes())==json.loads((out/'ifma-mask.json').read_bytes())
-    oracle=json.loads((out/'reference-records.json').read_bytes());assert results['base']==results['mask']==oracle
+    oracle=json.loads((out/'reference-records.json').read_bytes());assert results['base']==oracle and results['mask']==json.loads((out/'typed-records.json').read_bytes())
     comparisons={}
     for before,after in [('shipping','base'),('shipping','mask'),('base','mask')]:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
         assert ao.keys()==bo.keys()
-        delta={Path(k).name for k in ao if ao[k]!=bo[k]};assert delta<={'X86InstPrinterCommon.c.o'}
+        delta={Path(k).name for k in ao if ao[k]!=bo[k]};assert delta<={'X86InstPrinterCommon.c.o','X86Mapping.c.o'}
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.

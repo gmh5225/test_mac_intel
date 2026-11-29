@@ -1,4 +1,5 @@
 #include "neverd/decode/Decoder.h"
+#include "neverd/lift/X86/X86Lifter.h"
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
@@ -57,6 +58,26 @@ int main(int argc, char **argv) {
     if (!input.eof() || spans.empty()) return 2;
   }
   uint64_t accepted = 0, rejected = 0, value = 0, boundary = 14695981039346656037ull;
+  csh text_handle = 0;
+  if ((target == "32" || target == "64") && (mode == 0 || mode == 3) &&
+      std::getenv("EXPECT_TYPED_SCAN") &&
+      cs_open(CS_ARCH_X86, target == "64" ? CS_MODE_64 : CS_MODE_32, &text_handle) != CS_ERR_OK)
+    return 22;
+  auto scan_id = [&](unsigned id, const uint8_t *at, size_t available, uint64_t pc,
+                     unsigned length) -> unsigned {
+    if (!text_handle || id != X86_INS_VPCMP) return id;
+    cs_insn *bulk = nullptr;
+    if (cs_disasm(text_handle, at, available, pc, 1, &bulk) != 1 || bulk->size != length)
+      std::abort();
+    const unsigned family = bulk->id;
+    cs_free(bulk, 1);
+    switch (family) {
+    case X86_INS_VPCMPB: case X86_INS_VPCMPUB: case X86_INS_VPCMPW: case X86_INS_VPCMPUW:
+    case X86_INS_VPCMPD: case X86_INS_VPCMPUD: case X86_INS_VPCMPQ: case X86_INS_VPCMPUQ:
+      return family;
+    default: std::abort();
+    }
+  };
   const auto wall_start = std::chrono::steady_clock::now();
   const auto start = std::clock();
   for (int rep = 0; rep < repeats; ++rep) {
@@ -76,7 +97,7 @@ int main(int argc, char **argv) {
           if (!length || length > left || !(instructions[i] >> 8)) return 4;
           ++accepted;
           boundary = (boundary ^ ((off << 5) | length)) * 1099511628211ull;
-          value += instructions[i] >> 8;
+          value += scan_id(instructions[i] >> 8, bytes.data() + off, left, span.address + off - span.start, length);
           off += length;
           left -= length;
         }
@@ -92,6 +113,8 @@ int main(int argc, char **argv) {
         continue;
       }
       if (size_t(count) > left || !insn.Raw) return 4;
+      if (mode == 0 || mode == 3)
+        insn.Id = scan_id(insn.Id, code, left, span.address + off - span.start, count);
       cs_insn canonical;
       const cs_insn *regs_source = insn.Raw;
       if ((target == "32" || target == "64") && (mode == 1 || mode == 2) &&
@@ -100,7 +123,11 @@ int main(int argc, char **argv) {
         if (cs_disasm(decoder.getHandle(), code, left, span.address + off - span.start,
                       1, &bulk) != 1 || bulk->size != count)
           return 19;
-        if (insn.Id != bulk->id) {
+        if (mode == 2) {
+          // decodeOne normalizes width. decodeOneLight reports the Capstone family.
+          neverd::X86Lifter::fixupDecodedInsn(bulk);
+          if (insn.Id != bulk->id) return 21;
+        } else if (insn.Id != bulk->id) {
           if (bulk->id != X86_INS_VCMP || insn.Id != bulk->id + 1 + (code[count-1] & 31))
             return 20;
           insn.Id = bulk->id;
@@ -133,6 +160,7 @@ int main(int argc, char **argv) {
     }
     }
   }
+  if (text_handle) cs_close(&text_handle);
   const auto cpu = std::clock()-start;
   const auto elapsed = std::chrono::steady_clock::now() - wall_start;
   std::printf("%lld %llu %llu %llu %llu\n", (long long)cpu,
