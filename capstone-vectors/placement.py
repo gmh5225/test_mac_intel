@@ -67,25 +67,31 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
     for tag in stages:
         shutil.copyfile(out(tag),out(tag+'-copy'))
     save('placement',dict(archives=archives,images=images,source=sources,original_shift=delta,second_address=y2,first_section=first,static_padding=pads))
-    selected={'putty-32-0.85':(0,1,2),'libssl3t64-i386':(1,2),'jpeg-avx2-i386':(1,2),'openssl-expanded':(1,2)}
-    cycles={};fixed=FixedProgram(w,'score',save);affinity=['setarch',arch,'-R']
-    for name,modes in selected.items():
-        for mode in modes:
-            case=name+'/'+str(mode);_,data,ix,bits=cases[case]
-            tags=[s+'/'+api+copy for s in stages for api in ('private','capstone')for copy in ('','-copy')]
-            def visit(t,reps):
-                s,api=t.split('/');copy=api.endswith('-copy');api=api.removesuffix('-copy')
-                return list(map(int,get(*affinity,fixed.select(s+('-copy' if copy else '')),api,str(mode),str(reps),data,ix,bits).split()))
-            once={t:visit(t,1)for t in tags};assert len({tuple(x[2:5])for x in once.values()})==1
-            reps=max(1,math.ceil(5e6/min(x[0]for x in once.values())));dig={t:visit(t,reps)[2:]for t in tags}
-            assert all(dig[t]==dig['base/'+t.split('/')[1].removesuffix('-copy')]for t in tags)
-            rng=random.Random('evex ELF placement '+case);blocks=[]
-            for _ in range(19):
-                rng.shuffle(tags);block={}
-                for tag in tags+tags[::-1]:
-                    z=visit(tag,reps);assert dig[tag]==z[2:] and min(z[:2])>0
-                    sums=block.setdefault(tag,[0,0]);sums[0]+=z[0];sums[1]+=z[1]
-                blocks.append(block)
-            cycles[case]=dict(repetitions=reps,checks=dig,blocks=blocks);save('timings',cycles)
-    save('complete',dict(complete=True,source=sources,cases=len(cycles),isa=arch,delta=delta,cpu=get('lscpu')))
+    # Toggle collection at the API function in the existing timed ELF. Count
+    # both warm-up and timed traversals. The original driver needs no probes.
+    from counter import profile
+    import collections,re
+    windows=json.loads((r/'windows.json').read_bytes())[arch]
+    keep=[k for k in windows if k.startswith('putty-32-0.85/') or (k.startswith('openssl-expanded/')and k.endswith('/bypass'))]
+    assert len(keep)==6
+    counts={}
+    for tag in stages:
+        counts[tag]={}
+        for key in keep:
+            name,mode,kind=key.split('/');_,data,_,bits=cases[name+'/'+mode];view=windows[key];ix=w/'work-window.tsv'
+            ix.write_text(''.join('%d %d %d\n'%tuple(row) for row in view['windows']))
+            assert sha(ix)==view['span_sha'];row={}
+            for api,fn in [('private','X86_disasmIterText'),('capstone','cs_disasm_iter')]:
+                args=[out(tag),api,mode,'1',data,ix,bits]
+                ordinary=list(map(int,get(*args).split()))[2:];assert ordinary[:3]==view['checks']
+                dump=w/'epoch-counts'
+                cmd=['valgrind','--tool=callgrind','--collect-atstart=no','--toggle-collect='+fn,'--cache-sim=yes','--branch-sim=yes','--dump-instr=no','--dump-line=yes','--compress-pos=no','--compress-strings=no','--callgrind-out-file='+str(dump),'--log-file='+str(w/'callgrind.log'),*args]
+                metrics=list(map(int,get(*cmd).split()))[2:];assert metrics==ordinary
+                perf=profile(dump);by=collections.Counter();ix_ir=perf['events'].index('Ir')
+                for sym,values in perf['exclusive'].items():by[re.sub(r"'\d+$",'',sym)]+=values[ix_ir]
+                assert by[fn]>0,(key,tag,fn,by.most_common(5))
+                row[api]=dict(checks=ordinary,records=ordinary[0]*2,events=dict(zip(perf['events'],perf['totals'])),exclusive_ir=dict(by),entry=fn)
+                dump.unlink()
+            counts[tag][key]=row;save('work',counts)
+    save('complete',dict(complete=True,source=sources,isa=arch,delta=delta,windows=keep,observed_elfs={k:sha(out(k))for k in stages}))
 

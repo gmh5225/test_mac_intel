@@ -1,7 +1,7 @@
-name: Separate PE32 throughput changes from EVEX source changes with matched native link addresses
+name: Count executed work in original PE32 public and private ELF entry points at controlled addresses
 on:
   push:
-    branches: [codex/pe32-evex-address-placebo]
+    branches: [codex/pe32-evex-private-work]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -13,8 +13,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -58,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-evex-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-evex-work-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
