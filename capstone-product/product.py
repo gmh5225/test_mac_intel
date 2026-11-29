@@ -12,7 +12,7 @@ def git(path,*args):return sp.check_output(['git','-C',path,*args],text=True).st
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 m=json.loads((r/'source.json').read_text());dev=m['dev']
 assert git(nd,'rev-parse','HEAD')==dev and git(cs,'rev-parse','HEAD')==m['checkout']
-assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('shipping','base','mask'))
+assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('shipping','base'))
 assert git(cs,'write-tree')==git(cs,'rev-parse','HEAD^{tree}')
 llvm=git(ll,'rev-parse','HEAD');remote=git(ll,'ls-remote','origin','refs/heads/main').split()[0];assert llvm==remote
 save('source',dict(m,llvm=llvm,main_at_start=remote,prebuilt=False))
@@ -64,9 +64,9 @@ try:
     command(['clang++','-std=c++20','-fsyntax-only','-I',nd/'include','-I',ll/'llvm/include','-I',build/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp'],'probe-compile-check',nd)
     targets=['NeverDX86DecodeDetailTests','NeverDX86MpxEncodingTests','NeverDX86NoIndexAddressTests']
     identities={};results={}
-    for stage in ('shipping','base','mask'):
+    for stage in ('shipping','base'):
         git(cs,'restore','--source','HEAD','--worktree','--staged','--','.')
-        patches={name:([name] if m[name]['commit']!=m['checkout'] else []) for name in ('shipping','base','mask')}
+        patches={name:([name] if m[name]['commit']!=m['checkout'] else []) for name in ('shipping','base')}
         for name in patches[stage]:
             command(['git','apply','--index',r/(name+'.patch')],'apply-'+stage+'-'+name,cs)
         assert git(cs,'write-tree')==m[stage]['tree']
@@ -81,7 +81,7 @@ try:
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
-        if stage in ('base','mask'):
+        if stage=='base':
             import re
             from elftools.elf.elffile import ELFFile
             spec=json.loads((r/('words-'+stage+'.json')).read_bytes())
@@ -110,6 +110,7 @@ try:
         assert len(cases)==17 and len({v['name'] for v in cases})==17
         assert sum(6 if c['selector'] in (32,64) else 3 for c in cases)==69
         shutil.copyfile(binary,t/(stage+'.exe'));(t/(stage+'.exe')).chmod(0o755)
+        shutil.copyfile(next(build.rglob('X86ATTInstPrinter.c.o')),t/(stage+'.o'))
         rows={}
         for c in cases:
             sel=str(c['selector']) if c['selector'] in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[c['selector']]
@@ -122,74 +123,17 @@ try:
         corrected={}
         for mode in range(6):
             argv=[binary,ssl['path'],'64',str(mode),'1',r/'recovered-ifma.tsv']
-            vals=list(map(int,sp.check_output(argv,text=True).split()));assert len(vals)==5 and (vals[1:3]==[3277,0])==(stage=='mask'),(stage,mode,vals)
+            vals=list(map(int,sp.check_output(argv,text=True).split()));assert len(vals)==5 and (vals[1:3]==[3277,0])==False,(stage,mode,vals)
             corrected[mode]=vals[1:]
         save('ifma-'+stage,corrected)
         assert len(rows)==69
         results[stage]=rows;save('products',identities);save('records',results)
-    assert json.loads((out/'ifma-base.json').read_bytes())==json.loads((out/'ifma-shipping.json').read_bytes())
-    assert all(fields==results['shipping'] for fields in results.values())
-    comparisons={}
-    for before,after in [('shipping','base'),('shipping','mask'),('base','mask')]:
-        a,b=identities[before],identities[after]
-        assert a['objects'].keys()==b['objects'].keys()
-        delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        if after=='mask':assert 'X86DisassemblerDecoder.c.o' in delta and all(k.startswith('X86')for k in delta),delta
-        else:assert delta==({'X86ATTInstPrinter.c.o'} if os.uname().machine=='x86_64' else set()),delta
-        comparisons[before+'/'+after]=sorted(delta)
-    assert set(comparisons['shipping/mask'])==set(comparisons['shipping/base'])|set(comparisons['base/mask'])
-    save('checked-objects',comparisons)
-    # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
-    from product_layout import all_functions
-    funcs={stage:all_functions(t/(stage+'.exe')) for stage in ('shipping','base','mask')}
-    delta={}
-    for previous,next_stage in [('shipping','base'),('base','mask')]:
-        x,y=funcs[previous],funcs[next_stage]
-        keys=set(x)|set(y)
-        changed={k:[x.get(k),y.get(k)] for k in sorted(keys) if x.get(k)!=y.get(k)}
-        delta[previous+'/'+next_stage]=dict(total=len(keys),changed=changed)
-    save('all-function-changes',delta)
-    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    image=t/'selected';shutil.copy2(t/'base.exe',image);ino=image.stat().st_ino
-    blobs={k:(t/(k+'.exe')).read_bytes() for k in ('shipping','base','mask')}
-    for tag in ('shipping','base','mask'):blobs[tag+'_copy']=blobs[tag]
-    total=max(map(len,blobs.values()));blobs={k:v+bytes(total-len(v)) for k,v in blobs.items()}
-    block=4096;diff=[n for n in range(0,total,block) if len({v[n:n+block] for v in blobs.values()})>1]
-    assert bool(diff) == any(comparisons.values())
-    if not diff:diff=[0]
-    image.write_bytes(blobs['base']);checked={}
-    def execute(k,c,mode,reps):
-        with image.open('r+b',buffering=0) as f:
-            for at in diff:
-                f.seek(at);part=blobs[k][at:at+block];assert f.write(part)==len(part)
-        assert image.stat().st_ino==ino and image.stat().st_size==total
-        if k not in checked:
-            checked[k]=sha(image);assert checked[k]==hashlib.sha256(blobs[k]).hexdigest()
-        sel=str(c['selector']) if c['selector'] in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[c['selector']]
-        args=['setarch',os.uname().machine,'-R',image,c['path'],sel,str(mode),str(reps),*([c['intervals']] if 'intervals'in c else [])]
-        values=list(map(int,sp.check_output(args,text=True,env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
-        assert len(values)==6 and min(values[0],values[-1])>0
-        return values[:-1],values[-1]
-    rng=random.Random(3849);timings={}
-    for c in cases:
-        for mode in (range(6) if c['selector'] in (32,64) else range(3)):
-            key=c['name']+'/'+str(mode)
-            first,_=execute('base',c,mode,1)
-            reps=max(1,round(15000/first[0]));expected=execute('base',c,mode,reps)[0][1:]
-            focus=c['name'].startswith('ppc64el-') or c['name'] in ('putty-64-0.85','putty-32-0.85','libssl3t64-i386','libmvec-amd64','jpeg-avx2-i386')
-            count=35 if (mode in (4,5) and c['selector'] in (32,64)) else 17;cycles=[]
-            for rep in range(count):
-                order=list(blobs);rng.shuffle(order);trial={k:[]for k in order}
-                for stage in order+order[::-1]:
-                    sample,wall=execute(stage,c,mode,reps)
-                    assert sample[1:]==expected,(key,stage,reps,sample,expected)
-                    trial[stage].append([sample[0],wall])
-                cycles.append(trial)
-            timings[key]=dict(cycles=cycles,reps=reps,fields=expected,sha=c['text_sha256']);save('timings',timings)
-            print('Timed',key,len(timings),'of 69',flush=True)
-    assert set(checked)==set(blobs) and checked['shipping']==checked['shipping_copy'] and checked['mask']==checked['mask_copy'] and (checked['shipping']!=checked['base'])==bool(comparisons['shipping/base'])
-    assert all(checked[k+'_copy']==checked[k] for k in ('base','mask','shipping'))
-    save('fixed-image',dict(inode=ino,verified=checked,bytes=total,blocks=len(diff)))
-    save('complete',dict(complete=True,inputs=len(cases),workloads=len(timings),llvm=llvm,dev=dev,source=m,active=True))
+    assert results['shipping']==results['base']
+    assert identities['shipping']['objects'].keys()==identities['base']['objects'].keys()
+    changed=[n for n,h in identities['shipping']['objects'].items()if h!=identities['base']['objects'][n]]
+    assert len(changed)==1 and Path(changed[0]).name=='X86ATTInstPrinter.c.o'
+    from layout_study import compare
+    compare(r,t,build,nd,cases,lib,binary,build/changed[0],save,command)
 finally:
-    size=sum(f.stat().st_size for f in t.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(t);save('cleanup',dict(bytes=size,removed=not t.exists()))
+    size=sum(f.stat().st_size for f in t.rglob('*')if f.is_file()and not f.is_symlink())
+    shutil.rmtree(t);save('cleanup',dict(bytes=size,removed=not t.exists()))

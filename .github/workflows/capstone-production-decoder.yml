@@ -1,7 +1,7 @@
-name: Qualify generated AT&T format words separately on shipping and corrected IFMA source trees
+name: Measure code and data placement independently in the full source-built NeverD product on native x86-64
 on:
   push:
-    branches: [codex/neverd-att-words-and-ifma]
+    branches: [codex/isolate-att-product-code-and-data-placement]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -11,18 +11,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04-arm
-            cc: clang
-            replica: 1
           - os: ubuntu-24.04
             cc: clang
             replica: 2
           - os: ubuntu-24.04
             cc: clang
             replica: 3
-          - os: ubuntu-24.04-arm
-            cc: clang
-            replica: 4
     runs-on: ${{ matrix.os }}
     timeout-minutes: 235
     steps:
@@ -76,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-word-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: att-placement-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
