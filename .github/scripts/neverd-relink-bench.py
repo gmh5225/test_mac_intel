@@ -30,8 +30,8 @@ windows = sys.platform == "win32"
 suffix = ".exe" if windows else ""
 locations = [Path(arg).resolve() for arg in sys.argv[3:5]]
 if not locations:
-    locations = [p / "r21-bin", p / "r22-bin"]
-toolchains = dict(zip(("r21", "r22"), locations, strict=True))
+    locations = [p / "r22-bin", p / "r23-bin"]
+toolchains = dict(zip(("r22", "r23"), locations, strict=True))
 full_pair = os.environ.get("NEVERD_PAIR_FULL_INSTALLATIONS") == "1"
 cli = p.parent / "bin" / ("neverd" + suffix)
 clis = {label: folder / ("neverd" + suffix) if full_pair else cli for label, folder in toolchains.items()}
@@ -58,14 +58,11 @@ for label, executable in clis.items():
         assert any(str(folder) in line and "libneverd" in line for line in probe.stderr.splitlines())
     cli_envs[executable] = env
     provenance[label] = record
-if full_pair and "neverd" in provenance["r21"]:
-    old_dependencies = dict(provenance["r21"]["dependencies"])
-    new_dependencies = dict(provenance["r22"]["dependencies"])
-    assert old_dependencies.pop("third_party/capstone") == "c0dd4b7f60f55de69a91a4fbcd1f6834ef5a6387"
-    assert new_dependencies.pop("third_party/capstone") == "325a07b449964fa897a9805fd492936f0bbc2aa7"
-    assert old_dependencies == new_dependencies
-    assert new_dependencies['third_party/unicorn'] == 'c3b31533f0707790afbb294427d6a99d7232259a'
-    assert new_dependencies['signatures'] == 'ef1af4c1447bbb38a227335c51e8afc7631772f0'
+if full_pair and "neverd" in provenance["r22"]:
+    assert provenance["r22"]["dependencies"] == provenance["r23"]["dependencies"]
+    assert provenance["r23"]["dependencies"]['third_party/capstone'] == '727dc6bbcc62f8c695b6700e2e434cabbe8537db'
+    assert provenance["r23"]["dependencies"]['third_party/unicorn'] == 'c3b31533f0707790afbb294427d6a99d7232259a'
+    assert provenance["r23"]["dependencies"]['signatures'] == 'ef1af4c1447bbb38a227335c51e8afc7631772f0'
 rng = random.Random(20261126)
 rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 32
 receipt = sys.argv[2] if len(sys.argv) > 2 else "perf.json"
@@ -109,13 +106,13 @@ def measure(commands):
 def report(rows):
     result = {}
     for key in ("cpu", "wall"):
-        ratios = [(r["r22"][key] / r["r21"][key] - 1) * 100 for r in rows]
+        ratios = [(r["r23"][key] / r["r22"][key] - 1) * 100 for r in rows]
         estimates = sorted(
             stats.median(rng.choices(ratios, k=len(ratios))) for _ in range(6000)
         )
         result[key] = {
-            "r21_s": stats.median(r["r21"][key] for r in rows),
             "r22_s": stats.median(r["r22"][key] for r in rows),
+            "r23_s": stats.median(r["r23"][key] for r in rows),
             "paired_pct": stats.median(ratios),
             "median_95_pct": [estimates[149], estimates[5849]],
             "iqr_pct": [stats.quantiles(ratios)[0], stats.quantiles(ratios)[2]],
@@ -143,7 +140,7 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
     for pf in matrix:
         folder = base / pf.name
         folder.mkdir()
-        builder = toolchains["r22"]
+        builder = toolchains["r23"]
         args = SimpleNamespace(mc=builder / ("llvm-mc" + suffix), llc=builder / ("llc" + suffix))
         objects = (
             m.build_linkage_objects(args, folder, pf, m.run)
@@ -235,7 +232,7 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
             for control in ((True, False) if reverse_modes else (False, True)):
                 row = {"order": order, "reverse_modes": reverse_modes}
                 for label in order:
-                    row[label] = measure(commands[k]["r22" if control else label])
+                    row[label] = measure(commands[k]["r23" if control else label])
                 (same_rows if control else rows)[k].append(row)
     for path, wanted in references.items():
         assert m.digest(Path(path)) == wanted, path
@@ -249,14 +246,14 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
         cli_sha256={label: m.digest(path) for label, path in clis.items()} if full_pair else m.digest(cli),
         sources=provenance,
         programs=know,
-        cli_commands_per_trial=sum(len(commands[k]["r21"]) for k in public_kinds),
+        cli_commands_per_trial=sum(len(commands[k]["r22"]) for k in public_kinds),
         installations={label: folder.name for label, folder in toolchains.items()},
         rounds=rounds,
         summary={k: report(v) for k, v in rows.items()},
         samples=rows,
         same_installation_samples=same_rows,
         same_installation_summary={k: report(values) for k, values in same_rows.items()},
-        commands_per_shape={k: len(commands[k]["r21"]) for k in public_kinds},
+        commands_per_shape={k: len(commands[k]["r22"]) for k in public_kinds},
     )
     m.encode(p / receipt, result)
     print(json.dumps(result["summary"], indent=2))

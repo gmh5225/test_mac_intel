@@ -1,14 +1,14 @@
 name: MIPS native Release CLI comparison
 on:
   push:
-    branches: [codex/mips-public-cost-ee43068c1aec]
+    branches: [codex/mips-r23-cost-7158506a1bd0]
 permissions:
   contents: read
 env:
-  BASE_PROJECT: 54f38f55207ff3f40858196e41caa6e6bbfbd3e8
-  NEW_PROJECT: ee43068c1aec46f6e473d3f09af748149228d4eb
-  BASE_LLVM: a4fd66862e9367b2bc1d10286ce9e4fc6f81c83c
-  NEW_LLVM: c1cc128e790dbd381c80d93c0fea2d79261cfa09
+  BASE_PROJECT: 84d40712ee03fcf2ed4fd45f3274d6b9883d2094
+  NEW_PROJECT: 7158506a1bd089218fc0589ce4a57d1546b935de
+  BASE_LLVM: c1cc128e790dbd381c80d93c0fea2d79261cfa09
+  NEW_LLVM: 0ccdf2738499c52055a83cc962cd71bc2356b499
 jobs:
   compare:
     strategy:
@@ -81,10 +81,10 @@ jobs:
           suffix=
           if [[ "$RUNNER_OS" == Windows ]]; then suffix=.exe; fi
           if [[ "$RUNNER_OS" == Linux ]]; then extra+=('-DCMAKE_CXX_FLAGS=--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/14'); fi
-          for release in r21 r22; do
+          for release in r22 r23; do
             rev="$BASE_PROJECT"
             fork="$BASE_LLVM"
-            if [[ "$release" == r22 ]]; then rev="$NEW_PROJECT"; fork="$NEW_LLVM"; fi
+            if [[ "$release" == r23 ]]; then rev="$NEW_PROJECT"; fork="$NEW_LLVM"; fi
             git -C project checkout --detach "$rev"
             git -C project submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures
             git -C llvm-src checkout --detach "$fork"
@@ -114,8 +114,8 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then rounds=96; fi
           cp .github/scripts/neverd-relink-bench.py "$dest/bench.py"
           cp .github/scripts/neverd_windows_child_cpu.py "$dest/"
-          mv pair-installs/r21 "$dest/slot-0"
-          mv pair-installs/r22 "$dest/slot-1"
+          mv pair-installs/r22 "$dest/slot-0"
+          mv pair-installs/r23 "$dest/slot-1"
           python "$dest/bench.py" "$rounds" pairs-0.json "$dest/slot-0" "$dest/slot-1"
           mv "$dest/slot-0" "$dest/staged"
           mv "$dest/slot-1" "$dest/slot-0"
