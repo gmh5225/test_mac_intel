@@ -1,7 +1,7 @@
-name: Verify every register class, prefix guard and final operand record against the original canonical bulk decoder
+name: Compare option-bound public x86 cursors and readers across guarded inputs, real programs and mode changes
 on:
   push:
-    branches: [codex/guarded-public-register-domain]
+    branches: [codex/option-bound-public-domains]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 727dc6bbcc62f8c695b6700e2e434cabbe8537db
+          ref: 037c6c53bd28aeb95da08d362e54f5e50e382c21
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 56c03e478063f8e122ca2100e8452191ff081989
+          ref: a8a4e8af2e70961009aa6339f00965c938f4214c
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-typed-pair-guards-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: bound-public-domains-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
