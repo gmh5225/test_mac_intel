@@ -65,50 +65,11 @@ try:
         for mode in (0,1,2):
             cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==18
-    held=w/'retained-cargo';held.mkdir()
-    for item in ('Cargo.toml','Cargo.lock'):shutil.copyfile(ad/item,held/item)
-    shutil.copyfile(r/'retained.rs',held/'iced.rs')
-    run('cargo','build','--release','--locked',cwd=held)
-    (w/'bulk_shared.h').write_text((r/'bulk.cpp').read_text().split('static void plan(')[0])
-    retained=w/'retained'
-    run('clang++','-std=c++17','-O3','-DNDEBUG','-I',base/'include','-I',w,r/'retained.cpp',lib,held/'target/release/libiced_compare.a',*flags,'-o',retained)
-    reference=rd(r/'retained-reference.json')
-    methods=('time','intel','fast','fast-fresh')
-    receipts={};timing={};natural={}
-    cpuid=get('lscpu');save('allocation-sources',dict(revision=m['checkout_commit'],iced=m['iced_revision'],neverd=dev,program=sha(retained),library=sha(lib),active_cpu=sorted(os.sched_getaffinity(0)),cpu=cpuid))
-    for name in ('putty-32-0.85','putty-64-0.85','libmvec-amd64','libssl3t64-i386'):
-        unused,text,bounds,guest=cases[name+'/0']
-        for detail in (0,1):
-            key=name+'/'+str(detail)
-            for limit in (0,64,1024):
-                cell=key+'/'+str(limit)
-                def invoke(method,reps):
-                    vals=list(map(int,get(retained,method,guest,text,bounds,str(detail),str(reps),str(limit)).split()))
-                    assert len(vals)==13 and min(vals[:2])>0 and vals[-1]>0
-                    return vals
-                once={t:invoke(t,1)for t in (*methods,'oracle','audit')}
-                assert all(v[2:7]==reference['shipping/'+key]for v in once.values()),(cell,once)
-                assert {tuple(once[t][9:11]) for t in (*methods,'audit')}=={tuple(once['time'][9:11])}
-                assert once['audit'][-5]==once['time'][-5] and once['fast'][8:12]==once['fast-fresh'][8:12]
-                if limit==0:natural[key]={t:v[2:9]for t,v in once.items()}
-                else:assert natural[key]=={t:v[2:9]for t,v in once.items()},(cell,once,natural[key])
-                receipts[cell]={t:v[2:]for t,v in once.items()}
-                save('retained-groups',receipts)
-                reps=max(1,round(18_000_000/max(once['time'][:2])))
-                expected={t:invoke(t,reps)[2:12]for t in methods}
-                rng=random.Random('complete-instruction-groups/'+cell);blocks=[]
-                for pair in range(11):
-                    order=list(methods);rng.shuffle(order);z={}
-                    for t in order+order[::-1]:
-                        v=invoke(t,reps);assert v[2:12]==expected[t],(cell,t,v,expected[t])
-                        rec=z.setdefault(t,[0,0,0])
-                        rec[0]+=v[0];rec[1]+=v[1];rec[2]=max(rec[2],v[12])
-                    blocks.append(z)
-                timing[cell]=dict(reps=reps,cycles=blocks)
-                save('retained-timing',timing)
-    assert len(timing)==len(receipts)==24
-    save('complete',dict(complete=True,samples=4,cases=24,capstone=m['checkout_commit'],iced=m['iced_revision'],neverd=dev))
+    from symbols import case
+    run('clang','-O2','-fPIC','-shared',r/'sample.c','-ldl','-o',w/'sample.so')
+    groups={}
+    for name in m['samples']:
+        _,text,spans,bits=cases[name+'/0'];groups[name]=case(name,bits,w,w/'runner',text,spans,save)
+    save('complete',dict(complete=True,capstone=m['checkout_commit'],iced=m['iced_revision'],neverd=m['neverd'],inputs=groups,driver=sha(w/'runner'),cpu=get('lscpu')))
 finally:
-    size=sum(a.stat().st_size for a in w.rglob('*')if a.is_file()and not a.is_symlink())
-    shutil.rmtree(w);save('cleanup',dict(bytes=size,removed=not w.exists()))
-
+    n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))

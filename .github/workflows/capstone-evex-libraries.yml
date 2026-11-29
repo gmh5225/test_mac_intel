@@ -1,7 +1,7 @@
-name: Measure retained public arrays and iced on identical bounded and complete instruction runs
+name: Sample warmed code in Capstone public and private iterators and both iced formatters on all six real inputs
 on:
   push:
-    branches: [codex/retained-array-lifetimes]
+    branches: [codex/cpu-samples-current-formatters]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -55,6 +55,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: retained-array-lifetime-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: current-formatter-symbols-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
