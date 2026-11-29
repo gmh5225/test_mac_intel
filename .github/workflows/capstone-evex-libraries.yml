@@ -1,7 +1,7 @@
-name: Verify full-record routing against every published cursor, option and detail field
+name: Verify iterator records, callbacks, guard pages and Release and Debug object consumers of each public reader
 on:
   push:
-    branches: [codex/public-final-record-domains]
+    branches: [codex/fixed-record-ownership-and-domains]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-final-domains-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fixed-public-clients-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

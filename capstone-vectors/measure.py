@@ -80,11 +80,24 @@ try:
     stages=rd(r/'source.json');libs={};outputs={};states={};coverage={}
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'all-records.cpp','-ldl','-o',w/'compare')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
-    for st in ('base','record','width'):
+    multibuild=w/'multi'
+    units=['text_option','x86_simple_output','x86_buffer_bounds','x86_mapping_counts','arm_reg_access','aarch64_scan','mips_scan','riscv_reg_access']
+    configs=('Release','Debug')
+    arches=('X86','ARM','AARCH64','MIPS','PPC','RISCV')
+    run('cmake','-G','Ninja Multi-Config','-S',base,'-B',multibuild,'-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_CONFIGURATION_TYPES=Debug;Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF')
+    suites={}
+    for st in ('base', 'scoped', 'fixed', 'shared'):
         if st!='base':
-            patch=r/(st+'.patch');expected=stages[st];assert sha(patch)==expected['sha256']
+            patch=r/(st+'.patch');expected=stages[st];assert sha(patch)==expected['increment_sha256']
             run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==expected['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        suites[st]={}
+        for config in configs:
+            run('cmake','--build',multibuild,'--config',config,'--target',*units,'--parallel','4')
+            raw=get('ctest','--test-dir',multibuild,'--build-config',config,'--no-tests=error','--output-on-failure','-R','^unit_('+'|'.join(units)+')$')
+            assert '100% tests passed' in raw and all('unit_'+name in raw for name in units)
+            suites[st][config]=sorted(units)
+        save('object-clients',suites)
         libs[st]=sha(lib);run('clang','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(st+'.so'))
         if st=='base':continue
         pair=[w/'base.so',w/(st+'.so')];outputs[st]={};states[st]={}
@@ -95,7 +108,7 @@ try:
             if mode!=0:continue
             n=key.rsplit('/',1)[0];outputs[st][n]=[list(map(int,get(w/'compare',*pair,data,index,bits,str(i)).split()))for i in range(8)]
         save('record-comparisons',outputs)
-    assert states['record']==states['width'] and outputs['record']==outputs['width']
-    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['width'].values()for x in row),domains=states))
+    assert all(v==states['fixed']for v in states.values()) and all(v==outputs['fixed']for v in outputs.values())
+    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['fixed'].values()for x in row),domains=states,object_clients=suites))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
