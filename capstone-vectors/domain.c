@@ -38,12 +38,15 @@ int main(int argc, char **argv)
     unsigned cases = 0, valid = 0;
     const unsigned syntax[] = {CS_OPT_SYNTAX_DEFAULT, CS_OPT_SYNTAX_REAL,
                                CS_OPT_SYNTAX_UNCOMPRESSED_REAL};
+    const unsigned ext_modes[] = {0, CS_MODE_RISCV_ZICFISS,
+        CS_MODE_RISCV_ZCMP_ZCMT_ZCE, CS_MODE_RISCV_ZICFISS | CS_MODE_RISCV_ZCMP_ZCMT_ZCE};
+    for (unsigned ext = 0; ext < sizeof(ext_modes)/sizeof(ext_modes[0]); ++ext)
     for (unsigned bits = 32; bits <= 64; bits += 32)
         for (unsigned style = 0; style < 3; ++style)
             for (unsigned detail = 0; detail <= 1; ++detail) {
                 csh h[2]; cs_insn *rec[2]; cs_detail *info[2];
                 cs_mode mode = (cs_mode)((bits == 32 ? CS_MODE_RISCV32 : CS_MODE_RISCV64) |
-                                         CS_MODE_RISCV_C | CS_MODE_RISCV_A | CS_MODE_RISCV_FD);
+                                         ext_modes[ext] | CS_MODE_RISCV_C | CS_MODE_RISCV_A | CS_MODE_RISCV_FD);
                 for (unsigned i = 0; i < 2; ++i) {
                     if (d[i].open(CS_ARCH_RISCV, mode, &h[i]) ||
                         d[i].option(h[i], CS_OPT_SYNTAX, syntax[style]) ||
