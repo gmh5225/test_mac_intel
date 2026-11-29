@@ -1,23 +1,23 @@
 {
   "checkout": "727dc6bbcc62f8c695b6700e2e434cabbe8537db",
   "stages": {
+    "shipping": {
+      "commit": "acdc4903f6db60cf136b4968caa7103774c05c42",
+      "parent": "42bab674fbeb5d7be21a33baa8d011d455a55274",
+      "tree": "21ac6145c0ff192e8d47643cd0d2d85a568f7c74",
+      "sha256": "a5e80986a6b4646a9bbcc4cd832c18e570b301aad0718c87fa74df986b87a833"
+    },
     "base": {
-      "parent": "325a07b449964fa897a9805fd492936f0bbc2aa7",
-      "commit": "727dc6bbcc62f8c695b6700e2e434cabbe8537db",
-      "tree": "13245bf3f33642e6734e36859abf7402e4018d82",
-      "sha256": "c3b5898678ae6c46369c7356c1043a5d056bd0bdbef1735efe83198642e07866"
+      "parent": "acdc4903f6db60cf136b4968caa7103774c05c42",
+      "commit": "ead1f41c88e3c4f57654964898a850a83e287858",
+      "tree": "ffc25402a6a742a56fbfa94e80eb3f70c02fbcd1",
+      "sha256": "09096feaa72e70cdb561fe1b073262b21179a0f8109dbd643de68452c7957dc1"
     },
-    "slot": {
-      "commit": "d73c25f2c072176e28b6397536aad12618454fd5",
-      "parent": "727dc6bbcc62f8c695b6700e2e434cabbe8537db",
-      "tree": "e75cc74acb582a32bbfa7ec8c6d4b7009aca430e",
-      "sha256": "963a079bf48e77199b15532e117f5e7fd91bbf6f3a2373f557c5bd4e6dea5a7d"
-    },
-    "table": {
-      "commit": "52908899f7ab2b1e0ff482b42499c0ec590556dd",
-      "parent": "727dc6bbcc62f8c695b6700e2e434cabbe8537db",
-      "tree": "3abd0f16f07beb6c00c5b778bdba9f0af045f877",
-      "sha256": "96b5d23b88e55b94c453db96dcbbd869ee818fe443c629d5de2cad7cfe0089c6"
+    "mask": {
+      "parent": "ead1f41c88e3c4f57654964898a850a83e287858",
+      "commit": "276974f2e050f8c7897131d3807b34b1e9f0790c",
+      "tree": "51824052f99d1cf56f8a43f79ab4081f0f467708",
+      "sha256": "1fe70b424ee1c140be490a26784738c5f68558f8132c8adcec377061f6ebad60"
     }
   }
 }

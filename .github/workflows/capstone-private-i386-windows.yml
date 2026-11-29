@@ -1,7 +1,7 @@
-name: Check complete canonical predicate implementations across 19 native static, shared, reduced and diet configurations
+name: Check the mode and permute records across 19 native configurations and both library types
 on:
   push:
-    branches: [codex/canonical-predicate-profile-matrix]
+    branches: [codex/mode-permute-build-profiles]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: canonical-predicate-profile-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: mode-permute-profile-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
