@@ -1,7 +1,7 @@
-name: Compare complete predicate implementations on generated and real iced decoder inputs
+name: Check immediate-encoded x86 vector registers against iced and native 32-bit and 64-bit execution
 on:
   push:
-    branches: [codex/canonical-predicate-domain]
+    branches: [codex/is4-register-hardware]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 727dc6bbcc62f8c695b6700e2e434cabbe8537db
+          ref: 63c95dea4674398d2a7382ba5914f7c7528f9c3c
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 56c03e478063f8e122ca2100e8452191ff081989
+          ref: 5ed05608b8cb69b0034ecf84a956855ca37813d0
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -49,7 +49,7 @@ jobs:
             src/rust/iced-x86
             src/UnitTests/Intel/Decoder
           persist-credentials: false
-      - name: Build from source and time only verified common function boundaries
+      - name: Verify complete records, public registers and native blend results
         run: |
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
           "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: complete-predicate-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: is4-hardware-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

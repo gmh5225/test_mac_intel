@@ -1,24 +1,18 @@
-use iced_x86::{Decoder,DecoderOptions,OpKind};
-use std::io::{self,BufRead,BufWriter,Write};
-fn main(){
-    let mut out=BufWriter::new(io::stdout().lock());
-    for row in io::stdin().lock().lines(){
-        let row=row.unwrap();
-        let (bits,code)=row.split_once(' ').unwrap();
-        let raw=if code=="-"{""}else{code};
-        let bytes:Vec<_>=(0..raw.len()).step_by(2).map(|i|u8::from_str_radix(&raw[i..i+2],16).unwrap()).collect();
-        let i=Decoder::with_ip(bits.parse().unwrap(),&bytes,0x1000,DecoderOptions::NONE).decode();
-        if i.is_invalid(){writeln!(out,"-").unwrap();continue}
-        write!(out,"{} {}",i.len(),format!("{:?}",i.mnemonic()).to_lowercase()).unwrap();
-        for n in 0..i.op_count(){
-            // Capstone publishes the memory destination of MASKMOVDQU implicitly.
-            if i.mnemonic() == iced_x86::Mnemonic::Maskmovdqu && n == 0 {
-                assert!(matches!(i.op_kind(n), OpKind::MemorySegDI | OpKind::MemorySegEDI | OpKind::MemorySegRDI));
-                continue;
-            }
-            let k=match i.op_kind(n){OpKind::Register=>format!("r{:?}",i.op_register(n)).to_lowercase(),OpKind::Memory=>format!("m{}",i.memory_size().size()),_=>"i".to_string()};
-            write!(out," {}",k).unwrap();
+use iced_x86::{Decoder, DecoderOptions, OpCodeOperandKind};
+use std::io::{self, BufRead, BufWriter, Write};
+fn main() {
+    let mut out = BufWriter::new(io::stdout().lock());
+    for line in io::stdin().lock().lines() {
+        let line = line.unwrap();
+        let (bits, hex) = line.split_once(' ').unwrap();
+        let raw: Vec<u8> = (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
+        let insn = Decoder::new(bits.parse().unwrap(), &raw, DecoderOptions::NONE).decode();
+        let slot = insn.op_code().op_kinds().iter().position(|k| matches!(k, OpCodeOperandKind::xmm_is4 | OpCodeOperandKind::ymm_is4 | OpCodeOperandKind::xmm_is5 | OpCodeOperandKind::ymm_is5));
+        if insn.is_invalid() || insn.len() != raw.len() || slot.is_none() {
+            writeln!(out, "-").unwrap();
+        } else {
+            let index = slot.unwrap() as u32;
+            writeln!(out, "{} {} {:?} {:?}", insn.len(), index, insn.mnemonic(), insn.op_register(index)).unwrap();
         }
-        writeln!(out).unwrap();
     }
 }
