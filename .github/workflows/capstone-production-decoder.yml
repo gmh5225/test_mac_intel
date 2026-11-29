@@ -1,7 +1,7 @@
-name: Verify the combined IFMA and i386 dialect tree against both predecessors in source-built NeverD
+name: Isolate AT&T printer table alignment and combined lookup in source-built NeverD
 on:
   push:
-    branches: [codex/integrated-ifma-dialect-product]
+    branches: [codex/att-printer-real-data-layout]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -11,18 +11,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04-arm
-            cc: clang
-            replica: 1
           - os: ubuntu-24.04
             cc: clang
             replica: 2
           - os: ubuntu-24.04
             cc: clang
             replica: 3
-          - os: ubuntu-24.04-arm
-            cc: clang
-            replica: 4
     runs-on: ${{ matrix.os }}
     timeout-minutes: 235
     steps:
@@ -34,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 09a7a9f2659db9642ead2a9f24469f8544367fcf
+          ref: b9c65f2d9885053b480f4d2555caf7d67ccb36df
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: integrated-ifma-dialect-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: att-data-layout-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
