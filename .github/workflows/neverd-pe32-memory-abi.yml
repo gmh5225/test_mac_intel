@@ -1,0 +1,49 @@
+name: Verify PE32 CRT memory calling conventions
+on:
+  push:
+    branches: [codex/pe32-crt-memory-observation]
+    paths:
+      - '.github/workflows/neverd-pe32-memory-abi.yml'
+      - '.github/scripts/x86-crt-memory/**'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: .github/scripts/x86-crt-memory
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x86
+      - name: Check the installed MSVC declarations and run their x86 imports
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Path evidence | Out-Null
+          cl.exe /nologo /std:c++17 /MD /Od /Oi- /Gz /EHsc .github/scripts/x86-crt-memory/abi.cpp /Fe:memory.exe
+          if ($LASTEXITCODE) { throw 'MSVC compilation failed' }
+          $imports = (dumpbin.exe /nologo /imports memory.exe) -join "`n"
+          if ($LASTEXITCODE) { throw 'dumpbin failed' }
+          $imports | Set-Content evidence/imports.txt
+          $provider = [regex]::Match($imports, '(?ims)^\s*VCRUNTIME140\.dll\s*$(.*?)(?=^\s*\S+\.dll\s*$|^\s*Summary\s*$|\z)')
+          foreach ($name in @('memset', 'memcpy', 'memmove')) {
+            if (!$provider.Success -or ![regex]::IsMatch($provider.Groups[1].Value, "(?m)\b$name\s*$")) { throw "Missing x86 VCRUNTIME140 import $name" }
+          }
+          ./memory.exe
+          if ($LASTEXITCODE) { throw "Memory test exited $LASTEXITCODE" }
+          $dll = Join-Path $env:SystemRoot 'SysWOW64/vcruntime140.dll'
+          $header = Join-Path $env:VCToolsInstallDir 'include/vcruntime_string.h'
+          $headerLines = Select-String -Path $header -Pattern '(__cdecl\s+(memcpy|memmove|memset)\b)' -CaseSensitive
+          $headerLines | ForEach-Object { $_.Line.Trim() } | Set-Content evidence/declarations.txt
+          [ordered]@{ controller=$env:GITHUB_SHA; architecture=$env:VSCMD_ARG_TGT_ARCH; tools=$env:VCToolsVersion; dll=(Get-FileHash $dll).Hash; header=(Get-FileHash $header).Hash; program=(Get-FileHash memory.exe).Hash; default_convention='/Gz'; exit_code=0 } | ConvertTo-Json | Set-Content evidence/result.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: pe32-crt-memory
+          path: evidence
+          if-no-files-found: error
