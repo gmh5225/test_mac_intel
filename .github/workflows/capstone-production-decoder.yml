@@ -1,7 +1,7 @@
-name: Compare VEX-IFMA and AT&T vector register output with both source-built predecessors on real programs
+name: Qualify generated AT&T format words separately on shipping and corrected IFMA source trees
 on:
   push:
-    branches: [codex/ifma-and-vector-names-neverd]
+    branches: [codex/neverd-att-words-and-ifma]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: bfa9d7ca2f1f146856b0f251d7e30ab235599820
+          ref: 393b634ab8cb37aeb3d0977403e03359597d7a6e
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ifma-vector-names-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: att-word-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

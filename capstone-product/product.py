@@ -81,13 +81,18 @@ try:
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
-        if os.uname().machine=='x86_64' and stage in ('shipping','base'):
-            try:
-                from att_tables import locate
-                save('table-addresses-'+stage,locate(binary,cs))
-            except Exception:
-                import traceback
-                save('table-address-error-'+stage,traceback.format_exc())
+        if stage in ('base','mask'):
+            import re
+            from elftools.elf.elffile import ELFFile
+            spec=json.loads((r/('words-'+stage+'.json')).read_bytes())
+            values=re.findall(r'UINT64_C\(0x([0-9a-f]+)\)',(cs/'arch/X86/X86GenATTPrintWords.inc').read_text())
+            packed=b''.join(int(x,16).to_bytes(8,'little')for x in values)
+            assert len(values)==spec['entries'] and hashlib.sha256(packed).hexdigest()==spec['storage_sha256']
+            with binary.open('rb')as stream:
+                sec=ELFFile(stream).get_section_by_name('.rodata');data_bytes=sec.data();off=data_bytes.find(packed)
+                assert (off>=0)==(os.uname().machine=='x86_64') and (off==-1 or data_bytes.find(packed,off+1)==-1)
+                save('table-'+stage,dict(sha256=spec['storage_sha256'],entries=spec['entries'],address=sec['sh_addr']+off if off>=0 else None))
+            command([sys.executable,'-B',cs/'suite/synctools/x86_mnemonic_sizes.py','--check'],'check-generator-'+stage,cs)
         if stage=='shipping':
             import frozen_ssl64
             name,bits,path,spans,metadata=next(iter(frozen_ssl64.prepare(t)));q=json.loads((r/'ssl64-extents.json').read_text())
@@ -117,19 +122,19 @@ try:
         corrected={}
         for mode in range(6):
             argv=[binary,ssl['path'],'64',str(mode),'1',r/'recovered-ifma.tsv']
-            vals=list(map(int,sp.check_output(argv,text=True).split()));assert len(vals)==5 and (vals[1:3]==[3277,0])==(stage!='shipping'),(stage,mode,vals)
+            vals=list(map(int,sp.check_output(argv,text=True).split()));assert len(vals)==5 and (vals[1:3]==[3277,0])==(stage=='mask'),(stage,mode,vals)
             corrected[mode]=vals[1:]
         save('ifma-'+stage,corrected)
         assert len(rows)==69
         results[stage]=rows;save('products',identities);save('records',results)
-    assert json.loads((out/'ifma-base.json').read_bytes())==json.loads((out/'ifma-mask.json').read_bytes())
+    assert json.loads((out/'ifma-base.json').read_bytes())==json.loads((out/'ifma-shipping.json').read_bytes())
     assert all(fields==results['shipping'] for fields in results.values())
     comparisons={}
     for before,after in [('shipping','base'),('shipping','mask'),('base','mask')]:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        if before=='shipping':assert 'X86DisassemblerDecoder.c.o' in delta and all(k.startswith('X86')for k in delta),delta
+        if after=='mask':assert 'X86DisassemblerDecoder.c.o' in delta and all(k.startswith('X86')for k in delta),delta
         else:assert delta==({'X86ATTInstPrinter.c.o'} if os.uname().machine=='x86_64' else set()),delta
         comparisons[before+'/'+after]=sorted(delta)
     assert set(comparisons['shipping/mask'])==set(comparisons['shipping/base'])|set(comparisons['base/mask'])
@@ -186,11 +191,5 @@ try:
     assert all(checked[k+'_copy']==checked[k] for k in ('base','mask','shipping'))
     save('fixed-image',dict(inode=ino,verified=checked,bytes=total,blocks=len(diff)))
     save('complete',dict(complete=True,inputs=len(cases),workloads=len(timings),llvm=llvm,dev=dev,source=m,active=True))
-    try:
-        import warm_study
-        warm_study.run(r,nd,cs,build,binary,t,cases,results,m,save,command,git)
-    except Exception:
-        import traceback
-        save('warmed-diagnostic-error',traceback.format_exc())
 finally:
     size=sum(f.stat().st_size for f in t.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(t);save('cleanup',dict(bytes=size,removed=not t.exists()))
