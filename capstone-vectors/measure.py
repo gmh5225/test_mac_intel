@@ -91,15 +91,20 @@ try:
         entries=get('ar','t',lib).splitlines();assert entries.count(obj.name)==1
         run('ar','rcs',candidate_archive,obj);assert get('ar','t',candidate_archive).splitlines()==entries
         run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'count.cpp',candidate_archive,'-o',w/('count-'+tag))
+        enabled=int(tag=='word' and platform.machine()=='aarch64')
+        run('clang','-std=c11','-O2','-I',base/'include',r/'owner.c',lib,'-Wl,--wrap=posix_memalign','-o',w/'owner')
+        owner=get(w/'owner',str(enabled)).strip()
+        assert owner==f'{enabled} 64 5';save('owner-'+tag,dict(enabled=enabled,result=owner))
+        run('clang++','-std=c++17','-O3','-I',base/'include',r/'lifetime.cpp',lib,*flags,'-o',w/('life-'+tag))
         objs={str(p.relative_to(build)):sha(p)for p in build.rglob('*.c.o')};assert len(objs)>=60
         images[tag]=dict(x86=sha(w/('x86-'+tag)),foreign=sha(w/('foreign-'+tag)),archive=sha(lib),objects=objs)
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     isolated=[Path(k).name for k,v in images['lane']['objects'].items() if v!=images['word']['objects'][k]]
-    assert {'X86Mapping.c.o','X86DisassemblerDecoder.c.o'}<=set(isolated) and all(n.startswith('X86')for n in isolated),isolated
+    assert set(isolated)==({'cs.c.o'} if platform.machine()=='aarch64' else set()),isolated
     save('writer-objects',isolated)
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert 'X86DisassemblerDecoder.c.o' in objects and all(n.startswith('X86')for n in objects),objects
+        assert 'X86DisassemblerDecoder.c.o' in objects and all(n.startswith('X86') or n=='cs.c.o' for n in objects),objects
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
     guards={tag:list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))for tag in src}
     assert guards['lane']==guards['word'] and guards['word'][0]>1000000 and all(n>0 for n in guards['word']);save('memory-record-boundaries',guards)
@@ -173,6 +178,8 @@ try:
     save('restored-text-splits',pairs)
     from boundaries import verify_ranges
     verify_ranges(w,save)
+    from lifetimes import measure as run_lifetimes
+    run_lifetimes(w,cases,save)
     from compare import run_programs
     run_programs(r,w,cases,foreign,save)
     save('complete',dict(complete=True,source=src,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
