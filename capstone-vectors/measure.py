@@ -1,5 +1,5 @@
 from pathlib import Path
-import hashlib,io,json,math,os,platform,random,shlex,shutil,subprocess as sp,tempfile
+import re,hashlib,io,json,math,os,platform,random,shlex,shutil,subprocess as sp,tempfile
 from elftools.elf.elffile import ELFFile
 from profile_corpus import deb_binary
 r=Path(__file__).resolve().parent;root=r.parent;s=root/'source';e=root/'evidence';e.mkdir(exist_ok=True);rd=lambda f:json.loads(f.read_bytes())
@@ -45,10 +45,19 @@ try:
   cli[stage]={}
   for key in [*corpus,'condition-domain']:
    data=(w/(key+'.text')).read_bytes();addr=corpus[key]['address'] if key in corpus else 4096
-   for flag in ([],['-d']):
-    payload=sp.check_output([tool,*flag,'ppc64',data[:1024].hex(),format(addr,'x')])
-    assert len(payload)>200
-    cli[stage][key+'/'+str(len(flag))]=dict(bytes=len(payload),sha=digest(payload))
+   sample=data[:1024]
+   for flag in ([],['-d'],['-s'],['-d','-s']):
+    z=sp.run([tool,*flag,'ppc64',sample.hex(),format(addr,'x')],capture_output=True)
+    pos=0;lines=0
+    for line in z.stdout.decode().splitlines():
+     match=re.match(r'^\s*([a-f0-9]+)  ((?:[a-f0-9]{2} )+)',line)
+     if not match:continue
+     word=bytes.fromhex(match[2]);assert int(match[1],16)==addr+pos and sample[pos:pos+len(word)]==word
+     pos+=len(word);lines+=1
+    if '-s' in flag:assert z.returncode==0 and pos==len(sample),(key,flag,pos,z.stderr)
+    elif pos:assert z.returncode==0 and pos<=len(sample)
+    else:assert z.returncode!=0 and b'invalid assembly code'in z.stderr,(key,flag,z)
+    cli[stage][key+'/'+'+'.join(flag)]=dict(bytes=len(z.stdout),sha=digest(z.stdout),rc=z.returncode,stderr=z.stderr.decode(),consumed=pos,records=lines)
   row={}
   for key,v in corpus.items():
    for mode in range(3):
@@ -56,7 +65,7 @@ try:
     checks=[list(map(int,get(w/(name+'-'+stage),*args).split()))[2:]for name in ('split-timing','batch-timing')]
     assert checks[0]==checks[1],(stage,key,mode,checks);row[key+'/'+str(mode)]=checks[0]
   assert not expected or expected==row;expected=row
- assert cli['stock']==cli['scoped'] and len(cli['stock'])==18
+ assert cli['stock']==cli['scoped'] and len(cli['stock'])==36
  save('cli',cli);save('once',expected);save('links',fingerprints)
  os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
  images={tag:(w/('batch-timing-'+tag)).read_bytes()for tag in ('stock','scoped')};length=max(map(len,images.values()));images={k:v.ljust(length,b'\x00')for k,v in images.items()};offsets=[i for i in range(0,length,4096)if images['stock'][i:i+4096]!=images['scoped'][i:i+4096]]

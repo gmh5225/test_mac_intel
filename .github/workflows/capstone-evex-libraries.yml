@@ -1,7 +1,7 @@
-name: Compare the PowerPC batch API, iterator and cstool on native AArch64 hosts
+name: Validate PowerPC CLI cursor lengths and time complete batch consumers on both native AArch64 hosts
 on:
   push:
-    branches: [codex/scoped-ppc-batch-clients]
+    branches: [codex/ppc-actual-cli-lengths]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -38,6 +38,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: condition-ppc-batch-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ppc-cli-cursor-windows-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
