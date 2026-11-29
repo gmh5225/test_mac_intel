@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'memory', 'typed')
+    stages=('base', 'typed', 'indexed')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -48,16 +48,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
     diff={}
-    assert len(objects['base'])==60 and len(objects['memory'])==len(objects['typed'])==61
-    new={k for k in objects['memory']if k not in objects['base']}
+    assert len(objects['base'])==60 and len(objects['indexed'])==len(objects['typed'])==61
+    new={k for k in objects['typed']if k not in objects['base']}
     assert len(new)==1 and Path(next(iter(new))).name=='X86VexOutputMiss64.c.o'
-    assert set(objects['base'])|new==set(objects['memory'])==set(objects['typed'])
-    for a,b in [('base','memory'),('base','typed'),('memory','typed')]:
-        changes={Path(k).name for k in set(objects[a])&set(objects[b]) if objects[a][k]!=objects[b][k]}
-        if a=='base':
-            expected={'X86VectorFallback64.c.o'}
-            assert expected<=changes<=expected|({'X86VexRegisterImmediate.c.o'} if b=='typed'else set()),(a,b,changes)
-        else:assert 'X86VexOutputMiss64.c.o' in changes and changes<={'X86VexOutputMiss64.c.o','X86VexRegisterImmediate.c.o'},changes
+    assert set(objects['base'])|new==set(objects['typed'])==set(objects['indexed'])
+    for a,b in [('base','typed'),('base','indexed'),('typed','indexed')]:
+        changes={Path(k).name for k in set(objects[a])&set(objects[b])if objects[a][k]!=objects[b][k]}
+        if a=='base':assert {'X86VectorFallback64.c.o'}<=changes<={'X86VectorFallback64.c.o','X86VexRegisterImmediate.c.o'},changes
+        else:assert changes=={'X86VexOutputMiss64.c.o'},changes
         diff[a+'/'+b]=sorted(changes)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}

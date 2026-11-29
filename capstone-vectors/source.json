@@ -5,16 +5,16 @@
     "tree": "ef57010a74fae13ac00e90f9fd308cd911e8716a",
     "sha256": "6d1de4adb27b15e7cbca00bce5f5b0e4b918889b948f02d2dca1ccfa10392929"
   },
-  "memory": {
-    "commit": "315bc27f93fa02136030fb3bb7836ccf8fcf4c25",
-    "parent": "325a07b449964fa897a9805fd492936f0bbc2aa7",
-    "tree": "33dffe3b595e432cd8db564bf1181708043cdd80",
-    "sha256": "0f13768e703485f9c3ebe93746c3c71a12fd8d085a568f33c0002b000d110072"
-  },
   "typed": {
     "commit": "a7290da3061163a56d32a490afb405d914393127",
     "parent": "325a07b449964fa897a9805fd492936f0bbc2aa7",
     "tree": "fd5b37d2c03b4c057eb26c0dcbf6ad058408b4a7",
     "sha256": "e9f908824659a9db86c64a85f9a86d65d639a1a3796fe92aac46b10c6d5aeb2a"
+  },
+  "indexed": {
+    "commit": "4ed46a311bf789a5f25f0c678858066e2c6e7b6e",
+    "parent": "a7290da3061163a56d32a490afb405d914393127",
+    "tree": "c864753809e14fe1bb0fed0b897d07fef358c5cc",
+    "sha256": "71e31385df88a8be77a51de625d332787801e8458a9b5147b2fbe96dc8d459be"
   }
 }
