@@ -1,0 +1,146 @@
+diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
+index a337d4a9..72681e8c 100644
+--- a/arch/PowerPC/PPCDisassembler.c
++++ b/arch/PowerPC/PPCDisassembler.c
+@@ -398,33 +398,23 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 			    MCInst *MI, uint16_t *Size, uint64_t Address,
+ 			    void *Info)
+ {
+-#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
+-	/* Only these primary opcodes can reach a prefixed or extension decoder. */
+-	if (BytesLen >= 4) {
+-		const uint32_t word = readBytes32(MI, Bytes);
+-		const unsigned major = word >> 26;
+-		if (major != PPC_PREFIX_MAJOR &&
+-		    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major))) {
+-			*Size = 4;
+-			return decodeInstruction_4(DecoderTable32, MI, word,
+-						   Address, NULL);
+-		}
++	if (BytesLen < 4) {
++		*Size = 0;
++		return MCDisassembler_Fail;
+ 	}
++	const uint32_t word = readBytes32(MI, Bytes);
++	const unsigned major = word >> 26;
++	*Size = 4;
++#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
++	if (major != PPC_PREFIX_MAJOR &&
++	    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major)))
++		return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
+ #endif
+-	// If this is an 8-byte prefixed instruction, handle it here.
+-	// Note: prefixed instructions aren't technically 8-byte entities - the
+-	// prefix
+-	//       appears in memory at an address 4 bytes prior to that of the base
+-	//       instruction regardless of endianness. So we read the two pieces and
+-	//       rebuild the 8-byte instruction.
+-	// TODO: In this function we call decodeInstruction several times with
+-	//       different decoder tables. It may be possible to only call once by
+-	//       looking at the top 6 bits of the instruction.
+-	if (PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
+-	    BytesLen >= 8) {
+-		uint32_t Prefix = readBytes32(MI, Bytes);
++	/* A prefixed instruction stores its prefix first in either endianness. */
++	if (major == PPC_PREFIX_MAJOR && BytesLen >= 8 &&
++	    PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs)) {
+ 		uint32_t BaseInst = readBytes32(MI, Bytes + 4);
+-		uint64_t Inst = BaseInst | (uint64_t)Prefix << 32;
++		uint64_t Inst = BaseInst | (uint64_t)word << 32;
+ 		DecodeStatus result = decodeInstruction_4(DecoderTable64, MI,
+ 							  Inst, Address, NULL);
+ 		if (result != MCDisassembler_Fail) {
+@@ -433,34 +423,31 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+ 		}
+ 	}
+ 
+-	// Get the four bytes of the instruction.
+-	*Size = 4;
+-	if (BytesLen < 4) {
+-		*Size = 0;
+-		return MCDisassembler_Fail;
+-	}
+-
+-	// Read the instruction in the proper endianness.
+-	uint64_t Inst = readBytes32(MI, Bytes);
+-
+ 	if (PPC_fixedFeature(MI->csh->mode, PPC_FeatureQPX)) {
++		if (!(DecoderTableQPX32_MAJOR_MASK & (UINT64_C(1) << major)))
++			goto base_instruction;
+ 		DecodeStatus result = decodeInstruction_4(DecoderTableQPX32, MI,
+-							  Inst, Address, NULL);
++							  word, Address, NULL);
+ 		if (result != MCDisassembler_Fail)
+ 			return result;
+ 	} else if (PPC_fixedFeature(MI->csh->mode, PPC_FeatureSPE)) {
++		if (!(DecoderTableSPE32_MAJOR_MASK & (UINT64_C(1) << major)))
++			goto base_instruction;
+ 		DecodeStatus result = decodeInstruction_4(DecoderTableSPE32, MI,
+-							  Inst, Address, NULL);
++							  word, Address, NULL);
+ 		if (result != MCDisassembler_Fail)
+ 			return result;
+ 	} else if (PPC_fixedFeature(MI->csh->mode, PPC_FeaturePS)) {
++		if (!(DecoderTablePS32_MAJOR_MASK & (UINT64_C(1) << major)))
++			goto base_instruction;
+ 		DecodeStatus result = decodeInstruction_4(DecoderTablePS32, MI,
+-							  Inst, Address, NULL);
++							  word, Address, NULL);
+ 		if (result != MCDisassembler_Fail)
+ 			return result;
+ 	}
+ 
+-	return decodeInstruction_4(DecoderTable32, MI, Inst, Address, NULL);
++base_instruction:
++	return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
+ }
+ 
+ DecodeStatus PPC_LLVM_getInstruction(csh handle, const uint8_t *Bytes,
+diff --git a/arch/PowerPC/PPCGenDirectDecoder.inc b/arch/PowerPC/PPCGenDirectDecoder.inc
+index d0db0df5..0077ef71 100644
+--- a/arch/PowerPC/PPCGenDirectDecoder.inc
++++ b/arch/PowerPC/PPCGenDirectDecoder.inc
+@@ -12980,6 +12980,8 @@ Decode:
+ 	return decodeToMCInst_4(S, DecodeIdx, insn, MI, Address, Decoder, &DecodeComplete);
+ }
+ 
++#define DecoderTablePS32_MAJOR_MASK UINT64_C(0x3300000000000010)
++
+ static DecodeStatus direct_DecoderTablePS32(MCInst *MI, uint64_t insn, uint64_t Address, const void *Decoder)
+ {
+ 	uint64_t CurFieldValue = 0;
+@@ -13547,6 +13549,8 @@ Decode:
+ 	return decodeToMCInst_4(S, DecodeIdx, insn, MI, Address, Decoder, &DecodeComplete);
+ }
+ 
++#define DecoderTableQPX32_MAJOR_MASK UINT64_C(0x0000000080000011)
++
+ static DecodeStatus direct_DecoderTableQPX32(MCInst *MI, uint64_t insn, uint64_t Address, const void *Decoder)
+ {
+ 	uint64_t CurFieldValue = 0;
+@@ -14880,6 +14884,8 @@ Decode:
+ 	return decodeToMCInst_4(S, DecodeIdx, insn, MI, Address, Decoder, &DecodeComplete);
+ }
+ 
++#define DecoderTableSPE32_MAJOR_MASK UINT64_C(0x0000000000000010)
++
+ static DecodeStatus direct_DecoderTableSPE32(MCInst *MI, uint64_t insn, uint64_t Address, const void *Decoder)
+ {
+ 	uint64_t CurFieldValue = 0;
+diff --git a/suite/synctools/fixed_len_decoder.py b/suite/synctools/fixed_len_decoder.py
+index 09bd1aa7..1a24e91c 100644
+--- a/suite/synctools/fixed_len_decoder.py
++++ b/suite/synctools/fixed_len_decoder.py
+@@ -462,8 +462,10 @@ def main():
+                     require(len(majors) == 1, "Review the prefixed PowerPC primary opcodes")
+                     output.append(f"#define PPC_PREFIX_MAJOR {next(iter(majors))}u")
+                 else:
+-                    for major in observable_field_values(nodes, 26, 6):
+-                        ppc_extension_majors |= 1 << major
++                    majors = observable_field_values(nodes, 26, 6)
++                    mask = sum(1 << major for major in majors)
++                    ppc_extension_majors |= mask
++                    output.append(f"#define {name}_MAJOR_MASK UINT64_C(0x{mask:016x})")
+             if arch == "Mips" and name in (
+                 "DecoderTableMips6432", "DecoderTableMipsFP6432", "DecoderTableMipsDSP32"
+             ):
