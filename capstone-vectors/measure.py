@@ -3,7 +3,7 @@ import re,hashlib,io,json,math,os,platform,random,shlex,shutil,subprocess as sp,
 from elftools.elf.elffile import ELFFile
 from profile_corpus import deb_binary
 r=Path(__file__).resolve().parent;root=r.parent;s=root/'source';e=root/'evidence';e.mkdir(exist_ok=True);rd=lambda f:json.loads(f.read_bytes())
-q=rd(r/'scoped.json')
+q=rd(r/'single.json')
 def get(*a,**kw):return sp.check_output([str(x)for x in a],text=True,**kw)
 def go(*a,**kw):sp.run([str(x)for x in a],check=True,**kw)
 def save(name,z):
@@ -29,14 +29,14 @@ try:
  assert len(corpus)==8;save('programs',corpus)
  words=[(16<<26)|((n>>3)<<21)|(((n*13)&31)<<16)|(((n*7)&0x3fff)<<2)|(n&3)for n in range(256)]
  (w/'condition-domain.text').write_bytes(b''.join(x.to_bytes(4,'little')for x in words))
- assert isa=='aarch64'
+ profile=os.environ['PPC_BATCH_PROFILE'];assert isa in ('aarch64','x86_64')and profile in ('mixed','dedicated')
  for name in ('split-timing','batch-timing'):
   go('clang++','-O3','-std=c++17','-I',s/'include','-c',r/(name+'.cpp'),'-o',w/(name+'.o'))
  b=w/'dedicated';cli={};fingerprints={};expected={}
- for stage in ('stock','scoped'):
+ for stage in ('stock','single'):
   select(stage)
   if stage=='stock':
-   go('cmake','-G','Ninja','-S',s,'-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_PPC_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=ON','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF')
+   go('cmake','-G','Ninja','-S',s,'-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_PPC_SUPPORT=ON',*(['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in ('X86','AARCH64','ARM','MIPS','RISCV')] if profile=='mixed' else []),'-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=ON','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF')
   go('cmake','--build',b,'--parallel','4','--target','cstool','capstone_static')
   lib,=b.rglob('libcapstone.a');tool,=[x for x in b.rglob('cstool')if x.is_file()]
   fingerprints[stage]=dict(tool=digest(tool.read_bytes()),archive=digest(lib.read_bytes()))
@@ -65,10 +65,10 @@ try:
     checks=[list(map(int,get(w/(name+'-'+stage),*args).split()))[2:]for name in ('split-timing','batch-timing')]
     assert checks[0]==checks[1],(stage,key,mode,checks);row[key+'/'+str(mode)]=checks[0]
   assert not expected or expected==row;expected=row
- assert cli['stock']==cli['scoped'] and len(cli['stock'])==36
+ assert cli['stock']==cli['single'] and len(cli['stock'])==36
  save('cli',cli);save('once',expected);save('links',fingerprints)
  os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
- images={tag:(w/('batch-timing-'+tag)).read_bytes()for tag in ('stock','scoped')};length=max(map(len,images.values()));images={k:v.ljust(length,b'\x00')for k,v in images.items()};offsets=[i for i in range(0,length,4096)if images['stock'][i:i+4096]!=images['scoped'][i:i+4096]]
+ images={tag:(w/('batch-timing-'+tag)).read_bytes()for tag in ('stock','single')};length=max(map(len,images.values()));images={k:v.ljust(length,b'\x00')for k,v in images.items()};offsets=[i for i in range(0,length,4096)if images['stock'][i:i+4096]!=images['single'][i:i+4096]]
  path=w/'batch-natural';path.write_bytes(images['stock']);path.chmod(0o755);inode=path.stat().st_ino;seen=set()
  def execute(tag,key,mode,n):
   actual=tag.partition('+')[0];img=images[actual]
@@ -79,7 +79,7 @@ try:
   return list(map(int,get('setarch',isa,'-R',path,'ppc64el',w/(key+'.text'),mode,n,corpus[key]['address']).split()))
  for key in corpus:
   for mode in range(3):
-   n=max(1,math.ceil(20e6/execute('stock',key,mode,1)[0]));check=execute('stock',key,mode,n)[2:];labels=['stock','stock+copy','scoped','scoped+copy'];rng=random.Random('public-batch-rows/'+key+'/'+str(mode));rows=[]
+   n=max(1,math.ceil(20e6/execute('stock',key,mode,1)[0]));check=execute('stock',key,mode,n)[2:];labels=['stock','stock+copy','single','single+copy'];rng=random.Random('public-batch-rows/'+key+'/'+str(mode));rows=[]
    for _ in range(23):
     rng.shuffle(labels);vals={}
     for l in labels+labels[::-1]:
@@ -87,6 +87,6 @@ try:
     rows.append(vals)
    timing[key+'/'+str(mode)]=dict(check=check,reps=n,cycles=rows);save('timings',timing)
  assert len(timing)==24 and len(seen)==4
- save('complete',dict(complete=True,source=q,host=isa,tests=expected))
+ save('complete',dict(complete=True,source=q,host=isa,profile=profile,tests=expected))
 finally:
  n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

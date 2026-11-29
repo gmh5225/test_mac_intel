@@ -1,7 +1,7 @@
-name: Validate PowerPC CLI cursor lengths and time complete batch consumers on both native AArch64 hosts
+name: Compare the single leading word on eight real PowerPC batches and CLI option combinations
 on:
   push:
-    branches: [codex/ppc-actual-cli-lengths]
+    branches: [codex/ppc-leading-word-batch-cursor]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -11,12 +11,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 1, profile: dedicated }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 1, profile: mixed }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 2, profile: dedicated }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 2, profile: mixed }
+          - { host: ubuntu-24.04, cc: clang, replica: 1, profile: dedicated }
+          - { host: ubuntu-24.04, cc: clang, replica: 1, profile: mixed }
+          - { host: ubuntu-24.04, cc: clang, replica: 2, profile: dedicated }
+          - { host: ubuntu-24.04, cc: clang, replica: 2, profile: mixed }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
       CC: ${{ matrix.cc }}
+      PPC_BATCH_PROFILE: ${{ matrix.profile }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -38,6 +45,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-cli-cursor-windows-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: single-word-batch-${{ matrix.profile }}-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
