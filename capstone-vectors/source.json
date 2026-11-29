@@ -1,26 +1,24 @@
 {
   "base": {
-    "parent": "5c38dd03e3c3ca5f888e5600fd929f44e7db92fd",
-    "commit": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-    "tree": "fa9612e7d7877673c9456334adfa6ea427f43cbf",
-    "sha256": "c6a963146f49d43a7e2b62fb89bb51929e785dd36327ee4b9e77e202ae325124",
-    "increment_sha256": "c6a963146f49d43a7e2b62fb89bb51929e785dd36327ee4b9e77e202ae325124",
-    "patch_base": "5c38dd03e3c3ca5f888e5600fd929f44e7db92fd"
+    "commit": "b03edd0e181a95992cad3c93502fbdd3ce4e5df6",
+    "parent": "df58c773e9f36040b7685346220570282c92052d",
+    "tree": "6ed5e8515033b4024f824857325900a7ac648fdc",
+    "sha256": "b0aedad2d4bbf9db61580ec09315e8c598f77b5cecdd2186fd0575a252e578b5"
   },
-  "slot": {
-    "parent": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-    "commit": "f1df89188879e1b047dfd32890fe4a8e673297c1",
-    "tree": "5bd7b447eb5ca97d0ecb7fd9a2f5d92a4a246353",
-    "sha256": "ea563dca838093b1bef1cc518c87822e503012f37e32c0cab5edb7cc4945f3f5",
-    "patch_base": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-    "increment_sha256": "ea563dca838093b1bef1cc518c87822e503012f37e32c0cab5edb7cc4945f3f5"
+  "rip": {
+    "commit": "1e54b188e02c35e6a8d389aa4b975da6ad24c50d",
+    "tree": "b14d86ecb4ba9d1141b9b44de3e4818df9aae511",
+    "parent": "b03edd0e181a95992cad3c93502fbdd3ce4e5df6",
+    "sha256": "45c4557d77ccbf808413dd88d18e417bab46d88e417f9c87914dd7f1d000c154",
+    "patch_base": "b03edd0e181a95992cad3c93502fbdd3ce4e5df6",
+    "increment_sha256": "45c4557d77ccbf808413dd88d18e417bab46d88e417f9c87914dd7f1d000c154"
   },
-  "existing": {
-    "parent": "5a94f0d9c9e6084e59abe0900c35a8d25e1927a8",
-    "commit": "ef9e77ce47249286ae7bbd6499dce11dbcc19573",
-    "tree": "da2327dc67496e69583255e3efb80f94d4e2ad41",
-    "sha256": "4f76fcaab617de005cce921f45faa2b23c938dc0920a1ca43f3d0d875aea4a34",
-    "patch_base": "f1df89188879e1b047dfd32890fe4a8e673297c1",
-    "increment_sha256": "db0188bfac3672599120de1ce929b6880cf9f8749411cf58452a18499574d79a"
+  "address": {
+    "commit": "bf39b162ca8656b24685ca3b31159c0e663450fd",
+    "tree": "a09a94bd0168fec1b5fd724efb9429a4f1abbfeb",
+    "parent": "b03edd0e181a95992cad3c93502fbdd3ce4e5df6",
+    "sha256": "5ac6652200b997c921a16fa642b4deab23d2d926496ed4ca254afc837b6400f7",
+    "patch_base": "1e54b188e02c35e6a8d389aa4b975da6ad24c50d",
+    "increment_sha256": "11367f67d2814476d0b9962606dc0e1a35e04fff1aef2e86f5bc4b1490612960"
   }
 }

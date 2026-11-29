@@ -42,10 +42,15 @@ static void observe(Session &a, Session &b, const uint8_t *p, unsigned n,
     ++counts.attempts;counts.accepted+=ok;
 }
 int main(int argc,char **argv){
-    if(argc!=3)return 2;
+    if(argc!=3 && argc!=4)return 2;
     Api old(argv[1]),trial(argv[2]);
     old.next=old.sym<decltype(old.next)>("cs_disasm_iter");
     trial.next=trial.sym<decltype(trial.next)>("cs_disasm_iter");
+    bool two=argc==4;
+    if(two && std::strcmp(argv[3],"public")==0){
+        old.next=old.sym<decltype(old.next)>("cs_disasm_iter");
+        trial.next=trial.sym<decltype(trial.next)>("cs_disasm_iter");
+    }
     long page=sysconf(_SC_PAGESIZE);
     auto mem=static_cast<uint8_t*>(mmap(nullptr,2*page,PROT_READ|PROT_WRITE,
                                          MAP_PRIVATE|MAP_ANONYMOUS,-1,0));
@@ -55,12 +60,12 @@ int main(int argc,char **argv){
         Session a(old,CS_ARCH_X86,CS_MODE_64),b(trial,CS_ARCH_X86,CS_MODE_64);
         a.set(CS_OPT_DETAIL,detail ? CS_OPT_ON : CS_OPT_OFF);
         b.set(CS_OPT_DETAIL,detail ? CS_OPT_ON : CS_OPT_OFF);
-        for(unsigned prefix:{2u,3u})for(unsigned map=1;map<=(prefix==2 ? 1u : 3u);++map)
+        for(unsigned prefix=2;prefix<=(two?2u:3u);++prefix)for(unsigned map=1;map<=(prefix==2 ? 1u : 3u);++map)
         for(unsigned flags=0;flags<(prefix==2 ? 8u : 16u);++flags)
         for(unsigned op=0;op<256;++op){
             const bool ifma=prefix==3 && map==2 && (op==0xb4 || op==0xb5);
-            for(unsigned addressing=0;addressing<(ifma ? 256u : 32u);++addressing){
-                unsigned mr=ifma ? addressing : ((addressing & 24)<<3)
+            for(unsigned addressing=0;addressing<(ifma || two ? 256u : 32u);++addressing){
+                unsigned mr=(ifma || two) ? addressing : ((addressing & 24)<<3)
                     | (((op+flags+map)&7)<<3) | (addressing&7);
                 unsigned salt=op+flags*5+mr*3+map;
                 uint8_t bytes[15];std::memset(bytes,static_cast<uint8_t>(salt*39),sizeof bytes);
@@ -70,7 +75,11 @@ int main(int argc,char **argv){
                 bytes[prefix-1]=static_cast<uint8_t>((flags&7)|((~src&15)<<3)|
                     (prefix==2 ? ((~rx&4)<<5) : ((flags&8)<<4)));
                 bytes[prefix]=op;bytes[prefix+1]=static_cast<uint8_t>(mr);
-                for(unsigned len=prefix-1;len<=prefix+7;++len){
+                if(two){
+                    const uint32_t displacement[]={0,1,0x7f,0x80,0x7fffffff,0x80000000,0xffffffff,0x12345678};
+                    uint32_t bits=displacement[(op+mr+flags)&7];std::memcpy(bytes+4,&bits,sizeof bits);
+                }
+                for(unsigned len=two ? 3u : prefix-1;len<=prefix+7;++len){
                     uint8_t *ptr=mem+page-len;std::memcpy(ptr,bytes,len);
                     observe(a,b,ptr,len,detail,counts);
                 }

@@ -1,7 +1,7 @@
-name: Measure early public cursor selection using the original allocation and width readers (domain)
+name: Compare the native VEX2 arithmetic memory reader with its exact linked parent (domain)
 on:
   push:
-    branches: [codex/same-size-bound-cursor-domain]
+    branches: [codex/vex2-arithmetic-memory-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: same-size-cursor-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex2-memory-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
