@@ -73,15 +73,24 @@ try:
     run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner');after=image('now')
     changed=[name for name,k in before['objects'].items() if k!=after['objects'][name]]
-    assert {Path(k).name for k in changed}=={'X86Vex32Output.c.o'} and set(before['objects'])==set(after['objects']),(changed,platform.machine())
+    assert {Path(k).name for k in changed}=={'X86RegisterFallback32.c.o'} and set(before['objects'])==set(after['objects']),(changed,platform.machine())
     save('objects',dict(before=before,after=after,changed=changed,source=q))
     gen=base/'suite/synctools/x86_simple_output.cpp';include=base/'arch/X86/X86GenSimpleOutput.inc'
     run('clang++','-std=c++17','-O2','-I',base/'include',gen,lib,'-o',w/'generate')
     data=sp.check_output([w/'generate'])
-    def block(x):return x.split(b'#ifdef X86_I386_MODRM_PLANS\n',1)[1].split(b'#endif',1)[0]
-    generated=block(data);archived=block(include.read_bytes())
-    assert generated==archived and data==include.read_bytes()
-    save('generated',dict(full_file_equal=data==include.read_bytes(),entries=512,table=hashlib.sha256(generated).hexdigest(),whole=hashlib.sha256(data).hexdigest(),committed=sha(include)))
+    ref=rd(r/'setcc-domain.json');assert ref['source']==q
+    generated=sp.check_output([w/'generate','--setcc32'])
+    include_cc=base/'arch/X86/X86GenSetCCRegisters32.inc'
+    assert generated==include_cc.read_bytes() and sha(include_cc)==ref['table_sha256'] and data==include.read_bytes()
+    save('generated',dict(entries=16,full_file_equal=True,table=sha(include_cc)))
+    # Count complete physical encodings on the unmodified shipping decode boundaries.
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'population.cpp',lib,'-o',w/'population')
+    population={}
+    for name in m['samples']:
+        _,blob,spans,bits=cases[name+'/1']
+        if bits=='32':population[name]=list(map(int,get(w/'population',blob,spans).split()))
+    assert len(population)==3 and sum(v[1]for v in population.values())>0 and all(len(v)==18 for v in population.values())
+    save('population',population)
     for name in ('pairs','mode-changes','records-public','records-fixed'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
     images=[w/'prior.so',w/'now.so']
@@ -96,7 +105,7 @@ try:
     for route in ('private','public'):
         env=dict(os.environ)
         if route=='public':env['MODRM_PUBLIC']='1'
-        values=list(map(int,get(w/'pairs',*images,env=env).split()));assert values[0]==10616832 and values[2]==9216,(route,values)
+        values=list(map(int,get(w/'pairs',*images,env=env).split()));assert values[0]==10616832 and values[2]==4096,(route,values)
         edges[route]=values
     assert edges['public']==edges['private']
     save('pair-boundaries',dict(checked=edges['private'],routes=edges,source=q))

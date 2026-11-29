@@ -1,0 +1,13 @@
+{
+  "complete": true,
+  "source": {
+    "parent": "6ab95846cfd6fe596b14fdca1515f146a4d06863",
+    "commit": "c9ce412894943ba1f9b8981814a1cdbbb77dd0fe",
+    "tree": "fbfe0bd5c70e7d2095ddc32774bc52f296349579",
+    "sha256": "94a89ff60cb7ae5a41fdfda8ea8c5328a1509f4204d50fe9252516186c9c26a3"
+  },
+  "encodings": 1024,
+  "rows": 16,
+  "default_regeneration_equal": true,
+  "table_sha256": "777c06b1f259fc034feebbf002eff6acaafbfd52e99d5c5345b3cbbc51e9672f"
+}

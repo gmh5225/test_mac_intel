@@ -68,13 +68,8 @@ int main(int argc, char **argv) {
                             std::fprintf(stderr,"mode %u pref %u opcode %x modrm %x detail %u length %u\n",
                                          unsigned(mode),pf,op,mr,detail,size);return 7;
                         }
-                        if(mode==CS_MODE_32 && pf==0 && mr>=0xc0 && size>=n &&
-                           ((op<0x40 && (op&7)<4) || (op&0xfc)==0x88)) {
-                            unsigned a=mr&7,b=(mr>>3)&7;
-                            if(op&2){auto t=a;a=b;b=t;}
-                            char expected[16];
-                            std::snprintf(expected,sizeof(expected),"%s, %s",names[op&1][a],names[op&1][b]);
-                            if(!ok[1]||std::strcmp(rec[1].op_str,expected))return 8;
+                        if (mode==CS_MODE_32 && pf==6 && (op&0xf0)==0x90 && mr>=0xc0 && size>=n) {
+                            if (!ok[1] || rec[1].size!=3 || std::strcmp(rec[1].op_str,names[0][mr&7]))return 8;
                             ++spellings;
                         }
                         ++checks;accepted+=ok[1];accesses+=detail&&ok[1];
