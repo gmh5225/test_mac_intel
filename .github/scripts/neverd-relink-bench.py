@@ -28,10 +28,10 @@ import check_mips_elf_relink as m  # noqa: E402
 
 windows = sys.platform == "win32"
 suffix = ".exe" if windows else ""
-locations = [Path(arg).resolve() for arg in sys.argv[3:5]]
+locations = [Path(arg).resolve() for arg in sys.argv[3:7]]
 if not locations:
     locations = [p / "r22-bin", p / "r23-bin"]
-toolchains = dict(zip(("r22", "r23"), locations, strict=True))
+toolchains = dict(zip(("r22", "r23", "control_a", "control_b"), locations, strict=True))
 full_pair = os.environ.get("NEVERD_PAIR_FULL_INSTALLATIONS") == "1"
 cli = p.parent / "bin" / ("neverd" + suffix)
 clis = {label: folder / ("neverd" + suffix) if full_pair else cli for label, folder in toolchains.items()}
@@ -103,37 +103,30 @@ def measure(commands):
     return dict(wall=perf_counter() - w, cpu=cpu() - t)
 
 
-def report(rows):
-    result = {}
-    for key in ("cpu", "wall"):
-        ratios = [(r["r23"][key] / r["r22"][key] - 1) * 100 for r in rows]
-        estimates = sorted(
-            stats.median(rng.choices(ratios, k=len(ratios))) for _ in range(6000)
-        )
-        result[key] = {
-            "r22_s": stats.median(r["r22"][key] for r in rows),
-            "r23_s": stats.median(r["r23"][key] for r in rows),
-            "paired_pct": stats.median(ratios),
-            "median_95_pct": [estimates[149], estimates[5849]],
-            "iqr_pct": [stats.quantiles(ratios)[0], stats.quantiles(ratios)[2]],
-        }
-    return result
+def file_id(path):
+    value = path.stat()
+    return (value.st_dev, value.st_ino, value.st_ctime_ns, value.st_nlink)
+
+
+identities = {
+    label: {name: file_id(folder / name) for name in ("neverd", "libneverd.dylib", "ld.lld")}
+    for label, folder in toolchains.items()
+}
+for name in identities["r22"]:
+    assert len({row[name][:2] for row in identities.values()}) == 4
+for label in ("control_a", "control_b"):
+    assert provenance[label] == provenance["r22"]
+    assert m.digest(toolchains[label] / "ld.lld") == m.digest(toolchains["r22"] / "ld.lld")
 
 
 with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
     base = Path(tmp)
     assert full_pair
-    shapes = {"large-segments": "large", "callback-table": "callbacks"}
     matrix = [
         m.Profile("o32", True),
         m.Profile("n32", False, historical_isa=5, shrinking=True),
-        m.Profile("o32", False, linkage="callback-table"),
-        m.Profile("n64", True, linkage="callback-table"),
-        m.Profile("n32", True, linkage="large-segments"),
-        m.Profile("n64", False, linkage="large-segments"),
     ]
-    public_kinds = (*m.MODES, *(f"{shape}-{mode}" for shape in shapes.values() for mode in m.MODES))
-    kinds = public_kinds
+    kinds = m.MODES
     commands = {k: {label: [] for label in toolchains} for k in kinds}
     know = {}
     references = {}
@@ -201,59 +194,41 @@ with TemporaryDirectory(prefix="paired-mips-", dir=p) as tmp:
                 wanted = m.digest(reference)
                 assert m.digest(output) == wanted, (pf.name, mode, label)
                 references[str(output)] = wanted
-                kind = f"{shapes[pf.linkage]}-{mode}" if pf.linkage in shapes else mode
-                commands[kind][label].append(cmd)
+                commands[mode][label].append(cmd)
             if pf.name in know:
                 assert know[pf.name] == hashes, pf.name
             know[pf.name] = hashes
-    if windows:
-        # Windows accounts child CPU in scheduler ticks. Batch each shape so
-        # the small programs also span multiple ticks per paired observation.
-        for kind in kinds:
-            for label in toolchains:
-                batch = commands[kind][label]
-                repetitions = (8 + len(batch) - 1) // len(batch)
-                commands[kind][label] = batch * repetitions
-    rows = {k: [] for k in kinds}
-    same_rows = {k: [] for k in kinds}
-    for k in kinds:
-        for label in toolchains:
-            measure(commands[k][label])
-    trials = []
+    names = tuple(toolchains)
+    assert rounds % 4 == 0
+    for mode in kinds:
+        for side in names:
+            measure(commands[mode][side])
+    rows = {mode: [] for mode in kinds}
+    # Each installation occupies each timing position once per block. Every
+    # directed pair of distinct installations also occurs once in adjacent positions.
+    order_design = [(0, 1, 3, 2), (1, 2, 0, 3), (2, 3, 1, 0), (3, 0, 2, 1)]
     for offset in range(0, rounds, 4):
-        block = [(False, False), (False, True), (True, False), (True, True)]
-        rng.shuffle(block)
-        trials.extend(block[:rounds - offset])
-    for reverse_versions, reverse_modes in trials:
-        for k in (reversed(kinds) if reverse_modes else kinds):
-            order = list(toolchains)
-            if reverse_versions:
-                order.reverse()
-            for control in ((True, False) if reverse_modes else (False, True)):
-                row = {"order": order, "reverse_modes": reverse_modes}
-                for label in order:
-                    row[label] = measure(commands[k]["r23" if control else label])
-                (same_rows if control else rows)[k].append(row)
-    for path, wanted in references.items():
-        assert m.digest(Path(path)) == wanted, path
-    meta = {
-        label: subprocess.check_output([t / ("ld.lld" + suffix), "--version"], text=True).strip()
-        for label, t in toolchains.items()
-    }
+        designs = {}
+        for mode in kinds:
+            perm = list(order_design)
+            rng.shuffle(perm)
+            designs[mode] = perm
+        for j in range(4):
+            for mode in (reversed(kinds) if (offset // 4 + j) % 2 else kinds):
+                order = [names[i] for i in designs[mode][j]]
+                observations = {side: measure(commands[mode][side]) for side in order}
+                rows[mode].append({"order": order, **observations})
+    for path, expected in references.items():
+        assert m.digest(Path(path)) == expected, path
+    for side, folder in toolchains.items():
+        for name in identities[side]:
+            assert identities[side][name] == file_id(folder / name)
     result = dict(
-        revisions=meta,
-        host=platform.platform(),
-        cli_sha256={label: m.digest(path) for label, path in clis.items()} if full_pair else m.digest(cli),
-        sources=provenance,
-        programs=know,
-        cli_commands_per_trial=sum(len(commands[k]["r22"]) for k in public_kinds),
-        installations={label: folder.name for label, folder in toolchains.items()},
-        rounds=rounds,
-        summary={k: report(v) for k, v in rows.items()},
+        sources=provenance, programs=know, host=platform.platform(), rounds=rounds,
+        installations={side: folder.name for side, folder in toolchains.items()},
+        files=identities, linker_sha256={side: m.digest(folder / "ld.lld") for side, folder in toolchains.items()},
+        commands_per_mode={mode: len(commands[mode]["r22"]) for mode in kinds},
         samples=rows,
-        same_installation_samples=same_rows,
-        same_installation_summary={k: report(values) for k, values in same_rows.items()},
-        commands_per_shape={k: len(commands[k]["r22"]) for k in public_kinds},
     )
     m.encode(p / receipt, result)
-    print(json.dumps(result["summary"], indent=2))
+    print(f"Verified {rounds} four-installation rounds for each patch mode.", flush=True)

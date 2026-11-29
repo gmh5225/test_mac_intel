@@ -1,12 +1,12 @@
-name: MIPS native Release CLI comparison
+name: MIPS macOS small relinks with independent controls
 on:
   push:
-    branches: [codex/mips-r23-cost-7158506a1bd0]
+    branches: [codex/mips-r23-macos-disjoint-e30e9033699a]
 permissions:
   contents: read
 env:
   BASE_PROJECT: 84d40712ee03fcf2ed4fd45f3274d6b9883d2094
-  NEW_PROJECT: 7158506a1bd089218fc0589ce4a57d1546b935de
+  NEW_PROJECT: e30e9033699a3e9e8f3e9276b070508cf8c69145
   BASE_LLVM: c1cc128e790dbd381c80d93c0fea2d79261cfa09
   NEW_LLVM: 0ccdf2738499c52055a83cc962cd71bc2356b499
 jobs:
@@ -15,10 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-24.04, cc: clang-18, cxx: clang++-18, label: Linux}
           - {os: macos-15, cc: clang, cxx: clang++, label: macOS}
           - {os: macos-15, cc: clang, cxx: clang++, label: macOS2}
-          - {os: windows-latest, cc: clang-cl, cxx: clang-cl, label: Windows}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 330
     defaults:
@@ -110,17 +108,20 @@ jobs:
         run: |
           dest=project/build-neverd-pair/paired
           mkdir -p "$dest"
-          rounds=24
-          if [[ "$RUNNER_OS" == macOS ]]; then rounds=96; fi
+          rounds=96
           cp .github/scripts/neverd-relink-bench.py "$dest/bench.py"
           cp .github/scripts/neverd_windows_child_cpu.py "$dest/"
           mv pair-installs/r22 "$dest/slot-0"
           mv pair-installs/r23 "$dest/slot-1"
-          python "$dest/bench.py" "$rounds" pairs-0.json "$dest/slot-0" "$dest/slot-1"
-          mv "$dest/slot-0" "$dest/staged"
-          mv "$dest/slot-1" "$dest/slot-0"
-          mv "$dest/staged" "$dest/slot-1"
-          python "$dest/bench.py" "$rounds" pairs-1.json "$dest/slot-1" "$dest/slot-0"
+          for slot in 2 3; do cp -R "$dest/slot-0" "$dest/slot-$slot"; done
+          python "$dest/bench.py" "$rounds" pairs-0.json "$dest/slot-0" "$dest/slot-1" "$dest/slot-2" "$dest/slot-3"
+          for initial in 0 2; do
+            other=$((initial + 1))
+            mv "$dest/slot-$initial" "$dest/staged"
+            mv "$dest/slot-$other" "$dest/slot-$initial"
+            mv "$dest/staged" "$dest/slot-$other"
+          done
+          python "$dest/bench.py" "$rounds" pairs-1.json "$dest/slot-1" "$dest/slot-0" "$dest/slot-3" "$dest/slot-2"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ !cancelled() && steps.public_pairs.outcome == 'success' }}
         with:
