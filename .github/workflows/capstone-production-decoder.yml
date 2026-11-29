@@ -1,7 +1,7 @@
-name: Compare bounded field and recovered-IFMA decoding in one source-built NeverD across four native hosts
+name: Compare fixed mode admission and register access in source-built NeverD across six architectures
 on:
   push:
-    branches: [codex/neverd-product-i386-copies-and-ifma]
+    branches: [codex/neverd-live-mode-and-access]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: e5f84e512695eea62f79107791e58ef29b62fced
+          ref: 04c17b6ceed05fc4e0c3e15e75e0310ce5b64a25
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: actual-copy-ifma-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: fixed-mode-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
