@@ -1,7 +1,7 @@
-name: Isolate secondary memory formatter dispatch and TEST coverage in eight real x86 and mixed library consumers
+name: Measure proven EVEX destination widths with identical machine-code controls on real SIMD and PE programs
 on:
   push:
-    branches: [codex/amd64-secondary-operand-row-consumers]
+    branches: [codex/evex-narrow-register-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: amd64-secondary-output-${{ matrix.profile }}-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: evex-register-widths-${{ matrix.profile }}-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

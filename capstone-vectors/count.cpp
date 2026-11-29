@@ -7,7 +7,7 @@
 #include <vector>
 
 extern "C" bool X86_disasmIterText(csh,const uint8_t **,size_t *,uint64_t *,cs_insn *);
-extern "C" unsigned long long measured_memory_immediates[256];
+extern "C" unsigned long long measured_destination_widths[3][3];
 int main(int argc, char **argv)
 {
     if (argc != 3) return 1;
@@ -24,7 +24,6 @@ int main(int argc, char **argv)
         if (begin > bytes.size() || length > bytes.size() - begin) return 5;
         const uint8_t *code = bytes.data() + begin;
         while (length) {
-            const uint8_t *start = code;
             if (!X86_disasmIterText(handle, &code, &length, &address, insn)) {
                 ++code; --length; ++address;
                 continue;
@@ -35,7 +34,7 @@ int main(int argc, char **argv)
     }
     if (!spans.eof()) return 6;
     std::cout << total;
-    for (unsigned op : {0xc6u,0xc7u,0xf6u,0xf7u}) std::cout << ' ' << measured_memory_immediates[op];
+    for (unsigned src=0;src<3;++src) for(unsigned dst=0;dst<3;++dst) std::cout << ' ' << measured_destination_widths[src][dst];
     std::cout << '\n';
     cs_free(insn, 1);
     return cs_close(&handle) != CS_ERR_OK;
