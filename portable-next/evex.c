@@ -42,6 +42,21 @@ static int inspect(csh handle, cs_insn *insn, const uint8_t *code, size_t size, 
     record(&left, sizeof(left));
     record(&pc, sizeof(pc));
     if (insn->detail != storage) return 2;
+    if (ok && size >= 6 && code[0] == 0x62 && code[4] == 0xc2) {
+        cs_insn *bulk = NULL;
+        size_t count = cs_disasm(handle, code, size, pc - insn->size, 1, &bulk);
+        if (count != 1 || bulk->size != insn->size) return 10;
+        if (insn->id != bulk->id) {
+#ifdef TEST_OLD_COMPARE
+            if (bulk->id != X86_INS_VCMP ||
+                insn->id != bulk->id + 1 + (code[insn->size - 1] & 31)) return 11;
+            insn->id = bulk->id;
+#else
+            return 12;
+#endif
+        }
+        cs_free(bulk, count);
+    }
     insn->detail = NULL;
     record(insn, sizeof(*insn));
     insn->detail = storage;

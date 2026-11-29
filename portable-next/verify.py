@@ -26,22 +26,17 @@ try:
  active_rows={}
  if active:run('cmake','-G','Ninja','-S',s,'-B',active_build,*flags,'-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
  rows={};hashes={}
- units.append('x86_vex_ifma')
+ units.extend(['x86_vex_ifma','x86_evex_vpcmp_id'])
  objects={}
  def selected(build,tag,enabled):
   commands=json.loads((build/'compile_commands.json').read_bytes())
   if os.sys.platform=='linux':
    scope='static' if enabled else 'joint'
    objects.setdefault(scope,{})[tag]={str(f.relative_to(build)):sha(f.read_bytes())for f in build.rglob('*.c.o')if any(k in str(f)for k in ('CMakeFiles/capstone.dir/','CMakeFiles/capstone_x86_native.dir/','CMakeFiles/capstone_x86_iter32.dir/','CMakeFiles/capstone_x86_iter64.dir/'))}
- for tag in ('base','fused','register'):
+ for tag in ('base','clear','mapped'):
   git('restore','--source=HEAD','--staged','--worktree','--','.')
   if tag!='base':patch(tag)
   assert git('write-tree')==q['stages'][tag]['tree']
-  if tag=='fused':
-   run(os.sys.executable,'-B',s/'suite/synctools/x86_operand_specializations.py','--check')
-  if tag!='base':
-   table=(s/'arch/X86/X86GenEVEXFullRegisters.inc').read_text()
-   assert table.count('return X86_DECODE_OPERANDS_READY;')==12
   run('cmake','--build',b,'--target','capstone_static','capstone_shared',*units,'--parallel','4')
   result=sp.run(['ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],text=True,capture_output=True);(e/(tag+'-ctest.txt')).write_text(result.stdout+result.stderr)
   if result.returncode:print(result.stdout+result.stderr,flush=True);result.check_returncode()
@@ -49,17 +44,17 @@ try:
   ns='1' if profile in ('noatt','diet') else '2'
   links={}
   for typ in ('static','shared'):
-   for driver in ('branches','evex','ifma'):
-    src=(s/'tests/unit/x86_vex_ifma.c') if driver=='ifma' else (r/(driver+'.c'))
+   for driver in ('branches','evex','ifma','compare'):
+    src=(s/'tests/unit/x86_vex_ifma.c') if driver=='ifma' else ((s/'tests/unit/x86_evex_vpcmp_id.c') if driver=='compare' else r/(driver+'.c'))
     win=os.name=='nt';exe=(b if win and typ=='shared'else w)/(f'{tag}-{typ}-{driver}.exe' if win else 'check')
     if win:
      runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON'in(b/'CMakeCache.txt').read_text() else '/MD'
      lib=b/('capstone_static.lib'if typ=='static'else'capstone.lib')
-     run('cl','/nologo','/std:c11','/O2',runtime,*(['/DTEST_PRIVATE'] if typ=='static' else []),'/I'+str(s/'include'),src,lib,'/Fo:'+str(w/'driver.obj'),'/Fe:'+str(exe))
+     run('cl','/nologo','/std:c11','/O2',runtime,*(['/DTEST_OLD_COMPARE'] if tag=='base' else []),*(['/DCAPSTONE_X86_ATT_DISABLE'] if profile=='noatt' else []),*(['/DTEST_PRIVATE'] if typ=='static' else []),'/I'+str(s/'include'),src,lib,'/Fo:'+str(w/'driver.obj'),'/Fe:'+str(exe))
     else:
      lib=b/('libcapstone.a'if typ=='static'else ('libcapstone.dylib'if os.sys.platform=='darwin'else 'libcapstone.so'))
-     run('gcc' if profile=='gcc'else 'clang','-std=c11','-O2',*(['-DTEST_PRIVATE'] if typ=='static' else []),'-I',s/'include',src,lib,'-Wl,-rpath,'+str(b),'-o',exe)
-    if driver=='ifma':
+     run('gcc' if profile=='gcc'else 'clang','-std=c11','-O2',*(['-DTEST_OLD_COMPARE'] if tag=='base' else []),*(['-DCAPSTONE_X86_ATT_DISABLE'] if profile=='noatt' else []),*(['-DTEST_PRIVATE'] if typ=='static' else []),'-I',s/'include',src,lib,'-Wl,-rpath,'+str(b),'-o',exe)
+    if driver in ('ifma','compare'):
      run(exe);continue
     links[typ+"/"+driver]={}
     for route in (('public','fixed') if typ=='static' else ('public',)):
@@ -78,17 +73,17 @@ try:
    active_rows[tag]={}
    for driver in ('branches','evex'):
     exe=w/('active-'+driver);lib=active_build/'libcapstone.a'
-    run('clang','-std=c11','-O2','-DTEST_PRIVATE','-I',s/'include',r/(driver+'.c'),lib,'-o',exe)
+    run('clang','-std=c11','-O2','-DTEST_PRIVATE',*(['-DTEST_OLD_COMPARE'] if tag=='base' else []),'-I',s/'include',r/(driver+'.c'),lib,'-o',exe)
     observed={route:list(map(int,sp.check_output([exe,ns,str(i)]).split()))for i,route in enumerate(('public','fixed'))}
     assert observed==links['static/'+driver]
     active_rows[tag][driver]=observed
   rows[tag]=links;save('results',rows)
- assert rows['base']==rows['fused']==rows['register']
+ assert rows['base']==rows['clear']==rows['mapped']
  for scope,groups in objects.items():
-  a,b,c=[groups[k]for k in ('base','fused','register')];assert len(a)>=35 and a.keys()==b.keys()==c.keys()
+  a,b,c=[groups[k]for k in ('base','clear','mapped')];assert len(a)>=35 and a.keys()==b.keys()==c.keys()
   for x,y in ((a,b),(a,c),(b,c)):
    changes={Path(k).name for k in x if x[k]!=y[k]}
-   assert changes<={'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'},changes
+   assert changes<={'X86InstPrinterCommon.c.o'},changes
  save('complete',dict(complete=True,source=q,profile=profile,units=units,rows=rows,architectures=arches,active_rows=active_rows,objects=objects))
 finally:
  n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))
