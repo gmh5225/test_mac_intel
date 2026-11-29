@@ -40,7 +40,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 if z.name in names and z.entry.st_size and isinstance(z.entry.st_shndx,int):
                     sec=el.get_section(z.entry.st_shndx);start=z.entry.st_value-sec['sh_addr'];raw=sec.data()[start:start+z.entry.st_size]
                     positions[z.name]=[z.entry.st_value,z.entry.st_size,hashlib.sha256(raw).hexdigest()]
-            assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and ('X86_decodeVexOutputMiss64' in positions)==(stage!='base')
+            assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and ('decodeEVEXRegisters64' in positions)==(stage!='base')
             images[stage]['functions']=positions
         spans={}
         for k,(mode,raw,idx,bits)in cases.items():

@@ -1,7 +1,7 @@
-name: Compare full EVEX register decode and construction with iced on matched PE and ELF programs
+name: Measure EVEX register records against the released decoder and iced with verified native symbols
 on:
   push:
-    branches: [codex/evex-full-register-and-header-source]
+    branches: [codex/full-evex-register-source-links]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: evex-full-registers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: evex-register-linked-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
