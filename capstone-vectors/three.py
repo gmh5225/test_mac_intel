@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'wide', 'aligned')
+    stages=('base', 'compact', 'syntax')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -17,6 +17,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             previous=descriptor['commit'];sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
             sp.run(['clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('score-'+stage)],check=True)
         else:shutil.copyfile(w/'runner',w/'score-base')
+        if stage=='base':
+            sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o'],check=True)
+        att=w/('att-'+stage)
+        sp.run(['clang++',w/'att.o',lib,ice_lib,*flags,'-o',att],check=True)
+        shutil.copyfile(att,w/('att-'+stage+'-copy'))
         foreign=w/('foreign-'+stage)
         sp.run(['clang++','-O3','-std=c++17','-I',base/'include',r/'split-timing.cpp',lib,*flags,'-o',foreign],check=True)
         shutil.copyfile(foreign,w/('foreign-'+stage+'-copy'))
@@ -53,11 +58,39 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             assert all(z[3]==z[4] and z[1]==z[5]for z in rows)
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
+        # Count work in separate images and restore the archive used for the timings.
+        paths=[base/'cs.c',base/'arch/X86/X86VectorFallback64.c',base/'arch/X86/X86VexRegisterImmediate.c']
+        saved=[p.read_text()for p in paths];core,miss,record=saved
+        mark='\t\tMCInst_InitX86(&mci);';assert core.count(mark)==1
+        paths[0].write_text(core.replace(mark,'\t\textern unsigned long long path_count[3]; ++path_count[2];\n'+mark))
+        at=miss.index('{',miss.index('X86_decodeOutputMiss64(cs_struct'))+1
+        paths[1].write_text(miss[:at]+'\n\textern unsigned long long path_count[3]; ++path_count[0];'+miss[at:])
+        func='X86_writeVex3Record64(' if stage!='base' and platform.machine()=='x86_64' else 'X86_writeVexRegisterImmediate('
+        at=record.index('{',record.index(func))+1
+        paths[2].write_text(record[:at]+'\n\textern unsigned long long path_count[3]; ++path_count[1];'+record[at:])
+        sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
+        visits=w/'visits';sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'records.cpp',lib,*flags,'-o',visits],check=True)
+        stats={}
+        for name in ('openssl-ifma','libmvec-amd64','openssl-expanded'):
+            _,raw,idx,bits=cases[name+'/1']
+            for route in ('1','2'):
+                for dt in ('0','1'):
+                    lines=get(visits,raw,idx,bits,dt,route).splitlines();summary=list(map(int,lines[0].split()));rows=[line.split('\t') for line in lines[1:]]
+                    stats[name+'/'+route+'/'+dt]=dict(summary=summary,counts=[sum(int(x[i])for x in rows)for i in (2,3,4)],ifma={x[0]:list(map(int,x[1:5]))for x in rows if x[0].startswith('vpmadd52')})
+        save('writer-visits-'+stage,stats)
+        for path,contents in zip(paths,saved):
+            path.write_text(contents)
+            assert get('git','-C',base,'hash-object',path)==get('git','-C',base,'rev-parse',':'+str(path.relative_to(base)))
+        get('git','-C',base,'update-index','--refresh')
+        sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True);assert sha(lib)==images[stage]['archive']
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        allowed={'X86VectorFallback64.c.o'} if b=='wide' else {'X86Vex32Output.c.o'}
-        assert delta==(allowed if platform.machine()=='aarch64' else set()),(b,delta)
+        allowed={'X86VectorFallback64.c.o'}
+        if b=='compact':allowed.add('X86VexRegisterImmediate.c.o')
+        if platform.machine()=='aarch64':
+            assert delta<=({'X86VectorFallback64.c.o'} if b=='compact' else set()),(b,delta)
+        else:assert delta==allowed,(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
@@ -97,5 +130,21 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 count=block.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);count[0]+=sample[0];count[1]+=sample[1]
             blocks.append(block)
         cycles[case]=dict(reps=reps,checks={t[0]+'/'+t[1]+t[2]:v for t,v in digests.items()},blocks=blocks);save('timings',cycles)
+    target=FixedProgram(w,'att',save);reports={}
+    for name in ('openssl-ifma','openssl-expanded','putty-32-0.85','putty-complete','libmvec-amd64'):
+        for detail in (1,2):
+            mode,f,index,bits=cases[name+'/'+str(detail)]
+            tags=[(stage,engine,copy)for stage in stages for engine in ('private','capstone') for copy in ('','-copy')]
+            once={t:visit(t,1) for t in tags};assert len({tuple(s[2:]) for s in once.values()})==1
+            reps=max(1,math.ceil(9e6/min(v[0]for v in once.values())));digests={t:visit(t,reps)[2:]for t in tags}
+            assert len({tuple(v)for v in digests.values()})==1
+            rng=random.Random('AT&T linked programs '+name+str(detail));blocks=[]
+            for _ in range(23):
+                rng.shuffle(tags);block={}
+                for t in tags+tags[::-1]:
+                    v=visit(t,reps);assert v[2:]==digests[t]
+                    sums=block.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);sums[0]+=v[0];sums[1]+=v[1]
+                blocks.append(block)
+            reports[name+'/'+str(detail)]=dict(reps=reps,checksum=next(iter(digests.values())),blocks=blocks);save('att-timings',reports)
     save('complete',dict(complete=True,rows=len(cycles),images=images,neverd=m['neverd'],iced=m['iced_revision'],isa=platform.machine(),cpu=get('lscpu')))
 
