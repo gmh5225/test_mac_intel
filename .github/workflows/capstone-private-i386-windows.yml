@@ -1,7 +1,7 @@
-name: Verify supplemental IFMA mappings, public records and decode tests in 19 native profiles
+name: Verify ordinary VEX and scaled EVEX displacements across nineteen native Capstone builds
 on:
   push:
-    branches: [codex/canonical-ifma-native-compilers]
+    branches: [codex/ifma-prefix-tuple-19-profiles]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 10aef814fdcd58219d70a1edc675e876c177f2ce
+          ref: 984571ce7b0e7ab3633c912cabe9ba770bec0745
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: canonical-ifma-mapping-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: prefix-tuple-ifma-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
