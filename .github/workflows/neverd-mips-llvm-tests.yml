@@ -1,11 +1,11 @@
 name: NeverSight LLVM MIPS source tests
 on:
   push:
-    branches: [codex/mips-r21-cursor-ip]
+    branches: [codex/mips-r22-extending-loads]
 permissions:
   contents: read
 env:
-  LLVM_REVISION: a4fd66862e9367b2bc1d10286ce9e4fc6f81c83c
+  LLVM_REVISION: 56319b0fc82aa0b1d29f6efe3310f1667e75ff08
 jobs:
   test:
     strategy:

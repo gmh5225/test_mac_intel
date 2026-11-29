@@ -1,12 +1,12 @@
 name: NeverSight LLVM MIPS packages
 on:
   push:
-    branches: [codex/mips-r21-cursor-ip]
+    branches: [codex/mips-r22-extending-loads]
     paths: ['.github/workflows/neverd-mips-llvm-packages.yml']
 permissions:
   contents: read
 env:
-  LLVM_REVISION: a4fd66862e9367b2bc1d10286ce9e4fc6f81c83c
+  LLVM_REVISION: 56319b0fc82aa0b1d29f6efe3310f1667e75ff08
 jobs:
   build:
     name: build ${{ matrix.name }}
@@ -476,4 +476,3 @@ jobs:
           name: mnemonic-performance-${{ runner.os }}
           path: mnemonic-evidence
           if-no-files-found: error
-
