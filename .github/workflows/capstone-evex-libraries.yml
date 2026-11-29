@@ -1,7 +1,7 @@
-name: Measure direct and inverse AArch64 condition output across eight Debian programs
+name: Measure packed AArch64 condition names in mixed and dedicated full-record consumers
 on:
   push:
-    branches: [codex/aarch64-direct-inverse-condition-widths]
+    branches: [codex/aarch64-condition-row-storage]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -40,6 +40,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: aarch64-condition-widths-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: aarch64-condition-rows-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

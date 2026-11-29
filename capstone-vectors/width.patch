@@ -1,0 +1,111 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 868d7b1f..7b5cd454 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -268,6 +268,13 @@ endif()
+ 
+ if(capstone_enabled_architectures STREQUAL "AARCH64")
+     add_compile_definitions(CAPSTONE_AARCH64_SHORT_REGISTER_NAMES CAPSTONE_AARCH64_INIT_CONSTRUCTED_OPERANDS CAPSTONE_AARCH64_DEDICATED_SCAN CAPSTONE_AARCH64_SKIP_UNUSED_OPERAND_DETAIL)
++    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
++       AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
++       AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
++       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
++        set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_AARCH64_CONDITION_WIDTH>")
++    endif()
+ endif()
+ 
+ # Dedicated builds of these backends use their generated mnemonic tries.
+diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
+index 940902b4..4e10adb4 100644
+--- a/arch/AArch64/AArch64InstPrinter.c
++++ b/arch/AArch64/AArch64InstPrinter.c
+@@ -1361,12 +1361,22 @@ DEFINE_printPredicateAsCounter(16);
+ DEFINE_printPredicateAsCounter(32);
+ DEFINE_printPredicateAsCounter(0);
+ 
++#ifdef CAPSTONE_AARCH64_CONDITION_WIDTH
++/* The canonical spelling of every AArch64 condition has two characters. */
++static inline void printConditionName(SStream *O, AArch64CC_CondCode cc)
++{
++	SStream_concat0_n(O, AArch64CC_getCondCodeName(cc), 2);
++}
++#else
++#define printConditionName(O, cc) SStream_concat0(O, AArch64CC_getCondCodeName(cc))
++#endif
++
+ void printCondCode(MCInst *MI, unsigned OpNum, SStream *O)
+ {
+ 	AArch64_add_cs_detail_0(MI, AArch64_OP_GROUP_CondCode, OpNum);
+ 	AArch64CC_CondCode CC = (AArch64CC_CondCode)MCOperand_getImm(
+ 		MCInst_getOperand(MI, (OpNum)));
+-	SStream_concat0(O, AArch64CC_getCondCodeName(CC));
++	printConditionName(O, CC);
+ }
+ 
+ void printInverseCondCode(MCInst *MI, unsigned OpNum, SStream *O)
+@@ -1374,8 +1384,7 @@ void printInverseCondCode(MCInst *MI, unsigned OpNum, SStream *O)
+ 	AArch64_add_cs_detail_0(MI, AArch64_OP_GROUP_InverseCondCode, OpNum);
+ 	AArch64CC_CondCode CC = (AArch64CC_CondCode)MCOperand_getImm(
+ 		MCInst_getOperand(MI, (OpNum)));
+-	SStream_concat0(O, AArch64CC_getCondCodeName(
+-				   AArch64CC_getInvertedCondCode(CC)));
++	printConditionName(O, AArch64CC_getInvertedCondCode(CC));
+ }
+ 
+ void printAMNoIndex(MCInst *MI, unsigned OpNum, SStream *O)
+diff --git a/include/capstone/aarch64.h b/include/capstone/aarch64.h
+index aeb39239..957b6240 100644
+--- a/include/capstone/aarch64.h
++++ b/include/capstone/aarch64.h
+@@ -117,42 +117,16 @@ typedef enum AArch64CondCode { // Meaning (integer) Meaning (floating-point)
+ 
+ inline static const char *AArch64CC_getCondCodeName(AArch64CC_CondCode Code)
+ {
+-	switch (Code) {
+-	default:
++	/* The condition field is four bits; every spelling has two characters. */
++	static const char names[][3] = {
++		"eq", "ne", "hs", "lo", "mi", "pl", "vs", "vc",
++		"hi", "ls", "ge", "lt", "gt", "le", "al", "nv",
++	};
++	if ((unsigned)Code >= sizeof(names) / sizeof(names[0])) {
+ 		assert(0 && "Unknown condition code");
+-	case AArch64CC_EQ:
+-		return "eq";
+-	case AArch64CC_NE:
+-		return "ne";
+-	case AArch64CC_HS:
+-		return "hs";
+-	case AArch64CC_LO:
+-		return "lo";
+-	case AArch64CC_MI:
+-		return "mi";
+-	case AArch64CC_PL:
+-		return "pl";
+-	case AArch64CC_VS:
+-		return "vs";
+-	case AArch64CC_VC:
+-		return "vc";
+-	case AArch64CC_HI:
+-		return "hi";
+-	case AArch64CC_LS:
+-		return "ls";
+-	case AArch64CC_GE:
+-		return "ge";
+-	case AArch64CC_LT:
+-		return "lt";
+-	case AArch64CC_GT:
+-		return "gt";
+-	case AArch64CC_LE:
+-		return "le";
+-	case AArch64CC_AL:
+-		return "al";
+-	case AArch64CC_NV:
+-		return "nv";
++		return names[AArch64CC_EQ];
+ 	}
++	return names[Code];
+ }
+ 
+ inline static AArch64CC_CondCode
