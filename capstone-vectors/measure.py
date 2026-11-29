@@ -18,7 +18,7 @@ try:
     assert get('git','-C',base,'rev-parse','HEAD').strip()==m['checkout_commit'] and get('git','-C',base,'write-tree').strip()==m['checkout_tree']
     assert get('git','-C',root,'rev-parse','HEAD').strip()==dev
     parent=m['checkout_commit']
-    for st in ('ifma','memory'):
+    for st in ('ifma',):
         q0=rd(r/(st+'.json'));patch=r/(st+'.patch');assert q0['parent']==parent and sha(patch)==q0['sha256']
         run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==q0['tree'];parent=q0['commit']
     assert parent==m['base_commit']
