@@ -1,7 +1,7 @@
-name: Measure the released PowerPC revision and metadata and shared embedded operands in full NeverD
+name: Check aligned PowerPC on the exact VPERMIL2 metadata tree in the complete source-built product
 on:
   push:
-    branches: [codex/released-compact-vpermil-product]
+    branches: [codex/ppc-aligned-on-vector-metadata]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-embedded-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: ppc-metadata-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

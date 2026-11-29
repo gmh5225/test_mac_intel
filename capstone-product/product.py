@@ -108,7 +108,7 @@ try:
         command([t/'compare-unit'],'test-compare-'+stage)
         command(['clang','-std=c11','-O2','-I',cs/'include',r/'unit-is4.c',lib,'-o',t/'check-is4'],'link-is4-'+stage)
         observed=sp.run([t/'check-is4'],capture_output=True,text=True)
-        assert (observed.returncode!=0 and 'byte=80' in observed.stderr) if stage!='mask' else observed.returncode==0,(stage,observed.stderr)
+        assert observed.returncode!=0 and 'byte=80' in observed.stderr,(stage,observed.stderr)
         save('is4-'+stage,dict(rc=observed.returncode,output=observed.stderr))
         command(['clang','-std=c11','-O2','-I',cs/'include',r/'unit-vpermil2.c',lib,'-o',t/'check-vpermil2'],'link-vpermil2-'+stage)
         observed=sp.run([t/'check-vpermil2'],capture_output=True,text=True)
@@ -176,7 +176,7 @@ try:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
         assert ao.keys()==bo.keys()
-        delta={Path(k).name for k in ao if ao[k]!=bo[k]};assert delta<={'X86Disassembler.c.o','X86DisassemblerDecoder.c.o','X86Mapping.c.o','X86VexRegisterImmediate.c.o'}
+        delta={Path(k).name for k in ao if ao[k]!=bo[k]};assert delta<={'PPCDisassembler.c.o','X86Mapping.c.o'}
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
