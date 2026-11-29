@@ -1,0 +1,78 @@
+{
+  "6ab95846cfd6fe596b14fdca1515f146a4d06863": {
+    "direct": {
+      "layout": "direct",
+      "rows": 15289,
+      "paths": 785,
+      "prefixes": 154,
+      "suffixes": 217,
+      "extent": 392,
+      "table_bytes": 61156,
+      "table_sha256": "a174a1bacee1c1c633d45bd447b69a0132f6bc7d6235232f4d5f4497eff06305",
+      "actions": 5316,
+      "ordered_sha256": "afe18d9eafceeb085ab98562ff67b5197da90dd8f0ed694cb6186f3e1d16df03"
+    },
+    "wide": {
+      "layout": "wide",
+      "rows": 15289,
+      "paths": 785,
+      "prefixes": 154,
+      "suffixes": 217,
+      "extent": 392,
+      "table_bytes": 122312,
+      "table_sha256": "ff447d118028136952b039b70dc043901cafe36e074b82cf693ff35b2f1abcba",
+      "actions": 1455,
+      "ordered_sha256": "afe18d9eafceeb085ab98562ff67b5197da90dd8f0ed694cb6186f3e1d16df03"
+    },
+    "split": {
+      "layout": "split",
+      "rows": 15289,
+      "paths": 785,
+      "prefixes": 154,
+      "suffixes": 217,
+      "extent": 392,
+      "table_bytes": 76445,
+      "table_sha256": "52446ee33277c6284860655c5585cb684adb41739316d31b8f9f40523c4c73de",
+      "actions": 1455,
+      "ordered_sha256": "afe18d9eafceeb085ab98562ff67b5197da90dd8f0ed694cb6186f3e1d16df03"
+    }
+  },
+  "1a45b12d1c35dada90d561623aedd8dea5bc8be6": {
+    "direct": {
+      "layout": "direct",
+      "rows": 15297,
+      "paths": 785,
+      "prefixes": 154,
+      "suffixes": 217,
+      "extent": 392,
+      "table_bytes": 61188,
+      "table_sha256": "2ee459f96c04e1313bdee4362e9bdefaeb1f54eacc11bbc56059f1ee0d6af31b",
+      "actions": 5316,
+      "ordered_sha256": "25d2da247c56c0dcba77ab8c81c13324215a680cc603337a1bfa634679ff20c5"
+    },
+    "wide": {
+      "layout": "wide",
+      "rows": 15297,
+      "paths": 785,
+      "prefixes": 154,
+      "suffixes": 217,
+      "extent": 392,
+      "table_bytes": 122376,
+      "table_sha256": "a050bd59a043dae1ead9b7d7fabbf0e00761b7296464e578aa4b5291e1641faa",
+      "actions": 1455,
+      "ordered_sha256": "25d2da247c56c0dcba77ab8c81c13324215a680cc603337a1bfa634679ff20c5"
+    },
+    "split": {
+      "layout": "split",
+      "rows": 15297,
+      "paths": 785,
+      "prefixes": 154,
+      "suffixes": 217,
+      "extent": 392,
+      "table_bytes": 76485,
+      "table_sha256": "c1d8ba0460a327939e34491429e2e441d55dcd43961482479540e2a48bd48c15",
+      "actions": 1455,
+      "ordered_sha256": "25d2da247c56c0dcba77ab8c81c13324215a680cc603337a1bfa634679ff20c5"
+    }
+  }
+}
