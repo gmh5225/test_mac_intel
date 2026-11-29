@@ -267,5 +267,5 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Compare the corrected VEX decoder with and without map 38 memory address dispatch. Audit every restored instruction, repeat the 75 original x86 and non-x86 workloads, and measure both iced formatters."
+  "criteria": "Retest a shared-safe memory printer with either EVEX tuple guards or canonical dedicated VEX IFMA descriptors. Verify all records, original and recovered programs, and compare with both iced formatters."
 }

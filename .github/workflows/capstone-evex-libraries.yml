@@ -1,7 +1,7 @@
-name: Compare VEX map 38 memory dispatch on restored OpenSSL functions and original mixed workloads
+name: Compare canonical IFMA operand descriptors and portable VEX memory formatting on six restored functions and 75 original workloads
 on:
   push:
-    branches: [codex/vex38-address-dispatch]
+    branches: [codex/vex38-portable-canonical-records]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: map38-memory-output-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: portable-ifma-tables-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

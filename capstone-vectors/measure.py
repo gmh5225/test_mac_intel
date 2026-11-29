@@ -96,7 +96,7 @@ try:
     changed={tag:[Path(k).name for k,v in images['base']['objects'].items() if images[tag]['objects'][k]!=v] for tag in src}
     save('linked',dict(images=images,changed=changed,source=src,dev=dev,iced=m['iced_revision']))
     for tag,objects in changed.items():
-        assert 'X86DisassemblerDecoder.c.o' in objects and all(n.startswith('X86')for n in objects),objects
+        assert 'X86VectorOutput.c.o' in objects and all(n.startswith('X86')for n in objects),objects
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
     guards={tag:list(map(int,get(w/'domain',w/'base.so',w/(tag+'.so')).split()))for tag in src}
     assert guards['lane']==guards['word'] and guards['word'][0]>1000000 and all(n>0 for n in guards['word']);save('memory-record-boundaries',guards)
@@ -148,8 +148,8 @@ try:
         program_hits[name]=observed;save('memory-program-hits',program_hits)
         for mode in (0,1,2):cases[name+'/'+str(mode)]=(mode,f,path,str(bits))
     assert len(cases)==30
-    assert all(v['base']==v['lane'] for v in program_hits.values())
-    assert program_hits['libmvec-amd64']['word'][3]<program_hits['libmvec-amd64']['lane'][3]
+    assert all(v['word']==v['lane'] for v in program_hits.values())
+    assert program_hits['libmvec-amd64']['word'][3]<program_hits['libmvec-amd64']['base'][3]
     extra={}
     for api in ('fixed','public'):
         conf=(r/'trial-compare.cpp').read_text()
@@ -166,7 +166,7 @@ try:
     _,file,_,bits=cases['libssl3t64-amd64/1'];restored=w/'restored.tsv'
     pairs={t:list(map(int,get(w/('count-'+t),bits,file,restored).split()))for t in ('lane','word')}
     assert all(v[:2]==[3277,0]for v in pairs.values())
-    assert pairs['lane'][3]-pairs['word'][3]>=616 and pairs['lane'][5]-pairs['word'][5]>=616
+    assert pairs['lane']==pairs['word']
     save('restored-text-splits',pairs)
     from boundaries import verify_ranges
     verify_ranges(w,save)
