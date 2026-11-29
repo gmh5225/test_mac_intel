@@ -1,7 +1,7 @@
-name: Test ARM conditional text and detail on eight coreutils with six-backend and AArch64-scoped product identity
+name: Recheck ARM text and detail on eight programs after the AMD64 plan release
 on:
   push:
-    branches: [codex/arm-eight-condition-formatters]
+    branches: [codex/arm-predicates-on-published-amd64]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 984571ce7b0e7ab3633c912cabe9ba770bec0745
+          ref: 82b0ea4ad72aaff6a6597c4fd13bcb5073c35ee0
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: fed6fe0a168a722bc786162d2171ea7065b5c3c8
+          ref: 418099ce00ba2b91c34bf38abce8b8113dd1b57d
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -50,6 +50,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-condition-eight-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: released-base-arm-eight-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

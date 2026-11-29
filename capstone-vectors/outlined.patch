@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 4802ce01..c2e9e219 100644
+index fec55944..868d7b1f 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -197,6 +197,10 @@ if(capstone_enabled_architectures STREQUAL "ARM")
