@@ -1,7 +1,7 @@
-name: Verify the standalone AArch64-host VEX memory lookup on the released Capstone revision (programs)
+name: Count public scan fallback and native single-record matches in nine real workloads
 on:
   push:
-    branches: [codex/arm-only-vex-memory-programs]
+    branches: [codex/measure-public-scan-decisions]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -13,8 +13,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -58,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-only-memory-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: released-scan-census-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
