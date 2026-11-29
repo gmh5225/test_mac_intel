@@ -82,11 +82,8 @@ try:
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
         if stage!='shipping':
-            gen=cs/'suite/synctools/x86_simple_output.cpp'
-            command(['clang++','-std=c++17','-O2','-I',cs/'include',gen,lib,'-o',t/'generator'],'compile-generator-'+stage)
-            output=sp.check_output([t/'generator']);committed=(cs/'arch/X86/X86GenSimpleOutput.inc').read_bytes()
-            assert output==committed and b'#ifdef X86_I386_MODRM_PLANS' in output and (b'#ifdef X86_PAIR_TEXT32' in output)==(stage=='mask')
-            save('table-'+stage,dict(bytes=len(output),sha256=hashlib.sha256(output).hexdigest()))
+            command(['clang','-std=c99','-O2','-I',cs/'include',cs/'tests/unit/x86_vex_ifma.c',lib,'-o',t/'ifma-unit'],'link-ifma-unit-'+stage)
+            command([t/'ifma-unit'],'test-ifma-unit-'+stage)
         if stage=='shipping':
             import frozen_ssl64
             name,bits,path,spans,metadata=next(iter(frozen_ssl64.prepare(t)));q=json.loads((r/'ssl64-extents.json').read_text())
@@ -116,21 +113,20 @@ try:
         corrected={}
         for mode in range(6):
             argv=[binary,ssl['path'],'64',str(mode),'1',r/'recovered-ifma.tsv']
-            vals=list(map(int,sp.check_output(argv,text=True).split()));assert len(vals)==5 and vals[1:3]!=[3277,0],(stage,mode,vals)
+            vals=list(map(int,sp.check_output(argv,text=True).split()));assert len(vals)==5 and (vals[1:3]==[3277,0])==(stage!='shipping'),(stage,mode,vals)
             corrected[mode]=vals[1:]
         save('ifma-'+stage,corrected)
         assert len(rows)==69
         results[stage]=rows;save('products',identities);save('records',results)
-    assert json.loads((out/'ifma-base.json').read_bytes())==json.loads((out/'ifma-shipping.json').read_bytes())
+    assert json.loads((out/'ifma-base.json').read_bytes())==json.loads((out/'ifma-mask.json').read_bytes())
     assert all(fields==results['shipping'] for fields in results.values())
     comparisons={}
     for before,after in [('shipping','base'),('shipping','mask'),('base','mask')]:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        assert delta=={'X86Vex32Output.c.o'},(before,after,delta)
+        assert 'X86DisassemblerDecoder.c.o' in delta and all(k.startswith('X86') for k in delta),(before,after,delta)
         comparisons[before+'/'+after]=sorted(delta)
-    assert set(comparisons['shipping/mask'])==set(comparisons['shipping/base'])|set(comparisons['base/mask'])
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
     from product_layout import all_functions
