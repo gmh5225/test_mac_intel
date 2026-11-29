@@ -1,19 +1,30 @@
 diff --git a/arch/ARM/ARMInstPrinter.c b/arch/ARM/ARMInstPrinter.c
-index 26a96fff..5a84376e 100644
+index 5a84376e..eef5b8fa 100644
 --- a/arch/ARM/ARMInstPrinter.c
 +++ b/arch/ARM/ARMInstPrinter.c
-@@ -129,7 +129,13 @@ static void printRegName(SStream *OS, unsigned RegNo)
+@@ -94,6 +94,16 @@ static inline void printRegImmShift(MCInst *MI, SStream *O,
+ 	}
+ }
  
- static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- {
--	ARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);
++/* All ARM condition mnemonics, including AL, have two characters. */
 +#ifdef CAPSTONE_ARM_ONLY
-+	const bool add_detail = detail_is_set(MI);
++static inline void printConditionCode(SStream *O, ARMCC_CondCodes cc)
++{
++	SStream_concat0_n(O, ARMCondCodeToString(cc), 2);
++}
 +#else
-+	const bool add_detail = true;
++#define printConditionCode(O, cc) SStream_concat0((O), ARMCondCodeToString(cc))
 +#endif
-+	if (add_detail)
-+		ARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);
- 	MCOperand *Op = MCInst_getOperand(MI, (OpNo));
- 	if (MCOperand_isReg(Op)) {
- 		unsigned Reg = MCOperand_getReg(Op);
++
+ static void printPredicateOperand(MCInst *MI, unsigned OpNum, SStream *O)
+ {
+ 	ARM_add_cs_detail_0(MI, ARM_OP_GROUP_PredicateOperand, OpNum);
+@@ -103,7 +113,7 @@ static void printPredicateOperand(MCInst *MI, unsigned OpNum, SStream *O)
+ 	if ((unsigned)CC == 15)
+ 		SStream_concat0(O, "<und>");
+ 	else if (CC != ARMCC_AL)
+-		SStream_concat0(O, ARMCondCodeToString(CC));
++		printConditionCode(O, CC);
+ }
+ 
+ static void printRegName(SStream *OS, unsigned RegNo)

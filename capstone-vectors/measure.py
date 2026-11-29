@@ -37,6 +37,8 @@ try:
             if name=='standalone':
                 libso,=build.rglob('libcapstone.so');output=w/(v+'.so');shutil.copyfile(libso,output)
                 if v!='base':
+                    run('clang','-O2','-std=c99','-DNDEBUG','-DCAPSTONE_HAS_ARM','-DCAPSTONE_ARM_ONLY','-DCAPSTONE_USE_SYS_DYN_MEM','-I',src,'-I',src/'include',r/'conditions.c',lib,'-o',w/'conditions')
+                    assert int(out(w/'conditions'))==123120
                     guard=json.loads(out(w/'domain',w/'base.so',output,w))
                     assert guard==rd(r/'local-expectations.json')['domain']
                     run('clang','-std=gnu99','-O2','-DCAPSTONE_HAS_ARM','-DCAPSTONE_USE_SYS_DYN_MEM','-DCAPSTONE_ARM_ONLY','-DTEST_PAIR=0','-I',src,'-I',src/'include',r/'stream.c',lib,'-o',w/'stream')
@@ -53,6 +55,6 @@ try:
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});save('host',dict(cpu=out('lscpu'),compiler=out('clang','--version')))
     for name,(_,stage) in stages.items():
         if name=='standalone':measure(corpus['fixtures'].values(),stage,lambda k,v:save(name+'-'+k,v))
-    save('complete',dict(complete=True,source=q,pairs=35))
+    save('complete',dict(complete=True,source=q,pairs=35,conditions=123120))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
