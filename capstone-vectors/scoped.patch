@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 8d525a08..438e8bdd 100644
+index bb7e4207..ad44e8d2 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1140,6 +1140,12 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -15,7 +15,7 @@ index 8d525a08..438e8bdd 100644
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
          set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-@@ -1200,6 +1206,15 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+@@ -1202,6 +1208,15 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
              $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
              $<TARGET_OBJECTS:capstone_x86_native>)
          target_sources(capstone INTERFACE ${capstone_x86_objects})
@@ -31,7 +31,7 @@ index 8d525a08..438e8bdd 100644
      endif()
  endif()
  
-@@ -1224,6 +1239,9 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+@@ -1226,6 +1241,9 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
          endif()
          list(APPEND capstone_static_objects $<TARGET_OBJECTS:capstone_x86_native> ${capstone_static_tail})
      endif()

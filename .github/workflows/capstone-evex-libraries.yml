@@ -1,7 +1,7 @@
-name: Verify iterator records, callbacks, guard pages and Release and Debug object consumers of each public reader
+name: Verify corrected public records and masked, truncated and ordinary VEX operands on both native host architectures
 on:
   push:
-    branches: [codex/fixed-record-ownership-and-domains]
+    branches: [codex/public-vex-memory-equivalence]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fixed-public-clients-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-vex-guarded-clients-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
