@@ -21,76 +21,26 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if stage=='base':
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
-        objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
-        images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
-        from elftools.elf.elffile import ELFFile
-        with exe.open('rb')as f:
-            el=ELFFile(f)
-            names={'X86_disasmIterText','X86_disasmIter32','X86_decodeOutputMiss32','X86_decodeOutputMiss64','X86_writeVexRegisterImmediate','X86_decodeVexOutputMiss64','cs_disasm_iter','cs_decode_full_insn','X86_getInstruction','X86_ATT_printInst','printInstruction'}
-            positions={}
-            sections={sec.name:[sec['sh_addr'],sec['sh_size'],sec['sh_addralign']] for sec in el.iter_sections() if sec['sh_flags']&4 and sec['sh_size']}
-            all_functions={}
-            for sym in el.get_section_by_name('.symtab').iter_symbols():
-                if not isinstance(sym.entry.st_shndx,int) or sym.entry.st_info.type!='STT_FUNC' or not sym.entry.st_size:continue
-                sec=el.get_section(sym.entry.st_shndx);key=sec.name+'/'+sym.name
-                all_functions.setdefault(key,[]).append([sym.entry.st_value,sym.entry.st_size])
-            for key,v in all_functions.items():v.sort()
-            save('layout-'+stage,dict(sections=sections,functions=all_functions))
-            names.update(('decodeEVEXRegisters64','decodeEVEXInstruction','decodeInstructionScan','decodeInstructionFull','X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch'))
-            for z in el.get_section_by_name('.symtab').iter_symbols():
-                if z.name in names and z.entry.st_size and isinstance(z.entry.st_shndx,int):
-                    sec=el.get_section(z.entry.st_shndx);start=z.entry.st_value-sec['sh_addr'];raw=sec.data()[start:start+z.entry.st_size]
-                    positions[z.name]=[z.entry.st_value,z.entry.st_size,hashlib.sha256(raw).hexdigest()]
-            assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and 'decodeEVEXRegisters64' not in positions
-            images[stage]['functions']=positions
-        spans={}
-        for k,(mode,raw,idx,bits)in cases.items():
-            if mode:continue
-            audit=get(exe,'audit','0','1',raw,idx,bits);rows=[list(map(int,l.split()))for l in audit.splitlines()]
-            assert all(z[3]==z[4] and z[1]==z[5]for z in rows)
-            spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
-        assert not reports or reports['base']==spans;reports[stage]=spans
-    diff={}
-    for a,b in zip(stages,stages[1:]):
-        x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        allowed={'families':{'X86Mapping.c.o','X86InstPrinterCommon.c.o'},'scoped':{'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o'},'memory':{'X86PublicOutput.c.o'}}
-        if platform.machine()=='aarch64' and b in ('scoped','memory'):
-            assert not delta and images[a]['archive']==images[b]['archive'] and images[a]['executable']==images[b]['executable']
-        else:assert delta and delta<=allowed[b],(b,delta)
-        diff[a+'/'+b]=sorted(delta)
-    save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
-    target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
-    for case,(mode,f,index,bits)in cases.items():
-        engines=('capstone','private','iced','fast')if mode else ('capstone','private','iced')
-        tags=[(stage,engine,copy)for stage in stages for engine in engines for copy in ('','-copy')]
-        def visit(tag,n):
-            stage,engine,copy=tag;exe=target.select(stage+copy)
-            return list(map(int,get(*affinity,exe,engine,str(mode),str(n),f,index,bits).split()))
-        once={t:visit(t,1) for t in tags}
-        assert len({tuple(s[2:5])for s in once.values()})==1
-        reps=max(1,math.ceil(5e6/min(v[0]for v in once.values())))
-        digests={t:visit(t,reps)[2:]for t in tags}
-        expected={}
-        if mode:
-            for engine in ('capstone','private','bulk'):
-                expected[engine]=list(map(int,get(w/'reference',engine,str(mode),str(reps),f,index,bits).split()))[2:]
-            assert expected['capstone']==expected['bulk'],(case,expected)
-        else:
-            # The released text-enabled bulk record retains both floating and integer families.
-            # Suppress the text checksum only in this untimed scan reference.
-            typed=list(map(int,get(w/'reference','bulk',str(mode),str(reps),f,index,bits).split()))[2:]
-            expected={k:typed for k in ('bulk','capstone','private')}
-        for stage,engine,copy in tags:
-            want=expected[engine] if stage!='base' and engine in expected else digests['base',engine,'']
-            assert digests[stage,engine,copy]==want,(case,stage,engine,digests[stage,engine,copy],want)
-        save('oracle-'+case.replace('/','-'),dict(bulk=expected,checks={stage+'/'+engine:digests[stage,engine,'']for stage in stages for engine in engines}))
-        rng=random.Random('three linked subjects '+case);blocks=[]
-        for _ in range(17):
-            rng.shuffle(tags);block={}
-            for t in tags+tags[::-1]:
-                sample=visit(t,reps);assert sample[2:]==digests[t] and min(sample[:2])>0
-                count=block.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);count[0]+=sample[0];count[1]+=sample[1]
-            blocks.append(block)
-        cycles[case]=dict(reps=reps,checks={t[0]+'/'+t[1]+t[2]:v for t,v in digests.items()},blocks=blocks);save('timings',cycles)
-    save('complete',dict(complete=True,rows=len(cycles),images=images,neverd=m['neverd'],iced=m['iced_revision'],isa=platform.machine(),cpu=get('lscpu')))
-
+        if stage not in ('scoped','memory'):continue
+        core=base/'cs.c';original=core.read_text();site='\t\tMCInst_InitX86(&mci);';assert original.count(site)==1
+        for traced in (False,True):
+            if traced:
+                core.write_text(original.replace(site,'extern unsigned long long observed_x86_full;\\n++observed_x86_full;\\n'+site))
+                sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
+            sp.run(['clang++','-O2','-std=c++17','-I',base/'include',r/'records.cpp',lib,*flags,'-o',w/'records'],check=True)
+            observations={}
+            for key,(mode,data,ranges,bits) in cases.items():
+                if mode!=0:continue
+                name=key.rsplit('/',1)[0]
+                for detail in (0,1):
+                    lines=get(w/'records',data,ranges,bits,str(detail)).splitlines();summary=list(map(int,lines[0].split()))
+                    rows={}
+                    for line in lines[1:]:
+                        col=line.split('\t');rows[col[0]]=[int(col[1]),int(col[2]),col[3] if len(col)>3 else '']
+                    assert sum(v[0]for v in rows.values())==summary[0] and (traced or not any(v[1] for v in rows.values()))
+                    observations[name+'/'+str(detail)]=dict(summary=summary,rows=rows)
+            reports[stage+'/'+str(int(traced))]=observations
+            save('counts',reports)
+        core.write_text(original)
+        sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
+    save('complete',dict(complete=True,source=json.loads((r/'source.json').read_bytes()),stages=stages,isa=platform.machine()))
