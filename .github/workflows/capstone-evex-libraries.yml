@@ -1,7 +1,7 @@
-name: Verify same-size public text selection with mode and option changes and protected input domains
+name: Verify public scan classification through real records and configure and run Debug and Release consumers
 on:
   push:
-    branches: [codex/same-size-text-domain]
+    branches: [codex/classified-public-cursor-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: in-place-text-domains-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: classified-public-domains-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
