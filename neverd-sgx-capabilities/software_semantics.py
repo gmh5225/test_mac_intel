@@ -106,7 +106,11 @@ CET_SOFTWARE = (CET + "InterruptAndIretTransferPrivilegeAndIstStacks",
                 CET + "SupervisorBusyTokensAndUserWritesUseTheirOwnControls",
                 CET + "FarReturnsCheckFramesAndReleaseOnlyOuterTokens")
 
+CET_FAST_MODEL = CET + "FastSystemTransfersAndMsrsUseLiveShadowRegisters"
+CET_FAST_KVM = CET + "OriginalFastSystemTransfersAndMsrsMatchKvm"
+
 EXECUTION_COUNTS = {
+    CET_FAST_KVM: ("cet_system_steps", 21),
     CET_SOFTWARE[1]: ("compiled_executions", 8),
     CET_KVM[0]: ("cet_interrupt_roundtrips", 4),
     CET_KVM[1]: ("supervisor_shadow_instructions", 6),
@@ -195,6 +199,8 @@ def main():
                 names = names + ["X86ModeSgxSupervisorTest.WideBuildAndLaunchUseTheBoundMeasurementFormat"]
             if (args.source / "unittests/translate/x86/X86ModeCETSupervisorTests.inc").is_file():
                 names = names + list(CET_SOFTWARE + CET_KVM)
+            if (args.source / "unittests/translate/x86/X86ModeCETSystemTests.inc").is_file():
+                names = names + [CET_FAST_MODEL, CET_FAST_KVM]
             router_tests = args.source / "unittests/translate/x86/X86ModeInterruptRouterTests.inc"
             pin_test = "DevicePinsRouteSystemEdgesAndLevelArbitration"
             if router_tests.is_file() and pin_test in router_tests.read_text():
@@ -221,7 +227,7 @@ def main():
                 reason = skip.get("message", "") if skip is not None else ""
                 unavailable_oracle = status == "skipped" and (
                     (name == KVM_ORACLE and "KVM unavailable:" in reason) or
-                    (name in CET_KVM and ("KVM CET shadow stack and IBT unavailable" in reason or
+                    (name in (*CET_KVM, CET_FAST_KVM) and ("KVM CET shadow stack and IBT unavailable" in reason or
                                           "KVM unavailable:" in reason)) or
                     (name == MODE + "SoftwareSmmSaveMapAndEditedRsmMatchKvm" and
                      ("KVM SMM unavailable" in reason or "KVM unavailable:" in reason)) or
