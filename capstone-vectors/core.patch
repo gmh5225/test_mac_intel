@@ -1,0 +1,52 @@
+diff --git a/MCInst.h b/MCInst.h
+index e0409109..2474ad4f 100644
+--- a/MCInst.h
++++ b/MCInst.h
+@@ -170,7 +170,6 @@ struct MCInst {
+ 		[MAX_MC_OPS]; ///< Tied operand indices. Index = Src op; Value: Dest op
+ 	// operand access index for list of registers sharing the same access right (for ARM)
+ 	uint8_t ac_idx;
+-	uint8_t popcode_adjust; // Pseudo X86 instruction adjust
+ 	char assembly[8]; // for special instruction, so that we don't need printer
+ 	unsigned char evm_data[32]; // for EVM PUSH operand
+ 	cs_wasm_op wasm_data; // for WASM operand
+diff --git a/arch/X86/X86EvexScan.c b/arch/X86/X86EvexScan.c
+index 7b8535ac..172230df 100644
+--- a/arch/X86/X86EvexScan.c
++++ b/arch/X86/X86EvexScan.c
+@@ -23,7 +23,6 @@ decodeEvexRegisterScan(csh ud, const uint8_t *code, size_t code_len,
+ 	    X86_readEvexScanPlan(code, code_len, &id, &length)) {
+ 		instr->Opcode = 0;
+ 		instr->OpcodePub = id;
+-		instr->popcode_adjust = 0;
+ 		*size = (uint16_t)length;
+ 		return X86_FEATURE_DECODED;
+ 	}
+diff --git a/arch/X86/X86InstPrinterCommon.c b/arch/X86/X86InstPrinterCommon.c
+index b7b32551..1c7e2f10 100644
+--- a/arch/X86/X86InstPrinterCommon.c
++++ b/arch/X86/X86InstPrinterCommon.c
+@@ -214,10 +214,6 @@ void printSSEAVXCC(MCInst *MI, unsigned Op, SStream *O)
+ 		if (MI->flat_insn->detail)
+ 			MI->flat_insn->detail->x86.avx_cc = X86_AVX_CC_INVALID;
+ 		break;
+-	default:
+-		/* AVX condition aliases keep the ID selected by the mapper. */
+-		MI->popcode_adjust = 0;
+-		break;
+ 	}
+ }
+ 
+diff --git a/cs.c b/cs.c
+index 00085b20..7677f9fb 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1250,8 +1250,6 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 				  code, known_length);
+ 		}
+ 	}
+-	if (handle->arch == CS_ARCH_X86 && (!batch || insn->id != X86_INS_VCMP))
+-		insn->id += mci.popcode_adjust;
+ 	return true;
+ }
+ 
