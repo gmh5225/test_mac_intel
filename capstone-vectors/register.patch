@@ -1,0 +1,122 @@
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index ff7de28c..cb36d2ed 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -791,6 +791,7 @@ legacyPrefixesRead:
+ }
+ 
+ static int readModRM(struct InternalInstruction *insn);
++static int readEVEXRegisterModRM64(struct InternalInstruction *insn);
+ 
+ X86_DECODE_INLINE bool isRex2Map0PrefixByte(uint8_t byte)
+ {
+@@ -1001,8 +1002,9 @@ __attribute__((always_inline))
+ #endif
+ static inline int
+ #endif
+-getIDWithAttrMask(uint16_t *instructionID, struct InternalInstruction *insn,
+-		  uint16_t attrMask)
++getIDWithAttrMaskForForm(uint16_t *instructionID,
++			 struct InternalInstruction *insn, uint16_t attrMask,
++			 bool plainEVEXRegister64)
+ {
+ 	const struct ModRMDecision *decision = getModRMDecision(
+ 		insn->opcodeType, contextForAttrs(attrMask), insn->opcode);
+@@ -1020,13 +1022,21 @@ getIDWithAttrMask(uint16_t *instructionID, struct InternalInstruction *insn,
+ 	/* The trailing 3DNow opcode always follows a ModR/M byte. */
+ 	hasModRMExtension |= insn->opcodeType == THREEDNOW_MAP;
+ #endif
+-	if (hasModRMExtension && readModRM(insn))
++	if (hasModRMExtension &&
++	    (plainEVEXRegister64 ? readEVEXRegisterModRM64(insn) : readModRM(insn)))
+ 		return -1;
+ 	*instructionID = decode(packed, hasModRMExtension ? insn->modRM : 0);
+ 
+ 	return 0;
+ }
+ 
++X86_DECODE_INLINE int getIDWithAttrMask(uint16_t *instructionID,
++				       struct InternalInstruction *insn,
++				       uint16_t attrMask)
++{
++	return getIDWithAttrMaskForForm(instructionID, insn, attrMask, false);
++}
++
+ /*
+  * is16BitEquivalent - Determines whether two instruction names refer to
+  * equivalent instructions but one is 16-bit whereas the other is not.
+@@ -1791,7 +1801,7 @@ X86_DECODE_INLINE int readDisplacement(struct InternalInstruction *insn,
+  * @return      - 0 if the information was successfully read; nonzero otherwise.
+  */
+ X86_DECODE_INLINE int readModRMImpl(struct InternalInstruction *insn,
+-				    bool materialize)
++				    bool materialize, bool plainEVEXRegister64)
+ {
+ 	uint8_t mod, rm, reg, evexrm;
+ 
+@@ -1813,12 +1823,12 @@ X86_DECODE_INLINE int readModRMImpl(struct InternalInstruction *insn,
+ 
+ 	// handle MOVcr, MOVdr, MOVrc, MOVrd by pretending they have MRM.mod = 3
+ 	/* Compact admission excludes control/debug-register operands. */
+-	if (materialize &&
++	if (materialize && !plainEVEXRegister64 &&
+ 	    (insn->firstByte == 0x0f && insn->opcodeType == TWOBYTE) &&
+ 	    (insn->opcode >= 0x20 && insn->opcode <= 0x23))
+ 		insn->modRM |= 0xC0;
+ 
+-	mod = modFromModRM(insn->modRM);
++	mod = plainEVEXRegister64 ? 3 : modFromModRM(insn->modRM);
+ 	rm = rmFromModRM(insn->modRM);
+ 	evexrm = 0;
+ 	if (materialize) {
+@@ -1845,8 +1855,8 @@ X86_DECODE_INLINE int readModRMImpl(struct InternalInstruction *insn,
+ 		}
+ 
+ 		reg |= rFromREX(insn->rexPrefix) << 3;
+-		if (insn->vectorExtensionType == TYPE_EVEX &&
+-		    insn->mode == MODE_64BIT) {
++		if (plainEVEXRegister64 || (insn->vectorExtensionType == TYPE_EVEX &&
++					  insn->mode == MODE_64BIT)) {
+ 			reg |= r2FromEVEX2of4(insn->vectorExtensionPrefix[1])
+ 			       << 4;
+ 			evexrm = xFromEVEX2of4(insn->vectorExtensionPrefix[1])
+@@ -1857,7 +1867,7 @@ X86_DECODE_INLINE int readModRMImpl(struct InternalInstruction *insn,
+ 	}
+ 	rm |= bFromREX(insn->rexPrefix) << 3;
+ 
+-	switch (insn->addressSize) {
++	switch (plainEVEXRegister64 ? 8 : insn->addressSize) {
+ 	case 2: {
+ 		EABase eaBaseBase = EA_BASE_BX_SI;
+ 
+@@ -1994,12 +2004,19 @@ X86_DECODE_INLINE int readModRMImpl(struct InternalInstruction *insn,
+ 
+ static int readModRM(struct InternalInstruction *insn)
+ {
+-	return readModRMImpl(insn, true);
++	return readModRMImpl(insn, true, false);
+ }
+ 
+ X86_DECODE_INLINE int readModRMScan(struct InternalInstruction *insn)
+ {
+-	return readModRMImpl(insn, false);
++	return readModRMImpl(insn, false, false);
++}
++
++/* The opcode decision requested a ModR/M and the caller observed mod == 3
++ * at the original input cursor. Consume it using the materializing reader. */
++static int readEVEXRegisterModRM64(struct InternalInstruction *insn)
++{
++	return readModRMImpl(insn, true, true);
+ }
+ 
+ /* Specializations below pass constant operand classes to the same readers
+@@ -3111,7 +3128,7 @@ int decodeEVEXRegisters64(struct InternalInstruction *insn, const uint8_t *code,
+ 	if (insn->rexPrefix & 0x08)
+ 		attributes |= ATTR_REXW;
+ 	if (readOpcode(insn, false, false) ||
+-	    getIDWithAttrMask(&id, insn, attributes) || !id)
++	    getIDWithAttrMaskForForm(&id, insn, attributes, true) || !id)
+ 		return X86_SCAN_INVALID;
+ 	insn->instructionID = id;
+ 	insn->spec = specifierForUID(id);
