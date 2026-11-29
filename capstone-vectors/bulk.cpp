@@ -70,14 +70,13 @@ static void hash(const void *data,size_t bytes) {
     auto p=static_cast<const unsigned char *>(data);
     for (size_t i=0;i<bytes;++i) digest=(digest^p[i])*1099511628211ULL;
 }
-extern "C" size_t CAPSTONE_API study_final(csh,const uint8_t*,size_t,uint64_t,size_t,cs_insn **);
-extern "C" size_t CAPSTONE_API study_next(csh,const uint8_t*,size_t,uint64_t,size_t,cs_insn **);
-extern "C" size_t CAPSTONE_API study_remain(csh,const uint8_t*,size_t,uint64_t,size_t,cs_insn **);
-extern "C" size_t CAPSTONE_API study_stop(csh,const uint8_t*,size_t,uint64_t,size_t,cs_insn **);
+extern "C" size_t CAPSTONE_API study_checked(csh,const uint8_t*,size_t,uint64_t,size_t,cs_insn **);
+extern "C" size_t CAPSTONE_API study_closed(csh,const uint8_t*,size_t,uint64_t,size_t,cs_insn **);
+extern "C" bool study_array_eligible(csh);
 int main(int argc,char **argv) {
     require(argc==9);
-    const int index=std::stoi(argv[8]);require(index>=0 && index<5);
-    const decltype(&cs_disasm) choices[]={cs_disasm,study_final,study_next,study_remain,study_stop};
+    const int index=std::stoi(argv[8]);require(index>=0 && index<3);
+    const decltype(&cs_disasm) choices[]={cs_disasm,study_checked,study_closed};
     const auto decode=choices[index];
     const std::string action=argv[1],target=argv[2];
     const bool detail=std::stoi(argv[5])!=0; const int reps=std::stoi(argv[6]), limit=std::stoi(argv[7]);
@@ -91,12 +90,13 @@ int main(int argc,char **argv) {
     require(!spans.empty() && ranges.eof());
     csh h=open_handle(target,detail);
     if (action=="plan") { plan(h,target,bytes,spans); cs_close(&h); return 0; }
-    const bool trace=action=="trace"; require(trace || action=="time");
-    if (trace) {
+    const bool trace=action=="trace" || action=="plain-trace"; require(trace || action=="time");
+    if (action=="trace") {
         cs_opt_mem mem{std::malloc,std::calloc,resize_array,std::free,std::vsnprintf};
         require(cs_option(0,CS_OPT_MEM,reinterpret_cast<size_t>(&mem))==CS_ERR_OK);
         if (limit>=0) ceiling=size_t(limit)*sizeof(cs_insn);
     }
+    require(study_array_eligible(h)==((target=="32" || target=="64") && action!="trace"));
     uint64_t total=0,sum=0,failed=0,exact=0;
     auto wall=std::chrono::steady_clock::now(); const auto cpu=std::clock();
     for (int rep=0;rep<reps;++rep) for (const auto s:spans) {

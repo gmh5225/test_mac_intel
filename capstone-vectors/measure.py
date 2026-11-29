@@ -65,28 +65,20 @@ try:
     assert len(cases)==18
     from training import fetch
     foreign=fetch(r,w);assert len(foreign)==5;save('foreign-corpus',foreign)
-    run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/'bulk.cpp','-o',w/'bulk.o')
-    original=(base/'cs.c').read_text();proof=rd(r/'array-sources.json');images={}
-    prefix='size_t CAPSTONE_API cs_disasm(csh';inputs={}
-    for label,spec in proof.items():
-        f=r/(label+'-body.inc');assert sha(f)==spec['sha256']
-        body=f.read_text()
-        if label=='stock':assert body in original
-        else:inputs[label]=body.replace(prefix,'size_t CAPSTONE_API study_'+label+'(csh',1)
+    import arrays
+    run('clang++','-std=c++17','-O3','-I',base/'include','-c',r/'bulk.cpp','-o',w/'bulk.o')
+    run('clang++','-std=c++17','-O2','-I',base/'include','-c',r/'records.cpp','-o',w/'records.o')
+    images={}
     for layout in ('ab','ba'):
-        labels=list(inputs);labels=labels if layout=='ab'else list(reversed(labels))
-        marker='\nCAPSTONE_EXPORT\nvoid CAPSTONE_API cs_free';assert original.count(marker)==1
-        (base/'cs.c').write_text(original.replace(marker,'\n'+'\n'.join(inputs[k]for k in labels)+'\n'+marker))
-        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        path=w/('bulk-'+layout);run('clang++',w/'bulk.o',lib,*flags,'-o',path)
-        sizes=get('nm','-S','--defined-only',path);symbols={parts[-1]:[int(parts[0],16),int(parts[1],16)]for line in sizes.splitlines()if len(parts:=line.split())==4 and parts[-1]in {'cs_disasm',*['study_'+k for k in inputs]}}
-        assert len(symbols)==5
-        run('clang++','-std=c++17','-O2','-I',base/'include',r/'callbacks.cpp',lib,*flags,'-o',w/'hooks')
-        checks=int(get(w/'hooks').strip());assert checks==570;save('allocator-callbacks-'+layout,dict(checks=checks))
-        images[layout]=dict(program=sha(path),archive=sha(lib),symbols=symbols)
-    assert images['ab']['program']!=images['ba']['program'];save('same-image',images)
-    from same_image import measure
-    measure(w,cases,foreign,save)
+        arrays.instrument(base,layout);extras=arrays.build(base,build,w,layout)
+        path=w/('bulk-'+layout);run('clang++',w/'bulk.o',*extras,lib,*flags,'-o',path)
+        run('clang++',w/'records.o',*extras,lib,*flags,'-o',w/('audit-'+layout))
+        syms=get('nm','-S','--defined-only',path);selected={'cs_disasm','study_checked','study_closed','checked_array32','checked_array64','closed_array32','closed_array64'}
+        sizes={a[-1]:[int(a[0],16),int(a[1],16)]for s in syms.splitlines()if len(a:=s.split())==4 and a[-1]in selected};assert set(sizes)==selected
+        images[layout]=dict(driver=sha(path),archive=sha(lib),symbols=sizes)
+    assert images['ab']['driver']!=images['ba']['driver'];save('array-images',images)
+    from measure_array import time_arrays
+    time_arrays(w,cases,foreign,save)
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

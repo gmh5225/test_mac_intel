@@ -1,63 +1,59 @@
-import os,hashlib,json,random,statistics,subprocess as sp
+from pathlib import Path
+import subprocess as sp
+kinds=('checked','closed')
+def instrument(base,layout):
+    cs=base/'cs.c';original=cs.with_suffix('.study-original');original.write_text(cs.read_text()) if not original.exists() else None
+    text=original.read_text();start=text.index('size_t CAPSTONE_API cs_disasm(csh');end=text.index('\nCAPSTONE_EXPORT\nvoid CAPSTONE_API cs_free',start)
+    body=text[start:end]
+    ordered=kinds if layout=='ab' else kinds[::-1]
+    declarations=['#include "arch/X86/X86OutputOptions.h"', '#include <stdlib.h>', 'typedef bool (*array_decode)(cs_struct *, const uint8_t *, size_t, cs_insn *, uint16_t *);']
+    for kind in ordered:
+        for width in (32,64):declarations.append(f'extern bool {kind}_array{width}(cs_struct *, const uint8_t *, size_t, cs_insn *, uint16_t *);')
+    guard='''static bool ordinary_x86_array(cs_struct *h)
+{
+    return h && h->arch == CS_ARCH_X86 &&
+           (h->mode == CS_MODE_32 || h->mode == CS_MODE_64) &&
+           !X86_OUTPUT_UNSUPPORTED(h, false) && !h->skipdata_setup.callback &&
+           h->reg_access == X86_reg_access && h->reg_name == X86_reg_name &&
+           h->insn_name == X86_insn_name && h->group_name == X86_group_name &&
+           cs_mem_malloc == malloc && cs_mem_calloc == calloc &&
+           cs_mem_realloc == realloc && cs_mem_free == free;
+}'''
+    extras=['\n'.join(declarations),guard,'bool study_array_eligible(csh h) { return ordinary_x86_array((cs_struct *)(uintptr_t)h); }']
+    for kind in ordered:
+        method=body.replace('cs_disasm(csh','study_'+kind+'(csh',1)
+        a=method.index('\tif (!handle)');b=method.index('\thandle->errnum = CS_ERR_OK;',a)
+        method=method[:a]+f'''\tif (!ordinary_x86_array(handle))
+        return cs_disasm(ud, buffer, size, offset, count, insn);
+    array_decode fixed = handle->mode == CS_MODE_32 ?
+        {kind}_array32 : {kind}_array64;
+'''+method[b:]
+        first=method.index('\t\t/* Preserve this selection');last=method.index('\t\tif (handle->detail_opt)',first)
+        method=method[:first]+method[last:]
+        a=method.index('#ifdef CAPSTONE_X86_BATCH_OUTPUT');b=method.index('\t\tif (CS_DECODE_LIKELY(r))',a)
+        method=method[:a]+'\t\tr = fixed(handle, buffer, size, insn_cache, &insn_size);\n'+method[b:]
+        extras.append(method)
+    cs.write_text(text[:end]+'\n'+'\n'.join(extras)+'\n'+text[end:])
+    for width,name in ((32,'X86Vex32Output.c'),(64,'X86Sse64Output.c')):
+        path=base/'arch/X86'/name;orig=path.with_suffix('.study-original');orig.write_text(path.read_text()) if not orig.exists() else None
+        src=orig.read_text();i=src.index('#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) ||')
+        add=f'''bool checked_array{width}(cs_struct *h,const uint8_t *p,size_t n,cs_insn *i,uint16_t *len)
+{{
+    return decode_insn(h,p,n,i,len,false,true);
+}}
+'''
+        path.write_text(src[:i]+add+src[i:])
+        head=src[:i];anchor='#include "X86OutputOptions.h"'
+        assert head.count(anchor)==1
+        closed=head.replace(anchor,anchor+'\n#undef X86_OUTPUT_UNSUPPORTED\n#define X86_OUTPUT_UNSUPPORTED(h,mismatch) ((mismatch) || (h)->doing_mem)')
+        path.with_name(f'study_closed{width}.c').write_text(closed+add.replace(f'checked_array{width}',f'closed_array{width}')+'\n#endif\n#endif\n')
 
-def check(w,cases,foreign,save):
-    def sha(f):return hashlib.sha256(f.read_bytes()).hexdigest()
-    programs={key.rsplit('/',1)[0]:(f,path,guest)for key,(_,f,path,guest)in cases.items()}
-    programs.update({z['name']:(w/(z['name']+'.text'),w/(z['name']+'.ranges'),z['arch'])for z in foreign})
-    tags=['base','minimal','fixed'];rows={};plans={};comparisons={};windows={}
-    for name,(f,original,guest)in programs.items():
-        natural=w/(name+'.natural')
-        nat=[s+' -1' for s in original.read_text().splitlines()if s.strip()]
-        assert nat
-        natural.write_text('\n'.join(nat)+'\n')
-        def invoke(tag,action,path,detail,reps=1,limit=-1):
-            raw=sp.check_output(['setarch',os.uname().machine,'-R',w/('bulk-'+tag),action,guest,f,path,str(detail),str(reps),str(limit)],text=True)
-            if action=='plan':return raw
-            vals=list(map(int,raw.split()));assert len(vals)==8;return vals
-        plan=[invoke(t,'plan',natural,0)for t in tags]
-        assert plan[0]==plan[1]==plan[2];windows[name]=ws=plan[0].splitlines();assert ws
-        sizes={int(s.split()[3])for s in ws};assert {31,32,33}<=sizes
-        natural_sample=nat if len(nat)<=64 else [nat[i*len(nat)//64]for i in range(64)]
-        def put(tag,lines):
-            p=w/(name+'.'+tag);p.write_text('\n'.join(lines)+'\n');return p
-        exact=put('exact',[s for s in ws if int(s.split()[3])in (32,83,164)])
-        nearby=put('neighbors',[s for s in ws if int(s.split()[3])not in (32,83,164)])
-        sample=put('ordinary-sample',natural_sample)
-        plans[name]=dict(text=sha(f),natural=sha(natural),extents=len(nat),timed_natural=len(nat),width_counts={str(n):sum(int(s.split()[3])==n for s in ws)for n in sorted(sizes)},guest=guest)
-        for detail in (0,1):
-            key=f'{name}/{detail}';audit=rows[key]={}
-            for tag,path in [('natural',natural),('exact',exact),('neighbors',nearby)]:
-                z={t:invoke(t,'trace',path,detail)[2:]for t in tags};audit[tag]=z
-                save('bulk-records',rows)
-                a,b=z['base'],z['fixed'];assert z['minimal']==b and a[:3]==b[:3] and a[4:]==b[4:] and a[4]==0,(key,tag,a,b)
-                assert a[3]-b[3]==2*a[5],(key,tag,a,b)
-                if tag=='exact':assert a[5]==len(path.read_text().splitlines())
-                if tag=='neighbors':assert a[5]==0
-            errors={}
-            for n in (32,83,164):
-                if not {n,n+1}<=sizes:continue
-                for k in (n,n+1):
-                    p=put('fail-one',[next(s for s in ws if int(s.split()[3])==k)])
-                    z={t:invoke(t,'trace',p,detail,limit=n)[2:]for t in tags}
-                    assert z['minimal']==z['fixed'] and z['base'][4]==1 and z['fixed'][4]==int(k!=n) and z['fixed'][0]==(n if k==n else 0),(key,n,k,z)
-                    errors[str(n)+'/'+str(k)]=z
-            audit['bounded']=errors
-            for label,path in [('natural',natural),('exact',exact),('neighbors',nearby)]:
-                sample0=invoke('base','time',path,detail)
-                reps=max(1,min(150000,round(15000000/max(sample0[0],sample0[1],1000))))
-                key2=f'{key}/{label}'
-                cycles=[];template=None
-                gen=random.Random(key2)
-                for i in range(17):
-                    order=tags+[t+'-copy'for t in tags];gen.shuffle(order)
-                    pair={}
-                    for t in order+order[::-1]:
-                        z=invoke(t,'time',path,detail,reps)
-                        if template is None:template=z[2:]
-                        assert z[2:]==template and min(z[:2])>0,(key2,t,z,template)
-                        pair.setdefault(t,[]).append(z[:2])
-                    cycles.append({t:[(v[0][j]+v[1][j])/2 for j in range(2)]for t,v in pair.items()})
-                comparisons[key2]=dict(reps=reps,checks=template,cycles=cycles)
-        save('bulk-windows',windows);save('bulk-plans',plans);save('bulk-records',rows);save('bulk-times',comparisons)
-    assert len(programs)==11 and len(rows)==22 and len(comparisons)==66
-
+def build(base,b,w,layout):
+    import json,shlex
+    cmds=json.loads((b/'compile_commands.json').read_bytes());extras=[]
+    for bits,name in ((32,'X86Vex32Output.c'),(64,'X86Sse64Output.c')):
+        row=next(c for c in cmds if Path(c['file']).name==name)
+        src=base/'arch/X86'/f'study_closed{bits}.c';out=w/f'closed{bits}.o';args=shlex.split(row['command']);args[args.index('-c')+1]=str(src);args[args.index('-o')+1]=str(out)
+        sp.run(args,cwd=row['directory'],check=True);extras.append(out)
+    sp.run(['cmake','--build',b,'--target','capstone_static','--parallel','4'],check=True)
+    return extras if layout=='ab' else extras[::-1]
