@@ -31,7 +31,7 @@ try:
    patchname='canonical' if tag=='canonical' else 'candidate'
    rec=json.loads((r/'canonical.json').read_text()) if tag=='canonical' else q
    patch=w/(patchname+'.patch');raw=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+patch.name]);patch.write_bytes(raw)
-   assert sha(raw)==rec['sha256'] and rec['parent']==q['patch_base']
+   assert sha(raw)==rec['sha256'] and rec['patch_base']==q['patch_base'] and rec['parent']==(q['patch_base'] if tag=='canonical' else json.loads((r/'canonical.json').read_bytes())['commit'])
    git('restore','--source='+q['patch_base'],'--staged','--worktree','--','.')
    git('apply','--index',patch);assert git('write-tree')==rec['tree']
    if 'x86_vex_ifma' not in units:units.append('x86_vex_ifma')

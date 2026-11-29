@@ -1,7 +1,7 @@
-name: Verify the integrated IFMA and AT&T dispatch tree on 19 compiler and library configurations
+name: Check native configuration records and the parent of each integrated commit
 on:
   push:
-    branches: [codex/ifma-i386-dialect-compilers]
+    branches: [codex/combined-ifma-dialect-portability]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -54,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: integrated-ifma-dialect-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: integrated-ifma-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
