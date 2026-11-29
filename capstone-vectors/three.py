@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'alias', 'guarded')
+    stages=('base', 'record', 'width')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -33,15 +33,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 all_functions.setdefault(key,[]).append([sym.entry.st_value,sym.entry.st_size])
             for key,v in all_functions.items():v.sort()
             save('layout-'+stage,dict(sections=sections,functions=all_functions))
-            names.update(('decodeEVEXRegisters64','decodeEVEXInstruction','decodeInstructionScan','decodeInstructionFull','X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch'))
+            names.update(('X86_decodePublicRecord','decodeEVEXRegisters64','decodeEVEXInstruction','decodeInstructionScan','decodeInstructionFull','X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch'))
             for z in el.get_section_by_name('.symtab').iter_symbols():
                 if z.name in names and z.entry.st_size and isinstance(z.entry.st_shndx,int):
                     sec=el.get_section(z.entry.st_shndx);start=z.entry.st_value-sec['sh_addr'];raw=sec.data()[start:start+z.entry.st_size]
                     positions[z.name]=[z.entry.st_value,z.entry.st_size,hashlib.sha256(raw).hexdigest()]
             assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and 'decodeEVEXRegisters64' not in positions
-            assert (positions['X86_disasmIterText'][0]==positions['cs_disasm_iter'][0])==(stage=='alias')
-            if stage!='base':
-                assert get('nm','--defined-only',exe).count(' X86_disasmIterGeneric')==1
+            assert positions['X86_disasmIterText'][0]!=positions['cs_disasm_iter'][0]
+            assert ('X86_decodePublicRecord' in positions)==(stage!='base')
             images[stage]['functions']=positions
         spans={}
         for k,(mode,raw,idx,bits)in cases.items():
@@ -51,10 +50,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
     diff={}
-    assert len(objects['base'])==60 and all(obj.keys()==objects['base'].keys() for obj in objects.values())
-    for a,b in [('base','alias'),('base','guarded'),('alias','guarded')]:
-        changed={Path(k).name for k,v in objects[a].items()if objects[b][k]!=v}
-        assert 'X86Sse64Output.c.o' in changed and changed <= {'X86DisassemblerDecoder.c.o','X86OutputIterator.c.o','X86Sse64Output.c.o'},(a,b,changed)
+    assert len(objects['base'])==60
+    for a,b in [('base','record'),('base','width'),('record','width')]:
+        before,after=objects[a],objects[b]
+        assert not before.keys()-after.keys()
+        changed={Path(k).name for k in after if after[k]!=before.get(k)}
+        assert changed==({'X86DisassemblerDecoder.c.o','X86PublicOutput.c.o'} if a=='base' else {'X86PublicOutput.c.o'}),(a,b,changed)
         diff[a+'/'+b]=sorted(changed)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
