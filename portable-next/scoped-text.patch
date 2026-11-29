@@ -1,81 +1,12 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 74d68fe0..782a2293 100644
+index 782a2293..8f7dda72 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -233,6 +233,17 @@ if(capstone_enabled_architectures STREQUAL "RISCV")
-     endif()
- endif()
- 
-+# These dedicated readers can split an alias mnemonic without moving its leading tab.
-+if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
-+   AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
-+   AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
-+   AND CMAKE_SIZEOF_VOID_P EQUAL 8
-+   AND ((capstone_enabled_architectures STREQUAL "PPC" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-+     OR (capstone_enabled_architectures STREQUAL "RISCV" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")))
-+    set_property(SOURCE cs.c APPEND PROPERTY
-+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_SPLIT_ALIAS_TEXT>")
-+endif()
-+
- if(capstone_enabled_architectures STREQUAL "WASM")
-     add_compile_definitions(CAPSTONE_WASM_LITERAL_MNEMONICS CAPSTONE_WASM_DEDICATED_DECODER)
- endif()
-diff --git a/cs.c b/cs.c
-index 0bfa1c8b..00085b20 100644
---- a/cs.c
-+++ b/cs.c
-@@ -986,7 +986,19 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
- 			     PostPrinter_t postprinter, const uint8_t *code,
- 			     bool stream_length_valid)
- {
--	SStream_trimls(OS);
-+#ifdef CAPSTONE_SPLIT_ALIAS_TEXT
-+	const char *text = OS->buffer;
-+#define CS_SPLIT_TEXT text
-+	/* Alias writers begin their mnemonic with a tab. When splitting a
-+	 * finished string, its visible suffix is sufficient. */
-+	if (!postprinter && !stream_length_valid) {
-+		while (*text == ' ' || *text == '\t')
-+			++text;
-+	} else
-+#else
-+#define CS_SPLIT_TEXT OS->buffer
-+#endif
-+		SStream_trimls(OS);
- 	// Copy only decoded instruction bytes before the postprinter observes them.
- 	uint16_t copy_size = copy_insn_bytes(insn, code, false);
- 	insn->op_str[0] = '\0';
-@@ -1004,18 +1016,18 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
- 	memset(insn->mnemonic, '\0', sizeof(insn->mnemonic));
- 	memset(insn->op_str, '\0', sizeof(insn->op_str));
- 	size_t off = 0;
--	while (off < sizeof(insn->mnemonic) - 1 && OS->buffer[off] &&
--	       OS->buffer[off] != ' ' && OS->buffer[off] != '\t') {
--		char c = OS->buffer[off];
-+	while (off < sizeof(insn->mnemonic) - 1 && CS_SPLIT_TEXT[off] &&
-+	       CS_SPLIT_TEXT[off] != ' ' && CS_SPLIT_TEXT[off] != '\t') {
-+		char c = CS_SPLIT_TEXT[off];
- 		insn->mnemonic[off] = c == '|' ? ' ' : c;
- 		off++;
- 	}
--	while (OS->buffer[off] && OS->buffer[off] != ' ' &&
--	       OS->buffer[off] != '\t')
-+	while (CS_SPLIT_TEXT[off] && CS_SPLIT_TEXT[off] != ' ' &&
-+	       CS_SPLIT_TEXT[off] != '\t')
- 		off++;
--	while (OS->buffer[off] == ' ' || OS->buffer[off] == '\t')
-+	while (CS_SPLIT_TEXT[off] == ' ' || CS_SPLIT_TEXT[off] == '\t')
- 		off++;
--	const char *operands = OS->buffer + off;
-+	const char *operands = CS_SPLIT_TEXT + off;
- 	if (stream_length_valid) {
- #ifdef CS_MIPS_VISIBLE_OPERANDS
- 		/* MIPS can remove the MIPS16 comment or a '$' after printing.
-@@ -1078,6 +1090,7 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
- 		}
- 	}
- #endif
-+#undef CS_SPLIT_TEXT
- }
- 
- /* Keep the full decoder's stack frame off generated-output hits, while
+@@ -239,6 +239,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTON
+    AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
+    AND CMAKE_SIZEOF_VOID_P EQUAL 8
+    AND ((capstone_enabled_architectures STREQUAL "PPC" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
++     OR (capstone_enabled_architectures STREQUAL "AARCH64" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+      OR (capstone_enabled_architectures STREQUAL "RISCV" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")))
+     set_property(SOURCE cs.c APPEND PROPERTY
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_SPLIT_ALIAS_TEXT>")

@@ -1,7 +1,7 @@
-name: Verify the scoped alias string split in 42 PowerPC RISC-V and AArch64 platform and build profiles
+name: Verify the source-scoped AArch64 alias reader against current shipping and measured machine code
 on:
   push:
-    branches: [codex/qualified-alias-text-profiles]
+    branches: [codex/aarch64-alias-release-configurations]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 1644916677548999b3cbeb4c6833a8760dc762ff
+          ref: de1552e856c26859e50020cc5ecd56d860de06ad
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: dedicated-text-profiles-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: aarch64-alias-linux-x64-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
