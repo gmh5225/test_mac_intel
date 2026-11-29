@@ -1,7 +1,7 @@
-name: Time the single-read PowerPC decoder before and after isolating its four-byte layout effect in the full product
+name: Test the retained PowerPC prefix and normal dispatcher alignment in the complete ARM64 product
 on:
   push:
-    branches: [codex/ppc-controlled-entry-products]
+    branches: [codex/arm64-ppc-natural-table-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -14,12 +14,6 @@ jobs:
           - os: ubuntu-24.04-arm
             cc: clang
             replica: 1
-          - os: ubuntu-24.04
-            cc: clang
-            replica: 2
-          - os: ubuntu-24.04
-            cc: clang
-            replica: 3
           - os: ubuntu-24.04-arm
             cc: clang
             replica: 4
@@ -34,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: f54a86e66c472c1632e884532fbc751c11eda971
+          ref: 61cd2d32873a42c07817805fba50b8f16c3a19ef
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: controlled-ppc-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: natural-ppc-products-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

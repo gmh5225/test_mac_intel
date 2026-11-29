@@ -1,101 +1,33 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 8d6dec672338dc5f4695ee11f361aede12cee017..accea8b5e4fc784c4d57391151d58883d2a69199 100644
+index e565d13fcde7ee779fc49256900b60803446fee0..80c3250c8c715ed6d34631e07266fec81a26b81b 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FIXED_MASKED_SUFFIX>")
-     else()
+@@ -1140,6 +1140,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+    AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
+     target_compile_definitions(capstone_build_settings INTERFACE
+         "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
++    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
 +        set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_PREFIX_ENTRY_SLOT>")
-         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
-         # On AArch64 hosts, handle RIP-relative VEX3 sources in the vector fallback.
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
++    endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
 diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
-index 0206ccdd78f393d21e314bd2f7e312120cb2addf..4ae956a9b87cb6d5d98b7319a97afce9eada52e4 100644
+index 654caa7e25bc9aed5fceb8eef80c30ee00778e6a..d65bd4ae1da2033bdb336e2571a8576789ed5c45 100644
 --- a/arch/PowerPC/PPCDisassembler.c
 +++ b/arch/PowerPC/PPCDisassembler.c
-@@ -394,11 +394,15 @@ static DecodeStatus decodeCRBitMOperand(MCInst *Inst, uint64_t Imm,
- #include "PPCGenDisassemblerTables.inc"
- #include "PPCGenDirectDecoder.inc"
- 
-+#if defined(PPC_PREFIX_ENTRY_SLOT)
-+/* Keep functions after the shorter leading-word decoder at their existing
-+ * addresses in the six-backend AArch64 build. */
-+__attribute__((patchable_function_entry(1, 1)))
-+#endif
- DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
- 			    MCInst *MI, uint16_t *Size, uint64_t Address,
- 			    void *Info)
- {
--#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
- 	if (BytesLen < 4) {
- 		*Size = 0;
- 		return MCDisassembler_Fail;
-@@ -406,20 +410,16 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
- 	const uint32_t word = readBytes32(MI, Bytes);
- 	const unsigned major = word >> 26;
- 	*Size = 4;
-+#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
- 	if (major != PPC_PREFIX_MAJOR &&
- 	    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major)))
- 		return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
-+#endif
- 	/* A prefixed instruction stores its prefix first in either endianness. */
- 	if (major == PPC_PREFIX_MAJOR && BytesLen >= 8 &&
- 	    PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs)) {
--		const uint32_t Prefix = word;
--#else
--	if (PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
--	    BytesLen >= 8) {
--		uint32_t Prefix = readBytes32(MI, Bytes);
--#endif
- 		uint32_t BaseInst = readBytes32(MI, Bytes + 4);
--		uint64_t Inst = BaseInst | (uint64_t)Prefix << 32;
-+		uint64_t Inst = BaseInst | (uint64_t)word << 32;
- 		DecodeStatus result = decodeInstruction_4(DecoderTable64, MI,
- 							  Inst, Address, NULL);
- 		if (result != MCDisassembler_Fail) {
-@@ -428,38 +428,24 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
- 		}
- 	}
- 
--#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
--	const uint32_t Inst = word;
--#else
--	// Get the four bytes of the instruction.
--	*Size = 4;
--	if (BytesLen < 4) {
--		*Size = 0;
--		return MCDisassembler_Fail;
--	}
--
--	// Read the instruction in the proper endianness.
--	uint64_t Inst = readBytes32(MI, Bytes);
--#endif
--
- 	if (PPC_fixedFeature(MI->csh->mode, PPC_FeatureQPX)) {
- 		DecodeStatus result = decodeInstruction_4(DecoderTableQPX32, MI,
--							  Inst, Address, NULL);
-+							  word, Address, NULL);
- 		if (result != MCDisassembler_Fail)
- 			return result;
- 	} else if (PPC_fixedFeature(MI->csh->mode, PPC_FeatureSPE)) {
- 		DecodeStatus result = decodeInstruction_4(DecoderTableSPE32, MI,
--							  Inst, Address, NULL);
-+							  word, Address, NULL);
- 		if (result != MCDisassembler_Fail)
- 			return result;
- 	} else if (PPC_fixedFeature(MI->csh->mode, PPC_FeaturePS)) {
- 		DecodeStatus result = decodeInstruction_4(DecoderTablePS32, MI,
--							  Inst, Address, NULL);
-+							  word, Address, NULL);
- 		if (result != MCDisassembler_Fail)
- 			return result;
- 	}
- 
--	return decodeInstruction_4(DecoderTable32, MI, Inst, Address, NULL);
-+	return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
+@@ -392,6 +392,13 @@ static DecodeStatus decodeCRBitMOperand(MCInst *Inst, uint64_t Imm,
  }
  
- DecodeStatus PPC_LLVM_getInstruction(csh handle, const uint8_t *Bytes,
+ #include "PPCGenDisassemblerTables.inc"
++#ifdef PPC_ALIGN_DIRECT_DECODER
++/* Retain the table dispatcher's alignment after the shorter prefix reader. */
++static DecodeStatus directInstruction_4(const uint8_t *Table, MCInst *MI,
++					uint64_t insn, uint64_t Address,
++					const void *Decoder)
++	__attribute__((aligned(8)));
++#endif
+ #include "PPCGenDirectDecoder.inc"
+ 
+ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
