@@ -1,7 +1,7 @@
-name: Measure contiguous RISC-V class predicates against the original and an identical machine-code control
+name: Complete the interrupted RISC-V comparison at the same executable inode
 on:
   push:
-    branches: [codex/riscv-range-control-programs]
+    branches: [codex/riscv-single-host-resume]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -11,10 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -58,6 +55,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: range-riscv-control-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: range-riscv-resumed-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

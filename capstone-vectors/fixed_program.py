@@ -1,4 +1,6 @@
 """Run all variants from a single executable path, inode and file length."""
+import errno
+import time
 import hashlib
 import os
 import shutil
@@ -28,7 +30,18 @@ class FixedProgram:
         self.checked={};self.save=save;self.stem=stem
     def select(self,tag):
         stage=tag.removesuffix('-copy');data=self.data[stage]
-        with self.path.open('r+b',buffering=0)as f:
+        # The previous Linux exec may briefly hold this inode after waitpid.
+        # Only retry the untimed open; keep the path, inode and measured bytes.
+        deadline = time.monotonic() + 2
+        while True:
+            try:
+                active = self.path.open('r+b', buffering=0)
+                break
+            except OSError as error:
+                if error.errno != errno.ETXTBSY or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.001)
+        with active as f:
             st=os.fstat(f.fileno());assert st.st_ino==self.inode and st.st_size==self.size
             for a,b in self.parts:
                 assert os.pwrite(f.fileno(),data[a:b],a)==b-a
