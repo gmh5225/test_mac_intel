@@ -1,7 +1,7 @@
-name: Test i386 operand-form selection and paired register spelling in 17 source-built NeverD program workloads
+name: Test SETcc register text and instruction details through the full NeverD decoder on four machines
 on:
   push:
-    branches: [codex/neverd-i386-operand-form-products]
+    branches: [codex/scoped-i386-setcc-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-operand-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: i386-setcc-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

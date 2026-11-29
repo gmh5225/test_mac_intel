@@ -85,8 +85,14 @@ try:
             gen=cs/'suite/synctools/x86_simple_output.cpp'
             command(['clang++','-std=c++17','-O2','-I',cs/'include',gen,lib,'-o',t/'generator'],'compile-generator-'+stage)
             output=sp.check_output([t/'generator']);committed=(cs/'arch/X86/X86GenSimpleOutput.inc').read_bytes()
-            assert output==committed and b'#ifdef X86_I386_MODRM_PLANS' in output and (b'#ifdef X86_PAIR_TEXT32' in output)==(stage=='mask')
+            assert output==committed and b'#ifdef X86_I386_MODRM_PLANS' in output
             save('table-'+stage,dict(bytes=len(output),sha256=hashlib.sha256(output).hexdigest()))
+            if stage=='mask':
+                out_setcc=sp.check_output([t/'generator','--setcc32'])
+                assert out_setcc==(cs/'arch/X86/X86GenSetCCRegisters32.inc').read_bytes()
+                command(['clang','-O2','-I',cs/'include',cs/'tests/unit/x86_simple_output.c',lib,'-lm','-o',t/'unit-simple'],'link-register-oracle')
+                command([t/'unit-simple'],'test-register-oracle')
+                save('setcc-table',dict(bytes=len(out_setcc),sha256=hashlib.sha256(out_setcc).hexdigest()))
         if stage=='shipping':
             import frozen_ssl64
             name,bits,path,spans,metadata=next(iter(frozen_ssl64.prepare(t)));q=json.loads((r/'ssl64-extents.json').read_text())
@@ -128,7 +134,10 @@ try:
         a,b=identities[before],identities[after]
         assert a['objects'].keys()==b['objects'].keys()
         delta={Path(k).name for k,v in a['objects'].items() if b['objects'][k]!=v}
-        assert delta=={'X86Vex32Output.c.o'},(before,after,delta)
+        wanted=set()
+        if before=='shipping' and os.uname().machine=='x86_64':wanted.add('X86Vex32Output.c.o')
+        if after=='mask':wanted.add('X86RegisterFallback32.c.o')
+        assert delta==wanted,(before,after,delta,wanted)
         comparisons[before+'/'+after]=sorted(delta)
     assert set(comparisons['shipping/mask'])==set(comparisons['shipping/base'])|set(comparisons['base/mask'])
     save('checked-objects',comparisons)

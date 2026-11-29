@@ -1,0 +1,10 @@
+{
+  "base": {
+    "bytes": 78445,
+    "sha256": "fe9ae28c0764768e43b6f3a4f25107196354d0410e7cb58bbc5499d3a4df8c18"
+  },
+  "mask": {
+    "bytes": 78445,
+    "sha256": "fe9ae28c0764768e43b6f3a4f25107196354d0410e7cb58bbc5499d3a4df8c18"
+  }
+}
