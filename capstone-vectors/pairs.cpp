@@ -33,8 +33,8 @@ int main(int argc, char **argv) {
     const long page=sysconf(_SC_PAGESIZE);
     auto mem=static_cast<uint8_t*>(mmap(nullptr,2*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0));
     if (mem==MAP_FAILED || mprotect(mem+page,page,PROT_NONE)) return 3;
-    const std::array<std::array<uint8_t,2>,9> prefixes={{{},{0x66},{0x40},{0x45},{0x48},{0x4f},{0x0f},{0x66,0x0f},{0x67}}};
-    const unsigned prelen[]={0,1,1,1,1,1,1,2,1};
+    const std::array<std::array<uint8_t,2>,21> prefixes={{{},{0x66},{0x40},{0x45},{0x48},{0x4f},{0x0f},{0x66,0x0f},{0x67},{0x41},{0x42},{0x43},{0x44},{0x46},{0x47},{0x49},{0x4a},{0x4b},{0x4c},{0x4d},{0x4e}}};
+    const unsigned prelen[]={0,1,1,1,1,1,1,2,1,1,1,1,1,1,1,1,1,1,1,1,1};
     const char *names[][8]={{"al","cl","dl","bl","ah","ch","dh","bh"},{"eax","ecx","edx","ebx","esp","ebp","esi","edi"}};
     unsigned long long checks=0,accepted=0,spellings=0,accesses=0;
     for (auto mode:{CS_MODE_16,CS_MODE_32,CS_MODE_64}) {
@@ -42,6 +42,7 @@ int main(int argc, char **argv) {
         for(unsigned detail=0;detail<2;++detail) {
             for(unsigned i=0;i<2;++i)if(api[i]->option(h[i],CS_OPT_DETAIL,detail?CS_OPT_ON:CS_OPT_OFF))return 5;
             for(unsigned pf=0;pf<prefixes.size();++pf)for(unsigned op=0;op<256;++op) {
+                if (pf >= 9 && mode != CS_MODE_64) continue;
                 for(unsigned mr=0;mr<256;++mr) {
                     unsigned n=prelen[pf];uint8_t data[12]={};
                     std::memcpy(data,prefixes[pf].data(),n);data[n++]=op;data[n++]=mr;

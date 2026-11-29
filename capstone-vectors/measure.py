@@ -73,15 +73,21 @@ try:
     run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner');after=image('now')
     changed=[name for name,k in before['objects'].items() if k!=after['objects'][name]]
-    assert {Path(k).name for k in changed}=={'X86Vex32Output.c.o'} and set(before['objects'])==set(after['objects']),(changed,platform.machine())
+    assert {Path(k).name for k in changed}=={'X86Sse64Output.c.o'} and set(before['objects'])==set(after['objects']),(changed,platform.machine())
     save('objects',dict(before=before,after=after,changed=changed,source=q))
     gen=base/'suite/synctools/x86_simple_output.cpp';include=base/'arch/X86/X86GenSimpleOutput.inc'
     run('clang++','-std=c++17','-O2','-I',base/'include',gen,lib,'-o',w/'generate')
     data=sp.check_output([w/'generate'])
-    def block(x):return x.split(b'#ifdef X86_I386_MODRM_PLANS\n',1)[1].split(b'#endif',1)[0]
+    def block(x):return x.split(b'#ifdef X86_AMD64_MODRM_PLANS\n',1)[1].split(b'#endif',1)[0]
     generated=block(data);archived=block(include.read_bytes())
     assert generated==archived and data==include.read_bytes()
-    save('generated',dict(full_file_equal=data==include.read_bytes(),entries=512,table=hashlib.sha256(generated).hexdigest(),whole=hashlib.sha256(data).hexdigest(),committed=sha(include)))
+    save('generated',dict(full_file_equal=data==include.read_bytes(),entries=1024,table=hashlib.sha256(generated).hexdigest(),whole=hashlib.sha256(data).hexdigest(),committed=sha(include)))
+    obj=build/changed[0]
+    syms=get('nm','-S','--defined-only',obj).splitlines()
+    planned=[l.split() for l in syms if l.split() and l.split()[-1]=='x86_amd64_modrm_plans']
+    assert len(planned)==1 and int(planned[0][1],16)==2048
+    assert not any(l.split() and l.split()[-1]=='x86_simple_plans' for l in syms)
+    save('scalar-plan-symbols',dict(defined=planned[0],bytes=2048,old_table_present=False))
     for name in ('pairs','mode-changes','records-public','records-fixed'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
     images=[w/'prior.so',w/'now.so']
@@ -96,7 +102,7 @@ try:
     for route in ('private','public'):
         env=dict(os.environ)
         if route=='public':env['MODRM_PUBLIC']='1'
-        values=list(map(int,get(w/'pairs',*images,env=env).split()));assert values[0]==10616832 and values[2]==9216,(route,values)
+        values=list(map(int,get(w/'pairs',*images,env=env).split()));assert values[0]==15335424 and values[2]==9216,(route,values)
         edges[route]=values
     assert edges['public']==edges['private']
     save('pair-boundaries',dict(checked=edges['private'],routes=edges,source=q))

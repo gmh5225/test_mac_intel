@@ -1,0 +1,13 @@
+{
+  "source": {
+    "parent": "984571ce7b0e7ab3633c912cabe9ba770bec0745",
+    "commit": "5388aa9b1b504be622befeba4e121c3b348bb238",
+    "tree": "f8dc3c8cd499a67062b803edd1b9ae78c3882b97",
+    "sha256": "33abc23dda16b203fd035d9c4ce77b9eaf5dcad5e327fbd4d3a8dad82b22bc93"
+  },
+  "entries": 1024,
+  "bytes": 2048,
+  "states": 524288,
+  "admitted": 132944,
+  "indirect_configurations": 2
+}
