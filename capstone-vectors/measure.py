@@ -11,11 +11,12 @@ def save(name,z):
 def digest(x):return hashlib.sha256(x).hexdigest()
 def select(tag):
  go('git','-C',s,'restore','--source=HEAD','--staged','--worktree','--','.')
- if tag=='view':
-  patch=r/'split-candidate.patch';assert digest(patch.read_bytes())==q['sha256'];go('git','-C',s,'apply','--index',patch);assert get('git','-C',s,'write-tree').strip()==q['tree']
+ for spec_name in ['foundation']+({'stock':[],'view':['split-candidate'],'reference':['broad']}[tag]):
+  spec=rd(r/(spec_name+'.json'));patch=r/(spec_name+'.patch')
+  assert digest(patch.read_bytes())==spec['sha256'];go('git','-C',s,'apply','--index',patch);assert get('git','-C',s,'write-tree').strip()==spec['tree']
 w=Path(tempfile.mkdtemp());isa=platform.machine();images={};guards={};raw={};timing={};corpus={}
 try:
- assert get('git','-C',s,'rev-parse','HEAD').strip()==q['parent']
+ assert get('git','-C',s,'rev-parse','HEAD').strip()==rd(r/'foundation.json')['parent']
  for row in rd(r/'training.json'):
   name=row['arch'];config={'arm64':('aarch64','EM_AARCH64'),'ppc64el':('ppc64el','EM_PPC64'),'riscv64':('riscv64','EM_RISCV')}.get(name)
   if not config:continue
@@ -30,7 +31,7 @@ try:
  go('clang++','-O2','-std=c++17','-I',s/'include',r/'split-records.cpp','-ldl','-o',w/'records');(w/'counters.c').write_text('unsigned long long stream_census[9];\n')
  for arch,flags in [('aarch64',['AARCH64']),('ppc64el',['PPC']),('riscv64',['RISCV']),('mixed',['AARCH64','ARM','PPC','MIPS','RISCV','X86'])]:
   b=w/arch;images[arch]={};guards[arch]={}
-  for tag in ('stock','view'):
+  for tag in ('stock','reference','view'):
    select(tag)
    if tag=='stock':
     go('cmake','-G','Ninja','-S',s,'-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF',*['-DCAPSTONE_'+x+'_SUPPORT=ON' for x in flags])
@@ -43,10 +44,12 @@ try:
    row=next(v for v in rd(b/'compile_commands.json')if Path(v['file']).name=='cs.c');args=shlex.split(row['command']);args=args[:args.index('-o')]
    go(*args,'-I',s,'-I',r,r/'stream-check.c',lib,'-lm','-o',b/'guard',cwd=row['directory']);guards[arch][tag]=int(get(b/'guard'));assert guards[arch][tag]==299520
   first,second=images[arch]['stock'],images[arch]['view'];diff=[a for a,bv in first['objects'].items()if second['objects'][a]!=bv]
+  eligible=arch=='ppc64el' or (arch=='riscv64' and isa=='aarch64')
+  assert second==images[arch]['reference' if eligible else 'stock'],(arch,isa,diff)
   if arch=='mixed':
    assert first==second,(arch,diff,first['archive'],second['archive'])
    continue
-  assert [Path(a).name for a in diff]==['cs.c.o']
+  assert [Path(a).name for a in diff]==(['cs.c.o']if eligible else [] )
   for k,v in corpus.items():
    if v['arch']!=arch:continue
    for mode in (0,1):

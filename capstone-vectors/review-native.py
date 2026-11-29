@@ -6,7 +6,12 @@ hw={};comparisons={}
 for h in (r/'native').iterdir():
  z=rd(h/'complete.json');cl=rd(h/'cleanup.json');timings=rd(h/'timings.json');arch=z['host'];raw=rd(h/'record-counts.json');programs=rd(h/'programs.json');imgs=rd(h/'images.json')
  assert z['source']==q and z['complete']and cl['removed']and len(timings)==36 and len(raw)==24 and imgs['mixed']['stock']==imgs['mixed']['view']
- hw[h.name]=dict(isa=arch,cleanup=cl,guards=rd(h/'guards.json'),records=raw,inputs=programs,identical_mixed=imgs['mixed']['view']['exe'])
+ equivalence={}
+ for a,stages in imgs.items():
+  expect='reference' if (a=='ppc64el' or (a=='riscv64' and arch=='aarch64'))else 'stock'
+  assert stages['view']==stages[expect]
+  equivalence[a]=dict(same_as=expect,objects=len(stages['view']['objects']),archive=stages['view']['archive'],exe=stages['view']['exe'])
+ hw[h.name]=dict(equivalence=equivalence,isa=arch,cleanup=cl,guards=rd(h/'guards.json'),records=raw,inputs=programs,identical_mixed=imgs['mixed']['view']['exe'])
  for k,v in timings.items():
   rows=v['cycles'];assert len(rows)==17
   pairs={}
