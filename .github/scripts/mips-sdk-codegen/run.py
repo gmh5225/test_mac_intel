@@ -68,7 +68,8 @@ def main():
     inputs = root / "fork" / "llvm/test/CodeGen/Mips"
     assert output(["git", "-C", root / "fork", "rev-parse", "HEAD"]) == cfg["new"]["source"]
     for name, sha in cfg["inputs"].items():
-        assert digest(inputs / (name + ".ll")) == sha
+        actual = digest(inputs / (name + ".ll"))
+        assert actual == sha, (name, actual, sha)
     with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temp:
         work = Path(temp)
         exes = {}
