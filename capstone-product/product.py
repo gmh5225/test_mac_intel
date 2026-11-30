@@ -179,7 +179,7 @@ try:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
         delta={Path(k).name for k in ao.keys()|bo.keys() if ao.get(k)!=bo.get(k)}
-        expected={'X86MemoryFallback32.c.o','X86RegisterFallback32.c.o'} if after=='mask' else set()
+        expected={'X86VectorFallback64.c.o','X86VexRegisterImmediate.c.o'} if after=='mask' else set()
         assert delta==expected,(before,after,delta,expected)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
@@ -194,11 +194,13 @@ try:
         delta[previous+'/'+next_stage]=dict(total=len(keys),changed=changed)
     save('all-function-changes',delta)
     lays={k:json.loads((out/('elf-'+k+'.json')).read_bytes())for k in ('shipping','base','mask')}
-    sections=['.text','.cs_x86_native_batch_text','.cs_x86_batch32_text','.cs_x86_batch64_text','.cs_x86_vector_fallback64_text','.cs_x86_register_fallback32_text','.cs_x86_vex3_memory_text','.cs_ppc_alias_text']
-    matched={k:{s:lays[s]['sections'][k][:2]for s in lays}for k in sections}
-    assert all(z['base']==z['mask'] for z in matched.values()),matched
-    common={k:dict(shipping=funcs['shipping'].get(k),placed=funcs['base'].get(k),routed=funcs['mask'].get(k)) for k in set(funcs['base'])|set(funcs['mask']) if funcs['base'].get(k)!=funcs['mask'].get(k)}
-    save('placement-proof',dict(matched=matched,changed_with_same_sections=sorted(common),total_symbols=len(funcs['shipping'])))
+    sections=['.text', '.rodata', '.cs_x86_vector_fallback64_text', '.cs_x86_vex_immediate_text', '.cs_x86_vex_immediate_rodata', '.cs_alias_pattern_lookup', '.cs_alias_pattern_rows', '.cs_ppc_alias_text', '.cs_x86_native_batch_text', '.cs_x86_batch32_text', '.cs_x86_batch64_text', '.data.rel.ro', '.got', '.got.plt']
+    matched={n:{k:lays[k]['sections'][n][:2]for k in ('base','mask')}for n in sections}
+    assert all(v['base']==v['mask']for v in matched.values()),matched
+    check=('matchRISCVAliasPatterns','RISCV_LLVM_getInstruction','cs_disasm_iter','cs_decode_full_insn','matchARMAliasPatterns')
+    functions={k:{tag:funcs[tag][k] for tag in ('shipping','base','mask')}for k in check}
+    assert all([row[:2] for row in v['base']]==[row[:2] for row in v['mask']] for v in functions.values())
+    save('placement-proof',dict(matched=matched,functions=functions,total_symbols=len(funcs['shipping'])))
 
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     image=t/'selected';shutil.copy2(t/'base.exe',image);ino=image.stat().st_ino
