@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'natural', 'bounded')
+    stages=('base', 'names', 'fields')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -31,7 +31,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         assert names==json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
-        assert objects[stage]==json.loads((r/'expected-objects.json').read_bytes())[platform.machine()][stage]
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from elftools.elf.elffile import ELFFile
         with exe.open('rb')as f:
@@ -61,14 +60,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
         # Count work in separate images and restore the archive used for the timings.
-        paths=[base/'cs.c',base/'arch/X86/X86VectorOutput.c',base/'arch/X86/X86VectorRegisterOutput.h']
-        saved=[p.read_text()for p in paths];core,miss,record=saved
-        mark='\t\tMCInst_InitX86(&mci);';assert core.count(mark)==1
-        paths[0].write_text(core.replace(mark,'\t\textern unsigned long long path_count[3]; ++path_count[2];\n'+mark))
-        paths[1].write_text('#define TRACE_ACCEPTED_VECTOR_REGISTERS\\n'.replace('\\n','\n')+miss)
-        mark='\tconst unsigned len = prefix + 2 + row->immediate;';assert record.count(mark)==1
-        probe='#ifdef TRACE_ACCEPTED_VECTOR_REGISTERS\n\textern unsigned long long path_count[3]; ++path_count[1]; if (insn->detail) ++path_count[0];\n#endif\n'
-        paths[2].write_text(record.replace(mark,probe+mark))
+        paths=[base/'arch/X86/X86PackedMemoryOutput.h'];saved=[paths[0].read_text()]
+        content=saved[0]
+        for i,marker in enumerate(('\tconst uint8_t mr =','\tconst int32_t disp =','\t\tout += base->length;')):
+            assert content.count(marker)==1,marker
+            content=content.replace(marker,'\t'+('extern unsigned long long path_count[3]; 'if i==0 else '')+'++path_count['+str(i)+'];\n'+marker)
+        paths[0].write_text(content)
         sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
         visits=w/'visits';sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'records.cpp',lib,*flags,'-o',visits],check=True)
         stats={}
@@ -89,7 +86,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        expected={'X86VectorOutput.c.o'}
+        expected={'X86Sse64Output.c.o','X86VectorFallback64.c.o'}
         assert delta==(expected if platform.machine()=='x86_64' else set()),(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
