@@ -60,8 +60,11 @@ def measure_all(r, w, cases, save):
         for event in ('instructions:u','cycles:u'):
             _,off,diag0=record(event,180503,[smoke,'0'])
             _,on,diag1=record(event,180503,[smoke,'1'])
-            supported=on is not None and off is not None and len(on)>40 and (len(off)+1)*20<len(on) and sum(module==smoke.name for _,module in on)>len(on)*.95
-            preflight[event]=dict(supported=supported,setup=diag0,active=diag1,off=len(off) if off is not None else None,on=len(on)if on is not None else None)
+            counted,counts,_,stat=count([event],[smoke,'1'])
+            idle,zero,_,quiet=count([event],[smoke,'0']) if counted else (False,{},'',{})
+            counted=bool(counted and idle and counts[event]>1000000 and zero[event]<counts[event]/30)
+            supported=counted and on is not None and off is not None and len(on)>40 and (len(off)+1)*20<len(on) and sum(module==smoke.name for _,module in on)>len(on)*.95
+            preflight[event]=dict(supported=supported,counted=counted,active_count=counts,inactive_count=zero,stat=stat,quiet=quiet,setup=diag0,active=diag1,off=len(off) if off is not None else None,on=len(on)if on is not None else None)
             if supported:active.append(event)
         save('record-capability',preflight)
         for key,case in targets.items():
