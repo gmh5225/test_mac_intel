@@ -1,11 +1,11 @@
-name: NeverSight LLVM MIPS source tests
+name: LLVM child process completion and deadlines
 on:
   push:
-    branches: [codex/mips-r24-x86-width-sdk]
+    branches: [codex/wait-original-ci-697ca321e4af]
 permissions:
   contents: read
 env:
-  LLVM_REVISION: 94809852c8bbf95dc8da7498e64cbe07ce752124
+  LLVM_REVISION: 697ca321e4af40b172aaff6d6443e7df3059bac0
 jobs:
   test:
     strategy:
@@ -50,60 +50,41 @@ jobs:
         shell: pwsh
         run: ./neverd-host-tools/scripts/ci/Install-WindowsFixtureClang.ps1 -AddToPath
 
-      - name: Run the fork's MIPS qualification suite
-        shell: bash
-        run: |
-          test "$(git rev-parse HEAD)" = "$LLVM_REVISION"
-          python .github/workflows/test-neverd-mips16.py
-      - name: Check out the mixed exception test driver
-        if: runner.os == 'Linux'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ github.repository }}
-          ref: ${{ github.sha }}
-          path: host-qualification
-          sparse-checkout: .github/scripts/mips-exceptions
-          persist-credentials: false
-      - name: Run typed exceptions with GNU and fork libunwind
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get install --yes --no-install-recommends g++-mipsel-linux-gnu qemu-user
-          python host-qualification/.github/scripts/mips-exceptions/run.py
-      - name: Preserve the tested macOS compiler and linker
-        if: runner.os == 'macOS'
+      - name: Build and run the original native LLVM Support process registrations
         shell: bash
         run: |
           set -euo pipefail
-          cmake --build build-mips16 --target llvm-ar clang-resource-headers --parallel 4
+          test "$(git rev-parse HEAD)" = "$LLVM_REVISION"
+          if [ "$RUNNER_OS" = Windows ]; then
+            export CC=clang-cl CXX=clang-cl
+            clang-cl --version | grep -F 'clang version 22.1.6'
+          fi
+          cmake -S llvm -B support-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLLVM_TARGETS_TO_BUILD=Mips -DLLVM_INCLUDE_TESTS=ON
+          cmake --build support-build --parallel 4 --target SupportTests
+          mkdir observations
           python - <<'PY'
           from pathlib import Path
-          import hashlib,json,subprocess,tarfile
-          root=Path.cwd()
-          build=root/'build-mips16'
-          evidence=root/'mips16-evidence'
-          names=['clang','ld.lld','llc','llvm-ar','llvm-mc','llvm-objdump','llvm-readobj','FileCheck']
-          commit=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
-          tree=subprocess.check_output(['git','rev-parse','HEAD^{tree}'],text=True).strip()
-          assert json.loads((evidence/'complete.json').read_bytes())['source']==commit
-          for name in ['clang','ld.lld']:
-              assert commit in subprocess.check_output([build/'bin'/name,'--version'],text=True)
-          resource=Path(subprocess.check_output([build/'bin/clang','-print-resource-dir'],text=True).strip())
-          assert resource.parent==build/'lib/clang' and (resource/'include/stddef.h').is_file()
-          paths=[build/'bin'/n for n in names]+sorted(x for x in (resource/'include').rglob('*') if x.is_file())
-          manifest={}
-          archive=evidence/'mac-fork-tools.tar.gz'
-          with tarfile.open(archive,'w:gz',compresslevel=1,dereference=True) as tar:
-              for path in paths:
-                  name=path.relative_to(build).as_posix()
-                  assert name not in manifest
-                  tar.add(path,arcname=name,recursive=False)
-                  with path.open('rb') as f:manifest[name]=hashlib.file_digest(f,'sha256').hexdigest()
-          with archive.open('rb') as f:digest=hashlib.file_digest(f,'sha256').hexdigest()
-          (evidence/'mac-fork-tools.json').write_text(json.dumps(dict(source=commit,tree=tree,archive=digest,files=manifest),sort_keys=True)+'\n')
+          import hashlib,json,os,subprocess as sp,xml.etree.ElementTree as ET
+          out=Path("observations").resolve()
+          exe=next(p for p in Path("support-build/unittests/Support").glob("SupportTests*") if p.is_file() and p.suffix in ("",".exe")).resolve()
+          xml=out/"program.xml"
+          with (out/"program.log").open("wb") as log:
+              rc=sp.run([exe,"--gtest_filter=ProgramEnvTest.*:ProgramTest.*","--gtest_output=xml:"+str(xml)],stdout=log,stderr=sp.STDOUT,timeout=180).returncode
+          tests={}
+          for t in ET.parse(xml).iter("testcase"):
+              name=t.get("classname")+"."+t.get("name")
+              assert name not in tests
+              tests[name]=t.get("status")=="run" and all(t.find(k) is None for k in ("failure","error","skipped"))
+          with exe.open("rb") as f: binary=hashlib.file_digest(f,"sha256").hexdigest()
+          assert "ProgramEnvTest.TestExecuteAndWaitTimeout" in tests and "ProgramEnvTest.TestExecuteNoWaitTimeoutPolling" in tests
+          results=dict(head=os.environ["LLVM_REVISION"],host=os.environ["RUNNER_OS"],tests=tests,code=rc,xml=hashlib.sha256(xml.read_bytes()).hexdigest(),exe=binary)
+          (out/"results.json").write_text(json.dumps(results,indent=2)+"\n")
+          print(tests,rc)
+          if rc or not all(tests.values()): raise SystemExit(1)
           PY
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:
-          name: mips-source-tests-${{ runner.os }}
-          path: mips16-evidence/
+          name: process-support-${{ runner.os }}
+          path: observations/
           if-no-files-found: error
