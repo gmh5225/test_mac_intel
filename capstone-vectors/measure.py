@@ -18,7 +18,7 @@ try:
     units=('riscv_scan_options','riscv_mapping_index','riscv_writeback_postprocess','riscv_instruction_groups','riscv_op_count_iter','riscv_sysreg','riscv_reg_access','riscv_insn_name_segv')
     for tag,desc in q.items():
         if tag!='base':
-            assert sha(r/(tag+'.patch'))==desc['sha256']
+            assert sha(r/(tag+'.patch'))==desc['increment_sha256']
             run('git','-C',src,'apply','--index',r/(tag+'.patch'))
         assert get('git','-C',src,'write-tree')==desc['tree']
         row={}

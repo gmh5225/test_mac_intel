@@ -1,7 +1,7 @@
-name: Compare generated short RISC-V spellings and canonical fallback on eight ELF programs
+name: Verify incremental patch digests and time the same register tokens and ELF clients
 on:
   push:
-    branches: [codex/riscv-short-register-programs]
+    branches: [codex/riscv-token-verified-workloads]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-short-register-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-token-verified-workloads-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
