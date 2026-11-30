@@ -87,8 +87,9 @@ try:
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'public-pair-domain.cpp','-ldl','-o',w/'public-pairs')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'switches.cpp','-ldl','-o',w/'switches')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'i386-immediate-domain.cpp','-ldl','-o',w/'private-i386')
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'vex3-mask-domain.cpp','-ldl','-o',w/'vex-mask')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'foreign-states.cpp','-ldl','-o',w/'foreign-states')
-    private={};foreign={}
+    private={};foreign={};masks={}
     selected={};vex={};switches={}
     multibuild=w/'multi' 
     units=['text_option','x86_simple_output','x86_buffer_bounds','x86_mapping_counts','arm_reg_access','aarch64_scan','mips_scan','riscv_reg_access']
@@ -97,7 +98,7 @@ try:
     run('cmake','-G','Ninja Multi-Config','-S',base,'-B',multibuild,'-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_CONFIGURATION_TYPES=Debug;Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF')
     suites={}
     assert sha(lib)==rd(r/'base-images.json')[platform.machine()]['archive']
-    for st in ('base','selected','known'):
+    for st in ('base','known','routed'):
         if st!='base':
             patch=r/(st+'.patch');expected=stages[st];assert sha(patch)==expected['increment_sha256']
             if patch.stat().st_size:run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==expected['tree']
@@ -116,6 +117,7 @@ try:
         assert output.startswith('equal foreign public records, cursor and errors for ') and output.endswith(' inputs');foreign[st]=int(output.split()[-2]);assert foreign[st]>100000;save('foreign-states',foreign)
         switches[st]=list(map(int,get(w/'switches',*pair).split()));assert switches[st][0]>10000
         save('option-transitions',switches)
+        masks[st]=list(map(int,get(w/'vex-mask',*pair).split()));assert masks[st][0]==9531392;save('vex-masks',masks)
         private[st]=list(map(int,get(w/'private-i386',*pair).split()))
         assert private[st][0]==689216 and 0<private[st][2]<=private[st][1]<private[st][0]
         save('private-i386-domain',private)
@@ -131,7 +133,7 @@ try:
             if mode!=0:continue
             n=key.rsplit('/',1)[0];outputs[st][n]=[list(map(int,get(w/'compare',*pair,data,index,bits,str(i)).split()))for i in range(8)]
         save('record-comparisons',outputs)
-    assert all(v==states['known']for v in states.values()) and all(v==outputs['known']for v in outputs.values())
-    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['known'].values()for x in row),domains=states,object_clients=suites,private_i386=private,public_vex=vex,option_transitions=switches))
+    assert all(v==states['routed']for v in states.values()) and all(v==outputs['routed']for v in outputs.values())
+    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['routed'].values()for x in row),domains=states,object_clients=suites,private_i386=private,public_vex=vex,option_transitions=switches))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
