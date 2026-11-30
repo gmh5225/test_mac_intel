@@ -1,19 +1,18 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 9b24c8cf46e2dc7840d2047108f6f7a67bd05b9d..91debe69d9e3276be9289f59497397bbd361aa99 100644
+index 32a9bfb36e575f925920317880da818360ea0dda..b8cfae07e0cd2530eb4f21e8dcf713969bc1c10c 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1171,6 +1171,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
-         # On AArch64 hosts, reuse the VEX3 memory writer for complete address windows.
-+        # Keep the independent i386 iterator on an eight-byte boundary as this writer changes size.
+@@ -1161,6 +1161,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX2_MEMORY_RECORD>")
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
 +        set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
 +            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ALIGN_I386_ITERATOR>")
+         set(capstone_vex3_memory_output ON)
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
-     endif()
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_RECORD>")
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 6c0006afaf1b7da90ef91978e27eb4f12bb01202..d77e3434ba69e91a38a4464b1ef16578d96eb696 100644
+index 6c0006afaf1b7da90ef91978e27eb4f12bb01202..593cd0d57462a4dc53f3b2c78e1561e9f2f31bd2 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
 @@ -230,6 +230,9 @@ bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size
@@ -21,7 +20,7 @@ index 6c0006afaf1b7da90ef91978e27eb4f12bb01202..d77e3434ba69e91a38a4464b1ef16578
  #endif
  
 +#ifdef X86_ALIGN_I386_ITERATOR
-+__attribute__((aligned(8)))
++__attribute__((aligned(64)))
 +#endif
  CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
  					size_t *size, uint64_t *address,
