@@ -1,0 +1,17 @@
+{
+  "base": {
+    "archive": "356e171b6f43dc99db2b56206d6f60f15e6999ac7f0c86e2aceb8afa5add5873",
+    "executable": "1dcecb88bb9ae7a2e9991f6d8ff31ca32845da9b088e459a8339a11c2a08ddf1",
+    "commit": "a56416c489e5443c7fa8858869eaaa1f89e160e2"
+  },
+  "sectioned": {
+    "archive": "04fe84d9307b5b29cd605016733f2876b347d35bf176c853f58836a84fe3c53f",
+    "executable": "5277966e90effd0f5bd0811025a75167f4abb533c9b604c6517ff8e49d586011",
+    "commit": "25c860cce4272bb2253d3f0fbe5a9c4878567762"
+  },
+  "natural": {
+    "archive": "71df746409617ad85189014073c17ec4c66fab99d3e00d3397a68ebc908bb584",
+    "executable": "9e766b7fd470803fad04440fdda8c24288f28e8b4adb5b70f924baf61ea337aa",
+    "commit": "8bf4e90fcb8b97101f71d41010c701e91d45c821"
+  }
+}
