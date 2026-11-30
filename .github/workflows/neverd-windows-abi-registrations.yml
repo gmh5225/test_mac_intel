@@ -1,12 +1,12 @@
-name: Execute the Windows POSIX call-contract registrations
+name: Execute the two x64 far-pointer data-page registrations
 on:
   push:
-    branches: [codex/windows-posix-calls-1baa17a14c7e]
+    branches: [codex/windows-far-pointer-pages-7580fa342d4c]
 permissions:
   contents: read
 env:
   SCCACHE_GHA_ENABLED: 'true'
-  NEW_PROJECT: 1baa17a14c7ea7d889133f20779f66824d2d98b3
+  NEW_PROJECT: 7580fa342d4cbebef0675a05af93828ecd97f7ed
 jobs:
   programs:
     runs-on: windows-latest
@@ -44,12 +44,12 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: project
         run: bash scripts/ci/install-windows-ir-clang.sh
-      - name: Check original C with the target headers and run the floating-record inputs
-        run: python .github/scripts/posix-calls/replay.py project project/build-ci/unittests/lift/linux-x64-headers observations/quick
+      - name: Query the native data page protections at O0 and O2
+        run: python .github/scripts/far-pointer-pages/probe.py project observations/quick
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: ${{ !cancelled() }}
         with:
-          name: windows-posix-calls-native
+          name: windows-far-pages-native
           path: observations/quick/
           if-no-files-found: error
       - name: Configure the original Release targets
@@ -69,11 +69,11 @@ jobs:
       - name: Build and run abi registrations
         if: ${{ !cancelled() }}
         run: |
-          (cd project && python scripts/build.py build-ci --config Release --parallel 4 --target NeverDAAPCS64CallContractTests NeverDSysVCallContractTests)
+          (cd project && python scripts/build.py build-ci --config Release --parallel 4 --target NeverDX64ContinuationSourceTests)
           python .github/scripts/windows-abi-registrations/observe.py abi
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: ${{ !cancelled() }}
         with:
-          name: windows-posix-calls-originals
+          name: windows-far-pages-originals
           path: observations/abi/
           if-no-files-found: ignore

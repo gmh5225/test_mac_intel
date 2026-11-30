@@ -1,19 +1,15 @@
 {
-  "head": "1baa17a14c7ea7d889133f20779f66824d2d98b3",
+  "head": "7580fa342d4cbebef0675a05af93828ecd97f7ed",
   "llvm": "6947b7db63e913244e0aa6de087d1ad2e791e86f",
   "groups": {
-    "NeverDAAPCS64CallContractTests": [
-      "AAPCS64CallContract.FloatingRecordCallsShareOneFixedPrototype",
-      "AAPCS64CallContract.LinuxSyscallUnusedClobbersDoNotTrap"
-    ],
-    "NeverDSysVCallContractTests": [
-      "SysVCallContract.LinuxSyscallImportsKeepTheirStackArgumentWhenRead"
+    "NeverDX64ContinuationSourceTests": [
+      "X64ContinuationSourceTest.FarPointerUsesExactMemoryWidthsAndReadOnlyAccessedDescriptors",
+      "X64ContinuationSourceTest.FarPointerNullPoliciesNeverReadDescriptors"
     ]
   },
   "sets": {
     "abi": [
-      "NeverDAAPCS64CallContractTests",
-      "NeverDSysVCallContractTests"
+      "NeverDX64ContinuationSourceTests"
     ]
   },
   "full_run": 46410734935
