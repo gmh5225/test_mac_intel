@@ -1,7 +1,7 @@
-name: Verify scoped sign-mask records and native static and shared clients
+name: Verify shared PE32 immediate writing across static and shared configurations
 on:
   push:
-    branches: [codex/scoped-sign-mask-clients]
+    branches: [codex/pe32-shared-immediate-clients]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: scoped-sign-mask-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: pe32-shared-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
