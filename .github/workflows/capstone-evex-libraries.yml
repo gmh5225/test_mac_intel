@@ -1,7 +1,7 @@
-name: Compare late public x86 output routing and separate formatter sections (programs)
+name: Compare two-operand XMM/GPR formatting with the canonical register and detail records (programs)
 on:
   push:
-    branches: [codex/late-public-output-programs]
+    branches: [codex/legacy-vector-gpr-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: late-public-output-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: legacy-vector-gpr-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

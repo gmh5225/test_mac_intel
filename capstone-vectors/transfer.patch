@@ -1,0 +1,88 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..99f4f26492f88e14f61a33b9b5a2e51fd6ae0e34 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
++        set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_LEGACY_XMM_GPR>")
+         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
+         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 02dad2f9d86f4a2cd438fba18d321e25282499a8..ea1c2049baf23f1104fb0215e37d6a4c838110a6 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -41,6 +41,58 @@
+ #include "X86GenLegacyRegisterImmediates.inc"
+ #include "X86GenLegacyMap38Registers.inc"
+ 
++#ifdef X86_LEGACY_XMM_GPR
++/* Both encodings use the XMM register in ModR/M.reg and a GPR in r/m.
++ * The mandatory 66 prefix, optional REX, extent and mod=3 are checked by
++ * the caller. REX.W selects MOVQ and the GPR width. */
++static bool writeLegacyXmmGpr(const uint8_t *code, cs_insn *insn,
++			      uint16_t *insn_size, unsigned offset, uint8_t rex)
++{
++	const unsigned opcode = code[offset - 2];
++	const unsigned mr = code[offset - 1];
++	const unsigned vector = ((mr >> 3) & 7) | ((rex & 4) << 1);
++	const unsigned integer = (mr & 7) | ((rex & 1) << 3);
++	const unsigned wide = (rex >> 3) & 1;
++	const bool to_gpr = opcode == 0x7e;
++	const struct X86SimpleRegister *gpr = &x86_simple_registers[2 + wide][integer];
++
++	*insn_size = insn->size = (uint16_t)offset;
++	insn->id = wide ? X86_INS_MOVQ : X86_INS_MOVD;
++	memcpy(insn->bytes, code, 4);
++	if (rex)
++		insn->bytes[4] = code[4];
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, wide ? "movq" : "movd", 4);
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++	char *out = insn->op_str;
++	if (to_gpr) {
++		memcpy(out, gpr->name, sizeof(gpr->name));
++		memcpy(out + gpr->length, ", ", 2);
++		writeVectorRegister(out + gpr->length + 2, 0, vector);
++	} else {
++		out = writeVectorRegister(out, 0, vector);
++		memcpy(out, ", ", 2);
++		memcpy(out + 2, gpr->name, sizeof(gpr->name));
++	}
++	if (insn->detail) {
++		static const struct X86SimpleOutput xmm_gpr = {
++			.groups = { X86_GRP_SSE2 }, .group_count = 1,
++			.operand_count = 2, .address_size = 8,
++			.ops = { { 0, 16, CS_AC_WRITE }, { 0, 16, CS_AC_READ } },
++		};
++		const uint16_t xmm = (uint16_t)(X86_REG_XMM0 + vector);
++		X86_writeSimpleDetail(insn->detail, &xmm_gpr, 0x0f, rex, (uint8_t)mr,
++				      to_gpr ? gpr->reg : xmm, to_gpr ? xmm : gpr->reg);
++		cs_x86 *x = &insn->detail->x86;
++		x->prefix[2] = 0x66;
++		x->opcode[1] = (uint8_t)opcode;
++		x->encoding.modrm_offset = (uint8_t)(offset - 1);
++		x->operands[to_gpr ? 0 : 1].size = (uint8_t)(4u << wide);
++	}
++	return true;
++}
++#endif
++
+ static void setLegacyRegisterOpcode(cs_insn *insn, const uint8_t *opcode,
+ 				    unsigned count)
+ {
+@@ -255,6 +307,11 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 						      &legacy_packed_rows[row],
+ 						      rex, offset, size, false))
+ 					return true;
++#ifdef X86_LEGACY_XMM_GPR
++			} else if (code[0] == 0x66 && (opcode & 0xef) == 0x6e &&
++				   !X86_OUTPUT_UNSUPPORTED(handle, false)) {
++				return writeLegacyXmmGpr(code, insn, insn_size, offset, rex);
++#endif
+ 			} else if (code[0] == 0x66 && opcode >= 0x70 &&
+ 				   opcode <= 0x73 && size > offset &&
+ 				   !X86_OUTPUT_UNSUPPORTED(handle, false) &&
