@@ -1,0 +1,60 @@
+name: Run current LLVM IR Google Tests on Windows
+on:
+  push:
+    branches: [codex/windows-current-ir-cases-1d8dd37bd8]
+permissions:
+  contents: read
+env:
+  NEW_PROJECT: 1d8dd37bd89d31302d13017f166e2e52255e1711
+jobs:
+  programs:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: ${{ env.NEW_PROJECT }}
+          path: project
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+      - name: Install the project's current IR driver
+        run: bash project/scripts/ci/install-windows-ir-clang.sh
+      - name: Execute IR from the NeverSight fork with the selected driver
+        run: python .github/scripts/current-ir-oracle/compare.py "$NEVERD_IR_CLANG"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: current-ir-toolchain
+          path: observations/windows-ir-reader.json
+      - name: Configure the project Release tests with MSVC
+        run: |
+          test "$(git -C project rev-parse HEAD)" = "$NEW_PROJECT"
+          git -C project submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures unittests/corpus
+          cmake -S project -B project/build-current-ir -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING=ON \
+            -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
+            -DNEVERD_IR_TEST_CLANG_EXECUTABLE="$NEVERD_IR_CLANG" \
+            -DPython3_EXECUTABLE="$(python -c 'import sys;print(sys.executable)')"
+      - name: Build the three original fixture targets
+        working-directory: project
+        run: python scripts/build.py build-current-ir --config Release --parallel 4 --target NeverDLiftTests NeverDX64ContinuationExportTests NeverDX86VirtualizationSourceTests
+      - name: Execute every original IR assertion
+        run: python .github/scripts/check_current_ir_cases.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ always() }}
+        with:
+          name: current-ir-project-cases
+          path: observations/
+          if-no-files-found: ignore
