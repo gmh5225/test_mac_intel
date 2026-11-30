@@ -1,0 +1,40 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ba78ec432589d65489f77937c9223974515d3987..1b63098a657385bdf91c4f4e003046215508681e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1160,6 +1160,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+             set(capstone_linux_fixed_readers ON)
++            set_property(SOURCE cs.c APPEND PROPERTY COMPILE_DEFINITIONS
++                "$<$<CONFIG:Release>:X86_PUBLIC_INTEL_FIXED_RECORD>")
+             target_compile_definitions(capstone_build_settings INTERFACE
+                 "$<$<CONFIG:Release>:CAPSTONE_STATIC_X86_READERS>")
+         endif()
+diff --git a/cs.c b/cs.c
+index 00085b20924f0d060474625cfab05805b46c8fd7..ece5363879ae4f67056f30245b338d41c53dd926 100644
+--- a/cs.c
++++ b/cs.c
+@@ -976,6 +976,9 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
+ #endif
+ 
+ #include "cs_disasm_internal.h"
++#ifdef X86_PUBLIC_INTEL_FIXED_RECORD
++#include "arch/X86/X86InstPrinter.h"
++#endif
+ 
+ /* Keep the generic copy specialized without the private x86 length checks. */
+ #if defined(__GNUC__)
+@@ -1130,7 +1133,11 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ #ifdef CAPSTONE_HAS_X86
+ 	if (handle->arch == CS_ARCH_X86) {
+ #ifdef CAPSTONE_X86_PUBLIC_FIXED_RECORD
+-		if (request == CS_RECORD_PUBLIC_ITER && !handle->no_text) {
++		if (request == CS_RECORD_PUBLIC_ITER && !handle->no_text
++#ifdef X86_PUBLIC_INTEL_FIXED_RECORD
++		    && handle->printer == X86_Intel_printInst
++#endif
++		) {
+ 			if (handle->mode == CS_MODE_32)
+ 				return X86_decodeFixedRecord32(handle, code, size,
+ 							       insn, insn_size);

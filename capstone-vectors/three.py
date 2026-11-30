@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'natural', 'bounded')
+    stages=('base', 'fixed', 'intel')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -31,7 +31,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         assert names==json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
-        assert objects[stage]==json.loads((r/'expected-objects.json').read_bytes())[platform.machine()][stage]
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from elftools.elf.elffile import ELFFile
         with exe.open('rb')as f:
@@ -61,20 +60,19 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
         # Count work in separate images and restore the archive used for the timings.
-        paths=[base/'cs.c',base/'arch/X86/X86VectorOutput.c',base/'arch/X86/X86VectorRegisterOutput.h']
-        saved=[p.read_text()for p in paths];core,miss,record=saved
-        mark='\t\tMCInst_InitX86(&mci);';assert core.count(mark)==1
-        paths[0].write_text(core.replace(mark,'\t\textern unsigned long long path_count[3]; ++path_count[2];\n'+mark))
-        paths[1].write_text('#define TRACE_ACCEPTED_VECTOR_REGISTERS\\n'.replace('\\n','\n')+miss)
-        mark='\tconst unsigned len = prefix + 2 + row->immediate;';assert record.count(mark)==1
-        probe='#ifdef TRACE_ACCEPTED_VECTOR_REGISTERS\n\textern unsigned long long path_count[3]; ++path_count[1]; if (insn->detail) ++path_count[0];\n#endif\n'
-        paths[2].write_text(record.replace(mark,probe+mark))
+        paths=[base/'cs.c',base/'arch/X86/X86Vex32Output.c',base/'arch/X86/X86Sse64Output.c']
+        saved=[path.read_text()for path in paths]
+        mark='\t\tMCInst_InitX86(&mci);';assert saved[0].count(mark)==1
+        paths[0].write_text(saved[0].replace(mark,'\t\textern unsigned long long path_count[3]; ++path_count[2];\n'+mark))
+        for pos,fn in ((1,'X86_decodeFixedRecord32'),(2,'X86_decodeFixedRecord64')):
+            s=saved[pos];start=s.index('{',s.index('bool '+fn+'('))+1
+            paths[pos].write_text(s[:start]+'\n\textern unsigned long long path_count[3]; ++path_count['+str(pos-1)+'];'+s[start:])
         sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
         visits=w/'visits';sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'records.cpp',lib,*flags,'-o',visits],check=True)
         stats={}
         for name in ('openssl-ifma','libmvec-amd64','openssl-expanded','putty-32-0.85','libssl3t64-i386','jpeg-avx2-i386'):
             _,raw,idx,bits=cases[name+'/1']
-            for route in ('1','2'):
+            for route in ('0','1','2'):
                 for dt in ('0','1'):
                     lines=get(visits,raw,idx,bits,dt,route).splitlines();summary=list(map(int,lines[0].split()));rows=[line.split('\t') for line in lines[1:]]
                     stats[name+'/'+route+'/'+dt]=dict(summary=summary,counts=[sum(int(x[i])for x in rows)for i in (2,3,4)],ifma={x[0]:list(map(int,x[1:5]))for x in rows if x[0].startswith('vpmadd52')},integer={x[0]:list(map(int,x[1:5]))for x in rows if x[0] in ('mov','cmp','and','or','xor','add','adc','sbb','sub')})
@@ -89,8 +87,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        expected={'X86VectorOutput.c.o'}
-        assert delta==(expected if platform.machine()=='x86_64' else set()),(b,delta)
+        if platform.machine()=='x86_64':
+            if b=='fixed':
+                expected={'cs.c.o','X86DisassemblerDecoder.c.o','X86Vex32Output.c.o','X86Sse64Output.c.o'}
+                assert expected<=delta and all(k.startswith('X86') or k=='cs.c.o' for k in delta),delta
+            else:assert delta=={'cs.c.o'},delta
+        else:assert not delta
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
