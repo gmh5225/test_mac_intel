@@ -167,6 +167,59 @@ jobs:
           path: macos-rsm
           if-no-files-found: error
           retention-days: 14
+      - name: Compile the original guest fixture and its preparation-only twin
+        run: |
+          mkdir -p hvf-build hvf-signed hvf-prepared
+          src=neverd-sgx-capabilities/hvf
+          echo "1ed337f91b06a765f0177f6a6188bdd57468db9fe38ebf3a4b60e2fb86cdc043  $src/branch_rsm.c" | shasum -a 256 -c -
+          clang -arch x86_64 -std=c11 -O2 -Wall -Wextra -Werror "$src/branch_rsm.c" \
+            -framework Hypervisor -o "$RUNNER_TEMP/hvf-original"
+          clang -arch x86_64 -std=c11 -O2 -Wall -Wextra -Werror \
+            -Dhv_vcpu_run_until=inspect_prepared_vcpu -c "$src/branch_rsm.c" -o "$RUNNER_TEMP/hvf-prepared.o"
+          clang -arch x86_64 -std=c11 -O2 -Wall -Wextra -Werror "$src/inspect_prepared.c" \
+            "$RUNNER_TEMP/hvf-prepared.o" -framework Hypervisor -o "$RUNNER_TEMP/hvf-prepared"
+          nm -u "$RUNNER_TEMP/hvf-original" > hvf-build/original-imports.txt
+          nm -u "$RUNNER_TEMP/hvf-prepared" > hvf-build/prepared-imports.txt
+          grep -Eq '[[:space:]]_hv_vcpu_run_until$' hvf-build/original-imports.txt
+          if grep -Eq '[[:space:]]_hv_vcpu_run(_until)?$' hvf-build/prepared-imports.txt; then exit 1; fi
+          shasum -a 256 "$src/branch_rsm.c" "$RUNNER_TEMP/hvf-original" "$RUNNER_TEMP/hvf-prepared" > hvf-build/SHA256SUMS
+          sw_vers > hvf-build/os.txt
+          clang --version > hvf-build/clang.txt
+      - name: Retain compilation before signing
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hvf-build-${{ matrix.image }}
+          path: hvf-build
+      - name: Sign and verify both executables
+        run: |
+          python3 -c 'import plistlib, sys; sys.stdout.buffer.write(plistlib.dumps({"com.apple.security.hypervisor": True}))' > "$RUNNER_TEMP/hvf.plist"
+          for name in original prepared; do
+            file="$RUNNER_TEMP/hvf-$name"
+            codesign --force --sign - --entitlements "$RUNNER_TEMP/hvf.plist" "$file"
+            codesign --verify --strict "$file"
+            codesign -d --entitlements - "$file" > "hvf-signed/$name.plist"
+            python3 -c 'import plistlib,sys; assert plistlib.load(open(sys.argv[1],"rb")) == {"com.apple.security.hypervisor": True}' "hvf-signed/$name.plist"
+            shasum -a 256 "$file" >> hvf-signed/SHA256SUMS
+          done
+      - name: Retain verified signatures before configuring the vCPU
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hvf-signed-${{ matrix.image }}
+          path: hvf-signed
+      - name: Verify the three configurations at the guest entry call site
+        run: |
+          result=0
+          for mode in step branch rsm; do
+            python3 neverd-sgx-capabilities/hvf/prepare_check.py "$RUNNER_TEMP/hvf-prepared" "$mode" hvf-prepared || result=1
+          done
+          exit "$result"
+      - name: Retain individual configuration and teardown results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hvf-prepared-${{ matrix.image }}
+          path: hvf-prepared
+          if-no-files-found: warn
 
   linux-branch-step:
     if: inputs.linux_branch_step
