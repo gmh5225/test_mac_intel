@@ -1,48 +1,8 @@
-diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
-index 639b47450a6ed78259937da85e2bbb524e0503e1..109054677857b6bb1942fa43440a88ec8da17f51 100644
---- a/arch/X86/X86Disassembler.c
-+++ b/arch/X86/X86Disassembler.c
-@@ -782,6 +782,20 @@ bool X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
- 					     extension_opcode, true);
- }
- 
-+#if defined(_MSC_VER)
-+__declspec(noinline)
-+#elif defined(__GNUC__)
-+__attribute__((noinline))
-+#endif
-+void X86_appendVectorImmediateRegister(MCInst *mcInst, OperandType type,
-+				       uint8_t immediate, DisassemblerMode mode)
-+{
-+	static const uint16_t first[] = { X86_XMM0, X86_YMM0, X86_ZMM0 };
-+	unsigned index = immediate >> 4;
-+	(void)mode;
-+	MCOperand_CreateReg0(mcInst, first[type - TYPE_XMM] + index);
-+}
-+
- #undef X86_BACKEND_INLINE
- 
- #endif
 diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
-index a56ed4862a9dce0721c77e74d9eb014be404ebdb..4b9b9d3279e988becab6241ac250ccd0ca0e3fc5 100644
+index a56ed4862a9dce0721c77e74d9eb014be404ebdb..888b49c3939ec93da5b4e51579edaef369d7e001 100644
 --- a/arch/X86/X86DisassemblerTranslator.h
 +++ b/arch/X86/X86DisassemblerTranslator.h
-@@ -299,6 +299,14 @@ translateRelativeImmediate(uint64_t immediate, const OperandSpecifier *operand,
- 	return immediate;
- }
- 
-+/* Append the vector register encoded in the upper half of an immediate. */
-+#if defined(__GNUC__)
-+__attribute__((cold))
-+#endif
-+CAPSTONE_INTERNAL void
-+X86_appendVectorImmediateRegister(MCInst *mcInst, OperandType type,
-+				  uint8_t immediate, DisassemblerMode mode);
-+
- /// translateImmediate  - Appends an immediate operand to an MCInst.
- ///
- /// @param mcInst       - The MCInst to append to.
-@@ -924,19 +932,11 @@ X86_TRANSLATE_INLINE void translateImmediate(MCInst *mcInst, uint64_t immediate,
+@@ -924,19 +924,13 @@ X86_TRANSLATE_INLINE void translateImmediate(MCInst *mcInst, uint64_t immediate,
  
  	switch (type) {
  	case TYPE_XMM:
@@ -59,9 +19,52 @@ index a56ed4862a9dce0721c77e74d9eb014be404ebdb..4b9b9d3279e988becab6241ac250ccd0
 -		createRegisterOperand(mcInst,
 -				      X86_ZMM0 + ((uint32_t)immediate >> 4),
 -				      emitOperands);
-+		if (emitOperands)
-+			X86_appendVectorImmediateRegister(mcInst, type, immediate,
-+							  insn->mode);
++		createRegisterOperand(
++			mcInst, X86_imm_registers[insn->mode == MODE_64BIT]
++						 [type - TYPE_XMM]
++						 [(uint8_t)immediate >> 4],
++			emitOperands);
  		return;
  	default:
  		// operand is 64 bits wide.  Do nothing.
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 49837a5e104df77764745cf806ae464fde504fa2..28eddb8a15ce48c5e8c25ca141df0836d0d7b54a 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12907,4 +12907,22 @@ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
+ 	}
+ }
+ 
++
++/* Bit 7 of an immediate-encoded vector register is ignored outside 64-bit
++ * mode. The low nibble stays available to instructions with a fifth operand. */
++#define IS4_LOW(v) X86_##v##0, X86_##v##1, X86_##v##2, X86_##v##3, \
++		   X86_##v##4, X86_##v##5, X86_##v##6, X86_##v##7
++#define IS4_HIGH(v) X86_##v##8, X86_##v##9, X86_##v##10, X86_##v##11, \
++		    X86_##v##12, X86_##v##13, X86_##v##14, X86_##v##15
++const uint16_t X86_imm_registers[2][3][16] = {
++	{ { IS4_LOW(XMM), IS4_HIGH(XMM) },
++	  { IS4_LOW(YMM), IS4_HIGH(YMM) },
++	  { IS4_LOW(ZMM), IS4_HIGH(ZMM) } },
++	{ { IS4_LOW(XMM), IS4_HIGH(XMM) },
++	  { IS4_LOW(YMM), IS4_HIGH(YMM) },
++	  { IS4_LOW(ZMM), IS4_HIGH(ZMM) } },
++};
++#undef IS4_LOW
++#undef IS4_HIGH
++
+ #endif
+diff --git a/arch/X86/X86Mapping.h b/arch/X86/X86Mapping.h
+index 380faa79b4995be78c747905850b1c025fcb81e3..edd87a0968e0417ed21a6dd83c059aa71d7bb6e4 100644
+--- a/arch/X86/X86Mapping.h
++++ b/arch/X86/X86Mapping.h
+@@ -24,6 +24,9 @@ typedef struct insn_map_x86 {
+ 
+ extern const insn_map_x86 insns[];
+ 
++/* /is4 and /is5 register indices, by 64-bit mode, vector class and nibble. */
++extern CAPSTONE_INTERNAL const uint16_t X86_imm_registers[2][3][16];
++
+ // map sib_base to x86_reg
+ x86_reg x86_map_sib_base(int r);
+ 

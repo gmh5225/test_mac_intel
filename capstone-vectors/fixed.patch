@@ -1,19 +1,20 @@
-diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
-index 109054677857b6bb1942fa43440a88ec8da17f51..e519ff647abc931f0b21c746e55e83fca1844ddf 100644
---- a/arch/X86/X86Disassembler.c
-+++ b/arch/X86/X86Disassembler.c
-@@ -791,8 +791,9 @@ void X86_appendVectorImmediateRegister(MCInst *mcInst, OperandType type,
- 				       uint8_t immediate, DisassemblerMode mode)
- {
- 	static const uint16_t first[] = { X86_XMM0, X86_YMM0, X86_ZMM0 };
--	unsigned index = immediate >> 4;
--	(void)mode;
-+	/* /is4 and /is5 use the high nibble. Its top bit is ignored
-+     * outside 64-bit mode. The low nibble belongs to the original byte. */
-+	unsigned index = (immediate >> 4) & (mode == MODE_64BIT ? 15 : 7);
- 	MCOperand_CreateReg0(mcInst, first[type - TYPE_XMM] + index);
- }
- 
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 28eddb8a15ce48c5e8c25ca141df0836d0d7b54a..3299c56a7eb3f2ede4ba9451d4f09813996e3f48 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12915,9 +12915,9 @@ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
+ #define IS4_HIGH(v) X86_##v##8, X86_##v##9, X86_##v##10, X86_##v##11, \
+ 		    X86_##v##12, X86_##v##13, X86_##v##14, X86_##v##15
+ const uint16_t X86_imm_registers[2][3][16] = {
+-	{ { IS4_LOW(XMM), IS4_HIGH(XMM) },
+-	  { IS4_LOW(YMM), IS4_HIGH(YMM) },
+-	  { IS4_LOW(ZMM), IS4_HIGH(ZMM) } },
++	{ { IS4_LOW(XMM), IS4_LOW(XMM) },
++	  { IS4_LOW(YMM), IS4_LOW(YMM) },
++	  { IS4_LOW(ZMM), IS4_LOW(ZMM) } },
+ 	{ { IS4_LOW(XMM), IS4_HIGH(XMM) },
+ 	  { IS4_LOW(YMM), IS4_HIGH(YMM) },
+ 	  { IS4_LOW(ZMM), IS4_HIGH(ZMM) } },
 diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
 index 0974f0e27870ac67a27c434e46bd696e1abf40d7..2e1021cadd38f864d177b5d007d1e5c36bc55603 100644
 --- a/tests/unit/CMakeLists.txt
@@ -29,10 +30,10 @@ index 0974f0e27870ac67a27c434e46bd696e1abf40d7..2e1021cadd38f864d177b5d007d1e5c3
          list(APPEND UNIT_TEST_SOURCES x86_simple_output.c)
 diff --git a/tests/unit/x86_is4_register.c b/tests/unit/x86_is4_register.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..2db23347bfaf70fe705d10cfecc8300a17ec5884
+index 0000000000000000000000000000000000000000..48808dd2360820a6b61ba9f93a9e642de24abe4a
 --- /dev/null
 +++ b/tests/unit/x86_is4_register.c
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,132 @@
 +/* Capstone Disassembly Engine */
 +/* SPDX-License-Identifier: BSD-3-Clause */
 +
@@ -147,6 +148,19 @@ index 0000000000000000000000000000000000000000..2db23347bfaf70fe705d10cfecc8300a
 +								memory, syntax,
 +								(uint8_t)imm))
 +							return 1;
++		}
++		if (cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_INTEL))
++			return 1;
++		const cs_mode changes[] = { CS_MODE_64, CS_MODE_32, CS_MODE_16,
++					   CS_MODE_64 };
++		for (unsigned i = 0; i < sizeof(changes) / sizeof(changes[0]); ++i) {
++			if (cs_option(handle, CS_OPT_MODE, changes[i]) ||
++			    !check_form(handle, changes[i], &forms[0], false, false, 0xf2))
++				return 1;
++			if (cs_option(handle, CS_OPT_MODE,
++				      CS_MODE_X86_INTEL | CS_MODE_X86_AMD) != CS_ERR_OPTION ||
++			    !check_form(handle, changes[i], &forms[0], false, false, 0xf2))
++				return 1;
 +		}
 +		cs_close(&handle);
 +	}
