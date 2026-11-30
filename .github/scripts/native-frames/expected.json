@@ -1,0 +1,20 @@
+{
+  "aapcs": {
+    "target": "NeverDAAPCS64CallContractTests",
+    "name": "TheFramePointerAFunctionOnlyStoresIsItsCallersFrame",
+    "archive": "abi.zip",
+    "sha256": "d116f18fe373a3a682207ed52b6978b095712c7945b494311dd480c0c374b7ed"
+  },
+  "sysv": {
+    "target": "NeverDSysVCallContractTests",
+    "name": "TheFramePointerAFunctionOnlyStoresIsItsCallersFrame",
+    "archive": "abi.zip",
+    "sha256": "0cab3c970adfed447ac8773d66ea040ae3cf075cb90a7f0cf5ad8b006a2650f4"
+  },
+  "context": {
+    "target": "NeverDSysVCallContractTests",
+    "name": "AFunctionThatOnlyStoresItsRegistersSavesAContext",
+    "archive": "abi.zip",
+    "sha256": "79cd7e4b2ffa3ce74c9993f07c83dea1a3fe44e911e420492bec3c1f641e29de"
+  }
+}
