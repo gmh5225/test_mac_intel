@@ -1,7 +1,7 @@
-name: Test the shared i386 formatter on production ELF and PE decoding with long AT&T controls
+name: Isolate PE32 implementation and ELF placement in the from-source NeverD product
 on:
   push:
-    branches: [codex/shared-pe32-neverd-product]
+    branches: [codex/pe32-product-placement]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-pe32-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: placed-pe32-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

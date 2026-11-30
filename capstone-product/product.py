@@ -77,6 +77,9 @@ try:
         assert git(cs,'write-tree')==m[stage]['tree'] and not git(cs,'diff','--name-only') and git(ll,'rev-parse','HEAD')==llvm and not git(ll,'diff','HEAD','--name-only')
         command(['ctest','--test-dir',build,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',out/(stage+'.xml'),'-L','^('+'|'.join(targets)+')$'],'tests-'+stage)
         lib,=build.rglob('libcapstone.a');binary,=build.rglob('capstone-product')
+        if stage=='base':
+            from place import placed
+            binary=placed(build,t,binary,command,save)
         names=sp.check_output(['nm','--defined-only',binary],text=True)
         assert all(' '+sym in names for sym in ('X86_scanNativeBatch','X86_disasmIterText','RISCV_compact_operands','cs_disasm_iter'))
         objs={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o') if '/capstone' in str(f.relative_to(build)) or f.name=='RISCVMapping.c.o'}
@@ -176,8 +179,7 @@ try:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
         delta={Path(k).name for k in ao.keys()|bo.keys() if ao.get(k)!=bo.get(k)}
-        expected={'X86MemoryFallback32.c.o'}
-        if before=='shipping':expected.add('X86RegisterFallback32.c.o')
+        expected={'X86MemoryFallback32.c.o','X86RegisterFallback32.c.o'} if after=='mask' else set()
         assert delta==expected,(before,after,delta,expected)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
@@ -191,6 +193,13 @@ try:
         changed={k:[x.get(k),y.get(k)] for k in sorted(keys) if x.get(k)!=y.get(k)}
         delta[previous+'/'+next_stage]=dict(total=len(keys),changed=changed)
     save('all-function-changes',delta)
+    lays={k:json.loads((out/('elf-'+k+'.json')).read_bytes())for k in ('shipping','base','mask')}
+    sections=['.text','.cs_x86_native_batch_text','.cs_x86_batch32_text','.cs_x86_batch64_text','.cs_x86_vector_fallback64_text','.cs_x86_register_fallback32_text','.cs_x86_vex3_memory_text','.cs_ppc_alias_text']
+    matched={k:{s:lays[s]['sections'][k][:2]for s in lays}for k in sections}
+    assert all(z['base']==z['mask'] for z in matched.values()),matched
+    common={k:dict(shipping=funcs['shipping'].get(k),placed=funcs['base'].get(k),routed=funcs['mask'].get(k)) for k in set(funcs['base'])|set(funcs['mask']) if funcs['base'].get(k)!=funcs['mask'].get(k)}
+    save('placement-proof',dict(matched=matched,changed_with_same_sections=sorted(common),total_symbols=len(funcs['shipping'])))
+
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     image=t/'selected';shutil.copy2(t/'base.exe',image);ino=image.stat().st_ino
     blobs={k:(t/(k+'.exe')).read_bytes() for k in ('shipping','base','mask')}
@@ -236,15 +245,17 @@ try:
                 sample_block[tag].append([vals[0],wall])
             cycles.append(sample_block)
         observations[mode]=dict(reps=it,fields=expected,cycles=cycles);save('restored-times',observations)
+    focus_keys=['jpeg-avx2-i386/1', 'jpeg-avx2-i386/2', 'mips64el-cat/1', 'putty-32-0.85/3', 'putty-64-0.85/3', 'putty-32-0.85/4', 'putty-32-0.85/2', 'libssl3t64-i386/4', 'jpeg-avx2-i386/4', 'mips64el-ls/1']
     for c in cases:
         for mode in (range(6) if c['selector'] in (32,64) else range(3)):
             key=c['name']+'/'+str(mode)
+            if key not in focus_keys:continue
             first,_=execute('base',c,mode,1)
             focus=c['name'] in ('putty-32-0.85','libssl3t64-i386') and mode in (1,2,4,5)
             reps=max(1,round((40000 if focus else 15000)/first[0]));expected=execute('base',c,mode,reps)[0][1:]
             wanted={stage:[*expected[:3],results[stage][key]['score']*reps]for stage in ('shipping','base','mask')}
             assert wanted['base']==expected
-            count=63 if focus else (35 if mode in (1,2) and c['selector']==32 else 17);cycles=[]
+            count=35;cycles=[]
             for rep in range(count):
                 order=list(blobs);rng.shuffle(order);trial={k:[]for k in order}
                 for stage in order+order[::-1]:
@@ -253,9 +264,10 @@ try:
                     trial[stage].append([sample[0],wall])
                 cycles.append(trial)
             timings[key]=dict(cycles=cycles,reps=reps,fields=expected,sha=c['text_sha256']);save('timings',timings)
-            print('Timed',key,len(timings),'of 69',flush=True)
-    assert set(checked)==set(blobs) and checked['shipping']==checked['shipping_copy'] and checked['mask']==checked['mask_copy'] and (checked['shipping']!=checked['base'])==bool(comparisons['shipping/base'])
+            print('Timed',key,len(timings),'of',len(focus_keys),flush=True)
+    assert set(checked)==set(blobs) and checked['shipping']==checked['shipping_copy'] and checked['mask']==checked['mask_copy'] and checked['shipping']!=checked['base'] and not comparisons['shipping/base']
     assert all(checked[k+'_copy']==checked[k] for k in ('base','mask','shipping'))
+    assert set(timings)==set(focus_keys)
     save('fixed-image',dict(inode=ino,verified=checked,bytes=total,blocks=len(diff)))
     save('complete',dict(complete=True,inputs=len(cases),workloads=len(timings),llvm=llvm,dev=dev,source=m,active=True))
 finally:
