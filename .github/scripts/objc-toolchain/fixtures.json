@@ -1,0 +1,35 @@
+{
+  "head": "600813474e21472c84b9615f7c073b30feea7c7e",
+  "tests": [
+    "ObjCSourceProjection.ResumeOnlyCPropagatesTheOriginalException",
+    "ObjCSourceProjection.SynchronizedCExecutesBranchesAndUnwindAtO0AndO2",
+    "ObjCSourceProjection.SynchronizedConditionalExitsPropagateEachOriginalException",
+    "ObjCSourceProjection.SynchronizedDependencyKeepsItsOwnExceptionalUnlock",
+    "ObjCSourceProjection.SynchronizedExpandedTailsExecuteUnlockOnceAtO0AndO2",
+    "ObjCSourceProjection.SynchronizedForwardedPadARCDoesNotRearmAnUnlockedPath",
+    "ObjCSourceProjection.SynchronizedForwardedResumeUnwindsOnlyTheRetainedLock",
+    "ObjCSourceProjection.SynchronizedFramePreservesUnprotectedThrowingCalls",
+    "ObjCSourceProjection.SynchronizedInterleavedBypassNeverUnlocks",
+    "ObjCSourceProjection.SynchronizedInterleavedCExecutesProtectedAndARCErrors",
+    "ObjCSourceProjection.SynchronizedInterleavedLocalExecutesOriginalLock",
+    "ObjCSourceProjection.SynchronizedSequentialExceptionsUnlockOnlyHeldLock",
+    "ObjCSourceProjection.SynchronizedSharedSuffixKeepsARCExceptionBoundary",
+    "ObjCSourceProjection.SynchronizedSingleRangeBypassProtectsEveryBodyCall",
+    "ObjCSourceProjection.SynchronizedSplitResumeCPropagatesEachOriginalException",
+    "ObjCSourceProjection.SynchronizedStackLockExecutesOriginalARCAndUnlocks"
+  ],
+  "programs": {
+    "ResumeOnlyCPropagatesTheOriginalException": {
+      "c": "eb06f8fdf3038854cea3845b60bafcd50a14573b244ee59f1ae11dbe09a0055b",
+      "cpp": "d15d342a54d8a4231ca3e5a1677cafe760903e5fa4d99bf48790d607d68d9524"
+    },
+    "SynchronizedConditionalExitsPropagateEachOriginalException": {
+      "c": "40610fbcd34c9f60e8c648999dd21af1cd1ca8c333f43be509de179568f5227d",
+      "cpp": "8f4730d340fdafe69e6c44b86301be55923a7667e63a9330d0da6b3a65712f50"
+    },
+    "SynchronizedInterleavedLocalExecutesOriginalLock": {
+      "c": "7806b4f1e652680bc827daa071251a87743cea7788082514c15abbba6b53725b",
+      "cpp": "637921bdcafc7fa969eb02bd99693ace7881512bf3d31e809abc4b4d9136a603"
+    }
+  }
+}
