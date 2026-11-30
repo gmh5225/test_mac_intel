@@ -1,0 +1,72 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 02402081bb2d30f92d012bebd0ec844bc35b0c02..60d5c25a9c9c146dce2ea367bb5ed271eedf83ab 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
++        set_property(SOURCE arch/X86/X86RegisterFallback32.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_GROUP1_REGISTER>")
+         set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_SIGN_MASK_RECORD>")
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+diff --git a/arch/X86/X86GenTest32Registers.inc b/arch/X86/X86GenTest32Registers.inc
+index f1e8ee51fa2a40e0f8205479d0be51eec83df4cf..a584f1b6cf2d14047f45862d4a87606e396a338d 100644
+--- a/arch/X86/X86GenTest32Registers.inc
++++ b/arch/X86/X86GenTest32Registers.inc
+@@ -27,3 +27,15 @@ static const struct X86SimpleRegister test32_regs[2][8] = {
+ 		{ 23, 3, "edi" },
+ 	},
+ };
++#ifdef X86_I386_GROUP1_REGISTER
++static const struct X86SimpleOutput group1_imm8_rows[8] = {
++	{ 8, "add", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 512, "or", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 6, "adc", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 652, "sbb", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 24, "and", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 715, "sub", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 1503, "xor", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 105, "cmp", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 1 }, { 0, 1, 1 } } },
++};
++#endif
+diff --git a/arch/X86/X86RegisterFallback32.c b/arch/X86/X86RegisterFallback32.c
+index 251c681943b0eeec5a6c570af7aa471d59014e2c..282e55582d9abb9c8d801fe8d527d91ce4e898a7 100644
+--- a/arch/X86/X86RegisterFallback32.c
++++ b/arch/X86/X86RegisterFallback32.c
+@@ -27,6 +27,17 @@ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+ 			     bool batch)
+ {
+ 	const unsigned opcode = code[0];
++#ifdef X86_I386_GROUP1_REGISTER
++	if (opcode == 0x80 && size >= 3 && code[1] >= 0xc0 &&
++	    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
++		const uint8_t modrm = code[1];
++		writeUnsignedRegisterImmediate(
++			insn, &group1_imm8_rows[(modrm >> 3) & 7],
++			&test32_regs[0][modrm & 7], code, 0, modrm, 2, 1,
++			insn_size);
++		return true;
++	}
++#endif
+ 	if ((opcode & 0xfe) == 0xf6) {
+ 		const unsigned form = opcode & 1;
+ 		const unsigned width = form ? 4 : 1;
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 6eb797a7783aadab865ecf373ac9508b363bf421..8169915b8c90596c3268bf0281104edfd973ba3c 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -594,6 +594,12 @@ void emit_test32(const PlanTable &plans, const RegisterTable &regs,
+ 		std::cout << "\t},\n";
+ 	}
+ 	std::cout << "};\n";
++	std::cout << "#ifdef X86_I386_GROUP1_REGISTER\n"
++		  << "static const struct X86SimpleOutput group1_imm8_rows[8] = {\n";
++	for (unsigned group = 0; group < 8; ++group)
++		std::cout << '\t' << rows.at(plans[0][0][group << 3] >> 2) << ",\n";
++	std::cout << "};\n#endif\n";
++
+ }
+ 
+ void emit_tables(const PlanTable &plans, const RegisterTable &regs,
