@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 68873a57a2f7a21dc1c6145417ed17183beedb00..8f40d41fb99db81c119aef98844cb01591c0cdaa 100644
+index d8683a7bf31b870c8d0d3851e7894038292b562b..32a9bfb36e575f925920317880da818360ea0dda 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1144,6 +1144,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1156,6 +1156,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
      endif()

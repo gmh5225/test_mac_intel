@@ -1,7 +1,7 @@
-name: Validate the fixed VEX2 memory writer (domain)
+name: Compare existing vector rows at the RIP-relative formatting leaf (domain)
 on:
   push:
-    branches: [codex/vex2-memory-domain]
+    branches: [codex/vex2-rip-row-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 9691e19a09a1704883710a32fd122b0c8504bb18
+          ref: a56416c489e5443c7fa8858869eaaa1f89e160e2
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 7b1271602c33bdaae3510a9e556142be9d9fe8ff
+          ref: 67d70f1dc1aaa3d303b52e8a31e4a6e048672396
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex2-memory-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex2-rip-row-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
