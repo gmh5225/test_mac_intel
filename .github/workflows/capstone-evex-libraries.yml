@@ -1,7 +1,7 @@
-name: Check the i386 scalar register-immediate fallback (programs)
+name: Compare shared and split VEX register formatting (programs)
 on:
   push:
-    branches: [codex/i386-imm8-programs]
+    branches: [codex/unified-vex-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-imm8-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: unified-vex-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

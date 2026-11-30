@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'group', 'moves')
+    stages=('base', 'split', 'fused')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -85,10 +85,16 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True);assert sha(lib)==images[stage]['archive']
     oracle=json.loads((r/'base-images.json').read_bytes())[platform.machine()]
     assert images['base']['archive']==oracle['archive'] and images['base']['executable']==oracle['score_program'] and objects['base']==oracle['objects']
+    known=json.loads((r/'split-images.json').read_bytes())[platform.machine()]
+    assert objects['split']==known['objects'] and images['split']['archive']==known['archive'] and images['split']['executable']==known['score_program']
+    active=platform.machine()=='x86_64'
+    changed={k for k in objects['base']|objects['fused'] if objects['base'].get(k)!=objects['fused'].get(k)}
+    assert changed==({'X86VexRegisterImmediate.c.o'} if active else set()),changed
+    assert active==(images['base']['archive']!=images['fused']['archive'])==(images['base']['executable']!=images['fused']['executable'])
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta=={'X86MemoryFallback32.c.o'},(b,delta)
+        assert delta==({'X86Vex3MemoryOutput.c.o','X86VexRegisterImmediate.c.o'} if active else {'X86VexRegisterImmediate.c.o'}),(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
