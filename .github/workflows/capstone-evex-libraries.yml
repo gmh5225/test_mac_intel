@@ -1,7 +1,7 @@
-name: Exercise mode-specific /is4 and /is5 register decoding (domain)
+name: Measure validated EVEX predicate mapping and immediate-encoded registers (domain)
 on:
   push:
-    branches: [codex/is4-register-table-domain]
+    branches: [codex/predicate-pair-is4-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 5c38dd03e3c3ca5f888e5600fd929f44e7db92fd
+          ref: a56416c489e5443c7fa8858869eaaa1f89e160e2
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: register-table-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: predicate-pair-is4-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
