@@ -1,0 +1,58 @@
+name: Verify Windows offline CLI and embedded Python
+on:
+  push:
+    branches: [codex/windows-runtime-f0669190bf1d]
+permissions:
+  contents: read
+env:
+  NEW_PROJECT: f0669190bf1dc48314c0af815bef01a0f330f866
+jobs:
+  programs:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [quick, project]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: ${{ env.NEW_PROJECT }}
+          path: project
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+      - name: Exercise both layouts with the selected CPython development target
+        if: matrix.suite == 'quick'
+        run: python .github/scripts/windows-runtime/windows.py quick
+      - name: Configure and build all four original test binaries
+        if: matrix.suite == 'project'
+        run: |
+          test "$(git -C project rev-parse HEAD)" = "$NEW_PROJECT"
+          git -C project submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures unittests/corpus
+          cmake -S project -B project/build-web-runtime -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING=ON \
+            -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
+            -DNEVERD_ENABLE_PYTHON_PLUGINS=ON -DPython3_EXECUTABLE="$(python -c 'import sys;print(sys.executable)')"
+          (cd project && python scripts/build.py build-web-runtime --config Release --parallel 4 --target NeverDWebNativeTests NeverDWebSDKTests NeverDPythonPluginTests NeverDPythonRuntimeTests)
+      - name: Execute the 33 offline web cases and both complete Python suites
+        if: matrix.suite == 'project'
+        run: python .github/scripts/windows-runtime/windows.py project
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ always() }}
+        with:
+          name: windows-python-${{ matrix.suite }}
+          path: observations/
+          if-no-files-found: warn

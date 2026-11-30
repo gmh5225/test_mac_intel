@@ -1,0 +1,43 @@
+{
+  "head": "f0669190bf1dc48314c0af815bef01a0f330f866",
+  "fork": "0ccdf2738499c52055a83cc962cd71bc2356b499",
+  "cases": {
+    "NeverDWebNativeTests": [
+      "WebNative.NativeCliUsesCppOnlyAndPrintsMetadata"
+    ],
+    "NeverDWebSDKTests": [
+      "WebBranchSDK.CLIExportsTheSameCandidateWithoutAnExternalRuntime",
+      "WebDataPackSDK.CLIUsesSharedConsumersWithAnUnusableExternalPATH",
+      "WebElectronSDK.CLIMetadataAndSourceBoundariesWorkWithoutExternalTools",
+      "WebInterfaceSDK.CLIRequiresMatchingPreviewHashAndPolicyWithoutTools",
+      "WebNodeBehaviorSDK.CLIUsesSharedEvidenceWithoutExternalRuntime",
+      "WebNodeBehaviorSDK.InstallTraceOptionalSelectionPrivacyAndCache",
+      "WebNodeBehaviorSDK.ManifestAndLockOnlyInstallCoverageNeedsNoFakeSource",
+      "WebPackageAdvisorySDK.CLIUsesOnlyCapturedInputsWithUnusableExternalToolPath",
+      "WebPackageAssessmentSDK.NativeCLIComposesAndReportsWithoutExternalPATH",
+      "WebPackageAttestationSDK.StandaloneCliUsesNativeApisWithUnusablePath",
+      "WebPackageBehaviorDiffSDK.AnchorsResolveWithoutIndependentNodeCache",
+      "WebPackageIntegritySDK.CLIMatchesBothDeclarationKindsWithoutExternalTools",
+      "WebReadableExportSDK.CLIUsesOnlyNeverDWithAnUnusableExternalToolPath",
+      "WebRenameSDK.CLIUsesTheSameReceiptWithNoExternalRuntime",
+      "WebRewriteSDK.CLIUsesSharedReceiptAndWorksWithoutExternalRuntime",
+      "WebSDK.BunCLIUsesNoExternalRuntimeAndKeepsNamesPrivate",
+      "WebSDK.BunMapCLIWorksWithNoExternalToolsAndRedactsSourcePaths",
+      "WebSDK.CLIBunExportWorksWithNoExternalTools",
+      "WebSDK.CliBindingAnalysisUsesTheCppBackendAndOmitsNames",
+      "WebSDK.CliBunNavigationViewsAndAnchorsUseTheSharedCppPipeline",
+      "WebSDK.CliBundleRecoveryUsesOnlyCppAndKeepsOriginalEvidencePrivate",
+      "WebSDK.CliDesktopBridgeNavigationIsOfflineAndRedacted",
+      "WebSDK.CliExplicitLargeAnalysisKeepsEvidenceOfflineAndRedacted",
+      "WebSDK.CliLargeInventoryUsesOnlyCppAndNeverEmitsOriginalBytes",
+      "WebSDK.CliMapsStayOfflineAndEmitOnlyMetadata",
+      "WebSDK.CliModuleAnalysisIsCppOnlyAndDoesNotEmitTargetNames",
+      "WebSDK.CliNavigationAndAnchorsStayCppOnlyAndPrivate",
+      "WebSDK.CliParsesOfflineWithoutAPathToExternalTools",
+      "WebSDK.CliSemanticAnalysisUsesTheCppBackendAndOmitsPrimitiveValues",
+      "WebSDK.CliSourceViewsUseOnlyCppAndPublishOnlyTheStructuralPolicy",
+      "WebSEASDK.CLIRequiresNoRuntimeOrExternalExecutable",
+      "WebStreamSDK.CLIReceiptBindsBytesProfileAndPolicyWithoutExternalTools"
+    ]
+  }
+}
