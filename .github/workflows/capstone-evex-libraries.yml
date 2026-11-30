@@ -1,7 +1,7 @@
-name: Attribute hardware cycles and retired instructions on the published formatter and both iced formatters
+name: Measure hardware cycles and retired work on verified shipping and iced images
 on:
   push:
-    branches: [codex/current-formatter-counters]
+    branches: [codex/verified-shipping-formatter-counters]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-formatter-counters-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: verified-formatter-counters-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
