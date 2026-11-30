@@ -39,15 +39,15 @@ try:
         run('cmake','--build',build,'--target','capstone_static','--parallel','4');lib,=build.rglob('libcapstone.a')
         run('clang++','-std=c++17','-O2','-I',src,'-I',src/'include',r/'records.cpp',lib,'-o',w/'records')
         run('clang','-O2','-I',src/'include',r/'unit.c',lib,'-o',w/'unit')
-        unit=sp.run([w/'unit'],capture_output=True,text=True);save('unit-'+tag,dict(rc=unit.returncode,diagnostic=unit.stderr));assert (unit.returncode!=0 and 'byte=80' in unit.stderr) if tag!='fixed' else unit.returncode==0
+        unit=sp.run([w/'unit'],capture_output=True,text=True);save('unit-'+tag,dict(rc=unit.returncode,diagnostic=unit.stderr));assert (unit.returncode!=0 and 'byte=80' in unit.stderr) if tag=='base' else unit.returncode==0
         for api in ('bulk','iter','native'):
-            for choice in (('raw','effective') if tag=='metadata' else ('raw',)):
+            for choice in (('raw','effective') if tag=='base' else ('raw',)):
                 pipe([w/'records',api,choice],req,w/(tag+'-'+api+'-'+choice))
     reports={}
-    for tag in ('fixed',):
+    for tag in ('metadata','fixed'):
         for api in ('bulk','iter','native'):
-            original=(w/('metadata-'+api+'-raw')).read_text().splitlines()
-            expected=(w/('metadata-'+api+'-effective')).read_text().splitlines()
+            original=(w/('base-'+api+'-raw')).read_text().splitlines()
+            expected=(w/('base-'+api+'-effective')).read_text().splitlines()
             result=(w/(tag+'-'+api+'-raw')).read_text().splitlines()
             counts=collections.Counter();examples=[]
             for (bits,raw),truth,old,norm,new in zip(words,oracle,original,expected,result,strict=True):
