@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'cursor', 'record')
+    stages=('base', 'late', 'sections')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -30,7 +30,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
-        assert names==json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
+        original=json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
+        if platform.machine()=='x86_64' and stage!='base':
+            assert names.count('X86PublicOutput.c.o')==1 and [n for n in names if n!='X86PublicOutput.c.o']==original
+        else:assert names==original
+        save('members-'+stage,names)
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from elftools.elf.elffile import ELFFile
         with exe.open('rb')as f:
@@ -87,7 +91,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta==({'X86DisassemblerDecoder.c.o'} if platform.machine()=='x86_64' else set()),delta
+        expected={'X86DisassemblerDecoder.c.o','X86PublicOutput.c.o'} if b=='late' else {'X86ImmediateOutput.c.o','X86MemoryOutput.c.o','X86OutputIterator.c.o','X86VectorOutput.c.o'}
+        assert delta==(expected if platform.machine()=='x86_64' else set()),(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))

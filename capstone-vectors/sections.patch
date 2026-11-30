@@ -1,0 +1,81 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b764d3db671f07393e9758bcbec3fe674f37766a..2b4a2c83d99e008c5d5817718350b4b86303c567 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1160,6 +1160,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+             set(capstone_mixed_public_output ON)
++            set_property(SOURCE arch/X86/X86ImmediateOutput.c arch/X86/X86MemoryOutput.c
++                arch/X86/X86OutputIterator.c arch/X86/X86VectorOutput.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_OUTPUT_SECTIONS>")
+             set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_OUTPUT>")
+         endif()
+diff --git a/arch/X86/X86ImmediateOutput.c b/arch/X86/X86ImmediateOutput.c
+index 45de9b87660f33a46180797cc84363ebe4d95e97..4054ab6810b98232916f58807724c8f840fbe996 100644
+--- a/arch/X86/X86ImmediateOutput.c
++++ b/arch/X86/X86ImmediateOutput.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+ #ifdef CAPSTONE_HAS_X86
++#include "X86OutputSections.h"
+ #include "../../cs_priv.h"
+ 
+ #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+diff --git a/arch/X86/X86MemoryOutput.c b/arch/X86/X86MemoryOutput.c
+index ba0526c40d7a0f4f0b0fd628d391cd0d7e3ce605..83a75c4b6514e80e8d219fb99434ee774da601a9 100644
+--- a/arch/X86/X86MemoryOutput.c
++++ b/arch/X86/X86MemoryOutput.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+ #ifdef CAPSTONE_HAS_X86
++#include "X86OutputSections.h"
+ #include "../../cs_priv.h"
+ #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+ 	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+diff --git a/arch/X86/X86OutputIterator.c b/arch/X86/X86OutputIterator.c
+index 8c6444ab6c85406ad96887fc87424c586e766cb6..3e9e296169b5a0362d43137e740aa8fd675d7610 100644
+--- a/arch/X86/X86OutputIterator.c
++++ b/arch/X86/X86OutputIterator.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+ #ifdef CAPSTONE_HAS_X86
++#include "X86OutputSections.h"
+ #include "../../cs_priv.h"
+ #include "X86ScanAdapter.h"
+ 
+diff --git a/arch/X86/X86OutputSections.h b/arch/X86/X86OutputSections.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..439881f5381f044636f9ed5e5de2e2f2131ea4f0
+--- /dev/null
++++ b/arch/X86/X86OutputSections.h
+@@ -0,0 +1,13 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_X86_OUTPUT_SECTIONS_H
++#define CS_X86_OUTPUT_SECTIONS_H
++
++/* Group optional x86 code and its constants outside the common sections
++ * used by the architecture decoders. */
++#if defined(X86_MIXED_OUTPUT_SECTIONS) && defined(__ELF__) && defined(__clang__)
++#pragma clang section text = ".cs_x86_writer_text" rodata = ".cs_x86_writer_rodata"
++#endif
++
++#endif
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index dceebc421e0616a735a0fd01ec6765f33f7f530e..b561c7bb694ef96e76b0662c58c0b8ea0ba6a304 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+ #ifdef CAPSTONE_HAS_X86
++#include "X86OutputSections.h"
+ #include "../../cs_priv.h"
+ #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+ 	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
