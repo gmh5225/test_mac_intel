@@ -110,7 +110,7 @@
         }
       }
     },
-    "scoped": {
+    "uniform": {
       "mixed": {
         "archive": "d42f19c36611a9982f3552c1c85cec184882c377c4c3911a133d8db40160b67a",
         "objects": {
@@ -224,7 +224,7 @@
   "x86_64/clang": {
     "base": {
       "mixed": {
-        "archive": "2fe2b1ac590d9a13f5f9d1e60be7f34bc7b93f7d6a68a18f55f4b7d8d244a4c1",
+        "archive": "281d923436cc0d67b52fcd4603e98fa03029735825ab29cf2db9e403d5417800",
         "objects": {
           "cs.c.o": "757cceeec3f84c8b9a5f5cb73c25426c2ae97291160cb54834262cae49f58107",
           "Mapping.c.o": "39633ca47a2fea208923a85567f43a2a3437df548ea8ba48e4057e5fed77c649",
@@ -278,12 +278,12 @@
           "X86Vex32Output.c.o": "ca3d99372002b7d66ddc547c24957d4c15efdac8fab15d74c8f8d525ab0cf241",
           "X86Sse64Output.c.o": "27004b4868b17254bcb5970597d8455b817f7992764f6004f395cf1cc7053985",
           "AliasMapping.c.o": "cf5c8a06157b268b384f728d83ca7238cccbe1b86e9c05024b82898952b29148",
-          "X86MemoryFallback32.c.o": "157b361193eacc1bb0c149bdc861b6b8b509a7aa627c184e80e092400fa6534d",
           "X86BatchScan.c.o": "f394ce47741d1fc0570e53ee5b1141d99402ad0b414e469215f93fa8d3f24264",
-          "X86VectorFallback64.c.o": "ba6b09755fe6c1bc5f2ec6b431562cece75a38983a1126c650ff2a79c7875cb9",
-          "X86VexRegisterImmediate.c.o": "77f62a10446739e05eaecb4a9978f033b0a2b67bb5a3be482fce6c9ccd7b1ad9",
+          "X86MemoryFallback32.c.o": "6bdd793043e6692cdd22329076372663b464bdc47a2ca4daec349ff8cada1f9c",
+          "X86VectorFallback64.c.o": "5405aa0989770837c1f4d78562ac3701a990a74429ef0a71603792cc50b42b37",
+          "X86VexRegisterImmediate.c.o": "df56542cf951a52b5abd7f2b089ec7d1ca22476523f7b53bff6888cf43c6b159",
           "X86PlainEvexOutput.c.o": "c63815f1bc7ba3b24f97b3b86f01cd19b4060eae73589a930237800b26f6e6e5",
-          "X86RegisterFallback32.c.o": "e26d9ddc0c2e9e662a6c1b8eff4ef5230ebaba4e801a1d6e3abcbad72e34d3a8",
+          "X86RegisterFallback32.c.o": "d15b62a510b36faa20fdab732e2f51c0c6a88957ed18993997ffef13aba1b3ad",
           "X86Vex3MemoryOutput.c.o": "e18408872699cfa5a9aae1e4f4d97c8dedda1f1d36e429415cfb20a5a5e8d245",
           "AliasPatternLookup.c.o": "cee63c941aff4a9f4a923506715db3961c648ca078ae849e1fbc876e0a707238",
           "ARMFormattedChar.c.o": "e64cdfa35f2cb9c414b061e21a57948dc942e5df9e2319bc447f197679d5437d"
@@ -334,9 +334,9 @@
         }
       }
     },
-    "scoped": {
+    "uniform": {
       "mixed": {
-        "archive": "0a665ac02dd2afa83b66d3dcd1ed45b7d0c4f5a5a8fb5285b270adc8be64cc6b",
+        "archive": "15d97bb7615e6d26a7d18850016e6b108639aacaa872eebfd143c7a0f0ff710f",
         "objects": {
           "cs.c.o": "757cceeec3f84c8b9a5f5cb73c25426c2ae97291160cb54834262cae49f58107",
           "Mapping.c.o": "39633ca47a2fea208923a85567f43a2a3437df548ea8ba48e4057e5fed77c649",
@@ -390,12 +390,12 @@
           "X86Vex32Output.c.o": "ca3d99372002b7d66ddc547c24957d4c15efdac8fab15d74c8f8d525ab0cf241",
           "X86Sse64Output.c.o": "27004b4868b17254bcb5970597d8455b817f7992764f6004f395cf1cc7053985",
           "AliasMapping.c.o": "cf5c8a06157b268b384f728d83ca7238cccbe1b86e9c05024b82898952b29148",
-          "X86MemoryFallback32.c.o": "157b361193eacc1bb0c149bdc861b6b8b509a7aa627c184e80e092400fa6534d",
           "X86BatchScan.c.o": "f394ce47741d1fc0570e53ee5b1141d99402ad0b414e469215f93fa8d3f24264",
-          "X86VectorFallback64.c.o": "ba6b09755fe6c1bc5f2ec6b431562cece75a38983a1126c650ff2a79c7875cb9",
-          "X86VexRegisterImmediate.c.o": "77f62a10446739e05eaecb4a9978f033b0a2b67bb5a3be482fce6c9ccd7b1ad9",
+          "X86MemoryFallback32.c.o": "6bdd793043e6692cdd22329076372663b464bdc47a2ca4daec349ff8cada1f9c",
+          "X86VectorFallback64.c.o": "5405aa0989770837c1f4d78562ac3701a990a74429ef0a71603792cc50b42b37",
+          "X86VexRegisterImmediate.c.o": "df56542cf951a52b5abd7f2b089ec7d1ca22476523f7b53bff6888cf43c6b159",
           "X86PlainEvexOutput.c.o": "c63815f1bc7ba3b24f97b3b86f01cd19b4060eae73589a930237800b26f6e6e5",
-          "X86RegisterFallback32.c.o": "e26d9ddc0c2e9e662a6c1b8eff4ef5230ebaba4e801a1d6e3abcbad72e34d3a8",
+          "X86RegisterFallback32.c.o": "d15b62a510b36faa20fdab732e2f51c0c6a88957ed18993997ffef13aba1b3ad",
           "X86Vex3MemoryOutput.c.o": "e18408872699cfa5a9aae1e4f4d97c8dedda1f1d36e429415cfb20a5a5e8d245",
           "AliasPatternLookup.c.o": "cee63c941aff4a9f4a923506715db3961c648ca078ae849e1fbc876e0a707238",
           "ARMFormattedChar.c.o": "e64cdfa35f2cb9c414b061e21a57948dc942e5df9e2319bc447f197679d5437d"
