@@ -1,33 +1,72 @@
-diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
-index 62d4288a..de36152a 100644
---- a/arch/X86/X86OutputOptions.h
-+++ b/arch/X86/X86OutputOptions.h
-@@ -27,17 +27,22 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 			cs_insn *insn, uint16_t *insn_size, bool batch);
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 50eb14f9465b602c159d63bf7485f5d8e1bff36f..1d0e6d851b901944e176cb2e2ce30e2302ca8d00 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -267,15 +267,6 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_OUTPUT_MISS
  
--/* Keep the mode, option and callback checks in a single short-circuit chain
-- * in both instantiations of the scalar writer. */
-+/* These callbacks may change between instructions. Compare their current
-+ * values together on the usual path that uses the Intel formatter. */
-+static inline bool X86_hasCustomOutputCallbacks(const cs_struct *handle)
-+{
-+	return (unsigned)(handle->disasm != X86_getInstruction) |
-+	       (unsigned)(handle->printer != X86_Intel_printInst) |
-+	       (unsigned)(handle->insn_id != X86_get_insn_id) |
-+	       (unsigned)(handle->post_printer != X86_postprinter);
-+}
+-#ifdef X86_MIXED_PUBLIC_RECORD
+-CS_PRESERVE_MOST bool
+-X86_readPublicRecord64(cs_struct *handle, const uint8_t *code, size_t size,
+-		       cs_insn *insn, uint16_t *length, bool batch)
+-{
+-	return decode_insn(handle, code, size, insn, length, false, batch);
+-}
+-#endif
+-
+ #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
+ bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
+ 			     cs_insn *insn, uint16_t *length)
+@@ -297,4 +288,15 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+ #endif
+ 	return X86_disasmIter32(ud, code, size, address, insn);
+ }
 +
- #define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
- 	((mode_mismatch) || (handle)->no_text || (handle)->imm_unsigned || \
- 	 (handle)->mnem_list || (handle)->doing_mem || \
- 	 ((handle)->syntax != CS_OPT_SYNTAX_INTEL && \
- 	  (handle)->syntax != CS_OPT_SYNTAX_DEFAULT) || \
--	 (handle)->disasm != X86_getInstruction || \
--	 (handle)->insn_id != X86_get_insn_id || \
--	 (handle)->printer != X86_Intel_printInst || \
--	 (handle)->post_printer != X86_postprinter || \
-+	 X86_hasCustomOutputCallbacks(handle) || \
- 	 cs_vsnprintf != cs_default_vsnprintf)
++#if defined(X86_MIXED_PUBLIC_RECORD) && defined(CS_DECODE_TRY_OUTPUT)
++/* Keep public entry points together in the mixed ELF build. */
++#pragma clang section text = ".cs_x86_public_output_text"
++CS_PRESERVE_MOST bool
++X86_readPublicRecord64(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *length, bool batch)
++{
++	return decode_insn(handle, code, size, insn, length, false, batch);
++}
++#endif
+ #endif
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index fa8dfd8c13d8d98d8ca1ec01e25d4600c53a1aa0..e6085bb0218fd6e84f0378e441c9214ac086a091 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -221,15 +221,6 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_OUTPUT_MISS
  
+-#ifdef X86_MIXED_PUBLIC_RECORD
+-CS_PRESERVE_MOST bool
+-X86_readPublicRecord32(cs_struct *handle, const uint8_t *code, size_t size,
+-		       cs_insn *insn, uint16_t *length, bool batch)
+-{
+-	return decode_insn(handle, code, size, insn, length, false, batch);
+-}
+-#endif
+-
+ #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
+ bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
+ 			     cs_insn *insn, uint16_t *length)
+@@ -251,4 +242,15 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
+ #endif
+ 	return X86_disasmIter(ud, code, size, address, insn);
+ }
++
++#if defined(X86_MIXED_PUBLIC_RECORD) && defined(CS_DECODE_TRY_OUTPUT)
++/* Keep public entry points together in the mixed ELF build. */
++#pragma clang section text = ".cs_x86_public_output_text"
++CS_PRESERVE_MOST bool
++X86_readPublicRecord32(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *length, bool batch)
++{
++	return decode_insn(handle, code, size, insn, length, false, batch);
++}
++#endif
  #endif
