@@ -1,7 +1,7 @@
-name: Verify and time the Linux x86 public fixed record with the original scan cursor (domain)
+name: Check shared/private object identity and compare public Intel cursors with iced (domain)
 on:
   push:
-    branches: [codex/public-fixed-record-domain]
+    branches: [codex/public-intel-iterator-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-fixed-record-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-intel-iterator-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
