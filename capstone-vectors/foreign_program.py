@@ -4,7 +4,7 @@ from elftools.elf.elffile import ELFFile
 from fixed_program import FixedProgram
 from profile_corpus import deb_binary
 def compare(r,w,save):
-    target=FixedProgram(w,'foreign',save);tags=[s+c for s in ('base', 'ordinary', 'preserved')for c in ('','-copy')]
+    target=FixedProgram(w,'foreign',save);tags=[s+c for s in ('base', 'rip', 'memory')for c in ('','-copy')]
     results={};fingerprints={}
     for sample in json.loads((r/'training.json').read_bytes()):
         arch=sample['arch'];mode='aarch64'if arch=='arm64'else arch
