@@ -1,96 +1,109 @@
-"""Compare matching decoder and formatter images with a common executable inode and two independent labels."""
+"""Time two released-candidate images and a copy-only control at the original instruction addresses."""
 from pathlib import Path
-import hashlib,json,math,os,platform,random,shutil,subprocess as sp
+from elftools.elf.elffile import ELFFile
 from fixed_program import FixedProgram
+import hashlib,json,math,os,platform,random,re,shlex,shutil,subprocess as sp
+
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
-    sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'sectioned', 'natural')
-    objects={};images={};previous=m['base_commit'];reports={}
-    for stage in stages:
-        if stage!='base':
-            descriptor=json.loads((r/(stage+'.json')).read_bytes())
-            patch=r/(stage+'.patch')
-            assert sha(patch)==descriptor.get('increment_sha256',descriptor['sha256']) and descriptor.get('patch_base',descriptor['parent'])==previous
-            get('git','-C',base,'apply','--index',patch)
-            assert get('git','-C',base,'write-tree')==descriptor['tree']
-            previous=descriptor['commit'];sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
-            sp.run(['clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('score-'+stage)],check=True)
-        else:shutil.copyfile(w/'runner',w/'score-base')
-        if stage=='base':
-            sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o'],check=True)
-        att=w/('att-'+stage)
-        sp.run(['clang++',w/'att.o',lib,ice_lib,*flags,'-o',att],check=True)
-        shutil.copyfile(att,w/('att-'+stage+'-copy'))
-        foreign=w/('foreign-'+stage)
-        sp.run(['clang++','-O3','-std=c++17','-I',base/'include',r/'split-timing.cpp',lib,*flags,'-o',foreign],check=True)
-        shutil.copyfile(foreign,w/('foreign-'+stage+'-copy'))
-        exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
-        if stage=='base':
-            sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
-        names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
-        objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
-        images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
-        from elftools.elf.elffile import ELFFile
-        with exe.open('rb')as f:
-            el=ELFFile(f)
-            names={'X86_disasmIterText','X86_disasmIter32','X86_decodeOutputMiss32','X86_decodeOutputMiss64','X86_writeVexRegisterImmediate','X86_decodeVexOutputMiss64','cs_disasm_iter','cs_decode_full_insn','X86_getInstruction','X86_ATT_printInst','printInstruction'}
-            positions={}
-            sections={sec.name:[sec['sh_addr'],sec['sh_size'],sec['sh_addralign']] for sec in el.iter_sections() if sec['sh_flags']&4 and sec['sh_size']}
-            all_functions={}
-            for sym in el.get_section_by_name('.symtab').iter_symbols():
-                if not isinstance(sym.entry.st_shndx,int) or sym.entry.st_info.type!='STT_FUNC' or not sym.entry.st_size:continue
-                sec=el.get_section(sym.entry.st_shndx);key=sec.name+'/'+sym.name
-                all_functions.setdefault(key,[]).append([sym.entry.st_value,sym.entry.st_size])
-            for key,v in all_functions.items():v.sort()
-            save('layout-'+stage,dict(sections=sections,functions=all_functions))
-            names.update(('decodeEVEXRegisters64','decodeEVEXInstruction','decodeInstructionScan','decodeInstructionFull','X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch'))
-            for z in el.get_section_by_name('.symtab').iter_symbols():
-                if z.name in names and z.entry.st_size and isinstance(z.entry.st_shndx,int):
-                    sec=el.get_section(z.entry.st_shndx);start=z.entry.st_value-sec['sh_addr'];raw=sec.data()[start:start+z.entry.st_size]
-                    positions[z.name]=[z.entry.st_value,z.entry.st_size,hashlib.sha256(raw).hexdigest()]
-            assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and 'decodeEVEXRegisters64' not in positions
-            images[stage]['functions']=positions
-        spans={}
-        for k,(mode,raw,idx,bits)in cases.items():
-            if mode:continue
-            audit=get(exe,'audit','0','1',raw,idx,bits);rows=[list(map(int,l.split()))for l in audit.splitlines()]
-            assert all(z[3]==z[4] and z[1]==z[5]for z in rows)
-            spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
-        assert not reports or reports['base']==spans;reports[stage]=spans
-    oracle=json.loads((r/'base-images.json').read_bytes())[platform.machine()]
-    assert images['base']['archive']==oracle['archive'] and images['base']['executable']==oracle['score_program'] and objects['base']==oracle['objects']
-    diff={}
-    for a,b in zip(stages,stages[1:]):
-        x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        expected={'X86VectorOutput.c.o'}
-        assert delta==(expected if platform.machine()=='x86_64' else set()),(b,delta)
-        assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
-        diff[a+'/'+b]=sorted(delta)
-    save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
-    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
+    def get(*a,**kwargs):
+        return sp.check_output(a,text=True,**kwargs).strip()
+    def run(*a,**kwargs):
+        sp.run(a,check=True,**kwargs)
+    def sha(p):
+        return hashlib.sha256(p.read_bytes()).hexdigest()
+    def link(archive,stage):
+        dest=w/('score-'+stage)
+        run('clang++',w/'driver.o',archive,ice_lib,*flags,'-o',dest)
+        shutil.copyfile(dest,w/('score-'+stage+'-copy'))
+        return dest
+    def readelf(file):
+        funcs={};sections={}
+        with file.open('rb') as f:
+            elf=ELFFile(f)
+            for sec in elf.iter_sections():
+                if sec['sh_flags']&2:
+                    sections[sec.name]=[sec['sh_addr'],sec['sh_size'],sec['sh_addralign']]
+            bytes_by_index={}
+            syms=elf.get_section_by_name('.symtab')
+            for sym in syms.iter_symbols():
+                idx=sym['st_shndx'];length=sym['st_size']
+                if not isinstance(idx,int) or sym['st_info']['type']!='STT_FUNC' or not length:continue
+                sec=elf.get_section(idx);off=sym['st_value']-sec['sh_addr']
+                if idx not in bytes_by_index:bytes_by_index[idx]=sec.data()
+                key=(sec.name,sym.name)
+                funcs.setdefault(key,[]).append((sym['st_value'],length,hashlib.sha256(bytes_by_index[idx][off:off+length]).hexdigest()))
+        for rows in funcs.values():rows.sort()
+        return funcs,sections
+    q=json.loads((r/'source.json').read_bytes())
     prior=json.loads((r/'prior.json').read_bytes())
-    for stage in stages:
-        assert all(images[stage][k]==v for k,v in prior[stage].items()),(stage,images[stage],prior[stage])
-    selected=['jpeg-avx2-i386/1','jpeg-avx2-i386/2','openssl-expanded/1','openssl-expanded/2','openssl-ifma/1','openssl-ifma/2','putty-32-0.85/1','putty-complete/0']
-    target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
+    images={};members=get('ar','t',lib).splitlines()
+    def record(stage,archive,exe):
+        assert get('ar','t',archive).splitlines()==members
+        images[stage]=dict(archive=sha(archive),executable=sha(exe))
+    record('base',lib,w/'runner')
+    for st in ('natural','bounded'):
+        patch=r/(st+'.patch')
+        assert sha(patch)==q[st]['increment_sha256']
+        run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==q[st]['tree']
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        record(st,lib,link(lib,st))
+    assert images==prior,(images,prior)
+    cmd,=[v for v in json.loads((build/'compile_commands.json').read_bytes())if Path(v['file']).name=='X86VectorOutput.c']
+    args=shlex.split(cmd['command']);idx=args.index('-o')+1;obj=Path(cmd['directory'])/args[idx];asm=w/'writer.s'
+    archived=sp.check_output(['ar','p',lib,obj.name])
+    assert obj.read_bytes()==archived
+    args[idx]=str(asm);args[args.index('-c')]='-S'
+    run(*args,cwd=cmd['directory'])
+    assembly=asm.read_text()
+    marker=re.search(r'(?m)^\s*\.size\s+writeVectorRegisters,\s*\.Lfunc_end\d+-writeVectorRegisters.*$',assembly)
+    assert marker and len(re.findall(r'(?m)^\s*\.size\s+writeVectorRegisters,',assembly))==1
+    # Keep the bounded writer's instructions and size. Move only following addresses.
+    # Aligning to the next function still contributes the same padding modulo 16.
+    asm.write_text(assembly[:marker.end()]+'\n\t.space 32, 0x90\n'+assembly[marker.end():])
+    alternate=w/obj.name
+    run(args[0],'-c',asm,'-o',alternate)
+    placed=w/'placed.a';shutil.copyfile(lib,placed)
+    run('ar','r',placed,alternate)
+    assert sp.check_output(['ar','p',placed,obj.name])==alternate.read_bytes()
+    record('placed',placed,link(placed,'placed'))
+    tables={};sections={}
+    for st in ('natural','bounded','placed'):
+        tables[st],sections[st]=readelf(w/('score-'+st))
+    n,b,p=(tables[st] for st in ('natural','bounded','placed'))
+    assert n.keys()==b.keys()==p.keys()
+    target=('.text','writeVectorRegisters');assert [t[target][0][1] for t in (n,b,p)]==[891,858,858]
+    exact={k for k in n if n[k]==p[k]}
+    changed={str(k):[n[k],p[k]] for k in n if n[k]!=p[k]}
+    apart={str(k) for k in n if n[k]!=p[k] and k!=target}
+    size_addr=lambda z:[(v[0],v[1])for v in z]
+    moved={str(k) for k in n if k!=target and size_addr(n[k])!=size_addr(p[k])}
+    hot=['X86_disasmIter32','tryOutput32','writeMemory32','X86_decodeRegisterFallback32','X86_reg_access','cs_disasm_iter','cs_decode_full_insn']
+    paths={k:{st:[list(x)for (section,name),v in t.items()if name==k for x in v]for st,t in tables.items()}for k in hot}
+    save('placement',dict(images=images,functions=len(n),exact_except_writer=len(exact),moved=sorted(moved),other_byte_changes=sorted(apart),hot=paths,sections=sections,writer={st:tbl[target] for st,tbl in tables.items()},changes={k:v for k,v in changed.items()if k not in apart or 'i386' in k}))
+    assert not moved and all(paths[k]['natural'] and paths[k]['natural']==paths[k]['placed'] for k in hot),(moved,paths)
+    assert all(paths[k]['natural'][0][0]-paths[k]['bounded'][0][0]==32 for k in ('X86_disasmIter32','tryOutput32','writeMemory32'))
+    save('images',images)
+    target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R']
+    stages=('natural','bounded','placed')
+    selected=['jpeg-avx2-i386/1','jpeg-avx2-i386/2','putty-32-0.85/1','putty-32-0.85/2','libssl3t64-i386/1','libssl3t64-i386/2','openssl-expanded/1','openssl-expanded/2']
+    result={}
+    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     for key in selected:
-        mode,raw,index,bits=cases[key]
-        engines=('private','fast') if mode else ('private','iced')
-        tags=[(st,eng,copy)for st in stages for eng in engines for copy in ('','-copy')]
-        def visit(tag,n):
-            st,eng,copy=tag
-            return list(map(int,get(*affinity,target.select(st+copy),eng,str(mode),str(n),raw,index,bits).split()))
-        once={t:visit(t,1)for t in tags};assert len({tuple(v[2:5])for v in once.values()})==1
-        reps=max(1,math.ceil(8000000/min(v[0]for v in once.values())))
-        checks={t:visit(t,reps)[2:]for t in tags}
-        assert all(v==checks['base',t[1],'']for t,v in checks.items())
-        seed='placement '+key+os.environ['RUNNER_NAME']+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);blocks=[]
-        for _ in range(31):
-            rng.shuffle(tags);block={}
-            for t in tags+tags[::-1]:
-                v=visit(t,reps);assert v[2:]==checks[t] and min(v[:2])>0
-                z=block.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);z[0]+=v[0];z[1]+=v[1]
-            blocks.append(block)
-        cycles[key]=dict(seed=seed,reps=reps,checks={eng:checks['base',eng,'']for eng in engines},blocks=blocks);save('timings',cycles)
-    save('complete',dict(complete=True,rows=len(cycles),images=images,neverd=m['neverd'],iced=m['iced_revision'],isa=platform.machine(),cpu=get('lscpu')))
+        mode,code,index,bits=cases[key];tags=[s+x for s in stages for x in ('','-copy')]
+        def visit(tag,reps):
+            return list(map(int,get(*affinity,target.select(tag),'private',str(mode),str(reps),code,index,bits).split()))
+        once={k:visit(k,1)for k in tags};assert len({tuple(v[2:])for v in once.values()})==1
+        reps=max(1,math.ceil(11000000/min(v[0]for v in once.values())))
+        checks={k:visit(k,reps)[2:]for k in tags};assert len({tuple(v)for v in checks.values()})==1
+        seed='vector writer end placement '+key+os.environ['RUNNER_NAME']+os.environ['GITHUB_RUN_ID']
+        rng=random.Random(seed);blocks=[]
+        for i in range(31):
+            rng.shuffle(tags);row={}
+            for k in tags+tags[::-1]:
+                v=visit(k,reps);assert v[2:]==checks[k] and min(v[:2])>0
+                cell=row.setdefault(k,[0,0]);cell[0]+=v[0];cell[1]+=v[1]
+            blocks.append(row)
+        result[key]=dict(reps=reps,check=checks['natural'],seed=seed,blocks=blocks)
+        save('timings',result)
+    save('complete',dict(complete=True,source=q,cpu=get('lscpu'),images=images,rows=len(result)))
+
