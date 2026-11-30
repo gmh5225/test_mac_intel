@@ -1,7 +1,7 @@
-name: Compare the AMD64 SSE/VEX packed-memory writer against real programs and full records (domain)
+name: Measure the out-of-line short implicit-register copy at unchanged caller code (domain)
 on:
   push:
-    branches: [codex/packed-memory-fields-domain]
+    branches: [codex/implicit-register-tail-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: packed-memory-fields-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: implicit-register-tail-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

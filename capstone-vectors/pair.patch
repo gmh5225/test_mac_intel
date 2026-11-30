@@ -1,32 +1,64 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 69634f9ebfa16f63ea67bf1f5dd12d4a4fcdf985..b2812aa79f055cb65afee4ec2d6b1e310b3818c8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
++        set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHORT_IMPLICIT_COPIES>")
+         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
+             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
+         set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 461ae5e4..5a3a967d 100644
+index 49837a5e104df77764745cf806ae464fde504fa2..b35ac5088f8ad3d1a86a50030da2af17a00cd83e 100644
 --- a/arch/X86/X86Mapping.c
 +++ b/arch/X86/X86Mapping.c
-@@ -11929,6 +11929,27 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 	read_count = insn->detail->regs_read_count;
- 	write_count = insn->detail->regs_write_count;
+@@ -12014,6 +12014,22 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+ 	return insn_ops[i].access;
+ }
  
-+	// A write-only register destination starts a fresh write list.
-+	// With no implicit registers, its single source starts a fresh read list.
-+	if (read_count == 0 && write_count == 0 && x86->op_count == 2 &&
-+	    x86->operands[0].type == X86_OP_REG &&
-+	    x86->operands[0].access == CS_AC_WRITE) {
-+		const cs_x86_op *source = &x86->operands[1];
-+		const bool reg = source->type == X86_OP_REG &&
-+				 source->access == CS_AC_READ;
-+		const bool base = source->type == X86_OP_MEM &&
-+				  source->mem.segment == X86_REG_INVALID &&
-+				  source->mem.index == X86_REG_INVALID &&
-+				  source->mem.base != X86_REG_INVALID;
-+		if (reg || base) {
-+			regs_write[0] = x86->operands[0].reg;
-+			regs_read[0] = reg ? source->reg : source->mem.base;
-+			*regs_read_count = 1;
-+			*regs_write_count = 1;
-+			return;
-+		}
++#ifdef X86_SHORT_IMPLICIT_COPIES
++/* Both callers have already handled counts zero and one. Only the
++ * active prefix belongs to the caller, including on reused outputs. */
++static __attribute__((noinline, section(".cs_x86_reg_list_copy"))) void
++copyImplicitRegisters(uint16_t *to, const uint16_t *from, size_t bytes)
++{
++	if (bytes == 2 * sizeof(*from)) {
++		memcpy(to, from, 2 * sizeof(*from));
++		return;
 +	}
++	memcpy(to, from, bytes);
++}
++#else
++#define copyImplicitRegisters memcpy
++#endif
 +
- 	// implicit registers
+ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		    uint8_t *regs_read_count, cs_regs regs_write,
+ 		    uint8_t *regs_write_count)
+@@ -12029,12 +12045,12 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
  	if (read_count == 1)
  		regs_read[0] = insn->detail->regs_read[0];
+ 	else if (read_count != 0)
+-		memcpy(regs_read, insn->detail->regs_read,
++		copyImplicitRegisters(regs_read, insn->detail->regs_read,
+ 		       read_count * sizeof(insn->detail->regs_read[0]));
+ 	if (write_count == 1)
+ 		regs_write[0] = insn->detail->regs_write[0];
+ 	else if (write_count != 0)
+-		memcpy(regs_write, insn->detail->regs_write,
++		copyImplicitRegisters(regs_write, insn->detail->regs_write,
+ 		       write_count * sizeof(insn->detail->regs_write[0]));
+ 
+ 	// explicit registers
+@@ -12080,6 +12096,8 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 	*regs_read_count = read_count;
+ 	*regs_write_count = write_count;
+ }
++
++#undef copyImplicitRegisters
+ #endif
+ 
+ // Generated from X86ImmSize.inc for the full and reduced instruction enums.

@@ -1,0 +1,16 @@
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index b35ac5088f8ad3d1a86a50030da2af17a00cd83e..392ca1328f735ecc90db0be3343ec40f115edf21 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12020,8 +12020,10 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+ static __attribute__((noinline, section(".cs_x86_reg_list_copy"))) void
+ copyImplicitRegisters(uint16_t *to, const uint16_t *from, size_t bytes)
+ {
+-	if (bytes == 2 * sizeof(*from)) {
++	if (bytes <= 4 * sizeof(*from)) {
++		const size_t tail = bytes / sizeof(*from) - 2;
+ 		memcpy(to, from, 2 * sizeof(*from));
++		memcpy(to + tail, from + tail, 2 * sizeof(*from));
+ 		return;
+ 	}
+ 	memcpy(to, from, bytes);
