@@ -1,7 +1,7 @@
-name: Test the early AMD64 printer decision on real source-built NeverD products
+name: Qualify the public cursor and AT&T fallback with source-built NeverD
 on:
   push:
-    branches: [codex/non-intel-vector-product]
+    branches: [codex/public-scan-printer-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: e7332e35722daefdbb27d39f99ca82c219f62cef
+          ref: 7976914d91f747df2f7439dcc949929cac60e3fd
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vector-printer-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: public-scan-printer-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
