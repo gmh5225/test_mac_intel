@@ -1,7 +1,7 @@
-name: Test bounded instruction and detail-prefix copies in admitted vector records (domain)
+name: Verify vector operand writers on the released x86 decoder (domain)
 on:
   push:
-    branches: [codex/bounded-vector-fields-domain]
+    branches: [codex/integrated-vector-fields-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: a56416c489e5443c7fa8858869eaaa1f89e160e2
+          ref: f0f184148149da6046a6500f9f5533bb07ed001c
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 67d70f1dc1aaa3d303b52e8a31e4a6e048672396
+          ref: 7e51d4c4251f36d61a89b2bdcac960b4f3b998bd
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: bounded-vector-fields-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: integrated-vector-fields-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
