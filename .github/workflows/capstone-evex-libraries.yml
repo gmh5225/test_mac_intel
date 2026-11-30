@@ -1,7 +1,7 @@
-name: Measure shared vector register names and typed details on existing VEX3 memory records
+name: Measure independent VEX memory instruction copying and displacement digit writing
 on:
   push:
-    branches: [codex/vex3-memory-register-programs]
+    branches: [codex/vex-memory-fields-and-digits]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex3-memory-register-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-memory-fields-and-digits-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

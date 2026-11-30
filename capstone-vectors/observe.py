@@ -1,39 +1,45 @@
-import math,os,random
-import subprocess as sp
-from probe import hardware
+from bisect import bisect_right
+from pathlib import Path
+from elftools.elf.elffile import ELFFile
+import os,platform,subprocess as sp
 
-def measure_all(r,w,cases,save):
- exe=w/'runner';isa=os.uname().machine;prefix=['setarch',isa,'-R'];all_times={};all_counts={}
- def args(case,label,n):
-  mode,blob,path,bits=case
-  return [exe,label.partition('+')[0],str(mode),str(n),blob,path,str(bits)]
- def visit(case,label,n):return list(map(int,sp.check_output(prefix+args(case,label,n),text=True).split()))
- with hardware(r,w,save) as (groups,pmu):
-  for name,case in cases.items():
-   mode=case[0];tags=['capstone','private','iced','iced+copy'] if mode==0 else ['capstone','private','private+copy','iced','fast','fast+copy']
-   warm={t:visit(case,t,1)for t in tags};assert all(len(v)==6 and v[2:5]==warm['private'][2:5] for v in warm.values())
-   n=max(1,math.ceil(15e6/min(v[0]for v in warm.values())));signatures={t:visit(case,t,n)[2:]for t in tags}
-   def blocks(labels,count,reader,seed):
-    series=[];order=list(labels);rng=random.Random(name+'/'+seed)
-    for _ in range(count):
-     rng.shuffle(order);block={}
-     for t in order+order[::-1]:
-      v=reader(t)
-      if t in block:
-       for k,value in v.items():block[t][k]+=value
-      else:block[t]=v
-     series.append(block)
-    return series
-   def time(t):
-    got=visit(case,t,n);assert got[2:]==signatures[t];return dict(cpu=got[0],wall=got[1])
-   tm=blocks(tags,17,time,'elapsed')
-   all_times[name]=dict(reps=n,attempts=sum(warm['private'][2:4]),checks=signatures,blocks=tm);save('real-times',all_times)
-   if mode and name.split('/')[0]in ('putty-32-0.85','libmvec-amd64'):
-    data={}
-    for group,events in groups.items():
-     def read(t):
-      ok,counts,stdout,diag=pmu(events,args(case,t,n));assert ok and list(map(int,stdout.split()))[2:]==signatures[t],(name,t,group,diag)
-      return counts
-     data[group]=blocks(['private','capstone','fast','fast+copy'],13,read,group)
-    all_counts[name]=dict(reps=n,attempts=all_times[name]['attempts'],events=data);save('hardware-events',all_counts)
- assert len(all_times)==18 and len(all_counts)==4
+def sites(path):
+    with path.open('rb')as src:
+        elf=ELFFile(src);assert elf.header.e_type=='ET_EXEC'
+        sections={s.name:[s['sh_addr'],s['sh_size']]for s in elf.iter_sections()if s['sh_flags']&4}
+        names={}
+        for sym in elf.get_section_by_name('.symtab').iter_symbols():
+            i=sym['st_shndx'];sz=sym['st_size'];at=sym['st_value']
+            if sym['st_info']['type']=='STT_FUNC'and isinstance(i,int)and sz:
+                names.setdefault(at,(sz,elf.get_section(i).name,sym.name))
+    starts=sorted(names)
+    def lookup(ip):
+        i=bisect_right(starts,ip)-1
+        if i>=0:
+            sz,sec,fn=names[starts[i]]
+            if ip-starts[i]<sz:return(sec,fn,ip-starts[i])
+        sec,=(s for s,(address,size)in sections.items()if address<=ip<address+size)
+        return(sec,'[outside symbols]',ip-sections[sec][0])
+    return lookup
+
+def observe(w,cases,stages,save):
+    selected=('openssl-ifma','libmvec-amd64','openssl-expanded')
+    out={};sitesfile=w/'current-sites';cmd=['setarch',platform.machine(),'-R']
+    for stage in stages:
+        original=w/('score-'+stage);trace=w/('count-'+stage);identify=sites(trace);summary={}
+        for name in selected:
+            for mode in (1,2):
+                case=name+'/'+str(mode);_,raw,index,bits=cases[case];args=[str(mode),'1',raw,index,bits]
+                for client in ('private',):
+                    expected=list(map(int,sp.check_output([*cmd,original,client,*args],text=True).split()))[2:]
+                    sitesfile.unlink(missing_ok=True)
+                    actual=list(map(int,sp.check_output([*cmd,trace,client,*args],env=dict(os.environ,CAPSTONE_COPY_CALLS=str(sitesfile)),text=True).split()))[2:]
+                    assert actual==expected and actual[0]>0,(stage,case,client,expected,actual)
+                    lines=sitesfile.read_text().splitlines();sitesfile.unlink();records=[]
+                    for l in lines:
+                        ipc,op,n,b,*rest=l.split();sec,sym,offset=identify(int(ipc,16));hist={k:int(v)for k,v in (slot.split('=')for slot in rest)}
+                        assert sum(hist.values())==int(n)
+                        records.append([sec,sym,offset,op,int(n),int(b),hist])
+                    summary[case+'/'+client]=dict(check=actual,calls=records)
+        out[stage]=summary;save('observed-calls',out)
+    assert not sitesfile.exists()

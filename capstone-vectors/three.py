@@ -5,8 +5,9 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'names', 'operands')
+    stages=('base', 'fields', 'pairs')
     objects={};images={};previous=m['base_commit'];reports={}
+    sp.run(['clang','-std=c11','-O2','-fno-builtin','-c',r/'count.c','-o',w/'count.o'],check=True)
     for stage in stages:
         if stage!='base':
             descriptor=json.loads((r/(stage+'.json')).read_bytes())
@@ -19,6 +20,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         else:shutil.copyfile(w/'runner',w/'score-base')
         if stage=='base':
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o'],check=True)
+        sp.run(['clang++',w/'driver.o',w/'count.o',lib,ice_lib,*flags,
+                *['-Wl,--wrap='+name for name in ('clock','strlen','memcpy','memmove','memset')],'-o',w/('count-'+stage)],check=True)
         att=w/('att-'+stage)
         sp.run(['clang++',w/'att.o',lib,ice_lib,*flags,'-o',att],check=True)
         shutil.copyfile(att,w/('att-'+stage+'-copy'))
@@ -92,12 +95,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        expected={'X86Vex3MemoryOutput.c.o','X86VectorOutput.c.o'} if b=='names' else {'X86Vex3MemoryOutput.c.o'}
+        expected={'X86Vex3MemoryOutput.c.o'}
         assert delta==(expected if platform.machine()=='x86_64' else set()),(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
+    from observe import observe
+    observe(w,cases,stages,save)
     from foreign_program import compare
     compare(r,w,save)
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
