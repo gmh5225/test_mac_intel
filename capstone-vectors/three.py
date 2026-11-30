@@ -89,7 +89,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
         expected={'X86DisassemblerDecoder.c.o','X86OutputIterator.c.o','X86PublicOutput.c.o'} if b=='known' else {'X86VectorFallback64.c.o'}
-        assert delta==(expected if platform.machine()=='x86_64' else set()),(b,delta)
+        assert platform.machine()=='aarch64' and delta==expected,(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
