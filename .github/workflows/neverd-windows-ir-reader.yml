@@ -15,7 +15,7 @@ jobs:
           sparse-checkout: .github/scripts/current-ir-oracle
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
-          python-version: '3.12'
+          python-version: '3.14'
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
           arch: x64
@@ -29,7 +29,7 @@ jobs:
             Invoke-WebRequest 'https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/clang%2Bllvm-23.1.6-x86_64-pc-windows-msvc.tar.zst' -OutFile $archive
             $digest = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
             if ($digest -ne '7623f582089983c1cb51030cf1996514b19464e5669099571b399e8543770155') { throw 'LLVM archive digest mismatch' }
-            tar -xf $archive -C $root
+            python .github/scripts/current-ir-oracle/extract.py $archive $root
             if ($LASTEXITCODE -ne 0) { throw 'LLVM archive extraction failed' }
             $clang = @(Get-ChildItem $root -Recurse -Filter clang.exe -File)
             if ($clang.Count -ne 1) { throw 'Expected one native Clang driver' }
