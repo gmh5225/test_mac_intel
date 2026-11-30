@@ -1,7 +1,7 @@
-name: Verify integrated PE32 and VEX formatters across compiler configurations
+name: Check early non-Intel routing in static and shared decoder clients
 on:
   push:
-    branches: [codex/integrated-formatters-clients]
+    branches: [codex/early-vector-printer-clients]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: integrated-formatters-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: early-printer-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
