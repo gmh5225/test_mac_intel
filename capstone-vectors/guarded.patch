@@ -1,24 +1,29 @@
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 2a6e78d7..53641cf7 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -290,8 +290,16 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
- }
- 
- #ifdef CAPSTONE_X86_STATIC_PUBLIC_ITER
--/* Public and private entries have the same cursor and option contract. */
--CAPSTONE_EXPORT __typeof__(X86_disasmIterText) cs_disasm_iter
--	__attribute__((alias("X86_disasmIterText")));
-+/* A scan or another backend can reach the generic cursor owner directly. */
-+CAPSTONE_EXPORT bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code,
-+						size_t *size, uint64_t *address,
-+						cs_insn *insn)
-+{
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	if (handle && handle->arch == CS_ARCH_X86 && !handle->no_text &&
-+	    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64))
-+		return X86_disasmIterText(ud, code, size, address, insn);
-+	return X86_disasmIterGeneric(ud, code, size, address, insn);
-+}
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index 87abab6b69e4116f2835b8385721ac61fb1faf86..edf1630e253c6f6f87632dc172c039f365089237 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -15,7 +15,7 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ {
+ #ifdef X86_MIXED_PUBLIC_OUTPUT
+ 	/* Only the Intel text reader owns this path in a mixed-architecture library. */
+-	if (handle->arch != CS_ARCH_X86 || handle->syntax != CS_OPT_SYNTAX_INTEL)
++	if (handle->syntax != CS_OPT_SYNTAX_INTEL)
+ 		return cs_decode_full_insn(handle, code, size, insn, length, batch);
  #endif
+ #ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 08677417f953bd16a69f0c61dd881b48a09e530e..d4501e89524c7d73b10eeabf11e46ce2c4039882 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -189,6 +189,11 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ 		return true;
  #endif
+ #ifdef CS_DECODE_OUTPUT_MISS
++#ifdef X86_MIXED_PUBLIC_OUTPUT
++	/* Keep the ordinary full decoder as the direct target for every non-x86 handle. */
++	if (handle->arch != CS_ARCH_X86)
++		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++#endif
+ 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
+ #elif defined(CS_PUBLIC_FIXED_RECORD)
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size,
