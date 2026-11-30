@@ -1,14 +1,11 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 32a9bfb36e575f925920317880da818360ea0dda..dab8e6dab9ece7aaf4852a3772c82035a9a97bd6 100644
+index d8683a7bf31b870c8d0d3851e7894038292b562b..dab8e6dab9ece7aaf4852a3772c82035a9a97bd6 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1156,9 +1156,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1156,6 +1156,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
      endif()
--    set_property(SOURCE arch/X86/X86Sse64Output.c arch/X86/X86VectorFallback64.c
--        arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
--        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX2_MEMORY_RECORD>")
 +    set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
 +        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX2_RIP_ARITHMETIC>")
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
@@ -61,39 +58,6 @@ index 09b6a7907bf31805a2468b3f0228e95f38928bbe..3a5c3667b78f16c60ccf6b2dce29e484
  static const struct VectorOutputRow vex_shift_rows[] = { { 0 },
  	{ X86_INS_VPSRLW, "vpsrlw", 1, { 132, 0, 0, 0 }, { 2, 1, 0, 0 }, 1 },
  	{ X86_INS_VPSRLW, "vpsrlw", 1, { 133, 0, 0, 0 }, { 2, 1, 0, 0 }, 1 },
-diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index 77c1157e75d57767c58061f310b31d137d6b432c..e92792c9bff28f51bd58ffda623f404eaaf811e8 100644
---- a/arch/X86/X86SimpleOutput.h
-+++ b/arch/X86/X86SimpleOutput.h
-@@ -89,15 +89,6 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
- 		      bool wide);
- 
--#ifdef X86_VEX2_MEMORY_RECORD
--CAPSTONE_INTERNAL bool
--X86_writeVex2MemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
--		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
--		      bool wide);
--#else
--#define X86_writeVex2MemoryOutput X86_writeVectorOutput
--#endif
--
- /* The caller has identified a three-byte VEX prefix in the fixed-mode iterator. */
- CAPSTONE_INTERNAL bool
- X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 0dd6a6f997a1c97acadd4b8385a797df7fe7425d..2d21c649739cdd9efc1717a2846e9c8e9c507913 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -133,7 +133,7 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
- 					      size, true))
- 			return true;
- 	}
--	return X86_writeVex2MemoryOutput(code, size, insn, insn_size,
-+	return X86_writeVectorOutput(code, size, insn, insn_size,
- 				     x86_simple_registers[3], true);
- }
- 
 diff --git a/arch/X86/X86VectorMemoryRecord.h b/arch/X86/X86VectorMemoryRecord.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..b994355564c4610b2916e4b816406ce2447a7221
@@ -217,7 +181,7 @@ index dceebc421e0616a735a0fd01ec6765f33f7f530e..56c03e26d03742b2a513a598cb510ef6
  	if (size >= prefix + 2 && code[prefix + 1] >= 0xc0)
  		return writeVexRegisterOutput(code, size, insn, insn_size,
 diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index dd764dfe287daff82e692a44ab9e8388171a87c5..c37de0f8668e0f570d08b9d6b8c70467ace9eba7 100644
+index f339e92c0bb15f84d1f49e74d2f388561c0588dc..c37de0f8668e0f570d08b9d6b8c70467ace9eba7 100644
 --- a/arch/X86/X86VexBaseMemory.h
 +++ b/arch/X86/X86VexBaseMemory.h
 @@ -2,8 +2,7 @@
@@ -301,25 +265,6 @@ index dd764dfe287daff82e692a44ab9e8388171a87c5..c37de0f8668e0f570d08b9d6b8c70467
  /* The fixed VEX3 caller has verified the 66 mandatory prefix. Other
   * callers have already checked that the ModR/M selects memory. */
  static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix,
-@@ -129,18 +64,4 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
- 				 prefix, ll, 0x40 | (w << 3) | rxb, dst,
- 				 (~flags >> 3) & 15, base, disp_size, disp);
- }
--
--#ifdef X86_VEX2_MEMORY_RECORD
--/* The fixed 64-bit reader has verified the VEX2 prefix and Intel output options. */
--CAPSTONE_INTERNAL bool
--X86_writeVex2MemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
--		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
--		      bool wide)
--{
--	if (size >= 8 && (code[3] & 0xc7) == 5 && (code[1] & 3) == 1 &&
--	    writeVexBaseMemory(code, size, 2, insn, insn_size, regs))
--		return true;
--	return X86_writeVectorOutput(code, size, insn, insn_size, regs, wide);
--}
--#endif
- #endif
 diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
 index 50321d7a41028cf57ffa18757e849141c8ac61a5..c89e9f5018713810eb04a9496eb315488766590a 100644
 --- a/suite/synctools/x86_vector_output.cpp
