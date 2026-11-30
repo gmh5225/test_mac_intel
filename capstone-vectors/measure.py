@@ -80,7 +80,36 @@ try:
     index=r/'putty-complete.tsv'
     assert sha(index)=='cd0a2801739c0079643c89e82fbd0a0af727553d23e61e99ba312dc64f1042bb' and len(index.read_text().splitlines())==2430
     for mode in (0,1,2):cases['putty-complete/'+str(mode)]=(mode,binary,index,bits)
-    from three import group
-    group(r,w,base,build,lib,ice_lib,flags,save,m,cases)
+    images=rd(r/'base-images.json')[platform.machine()]
+    assert sha(lib)==images['archive'] and sha(w/'runner')==images['score_program']
+    # Keep the reference driver and library used to audit instruction boundaries pristine.
+    with (ad/'iced.rs').open('a') as f:f.write((r/'sampler.rs').read_text())
+    run('cargo','build','--release','--locked',cwd=ad)
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'paired.cpp',lib,ice_lib,*flags,'-o',w/'paired')
+    save('sampling-build',dict(lib=sha(lib),image=sha(w/'paired'),cpp=sha(r/'paired.cpp'),rust=sha(r/'sampler.rs'),stride=32,epochs=7,labels=['private','public','iced-fast','private-copy']))
+    clean=sha(w/'paired')
+    # Only the separate prepass binary links the counters and output probes.
+    target=base/'cs.c'
+    original=target.read_text()
+    tag='\t\tMCInst_InitX86(&mci);'
+    assert original.count(tag)==1
+    target.write_text('unsigned long long full_record_calls;\n'+original.replace(tag,'\t\t++full_record_calls;\n'+tag))
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'label.cpp',lib,*flags,'-o',w/'label')
+    assert sha(w/'paired')==clean
+    results={}
+    for name,(mode,data,spans,bits)in cases.items():
+        if not mode:continue
+        labels=w/'labels.tsv';run(w/'label',bits,str(mode),data,spans,labels)
+        rows=get(w/'paired',bits,str(mode),data,spans,labels).splitlines();kind,clock=rows.pop(0).split();assert kind=='clock' and int(clock)>0
+        forms={}
+        for row in rows:
+            key,n,*ts=row.split(chr(9))
+            assert key not in forms and len(ts)==4 and int(n)>0
+            forms[key]=[int(n),*map(int,ts)]
+        assert len(forms)>5;results[name]=dict(clock=int(clock),forms=forms)
+        save('instruction-samples',results)
+    assert len(results)==18
+    save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),cases=list(cases)))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
