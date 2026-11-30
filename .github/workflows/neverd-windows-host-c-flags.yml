@@ -1,0 +1,68 @@
+name: Native Windows host C runtime linkage
+on:
+  push:
+    branches: [codex/windows-c-link-flags-e2cb6e3342]
+permissions:
+  contents: read
+env:
+  BASE_PROJECT: 7b1271602c33bdaae3510a9e556142be9d9fe8ff
+  NEW_PROJECT: e2cb6e3342e63d20988b9483f305969654b4d102
+jobs:
+  programs:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: ${{ env.BASE_PROJECT }}
+          path: project
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+      - name: Prepare the project compiler fixtures
+        shell: pwsh
+        run: ./project/scripts/ci/Install-WindowsFixtureClang.ps1
+      - name: Configure the project Release tests on Windows
+        run: |
+          git -C project fetch --no-tags --depth=2 origin "$NEW_PROJECT"
+          test "$(git -C project rev-parse "$NEW_PROJECT^")" = "$BASE_PROJECT"
+          git -C project submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures unittests/corpus
+          cmake -S project -B project/build-host-link-observations -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING=ON \
+            -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
+            -DPython3_EXECUTABLE="$(python -c 'import sys;print(sys.executable)')"
+      - name: Check the configured host Clang and Windows CRT
+        run: python .github/scripts/neverd_host_c_link_checks.py toolchain
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: windows-native-c-toolchain
+          path: observations/toolchain.json
+          if-no-files-found: error
+      - name: Run the parent wide-integer runtime oracle
+        run: |
+          (cd project && python scripts/build.py build-host-link-observations --config Release --parallel 4 --target NeverDMedMutableSourceTests)
+          python .github/scripts/neverd_host_c_link_checks.py parent
+      - name: Run the math and wide-integer source fixtures
+        run: |
+          git -C project checkout --detach "$NEW_PROJECT"
+          read -ra targets <<< "$(python .github/scripts/neverd_host_c_link_checks.py targets)"
+          (cd project && python scripts/build.py build-host-link-observations --config Release --parallel 4 --target "${targets[@]}")
+          python .github/scripts/neverd_host_c_link_checks.py candidate
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ always() }}
+        with:
+          name: windows-host-c-registrations
+          path: observations/
+          if-no-files-found: ignore
