@@ -59,15 +59,9 @@ try:
             if shared:
                 library,=b.rglob('libcapstone.so');target=w/(tag+'.so');shutil.copyfile(library,target)
         reports[tag]=row;save('builds',reports)
-    key=platform.machine()+'/'+cc;expected=json.loads((r/'expected.json').read_bytes())[key]
-    prior=json.loads((r/'prior-objects.json').read_bytes())[key]
-    assert reports['base']==expected
-    for pf in ('mixed','static','shared'):
-        assert reports['ordered'][pf]['objects']==expected[pf]['objects'] and reports['scoped'][pf]['objects']==prior[pf]
-        load=lambda tag:json.loads((ev/('members-'+pf+'-'+tag+'.json')).read_bytes())
-        before=load('base');after=load('ordered');assert load('scoped')==after
-        i=before.index('RISCVInstPrinter.c.o');assert before[i+1]=='RISCVMapping.c.o'
-        assert after==before[:i]+before[i:i+2][::-1]+before[i+2:]
+    from verify_images import check_images
+    key=platform.machine()+'/'+cc
+    check_images(reports,json.loads((r/'prior.json').read_bytes())[key],lambda pf,tag:json.loads((ev/('members-'+pf+'-'+tag+'.json')).read_bytes()))
     run(cc,'-O2','-I',src/'include',r/'domain.c','-ldl','-o',w/'domain')
     cases=list(map(int,get(w/'domain',w/'base.so',w/'scoped.so').split()));save('domain',cases)
     assert cases[0]==3145728 and cases[1]>100000
@@ -82,7 +76,7 @@ try:
         for label,inp in fixtures.items():
             for mode in range(3):
                 key=label+'/'+str(mode);refs={}
-                for tag in ('base','ordered','scoped'):
+                for tag in ('base','uniform','scoped'):
                     cmd=[root/('trace-'+tag),'riscv64',root/(label+'.text'),str(mode),'1',str(inp['address'])]
                     p=sp.run(cmd,capture_output=True,text=True,check=True)
                     assert list(map(int,p.stdout.split()))[2:]==truth[key]['one'] and p.stderr.split()[0]=='visits'
