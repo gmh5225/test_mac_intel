@@ -1,11 +1,11 @@
 name: NeverSight LLVM MIPS source tests
 on:
   push:
-    branches: [codex/mips-r24-x86-width-sdk]
+    branches: [codex/mips-r24-release-57cbd6a13f0d]
 permissions:
   contents: read
 env:
-  LLVM_REVISION: 94809852c8bbf95dc8da7498e64cbe07ce752124
+  LLVM_REVISION: 57cbd6a13f0d5a926416ad79ba38318bc2498637
 jobs:
   test:
     strategy:
