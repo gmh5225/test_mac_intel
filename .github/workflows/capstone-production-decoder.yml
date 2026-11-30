@@ -1,7 +1,7 @@
-name: Time the outlined VEX3 memory writers in NeverD and verify all added and replaced objects
+name: Verify real NeverD throughput for the VEX3 sign-mask register writer
 on:
   push:
-    branches: [codex/outlined-vex3-product-objects]
+    branches: [codex/vex-sign-mask-full-neverd]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: ed67e092bdb43c460ae7ea9886657982c53501e1
+          ref: 67d70f1dc1aaa3d303b52e8a31e4a6e048672396
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: outlined-product-objects-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: sign-mask-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
