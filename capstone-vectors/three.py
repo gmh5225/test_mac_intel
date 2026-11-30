@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'placed', 'guarded')
+    stages=('base', 'cursor', 'record')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -31,7 +31,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         original=json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
-        if platform.machine()=='x86_64' and stage!='base':
+        if stage!='base':
             assert names.count('X86PublicOutput.c.o')==1 and [n for n in names if n!='X86PublicOutput.c.o']==original
         else:assert names==original
         save('members-'+stage,names)
@@ -81,6 +81,18 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     lines=get(visits,raw,idx,bits,dt,route).splitlines();summary=list(map(int,lines[0].split()));rows=[line.split('\t') for line in lines[1:]]
                     stats[name+'/'+route+'/'+dt]=dict(summary=summary,counts=[sum(int(x[i])for x in rows)for i in (2,3,4)],ifma={x[0]:list(map(int,x[1:5]))for x in rows if x[0].startswith('vpmadd52')},integer={x[0]:list(map(int,x[1:5]))for x in rows if x[0] in ('mov','cmp','and','or','xor','add','adc','sbb','sub')})
         save('writer-visits-'+stage,stats)
+        if stage in ('base','record'):
+            counter=w/'encoding-counts';sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'encoding-counts.cpp',lib,*flags,'-o',counter],check=True)
+            census={}
+            for key,(mode,f,idx,bits)in cases.items():
+                if mode!=1:continue
+                for route in ('0','1'):
+                    for dt in ('0','1'):
+                        lines=get(counter,f,idx,bits,dt,route).splitlines();summary=list(map(int,lines[0].split()))
+                        groups={cols[0]:[*map(int,cols[1:5]),cols[5]if len(cols)>5 else '']for cols in (line.split('\t')for line in lines[1:])}
+                        assert sum(v[0]for v in groups.values())==sum(summary[:2])
+                        census[key.rsplit('/',1)[0]+'/'+route+'/'+dt]=dict(summary=summary,groups=groups)
+            assert len(census)==36;save('encoding-counts-'+stage,census)
         for path,contents in zip(paths,saved):
             path.write_text(contents)
             assert get('git','-C',base,'hash-object',path)==get('git','-C',base,'rev-parse',':'+str(path.relative_to(base)))
@@ -91,8 +103,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        expected={'X86VectorOutput.c.o', 'X86ImmediateOutput.c.o', 'X86OutputIterator.c.o', 'X86DisassemblerDecoder.c.o', 'X86PublicOutput.c.o', 'X86MemoryOutput.c.o'} if b=='placed'else {'X86DisassemblerDecoder.c.o', 'X86PublicOutput.c.o'}
-        assert delta==(expected if platform.machine()=='x86_64' else set()),(b,delta)
+        expected={'cursor': {'X86PublicOutput.c.o', 'X86DisassemblerDecoder.c.o', 'X86ImmediateOutput.c.o', 'X86VectorOutput.c.o', 'X86OutputIterator.c.o', 'X86MemoryOutput.c.o'}, 'record': {'X86Sse64Output.c.o', 'X86Vex32Output.c.o', 'X86PublicOutput.c.o'}}[b]
+        assert delta==expected,(b,delta,expected)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))

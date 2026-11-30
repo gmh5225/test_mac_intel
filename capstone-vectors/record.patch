@@ -1,66 +1,14 @@
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 1636f49a105f388d61a40de2d7f0bacc0ab0ae83..f9a3385e240c53eaeb55576bcc14fdc46a7084f8 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3768,7 +3768,11 @@ X86_DECODE_INLINE bool useIntelTextCursor(const cs_struct *handle)
- }
- #endif
- 
--#ifdef CAPSTONE_X86_PUBLIC_OUTPUT
-+#ifdef X86_USE_PUBLIC_INTEL_CURSOR
-+static inline bool readPublicTextRecord(cs_struct *, const uint8_t *, size_t,
-+					cs_insn *, uint16_t *, bool);
-+#define CS_DECODE_OUTPUT_MISS readPublicTextRecord
-+#elif defined(CAPSTONE_X86_PUBLIC_OUTPUT)
- #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
- #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
- #define CS_PUBLIC_FIXED_RECORD
-@@ -3776,6 +3780,33 @@ X86_DECODE_INLINE bool useIntelTextCursor(const cs_struct *handle)
- #define CS_DECODE_SCAN_IMPL decodeIteratorScan
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_SCAN_IMPL
-+
-+#ifdef X86_USE_PUBLIC_INTEL_CURSOR
-+/* The public iterator owns its cursors and has already hidden disabled detail.
-+ * The private reader advances local cursors and shares the same full fallback. */
-+static __attribute__((noinline)) bool
-+readIntelCursorRecord(cs_struct *handle, const uint8_t *code, size_t size,
-+		      cs_insn *insn, uint16_t *length)
-+{
-+	const csh ud = (csh)(uintptr_t)handle;
-+	uint64_t address = insn->address;
-+	bool decoded = handle->mode == CS_MODE_32 ?
-+		X86_disasmIter32(ud, &code, &size, &address, insn) :
-+		X86_disasmIterText(ud, &code, &size, &address, insn);
-+	if (decoded)
-+		*length = insn->size;
-+	return decoded;
-+}
-+
-+CS_DECODE_INLINE bool readPublicTextRecord(cs_struct *handle, const uint8_t *code,
-+					   size_t size, cs_insn *insn,
-+					   uint16_t *length, bool batch)
-+{
-+	if (!batch && useIntelTextCursor(handle))
-+		return readIntelCursorRecord(handle, code, size, insn, length);
-+	return cs_decode_full_insn(handle, code, size, insn, length, batch);
-+}
-+#endif
- #ifdef CS_DECODE_OUTPUT_MISS
- #undef CS_DECODE_OUTPUT_MISS
- #endif
-@@ -3815,14 +3846,6 @@ X86_DECODE_ALIGN
- bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
- 				 uint64_t *address, cs_insn *insn)
- {
--#ifdef X86_USE_PUBLIC_INTEL_CURSOR
--	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
--	if (*size && handle && useIntelTextCursor(handle)) {
--		if (handle->mode == CS_MODE_32)
--			return X86_disasmIter32(ud, code, size, address, insn);
--		return X86_disasmIterText(ud, code, size, address, insn);
--	}
--#endif
- 	return cs_disasm_iter_core(ud, code, size, address, insn);
- }
- 
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index fb04a70d815ca802d906398141deaffeafd5e1b0..b09c5c84a416b4a62e41b9806c63334080901a14 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1158,6 +1158,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     endif()
+     if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+         set(capstone_mixed_public_output ON)
++        set_property(SOURCE arch/X86/X86Vex32Output.c arch/X86/X86Sse64Output.c
++            arch/X86/X86PublicOutput.c APPEND PROPERTY COMPILE_DEFINITIONS
++            "$<$<CONFIG:Release>:CAPSTONE_X86_DIRECT_PUBLIC_RECORD>")
+         set_property(SOURCE arch/X86/X86ImmediateOutput.c arch/X86/X86MemoryOutput.c
+             arch/X86/X86OutputIterator.c arch/X86/X86VectorOutput.c
+             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_OUTPUT_SECTIONS>")
