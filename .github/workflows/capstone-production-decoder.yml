@@ -1,7 +1,7 @@
-name: Test the early AMD64 printer decision on real source-built NeverD products
+name: Test VEX and i386 register formatters without moving the preceding memory scanner object
 on:
   push:
-    branches: [codex/non-intel-vector-product]
+    branches: [codex/register-owner-production]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: e7332e35722daefdbb27d39f99ca82c219f62cef
+          ref: 8bb6a09dc44106b1134c8c11d88f4ee389bcee83
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vector-printer-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: register-owner-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

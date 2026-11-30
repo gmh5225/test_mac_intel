@@ -177,8 +177,8 @@ try:
         ao,bo=a['objects'],b['objects']
         delta={Path(k).name for k in ao.keys()|bo.keys() if ao.get(k)!=bo.get(k)}
         expected=set()
-        if before=='shipping':expected.update(('X86RegisterFallback32.c.o','X86MemoryFallback32.c.o','X86VexRegisterImmediate.c.o'))
-        if after=='mask':expected.add('X86VectorFallback64.c.o')
+        if before=='shipping':expected.update(('X86VexRegisterImmediate.c.o','X86VectorFallback64.c.o'))
+        if after=='mask':expected.add('X86RegisterFallback32.c.o')
         assert delta==expected,(before,after,delta,expected)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
@@ -192,6 +192,10 @@ try:
         changed={k:[x.get(k),y.get(k)] for k in sorted(keys) if x.get(k)!=y.get(k)}
         delta[previous+'/'+next_stage]=dict(total=len(keys),changed=changed)
     save('all-function-changes',delta)
+    sections=['.cs_x86_memory_fallback32_text','.cs_x86_native_batch_text','.cs_x86_batch32_text','.cs_x86_batch64_text']
+    elfs={k:json.loads((out/('elf-'+k+'.json')).read_bytes())['sections']for k in ('shipping','base','mask')}
+    save('scan-placement',{sec:{k:layout[sec] for k,layout in elfs.items()}for sec in sections})
+
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     image=t/'selected';shutil.copy2(t/'base.exe',image);ino=image.stat().st_ino
     blobs={k:(t/(k+'.exe')).read_bytes() for k in ('shipping','base','mask')}
@@ -222,7 +226,7 @@ try:
         values=list(map(int,sp.check_output(args,text=True,env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
         assert len(values)==6 and min(values[0],values[-1])>0
         return values[:-1],values[-1]
-    seed='select non-Intel mode before vector output '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
+    seed='Group 1 shared register owner and stable memory formatter '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
     restored=dict(ssl,intervals=r/'recovered-ifma.tsv');observations={}
     opts=tuple(blobs)
     for mode in range(6):
