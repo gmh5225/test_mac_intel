@@ -1,7 +1,7 @@
-name: Measure confirmed public scan and early AT&T output against their exact controls (domain)
+name: Test validated x86 width cursors on the public and private APIs (domain)
 on:
   push:
-    branches: [codex/public-scan-printer-domain]
+    branches: [codex/width-cursor-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-scan-printer-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: width-cursor-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -1,0 +1,122 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 6291df768b1b77165510b488d42f556933c15394..2adc415d74f1b4b4b7b577b07469448687bc7db8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1159,6 +1159,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+         set(capstone_public_intel_cursor ON)
+         set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86OutputIterator.c
++            arch/X86/X86Vex32Output.c arch/X86/X86Sse64Output.c
+             arch/X86/X86PublicOutput.c APPEND PROPERTY COMPILE_DEFINITIONS
+             "$<$<CONFIG:Release>:X86_PUBLIC_INTEL_CURSOR>")
+     endif()
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index 6937800bb445ea7dd11e4143a3a7bf4d13cd3244..fc8f8084d3ad7acfea847ce471e43e03fcec3efb 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -28,9 +28,9 @@ static inline bool dispatchCursor(csh ud, const uint8_t **code, size_t *size,
+ 	if (native_text && handle->arch == CS_ARCH_X86 && !handle->no_text &&
+ 	    handle->printer == X86_Intel_printInst && !handle->skipdata) {
+ 		if (handle->mode == CS_MODE_32)
+-			return X86_disasmIter32(ud, code, size, address, insn);
++			return X86_disasmIterValid32(ud, code, size, address, insn);
+ 		if (handle->mode == CS_MODE_64)
+-			return X86_disasmIterText(ud, code, size, address, insn);
++			return X86_disasmIterValid64(ud, code, size, address, insn);
+ 	}
+ 	return readFullCursor(handle, code, size, address, insn);
+ }
+diff --git a/arch/X86/X86ScanAdapter.h b/arch/X86/X86ScanAdapter.h
+index 3d803a1df07a33cdbcff89020b21d32c2efe7445..b0147a43fdb5c8db84d170bb5839974ccb7ed330 100644
+--- a/arch/X86/X86ScanAdapter.h
++++ b/arch/X86/X86ScanAdapter.h
+@@ -17,6 +17,13 @@ bool X86_disasmIterGeneric(csh handle, const uint8_t **code, size_t *size,
+ /* Requires a nonempty x86 cursor with text and details both disabled. */
+ bool X86_disasmIterScan(csh handle, const uint8_t **code, size_t *size,
+ 			   uint64_t *address, cs_insn *insn);
++/* The caller selected this x86 width, enabled text and checked a nonempty cursor. */
++bool X86_disasmIterValid32(csh ud, const uint8_t **code,
++					size_t *size, uint64_t *address,
++					cs_insn *insn);
++bool X86_disasmIterValid64(csh ud, const uint8_t **code,
++					  size_t *size, uint64_t *address,
++					  cs_insn *insn);
+ #endif
+ 
+ typedef struct X86ScanBatchResult {
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 2d21c649739cdd9efc1717a2846e9c8e9c507913..79d023114a7d8629ae47295bba03d8c7a3d85bca 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -276,6 +276,16 @@ bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size
+ #endif
+ #endif
+ 
++#ifdef X86_PUBLIC_INTEL_CURSOR
++CAPSTONE_INTERNAL bool X86_disasmIterValid64(csh ud, const uint8_t **code,
++					  size_t *size, uint64_t *address,
++					  cs_insn *insn)
++{
++	return cs_disasm_iter_valid((cs_struct *)(uintptr_t)ud, code, size, address,
++				    insn, CS_ITER_FULL_RECORD);
++}
++#endif
++
+ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+ 					  size_t *size, uint64_t *address,
+ 					  cs_insn *insn)
+@@ -283,8 +293,15 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+ #ifdef CS_DECODE_TRY_OUTPUT
+ 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+ 	if (handle && handle->arch == CS_ARCH_X86 &&
+-	    handle->mode == CS_MODE_64 && !handle->no_text)
++	    handle->mode == CS_MODE_64 && !handle->no_text) {
++#ifdef X86_PUBLIC_INTEL_CURSOR
++		if (!*size)
++			return false;
++		return X86_disasmIterValid64(ud, code, size, address, insn);
++#else
+ 		return cs_disasm_iter_core(ud, code, size, address, insn);
++#endif
++	}
+ #endif
+ 	return X86_disasmIter32(ud, code, size, address, insn);
+ }
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 6c0006afaf1b7da90ef91978e27eb4f12bb01202..37daaf84615bd7709e3acc21aa1c89d906c464b7 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -230,6 +230,16 @@ bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size
+ #endif
+ #endif
+ 
++#ifdef X86_PUBLIC_INTEL_CURSOR
++CAPSTONE_INTERNAL bool X86_disasmIterValid32(csh ud, const uint8_t **code,
++					size_t *size, uint64_t *address,
++					cs_insn *insn)
++{
++	return cs_disasm_iter_valid((cs_struct *)(uintptr_t)ud, code, size, address,
++				    insn, CS_ITER_FULL_RECORD);
++}
++#endif
++
+ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
+ 					size_t *size, uint64_t *address,
+ 					cs_insn *insn)
+@@ -237,8 +247,15 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
+ #ifdef CS_DECODE_TRY_OUTPUT
+ 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+ 	if (handle && handle->arch == CS_ARCH_X86 &&
+-	    handle->mode == CS_MODE_32 && !handle->no_text)
++	    handle->mode == CS_MODE_32 && !handle->no_text) {
++#ifdef X86_PUBLIC_INTEL_CURSOR
++		if (!*size)
++			return false;
++		return X86_disasmIterValid32(ud, code, size, address, insn);
++#else
+ 		return cs_disasm_iter_core(ud, code, size, address, insn);
++#endif
++	}
+ #endif
+ 	return X86_disasmIter(ud, code, size, address, insn);
+ }
