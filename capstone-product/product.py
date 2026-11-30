@@ -81,6 +81,9 @@ try:
         assert all(' '+sym in names for sym in ('X86_scanNativeBatch','X86_disasmIterText','RISCV_compact_operands','cs_disasm_iter'))
         objs={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o') if '/capstone' in str(f.relative_to(build)) or f.name=='RISCVMapping.c.o'}
         assert len(objs)>=60 and any(k.endswith('RISCVMapping.c.o') for k in objs),list(objs)
+        members=sp.check_output(['ar','t',lib],text=True).splitlines()
+        assert members==json.loads((r/'archive-members.json').read_bytes());save('members-'+stage,members)
+        assert {Path(name).name:value for name,value in objs.items()}==json.loads((r/'expected-objects.json').read_bytes())[stage]
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))

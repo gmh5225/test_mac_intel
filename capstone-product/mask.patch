@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index d8683a7bf31b870c8d0d3851e7894038292b562b..1d179eb83c369b9ed5caae21bf9260e5473cfec8 100644
+index 69634f9ebfa16f63ea67bf1f5dd12d4a4fcdf985..7978ff91eef10ce22b6a79bccf102dd5c11773b3 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -8,21 +8,18 @@ index d8683a7bf31b870c8d0d3851e7894038292b562b..1d179eb83c369b9ed5caae21bf9260e5
          set(capstone_vex3_memory_output ON)
 +        set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
 +            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
-         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_RECORD>")
-         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
+             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
+         set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
 diff --git a/arch/X86/X86GenVectorOutput.inc b/arch/X86/X86GenVectorOutput.inc
-index 09b6a7907bf31805a2468b3f0228e95f38928bbe..9551c16edd1c2dc7ecdfa6875cb76433f1ec695e 100644
+index 09b6a7907bf31805a2468b3f0228e95f38928bbe..5e64da453cf352f7390f6a42a087a3f9b5d6ee93 100644
 --- a/arch/X86/X86GenVectorOutput.inc
 +++ b/arch/X86/X86GenVectorOutput.inc
-@@ -807,3 +807,112 @@ static const uint8_t legacy_register_plans[256] = {
+@@ -807,3 +807,109 @@ static const uint8_t legacy_register_plans[256] = {
  	54, 55, 56, 57, 58, 59, 60, 0, 61, 62, 63, 64, 65, 66, 67, 68,
  	0, 69, 70, 71, 72, 73, 74, 0, 75, 76, 77, 78, 79, 80, 81, 0,
  };
 +#ifdef X86_VECTOR_REGISTER_TOKENS
-+#if defined(__ELF__) && defined(__clang__)
-+__attribute__((section(".cs_x86_vector_register_rodata")))
-+#endif
 +static const struct X86SimpleRegister vector_register_tokens[3][32] = {
 +	{
 +		{ 122, 4, ", xmm0" },
@@ -129,7 +126,7 @@ index 09b6a7907bf31805a2468b3f0228e95f38928bbe..9551c16edd1c2dc7ecdfa6875cb76433
 +};
 +#endif
 diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
-index 1f238c20cfa5ecec1d617030ec9cadce609ecc8a..78aa02ca7b367f619329547aec6bfe2b768c3a0b 100644
+index 1f238c20cfa5ecec1d617030ec9cadce609ecc8a..e2e19d39952190d1bcbee10a7cd90f576fad3155 100644
 --- a/arch/X86/X86VectorRegisterOutput.h
 +++ b/arch/X86/X86VectorRegisterOutput.h
 @@ -6,6 +6,33 @@
@@ -166,7 +163,18 @@ index 1f238c20cfa5ecec1d617030ec9cadce609ecc8a..78aa02ca7b367f619329547aec6bfe2b
  static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
  				 uint16_t *insn_size,
  				 const struct VectorOutputRow *row,
-@@ -20,11 +47,25 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+@@ -16,15 +43,36 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	const unsigned len = prefix + 2 + row->immediate;
+ 	*insn_size = insn->size = (uint16_t)len;
+ 	insn->id = row->id;
++#ifdef X86_VECTOR_REGISTER_TOKENS
++	/* These VEX and EVEX records have a two- to four-byte prefix,
++	 * opcode, ModR/M and at most one immediate byte. */
++	memcpy(insn->bytes, code, 4);
++	memcpy(insn->bytes + len - 4, code + len - 4, 4);
++#else
+ 	memcpy(insn->bytes, code, len);
++#endif
  	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
  	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
  	memset(insn->op_str, 0, sizeof(insn->op_str));
@@ -192,7 +200,7 @@ index 1f238c20cfa5ecec1d617030ec9cadce609ecc8a..78aa02ca7b367f619329547aec6bfe2b
  	if (row->immediate) {
  		const unsigned value = code[prefix + 2];
  		memcpy(out, ", ", 2);
-@@ -40,6 +81,7 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+@@ -40,18 +88,30 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
  			*out = digits[value & 15];
  		}
  	}
@@ -200,7 +208,17 @@ index 1f238c20cfa5ecec1d617030ec9cadce609ecc8a..78aa02ca7b367f619329547aec6bfe2b
  	if (insn->detail) {
  		cs_detail *d = insn->detail;
  		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-@@ -52,6 +94,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 		memcpy(d->groups, row->groups, sizeof(row->groups));
+ 		d->groups_count = row->group_count;
+ 		cs_x86 *x = &d->x86;
++#ifdef X86_VECTOR_REGISTER_TOKENS
++		memcpy(x->opcode, code, 2);
++		memcpy(x->opcode + prefix - 2, code + prefix - 2, 2);
++#else
+ 		memcpy(x->opcode, code, prefix);
++#endif
+ 		x->addr_size = 8;
+ 		x->rex = (uint8_t)rex;
  		x->modrm = code[prefix + 1];
  		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
  		x->op_count = (uint8_t)(reg_count + row->immediate);
@@ -213,7 +231,7 @@ index 1f238c20cfa5ecec1d617030ec9cadce609ecc8a..78aa02ca7b367f619329547aec6bfe2b
  		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
  						 X86_REG_ZMM0 };
  		for (unsigned n = 0; n != reg_count; ++n) {
-@@ -62,6 +110,7 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+@@ -62,6 +122,7 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
  			op->access = (cs_ac_type)row->access[n];
  			op->size = (uint8_t)(16 << width);
  		}
@@ -221,7 +239,7 @@ index 1f238c20cfa5ecec1d617030ec9cadce609ecc8a..78aa02ca7b367f619329547aec6bfe2b
  		if (row->immediate) {
  			x->operands[reg_count].type = X86_OP_IMM;
  			x->operands[reg_count].imm = code[prefix + 2];
-@@ -72,6 +121,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+@@ -72,6 +133,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
  			x->encoding.imm_size = 1;
  		}
  	}
@@ -235,10 +253,10 @@ index 1f238c20cfa5ecec1d617030ec9cadce609ecc8a..78aa02ca7b367f619329547aec6bfe2b
  }
  
 diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
-index 50321d7a41028cf57ffa18757e849141c8ac61a5..acbfc4ba24c60879db0bb7753f7759cf55a9b5d6 100644
+index 83882939203f9cfb57d2e4ea2f03092b6d8bf3bc..edefbb5bbe15a432e7a4a0e44c38102458c9374b 100644
 --- a/suite/synctools/x86_vector_output.cpp
 +++ b/suite/synctools/x86_vector_output.cpp
-@@ -2536,6 +2536,28 @@ void emit_evex_shifts(Decoder &decoder)
+@@ -2608,6 +2608,25 @@ void emit_evex_shifts(Decoder &decoder)
  	std::puts("};");
  }
  
@@ -246,9 +264,6 @@ index 50321d7a41028cf57ffa18757e849141c8ac61a5..acbfc4ba24c60879db0bb7753f7759cf
 +{
 +	const x86_reg banks[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
 +	std::puts("#ifdef X86_VECTOR_REGISTER_TOKENS\n"
-+		  "#if defined(__ELF__) && defined(__clang__)\n"
-+		  "__attribute__((section(\".cs_x86_vector_register_rodata\")))\n"
-+		  "#endif\n"
 +		  "static const struct X86SimpleRegister vector_register_tokens[3][32] = {");
 +	for (auto base : banks) {
 +		std::puts("\t{");
@@ -267,7 +282,7 @@ index 50321d7a41028cf57ffa18757e849141c8ac61a5..acbfc4ba24c60879db0bb7753f7759cf
  void emit_output(Decoder &decoder, bool scan_only)
  {
  	std::vector<std::string> records;
-@@ -2670,6 +2692,8 @@ int main(int argc, char **argv)
+@@ -2742,6 +2761,8 @@ int main(int argc, char **argv)
  	Decoder decoder;
  	std::puts("/* Generated by suite/synctools/x86_vector_output.cpp. */");
  	emit_output(decoder, scan_only);

@@ -1,7 +1,7 @@
-name: Validate the compact vector register writer on seventeen complete NeverD program inputs
+name: Verify vector operand writers on the released x86 decoder (product)
 on:
   push:
-    branches: [codex/natural-register-production]
+    branches: [codex/integrated-vector-fields-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: f5cd36e7dacf04ab00f6fd7888a9484b9f58e038
+          ref: 7e51d4c4251f36d61a89b2bdcac960b4f3b998bd
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: natural-register-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: integrated-vector-fields-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
