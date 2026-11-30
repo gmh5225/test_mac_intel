@@ -82,8 +82,12 @@ try:
         objs={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o') if '/capstone' in str(f.relative_to(build)) or f.name=='RISCVMapping.c.o'}
         assert len(objs)>=60 and any(k.endswith('RISCVMapping.c.o') for k in objs),list(objs)
         members=sp.check_output(['ar','t',lib],text=True).splitlines()
-        assert members==json.loads((r/'archive-members.json').read_bytes());save('members-'+stage,members)
-        assert {Path(name).name:value for name,value in objs.items()}==json.loads((r/'expected-objects.json').read_bytes())[stage]
+        original=json.loads((r/'archive-members.json').read_bytes())
+        assert members==original if stage=='shipping' else members.count('X86PublicOutput.c.o')==1 and [x for x in members if x!='X86PublicOutput.c.o']==original
+        save('members-'+stage,members)
+        built={Path(name).name:value for name,value in objs.items()}
+        assert set(built)==set(members)
+        if stage=='shipping':assert built==json.loads((r/'original-objects.json').read_bytes())
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
@@ -179,7 +183,7 @@ try:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
         delta={Path(k).name for k in ao.keys()|bo.keys() if ao.get(k)!=bo.get(k)}
-        expected={'shipping/base':{'X86VectorOutput.c.o'},'base/mask':{'X86Mapping.c.o'},'shipping/mask':{'X86VectorOutput.c.o','X86Mapping.c.o'}}[before+'/'+after]
+        expected={'shipping/base': {'X86VectorOutput.c.o', 'X86ImmediateOutput.c.o', 'X86DisassemblerDecoder.c.o', 'X86MemoryOutput.c.o', 'X86OutputIterator.c.o', 'X86PublicOutput.c.o'}, 'base/mask': {'X86PublicOutput.c.o', 'X86DisassemblerDecoder.c.o'}, 'shipping/mask': {'X86VectorOutput.c.o', 'X86ImmediateOutput.c.o', 'X86DisassemblerDecoder.c.o', 'X86MemoryOutput.c.o', 'X86OutputIterator.c.o', 'X86PublicOutput.c.o'}}[before+'/'+after]
         assert delta==expected,(before,after,delta,expected)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)

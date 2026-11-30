@@ -1,7 +1,7 @@
-name: Verify the four-byte register copy against the published Capstone writer (product)
+name: Verify the public Intel adapter with a direct fallback on other architectures (product)
 on:
   push:
-    branches: [codex/published-register-copy-product]
+    branches: [codex/guarded-public-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: published-register-copy-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: guarded-public-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

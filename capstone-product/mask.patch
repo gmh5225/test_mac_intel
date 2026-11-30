@@ -1,64 +1,150 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..211938bd5d15e8fd27ce4189e89198e21012ce9e 100644
+index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..2b4a2c83d99e008c5d5817718350b4b86303c567 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1158,6 +1158,14 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     endif()
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
++            set(capstone_mixed_public_output ON)
++            set_property(SOURCE arch/X86/X86ImmediateOutput.c arch/X86/X86MemoryOutput.c
++                arch/X86/X86OutputIterator.c arch/X86/X86VectorOutput.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_OUTPUT_SECTIONS>")
++            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_OUTPUT>")
++        endif()
          set(capstone_vex3_memory_output ON)
-+        set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHORT_IMPLICIT_COPIES>")
          set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
-         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 49837a5e104df77764745cf806ae464fde504fa2..b35ac5088f8ad3d1a86a50030da2af17a00cd83e 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -12014,6 +12014,22 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
- 	return insn_ops[i].access;
- }
+@@ -1244,6 +1252,13 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+             $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
+             $<TARGET_OBJECTS:capstone_x86_native>)
+         target_sources(capstone INTERFACE ${capstone_x86_objects})
++    elseif(capstone_mixed_public_output)
++        target_sources(capstone_x86_native PRIVATE
++            "$<$<CONFIG:Release>:arch/X86/X86PublicOutput.c>")
++        target_sources(capstone INTERFACE
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
+     endif()
+ endif()
  
-+#ifdef X86_SHORT_IMPLICIT_COPIES
-+/* Both callers have already handled counts zero and one. Only the
-+ * active prefix belongs to the caller, including on reused outputs. */
-+static __attribute__((noinline, section(".cs_x86_reg_list_copy"))) void
-+copyImplicitRegisters(uint16_t *to, const uint16_t *from, size_t bytes)
-+{
-+	if (bytes == 2 * sizeof(*from)) {
-+		memcpy(to, from, 2 * sizeof(*from));
-+		return;
-+	}
-+	memcpy(to, from, bytes);
-+}
-+#else
-+#define copyImplicitRegisters memcpy
-+#endif
-+
- void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 		    uint8_t *regs_read_count, cs_regs regs_write,
- 		    uint8_t *regs_write_count)
-@@ -12029,12 +12045,12 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 	if (read_count == 1)
- 		regs_read[0] = insn->detail->regs_read[0];
- 	else if (read_count != 0)
--		memcpy(regs_read, insn->detail->regs_read,
-+		copyImplicitRegisters(regs_read, insn->detail->regs_read,
- 		       read_count * sizeof(insn->detail->regs_read[0]));
- 	if (write_count == 1)
- 		regs_write[0] = insn->detail->regs_write[0];
- 	else if (write_count != 0)
--		memcpy(regs_write, insn->detail->regs_write,
-+		copyImplicitRegisters(regs_write, insn->detail->regs_write,
- 		       write_count * sizeof(insn->detail->regs_write[0]));
- 
- 	// explicit registers
-@@ -12080,6 +12096,8 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 	*regs_read_count = read_count;
- 	*regs_write_count = write_count;
- }
-+
-+#undef copyImplicitRegisters
+diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
+index 709e128665e0b681fd54a81ac43fffea5735144e..7dcbad05394bef8df78e5bddf585177098bcd7c4 100644
+--- a/arch/X86/X86Disassembler.h
++++ b/arch/X86/X86Disassembler.h
+@@ -53,6 +53,13 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+ #endif
  #endif
  
- // Generated from X86ImmSize.inc for the full and reduced instruction enums.
++#if defined(X86_MIXED_PUBLIC_OUTPUT) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE)
++#define CAPSTONE_X86_PUBLIC_OUTPUT
++#endif
++
+ #if defined(CAPSTONE_STATIC_X86_READERS) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+diff --git a/arch/X86/X86ImmediateOutput.c b/arch/X86/X86ImmediateOutput.c
+index 45de9b87660f33a46180797cc84363ebe4d95e97..4054ab6810b98232916f58807724c8f840fbe996 100644
+--- a/arch/X86/X86ImmediateOutput.c
++++ b/arch/X86/X86ImmediateOutput.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+ #ifdef CAPSTONE_HAS_X86
++#include "X86OutputSections.h"
+ #include "../../cs_priv.h"
+ 
+ #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+diff --git a/arch/X86/X86MemoryOutput.c b/arch/X86/X86MemoryOutput.c
+index ba0526c40d7a0f4f0b0fd628d391cd0d7e3ce605..83a75c4b6514e80e8d219fb99434ee774da601a9 100644
+--- a/arch/X86/X86MemoryOutput.c
++++ b/arch/X86/X86MemoryOutput.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+ #ifdef CAPSTONE_HAS_X86
++#include "X86OutputSections.h"
+ #include "../../cs_priv.h"
+ #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+ 	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+diff --git a/arch/X86/X86OutputIterator.c b/arch/X86/X86OutputIterator.c
+index 8c6444ab6c85406ad96887fc87424c586e766cb6..3e9e296169b5a0362d43137e740aa8fd675d7610 100644
+--- a/arch/X86/X86OutputIterator.c
++++ b/arch/X86/X86OutputIterator.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+ #ifdef CAPSTONE_HAS_X86
++#include "X86OutputSections.h"
+ #include "../../cs_priv.h"
+ #include "X86ScanAdapter.h"
+ 
+diff --git a/arch/X86/X86OutputSections.h b/arch/X86/X86OutputSections.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..439881f5381f044636f9ed5e5de2e2f2131ea4f0
+--- /dev/null
++++ b/arch/X86/X86OutputSections.h
+@@ -0,0 +1,13 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_X86_OUTPUT_SECTIONS_H
++#define CS_X86_OUTPUT_SECTIONS_H
++
++/* Group optional x86 code and its constants outside the common sections
++ * used by the architecture decoders. */
++#if defined(X86_MIXED_OUTPUT_SECTIONS) && defined(__ELF__) && defined(__clang__)
++#pragma clang section text = ".cs_x86_writer_text" rodata = ".cs_x86_writer_rodata"
++#endif
++
++#endif
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index a03a42e920c18a6ac0d4827ac6efbc22cdadf877..edf1630e253c6f6f87632dc172c039f365089237 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -13,6 +13,11 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ 					    cs_insn *insn, uint16_t *length,
+ 					    bool batch)
+ {
++#ifdef X86_MIXED_PUBLIC_OUTPUT
++	/* Only the Intel text reader owns this path in a mixed-architecture library. */
++	if (handle->syntax != CS_OPT_SYNTAX_INTEL)
++		return cs_decode_full_insn(handle, code, size, insn, length, batch);
++#endif
+ #ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
+ 	/* The outer iterator owns detail visibility, skipdata and cursor updates.
+ 	 * Its fixed text path only needs the decoded record and its length. */
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index dceebc421e0616a735a0fd01ec6765f33f7f530e..b561c7bb694ef96e76b0662c58c0b8ea0ba6a304 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+ #ifdef CAPSTONE_HAS_X86
++#include "X86OutputSections.h"
+ #include "../../cs_priv.h"
+ #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+ 	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 08677417f953bd16a69f0c61dd881b48a09e530e..d4501e89524c7d73b10eeabf11e46ce2c4039882 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -189,6 +189,11 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ 		return true;
+ #endif
+ #ifdef CS_DECODE_OUTPUT_MISS
++#ifdef X86_MIXED_PUBLIC_OUTPUT
++	/* Keep the ordinary full decoder as the direct target for every non-x86 handle. */
++	if (handle->arch != CS_ARCH_X86)
++		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++#endif
+ 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
+ #elif defined(CS_PUBLIC_FIXED_RECORD)
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size,
