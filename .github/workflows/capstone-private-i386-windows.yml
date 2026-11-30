@@ -1,7 +1,7 @@
-name: Verify vector operand writers on the released x86 decoder (portability)
+name: Compare the register writer with and without byte-immediate formatting (portability)
 on:
   push:
-    branches: [codex/integrated-vector-fields-portability]
+    branches: [codex/byte-register-portability]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: integrated-vector-fields-portability-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: byte-register-portability-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
