@@ -82,6 +82,8 @@ try:
     for mode in (0,1,2):cases['putty-complete/'+str(mode)]=(mode,binary,index,bits)
     images=rd(r/'base-images.json')[platform.machine()]
     assert sha(lib)==images['archive'] and sha(w/'runner')==images['score_program']
+    from costs import source_maps
+    maps,bias=source_maps(build,w,w/'runner',save)
     # Only the separate prepass binary links the counters and output probes.
     target=base/'cs.c'
     original=target.read_text()
@@ -92,8 +94,8 @@ try:
     run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'label.cpp',lib,*flags,'-o',w/'label')
     assert sha(w/'runner')==images['score_program']
     from windows import profile
-    count=profile(cases,w/'runner',w/'label',w,save)
-    assert count==12
+    count=profile(cases,w/'runner',w/'label',w,save,maps,bias)
+    assert count==8
     save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],cpu=get('lscpu'),program=sha(w/'runner'),library=images['archive'],cases=count))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
