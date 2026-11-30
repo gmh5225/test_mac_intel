@@ -1,0 +1,61 @@
+name: Native Windows test program names
+on:
+  push:
+    branches: [codex/windows-native-programs-8c430dd801b0]
+permissions:
+  contents: read
+env:
+  BASE_PROJECT: 3c8f2121ba2ac4b50c95d967774061a6232e3ad7
+  NEW_PROJECT: 8c430dd801b004ff3da90fe0c0837e23bce7e0a1
+jobs:
+  programs:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: ${{ env.BASE_PROJECT }}
+          path: project
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+      - name: Prepare the project compiler fixtures
+        shell: pwsh
+        run: ./project/scripts/ci/Install-WindowsFixtureClang.ps1
+      - name: Configure the project Release tests on Windows
+        run: |
+          git -C project fetch --no-tags --depth=2 origin "$NEW_PROJECT"
+          test "$(git -C project rev-parse "$NEW_PROJECT^")" = "$BASE_PROJECT"
+          git -C project submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures unittests/corpus
+          cmake -S project -B project/build-program-observations -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING=ON \
+            -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
+            -DPython3_EXECUTABLE="$(python -c 'import sys;print(sys.executable)')"
+      - name: Reproduce the original native program launch
+        run: |
+          (cd project && python scripts/build.py build-program-observations --config Release --parallel 4 --target NeverDLLVMScalarEquivalenceTests)
+          python .github/scripts/neverd_native_program_checks.py parent
+      - name: Build and run all affected original test registrations
+        run: |
+          git -C project checkout --detach "$NEW_PROJECT"
+          read -ra targets <<< "$(python .github/scripts/neverd_native_program_checks.py targets)"
+          (cd project && python scripts/build.py build-program-observations --config Release --parallel 4 --target "${targets[@]}")
+          python .github/scripts/neverd_native_program_checks.py candidate
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ always() }}
+        with:
+          name: windows-native-program-observations
+          path: observations/
+          if-no-files-found: ignore
