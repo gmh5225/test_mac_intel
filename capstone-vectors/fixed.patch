@@ -1,8 +1,27 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e565d13fcde7ee779fc49256900b60803446fee0..68873a57a2f7a21dc1c6145417ed17183beedb00 100644
+index e565d13fcde7ee779fc49256900b60803446fee0..d8683a7bf31b870c8d0d3851e7894038292b562b 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1140,8 +1140,15 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -231,6 +231,18 @@ endif()
+ 
+ if(capstone_enabled_architectures STREQUAL "RISCV")
+     add_compile_definitions(CAPSTONE_RISCV_INIT_CONSTRUCTED_OPERANDS CAPSTONE_RISCV_ONLY)
++    # In the dedicated static library, these compilers inline the expansion's
++    # checked operand copies well on their respective hosts.
++    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
++       AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 8)
++        if((CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18
++            AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++           OR (CMAKE_C_COMPILER_ID STREQUAL "GNU" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 13
++            AND CMAKE_C_COMPILER_VERSION VERSION_LESS 14 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$"))
++            set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_INLINE_EXPANSION_COPY>")
++        endif()
++    endif()
+     # On AArch64 Clang the dedicated printer avoids a mapping call for text-only
+     # operands and tests the requested detail view once for detailed output.
+     if(NOT CAPSTONE_BUILD_DIET AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+@@ -1140,8 +1152,15 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
     AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
      target_compile_definitions(capstone_build_settings INTERFACE
          "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
@@ -18,7 +37,7 @@ index e565d13fcde7ee779fc49256900b60803446fee0..68873a57a2f7a21dc1c6145417ed1718
          set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD>")
          set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-@@ -1163,9 +1170,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1163,9 +1182,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
      else()
          set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
@@ -30,7 +49,7 @@ index e565d13fcde7ee779fc49256900b60803446fee0..68873a57a2f7a21dc1c6145417ed1718
      endif()
  endif()
  add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
-@@ -1188,6 +1195,10 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+@@ -1188,6 +1207,10 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
      endif()
      set_target_properties(capstone_x86_iter64 PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
      add_library(capstone_x86_native OBJECT arch/X86/X86MemoryFallback32.c arch/X86/X86BatchScan.c arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
@@ -41,6 +60,40 @@ index e565d13fcde7ee779fc49256900b60803446fee0..68873a57a2f7a21dc1c6145417ed1718
      target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
      set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
      if(capstone_enabled_architectures STREQUAL "X86" OR
+diff --git a/MCInst.c b/MCInst.c
+index cda912d1d200a2bf36844d14e970963700c9f6a1..014715caa6a03759631970b2798a180c14e7ca53 100644
+--- a/MCInst.c
++++ b/MCInst.c
+@@ -40,10 +40,7 @@ void MCInst_insert0(MCInst *inst, int index, MCOperand *Op)
+ // This addOperand2 function doesn't free Op
+ void MCInst_addOperand2(MCInst *inst, MCOperand *Op)
+ {
+-	CS_ASSERT_RET(inst->size < MAX_MC_OPS);
+-	inst->Operands[inst->size] = *Op;
+-
+-	inst->size++;
++	MCInst_appendOperandCopy(inst, Op);
+ }
+ 
+ bool MCOperand_isValid(const MCOperand *op)
+diff --git a/MCInst.h b/MCInst.h
+index e040910904a2669db7a7446b7d6b64e6ec8d5922..911b255418618868db0dc5c0df4d062e0de2204f 100644
+--- a/MCInst.h
++++ b/MCInst.h
+@@ -304,6 +304,13 @@ static inline unsigned MCInst_getNumOperands(const MCInst *inst)
+ 	return inst->size;
+ }
+ 
++static inline void MCInst_appendOperandCopy(MCInst *inst, const MCOperand *op)
++{
++	CS_ASSERT_RET(inst->size < MAX_MC_OPS);
++	inst->Operands[inst->size] = *op;
++	inst->size++;
++}
++
+ // This addOperand2 function doesn't free Op
+ void MCInst_addOperand2(MCInst *inst, MCOperand *Op);
+ 
 diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
 index 654caa7e25bc9aed5fceb8eef80c30ee00778e6a..d65bd4ae1da2033bdb336e2571a8576789ed5c45 100644
 --- a/arch/PowerPC/PPCDisassembler.c
@@ -2004,35 +2057,257 @@ index 5150f95e28fa10a161de0319c2461c1c3b532eb1..0180771a7609f1948d3f3985ff38c29c
  #endif //GEN_CHECK_COMPRESS_INSTR
 +
 +#undef RISCV_COMPRESS_CONTAINS
+diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
+index a60d3d2465dade0a2ebe909bf4416b3f2858e0c8..6d55574b293f5d65cd0fb922275ff664168e3c86 100644
+--- a/arch/RISCV/RISCVInstPrinter.c
++++ b/arch/RISCV/RISCVInstPrinter.c
+@@ -41,8 +41,13 @@
+ #define GET_SysRegsList_IMPL
+ #include "RISCVGenSystemOperands.inc"
+ 
++#ifdef RISCV_INLINE_EXPANSION_COPY
++/* Each compressed expansion appends its operands to a local MCInst. */
++#define MCInst_addOperand2 MCInst_appendOperandCopy
++#endif
+ #define GEN_UNCOMPRESS_INSTR
+ #include "RISCVGenCompressedInstructionsInfo.inc"
++#undef MCInst_addOperand2
+ 
+ #include "RISCVMapping.h"
+ #include "../../Mapping.h"
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 197453cbfaf3eabbe335000dee47ee478ad4fc96..8cbacd395040ddf0a45e8bf6fc304d59f02404cd 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -2399,7 +2399,6 @@ static int readOperands(struct InternalInstruction *insn)
+ 		{ { ENCODING_REG, TYPE_R32 }, { ENCODING_RM, TYPE_M } },
+ 	};
+ 	int hasVVVV, needVVVV;
+-	int sawRegImm = 0;
+ 	int i;
+ 
+ 	insn->operands = &x86OperandSets[insn->spec->operands][0];
+@@ -2455,21 +2454,22 @@ CASE_ENCODING_RM:
+ 			break;
+ 
+ 		case ENCODING_IB:
+-			if (sawRegImm) {
+-				/* Saw a register immediate so don't read again and instead split the
+-					   previous immediate.  FIXME: This is a hack. */
+-				insn->immediates[insn->numImmediatesConsumed] =
+-					insn->immediates
+-						[insn->numImmediatesConsumed -
+-						 1] &
+-					0xf;
+-				++insn->numImmediatesConsumed;
+-				break;
+-			}
+ 			if (readImmediate(insn, 1))
+ 				return -1;
+-			if (op->type == TYPE_XMM || op->type == TYPE_YMM)
+-				sawRegImm = 1;
++			break;
++
++		case ENCODING_IS4:
++			if (readImmediate(insn, 1))
++				return -1;
++			/* Bit 7 extends the vector register only in 64-bit mode. */
++			if (insn->mode != MODE_64BIT)
++				insn->immediates[0] &= 0x7f;
++			break;
++
++		case ENCODING_IMM4:
++			/* /is5 shares the low nibble of its register byte. */
++			insn->immediates[1] = insn->immediates[0] & 15;
++			insn->numImmediatesConsumed = 2;
+ 			break;
+ 
+ 		case ENCODING_IW:
+diff --git a/arch/X86/X86DisassemblerDecoderCommon.h b/arch/X86/X86DisassemblerDecoderCommon.h
+index db0cd5972b86b79858296634091193f232c17bf2..25b223c0f6991c950884dd8c5df6ad8434eb3597 100644
+--- a/arch/X86/X86DisassemblerDecoderCommon.h
++++ b/arch/X86/X86DisassemblerDecoderCommon.h
+@@ -489,7 +489,9 @@ typedef enum { MODRMTYPES MODRM_max } ModRMDecisionType;
+ 		   "in type") \
+ 	ENUM_ENTRY(ENCODING_SI, \
+ 		   "Source index; encoded in OpSize/Adsize prefix") \
+-	ENUM_ENTRY(ENCODING_DI, "Destination index; encoded in prefixes")
++	ENUM_ENTRY(ENCODING_DI, "Destination index; encoded in prefixes") \
++	ENUM_ENTRY(ENCODING_IS4, "Vector register in imm8[7:4]") \
++	ENUM_ENTRY(ENCODING_IMM4, "Low nibble of the preceding register immediate")
+ 
+ #define ENUM_ENTRY(n, d) n,
+ typedef enum { ENCODINGS ENCODING_max } OperandEncoding;
 diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
-index a56ed4862a9dce0721c77e74d9eb014be404ebdb..888b49c3939ec93da5b4e51579edaef369d7e001 100644
+index a56ed4862a9dce0721c77e74d9eb014be404ebdb..e249ddc83c85900886d88a86b4119ac2734ec1ea 100644
 --- a/arch/X86/X86DisassemblerTranslator.h
 +++ b/arch/X86/X86DisassemblerTranslator.h
-@@ -924,19 +924,13 @@ X86_TRANSLATE_INLINE void translateImmediate(MCInst *mcInst, uint64_t immediate,
- 
- 	switch (type) {
- 	case TYPE_XMM:
--		createRegisterOperand(mcInst,
--				      X86_XMM0 + ((uint32_t)immediate >> 4),
--				      emitOperands);
--		return;
- 	case TYPE_YMM:
--		createRegisterOperand(mcInst,
--				      X86_YMM0 + ((uint32_t)immediate >> 4),
--				      emitOperands);
--		return;
- 	case TYPE_ZMM:
--		createRegisterOperand(mcInst,
--				      X86_ZMM0 + ((uint32_t)immediate >> 4),
--				      emitOperands);
-+		createRegisterOperand(
-+			mcInst, X86_imm_registers[insn->mode == MODE_64BIT]
-+						 [type - TYPE_XMM]
-+						 [(uint8_t)immediate >> 4],
-+			emitOperands);
- 		return;
- 	default:
- 		// operand is 64 bits wide.  Do nothing.
+@@ -1335,6 +1335,8 @@ CASE_ENCODING_RM:
+ CASE_ENCODING_VSIB:
+ 		return translateRM(mcInst, operand, insn, emitOperands);
+ 	case ENCODING_IB:
++	case ENCODING_IS4:
++	case ENCODING_IMM4:
+ 	case ENCODING_IW:
+ 	case ENCODING_ID:
+ 	case ENCODING_IO:
+diff --git a/arch/X86/X86GenDisassemblerTables.inc b/arch/X86/X86GenDisassemblerTables.inc
+index 81c92f5888682be26482e89034140ef86f8d2aa2..25e151660d91eee4749993d744dc80e57f68df12 100644
+--- a/arch/X86/X86GenDisassemblerTables.inc
++++ b/arch/X86/X86GenDisassemblerTables.inc
+@@ -2422,7 +2422,7 @@ static const struct OperandSpecifier x86OperandSets[][6] = {
+     { ENCODING_REG, TYPE_YMM },
+     { ENCODING_VVVV, TYPE_YMM },
+     { ENCODING_RM, TYPE_M },
+-    { ENCODING_IB, TYPE_YMM },
++    { ENCODING_IS4, TYPE_YMM },
+     { ENCODING_NONE, TYPE_NONE },
+     { ENCODING_NONE, TYPE_NONE },
+   },
+@@ -2430,7 +2430,7 @@ static const struct OperandSpecifier x86OperandSets[][6] = {
+     { ENCODING_REG, TYPE_YMM },
+     { ENCODING_VVVV, TYPE_YMM },
+     { ENCODING_RM, TYPE_YMM },
+-    { ENCODING_IB, TYPE_YMM },
++    { ENCODING_IS4, TYPE_YMM },
+     { ENCODING_NONE, TYPE_NONE },
+     { ENCODING_NONE, TYPE_NONE },
+   },
+@@ -2438,7 +2438,7 @@ static const struct OperandSpecifier x86OperandSets[][6] = {
+     { ENCODING_REG, TYPE_XMM },
+     { ENCODING_VVVV, TYPE_XMM },
+     { ENCODING_RM, TYPE_M },
+-    { ENCODING_IB, TYPE_XMM },
++    { ENCODING_IS4, TYPE_XMM },
+     { ENCODING_NONE, TYPE_NONE },
+     { ENCODING_NONE, TYPE_NONE },
+   },
+@@ -2446,7 +2446,7 @@ static const struct OperandSpecifier x86OperandSets[][6] = {
+     { ENCODING_REG, TYPE_XMM },
+     { ENCODING_VVVV, TYPE_XMM },
+     { ENCODING_RM, TYPE_XMM },
+-    { ENCODING_IB, TYPE_XMM },
++    { ENCODING_IS4, TYPE_XMM },
+     { ENCODING_NONE, TYPE_NONE },
+     { ENCODING_NONE, TYPE_NONE },
+   },
+@@ -4397,7 +4397,7 @@ static const struct OperandSpecifier x86OperandSets[][6] = {
+   { /* 548 */
+     { ENCODING_REG, TYPE_YMM },
+     { ENCODING_VVVV, TYPE_YMM },
+-    { ENCODING_IB, TYPE_YMM },
++    { ENCODING_IS4, TYPE_YMM },
+     { ENCODING_RM, TYPE_M },
+     { ENCODING_NONE, TYPE_NONE },
+     { ENCODING_NONE, TYPE_NONE },
+@@ -4405,7 +4405,7 @@ static const struct OperandSpecifier x86OperandSets[][6] = {
+   { /* 549 */
+     { ENCODING_REG, TYPE_YMM },
+     { ENCODING_VVVV, TYPE_YMM },
+-    { ENCODING_IB, TYPE_YMM },
++    { ENCODING_IS4, TYPE_YMM },
+     { ENCODING_RM, TYPE_YMM },
+     { ENCODING_NONE, TYPE_NONE },
+     { ENCODING_NONE, TYPE_NONE },
+@@ -4413,7 +4413,7 @@ static const struct OperandSpecifier x86OperandSets[][6] = {
+   { /* 550 */
+     { ENCODING_REG, TYPE_XMM },
+     { ENCODING_VVVV, TYPE_XMM },
+-    { ENCODING_IB, TYPE_XMM },
++    { ENCODING_IS4, TYPE_XMM },
+     { ENCODING_RM, TYPE_M },
+     { ENCODING_NONE, TYPE_NONE },
+     { ENCODING_NONE, TYPE_NONE },
+@@ -4421,7 +4421,7 @@ static const struct OperandSpecifier x86OperandSets[][6] = {
+   { /* 551 */
+     { ENCODING_REG, TYPE_XMM },
+     { ENCODING_VVVV, TYPE_XMM },
+-    { ENCODING_IB, TYPE_XMM },
++    { ENCODING_IS4, TYPE_XMM },
+     { ENCODING_RM, TYPE_XMM },
+     { ENCODING_NONE, TYPE_NONE },
+     { ENCODING_NONE, TYPE_NONE },
+@@ -6278,64 +6278,64 @@ static const struct OperandSpecifier x86OperandSets[][6] = {
+     { ENCODING_REG, TYPE_YMM },
+     { ENCODING_VVVV, TYPE_YMM },
+     { ENCODING_RM, TYPE_M },
+-    { ENCODING_IB, TYPE_YMM },
+-    { ENCODING_IB, TYPE_UIMM8 },
++    { ENCODING_IS4, TYPE_YMM },
++    { ENCODING_IMM4, TYPE_UIMM8 },
+     { ENCODING_NONE, TYPE_NONE },
+   },
+   { /* 784 */
+     { ENCODING_REG, TYPE_YMM },
+     { ENCODING_VVVV, TYPE_YMM },
+-    { ENCODING_IB, TYPE_YMM },
++    { ENCODING_IS4, TYPE_YMM },
+     { ENCODING_RM, TYPE_M },
+-    { ENCODING_IB, TYPE_UIMM8 },
++    { ENCODING_IMM4, TYPE_UIMM8 },
+     { ENCODING_NONE, TYPE_NONE },
+   },
+   { /* 785 */
+     { ENCODING_REG, TYPE_YMM },
+     { ENCODING_VVVV, TYPE_YMM },
+     { ENCODING_RM, TYPE_YMM },
+-    { ENCODING_IB, TYPE_YMM },
+-    { ENCODING_IB, TYPE_UIMM8 },
++    { ENCODING_IS4, TYPE_YMM },
++    { ENCODING_IMM4, TYPE_UIMM8 },
+     { ENCODING_NONE, TYPE_NONE },
+   },
+   { /* 786 */
+     { ENCODING_REG, TYPE_YMM },
+     { ENCODING_VVVV, TYPE_YMM },
+-    { ENCODING_IB, TYPE_YMM },
++    { ENCODING_IS4, TYPE_YMM },
+     { ENCODING_RM, TYPE_YMM },
+-    { ENCODING_IB, TYPE_UIMM8 },
++    { ENCODING_IMM4, TYPE_UIMM8 },
+     { ENCODING_NONE, TYPE_NONE },
+   },
+   { /* 787 */
+     { ENCODING_REG, TYPE_XMM },
+     { ENCODING_VVVV, TYPE_XMM },
+     { ENCODING_RM, TYPE_M },
+-    { ENCODING_IB, TYPE_XMM },
+-    { ENCODING_IB, TYPE_UIMM8 },
++    { ENCODING_IS4, TYPE_XMM },
++    { ENCODING_IMM4, TYPE_UIMM8 },
+     { ENCODING_NONE, TYPE_NONE },
+   },
+   { /* 788 */
+     { ENCODING_REG, TYPE_XMM },
+     { ENCODING_VVVV, TYPE_XMM },
+-    { ENCODING_IB, TYPE_XMM },
++    { ENCODING_IS4, TYPE_XMM },
+     { ENCODING_RM, TYPE_M },
+-    { ENCODING_IB, TYPE_UIMM8 },
++    { ENCODING_IMM4, TYPE_UIMM8 },
+     { ENCODING_NONE, TYPE_NONE },
+   },
+   { /* 789 */
+     { ENCODING_REG, TYPE_XMM },
+     { ENCODING_VVVV, TYPE_XMM },
+     { ENCODING_RM, TYPE_XMM },
+-    { ENCODING_IB, TYPE_XMM },
+-    { ENCODING_IB, TYPE_UIMM8 },
++    { ENCODING_IS4, TYPE_XMM },
++    { ENCODING_IMM4, TYPE_UIMM8 },
+     { ENCODING_NONE, TYPE_NONE },
+   },
+   { /* 790 */
+     { ENCODING_REG, TYPE_XMM },
+     { ENCODING_VVVV, TYPE_XMM },
+-    { ENCODING_IB, TYPE_XMM },
++    { ENCODING_IS4, TYPE_XMM },
+     { ENCODING_RM, TYPE_XMM },
+-    { ENCODING_IB, TYPE_UIMM8 },
++    { ENCODING_IMM4, TYPE_UIMM8 },
+     { ENCODING_NONE, TYPE_NONE },
+   },
+   { /* 791 */
 diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
 index 63590acce5177aa00f09839944a35eab70c38881..68c19d1465fc77330d7573d2c16fa02a77b119f9 100644
 --- a/arch/X86/X86GenMappingCounts.inc
@@ -2070,47 +2345,6 @@ index 63590acce5177aa00f09839944a35eab70c38881..68c19d1465fc77330d7573d2c16fa02a
  	1024, // X86_VPERMILPDYmi
  	1024, // X86_VPERMILPDYri
  	1024, // X86_VPERMILPDYrm
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 49837a5e104df77764745cf806ae464fde504fa2..3299c56a7eb3f2ede4ba9451d4f09813996e3f48 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -12907,4 +12907,22 @@ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
- 	}
- }
- 
-+
-+/* Bit 7 of an immediate-encoded vector register is ignored outside 64-bit
-+ * mode. The low nibble stays available to instructions with a fifth operand. */
-+#define IS4_LOW(v) X86_##v##0, X86_##v##1, X86_##v##2, X86_##v##3, \
-+		   X86_##v##4, X86_##v##5, X86_##v##6, X86_##v##7
-+#define IS4_HIGH(v) X86_##v##8, X86_##v##9, X86_##v##10, X86_##v##11, \
-+		    X86_##v##12, X86_##v##13, X86_##v##14, X86_##v##15
-+const uint16_t X86_imm_registers[2][3][16] = {
-+	{ { IS4_LOW(XMM), IS4_LOW(XMM) },
-+	  { IS4_LOW(YMM), IS4_LOW(YMM) },
-+	  { IS4_LOW(ZMM), IS4_LOW(ZMM) } },
-+	{ { IS4_LOW(XMM), IS4_HIGH(XMM) },
-+	  { IS4_LOW(YMM), IS4_HIGH(YMM) },
-+	  { IS4_LOW(ZMM), IS4_HIGH(ZMM) } },
-+};
-+#undef IS4_LOW
-+#undef IS4_HIGH
-+
- #endif
-diff --git a/arch/X86/X86Mapping.h b/arch/X86/X86Mapping.h
-index 380faa79b4995be78c747905850b1c025fcb81e3..edd87a0968e0417ed21a6dd83c059aa71d7bb6e4 100644
---- a/arch/X86/X86Mapping.h
-+++ b/arch/X86/X86Mapping.h
-@@ -24,6 +24,9 @@ typedef struct insn_map_x86 {
- 
- extern const insn_map_x86 insns[];
- 
-+/* /is4 and /is5 register indices, by 64-bit mode, vector class and nibble. */
-+extern CAPSTONE_INTERNAL const uint16_t X86_imm_registers[2][3][16];
-+
- // map sib_base to x86_reg
- x86_reg x86_map_sib_base(int r);
- 
 diff --git a/arch/X86/X86MappingInsn.inc b/arch/X86/X86MappingInsn.inc
 index c7f53f887f45d7d72379b203f567049e76e4d20b..35a67844f0ae95c83ce7bd76c88d0d01fe120eee 100644
 --- a/arch/X86/X86MappingInsn.inc
@@ -2388,6 +2622,185 @@ index 228ce9700d817db64a1b5d770ee68563b7b469ca..f339e92c0bb15f84d1f49e74d2f38856
  #else
  	if (map < 1 || map > 3 || (flags & 3) != 1)
  #endif
+diff --git a/suite/auto-sync/README.md b/suite/auto-sync/README.md
+index c04d3abd9c3f1f7feedaa5b2e9b12228e2f1df55..a4ad37c9427b8ab2c686217840f098aeddfa7e49 100644
+--- a/suite/auto-sync/README.md
++++ b/suite/auto-sync/README.md
+@@ -133,6 +133,12 @@ After regenerating the SPARC assembly writer or translating its printer,
+ run `python3 suite/synctools/sparc_state_register_names.py`. Use `--check`
+ to verify the resolved V9 state names and their printer hook.
+ 
++After regenerating the legacy x86 disassembler tables, apply
++`suite/auto-sync/inc_patches/X86/07_embedded_register_operands.patch` when
++the table represents /is4 registers and the optional /is5 immediate as plain
++byte immediates. Run `unit_x86_is4_register` to check both register widths,
++the shared low nibble and non-64-bit register selection.
++
+ The legacy x86 operand-access tables are outside Auto-Sync. After regenerating
+ them, retain `suite/auto-sync/inc_patches/X86/01_test_accumulator_access.patch`
+ if the source still marks `TEST EAX, imm32` as writing EAX. Apply the patch
+diff --git a/suite/auto-sync/inc_patches/X86/07_embedded_register_operands.patch b/suite/auto-sync/inc_patches/X86/07_embedded_register_operands.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..d9e48043b7a1ef38d7aa4bdb94aa0cf1a79d5691
+--- /dev/null
++++ b/suite/auto-sync/inc_patches/X86/07_embedded_register_operands.patch
+@@ -0,0 +1,156 @@
++diff --git a/arch/X86/X86GenDisassemblerTables.inc b/arch/X86/X86GenDisassemblerTables.inc
++--- a/arch/X86/X86GenDisassemblerTables.inc
+++++ b/arch/X86/X86GenDisassemblerTables.inc
++@@ -2422,7 +2422,7 @@
++     { ENCODING_REG, TYPE_YMM },
++     { ENCODING_VVVV, TYPE_YMM },
++     { ENCODING_RM, TYPE_M },
++-    { ENCODING_IB, TYPE_YMM },
+++    { ENCODING_IS4, TYPE_YMM },
++     { ENCODING_NONE, TYPE_NONE },
++     { ENCODING_NONE, TYPE_NONE },
++   },
++@@ -2430,7 +2430,7 @@
++     { ENCODING_REG, TYPE_YMM },
++     { ENCODING_VVVV, TYPE_YMM },
++     { ENCODING_RM, TYPE_YMM },
++-    { ENCODING_IB, TYPE_YMM },
+++    { ENCODING_IS4, TYPE_YMM },
++     { ENCODING_NONE, TYPE_NONE },
++     { ENCODING_NONE, TYPE_NONE },
++   },
++@@ -2438,7 +2438,7 @@
++     { ENCODING_REG, TYPE_XMM },
++     { ENCODING_VVVV, TYPE_XMM },
++     { ENCODING_RM, TYPE_M },
++-    { ENCODING_IB, TYPE_XMM },
+++    { ENCODING_IS4, TYPE_XMM },
++     { ENCODING_NONE, TYPE_NONE },
++     { ENCODING_NONE, TYPE_NONE },
++   },
++@@ -2446,7 +2446,7 @@
++     { ENCODING_REG, TYPE_XMM },
++     { ENCODING_VVVV, TYPE_XMM },
++     { ENCODING_RM, TYPE_XMM },
++-    { ENCODING_IB, TYPE_XMM },
+++    { ENCODING_IS4, TYPE_XMM },
++     { ENCODING_NONE, TYPE_NONE },
++     { ENCODING_NONE, TYPE_NONE },
++   },
++@@ -4397,7 +4397,7 @@
++   { /* 548 */
++     { ENCODING_REG, TYPE_YMM },
++     { ENCODING_VVVV, TYPE_YMM },
++-    { ENCODING_IB, TYPE_YMM },
+++    { ENCODING_IS4, TYPE_YMM },
++     { ENCODING_RM, TYPE_M },
++     { ENCODING_NONE, TYPE_NONE },
++     { ENCODING_NONE, TYPE_NONE },
++@@ -4405,7 +4405,7 @@
++   { /* 549 */
++     { ENCODING_REG, TYPE_YMM },
++     { ENCODING_VVVV, TYPE_YMM },
++-    { ENCODING_IB, TYPE_YMM },
+++    { ENCODING_IS4, TYPE_YMM },
++     { ENCODING_RM, TYPE_YMM },
++     { ENCODING_NONE, TYPE_NONE },
++     { ENCODING_NONE, TYPE_NONE },
++@@ -4413,7 +4413,7 @@
++   { /* 550 */
++     { ENCODING_REG, TYPE_XMM },
++     { ENCODING_VVVV, TYPE_XMM },
++-    { ENCODING_IB, TYPE_XMM },
+++    { ENCODING_IS4, TYPE_XMM },
++     { ENCODING_RM, TYPE_M },
++     { ENCODING_NONE, TYPE_NONE },
++     { ENCODING_NONE, TYPE_NONE },
++@@ -4421,7 +4421,7 @@
++   { /* 551 */
++     { ENCODING_REG, TYPE_XMM },
++     { ENCODING_VVVV, TYPE_XMM },
++-    { ENCODING_IB, TYPE_XMM },
+++    { ENCODING_IS4, TYPE_XMM },
++     { ENCODING_RM, TYPE_XMM },
++     { ENCODING_NONE, TYPE_NONE },
++     { ENCODING_NONE, TYPE_NONE },
++@@ -6278,64 +6278,64 @@
++     { ENCODING_REG, TYPE_YMM },
++     { ENCODING_VVVV, TYPE_YMM },
++     { ENCODING_RM, TYPE_M },
++-    { ENCODING_IB, TYPE_YMM },
++-    { ENCODING_IB, TYPE_UIMM8 },
+++    { ENCODING_IS4, TYPE_YMM },
+++    { ENCODING_IMM4, TYPE_UIMM8 },
++     { ENCODING_NONE, TYPE_NONE },
++   },
++   { /* 784 */
++     { ENCODING_REG, TYPE_YMM },
++     { ENCODING_VVVV, TYPE_YMM },
++-    { ENCODING_IB, TYPE_YMM },
+++    { ENCODING_IS4, TYPE_YMM },
++     { ENCODING_RM, TYPE_M },
++-    { ENCODING_IB, TYPE_UIMM8 },
+++    { ENCODING_IMM4, TYPE_UIMM8 },
++     { ENCODING_NONE, TYPE_NONE },
++   },
++   { /* 785 */
++     { ENCODING_REG, TYPE_YMM },
++     { ENCODING_VVVV, TYPE_YMM },
++     { ENCODING_RM, TYPE_YMM },
++-    { ENCODING_IB, TYPE_YMM },
++-    { ENCODING_IB, TYPE_UIMM8 },
+++    { ENCODING_IS4, TYPE_YMM },
+++    { ENCODING_IMM4, TYPE_UIMM8 },
++     { ENCODING_NONE, TYPE_NONE },
++   },
++   { /* 786 */
++     { ENCODING_REG, TYPE_YMM },
++     { ENCODING_VVVV, TYPE_YMM },
++-    { ENCODING_IB, TYPE_YMM },
+++    { ENCODING_IS4, TYPE_YMM },
++     { ENCODING_RM, TYPE_YMM },
++-    { ENCODING_IB, TYPE_UIMM8 },
+++    { ENCODING_IMM4, TYPE_UIMM8 },
++     { ENCODING_NONE, TYPE_NONE },
++   },
++   { /* 787 */
++     { ENCODING_REG, TYPE_XMM },
++     { ENCODING_VVVV, TYPE_XMM },
++     { ENCODING_RM, TYPE_M },
++-    { ENCODING_IB, TYPE_XMM },
++-    { ENCODING_IB, TYPE_UIMM8 },
+++    { ENCODING_IS4, TYPE_XMM },
+++    { ENCODING_IMM4, TYPE_UIMM8 },
++     { ENCODING_NONE, TYPE_NONE },
++   },
++   { /* 788 */
++     { ENCODING_REG, TYPE_XMM },
++     { ENCODING_VVVV, TYPE_XMM },
++-    { ENCODING_IB, TYPE_XMM },
+++    { ENCODING_IS4, TYPE_XMM },
++     { ENCODING_RM, TYPE_M },
++-    { ENCODING_IB, TYPE_UIMM8 },
+++    { ENCODING_IMM4, TYPE_UIMM8 },
++     { ENCODING_NONE, TYPE_NONE },
++   },
++   { /* 789 */
++     { ENCODING_REG, TYPE_XMM },
++     { ENCODING_VVVV, TYPE_XMM },
++     { ENCODING_RM, TYPE_XMM },
++-    { ENCODING_IB, TYPE_XMM },
++-    { ENCODING_IB, TYPE_UIMM8 },
+++    { ENCODING_IS4, TYPE_XMM },
+++    { ENCODING_IMM4, TYPE_UIMM8 },
++     { ENCODING_NONE, TYPE_NONE },
++   },
++   { /* 790 */
++     { ENCODING_REG, TYPE_XMM },
++     { ENCODING_VVVV, TYPE_XMM },
++-    { ENCODING_IB, TYPE_XMM },
+++    { ENCODING_IS4, TYPE_XMM },
++     { ENCODING_RM, TYPE_XMM },
++-    { ENCODING_IB, TYPE_UIMM8 },
+++    { ENCODING_IMM4, TYPE_UIMM8 },
++     { ENCODING_NONE, TYPE_NONE },
++   },
++   { /* 791 */
 diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
 index 298f0db1854a065174f0ccdc0d7c63d5e056c590..2e1021cadd38f864d177b5d007d1e5c36bc55603 100644
 --- a/tests/unit/CMakeLists.txt
