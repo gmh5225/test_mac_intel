@@ -3,12 +3,12 @@
   "guests": {
     "joined-signing-address": {
       "entry": "0x80001000",
-      "sha256": "463cbccbe85d30cfaf941f7b44828938371e83f58cfda624974675a6790010ae",
-      "object_sha256": "85f1a2b104d980ccf3b4eb27524bce8d1d078055ec31a9918283cc76f4a014b3"
+      "sha256": "ad54acee13213f7687eeacedbb62cf22fff63a734bfd8db6365e30debbc47591",
+      "object_sha256": "fa2f0bdc76d7e3aa493f957eb4e7035eabd91a19dbeadeafbad4d1c5f875f580"
     }
   },
-  "test_binary_sha256": "3317283f7be058f57d8fdea9ddf74a3b0c8c9a335273106cac72b56f94f304d8",
-  "assembly_sha256": "e6cde54565c259ec8dbd6fe5ec71246202f4173d026fa6e35f2e620583dd5d1f",
-  "signing_address_inventory": "overlapping-signing-byte-repairs",
-  "exported_signing_address_bodies": 408
+  "test_binary_sha256": "0592f637de2961b9ed6d40a3d272483d81fe56516b77704ea83db5b3242f9e6d",
+  "assembly_sha256": "fa7ddd44b59d886dea20732e05d2d77114504ed391aecaa8b1bd939f70fcef1d",
+  "signing_address_inventory": "sparse-signing-spill-bytes",
+  "exported_signing_address_bodies": 488
 }

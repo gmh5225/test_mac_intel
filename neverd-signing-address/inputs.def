@@ -1,5 +1,5 @@
 {
-  "purpose": "Execute overlapping byte and halfword repairs through three authenticated exits",
+  "purpose": "Execute sparse and cross-cell signing-byte transfers through three authenticated exits",
   "files": {
     "guests/guests.json": "49bf5946b6edc28390f0b160212d3a061eabb4ee851d1ea8b6fc29f5b0070533",
     "guests/observable-signing-address": "8c39cf4b1f8ae20373f7a2400bd261ae5de62085edbbb9d9c8752143d9a5c67b",
@@ -12,7 +12,7 @@
     "run.py": "d05b121b2d1e93387cc2ece33e275f10427fc645035b02860db62e223d967ebf",
     "scratch-free/guests.json": "c3f458df4c4575db2f07f5f4b5b90483ef3eeac1316aa32a112c48eca48bc48a",
     "scratch-free/joined-signing-address": "21bb77850e1868f43500aac80ad6a305d5211411648b49d7d0205eae8e933996",
-    "verify_arm64e_return_model.def": "81fb390c8faaad004e820978deaa87711ec07d400350ba8dd44a6a50b505ad48",
+    "verify_arm64e_return_model.def": "4a8aa6d29b762ed862dccbdae3bc4393d29d8d27c03d438342baada0ed772b54",
     "verify_arm64e_return_model.py": "52271dfca99aabed6925ea6a0360c95c7813101f8c0814f08404bcd062cdede8",
     "distant/guests.json": "f096f0f995888970137d41dd8f4b426ede7a350793339e76f4f094bb39ecfc4b",
     "distant/joined-signing-address": "d9ff77a720a9559d372b5ea76a8f6a92c009edec0ec38477eacf9bb700fb7b8f",
@@ -22,18 +22,25 @@
     "combined/guests.json": "6cf43b52b72f48569e4896d9bfce37fc787474030816f0673e62ff3adb844e71",
     "cross-block/joined-signing-address": "830bc23f5aa2e133de163ff620db0d842996631b2367a8b775d614c8932da38c",
     "cross-block/guests.json": "0b12db0fe06c7a7a4fbc6f080b66c1939819e6bd787434760d674beeba3a9e0f",
-    "loop-exits/joined-signing-address": "463cbccbe85d30cfaf941f7b44828938371e83f58cfda624974675a6790010ae",
-    "loop-exits/guests.json": "f76d2052bfca8168ea02df76d97ac5da8321a47a3b0b6c280076c698c92492cf",
+    "loop-exits/joined-signing-address": "ad54acee13213f7687eeacedbb62cf22fff63a734bfd8db6365e30debbc47591",
+    "loop-exits/guests.json": "a6de4874375bda82d2ce649da137e32a2375b3230a5b635ed55ecc46cf74bea9",
     "early-exits/joined-signing-address": "c8b8654ad0e8cc31d24369f16f05fbc4d485275364c0decb89c43bb7367f329b",
     "early-exits/guests.json": "e09de1a44767f8d5e14329d554d223c8a0d99e79874c2fba97600f0b0b24323d",
     "convergent-indices/joined-signing-address": "38b31bc25c7e0c97c83c5347afdab2babfd795c422c65eaea69cbf4ab54437e4",
-    "convergent-indices/guests.json": "96c9935f9f62d98e95d19f186216b3834b8e8138cf7262f07c98379af59c5f48"
+    "convergent-indices/guests.json": "96c9935f9f62d98e95d19f186216b3834b8e8138cf7262f07c98379af59c5f48",
+    "overlapping-spills/joined-signing-address": "463cbccbe85d30cfaf941f7b44828938371e83f58cfda624974675a6790010ae",
+    "overlapping-spills/guests.json": "f76d2052bfca8168ea02df76d97ac5da8321a47a3b0b6c280076c698c92492cf"
   },
   "inventories": [
     [
       "loop-exits",
       "loop-exit-execution",
       "loop-exit-guests.json"
+    ],
+    [
+      "overlapping-spills",
+      "overlapping-spills-execution",
+      "overlapping-spills-guests.json"
     ],
     [
       "convergent-indices",
