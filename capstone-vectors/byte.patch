@@ -1,0 +1,41 @@
+diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
+index 78aa02ca7b367f619329547aec6bfe2b768c3a0b..b71f8d1dcb4c6f72a59b749345bc9b971985d0f7 100644
+--- a/arch/X86/X86VectorRegisterOutput.h
++++ b/arch/X86/X86VectorRegisterOutput.h
+@@ -7,7 +7,6 @@
+ #include "X86VectorRegisterWriter.h"
+ 
+ #ifdef X86_VECTOR_REGISTER_TOKENS
+-#include "X86UnsignedImmediate.h"
+ /* The fixed register rows contain two or three operands. Their spellings
+  * and optional immediate fit in the already cleared public operand buffer. */
+ static inline char *appendVectorRegisterToken(char *out,
+@@ -65,7 +64,6 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 		out = writeVectorRegister(out + 2, ll, regs[n]);
+ 	}
+ #endif
+-#ifndef X86_VECTOR_REGISTER_TOKENS
+ 	if (row->immediate) {
+ 		const unsigned value = code[prefix + 2];
+ 		memcpy(out, ", ", 2);
+@@ -81,7 +79,6 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 			*out = digits[value & 15];
+ 		}
+ 	}
+-#endif
+ 	if (insn->detail) {
+ 		cs_detail *d = insn->detail;
+ 		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+@@ -121,12 +118,6 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 			x->encoding.imm_size = 1;
+ 		}
+ 	}
+-#ifdef X86_VECTOR_REGISTER_TOKENS
+-	if (row->immediate) {
+-		memcpy(out, ", ", 2);
+-		writeUnsignedImmediate(out + 2, code[prefix + 2]);
+-	}
+-#endif
+ 	return true;
+ }
+ 

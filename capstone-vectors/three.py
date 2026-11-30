@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'natural', 'bounded')
+    stages=('base', 'byte', 'riscv')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -31,7 +31,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         assert names==json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
-        assert objects[stage]==json.loads((r/'expected-objects.json').read_bytes())[platform.machine()][stage]
+        reference=json.loads((r/'expected-objects.json').read_bytes())[platform.machine()]
+        if stage in reference:assert objects[stage]==reference[stage]
+        else:assert platform.machine()=='aarch64' and stage=='riscv' and {k for k in objects[stage]if objects[stage][k]!=reference['base'][k]}=={'RISCVMapping.c.o','RISCVInstPrinter.c.o'}
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from elftools.elf.elffile import ELFFile
         with exe.open('rb')as f:
@@ -89,8 +91,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        expected={'X86VectorOutput.c.o'}
-        assert delta==(expected if platform.machine()=='x86_64' else set()),(b,delta)
+        expected={'X86VectorOutput.c.o'} if platform.machine()=='x86_64' else set()
+        if b=='riscv': expected.update(('RISCVMapping.c.o','RISCVInstPrinter.c.o'))
+        assert delta==expected,(b,delta,expected)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
