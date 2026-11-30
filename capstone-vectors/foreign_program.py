@@ -4,7 +4,7 @@ from elftools.elf.elffile import ELFFile
 from fixed_program import FixedProgram
 from profile_corpus import deb_binary
 def compare(r,w,save):
-    target=FixedProgram(w,'foreign',save);tags=[s+c for s in ('base', 'scoped')for c in ('','-copy')]
+    target=FixedProgram(w,'foreign',save);tags=[s+c for s in ('base', 'ordered', 'scoped')for c in ('','-copy')]
     results={};fingerprints={}
     for sample in [s for s in json.loads((r/'training.json').read_bytes()) if s['arch']=='riscv64']:
         arch=sample['arch'];mode='aarch64'if arch=='arm64'else arch
@@ -25,7 +25,7 @@ def compare(r,w,save):
                     return list(map(int,sp.check_output(args,text=True).split()))
                 first=visit('base',1);assert first[0]>0 and first[2]>0
                 n=max(1,math.ceil(12e6/first[0]));truth=visit('base',n)[2:];rows=[];rng=random.Random('dedicated RISC-V '+label+str(output)+os.environ['RUNNER_NAME']+os.environ['GITHUB_RUN_ID'])
-                for _ in range(17):
+                for _ in range(23):
                     rng.shuffle(tags);block={}
                     for t in tags+tags[::-1]:
                         v=visit(t,n);assert v[2:]==truth and min(v[:2])>0

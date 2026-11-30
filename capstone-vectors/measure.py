@@ -18,8 +18,8 @@ try:
     units=('riscv_scan_options','riscv_mapping_index','riscv_writeback_postprocess','riscv_instruction_groups','riscv_op_count_iter','riscv_sysreg','riscv_reg_access','riscv_insn_name_segv')
     for tag,desc in q.items():
         if tag!='base':
-            assert sha(r/'scoped.patch')==desc['sha256']
-            run('git','-C',src,'apply','--index',r/'scoped.patch')
+            assert sha(r/(tag+'.patch'))==desc['sha256']
+            run('git','-C',src,'apply','--index',r/(tag+'.patch'))
         assert get('git','-C',src,'write-tree')==desc['tree']
         row={}
         for profile in ('mixed','static','shared'):
@@ -30,6 +30,7 @@ try:
             run('cmake','--build',b,'--parallel','4','--target','capstone_static',*(['capstone_shared']if shared else []),*(units if profile=='static'else[]))
             lib,=b.rglob('libcapstone.a')
             names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
+            save('members-'+profile+'-'+tag,names)
             row[profile]=dict(archive=sha(lib),objects={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest()for n in names})
             if tag=='scoped' and profile in ('static','mixed'):
                 cmd,=[c for c in json.loads((b/'compile_commands.json').read_bytes())if Path(c['file']).name=='RISCVInstPrinter.c']
@@ -58,12 +59,15 @@ try:
             if shared:
                 library,=b.rglob('libcapstone.so');target=w/(tag+'.so');shutil.copyfile(library,target)
         reports[tag]=row;save('builds',reports)
-    for profile in ('mixed','static','shared'):
-        a=reports['base'][profile]['objects'];b=reports['scoped'][profile]['objects']
-        assert set(a)==set(b) and {'RISCVInstPrinter.c.o'}<={n for n in a if a[n]!=b[n]}<={'RISCVInstPrinter.c.o','RISCVMapping.c.o'}
     key=platform.machine()+'/'+cc;expected=json.loads((r/'expected.json').read_bytes())[key]
-    active=key in ('x86_64/clang','aarch64/gcc')
-    assert active and reports['base']==expected,key
+    prior=json.loads((r/'prior-objects.json').read_bytes())[key]
+    assert reports['base']==expected
+    for pf in ('mixed','static','shared'):
+        assert reports['ordered'][pf]['objects']==expected[pf]['objects'] and reports['scoped'][pf]['objects']==prior[pf]
+        load=lambda tag:json.loads((ev/('members-'+pf+'-'+tag+'.json')).read_bytes())
+        before=load('base');after=load('ordered');assert load('scoped')==after
+        i=before.index('RISCVInstPrinter.c.o');assert before[i+1]=='RISCVMapping.c.o'
+        assert after==before[:i]+before[i:i+2][::-1]+before[i+2:]
     run(cc,'-O2','-I',src/'include',r/'domain.c','-ldl','-o',w/'domain')
     cases=list(map(int,get(w/'domain',w/'base.so',w/'scoped.so').split()));save('domain',cases)
     assert cases[0]==3145728 and cases[1]>100000
@@ -78,7 +82,7 @@ try:
         for label,inp in fixtures.items():
             for mode in range(3):
                 key=label+'/'+str(mode);refs={}
-                for tag in ('base','scoped'):
+                for tag in ('base','ordered','scoped'):
                     cmd=[root/('trace-'+tag),'riscv64',root/(label+'.text'),str(mode),'1',str(inp['address'])]
                     p=sp.run(cmd,capture_output=True,text=True,check=True)
                     assert list(map(int,p.stdout.split()))[2:]==truth[key]['one'] and p.stderr.split()[0]=='visits'
