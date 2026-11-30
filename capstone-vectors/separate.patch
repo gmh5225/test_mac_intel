@@ -1,0 +1,67 @@
+diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
+index a52e3a401ed6711106741d5dff251bdaf77dcc1c..a8bdb1077a8fd7f4143636e6a61b04d5ed4f847c 100644
+--- a/arch/RISCV/RISCVInstPrinter.c
++++ b/arch/RISCV/RISCVInstPrinter.c
+@@ -68,6 +68,16 @@ static void printCustomAliasOperand(MCInst *MI, uint64_t Address,
+ #else
+ #define RISCV_REGISTER_PRINTER static inline
+ #endif
++#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_RISCV_ONLY)
++#if !defined(CAPSTONE_RISCV_ONLY) && defined(__ELF__) && defined(__clang__)
++#pragma clang section rodata = ".cs_riscv_register_rodata"
++#endif
++#include "RISCVGenShortRegisterNames.inc"
++#if !defined(CAPSTONE_RISCV_ONLY) && defined(__ELF__) && defined(__clang__)
++#pragma clang section rodata = ""
++#endif
++#endif
++
+ RISCV_REGISTER_PRINTER void printRegName(const MCInst *MI, SStream *O, MCRegister Reg);
+ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O);
+ // Include the auto-generated portion of the assembly writer.
+@@ -122,10 +132,12 @@ static inline const char *registerName(bool numeric, unsigned reg)
+ 	return getRegisterName(reg, numeric ? RISCV_NoRegAltName : RISCV_ABIRegAltName);
+ }
+ 
++#ifdef CAPSTONE_RISCV_ONLY
+ const char *RISCV_reg_name(csh handle, unsigned int reg)
+ {
+ 	return registerName(numericRegisterNames((const cs_struct *)(uintptr_t)handle), reg);
+ }
++#endif
+ 
+ RISCV_REGISTER_PRINTER void printRegName(const MCInst *MI, SStream *O, MCRegister Reg)
+ {
+@@ -142,7 +154,9 @@ RISCV_REGISTER_PRINTER void printRegName(const MCInst *MI, SStream *O, MCRegiste
+ 	SStream_concat0(O, name);
+ #else
+ #ifndef CAPSTONE_DIET
++#ifdef CAPSTONE_RISCV_ONLY
+ #include "RISCVGenShortRegisterNames.inc"
++#endif
+ 	const unsigned reg_index = (unsigned)Reg - 1;
+ 	if (reg_index < ARR_SIZE(riscv_short_name_ids[0])) {
+ 		const unsigned token = riscv_short_name_ids[numeric][reg_index];
+diff --git a/arch/RISCV/RISCVMapping.c b/arch/RISCV/RISCVMapping.c
+index de9f3843d140e9d45633f5a5737ff9eb9ddc33e9..fa11ac7c6ad2f788def11132f13b8641aae76c77 100644
+--- a/arch/RISCV/RISCVMapping.c
++++ b/arch/RISCV/RISCVMapping.c
+@@ -31,6 +31,18 @@
+ 
+ #include "RISCVInstPrinter.h"
+ 
++#ifndef CAPSTONE_RISCV_ONLY
++const char *RISCV_reg_name(csh handle, unsigned int reg)
++{
++	int syntax_opt = ((cs_struct *)(uintptr_t)handle)->syntax;
++
++	if (syntax_opt & CS_OPT_SYNTAX_NOREGNAME) {
++		return RISCV_LLVM_getRegisterName(reg, RISCV_NoRegAltName);
++	}
++	return RISCV_LLVM_getRegisterName(reg, RISCV_ABIRegAltName);
++}
++#endif
++
+ static const insn_map insns[] = {
+ #include "RISCVGenCSMappingInsn.inc"
+ };
