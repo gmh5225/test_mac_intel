@@ -81,6 +81,8 @@ try:
         assert all(' '+sym in names for sym in ('X86_scanNativeBatch','X86_disasmIterText','RISCV_compact_operands','cs_disasm_iter'))
         objs={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o') if '/capstone' in str(f.relative_to(build)) or f.name=='RISCVMapping.c.o'}
         assert len(objs)>=60 and any(k.endswith('RISCVMapping.c.o') for k in objs),list(objs)
+        members=sp.check_output(['ar','t',lib],text=True).splitlines();expected=json.loads((r/'archive-members.json').read_bytes())[stage]
+        assert members==expected,(stage,members);save('members-'+stage,members)
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
@@ -178,7 +180,7 @@ try:
         delta={Path(k).name for k in ao.keys()|bo.keys() if ao.get(k)!=bo.get(k)}
         expected=set()
         if before=='shipping':expected.update(('X86VexRegisterImmediate.c.o','X86VectorFallback64.c.o'))
-        if after=='mask':expected.add('X86RegisterFallback32.c.o')
+        if after=='mask':expected.update(('X86RegisterFallback32.c.o','X86MemoryFallback32.c.o'))
         assert delta==expected,(before,after,delta,expected)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
@@ -226,7 +228,7 @@ try:
         values=list(map(int,sp.check_output(args,text=True,env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
         assert len(values)==6 and min(values[0],values[-1])>0
         return values[:-1],values[-1]
-    seed='Group 1 shared register owner and stable memory formatter '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
+    seed='ordered mixed build with i386 and canonical VEX '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
     restored=dict(ssl,intervals=r/'recovered-ifma.tsv');observations={}
     opts=tuple(blobs)
     for mode in range(6):
