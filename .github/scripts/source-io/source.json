@@ -1,0 +1,14 @@
+{
+  "base": "e11793555a93ebf553df157b130278ad194c4c2e",
+  "annotation": "1d9ca18162bfd3261ea79822e7006892bd811afb",
+  "signature": "8ada1ec1d5c6fe6439ce135015eef4502eb2a008",
+  "head": "cf6ad488ffafc3097ada84144368071ecc2ce615",
+  "ref": "refs/heads/codex/windows-source-io-cf6ad488ffaf",
+  "fork": "6947b7db63e913244e0aa6de087d1ad2e791e86f",
+  "files": {
+    "lib/sigs/SignatureDB.cpp": "9a927ffa4ae95c022afea16e2964253f664578d0",
+    "scripts/tests/test_bytecode_observer.py": "d189756329ffb1f8135b4a5c306ef40011d925ad",
+    "tools/neverd-bytecode/BytecodeObserve.cpp": "76e1a3f82643beeb01621b1384cb831ad33bc5b3",
+    "unittests/sigs/SignatureDBTests.cpp": "7dde1018d4637ec088a8f76c93724fcd780d2cc3"
+  }
+}

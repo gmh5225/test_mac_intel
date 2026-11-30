@@ -1,0 +1,61 @@
+name: Run Windows bytecode and signature I/O regressions
+on:
+  push:
+    branches: [codex/windows-source-io-cf6ad488ffaf]
+permissions:
+  contents: read
+env:
+  NEW_PROJECT: cf6ad488ffafc3097ada84144368071ecc2ce615
+jobs:
+  programs:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: ${{ env.NEW_PROJECT }}
+          fetch-depth: 3
+          path: project
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+      - name: Configure the original Windows Release build
+        run: |
+          cd project
+          git switch --detach e11793555a93ebf553df157b130278ad194c4c2e
+          test "$(git rev-parse HEAD)" = e11793555a93ebf553df157b130278ad194c4c2e
+          git submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures unittests/corpus
+          cmake -S . -B build-source-io -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING=ON \
+            -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
+            -DPython3_EXECUTABLE="$(python -c 'import sys;print(sys.executable)')"
+      - name: Run the public programs at both commits
+        run: |
+          mismatch=0
+          for phase in original candidate; do
+            if test "$phase" = candidate; then
+              git -C project switch --detach "$NEW_PROJECT"
+              test "$(git -C project rev-parse HEAD)" = "$NEW_PROJECT"
+            fi
+            (cd project && python scripts/build.py build-source-io --config Release --parallel 4 --target neverd-bytecode-observe neverd-bytecode NeverDSignatureTests NeverDSessionSignatureProfileTests)
+            python -B .github/scripts/source-io/check.py project project/build-source-io "observations/$phase" "$phase" .github/scripts/source-io/source.json || mismatch=1
+          done
+          exit "$mismatch"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ always() }}
+        with:
+          name: source-io-before-and-after
+          path: observations/
+          if-no-files-found: ignore
