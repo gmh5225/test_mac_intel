@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'shared', 'separate')
+    stages=('base', 'separate', 'tokens', 'direct')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -34,9 +34,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         original=json.loads((r/'base-images.json').read_bytes())[platform.machine()]['objects']
         delta={k for k in objects[stage]if objects[stage][k]!=original[k]}
         assert set(objects[stage])==set(original)
-        if stage=='base':assert not delta
-        elif stage=='shared':assert delta=={'RISCVMapping.c.o','RISCVInstPrinter.c.o'}
-        else:assert 'RISCVInstPrinter.c.o' in delta and delta<={'RISCVMapping.c.o','RISCVInstPrinter.c.o'}
+        assert delta==(set() if stage=='base' else {'RISCVInstPrinter.c.o'}),(stage,delta)
+        numeric=w/('numeric-'+stage)
+        sp.run(['clang++','-O3','-std=c++17','-I',base/'include',r/'numeric.cpp',lib,*flags,'-o',numeric],check=True)
+        shutil.copyfile(numeric,w/('numeric-'+stage+'-copy'))
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from elftools.elf.elffile import ELFFile
         with exe.open('rb')as f:
@@ -94,11 +95,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta=={'RISCVMapping.c.o','RISCVInstPrinter.c.o'},(b,delta)
+        assert delta=={'RISCVInstPrinter.c.o'},(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
+    from numeric_program import compare_numeric
+    compare_numeric(r,w,save)
     from foreign_program import compare
     compare(r,w,save)
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
