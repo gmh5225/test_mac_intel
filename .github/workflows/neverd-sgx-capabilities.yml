@@ -180,8 +180,9 @@ jobs:
             "$RUNNER_TEMP/hvf-prepared.o" -framework Hypervisor -o "$RUNNER_TEMP/hvf-prepared"
           nm -u "$RUNNER_TEMP/hvf-original" > hvf-build/original-imports.txt
           nm -u "$RUNNER_TEMP/hvf-prepared" > hvf-build/prepared-imports.txt
-          grep -Eq '[[:space:]]_hv_vcpu_run_until$' hvf-build/original-imports.txt
-          if grep -Eq '[[:space:]]_hv_vcpu_run(_until)?$' hvf-build/prepared-imports.txt; then exit 1; fi
+          cat hvf-build/original-imports.txt hvf-build/prepared-imports.txt
+          grep -Eq '(^|[[:space:]])_hv_vcpu_run_until$' hvf-build/original-imports.txt
+          if grep -Eq '(^|[[:space:]])_hv_vcpu_run(_until)?$' hvf-build/prepared-imports.txt; then exit 1; fi
           shasum -a 256 "$src/branch_rsm.c" "$RUNNER_TEMP/hvf-original" "$RUNNER_TEMP/hvf-prepared" > hvf-build/SHA256SUMS
           sw_vers > hvf-build/os.txt
           clang --version > hvf-build/clang.txt
