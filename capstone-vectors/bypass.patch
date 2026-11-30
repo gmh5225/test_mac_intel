@@ -1,0 +1,60 @@
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 0b7dc6c2b0b99dea431a74b1dab506d23bf89f1e..47d381c2ca5d15da54375129403ac211ca26ee21 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3753,6 +3753,10 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 					  cs_insn *insn, uint16_t *insn_size,
+ 					  bool batch);
+ 
++#ifdef X86_MIXED_PUBLIC_TEXT
++#include "X86InstPrinter.h"
++#define CS_DECODE_RECORD_PRINTER X86_Intel_printInst
++#endif
+ #if defined(CAPSTONE_X86_PUBLIC_OUTPUT) || defined(X86_MIXED_PUBLIC_TEXT)
+ #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
+ #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+@@ -3761,6 +3765,7 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ #define CS_DECODE_SCAN_IMPL decodeIteratorScan
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_SCAN_IMPL
++#undef CS_DECODE_RECORD_PRINTER
+ #ifdef CS_DECODE_OUTPUT_MISS
+ #undef CS_DECODE_OUTPUT_MISS
+ #endif
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index 68fdf975d24ac98548a905c53773172ea8b7c52c..eb3483320de4fa26e7fd16774e733af2cf35fd52 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -40,7 +40,6 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ 	return cs_decode_full_insn(handle, code, size, insn, length, batch);
+ }
+ #elif defined(X86_MIXED_PUBLIC_TEXT)
+-#include "X86InstPrinter.h"
+ #pragma clang section text = ".cs_x86_public_output_text"
+ /* The public iterator owns the cursor, skip-data and detail visibility. */
+ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+@@ -48,7 +47,7 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ 					    cs_insn *insn, uint16_t *length,
+ 					    bool batch)
+ {
+-	if (handle->printer == X86_Intel_printInst && handle->arch == CS_ARCH_X86 &&
++	if (handle->arch == CS_ARCH_X86 &&
+ 	    !batch && !handle->no_text &&
+ 	    !handle->skipdata) {
+ 		if (handle->mode == CS_MODE_32) {
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 0cda59a606aaed93e952badf5bfef0d6a81d2dde..0dc3ec302d615c4c65cff22e547933adf86c2486 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -197,6 +197,11 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ 		return true;
+ #endif
+ #ifdef CS_DECODE_OUTPUT_MISS
++#ifdef CS_DECODE_RECORD_PRINTER
++	/* Non-Intel printers share the ordinary record constructor. */
++	if (handle->printer != CS_DECODE_RECORD_PRINTER)
++		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++#endif
+ 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
+ #elif defined(CS_PUBLIC_FIXED_RECORD)
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size,
