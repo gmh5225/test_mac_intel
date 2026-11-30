@@ -1,7 +1,7 @@
-name: Verify real NeverD throughput for the VEX3 sign-mask register writer
+name: Verify scoped PE32 byte-immediate records through the source-built NeverD product
 on:
   push:
-    branches: [codex/vex-sign-mask-full-neverd]
+    branches: [codex/pe32-scalar-neverd-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -11,18 +11,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04-arm
-            cc: clang
-            replica: 1
           - os: ubuntu-24.04
             cc: clang
             replica: 2
           - os: ubuntu-24.04
             cc: clang
             replica: 3
-          - os: ubuntu-24.04-arm
-            cc: clang
-            replica: 4
     runs-on: ${{ matrix.os }}
     timeout-minutes: 235
     steps:
@@ -34,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 67d70f1dc1aaa3d303b52e8a31e4a6e048672396
+          ref: b31937f4e4636aa224d36934fc8b82c624112be4
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -76,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sign-mask-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: pe32-imm8-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

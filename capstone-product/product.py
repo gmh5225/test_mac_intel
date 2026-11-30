@@ -176,9 +176,7 @@ try:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
         delta={Path(k).name for k in ao.keys()|bo.keys() if ao.get(k)!=bo.get(k)}
-        expected={'X86VexRegisterImmediate.c.o'}
-        if before=='shipping':
-            expected.add('X86Vex3MemoryOutput.c.o' if os.uname().machine=='x86_64' else 'X86VectorFallback64.c.o')
+        expected={'X86MemoryFallback32.c.o'}
         assert delta==expected,(before,after,delta,expected)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
