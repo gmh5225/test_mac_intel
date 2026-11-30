@@ -3,8 +3,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import hashlib,json,os,shutil,subprocess as sp,sys
 p=Path(__file__).resolve().parent;out=Path('observations');out.mkdir(exist_ok=True)
-ir=p/'current.ll'
-assert os.name=='nt' and hashlib.sha256(ir.read_bytes()).hexdigest()=='9d682f42497def41643f7d964a47beaa00c6f23b64e23986861c0aa7504544fe'
+module=sp.check_output(['git','show','HEAD:.github/scripts/current-ir-oracle/current.ll'])
+assert os.name=='nt' and hashlib.sha256(module).hexdigest()=='9d682f42497def41643f7d964a47beaa00c6f23b64e23986861c0aa7504544fe'
 harness='''extern int bounded(int *, int);
 void adjust(int *p) { *p += 7; }
 int main(void) {
@@ -21,7 +21,7 @@ def sha(f):
     with f.open('rb') as s:return hashlib.file_digest(s,'sha256').hexdigest()
 data={}
 with TemporaryDirectory() as temp:
-    b=Path(temp);src=b/'caller.c';src.write_text(harness,encoding='ascii')
+    b=Path(temp);ir=b/'current.ll';ir.write_bytes(module);src=b/'caller.c';src.write_text(harness,encoding='ascii')
     old=b/'old.ll';old.write_text('define i1 @f(ptr captures(none) %p, i32 %a) {\n  %c = icmp samesign ult i32 %a, 1\n  ret i1 %c\n}\n',encoding='ascii')
     for role,compiler in compilers.items():
         version=go([compiler,'--version'],check=True).stdout.splitlines()[0]
