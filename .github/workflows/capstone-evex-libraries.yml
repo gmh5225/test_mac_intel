@@ -1,7 +1,7 @@
-name: Measure a single public record at the existing scan-miss call (programs)
+name: Compare the full shipping Capstone archive before and after the RISC-V change
 on:
   push:
-    branches: [codex/single-record-programs]
+    branches: [codex/riscv-copy-shipping-images]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -13,8 +13,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -33,7 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 7b1271602c33bdaae3510a9e556142be9d9fe8ff
+          ref: a3c954fb0901c318f2e0f2f2dfb59f32f82b344b
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -58,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: single-record-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: dedicated-copy-shipping-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
