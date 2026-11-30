@@ -1,0 +1,3 @@
+fixtures.zip binary
+*.py text eol=lf
+*.json text eol=lf

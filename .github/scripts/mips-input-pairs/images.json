@@ -1,0 +1,42 @@
+{
+  "small-o32-be": {
+    "original": "e0ed6edb92b78aaea8547c311a7e6e6b6fe68803fe74d162fce673bb3e49ee9b",
+    "section": "51b90734f8a1f1c942b0bed25fdc83034ba5d4bbabb0d60bf74ecb09e89d8acd",
+    "inplace": "b84f7edaa67820dfd4183b4d6c2272e2fae74d5426b46ba8ee619ca4f5487b1b"
+  },
+  "small-o32-le": {
+    "original": "b92652cc0205e41148d19ab02cb7634f6b9ee2fb7aeabd2e184f8efa048809c5",
+    "section": "a8f9f18622690e8a251eb68e8214a17e2c789d5bab385e4a70d8dbfff52dff4f",
+    "inplace": "98e7c2691533eb7ff1060eee92ba5018555ef0cc1f534ae115533a7c7e8919c6"
+  },
+  "large-o32-le": {
+    "original": "598c0801187e884eb6afd4560d0d3b847d99ad14ef677dba4888d95c1d6e4164",
+    "section": "101ecb3e258ed57cd57907cc5a5172111c403307cc2a789ce4f0fd239094f7cf",
+    "inplace": "2f6b724e64a9041619c2eb62cbe6168d0a48351ff126c47fb8473ac9ecf3c894"
+  },
+  "small-n32-be": {
+    "original": "cdc9c2b012436e13e6dcf0fce1fc1f9d82338c4f2fedfd40d538492a35c66d7a",
+    "section": "2ebc770b57c98b397030a2c31cd6ab44065c9d9949002c83ad601af5afd82151",
+    "inplace": "54950a4f3ad91ae6ad472fcc45a07430a7a948a52385bb84fcc9f11d030846c2"
+  },
+  "small-n32-le": {
+    "original": "bd95e18f509ee279f4c5c60208c273637b550f9eec8cd32e1c3ea0478f13c84d",
+    "section": "ec3d3843cef73291f769f97e27fdcb02dd0259fc0a26e76cf44c2ac4c3633cdf",
+    "inplace": "fd83b5e67a2cbd7a036d6403f18f6692ddfd02a7e55f6e4c6475b4f4bc27da11"
+  },
+  "small-n64-be": {
+    "original": "f9abf3087314f9422b6c9b6f5cb7e7437c4dc3abcca66c7b87ee4068c7ec986d",
+    "section": "2ee03904abe5c4560960911c99daec9c795e451afa36e83eb9dfa67868dafa41",
+    "inplace": "fcee0527f754e858049cd61da7b8b4a8cc8cbe21f2b5078d34e7702acf55dfcf"
+  },
+  "large-n64-be": {
+    "original": "ea86562437a74af19f609a223be97b0eb098d7687a0a17d2601488741b083439",
+    "section": "d93ded7d657978316b2492385d59b13ac8c60405d76620a2462e73b5cb31f006",
+    "inplace": "5b65a52f16c0b4f895846c956287c218eaf05191f9c11396ecdf4b531ca9713b"
+  },
+  "small-n64-le": {
+    "original": "e114eb05cacc89211d663bd80e5919f605c3eb98b422aa65acc380bbb1250356",
+    "section": "f54ef78c6a92d06cbf6a1a183cd8c0eef1e825c9b2f6775d9834185a5fb1be4d",
+    "inplace": "9af68499de8f6ad5a97d1b0c7d65cc08fe705284570eedc4c934bab89160fbad"
+  }
+}
