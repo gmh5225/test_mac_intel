@@ -1,14 +1,12 @@
 {
   "base": {
-    "archive": "356e171b6f43dc99db2b56206d6f60f15e6999ac7f0c86e2aceb8afa5add5873",
-    "executable": "1dcecb88bb9ae7a2e9991f6d8ff31ca32845da9b088e459a8339a11c2a08ddf1"
+    "archive": "d8929a947bd4cd1971519627f2effa2815570e886cfe4b964120157edd5890b1",
+    "executable": "d9e8c9f217ec354272fa146852bedcc15da1d7d0074d863e03d7212b367f3dc7",
+    "foreign": "f5a53781087e3f4ebe691298b9afb993ba16f29d60e54c1e576eb8e718b242cb"
   },
-  "natural": {
-    "archive": "71df746409617ad85189014073c17ec4c66fab99d3e00d3397a68ebc908bb584",
-    "executable": "9e766b7fd470803fad04440fdda8c24288f28e8b4adb5b70f924baf61ea337aa"
-  },
-  "bounded": {
-    "archive": "7e03b7ae4fdd4006a5c44aa4336953767e73474885c6da601dd7b3b1e69ca01f",
-    "executable": "c56f3036183c9dbc6c5eaf2f133b1576c0fda0821434b12e7b08276adbf25492"
+  "record": {
+    "archive": "ebad785a637022094a56d9cf4929fb58207f85750edcc70a7f0841d8a8e40915",
+    "executable": "c6fdace13ad425e0420b69439f43399bca65d482d85248e7dee5cfc2f50a0008",
+    "foreign": "81130572859f278ff74a813a7c59bc534a332d0ccd2df58dfc31ce9da8e3732d"
   }
 }

@@ -7,7 +7,7 @@ import shutil
 
 class FixedProgram:
     def __init__(self, work, stem, save):
-        stages = ('natural', 'bounded', 'placed')
+        stages = ('base', 'placed', 'record')
         digest = lambda data: hashlib.sha256(data).hexdigest()
         raw = {}
         for stage in stages:
@@ -27,7 +27,7 @@ class FixedProgram:
             else:spans.append([off,end])
         self.parts=spans or [[0,min(4096,size)]]
         self.path=work/(stem+'-selected')
-        self.path.write_bytes(padded['natural']);self.path.chmod(0o755)
+        self.path.write_bytes(padded['base']);self.path.chmod(0o755)
         self.inode=self.path.stat().st_ino;self.size=size;self.hashes={k:digest(v)for k,v in padded.items()}
         self.checked={};self.save=save;self.stem=stem
     def select(self,tag):

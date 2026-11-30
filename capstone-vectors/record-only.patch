@@ -1,0 +1,94 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 69634f9ebfa16f63ea67bf1f5dd12d4a4fcdf985..96ae99cacf69e7cc54a93dd507fde237a401a6ab 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1158,6 +1158,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
++            set(capstone_linux_intel_cursor ON)
++            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_INTEL_CURSOR>")
++        endif()
+         set(capstone_vex3_memory_output ON)
+         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
+             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
+@@ -1242,6 +1247,11 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+             $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
+             $<TARGET_OBJECTS:capstone_x86_native>)
+         target_sources(capstone INTERFACE ${capstone_x86_objects})
++    elseif(capstone_linux_intel_cursor)
++        target_sources(capstone INTERFACE
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
+     endif()
+ endif()
+ 
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 197453cbfaf3eabbe335000dee47ee478ad4fc96..f9a3385e240c53eaeb55576bcc14fdc46a7084f8 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3753,7 +3753,26 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 					  cs_insn *insn, uint16_t *insn_size,
+ 					  bool batch);
+ 
+-#ifdef CAPSTONE_X86_PUBLIC_OUTPUT
++#if defined(X86_PUBLIC_INTEL_CURSOR) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE) && !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE)
++#define X86_USE_PUBLIC_INTEL_CURSOR
++#include "X86InstPrinter.h"
++#include "X86ScanAdapter.h"
++
++X86_DECODE_INLINE bool useIntelTextCursor(const cs_struct *handle)
++{
++	return handle->arch == CS_ARCH_X86 && !handle->no_text &&
++	       handle->printer == X86_Intel_printInst && !handle->skipdata &&
++	       (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64);
++}
++#endif
++
++#ifdef X86_USE_PUBLIC_INTEL_CURSOR
++static inline bool readPublicTextRecord(cs_struct *, const uint8_t *, size_t,
++					cs_insn *, uint16_t *, bool);
++#define CS_DECODE_OUTPUT_MISS readPublicTextRecord
++#elif defined(CAPSTONE_X86_PUBLIC_OUTPUT)
+ #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
+ #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+ #define CS_PUBLIC_FIXED_RECORD
+@@ -3761,6 +3780,33 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ #define CS_DECODE_SCAN_IMPL decodeIteratorScan
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_SCAN_IMPL
++
++#ifdef X86_USE_PUBLIC_INTEL_CURSOR
++/* The public iterator owns its cursors and has already hidden disabled detail.
++ * The private reader advances local cursors and shares the same full fallback. */
++static __attribute__((noinline)) bool
++readIntelCursorRecord(cs_struct *handle, const uint8_t *code, size_t size,
++		      cs_insn *insn, uint16_t *length)
++{
++	const csh ud = (csh)(uintptr_t)handle;
++	uint64_t address = insn->address;
++	bool decoded = handle->mode == CS_MODE_32 ?
++		X86_disasmIter32(ud, &code, &size, &address, insn) :
++		X86_disasmIterText(ud, &code, &size, &address, insn);
++	if (decoded)
++		*length = insn->size;
++	return decoded;
++}
++
++CS_DECODE_INLINE bool readPublicTextRecord(cs_struct *handle, const uint8_t *code,
++					   size_t size, cs_insn *insn,
++					   uint16_t *length, bool batch)
++{
++	if (!batch && useIntelTextCursor(handle))
++		return readIntelCursorRecord(handle, code, size, insn, length);
++	return cs_decode_full_insn(handle, code, size, insn, length, batch);
++}
++#endif
+ #ifdef CS_DECODE_OUTPUT_MISS
+ #undef CS_DECODE_OUTPUT_MISS
+ #endif
