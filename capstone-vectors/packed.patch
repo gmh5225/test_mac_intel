@@ -1,394 +1,316 @@
-diff --git a/arch/X86/X86EvexMemoryOutput.c b/arch/X86/X86EvexMemoryOutput.c
-index 270683ba..98a6a98f 100644
---- a/arch/X86/X86EvexMemoryOutput.c
-+++ b/arch/X86/X86EvexMemoryOutput.c
-@@ -33,13 +33,16 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 			       uint16_t *insn_size,
- 			       const struct X86SimpleRegister *regs)
+diff --git a/arch/X86/X86GenVectorOutput.inc b/arch/X86/X86GenVectorOutput.inc
+index 5e64da453cf352f7390f6a42a087a3f9b5d6ee93..10432ed3ba922ca8d9824c5fa3591fbd6a083bd5 100644
+--- a/arch/X86/X86GenVectorOutput.inc
++++ b/arch/X86/X86GenVectorOutput.inc
+@@ -808,108 +808,102 @@ static const uint8_t legacy_register_plans[256] = {
+ 	0, 69, 70, 71, 72, 73, 74, 0, 75, 76, 77, 78, 79, 80, 81, 0,
+ };
+ #ifdef X86_VECTOR_REGISTER_TOKENS
+-static const struct X86SimpleRegister vector_register_tokens[3][32] = {
+-	{
+-		{ 122, 4, ", xmm0" },
+-		{ 123, 4, ", xmm1" },
+-		{ 124, 4, ", xmm2" },
+-		{ 125, 4, ", xmm3" },
+-		{ 126, 4, ", xmm4" },
+-		{ 127, 4, ", xmm5" },
+-		{ 128, 4, ", xmm6" },
+-		{ 129, 4, ", xmm7" },
+-		{ 130, 4, ", xmm8" },
+-		{ 131, 4, ", xmm9" },
+-		{ 132, 5, ", xmm10" },
+-		{ 133, 5, ", xmm11" },
+-		{ 134, 5, ", xmm12" },
+-		{ 135, 5, ", xmm13" },
+-		{ 136, 5, ", xmm14" },
+-		{ 137, 5, ", xmm15" },
+-		{ 138, 5, ", xmm16" },
+-		{ 139, 5, ", xmm17" },
+-		{ 140, 5, ", xmm18" },
+-		{ 141, 5, ", xmm19" },
+-		{ 142, 5, ", xmm20" },
+-		{ 143, 5, ", xmm21" },
+-		{ 144, 5, ", xmm22" },
+-		{ 145, 5, ", xmm23" },
+-		{ 146, 5, ", xmm24" },
+-		{ 147, 5, ", xmm25" },
+-		{ 148, 5, ", xmm26" },
+-		{ 149, 5, ", xmm27" },
+-		{ 150, 5, ", xmm28" },
+-		{ 151, 5, ", xmm29" },
+-		{ 152, 5, ", xmm30" },
+-		{ 153, 5, ", xmm31" },
+-	},
+-	{
+-		{ 154, 4, ", ymm0" },
+-		{ 155, 4, ", ymm1" },
+-		{ 156, 4, ", ymm2" },
+-		{ 157, 4, ", ymm3" },
+-		{ 158, 4, ", ymm4" },
+-		{ 159, 4, ", ymm5" },
+-		{ 160, 4, ", ymm6" },
+-		{ 161, 4, ", ymm7" },
+-		{ 162, 4, ", ymm8" },
+-		{ 163, 4, ", ymm9" },
+-		{ 164, 5, ", ymm10" },
+-		{ 165, 5, ", ymm11" },
+-		{ 166, 5, ", ymm12" },
+-		{ 167, 5, ", ymm13" },
+-		{ 168, 5, ", ymm14" },
+-		{ 169, 5, ", ymm15" },
+-		{ 170, 5, ", ymm16" },
+-		{ 171, 5, ", ymm17" },
+-		{ 172, 5, ", ymm18" },
+-		{ 173, 5, ", ymm19" },
+-		{ 174, 5, ", ymm20" },
+-		{ 175, 5, ", ymm21" },
+-		{ 176, 5, ", ymm22" },
+-		{ 177, 5, ", ymm23" },
+-		{ 178, 5, ", ymm24" },
+-		{ 179, 5, ", ymm25" },
+-		{ 180, 5, ", ymm26" },
+-		{ 181, 5, ", ymm27" },
+-		{ 182, 5, ", ymm28" },
+-		{ 183, 5, ", ymm29" },
+-		{ 184, 5, ", ymm30" },
+-		{ 185, 5, ", ymm31" },
+-	},
+-	{
+-		{ 186, 4, ", zmm0" },
+-		{ 187, 4, ", zmm1" },
+-		{ 188, 4, ", zmm2" },
+-		{ 189, 4, ", zmm3" },
+-		{ 190, 4, ", zmm4" },
+-		{ 191, 4, ", zmm5" },
+-		{ 192, 4, ", zmm6" },
+-		{ 193, 4, ", zmm7" },
+-		{ 194, 4, ", zmm8" },
+-		{ 195, 4, ", zmm9" },
+-		{ 196, 5, ", zmm10" },
+-		{ 197, 5, ", zmm11" },
+-		{ 198, 5, ", zmm12" },
+-		{ 199, 5, ", zmm13" },
+-		{ 200, 5, ", zmm14" },
+-		{ 201, 5, ", zmm15" },
+-		{ 202, 5, ", zmm16" },
+-		{ 203, 5, ", zmm17" },
+-		{ 204, 5, ", zmm18" },
+-		{ 205, 5, ", zmm19" },
+-		{ 206, 5, ", zmm20" },
+-		{ 207, 5, ", zmm21" },
+-		{ 208, 5, ", zmm22" },
+-		{ 209, 5, ", zmm23" },
+-		{ 210, 5, ", zmm24" },
+-		{ 211, 5, ", zmm25" },
+-		{ 212, 5, ", zmm26" },
+-		{ 213, 5, ", zmm27" },
+-		{ 214, 5, ", zmm28" },
+-		{ 215, 5, ", zmm29" },
+-		{ 216, 5, ", zmm30" },
+-		{ 217, 5, ", zmm31" },
+-	},
++static const char vector_register_tokens[96][8] = {
++	", xmm0",
++	", xmm1",
++	", xmm2",
++	", xmm3",
++	", xmm4",
++	", xmm5",
++	", xmm6",
++	", xmm7",
++	", xmm8",
++	", xmm9",
++	", xmm10",
++	", xmm11",
++	", xmm12",
++	", xmm13",
++	", xmm14",
++	", xmm15",
++	", xmm16",
++	", xmm17",
++	", xmm18",
++	", xmm19",
++	", xmm20",
++	", xmm21",
++	", xmm22",
++	", xmm23",
++	", xmm24",
++	", xmm25",
++	", xmm26",
++	", xmm27",
++	", xmm28",
++	", xmm29",
++	", xmm30",
++	", xmm31",
++	", ymm0",
++	", ymm1",
++	", ymm2",
++	", ymm3",
++	", ymm4",
++	", ymm5",
++	", ymm6",
++	", ymm7",
++	", ymm8",
++	", ymm9",
++	", ymm10",
++	", ymm11",
++	", ymm12",
++	", ymm13",
++	", ymm14",
++	", ymm15",
++	", ymm16",
++	", ymm17",
++	", ymm18",
++	", ymm19",
++	", ymm20",
++	", ymm21",
++	", ymm22",
++	", ymm23",
++	", ymm24",
++	", ymm25",
++	", ymm26",
++	", ymm27",
++	", ymm28",
++	", ymm29",
++	", ymm30",
++	", ymm31",
++	", zmm0",
++	", zmm1",
++	", zmm2",
++	", zmm3",
++	", zmm4",
++	", zmm5",
++	", zmm6",
++	", zmm7",
++	", zmm8",
++	", zmm9",
++	", zmm10",
++	", zmm11",
++	", zmm12",
++	", zmm13",
++	", zmm14",
++	", zmm15",
++	", zmm16",
++	", zmm17",
++	", zmm18",
++	", zmm19",
++	", zmm20",
++	", zmm21",
++	", zmm22",
++	", zmm23",
++	", zmm24",
++	", zmm25",
++	", zmm26",
++	", zmm27",
++	", zmm28",
++	", zmm29",
++	", zmm30",
++	", zmm31",
+ };
+ #endif
+diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
+index 78aa02ca7b367f619329547aec6bfe2b768c3a0b..d79cd4a743d71dc1421ffffe1a6e111a77f76a5c 100644
+--- a/arch/X86/X86VectorRegisterOutput.h
++++ b/arch/X86/X86VectorRegisterOutput.h
+@@ -10,24 +10,24 @@
+ #include "X86UnsignedImmediate.h"
+ /* The fixed register rows contain two or three operands. Their spellings
+  * and optional immediate fit in the already cleared public operand buffer. */
+-static inline char *appendVectorRegisterToken(char *out,
+-					      const struct X86SimpleRegister *reg,
+-					      bool first)
++static inline char *appendVectorRegisterToken(char *out, unsigned index,
++					     bool first)
  {
--	if (size < 6 || (code[1] & 15) != 1 || (code[2] & 0xfc) != 0xfc ||
--	    (code[3] & 0x9f) != 8 || (code[4] & 0xef) != 0x6f)
-+	if (size < 6 || (code[1] & 15) != 1 || (code[2] & 0x7c) != 0x7c ||
-+	    (code[3] & 0x9f) != 8)
- 		return false;
--	const unsigned pp = code[2] & 3, ll = code[3] >> 5;
-+	const unsigned opcode = evex_memory_opcodes[code[4]];
-+	const unsigned wpp = ((code[2] >> 5) & 4) | (code[2] & 3);
-+	const unsigned form = evex_memory_prefixes[opcode >> 1][wpp];
-+	const unsigned ll = code[3] >> 5;
- 	const uint8_t modrm = code[5];
- 	const unsigned mod = modrm >> 6, rm = modrm & 7;
--	if (pp < 1 || pp > 2 || ll >= 3 || mod == 3)
-+	if (!form || ll >= 3 || mod == 3)
- 		return false;
- 	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
- 	const bool sib = rm == 4, rip = !mod && rm == 5;
-@@ -48,11 +51,9 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 	const unsigned length = offset + disp_size;
- 	if (size < length || (sib && ((rxb & 2) || code[6] != 0x24)))
- 		return false;
--	const unsigned store = (code[4] >> 4) & 1;
-+	const unsigned store = opcode & 1;
- 	const struct EvexMemoryOutputRow *row =
--		&evex_memory_rows[pp - 1][store][ll];
--	if (!row->id)
--		return false;
-+		&evex_memory_rows[form - 1][store][ll];
- 	const unsigned number = ((modrm >> 3) & 7) | ((rxb & 4) << 1) |
- 				(~(unsigned)code[1] & 16);
- 	const struct X86SimpleRegister *base = &regs[rm | ((rxb & 1) << 3)];
-@@ -96,7 +97,7 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 		memcpy(d->groups, row->groups, sizeof(row->groups));
- 		cs_x86 *x = &d->x86;
- 		memcpy(x->opcode, code, sizeof(x->opcode));
--		x->rex = (uint8_t)(0x48 | rxb);
-+		x->rex = (uint8_t)(0x40 | ((code[2] >> 4) & 8) | rxb);
- 		x->addr_size = 8;
- 		x->modrm = modrm;
- 		x->encoding.modrm_offset = 5;
-diff --git a/arch/X86/X86GenEvexMemoryOutput.inc b/arch/X86/X86GenEvexMemoryOutput.inc
-index ab92c291..4e8ea1a8 100644
---- a/arch/X86/X86GenEvexMemoryOutput.inc
-+++ b/arch/X86/X86GenEvexMemoryOutput.inc
-@@ -1,10 +1,34 @@
- /* Generated by suite/synctools/x86_vector_output.cpp --evex-memory. */
-+static const uint8_t evex_memory_opcodes[256] X86_EVEX_MEMORY_DATA = {
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	4, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 6, 7, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+};
-+static const uint8_t evex_memory_prefixes[][8] X86_EVEX_MEMORY_DATA = {
-+	{ 0, 0, 0, 0, 0, 0, 0, 0, },
-+	{ 0, 3, 4, 5, 0, 1, 2, 6, },
-+	{ 7, 0, 0, 0, 0, 8, 0, 0, },
-+	{ 9, 0, 0, 0, 0, 10, 0, 0, },
-+};
- struct EvexMemoryOutputRow {
- 	uint16_t id;
- 	char mnemonic[16];
- 	uint8_t group_count, groups[4], access[2];
- };
--static const struct EvexMemoryOutputRow evex_memory_rows[2][2][3] X86_EVEX_MEMORY_DATA = {
-+static const struct EvexMemoryOutputRow evex_memory_rows[][2][3] X86_EVEX_MEMORY_DATA = {
- 	{
- 		{
- 			{ X86_INS_VMOVDQA64, "vmovdqa64", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-@@ -29,4 +53,100 @@ static const struct EvexMemoryOutputRow evex_memory_rows[2][2][3] X86_EVEX_MEMOR
- 			{ X86_INS_VMOVDQU64, "vmovdqu64", 1, { 134, 0, 0, 0 }, { 2, 1 } },
- 		},
- 	},
-+	{
-+		{
-+			{ X86_INS_VMOVDQA32, "vmovdqa32", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQA32, "vmovdqa32", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQA32, "vmovdqa32", 1, { 134, 0, 0, 0 }, { 2, 1 } },
-+		},
-+		{
-+			{ X86_INS_VMOVDQA32, "vmovdqa32", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQA32, "vmovdqa32", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQA32, "vmovdqa32", 1, { 134, 0, 0, 0 }, { 2, 1 } },
-+		},
-+	},
-+	{
-+		{
-+			{ X86_INS_VMOVDQU32, "vmovdqu32", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQU32, "vmovdqu32", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQU32, "vmovdqu32", 1, { 134, 0, 0, 0 }, { 2, 1 } },
-+		},
-+		{
-+			{ X86_INS_VMOVDQU32, "vmovdqu32", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQU32, "vmovdqu32", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQU32, "vmovdqu32", 1, { 134, 0, 0, 0 }, { 2, 1 } },
-+		},
-+	},
-+	{
-+		{
-+			{ X86_INS_VMOVDQU8, "vmovdqu8", 2, { 164, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQU8, "vmovdqu8", 2, { 164, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQU8, "vmovdqu8", 1, { 164, 0, 0, 0 }, { 2, 1 } },
-+		},
-+		{
-+			{ X86_INS_VMOVDQU8, "vmovdqu8", 2, { 164, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQU8, "vmovdqu8", 2, { 164, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQU8, "vmovdqu8", 1, { 164, 0, 0, 0 }, { 2, 1 } },
-+		},
-+	},
-+	{
-+		{
-+			{ X86_INS_VMOVDQU16, "vmovdqu16", 2, { 164, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQU16, "vmovdqu16", 2, { 164, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQU16, "vmovdqu16", 1, { 164, 0, 0, 0 }, { 2, 1 } },
-+		},
-+		{
-+			{ X86_INS_VMOVDQU16, "vmovdqu16", 2, { 164, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQU16, "vmovdqu16", 2, { 164, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVDQU16, "vmovdqu16", 1, { 164, 0, 0, 0 }, { 2, 1 } },
-+		},
-+	},
-+	{
-+		{
-+			{ X86_INS_VMOVUPS, "vmovups", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVUPS, "vmovups", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVUPS, "vmovups", 1, { 134, 0, 0, 0 }, { 2, 1 } },
-+		},
-+		{
-+			{ X86_INS_VMOVUPS, "vmovups", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVUPS, "vmovups", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVUPS, "vmovups", 1, { 134, 0, 0, 0 }, { 2, 1 } },
-+		},
-+	},
-+	{
-+		{
-+			{ X86_INS_VMOVUPD, "vmovupd", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVUPD, "vmovupd", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVUPD, "vmovupd", 1, { 134, 0, 0, 0 }, { 2, 1 } },
-+		},
-+		{
-+			{ X86_INS_VMOVUPD, "vmovupd", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVUPD, "vmovupd", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVUPD, "vmovupd", 1, { 134, 0, 0, 0 }, { 2, 1 } },
-+		},
-+	},
-+	{
-+		{
-+			{ X86_INS_VMOVAPS, "vmovaps", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVAPS, "vmovaps", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVAPS, "vmovaps", 1, { 134, 0, 0, 0 }, { 2, 1 } },
-+		},
-+		{
-+			{ X86_INS_VMOVAPS, "vmovaps", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVAPS, "vmovaps", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVAPS, "vmovaps", 1, { 134, 0, 0, 0 }, { 2, 1 } },
-+		},
-+	},
-+	{
-+		{
-+			{ X86_INS_VMOVAPD, "vmovapd", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVAPD, "vmovapd", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVAPD, "vmovapd", 1, { 134, 0, 0, 0 }, { 2, 1 } },
-+		},
-+		{
-+			{ X86_INS_VMOVAPD, "vmovapd", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVAPD, "vmovapd", 2, { 134, 166, 0, 0 }, { 2, 1 } },
-+			{ X86_INS_VMOVAPD, "vmovapd", 1, { 134, 0, 0, 0 }, { 2, 1 } },
-+		},
-+	},
- };
-diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
-index d728cd64..183605d1 100644
---- a/suite/synctools/x86_vector_output.cpp
-+++ b/suite/synctools/x86_vector_output.cpp
-@@ -1026,21 +1026,62 @@ void emit_evex_scan(Decoder &decoder, const std::map<unsigned, WidthRows> &ids)
++	const char *name = vector_register_tokens[index];
++	const unsigned length = 4 + ((index & 31) >= 10);
+ 	if (first) {
+-		memcpy(out, reg->name + 2, sizeof(reg->name) - 2);
+-		return out + reg->length;
++		memcpy(out, name + 2, sizeof(vector_register_tokens[0]) - 2);
++		return out + length;
+ 	}
+-	memcpy(out, reg->name, sizeof(reg->name));
+-	return out + 2 + reg->length;
++	memcpy(out, name, sizeof(vector_register_tokens[0]));
++	return out + 2 + length;
  }
  
- // Derive the metadata and verify the complete operand record for the
--// unmasked EVEX.128/256/512.66/F3.0F.W1 packed load and store forms.
-+// unmasked EVEX packed load and store forms with full-vector memory tuples.
- void emit_evex_memory(Decoder &decoder)
+-static inline void setVectorRegisterOperand(cs_x86_op *op,
+-					    const struct X86SimpleRegister *reg,
+-					    unsigned width, uint8_t access)
++static inline void setVectorRegisterOperand(cs_x86_op *op, unsigned index,
++					   unsigned width, uint8_t access)
  {
-+	constexpr uint8_t opcodes[][2] = { { 0x6f, 0x7f },
-+					   { 0x10, 0x11 },
-+					   { 0x28, 0x29 } };
-+	// Each form requires the reserved vvvv field and its exact W and pp.
-+	struct FormPrefix {
-+		unsigned pair;
-+		uint8_t prefix;
-+	};
-+	constexpr FormPrefix forms[] = {
-+		{ 0, 0xfd }, { 0, 0xfe }, { 0, 0x7d }, { 0, 0x7e }, { 0, 0x7f },
-+		{ 0, 0xff }, { 1, 0x7c }, { 1, 0xfd }, { 2, 0x7c }, { 2, 0xfd },
-+	};
-+	// Zero in either index denotes an opcode or prefix handled by the general printer.
-+	std::array<unsigned, 256> opcode_index{};
-+	std::array<std::array<unsigned, 8>, 4> prefix_index{};
-+	for (unsigned pair = 0; pair < 3; ++pair)
-+		for (unsigned store = 0; store < 2; ++store)
-+			opcode_index[opcodes[pair][store]] =
-+				2 * (pair + 1) + store;
-+	for (unsigned i = 0; i < sizeof(forms) / sizeof(forms[0]); ++i) {
-+		const auto &form = forms[i];
-+		const auto key = ((form.prefix >> 5) & 4) | (form.prefix & 3);
-+		prefix_index[form.pair + 1][key] = i + 1;
-+	}
-+	std::puts(
-+		"static const uint8_t evex_memory_opcodes[256] X86_EVEX_MEMORY_DATA = {");
-+	for (unsigned i = 0; i < opcode_index.size(); i += 16) {
-+		std::printf("\t");
-+		for (unsigned j = 0; j < 16; ++j)
-+			std::printf("%s%u,", j ? " " : "", opcode_index[i + j]);
-+		std::putchar('\n');
-+	}
-+	std::puts(
-+		"};\nstatic const uint8_t evex_memory_prefixes[][8] X86_EVEX_MEMORY_DATA = {");
-+	for (const auto &prefixes : prefix_index) {
-+		std::printf("\t{");
-+		for (auto plan : prefixes)
-+			std::printf(" %u,", plan);
-+		std::puts(" },");
-+	}
-+	std::puts("};");
- 	std::puts(
--		"struct EvexMemoryOutputRow {\n\tuint16_t id;\n\tchar mnemonic[16];\n\tuint8_t group_count, groups[4], access[2];\n};\nstatic const struct EvexMemoryOutputRow evex_memory_rows[2][2][3] X86_EVEX_MEMORY_DATA = {");
--	for (unsigned pp = 1; pp <= 2; ++pp) {
-+		"struct EvexMemoryOutputRow {\n\tuint16_t id;\n\tchar mnemonic[16];\n\tuint8_t group_count, groups[4], access[2];\n};\nstatic const struct EvexMemoryOutputRow evex_memory_rows[][2][3] X86_EVEX_MEMORY_DATA = {");
-+	for (const auto &form : forms) {
- 		std::puts("\t{");
- 		for (unsigned store = 0; store < 2; ++store) {
- 			std::puts("\t\t{");
- 			for (unsigned ll = 0; ll < 3; ++ll) {
- 				uint8_t bytes[] = { 0x62,
- 						    0xf1,
--						    uint8_t(0xfc | pp),
-+						    form.prefix,
- 						    uint8_t(ll << 5 | 8),
--						    uint8_t(0x6f | store << 4),
-+						    opcodes[form.pair][store],
- 						    0x58,
- 						    1 };
- 				unsigned id =
-@@ -1059,7 +1100,7 @@ void emit_evex_memory(Decoder &decoder)
- 						"unexpected EVEX packed move metadata");
- 				cs_x86 x{};
- 				std::copy_n(bytes, 4, x.opcode);
--				x.rex = 0x48;
-+				x.rex = uint8_t(0x40 | (form.prefix >> 7) << 3);
- 				x.addr_size = 8;
- 				x.modrm = bytes[5];
- 				x.disp = 16 << ll;
-diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
-index a1a212e6..bec5d559 100644
---- a/tests/unit/x86_simple_output.c
-+++ b/tests/unit/x86_simple_output.c
-@@ -567,52 +567,77 @@ static bool check_evex_memory_moves(csh handles[2])
- 	static const uint32_t displacements[] = {
- 		0, 1, 0x7f, 0x80, 0xff, 0x80000000, 0x7fffffff, 0xffffffff
- 	};
--	for (unsigned pp = 1; pp <= 2; ++pp)
--		for (unsigned store = 0; store < 2; ++store)
--			for (unsigned ll = 0; ll < 4; ++ll)
--				for (unsigned ext = 0; ext < 16; ++ext)
--					for (unsigned mr = 0; mr < 256; ++mr) {
--						const unsigned sib =
--							(mr & 7) == 4 &&
--							mr < 0xc0;
--						uint8_t bytes[11] = {
--							0x62,
--							(uint8_t)(ext << 4 | 1),
--							(uint8_t)(0xfc | pp),
--							(uint8_t)(ll << 5 | 8),
--							(uint8_t)(0x6f |
--								  store << 4),
--							(uint8_t)mr,
--							0x24
--						};
--						const uint32_t value =
--							displacements[(mr + ext) %
--								      8];
--						for (unsigned n = 0; n < 4; ++n)
--							bytes[6 + sib + n] =
--								(uint8_t)(value >>
--									  (8 *
--									   n));
--						if (!compare(handles, bytes,
--							     sizeof(bytes),
--							     mr + ext) ||
--						    !compare(
--							    handles, bytes,
--							    (mr + ext) %
-+	// Exercise the float and integer move families, including rejected W/pp combinations.
-+	static const uint8_t opcodes[][2] = { { 0x6f, 0x7f },
-+					      { 0x10, 0x11 },
-+					      { 0x28, 0x29 } };
-+	for (unsigned kind = 0; kind < 3; ++kind)
-+		for (unsigned wpp = 0; wpp < 8; ++wpp)
-+			for (unsigned store = 0; store < 2; ++store)
-+				for (unsigned ll = 0; ll < 4; ++ll)
-+					for (unsigned ext = 0; ext < 16; ++ext)
-+						for (unsigned mr = 0; mr < 256;
-+						     ++mr) {
-+							const unsigned sib =
-+								(mr & 7) == 4 &&
-+								mr < 0xc0;
-+							uint8_t bytes[11] = {
-+								0x62,
-+								(uint8_t)(ext << 4 |
-+									  1),
-+								(uint8_t)(0x7c |
-+									  ((wpp &
-+									    4)
-+									   << 5) |
-+									  (wpp &
-+									   3)),
-+								(uint8_t)(ll << 5 |
-+									  8),
-+								opcodes[kind]
-+								       [store],
-+								(uint8_t)mr,
-+								0x24
-+							};
-+							const uint32_t value =
-+								displacements
-+									[(mr +
-+									  ext) %
-+									 8];
-+							for (unsigned n = 0;
-+							     n < 4; ++n)
-+								bytes[6 + sib +
-+								      n] =
-+									(uint8_t)(value >>
-+										  (8 *
-+										   n));
-+							if (!compare(
-+								    handles,
-+								    bytes,
- 								    sizeof(bytes),
--							    ll))
--							return false;
--					}
-+								    mr + ext) ||
-+							    !compare(
-+								    handles,
-+								    bytes,
-+								    (mr + ext) %
-+									    sizeof(bytes),
-+								    ll))
-+								return false;
-+						}
- 	/* Sweep reserved fields, masks, W, map and both neighboring opcodes. */
- 	uint8_t bytes[] = { 0x62, 0xf1, 0xfe, 0x48, 0x6f, 0x58, 0x80 };
--	for (unsigned field = 1; field <= 4; ++field) {
--		const uint8_t save = bytes[field];
--		for (unsigned value = 0; value < 256; ++value) {
--			bytes[field] = (uint8_t)value;
--			if (!compare(handles, bytes, sizeof(bytes), value))
--				return false;
-+	for (unsigned kind = 0; kind < 3; ++kind) {
-+		bytes[2] = kind == 0 ? 0xfe : 0x7c;
-+		bytes[4] = opcodes[kind][0];
-+		for (unsigned field = 1; field <= 4; ++field) {
-+			const uint8_t save = bytes[field];
-+			for (unsigned value = 0; value < 256; ++value) {
-+				bytes[field] = (uint8_t)value;
-+				if (!compare(handles, bytes, sizeof(bytes),
-+					     value))
-+					return false;
-+			}
-+			bytes[field] = save;
- 		}
--		bytes[field] = save;
+ 	op->type = X86_OP_REG;
+-	op->reg = (x86_reg)reg->reg;
++	op->reg = (x86_reg)(X86_REG_XMM0 + index);
+ 	op->access = (cs_ac_type)access;
+ 	op->size = (uint8_t)(16 << width);
+ }
+@@ -49,14 +49,13 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+ #ifdef X86_VECTOR_REGISTER_TOKENS
+ 	/* Every admitted row has two registers and may have a third. */
+-	const struct X86SimpleRegister *bank = vector_register_tokens[ll];
+-	const struct X86SimpleRegister *first =
+-		&vector_register_tokens[first_ll][regs[0]];
+-	const struct X86SimpleRegister *second = &bank[regs[1]];
+-	const struct X86SimpleRegister *third = reg_count == 3 ? &bank[regs[2]] : NULL;
++	const unsigned bank = ll * 32;
++	const unsigned first = first_ll * 32 + regs[0];
++	const unsigned second = bank + regs[1];
++	const unsigned third = reg_count == 3 ? bank + regs[2] : 0;
+ 	char *out = appendVectorRegisterToken(insn->op_str, first, true);
+ 	out = appendVectorRegisterToken(out, second, false);
+-	if (third)
++	if (reg_count == 3)
+ 		out = appendVectorRegisterToken(out, third, false);
+ #else
+ 	char *out = writeVectorRegister(insn->op_str, first_ll, regs[0]);
+@@ -97,7 +96,7 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ #ifdef X86_VECTOR_REGISTER_TOKENS
+ 		setVectorRegisterOperand(&x->operands[0], first, first_ll, row->access[0]);
+ 		setVectorRegisterOperand(&x->operands[1], second, ll, row->access[1]);
+-		if (third)
++		if (reg_count == 3)
+ 			setVectorRegisterOperand(&x->operands[2], third, ll, row->access[2]);
+ #else
+ 		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index daef1a62aa404536b5d955aaaca0df270fc07c5b..c744471e88836b2dd39c85ea597962236d8c1691 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -2538,19 +2538,20 @@ void emit_evex_shifts(Decoder &decoder)
+ 
+ void emit_vector_register_tokens(const Decoder &decoder)
+ {
+-	const x86_reg banks[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
++	static_assert(X86_REG_XMM31 == X86_REG_XMM0 + 31 &&
++		      X86_REG_YMM0 == X86_REG_XMM0 + 32 &&
++		      X86_REG_YMM31 == X86_REG_XMM0 + 63 &&
++		      X86_REG_ZMM0 == X86_REG_XMM0 + 64 &&
++		      X86_REG_ZMM31 == X86_REG_XMM0 + 95);
+ 	std::puts("#ifdef X86_VECTOR_REGISTER_TOKENS\n"
+-		  "static const struct X86SimpleRegister vector_register_tokens[3][32] = {");
+-	for (auto base : banks) {
+-		std::puts("\t{");
+-		for (unsigned i = 0; i < 32; ++i) {
+-			const unsigned reg = unsigned(base) + i;
+-			const char *name = cs_reg_name(decoder.handle, reg);
+-			if (!name || !*name || std::strlen(name) + 2 >= 8)
+-				throw std::runtime_error("unrepresentable vector register name");
+-			std::printf("\t\t{ %u, %zu, \", %s\" },\n", reg, std::strlen(name), name);
+-		}
+-		std::puts("\t},");
++		  "static const char vector_register_tokens[96][8] = {");
++	const char *banks[] = { "xmm", "ymm", "zmm" };
++	for (unsigned index = 0; index < 96; ++index) {
++		const char *name = cs_reg_name(decoder.handle, X86_REG_XMM0 + index);
++		const std::string spelling = banks[index / 32] + std::to_string(index % 32);
++		if (!name || spelling != name)
++			throw std::runtime_error("unexpected vector register spelling");
++		std::printf("\t\", %s\",\n", name);
  	}
- 	return true;
+ 	std::puts("};\n#endif");
  }

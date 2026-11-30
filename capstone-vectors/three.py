@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'late', 'early')
+    stages=('base', 'natural', 'packed')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -59,15 +59,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
         # Count work in separate images and restore the archive used for the timings.
-        paths=[base/'cs.c',base/'arch/X86/X86VectorFallback64.c',base/'arch/X86/X86VexRegisterImmediate.c']
+        paths=[base/'cs.c',base/'arch/X86/X86VectorOutput.c',base/'arch/X86/X86VectorRegisterOutput.h']
         saved=[p.read_text()for p in paths];core,miss,record=saved
         mark='\t\tMCInst_InitX86(&mci);';assert core.count(mark)==1
         paths[0].write_text(core.replace(mark,'\t\textern unsigned long long path_count[3]; ++path_count[2];\n'+mark))
-        at=miss.index('{',miss.index('X86_decodeOutputMiss64(cs_struct'))+1
-        paths[1].write_text(miss[:at]+'\n\textern unsigned long long path_count[3]; ++path_count[0];'+miss[at:])
-        func='X86_writeVexRegisterImmediate('
-        at=record.index('{',record.index(func))+1
-        paths[2].write_text(record[:at]+'\n\textern unsigned long long path_count[3]; ++path_count[1];'+record[at:])
+        paths[1].write_text('#define TRACE_ACCEPTED_VECTOR_REGISTERS\\n'.replace('\\n','\n')+miss)
+        mark='\tconst unsigned len = prefix + 2 + row->immediate;';assert record.count(mark)==1
+        probe='#ifdef TRACE_ACCEPTED_VECTOR_REGISTERS\n\textern unsigned long long path_count[3]; ++path_count[1]; if (insn->detail) ++path_count[0];\n#endif\n'
+        paths[2].write_text(record.replace(mark,probe+mark))
         sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
         visits=w/'visits';sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'records.cpp',lib,*flags,'-o',visits],check=True)
         stats={}
