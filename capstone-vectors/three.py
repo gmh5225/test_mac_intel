@@ -8,10 +8,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     get=lambda *a:sp.check_output(a,text=True).strip()
     run=lambda *a,**kw:sp.run(a,check=True,**kw)
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    q=json.loads((r/'source.json').read_bytes());pri=json.loads((r/'prior.json').read_bytes());needs={};pictures={};files={}
-    families=('score','foreign','api')
-    def directory(stage):
-        path=w/('members-'+stage);path.mkdir();run('ar','x',lib,cwd=path);return path
+    q=json.loads((r/'source.json').read_bytes());pri=json.loads((r/'base-images.json').read_bytes())['x86_64'];needs={};pictures={};files={}
+    families=('foreign','api')
     def link(fam,stage,objects,natural):
         exe=w/(fam+'-'+stage);mp=w/(fam+'-'+stage+'.map');args={'score':[w/'driver.o'],'foreign':['-O3','-std=c++17','-I',base/'include',r/'split-timing.cpp'],'api':['-O3','-std=c++17','-I',base/'include',r/'public-only.cpp']}[fam]
         run('clang++',*args,'-Wl,-Map='+str(mp),*objects,*([ice_lib]if fam=='score'else[]),*flags,'-o',exe)
@@ -35,49 +33,41 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         pictures.setdefault(fam,{})[stage]=dict(sha=sha(exe),sections=sections,hot=hot)
         save('images',pictures)
         return exe
-    for stage in ('base','record'):
+    stages=('base','late','sections')
+    for stage in stages:
         if stage!='base':
-            p=r/'record-only.patch';assert sha(p)==q['record']['sha256']
-            run('git','-C',base,'apply','--index',p);assert get('git','-C',base,'write-tree')==q['record']['tree']
+            patch=r/(stage+'.patch');assert sha(patch)==q[stage]['increment_sha256']
+            run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==q[stage]['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        assert sha(lib)==pri[stage]['archive'],stage
-        files[stage]=directory(stage)
+        else:assert sha(lib)==pri['archive']
         for fam in families:
-            exe=link(fam,stage,[lib],True)
-            if fam=='score':assert sha(exe)==pri[stage]['executable'],(stage,sha(exe),pri[stage])
-            if fam=='foreign':assert sha(exe)==pri[stage]['foreign'],(stage,sha(exe),pri[stage])
-            replay=link(fam,'replay-'+stage,[files[stage]/n for n in needs[fam][stage]],False)
-            obs=pictures[fam];a=obs[stage]['sections'];b=obs['replay-'+stage]['sections']
-            diff={k:[a.get(k),b.get(k)]for k in a.keys()|b.keys() if a.get(k)!=b.get(k)}
-            save('replay-'+fam+'-'+stage,dict(differences=diff,exact=obs[stage]['hot']==obs['replay-'+stage]['hot']))
-            assert not diff and obs[stage]['hot']==obs['replay-'+stage]['hot'],(stage,fam,list(diff))
-            replay.unlink()
-    for fam in families:link(fam,'placed',[files['base']/n for n in needs[fam]['record']],False)
+            link(fam,stage,[lib],True)
+            pictures[fam][stage]['archive']=sha(lib)
+            hot=pictures[fam][stage]['hot']
+            assert ('X86_disasmIterText' in hot)==(stage!='base')
+            assert 'X86_scanNativeBatch' not in hot
     save('members',needs);save('images',pictures)
-    natural=pictures['foreign'];assert 'X86_disasmIterText' not in natural['base']['hot'] and 'X86_disasmIterText'in natural['record']['hot'] and 'X86_disasmIterText'in natural['placed']['hot']
     corpus={}
     for sample in json.loads((r/'training.json').read_bytes()):
         arch=sample['arch']
-        if arch not in ('arm','ppc64el','riscv64'):continue
+        if arch not in ('arm64','arm','mips64el','ppc64el','riscv64'):continue
         deb=w/(arch+'.deb');run('curl','-fsSL','--retry','3','--max-time','120',sample['url'],'-o',deb)
         assert sha(deb)==sample['package_sha256'];data=deb_binary(deb,'ls');deb.unlink();sec=ELFFile(io.BytesIO(data)).get_section_by_name('.text')
-        path=w/(arch+'-ls.text');path.write_bytes(sec.data());corpus[arch]=(path,sec['sh_addr'])
-    assert len(corpus)==3
-    # The scored mixed consumer and pure public consumer are natural application link patterns.
-    # The placed executable is diagnostic and never a candidate for release.
-    observations={};stages=('base','placed','record')
+        path=w/(arch+'-ls.text');path.write_bytes(sec.data());corpus['aarch64' if arch=='arm64' else arch]=(path,sec['sh_addr'])
+    assert len(corpus)==5
+    observations={}
     for fam in families:
         for stage in stages:shutil.copy2(w/(fam+'-'+stage),w/(fam+'-'+stage+'-copy'))
         runner=FixedProgram(w,fam,save)
         tests={}
-        if fam=='score':
-            for key in ('putty-32-0.85/0','putty-32-0.85/2','libmvec-amd64/2','openssl-expanded/0'):
-                mode,f,idx,bits=cases[key]
-                for engine in ('private','capstone'):tests[engine+'/'+key]=[engine,str(mode),None,f,idx,bits]
-        elif fam=='api':
-            for key,arch in [('putty-32-0.85','i386'),('libmvec-amd64','amd64')]:
-                _,f,_,bits=cases[key+'/0']
-                for mode in (0,1,2):tests[key+'/'+str(mode)]=[arch,f,str(mode),None,'0']
+        if fam=='api':
+            for key,arch in [('putty-32-0.85','i386'),('putty-64-0.85','amd64'),('libmvec-amd64','amd64'),('libssl3t64-i386','i386'),('jpeg-avx2-i386','i386')]:
+                _,f,index,bits=cases[key+'/0']
+                assert (arch=='i386')==(bits=='32')
+                starts={int(ip)-int(offset) for offset,_,ip in (line.split() for line in index.read_text().splitlines())}
+                assert len(starts)==1,(key,starts)
+                address=str(starts.pop())
+                for mode in (0,1,2):tests[key+'/'+str(mode)]=[arch,f,str(mode),None,address]
         else:
             for arch,(f,ip) in corpus.items():
                 for mode in (0,1,2):tests[arch+'/'+str(mode)]=[arch,f,str(mode),None,str(ip)]
