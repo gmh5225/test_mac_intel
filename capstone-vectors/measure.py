@@ -80,7 +80,10 @@ try:
     index=r/'putty-complete.tsv'
     assert sha(index)=='cd0a2801739c0079643c89e82fbd0a0af727553d23e61e99ba312dc64f1042bb' and len(index.read_text().splitlines())==2430
     for mode in (0,1,2):cases['putty-complete/'+str(mode)]=(mode,binary,index,bits)
-    from three import group
-    group(r,w,base,build,lib,ice_lib,flags,save,m,cases)
+    exp=rd(r/'base-images.json')[platform.machine()]
+    assert sha(lib)==exp['archive'] and sha(w/'runner')==exp['score_program']
+    from observe import measure_all
+    measure_all(r,w,cases,save)
+    save('complete',dict(complete=True,source=q,neverd=dev,iced=m['iced_revision'],archive=sha(lib),program=sha(w/'runner'),platform=platform.machine(),cpu=get('lscpu','-J').strip()))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

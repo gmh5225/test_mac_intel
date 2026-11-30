@@ -1,7 +1,7 @@
-name: Test register-owned x86 operand formatting, real programs and complete operand records (programs)
+name: Attribute hardware cycles and retired instructions on the published formatter and both iced formatters
 on:
   push:
-    branches: [codex/register-owner-programs]
+    branches: [codex/current-formatter-counters]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: register-owner-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: released-formatter-counters-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
