@@ -1,7 +1,7 @@
-name: Verify vector operand writers on the released x86 decoder (domain)
+name: Compare one-byte vector immediate output using the full public records and real x86 programs (domain)
 on:
   push:
-    branches: [codex/integrated-vector-fields-domain]
+    branches: [codex/byte-immediate-vector-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: integrated-vector-fields-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: byte-immediate-vector-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

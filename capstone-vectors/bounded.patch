@@ -1,8 +1,8 @@
 diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
-index 78aa02ca7b367f619329547aec6bfe2b768c3a0b..e2e19d39952190d1bcbee10a7cd90f576fad3155 100644
+index b71f8d1dcb4c6f72a59b749345bc9b971985d0f7..26872c247a6540a057d5a87bad4b8e6163b7fff9 100644
 --- a/arch/X86/X86VectorRegisterOutput.h
 +++ b/arch/X86/X86VectorRegisterOutput.h
-@@ -43,7 +43,14 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+@@ -42,7 +42,14 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
  	const unsigned len = prefix + 2 + row->immediate;
  	*insn_size = insn->size = (uint16_t)len;
  	insn->id = row->id;
@@ -17,7 +17,7 @@ index 78aa02ca7b367f619329547aec6bfe2b768c3a0b..e2e19d39952190d1bcbee10a7cd90f57
  	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
  	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
  	memset(insn->op_str, 0, sizeof(insn->op_str));
-@@ -88,7 +95,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+@@ -85,7 +92,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
  		memcpy(d->groups, row->groups, sizeof(row->groups));
  		d->groups_count = row->group_count;
  		cs_x86 *x = &d->x86;
