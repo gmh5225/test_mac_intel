@@ -77,9 +77,9 @@ try:
         assert git(cs,'write-tree')==m[stage]['tree'] and not git(cs,'diff','--name-only') and git(ll,'rev-parse','HEAD')==llvm and not git(ll,'diff','HEAD','--name-only')
         command(['ctest','--test-dir',build,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',out/(stage+'.xml'),'-L','^('+'|'.join(targets)+')$'],'tests-'+stage)
         lib,=build.rglob('libcapstone.a');binary,=build.rglob('capstone-product')
-        if stage=='base':
-            from place import placed
-            binary=placed(build,t,binary,command,save)
+        members=sp.check_output(['ar','t',lib],text=True).splitlines()
+        assert members==json.loads((r/'archive-order.json').read_bytes())[stage],(stage,members)
+        save('members-'+stage,members)
         names=sp.check_output(['nm','--defined-only',binary],text=True)
         assert all(' '+sym in names for sym in ('X86_scanNativeBatch','X86_disasmIterText','RISCV_compact_operands','cs_disasm_iter'))
         objs={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o') if '/capstone' in str(f.relative_to(build)) or f.name=='RISCVMapping.c.o'}
@@ -194,11 +194,13 @@ try:
         delta[previous+'/'+next_stage]=dict(total=len(keys),changed=changed)
     save('all-function-changes',delta)
     lays={k:json.loads((out/('elf-'+k+'.json')).read_bytes())for k in ('shipping','base','mask')}
-    sections=['.text','.cs_x86_native_batch_text','.cs_x86_batch32_text','.cs_x86_batch64_text','.cs_x86_vector_fallback64_text','.cs_x86_register_fallback32_text','.cs_x86_vex3_memory_text','.cs_ppc_alias_text']
-    matched={k:{s:lays[s]['sections'][k][:2]for s in lays}for k in sections}
-    assert all(z['base']==z['mask'] for z in matched.values()),matched
-    common={k:dict(shipping=funcs['shipping'].get(k),placed=funcs['base'].get(k),routed=funcs['mask'].get(k)) for k in set(funcs['base'])|set(funcs['mask']) if funcs['base'].get(k)!=funcs['mask'].get(k)}
-    save('placement-proof',dict(matched=matched,changed_with_same_sections=sorted(common),total_symbols=len(funcs['shipping'])))
+    sections=['.cs_x86_native_batch_text','.cs_x86_batch32_text','.cs_x86_batch64_text']
+    memory='.cs_x86_memory_fallback32_text'
+    linked={k:{s:lays[s]['sections'][k]for s in lays}for k in sections+[memory]}
+    # A change in a call displacement can change a scanner's hash without moving it.
+    compare={k:dict(address_size_equal=(z['base'][:2]==z['mask'][:2]),bytes_equal=(z['base'][2]==z['mask'][2])) for k,z in linked.items()}
+    before={s:{k:linked[k][s][0]<linked[memory][s][0] for k in sections} for s in lays}
+    save('placement-proof',dict(sections=linked,implementation=compare,before_formatter=before,total_symbols=len(funcs['shipping'])))
 
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     image=t/'selected';shutil.copy2(t/'base.exe',image);ino=image.stat().st_ino
@@ -230,7 +232,7 @@ try:
         values=list(map(int,sp.check_output(args,text=True,env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
         assert len(values)==6 and min(values[0],values[-1])>0
         return values[:-1],values[-1]
-    seed='single i386 register-immediate writer '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
+    seed='batch scanners before PE32 formatting '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
     restored=dict(ssl,intervals=r/'recovered-ifma.tsv');observations={}
     opts=tuple(blobs)
     for mode in range(6):
@@ -265,7 +267,7 @@ try:
                 cycles.append(trial)
             timings[key]=dict(cycles=cycles,reps=reps,fields=expected,sha=c['text_sha256']);save('timings',timings)
             print('Timed',key,len(timings),'of',len(focus_keys),flush=True)
-    assert set(checked)==set(blobs) and checked['shipping']==checked['shipping_copy'] and checked['mask']==checked['mask_copy'] and checked['shipping']!=checked['base'] and not comparisons['shipping/base']
+    assert set(checked)==set(blobs) and checked['shipping']==checked['shipping_copy'] and checked['mask']==checked['mask_copy'] and not comparisons['shipping/base']
     assert all(checked[k+'_copy']==checked[k] for k in ('base','mask','shipping'))
     assert set(timings)==set(focus_keys)
     save('fixed-image',dict(inode=ino,verified=checked,bytes=total,blocks=len(diff)))

@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index d8683a7bf31b870c8d0d3851e7894038292b562b..434740344d98c26562a02566bbd0e3cc24a166a8 100644
+index d8683a7bf31b870c8d0d3851e7894038292b562b..a4429853bdbce1c07b582487761535d3f111da1f 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -11,6 +11,26 @@ index d8683a7bf31b870c8d0d3851e7894038292b562b..434740344d98c26562a02566bbd0e3cc
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_RECORD>")
          set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+@@ -1206,7 +1208,18 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         target_compile_definitions(capstone_x86_iter64 PRIVATE CAPSTONE_X86_NEAR_INDIRECT_OUTPUT)
+     endif()
+     set_target_properties(capstone_x86_iter64 PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+-    add_library(capstone_x86_native OBJECT arch/X86/X86MemoryFallback32.c arch/X86/X86BatchScan.c arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
++    set(capstone_x86_memory32 arch/X86/X86MemoryFallback32.c)
++    set(capstone_x86_scan arch/X86/X86BatchScan.c)
++    if(capstone_vex3_memory_output)
++        # Keep the batch scanner before the variable-size operand formatter.
++        set(capstone_x86_readers
++            "$<$<CONFIG:Release>:${capstone_x86_scan}>"
++            ${capstone_x86_memory32}
++            "$<$<NOT:$<CONFIG:Release>>:${capstone_x86_scan}>")
++    else()
++        set(capstone_x86_readers ${capstone_x86_memory32} ${capstone_x86_scan})
++    endif()
++    add_library(capstone_x86_native OBJECT ${capstone_x86_readers} arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
+     if(capstone_vex3_memory_output)
+         target_sources(capstone_x86_native PRIVATE
+             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
 diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
 index e4628bf34ab910baf596179ae2f294e814d441a7..bb9b70a25d0efbce49dce74d5c99775480233bf6 100644
 --- a/arch/X86/X86MemoryFallback32.c
