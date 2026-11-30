@@ -1,0 +1,45 @@
+diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
+index 960631e145da66efadfbafec58093c52eadb48ad..379225cac0ef72d26dc4ba05e6a9a4b66f6d8860 100644
+--- a/arch/X86/X86VectorRegisterOutput.h
++++ b/arch/X86/X86VectorRegisterOutput.h
+@@ -39,11 +39,13 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+ #ifdef X86_VECTOR_REGISTER_TOKENS
+ 	char *out = insn->op_str;
+-	for (unsigned n = 0; n != reg_count; ++n) {
+-		const unsigned width = n == 0 ? first_ll : ll;
+-		const struct X86SimpleRegister *reg =
+-			&vector_register_tokens[width][regs[n]];
+-		out = appendVectorRegisterToken(out, reg, n == 0);
++	if (!insn->detail) {
++		for (unsigned n = 0; n != reg_count; ++n) {
++			const unsigned width = n == 0 ? first_ll : ll;
++			const struct X86SimpleRegister *reg =
++				&vector_register_tokens[width][regs[n]];
++			out = appendVectorRegisterToken(out, reg, n == 0);
++		}
+ 	}
+ #else
+ 	char *out = writeVectorRegister(insn->op_str, first_ll, regs[0]);
+@@ -81,13 +83,21 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 		x->modrm = code[prefix + 1];
+ 		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
+ 		x->op_count = (uint8_t)(reg_count + row->immediate);
++#ifndef X86_VECTOR_REGISTER_TOKENS
+ 		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
+ 						 X86_REG_ZMM0 };
++#endif
+ 		for (unsigned n = 0; n != reg_count; ++n) {
+ 			cs_x86_op *op = &x->operands[n];
+ 			op->type = X86_OP_REG;
+ 			const unsigned width = n == 0 ? first_ll : ll;
++#ifdef X86_VECTOR_REGISTER_TOKENS
++			const struct X86SimpleRegister *reg = &vector_register_tokens[width][regs[n]];
++			out = appendVectorRegisterToken(out, reg, n == 0);
++			op->reg = (x86_reg)reg->reg;
++#else
+ 			op->reg = (x86_reg)(bases[width] + regs[n]);
++#endif
+ 			op->access = (cs_ac_type)row->access[n];
+ 			op->size = (uint8_t)(16 << width);
+ 		}
