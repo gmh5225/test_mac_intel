@@ -1,7 +1,7 @@
-name: Attribute work in public and private formatters to native source lines on verified real windows
+name: Profile only the warm timed interval of the exact Capstone and iced executables
 on:
   push:
-    branches: [codex/released-vector-record-costs]
+    branches: [codex/warm-native-record-work]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: real-record-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: warm-record-work-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

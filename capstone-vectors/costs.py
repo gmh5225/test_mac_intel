@@ -1,7 +1,7 @@
 """Count exclusive events inside the same release benchmark loop and attach exact matching decoder line records."""
 from collections import Counter,defaultdict
 from pathlib import Path
-import hashlib,json,re,shlex,subprocess as sp
+import hashlib,json,os,re,shlex,subprocess as sp
 from elftools.elf.elffile import ELFFile
 
 def symbols(path):
@@ -43,6 +43,11 @@ def source_maps(build,work,program,save):
             if delta:maps[fn].append((targets[0],n,delta));valid.append([fn,n,digest])
         proof[name]=dict(original_functions=len(orig),matched=valid)
         debug.unlink()
+    _,main_lo,main_size,_=exe['main'][0]
+    clocks=[v for name,ls in exe.items()if 'process_cpu_ns'in name for v in ls]
+    low,size=(clocks[0][1:3] if len(clocks)==1 else (0,0));assert len(clocks)<=1
+    cc=['clang','-shared','-fPIC','-O2','-DMAIN_LOW='+str(main_lo),'-DMAIN_HIGH='+str(main_lo+main_size),'-DCLOCK_LOW='+str(low),'-DCLOCK_HIGH='+str(low+size)]
+    sp.run([*cc,Path(__file__).with_name('interval.c'),'-ldl','-o',work/'interval.so'],check=True)
     save('source-maps',proof)
     return maps,bias
 
@@ -51,8 +56,8 @@ def costs(output,maps,bias):
     for line in output.read_text().splitlines():
         if line.startswith('positions:'):positions=line.split()[1:]
         elif line.startswith('events:'):fields=line.split()[1:]
-        elif line.startswith('fn='):fn=line[3:]
-        elif line.startswith('cfn='):callee=line[4:]
+        elif line.startswith('fn='):fn=re.sub(r"'\d+$",'',line[3:])
+        elif line.startswith('cfn='):callee=re.sub(r"'\d+$",'',line[4:])
         elif line.startswith('calls='):
             calls[callee]+=int(line[6:].split()[0]);next_edge=callee
         elif line.startswith('totals:'):total=int(line.split()[1])
@@ -76,16 +81,20 @@ def profile_work(program,index,data,bits,mode,engine,work,maps,bias,rows,spans):
     reps=2;args=[str(program),engine,str(mode),str(reps),str(data),str(index),str(bits)]
     native=list(map(int,sp.check_output(args,text=True).split()))[2:]
     assert native[0]==rows*reps and native[1]==0
-    target=work/'one.callgrind';log=work/'callgrind.log'
-    names=['_ZZ4mainENK3$_0clEj','*main*operator()*']
-    for pattern in names:
-        cmd=['valgrind','--tool=callgrind','--cache-sim=yes','--branch-sim=yes','--dump-instr=yes','--collect-jumps=no','--collect-atstart=no','--toggle-collect='+pattern,'--compress-strings=no','--compress-pos=no','--demangle='+('no'if pattern==names[0]else'yes'),'--log-file='+str(log),'--callgrind-out-file='+str(target),*args]
-        p=sp.run(cmd,capture_output=True,text=True)
-        if p.returncode:raise RuntimeError((p.returncode,p.stderr[-2000:],log.read_text()[-2000:]))
-        observed=list(map(int,p.stdout.split()))[2:];assert native==observed
-        cost=costs(target,maps,bias);target.unlink();log.unlink()
-        if cost['events'].get('Ir',0)>rows:break
-    assert cost['events'].get('Ir',0)>rows and any('main' in name for name in cost['functions']),(pattern,cost)
-    # One warm pass and two timed passes all go through the same checked outer loop.
-    return dict(**cost,observed=native,records=rows*(1+reps),spans=spans*(1+reps),toggle=pattern)
-
+    target=work/'one.callgrind';log=work/'callgrind.log';receipt=work/'markers'
+    env=dict(os.environ,LD_PRELOAD=str(work/'interval.so'),CAPSTONE_INTERVAL_RECEIPT=str(receipt))
+    def markers():
+        z=receipt.read_text().split();receipt.unlink()
+        assert len(z)==3 and z[0]=='2' and min(int(t,16)for t in z[1:])>0,z
+        return z
+    test=list(map(int,sp.check_output(args,text=True,env=env).split()))[2:]
+    native_sites=markers();assert native==test
+    cmd=['valgrind','--tool=callgrind','--cache-sim=yes','--branch-sim=yes','--dump-instr=yes','--collect-jumps=no','--collect-atstart=no','--compress-strings=no','--compress-pos=no','--demangle=no','--log-file='+str(log),'--callgrind-out-file='+str(target),*args]
+    p=sp.run(cmd,capture_output=True,text=True,env=env)
+    if p.returncode:raise RuntimeError((p.returncode,p.stderr[-2000:],log.read_text()[-2000:]))
+    observed=list(map(int,p.stdout.split()))[2:];assert native==observed
+    vg_sites=markers();assert native_sites==vg_sites,(native_sites,vg_sites)
+    result=costs(target,maps,bias);target.unlink();log.unlink()
+    assert result['events'].get('Ir',0)>rows and any('iced_run'in k or 'X86_disasmIter'in k or 'cs_disasm_iter'in k for k in result['functions']),list(result['functions'])[:12]
+    assert not any('TableDeseri' in k or 'read_handlers' in k for k in result['functions']),list(result['functions'])[:12]
+    return dict(**result,observed=native,records=rows*reps,spans=spans*reps,sites=native_sites[1:])
