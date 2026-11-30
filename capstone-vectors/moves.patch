@@ -1,0 +1,24 @@
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index ade1a50e54df7452b16e343f6e2b2435ba1f7e6d..1d9ea762305d8c714d50f886b6223e7b2aab55c1 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -43,6 +43,19 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ {
+ 	const unsigned opcode = code[0];
+ 	switch (opcode) {
++#ifdef X86_I386_BYTE_REGISTER_IMMEDIATE
++	case 0xb0: case 0xb1: case 0xb2: case 0xb3:
++	case 0xb4: case 0xb5: case 0xb6: case 0xb7:
++		if (size >= 2 && !X86_OUTPUT_UNSUPPORTED(handle, false)) {
++			const unsigned row = x86_simple_plans[0][0][0x8a] >> 2;
++			writeUnsignedRegisterImmediate(
++				insn, &x86_simple_outputs[row],
++				&x86_simple_registers[0][opcode & 7], code, 0,
++				0, 1, 1, insn_size);
++			return true;
++		}
++		break;
++#endif
+ 	case 0xc4:
+ 		if (X86_writeVexRegisterImmediate(handle, code, size, insn,
+ 						  insn_size, x86_simple_registers, false))
