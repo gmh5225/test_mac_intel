@@ -1,7 +1,7 @@
-name: Check early non-Intel routing in static and shared decoder clients
+name: Verify ordered batch scanning with the combined VEX and i386 printers (portability)
 on:
   push:
-    branches: [codex/register-owner-clients]
+    branches: [codex/ordered-batch-reader-portability]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: register-owner-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: ordered-batch-reader-portability-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
