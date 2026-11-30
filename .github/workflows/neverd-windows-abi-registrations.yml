@@ -1,12 +1,12 @@
-name: Run the x64 arithmetic fixtures with LP64 source widths on native Windows
+name: Run the three no-argument RTM source registrations on Windows
 on:
   push:
-    branches: [codex/windows-call-result-width-a52c46b60356]
+    branches: [codex/rtm-original-ci-55499b0f1375]
 permissions:
   contents: read
 env:
   SCCACHE_GHA_ENABLED: 'true'
-  NEW_PROJECT: a52c46b60356eca9fdd434f20f7f1909509af3cd
+  NEW_PROJECT: 55499b0f137581f85fded23f2ac682bee181326f
 jobs:
   programs:
     runs-on: windows-latest
@@ -44,14 +44,6 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: project
         run: bash scripts/ci/install-windows-ir-clang.sh
-      - name: Run both System V result paths under native Windows ASan and UBSan
-        run: python .github/scripts/call-result-width/run.py project observations/quick
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: ${{ !cancelled() }}
-        with:
-          name: call-result-width-native
-          path: observations/quick/
-          if-no-files-found: error
       - name: Configure the original Release targets
         if: ${{ !cancelled() }}
         working-directory: project
@@ -69,11 +61,11 @@ jobs:
       - name: Build and run abi registrations
         if: ${{ !cancelled() }}
         run: |
-          (cd project && python scripts/build.py build-ci --config Release --parallel 4 --target NeverDLiftTests NeverDSysVCallContractTests)
+          (cd project && python scripts/build.py build-ci --config Release --parallel 4 --target NeverDX64ContinuationExportTests)
           python .github/scripts/windows-abi-registrations/observe.py abi
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: ${{ !cancelled() }}
         with:
-          name: call-result-width-originals
+          name: rtm-host-originals
           path: observations/abi/
-          if-no-files-found: ignore
+          if-no-files-found: error

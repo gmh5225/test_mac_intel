@@ -1,22 +1,16 @@
 {
-  "head": "a52c46b60356eca9fdd434f20f7f1909509af3cd",
+  "head": "55499b0f137581f85fded23f2ac682bee181326f",
   "llvm": "6947b7db63e913244e0aa6de087d1ad2e791e86f",
   "groups": {
-    "NeverDLiftTests": [
-      "X86_64_HighCIntrinsics.AnUnsignedDivisionGuardZeroExtends",
-      "X86_64_ObjectImmediate.ALoopCountIsNoAddress",
-      "X86_64_ObjectImmediate.ANodeIsNoShorterString",
-      "HighCDemandedBytes.AConversionKeepsNoUnreadUpperHalf"
-    ],
-    "NeverDSysVCallContractTests": [
-      "SysVCallContract.AReturnThatHoldsACalleesLeftoverReturnsNoFloat"
+    "NeverDX64ContinuationExportTests": [
+      "X64ContinuationExportTest.RtmRegionsRetainPrefixedControlsAndDiscovery",
+      "X64ContinuationExportTest.RtmAbortRegionsRetainBothInstructionPrefixes",
+      "X64ContinuationExportTest.RtmRegionsOwnStateMemoryAndNestedControl"
     ]
   },
   "sets": {
     "abi": [
-      "NeverDLiftTests",
-      "NeverDSysVCallContractTests"
+      "NeverDX64ContinuationExportTests"
     ]
-  },
-  "full_run": 46410734935
+  }
 }
