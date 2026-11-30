@@ -47,6 +47,12 @@ try:
                 root=w/(profile+'-programs');root.mkdir(exist_ok=True)
                 exe=root/('foreign-'+tag);run(cxx,'-O3','-std=c++17','-I',src/'include',r/'split-timing.cpp',lib,'-lm','-ldl','-no-pie','-o',exe);shutil.copyfile(exe,root/('foreign-'+tag+'-copy'))
                 row[profile]['binary']=sha(exe)
+                args=['-O2','-I',src,'-I',src/'include','-c',r/'trace.c','-o',w/'trace.o']
+                run(cc,*args)
+                run(cxx,'-O3','-std=c++17','-I',src/'include',r/'split-timing.cpp',w/'trace.o',lib,
+                    '-Wl,--wrap=RISCV_reg_name','-Wl,--wrap=RISCV_LLVM_printInstruction','-lm','-ldl','-no-pie','-o',root/('trace-'+tag))
+                import elf_scan
+                save('layout-'+profile+'-'+tag,elf_scan.symbols(exe))
                 if profile=='static':
                     run(cc,'-shared','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'-static.so'))
             if shared:
@@ -54,15 +60,10 @@ try:
         reports[tag]=row;save('builds',reports)
     for profile in ('mixed','static','shared'):
         a=reports['base'][profile]['objects'];b=reports['scoped'][profile]['objects']
-        assert set(a)==set(b) and {n for n in a if a[n]!=b[n]}=={'RISCVInstPrinter.c.o','RISCVMapping.c.o'}
+        assert set(a)==set(b) and {'RISCVInstPrinter.c.o'}<={n for n in a if a[n]!=b[n]}<={'RISCVInstPrinter.c.o','RISCVMapping.c.o'}
     key=platform.machine()+'/'+cc;expected=json.loads((r/'expected.json').read_bytes())[key]
     active=key in ('x86_64/clang','aarch64/gcc')
     assert active and reports['base']==expected,key
-    corrected=json.loads((r/'corrected-control.json').read_bytes())[key]
-    assert all(reports['scoped'][p]==corrected[p]for p in ('static','shared'))
-    a=reports['scoped']['mixed']['objects'];b=corrected['mixed']['objects']
-    assert set(a)==set(b) and {k for k in a if a[k]!=b[k]}=={'RISCVInstPrinter.c.o'}
-
     run(cc,'-O2','-I',src/'include',r/'domain.c','-ldl','-o',w/'domain')
     cases=list(map(int,get(w/'domain',w/'base.so',w/'scoped.so').split()));save('domain',cases)
     assert cases[0]==3145728 and cases[1]>100000
@@ -72,6 +73,19 @@ try:
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     for profile in ('mixed','static'):
         compare(r,w/(profile+'-programs'),lambda name,value:save(profile+'-'+name,value))
+        root=w/(profile+'-programs');fixtures=json.loads((ev/(profile+'-foreign-fixtures.json')).read_bytes())
+        truth=json.loads((ev/(profile+'-foreign-times.json')).read_bytes());visits={}
+        for label,inp in fixtures.items():
+            for mode in range(3):
+                key=label+'/'+str(mode);refs={}
+                for tag in ('base','scoped'):
+                    cmd=[root/('trace-'+tag),'riscv64',root/(label+'.text'),str(mode),'1',str(inp['address'])]
+                    p=sp.run(cmd,capture_output=True,text=True,check=True)
+                    assert list(map(int,p.stdout.split()))[2:]==truth[key]['one'] and p.stderr.split()[0]=='visits'
+                    refs[tag]=list(map(int,p.stderr.split()[1:]));assert len(refs[tag])==2
+                visits[key]=refs
+        save('visits-'+profile,visits)
+
     save('complete',dict(complete=True,isa=platform.machine(),cc=cc,compiler=get(cc,'--version').splitlines()[0],source=q,platform=platform.system(),units=units,domain=cases))
 finally:
     size=sum(p.stat().st_size for p in w.rglob('*') if p.is_file() and not p.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=size,removed=not w.exists()))

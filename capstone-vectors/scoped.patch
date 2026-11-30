@@ -1,5 +1,5 @@
 diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index 6d55574b293f5d65cd0fb922275ff664168e3c86..d44cc043de99cc0d08b411a3ef615651639bafb9 100644
+index 6d55574b293f5d65cd0fb922275ff664168e3c86..d8d4dbf3bb6e50566dffbacc384340f645006bca 100644
 --- a/arch/RISCV/RISCVInstPrinter.c
 +++ b/arch/RISCV/RISCVInstPrinter.c
 @@ -62,7 +62,7 @@ static void printCustomAliasOperand(MCInst *MI, uint64_t Address,
@@ -24,33 +24,23 @@ index 6d55574b293f5d65cd0fb922275ff664168e3c86..d44cc043de99cc0d08b411a3ef615651
  static bool isRealSyntax(const MCInst *MI)
  {
  	return MI->csh->syntax & CS_OPT_SYNTAX_REAL;
-@@ -112,27 +106,35 @@ static bool isAliasDetail(const MCInst *MI)
+@@ -112,27 +106,25 @@ static bool isAliasDetail(const MCInst *MI)
  		 (CS_OPT_DETAIL_REAL | CS_OPT_DETAIL_UNCOMPRESSED_REAL));
  }
  
 -const char *doGetRegisterName(MCRegister Reg)
-+static inline bool numericRegisterNames(const cs_struct *handle)
++static inline const char *registerName(bool numeric, unsigned reg)
  {
 -	return getRegisterName(Reg, ArchRegNames ? RISCV_NoRegAltName :
 -						   RISCV_ABIRegAltName);
-+	return (handle->syntax & CS_OPT_SYNTAX_NOREGNAME) != 0;
++	return getRegisterName(reg, numeric ? RISCV_NoRegAltName : RISCV_ABIRegAltName);
  }
  
 -static inline void printRegName(SStream *O, MCRegister Reg)
-+static inline const char *registerName(bool numeric, unsigned reg)
++static inline void printRegName(const MCInst *MI, SStream *O, MCRegister Reg)
  {
 -#if defined(CAPSTONE_RISCV_ONLY) && !defined(CAPSTONE_DIET)
-+	return getRegisterName(reg, numeric ? RISCV_NoRegAltName : RISCV_ABIRegAltName);
-+}
-+
-+const char *RISCV_reg_name(csh handle, unsigned int reg)
-+{
-+	return registerName(numericRegisterNames((const cs_struct *)(uintptr_t)handle), reg);
-+}
-+
-+static inline void printRegName(const MCInst *MI, SStream *O, MCRegister Reg)
-+{
-+	const bool numeric = numericRegisterNames(MI->csh);
++	const bool numeric = RISCV_usesNumericRegisterNames(MI->csh);
  	if (O->markup_stream)
  		O = markup_OS(O, Markup_Register);
 -	const char *name = doGetRegisterName(Reg);
@@ -69,7 +59,7 @@ index 6d55574b293f5d65cd0fb922275ff664168e3c86..d44cc043de99cc0d08b411a3ef615651
  }
  
  bool haveRequiredFeatures(const RISCV_SysReg *Reg, MCInst *MI)
-@@ -152,7 +154,7 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -152,7 +144,7 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
  	MCOperand *MO = MCInst_getOperand(MI, (OpNo));
  
  	if (MCOperand_isReg(MO)) {
@@ -78,7 +68,7 @@ index 6d55574b293f5d65cd0fb922275ff664168e3c86..d44cc043de99cc0d08b411a3ef615651
  		return;
  	}
  
-@@ -275,7 +277,7 @@ void printZeroOffsetMemOp(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -275,7 +267,7 @@ void printZeroOffsetMemOp(MCInst *MI, unsigned OpNo, SStream *O)
  	CS_ASSERT(MCOperand_isReg(MO) &&
  		  "printZeroOffsetMemOp can only print register operands");
  	SStream_concat0(O, "(");
@@ -87,7 +77,7 @@ index 6d55574b293f5d65cd0fb922275ff664168e3c86..d44cc043de99cc0d08b411a3ef615651
  	SStream_concat0(O, ")");
  }
  
-@@ -297,76 +299,35 @@ void printVTypeI(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -297,76 +289,35 @@ void printVTypeI(MCInst *MI, unsigned OpNo, SStream *O)
  void printRlist(MCInst *MI, unsigned OpNo, SStream *O)
  {
  	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_Rlist, OpNo);
@@ -159,7 +149,7 @@ index 6d55574b293f5d65cd0fb922275ff664168e3c86..d44cc043de99cc0d08b411a3ef615651
 +		if (list >= RISCVZC_RLISTENCODE_RA_S0_S1) {
  			SStream_concat0(O, "-");
 +			/* The ABI range s0..s11 spans x8..x9 and x18..x27. */
-+			const bool numeric = numericRegisterNames(MI->csh);
++			const bool numeric = RISCV_usesNumericRegisterNames(MI->csh);
 +			if (numeric && list >= RISCVZC_RLISTENCODE_RA_S0_S2) {
 +				printRegName(MI, O, RISCV_X9);
 +				SStream_concat0(O, ", ");
@@ -188,7 +178,7 @@ index 6d55574b293f5d65cd0fb922275ff664168e3c86..d44cc043de99cc0d08b411a3ef615651
  		CS_ASSERT(0 && "invalid register list");
  	}
  	SStream_concat0(O, "}");
-@@ -381,13 +342,13 @@ void printRegReg(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -381,13 +332,13 @@ void printRegReg(MCInst *MI, unsigned OpNo, SStream *O)
  		  "printRegReg can only print register operands");
  	if (MCOperand_getReg(MO) == RISCV_NoRegister)
  		return;
@@ -204,7 +194,7 @@ index 6d55574b293f5d65cd0fb922275ff664168e3c86..d44cc043de99cc0d08b411a3ef615651
  	SStream_concat0(O, ")");
  }
  
-@@ -420,7 +381,7 @@ void printVMaskReg(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -420,7 +371,7 @@ void printVMaskReg(MCInst *MI, unsigned OpNo, SStream *O)
  	if (MCOperand_getReg(MO) == RISCV_NoRegister)
  		return;
  	SStream_concat0(O, ", ");
@@ -213,27 +203,37 @@ index 6d55574b293f5d65cd0fb922275ff664168e3c86..d44cc043de99cc0d08b411a3ef615651
  	SStream_concat0(O, ".t");
  }
  
+diff --git a/arch/RISCV/RISCVInstPrinter.h b/arch/RISCV/RISCVInstPrinter.h
+index 953642208d81b38b3fc1729a0b4285c08194d399..8b57d766de9b85d18f7556a20e58d62ca18cec4a 100644
+--- a/arch/RISCV/RISCVInstPrinter.h
++++ b/arch/RISCV/RISCVInstPrinter.h
+@@ -55,6 +55,11 @@ void printRlist(MCInst *MI, unsigned OpNo, SStream *O);
+ void printSpimm(MCInst *MI, unsigned OpNo, SStream *O);
+ void printRegReg(MCInst *MI, unsigned OpNo, SStream *O);
+ 
++static inline bool RISCV_usesNumericRegisterNames(const cs_struct *handle)
++{
++	return (handle->syntax & CS_OPT_SYNTAX_NOREGNAME) != 0;
++}
++
+ const char *RISCV_LLVM_getRegisterName(unsigned RegNo, unsigned AltIdx);
+ 
+ CAPSTONE_EXPORT
 diff --git a/arch/RISCV/RISCVMapping.c b/arch/RISCV/RISCVMapping.c
-index c47d0bb62bdd42733ba5fb7a6ab2c508f525b523..de9f3843d140e9d45633f5a5737ff9eb9ddc33e9 100644
+index c47d0bb62bdd42733ba5fb7a6ab2c508f525b523..1c432b987add5680abb81f5af8be1cdb193e6620 100644
 --- a/arch/RISCV/RISCVMapping.c
 +++ b/arch/RISCV/RISCVMapping.c
-@@ -31,16 +31,6 @@
+@@ -33,9 +33,7 @@
  
- #include "RISCVInstPrinter.h"
- 
--const char *RISCV_reg_name(csh handle, unsigned int reg)
--{
+ const char *RISCV_reg_name(csh handle, unsigned int reg)
+ {
 -	int syntax_opt = ((cs_struct *)(uintptr_t)handle)->syntax;
 -
 -	if (syntax_opt & CS_OPT_SYNTAX_NOREGNAME) {
--		return RISCV_LLVM_getRegisterName(reg, RISCV_NoRegAltName);
--	}
--	return RISCV_LLVM_getRegisterName(reg, RISCV_ABIRegAltName);
--}
--
- static const insn_map insns[] = {
- #include "RISCVGenCSMappingInsn.inc"
- };
++	if (RISCV_usesNumericRegisterNames((const cs_struct *)(uintptr_t)handle)) {
+ 		return RISCV_LLVM_getRegisterName(reg, RISCV_NoRegAltName);
+ 	}
+ 	return RISCV_LLVM_getRegisterName(reg, RISCV_ABIRegAltName);
 diff --git a/tests/unit/riscv_op_count_iter.c b/tests/unit/riscv_op_count_iter.c
 index 79f2fe93ead39854d7080a9911d8c4d66834b2e5..c8b0442b7859b8b5b5bef0aefe7d99b4a1f4a88e 100644
 --- a/tests/unit/riscv_op_count_iter.c
