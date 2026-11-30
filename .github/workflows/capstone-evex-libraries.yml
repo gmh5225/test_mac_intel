@@ -1,7 +1,7 @@
-name: Compare shared and split VEX register formatting (domain)
+name: Compare generated VEX register spelling rows on native programs (domain)
 on:
   push:
-    branches: [codex/unified-vex-domain]
+    branches: [codex/vex-register-names-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: unified-vex-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-register-names-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
