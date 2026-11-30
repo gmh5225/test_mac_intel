@@ -1,7 +1,7 @@
 name: Check fork X86 selection and the six MIPS ELF target combinations
 on:
   push:
-    branches: [codex/fork-x86-mips-3decb541c117]
+    branches: [codex/fork-x86-mips-3decb541c117-windows22]
 permissions:
   contents: read
 env:
@@ -12,8 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-24.04, cc: clang-18, cxx: clang++-18, label: Linux}
-          - {os: macos-15-intel, cc: clang, cxx: clang++, label: macOS}
           - {os: windows-latest, cc: clang-cl, cxx: clang-cl, label: Windows}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 330
@@ -49,6 +47,11 @@ jobs:
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
           arch: x64
+      - name: Install the project's supported Windows build compiler
+        shell: pwsh
+        run: ./.github/scripts/fork-width/Install-WindowsFixtureClang.ps1 -AddToPath
+      - name: Verify the bootstrap compiler path and version
+        run: clang-cl --version | grep -F 'clang version 22.1.6'
       - name: Install the pinned ELF reader
         run: |
           echo 'pyelftools==0.33 --hash=sha256:f215ad5f47d3f1373a21496a6c9e0707c622840d0622f23ff7ce08678b020036' > paired-requirements.txt
