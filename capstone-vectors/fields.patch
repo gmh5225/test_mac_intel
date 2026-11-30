@@ -1,0 +1,26 @@
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index aeae7257feab9b5c27c690e72a2e63fa50f5b587..1d7027485e71b16dcd6be6eb27ef7aae72b42403 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -33,7 +33,21 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 	const struct X86SimpleOutput *row = &entry->output;
+ 	insn->size = *insn_size = (uint16_t)length;
+ 	insn->id = row->id;
++#ifdef X86_FIXED_PACKED_MEMORY_COPIES
++	/* The shortest header is 0F, opcode, ModR/M. The longest adds
++	 * a mandatory prefix, REX, SIB and disp32 (ten bytes total). */
++	if (length >= 8) {
++		memcpy(insn->bytes, code, 8);
++		memcpy(insn->bytes + length - 8, code + length - 8, 8);
++	} else if (length >= 4) {
++		memcpy(insn->bytes, code, 4);
++		memcpy(insn->bytes + length - 4, code + length - 4, 4);
++	} else {
++		memcpy(insn->bytes, code, 3);
++	}
++#else
+ 	memcpy(insn->bytes, code, insn->size);
++#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
