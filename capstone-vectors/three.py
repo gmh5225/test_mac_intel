@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'known', 'routed')
+    stages=('base', 'width', 'valid')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -59,21 +59,19 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
         # Count work in separate images and restore the archive used for the timings.
-        paths=[base/'cs.c',base/'arch/X86/X86VectorFallback64.c',base/'arch/X86/X86VexRegisterImmediate.c']
+        paths=[base/'cs.c',base/'arch/X86/X86Vex32Output.c',base/'arch/X86/X86Sse64Output.c']
         saved=[p.read_text()for p in paths];core,miss,record=saved
         mark='\t\tMCInst_InitX86(&mci);';assert core.count(mark)==1
         paths[0].write_text(core.replace(mark,'\t\textern unsigned long long path_count[3]; ++path_count[2];\n'+mark))
-        at=miss.index('{',miss.index('X86_decodeOutputMiss64(cs_struct'))+1
-        paths[1].write_text(miss[:at]+'\n\textern unsigned long long path_count[3]; ++path_count[0];'+miss[at:])
-        func='X86_writeVexRegisterImmediate('
-        at=record.index('{',record.index(func))+1
-        paths[2].write_text(record[:at]+'\n\textern unsigned long long path_count[3]; ++path_count[1];'+record[at:])
+        for pos,content,name in ((1,miss,'X86_disasmIter32'),(2,record,'X86_disasmIterText')):
+            start=content.index('{',content.index('CAPSTONE_INTERNAL bool '+name+'('))+1
+            paths[pos].write_text(content[:start]+'\n\textern unsigned long long path_count[3]; ++path_count['+str(pos-1)+'];'+content[start:])
         sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
         visits=w/'visits';sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'records.cpp',lib,*flags,'-o',visits],check=True)
         stats={}
         for name in ('openssl-ifma','libmvec-amd64','openssl-expanded','putty-32-0.85','libssl3t64-i386','jpeg-avx2-i386'):
             _,raw,idx,bits=cases[name+'/1']
-            for route in ('1','2'):
+            for route in ('0','1','2'):
                 for dt in ('0','1'):
                     lines=get(visits,raw,idx,bits,dt,route).splitlines();summary=list(map(int,lines[0].split()));rows=[line.split('\t') for line in lines[1:]]
                     stats[name+'/'+route+'/'+dt]=dict(summary=summary,counts=[sum(int(x[i])for x in rows)for i in (2,3,4)],ifma={x[0]:list(map(int,x[1:5]))for x in rows if x[0].startswith('vpmadd52')},integer={x[0]:list(map(int,x[1:5]))for x in rows if x[0] in ('mov','cmp','and','or','xor','add','adc','sbb','sub')})
@@ -88,8 +86,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        expected={'X86DisassemblerDecoder.c.o','X86OutputIterator.c.o','X86PublicOutput.c.o'} if b=='known' else {'X86VectorFallback64.c.o'}
-        assert delta==(expected if platform.machine()=='x86_64' else set()),(b,delta)
+        expected={'X86DisassemblerDecoder.c.o','X86OutputIterator.c.o','X86PublicOutput.c.o'} if b=='width' else {'X86PublicOutput.c.o','X86Vex32Output.c.o','X86Sse64Output.c.o'}
+        assert delta==expected,(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
