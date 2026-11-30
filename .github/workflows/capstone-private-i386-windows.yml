@@ -1,7 +1,7 @@
-name: Verify scoped sign-mask records and native static and shared clients
+name: Verify integrated PE32 and VEX formatters across compiler configurations
 on:
   push:
-    branches: [codex/scoped-sign-mask-clients]
+    branches: [codex/integrated-formatters-clients]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: scoped-sign-mask-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: integrated-formatters-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
