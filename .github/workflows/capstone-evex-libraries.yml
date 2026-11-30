@@ -1,7 +1,7 @@
-name: Measure contiguous instruction throughput by observed fallback density
+name: Measure shipping throughput using the actual route at each original instruction boundary
 on:
   push:
-    branches: [codex/released-contiguous-route-windows]
+    branches: [codex/verify-window-end-routes]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-windows-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: checked-window-routes-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

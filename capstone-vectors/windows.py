@@ -40,14 +40,27 @@ def profile(cases,runner,label,work,save):
             call(label,bits,str(mode),data,index,labels)
             groups,joined,stats,total=resolve(original,labels)
             split=work/'all.tsv';emit(split,joined);again=work/'labels-split';call(label,bits,str(mode),data,split,again)
-            assert digest(labels)==digest(again) and total['bytes']==sum(n for _,n,_ in original)
+            assert total['bytes']==sum(n for _,n,_ in original)
+            changed=Counter();examples=[]
+            from itertools import zip_longest
+            with labels.open()as left,again.open()as right,data.open('rb')as binary:
+                for x,y in zip_longest(left,right):
+                    assert x and y,(case,'record count')
+                    l=x.split();z=y.split();assert l[:3]==z[:3],(case,'address, length or ID changed',l,z)
+                    if l[3]!=z[3]:
+                        changed[l[3]+'/'+z[3]]+=1
+                        if len(examples)<12:examples.append(dict(address=int(l[0]),length=int(l[1]),id=int(l[2]),original=l[3],window=z[3]))
+            # The release can legally decline a specialized record when the available suffix is shorter.
+            # Build each timing index using the actual fast/fallback decision observed at that window end.
+            original_counts=dict(total);groups,verify_joined,stats,total=resolve(joined,again)
+            assert verify_joined==joined and total['rows']==original_counts['rows'] and total['bytes']==original_counts['bytes']
             audit=call(runner,'audit','0','1',data,split,bits).splitlines()
             assert len(audit)==len(joined)
             assert all(int(v[3])==int(v[4]) and int(v[1])==int(v[5]) for line in audit if(v:=line.split()))
             paths={'original':index,'all':split}
             for group,entries in groups.items():
                 f=work/(group+'.tsv');emit(f,entries);paths[group]=f
-            record={'distribution':stats,'total':total,'index_sha256':digest(index),'labels_sha256':digest(labels),'original_spans':len(original),'buckets':{}}
+            record={'distribution':stats,'total':total,'index_sha256':digest(index),'labels_sha256':digest(labels),'actual_window_labels_sha256':digest(again),'original_routes':original_counts,'changes':dict(changed),'examples':examples,'original_spans':len(original),'buckets':{}}
             rng=random.Random(order_seed+'/'+case);sequence=list(paths.items());rng.shuffle(sequence)
             for selected,path in sequence:
                 engines=('private','fast');bins=total if selected in ('original','all')else stats[selected]
