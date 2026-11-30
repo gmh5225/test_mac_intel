@@ -1,7 +1,7 @@
-name: Verify scoped PE32 byte-immediate records through the source-built NeverD product
+name: Test the shared i386 formatter on production ELF and PE decoding with long AT&T controls
 on:
   push:
-    branches: [codex/pe32-scalar-neverd-product]
+    branches: [codex/shared-pe32-neverd-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: b31937f4e4636aa224d36934fc8b82c624112be4
+          ref: a025b1893e7399b0e15dff8a6c32ab699051e969
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-imm8-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: shared-pe32-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

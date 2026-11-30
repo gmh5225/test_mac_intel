@@ -1,67 +1,103 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index d8683a7bf31b870c8d0d3851e7894038292b562b..93b1b3f2553c9e1490051adc0d88c8009d0c0c3e 100644
+index d8683a7bf31b870c8d0d3851e7894038292b562b..434740344d98c26562a02566bbd0e3cc24a166a8 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
          set(capstone_vex3_memory_output ON)
-+        set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_BYTE_REGISTER_IMMEDIATE>")
++        set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
++            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_RECORD>")
          set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
 diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
-index e4628bf34ab910baf596179ae2f294e814d441a7..1d9ea762305d8c714d50f886b6223e7b2aab55c1 100644
+index e4628bf34ab910baf596179ae2f294e814d441a7..bb9b70a25d0efbce49dce74d5c99775480233bf6 100644
 --- a/arch/X86/X86MemoryFallback32.c
 +++ b/arch/X86/X86MemoryFallback32.c
-@@ -18,6 +18,9 @@
- #include "X86GenVex32MemoryOutput.inc"
- #undef X86_VEX32_REGISTER_MOVES
- #include "X86GenSimpleOutput.inc"
-+#ifdef X86_I386_BYTE_REGISTER_IMMEDIATE
-+#include "X86RegisterImmediateOutput.h"
-+#endif
- #include "../../cs_disasm_internal.h"
- #define X86_MEMORY32_OUTPUT
- #define X86_MEMORY_IMMEDIATE writeGroup1Memory32
-@@ -40,6 +43,19 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -38,6 +38,11 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 		       cs_insn *insn, uint16_t *insn_size, bool batch)
  {
++#ifdef X86_I386_SHARED_IMMEDIATE
++	/* All register and memory miss handlers below produce Intel syntax. */
++	if (handle->printer != X86_Intel_printInst)
++		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++#endif
  	const unsigned opcode = code[0];
  	switch (opcode) {
-+#ifdef X86_I386_BYTE_REGISTER_IMMEDIATE
-+	case 0xb0: case 0xb1: case 0xb2: case 0xb3:
-+	case 0xb4: case 0xb5: case 0xb6: case 0xb7:
-+		if (size >= 2 && !X86_OUTPUT_UNSUPPORTED(handle, false)) {
-+			const unsigned row = x86_simple_plans[0][0][0x8a] >> 2;
-+			writeUnsignedRegisterImmediate(
-+				insn, &x86_simple_outputs[row],
-+				&x86_simple_registers[0][opcode & 7], code, 0,
-+				0, 1, 1, insn_size);
-+			return true;
-+		}
-+		break;
-+#endif
  	case 0xc4:
- 		if (X86_writeVexRegisterImmediate(handle, code, size, insn,
- 						  insn_size, x86_simple_registers, false))
-@@ -79,6 +95,19 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -79,6 +84,15 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
  					   x86_simple_registers))
  				return true;
  		}
-+#ifdef X86_I386_BYTE_REGISTER_IMMEDIATE
-+		/* Group 1 byte immediates are unsigned at their encoded width. */
++#ifdef X86_I386_SHARED_IMMEDIATE
 +		if (opcode == 0x80 && size >= 3 && code[1] >= 0xc0 &&
 +		    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
-+			const unsigned modrm = code[1];
-+			const unsigned row = x86_simple_plans[0][0][modrm & 0x38] >> 2;
-+			writeUnsignedRegisterImmediate(
-+				insn, &x86_simple_outputs[row],
-+				&x86_simple_registers[0][modrm & 7], code, 0,
-+				(uint8_t)modrm, 2, 1, insn_size);
++			const unsigned row = x86_simple_plans[0][0][code[1] & 0x38] >> 2;
++			X86_writeRegisterImmediate32(insn, &x86_simple_outputs[row],
++						     code, 1, insn_size);
 +			return true;
 +		}
 +#endif
  		break;
  	case 0x26:
  	case 0x2e:
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 62d4288a8be12495ceeda812d8401a2fe2649319..49bcf5797872ceebe1f70408312a1ff445e9b35d 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -16,6 +16,14 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 			cs_insn *insn, uint16_t *insn_size, bool batch);
+ 
++#ifdef X86_I386_SHARED_IMMEDIATE
++struct X86SimpleOutput;
++/* The caller checked a register-direct ModR/M and the imm8 or imm32 extent. */
++CAPSTONE_INTERNAL void X86_writeRegisterImmediate32(
++	cs_insn *insn, const struct X86SimpleOutput *row, const uint8_t *code,
++	unsigned width, uint16_t *insn_size);
++#endif
++
+ /* Called after the static i386 memory writer declines the encoding. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+diff --git a/arch/X86/X86RegisterFallback32.c b/arch/X86/X86RegisterFallback32.c
+index 251c681943b0eeec5a6c570af7aa471d59014e2c..06b4e1d85739375ed4bc76d82453c70b863476a0 100644
+--- a/arch/X86/X86RegisterFallback32.c
++++ b/arch/X86/X86RegisterFallback32.c
+@@ -21,6 +21,18 @@
+ #endif
+ #include "../../cs_disasm_internal.h"
+ 
++#ifdef X86_I386_SHARED_IMMEDIATE
++void X86_writeRegisterImmediate32(cs_insn *insn, const struct X86SimpleOutput *row,
++				  const uint8_t *code, unsigned width,
++				  uint16_t *insn_size)
++{
++	const uint8_t modrm = code[1];
++	writeUnsignedRegisterImmediate(insn, row,
++				       &test32_regs[width == 4][modrm & 7],
++				       code, 0, modrm, 2, width, insn_size);
++}
++#endif
++
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+ 			     size_t size, cs_insn *insn, uint16_t *insn_size,
+@@ -32,10 +44,15 @@ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+ 		const unsigned width = form ? 4 : 1;
+ 		if (size >= 2 + width && (code[1] & 0xf8) == 0xc0 &&
+ 		    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
++#ifdef X86_I386_SHARED_IMMEDIATE
++			X86_writeRegisterImmediate32(insn, &test32_rows[form],
++						     code, width, insn_size);
++#else
+ 			writeUnsignedRegisterImmediate(
+ 				insn, &test32_rows[form],
+ 				&test32_regs[form][code[1] & 7], code, 0,
+ 				code[1], 2, width, insn_size);
++#endif
+ 			return true;
+ 		}
+ #ifdef X86_GROUP3_REGISTER_OUTPUT

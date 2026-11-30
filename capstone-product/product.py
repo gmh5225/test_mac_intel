@@ -177,6 +177,7 @@ try:
         ao,bo=a['objects'],b['objects']
         delta={Path(k).name for k in ao.keys()|bo.keys() if ao.get(k)!=bo.get(k)}
         expected={'X86MemoryFallback32.c.o'}
+        if before=='shipping':expected.add('X86RegisterFallback32.c.o')
         assert delta==expected,(before,after,delta,expected)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
@@ -220,7 +221,7 @@ try:
         values=list(map(int,sp.check_output(args,text=True,env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
         assert len(values)==6 and min(values[0],values[-1])>0
         return values[:-1],values[-1]
-    seed='VEX3 product '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
+    seed='single i386 register-immediate writer '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
     restored=dict(ssl,intervals=r/'recovered-ifma.tsv');observations={}
     opts=tuple(blobs)
     for mode in range(6):
@@ -239,11 +240,11 @@ try:
         for mode in (range(6) if c['selector'] in (32,64) else range(3)):
             key=c['name']+'/'+str(mode)
             first,_=execute('base',c,mode,1)
-            reps=max(1,round(15000/first[0]));expected=execute('base',c,mode,reps)[0][1:]
+            focus=c['name'] in ('putty-32-0.85','libssl3t64-i386') and mode in (1,2,4,5)
+            reps=max(1,round((40000 if focus else 15000)/first[0]));expected=execute('base',c,mode,reps)[0][1:]
             wanted={stage:[*expected[:3],results[stage][key]['score']*reps]for stage in ('shipping','base','mask')}
             assert wanted['base']==expected
-            focus=c['name'].startswith('ppc64el-') or c['name'] in ('putty-64-0.85','putty-32-0.85','libssl3t64-i386','libmvec-amd64','jpeg-avx2-i386')
-            count=35 if mode in (1,2) and c['selector']==32 else 17;cycles=[]
+            count=63 if focus else (35 if mode in (1,2) and c['selector']==32 else 17);cycles=[]
             for rep in range(count):
                 order=list(blobs);rng.shuffle(order);trial={k:[]for k in order}
                 for stage in order+order[::-1]:
