@@ -1,0 +1,43 @@
+{
+  "run": 46410734935,
+  "artifact": "sha256:33f8e834fec84b0a9ffe3599ad8834a489235e7d99559fb1ece9b047fc7d914d",
+  "project": "54f263db929d056e02501f0d619af82f42df51fa",
+  "inputs": {
+    "noise.c": "ed862f14fc79ff97dd66b7293c9857e757276d2ac599e3e4fe534736db5189f7",
+    "bank-after.c": "da33f947455df22c7f22f9ef4bf909fb72f26dd4e853baa6320a76de9e2d9951",
+    "bank-before.ll": "75ae4ebce3567499a75de725f43a20f20d662a8fb1f6f463cbd5ace76a7cc5cd",
+    "bank-oracle.c": "3170051e6d23833081dbd44c2f4e5c5737c5c2a84f56433b17600a7adb55d480",
+    "bank-trace.c": "16fc1579e5c24c00f67fc8d13506bdbf1bd57fd217b0ae99cf2087540160d15e"
+  },
+  "tests": {
+    "NeverDAAPCS64CallContractTests": {
+      "AAPCS64CallContract.CxxCleanupUsesTheFrameAtTheThrowingCall": "passed",
+      "AAPCS64CallContract.CleanupFrameAddressesAlsoSurviveInSavedRegisters": "passed",
+      "AAPCS64CallContract.FloatingRecordCallsShareOneFixedPrototype": "failed",
+      "AAPCS64CallContract.OpaqueVariadicVectorKeepsItsWholeRegister": "passed",
+      "AAPCS64CallContract.LinuxSyscallUnusedClobbersDoNotTrap": "failed",
+      "AAPCS64CallContract.TheFramePointerAFunctionOnlyStoresIsItsCallersFrame": "failed"
+    },
+    "NeverDSysVCallContractTests": {
+      "SysVCallContract.LinuxSyscallImportsKeepTheirStackArgumentWhenRead": "failed",
+      "SysVCallContract.AReturnThatHoldsACalleesLeftoverReturnsNoFloat": "failed",
+      "SysVCallContract.TheFramePointerAFunctionOnlyStoresIsItsCallersFrame": "failed",
+      "SysVCallContract.AFunctionThatOnlyStoresItsRegistersSavesAContext": "failed"
+    },
+    "NeverDCPointerProjectionTests": {
+      "LLVMCPointerAddresses.ReadonlyImageStringsRespectCalleeCharacterWidth": "passed",
+      "LLVMCPointerAddresses.CorpusFuncLoadSehProbeLlvmcExceptContainsHandler": "passed",
+      "LLVMCPointerAddresses.CorpusOptimizedSehResultIsAssignedOnBothPaths": "passed",
+      "LLVMCPointerAddresses.CorpusSehProbeCliLlvmcKeepsProtectedEffects": "passed"
+    },
+    "NeverDMedMutableSourceTests": {
+      "MedMutableSource.AlignmentChecksRetainTheirPredicateAndInputs": "failed"
+    },
+    "NeverDStateSourceRecoveryTests": {
+      "StateSourceCompiled.LocalBankPreservesEveryByteAndOpaqueBoundaries": "failed"
+    },
+    "NeverDHighCValueAvailabilityTests": {
+      "HighCValueAvailability.UnrelatedLiveStatementsDoNotSpendThePathBudget": "failed"
+    }
+  }
+}
