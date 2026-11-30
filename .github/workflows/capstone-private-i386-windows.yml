@@ -1,7 +1,7 @@
-name: Verify VEX3 sign-mask formatter records across eight native static and shared configurations
+name: Verify scoped sign-mask records and native static and shared clients
 on:
   push:
-    branches: [codex/mixed-sign-mask-clients]
+    branches: [codex/scoped-sign-mask-clients]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: sign-mask-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: scoped-sign-mask-config-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
