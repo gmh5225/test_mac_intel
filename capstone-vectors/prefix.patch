@@ -1,49 +1,44 @@
-diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index df12d2a4a4b7d52d2c37a2e5ef36a7220bd9b5b1..7230143d66b1c6a15e3376f15b07ea918361eb65 100644
---- a/arch/X86/X86VectorFallback64.c
-+++ b/arch/X86/X86VectorFallback64.c
-@@ -214,7 +214,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 		return true;
- #ifdef X86_VEX3_BASE_MEMORY
- 	/* AT&T requests skip the Intel writer's remaining option checks. */
--	if (size >= 9 && code[0] == 0xc4 && (code[4] & 7) != 4 &&
-+	if (size >= 9 && code[0] == 0xc4 && (code[2] & 3) == 1 &&
- 	    handle->printer == X86_Intel_printInst &&
- 	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
- 	    writeVexBaseMemory(code, size, 3, insn, insn_size,
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index 9ea6e387a70c81bd9d1af27ce5b59143e9421abb..f339e92c0bb15f84d1f49e74d2f388561c0588dc 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -75,8 +75,8 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 	return true;
+diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
+index c9954e7531ec8de927fca053557a1d007d60fc14..9934249632d4a1cbd621aa8c2bd6939ce17624c8 100644
+--- a/arch/X86/X86DisassemblerTranslator.h
++++ b/arch/X86/X86DisassemblerTranslator.h
+@@ -299,11 +299,12 @@ translateRelativeImmediate(uint64_t immediate, const OperandSpecifier *operand,
+ 	return immediate;
  }
  
--/* The fixed VEX3 caller excludes SIB addresses. Other callers have
-- * already checked that the ModR/M selects memory. */
-+/* The fixed VEX3 caller has verified the 66 mandatory prefix. Other
-+ * callers have already checked that the ModR/M selects memory. */
- static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix,
- 			    cs_insn *insn, uint16_t *insn_size,
- 			    const struct X86SimpleRegister *regs)
-@@ -86,6 +86,8 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
- 	const unsigned map = short_prefix ? 1 : code[1] & 31;
- #ifdef CS_X86_VEX_SIB_TRANSFER_H
- 	if (map < 1 || map > 3)
-+#elif defined(X86_VEX3_BASE_MEMORY)
-+	if (map < 1 || map > 3 || code[prefix + 1] >= 0xc0)
- #else
- 	if (map < 1 || map > 3 || (flags & 3) != 1)
- #endif
-@@ -112,11 +114,7 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
- 	const unsigned dst = ((code[prefix + 1] >> 3) & 7) | ((rxb & 4) << 1);
- 	const unsigned mod = code[prefix + 1] >> 6;
- 	const unsigned rm = code[prefix + 1] & 7;
--#ifdef X86_VEX3_BASE_MEMORY
--	if (mod == 3)
--#else
- 	if (rm == 4)
--#endif
- 		return false;
- 	const bool rip = mod == 0 && rm == 5;
- 	const unsigned disp_size = rip || mod == 2 ? 4 : mod;
+-/* For /is4 and /is5 the register occupies the high nibble. */
+-X86_TRANSLATE_INLINE unsigned vectorImmediateRegister(uint8_t byte,
+-						      DisassemblerMode mode)
++/* VEX and XOP prefix decoding synthesizes a REX byte in long mode.
++ * Its mark bit supplies the fourth /is4 or /is5 register bit. */
++X86_TRANSLATE_INLINE unsigned vectorImmediateRegister(uint8_t byte, uint8_t rex)
+ {
+-	return (byte >> 4) & (mode == MODE_64BIT ? 15u : 7u);
++	const unsigned mask = 7u | ((rex & 0x40u) >> 3);
++	return (byte >> 4) & mask;
+ }
+ 
+ /// translateImmediate  - Appends an immediate operand to an MCInst.
+@@ -933,19 +934,19 @@ X86_TRANSLATE_INLINE void translateImmediate(MCInst *mcInst, uint64_t immediate,
+ 	case TYPE_XMM:
+ 		createRegisterOperand(mcInst,
+ 				      X86_XMM0 + vectorImmediateRegister(
+-					(uint8_t)immediate, insn->mode),
++					(uint8_t)immediate, insn->rexPrefix),
+ 				      emitOperands);
+ 		return;
+ 	case TYPE_YMM:
+ 		createRegisterOperand(mcInst,
+ 				      X86_YMM0 + vectorImmediateRegister(
+-					(uint8_t)immediate, insn->mode),
++					(uint8_t)immediate, insn->rexPrefix),
+ 				      emitOperands);
+ 		return;
+ 	case TYPE_ZMM:
+ 		createRegisterOperand(mcInst,
+ 				      X86_ZMM0 + vectorImmediateRegister(
+-					(uint8_t)immediate, insn->mode),
++					(uint8_t)immediate, insn->rexPrefix),
+ 				      emitOperands);
+ 		return;
+ 	default:
