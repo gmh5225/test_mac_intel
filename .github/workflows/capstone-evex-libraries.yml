@@ -1,7 +1,7 @@
-name: Measure natural public-only links on five x86 and five non-x86 executable sections
+name: Keep non-x86 public iterators on their direct full-decoder call
 on:
   push:
-    branches: [codex/pure-public-reader-programs]
+    branches: [codex/public-architecture-gate]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pure-public-reader-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-architecture-gate-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -33,7 +33,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         pictures.setdefault(fam,{})[stage]=dict(sha=sha(exe),sections=sections,hot=hot)
         save('images',pictures)
         return exe
-    stages=('base','late','sections')
+    stages=('base','placed','guarded')
     for stage in stages:
         if stage!='base':
             patch=r/(stage+'.patch');assert sha(patch)==q[stage]['increment_sha256']
