@@ -1,7 +1,7 @@
-name: Verify scoped PE32 byte-immediate records through the source-built NeverD product
+name: Confirm the PE32 scalar detail improvement with longer paired source-built requests
 on:
   push:
-    branches: [codex/pe32-scalar-neverd-product]
+    branches: [codex/pe32-long-paired-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-imm8-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: pe32-retest-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

@@ -220,39 +220,24 @@ try:
         values=list(map(int,sp.check_output(args,text=True,env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
         assert len(values)==6 and min(values[0],values[-1])>0
         return values[:-1],values[-1]
-    seed='VEX3 product '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
-    restored=dict(ssl,intervals=r/'recovered-ifma.tsv');observations={}
-    opts=tuple(blobs)
-    for mode in range(6):
-        v,_=execute('base',restored,mode,1)
-        assert v[1:3]==[3277,0]
-        it=max(1,round(12000/v[0]));expected=execute('base',restored,mode,it)[0][1:]
-        cycles=[]
-        for i in range(23):
-            order=list(opts);rng.shuffle(order);sample_block={tag:[] for tag in order}
-            for tag in order+order[::-1]:
-                vals,wall=execute(tag,restored,mode,it);assert vals[1:]==expected,(tag,mode,vals,expected)
-                sample_block[tag].append([vals[0],wall])
-            cycles.append(sample_block)
-        observations[mode]=dict(reps=it,fields=expected,cycles=cycles);save('restored-times',observations)
+    seed='PE32 confirmation '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed)
+    timings={};active=('shipping','shipping_copy','base','base_copy')
     for c in cases:
-        for mode in (range(6) if c['selector'] in (32,64) else range(3)):
-            key=c['name']+'/'+str(mode)
-            first,_=execute('base',c,mode,1)
-            reps=max(1,round(15000/first[0]));expected=execute('base',c,mode,reps)[0][1:]
-            wanted={stage:[*expected[:3],results[stage][key]['score']*reps]for stage in ('shipping','base','mask')}
-            assert wanted['base']==expected
-            focus=c['name'].startswith('ppc64el-') or c['name'] in ('putty-64-0.85','putty-32-0.85','libssl3t64-i386','libmvec-amd64','jpeg-avx2-i386')
-            count=35 if mode in (1,2) and c['selector']==32 else 17;cycles=[]
-            for rep in range(count):
-                order=list(blobs);rng.shuffle(order);trial={k:[]for k in order}
+        if c['name'] not in ('putty-32-0.85','libssl3t64-i386'):continue
+        for mode in (1,2,4,5):
+            key=c['name']+'/'+str(mode);one,_=execute('shipping',c,mode,1)
+            reps=max(1,round(40000/one[0]));expected=execute('shipping',c,mode,reps)[0][1:]
+            assert expected[0]==one[1]*reps and expected[1]==one[2]*reps and results['base'][key]==results['shipping'][key]
+            cycles=[]
+            for rep in range(63):
+                order=list(active);rng.shuffle(order);trial={k:[]for k in order}
                 for stage in order+order[::-1]:
-                    sample,wall=execute(stage,c,mode,reps)
-                    assert sample[1:]==wanted[stage.removesuffix('_copy')],(key,stage,reps,sample,wanted)
+                    sample,wall=execute(stage,c,mode,reps);assert sample[1:]==expected
                     trial[stage].append([sample[0],wall])
                 cycles.append(trial)
-            timings[key]=dict(cycles=cycles,reps=reps,fields=expected,sha=c['text_sha256']);save('timings',timings)
-            print('Timed',key,len(timings),'of 69',flush=True)
+            timings[key]=dict(cycles=cycles,reps=reps,fields=expected,sha=c['text_sha256'])
+            save('timings',timings);print('Timed',key,len(timings),'of 8',flush=True)
+    for k in ('mask','mask_copy'):execute(k,cases[0],0,1)
     assert set(checked)==set(blobs) and checked['shipping']==checked['shipping_copy'] and checked['mask']==checked['mask_copy'] and (checked['shipping']!=checked['base'])==bool(comparisons['shipping/base'])
     assert all(checked[k+'_copy']==checked[k] for k in ('base','mask','shipping'))
     save('fixed-image',dict(inode=ino,verified=checked,bytes=total,blocks=len(diff)))
