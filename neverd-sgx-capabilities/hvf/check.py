@@ -7,6 +7,7 @@ from pathlib import Path
 import platform
 import subprocess
 import sys
+import tempfile
 
 
 def classify(case, row):
@@ -37,36 +38,52 @@ def classify(case, row):
     return "unexpected-debug-trap"
 
 
+def run_case(binary, case):
+    try:
+        child = subprocess.run([binary, case], capture_output=True, text=True, timeout=8)
+    except subprocess.TimeoutExpired:
+        return {"status": "process-timeout"}
+    if child.returncode:
+        return {"status": "fixture-error", "exit_code": child.returncode,
+                "diagnostic": child.stderr.strip(), "output": child.stdout.strip()}
+    try:
+        row = json.loads(child.stdout)
+        row["status"] = classify(case, row)
+        return row
+    except (ValueError, TypeError, KeyError) as exc:
+        return {"status": "invalid-receipt", "diagnostic": str(exc), "output": child.stdout.strip()}
+
+
 def main(binary, output):
     binary = binary.resolve()
     rows = {}
-    for case in ("step", "branch", "rsm"):
-        try:
-            child = subprocess.run([binary, case], capture_output=True, text=True, timeout=8)
-        except subprocess.TimeoutExpired:
-            rows[case] = {"status": "process-timeout"}
-            continue
-        if child.returncode:
-            rows[case] = {"status": "fixture-error", "exit_code": child.returncode,
-                          "diagnostic": child.stderr.strip(), "output": child.stdout.strip()}
-            continue
-        try:
-            row = json.loads(child.stdout)
-            row["status"] = classify(case, row)
-        except (ValueError, TypeError, KeyError) as exc:
-            row = {"status": "invalid-receipt", "diagnostic": str(exc), "output": child.stdout.strip()}
-        rows[case] = row
-    expected = ["stepped-nop", "stepped-taken-branch", "outside-smm-ud"]
-    status = [row["status"] for row in rows.values()]
     receipt = {"source_commit": os.getenv("GITHUB_SHA"), "runner_image": os.getenv("ImageOS"),
                "macos": platform.mac_ver()[0], "machine": platform.machine(),
-               "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
-               "cases": rows, "branch_step_confirmed": status[:2] == expected[:2],
-               "outside_smm_comparison_passed": status == expected, "native_smm_returns_with_btf": 0}
-    result = json.dumps(receipt, indent=2) + "\n"
-    output.write_text(result)
-    print(result, end="")
-    return 0 if status == expected else 1
+               "binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(), "cases": rows,
+               "branch_step_confirmed": False, "outside_smm_comparison_passed": False,
+               "native_smm_returns_with_btf": 0}
+
+    def checkpoint():
+        with tempfile.NamedTemporaryFile(mode="w", dir=output.parent, delete=False) as stream:
+            json.dump(receipt, stream, indent=2)
+            stream.write("\n")
+        os.replace(stream.name, output)
+
+    for case in ("step", "branch", "rsm"):
+        rows[case] = {"status": "started"}
+        checkpoint()
+        print(f"Starting {case}", flush=True)
+        rows[case] = run_case(binary, case)
+        if case == "branch":
+            receipt["branch_step_confirmed"] = (rows["step"]["status"] == "stepped-nop"
+                                                and rows["branch"]["status"] == "stepped-taken-branch")
+        if case == "rsm":
+            receipt["outside_smm_comparison_passed"] = (receipt["branch_step_confirmed"]
+                                                        and rows["rsm"]["status"] == "outside-smm-ud")
+        checkpoint()
+        print(json.dumps({case: rows[case]}), flush=True)
+    print(json.dumps(receipt, indent=2), flush=True)
+    return 0 if receipt["outside_smm_comparison_passed"] else 1
 
 
 if __name__ == "__main__":
