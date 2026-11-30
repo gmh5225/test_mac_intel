@@ -1,7 +1,7 @@
-name: Test the shared i386 formatter on production ELF and PE decoding with long AT&T controls
+name: Measure the combined i386 and VEX register formatters in the source-built NeverD product
 on:
   push:
-    branches: [codex/shared-pe32-neverd-product]
+    branches: [codex/pe32-vex-integrated-neverd-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: a025b1893e7399b0e15dff8a6c32ab699051e969
+          ref: cb57f42c32416c467b838a988937c874f14446eb
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-pe32-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: integrated-formatters-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
