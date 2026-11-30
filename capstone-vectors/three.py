@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'shared', 'routed')
+    stages=('base', 'both', 'printers')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -85,10 +85,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True);assert sha(lib)==images[stage]['archive']
     oracle=json.loads((r/'base-images.json').read_bytes())[platform.machine()]
     assert images['base']['archive']==oracle['archive'] and images['base']['executable']==oracle['score_program'] and objects['base']==oracle['objects']
+    known=json.loads((r/'expected-objects.json').read_bytes())[platform.machine()]
+    assert all(objects[k]==v for k,v in known.items())
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        expected={'X86MemoryFallback32.c.o','X86RegisterFallback32.c.o'} if b=='shared' else {'X86MemoryFallback32.c.o'}
+        expected={'X86MemoryFallback32.c.o','X86RegisterFallback32.c.o','X86VexRegisterImmediate.c.o'} if b=='both' else {'X86VectorFallback64.c.o'}
         assert delta==(expected if platform.machine()=='x86_64' else set()),(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
