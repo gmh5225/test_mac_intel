@@ -1,7 +1,7 @@
-name: Check shared/private object identity and compare public Intel cursors with iced (domain)
+name: Compare late public x86 output routing and separate formatter sections (domain)
 on:
   push:
-    branches: [codex/public-intel-iterator-domain]
+    branches: [codex/late-public-output-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: f0f184148149da6046a6500f9f5533bb07ed001c
+          ref: acd3662e8935f7ab7927d84d7a850b899904aafd
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 7e51d4c4251f36d61a89b2bdcac960b4f3b998bd
+          ref: e6db57857f45e1ca7179381a72055f0ecb0a2ae6
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-intel-iterator-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: late-public-output-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
