@@ -41,7 +41,7 @@ jobs:
       - name: Build the original and run its existing package assertion
         run: |
           cmake -S project -B project/build-model-observations -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DBUILD_TESTING=OFF \
+            -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING=OFF \
             -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_BUILD_WORKER=ON -DNEVERD_BUILD_PLUGINS=ON \
             -DNEVERD_ENABLE_PYTHON_PLUGINS=ON -DPython3_EXECUTABLE="$(python -c 'import sys;print(sys.executable)')"
           (cd project && python scripts/build.py build-model-observations --config Release --parallel 4 --target neverd neverd-worker)

@@ -39,7 +39,11 @@ with log.open("wb") as file:
 text = log.read_text(encoding="utf-8", errors="replace")
 (out / (role + "-build.json")).write_bytes(receipt.read_bytes())
 programs = {f.name:sha(f) for f in [cli, worker, library]}
-record = dict(head=head, llvm=os.environ["LLVM_FORK"], compiler=subprocess.check_output(["clang-cl","--version"],text=True).splitlines()[0], binaries=programs, receipt=sha(receipt), suite=sha(suite), status=status, log=sha(log))
+config = next((build / "CMakeFiles").glob("*/CMakeCXXCompiler.cmake")).read_text()
+compiler = re.search(r'set\(CMAKE_CXX_COMPILER_ID "([^"]+)"\)', config)[1]
+version = re.search(r'set\(CMAKE_CXX_COMPILER_VERSION "([^"]+)"\)', config)[1]
+assert compiler == "MSVC"
+record = dict(head=head, llvm=os.environ["LLVM_FORK"], compiler=compiler, version=version, binaries=programs, receipt=sha(receipt), suite=sha(suite), status=status, log=sha(log))
 # Record what the same CLI needs to start under the minimal environment used
 # by the original web SDK tests. These observations do not decide model-scan success.
 where = shutil.which("dumpbin")
