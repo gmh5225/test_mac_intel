@@ -96,7 +96,7 @@ try:
     run('cmake','-G','Ninja Multi-Config','-S',base,'-B',multibuild,'-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_CONFIGURATION_TYPES=Debug;Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF')
     suites={}
     assert sha(lib)==rd(r/'base-images.json')[platform.machine()]['archive']
-    for st in ('base','shared','routed'):
+    for st in ('base','late','early'):
         if st!='base':
             patch=r/(st+'.patch');expected=stages[st];assert sha(patch)==expected['increment_sha256']
             if patch.stat().st_size:run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==expected['tree']
@@ -108,6 +108,10 @@ try:
             assert '100% tests passed' in raw and all('unit_'+name in raw for name in units)
             suites[st][config]=sorted(units)
         save('object-clients',suites)
+        run('clang++','-std=c++17','-O2','-I',base/'include',r/'alignment.cpp',r/'select.cpp',lib,'-o',w/'alignment')
+        active=platform.machine()=='x86_64' and st!='base';guard=list(map(int,get(w/'alignment',st if active else 'base').split()))
+        assert guard==[3073216,0,240 if active else 0],(st,guard)
+        save('alignment-'+st,guard)
         libs[st]=sha(lib);run('clang','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(st+'.so'))
         if st=='base':continue
         pair=[w/'base.so',w/(st+'.so')];outputs[st]={};states[st]={}
@@ -128,7 +132,7 @@ try:
             if mode!=0:continue
             n=key.rsplit('/',1)[0];outputs[st][n]=[list(map(int,get(w/'compare',*pair,data,index,bits,str(i)).split()))for i in range(8)]
         save('record-comparisons',outputs)
-    assert all(v==states['routed']for v in states.values()) and all(v==outputs['routed']for v in outputs.values())
-    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['routed'].values()for x in row),domains=states,object_clients=suites,private_i386=private,public_vex=vex,option_transitions=switches))
+    assert all(v==states['early']for v in states.values()) and all(v==outputs['early']for v in outputs.values())
+    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['early'].values()for x in row),domains=states,object_clients=suites,private_i386=private,public_vex=vex,option_transitions=switches))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

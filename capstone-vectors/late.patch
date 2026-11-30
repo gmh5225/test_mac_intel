@@ -1,0 +1,106 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d8683a7bf31b870c8d0d3851e7894038292b562b..a1f4a83c0d1d9581ad3a3d9b44753161229b4db6 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
++        set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_LONG_ALIGNMENT_RECORD>")
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_RECORD>")
+         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index dceebc421e0616a735a0fd01ec6765f33f7f530e..a9825c0fca0955a57faeeb898f1093a948ef2084 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -182,6 +182,11 @@ static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
+ 	return true;
+ }
+ 
++#ifdef X86_LONG_ALIGNMENT_RECORD
++static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
++			       uint16_t *insn_size, bool wide);
++#endif
++
+ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
+ 				      cs_insn *insn, uint16_t *insn_size,
+ 				      bool wide)
+@@ -190,8 +195,13 @@ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
+ 		return false;
+ 	const bool has_rex = wide && (code[1] & 0xf0) == 0x40;
+ 	const unsigned length = 4 + has_rex;
+-	if (size < length || code[1 + has_rex] != 0x0f)
++	if (size < length || code[1 + has_rex] != 0x0f) {
++#ifdef X86_LONG_ALIGNMENT_RECORD
++		if (wide && !has_rex)
++			return writePaddingOutput(code, size, insn, insn_size, wide);
++#endif
+ 		return false;
++	}
+ 	const uint8_t opcode = code[2 + has_rex];
+ 	const unsigned plan = legacy_register_plans[opcode];
+ 	const uint8_t modrm = code[3 + has_rex];
+@@ -301,12 +311,29 @@ static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 			       uint16_t *insn_size, bool wide)
+ {
+ 	const bool operand_prefix = code[0] == 0x66;
+-	unsigned row = 0;
++	unsigned row = 0, extra_prefixes = 0;
+ 	if (code[0] == 0xf3) {
+ 		if (size < 4 || code[1] != 0x0f || code[2] != 0x1e ||
+ 		    (code[3] & 0xfe) != 0xfa)
+ 			return false;
+ 		row = 8 + (code[3] & 1);
++#ifdef X86_LONG_ALIGNMENT_RECORD
++	} else if (operand_prefix && size >= 2 &&
++		   (code[1] == 0x66 || code[1] == 0x2e)) {
++		/* CS is ignored in the long-mode address but is present in the
++		 * encoded prefix array. The repeated 66s extend the word NOP. */
++		static const uint8_t nop[] = { 0x0f, 0x1f, 0x84, 0, 0, 0, 0, 0 };
++		if (!wide || size < 10)
++			return false;
++		unsigned lead = 1;
++		while (lead < 6 && code[lead] == 0x66)
++			++lead;
++		if (code[lead] != 0x2e || size < lead + 1 + sizeof(nop) ||
++		    memcmp(code + lead + 1, nop, sizeof(nop)))
++			return false;
++		row = 7;
++		extra_prefixes = lead;
++#endif
+ 	} else if (operand_prefix && size >= 2 && code[1] == 0x90) {
+ 		row = 5;
+ 	} else {
+@@ -352,8 +379,8 @@ static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 	}
+ 	const struct PaddingOutput *p = &padding_rows[wide][row];
+ 	insn->id = p->id;
+-	*insn_size = insn->size = p->length;
+-	memcpy(insn->bytes, code, p->length);
++	*insn_size = insn->size = (uint16_t)(p->length + extra_prefixes);
++	memcpy(insn->bytes, code, p->length + extra_prefixes);
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, p->mnemonic, sizeof(p->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+@@ -365,6 +392,8 @@ static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 		memcpy(d->groups, p->groups, sizeof(p->groups));
+ 		cs_x86 *x = &d->x86;
+ 		memcpy(x->prefix, p->prefix, 4);
++		if (extra_prefixes)
++			x->prefix[1] = 0x2e;
+ 		memcpy(x->opcode, p->opcode, 4);
+ 		x->addr_size = (uint8_t)p->addr_size;
+ 		x->modrm = (uint8_t)p->modrm;
+@@ -372,8 +401,8 @@ static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 		x->sib_base = (x86_reg)p->sib_base;
+ 		x->sib_index = (x86_reg)p->sib_index;
+ 		x->sib_scale = (int8_t)p->sib_scale;
+-		x->encoding.modrm_offset = (uint8_t)p->modrm_offset;
+-		x->encoding.disp_offset = (uint8_t)p->disp_offset;
++		x->encoding.modrm_offset = (uint8_t)(p->modrm_offset + extra_prefixes);
++		x->encoding.disp_offset = (uint8_t)(p->disp_offset + extra_prefixes);
+ 		x->encoding.disp_size = (uint8_t)p->disp_size;
+ 		if (p->mem_size) {
+ 			x->op_count = 1;

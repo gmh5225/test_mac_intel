@@ -1,0 +1,47 @@
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index a9825c0fca0955a57faeeb898f1093a948ef2084..0cd41f8174e6142b0b948a80b32da2c498edc97e 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -182,11 +182,6 @@ static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
+ 	return true;
+ }
+ 
+-#ifdef X86_LONG_ALIGNMENT_RECORD
+-static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
+-			       uint16_t *insn_size, bool wide);
+-#endif
+-
+ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
+ 				      cs_insn *insn, uint16_t *insn_size,
+ 				      bool wide)
+@@ -195,13 +190,8 @@ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
+ 		return false;
+ 	const bool has_rex = wide && (code[1] & 0xf0) == 0x40;
+ 	const unsigned length = 4 + has_rex;
+-	if (size < length || code[1 + has_rex] != 0x0f) {
+-#ifdef X86_LONG_ALIGNMENT_RECORD
+-		if (wide && !has_rex)
+-			return writePaddingOutput(code, size, insn, insn_size, wide);
+-#endif
++	if (size < length || code[1 + has_rex] != 0x0f)
+ 		return false;
+-	}
+ 	const uint8_t opcode = code[2 + has_rex];
+ 	const unsigned plan = legacy_register_plans[opcode];
+ 	const uint8_t modrm = code[3 + has_rex];
+@@ -467,9 +457,14 @@ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 	     (code[1] == 0x90 ||
+ 	      (size >= 3 && code[1] == 0x0f && code[2] == 0x1f))))
+ 		return writePaddingOutput(code, size, insn, insn_size, wide);
+-	if (code[0] == 0x66)
++	if (code[0] == 0x66) {
++#ifdef X86_LONG_ALIGNMENT_RECORD
++		if (wide && size >= 2 && (code[1] == 0x66 || code[1] == 0x2e))
++			return writePaddingOutput(code, size, insn, insn_size, wide);
++#endif
+ 		return writeLegacyRegisterOutput(code, size, insn, insn_size,
+ 						 wide);
++	}
+ 	if (code[0] == 0x62)
+ 		return writeEvexOutput(code, size, insn, insn_size, regs);
+ 	if (code[0] == 0xc5 && size >= 4 && (code[3] & 0xc7) == 5)
