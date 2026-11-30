@@ -1,25 +1,81 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 69634f9ebfa16f63ea67bf1f5dd12d4a4fcdf985..24c3b46254636c5c74e19b85a5d2f59532999155 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -889,12 +889,18 @@ if(CAPSTONE_RISCV_SUPPORT)
-     set(CSTOOL_SRC
-         ${CSTOOL_SRC}
-         cstool/cstool_riscv.c)
-+    set(riscv_printer_mapping_sources
-+        arch/RISCV/RISCVInstPrinter.c
-+        arch/RISCV/RISCVMapping.c)
-+    if(NOT capstone_enabled_architectures STREQUAL "RISCV")
-+        # Keep the scan ID mapper ahead of the printer in multi-architecture archives.
-+        list(REVERSE riscv_printer_mapping_sources)
-+    endif()
-     set(SOURCES_RISCV
-         arch/RISCV/RISCVBaseInfo.c
-         arch/RISCV/RISCVDisassembler.c
-         arch/RISCV/RISCVDisassemblerExtension.c
--        arch/RISCV/RISCVInstPrinter.c
--        arch/RISCV/RISCVMapping.c
-+        ${riscv_printer_mapping_sources}
-         arch/RISCV/RISCVModule.c
-     )
-     set(HEADERS_RISCV
+diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
+index d44cc043de99cc0d08b411a3ef615651639bafb9..64d7f0f18bf2ba104ff34cf697c23b19b6d25a5f 100644
+--- a/arch/RISCV/RISCVInstPrinter.c
++++ b/arch/RISCV/RISCVInstPrinter.c
+@@ -106,24 +106,23 @@ static bool isAliasDetail(const MCInst *MI)
+ 		 (CS_OPT_DETAIL_REAL | CS_OPT_DETAIL_UNCOMPRESSED_REAL));
+ }
+ 
+-static inline bool numericRegisterNames(const cs_struct *handle)
+-{
+-	return (handle->syntax & CS_OPT_SYNTAX_NOREGNAME) != 0;
+-}
+-
+ static inline const char *registerName(bool numeric, unsigned reg)
+ {
+ 	return getRegisterName(reg, numeric ? RISCV_NoRegAltName : RISCV_ABIRegAltName);
+ }
+ 
++#ifdef CAPSTONE_RISCV_ONLY
++/* The dedicated reader can use the generated name table in this object. */
+ const char *RISCV_reg_name(csh handle, unsigned int reg)
+ {
+-	return registerName(numericRegisterNames((const cs_struct *)(uintptr_t)handle), reg);
++	return registerName(RISCV_usesNumericRegisterNames(
++				    (const cs_struct *)(uintptr_t)handle), reg);
+ }
++#endif
+ 
+ static inline void printRegName(const MCInst *MI, SStream *O, MCRegister Reg)
+ {
+-	const bool numeric = numericRegisterNames(MI->csh);
++	const bool numeric = RISCV_usesNumericRegisterNames(MI->csh);
+ 	if (O->markup_stream)
+ 		O = markup_OS(O, Markup_Register);
+ 	const char *name = registerName(numeric, Reg);
+@@ -311,7 +310,7 @@ void printRlist(MCInst *MI, unsigned OpNo, SStream *O)
+ 		if (list >= RISCVZC_RLISTENCODE_RA_S0_S1) {
+ 			SStream_concat0(O, "-");
+ 			/* The ABI range s0..s11 spans x8..x9 and x18..x27. */
+-			const bool numeric = numericRegisterNames(MI->csh);
++			const bool numeric = RISCV_usesNumericRegisterNames(MI->csh);
+ 			if (numeric && list >= RISCVZC_RLISTENCODE_RA_S0_S2) {
+ 				printRegName(MI, O, RISCV_X9);
+ 				SStream_concat0(O, ", ");
+diff --git a/arch/RISCV/RISCVInstPrinter.h b/arch/RISCV/RISCVInstPrinter.h
+index 953642208d81b38b3fc1729a0b4285c08194d399..8b57d766de9b85d18f7556a20e58d62ca18cec4a 100644
+--- a/arch/RISCV/RISCVInstPrinter.h
++++ b/arch/RISCV/RISCVInstPrinter.h
+@@ -55,6 +55,11 @@ void printRlist(MCInst *MI, unsigned OpNo, SStream *O);
+ void printSpimm(MCInst *MI, unsigned OpNo, SStream *O);
+ void printRegReg(MCInst *MI, unsigned OpNo, SStream *O);
+ 
++static inline bool RISCV_usesNumericRegisterNames(const cs_struct *handle)
++{
++	return (handle->syntax & CS_OPT_SYNTAX_NOREGNAME) != 0;
++}
++
+ const char *RISCV_LLVM_getRegisterName(unsigned RegNo, unsigned AltIdx);
+ 
+ CAPSTONE_EXPORT
+diff --git a/arch/RISCV/RISCVMapping.c b/arch/RISCV/RISCVMapping.c
+index de9f3843d140e9d45633f5a5737ff9eb9ddc33e9..20b546de0eaf8b75a0ac57a3d62fc66d3df882b8 100644
+--- a/arch/RISCV/RISCVMapping.c
++++ b/arch/RISCV/RISCVMapping.c
+@@ -31,6 +31,16 @@
+ 
+ #include "RISCVInstPrinter.h"
+ 
++#ifndef CAPSTONE_RISCV_ONLY
++const char *RISCV_reg_name(csh handle, unsigned int reg)
++{
++	if (RISCV_usesNumericRegisterNames((const cs_struct *)(uintptr_t)handle)) {
++		return RISCV_LLVM_getRegisterName(reg, RISCV_NoRegAltName);
++	}
++	return RISCV_LLVM_getRegisterName(reg, RISCV_ABIRegAltName);
++}
++#endif
++
+ static const insn_map insns[] = {
+ #include "RISCVGenCSMappingInsn.inc"
+ };

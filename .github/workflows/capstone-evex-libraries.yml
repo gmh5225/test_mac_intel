@@ -1,7 +1,7 @@
-name: Measure per-handle RISC-V register output and scan mapper placement on eight ELF programs
+name: Verify per-handle register spelling with measured mixed and dedicated lookup objects
 on:
   push:
-    branches: [codex/riscv-printer-scan-programs]
+    branches: [codex/riscv-query-placement-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-printer-scan-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-query-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

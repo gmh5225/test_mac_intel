@@ -1,3 +1,28 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 69634f9ebfa16f63ea67bf1f5dd12d4a4fcdf985..24c3b46254636c5c74e19b85a5d2f59532999155 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -889,12 +889,18 @@ if(CAPSTONE_RISCV_SUPPORT)
+     set(CSTOOL_SRC
+         ${CSTOOL_SRC}
+         cstool/cstool_riscv.c)
++    set(riscv_printer_mapping_sources
++        arch/RISCV/RISCVInstPrinter.c
++        arch/RISCV/RISCVMapping.c)
++    if(NOT capstone_enabled_architectures STREQUAL "RISCV")
++        # Keep the scan ID mapper ahead of the printer in multi-architecture archives.
++        list(REVERSE riscv_printer_mapping_sources)
++    endif()
+     set(SOURCES_RISCV
+         arch/RISCV/RISCVBaseInfo.c
+         arch/RISCV/RISCVDisassembler.c
+         arch/RISCV/RISCVDisassemblerExtension.c
+-        arch/RISCV/RISCVInstPrinter.c
+-        arch/RISCV/RISCVMapping.c
++        ${riscv_printer_mapping_sources}
+         arch/RISCV/RISCVModule.c
+     )
+     set(HEADERS_RISCV
 diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
 index 6d55574b293f5d65cd0fb922275ff664168e3c86..d44cc043de99cc0d08b411a3ef615651639bafb9 100644
 --- a/arch/RISCV/RISCVInstPrinter.c
