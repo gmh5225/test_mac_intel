@@ -1,7 +1,7 @@
-name: Measure extended NOP records on the existing and the early prefix paths (programs)
+name: Test compact natural vector register text and isolated constant spellings (programs)
 on:
   push:
-    branches: [codex/long-alignment-programs]
+    branches: [codex/natural-vector-pair-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: long-alignment-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: natural-vector-pair-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
