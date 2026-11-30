@@ -1,7 +1,7 @@
-name: Verify scoped expansion copies in RISC-V builds (programs)
+name: Confirm exact dedicated RISC-V images on independent hosts
 on:
   push:
-    branches: [codex/riscv-dedicated-copy-programs]
+    branches: [codex/confirm-riscv-dedicated-copies]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: dedicated-copy-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-copy-confirm-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

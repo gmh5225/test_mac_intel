@@ -44,7 +44,7 @@ try:
     for profile in ('mixed','static','shared'):
         a=reports['base'][profile]['objects'];b=reports['scoped'][profile]['objects']
         assert set(a)==set(b) and {n for n in a if a[n]!=b[n]}<={'RISCVInstPrinter.c.o'}
-    key=platform.machine()+'/'+cc;expected=rd(r/'expected.json')[key]
+    key=platform.machine()+'/'+cc;expected=json.loads((r/'expected.json').read_bytes())[key]
     active=key in ('x86_64/clang','aarch64/gcc')
     assert reports['base']==expected['base'],key
     for profile in ('mixed','shared','static'):
