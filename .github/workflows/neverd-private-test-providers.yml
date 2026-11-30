@@ -16,11 +16,20 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
           arch: x64
-      - name: Compile and execute the observed programs with their original flags
+      - name: Compare Windows Clang with its default Microsoft linker
+        env:
+          OBSERVATIONS: msvc.json
+        run: python .github/scripts/private-test-providers/check.py
+      - name: Compare Windows Clang with the project LLD linker
+        if: ${{ always() }}
+        env:
+          FIXTURE_LINKER: lld
         run: python .github/scripts/private-test-providers/check.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: ${{ always() }}
         with:
           name: private-provider-observations
-          path: observed.json
+          path: |
+            msvc.json
+            observed.json
           if-no-files-found: error

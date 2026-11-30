@@ -16,8 +16,9 @@ for base,row in inputs['sources'].items():
   with TemporaryDirectory(prefix='neverd-c-oracle-') as tmp:
    tmp=Path(tmp);src=tmp/'source.c';src.write_bytes(data);exe=tmp/'guest.exe'
    for level in levels:
-    args=[compiler,*opts,*extra[group],level,str(src),'-o',str(exe)]
-    proc=sp.run(args,cwd=tmp,capture_output=True,timeout=120);diag=proc.stderr.decode(errors='replace');exitcode=sp.run([exe],cwd=tmp,capture_output=True,timeout=30).returncode if not proc.returncode else None
+    linker=os.environ.get('FIXTURE_LINKER')
+    args=[compiler,*opts,*extra[group],*(['-fuse-ld='+linker] if linker else []),level,str(src),'-o',str(exe)]
+    proc=sp.run(args,cwd=tmp,capture_output=True,timeout=120);diag=(proc.stdout+proc.stderr).decode(errors='replace');exitcode=sp.run([exe],cwd=tmp,capture_output=True,timeout=30).returncode if not proc.returncode else None
     previous_diagnostic={'strings':'wcslen','seh':'RaiseException','cleanup':'putchar','variadic':'fixture_printf'}[group]
     correct=proc.returncode==0 and exitcode==0 if rev=='private' or not windows else proc.returncode!=0 and previous_diagnostic in diag
     records[rev+'/'+level]=dict(source=h,compile=proc.returncode,run=exitcode,diagnostic=diag,expected=correct)
