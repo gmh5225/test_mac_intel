@@ -1,0 +1,23 @@
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index ecf7e2f1a905e122746daddb8339d6fd619d22db..2d8a4820358618d72fb2660775506a2bd5aee6f8 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -62,6 +62,10 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 		}
+ 		x->disp = displacement;
+ 		x->op_count = 3;
++#ifdef X86_VEX3_REGISTER_TOKENS
++		setVectorRegisterOperand(&x->operands[0], first, ll, row->access[0]);
++		setVectorRegisterOperand(&x->operands[1], second, ll, row->access[1]);
++#else
+ 		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
+ 						 X86_REG_ZMM0 };
+ 		for (unsigned i = 0; i < 2; ++i) {
+@@ -71,6 +75,7 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 			op->size = (uint8_t)(16 << ll);
+ 			op->access = (cs_ac_type)row->access[i];
+ 		}
++#endif
+ 		cs_x86_op *mem = &x->operands[2];
+ 		mem->type = X86_OP_MEM;
+ 		mem->mem.base = (x86_reg)base->reg;
