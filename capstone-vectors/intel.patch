@@ -1,0 +1,18 @@
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index 4609f4d6b7cf48896672a38147a01e7eba4a5947..8ce12a1a7fdd814820e32911abd19f4e3eb6b0da 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -13,6 +13,13 @@ CAPSTONE_EXPORT
+ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ 				 uint64_t *address, cs_insn *insn)
+ {
++	/* The fixed readers handle built-in Intel text. Other printers and
++	 * skip-data callbacks retain the ordinary public cursor. */
++	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
++	if (handle && *size && handle->printer == X86_Intel_printInst &&
++	    !handle->no_text && !handle->skipdata && handle->arch == CS_ARCH_X86 &&
++	    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64))
++		return X86_disasmIterText(ud, code, size, address, insn);
+ 	return X86_disasmIterGeneric(ud, code, size, address, insn);
+ }
+ #elif defined(CAPSTONE_X86_PUBLIC_OUTPUT)
