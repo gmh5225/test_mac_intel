@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 69634f9ebfa16f63ea67bf1f5dd12d4a4fcdf985..b2812aa79f055cb65afee4ec2d6b1e310b3818c8 100644
+index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..211938bd5d15e8fd27ce4189e89198e21012ce9e 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -8,9 +8,9 @@ index 69634f9ebfa16f63ea67bf1f5dd12d4a4fcdf985..b2812aa79f055cb65afee4ec2d6b1e31
          set(capstone_vex3_memory_output ON)
 +        set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
 +            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHORT_IMPLICIT_COPIES>")
+         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
          set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
-             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
-         set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
 index 49837a5e104df77764745cf806ae464fde504fa2..b35ac5088f8ad3d1a86a50030da2af17a00cd83e 100644
 --- a/arch/X86/X86Mapping.c
