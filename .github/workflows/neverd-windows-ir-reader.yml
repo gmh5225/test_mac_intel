@@ -1,0 +1,47 @@
+name: Read current NeverSight LLVM IR on Windows
+on:
+  push:
+    branches: [codex/windows-fork-ir-readers-7b1271602c33]
+permissions:
+  contents: read
+jobs:
+  readers:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/current-ir-oracle
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+      - name: Compare the runner and LLVM 23 native programs
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'llvm-23-fixture.tar.zst'
+          $root = Join-Path $env:RUNNER_TEMP 'llvm-23-fixture'
+          New-Item -ItemType Directory -Path $root | Out-Null
+          try {
+            Invoke-WebRequest 'https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/clang%2Bllvm-23.1.6-x86_64-pc-windows-msvc.tar.zst' -OutFile $archive
+            $digest = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($digest -ne '7623f582089983c1cb51030cf1996514b19464e5669099571b399e8543770155') { throw 'LLVM archive digest mismatch' }
+            tar -xf $archive -C $root
+            if ($LASTEXITCODE -ne 0) { throw 'LLVM archive extraction failed' }
+            $clang = @(Get-ChildItem $root -Recurse -Filter clang.exe -File)
+            if ($clang.Count -ne 1) { throw 'Expected one native Clang driver' }
+            python .github/scripts/current-ir-oracle/compare.py $clang[0].FullName
+            if ($LASTEXITCODE -ne 0) { throw 'Native IR reader comparison failed' }
+          } finally {
+            Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ always() }}
+        with:
+          name: windows-current-ir-reader
+          path: observations/windows-ir-reader.json
+          if-no-files-found: ignore
