@@ -1,0 +1,59 @@
+name: Model member identities on Windows
+on:
+  push:
+    branches: [codex/model-windows-native-e50a6a779feb]
+permissions:
+  contents: read
+env:
+  BASE_PROJECT: 3c8f2121ba2ac4b50c95d967774061a6232e3ad7
+  NEW_PROJECT: e50a6a779feb0adc418e27eb2874fbb8acbf38cf
+  LLVM_FORK: 6947b7db63e913244e0aa6de087d1ad2e791e86f
+jobs:
+  model:
+    runs-on: windows-latest
+    timeout-minutes: 230
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: ${{ env.BASE_PROJECT }}
+          path: project
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+      - name: Prepare the pinned source trees
+        run: |
+          git -C project fetch --no-tags --depth=2 origin "$NEW_PROJECT"
+          test "$(git -C project rev-parse "$NEW_PROJECT^")" = "$BASE_PROJECT"
+          git -C project submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures
+          test "$(git -C project rev-parse HEAD:third_party/llvm-project)" = "$LLVM_FORK"
+      - name: Build the original and run its existing package assertion
+        run: |
+          cmake -S project -B project/build-model-observations -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DBUILD_TESTING=OFF \
+            -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_BUILD_WORKER=ON -DNEVERD_BUILD_PLUGINS=ON \
+            -DNEVERD_ENABLE_PYTHON_PLUGINS=ON -DPython3_EXECUTABLE="$(python -c 'import sys;print(sys.executable)')"
+          (cd project && python scripts/build.py build-model-observations --config Release --parallel 4 --target neverd neverd-worker)
+          python .github/scripts/neverd_model_member_observation.py parent
+      - name: Rebuild and run the complete CLI, worker and SDK model suite
+        run: |
+          git -C project checkout --detach "$NEW_PROJECT"
+          (cd project && python scripts/build.py build-model-observations --config Release --parallel 4 --target neverd neverd-worker)
+          python .github/scripts/neverd_model_member_observation.py candidate
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ always() }}
+        with:
+          name: windows-model-member-observations
+          path: observations/
+          if-no-files-found: ignore
