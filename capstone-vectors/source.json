@@ -6,9 +6,9 @@
     "sha256": "acbc5f32fe02c05e9fca5da5bffe39798f96e0e7b4243f8d70727101336fbddc"
   },
   "scoped": {
-    "commit": "5476cba9ab959b36c8c41ca426da73d98c9560dc",
     "parent": "a56416c489e5443c7fa8858869eaaa1f89e160e2",
-    "tree": "9b0ac8080e1d341a45c907f75bde1291a12a1ed4",
-    "sha256": "5d60ce55aacad658de39603d5a730afa30a45e2e5061a65f0b7cd2cad674a041"
+    "commit": "298208fcd357eceaeb130761b9da947f89b0a500",
+    "tree": "45de01303fe01fa2d78d497856c0d6a4cb13135e",
+    "sha256": "fb7c1707f2b79ea31a61c0e1bffddaa5b43494ead89596e82ab8f28fb0649e6f"
   }
 }

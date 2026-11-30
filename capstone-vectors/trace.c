@@ -12,11 +12,11 @@ void __wrap_RISCV_LLVM_printInstruction(MCInst *mi, SStream *out, void *info)
     __real_RISCV_LLVM_printInstruction(mi, out, info);
 }
 
-const char *__real_RISCV_reg_name(csh, unsigned);
-const char *__wrap_RISCV_reg_name(csh handle, unsigned reg)
+const char *__real_cs_reg_name(csh, unsigned);
+const char *__wrap_cs_reg_name(csh handle, unsigned reg)
 {
     ++queried;
-    return __real_RISCV_reg_name(handle, reg);
+    return __real_cs_reg_name(handle, reg);
 }
 
 __attribute__((destructor)) static void report(void)

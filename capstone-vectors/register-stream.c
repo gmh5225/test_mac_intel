@@ -6,10 +6,15 @@ int main(void)
 {
     uint64_t matches=0;
     cs_struct handle={0};
+    cs_struct other={0};
+    RISCV_selectRegisterNames(&other);
     MCInst mi={0};
     mi.csh=&handle;
     for (unsigned numeric=0;numeric<2;++numeric) {
         handle.syntax=numeric ? CS_OPT_SYNTAX_NOREGNAME : CS_OPT_SYNTAX_DEFAULT;
+        RISCV_selectRegisterNames(&handle);
+        if (strcmp(other.reg_name((csh)(uintptr_t)&other,RISCV_X10),"a0") ||
+            strcmp(handle.reg_name((csh)(uintptr_t)&handle,RISCV_X10),numeric?"x10":"a0")) return 4;
         const unsigned alt=numeric ? RISCV_NoRegAltName : RISCV_ABIRegAltName;
         for (unsigned reg=1;reg<459;++reg) {
             const char *name=originalRegisterName(reg,alt);

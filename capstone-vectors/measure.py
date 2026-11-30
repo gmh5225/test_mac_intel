@@ -50,7 +50,7 @@ try:
                 args=['-O2','-I',src,'-I',src/'include','-c',r/'trace.c','-o',w/'trace.o']
                 run(cc,*args)
                 run(cxx,'-O3','-std=c++17','-I',src/'include',r/'split-timing.cpp',w/'trace.o',lib,
-                    '-Wl,--wrap=RISCV_reg_name','-Wl,--wrap=RISCV_LLVM_printInstruction','-lm','-ldl','-no-pie','-o',root/('trace-'+tag))
+                    '-Wl,--wrap=cs_reg_name','-Wl,--wrap=RISCV_LLVM_printInstruction','-lm','-ldl','-no-pie','-o',root/('trace-'+tag))
                 import elf_scan
                 save('layout-'+profile+'-'+tag,elf_scan.symbols(exe))
                 if profile=='static':
@@ -60,7 +60,7 @@ try:
         reports[tag]=row;save('builds',reports)
     for profile in ('mixed','static','shared'):
         a=reports['base'][profile]['objects'];b=reports['scoped'][profile]['objects']
-        assert set(a)==set(b) and {'RISCVInstPrinter.c.o'}<={n for n in a if a[n]!=b[n]}<={'RISCVInstPrinter.c.o','RISCVMapping.c.o'}
+        assert set(a)==set(b) and {'RISCVInstPrinter.c.o','RISCVModule.c.o'}<={n for n in a if a[n]!=b[n]}<={'RISCVInstPrinter.c.o','RISCVMapping.c.o','RISCVModule.c.o'}
     key=platform.machine()+'/'+cc;expected=json.loads((r/'expected.json').read_bytes())[key]
     active=key in ('x86_64/clang','aarch64/gcc')
     assert active and reports['base']==expected,key
