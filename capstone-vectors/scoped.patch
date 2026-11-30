@@ -1,12 +1,30 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 80c3250c8c715ed6d34631e07266fec81a26b81b..a1a181894f9f708405f2738c75601cfa3cf99c49 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -231,6 +231,13 @@ endif()
+ 
+ if(capstone_enabled_architectures STREQUAL "RISCV")
+     add_compile_definitions(CAPSTONE_RISCV_INIT_CONSTRUCTED_OPERANDS CAPSTONE_RISCV_ONLY)
++    # Common RV64 profiles can go directly to the base compressed decoder.
++    if(NOT CAPSTONE_BUILD_DIET AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "GNU"
++       AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 13 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 14
++       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++        set_property(SOURCE arch/RISCV/RISCVDisassembler.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_COMMON_RV64_COMPRESSED>")
++    endif()
+     # On AArch64 Clang the dedicated printer avoids a mapping call for text-only
+     # operands and tests the requested detail view once for detailed output.
+     if(NOT CAPSTONE_BUILD_DIET AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
 diff --git a/arch/RISCV/RISCVDisassembler.c b/arch/RISCV/RISCVDisassembler.c
-index e1790f3953e528e60529646379d3b6d0a159a445..196ff891a3dab9c749c981d6a729aa02e8c333d2 100644
+index e1790f3953e528e60529646379d3b6d0a159a445..6d04352e9321235cec897acfdf3d9ea5c3e9d25f 100644
 --- a/arch/RISCV/RISCVDisassembler.c
 +++ b/arch/RISCV/RISCVDisassembler.c
 @@ -770,6 +770,15 @@ DecodeStatus RISCV_getInstruction(MCInst *MI, uint16_t *Size,
  	*Size = 2;
  
  	Insn = readBytes16(MI, Bytes);
-+#ifdef CAPSTONE_RISCV_ONLY
++#ifdef RISCV_COMMON_RV64_COMPRESSED
 +	/* RV64 without the optional compressed extensions uses only the base table. */
 +	const cs_mode mode = MI->csh->mode;
 +	if (RISCV_getFeatureBits(mode, RISCV_Feature64Bit) &&
@@ -22,7 +40,7 @@ index e1790f3953e528e60529646379d3b6d0a159a445..196ff891a3dab9c749c981d6a729aa02
  	TRY_TO_DECODE_FEATURE(
  		2, RISCV_FeatureStdExtZcmp, DecoderTableRVZcmp16,
  		"Zcmp table (16-bit Push/Pop & Double Move Instructions)");
-+#ifdef CAPSTONE_RISCV_ONLY
++#ifdef RISCV_COMMON_RV64_COMPRESSED
 +base16:
 +#endif
  	TRY_TO_DECODE_AND_ADD_SP(2, true, DecoderTable16,
