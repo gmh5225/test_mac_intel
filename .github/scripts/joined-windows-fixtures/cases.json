@@ -1,0 +1,77 @@
+{
+  "NeverDDyldSharedCacheTests": [
+    "DyldSharedCache.FileLoadingFollowsValidatedSuffixAndUUID",
+    "DyldSharedCache.SelectedImageLoadingRetainsSlideAndInputIdentity"
+  ],
+  "NeverDCPointerProjectionTests": [
+    "HighCPointerAddresses.EnumerationsHeadersNameByTypedefsTakeTheirTypedefs",
+    "HighCPointerAddresses.HeaderObjectsReadAsBytesStayTheHeaders",
+    "HighCPointerAddresses.HeaderRecordObjectsAreReachedThroughTheirBytes",
+    "HighCPointerAddresses.HeaderRoutinesReturnTheirDeclaredPointers",
+    "HighCPointerAddresses.ImageObjectsTakeAssignedValuesAsTheyAreDeclared",
+    "HighCPointerAddresses.PasswordRoutinesTakeTheirHeadersDeclarations",
+    "HighCPointerAddresses.RecordsHeadersNameByTypedefsTakeTheirTypedefs",
+    "HighCPointerAddresses.SmallHeaderRecordsPassAsTheirRegisterBits",
+    "HighCPointerAddresses.SocketAddressesPassAsVoidPointers"
+  ],
+  "NeverDCOFFExceptionIRTests": [
+    "COFFExceptionIR.LLVMCLoadsKeepFSAndGSOffsets",
+    "COFFExceptionIR.LLVMCStoresKeepFSAndGSOffsets"
+  ],
+  "NeverDWindowsEHSourceTests": [
+    "COFFExceptionIR.LLVMCLoadsKeepFSAndGSOffsets",
+    "COFFExceptionIR.LLVMCStoresKeepFSAndGSOffsets"
+  ],
+  "NeverDObjCSourceCallTests": [
+    "ObjCSourceProjection.ResumeOnlyCPropagatesTheOriginalException",
+    "ObjCSourceProjection.SynchronizedCExecutesBranchesAndUnwindAtO0AndO2",
+    "ObjCSourceProjection.SynchronizedConditionalExitsPropagateEachOriginalException",
+    "ObjCSourceProjection.SynchronizedDependencyKeepsItsOwnExceptionalUnlock",
+    "ObjCSourceProjection.SynchronizedExpandedTailsExecuteUnlockOnceAtO0AndO2",
+    "ObjCSourceProjection.SynchronizedForwardedPadARCDoesNotRearmAnUnlockedPath",
+    "ObjCSourceProjection.SynchronizedForwardedResumeUnwindsOnlyTheRetainedLock",
+    "ObjCSourceProjection.SynchronizedFramePreservesUnprotectedThrowingCalls",
+    "ObjCSourceProjection.SynchronizedInterleavedBypassNeverUnlocks",
+    "ObjCSourceProjection.SynchronizedInterleavedCExecutesProtectedAndARCErrors",
+    "ObjCSourceProjection.SynchronizedInterleavedLocalExecutesOriginalLock",
+    "ObjCSourceProjection.SynchronizedSequentialExceptionsUnlockOnlyHeldLock",
+    "ObjCSourceProjection.SynchronizedSharedSuffixKeepsARCExceptionBoundary",
+    "ObjCSourceProjection.SynchronizedSingleRangeBypassProtectsEveryBodyCall",
+    "ObjCSourceProjection.SynchronizedSplitResumeCPropagatesEachOriginalException",
+    "ObjCSourceProjection.SynchronizedStackLockExecutesOriginalARCAndUnlocks"
+  ],
+  "NeverDLiftTests": [
+    "COFFExceptionIR.LLVMCLoadsKeepFSAndGSOffsets",
+    "COFFExceptionIR.LLVMCStoresKeepFSAndGSOffsets",
+    "ELFARM32ModeTest.AlignedThumbFrameEscapesToARMCall",
+    "ELFARM32ModeTest.DecompilesCallsAcrossARMAndThumbRegions",
+    "ELFARM32ModeTest.FindsDirectInterworkingCallsWithoutSectionMetadata",
+    "ELFARM32ModeTest.RecoversForwardedArgumentsAcrossModeChains",
+    "ELFARM32ModeTest.UnmarkedObjectRequiresAnExactFunctionMode",
+    "HighCPointerAddresses.EnumerationsHeadersNameByTypedefsTakeTheirTypedefs",
+    "HighCPointerAddresses.HeaderObjectsReadAsBytesStayTheHeaders",
+    "HighCPointerAddresses.HeaderRecordObjectsAreReachedThroughTheirBytes",
+    "HighCPointerAddresses.HeaderRoutinesReturnTheirDeclaredPointers",
+    "HighCPointerAddresses.ImageObjectsTakeAssignedValuesAsTheyAreDeclared",
+    "HighCPointerAddresses.PasswordRoutinesTakeTheirHeadersDeclarations",
+    "HighCPointerAddresses.RecordsHeadersNameByTypedefsTakeTheirTypedefs",
+    "HighCPointerAddresses.SmallHeaderRecordsPassAsTheirRegisterBits",
+    "HighCPointerAddresses.SocketAddressesPassAsVoidPointers",
+    "ObjCSourceProjection.ResumeOnlyCPropagatesTheOriginalException",
+    "ObjCSourceProjection.SynchronizedCExecutesBranchesAndUnwindAtO0AndO2",
+    "ObjCSourceProjection.SynchronizedConditionalExitsPropagateEachOriginalException",
+    "ObjCSourceProjection.SynchronizedDependencyKeepsItsOwnExceptionalUnlock",
+    "ObjCSourceProjection.SynchronizedExpandedTailsExecuteUnlockOnceAtO0AndO2",
+    "ObjCSourceProjection.SynchronizedForwardedPadARCDoesNotRearmAnUnlockedPath",
+    "ObjCSourceProjection.SynchronizedForwardedResumeUnwindsOnlyTheRetainedLock",
+    "ObjCSourceProjection.SynchronizedFramePreservesUnprotectedThrowingCalls",
+    "ObjCSourceProjection.SynchronizedInterleavedBypassNeverUnlocks",
+    "ObjCSourceProjection.SynchronizedInterleavedCExecutesProtectedAndARCErrors",
+    "ObjCSourceProjection.SynchronizedInterleavedLocalExecutesOriginalLock",
+    "ObjCSourceProjection.SynchronizedSequentialExceptionsUnlockOnlyHeldLock",
+    "ObjCSourceProjection.SynchronizedSharedSuffixKeepsARCExceptionBoundary",
+    "ObjCSourceProjection.SynchronizedSingleRangeBypassProtectsEveryBodyCall",
+    "ObjCSourceProjection.SynchronizedSplitResumeCPropagatesEachOriginalException",
+    "ObjCSourceProjection.SynchronizedStackLockExecutesOriginalARCAndUnlocks"
+  ]
+}

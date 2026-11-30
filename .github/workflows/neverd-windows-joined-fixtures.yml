@@ -1,0 +1,66 @@
+name: Run Windows fixture portability checks
+on:
+  push:
+    branches: [codex/windows-joined-fixtures-0bfec56bb4f1]
+permissions:
+  contents: read
+env:
+  NEW_PROJECT: 0bfec56bb4f1b82698b00f3c171f74ae63a79eb7
+jobs:
+  programs:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: ${{ env.NEW_PROJECT }}
+          path: project
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+      - name: Compile the nine original emitted C units against Windows and x64 glibc
+        run: python .github/scripts/joined-windows-fixtures/observe.py headers
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ always() }}
+        with:
+          name: x64-glibc-header-comparison
+          path: observations/headers.json
+      - name: Configure the integrated Release project
+        run: |
+          test "$(git -C project rev-parse HEAD)" = "$NEW_PROJECT"
+          git -C project submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures unittests/corpus
+          cmake -S project -B project/build-joined -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING=ON \
+            -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
+            -DPython3_EXECUTABLE="$(python -c 'import sys;print(sys.executable)')"
+      - name: Build and run the two mapped-file fixtures
+        run: |
+          (cd project && python scripts/build.py build-joined --config Release --parallel 4 --target NeverDDyldSharedCacheTests)
+          python .github/scripts/joined-windows-fixtures/observe.py dyld
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ always() }}
+        with:
+          name: dyld-fixture-portability
+          path: observations/
+      - name: Build the five remaining original test binaries
+        working-directory: project
+        run: python scripts/build.py build-joined --config Release --parallel 4 --target NeverDCPointerProjectionTests NeverDCOFFExceptionIRTests NeverDWindowsEHSourceTests NeverDObjCSourceCallTests NeverDLiftTests
+      - name: Run all selected fixture assertions and their duplicate registrations
+        run: python .github/scripts/joined-windows-fixtures/observe.py remaining
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ always() }}
+        with:
+          name: joined-windows-fixture-results
+          path: observations/
