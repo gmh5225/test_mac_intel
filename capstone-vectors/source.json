@@ -5,15 +5,7 @@
     "tree": "786814e1b854983219fcc11381fc0fe06dc500a4",
     "sha256": "8887763db9679ed8f6724f71b4394ab67f936f4879233f28638caf7a7db446e6"
   },
-  "placed": {
-    "parent": "acd3662e8935f7ab7927d84d7a850b899904aafd",
-    "tree": "890171d2be2f962d2cd983875be9bd28540be00b",
-    "commit": "1fffced31fe276d413e542067af37dc41f2fb585",
-    "sha256": "a0b0b08946d59c43cd805118cd1e08f7aa9444330c2290ec8a94021e0bbb4258",
-    "patch_base": "acd3662e8935f7ab7927d84d7a850b899904aafd",
-    "increment_sha256": "a0b0b08946d59c43cd805118cd1e08f7aa9444330c2290ec8a94021e0bbb4258"
-  },
-  "guarded": {
+  "record": {
     "parent": "acd3662e8935f7ab7927d84d7a850b899904aafd",
     "commit": "fe8cd8df479cf2c03ea169b026a7291ce4c259b9",
     "tree": "27d556404e8c387c912ee285b46c6312b8236d31",

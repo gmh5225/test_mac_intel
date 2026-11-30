@@ -8,11 +8,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     get=lambda *a:sp.check_output(a,text=True).strip()
     run=lambda *a,**kw:sp.run(a,check=True,**kw)
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    q=json.loads((r/'source.json').read_bytes());pri=json.loads((r/'base-images.json').read_bytes())['x86_64'];needs={};pictures={};files={}
-    families=('foreign','api')
+    q=json.loads((r/'source.json').read_bytes());pri=json.loads((r/'prior.json').read_bytes());needs={};pictures={};files={}
+    families=('score','foreign','api','att')
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
+    def directory(stage):
+        path=w/('members-'+stage);path.mkdir();run('ar','x',lib,cwd=path);return path
     def link(fam,stage,objects,natural):
-        exe=w/(fam+'-'+stage);mp=w/(fam+'-'+stage+'.map');args={'score':[w/'driver.o'],'foreign':['-O3','-std=c++17','-I',base/'include',r/'split-timing.cpp'],'api':['-O3','-std=c++17','-I',base/'include',r/'public-only.cpp']}[fam]
-        run('clang++',*args,'-Wl,-Map='+str(mp),*objects,*([ice_lib]if fam=='score'else[]),*flags,'-o',exe)
+        exe=w/(fam+'-'+stage);mp=w/(fam+'-'+stage+'.map');args={'score':[w/'driver.o'],'att':[w/'att.o'],'foreign':['-O3','-std=c++17','-I',base/'include',r/'split-timing.cpp'],'api':['-O3','-std=c++17','-I',base/'include',r/'public-only.cpp']}[fam]
+        run('clang++',*args,'-Wl,-Map='+str(mp),*objects,*([ice_lib]if fam in ('score','att')else[]),*flags,'-o',exe)
         if natural:
             header=mp.read_text().split('Discarded input sections')[0];names=[]
             for name in re.findall(r'(?m)^\S*libcapstone\.a\(([^) ]+\.o)\)',header):
@@ -33,41 +36,71 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         pictures.setdefault(fam,{})[stage]=dict(sha=sha(exe),sections=sections,hot=hot)
         save('images',pictures)
         return exe
-    stages=('base','placed','guarded')
-    for stage in stages:
+    for stage in ('base','record'):
         if stage!='base':
-            patch=r/(stage+'.patch');assert sha(patch)==q[stage]['increment_sha256']
-            run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==q[stage]['tree']
+            p=r/'record-only.patch';assert sha(p)==q['record']['sha256']
+            run('git','-C',base,'apply','--index',p);assert get('git','-C',base,'write-tree')==q['record']['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        else:assert sha(lib)==pri['archive']
+        assert sha(lib)==pri[stage]['archive'],stage
+        files[stage]=directory(stage)
         for fam in families:
-            link(fam,stage,[lib],True)
-            pictures[fam][stage]['archive']=sha(lib)
-            hot=pictures[fam][stage]['hot']
-            assert ('X86_disasmIterText' in hot)==(stage!='base')
-            assert 'X86_scanNativeBatch' not in hot
-    save('members',needs);save('images',pictures)
+            exe=link(fam,stage,[lib],True)
+            if fam=='score':assert sha(exe)==pri[stage]['executable'],(stage,sha(exe),pri[stage])
+            if fam in ('att','foreign'):assert sha(exe)==pri[stage][fam],(stage,fam,sha(exe),pri[stage])
+            replay=link(fam,'replay-'+stage,[files[stage]/n for n in needs[fam][stage]],False)
+            obs=pictures[fam];a=obs[stage]['sections'];b=obs['replay-'+stage]['sections']
+            diff={k:[a.get(k),b.get(k)]for k in a.keys()|b.keys() if a.get(k)!=b.get(k)}
+            save('replay-'+fam+'-'+stage,dict(differences=diff,exact=obs[stage]['hot']==obs['replay-'+stage]['hot']))
+            assert not diff and obs[stage]['hot']==obs['replay-'+stage]['hot'],(stage,fam,list(diff))
+            replay.unlink()
+    decoder='X86DisassemblerDecoder.c.o'
+    original=files['record']/decoder;swapped=w/'canonical-decoder.o'
+    rel=get('readelf','-rW',original);assert sum('X86_decodePublicRecord' in line for line in rel.splitlines())==1
+    run('objcopy','--redefine-sym','X86_decodePublicRecord=cs_decode_full_insn',original,swapped)
+    controls={}
+    for fam in families:
+        names=needs[fam]['record'];assert names.count(decoder)==1
+        target=link(fam,'placed',[swapped if n==decoder else files['record']/n for n in names],False)
+        active=w/(fam+'-record');imgs=pictures[fam]
+        x=imgs['record']['sections'];y=imgs['placed']['sections'];assert x.keys()==y.keys() and all(x[n][:2]==y[n][:2] for n in x)
+        sections=[n for n in x if x[n][2]!=y[n][2]];assert sections==['.text'],(fam,sections)
+        hot=imgs['record']['hot'];peer=imgs['placed']['hot'];assert all(hot[k][:3]==peer[k][:3] for k in hot)and hot.keys()==peer.keys()
+        assert [k for k in hot if hot[k]!=peer[k]]==['cs_disasm_iter'],(fam,hot,peer)
+        with active.open('rb')as f,target.open('rb')as g:
+            u=ELFFile(f).get_section_by_name('.text');v=ELFFile(g).get_section_by_name('.text')
+            addresses=[u['sh_addr']+i for i,(b,c)in enumerate(zip(u.data(),v.data())) if b!=c]
+        start=hot['cs_disasm_iter'][1];length=hot['cs_disasm_iter'][2]
+        assert 1<=len(addresses)<=4 and addresses[-1]-addresses[0]<4 and start<=addresses[0]<=addresses[-1]<start+length,(fam,addresses)
+        controls[fam]=dict(addresses=addresses,section=sections[0],function='cs_disasm_iter',offsets=[addr-start for addr in addresses],layout_equal=True)
+    save('control',controls);save('members',needs);save('images',pictures)
     corpus={}
     for sample in json.loads((r/'training.json').read_bytes()):
         arch=sample['arch']
-        if arch not in ('arm64','arm','mips64el','ppc64el','riscv64'):continue
+        if arch not in ('arm','ppc64el','mips64el'):continue
         deb=w/(arch+'.deb');run('curl','-fsSL','--retry','3','--max-time','120',sample['url'],'-o',deb)
         assert sha(deb)==sample['package_sha256'];data=deb_binary(deb,'ls');deb.unlink();sec=ELFFile(io.BytesIO(data)).get_section_by_name('.text')
-        path=w/(arch+'-ls.text');path.write_bytes(sec.data());corpus['aarch64' if arch=='arm64' else arch]=(path,sec['sh_addr'])
-    assert len(corpus)==5
-    observations={}
+        path=w/(arch+'-ls.text');path.write_bytes(sec.data());corpus[arch]=(path,sec['sh_addr'])
+    assert len(corpus)==3
+    # The scored mixed consumer and pure public consumer are natural application link patterns.
+    # The placed executable is diagnostic and never a candidate for release.
+    observations={};stages=('base','placed','record')
     for fam in families:
         for stage in stages:shutil.copy2(w/(fam+'-'+stage),w/(fam+'-'+stage+'-copy'))
         runner=FixedProgram(w,fam,save)
         tests={}
-        if fam=='api':
-            for key,arch in [('putty-32-0.85','i386'),('putty-64-0.85','amd64'),('libmvec-amd64','amd64'),('libssl3t64-i386','i386'),('jpeg-avx2-i386','i386')]:
-                _,f,index,bits=cases[key+'/0']
-                assert (arch=='i386')==(bits=='32')
-                starts={int(ip)-int(offset) for offset,_,ip in (line.split() for line in index.read_text().splitlines())}
-                assert len(starts)==1,(key,starts)
-                address=str(starts.pop())
-                for mode in (0,1,2):tests[key+'/'+str(mode)]=[arch,f,str(mode),None,address]
+        if fam=='score':
+            for key in ('putty-32-0.85/0','putty-complete/0','jpeg-avx2-i386/0','libssl3t64-amd64/0','openssl-expanded/0','libmvec-amd64/2'):
+                mode,f,idx,bits=cases[key]
+                for engine in ('private','capstone'):tests[engine+'/'+key]=[engine,str(mode),None,f,idx,bits]
+        elif fam=='att':
+            for sample in ('putty-32-0.85','openssl-ifma','openssl-expanded','libmvec-amd64'):
+                for m in (1,2):
+                    key=sample+'/'+str(m);mode,f,idx,bits=cases[key]
+                    tests['capstone/'+key]=['capstone',str(mode),None,f,idx,bits]
+        elif fam=='api':
+            for key,arch in [('putty-32-0.85','i386'),('libmvec-amd64','amd64')]:
+                _,f,_,bits=cases[key+'/0']
+                for mode in (0,1,2):tests[key+'/'+str(mode)]=[arch,f,str(mode),None,'0']
         else:
             for arch,(f,ip) in corpus.items():
                 for mode in (0,1,2):tests[arch+'/'+str(mode)]=[arch,f,str(mode),None,str(ip)]
