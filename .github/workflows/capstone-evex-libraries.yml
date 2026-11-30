@@ -1,7 +1,7 @@
-name: Check the i386 scalar register-immediate fallback (programs)
+name: Verify explicit /is4 and /is5 descriptor semantics and steady-state cost (programs)
 on:
   push:
-    branches: [codex/i386-imm8-programs]
+    branches: [codex/descriptor-is4-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-imm8-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: descriptor-is4-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
