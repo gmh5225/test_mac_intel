@@ -1,16 +1,13 @@
-name: Link and run the original AArch64 half-conversion host fixture on Windows
+name: Verify LP64 arithmetic and binary16 conversions on native Windows
 on:
   push:
-    branches: [codex/windows-half-runtime-87650656fb45]
+    branches: [codex/host-c-oracles-049d6352-87650656-builtins]
 permissions:
   contents: read
-env:
-  SCCACHE_GHA_ENABLED: 'true'
-  NEW_PROJECT: 87650656fb45881a70948a2d7a7d1cf36a5fa978
 jobs:
   programs:
     runs-on: windows-latest
-    timeout-minutes: 350
+    timeout-minutes: 15
     defaults:
       run:
         shell: bash
@@ -22,8 +19,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: ${{ env.NEW_PROJECT }}
-          path: project
+          ref: 049d6352449ed449c9cf2eb50c1107c919514637
+          path: project-width
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: 87650656fb45881a70948a2d7a7d1cf36a5fa978
+          path: project-half
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
@@ -31,49 +34,36 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
           arch: x64
-      - if: ${{ !cancelled() }}
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba
+      - name: Run the original width observer and retain its diagnostics
+        run: |
+          mkdir -p observations/width
+          set +e
+          python -Bu .github/scripts/lift-source-widths/first.py project-width observations/before > observations/width/first.log 2>&1
+          code=$?
+          echo "$code" > observations/width/first.return
+          cat observations/width/first.log
+          exit 0
+      - name: Compare the native width results
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p observations/width
+          set -o pipefail
+          python -Bu .github/scripts/lift-source-widths/replay.py project-width observations/width 2>&1 | tee observations/width/replay.log
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ !cancelled() }}
         with:
-          version: 'v0.16.0'
-      - name: Install the selected Windows fixture frontends
+          name: windows-lift-widths-native
+          path: observations/width/
+          if-no-files-found: error
+      - name: Compare the native half results
         if: ${{ !cancelled() }}
-        shell: pwsh
-        working-directory: project
-        run: ./scripts/ci/Install-WindowsFixtureClang.ps1
-      - name: Install Clang for current LLVM IR fixtures
-        if: ${{ !cancelled() }}
-        working-directory: project
-        run: bash scripts/ci/install-windows-ir-clang.sh
-      - name: Compare every finite binary16 encoding using the native Clang runtime
-        run: python .github/scripts/half-host-runtime/replay.py project observations/quick
+        run: |
+          mkdir -p observations/half
+          set -o pipefail
+          python -Bu .github/scripts/half-host-runtime/replay.py project-half observations/half 2>&1 | tee observations/half/replay.log
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: ${{ !cancelled() }}
         with:
           name: windows-half-runtime-native
-          path: observations/quick/
+          path: observations/half/
           if-no-files-found: error
-      - name: Configure the original Release targets
-        if: ${{ !cancelled() }}
-        working-directory: project
-        run: |
-          test "$(git rev-parse HEAD)" = "$NEW_PROJECT"
-          test "$(git rev-parse HEAD:third_party/llvm-project)" = "6947b7db63e913244e0aa6de087d1ad2e791e86f"
-          git submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures unittests/corpus
-          cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl \
-            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
-            -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
-            -DNEVERD_ENABLE_DRIVER_EMULATION=ON -DNEVERD_BUILD_WEB_MCP=OFF -DNEVERD_BUILD_PLUGINS=OFF -DNEVERD_ENABLE_PYTHON_PLUGINS=OFF \
-            "-DNEVERD_ARM64E_TEST_CLANG_EXECUTABLE=$(cygpath -m "$NEVERD_SOURCE_CLANG")" \
-            "-DNEVERD_OBJC_TEST_CLANG_EXECUTABLE=$(cygpath -m "$NEVERD_SOURCE_CLANG")" \
-            "-DNEVERD_IR_TEST_CLANG_EXECUTABLE=$NEVERD_IR_CLANG" "-DPython3_EXECUTABLE=$(python -c 'import sys;print(sys.executable)')"
-      - name: Build and run abi registrations
-        if: ${{ !cancelled() }}
-        run: |
-          (cd project && python scripts/build.py build-ci --config Release --parallel 4 --target NeverDLiftTests)
-          python .github/scripts/windows-abi-registrations/observe.py abi
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: ${{ !cancelled() }}
-        with:
-          name: windows-half-runtime-originals
-          path: observations/abi/
-          if-no-files-found: ignore

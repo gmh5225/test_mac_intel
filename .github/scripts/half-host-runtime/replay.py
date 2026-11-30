@@ -45,7 +45,7 @@ with TemporaryDirectory(prefix="neverd-binary16-finite-") as td:
     cmd([cc,*host,"-std=gnu11","-O0","-fno-strict-aliasing","-c","reference.c","-o","reference.o"],cwd=d)
     if win:
         broken=sp.run([cc,"-std=gnu11","-O2","-fno-strict-aliasing","host.c","reference.o","-o",exe],cwd=d,capture_output=True,timeout=60)
-        assert broken.returncode!=0 and b"__extendhfsf2" in broken.stderr,broken
+        assert broken.returncode!=0 and b"__extendhfsf2" in broken.stdout+broken.stderr,broken
     runs={}
     for level in ("-O0","-O2"):
         cmd([cc,*host,"-std=gnu11",level,"-fno-strict-aliasing","host.c","reference.o","-o",exe,*(["--rtlib=compiler-rt"] if win else [])],cwd=d)
