@@ -1,7 +1,7 @@
-name: Test register-owned x86 operand formatting, real programs and complete operand records (programs)
+name: Verify ordered batch scanning with the combined VEX and i386 printers (programs)
 on:
   push:
-    branches: [codex/register-owner-programs]
+    branches: [codex/ordered-batch-reader-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: register-owner-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ordered-batch-reader-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
