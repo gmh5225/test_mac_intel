@@ -1,7 +1,7 @@
-name: Confirm exact dedicated RISC-V images on independent hosts
+name: Verify constant RISC-V expansion operand offsets on eight ELF utilities
 on:
   push:
-    branches: [codex/confirm-riscv-dedicated-copies]
+    branches: [codex/riscv-expanded-first-operand]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -12,12 +12,8 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: gcc, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: gcc, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04, cc: gcc, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
           - { host: ubuntu-24.04-arm, cc: gcc, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
@@ -31,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 9691e19a09a1704883710a32fd122b0c8504bb18
+          ref: a56416c489e5443c7fa8858869eaaa1f89e160e2
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -62,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-copy-confirm-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-first-operand-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
