@@ -1,0 +1,102 @@
+{
+  "archive": "da893f6e558d965ac062e3bfb583e0014297a1d67d17b96a674f6b66793955df",
+  "cases": {
+    "LLVMCPointerAddresses.ReadonlyImageStringsRespectCalleeCharacterWidth": [
+      "fe135dc936d7e1eb04f40517e3cbbc04bbb0a170fb1ecc12ecd245546b02a99a",
+      "fe135dc936d7e1eb04f40517e3cbbc04bbb0a170fb1ecc12ecd245546b02a99a",
+      "3010e78ba7ce6a94690160123a15d0a031314b4ffaaeecf6bf567b21dcd70365",
+      "3010e78ba7ce6a94690160123a15d0a031314b4ffaaeecf6bf567b21dcd70365"
+    ],
+    "LLVMCPointerAddresses.CorpusFuncLoadSehProbeLlvmcExceptContainsHandler": [
+      "14ef815421d368805ac215adddecd6ca2cad836de068226eea9f4914f0579deb",
+      "14ef815421d368805ac215adddecd6ca2cad836de068226eea9f4914f0579deb",
+      "49abc5d072936ed90aa38e61606c970a35e2c7ab20a50681f7410a180f535825",
+      "49abc5d072936ed90aa38e61606c970a35e2c7ab20a50681f7410a180f535825"
+    ],
+    "LLVMCPointerAddresses.CorpusOptimizedSehResultIsAssignedOnBothPaths": [
+      "d7db911932204eff1908056b11802fab26a2e281aa471c5c8d7146f6b87d1d93",
+      "d7db911932204eff1908056b11802fab26a2e281aa471c5c8d7146f6b87d1d93",
+      "53d50ff9b8aac87ee59d0641933d725190553c806256ce944966b56cc26d57dc",
+      "53d50ff9b8aac87ee59d0641933d725190553c806256ce944966b56cc26d57dc"
+    ],
+    "LLVMCPointerAddresses.CorpusSehProbeCliLlvmcKeepsProtectedEffects": [
+      "22124248a098ca0eb29285fc0078dd60d6a9ee80334a637f15f1ff07ddc36f4c",
+      "22124248a098ca0eb29285fc0078dd60d6a9ee80334a637f15f1ff07ddc36f4c"
+    ],
+    "AAPCS64CallContract.CxxCleanupUsesTheFrameAtTheThrowingCall": [
+      "c364ac316c6e3892b2c27d951f55ffebcb3ae564e1d7ecb1f4a6484f2bfceca4"
+    ],
+    "AAPCS64CallContract.CleanupFrameAddressesAlsoSurviveInSavedRegisters": [
+      "6f994232d31ce170b8632b06c0e4ccfc21147e01bdd02daa777b9249dfec4295"
+    ],
+    "AAPCS64CallContract.OpaqueVariadicVectorKeepsItsWholeRegister": [
+      "ad0d64ffa0f1fd9e3b2ec88063148c019808ea58453cef90ffd7f97eced772b3",
+      "ad0d64ffa0f1fd9e3b2ec88063148c019808ea58453cef90ffd7f97eced772b3",
+      "d06b82d8e31ea86be1bccade6251c460b8f1b78ef3cec0589e36b5219b85ff54",
+      "d06b82d8e31ea86be1bccade6251c460b8f1b78ef3cec0589e36b5219b85ff54",
+      "ad0d64ffa0f1fd9e3b2ec88063148c019808ea58453cef90ffd7f97eced772b3",
+      "ad0d64ffa0f1fd9e3b2ec88063148c019808ea58453cef90ffd7f97eced772b3",
+      "494ef53bc0d4e6130256ef344a4c0a4826f1f86136a8150645f1422a01eb7158",
+      "494ef53bc0d4e6130256ef344a4c0a4826f1f86136a8150645f1422a01eb7158"
+    ]
+  },
+  "registrations": {
+    "LLVMCPointerAddresses.ReadonlyImageStringsRespectCalleeCharacterWidth": 2,
+    "LLVMCPointerAddresses.CorpusFuncLoadSehProbeLlvmcExceptContainsHandler": 2,
+    "LLVMCPointerAddresses.CorpusOptimizedSehResultIsAssignedOnBothPaths": 2,
+    "LLVMCPointerAddresses.CorpusSehProbeCliLlvmcKeepsProtectedEffects": 2,
+    "AAPCS64CallContract.CxxCleanupUsesTheFrameAtTheThrowingCall": 1,
+    "AAPCS64CallContract.CleanupFrameAddressesAlsoSurviveInSavedRegisters": 1,
+    "AAPCS64CallContract.OpaqueVariadicVectorKeepsItsWholeRegister": 1
+  },
+  "sources": {
+    "fe135dc936d7e1eb04f40517e3cbbc04bbb0a170fb1ecc12ecd245546b02a99a": {
+      "candidate": "8174508024c6f955bb82ac1346245c0248ea2c5642e5de708f978ac13b9fea2c",
+      "group": "strings"
+    },
+    "3010e78ba7ce6a94690160123a15d0a031314b4ffaaeecf6bf567b21dcd70365": {
+      "candidate": "a0d16ddb316df1d07ad62cc4a21cba73201d02cf1a2689981ce38cb6a151c09c",
+      "group": "strings"
+    },
+    "14ef815421d368805ac215adddecd6ca2cad836de068226eea9f4914f0579deb": {
+      "candidate": "9ba7462918b4b67c007ef162552468852e5925cd72b1a88023ac249ba4752f76",
+      "group": "seh"
+    },
+    "49abc5d072936ed90aa38e61606c970a35e2c7ab20a50681f7410a180f535825": {
+      "candidate": "e62a441a4234ea31efc3423eeef80d9f4096ac4fdb4049538e59e8d3aa92c330",
+      "group": "seh"
+    },
+    "d7db911932204eff1908056b11802fab26a2e281aa471c5c8d7146f6b87d1d93": {
+      "candidate": "08b668241db37cdf66bd2ad830228c420d8ba1364f38b000f3fdac81f33d4b59",
+      "group": "seh"
+    },
+    "53d50ff9b8aac87ee59d0641933d725190553c806256ce944966b56cc26d57dc": {
+      "candidate": "63225dfd2f656da6f4abc44d966f859952ab794ac45eca858a7dca60cf1e9748",
+      "group": "seh"
+    },
+    "22124248a098ca0eb29285fc0078dd60d6a9ee80334a637f15f1ff07ddc36f4c": {
+      "candidate": "115f31d729741e397d2c82323febb5f35bf1e21bbd1bf38ca3834b9dc2a79a2b",
+      "group": "seh"
+    },
+    "c364ac316c6e3892b2c27d951f55ffebcb3ae564e1d7ecb1f4a6484f2bfceca4": {
+      "candidate": "1f72d677fd1f2b12db40897068e0f40ad20362d82903b5f77cecbc7559bf319b",
+      "group": "cleanup"
+    },
+    "6f994232d31ce170b8632b06c0e4ccfc21147e01bdd02daa777b9249dfec4295": {
+      "candidate": "685af9692fad5d073638ec1237a94445d2e2022360eb50ede94a6e25084e8ab8",
+      "group": "cleanup"
+    },
+    "ad0d64ffa0f1fd9e3b2ec88063148c019808ea58453cef90ffd7f97eced772b3": {
+      "candidate": "1283e2bff003bff9d013ab3a44cefe55201d20b3aabc06651adbb0e822dd4d29",
+      "group": "variadic"
+    },
+    "d06b82d8e31ea86be1bccade6251c460b8f1b78ef3cec0589e36b5219b85ff54": {
+      "candidate": "87c37920829baf2d6f7b71d4740547e764501efa387c440ec3c18c0e095ff1eb",
+      "group": "variadic"
+    },
+    "494ef53bc0d4e6130256ef344a4c0a4826f1f86136a8150645f1422a01eb7158": {
+      "candidate": "b67a42018599cc197aabecca56a98bb07adc9cadb8fbf84ecf080d36ab5f1346",
+      "group": "variadic"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+name: Compare generated-source test providers on Windows
+on:
+  push:
+    branches: [codex/windows-private-providers-a56d5b4d3166]
+permissions:
+  contents: read
+jobs:
+  programs:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: .github/scripts/private-test-providers
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+      - name: Compile and execute the observed programs with their original flags
+        run: python .github/scripts/private-test-providers/check.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ always() }}
+        with:
+          name: private-provider-observations
+          path: observed.json
+          if-no-files-found: error
