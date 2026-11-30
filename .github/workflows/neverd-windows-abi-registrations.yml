@@ -1,0 +1,106 @@
+name: Verify original Windows ABI and image registrations
+on:
+  push:
+    branches: [codex/windows-abi-originals-54f263db929d]
+permissions:
+  contents: read
+env:
+  SCCACHE_GHA_ENABLED: 'true'
+  NEW_PROJECT: 54f263db929d056e02501f0d619af82f42df51fa
+jobs:
+  programs:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: ${{ env.NEW_PROJECT }}
+          path: project
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+      - name: Install and stage the pinned Unicode policy
+        shell: pwsh
+        run: |
+          $ICU = Join-Path $env:RUNNER_TEMP 'neverd-web-icu'
+          ./project/scripts/ci/Install-WindowsWebICU.ps1 -Destination $ICU -RuntimeDirectory project/build-ci/bin
+          "ICU_ROOT=$ICU" >> $env:GITHUB_ENV
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba
+        with:
+          version: 'v0.16.0'
+      - name: Install the selected Windows fixture frontends
+        shell: pwsh
+        working-directory: project
+        run: ./scripts/ci/Install-WindowsFixtureClang.ps1
+      - name: Install Clang for current LLVM IR fixtures
+        working-directory: project
+        run: bash scripts/ci/install-windows-ir-clang.sh
+      - name: Configure the original Release targets
+        working-directory: project
+        run: |
+          test "$(git rev-parse HEAD)" = "$NEW_PROJECT"
+          test "$(git rev-parse HEAD:third_party/llvm-project)" = "0ccdf2738499c52055a83cc962cd71bc2356b499"
+          git submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures unittests/corpus
+          cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
+            -DNEVERD_ENABLE_DRIVER_EMULATION=ON -DNEVERD_BUILD_WEB_MCP=ON -DNEVERD_BUILD_PLUGINS=ON -DNEVERD_ENABLE_PYTHON_PLUGINS=ON \
+            "-DNEVERD_ARM64E_TEST_CLANG_EXECUTABLE=$(cygpath -m "$NEVERD_SOURCE_CLANG")" \
+            "-DNEVERD_OBJC_TEST_CLANG_EXECUTABLE=$(cygpath -m "$NEVERD_SOURCE_CLANG")" \
+            "-DNEVERD_IR_TEST_CLANG_EXECUTABLE=$NEVERD_IR_CLANG" "-DPython3_EXECUTABLE=$(python -c 'import sys;print(sys.executable)')"
+      - name: Build and run abi registrations
+        if: ${{ !cancelled() }}
+        run: |
+          (cd project && python scripts/build.py build-ci --config Release --parallel 4 --target NeverDAAPCS64CallContractTests NeverDSysVCallContractTests NeverDCPointerProjectionTests NeverDMedMutableSourceTests NeverDStateSourceRecoveryTests NeverDHighCValueAvailabilityTests)
+          python .github/scripts/windows-abi-registrations/observe.py abi
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-registrations-abi
+          path: observations/abi/
+          if-no-files-found: ignore
+      - name: Build and run image registrations
+        if: ${{ !cancelled() }}
+        run: |
+          (cd project && python scripts/build.py build-ci --config Release --parallel 4 --target NeverDOriginalBinaryUndefinedIndependenceTests NeverDPEFixedImageTests NeverDInterpreterSpecializationTests NeverDOwnInteriorCallTests NeverDSourceEntryBindingTests)
+          python .github/scripts/windows-abi-registrations/observe.py image
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-registrations-image
+          path: observations/image/
+          if-no-files-found: ignore
+      - name: Build and run windows registrations
+        if: ${{ !cancelled() }}
+        run: |
+          (cd project && python scripts/build.py build-ci --config Release --parallel 4 --target NeverDX64ContinuationSourceTests NeverDX64ContinuationExportTests NeverDSEHRuntimeMemoryTests)
+          python .github/scripts/windows-abi-registrations/observe.py windows
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-registrations-windows
+          path: observations/windows/
+          if-no-files-found: ignore
+      - name: Build and run shared registrations
+        if: ${{ !cancelled() }}
+        run: |
+          (cd project && python scripts/build.py build-ci --config Release --parallel 4 --target NeverDLiftTests)
+          python .github/scripts/windows-abi-registrations/observe.py shared
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-registrations-shared
+          path: observations/shared/
+          if-no-files-found: ignore

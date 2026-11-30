@@ -1,0 +1,104 @@
+{
+  "head": "54f263db929d056e02501f0d619af82f42df51fa",
+  "llvm": "0ccdf2738499c52055a83cc962cd71bc2356b499",
+  "groups": {
+    "NeverDAAPCS64CallContractTests": [
+      "AAPCS64CallContract.CleanupFrameAddressesAlsoSurviveInSavedRegisters",
+      "AAPCS64CallContract.CxxCleanupUsesTheFrameAtTheThrowingCall",
+      "AAPCS64CallContract.FloatingRecordCallsShareOneFixedPrototype",
+      "AAPCS64CallContract.LinuxSyscallUnusedClobbersDoNotTrap",
+      "AAPCS64CallContract.OpaqueVariadicVectorKeepsItsWholeRegister",
+      "AAPCS64CallContract.TheFramePointerAFunctionOnlyStoresIsItsCallersFrame"
+    ],
+    "NeverDSysVCallContractTests": [
+      "SysVCallContract.AFunctionThatOnlyStoresItsRegistersSavesAContext",
+      "SysVCallContract.AReturnThatHoldsACalleesLeftoverReturnsNoFloat",
+      "SysVCallContract.LinuxSyscallImportsKeepTheirStackArgumentWhenRead",
+      "SysVCallContract.TheFramePointerAFunctionOnlyStoresIsItsCallersFrame"
+    ],
+    "NeverDCPointerProjectionTests": [
+      "LLVMCPointerAddresses.CorpusFuncLoadSehProbeLlvmcExceptContainsHandler",
+      "LLVMCPointerAddresses.CorpusOptimizedSehResultIsAssignedOnBothPaths",
+      "LLVMCPointerAddresses.CorpusSehProbeCliLlvmcKeepsProtectedEffects",
+      "LLVMCPointerAddresses.ReadonlyImageStringsRespectCalleeCharacterWidth"
+    ],
+    "NeverDMedMutableSourceTests": [
+      "MedMutableSource.AlignmentChecksRetainTheirPredicateAndInputs"
+    ],
+    "NeverDStateSourceRecoveryTests": [
+      "StateSourceCompiled.LocalBankPreservesEveryByteAndOpaqueBoundaries"
+    ],
+    "NeverDHighCValueAvailabilityTests": [
+      "HighCValueAvailability.UnrelatedLiveStatementsDoNotSpendThePathBudget"
+    ],
+    "NeverDOriginalBinaryUndefinedIndependenceTests": [
+      "OriginalBinaryUndefinedIndependence.DisabledShadowStackIncrementMustStayUnreachable",
+      "OriginalBinaryUndefinedIndependence.DisabledShadowStackKeepsWholeRegisters",
+      "OriginalBinaryUndefinedIndependence.DisabledShadowStackTrapCannotHideBehindASafeSibling",
+      "OriginalBinaryUndefinedIndependence.OpaquePreservationKeepsProfileAuthoritySeparate"
+    ],
+    "NeverDPEFixedImageTests": [
+      "PEFixedImageTest.ReturningCallResultObjectKeepsNullAndBoundedWrites"
+    ],
+    "NeverDInterpreterSpecializationTests": [
+      "NativeUndefinedIndependence.UnreachableProfileTrapStillRequiresExactEvidence"
+    ],
+    "NeverDOwnInteriorCallTests": [
+      "ComputedCodeBranch.EveryMaskedValueIncludesTheOverlappingLoop"
+    ],
+    "NeverDSourceEntryBindingTests": [
+      "HighCSourceCalls.AHeaderVoidRoutineGivesNoValue",
+      "HighCSourceCalls.AViewOfAVoidCallThatNeverReturnsIsTheCall"
+    ],
+    "NeverDX64ContinuationSourceTests": [
+      "X64ContinuationSourceTest.FarPointerNullPoliciesNeverReadDescriptors",
+      "X64ContinuationSourceTest.FarPointerUsesExactMemoryWidthsAndReadOnlyAccessedDescriptors"
+    ],
+    "NeverDX64ContinuationExportTests": [
+      "X64ContinuationExportTest.FunctionCallSitesProveOriginalStackTransfer",
+      "X64ContinuationExportTest.RtmAbortRegionsRetainBothInstructionPrefixes",
+      "X64ContinuationExportTest.RtmRegionsOwnStateMemoryAndNestedControl",
+      "X64ContinuationExportTest.RtmRegionsRetainPrefixedControlsAndDiscovery",
+      "X64PagedFunctionCallSiteTest.ProvesPendingCallAndActivationBoundaries"
+    ],
+    "NeverDSEHRuntimeMemoryTests": [
+      "RegistrationConditionalFrame.XCPT4CompletesWithinTheDefaultClosureBudget",
+      "RegistrationConditionalFrame.XCPT4SelectedFunctionRetainsItsScalarFilterRange",
+      "RegistrationConditionalFrame.XCPT4SourcePipelineRetainsItsScalarFilterRange"
+    ],
+    "NeverDLiftTests": [
+      "AArch64_HighCExecution.AHalfConvertsToAnIntegerThroughFloat",
+      "COFFExceptionIR.OutputRefusesACallbackThatUsesItsOriginalFrame",
+      "HighCDemandedBytes.AConversionKeepsNoUnreadUpperHalf",
+      "X86_64_CallAbi.AVariadicForwarderPassesItsVaListOn",
+      "X86_64_HighCIntrinsics.AnUnsignedDivisionGuardZeroExtends",
+      "X86_64_ObjectImmediate.ALoopCountIsNoAddress"
+    ]
+  },
+  "sets": {
+    "abi": [
+      "NeverDAAPCS64CallContractTests",
+      "NeverDSysVCallContractTests",
+      "NeverDCPointerProjectionTests",
+      "NeverDMedMutableSourceTests",
+      "NeverDStateSourceRecoveryTests",
+      "NeverDHighCValueAvailabilityTests"
+    ],
+    "image": [
+      "NeverDOriginalBinaryUndefinedIndependenceTests",
+      "NeverDPEFixedImageTests",
+      "NeverDInterpreterSpecializationTests",
+      "NeverDOwnInteriorCallTests",
+      "NeverDSourceEntryBindingTests"
+    ],
+    "windows": [
+      "NeverDX64ContinuationSourceTests",
+      "NeverDX64ContinuationExportTests",
+      "NeverDSEHRuntimeMemoryTests"
+    ],
+    "shared": [
+      "NeverDLiftTests"
+    ]
+  },
+  "full_run": 46300718694
+}
