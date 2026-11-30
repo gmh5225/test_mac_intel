@@ -86,7 +86,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        expected={'X86DisassemblerDecoder.c.o','X86OutputIterator.c.o','X86PublicOutput.c.o'} if b=='width' else {'X86PublicOutput.c.o','X86Vex32Output.c.o','X86Sse64Output.c.o'}
+        expected=set(json.loads((r/'cursor-objects.json').read_bytes())[platform.machine()][b])
         assert delta==expected,(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)

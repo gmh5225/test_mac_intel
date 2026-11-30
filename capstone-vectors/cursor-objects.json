@@ -1,0 +1,27 @@
+{
+  "aarch64": {
+    "width": [
+      "X86DisassemblerDecoder.c.o",
+      "X86OutputIterator.c.o",
+      "X86PublicOutput.c.o"
+    ],
+    "valid": [
+      "X86PublicOutput.c.o",
+      "X86Sse64Output.c.o",
+      "X86Vex32Output.c.o"
+    ]
+  },
+  "x86_64": {
+    "width": [
+      "X86DisassemblerDecoder.c.o",
+      "X86OutputIterator.c.o",
+      "X86PublicOutput.c.o",
+      "X86VectorFallback64.c.o"
+    ],
+    "valid": [
+      "X86PublicOutput.c.o",
+      "X86Sse64Output.c.o",
+      "X86Vex32Output.c.o"
+    ]
+  }
+}

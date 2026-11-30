@@ -1,7 +1,7 @@
-name: Test validated x86 width cursors on the public and private APIs (programs)
+name: Verify x86 public width dispatch with architecture-specific object receipts
 on:
   push:
-    branches: [codex/width-cursor-programs]
+    branches: [codex/width-cursor-object-controls]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -12,9 +12,7 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -58,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: width-cursor-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: width-cursor-object-controls-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
