@@ -1,175 +1,178 @@
-diff --git a/arch/X86/X86GenVectorOutput.inc b/arch/X86/X86GenVectorOutput.inc
-index f869d85f..053c9efe 100644
---- a/arch/X86/X86GenVectorOutput.inc
-+++ b/arch/X86/X86GenVectorOutput.inc
-@@ -72,3 +72,108 @@ static const struct VectorOutputRow vex_indexed_rows[2][2] = {
- 		{ X86_INS_VFMADD213PS, "vfmadd213ps", 0, { 0, 0, 0, 0 }, { 3, 1, 1, 0 }, 0 },
+diff --git a/arch/X86/X86GenVexRegisterImmediates.inc b/arch/X86/X86GenVexRegisterImmediates.inc
+index 2800ad4f22613c6b84464a7006788b7f96a1d3e1..16c663f083b7077ff206307ba414432e7a802dec 100644
+--- a/arch/X86/X86GenVexRegisterImmediates.inc
++++ b/arch/X86/X86GenVexRegisterImmediates.inc
+@@ -85,3 +85,80 @@ static const uint8_t vex_immediate_opcodes[2][256] = {
  	},
  };
-+struct VectorRegisterName { char name[6]; uint8_t length; };
-+static const struct VectorRegisterName vector_register_names[3][32] = {
+ #undef VEX_MASK_PLAN
++#ifdef X86_VEX3_SIGN_MASK_RECORD
++/* Register spellings include the operand separator. */
++static const struct X86SimpleRegister vex_register_names[4][16] = {
 +	{
-+		{ "xmm0", 4 },
-+		{ "xmm1", 4 },
-+		{ "xmm2", 4 },
-+		{ "xmm3", 4 },
-+		{ "xmm4", 4 },
-+		{ "xmm5", 4 },
-+		{ "xmm6", 4 },
-+		{ "xmm7", 4 },
-+		{ "xmm8", 4 },
-+		{ "xmm9", 4 },
-+		{ "xmm10", 5 },
-+		{ "xmm11", 5 },
-+		{ "xmm12", 5 },
-+		{ "xmm13", 5 },
-+		{ "xmm14", 5 },
-+		{ "xmm15", 5 },
-+		{ "xmm16", 5 },
-+		{ "xmm17", 5 },
-+		{ "xmm18", 5 },
-+		{ "xmm19", 5 },
-+		{ "xmm20", 5 },
-+		{ "xmm21", 5 },
-+		{ "xmm22", 5 },
-+		{ "xmm23", 5 },
-+		{ "xmm24", 5 },
-+		{ "xmm25", 5 },
-+		{ "xmm26", 5 },
-+		{ "xmm27", 5 },
-+		{ "xmm28", 5 },
-+		{ "xmm29", 5 },
-+		{ "xmm30", 5 },
-+		{ "xmm31", 5 },
++		{ 122, 6, "xmm0, " },
++		{ 123, 6, "xmm1, " },
++		{ 124, 6, "xmm2, " },
++		{ 125, 6, "xmm3, " },
++		{ 126, 6, "xmm4, " },
++		{ 127, 6, "xmm5, " },
++		{ 128, 6, "xmm6, " },
++		{ 129, 6, "xmm7, " },
++		{ 130, 6, "xmm8, " },
++		{ 131, 6, "xmm9, " },
++		{ 132, 7, "xmm10, " },
++		{ 133, 7, "xmm11, " },
++		{ 134, 7, "xmm12, " },
++		{ 135, 7, "xmm13, " },
++		{ 136, 7, "xmm14, " },
++		{ 137, 7, "xmm15, " },
 +	},
 +	{
-+		{ "ymm0", 4 },
-+		{ "ymm1", 4 },
-+		{ "ymm2", 4 },
-+		{ "ymm3", 4 },
-+		{ "ymm4", 4 },
-+		{ "ymm5", 4 },
-+		{ "ymm6", 4 },
-+		{ "ymm7", 4 },
-+		{ "ymm8", 4 },
-+		{ "ymm9", 4 },
-+		{ "ymm10", 5 },
-+		{ "ymm11", 5 },
-+		{ "ymm12", 5 },
-+		{ "ymm13", 5 },
-+		{ "ymm14", 5 },
-+		{ "ymm15", 5 },
-+		{ "ymm16", 5 },
-+		{ "ymm17", 5 },
-+		{ "ymm18", 5 },
-+		{ "ymm19", 5 },
-+		{ "ymm20", 5 },
-+		{ "ymm21", 5 },
-+		{ "ymm22", 5 },
-+		{ "ymm23", 5 },
-+		{ "ymm24", 5 },
-+		{ "ymm25", 5 },
-+		{ "ymm26", 5 },
-+		{ "ymm27", 5 },
-+		{ "ymm28", 5 },
-+		{ "ymm29", 5 },
-+		{ "ymm30", 5 },
-+		{ "ymm31", 5 },
++		{ 154, 6, "ymm0, " },
++		{ 155, 6, "ymm1, " },
++		{ 156, 6, "ymm2, " },
++		{ 157, 6, "ymm3, " },
++		{ 158, 6, "ymm4, " },
++		{ 159, 6, "ymm5, " },
++		{ 160, 6, "ymm6, " },
++		{ 161, 6, "ymm7, " },
++		{ 162, 6, "ymm8, " },
++		{ 163, 6, "ymm9, " },
++		{ 164, 7, "ymm10, " },
++		{ 165, 7, "ymm11, " },
++		{ 166, 7, "ymm12, " },
++		{ 167, 7, "ymm13, " },
++		{ 168, 7, "ymm14, " },
++		{ 169, 7, "ymm15, " },
 +	},
 +	{
-+		{ "zmm0", 4 },
-+		{ "zmm1", 4 },
-+		{ "zmm2", 4 },
-+		{ "zmm3", 4 },
-+		{ "zmm4", 4 },
-+		{ "zmm5", 4 },
-+		{ "zmm6", 4 },
-+		{ "zmm7", 4 },
-+		{ "zmm8", 4 },
-+		{ "zmm9", 4 },
-+		{ "zmm10", 5 },
-+		{ "zmm11", 5 },
-+		{ "zmm12", 5 },
-+		{ "zmm13", 5 },
-+		{ "zmm14", 5 },
-+		{ "zmm15", 5 },
-+		{ "zmm16", 5 },
-+		{ "zmm17", 5 },
-+		{ "zmm18", 5 },
-+		{ "zmm19", 5 },
-+		{ "zmm20", 5 },
-+		{ "zmm21", 5 },
-+		{ "zmm22", 5 },
-+		{ "zmm23", 5 },
-+		{ "zmm24", 5 },
-+		{ "zmm25", 5 },
-+		{ "zmm26", 5 },
-+		{ "zmm27", 5 },
-+		{ "zmm28", 5 },
-+		{ "zmm29", 5 },
-+		{ "zmm30", 5 },
-+		{ "zmm31", 5 },
++		{ 19, 5, "eax, " },
++		{ 22, 5, "ecx, " },
++		{ 24, 5, "edx, " },
++		{ 21, 5, "ebx, " },
++		{ 30, 5, "esp, " },
++		{ 20, 5, "ebp, " },
++		{ 29, 5, "esi, " },
++		{ 23, 5, "edi, " },
++		{ 226, 5, "r8d, " },
++		{ 227, 5, "r9d, " },
++		{ 228, 6, "r10d, " },
++		{ 229, 6, "r11d, " },
++		{ 230, 6, "r12d, " },
++		{ 231, 6, "r13d, " },
++		{ 232, 6, "r14d, " },
++		{ 233, 6, "r15d, " },
++	},
++	{
++		{ 35, 5, "rax, " },
++		{ 38, 5, "rcx, " },
++		{ 40, 5, "rdx, " },
++		{ 37, 5, "rbx, " },
++		{ 44, 5, "rsp, " },
++		{ 36, 5, "rbp, " },
++		{ 43, 5, "rsi, " },
++		{ 39, 5, "rdi, " },
++		{ 106, 4, "r8, " },
++		{ 107, 4, "r9, " },
++		{ 108, 5, "r10, " },
++		{ 109, 5, "r11, " },
++		{ 110, 5, "r12, " },
++		{ 111, 5, "r13, " },
++		{ 112, 5, "r14, " },
++		{ 113, 5, "r15, " },
 +	},
 +};
-diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
-index 3b1b7759..597fdda4 100644
---- a/arch/X86/X86VectorOutput.c
-+++ b/arch/X86/X86VectorOutput.c
-@@ -12,13 +12,10 @@
- static char *writeVectorRegister(char *out, unsigned length_code,
- 				 unsigned number)
- {
--	*out++ = "xyz"[length_code];
--	*out++ = 'm';
--	*out++ = 'm';
--	if (number >= 10)
--		*out++ = (char)('0' + number / 10);
--	*out++ = (char)('0' + number % 10);
--	return out;
-+	const struct VectorRegisterName *reg =
-+		&vector_register_names[length_code][number];
-+	memcpy(out, reg->name, sizeof(reg->name));
-+	return out + reg->length;
- }
++#endif
+diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
+index 5ff6ab6406c521eb821adbbdfad1185e4d07d766..1cd2eef74435c18456a968f0f785b27dc241f844 100644
+--- a/arch/X86/X86VexRegisterImmediate.c
++++ b/arch/X86/X86VexRegisterImmediate.c
+@@ -13,7 +13,9 @@
+ #include "X86OutputOptions.h"
+ #include "X86SimpleOutput.h"
+ #include "X86UnsignedImmediate.h"
++#ifndef X86_VEX3_SIGN_MASK_RECORD
+ #include "X86VectorRegisterWriter.h"
++#endif
  
- #if defined(_MSC_VER)
+ struct VexRegisterImmediateRow {
+ 	struct VectorOutputRow instruction;
+@@ -32,6 +34,7 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 				   bool wide)
+ {
+ #ifdef X86_VEX3_SIGN_MASK_RECORD
++	(void)regs;
+ 	if (size < 5 || code[4] < 0xc0)
+ #else
+ 	if (size < 6 || (code[1] & 31) != 3 || code[4] < 0xc0)
+@@ -103,6 +106,13 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 		const unsigned operand = row->operands[i], bank = operand & 3;
+ 		const unsigned number = numbers[operand >> 2];
+ 		x86_reg reg;
++#ifdef X86_VEX3_SIGN_MASK_RECORD
++		const struct X86SimpleRegister *entry =
++			&vex_register_names[bank][number];
++		memcpy(out, entry->name, sizeof(entry->name));
++		out += entry->length;
++		reg = (x86_reg)entry->reg;
++#else
+ 		if (bank < 2) {
+ 			out = writeVectorRegister(out, bank, number);
+ 			reg = (x86_reg)((bank ? X86_REG_YMM0 : X86_REG_XMM0) +
+@@ -114,6 +124,7 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 			out += gpr->length;
+ 			reg = (x86_reg)gpr->reg;
+ 		}
++#endif
+ 		if (x) {
+ 			static const uint8_t widths[] = { 16, 32, 4, 8 };
+ 			cs_x86_op *op = &x->operands[i];
+@@ -122,13 +133,18 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 			op->size = widths[bank];
+ 			op->access = (cs_ac_type)record->access[i];
+ 		}
+-		if (immediate || i + 1 != row->register_count) {
+-			memcpy(out, ", ", 2);
+-			out += 2;
+-		}
++#ifndef X86_VEX3_SIGN_MASK_RECORD
++		memcpy(out, ", ", 2);
++		out += 2;
++#endif
+ 	}
+ 	if (immediate)
+ 		writeUnsignedImmediate(out, code[5]);
++#ifdef X86_VEX3_SIGN_MASK_RECORD
++	else
++		/* The last register's separator is padding in the public record. */
++		memset(out - 2, 0, 2);
++#endif
+ 	return true;
+ }
+ #endif
 diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
-index 032db5d1..f25971db 100644
+index 5a31f3ac7fb237d2d2caa6fdb9a4c71212bca1fd..83882939203f9cfb57d2e4ea2f03092b6d8bf3bc 100644
 --- a/suite/synctools/x86_vector_output.cpp
 +++ b/suite/synctools/x86_vector_output.cpp
-@@ -197,6 +197,27 @@ void emit_vex_indexed(Decoder &decoder)
- 	std::puts("};");
- }
- 
-+void emit_vector_registers(const Decoder &decoder)
-+{
-+	std::puts(
-+		"struct VectorRegisterName { char name[6]; uint8_t length; };\nstatic const struct VectorRegisterName vector_register_names[3][32] = {");
-+	for (unsigned base : { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 }) {
+@@ -1083,6 +1083,21 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
+ 		std::puts("\t},");
+ 	}
+ 	std::puts("};\n#undef VEX_MASK_PLAN");
++	std::puts("#ifdef X86_VEX3_SIGN_MASK_RECORD\n"
++		  "/* Register spellings include the operand separator. */\n"
++		  "static const struct X86SimpleRegister vex_register_names[4][16] = {");
++	for (const auto &bank : banks) {
 +		std::puts("\t{");
-+		for (unsigned n = 0; n != 32; ++n) {
-+			const char *name =
-+				cs_reg_name(decoder.handle, base + n);
-+			if (!name || std::strlen(name) < 4 ||
-+			    std::strlen(name) > 5)
-+				throw std::runtime_error(
-+					"invalid vector register name");
-+			std::printf("\t\t{ \"%s\", %zu },\n", name,
-+				    std::strlen(name));
++		for (auto reg : bank) {
++			const char *name = cs_reg_name(decoder64.handle, reg);
++			if (!name || !*name || std::strlen(name) + 2 >= 8)
++				throw std::runtime_error("unrepresentable VEX register spelling");
++			std::printf("\t\t{ %u, %zu, \"%s, \" },\n",
++				    unsigned(reg), std::strlen(name) + 2, name);
 +		}
 +		std::puts("\t},");
 +	}
-+	std::puts("};");
-+}
-+
- void emit_output(Decoder &decoder)
- {
- 	std::vector<std::string> records;
-@@ -239,6 +260,7 @@ void emit_output(Decoder &decoder)
- 	}
- 	std::puts("\tdefault: return NULL;\n\t}\n}");
- 	emit_vex_indexed(decoder);
-+	emit_vector_registers(decoder);
- }
- }
- 
++	std::puts("};\n#endif");
+ 	std::fprintf(stderr,
+ 		     "%zu VEX register-immediate rows, %zu prefix plans\n",
+ 		     rows.size(), prefixes.size() - 1);
