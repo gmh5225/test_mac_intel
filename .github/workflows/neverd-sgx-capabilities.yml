@@ -198,7 +198,7 @@ jobs:
             file="$RUNNER_TEMP/hvf-$name"
             codesign --force --sign - --entitlements "$RUNNER_TEMP/hvf.plist" "$file"
             codesign --verify --strict "$file"
-            codesign -d --entitlements - "$file" > "hvf-signed/$name.plist"
+            codesign -d --entitlements - --xml "$file" > "hvf-signed/$name.plist"
             python3 -c 'import plistlib,sys; assert plistlib.load(open(sys.argv[1],"rb")) == {"com.apple.security.hypervisor": True}' "hvf-signed/$name.plist"
             shasum -a 256 "$file" >> hvf-signed/SHA256SUMS
           done
