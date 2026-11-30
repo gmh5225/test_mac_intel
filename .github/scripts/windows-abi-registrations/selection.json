@@ -1,15 +1,17 @@
 {
-  "head": "7580fa342d4cbebef0675a05af93828ecd97f7ed",
+  "head": "049d6352449ed449c9cf2eb50c1107c919514637",
   "llvm": "6947b7db63e913244e0aa6de087d1ad2e791e86f",
   "groups": {
-    "NeverDX64ContinuationSourceTests": [
-      "X64ContinuationSourceTest.FarPointerUsesExactMemoryWidthsAndReadOnlyAccessedDescriptors",
-      "X64ContinuationSourceTest.FarPointerNullPoliciesNeverReadDescriptors"
+    "NeverDLiftTests": [
+      "X86_64_HighCIntrinsics.AnUnsignedDivisionGuardZeroExtends",
+      "X86_64_ObjectImmediate.ALoopCountIsNoAddress",
+      "X86_64_ObjectImmediate.ANodeIsNoShorterString",
+      "HighCDemandedBytes.AConversionKeepsNoUnreadUpperHalf"
     ]
   },
   "sets": {
     "abi": [
-      "NeverDX64ContinuationSourceTests"
+      "NeverDLiftTests"
     ]
   },
   "full_run": 46410734935
