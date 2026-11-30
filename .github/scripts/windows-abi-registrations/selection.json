@@ -1,18 +1,47 @@
 {
-  "head": "bfddc918ef82e3bd888c38146081a74e98e7c4e8",
+  "head": "92df7043eeb91e0758472371d58642c159da6e96",
   "llvm": "6947b7db63e913244e0aa6de087d1ad2e791e86f",
   "groups": {
-    "NeverDHighCValueAvailabilityTests": [
-      "HighCValueAvailability.UnrelatedLiveStatementsDoNotSpendThePathBudget"
-    ],
-    "NeverDMedMutableSourceTests": [
-      "MedMutableSource.AlignmentChecksRetainTheirPredicateAndInputs"
+    "NeverDStateSourceRecoveryTests": [
+      "StateSource.RejectsMissingAssertionsAndConflictingImportsBeforeMutation",
+      "StateSource.RefusesObservableDynamicOrOrderedBankAddresses",
+      "StateSource.UnreachableGatewayRemovalPreservesSuccessfulRecovery",
+      "StateSource.KeepsMixedBankAndGuestSelectionsAsPointers",
+      "StateSource.ResolvesCurrentIRConstantsOnWindowsAndELFAndKeepsUnknownSites",
+      "StateSource.ScalarCandidatesGuardCurrentSelectorsAcrossOpaqueCalls",
+      "StateSourceCompiled.ScalarCandidatesKeepClobberedSelectorsAndFullBanks",
+      "StateSource.PartialSelectorsUseTheOriginalSnapshotOnBothByteOrders",
+      "StateSource.GuestSelectorLineageKeepsEndianSlicesAndRuntimeGuards",
+      "StateSourceCompiled.GuestSelectorCandidatesGuardChangedBasesAndBytes",
+      "StateSource.StringSpellingRequiresAReadOnlyGlobalAndACallSiteContract",
+      "StateSourceCompiled.PreservesCompleteUnalignedBankGuestEffectsAndFailureStatus",
+      "StateSource.RejectsIncompleteStringAndIndirectContractsBeforeMutation",
+      "StateSource.StringCandidatesRequireProvenOffsetsKeysAndTerminators",
+      "StateSourceCompiled.StringGuardsKeepChangedBytesModesHandlesAndFullState",
+      "StateSource.RejectsAmbiguousOrIncompletePointerContractsBeforeMutation",
+      "StateSource.PointerCandidatesRequireFullLoadsAndRetainAddressGuards",
+      "StateSourceCompiled.PointerGuardsPreserveClobbersNullsAndFailureStatus",
+      "StateSource.ForwardedCallsRejectAmbiguousTargetsBeforeMutation",
+      "StateSource.ForwardedCallsKeepCapturedTargetsAndSignedSignatures",
+      "StateSource.ContextForwardingRejectsMissingOrIncompatibleGatewayABI",
+      "StateSource.ContextForwardingKeepsPointerStringAndSignedArgumentIndices",
+      "StateSourceCompiled.ContextForwardingPreservesReceiversAliasesAndReentry",
+      "StateSourceCompiled.ForwardedCallsPreservePaddingSnapshotsAndFullFailureEffects",
+      "StateSourceCompiled.VariadicCallsKeepPromotedWidthsSignsAndPointerTypes",
+      "StateSource.NarrowSignaturesAndDefaultsKeepTheirDeclaredTypes",
+      "StateSourceCompiled.NarrowDefaultsPreserveSignedResultsAndWholeBanks",
+      "StateSource.UnspecifiedVoidResultsRequireCompleteOverwriteOnEveryPath",
+      "StateSourceCompiled.DeadVoidCaptureKeepsFullBankAndFailureResults",
+      "StateSourceCompiled.VoidArgumentResultKeepsCapturedBitsAndNativeEffects",
+      "StateSourceCompiled.LocalBankPreservesEveryByteAndOpaqueBoundaries",
+      "StateSource.LocalBankRefusalsRetainTheOriginalStateImplementation",
+      "StateSourceCompiled.BankEffectsPreserveCallsLoopsAndCompleteState",
+      "StateSource.BankEffectsDoNotTrustInterposableOrIndirectCallees"
     ]
   },
   "sets": {
     "abi": [
-      "NeverDHighCValueAvailabilityTests",
-      "NeverDMedMutableSourceTests"
+      "NeverDStateSourceRecoveryTests"
     ]
   },
   "full_run": 46410734935
