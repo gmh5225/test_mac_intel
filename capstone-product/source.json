@@ -10,6 +10,14 @@
     "patch_base": "f0f184148149da6046a6500f9f5533bb07ed001c"
   },
   "base": {
+    "parent": "f0f184148149da6046a6500f9f5533bb07ed001c",
+    "tree": "3d90400459447271e77cbbf95390de72279d1936",
+    "commit": "66c61a1934eb9ed55d759dae0bd196c8d29218e2",
+    "patch_base": "f0f184148149da6046a6500f9f5533bb07ed001c",
+    "increment_sha256": "9bbb929491b0892f1664bbe2ac874164cb58e9de1098f235468244c46b37e2bd",
+    "sha256": "d40573975fe8b32443bacb9c7baf772730f6fd8e8ba38bf1ca08af2d1999939a"
+  },
+  "registers": {
     "commit": "acd3662e8935f7ab7927d84d7a850b899904aafd",
     "parent": "f0f184148149da6046a6500f9f5533bb07ed001c",
     "tree": "786814e1b854983219fcc11381fc0fe06dc500a4",
@@ -17,10 +25,10 @@
     "patch_base": "f0f184148149da6046a6500f9f5533bb07ed001c"
   },
   "mask": {
-    "commit": "0197b8aea16069fcdf38e29ad28f81891091d204",
-    "parent": "f0f184148149da6046a6500f9f5533bb07ed001c",
-    "tree": "091769cb86f22a4a05a1ae06ba5f6dfa5ea9a3fe",
-    "sha256": "c981a9196cb2ecb66defe455b0d402fa1615a56766f24bb1aa606985f8c565f1",
+    "parent": "acd3662e8935f7ab7927d84d7a850b899904aafd",
+    "commit": "1f281ae394a22d11b0ed8e857e93b304b4d52044",
+    "tree": "e8319900dbcab4786643a6d9fb0f62ffbdd95a92",
+    "sha256": "f200c3126616c0254ee1fec91b12884dbbc052292289a0e6e934a7a4eb41b4f6",
     "patch_base": "f0f184148149da6046a6500f9f5533bb07ed001c"
   }
 }

@@ -1,7 +1,7 @@
-name: Verify vector operand writers on the released x86 decoder (product)
+name: Verify per-handle RISC-V register spelling with both x86 writers (product)
 on:
   push:
-    branches: [codex/integrated-vector-fields-product]
+    branches: [codex/riscv-register-integration-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: integrated-vector-fields-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: riscv-register-integration-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
