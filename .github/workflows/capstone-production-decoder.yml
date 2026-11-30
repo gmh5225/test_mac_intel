@@ -1,7 +1,7 @@
-name: Measure VEX ELF placement alone on RISC-V ls and nine other real NeverD workloads
+name: Measure RISC-V ls and the nine manifest-selected workloads with matched VEX sections
 on:
   push:
-    branches: [codex/vector-foreign-layout-control]
+    branches: [codex/vex-placement-focused-programs]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vector-foreign-layout-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: vex-placement-focused-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

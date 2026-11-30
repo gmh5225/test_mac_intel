@@ -232,7 +232,7 @@ try:
         values=list(map(int,sp.check_output(args,text=True,env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
         assert len(values)==6 and min(values[0],values[-1])>0
         return values[:-1],values[-1]
-    seed='single i386 register-immediate writer '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
+    seed='isolated VEX library sections '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
     restored=dict(ssl,intervals=r/'recovered-ifma.tsv');observations={}
     opts=tuple(blobs)
     for mode in range(6):
@@ -247,7 +247,8 @@ try:
                 sample_block[tag].append([vals[0],wall])
             cycles.append(sample_block)
         observations[mode]=dict(reps=it,fields=expected,cycles=cycles);save('restored-times',observations)
-    focus_keys=['jpeg-avx2-i386/1', 'jpeg-avx2-i386/2', 'mips64el-cat/1', 'putty-32-0.85/3', 'putty-64-0.85/3', 'putty-32-0.85/4', 'putty-32-0.85/2', 'libssl3t64-i386/4', 'jpeg-avx2-i386/4', 'mips64el-ls/1']
+    focus_keys=json.loads((r/'focus.json').read_bytes())
+    assert len(focus_keys)==len(set(focus_keys))==10 and set(focus_keys)<=set(results['shipping'])
     for c in cases:
         for mode in (range(6) if c['selector'] in (32,64) else range(3)):
             key=c['name']+'/'+str(mode)
