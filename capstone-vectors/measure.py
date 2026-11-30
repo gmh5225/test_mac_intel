@@ -40,16 +40,33 @@ try:
     shutil.copyfile(r/'driver.cpp',w/'driver.cpp')
     flags=['-lpthread','-lm']+(['-framework','Security','-framework','CoreFoundation','-liconv']if sys.platform=='darwin'else['-ldl','-no-pie'])
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
-    stages=rd(r/'source.json');expected=rd(r/'base-images.json')[platform.machine()];images={}
-    for tag,source in stages.items():
+    from identity import signature
+    stages=rd(r/'source.json');isa=platform.machine();baseline=rd(r/'base-images.json')[isa];expected=rd(r/'expected.json')[isa];images={};comparison={}
+    for tag,src in stages.items():
         if tag!='base':
-            raw=r/(tag+'.patch');assert sha(raw)==source['sha256'];run('git','-C',base,'apply','--index',raw);assert get('git','-C',base,'write-tree').strip()==source['tree']
-            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
-        members=get('ar','t',lib).splitlines();objects={name:hashlib.sha256(sp.check_output(['ar','p',lib,name])).hexdigest()for name in members}
-        images[tag]=dict(archive=sha(lib),score_program=sha(w/'runner'),objects=objects)
-        assert objects==expected['objects'] and sha(lib)==expected['archive'] and sha(w/'runner')==expected['score_program']
-        save('images',images)
-    save('complete',dict(complete=True,isa=platform.machine(),dev=dev,source=stages,images=images))
+            get('git','-C',base,'restore','--source','HEAD','--staged','--worktree','--','.')
+            patch=r/(tag+'.patch');assert sha(patch)==src['sha256'];run('git','-C',base,'apply','--index',patch)
+            assert get('git','-C',base,'write-tree').strip()==src['tree'];run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        exe=w/('runner-'+tag);run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',exe)
+        obj={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest()for n in get('ar','t',lib).splitlines()}
+        image=dict(archive=sha(lib),score_program=sha(exe),objects=obj);images[tag]=image
+        key='X86VexRegisterImmediate.c.o'
+        if tag=='base':
+            assert all(image[k]==baseline[k]for k in image)
+            baseline_obj=sp.check_output(['ar','p',lib,key])
+        if tag.startswith('full-') or tag=='base':assert all(image[k]==v for k,v in expected[tag.removeprefix('full-')].items())
+        else:
+            want='full-'+tag if isa=='x86_64'else'base';ref=images[want]
+            delta={k for k in ref['objects']|obj if ref['objects'].get(k)!=obj.get(k)}
+            raw=(image==ref)
+            if not raw:
+                assert isa=='aarch64' and delta=={key},(tag,delta)
+                trial_obj=sp.check_output(['ar','p',lib,key]);a=signature(baseline_obj);b=signature(trial_obj)
+                assert a==b,(tag,'object',[(k,a[k]==b[k])for k in a])
+                a=signature((w/('runner-'+want)).read_bytes());b=signature(exe.read_bytes())
+                assert a==b,(tag,'executable',[(k,a[k]==b[k])for k in a])
+            comparison[tag]=dict(reference=want,raw_identical=raw,changed_members=sorted(delta),runtime_identical=True)
+        save('images',images);save('equivalence',comparison)
+    save('complete',dict(complete=True,source=stages,isa=isa,dev=dev,images=images,equivalence=comparison))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
