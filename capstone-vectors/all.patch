@@ -1,0 +1,13 @@
+diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
+index 2810926027504db4c0b18c2ddc11b7308ac43df6..47fcceca4ce6089b65ae524f965f97c14733ce58 100644
+--- a/arch/X86/X86VexRegisterImmediate.c
++++ b/arch/X86/X86VexRegisterImmediate.c
+@@ -140,7 +140,7 @@ bool X86_writeVex3RegisterOutput(cs_struct *handle, const uint8_t *code,
+ 	    (code[2] & 0x78) == 0x78) {
+ 		const unsigned pp = code[2] & 3;
+ 		const unsigned opcode = code[3];
+-		if (opcode == 0x50 && pp == 1) {
++		if ((opcode == 0x50 && pp <= 1) || (opcode == 0xd7 && pp == 1)) {
+ 			const unsigned form = opcode == 0xd7 ? 2 : pp;
+ 			const struct VexRegisterImmediateRow *row =
+ 				&vex_sign_masks[form][code[2] >> 7][(code[2] >> 2) & 1];

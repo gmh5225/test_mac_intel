@@ -1,7 +1,7 @@
-name: Measure a single public record at the existing scan-miss call (domain)
+name: Validate the VEX3 sign-mask and immediate register writers (domain)
 on:
   push:
-    branches: [codex/single-record-domain]
+    branches: [codex/vex3-mask-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: single-record-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex3-mask-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
