@@ -1,7 +1,7 @@
-name: Check independent RISC-V syntax and x86 immediate changes against the published register writer (domain)
+name: Verify numeric register printing and mixed-reader layout (domain)
 on:
   push:
-    branches: [codex/published-register-domain]
+    branches: [codex/riscv-register-owner-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: published-register-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-register-owner-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

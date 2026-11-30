@@ -96,7 +96,7 @@ try:
     run('cmake','-G','Ninja Multi-Config','-S',base,'-B',multibuild,'-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_CONFIGURATION_TYPES=Debug;Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF')
     suites={}
     assert sha(lib)==rd(r/'base-images.json')[platform.machine()]['archive']
-    for st in ('base','byte','riscv'):
+    for st in ('base','shared','separate'):
         if st!='base':
             patch=r/(st+'.patch');expected=stages[st];assert sha(patch)==expected['increment_sha256']
             if patch.stat().st_size:run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==expected['tree']
@@ -104,7 +104,7 @@ try:
         assert sha(r/'riscv-syntax-unit.c')=='806a3ea1ace4ec75fa88ccad5545d60b0e66f21a40ee43b7e7df751d3168240a'
         run('clang','-O2','-I',base/'include','-I',base/'tests/unit/include',r/'riscv-syntax-unit.c',lib,'-o',w/'syntax')
         test=sp.run([w/'syntax'],capture_output=True,text=True)
-        assert (test.returncode==0 if st=='riscv' else test.returncode!=0 and 'numeric=1: x10 / a0' in test.stderr),(st,test)
+        assert (test.returncode==0 if st!='base' else test.returncode!=0 and 'numeric=1: x10 / a0' in test.stderr),(st,test)
         save('syntax-'+st,dict(archive=sha(lib),rc=test.returncode,err=test.stderr))
         suites[st]={}
         for config in configs:
@@ -133,7 +133,7 @@ try:
             if mode!=0:continue
             n=key.rsplit('/',1)[0];outputs[st][n]=[list(map(int,get(w/'compare',*pair,data,index,bits,str(i)).split()))for i in range(8)]
         save('record-comparisons',outputs)
-    assert all(v==states['riscv']for v in states.values()) and all(v==outputs['riscv']for v in outputs.values())
-    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['riscv'].values()for x in row),domains=states,object_clients=suites,private_i386=private,public_vex=vex,option_transitions=switches))
+    assert all(v==states['separate']for v in states.values()) and all(v==outputs['separate']for v in outputs.values())
+    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['separate'].values()for x in row),domains=states,object_clients=suites,private_i386=private,public_vex=vex,option_transitions=switches))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
