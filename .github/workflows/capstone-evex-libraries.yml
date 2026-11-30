@@ -1,7 +1,7 @@
-name: Compare object and linked executable identity for host-scoped sign-mask writers
+name: Match the i386 scalar release candidate to its measured active and inactive images
 on:
   push:
-    branches: [codex/scoped-sign-mask-shipping-images]
+    branches: [codex/pe32-scoped-image-proof]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 67d70f1dc1aaa3d303b52e8a31e4a6e048672396
+          ref: b31937f4e4636aa224d36934fc8b82c624112be4
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sign-mask-shipping-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-scoped-images-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

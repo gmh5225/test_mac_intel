@@ -40,7 +40,6 @@ try:
     shutil.copyfile(r/'driver.cpp',w/'driver.cpp')
     flags=['-lpthread','-lm']+(['-framework','Security','-framework','CoreFoundation','-liconv']if sys.platform=='darwin'else['-ldl','-no-pie'])
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
-    from identity import signature
     stages=rd(r/'source.json');isa=platform.machine();baseline=rd(r/'base-images.json')[isa];expected=rd(r/'expected.json')[isa];images={};comparison={}
     for tag,src in stages.items():
         if tag!='base':
@@ -50,22 +49,14 @@ try:
         exe=w/('runner-'+tag);run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',exe)
         obj={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest()for n in get('ar','t',lib).splitlines()}
         image=dict(archive=sha(lib),score_program=sha(exe),objects=obj);images[tag]=image
-        key='X86VexRegisterImmediate.c.o'
-        if tag=='base':
-            assert all(image[k]==baseline[k]for k in image)
-            baseline_obj=sp.check_output(['ar','p',lib,key])
-        if tag.startswith('full-') or tag=='base':assert all(image[k]==v for k,v in expected[tag.removeprefix('full-')].items())
-        else:
-            want='full-'+tag if isa=='x86_64'else'base';ref=images[want]
-            delta={k for k in ref['objects']|obj if ref['objects'].get(k)!=obj.get(k)}
-            raw=(image==ref)
-            if not raw:
-                assert isa=='aarch64' and delta=={key},(tag,delta)
-                trial_obj=sp.check_output(['ar','p',lib,key]);a=signature(baseline_obj);b=signature(trial_obj)
-                assert a==b,(tag,'object',[(k,a[k]==b[k])for k in a])
-                a=signature((w/('runner-'+want)).read_bytes());b=signature(exe.read_bytes())
-                assert a==b,(tag,'executable',[(k,a[k]==b[k])for k in a])
-            comparison[tag]=dict(reference=want,raw_identical=raw,changed_members=sorted(delta),runtime_identical=True)
+        wanted=tag if isa=='x86_64'else 'base'
+        assert all(image[k]==v for k,v in expected[wanted].items())
+        diff={k for k in baseline['objects']|obj if baseline['objects'].get(k)!=obj.get(k)}
+        if tag!='base':
+            assert diff==({'X86MemoryFallback32.c.o'}if isa=='x86_64'else set()),(isa,tag,diff)
+        else:assert not diff
+        if not diff:assert all(image[k]==baseline[k]for k in image)
+        comparison[tag]=dict(reference=wanted,raw_identical=True,runtime_identical=True,changed_members=sorted(diff))
         save('images',images);save('equivalence',comparison)
     save('complete',dict(complete=True,source=stages,isa=isa,dev=dev,images=images,equivalence=comparison))
 finally:
