@@ -30,6 +30,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
+        assert names==json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
+        assert objects[stage]==json.loads((r/'expected-objects.json').read_bytes())[platform.machine()][stage]
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from elftools.elf.elffile import ELFFile
         with exe.open('rb')as f:
