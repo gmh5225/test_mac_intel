@@ -32,18 +32,23 @@ try:
             if profile=='static':
                 text=get('ctest','--test-dir',b,'--no-tests=error','--output-on-failure','-R','^unit_('+'|'.join(units)+')$')
                 assert '100% tests passed' in text and all('unit_'+u in text for u in units)
-                exe=w/('foreign-'+tag);run(cxx,'-O3','-std=c++17','-I',src/'include',r/'split-timing.cpp',lib,'-lm','-ldl','-no-pie','-o',exe);shutil.copyfile(exe,w/('foreign-'+tag+'-copy'))
+            if profile in ('mixed','static'):
+                root=w/(profile+'-programs');root.mkdir(exist_ok=True)
+                exe=root/('foreign-'+tag);run(cxx,'-O3','-std=c++17','-I',src/'include',r/'split-timing.cpp',lib,'-lm','-ldl','-no-pie','-o',exe);shutil.copyfile(exe,root/('foreign-'+tag+'-copy'))
                 row[profile]['binary']=sha(exe)
             if shared:
                 library,=b.rglob('libcapstone.so');target=w/(tag+'.so');shutil.copyfile(library,target)
         reports[tag]=row;save('builds',reports)
-    assert reports['base']['mixed']==reports['scoped']['mixed']
-    assert reports['base']['static']['binary']!=reports['scoped']['static']['binary']
+    for profile in ('mixed','static','shared'):
+        a=reports['base'][profile]['objects'];b=reports['scoped'][profile]['objects']
+        assert set(a)==set(b) and {n for n in a if a[n]!=b[n]}<={'RISCVInstPrinter.c.o'}
+    save('cpu',get('lscpu','-J'))
     run(cc,'-O2','-I',src/'include',r/'domain.c','-ldl','-o',w/'domain')
     cases=list(map(int,get(w/'domain',w/'base.so',w/'scoped.so').split()));save('domain',cases)
     assert cases[0]==3145728 and cases[1]>100000
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    compare(r,w,save)
+    for profile in ('mixed','static'):
+        compare(r,w/(profile+'-programs'),lambda name,value:save(profile+'-'+name,value))
     save('complete',dict(complete=True,isa=platform.machine(),cc=cc,compiler=get(cc,'--version').splitlines()[0],source=q,platform=platform.system(),units=units,domain=cases))
 finally:
     size=sum(p.stat().st_size for p in w.rglob('*') if p.is_file() and not p.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=size,removed=not w.exists()))
