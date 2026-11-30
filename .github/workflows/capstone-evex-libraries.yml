@@ -1,7 +1,7 @@
-name: Verify constant RISC-V expansion operand offsets on eight ELF utilities
+name: Check numeric RISC-V spellings, complete operands and native eight-program throughput
 on:
   push:
-    branches: [codex/riscv-expanded-first-operand]
+    branches: [codex/riscv-register-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-first-operand-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-register-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

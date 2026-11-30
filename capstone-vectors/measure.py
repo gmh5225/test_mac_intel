@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 import hashlib,json,os,platform,shutil,subprocess as sp,tempfile
 from foreign_program import compare
@@ -19,6 +20,7 @@ try:
             assert sha(r/'scoped.patch')==desc['sha256']
             run('git','-C',src,'apply','--index',r/'scoped.patch')
         assert get('git','-C',src,'write-tree')==desc['tree']
+        if tag=='scoped':run(sys.executable,'-B',src/'suite/synctools/riscv_gpr_names.py','--check')
         row={}
         for profile in ('mixed','static','shared'):
             b=w/profile;shared=profile=='shared'
@@ -43,13 +45,10 @@ try:
         reports[tag]=row;save('builds',reports)
     for profile in ('mixed','static','shared'):
         a=reports['base'][profile]['objects'];b=reports['scoped'][profile]['objects']
-        assert set(a)==set(b) and {n for n in a if a[n]!=b[n]}<={'RISCVInstPrinter.c.o'}
+        assert set(a)==set(b) and {n for n in a if a[n]!=b[n]}=={'RISCVInstPrinter.c.o','RISCVMapping.c.o'}
     key=platform.machine()+'/'+cc;expected=json.loads((r/'expected.json').read_bytes())[key]
     active=key in ('x86_64/clang','aarch64/gcc')
     assert active and reports['base']==expected,key
-    assert reports['scoped']['shared']==reports['base']['shared'] and reports['scoped']['mixed']==reports['base']['mixed']
-    before=reports['base']['static']['objects'];after=reports['scoped']['static']['objects']
-    assert {k for k in before|after if before.get(k)!=after.get(k)}=={'RISCVInstPrinter.c.o'}
     run(cc,'-O2','-I',src/'include',r/'domain.c','-ldl','-o',w/'domain')
     cases=list(map(int,get(w/'domain',w/'base.so',w/'scoped.so').split()));save('domain',cases)
     assert cases[0]==3145728 and cases[1]>100000
