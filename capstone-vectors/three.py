@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'names', 'fields')
+    stages=('base', 'pair', 'ends')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -60,12 +60,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
         # Count work in separate images and restore the archive used for the timings.
-        paths=[base/'arch/X86/X86PackedMemoryOutput.h'];saved=[paths[0].read_text()]
-        content=saved[0]
-        for i,marker in enumerate(('\tconst uint8_t mr =','\tconst int32_t disp =','\t\tout += base->length;')):
-            assert content.count(marker)==1,marker
-            content=content.replace(marker,'\t'+('extern unsigned long long path_count[3]; 'if i==0 else '')+'++path_count['+str(i)+'];\n'+marker)
-        paths[0].write_text(content)
+        paths=[base/'arch/X86/X86Mapping.c'];saved=[paths[0].read_text()]
+        marker='write_count = insn->detail->regs_write_count;'
+        assert saved[0].count(marker)==1
+        count=marker+'\n\textern unsigned long long path_count[3];'
+        for variable in ('read_count','write_count'):
+            count+='\n\tif ('+variable+' >= 2) ++path_count['+variable+' == 2 ? 0 : '+variable+' <= 4 ? 1 : 2];'
+        paths[0].write_text(saved[0].replace(marker,count))
         sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
         visits=w/'visits';sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'records.cpp',lib,*flags,'-o',visits],check=True)
         stats={}
@@ -86,7 +87,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        expected={'X86Sse64Output.c.o','X86VectorFallback64.c.o'}
+        expected={'X86Mapping.c.o'}
         assert delta==(expected if platform.machine()=='x86_64' else set()),(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
