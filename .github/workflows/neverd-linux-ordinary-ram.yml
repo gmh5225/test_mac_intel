@@ -1,7 +1,7 @@
 name: Observe overlapping RAM copies on a native Linux runner
 on:
   push:
-    branches: [codex/linux-rep-ordinary-ram-600813474e21]
+    branches: [codex/qualified-overlapping-movs-0a8721550a16]
 permissions:
   contents: read
 jobs:
@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 600813474e21472c84b9615f7c073b30feea7c7e
+          ref: 0a8721550a16c5df37e774d4f7e9f40b74b8971c
           path: project
           persist-credentials: false
       - name: Install 32-bit libc for the native userspace comparison
@@ -32,7 +32,7 @@ jobs:
       - name: Configure the original Release paging suite
         working-directory: project
         run: |
-          test "$(git rev-parse HEAD)" = 600813474e21472c84b9615f7c073b30feea7c7e
+          test "$(git rev-parse HEAD)" = 0a8721550a16c5df37e774d4f7e9f40b74b8971c
           git submodule update --init --depth 1 third_party/capstone third_party/unicorn
           python3 scripts/prepare_kvm_ci.py --output ../observations/kvm-device.json
           cmake -S . -B build-paging -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 -DBUILD_TESTING=ON -DNEVERD_BUILD_SHARED=OFF -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=OFF -DNEVERD_EMULATION_BACKEND_UNICORN=OFF -DNEVERD_LLVM_PREBUILT=ON
