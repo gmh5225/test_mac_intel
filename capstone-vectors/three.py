@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'rip', 'leaf')
+    stages=('base', 'leaf', 'late')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -85,16 +85,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True);assert sha(lib)==images[stage]['archive']
     oracle=json.loads((r/'base-images.json').read_bytes())[platform.machine()]
     assert images['base']['archive']==oracle['archive'] and images['base']['executable']==oracle['score_program'] and objects['base']==oracle['objects']
-    control=json.loads((r/'rip-control.json').read_bytes())[platform.machine()]
-    assert control['objects']==objects['rip'] and control['image']=={k:v for k,v in images['rip'].items()if k!='commit'}
-    assert {n for n in objects['base']|objects['leaf'] if objects['base'].get(n)!=objects['leaf'].get(n)}=={'X86VectorOutput.c.o'}
+    assert json.loads((r/'leaf-reference.json').read_bytes())[platform.machine()]=={k:v for k,v in images['leaf'].items()if k!='commit'}
+    assert {n for n in objects['base']|objects['late'] if objects['base'].get(n)!=objects['late'].get(n)}=={'X86Vex2RipOutput.c.o','X86Sse64Output.c.o','X86VectorOutput.c.o'}
     positions={k:{name:rec[0]for name,rec in v['functions'].items()}for k,v in images.items()}
     save('reader-positions',positions)
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
         owner='X86Vex3MemoryOutput.c.o' if platform.machine()=='x86_64' else 'X86VectorFallback64.c.o'
-        assert delta==({owner,'X86Sse64Output.c.o'} if b=='rip' else {owner,'X86Sse64Output.c.o','X86VectorOutput.c.o'}),(b,delta)
+        assert delta==({'X86VectorOutput.c.o'} if b=='leaf' else {'X86Vex2RipOutput.c.o','X86Sse64Output.c.o','X86VectorOutput.c.o'}),(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))

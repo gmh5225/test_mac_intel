@@ -1,0 +1,174 @@
+{
+  "x86_64": {
+    "archive": "45f1a9d903deaea9a27bd95370364eda4a143e641bb9a4ccceef4dcf856929d1",
+    "executable": "77be5050948c5696d3c4e5ba3a7706e947cc6763020b4ca3634be0c78e05131a",
+    "functions": {
+      "printInstruction": [
+        6240464,
+        8925,
+        "c2a63e2b39264a7922d8e54e28d3d65ab498a682a205f979c0cbe0104b06969f"
+      ],
+      "decodeEVEXInstruction": [
+        5138608,
+        2191,
+        "555d23dc970272dda725380bb576b312cd2c533f767d83dd56b2903ee559e147"
+      ],
+      "decodeInstructionFull": [
+        4312368,
+        12515,
+        "4a62631eae6141ee6ecf604aa1b9f85c554969c0bf5ad6bbcc5a593824b734b2"
+      ],
+      "X86_ATT_printInst": [
+        4753936,
+        2185,
+        "cce47fe4e7a918aac2f38300e017d750581b148e88ed4df255237f46f87e0bea"
+      ],
+      "X86_disasmIter": [
+        6253920,
+        250,
+        "1a256adc0edb0988a6852b26628ca553177e509a96cb7a289bee35e7b1e50377"
+      ],
+      "decodeInstructionScan": [
+        4292496,
+        19864,
+        "d038d6004731b6d8444ebc481ae614ed8a1501fa5436f73ef1437965650e147b"
+      ],
+      "X86_getInstruction": [
+        5037280,
+        76958,
+        "50a7a1f3a927bc24fa8d8e1fdb95e9315d7354148872a551603f3df8b656990f"
+      ],
+      "X86_scanBatch": [
+        4382592,
+        16455,
+        "68e03712f5d895db7cac823bf876808607ad083763f85f60e1cdf2612adbbe39"
+      ],
+      "X86_disasmIter32": [
+        7185488,
+        260,
+        "dca0303b9ea469ce008ac1ecbadc9f89ab0f19bbb288e7d42038c639b3840bad"
+      ],
+      "X86_decodeOutputMiss32": [
+        7195840,
+        1010,
+        "5e13d4dd90d481beda42970f61efd181553ce02721964a88c2183efecc63bc53"
+      ],
+      "cs_disasm_iter": [
+        4367744,
+        14829,
+        "ae5c9a2ad7986e0d9dd87c2655a36c47738f3a773581511d657d411093718568"
+      ],
+      "X86_decodeOutputMiss64": [
+        7171936,
+        2569,
+        "ef9e4d9340da3cf67fa37620259330aeb15df72d156c9ea65410880330c99daf"
+      ],
+      "X86_disasmIterText": [
+        7154608,
+        260,
+        "9e7e8e8ec355a35fb13eb4da007876e3015219502e91c2295c6c455abddca8cb"
+      ],
+      "X86_decodeRegisterFallback32": [
+        7202848,
+        722,
+        "066ed0c765fd66e594c102f08628ec26f66b403947be7c880b8a09c672139cd9"
+      ],
+      "X86_writeVexRegisterImmediate": [
+        7201472,
+        1374,
+        "a538eff1db32443a4f6f84c83447d46434a46a260fa6b1e310665585cee37761"
+      ],
+      "cs_decode_full_insn": [
+        4253728,
+        5228,
+        "3705e05f9166ce02e6257ba23ee2f906d9ceaa88a9d567ad9a1319c1a5f0b1f4"
+      ]
+    }
+  },
+  "aarch64": {
+    "archive": "b51970820bf8128cbf5f2769af77bacc59ebe85358062324563a2fa0c79911e5",
+    "executable": "f5fd29978378e9a7dbe5078c469af0c99da15a203e90c72bfc87990c253c11b8",
+    "functions": {
+      "printInstruction": [
+        6092700,
+        8044,
+        "3865c81c3477060dc3cc00336ee2e643ad752f551b4af964ce7e9bdc85c100e2"
+      ],
+      "decodeEVEXInstruction": [
+        5090416,
+        2032,
+        "1c139924dd6b1d460b2b3f56922f93dd0254375084d870dc88bc27b4d5a79b06"
+      ],
+      "decodeInstructionFull": [
+        4306764,
+        11656,
+        "547fc6a890f94ef23016e9c49839c8d3cd2222f5bd3f1b395e201be32f4d87f8"
+      ],
+      "X86_ATT_printInst": [
+        4708968,
+        1824,
+        "b3cbd0775eae53b4ce03a95d69ae1958e1111e8780014cb005e7adc22887899c"
+      ],
+      "X86_disasmIter": [
+        6105564,
+        280,
+        "5bfc7df22b9d67ffdc862e32bfd72154c1747cd62367b4d290c8d2016a6f72a4"
+      ],
+      "decodeInstructionScan": [
+        4288908,
+        17856,
+        "a854a4c1323201b4b95d6dc9ee4386913b168784e78309c2431b5d55d1f98663"
+      ],
+      "X86_getInstruction": [
+        4995880,
+        70364,
+        "369745876a7b55a9408c891155a8a5b62c7e74529e7041390d4119f238cb9fb1"
+      ],
+      "X86_scanBatch": [
+        4370176,
+        11828,
+        "06e68784ed14fda7e49f98eec80ba54d5ad0543dea397b5a9cf8ada659fe20de"
+      ],
+      "X86_disasmIter32": [
+        6994184,
+        292,
+        "2bc52c9bd0310df2b08e5bc3b33c1426ccad21f90c629181b234fe9426ee2fe4"
+      ],
+      "X86_decodeOutputMiss32": [
+        7003760,
+        1116,
+        "e5cfa859303488627936c20f8c01330d47c2a7dc74626e22a47bbdb5b68b2107"
+      ],
+      "cs_disasm_iter": [
+        4356864,
+        13212,
+        "1887752105473dc7a4dab8c3989d8bd48bb9770fbce6e9dce964cb6f4184cfb0"
+      ],
+      "X86_decodeOutputMiss64": [
+        6979616,
+        2940,
+        "c82fe6a501d2547c66a895269ca9de080ec1f1c419ce088011f748e6ce97cb61"
+      ],
+      "X86_disasmIterText": [
+        6964460,
+        292,
+        "3786bc8dd5d5641de6ced0ca81c0e95f2b8fd45fbcd65f6a1f1e92a4fbfdd069"
+      ],
+      "X86_decodeRegisterFallback32": [
+        7009000,
+        352,
+        "3c5eb30e8d9c8de90a882cd4a4a1a849dc0c7724168139507c4304addac241a0"
+      ],
+      "X86_writeVexRegisterImmediate": [
+        6988348,
+        1336,
+        "34fd198716c8df0308671e729db8e88ca61ca9f2c0932794ef6d6185c9ea168a"
+      ],
+      "cs_decode_full_insn": [
+        4250632,
+        5900,
+        "06b950a8c2206998a7b398c0eccf52f82f7d75c9c4c0cf711ab14f48d7f0b8f9"
+      ]
+    }
+  }
+}
