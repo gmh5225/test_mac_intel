@@ -102,8 +102,13 @@ int main(int argc, char **argv)
             }
             auto &row = rows[key];
             ++row.counts[0];
+            unsigned expected[3] = {};
+            if (detail && key != "(invalid)") {
+                for (unsigned count : { s->detail->regs_read_count, s->detail->regs_write_count })
+                    if (count > 1) ++expected[count == 2 ? 0 : count <= 4 ? 1 : 2];
+            }
             for (unsigned i = 0; i < 3; ++i) {
-                if (path_count[i] > 1) return 11;
+                if (path_count[i] != expected[i]) return 11;
                 row.counts[i + 1] += path_count[i];
             }
             if (path_count[2] && row.example.empty()) {
