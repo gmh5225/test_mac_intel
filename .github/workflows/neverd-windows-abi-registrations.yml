@@ -1,12 +1,12 @@
-name: Execute the two x64 far-pointer data-page registrations
+name: Link and run the original AArch64 half-conversion host fixture on Windows
 on:
   push:
-    branches: [codex/windows-far-pointer-pages-7580fa342d4c]
+    branches: [codex/windows-half-runtime-87650656fb45]
 permissions:
   contents: read
 env:
   SCCACHE_GHA_ENABLED: 'true'
-  NEW_PROJECT: 7580fa342d4cbebef0675a05af93828ecd97f7ed
+  NEW_PROJECT: 87650656fb45881a70948a2d7a7d1cf36a5fa978
 jobs:
   programs:
     runs-on: windows-latest
@@ -44,12 +44,12 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: project
         run: bash scripts/ci/install-windows-ir-clang.sh
-      - name: Query the native data page protections at O0 and O2
-        run: python .github/scripts/far-pointer-pages/probe.py project observations/quick
+      - name: Compare every finite binary16 encoding using the native Clang runtime
+        run: python .github/scripts/half-host-runtime/replay.py project observations/quick
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: ${{ !cancelled() }}
         with:
-          name: windows-far-pages-native
+          name: windows-half-runtime-native
           path: observations/quick/
           if-no-files-found: error
       - name: Configure the original Release targets
@@ -69,11 +69,11 @@ jobs:
       - name: Build and run abi registrations
         if: ${{ !cancelled() }}
         run: |
-          (cd project && python scripts/build.py build-ci --config Release --parallel 4 --target NeverDX64ContinuationSourceTests)
+          (cd project && python scripts/build.py build-ci --config Release --parallel 4 --target NeverDLiftTests)
           python .github/scripts/windows-abi-registrations/observe.py abi
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: ${{ !cancelled() }}
         with:
-          name: windows-far-pages-originals
+          name: windows-half-runtime-originals
           path: observations/abi/
           if-no-files-found: ignore

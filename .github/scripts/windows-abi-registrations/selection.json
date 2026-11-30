@@ -1,15 +1,21 @@
 {
-  "head": "7580fa342d4cbebef0675a05af93828ecd97f7ed",
+  "head": "87650656fb45881a70948a2d7a7d1cf36a5fa978",
   "llvm": "6947b7db63e913244e0aa6de087d1ad2e791e86f",
   "groups": {
-    "NeverDX64ContinuationSourceTests": [
-      "X64ContinuationSourceTest.FarPointerUsesExactMemoryWidthsAndReadOnlyAccessedDescriptors",
-      "X64ContinuationSourceTest.FarPointerNullPoliciesNeverReadDescriptors"
+    "NeverDLiftTests": [
+      "AArch64_CallAbi.HighCPassesFloatAndForwardedArguments",
+      "AArch64_FP.ZeroCompareFlagsExecuteThroughBothCRoutes",
+      "AArch64_FP.AngleReductionKeepsFloatingViewsAndRounding",
+      "AArch64_FP.HalfPrecisionArithmeticExecutesThroughHighC",
+      "AArch64_FP.SeparateArithmeticKeepsItsRoundingThroughBothCRoutes",
+      "ARM32_CallAbi.SoftFloatExternalTakesItsFloatsInCoreRegisters",
+      "NeverDLiftTest.HostHalfFMAProviderMatchesIndependentIEEEOracle",
+      "AArch64_HighCExecution.AHalfConvertsToAnIntegerThroughFloat"
     ]
   },
   "sets": {
     "abi": [
-      "NeverDX64ContinuationSourceTests"
+      "NeverDLiftTests"
     ]
   },
   "full_run": 46410734935
