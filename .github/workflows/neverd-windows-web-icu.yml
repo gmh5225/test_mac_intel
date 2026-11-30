@@ -1,11 +1,11 @@
-name: Run the pinned Web path policy on native Windows
+name: Run Web runtime and x86 call regressions on native Windows
 on:
   push:
     branches: [codex/windows-web-icu-490dd8cf99b0]
 permissions:
   contents: read
 env:
-  NEW_PROJECT: 490dd8cf99b04c50f004129004312672ba0f390e
+  NEW_PROJECT: 349dfb8b67551e8694ee8ddda35ede2c71aba48d
 jobs:
   programs:
     runs-on: windows-latest
@@ -47,15 +47,26 @@ jobs:
           name: web-icu-runtime
           path: observations/runtime.json
           if-no-files-found: ignore
+      - name: Compare C from the original x87 and Win64 fixture diagnostics
+        run: python -B .github/scripts/web-icu/compare.py project observations/call-controls.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ always() }}
+        with:
+          name: x86-host-call-controls
+          path: observations/call-controls.json
+          if-no-files-found: ignore
       - name: Build the original Web artifact test suite in Release mode
         working-directory: project
         run: |
           test "$(git rev-parse HEAD)" = "$NEW_PROJECT"
           git submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures unittests/corpus
-          cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON -DNEVERD_BUILD_WEB_MCP=ON -DPython3_EXECUTABLE="$(python -c 'import sys;print(sys.executable)')"
-          python scripts/build.py build-ci --config Release --parallel 4 --target NeverDWebArtifactTests
+          cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON -DNEVERD_BUILD_WEB_MCP=ON -DNEVERD_ENABLE_PYTHON_PLUGINS=ON -DPython3_EXECUTABLE="$(python -c 'import sys;print(sys.executable)')"
+          python scripts/build.py build-ci --config Release --parallel 4 --target NeverDWebArtifactTests NeverDWebNativeTests NeverDWebSDKTests NeverDPythonPluginTests NeverDPythonRuntimeTests NeverDWin64CallContractTests NeverDI386CallContractTests
       - name: Execute every Windows host case
         run: python -B .github/scripts/web-icu/verify.py project
+      - name: Run the 33 Web, 10 Python and two native x86 regression cases
+        if: ${{ !cancelled() }}
+        run: python -B .github/scripts/web-icu/originals.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: ${{ always() }}
         with:

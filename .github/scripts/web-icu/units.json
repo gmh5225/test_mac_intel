@@ -1,0 +1,20 @@
+{
+  "base": "3fd2752f35fc23a1fb2786099a5a35e9ac73c8fb",
+  "sources": {
+    "014d2334f421067973134b630ef1ea5d33e77de54d8dd970c7c6f7b8a379a5f7": {
+      "kind": "x87",
+      "registration": "I386CallContract.HeaderFloatingImportsDefineTheNormalizedX87Result",
+      "diagnostic": "8ba18c8652ff82a9cf5b6f8b8cc4633ca6218c2689eb5cef8e1eec20af250d1b"
+    },
+    "e231b2957028fa5fa6424eaa22a66a60ed396f0c087a78728a1b5735cdfee4ad": {
+      "kind": "x87",
+      "registration": "I386CallContract.HeaderFloatingImportsDefineTheNormalizedX87Result",
+      "diagnostic": "8ba18c8652ff82a9cf5b6f8b8cc4633ca6218c2689eb5cef8e1eec20af250d1b"
+    },
+    "e8cf3251af0da62e332ab5c60b2c606eb575c12b99003d3da4d83676a00e4d63": {
+      "kind": "cookie",
+      "registration": "Win64CallContract.DebugNamedOmittedRuntimeKeepsItsFixedArity",
+      "diagnostic": "eaf443090c96eda4e1630f09639c7a28877d5116d5d549c0669af5e0ff5f9afd"
+    }
+  }
+}

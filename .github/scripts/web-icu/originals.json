@@ -1,0 +1,59 @@
+{
+  "NeverDWebNativeTests": [
+    "WebNative.NativeCliUsesCppOnlyAndPrintsMetadata"
+  ],
+  "NeverDWebSDKTests": [
+    "WebBranchSDK.CLIExportsTheSameCandidateWithoutAnExternalRuntime",
+    "WebDataPackSDK.CLIUsesSharedConsumersWithAnUnusableExternalPATH",
+    "WebElectronSDK.CLIMetadataAndSourceBoundariesWorkWithoutExternalTools",
+    "WebInterfaceSDK.CLIRequiresMatchingPreviewHashAndPolicyWithoutTools",
+    "WebNodeBehaviorSDK.CLIUsesSharedEvidenceWithoutExternalRuntime",
+    "WebNodeBehaviorSDK.InstallTraceOptionalSelectionPrivacyAndCache",
+    "WebNodeBehaviorSDK.ManifestAndLockOnlyInstallCoverageNeedsNoFakeSource",
+    "WebPackageAdvisorySDK.CLIUsesOnlyCapturedInputsWithUnusableExternalToolPath",
+    "WebPackageAssessmentSDK.NativeCLIComposesAndReportsWithoutExternalPATH",
+    "WebPackageAttestationSDK.StandaloneCliUsesNativeApisWithUnusablePath",
+    "WebPackageBehaviorDiffSDK.AnchorsResolveWithoutIndependentNodeCache",
+    "WebPackageIntegritySDK.CLIMatchesBothDeclarationKindsWithoutExternalTools",
+    "WebReadableExportSDK.CLIUsesOnlyNeverDWithAnUnusableExternalToolPath",
+    "WebRenameSDK.CLIUsesTheSameReceiptWithNoExternalRuntime",
+    "WebRewriteSDK.CLIUsesSharedReceiptAndWorksWithoutExternalRuntime",
+    "WebSDK.BunCLIUsesNoExternalRuntimeAndKeepsNamesPrivate",
+    "WebSDK.BunMapCLIWorksWithNoExternalToolsAndRedactsSourcePaths",
+    "WebSDK.CLIBunExportWorksWithNoExternalTools",
+    "WebSDK.CliBindingAnalysisUsesTheCppBackendAndOmitsNames",
+    "WebSDK.CliBunNavigationViewsAndAnchorsUseTheSharedCppPipeline",
+    "WebSDK.CliBundleRecoveryUsesOnlyCppAndKeepsOriginalEvidencePrivate",
+    "WebSDK.CliDesktopBridgeNavigationIsOfflineAndRedacted",
+    "WebSDK.CliExplicitLargeAnalysisKeepsEvidenceOfflineAndRedacted",
+    "WebSDK.CliLargeInventoryUsesOnlyCppAndNeverEmitsOriginalBytes",
+    "WebSDK.CliMapsStayOfflineAndEmitOnlyMetadata",
+    "WebSDK.CliModuleAnalysisIsCppOnlyAndDoesNotEmitTargetNames",
+    "WebSDK.CliNavigationAndAnchorsStayCppOnlyAndPrivate",
+    "WebSDK.CliParsesOfflineWithoutAPathToExternalTools",
+    "WebSDK.CliSemanticAnalysisUsesTheCppBackendAndOmitsPrimitiveValues",
+    "WebSDK.CliSourceViewsUseOnlyCppAndPublishOnlyTheStructuralPolicy",
+    "WebSEASDK.CLIRequiresNoRuntimeOrExternalExecutable",
+    "WebStreamSDK.CLIReceiptBindsBytesProfileAndPolicyWithoutExternalTools"
+  ],
+  "NeverDPythonPluginTests": [
+    "PythonPluginTest.DispatchesCompleteLifecycleThroughPublicCAPI",
+    "PythonPluginTest.ReportsTerminationTracebackThroughPublicCAPI",
+    "PythonPluginTest.ExternalBytecodeRulesUseSharedRecovery"
+  ],
+  "NeverDPythonRuntimeTests": [
+    "PythonRuntimeTest.DispatchesLifecycleAndInvalidatesBeforeTerm",
+    "PythonRuntimeTest.PreservesImportFailureAfterModuleUnregistersItself",
+    "PythonRuntimeTest.CapturesFullTracebackAtTheNativeBoundary",
+    "PythonRuntimeTest.PropagatesTerminationTraceback",
+    "PythonRuntimeTest.AcceptsCallbackFromAWorkerThread",
+    "PythonRuntimeTest.ReloadStartsWithFreshModuleAndInstanceState",
+    "PythonRuntimeTest.DiscoversNativeAndPythonPluginsInSortedOrder"
+  ],
+  "NeverDWin64CallContractTests": [
+    "Win64CallContract.DebugNamedOmittedRuntimeKeepsItsFixedArity"
+  ],
+  "NeverDI386CallContractTests": [
+    "I386CallContract.HeaderFloatingImportsDefineTheNormalizedX87Result"
+  ]
+}
