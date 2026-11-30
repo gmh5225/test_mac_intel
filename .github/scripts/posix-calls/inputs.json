@@ -1,0 +1,45 @@
+{
+  "head": "54f263db929d056e02501f0d619af82f42df51fa",
+  "run": 46410734935,
+  "url": "https://github.com/gmh5225/test_mac_intel/actions/runs/46410734935",
+  "artifact": 15384652933,
+  "archive": "sha256:33f8e834fec84b0a9ffe3599ad8834a489235e7d99559fb1ece9b047fc7d914d",
+  "tests": {
+    "hfa": {
+      "registration": "AAPCS64CallContract.FloatingRecordCallsShareOneFixedPrototype",
+      "target": "NeverDAAPCS64CallContractTests",
+      "failures": 36,
+      "files": {
+        "2cbd8518d6b645e7b5a20eacf8c8d0fce941099253c90add91e66e3491ca9e1c": 4,
+        "a51478b7ea677d6de4889eaafc4f055e9b3db2ca10e81ee1301c1f50abe19339": 2,
+        "5e01de6b539494bb17e7df9a50816ebfa299b7f015396610e5cc817221051383": 4,
+        "2d84ea29d76f7bf73fa1839209a49633da6bf4853af7b3f07249526653e5c915": 2,
+        "ac16225c5f6fc53d0c51694ce50302f4bce9ddc4d499fa4cab84136a87bc1f39": 8,
+        "9a3e67c28003861c88927abf46005c5a16ab59b571a6337fef7b92164ff45f6e": 4,
+        "65d23e42ac33ca6c0e8951ebd95f362f56f0ad3828ddb2856a8f5bc77bf464d9": 8,
+        "618ecd651525fc524dd2eccc092166cb6edd1b0271065463ca185982c1e13f46": 4
+      }
+    },
+    "conditional": {
+      "registration": "AAPCS64CallContract.LinuxSyscallUnusedClobbersDoNotTrap",
+      "target": "NeverDAAPCS64CallContractTests",
+      "failures": 4,
+      "files": {
+        "46d1d9ae4c43079994faa3d1bf4e4810a99dba8553989b3a4b529100f6a91f11": 1,
+        "2258871e8cabfcfd820bc501e4eb7760e1e3fa106ed59bb40ea2db749176f38c": 1,
+        "926f4ab6488a483e686c7bbe1a6812eb8e30a6a9b115f708729c384c994baba6": 1,
+        "3fa970bcf4f22c69374caf0bb1b1060f8b830d3a9daa2b9f9f0a28068fc2102c": 1
+      }
+    },
+    "arguments": {
+      "registration": "SysVCallContract.LinuxSyscallImportsKeepTheirStackArgumentWhenRead",
+      "target": "NeverDSysVCallContractTests",
+      "failures": 4,
+      "files": {
+        "87e4d09f7e8018b45af9b77657b42041ab82876b0eb70e23a8190fcea908e451": 2,
+        "fc6c7ead4262f635ccc8df6e0841e8d1c834b7db31204cbda65970d4b77ed5ea": 1,
+        "99ff072d5764fd4211b81b615d110ed25a3c955ecfdb560f6d4b368e6cb91418": 1
+      }
+    }
+  }
+}

@@ -1,47 +1,19 @@
 {
-  "head": "92df7043eeb91e0758472371d58642c159da6e96",
+  "head": "1baa17a14c7ea7d889133f20779f66824d2d98b3",
   "llvm": "6947b7db63e913244e0aa6de087d1ad2e791e86f",
   "groups": {
-    "NeverDStateSourceRecoveryTests": [
-      "StateSource.RejectsMissingAssertionsAndConflictingImportsBeforeMutation",
-      "StateSource.RefusesObservableDynamicOrOrderedBankAddresses",
-      "StateSource.UnreachableGatewayRemovalPreservesSuccessfulRecovery",
-      "StateSource.KeepsMixedBankAndGuestSelectionsAsPointers",
-      "StateSource.ResolvesCurrentIRConstantsOnWindowsAndELFAndKeepsUnknownSites",
-      "StateSource.ScalarCandidatesGuardCurrentSelectorsAcrossOpaqueCalls",
-      "StateSourceCompiled.ScalarCandidatesKeepClobberedSelectorsAndFullBanks",
-      "StateSource.PartialSelectorsUseTheOriginalSnapshotOnBothByteOrders",
-      "StateSource.GuestSelectorLineageKeepsEndianSlicesAndRuntimeGuards",
-      "StateSourceCompiled.GuestSelectorCandidatesGuardChangedBasesAndBytes",
-      "StateSource.StringSpellingRequiresAReadOnlyGlobalAndACallSiteContract",
-      "StateSourceCompiled.PreservesCompleteUnalignedBankGuestEffectsAndFailureStatus",
-      "StateSource.RejectsIncompleteStringAndIndirectContractsBeforeMutation",
-      "StateSource.StringCandidatesRequireProvenOffsetsKeysAndTerminators",
-      "StateSourceCompiled.StringGuardsKeepChangedBytesModesHandlesAndFullState",
-      "StateSource.RejectsAmbiguousOrIncompletePointerContractsBeforeMutation",
-      "StateSource.PointerCandidatesRequireFullLoadsAndRetainAddressGuards",
-      "StateSourceCompiled.PointerGuardsPreserveClobbersNullsAndFailureStatus",
-      "StateSource.ForwardedCallsRejectAmbiguousTargetsBeforeMutation",
-      "StateSource.ForwardedCallsKeepCapturedTargetsAndSignedSignatures",
-      "StateSource.ContextForwardingRejectsMissingOrIncompatibleGatewayABI",
-      "StateSource.ContextForwardingKeepsPointerStringAndSignedArgumentIndices",
-      "StateSourceCompiled.ContextForwardingPreservesReceiversAliasesAndReentry",
-      "StateSourceCompiled.ForwardedCallsPreservePaddingSnapshotsAndFullFailureEffects",
-      "StateSourceCompiled.VariadicCallsKeepPromotedWidthsSignsAndPointerTypes",
-      "StateSource.NarrowSignaturesAndDefaultsKeepTheirDeclaredTypes",
-      "StateSourceCompiled.NarrowDefaultsPreserveSignedResultsAndWholeBanks",
-      "StateSource.UnspecifiedVoidResultsRequireCompleteOverwriteOnEveryPath",
-      "StateSourceCompiled.DeadVoidCaptureKeepsFullBankAndFailureResults",
-      "StateSourceCompiled.VoidArgumentResultKeepsCapturedBitsAndNativeEffects",
-      "StateSourceCompiled.LocalBankPreservesEveryByteAndOpaqueBoundaries",
-      "StateSource.LocalBankRefusalsRetainTheOriginalStateImplementation",
-      "StateSourceCompiled.BankEffectsPreserveCallsLoopsAndCompleteState",
-      "StateSource.BankEffectsDoNotTrustInterposableOrIndirectCallees"
+    "NeverDAAPCS64CallContractTests": [
+      "AAPCS64CallContract.FloatingRecordCallsShareOneFixedPrototype",
+      "AAPCS64CallContract.LinuxSyscallUnusedClobbersDoNotTrap"
+    ],
+    "NeverDSysVCallContractTests": [
+      "SysVCallContract.LinuxSyscallImportsKeepTheirStackArgumentWhenRead"
     ]
   },
   "sets": {
     "abi": [
-      "NeverDStateSourceRecoveryTests"
+      "NeverDAAPCS64CallContractTests",
+      "NeverDSysVCallContractTests"
     ]
   },
   "full_run": 46410734935

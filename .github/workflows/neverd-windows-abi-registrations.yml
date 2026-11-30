@@ -1,12 +1,12 @@
-name: Verify the state-source suite with the selected Windows IR compiler
+name: Execute the Windows POSIX call-contract registrations
 on:
   push:
-    branches: [codex/windows-state-ir-92df7043eeb9]
+    branches: [codex/windows-posix-calls-1baa17a14c7e]
 permissions:
   contents: read
 env:
   SCCACHE_GHA_ENABLED: 'true'
-  NEW_PROJECT: 92df7043eeb91e0758472371d58642c159da6e96
+  NEW_PROJECT: 1baa17a14c7ea7d889133f20779f66824d2d98b3
 jobs:
   programs:
     runs-on: windows-latest
@@ -44,12 +44,12 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: project
         run: bash scripts/ci/install-windows-ir-clang.sh
-      - name: Run the saved generated C and original LLVM IR
-        run: python .github/scripts/windows-generated-c/quick.py observations/quick "$NEVERD_IR_CLANG"
+      - name: Check original C with the target headers and run the floating-record inputs
+        run: python .github/scripts/posix-calls/replay.py project project/build-ci/unittests/lift/linux-x64-headers observations/quick
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: ${{ !cancelled() }}
         with:
-          name: windows-state-ir-native
+          name: windows-posix-calls-native
           path: observations/quick/
           if-no-files-found: error
       - name: Configure the original Release targets
@@ -69,11 +69,11 @@ jobs:
       - name: Build and run abi registrations
         if: ${{ !cancelled() }}
         run: |
-          (cd project && python scripts/build.py build-ci --config Release --parallel 4 --target NeverDStateSourceRecoveryTests)
+          (cd project && python scripts/build.py build-ci --config Release --parallel 4 --target NeverDAAPCS64CallContractTests NeverDSysVCallContractTests)
           python .github/scripts/windows-abi-registrations/observe.py abi
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: ${{ !cancelled() }}
         with:
-          name: windows-state-ir-originals
+          name: windows-posix-calls-originals
           path: observations/abi/
           if-no-files-found: ignore
