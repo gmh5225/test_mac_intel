@@ -1,5 +1,5 @@
 {
-  "head": "049d6352449ed449c9cf2eb50c1107c919514637",
+  "head": "a52c46b60356eca9fdd434f20f7f1909509af3cd",
   "llvm": "6947b7db63e913244e0aa6de087d1ad2e791e86f",
   "groups": {
     "NeverDLiftTests": [
@@ -7,11 +7,15 @@
       "X86_64_ObjectImmediate.ALoopCountIsNoAddress",
       "X86_64_ObjectImmediate.ANodeIsNoShorterString",
       "HighCDemandedBytes.AConversionKeepsNoUnreadUpperHalf"
+    ],
+    "NeverDSysVCallContractTests": [
+      "SysVCallContract.AReturnThatHoldsACalleesLeftoverReturnsNoFloat"
     ]
   },
   "sets": {
     "abi": [
-      "NeverDLiftTests"
+      "NeverDLiftTests",
+      "NeverDSysVCallContractTests"
     ]
   },
   "full_run": 46410734935

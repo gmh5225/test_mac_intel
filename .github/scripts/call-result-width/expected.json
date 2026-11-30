@@ -1,0 +1,8 @@
+{
+  "test": "SysVCallContract.AReturnThatHoldsACalleesLeftoverReturnsNoFloat",
+  "file": "unittests/lift/core/SysVCallContractTests.cpp",
+  "xml": "cd77d42efb4d83b220674ae7f6f29dbb1b7917560f5919c88703fa5817feeebf",
+  "original": "e284bea99e49acd65d47ab07f20224d155629804178e729466e4949cd8d26ddd",
+  "generated": "76d05aa138f3ef6f3d8cc421a18cd0c273b6202871b56741eac3d77172fb1d42",
+  "main": "d919951b6cb282b08af2955733b9aeed6c8352d080718661cdb447878251ed9e"
+}
