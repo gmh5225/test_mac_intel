@@ -1,3 +1,4 @@
+import shlex
 from pathlib import Path
 import hashlib,json,os,platform,shutil,subprocess as sp,tempfile
 from foreign_program import compare
@@ -12,7 +13,8 @@ assert get('git','-C',src,'rev-parse','HEAD')==q['base']['commit']
 cc=os.environ['CC'];assert cc in ('clang','gcc');cxx='clang++'if cc=='clang'else'g++'
 w=Path(tempfile.mkdtemp());reports={}
 try:
-    flags=['-GNinja','-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER='+cc,'-DCMAKE_CXX_COMPILER='+cxx,'-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_RISCV_SUPPORT=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON']
+    save('cpu',get('lscpu','-J'))
+    flags=['-DCMAKE_EXPORT_COMPILE_COMMANDS=ON','-GNinja','-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER='+cc,'-DCMAKE_CXX_COMPILER='+cxx,'-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_RISCV_SUPPORT=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON']
     units=('riscv_scan_options','riscv_mapping_index','riscv_writeback_postprocess','riscv_instruction_groups','riscv_op_count_iter','riscv_sysreg','riscv_reg_access','riscv_insn_name_segv')
     for tag,desc in q.items():
         if tag!='base':
@@ -29,6 +31,15 @@ try:
             lib,=b.rglob('libcapstone.a')
             names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
             row[profile]=dict(archive=sha(lib),objects={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest()for n in names})
+            if tag=='scoped' and profile in ('static','mixed'):
+                cmd,=[c for c in json.loads((b/'compile_commands.json').read_bytes())if Path(c['file']).name=='RISCVInstPrinter.c']
+                args=shlex.split(cmd['command']);i=args.index('-o')
+                writer=(src/'arch/RISCV/RISCVGenAsmWriter.inc').read_text()
+                a=writer.index('static const char *\ngetRegisterName(unsigned RegNo');z=writer.index('\n#ifdef PRINT_ALIAS_INSTR',a)
+                (w/'published-registers.h').write_text(writer[a:z].replace('getRegisterName(', 'originalRegisterName('))
+                run(*args[:i],'-I',src,'-I',w,r/'register-stream.c',lib,'-o',w/'stream')
+                states=int(get(w/'stream'));assert states==7547840
+                save('register-stream-'+profile,states)
             if profile=='static':
                 text=get('ctest','--test-dir',b,'--no-tests=error','--output-on-failure','-R','^unit_('+'|'.join(units)+')$')
                 assert '100% tests passed' in text and all('unit_'+u in text for u in units)
@@ -47,6 +58,11 @@ try:
     key=platform.machine()+'/'+cc;expected=json.loads((r/'expected.json').read_bytes())[key]
     active=key in ('x86_64/clang','aarch64/gcc')
     assert active and reports['base']==expected,key
+    corrected=json.loads((r/'corrected-control.json').read_bytes())[key]
+    assert all(reports['scoped'][p]==corrected[p]for p in ('static','shared'))
+    a=reports['scoped']['mixed']['objects'];b=corrected['mixed']['objects']
+    assert set(a)==set(b) and {k for k in a if a[k]!=b[k]}=={'RISCVInstPrinter.c.o'}
+
     run(cc,'-O2','-I',src/'include',r/'domain.c','-ldl','-o',w/'domain')
     cases=list(map(int,get(w/'domain',w/'base.so',w/'scoped.so').split()));save('domain',cases)
     assert cases[0]==3145728 and cases[1]>100000
