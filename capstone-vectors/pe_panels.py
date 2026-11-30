@@ -18,7 +18,7 @@ def prepare(directory,cached=None):
         if cached is not None:
             shutil.copyfile(cached/record['executable'],exe)
         else:
-            sp.run(['curl','--fail','--silent','--show-error','--location','--retry','3','--output',exe,record['source']],check=True)
+            sp.run(['curl','--fail','--silent','--show-error','--location','--retry','4','--retry-all-errors','--max-time','180','--output',exe,record['source']],check=True)
         image=exe.read_bytes()
         assert sha(image)==record['executable_sha256']
         offset=record['section_file_offset']

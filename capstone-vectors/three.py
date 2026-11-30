@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'live', 'bound')
+    stages=('base', 'ordinary', 'preserved')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -83,10 +83,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             assert get('git','-C',base,'hash-object',path)==get('git','-C',base,'rev-parse',':'+str(path.relative_to(base)))
         get('git','-C',base,'update-index','--refresh')
         sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True);assert sha(lib)==images[stage]['archive']
+    oracle=json.loads((r/'base-images.json').read_bytes())[platform.machine()]
+    assert images['base']['archive']==oracle['archive'] and images['base']['executable']==oracle['score_program'] and objects['base']==oracle['objects']
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta==({'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o'} if b=='live' else {'X86PublicOutput.c.o','X86Module.c.o'}),(b,delta)
+        readers={'X86Vex32Output.c.o','X86Sse64Output.c.o','X86PublicOutput.c.o'}
+        assert delta==(readers|({'X86DisassemblerDecoder.c.o'}if b=='ordinary'else set())),(b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
