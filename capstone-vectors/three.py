@@ -75,7 +75,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             for route in ('0','1','2'):
                 for dt in ('0','1'):
                     lines=get(visits,raw,idx,bits,dt,route).splitlines();summary=list(map(int,lines[0].split()));rows=[line.split('\t') for line in lines[1:]]
-                    stats[name+'/'+route+'/'+dt]=dict(summary=summary,counts=[sum(int(x[i])for x in rows)for i in (2,3,4)],ifma={x[0]:list(map(int,x[1:5]))for x in rows if x[0].startswith('vpmadd52')},integer={x[0]:list(map(int,x[1:5]))for x in rows if x[0] in ('movd','movq','mov','cmp','and','or','xor','add','adc','sbb','sub')})
+                    stats[name+'/'+route+'/'+dt]=dict(summary=summary,counts=[sum(int(x[i])for x in rows)for i in (2,3,4)],ifma={x[0]:list(map(int,x[1:5]))for x in rows if x[0].startswith('vpmadd52')},integer={x[0]:list(map(int,x[1:5]))for x in rows if x[0].split('/')[0] in ('movd','movq','mov','cmp','and','or','xor','add','adc','sbb','sub')})
         save('writer-visits-'+stage,stats)
         for path,contents in zip(paths,saved):
             path.write_text(contents)
@@ -87,7 +87,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta==({'X86VectorFallback64.c.o'}if platform.machine()=='x86_64'else set()),(a,b,delta)
+        assert delta==({'X86VectorFallback64.c.o'} if b=='transfer' else set()),(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
