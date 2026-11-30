@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'fixed', 'intel')
+    stages=('base', 'cursor', 'record')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -64,7 +64,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         saved=[path.read_text()for path in paths]
         mark='\t\tMCInst_InitX86(&mci);';assert saved[0].count(mark)==1
         paths[0].write_text(saved[0].replace(mark,'\t\textern unsigned long long path_count[3]; ++path_count[2];\n'+mark))
-        for pos,fn in ((1,'X86_decodeFixedRecord32'),(2,'X86_decodeFixedRecord64')):
+        for pos,fn in ((1,'X86_disasmIter32'),(2,'X86_disasmIterText')):
             s=saved[pos];start=s.index('{',s.index('bool '+fn+'('))+1
             paths[pos].write_text(s[:start]+'\n\textern unsigned long long path_count[3]; ++path_count['+str(pos-1)+'];'+s[start:])
         sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
@@ -87,12 +87,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        if platform.machine()=='x86_64':
-            if b=='fixed':
-                expected={'cs.c.o','X86DisassemblerDecoder.c.o','X86Vex32Output.c.o','X86Sse64Output.c.o'}
-                assert expected<=delta and all(k.startswith('X86') or k=='cs.c.o' for k in delta),delta
-            else:assert delta=={'cs.c.o'},delta
-        else:assert not delta
+        assert delta==({'X86DisassemblerDecoder.c.o'} if platform.machine()=='x86_64' else set()),delta
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
