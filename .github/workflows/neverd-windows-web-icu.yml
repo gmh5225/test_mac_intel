@@ -1,0 +1,64 @@
+name: Run the pinned Web path policy on native Windows
+on:
+  push:
+    branches: [codex/windows-web-icu-490dd8cf99b0]
+permissions:
+  contents: read
+env:
+  NEW_PROJECT: 490dd8cf99b04c50f004129004312672ba0f390e
+jobs:
+  programs:
+    runs-on: windows-latest
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: ${{ env.NEW_PROJECT }}
+          path: project
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: x64
+      - name: Install and stage the pinned Unicode policy
+        shell: pwsh
+        run: |
+          $ICU = Join-Path $env:RUNNER_TEMP 'neverd-web-icu'
+          ./project/scripts/ci/Install-WindowsWebICU.ps1 -Destination $ICU -RuntimeDirectory project/build-ci/bin
+          "ICU_ROOT=$ICU" >> $env:GITHUB_ENV
+      - name: Verify native normalization and full case folding under the restricted DLL search path
+        run: |
+          cmake -S .github/scripts/web-icu -B build-control -G Ninja -DCMAKE_CXX_COMPILER=cl -DCMAKE_BUILD_TYPE=Release -DCMAKE_RUNTIME_OUTPUT_DIRECTORY="$(cygpath -ma project/build-ci/bin)"
+          cmake --build build-control
+          python -B .github/scripts/web-icu/verify.py quick
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ always() }}
+        with:
+          name: web-icu-runtime
+          path: observations/runtime.json
+          if-no-files-found: ignore
+      - name: Build the original Web artifact test suite in Release mode
+        working-directory: project
+        run: |
+          test "$(git rev-parse HEAD)" = "$NEW_PROJECT"
+          git submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures unittests/corpus
+          cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON -DNEVERD_BUILD_WEB_MCP=ON -DPython3_EXECUTABLE="$(python -c 'import sys;print(sys.executable)')"
+          python scripts/build.py build-ci --config Release --parallel 4 --target NeverDWebArtifactTests
+      - name: Execute every Windows host case
+        run: python -B .github/scripts/web-icu/verify.py project
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: ${{ always() }}
+        with:
+          name: web-icu-windows-cases
+          path: observations/
+          if-no-files-found: ignore

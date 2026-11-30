@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22)
+project(windows_web_icu LANGUAGES CXX)
+find_package(ICU 77.1 EXACT REQUIRED COMPONENTS uc)
+add_executable(check-policy control.cpp)
+target_link_libraries(check-policy PRIVATE ICU::uc)
