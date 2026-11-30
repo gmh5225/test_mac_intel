@@ -1,7 +1,7 @@
-name: Compare the register writer with and without byte-immediate formatting (product)
+name: Verify the four-byte register copy against the published Capstone writer (product)
 on:
   push:
-    branches: [codex/byte-register-product]
+    branches: [codex/published-register-copy-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 7e51d4c4251f36d61a89b2bdcac960b4f3b998bd
+          ref: e6db57857f45e1ca7179381a72055f0ecb0a2ae6
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: byte-register-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: published-register-copy-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
