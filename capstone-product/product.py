@@ -176,9 +176,7 @@ try:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
         delta={Path(k).name for k in ao.keys()|bo.keys() if ao.get(k)!=bo.get(k)}
-        expected=set()
-        if before=='shipping':expected.update(('X86VexRegisterImmediate.c.o','X86VectorFallback64.c.o'))
-        if after=='mask':expected.add('X86RegisterFallback32.c.o')
+        expected={'X86VectorOutput.c.o'}
         assert delta==expected,(before,after,delta,expected)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
@@ -226,7 +224,7 @@ try:
         values=list(map(int,sp.check_output(args,text=True,env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
         assert len(values)==6 and min(values[0],values[-1])>0
         return values[:-1],values[-1]
-    seed='Group 1 shared register owner and stable memory formatter '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
+    seed='unrolled vector register records and native fixed-address constants '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
     restored=dict(ssl,intervals=r/'recovered-ifma.tsv');observations={}
     opts=tuple(blobs)
     for mode in range(6):
@@ -245,7 +243,7 @@ try:
         for mode in (range(6) if c['selector'] in (32,64) else range(3)):
             key=c['name']+'/'+str(mode)
             first,_=execute('base',c,mode,1)
-            focus=c['name'] in ('putty-32-0.85','libssl3t64-i386') and mode in (1,2,4,5)
+            focus=c['name'] in ('jpeg-avx2-i386','libmvec-amd64','libssl3t64-amd64','putty-32-0.85','libssl3t64-i386') and mode in (1,2,4,5)
             reps=max(1,round((40000 if focus else 15000)/first[0]));expected=execute('base',c,mode,reps)[0][1:]
             wanted={stage:[*expected[:3],results[stage][key]['score']*reps]for stage in ('shipping','base','mask')}
             assert wanted['base']==expected

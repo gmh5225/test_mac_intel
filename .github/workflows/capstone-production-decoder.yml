@@ -1,7 +1,7 @@
-name: Test VEX and i386 register formatters without moving the preceding memory scanner object
+name: Validate the compact vector register writer on seventeen complete NeverD program inputs
 on:
   push:
-    branches: [codex/register-owner-production]
+    branches: [codex/natural-register-production]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 8bb6a09dc44106b1134c8c11d88f4ee389bcee83
+          ref: f5cd36e7dacf04ab00f6fd7888a9484b9f58e038
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: register-owner-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: natural-register-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

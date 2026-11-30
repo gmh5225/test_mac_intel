@@ -1,520 +1,278 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index d8683a7bf31b870c8d0d3851e7894038292b562b..60d5c25a9c9c146dce2ea367bb5ed271eedf83ab 100644
+index d8683a7bf31b870c8d0d3851e7894038292b562b..1d179eb83c369b9ed5caae21bf9260e5473cfec8 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1159,8 +1159,12 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
          set(capstone_vex3_memory_output ON)
-+        set_property(SOURCE arch/X86/X86RegisterFallback32.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_GROUP1_REGISTER>")
-+        set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_SIGN_MASK_RECORD>")
++        set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
--            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_RECORD>")
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_RECORD;X86_EARLY_INTEL_PRINTER>")
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_MEMORY_RECORD>")
          set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD>")
-         set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-diff --git a/arch/X86/X86GenTest32Registers.inc b/arch/X86/X86GenTest32Registers.inc
-index f1e8ee51fa2a40e0f8205479d0be51eec83df4cf..a584f1b6cf2d14047f45862d4a87606e396a338d 100644
---- a/arch/X86/X86GenTest32Registers.inc
-+++ b/arch/X86/X86GenTest32Registers.inc
-@@ -27,3 +27,15 @@ static const struct X86SimpleRegister test32_regs[2][8] = {
- 		{ 23, 3, "edi" },
- 	},
+diff --git a/arch/X86/X86GenVectorOutput.inc b/arch/X86/X86GenVectorOutput.inc
+index 09b6a7907bf31805a2468b3f0228e95f38928bbe..9551c16edd1c2dc7ecdfa6875cb76433f1ec695e 100644
+--- a/arch/X86/X86GenVectorOutput.inc
++++ b/arch/X86/X86GenVectorOutput.inc
+@@ -807,3 +807,112 @@ static const uint8_t legacy_register_plans[256] = {
+ 	54, 55, 56, 57, 58, 59, 60, 0, 61, 62, 63, 64, 65, 66, 67, 68,
+ 	0, 69, 70, 71, 72, 73, 74, 0, 75, 76, 77, 78, 79, 80, 81, 0,
  };
-+#ifdef X86_I386_GROUP1_REGISTER
-+static const struct X86SimpleOutput group1_imm8_rows[8] = {
-+	{ 8, "add", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
-+	{ 512, "or", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
-+	{ 6, "adc", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
-+	{ 652, "sbb", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
-+	{ 24, "and", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
-+	{ 715, "sub", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
-+	{ 1503, "xor", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
-+	{ 105, "cmp", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 1, 0, 0, { { 0, 1, 1 }, { 0, 1, 1 } } },
-+};
++#ifdef X86_VECTOR_REGISTER_TOKENS
++#if defined(__ELF__) && defined(__clang__)
++__attribute__((section(".cs_x86_vector_register_rodata")))
 +#endif
-diff --git a/arch/X86/X86GenVexRegisterImmediates.inc b/arch/X86/X86GenVexRegisterImmediates.inc
-index 860e50758b97347f8639aa6df4e2bc09a64c6567..16c663f083b7077ff206307ba414432e7a802dec 100644
---- a/arch/X86/X86GenVexRegisterImmediates.inc
-+++ b/arch/X86/X86GenVexRegisterImmediates.inc
-@@ -13,6 +13,14 @@ static const struct VexRegisterImmediateRow vex_immediate_rows[] = {
- 	{ { X86_INS_VEXTRACTI128, "vextracti128", 1, { 133, 0, 0, 0 }, { 2, 1, 0, 0 }, 1 }, { 8, 1, 0 }, 2, false },
- 	{ { X86_INS_RORX, "rorx", 1, { 136, 0, 0, 0 }, { 2, 1, 0, 0 }, 1 }, { 2, 10, 0 }, 2, false },
- 	{ { X86_INS_RORX, "rorx", 1, { 136, 0, 0, 0 }, { 2, 1, 0, 0 }, 1 }, { 3, 11, 0 }, 2, false },
-+#ifdef X86_VEX3_SIGN_MASK_RECORD
-+	{ { X86_INS_VMOVMSKPS, "vmovmskps", 1, { 132, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 }, { 2, 8 }, 2, false },
-+	{ { X86_INS_VMOVMSKPD, "vmovmskpd", 1, { 132, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 }, { 2, 8 }, 2, false },
-+	{ { X86_INS_VMOVMSKPS, "vmovmskps", 1, { 132, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 }, { 2, 9 }, 2, false },
-+	{ { X86_INS_VMOVMSKPD, "vmovmskpd", 1, { 132, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 }, { 2, 9 }, 2, false },
-+	{ { X86_INS_VPMOVMSKB, "vpmovmskb", 1, { 132, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 }, { 2, 8 }, 2, false },
-+	{ { X86_INS_VPMOVMSKB, "vpmovmskb", 1, { 133, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 }, { 2, 9 }, 2, false },
-+#endif
- };
- static const uint8_t vex_immediate_prefixes[][16] = {
- 	{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
-@@ -28,7 +36,16 @@ static const uint8_t vex_immediate_prefixes[][16] = {
- 	{ 0, 0, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
- 	{ 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, },
- 	{ 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 13, 0, 0, 0, 0, },
-+#ifdef X86_VEX3_SIGN_MASK_RECORD
-+	{ 14, 15, 0, 0, 16, 17, 0, 0, 14, 15, 0, 0, 16, 17, 0, 0, },
-+	{ 0, 18, 0, 0, 0, 19, 0, 0, 0, 18, 0, 0, 0, 19, 0, 0, },
-+#endif
- };
-+#ifdef X86_VEX3_SIGN_MASK_RECORD
-+#define VEX_MASK_PLAN(n) n
-+#else
-+#define VEX_MASK_PLAN(n) 0
-+#endif
- static const uint8_t vex_immediate_opcodes[2][256] = {
- 	{
- 		1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-@@ -54,6 +71,7 @@ static const uint8_t vex_immediate_opcodes[2][256] = {
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 9, 10, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		VEX_MASK_PLAN(13), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-@@ -61,9 +79,86 @@ static const uint8_t vex_immediate_opcodes[2][256] = {
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
--		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
--		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, VEX_MASK_PLAN(14), 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 	},
- };
-+#undef VEX_MASK_PLAN
-+#ifdef X86_VEX3_SIGN_MASK_RECORD
-+/* Register spellings include the operand separator. */
-+static const struct X86SimpleRegister vex_register_names[4][16] = {
++static const struct X86SimpleRegister vector_register_tokens[3][32] = {
 +	{
-+		{ 122, 6, "xmm0, " },
-+		{ 123, 6, "xmm1, " },
-+		{ 124, 6, "xmm2, " },
-+		{ 125, 6, "xmm3, " },
-+		{ 126, 6, "xmm4, " },
-+		{ 127, 6, "xmm5, " },
-+		{ 128, 6, "xmm6, " },
-+		{ 129, 6, "xmm7, " },
-+		{ 130, 6, "xmm8, " },
-+		{ 131, 6, "xmm9, " },
-+		{ 132, 7, "xmm10, " },
-+		{ 133, 7, "xmm11, " },
-+		{ 134, 7, "xmm12, " },
-+		{ 135, 7, "xmm13, " },
-+		{ 136, 7, "xmm14, " },
-+		{ 137, 7, "xmm15, " },
++		{ 122, 4, ", xmm0" },
++		{ 123, 4, ", xmm1" },
++		{ 124, 4, ", xmm2" },
++		{ 125, 4, ", xmm3" },
++		{ 126, 4, ", xmm4" },
++		{ 127, 4, ", xmm5" },
++		{ 128, 4, ", xmm6" },
++		{ 129, 4, ", xmm7" },
++		{ 130, 4, ", xmm8" },
++		{ 131, 4, ", xmm9" },
++		{ 132, 5, ", xmm10" },
++		{ 133, 5, ", xmm11" },
++		{ 134, 5, ", xmm12" },
++		{ 135, 5, ", xmm13" },
++		{ 136, 5, ", xmm14" },
++		{ 137, 5, ", xmm15" },
++		{ 138, 5, ", xmm16" },
++		{ 139, 5, ", xmm17" },
++		{ 140, 5, ", xmm18" },
++		{ 141, 5, ", xmm19" },
++		{ 142, 5, ", xmm20" },
++		{ 143, 5, ", xmm21" },
++		{ 144, 5, ", xmm22" },
++		{ 145, 5, ", xmm23" },
++		{ 146, 5, ", xmm24" },
++		{ 147, 5, ", xmm25" },
++		{ 148, 5, ", xmm26" },
++		{ 149, 5, ", xmm27" },
++		{ 150, 5, ", xmm28" },
++		{ 151, 5, ", xmm29" },
++		{ 152, 5, ", xmm30" },
++		{ 153, 5, ", xmm31" },
 +	},
 +	{
-+		{ 154, 6, "ymm0, " },
-+		{ 155, 6, "ymm1, " },
-+		{ 156, 6, "ymm2, " },
-+		{ 157, 6, "ymm3, " },
-+		{ 158, 6, "ymm4, " },
-+		{ 159, 6, "ymm5, " },
-+		{ 160, 6, "ymm6, " },
-+		{ 161, 6, "ymm7, " },
-+		{ 162, 6, "ymm8, " },
-+		{ 163, 6, "ymm9, " },
-+		{ 164, 7, "ymm10, " },
-+		{ 165, 7, "ymm11, " },
-+		{ 166, 7, "ymm12, " },
-+		{ 167, 7, "ymm13, " },
-+		{ 168, 7, "ymm14, " },
-+		{ 169, 7, "ymm15, " },
++		{ 154, 4, ", ymm0" },
++		{ 155, 4, ", ymm1" },
++		{ 156, 4, ", ymm2" },
++		{ 157, 4, ", ymm3" },
++		{ 158, 4, ", ymm4" },
++		{ 159, 4, ", ymm5" },
++		{ 160, 4, ", ymm6" },
++		{ 161, 4, ", ymm7" },
++		{ 162, 4, ", ymm8" },
++		{ 163, 4, ", ymm9" },
++		{ 164, 5, ", ymm10" },
++		{ 165, 5, ", ymm11" },
++		{ 166, 5, ", ymm12" },
++		{ 167, 5, ", ymm13" },
++		{ 168, 5, ", ymm14" },
++		{ 169, 5, ", ymm15" },
++		{ 170, 5, ", ymm16" },
++		{ 171, 5, ", ymm17" },
++		{ 172, 5, ", ymm18" },
++		{ 173, 5, ", ymm19" },
++		{ 174, 5, ", ymm20" },
++		{ 175, 5, ", ymm21" },
++		{ 176, 5, ", ymm22" },
++		{ 177, 5, ", ymm23" },
++		{ 178, 5, ", ymm24" },
++		{ 179, 5, ", ymm25" },
++		{ 180, 5, ", ymm26" },
++		{ 181, 5, ", ymm27" },
++		{ 182, 5, ", ymm28" },
++		{ 183, 5, ", ymm29" },
++		{ 184, 5, ", ymm30" },
++		{ 185, 5, ", ymm31" },
 +	},
 +	{
-+		{ 19, 5, "eax, " },
-+		{ 22, 5, "ecx, " },
-+		{ 24, 5, "edx, " },
-+		{ 21, 5, "ebx, " },
-+		{ 30, 5, "esp, " },
-+		{ 20, 5, "ebp, " },
-+		{ 29, 5, "esi, " },
-+		{ 23, 5, "edi, " },
-+		{ 226, 5, "r8d, " },
-+		{ 227, 5, "r9d, " },
-+		{ 228, 6, "r10d, " },
-+		{ 229, 6, "r11d, " },
-+		{ 230, 6, "r12d, " },
-+		{ 231, 6, "r13d, " },
-+		{ 232, 6, "r14d, " },
-+		{ 233, 6, "r15d, " },
-+	},
-+	{
-+		{ 35, 5, "rax, " },
-+		{ 38, 5, "rcx, " },
-+		{ 40, 5, "rdx, " },
-+		{ 37, 5, "rbx, " },
-+		{ 44, 5, "rsp, " },
-+		{ 36, 5, "rbp, " },
-+		{ 43, 5, "rsi, " },
-+		{ 39, 5, "rdi, " },
-+		{ 106, 4, "r8, " },
-+		{ 107, 4, "r9, " },
-+		{ 108, 5, "r10, " },
-+		{ 109, 5, "r11, " },
-+		{ 110, 5, "r12, " },
-+		{ 111, 5, "r13, " },
-+		{ 112, 5, "r14, " },
-+		{ 113, 5, "r15, " },
++		{ 186, 4, ", zmm0" },
++		{ 187, 4, ", zmm1" },
++		{ 188, 4, ", zmm2" },
++		{ 189, 4, ", zmm3" },
++		{ 190, 4, ", zmm4" },
++		{ 191, 4, ", zmm5" },
++		{ 192, 4, ", zmm6" },
++		{ 193, 4, ", zmm7" },
++		{ 194, 4, ", zmm8" },
++		{ 195, 4, ", zmm9" },
++		{ 196, 5, ", zmm10" },
++		{ 197, 5, ", zmm11" },
++		{ 198, 5, ", zmm12" },
++		{ 199, 5, ", zmm13" },
++		{ 200, 5, ", zmm14" },
++		{ 201, 5, ", zmm15" },
++		{ 202, 5, ", zmm16" },
++		{ 203, 5, ", zmm17" },
++		{ 204, 5, ", zmm18" },
++		{ 205, 5, ", zmm19" },
++		{ 206, 5, ", zmm20" },
++		{ 207, 5, ", zmm21" },
++		{ 208, 5, ", zmm22" },
++		{ 209, 5, ", zmm23" },
++		{ 210, 5, ", zmm24" },
++		{ 211, 5, ", zmm25" },
++		{ 212, 5, ", zmm26" },
++		{ 213, 5, ", zmm27" },
++		{ 214, 5, ", zmm28" },
++		{ 215, 5, ", zmm29" },
++		{ 216, 5, ", zmm30" },
++		{ 217, 5, ", zmm31" },
 +	},
 +};
 +#endif
-diff --git a/arch/X86/X86RegisterFallback32.c b/arch/X86/X86RegisterFallback32.c
-index 251c681943b0eeec5a6c570af7aa471d59014e2c..282e55582d9abb9c8d801fe8d527d91ce4e898a7 100644
---- a/arch/X86/X86RegisterFallback32.c
-+++ b/arch/X86/X86RegisterFallback32.c
-@@ -27,6 +27,17 @@ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
- 			     bool batch)
- {
- 	const unsigned opcode = code[0];
-+#ifdef X86_I386_GROUP1_REGISTER
-+	if (opcode == 0x80 && size >= 3 && code[1] >= 0xc0 &&
-+	    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
-+		const uint8_t modrm = code[1];
-+		writeUnsignedRegisterImmediate(
-+			insn, &group1_imm8_rows[(modrm >> 3) & 7],
-+			&test32_regs[0][modrm & 7], code, 0, modrm, 2, 1,
-+			insn_size);
-+		return true;
-+	}
-+#endif
- 	if ((opcode & 0xfe) == 0xf6) {
- 		const unsigned form = opcode & 1;
- 		const unsigned width = form ? 4 : 1;
-diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 52efa6535cf8f18e059d9cf6dbf3dc7782d10916..02dad2f9d86f4a2cd438fba18d321e25282499a8 100644
---- a/arch/X86/X86VectorFallback64.c
-+++ b/arch/X86/X86VectorFallback64.c
-@@ -176,6 +176,11 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *insn_size, bool batch)
- {
-+#ifdef X86_EARLY_INTEL_PRINTER
-+	/* All vector records below use Intel operand order and spelling. */
-+	if (handle->printer != X86_Intel_printInst)
-+		goto fallback;
-+#endif
- 	if (size >= 7 && code[0] == 0x62 && code[5] >= 0xc0 &&
- 	    (code[1] & 0x9f) == 0x91 && code[4] >= 0x71 && code[4] <= 0x73 &&
- 	    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size) &&
-diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
-index 3fe8460ff01fb2977252a1fc9d86809ada073ee8..1cd2eef74435c18456a968f0f785b27dc241f844 100644
---- a/arch/X86/X86VexRegisterImmediate.c
-+++ b/arch/X86/X86VexRegisterImmediate.c
-@@ -13,7 +13,9 @@
- #include "X86OutputOptions.h"
- #include "X86SimpleOutput.h"
- #include "X86UnsignedImmediate.h"
-+#ifndef X86_VEX3_SIGN_MASK_RECORD
- #include "X86VectorRegisterWriter.h"
-+#endif
+diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
+index 1f238c20cfa5ecec1d617030ec9cadce609ecc8a..78aa02ca7b367f619329547aec6bfe2b768c3a0b 100644
+--- a/arch/X86/X86VectorRegisterOutput.h
++++ b/arch/X86/X86VectorRegisterOutput.h
+@@ -6,6 +6,33 @@
  
- struct VexRegisterImmediateRow {
- 	struct VectorOutputRow instruction;
-@@ -31,7 +33,12 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 				   const struct X86SimpleRegister regs[4][16],
- 				   bool wide)
- {
-+#ifdef X86_VEX3_SIGN_MASK_RECORD
-+	(void)regs;
-+	if (size < 5 || code[4] < 0xc0)
-+#else
- 	if (size < 6 || (code[1] & 31) != 3 || code[4] < 0xc0)
+ #include "X86VectorRegisterWriter.h"
+ 
++#ifdef X86_VECTOR_REGISTER_TOKENS
++#include "X86UnsignedImmediate.h"
++/* The fixed register rows contain two or three operands. Their spellings
++ * and optional immediate fit in the already cleared public operand buffer. */
++static inline char *appendVectorRegisterToken(char *out,
++					      const struct X86SimpleRegister *reg,
++					      bool first)
++{
++	if (first) {
++		memcpy(out, reg->name + 2, sizeof(reg->name) - 2);
++		return out + reg->length;
++	}
++	memcpy(out, reg->name, sizeof(reg->name));
++	return out + 2 + reg->length;
++}
++
++static inline void setVectorRegisterOperand(cs_x86_op *op,
++					    const struct X86SimpleRegister *reg,
++					    unsigned width, uint8_t access)
++{
++	op->type = X86_OP_REG;
++	op->reg = (x86_reg)reg->reg;
++	op->access = (cs_ac_type)access;
++	op->size = (uint8_t)(16 << width);
++}
 +#endif
- 		return false;
- 	const unsigned flags = code[2];
- 	const unsigned src = (~flags >> 3) & 15;
-@@ -44,6 +51,15 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 		return false;
- 	const struct VexRegisterImmediateRow *row =
- 		&vex_immediate_rows[index - 1];
-+#ifdef X86_VEX3_SIGN_MASK_RECORD
-+	/* The two opcode sets are disjoint. The selected row owns the map
-+	 * and determines whether byte 5 is readable. */
-+	const bool immediate = row->instruction.immediate;
-+	if ((code[1] & 31) != (immediate ? 3 : 1) || size < 5u + immediate)
-+		return false;
-+#else
-+	const bool immediate = true;
-+#endif
- 	if ((!row->uses_vvvv && src) || X86_OUTPUT_UNSUPPORTED(handle, false))
- 		return false;
- 	const struct VectorOutputRow *record = &row->instruction;
-@@ -52,8 +68,11 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 	const unsigned numbers[] = { ((mr >> 3) & 7) | ((rxb & 4) << 1), src,
- 				     (mr & 7) | ((rxb & 1) << 3) };
- 	insn->id = record->id;
--	*insn_size = insn->size = 6;
--	memcpy(insn->bytes, code, 6);
-+	*insn_size = insn->size = 5 + immediate;
-+	if (immediate)
-+		memcpy(insn->bytes, code, 6);
-+	else
-+		memcpy(insn->bytes, code, 5);
++
+ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 				 uint16_t *insn_size,
+ 				 const struct VectorOutputRow *row,
+@@ -20,11 +47,25 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
  	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
- 	memcpy(insn->mnemonic, record->mnemonic, sizeof(record->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
  	memset(insn->op_str, 0, sizeof(insn->op_str));
-@@ -69,20 +88,31 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 		x->addr_size = wide ? 8 : 4;
- 		x->modrm = (uint8_t)mr;
- 		x->encoding.modrm_offset = 4;
--		x->encoding.imm_offset = 5;
--		x->encoding.imm_size = 1;
--		x->op_count = row->register_count + 1;
--		cs_x86_op *imm = &x->operands[row->register_count];
--		imm->type = X86_OP_IMM;
--		imm->imm = code[5];
--		imm->size = 1;
--		imm->access = (cs_ac_type)record->access[row->register_count];
-+		if (immediate) {
-+			x->encoding.imm_offset = 5;
-+			x->encoding.imm_size = 1;
-+		}
-+		x->op_count = row->register_count + immediate;
-+		if (immediate) {
-+			cs_x86_op *imm = &x->operands[row->register_count];
-+			imm->type = X86_OP_IMM;
-+			imm->imm = code[5];
-+			imm->size = 1;
-+			imm->access = (cs_ac_type)record->access[row->register_count];
-+		}
- 	}
- 	char *out = insn->op_str;
- 	for (unsigned i = 0; i < row->register_count; ++i) {
- 		const unsigned operand = row->operands[i], bank = operand & 3;
- 		const unsigned number = numbers[operand >> 2];
- 		x86_reg reg;
-+#ifdef X86_VEX3_SIGN_MASK_RECORD
-+		const struct X86SimpleRegister *entry =
-+			&vex_register_names[bank][number];
-+		memcpy(out, entry->name, sizeof(entry->name));
-+		out += entry->length;
-+		reg = (x86_reg)entry->reg;
++#ifdef X86_VECTOR_REGISTER_TOKENS
++	/* Every admitted row has two registers and may have a third. */
++	const struct X86SimpleRegister *bank = vector_register_tokens[ll];
++	const struct X86SimpleRegister *first =
++		&vector_register_tokens[first_ll][regs[0]];
++	const struct X86SimpleRegister *second = &bank[regs[1]];
++	const struct X86SimpleRegister *third = reg_count == 3 ? &bank[regs[2]] : NULL;
++	char *out = appendVectorRegisterToken(insn->op_str, first, true);
++	out = appendVectorRegisterToken(out, second, false);
++	if (third)
++		out = appendVectorRegisterToken(out, third, false);
 +#else
- 		if (bank < 2) {
- 			out = writeVectorRegister(out, bank, number);
- 			reg = (x86_reg)((bank ? X86_REG_YMM0 : X86_REG_XMM0) +
-@@ -94,6 +124,7 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 			out += gpr->length;
- 			reg = (x86_reg)gpr->reg;
- 		}
-+#endif
- 		if (x) {
- 			static const uint8_t widths[] = { 16, 32, 4, 8 };
- 			cs_x86_op *op = &x->operands[i];
-@@ -102,10 +133,18 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 			op->size = widths[bank];
- 			op->access = (cs_ac_type)record->access[i];
- 		}
-+#ifndef X86_VEX3_SIGN_MASK_RECORD
+ 	char *out = writeVectorRegister(insn->op_str, first_ll, regs[0]);
+ 	for (unsigned n = 1; n != reg_count; ++n) {
  		memcpy(out, ", ", 2);
- 		out += 2;
-+#endif
+ 		out = writeVectorRegister(out + 2, ll, regs[n]);
  	}
--	writeUnsignedImmediate(out, code[5]);
-+	if (immediate)
-+		writeUnsignedImmediate(out, code[5]);
-+#ifdef X86_VEX3_SIGN_MASK_RECORD
-+	else
-+		/* The last register's separator is padding in the public record. */
-+		memset(out - 2, 0, 2);
++#endif
++#ifndef X86_VECTOR_REGISTER_TOKENS
+ 	if (row->immediate) {
+ 		const unsigned value = code[prefix + 2];
+ 		memcpy(out, ", ", 2);
+@@ -40,6 +81,7 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 			*out = digits[value & 15];
+ 		}
+ 	}
++#endif
+ 	if (insn->detail) {
+ 		cs_detail *d = insn->detail;
+ 		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+@@ -52,6 +94,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 		x->modrm = code[prefix + 1];
+ 		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
+ 		x->op_count = (uint8_t)(reg_count + row->immediate);
++#ifdef X86_VECTOR_REGISTER_TOKENS
++		setVectorRegisterOperand(&x->operands[0], first, first_ll, row->access[0]);
++		setVectorRegisterOperand(&x->operands[1], second, ll, row->access[1]);
++		if (third)
++			setVectorRegisterOperand(&x->operands[2], third, ll, row->access[2]);
++#else
+ 		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
+ 						 X86_REG_ZMM0 };
+ 		for (unsigned n = 0; n != reg_count; ++n) {
+@@ -62,6 +110,7 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 			op->access = (cs_ac_type)row->access[n];
+ 			op->size = (uint8_t)(16 << width);
+ 		}
++#endif
+ 		if (row->immediate) {
+ 			x->operands[reg_count].type = X86_OP_IMM;
+ 			x->operands[reg_count].imm = code[prefix + 2];
+@@ -72,6 +121,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 			x->encoding.imm_size = 1;
+ 		}
+ 	}
++#ifdef X86_VECTOR_REGISTER_TOKENS
++	if (row->immediate) {
++		memcpy(out, ", ", 2);
++		writeUnsignedImmediate(out + 2, code[prefix + 2]);
++	}
 +#endif
  	return true;
  }
- #endif
-diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
-index 6eb797a7783aadab865ecf373ac9508b363bf421..8169915b8c90596c3268bf0281104edfd973ba3c 100644
---- a/suite/synctools/x86_simple_output.cpp
-+++ b/suite/synctools/x86_simple_output.cpp
-@@ -594,6 +594,12 @@ void emit_test32(const PlanTable &plans, const RegisterTable &regs,
- 		std::cout << "\t},\n";
- 	}
- 	std::cout << "};\n";
-+	std::cout << "#ifdef X86_I386_GROUP1_REGISTER\n"
-+		  << "static const struct X86SimpleOutput group1_imm8_rows[8] = {\n";
-+	for (unsigned group = 0; group < 8; ++group)
-+		std::cout << '\t' << rows.at(plans[0][0][group << 3] >> 2) << ",\n";
-+	std::cout << "};\n#endif\n";
-+
- }
  
- void emit_tables(const PlanTable &plans, const RegisterTable &regs,
 diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
-index 50321d7a41028cf57ffa18757e849141c8ac61a5..83882939203f9cfb57d2e4ea2f03092b6d8bf3bc 100644
+index 50321d7a41028cf57ffa18757e849141c8ac61a5..acbfc4ba24c60879db0bb7753f7759cf55a9b5d6 100644
 --- a/suite/synctools/x86_vector_output.cpp
 +++ b/suite/synctools/x86_vector_output.cpp
-@@ -965,6 +965,39 @@ std::string vex_mixed_immediate_row(Decoder &decoder,
- 	       (uses_vvvv ? "true" : "false") + " }";
+@@ -2536,6 +2536,28 @@ void emit_evex_shifts(Decoder &decoder)
+ 	std::puts("};");
  }
  
-+// VMOVMSKPS/PD and VPMOVMSKB use ModR/M.reg for a dword destination.
-+// The general decoder determines the complete public record for every W/L/pp.
-+std::string vex_sign_mask_row(Decoder &decoder, const VexRegisterBanks &banks,
-+			      unsigned opcode, unsigned key)
++void emit_vector_register_tokens(const Decoder &decoder)
 +{
-+	const unsigned pp = key & 3, ll = (key >> 2) & 1;
-+	const unsigned w = key >> 3;
-+	const auto probe = [&](unsigned dst, unsigned rm, unsigned x) {
-+		const unsigned rxb = ((dst >> 3) << 2) | (x << 1) | (rm >> 3);
-+		const uint8_t bytes[] = {
-+			0xc4, uint8_t(((7 ^ rxb) << 5) | 1),
-+			uint8_t((w << 7) | 0x78 | (ll << 2) | pp),
-+			uint8_t(opcode), uint8_t(0xc0 | ((dst & 7) << 3) | (rm & 7))
-+		};
-+		const VexRegisterOperand operands[] = {
-+			{ banks[2][dst], 4 }, { banks[ll][rm], uint8_t(16 << ll) }
-+		};
-+		return checked_vex_registers(decoder, bytes, 3, false,
-+					     (w << 3) | rxb, ll, nullptr, 2,
-+					     false, operands);
-+	};
-+	const auto row = probe(3, 2, 0);
-+	for (unsigned dst = 0; dst < 16; ++dst)
-+		for (unsigned rm = 0; rm < 16; ++rm)
-+			for (unsigned x = 0; x < 2; ++x)
-+				if (probe(dst, rm, x) != row)
-+					throw std::runtime_error("inconsistent sign-mask operands");
-+	if (row.empty())
-+		return {};
-+	return "{ " + row + ", { 2, " + std::to_string(8 + ll) + " }, 2, false }";
-+}
-+
-+
- void emit_vex_mixed_immediates(Decoder &decoder64)
- {
- 	Decoder decoder32(CS_MODE_32);
-@@ -975,29 +1008,39 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
- 	std::vector<std::string> rows;
- 	std::vector<PrefixRows> prefixes(1);
- 	std::array<std::array<unsigned, 256>, 2> plans{};
--	for (unsigned wide = 0; wide < 2; ++wide) {
--		for (auto opcode : opcodes) {
--			PrefixRows p{};
--			for (unsigned key = 0; key < p.size(); ++key) {
--				const auto row = vex_mixed_immediate_row(
-+	const auto add_plan = [&](unsigned wide, unsigned opcode, auto select) {
-+		PrefixRows p{};
-+		for (unsigned key = 0; key < p.size(); ++key) {
-+			const auto row = select(key);
-+			if (row.empty())
-+				continue;
-+			const auto it = std::find(rows.begin(), rows.end(), row);
-+			p[key] = unsigned(it - rows.begin()) + 1;
-+			if (it == rows.end())
-+				rows.push_back(row);
-+		}
-+		const auto it = std::find(prefixes.begin(), prefixes.end(), p);
-+		plans[wide][opcode] = unsigned(it - prefixes.begin());
-+		if (it == prefixes.end())
-+			prefixes.push_back(p);
-+	};
-+	for (unsigned wide = 0; wide < 2; ++wide)
-+		for (auto opcode : opcodes)
-+			add_plan(wide, opcode, [&](unsigned key) {
-+				return vex_mixed_immediate_row(
- 					wide ? decoder64 : decoder32, banks,
- 					!wide, opcode, key);
--				if (row.empty())
--					continue;
--				const auto it = std::find(rows.begin(),
--							  rows.end(), row);
--				p[key] = unsigned(it - rows.begin()) + 1;
--				if (it == rows.end())
--					rows.push_back(row);
--			}
--			const auto it =
--				std::find(prefixes.begin(), prefixes.end(), p);
--			plans[wide][opcode] = unsigned(it - prefixes.begin());
--			if (it == prefixes.end())
--				prefixes.push_back(p);
--		}
--	}
--	if (!plans[0][0x38] || !plans[1][0x18] || !plans[1][0xf0] ||
-+			});
-+	const auto immediate_rows = rows.size(), immediate_plans = prefixes.size();
-+	for (unsigned opcode : { 0x50, 0xd7 }) {
-+		if (plans[1][opcode])
-+			throw std::runtime_error("overlapping VEX register maps");
-+		add_plan(1, opcode, [&](unsigned key) {
-+			return vex_sign_mask_row(decoder64, banks, opcode, key);
-+		});
-+	}
-+	if (!plans[1][0x50] || !plans[1][0xd7] || rows.size() == immediate_rows ||
-+	    prefixes.size() == immediate_plans || !plans[0][0x38] || !plans[1][0x18] || !plans[1][0xf0] ||
- 	    rows.size() > UINT8_MAX || prefixes.size() > UINT8_MAX + 1u)
- 		throw std::runtime_error(
- 			"unrepresentable VEX register-immediate plans");
-@@ -1005,27 +1048,56 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
- 		"/* Generated by x86_vector_output.cpp --vex-register-immediates. */");
- 	std::puts(
- 		"static const struct VexRegisterImmediateRow vex_immediate_rows[] = {");
--	for (const auto &row : rows)
--		std::printf("\t%s,\n", row.c_str());
-+	for (size_t i = 0; i < rows.size(); ++i) {
-+		if (i == immediate_rows)
-+			std::puts("#ifdef X86_VEX3_SIGN_MASK_RECORD");
-+		std::printf("\t%s,\n", rows[i].c_str());
-+	}
-+	std::puts("#endif");
- 	std::puts("};\nstatic const uint8_t vex_immediate_prefixes[][16] = {");
--	for (const auto &p : prefixes) {
-+	for (size_t i = 0; i < prefixes.size(); ++i) {
-+		if (i == immediate_plans)
-+			std::puts("#ifdef X86_VEX3_SIGN_MASK_RECORD");
-+		const auto &p = prefixes[i];
- 		std::printf("\t{");
- 		for (auto x : p)
- 			std::printf(" %u,", x);
- 		std::puts(" },");
- 	}
--	std::puts("};\nstatic const uint8_t vex_immediate_opcodes[2][256] = {");
-+	std::puts("#endif");
-+	std::puts("};\n#ifdef X86_VEX3_SIGN_MASK_RECORD\n"
-+		  "#define VEX_MASK_PLAN(n) n\n#else\n"
-+		  "#define VEX_MASK_PLAN(n) 0\n#endif\n"
-+		  "static const uint8_t vex_immediate_opcodes[2][256] = {");
- 	for (const auto &map : plans) {
- 		std::puts("\t{");
- 		for (unsigned i = 0; i < map.size(); i += 16) {
- 			std::printf("\t\t");
--			for (unsigned j = 0; j < 16; ++j)
--				std::printf("%s%u,", j ? " " : "", map[i + j]);
-+			for (unsigned j = 0; j < 16; ++j) {
-+				const unsigned n = map[i + j];
-+				std::printf(n < immediate_plans ? "%s%u," : "%sVEX_MASK_PLAN(%u),",
-+					    j ? " " : "", n);
-+			}
- 			std::putchar('\n');
- 		}
- 		std::puts("\t},");
- 	}
--	std::puts("};");
-+	std::puts("};\n#undef VEX_MASK_PLAN");
-+	std::puts("#ifdef X86_VEX3_SIGN_MASK_RECORD\n"
-+		  "/* Register spellings include the operand separator. */\n"
-+		  "static const struct X86SimpleRegister vex_register_names[4][16] = {");
-+	for (const auto &bank : banks) {
++	const x86_reg banks[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
++	std::puts("#ifdef X86_VECTOR_REGISTER_TOKENS\n"
++		  "#if defined(__ELF__) && defined(__clang__)\n"
++		  "__attribute__((section(\".cs_x86_vector_register_rodata\")))\n"
++		  "#endif\n"
++		  "static const struct X86SimpleRegister vector_register_tokens[3][32] = {");
++	for (auto base : banks) {
 +		std::puts("\t{");
-+		for (auto reg : bank) {
-+			const char *name = cs_reg_name(decoder64.handle, reg);
++		for (unsigned i = 0; i < 32; ++i) {
++			const unsigned reg = unsigned(base) + i;
++			const char *name = cs_reg_name(decoder.handle, reg);
 +			if (!name || !*name || std::strlen(name) + 2 >= 8)
-+				throw std::runtime_error("unrepresentable VEX register spelling");
-+			std::printf("\t\t{ %u, %zu, \"%s, \" },\n",
-+				    unsigned(reg), std::strlen(name) + 2, name);
++				throw std::runtime_error("unrepresentable vector register name");
++			std::printf("\t\t{ %u, %zu, \", %s\" },\n", reg, std::strlen(name), name);
 +		}
 +		std::puts("\t},");
 +	}
 +	std::puts("};\n#endif");
- 	std::fprintf(stderr,
- 		     "%zu VEX register-immediate rows, %zu prefix plans\n",
- 		     rows.size(), prefixes.size() - 1);
++}
++
+ void emit_output(Decoder &decoder, bool scan_only)
+ {
+ 	std::vector<std::string> records;
+@@ -2670,6 +2692,8 @@ int main(int argc, char **argv)
+ 	Decoder decoder;
+ 	std::puts("/* Generated by suite/synctools/x86_vector_output.cpp. */");
+ 	emit_output(decoder, scan_only);
++	if (!scan_only)
++		emit_vector_register_tokens(decoder);
+ 	std::fprintf(stderr, "%llu ordinary decoder probes\n",
+ 		     static_cast<unsigned long long>(decoder.probes));
+ }
