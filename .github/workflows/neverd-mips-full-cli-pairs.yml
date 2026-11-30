@@ -1,14 +1,11 @@
-name: Compare end-to-end MIPS input handling on three native hosts
+name: Check fork X86 selection and the six MIPS ELF target combinations
 on:
   push:
-    branches: [codex/mips-input-cost-38bc8433a1b9]
+    branches: [codex/fork-x86-mips-3decb541c117]
 permissions:
   contents: read
 env:
-  BASE_PROJECT: 9c54d957aee1808cac195366857ed1ec875f7331
-  COMPACT_PROJECT: 0bfaccd7d930359f3bb782fe1becc92f52c6ebf0
-  NEW_PROJECT: 38bc8433a1b9d99ffa1984be3aa0874417e4102c
-  LLVM_FORK: 0ccdf2738499c52055a83cc962cd71bc2356b499
+  LLVM_FORK: 3decb541c1178266af58fca283c3a1e8cc97ecf7
 jobs:
   compare:
     strategy:
@@ -16,7 +13,7 @@ jobs:
       matrix:
         include:
           - {os: ubuntu-24.04, cc: clang-18, cxx: clang++-18, label: Linux}
-          - {os: macos-15, cc: clang, cxx: clang++, label: macOS}
+          - {os: macos-15-intel, cc: clang, cxx: clang++, label: macOS}
           - {os: windows-latest, cc: clang-cl, cxx: clang-cl, label: Windows}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 330
@@ -28,12 +25,6 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: NeverSight/NeverD
-          ref: ${{ env.BASE_PROJECT }}
-          path: project
-          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/llvm-project
@@ -53,21 +44,16 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install --yes ninja-build clang-18 lld-18 g++-14
+          sudo apt-get install --yes ninja-build clang-18 lld-18 g++-14 qemu-user
       - if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
           arch: x64
-      - if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./project/scripts/ci/Install-WindowsFixtureClang.ps1 -AddToPath
-      - name: Prepare the pinned sources and benchmark reader
+      - name: Install the pinned ELF reader
         run: |
           echo 'pyelftools==0.33 --hash=sha256:f215ad5f47d3f1373a21496a6c9e0707c622840d0622f23ff7ce08678b020036' > paired-requirements.txt
           python -m pip install --require-hashes --no-deps -r paired-requirements.txt
-          git -C project fetch --no-tags --depth=1 origin "$NEW_PROJECT" "$COMPACT_PROJECT"
-          if [[ "$RUNNER_OS" == Windows ]]; then python .github/scripts/neverd_windows_child_cpu.py; fi
-      - name: Build and stage each complete Release configuration
+      - name: Build the fork's X86 and Mips release tools
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
@@ -78,35 +64,18 @@ jobs:
           if [[ "$RUNNER_OS" == Linux ]]; then extra+=('-DCMAKE_CXX_FLAGS=--gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/14'); fi
           test "$(git -C llvm-src rev-parse HEAD)" = "$LLVM_FORK"
           cmake -S llvm-src/llvm -B build-mips-tools -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DLLVM_ENABLE_PROJECTS=lld -DLLVM_TARGETS_TO_BUILD=Mips -DLLVM_ENABLE_RTTI=ON \
+            -DLLVM_ENABLE_PROJECTS=lld -DLLVM_TARGETS_TO_BUILD='X86;Mips' -DLLVM_ENABLE_RTTI=ON \
             -DLLVM_ENABLE_ASSERTIONS=ON -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
             -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_ZLIB=OFF \
             -DLLVM_ENABLE_ZSTD=OFF -DLLVM_PARALLEL_LINK_JOBS=1 "${extra[@]}"
-          cmake --build build-mips-tools --parallel 4 --target lld
-          "build-mips-tools/bin/ld.lld$suffix" --version | grep -F -- "$LLVM_FORK"
-          mkdir pair-linker
-          cp -L "build-mips-tools/bin/ld.lld$suffix" "pair-linker/ld.lld$suffix"
-          cmake -E rm -rf build-mips-tools
-          for label in original compact candidate; do
-            rev="$BASE_PROJECT"
-            if [[ "$label" == compact ]]; then rev="$COMPACT_PROJECT"; fi
-            if [[ "$label" == candidate ]]; then rev="$NEW_PROJECT"; fi
-            git -C project checkout --detach "$rev"
-            git -C project submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures
-            cmake -S project -B project/build-neverd-pair -G Ninja -DCMAKE_BUILD_TYPE=Release \
-              -DBUILD_TESTING=OFF -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_CPU_EMULATION=OFF \
-              -DNEVERD_ENABLE_WEB_ANALYSIS=OFF "${extra[@]}"
-            (cd project && python scripts/build.py build-neverd-pair --config Release --parallel 4 --target neverd)
-            python .github/scripts/neverd_pair_stage.py project project/build-neverd-pair "pair-installs/$label" "$rev" "$LLVM_FORK" r23
-          done
-          cmake -E rm -rf project/build-neverd-pair
-      - name: Compare the three complete installations at one path
+          cmake --build build-mips-tools --parallel 4 --target llc FileCheck llvm-mc lld
+      - name: Run both upstream FileCheck commands and execute the fork's compiled programs
         id: public_pairs
-        run: python .github/scripts/mips-input-pairs/measure.py .github/scripts/mips-input-pairs pair-linker pair-installs observations
+        run: python .github/scripts/fork-width/qualify.py build-mips-tools/bin llvm-src .github/scripts/mips-input-pairs observations
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: ${{ !cancelled() && steps.public_pairs.outcome == 'success' }}
         with:
-          name: mips-input-pairs-${{ matrix.label }}
+          name: fork-width-${{ matrix.label }}
           path: |
             observations/results.json
           if-no-files-found: error
