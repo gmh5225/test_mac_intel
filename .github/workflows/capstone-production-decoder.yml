@@ -1,7 +1,7 @@
-name: Measure the combined i386 and VEX register formatters in the source-built NeverD product
+name: Test the early AMD64 printer decision on real source-built NeverD products
 on:
   push:
-    branches: [codex/pe32-vex-integrated-neverd-product]
+    branches: [codex/non-intel-vector-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: cb57f42c32416c467b838a988937c874f14446eb
+          ref: e7332e35722daefdbb27d39f99ca82c219f62cef
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: integrated-formatters-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: vector-printer-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

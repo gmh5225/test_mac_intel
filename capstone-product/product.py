@@ -177,8 +177,8 @@ try:
         ao,bo=a['objects'],b['objects']
         delta={Path(k).name for k in ao.keys()|bo.keys() if ao.get(k)!=bo.get(k)}
         expected=set()
-        if before=='shipping':expected.update(('X86RegisterFallback32.c.o','X86MemoryFallback32.c.o'))
-        if after=='mask':expected.add('X86VexRegisterImmediate.c.o')
+        if before=='shipping':expected.update(('X86RegisterFallback32.c.o','X86MemoryFallback32.c.o','X86VexRegisterImmediate.c.o'))
+        if after=='mask':expected.add('X86VectorFallback64.c.o')
         assert delta==expected,(before,after,delta,expected)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
@@ -222,7 +222,7 @@ try:
         values=list(map(int,sp.check_output(args,text=True,env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
         assert len(values)==6 and min(values[0],values[-1])>0
         return values[:-1],values[-1]
-    seed='combined i386 and VEX register writers '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
+    seed='select non-Intel mode before vector output '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
     restored=dict(ssl,intervals=r/'recovered-ifma.tsv');observations={}
     opts=tuple(blobs)
     for mode in range(6):
