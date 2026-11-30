@@ -1,7 +1,7 @@
 name: Verify generated C execution and diagnostics on Windows
 on:
   push:
-    branches: [codex/windows-generated-c-checks-bfddc918ef82]
+    branches: [codex/windows-generated-c-checks-bfddc918ef82-native]
 permissions:
   contents: read
 env:
@@ -32,48 +32,13 @@ jobs:
         with:
           arch: x64
       - name: Run the saved generated C and original LLVM IR
-        run: python .github/scripts/windows-generated-c/quick.py observations/quick
+        run: |
+          mkdir -p observations/quick
+          set -o pipefail
+          python .github/scripts/windows-generated-c/quick.py observations/quick 2>&1 | tee observations/quick/replay.log
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: ${{ !cancelled() }}
         with:
           name: windows-generated-c-native
           path: observations/quick/
           if-no-files-found: error
-      - if: ${{ !cancelled() }}
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba
-        with:
-          version: 'v0.16.0'
-      - name: Install the selected Windows fixture frontends
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        working-directory: project
-        run: ./scripts/ci/Install-WindowsFixtureClang.ps1
-      - name: Install Clang for current LLVM IR fixtures
-        if: ${{ !cancelled() }}
-        working-directory: project
-        run: bash scripts/ci/install-windows-ir-clang.sh
-      - name: Configure the original Release targets
-        if: ${{ !cancelled() }}
-        working-directory: project
-        run: |
-          test "$(git rev-parse HEAD)" = "$NEW_PROJECT"
-          test "$(git rev-parse HEAD:third_party/llvm-project)" = "6947b7db63e913244e0aa6de087d1ad2e791e86f"
-          git submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures unittests/corpus
-          cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl \
-            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
-            -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
-            -DNEVERD_ENABLE_DRIVER_EMULATION=ON -DNEVERD_BUILD_WEB_MCP=OFF -DNEVERD_BUILD_PLUGINS=OFF -DNEVERD_ENABLE_PYTHON_PLUGINS=OFF \
-            "-DNEVERD_ARM64E_TEST_CLANG_EXECUTABLE=$(cygpath -m "$NEVERD_SOURCE_CLANG")" \
-            "-DNEVERD_OBJC_TEST_CLANG_EXECUTABLE=$(cygpath -m "$NEVERD_SOURCE_CLANG")" \
-            "-DNEVERD_IR_TEST_CLANG_EXECUTABLE=$NEVERD_IR_CLANG" "-DPython3_EXECUTABLE=$(python -c 'import sys;print(sys.executable)')"
-      - name: Build and run abi registrations
-        if: ${{ !cancelled() }}
-        run: |
-          (cd project && python scripts/build.py build-ci --config Release --parallel 4 --target NeverDHighCValueAvailabilityTests NeverDMedMutableSourceTests)
-          python .github/scripts/windows-abi-registrations/observe.py abi
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
-        if: ${{ !cancelled() }}
-        with:
-          name: windows-generated-c-originals
-          path: observations/abi/
-          if-no-files-found: ignore
