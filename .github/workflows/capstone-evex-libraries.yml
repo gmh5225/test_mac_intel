@@ -1,7 +1,7 @@
-name: Check direct branches into the public text reader (domain)
+name: Measure a single public record at the existing scan-miss call (domain)
 on:
   push:
-    branches: [codex/direct-width-text-domain]
+    branches: [codex/single-record-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 98bc2b2f7432dbb9ee0459175bdd1b97844e3a65
+          ref: 9691e19a09a1704883710a32fd122b0c8504bb18
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 334c17256519068311e73afa5ad5a75f4f947ab6
+          ref: 7b1271602c33bdaae3510a9e556142be9d9fe8ff
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: direct-width-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: single-record-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
