@@ -86,7 +86,7 @@ try:
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'public-vex-domain.cpp','-ldl','-o',w/'public-vex')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'public-pair-domain.cpp','-ldl','-o',w/'public-pairs')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'switches.cpp','-ldl','-o',w/'switches')
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'vex2-private-domain.cpp','-ldl','-o',w/'private-vex2')
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'i386-immediate-domain.cpp','-ldl','-o',w/'private-i386')
     private={}
     selected={};vex={};switches={}
     multibuild=w/'multi' 
@@ -96,7 +96,7 @@ try:
     run('cmake','-G','Ninja Multi-Config','-S',base,'-B',multibuild,'-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_CONFIGURATION_TYPES=Debug;Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF')
     suites={}
     assert sha(lib)==rd(r/'base-images.json')[platform.machine()]['archive']
-    for st in ('base','rip','memory'):
+    for st in ('base','group','moves'):
         if st!='base':
             patch=r/(st+'.patch');expected=stages[st];assert sha(patch)==expected['increment_sha256']
             if patch.stat().st_size:run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==expected['tree']
@@ -113,9 +113,9 @@ try:
         pair=[w/'base.so',w/(st+'.so')];outputs[st]={};states[st]={}
         switches[st]=list(map(int,get(w/'switches',*pair).split()));assert switches[st][0]>10000
         save('option-transitions',switches)
-        private[st]=list(map(int,get(w/'private-vex2',*pair).split()))
-        assert private[st][0]==13107200 and 0<private[st][2]<=private[st][1]<private[st][0]
-        save('private-vex2-domain',private)
+        private[st]=list(map(int,get(w/'private-i386',*pair).split()))
+        assert private[st][0]==689216 and 0<private[st][2]<=private[st][1]<private[st][0]
+        save('private-i386-domain',private)
         vex[st]=list(map(int,get(w/'public-vex',*pair).split()))
         assert vex[st][0]==8386560 and 0<vex[st][2]<=vex[st][1]<vex[st][0]
         save('public-vex-domain',vex)
@@ -128,7 +128,7 @@ try:
             if mode!=0:continue
             n=key.rsplit('/',1)[0];outputs[st][n]=[list(map(int,get(w/'compare',*pair,data,index,bits,str(i)).split()))for i in range(8)]
         save('record-comparisons',outputs)
-    assert all(v==states['memory']for v in states.values()) and all(v==outputs['memory']for v in outputs.values())
-    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['memory'].values()for x in row),domains=states,object_clients=suites,private_vex2=private,public_vex=vex,option_transitions=switches))
+    assert all(v==states['moves']for v in states.values()) and all(v==outputs['moves']for v in outputs.values())
+    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['moves'].values()for x in row),domains=states,object_clients=suites,private_i386=private,public_vex=vex,option_transitions=switches))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
