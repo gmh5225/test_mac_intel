@@ -1,76 +1,42 @@
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 5afd8997f091fcddcdc10c06f8dac9798122d566..8e2a42d446382f8379f5aca0cd7bccbb548b955a 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3802,7 +3802,7 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index c54cf2bc22a7eae491fb1c7bb6b89a921477f925..7796ea561e61dff195fc649c59e6d3c24e9059fe 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -10267,12 +10267,7 @@ unsigned int find_insn(unsigned int id)
+ 		// not found
+ 		return -1;
+ 
+-	/* Sorted distinct IDs can rise by at least one per row. This
+-	 * bounds the first possible row and locates a dense suffix directly. */
+-	const unsigned int distance = insns[right].id - id;
+-	left = distance < right ? right - distance : 0;
+-	if (insns[left].id == id)
+-		return left;
++	left = 0;
+ 
+ 	while (left <= right) {
+ 		m = (left + right) / 2;
+@@ -10294,9 +10289,21 @@ unsigned int find_insn(unsigned int id)
+ static inline bool cached_insn_mapping(const cs_struct *h, unsigned int id,
+ 				       uint32_t *mapping)
  {
- #ifdef CS_HAS_X86_TEXT_ITER
- 	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
--	if (handle && use_native_x86_text(handle))
-+	if (handle && handle->native_x86_text)
- 		return X86_disasmIterText(ud, code, size, address, insn);
- #endif
- 	return cs_disasm_iter_core(ud, code, size, address, insn);
-diff --git a/cs.c b/cs.c
-index 00085b20924f0d060474625cfab05805b46c8fd7..d39d123fa025147bc488cf2391b1a328770b8bea 100644
---- a/cs.c
-+++ b/cs.c
-@@ -902,6 +902,9 @@ cs_err CAPSTONE_API cs_open(cs_arch arch, cs_mode mode, csh *handle)
- 	if ((err = populate_insn_map_cache(ud)))
- 		goto fail;
- 
-+#ifdef CS_HAS_X86_TEXT_ITER
-+	ud->native_x86_text = use_native_x86_text(ud);
-+#endif
- 	*handle = (uintptr_t)ud;
- 	return CS_ERR_OK;
- 
-@@ -1417,6 +1420,9 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
- 
- 	case CS_OPT_TEXT:
- 		handle->no_text = value == CS_OPT_OFF;
-+#ifdef CS_HAS_X86_TEXT_ITER
-+		handle->native_x86_text = use_native_x86_text(handle);
-+#endif
- #ifdef CAPSTONE_MIPS_SCAN_BY_OPTION
- 		Mips_selectScanDecoder(handle);
- #endif
-@@ -1440,6 +1446,9 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
- 
- 	case CS_OPT_SKIPDATA:
- 		handle->skipdata = (value == CS_OPT_ON);
-+#ifdef CS_HAS_X86_TEXT_ITER
-+		handle->native_x86_text = use_native_x86_text(handle);
-+#endif
- 		if (handle->skipdata) {
- 			if (handle->skipdata_size == 0) {
- 				// set the default skipdata size
-@@ -1546,7 +1555,14 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
- 	if (!arch_configs[handle->arch].arch_option)
- 		return CS_ERR_ARCH;
- 
-+#ifdef CS_HAS_X86_TEXT_ITER
-+	cs_err err = arch_configs[handle->arch].arch_option(handle, type, value);
-+	if (err == CS_ERR_OK && type == CS_OPT_MODE)
-+		handle->native_x86_text = use_native_x86_text(handle);
-+	return err;
-+#else
- 	return arch_configs[handle->arch].arch_option(handle, type, value);
-+#endif
+-	if (!h || !h->x86_insn_lut || id > h->x86_insn_lut_max)
++	if (!h || !h->x86_insn_lut)
+ 		return false;
+-	*mapping = h->x86_insn_lut[id];
++	if (id <= h->x86_insn_lut_max) {
++		*mapping = h->x86_insn_lut[id];
++		return true;
++	}
++
++	/* The per-handle cache may omit a dense suffix of the sorted
++	 * mapping table. Validate the projected row before using either ID. */
++	const unsigned int last = ARR_SIZE(insns) - 1;
++	const unsigned int distance = insns[last].id - id;
++	if (distance > last || insns[last - distance].id != id)
++		return false;
++	const unsigned int row = last - distance;
++	*mapping = ((uint32_t)insns[row].mapid << 16) | row;
+ 	return true;
  }
  
- // generate @op_str for data instruction of SKIPDATA
-diff --git a/cs_priv.h b/cs_priv.h
-index 04d51b5f962a3e0c589c1bc06b6e347654fab6c8..5ebbb0218477070e790d94e7184cc4f276cbddd6 100644
---- a/cs_priv.h
-+++ b/cs_priv.h
-@@ -149,6 +149,9 @@ struct cs_struct {
- 	bool no_text; // CS_OPT_TEXT is off: instructions are not printed
- 	bool skipdata; // set this to True if we skip data when disassembling
- 	uint8_t skipdata_size; // how many bytes to skip
-+#ifdef CS_HAS_X86_TEXT_ITER
-+	bool native_x86_text;
-+#endif
- 	cs_opt_skipdata skipdata_setup; // user-defined skipdata setup
- 	const uint8_t *regsize_map; // map to register size (x86-only for now)
- 	GetRegisterAccess_t reg_access;

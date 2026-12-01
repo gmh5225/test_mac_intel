@@ -1,32 +1,18 @@
-diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
-index 78aa02ca7b367f619329547aec6bfe2b768c3a0b..e2e19d39952190d1bcbee10a7cd90f576fad3155 100644
---- a/arch/X86/X86VectorRegisterOutput.h
-+++ b/arch/X86/X86VectorRegisterOutput.h
-@@ -43,7 +43,14 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
- 	const unsigned len = prefix + 2 + row->immediate;
- 	*insn_size = insn->size = (uint16_t)len;
- 	insn->id = row->id;
-+#ifdef X86_VECTOR_REGISTER_TOKENS
-+	/* These VEX and EVEX records have a two- to four-byte prefix,
-+	 * opcode, ModR/M and at most one immediate byte. */
-+	memcpy(insn->bytes, code, 4);
-+	memcpy(insn->bytes + len - 4, code + len - 4, 4);
-+#else
- 	memcpy(insn->bytes, code, len);
-+#endif
- 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
-@@ -88,7 +95,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
- 		memcpy(d->groups, row->groups, sizeof(row->groups));
- 		d->groups_count = row->group_count;
- 		cs_x86 *x = &d->x86;
-+#ifdef X86_VECTOR_REGISTER_TOKENS
-+		memcpy(x->opcode, code, 2);
-+		memcpy(x->opcode + prefix - 2, code + prefix - 2, 2);
-+#else
- 		memcpy(x->opcode, code, prefix);
-+#endif
- 		x->addr_size = 8;
- 		x->rex = (uint8_t)rex;
- 		x->modrm = code[prefix + 1];
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 49837a5e104df77764745cf806ae464fde504fa2..c54cf2bc22a7eae491fb1c7bb6b89a921477f925 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -10267,7 +10267,12 @@ unsigned int find_insn(unsigned int id)
+ 		// not found
+ 		return -1;
+ 
+-	left = 0;
++	/* Sorted distinct IDs can rise by at least one per row. This
++	 * bounds the first possible row and locates a dense suffix directly. */
++	const unsigned int distance = insns[right].id - id;
++	left = distance < right ? right - distance : 0;
++	if (insns[left].id == id)
++		return left;
+ 
+ 	while (left <= right) {
+ 		m = (left + right) / 2;

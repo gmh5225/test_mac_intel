@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'rip', 'memory')
+    stages=('base', 'bounded', 'cached')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -34,6 +34,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert names==original
         save('members-'+stage,names)
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
+        from public_clients import link
+        link(r,w,base,lib,flags,stage,save)
+        from mapping_counts import measure
+        measure(r,w,base,build,lib,stage,cases,save)
+        assert sha(lib)==images[stage]['archive']
+
         from elftools.elf.elffile import ELFFile
         with exe.open('rb')as f:
             el=ELFFile(f)
@@ -101,22 +107,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        if platform.machine()=='x86_64':
-            expected={'X86Vex3MemoryOutput.c.o','X86VectorFallback64.c.o'} if b=='rip' else {'X86Vex3MemoryOutput.c.o'}
-        else:expected=set()
+        expected={'X86Mapping.c.o'}
         assert delta==expected,(a,b,delta,expected)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
-    control=json.loads((r/'matching-images.json').read_bytes())[platform.machine()]
-    for st in stages:
-        expected=control[st]
-        assert set(objects[st])==set(expected['objects'])
-        delta={k for k,value in objects[st].items() if value!=expected['objects'][k]}
-        assert delta==set(expected['changed']),(st,delta)
-        if not delta:
-            assert images[st]['archive']==expected['archive'] and images[st]['executable']==expected['program']
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
+    import public_clients
+    public_clients.compare(w,cases,save,stages)
     from foreign_program import compare
     compare(r,w,save)
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
