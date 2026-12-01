@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'separate', 'tokens', 'direct')
+    stages=('base', 'tokens', 'row', 'pool')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -66,7 +66,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             assert all(z[3]==z[4] and z[1]==z[5]for z in rows)
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
-        # Count work in separate images and restore the archive used for the timings.
+        # Count work in tokens images and restore the archive used for the timings.
         paths=[base/'cs.c',base/'arch/X86/X86VectorOutput.c',base/'arch/X86/X86VectorRegisterOutput.h']
         saved=[p.read_text()for p in paths];core,miss,record=saved
         mark='\t\tMCInst_InitX86(&mci);';assert core.count(mark)==1
