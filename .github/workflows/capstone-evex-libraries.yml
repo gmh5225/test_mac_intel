@@ -1,7 +1,7 @@
-name: Recheck all public VEX2 record fields after restoring the instrumented source
+name: Measure i386 VEX2 only after regular scalar dispatch declines (domain)
 on:
   push:
-    branches: [codex/public-vex2-scan-domain-retest]
+    branches: [codex/i386-legacy-miss-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-vex2-scan-domain-retest-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-legacy-miss-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
