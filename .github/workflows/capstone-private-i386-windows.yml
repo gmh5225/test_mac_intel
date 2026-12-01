@@ -1,7 +1,7 @@
-name: Verify the four-byte register copy against the published Capstone writer (portable)
+name: Verify paired hexadecimal displacement output in the six-backend release (portable)
 on:
   push:
-    branches: [codex/published-register-copy-portable]
+    branches: [codex/vex-displacement-portable]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: published-register-copy-portable-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: vex-displacement-portable-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
