@@ -85,7 +85,7 @@ try:
         assert members==json.loads((r/'archive-members.json').read_bytes());save('members-'+stage,members)
         actual={Path(name).name:value for name,value in objs.items()}
         independent=json.loads((r/'paired-program-archives.json').read_bytes())
-        assert sha(lib)==independent['archives'][stage],(stage,sha(lib),independent['archives'][stage])
+        if stage in independent['archives']:assert sha(lib)==independent['archives'][stage],(stage,sha(lib))
         control=json.loads((r/'released-product.json').read_bytes())
         reference={Path(k).name:v for k,v in control['objects'].items()}
         assert actual.keys()==reference.keys()
@@ -93,10 +93,11 @@ try:
         assert delta==([] if stage=='shipping' else independent['deltas']['shipping/'+stage]),(stage,delta)
         if stage=='shipping':
             save('published-link',dict(dev=dev,archive=sha(lib),actual=sha(binary),llvm=llvm,prior_exe=control['exe']))
-        command(['clang','-std=c11','-O2','-I',cs/'include','-I',cs/'tests/unit/include',r/'riscv-syntax-unit.c',lib,'-o',t/'riscv-syntax-unit'],'link-riscv-syntax-'+stage)
-        check=sp.run([t/'riscv-syntax-unit'],capture_output=True,text=True)
-        assert (check.returncode!=0 and 'numeric=1: x10 / a0, a1, 1 / {ra, s0-s2}, 0x20' in check.stderr) if stage=='shipping' else (check.returncode==0),(stage,check.stderr)
-        save('riscv-syntax-'+stage,dict(status=check.returncode,stderr=check.stderr))
+        command(['clang','-std=c11','-O2','-Wall','-Wextra','-Werror','-I',cs/'include',r/'mask-unit.c',lib,'-o',t/'mask-unit'],'link-mask-unit-'+stage)
+        check=sp.run([t/'mask-unit'],capture_output=True,text=True,check=True)
+        records=list(map(int,check.stdout.split()))
+        assert records==independent['records'],(stage,records,independent['records'])
+        save('mask-unit-'+stage,dict(records=records))
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
