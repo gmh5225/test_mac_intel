@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'cursor', 'record')
+    stages=('base', 'late', 'table')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -31,9 +31,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         original=json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
-        if stage!='base':
-            assert names.count('X86PublicOutput.c.o')==1 and [n for n in names if n!='X86PublicOutput.c.o']==original
-        else:assert names==original
+        assert names==original
         save('members-'+stage,names)
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from elftools.elf.elffile import ELFFile
@@ -81,7 +79,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     lines=get(visits,raw,idx,bits,dt,route).splitlines();summary=list(map(int,lines[0].split()));rows=[line.split('\t') for line in lines[1:]]
                     stats[name+'/'+route+'/'+dt]=dict(summary=summary,counts=[sum(int(x[i])for x in rows)for i in (2,3,4)],ifma={x[0]:list(map(int,x[1:5]))for x in rows if x[0].startswith('vpmadd52')},integer={x[0]:list(map(int,x[1:5]))for x in rows if x[0] in ('mov','cmp','and','or','xor','add','adc','sbb','sub')})
         save('writer-visits-'+stage,stats)
-        if stage in ('base','record'):
+        if stage in stages:
             counter=w/'encoding-counts';sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'encoding-counts.cpp',lib,*flags,'-o',counter],check=True)
             census={}
             for key,(mode,f,idx,bits)in cases.items():
@@ -103,8 +101,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        expected={'cursor': {'X86PublicOutput.c.o', 'X86DisassemblerDecoder.c.o', 'X86ImmediateOutput.c.o', 'X86VectorOutput.c.o', 'X86OutputIterator.c.o', 'X86MemoryOutput.c.o'}, 'record': {'X86Sse64Output.c.o', 'X86Vex32Output.c.o', 'X86PublicOutput.c.o'}}[b]
-        assert delta==expected,(b,delta,expected)
+        expected={'X86Sse64Output.c.o','X86ImmediateOutput.c.o'} if b=='late' else {'X86Sse64Output.c.o','X86Vex32Output.c.o','X86OutputIterator.c.o'}
+        optional={'X86MemoryFallback32.c.o'} if b=='table' else set()
+        assert expected<=delta<=expected|optional,(b,delta,expected)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))

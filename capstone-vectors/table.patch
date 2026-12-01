@@ -1,0 +1,124 @@
+diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
+index 45d7e96b7d09a96cc7526e342bd0432fade48f12..6e34fe79a3cab1e1e63487957d600521219d02e5 100644
+--- a/arch/X86/X86GenSimpleOutput.inc
++++ b/arch/X86/X86GenSimpleOutput.inc
+@@ -15,7 +15,7 @@ static const uint16_t x86_simple_plans[2][4][256] = {
+ 			288, 292, 296, 300, 304, 308, 312, 316, 320, 324, 0, 0, 328, 332, 336, 340,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 65532, 65532, 65532, 65532, 65532, 65532, 65532, 65532,
+-			0, 65533, 0, 344, 0, 0, 0, 0, 0, 348, 0, 352, 356, 0, 0, 360,
++			65533, 65533, 0, 344, 0, 0, 0, 0, 0, 348, 0, 352, 356, 0, 0, 360,
+ 			0, 0, 0, 0, 0, 0, 0, 364, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 371, 375, 0, 379, 380, 384, 388, 392,
+ 			0, 0, 0, 65535, 396, 400, 0, 0, 404, 408, 412, 416, 420, 424, 0, 429,
+@@ -89,7 +89,7 @@ static const uint16_t x86_simple_plans[2][4][256] = {
+ 			716, 720, 724, 728, 732, 736, 740, 744, 748, 752, 0, 0, 756, 760, 764, 768,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 65532, 65532, 65532, 65532, 65532, 65532, 65532, 65532,
+-			0, 65533, 0, 772, 65535, 65535, 0, 0, 0, 776, 0, 780, 784, 0, 0, 788,
++			65533, 65533, 0, 772, 65535, 65535, 0, 0, 0, 776, 0, 780, 784, 0, 0, 788,
+ 			0, 0, 0, 0, 0, 0, 0, 792, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 799, 803, 0, 807, 808, 812, 816, 820,
+ 			0, 0, 0, 65535, 824, 828, 0, 0, 832, 836, 840, 844, 848, 852, 0, 857,
+@@ -107,7 +107,7 @@ static const uint16_t x86_simple_plans[2][4][256] = {
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 65532, 65532, 65532, 65532, 65532, 65532, 65532, 65532,
+-			0, 65533, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++			65533, 65533, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 953,
+@@ -125,7 +125,7 @@ static const uint16_t x86_simple_plans[2][4][256] = {
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-			0, 65533, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++			65533, 65533, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 953,
+@@ -609,7 +609,7 @@ static const uint32_t x86_i386_modrm_plans[2][256] = {
+ 		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+ 		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+ 		65532U, 65532U, 65532U, 65532U, 65532U, 65532U, 65532U, 65532U,
+-		0U, 16842749U, 0U, 344U, 0U, 0U, 0U, 0U,
++		16842749U, 16842749U, 0U, 344U, 0U, 0U, 0U, 0U,
+ 		0U, 348U, 0U, 352U, 356U, 0U, 0U, 360U,
+ 		0U, 0U, 0U, 0U, 0U, 0U, 0U, 364U,
+ 		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+@@ -682,7 +682,7 @@ static const uint16_t x86_amd64_modrm_plans[4][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		2044, 2044, 2044, 2044, 2044, 2044, 2044, 2044,
+-		0, 34813, 0, 772, 2047, 2047, 0, 0,
++		34813, 34813, 0, 772, 2047, 2047, 0, 0,
+ 		0, 776, 0, 780, 784, 0, 0, 788,
+ 		0, 0, 0, 0, 0, 0, 0, 792,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+@@ -716,7 +716,7 @@ static const uint16_t x86_amd64_modrm_plans[4][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		2044, 2044, 2044, 2044, 2044, 2044, 2044, 2044,
+-		0, 34813, 0, 0, 0, 0, 0, 0,
++		34813, 34813, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+@@ -750,7 +750,7 @@ static const uint16_t x86_amd64_modrm_plans[4][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 34813, 0, 0, 0, 0, 0, 0,
++		34813, 34813, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 9e815b726e4e7d7f4eaff814d5b7f84ee1c44724..d041a19ee15509881472418eedde32cb3490b5b2 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -177,7 +177,8 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			row = plan == X86_PLAN_SHIFT_IMM8 ?
+ 				      x86_shift_rows[wide][prefix_class][group] :
+ 				      X86_SCALAR_IMMEDIATE_ROW((group << 3) | 1);
+-			reg = &x86_simple_registers[(rex & 8) ? 3 : 2]
++			const unsigned width = opcode == 0xc0 ? has_rex : ((rex & 8) ? 3 : 2);
++			reg = &x86_simple_registers[width]
+ 						   [((rex & 1) << 3) |
+ 						    (modrm & 7)];
+ 		}
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index e7ab5c1c4867853e7773ed11f3b262cb08096007..2d21c649739cdd9efc1717a2846e9c8e9c507913 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -159,17 +159,6 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 	}
+ 	if (primary != 0x0f) {
+ 		const uint8_t mr = code[has_rex + 1];
+-		if (primary == 0xc0 && mr >= 0xc0) {
+-			if (size < 3u + has_rex || X86_OUTPUT_UNSUPPORTED(handle, false))
+-				return false;
+-			const unsigned cls = has_rex ? ((rex_byte & 8) ? 2 : 1) : 0;
+-			const unsigned row = x86_shift_rows[1][cls][(mr >> 3) & 7];
+-			const unsigned rm = (mr & 7) | ((rex_byte & 1) << 3);
+-			X86_writeImmediateOutput(code, insn, insn_size, rex_byte,
+-						 &x86_simple_outputs[row],
+-						 &x86_simple_registers[has_rex][rm]);
+-			return true;
+-		}
+ 		if ((primary & 0xfe) != 0xc6 || mr >= 0xc0 || (mr & 0x38) ||
+ 		    X86_OUTPUT_UNSUPPORTED(handle, false))
+ 			return false;
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index cdcef0635792a7c644702f255fa8a324ad9a8257..e203f488a50160291dff3da2335e6935b4449db7 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -1394,6 +1394,7 @@ int main(int argc, char **argv)
+ 	for (unsigned wide = 0; wide < 2; ++wide) {
+ 		Decoder &decoder = wide ? x64 : x86;
+ 		for (unsigned cls = 0; cls < (wide ? 3u : 1u); ++cls) {
++			plans[wide][cls][0xc0] = X86_PLAN_SHIFT_IMM8;
+ 			plans[wide][cls][0xc1] = X86_PLAN_SHIFT_IMM8;
+ 			for (unsigned group = 0; group < 8; ++group) {
+ 				auto row =
