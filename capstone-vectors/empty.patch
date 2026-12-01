@@ -1,0 +1,109 @@
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index f179c7cca7eda2f4b808275ba2f0e961b6131ca0..f69c850b26e07184facaaa3aced0dca63ebcd191 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -10326,54 +10326,62 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+ 		if (h->detail_opt) {
+ #ifndef CAPSTONE_DIET
+ 			cs_mode mode = x86_get_bit_mode(h->mode);
+-			memcpy(insn->detail->regs_read, insns[i].regs_use,
+-			       sizeof(insns[i].regs_use));
+-			insn->detail->regs_read_count =
+-				(x86_mapping_counts[i] & 31);
++			const unsigned counts = x86_mapping_counts[i];
++			if (!(counts & 0x3ff) && id != X86_RDTSC && id != X86_RDTSCP) {
++				memset(insn->detail->regs_read, 0, sizeof(insns[i].regs_use));
++				memset(insn->detail->regs_write, 0, sizeof(insns[i].regs_mod));
++				insn->detail->regs_read_count = 0;
++				insn->detail->regs_write_count = 0;
++			} else {
++				memcpy(insn->detail->regs_read, insns[i].regs_use,
++				       sizeof(insns[i].regs_use));
++				insn->detail->regs_read_count =
++					(x86_mapping_counts[i] & 31);
+ 
+-			// special cases when regs_write[] depends on arch
+-			switch (id) {
+-			default:
+-				memcpy(insn->detail->regs_write,
+-				       insns[i].regs_mod,
+-				       sizeof(insns[i].regs_mod));
+-				insn->detail->regs_write_count =
+-					((x86_mapping_counts[i] >> 5) & 31);
+-				break;
+-			case X86_RDTSC:
+-				if (mode == CS_MODE_64) {
+-					memcpy(insn->detail->regs_write,
+-					       insns[i].regs_mod,
+-					       sizeof(insns[i].regs_mod));
+-					insn->detail->regs_write_count =
+-						((x86_mapping_counts[i] >> 5) &
+-						 31);
+-				} else {
+-					insn->detail->regs_write[0] =
+-						X86_REG_EAX;
+-					insn->detail->regs_write[1] =
+-						X86_REG_EDX;
+-					insn->detail->regs_write_count = 2;
+-				}
+-				break;
+-			case X86_RDTSCP:
+-				if (mode == CS_MODE_64) {
++				// special cases when regs_write[] depends on arch
++				switch (id) {
++				default:
+ 					memcpy(insn->detail->regs_write,
+ 					       insns[i].regs_mod,
+ 					       sizeof(insns[i].regs_mod));
+ 					insn->detail->regs_write_count =
+-						((x86_mapping_counts[i] >> 5) &
+-						 31);
+-				} else {
+-					insn->detail->regs_write[0] =
+-						X86_REG_EAX;
+-					insn->detail->regs_write[1] =
+-						X86_REG_ECX;
+-					insn->detail->regs_write[2] =
+-						X86_REG_EDX;
+-					insn->detail->regs_write_count = 3;
++						((x86_mapping_counts[i] >> 5) & 31);
++					break;
++				case X86_RDTSC:
++					if (mode == CS_MODE_64) {
++						memcpy(insn->detail->regs_write,
++						       insns[i].regs_mod,
++						       sizeof(insns[i].regs_mod));
++						insn->detail->regs_write_count =
++							((x86_mapping_counts[i] >> 5) &
++							 31);
++					} else {
++						insn->detail->regs_write[0] =
++							X86_REG_EAX;
++						insn->detail->regs_write[1] =
++							X86_REG_EDX;
++						insn->detail->regs_write_count = 2;
++					}
++					break;
++				case X86_RDTSCP:
++					if (mode == CS_MODE_64) {
++						memcpy(insn->detail->regs_write,
++						       insns[i].regs_mod,
++						       sizeof(insns[i].regs_mod));
++						insn->detail->regs_write_count =
++							((x86_mapping_counts[i] >> 5) &
++							 31);
++					} else {
++						insn->detail->regs_write[0] =
++							X86_REG_EAX;
++						insn->detail->regs_write[1] =
++							X86_REG_ECX;
++						insn->detail->regs_write[2] =
++							X86_REG_EDX;
++						insn->detail->regs_write_count = 3;
++					}
++					break;
+ 				}
+-				break;
+ 			}
+ 			/* The generator derives eligibility from the switches below. */
+ 			if (!(x86_mapping_counts[i] &
