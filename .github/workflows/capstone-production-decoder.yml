@@ -1,7 +1,7 @@
-name: Verify paired hexadecimal displacement output in the six-backend release (product)
+name: Verify hexadecimal displacement with current NeverD x64 decoder and LLVM main
 on:
   push:
-    branches: [codex/vex-displacement-product]
+    branches: [codex/vex-displacement-current-dev]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 792cbae169eabfe83cab5fcb3e6541b9ec24f733
+          ref: ecf71cc119003b3ad8305675534e55acfaf2dc1c
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-displacement-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: vex-displacement-current-dev-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
