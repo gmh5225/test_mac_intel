@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'late', 'tail')
+    stages=('base', 'miss', 'flags')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -31,7 +31,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         original=json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
-        assert names==original
+        assert names==original+(['X86PublicVex2Scan.c.o'] if stage!='base' else []),(stage,names[-6:])
         save('members-'+stage,names)
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from public_clients import link
@@ -108,6 +108,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
         expected={'X86DisassemblerDecoder.c.o'}
+        if a=='base':expected.add('X86PublicVex2Scan.c.o')
         if a=='base' and x['X86BatchScan.c.o']!=y['X86BatchScan.c.o']:expected.add('X86BatchScan.c.o')
         assert delta==expected,(a,b,delta,expected)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
