@@ -39,8 +39,15 @@ int main(int argc,char **argv) {
         uint64_t before=b.count(true);
         for(unsigned pp=0;pp<256;pp+=(mode==CS_MODE_32?1:17))for(unsigned op=0;op<256;++op){
             const uint8_t modrms[]={0x00,0x05,0x04,0x1c,0x44,0x65,0x80,0xa4,0xb5,0xc0,0xc8,0xd0,0xd8,0xe0,0xe8,0xf0,0xf8};
-            for(uint8_t mr:modrms){
+            for(uint8_t mr:modrms) for (uint8_t prefix : {uint8_t(0xc5),uint8_t(0xc4)}) {
                 uint8_t input[]={0xc5,uint8_t(pp),uint8_t(op),mr,uint8_t((pp&1)?0x25:0x1b),0x80,0xfe,0,0xc1,0x7f};
+                if (prefix==0xc4) {
+                    static const uint8_t maps[]={0xe3,0x03,0xc3,0xe2,0xe1,0xff,0xa3,0x63};
+                    // Include both unextended map 3 and alternate maps / legacy LES.
+                    input[0]=0xc4;input[1]=(mr&8)?maps[(op+pp+mr)%8]:0xe3;
+                    input[2]=uint8_t(pp);input[3]=uint8_t(op);input[4]=mr;
+                    input[5]=uint8_t(pp+op);
+                }
                 for(unsigned length=0;length<=sizeof(input);++length){
                     uint8_t *code=mem+ps-length;
                     std::memcpy(code,input,length);
@@ -53,8 +60,8 @@ int main(int argc,char **argv) {
                     }
                     if(result[0]!=result[1]||p[0]!=p[1]||left[0]!=left[1]||ip[0]!=ip[1]||
                        a.error(handles[0])!=b.error(handles[1])||std::memcmp(out,out+1,sizeof(cs_insn))){
-                        std::fprintf(stderr,"mode=%u pp=%x op=%x mr=%x length=%u ok=%d/%d id=%u/%u\n",
-                                     unsigned(mode),pp,op,mr,length,result[0],result[1],out[0].id,out[1].id);
+                        std::fprintf(stderr,"mode=%u lead=%x pp=%x op=%x mr=%x length=%u ok=%d/%d id=%u/%u\n",
+                                     unsigned(mode),prefix,pp,op,mr,length,result[0],result[1],out[0].id,out[1].id);
                         return 5;
                     }
                     ++checked;okcount+=result[0];
