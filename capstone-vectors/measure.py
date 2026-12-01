@@ -82,7 +82,7 @@ try:
     for mode in (0,1,2):cases['putty-complete/'+str(mode)]=(mode,binary,index,bits)
     manifest=rd(r/'source.json');proof=manifest['archives'][platform.machine()]
     assert sha(lib)==proof['archive'] and sha(w/'runner')==proof['score_program']
-    from stack_cost import profile
+    from kernel_cost import profile
     profile(r,w,cases,save,manifest)
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

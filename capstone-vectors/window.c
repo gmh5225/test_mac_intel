@@ -1,34 +1,45 @@
+/* Start and stop perf stat at the two existing std::clock calls in the driver. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
-#include <stdint.h>
+#include <errno.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <unistd.h>
 
-static uint64_t edges[2];
 static unsigned calls;
+static clock_t (*libc_clock)(void);
+
+static void control(const char *command, size_t length)
+{
+    int request = atoi(getenv("ND_COUNTER_REQUEST"));
+    int acknowledge = atoi(getenv("ND_COUNTER_ACK"));
+    char reply[16];
+    struct pollfd ready = { acknowledge, POLLIN, 0 };
+    if (write(request, command, length) != (ssize_t)length ||
+        poll(&ready, 1, 6000) <= 0 || read(acknowledge, reply, sizeof reply) < 3 ||
+        memcmp(reply, "ack", 3) != 0) {
+        fprintf(stderr, "perf control did not acknowledge %s", command);
+        _exit(81);
+    }
+}
 
 clock_t clock(void)
 {
-    static clock_t (*original)(void);
-    if (!original)
-        original = (clock_t (*)(void))dlsym(RTLD_NEXT, "clock");
-    struct timespec ts;
-    if (!original || calls >= 2 || clock_gettime(CLOCK_MONOTONIC, &ts))
-        _exit(71);
-    edges[calls++] = (uint64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
-    return original();
+    if (!libc_clock) {
+        libc_clock = (clock_t (*)(void))dlsym(RTLD_NEXT, "clock");
+        if (!libc_clock) _exit(82);
+    }
+    if (++calls == 1) control("enable\n", 7);
+    else if (calls == 2) control("disable\n", 8);
+    else _exit(83);
+    return libc_clock();
 }
 
-__attribute__((destructor)) static void write_window(void)
+__attribute__((destructor)) static void checked(void)
 {
-    if (calls != 2 || edges[0] >= edges[1])
-        _exit(72);
-    FILE *file = fopen(getenv("BENCH_CLOCK_WINDOW"), "w");
-    if (!file)
-        _exit(73);
-    fprintf(file, "%llu %llu\n", (unsigned long long)edges[0], (unsigned long long)edges[1]);
-    if (fclose(file))
-        _exit(74);
+    if (calls != 2) _exit(84);
+    fputs("nd-perf-window=2\n", stderr);
 }
