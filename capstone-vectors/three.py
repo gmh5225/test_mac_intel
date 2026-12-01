@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'address', 'fallback')
+    stages=('base', 'address', 'member')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -19,6 +19,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         else:shutil.copyfile(w/'runner',w/'score-base')
         if stage=='base':
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o'],check=True)
+        if stage=='base' and platform.machine()=='x86_64':shutil.copyfile(lib,w/'shipping-transfer.a')
         att=w/('att-'+stage)
         sp.run(['clang++',w/'att.o',lib,ice_lib,*flags,'-o',att],check=True)
         shutil.copyfile(att,w/('att-'+stage+'-copy'))
@@ -31,7 +32,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         original=json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
-        assert names==original
+        if stage=='member' and platform.machine()=='x86_64':
+            original=original[:];original.insert(original.index('X86Vex3MemoryOutput.c.o')+1,'X86VexIndexedTransfer.c.o')
+        assert names==original,(stage,names,original)
         save('members-'+stage,names)
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from public_clients import link
@@ -108,6 +111,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
         expected={'X86Vex3MemoryOutput.c.o'} if platform.machine()=='x86_64' else set()
+        if b=='member' and platform.machine()=='x86_64':expected.add('X86VexIndexedTransfer.c.o')
         assert delta==expected,(a,b,delta,expected)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
@@ -166,5 +170,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     sums=block.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);sums[0]+=v[0];sums[1]+=v[1]
                 blocks.append(block)
             reports[name+'/'+str(detail)]=dict(reps=reps,checksum=next(iter(digests.values())),blocks=blocks);save('att-timings',reports)
+    if platform.machine()=='x86_64':
+        import placement
+        placement.compare(w,ice_lib,flags,save,cases)
     save('complete',dict(complete=True,rows=len(cycles),images=images,neverd=m['neverd'],iced=m['iced_revision'],isa=platform.machine(),cpu=get('lscpu')))
 
