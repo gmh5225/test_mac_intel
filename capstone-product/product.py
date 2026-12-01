@@ -84,9 +84,15 @@ try:
         members=sp.check_output(['ar','t',lib],text=True).splitlines()
         assert members==json.loads((r/'archive-members.json').read_bytes());save('members-'+stage,members)
         actual={Path(name).name:value for name,value in objs.items()}
-        reference=json.loads((r/'expected-objects.json').read_bytes())[stage]
-        expected_new=set() if stage=='shipping' else {'X86Vex3MemoryOutput.c.o'}
-        assert actual.keys()-reference.keys()==expected_new and all(actual.get(k)==v for k,v in reference.items()),stage
+        control=json.loads((r/'released-product.json').read_bytes())
+        reference={Path(k).name:v for k,v in control['objects'].items()}
+        assert actual.keys()==reference.keys() and 'registerByteTransfer' not in names
+        delta={k for k in actual if actual[k]!=reference[k]}
+        if stage=='shipping':
+            assert not delta and sha(lib)==control['archive']
+            save('published-link',dict(reference=control['exe'],actual=sha(binary),same_exe=sha(binary)==control['exe'],llvm=llvm,reference_llvm=control['llvm'],archive=sha(lib),register_byte_transfer_linked=False))
+        else:
+            assert 'X86DisassemblerDecoder.c.o' in delta and delta<={'X86DisassemblerDecoder.c.o','X86BatchScan.c.o'},delta
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
@@ -182,8 +188,8 @@ try:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
         delta={Path(k).name for k in ao.keys()|bo.keys() if ao.get(k)!=bo.get(k)}
-        expected={k:set(v) for k,v in {'shipping/base': ['X86VectorFallback64.c.o', 'X86Vex3MemoryOutput.c.o'], 'base/mask': ['X86Vex3MemoryOutput.c.o'], 'shipping/mask': ['X86VectorFallback64.c.o', 'X86Vex3MemoryOutput.c.o']}.items()}[before+'/'+after]
-        assert delta==expected,(before,after,delta,expected)
+        assert 'X86DisassemblerDecoder.c.o' in delta and delta<={'X86DisassemblerDecoder.c.o','X86BatchScan.c.o'},delta
+        if before=='base':assert delta=={'X86DisassemblerDecoder.c.o'}
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
