@@ -1,0 +1,80 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 173be974d45b58357cfd6ea733d95b5757ec76d6..974632f98bde941f8620a066238f28b9cce5ddcb 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1158,10 +1158,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     endif()
+     # The common record writer is already part of the mixed library's object target.
+     if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+-        set_property(SOURCE arch/X86/X86OutputIterator.c arch/X86/X86DisassemblerDecoder.c
++        set_property(SOURCE arch/X86/X86OutputIterator.c cs.c
+             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHARED_SIMPLE_OUTPUT>")
+-        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_SIMPLE_OUTPUT>")
++        target_compile_definitions(capstone_build_settings INTERFACE
++            "$<$<CONFIG:Release>:X86_PUBLIC_SIMPLE_REQUEST>")
+     endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 70205742815084fccd8735c0215b37d660781969..aa28ffe7df235c2eca95bfa68577813dc689267e 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3753,26 +3753,14 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 					  cs_insn *insn, uint16_t *insn_size,
+ 					  bool batch);
+ 
+-#ifdef X86_PUBLIC_SIMPLE_OUTPUT
+-/* Use the same record for an Intel public iterator and its mode-independent
+- * internal counterpart. The outer iterator owns skipdata and the cursors. */
+-#define CS_DECODE_TRY_OUTPUT(handle, code, size, insn, length) \
+-	((handle)->arch == CS_ARCH_X86 && !(handle)->skipdata && \
+-	 (handle)->syntax == CS_OPT_SYNTAX_INTEL && \
+-	 X86_trySimpleOutput(handle, code, size, insn, length))
+-#endif
+-
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+ #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
+-#elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
++#elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(X86_PUBLIC_SIMPLE_REQUEST)
+ #define CS_PUBLIC_FIXED_RECORD
+ #endif
+ #define CS_DECODE_SCAN_IMPL decodeIteratorScan
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_SCAN_IMPL
+-#ifdef X86_PUBLIC_SIMPLE_OUTPUT
+-#undef CS_DECODE_TRY_OUTPUT
+-#endif
+ #ifdef CS_DECODE_OUTPUT_MISS
+ #undef CS_DECODE_OUTPUT_MISS
+ #endif
+diff --git a/cs.c b/cs.c
+index 00085b20924f0d060474625cfab05805b46c8fd7..e553c46423326b631e1cc3b4fceb71ad1fcf0e6f 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1138,6 +1138,12 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 				return X86_decodeFixedRecord64(handle, code, size,
+ 							       insn, insn_size);
+ 		}
++#endif
++#ifdef X86_PUBLIC_SIMPLE_REQUEST
++		if (request == CS_RECORD_PUBLIC_ITER && !handle->skipdata &&
++		    handle->syntax == CS_OPT_SYNTAX_INTEL &&
++		    X86_trySimpleOutput(handle, code, size, insn, insn_size))
++			return true;
+ #endif
+ 		MCInst_InitX86(&mci);
+ 	} else
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 08677417f953bd16a69f0c61dd881b48a09e530e..0aae9e87b0857e74c5439449cdfb6c3db0282071 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -25,7 +25,7 @@ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
+ #endif
+ /* The public iterator can enter a fixed x86 reader once. Misses from that
+  * reader call the same full decoder with the ordinary iterator request. */
+-#ifdef CAPSTONE_X86_PUBLIC_FIXED_RECORD
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(X86_PUBLIC_SIMPLE_REQUEST)
+ typedef uint8_t cs_record_request;
+ enum { CS_RECORD_PUBLIC_ITER = 2 };
+ #else

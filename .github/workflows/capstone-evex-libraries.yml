@@ -1,7 +1,7 @@
-name: Check native and per-handle public record dispatch without moving other formatters (domain)
+name: Measure mode-independent public Capstone record emission (domain)
 on:
   push:
-    branches: [codex/public-record-mode-domain]
+    branches: [codex/shared-public-simple-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-record-mode-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shared-public-simple-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
