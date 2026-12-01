@@ -1,7 +1,7 @@
-name: Verify VEX2 memory output on the published displacement formatter (portable)
+name: Verify VEX mask and indexed transfer sources in eight Capstone configurations
 on:
   push:
-    branches: [codex/vex2-published-displacements-portable]
+    branches: [codex/vex-mask-and-sib-portability]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 8c2f9001f355dc8c5e69b6bd938f378846a2abd8
+          ref: 9794e5b43203c7481439b1f4ff528222ed44c372
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vex2-published-displacements-portable-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: vex-mask-and-sib-portability-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
