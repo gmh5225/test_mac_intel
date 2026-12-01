@@ -1,8 +1,22 @@
 {
-  "commit": "acd3662e8935f7ab7927d84d7a850b899904aafd",
-  "parent": "f0f184148149da6046a6500f9f5533bb07ed001c",
-  "tree": "786814e1b854983219fcc11381fc0fe06dc500a4",
-  "sha256": "8887763db9679ed8f6724f71b4394ab67f936f4879233f28638caf7a7db446e6",
-  "patch_base": "f0f184148149da6046a6500f9f5533bb07ed001c",
-  "increment_sha256": "8887763db9679ed8f6724f71b4394ab67f936f4879233f28638caf7a7db446e6"
+  "x86_64": {
+    "base": {
+      "archive": "40a760a075ff5d88a8576563dda2e9764a8183fbdb3a323587ef24f85ca5840c",
+      "executable": "0600c2dfd8213fce53b80503d13759bbba5d5fcbf648997dc5f3d1cedcbb3659"
+    },
+    "bank": {
+      "archive": "deb8c392a3214adedb7d61967e52c1caa1f8a6cb4cbb21e4ddbec7d4c66967e2",
+      "executable": "4083525f5283e3084b46046cb3856d5ef2d3e2bae11d327ee940f856b26a8911"
+    }
+  },
+  "aarch64": {
+    "base": {
+      "archive": "3c31c101992f412f43e847ed597066b33ab71cce5ddd0e66ce319bd95af5e6a4",
+      "executable": "dbc571dde477f30837ce67b514f9d0ba85e4fda8ec50056a69f51bdc550503f5"
+    },
+    "bank": {
+      "archive": "67a11e41785552d9394c86c2ad3c3b1176e20ba719eb5c528eb30086aa2805be",
+      "executable": "e229ee6e94acbbe5fa4baf59d11d2c3f92b6b4bf48dfed9a39e3375d7a6d70fe"
+    }
+  }
 }
