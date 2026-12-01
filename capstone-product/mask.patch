@@ -1,5 +1,5 @@
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index e92792c9bff28f51bd58ffda623f404eaaf811e8..4dadab83a8dac7909c1395e39c27bdb18816d1fa 100644
+index 223de5607f489565b3ddfd6d7e6287a698313204..c9c64e98f5af51a4fba3bea0b0a4faa341efc85a 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
 @@ -97,7 +97,7 @@ X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
@@ -45,11 +45,11 @@ index 02dad2f9d86f4a2cd438fba18d321e25282499a8..683192191a1a9c203946de50cbcc4f83
  		const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
  		const unsigned offset = 4 + (rex != 0);
 diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
-index 5d41f1d3ad372e47c9b1a09e31a17b6918dd7548..ce007ad8b2c2834973ea6387f2da6cf3e808fb38 100644
+index dcba18ddcd97c28b9bf3acbed59dd7eda06f3f5f..e6941d7f3bdf86b6ced97f002e3e7c60cc4d4507 100644
 --- a/arch/X86/X86Vex3MemoryOutput.c
 +++ b/arch/X86/X86Vex3MemoryOutput.c
-@@ -10,11 +10,26 @@
- #endif
+@@ -11,11 +11,26 @@
+ #include "X86SimpleOutput.h"
  #include "X86VexBaseMemory.h"
  
 +/* The fixed AMD64 iterator has already declined this two-byte VEX prefix.
