@@ -1,7 +1,7 @@
-name: Measure mode-independent public Capstone record emission (domain)
+name: Verify existing scalar records in a self-contained public client (domain)
 on:
   push:
-    branches: [codex/shared-public-simple-domain]
+    branches: [codex/public-scalar-object-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-public-simple-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-scalar-object-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
