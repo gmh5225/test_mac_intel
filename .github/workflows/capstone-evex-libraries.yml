@@ -1,7 +1,7 @@
-name: Measure which direct calls account for libc time in the released formatter
+name: Time direct and fallback formatter records on unchanged release executables
 on:
   push:
-    branches: [codex/libc-formatter-callers]
+    branches: [codex/shipping-formatter-fallback-cost]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: libc-formatter-callers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shipping-formatter-fallback-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -82,7 +82,29 @@ try:
     for mode in (0,1,2):cases['putty-complete/'+str(mode)]=(mode,binary,index,bits)
     manifest=rd(r/'source.json');proof=manifest['archives'][platform.machine()]
     assert sha(lib)==proof['archive'] and sha(w/'runner')==proof['score_program']
-    from kernel_cost import profile
-    profile(r,w,cases,save,manifest)
+    from partitions import select
+    from costs import measure
+    cs = base/'cs.c'
+    original = cs.read_text()
+    tag = original.index('/* Keep the full decoder')
+    at = original.index('\tMCInst mci;',tag)
+    def rebuild():
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    try:
+        cs.write_text(original[:tag]+'unsigned int entered_full_decoder;\n'+original[tag:at]+'\t++entered_full_decoder;\n'+original[at:])
+        rebuild()
+        instrumented=sha(lib)
+        assert instrumented!=proof['archive']
+        tracer=w/'partition'
+        run('clang','-O2','-I',base/'include',r/'partition.c',lib,'-lm','-o',tracer)
+        work, parts = select(w,tracer,cases)
+        save('partition',dict(instrumented=instrumented, tracer=sha(tracer), cases=parts))
+    finally:
+        cs.write_text(original)
+        assert get('git','-C',base,'hash-object','cs.c').strip()==get('git','-C',base,'rev-parse',':cs.c').strip()
+        run('git','-C',base,'update-index','--refresh')
+        rebuild()
+    assert sha(lib)==proof['archive'] and sha(w/'runner')==proof['score_program']
+    measure(work,w/'runner',save)
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
