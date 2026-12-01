@@ -33,6 +33,7 @@ PHASE = re.compile(
 PHASE_WRAPPERS = {"run", "runImpl", "runNative"}
 
 
+@__import__('functools').lru_cache(maxsize=64)
 class Module:
     """One mapped ELF file: its load segments and function symbols."""
 
@@ -46,12 +47,13 @@ class Module:
             if field and field[0] == "LOAD":
                 self.loads.append((int(field[1], 16), int(field[2], 16),
                                    int(field[4], 16)))
+        symbols_file = __import__('os').environ['BENCH_LIBC_SYMBOLS'] if Path(path).name=='libc.so.6' else path
         self.dynamic_only = False
         symbols = []
         for flags in ([], ["-D"]):
             self.dynamic_only = bool(flags)
             listing = subprocess.run(
-                ["nm", "-C", "-n", "-S", "--defined-only", *flags, path],
+                ["nm", "-C", "-n", "-S", "--defined-only", *flags, symbols_file],
                 capture_output=True, text=True).stdout
             for line in listing.splitlines():
                 field=line.split(None,3)

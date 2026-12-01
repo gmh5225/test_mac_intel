@@ -13,6 +13,8 @@ def profile(r,w,cases,save,manifest):
     def bare(tag,n):
         return list(map(int,sp.check_output([*prefix,*command(tag,n)],text=True).split()))
     from stack_report import load
+    from libc_cost import configure,operation
+    configure(w,save)
     sp.run(['clang','-O2','-std=c11','-fPIC','-shared',r/'sample.c','-ldl','-pthread','-o',w/'sample.so'],check=True)
     sp.run(['clang','-O2','-fno-omit-frame-pointer','-mno-omit-leaf-frame-pointer','-fno-builtin-clock',r/'smoke.c','-o',w/'smoke'],check=True)
     def record(cmd,hz,nice=False):
@@ -32,6 +34,14 @@ def profile(r,w,cases,save,manifest):
         stacked=sum('burn' in s and 'call_burn' in s for s in active)
         save('sampler-control',dict(method='SIGPROF PC and bounded frame-pointer chains',active=len(active),idle=len(off),known_chain=stacked,example=example))
         assert len(active)>=90 and stacked>=len(active)*.8 and len(off)<len(active)/15,(len(active),stacked,len(off),example)
+        sp.run(['clang','-O2','-std=c11','-fno-builtin',r/'libc-control.c','-o',w/'libc-control'],check=True)
+        controls={}
+        for arg,family in [('clear','memset'),('copy','memcpy/memmove')]:
+            _,rows,_,_=record([w/'libc-control','m'if family=='memset'else 'c'],997)
+            tally=Counter(operation(row[0])for row in rows)
+            controls[family]=dict(total=len(rows),leaf=tally,examples=Counter(row[0]for row in rows).most_common(6))
+            assert tally[family]>.55*len(rows) and len(rows)>150,controls
+        save('libc-controls',controls)
         names=('openssl-ifma','libmvec-amd64','putty-32-0.85','libssl3t64-i386')
         engines=('private','capstone','fast','iced')
         tags=[(name,mode,engine)for name in names for mode in ('1','2')for engine in engines]
@@ -67,6 +77,7 @@ def profile(r,w,cases,save,manifest):
             timing=[statistics.median(row[i] for row in v['timings'])/v['check'][0] for i in (0,1)]
             output['/'.join(tag)]=dict(accepted=v['once'][0],timing_ns=timing,seen=count,
                 per_instruction_cpu={key:timing[0]*n/count for key,n in groups.items()},
+                libc_ns={op:timing[0]*sum(n for key,n in leaves.items() if operation(key)==op)/count for op in ('memset','memcpy/memmove','strlen/strnlen','unresolved libc')},
                 top_cpu=[[key,timing[0]*n/count]for key,n in leaves.most_common(18)],
                 canonical_cpu_fraction=sum(n for key,n in groups.items()if key.startswith('canonical')or 'full-record' in key)/count)
         save('per-instruction',output)
