@@ -103,10 +103,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
         if platform.machine()=='x86_64':
             expected={'X86Vex3MemoryOutput.c.o','X86VectorFallback64.c.o'} if b=='rip' else {'X86Vex3MemoryOutput.c.o'}
-        else:expected={'X86VectorFallback64.c.o'}
+        else:expected=set()
         assert delta==expected,(a,b,delta,expected)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
+    expected_images=json.loads((r/'matching-images.json').read_bytes())[platform.machine()]
+    for st,previous in expected_images.items():
+        assert objects[st]==previous['objects'] and images[st]['archive']==previous['archive'] and images[st]['executable']==previous['program'],(st,diff)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     from foreign_program import compare
