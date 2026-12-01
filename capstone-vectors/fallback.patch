@@ -1,0 +1,21 @@
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+index a943ff5fc72e9d66778f25ffcc0997be911dbe9f..8e5e552753aa3e51de29ded8357a46decb6617bc 100644
+--- a/arch/X86/X86Vex3MemoryOutput.c
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -23,11 +23,11 @@ static inline bool writeVexMemoryMiss(cs_struct *handle, const uint8_t *code,
+ {
+ 	if (X86_OUTPUT_UNSUPPORTED(handle, false))
+ 		return false;
+-	if ((code[prefix + 1] & 7) == 4)
+-		return (prefix == 2 || (code[1] & 31) == 1) &&
+-		       size >= prefix + 3 &&
+-		       writeVexSibTransfer(code, size, prefix, insn, insn_size, regs);
+-	return writeVexBaseMemory(code, size, prefix, insn, insn_size, regs);
++	if (writeVexBaseMemory(code, size, prefix, insn, insn_size, regs))
++		return true;
++	return (code[prefix + 1] & 7) == 4 &&
++	       (prefix == 2 || (code[1] & 31) == 1) && size >= prefix + 3 &&
++	       writeVexSibTransfer(code, size, prefix, insn, insn_size, regs);
+ }
+ 
+ CAPSTONE_INTERNAL bool
