@@ -112,6 +112,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     expected_images=json.loads((r/'matching-images.json').read_bytes())[platform.machine()]
     for st,previous in expected_images.items():
         assert objects[st]==previous['objects'] and images[st]['archive']==previous['archive'] and images[st]['executable']==previous['program'],(st,diff)
+    previous=json.loads((r/'checked-before-timing.json').read_bytes())[platform.machine()]
+    assert all(all(images[st][key]==value for key,value in fields.items()) for st,fields in previous.items())
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     from foreign_program import compare
