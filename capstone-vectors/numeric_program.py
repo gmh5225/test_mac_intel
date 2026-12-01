@@ -9,7 +9,7 @@ def compare_numeric(r,w,save):
     sp.run(['curl','-fsSL','--retry','3','--max-time','120',spec['url'],'-o',fixture],check=True)
     sha=lambda b:hashlib.sha256(b).hexdigest();assert sha(fixture.read_bytes())==spec['package_sha256']
     subject=FixedProgram(w,'numeric',save);sizes={};timings={}
-    tags=[s+c for s in ('tokens','banks','aliases')for c in ('','-copy')]
+    tags=[s+c for s in ('tokens','pools','bank')for c in ('','-copy')]
     try:
         for name,row in spec['programs'].items():
             elf=deb_binary(fixture,name);assert sha(elf)==row['elf_sha256']
