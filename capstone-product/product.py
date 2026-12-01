@@ -179,7 +179,7 @@ try:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
         delta={Path(k).name for k in ao.keys()|bo.keys() if ao.get(k)!=bo.get(k)}
-        expected={'shipping/base': {'X86Vex3MemoryOutput.c.o'}, 'base/mask': {'X86Vex3MemoryOutput.c.o'}, 'shipping/mask': {'X86Vex3MemoryOutput.c.o'}}[before+'/'+after]
+        expected={k:set(v) for k,v in {'shipping/base': ['X86VectorFallback64.c.o', 'X86Vex3MemoryOutput.c.o'], 'base/mask': ['X86Vex3MemoryOutput.c.o'], 'shipping/mask': ['X86VectorFallback64.c.o', 'X86Vex3MemoryOutput.c.o']}.items()}[before+'/'+after]
         assert delta==expected,(before,after,delta,expected)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)

@@ -1,72 +1,78 @@
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index e92792c9bff28f51bd58ffda623f404eaaf811e8..223de5607f489565b3ddfd6d7e6287a698313204 100644
+index e92792c9bff28f51bd58ffda623f404eaaf811e8..4dadab83a8dac7909c1395e39c27bdb18816d1fa 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
-@@ -175,6 +175,27 @@ static inline int32_t X86_readDisp32(const uint8_t *p)
- 			 (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24);
- }
+@@ -97,7 +97,7 @@ X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 			      bool wide);
  
-+#ifdef X86_VEX_HEX_BYTE_PAIRS
-+#include "../../MathExtras.h"
-+static const char x86_hex_byte_pairs[] =
-+	"000102030405060708090a0b0c0d0e0f"
-+	"101112131415161718191a1b1c1d1e1f"
-+	"202122232425262728292a2b2c2d2e2f"
-+	"303132333435363738393a3b3c3d3e3f"
-+	"404142434445464748494a4b4c4d4e4f"
-+	"505152535455565758595a5b5c5d5e5f"
-+	"606162636465666768696a6b6c6d6e6f"
-+	"707172737475767778797a7b7c7d7e7f"
-+	"808182838485868788898a8b8c8d8e8f"
-+	"909192939495969798999a9b9c9d9e9f"
-+	"a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
-+	"b0b1b2b3b4b5b6b7b8b9babbbcbdbebf"
-+	"c0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
-+	"d0d1d2d3d4d5d6d7d8d9dadbdcdddedf"
-+	"e0e1e2e3e4e5e6e7e8e9eaebecedeeef"
-+	"f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff";
-+#endif
-+
- static inline char *X86_writeDisplacement(char *out, int32_t displacement)
- {
- 	if (displacement >= -128 && displacement <= 127)
-@@ -183,6 +204,19 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
- 	out += 5;
- 	uint32_t magnitude = displacement < 0 ? 0u - (uint32_t)displacement :
- 						(uint32_t)displacement;
-+#ifdef X86_VEX_HEX_BYTE_PAIRS
-+	unsigned bits = (32u - CountLeadingZeros_32(magnitude) + 3u) & ~3u;
-+	if (bits & 4) {
-+		bits -= 4;
-+		*out++ = x86_hex_byte_pairs[2 * (magnitude >> bits) + 1];
-+	}
-+	while (bits) {
-+		bits -= 8;
-+		memcpy(out, x86_hex_byte_pairs + 2 * ((magnitude >> bits) & 255), 2);
-+		out += 2;
-+	}
-+	return out;
+ CAPSTONE_INTERNAL bool
+-X86_writeVex3Output(cs_struct *handle, const uint8_t *code, size_t size,
++X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    cs_insn *insn, uint16_t *insn_size,
+ 		    const struct X86SimpleRegister regs[4][16], bool wide);
+ 
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 02dad2f9d86f4a2cd438fba18d321e25282499a8..683192191a1a9c203946de50cbcc4f8342365eda 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -15,9 +15,6 @@
+ #include "X86OutputOptions.h"
+ #include "X86EvexAdmission.h"
+ #include "X86SimpleOutput.h"
+-#ifndef X86_VEX3_MEMORY_RECORD
+-#define X86_writeVex3Output X86_writeVexRegisterImmediate
+-#endif
+ #include "X86VectorRegisterOutput.h"
+ #include "X86GenEvexShiftOutput.inc"
+ #include "../../cs_disasm_internal.h"
+@@ -229,10 +226,17 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 			       x86_simple_registers[3]))
+ 		return true;
+ #endif
++#ifdef X86_VEX3_MEMORY_RECORD
++	if ((code[0] & 0xfe) == 0xc4 &&
++	    X86_writeVexOutputMiss(handle, code, size, insn, insn_size,
++				   x86_simple_registers, true))
++		return true;
 +#else
- 	char digits[8], *start = digits + sizeof(digits);
- 	do {
- 		*--start = "0123456789abcdef"[magnitude & 15];
-@@ -191,6 +225,7 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
- 	const size_t length = (size_t)(digits + sizeof(digits) - start);
- 	memcpy(out, start, length);
- 	return out + length;
+ 	if (code[0] == 0xc4 &&
+-	    X86_writeVex3Output(handle, code, size, insn, insn_size,
++	    X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
+ 					  x86_simple_registers, true))
+ 		return true;
 +#endif
- }
- 
- static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 	if (size >= 4 && (code[0] == 0x66 || (code[0] & 0xfe) == 0xf2)) {
+ 		const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
+ 		const unsigned offset = 4 + (rex != 0);
 diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
-index 5d41f1d3ad372e47c9b1a09e31a17b6918dd7548..4927b9d0505df4da0117753cd2676fab45cc5a29 100644
+index 5d41f1d3ad372e47c9b1a09e31a17b6918dd7548..ce007ad8b2c2834973ea6387f2da6cf3e808fb38 100644
 --- a/arch/X86/X86Vex3MemoryOutput.c
 +++ b/arch/X86/X86Vex3MemoryOutput.c
-@@ -2,6 +2,7 @@
- /* SPDX-License-Identifier: BSD-3-Clause */
+@@ -10,11 +10,26 @@
+ #endif
+ #include "X86VexBaseMemory.h"
  
- #include "../../cs_priv.h"
-+#define X86_VEX_HEX_BYTE_PAIRS
- #include "X86OutputOptions.h"
- #include "X86SimpleOutput.h"
- #if defined(__ELF__) && defined(__clang__)
++/* The fixed AMD64 iterator has already declined this two-byte VEX prefix.
++ * Reuse the generated arithmetic records and the same address reader as VEX3. */
++static inline bool writeVex2MemoryMiss(cs_struct *handle, const uint8_t *code,
++				       size_t size, cs_insn *insn,
++				       uint16_t *insn_size,
++				       const struct X86SimpleRegister *regs)
++{
++	return size >= 4 && code[3] < 0xc0 &&
++	       (code[1] & 3) == 1 && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++	       writeVexBaseMemory(code, size, 2, insn, insn_size, regs);
++}
++
+ CAPSTONE_INTERNAL bool
+-X86_writeVex3Output(cs_struct *handle, const uint8_t *code, size_t size,
++X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    cs_insn *insn, uint16_t *insn_size,
+ 		    const struct X86SimpleRegister regs[4][16], bool wide)
+ {
++	if (code[0] == 0xc5)
++		return wide && writeVex2MemoryMiss(handle, code, size, insn,
++						   insn_size, regs[3]);
+ 	if (wide && size >= 5 && code[4] < 0xc0) {
+ 		return !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+ 		       writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
