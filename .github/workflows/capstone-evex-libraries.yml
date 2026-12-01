@@ -1,7 +1,7 @@
-name: Verify the cold i386 public VEX2 scanner on JPEG, PE32 and mixed clients (domain)
+name: Recheck all public VEX2 record fields after restoring the instrumented source
 on:
   push:
-    branches: [codex/released-public-vex2-scan-domain]
+    branches: [codex/public-vex2-scan-domain-retest]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-public-vex2-scan-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-vex2-scan-domain-retest-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

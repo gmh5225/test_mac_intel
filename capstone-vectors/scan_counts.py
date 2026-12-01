@@ -20,5 +20,10 @@ def measure(root,work,source,build,archive,stage,cases,save,domain=False):
         assert len(rows)==27
         save('scan-calls-'+stage,rows)
     finally:
-        path.write_text(text);rebuild()
+        path.write_text(text)
+        relative=str(path.relative_to(source))
+        def git(*args):return sp.check_output(['git','-C',source,*args],text=True).strip()
+        assert git('hash-object',relative)==git('rev-parse',':'+relative)
+        git('update-index','--refresh')
+        rebuild()
         assert hashlib.sha256(archive.read_bytes()).digest()==original
