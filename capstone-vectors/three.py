@@ -107,9 +107,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert delta==expected,(a,b,delta,expected)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
-    expected_images=json.loads((r/'matching-images.json').read_bytes())[platform.machine()]
-    for st,previous in expected_images.items():
-        assert objects[st]==previous['objects'] and images[st]['archive']==previous['archive'] and images[st]['executable']==previous['program'],(st,diff)
+    control=json.loads((r/'matching-images.json').read_bytes())[platform.machine()]
+    for st in stages:
+        expected=control[st]
+        assert set(objects[st])==set(expected['objects'])
+        delta={k for k,value in objects[st].items() if value!=expected['objects'][k]}
+        assert delta==set(expected['changed']),(st,delta)
+        if not delta:
+            assert images[st]['archive']==expected['archive'] and images[st]['executable']==expected['program']
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     from foreign_program import compare

@@ -1,7 +1,7 @@
-name: Qualify late VEX2 records in the existing out-of-line memory reader (programs)
+name: Verify VEX2 memory output on the published displacement formatter (programs)
 on:
   push:
-    branches: [codex/vex-memory-owned-programs]
+    branches: [codex/vex2-published-displacements-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: acd3662e8935f7ab7927d84d7a850b899904aafd
+          ref: 8c2f9001f355dc8c5e69b6bd938f378846a2abd8
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: e6db57857f45e1ca7179381a72055f0ecb0a2ae6
+          ref: 19e4770f2e6c193227e6e765c8d793dcbc2f8491
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-memory-owned-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex2-published-displacements-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
