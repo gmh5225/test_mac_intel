@@ -1,0 +1,89 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 80d8df464e066b45a378d964a869aeec1c58b511..464b323baac4e4f05006319e88ee137747a92ddc 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1191,9 +1191,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set(capstone_vex2_memory_output ON)
+         # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY;X86_VEX3_MEMORY_RECORD>")
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY;X86_VEX2_FULL_FALLBACK>")
+         set_property(SOURCE arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX2_MEMORY_ONLY>")
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX2_FULL_FALLBACK>")
+     endif()
+ endif()
+ add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 49bcf5797872ceebe1f70408312a1ff445e9b35d..40d3f237fc353e7b2d2810e330d0c9e175067415 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -30,6 +30,12 @@ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+ 			     size_t size, cs_insn *insn, uint16_t *insn_size,
+ 			     bool batch);
+ 
++#ifdef X86_VEX2_FULL_FALLBACK
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeVex2OrFull(cs_struct *handle, const uint8_t *code, size_t size,
++		     cs_insn *insn, uint16_t *insn_size, bool batch);
++#endif
++
+ /* Called by the static AMD64 iterator with at least one input byte. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 683192191a1a9c203946de50cbcc4f8342365eda..d44078eea54a3f7308acb257437c00f266a9ad02 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -288,7 +288,11 @@ fallback:
+ 		return cs_decode_full_insn_body(handle, code, size, insn,
+ 						insn_size, batch);
+ #endif
++#ifdef X86_VEX2_FULL_FALLBACK
++	return X86_decodeVex2OrFull(handle, code, size, insn, insn_size, batch);
++#else
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++#endif
+ }
+ #endif
+ #endif
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+index 06a55ccec97e6677cb9a73a32d68e3c23ad23a7d..592782deaf73186f3df20236726d5269a783b805 100644
+--- a/arch/X86/X86Vex3MemoryOutput.c
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -22,6 +22,21 @@ static inline bool writeVex2MemoryMiss(cs_struct *handle, const uint8_t *code,
+ 	       writeVexBaseMemory(code, size, 2, insn, insn_size, regs);
+ }
+ 
++#ifdef X86_VEX2_FULL_FALLBACK
++#include "../../cs_disasm_internal.h"
++#include "X86GenSimpleOutput.inc"
++
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeVex2OrFull(cs_struct *handle, const uint8_t *code, size_t size,
++		     cs_insn *insn, uint16_t *insn_size, bool batch)
++{
++	if (!batch && size >= 4 && code[0] == 0xc5 &&
++	    writeVex2MemoryMiss(handle, code, size, insn, insn_size,
++				x86_simple_registers[3]))
++		return true;
++	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++}
++#else
+ CAPSTONE_INTERNAL bool
+ X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    cs_insn *insn, uint16_t *insn_size,
+@@ -30,12 +45,11 @@ X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 	if (code[0] == 0xc5)
+ 		return wide && writeVex2MemoryMiss(handle, code, size, insn,
+ 						   insn_size, regs[3]);
+-#ifndef X86_VEX2_MEMORY_ONLY
+ 	if (wide && size >= 5 && code[4] < 0xc0) {
+ 		return !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+ 		       writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
+ 	}
+-#endif
+ 	return X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
+ 					     regs, wide);
+ }
++#endif
