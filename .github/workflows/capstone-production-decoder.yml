@@ -1,7 +1,7 @@
-name: Measure the unified VEX mask writer in the source-built NeverD decoder
+name: Measure packed register copies against the latest source-built NeverD release
 on:
   push:
-    branches: [codex/unified-vex-register-product]
+    branches: [codex/packed-register-copy-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: a5bdc1108f794748939d0e10c8f790f1118e9453
+          ref: 17926fd85006b0599018c426e1768d3e2d91dd5c
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: unified-vex-register-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: packed-register-copy-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

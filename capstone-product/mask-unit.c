@@ -7,7 +7,7 @@ extern bool X86_disasmIterText(csh, const uint8_t **, size_t *, uint64_t *, cs_i
 int main(void)
 {
 	uint64_t checked = 0, valid = 0, details = 0;
-	const unsigned opcodes[] = { 0x50, 0xd7, 0x51, 0xf0 };
+	const unsigned opcodes[] = { 0x10, 0x11, 0x28, 0x29, 0x6f, 0x7f, 0x50, 0xd7, 0x51, 0xf0 };
 	const uint8_t addressing[] = { 0xc0, 0xfd, 0x05, 0x84 };
 	for (unsigned bit = 0; bit < 2; ++bit) {
 		csh fast, canonical;
@@ -24,13 +24,13 @@ int main(void)
 				return 2;
 			for (unsigned prefix = 2; prefix <= 3; ++prefix)
 			for (unsigned f = 0; f < 256; f += 2)
-			for (unsigned op = 0; op < 4; ++op)
+			for (unsigned op = 0; op < sizeof(opcodes) / sizeof(*opcodes); ++op)
 			for (unsigned a = 0; a < 4; ++a) {
 				uint8_t bytes[11] = {0};
 				bytes[0] = prefix == 2 ? 0xc5 : 0xc4;
 				if (prefix == 3)
 					bytes[1] = (uint8_t)((~(f >> 2) & 7) << 5) |
-						   (op == 3 ? 3 : 1);
+						   (opcodes[op] == 0xf0 ? 3 : 1);
 				bytes[prefix - 1] = (uint8_t)(f | (a & 1));
 				bytes[prefix] = (uint8_t)opcodes[op];
 				bytes[prefix + 1] = addressing[a];

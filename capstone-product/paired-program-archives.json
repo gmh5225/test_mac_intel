@@ -5,20 +5,21 @@
       "X86VexRegisterImmediate.c.o"
     ],
     "shipping/mask": [
-      "X86Vex3MemoryOutput.c.o",
       "X86VexRegisterImmediate.c.o"
     ],
     "base/mask": [
-      "X86Vex3MemoryOutput.c.o"
+      "X86Vex3MemoryOutput.c.o",
+      "X86VexRegisterImmediate.c.o"
     ]
   },
   "archives": {
-    "shipping": "40a760a075ff5d88a8576563dda2e9764a8183fbdb3a323587ef24f85ca5840c"
+    "shipping": "0da790cb5da84db0d103766fb236244761b292ca16e3a94259c2f352d56f3ce6",
+    "base": "40a760a075ff5d88a8576563dda2e9764a8183fbdb3a323587ef24f85ca5840c"
   },
   "records": [
-    139264,
-    54132,
-    27066
+    348160,
+    136244,
+    68122
   ],
-  "independent_revision": "9609235203d818f2517210eeb0a4a0898712058f"
+  "independent_revision": "c45b703c06a12b14d47cc818835b77ceeab65fc7"
 }
