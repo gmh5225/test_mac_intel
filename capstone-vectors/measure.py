@@ -98,11 +98,16 @@ try:
     run('cmake','-G','Ninja Multi-Config','-S',base,'-B',multibuild,'-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_CONFIGURATION_TYPES=Debug;Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF')
     suites={}
     assert sha(lib)==rd(r/'base-images.json')[platform.machine()]['archive']
-    for st in ('base','plain','selected'):
+    for st in ('base','late','table'):
         if st!='base':
             patch=r/(st+'.patch');expected=stages[st];assert sha(patch)==expected['increment_sha256']
             if patch.stat().st_size:run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==expected['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        run('clang','-O2','-DNDEBUG','-DCAPSTONE_HAS_X86','-std=gnu11','-I',base,'-I',base/'include',r/'byte-shifts.c',lib,'-o',w/'byte-check')
+        count=int(get(w/'byte-check').strip());assert count==4085760;save('shift-domain-'+st,count)
+        run('clang++','-O2','-std=c++17','-I',base/'include',base/'suite/synctools/x86_simple_output.cpp',lib,'-o',w/'shift-generator')
+        with (w/'shift-table.inc').open('wb') as f:run(w/'shift-generator',stdout=f)
+        assert (w/'shift-table.inc').read_bytes()==(base/'arch/X86/X86GenSimpleOutput.inc').read_bytes()
         suites[st]={}
         for config in configs:
             run('cmake','--build',multibuild,'--config',config,'--target',*units,'--parallel','4')
@@ -133,7 +138,7 @@ try:
             if mode!=0:continue
             n=key.rsplit('/',1)[0];outputs[st][n]=[list(map(int,get(w/'compare',*pair,data,index,bits,str(i)).split()))for i in range(8)]
         save('record-comparisons',outputs)
-    assert all(v==states['selected']for v in states.values()) and all(v==outputs['selected']for v in outputs.values())
-    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['selected'].values()for x in row),domains=states,object_clients=suites,private_i386=private,public_vex=vex,option_transitions=switches))
+    assert all(v==states['table']for v in states.values()) and all(v==outputs['table']for v in outputs.values())
+    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['table'].values()for x in row),domains=states,object_clients=suites,private_i386=private,public_vex=vex,option_transitions=switches))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))

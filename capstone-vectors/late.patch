@@ -1,64 +1,140 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..b764d3db671f07393e9758bcbec3fe674f37766a 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1158,6 +1158,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-+        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+            set(capstone_mixed_public_output ON)
-+            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
-+                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_OUTPUT>")
-+        endif()
-         set(capstone_vex3_memory_output ON)
-         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
-@@ -1244,6 +1249,13 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-             $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
-             $<TARGET_OBJECTS:capstone_x86_native>)
-         target_sources(capstone INTERFACE ${capstone_x86_objects})
-+    elseif(capstone_mixed_public_output)
-+        target_sources(capstone_x86_native PRIVATE
-+            "$<$<CONFIG:Release>:arch/X86/X86PublicOutput.c>")
-+        target_sources(capstone INTERFACE
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
-     endif()
- endif()
- 
-diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index 709e128665e0b681fd54a81ac43fffea5735144e..7dcbad05394bef8df78e5bddf585177098bcd7c4 100644
---- a/arch/X86/X86Disassembler.h
-+++ b/arch/X86/X86Disassembler.h
-@@ -53,6 +53,13 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
- #endif
- #endif
- 
-+#if defined(X86_MIXED_PUBLIC_OUTPUT) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-+	!defined(_WIN32_WCE)
-+#define CAPSTONE_X86_PUBLIC_OUTPUT
-+#endif
-+
- #if defined(CAPSTONE_STATIC_X86_READERS) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
- 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
- 	!defined(_WIN32_WCE)
-diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
-index a03a42e920c18a6ac0d4827ac6efbc22cdadf877..87abab6b69e4116f2835b8385721ac61fb1faf86 100644
---- a/arch/X86/X86PublicOutput.c
-+++ b/arch/X86/X86PublicOutput.c
-@@ -13,6 +13,11 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
- 					    cs_insn *insn, uint16_t *length,
- 					    bool batch)
+diff --git a/arch/X86/X86ImmediateOutput.c b/arch/X86/X86ImmediateOutput.c
+index 45de9b87660f33a46180797cc84363ebe4d95e97..2b2239fe6ebdff8f68da07589a29f9e02e80bc87 100644
+--- a/arch/X86/X86ImmediateOutput.c
++++ b/arch/X86/X86ImmediateOutput.c
+@@ -58,7 +58,7 @@ static void writeRegisterImmediate(cs_insn *insn,
+ 				   uint16_t *insn_size)
  {
-+#ifdef X86_MIXED_PUBLIC_OUTPUT
-+	/* Only the Intel text reader owns this path in a mixed-architecture library. */
-+	if (handle->arch != CS_ARCH_X86 || handle->syntax != CS_OPT_SYNTAX_INTEL)
-+		return cs_decode_full_insn(handle, code, size, insn, length, batch);
-+#endif
- #ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
- 	/* The outer iterator owns detail visibility, skipdata and cursor updates.
- 	 * Its fixed text path only needs the decoded record and its length. */
+ 	const unsigned offset = 2 + (rex != 0);
+-	const bool shift = opcode == 0xc1;
++	const bool shift = (opcode & 0xfe) == 0xc0;
+ 	const bool imm32 = opcode == 0x81;
+ 	const unsigned imm_size = imm32 ? 4 : 1;
+ 	int64_t immediate;
+@@ -93,6 +93,8 @@ static void writeRegisterImmediate(cs_insn *insn,
+ 		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
+ 				      reg->reg, 0);
+ 		cs_x86 *x = &insn->detail->x86;
++		if (opcode == 0xc0)
++			x->operands[0].size = 1;
+ 		x->operands[1].type = X86_OP_IMM;
+ 		x->operands[1].imm = logical && !wide ?
+ 					     (int64_t)(uint32_t)immediate :
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 2d21c649739cdd9efc1717a2846e9c8e9c507913..e7ab5c1c4867853e7773ed11f3b262cb08096007 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -159,6 +159,17 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 	}
+ 	if (primary != 0x0f) {
+ 		const uint8_t mr = code[has_rex + 1];
++		if (primary == 0xc0 && mr >= 0xc0) {
++			if (size < 3u + has_rex || X86_OUTPUT_UNSUPPORTED(handle, false))
++				return false;
++			const unsigned cls = has_rex ? ((rex_byte & 8) ? 2 : 1) : 0;
++			const unsigned row = x86_shift_rows[1][cls][(mr >> 3) & 7];
++			const unsigned rm = (mr & 7) | ((rex_byte & 1) << 3);
++			X86_writeImmediateOutput(code, insn, insn_size, rex_byte,
++						 &x86_simple_outputs[row],
++						 &x86_simple_registers[has_rex][rm]);
++			return true;
++		}
+ 		if ((primary & 0xfe) != 0xc6 || mr >= 0xc0 || (mr & 0x38) ||
+ 		    X86_OUTPUT_UNSUPPORTED(handle, false))
+ 			return false;
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 6eb797a7783aadab865ecf373ac9508b363bf421..cdcef0635792a7c644702f255fa8a324ad9a8257 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -340,19 +340,20 @@ CheckedRow check_pair(Decoder &decoder, unsigned opcode, unsigned prefix_class,
+ // The register/imm8 form reuses the register row builder. Reconstruct the
+ // one varying immediate separately after checking its public value and text.
+ CheckedRow check_shift(Decoder &decoder, unsigned cls, unsigned group,
+-		       const RegisterTable &regs)
++		       const RegisterTable &regs, uint8_t opcode)
+ {
+ 	CheckedRow row;
++	const unsigned width = opcode == 0xc0 ? (cls != 0) : (cls == 2 ? 3 : 2);
+ 	const unsigned start = cls == 0 ? 0 : cls == 1 ? 0x40 : 0x48;
+ 	for (unsigned rex = start; rex <= start + (cls ? 7 : 0); ++rex) {
+ 		for (unsigned rm = 0; rm < 8; ++rm) {
+ 			const auto &reg =
+-				regs[cls == 2 ? 3 : 2][rm | ((rex & 1) << 3)];
++				regs[width][rm | ((rex & 1) << 3)];
+ 			for (unsigned imm : { 0u, 1u, 9u, 10u, 31u, 32u, 63u,
+ 					      64u, 127u, 128u, 255u }) {
+ 				const uint8_t modrm =
+ 					uint8_t(0xc0 | (group << 3) | rm);
+-				uint8_t bytes[] = { uint8_t(rex), 0xc1, modrm,
++				uint8_t bytes[] = { uint8_t(rex), opcode, modrm,
+ 						    uint8_t(imm) };
+ 				unsigned length = 3 + !!rex;
+ 				decoder.decode(bytes + !rex, length, length, 0);
+@@ -368,6 +369,7 @@ CheckedRow check_shift(Decoder &decoder, unsigned cls, unsigned group,
+ 				    x.op_count != 2 ||
+ 				    x.operands[0].type != X86_OP_REG ||
+ 				    x.operands[0].reg != reg.reg ||
++				    (opcode == 0xc0 && x.operands[0].size != 1) ||
+ 				    x.operands[1].type != X86_OP_IMM ||
+ 				    x.operands[1].imm != imm ||
+ 				    x.encoding.imm_offset != length - 1 ||
+@@ -378,10 +380,14 @@ CheckedRow check_shift(Decoder &decoder, unsigned cls, unsigned group,
+ 				// writing the row. Keep its generated size and access.
+ 				projected.detail = &detail;
+ 				projected.op_str[0] = 0;
++				// Both widths share the shift row. The byte writer sets
++				// the destination size after selecting its register.
++				if (opcode == 0xc0)
++					x.operands[0].size = cls == 2 ? 8 : 4;
+ 				x.operands[0].reg = X86_REG_INVALID;
+ 				x.operands[1].type = X86_OP_REG;
+ 				x.operands[1].imm = 0;
+-				row.observe(describe(projected, 0xc1,
++				row.observe(describe(projected, opcode,
+ 						     uint8_t(rex), modrm,
+ 						     nullptr, nullptr));
+ 			}
+@@ -1391,7 +1397,11 @@ int main(int argc, char **argv)
+ 			plans[wide][cls][0xc1] = X86_PLAN_SHIFT_IMM8;
+ 			for (unsigned group = 0; group < 8; ++group) {
+ 				auto row =
+-					check_shift(decoder, cls, group, regs);
++					check_shift(decoder, cls, group, regs, 0xc1);
++				auto byte = check_shift(decoder, cls, group, regs, 0xc0);
++				if (byte.fields != row.fields)
++					throw std::runtime_error("byte and full-width register shifts differ");
++				checked += byte.encodings;
+ 				size_t index = std::find(rows.begin(),
+ 							 rows.end(),
+ 							 row.fields) -
+diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
+index f81cdc74c86bb8dfcbd3bd09b5b61dd11014e75d..a825c41848c2ed875eeb4d1651e15c3f7fc10ca6 100644
+--- a/tests/unit/x86_simple_output.c
++++ b/tests/unit/x86_simple_output.c
+@@ -212,13 +212,14 @@ static bool check_sib_base_mov(csh handles[2], cs_mode mode)
+ 	return true;
+ }
+ 
+-static bool check_shift_immediate(csh handles[2], cs_mode mode)
++static bool check_shift_immediate(csh handles[2], cs_mode mode,
++				  uint8_t opcode)
+ {
+ 	for (unsigned p = 0; p < (mode == CS_MODE_64 ? 17u : 1u); ++p) {
+ 		uint8_t rex = p ? (uint8_t)(0x3f + p) : 0;
+ 		for (unsigned modrm = 0xc0; modrm <= 0xff; ++modrm) {
+ 			for (unsigned count = 0; count < 256; ++count) {
+-				uint8_t bytes[] = { rex, 0xc1, (uint8_t)modrm,
++				uint8_t bytes[] = { rex, opcode, (uint8_t)modrm,
+ 						    (uint8_t)count };
+ 				size_t length = 3 + !!rex;
+ 				if (!compare(handles, bytes + !rex, length,
+@@ -1711,7 +1712,8 @@ static bool check_mode(cs_mode mode)
+ 		    !check_group1_memory_immediates(handles) ||
+ 		    !check_group1(handles, mode) ||
+ 		    !check_push_immediates(handles) ||
+-		    !check_shift_immediate(handles, mode) ||
++		    !check_shift_immediate(handles, mode, 0xc0) ||
++		    !check_shift_immediate(handles, mode, 0xc1) ||
+ 		    !check_mov_imm32(handles, mode) ||
+ 		    !check_sib_base_mov(handles, mode) ||
+ 		    !check_indexed_memory(handles, mode) ||
