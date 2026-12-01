@@ -1,8 +1,8 @@
 diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
-index 20c30fe2bb5b99044f881b801a900aa621c6a2e8..ce007ad8b2c2834973ea6387f2da6cf3e808fb38 100644
+index f3182c3c7203053c2733df2c54b6e38b6cbb25a7..e6941d7f3bdf86b6ced97f002e3e7c60cc4d4507 100644
 --- a/arch/X86/X86Vex3MemoryOutput.c
 +++ b/arch/X86/X86Vex3MemoryOutput.c
-@@ -17,7 +17,7 @@ static inline bool writeVex2MemoryMiss(cs_struct *handle, const uint8_t *code,
+@@ -18,7 +18,7 @@ static inline bool writeVex2MemoryMiss(cs_struct *handle, const uint8_t *code,
  				       uint16_t *insn_size,
  				       const struct X86SimpleRegister *regs)
  {
