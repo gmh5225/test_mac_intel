@@ -1,0 +1,35 @@
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+index 5d41f1d3ad372e47c9b1a09e31a17b6918dd7548..df5cf8e07313ecf7acb8139b9146edc1ed74d90c 100644
+--- a/arch/X86/X86Vex3MemoryOutput.c
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+ #include "../../cs_priv.h"
++#define X86_FIXED_VEX_MEMORY_BYTES
+ #include "X86OutputOptions.h"
+ #include "X86SimpleOutput.h"
+ #if defined(__ELF__) && defined(__clang__)
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index f339e92c0bb15f84d1f49e74d2f388561c0588dc..983bfb10086c2381de68a9e1c8bc377166b3ba25 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -26,7 +26,18 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 	const unsigned length = prefix + 2 + disp_size;
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)length;
++#ifdef X86_FIXED_VEX_MEMORY_BYTES
++	/* The reader has already validated the prefix, opcode, ModR/M and
++	 * an optional one- or four-byte displacement. */
++	const unsigned offset = prefix + 2;
++	memcpy(insn->bytes, code, offset);
++	if (disp_size == 4)
++		memcpy(insn->bytes + offset, code + offset, 4);
++	else if (disp_size)
++		insn->bytes[offset] = code[offset];
++#else
+ 	memcpy(insn->bytes, code, length);
++#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));

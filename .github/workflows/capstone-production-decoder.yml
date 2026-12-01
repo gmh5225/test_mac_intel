@@ -1,7 +1,7 @@
-name: Verify the four-byte register copy against the published Capstone writer (product)
+name: Verify paired hexadecimal displacement output in the six-backend release (product)
 on:
   push:
-    branches: [codex/published-register-copy-product]
+    branches: [codex/vex-displacement-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: e6db57857f45e1ca7179381a72055f0ecb0a2ae6
+          ref: 792cbae169eabfe83cab5fcb3e6541b9ec24f733
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: published-register-copy-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: vex-displacement-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
