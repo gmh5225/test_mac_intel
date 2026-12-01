@@ -1,30 +1,24 @@
 {
-  "archives": {
-    "shipping": "40a760a075ff5d88a8576563dda2e9764a8183fbdb3a323587ef24f85ca5840c",
-    "base": "cfa2f194890bcb8dc9b27ce6a773012e6fac97e68e44b9e3334e3728da2d1be6",
-    "mask": "7cde51b426c46ce9d70d336f3eddda266ccb15e99d9d7638d7271400fdb0d0b2"
-  },
   "deltas": {
     "shipping/base": [
-      "RISCVInstPrinter.c.o"
+      "X86Vex3MemoryOutput.c.o"
     ],
     "shipping/mask": [
-      "RISCVInstPrinter.c.o",
-      "RISCVMapping.c.o",
-      "RISCVModule.c.o"
+      "X86Vex3MemoryOutput.c.o"
     ],
     "base/mask": [
-      "RISCVInstPrinter.c.o",
-      "RISCVMapping.c.o",
-      "RISCVModule.c.o"
+      "X86Vex3MemoryOutput.c.o"
     ]
   },
-  "run": {
-    "id": 46629237281,
-    "head_sha": "3fa5eeee2ae0822ea99d5ed963be4b8b88682678",
-    "status": "completed",
-    "conclusion": "success",
-    "html_url": "https://github.com/gmh5225/test_mac_intel/actions/runs/46629237281",
-    "run_attempt": 1
-  }
+  "archives": {
+    "shipping": "40a760a075ff5d88a8576563dda2e9764a8183fbdb3a323587ef24f85ca5840c",
+    "base": "ab891ae83390c6f5ed63230d5f45d96f1bed34c30c24a9b4867c8939665c7a19",
+    "mask": "2a3613efe6194277c94701558f401ed8ffbe9399dcd5af7b68cd56e9df77a26a"
+  },
+  "records": [
+    139264,
+    49108,
+    24554
+  ],
+  "independent_revision": "0a79cd52fa4cbeb4862fe9bae73d43547aa96e03"
 }
