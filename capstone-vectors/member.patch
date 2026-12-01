@@ -1,0 +1,92 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..1eb5f0c5c0fab7e9f36637133898f3923b16094c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1226,7 +1226,8 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+     add_library(capstone_x86_native OBJECT ${capstone_x86_readers} arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
+     if(capstone_vex3_memory_output)
+         target_sources(capstone_x86_native PRIVATE
+-            "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
++            "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>"
++            "$<$<CONFIG:Release>:arch/X86/X86VexIndexedTransfer.c>")
+     endif()
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index c9c64e98f5af51a4fba3bea0b0a4faa341efc85a..58057696d40e5a2b2248a0692c6a433f15a56a50 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -96,6 +96,12 @@ X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 			      const struct X86SimpleRegister regs[4][16],
+ 			      bool wide);
+ 
++/* The caller checked map 0F, memory addressing and the complete SIB byte. */
++CAPSTONE_INTERNAL bool
++X86_writeVexIndexedTransfer(const uint8_t *code, size_t size, unsigned prefix,
++			    cs_insn *insn, uint16_t *insn_size,
++			    const struct X86SimpleRegister *regs);
++
+ CAPSTONE_INTERNAL bool
+ X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    cs_insn *insn, uint16_t *insn_size,
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+index a943ff5fc72e9d66778f25ffcc0997be911dbe9f..6e37dbb2674c4615980ad76b0921036b751300ef 100644
+--- a/arch/X86/X86Vex3MemoryOutput.c
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -11,8 +11,6 @@
+ #include "X86SimpleOutput.h"
+ #include "X86VexBaseMemory.h"
+ 
+-#include "X86VexSibTransfer.h"
+-
+ /* The caller checked a complete memory ModR/M in 64-bit mode.
+  * Arithmetic rows describe base addressing. Indexed transfers have a
+  * separate generated record for the register, memory width and access. */
+@@ -26,7 +24,7 @@ static inline bool writeVexMemoryMiss(cs_struct *handle, const uint8_t *code,
+ 	if ((code[prefix + 1] & 7) == 4)
+ 		return (prefix == 2 || (code[1] & 31) == 1) &&
+ 		       size >= prefix + 3 &&
+-		       writeVexSibTransfer(code, size, prefix, insn, insn_size, regs);
++		       X86_writeVexIndexedTransfer(code, size, prefix, insn, insn_size, regs);
+ 	return writeVexBaseMemory(code, size, prefix, insn, insn_size, regs);
+ }
+ 
+diff --git a/arch/X86/X86VexIndexedTransfer.c b/arch/X86/X86VexIndexedTransfer.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..8fb426ff84ad09e8ac215453bd65b9ec375de332
+--- /dev/null
++++ b/arch/X86/X86VexIndexedTransfer.c
+@@ -0,0 +1,11 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#include "../../cs_priv.h"
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section text = ".cs_x86_vex_indexed_text" rodata = \
++	".cs_x86_vex_indexed_rodata"
++#endif
++#define X86_VEX_HEX_BYTE_PAIRS
++#define X86_VEX_SIB_SEPARATE_OBJECT
++#include "X86VexSibTransfer.h"
+diff --git a/arch/X86/X86VexSibTransfer.h b/arch/X86/X86VexSibTransfer.h
+index 83a06ac0d456f2649f818f4119ad9ef7ceaced1a..051cc9aed7f3302242cab1bc7f624d107eb49f6a 100644
+--- a/arch/X86/X86VexSibTransfer.h
++++ b/arch/X86/X86VexSibTransfer.h
+@@ -24,10 +24,13 @@ static char *writeTransferRegister(char *out, bool mask, unsigned number)
+ 
+ /* The caller checked map 0F and a complete memory ModR/M and SIB.
+  * Keep the indexed-move record out of the ordinary vector reader. */
+-static __attribute__((noinline, minsize)) bool
+-writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
+-		    cs_insn *insn, uint16_t *insn_size,
+-		    const struct X86SimpleRegister *regs)
++#ifdef X86_VEX_SIB_SEPARATE_OBJECT
++CAPSTONE_INTERNAL __attribute__((minsize)) bool X86_writeVexIndexedTransfer(
++#else
++static __attribute__((noinline, minsize)) bool writeVexSibTransfer(
++#endif
++	const uint8_t *code, size_t size, unsigned prefix, cs_insn *insn,
++	uint16_t *insn_size, const struct X86SimpleRegister *regs)
+ {
+ 	/* VEX2 encodes inverted R in bit 7. Its W, X and B bits are zero. */
+ 	const bool short_prefix = prefix == 2;

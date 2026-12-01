@@ -1,7 +1,7 @@
-name: Measure indexed transfer dispatch in the shipping AMD64 VEX fallback (domain)
+name: Isolate the indexed transfer writer and measure PE32 layout controls (domain)
 on:
   push:
-    branches: [codex/amd64-indexed-transfer-domain]
+    branches: [codex/indexed-transfer-member-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: amd64-indexed-transfer-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: indexed-transfer-member-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
