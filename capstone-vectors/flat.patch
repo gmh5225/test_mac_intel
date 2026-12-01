@@ -1,0 +1,32 @@
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+index 5d41f1d3ad372e47c9b1a09e31a17b6918dd7548..95a2367a86fb49cad4fba2f6a52c7f4fa30fa130 100644
+--- a/arch/X86/X86Vex3MemoryOutput.c
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -8,6 +8,11 @@
+ #pragma clang section text = ".cs_x86_vex3_memory_text" rodata = \
+ 	".cs_x86_vex3_memory_rodata"
+ #endif
++#ifdef __has_builtin
++#if __has_builtin(__builtin_memset_inline)
++#define X86_VEX_FLAT_DETAIL
++#endif
++#endif
+ #include "X86VexBaseMemory.h"
+ 
+ CAPSTONE_INTERNAL bool
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index f339e92c0bb15f84d1f49e74d2f388561c0588dc..95e8936957a0fef3ba6ba197c7e794bddbec25ef 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -40,7 +40,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 	*X86_writeDisplacement(out + base->length, displacement) = ']';
+ 	if (insn->detail) {
+ 		cs_detail *d = insn->detail;
++#ifdef X86_VEX_FLAT_DETAIL
++		__builtin_memset_inline(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++#else
+ 		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++#endif
+ 		d->groups_count = row->group_count;
+ 		memcpy(d->groups, row->groups, sizeof(row->groups));
+ 		cs_x86 *x = &d->x86;

@@ -1,0 +1,52 @@
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+index 95a2367a86fb49cad4fba2f6a52c7f4fa30fa130..791b75ba8e4e114ada21c745c55f1d806956673b 100644
+--- a/arch/X86/X86Vex3MemoryOutput.c
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -10,7 +10,7 @@
+ #endif
+ #ifdef __has_builtin
+ #if __has_builtin(__builtin_memset_inline)
+-#define X86_VEX_FLAT_DETAIL
++#define X86_VEX_SLOTS_DETAIL
+ #endif
+ #endif
+ #include "X86VexBaseMemory.h"
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index 95e8936957a0fef3ba6ba197c7e794bddbec25ef..11fd9e2027ad9f74ac3831e84b784f423cb14a5e 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -40,8 +40,13 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 	*X86_writeDisplacement(out + base->length, displacement) = ']';
+ 	if (insn->detail) {
+ 		cs_detail *d = insn->detail;
+-#ifdef X86_VEX_FLAT_DETAIL
+-		__builtin_memset_inline(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++#ifdef X86_VEX_SLOTS_DETAIL
++		/* Clear the common header and the unused operand slots. Initialize
++		 * each active operand with its final values below. The encoding
++		 * follows the operand array and is included in the tail. */
++		__builtin_memset_inline(d, 0, offsetof(cs_detail, x86.operands));
++		__builtin_memset_inline(&d->x86.operands[3], 0,
++					sizeof(cs_x86) - offsetof(cs_x86, operands[3]));
+ #else
+ 		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+ #endif
+@@ -63,12 +68,18 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 						 X86_REG_ZMM0 };
+ 		for (unsigned i = 0; i < 2; ++i) {
+ 			cs_x86_op *op = &x->operands[i];
++#ifdef X86_VEX_SLOTS_DETAIL
++			memset(op, 0, sizeof(*op));
++#endif
+ 			op->type = X86_OP_REG;
+ 			op->reg = (x86_reg)(bases[ll] + (i ? src : dst));
+ 			op->size = (uint8_t)(16 << ll);
+ 			op->access = (cs_ac_type)row->access[i];
+ 		}
+ 		cs_x86_op *mem = &x->operands[2];
++#ifdef X86_VEX_SLOTS_DETAIL
++		memset(mem, 0, sizeof(*mem));
++#endif
+ 		mem->type = X86_OP_MEM;
+ 		mem->mem.base = (x86_reg)base->reg;
+ 		mem->mem.scale = 1;

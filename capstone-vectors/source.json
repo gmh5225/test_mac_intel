@@ -5,20 +5,20 @@
     "tree": "786814e1b854983219fcc11381fc0fe06dc500a4",
     "sha256": "8887763db9679ed8f6724f71b4394ab67f936f4879233f28638caf7a7db446e6"
   },
-  "bank": {
-    "commit": "8c2f9001f355dc8c5e69b6bd938f378846a2abd8",
+  "flat": {
     "parent": "acd3662e8935f7ab7927d84d7a850b899904aafd",
-    "tree": "5d013d1950eb7f3c4c1120f3c5e151f0313905c4",
-    "sha256": "f7139b3d1e97ecaaa0949e5d3cce3174571e6f3f343ec49190772ccfc4a0f598",
-    "patch_base": "acd3662e8935f7ab7927d84d7a850b899904aafd",
-    "increment_sha256": "f7139b3d1e97ecaaa0949e5d3cce3174571e6f3f343ec49190772ccfc4a0f598"
+    "commit": "9a6cb61fd1d761a83e3404e2a1b2915ea0683329",
+    "tree": "154d43493a8212481f20caa4cd070625cd460ff1",
+    "sha256": "492515488c4f8ec3c3622daf3d62a3abd68e27a9662ace42409dbca9c4544db5",
+    "increment_sha256": "492515488c4f8ec3c3622daf3d62a3abd68e27a9662ace42409dbca9c4544db5",
+    "patch_base": "acd3662e8935f7ab7927d84d7a850b899904aafd"
   },
-  "digits": {
-    "commit": "4e09cd1e203afc66ce49d417fd94f54405fef72e",
+  "slots": {
     "parent": "acd3662e8935f7ab7927d84d7a850b899904aafd",
-    "tree": "d31b59cb90c9eb40656c9f598cb65aa0331220b1",
-    "sha256": "eb1bcf6a73bbb52766d4b0f2ab222a0cfc9a886d3b80234fd6de4dd495e18219",
-    "patch_base": "8c2f9001f355dc8c5e69b6bd938f378846a2abd8",
-    "increment_sha256": "0e984b058c5948de192573f829248f05248c89a069decb8104197134a497f822"
+    "commit": "dad9730df7f34461d6025eab9683041d057624fe",
+    "tree": "916d89c22076201efe0d44171e9a49f33f967b0b",
+    "sha256": "ca27bcddd99408266c6bb649a86ae4d12d6e985e97bfe20c38d1800d05c329f3",
+    "increment_sha256": "ea198000ecdaff05d9fd69888aa7a5a23ac479d5fe304bfeae3130e2706bc190",
+    "patch_base": "9a6cb61fd1d761a83e3404e2a1b2915ea0683329"
   }
 }

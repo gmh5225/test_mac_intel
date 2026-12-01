@@ -1,7 +1,7 @@
-name: Test isolated lookup placement and direct VEX displacement digits (domain)
+name: Measure VEX detail initialization and validate all public bytes (domain)
 on:
   push:
-    branches: [codex/vex-displacement-layout-domain]
+    branches: [codex/vex-memory-detail-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-displacement-layout-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-memory-detail-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
