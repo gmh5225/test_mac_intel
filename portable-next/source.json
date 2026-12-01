@@ -8,18 +8,18 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "patch_base": "acd3662e8935f7ab7927d84d7a850b899904aafd"
     },
-    "bank": {
-      "commit": "8c2f9001f355dc8c5e69b6bd938f378846a2abd8",
+    "rip": {
+      "commit": "bffd262c9239ae955bec4a65a2345264a59924be",
       "parent": "acd3662e8935f7ab7927d84d7a850b899904aafd",
-      "tree": "5d013d1950eb7f3c4c1120f3c5e151f0313905c4",
-      "sha256": "f7139b3d1e97ecaaa0949e5d3cce3174571e6f3f343ec49190772ccfc4a0f598",
+      "tree": "3c23f5b71fad5d8296a7fecf3728dc9b6bfe0d29",
+      "sha256": "ef1f82197100bba3064dd22fa3bd3e25288b42d91e871a50189aacc36b8b1904",
       "patch_base": "acd3662e8935f7ab7927d84d7a850b899904aafd"
     },
-    "digits": {
-      "commit": "4e09cd1e203afc66ce49d417fd94f54405fef72e",
+    "memory": {
+      "commit": "6ea96cf153372375155a42c1a9d93233b1f3df59",
       "parent": "acd3662e8935f7ab7927d84d7a850b899904aafd",
-      "tree": "d31b59cb90c9eb40656c9f598cb65aa0331220b1",
-      "sha256": "eb1bcf6a73bbb52766d4b0f2ab222a0cfc9a886d3b80234fd6de4dd495e18219",
+      "tree": "9727a4476feb2b7e5d0cfdb990088e3d91bbbfc2",
+      "sha256": "894b9b1afb9b03d28403855c30557e5bfcde85f52c271bbad16e7b6b4b4babee",
       "patch_base": "acd3662e8935f7ab7927d84d7a850b899904aafd"
     }
   }
