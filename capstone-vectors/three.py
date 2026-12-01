@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'late', 'table')
+    stages=('base', 'rip', 'memory')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -101,9 +101,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        expected={'X86Sse64Output.c.o','X86ImmediateOutput.c.o'} if b=='late' else {'X86Sse64Output.c.o','X86Vex32Output.c.o','X86OutputIterator.c.o'}
-        optional={'X86MemoryFallback32.c.o'} if b=='table' else set()
-        assert expected<=delta<=expected|optional,(b,delta,expected)
+        if platform.machine()=='x86_64':
+            expected={'X86Vex3MemoryOutput.c.o','X86VectorFallback64.c.o'} if b=='rip' else {'X86Vex3MemoryOutput.c.o'}
+        else:expected={'X86VectorFallback64.c.o'}
+        assert delta==expected,(a,b,delta,expected)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))

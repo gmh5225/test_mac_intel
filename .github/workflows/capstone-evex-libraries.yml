@@ -1,7 +1,7 @@
-name: Check narrow register shifts against canonical records and iced on real inputs (programs)
+name: Exercise shared VEX2 memory rows after original fixed-reader misses (programs)
 on:
   push:
-    branches: [codex/byte-register-shifts-programs]
+    branches: [codex/vex2-common-memory-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: byte-register-shifts-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex2-common-memory-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
