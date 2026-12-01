@@ -1,0 +1,22 @@
+{
+  "aarch64": {
+    "base": [
+      "3c31c101992f412f43e847ed597066b33ab71cce5ddd0e66ce319bd95af5e6a4",
+      "dbc571dde477f30837ce67b514f9d0ba85e4fda8ec50056a69f51bdc550503f5"
+    ],
+    "active": [
+      "6003ba9db606cc264c42c409590b5f68b06b6495847e0db09bc7c913d8bd29a5",
+      "5459e6a6ac11ef2e889dd25aa72ea6de9736a2956a3359efa7233746ca7f33e9"
+    ]
+  },
+  "x86_64": {
+    "base": [
+      "40a760a075ff5d88a8576563dda2e9764a8183fbdb3a323587ef24f85ca5840c",
+      "0600c2dfd8213fce53b80503d13759bbba5d5fcbf648997dc5f3d1cedcbb3659"
+    ],
+    "active": [
+      "f5c5a369bd4d897b4c4786e30c6141ac73731c5673c9520f27bed39ff8612ac2",
+      "cfd90efcbcde8999fae3594132408d273876e3fa0c714bc0a24fa4b9004b666b"
+    ]
+  }
+}

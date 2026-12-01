@@ -1,7 +1,7 @@
-name: Isolate linked-layout effects from i386 public VEX2 admission
+name: Time source-built i386 scan paths with identical function locations
 on:
   push:
-    branches: [codex/matched-public-vex2-scan]
+    branches: [codex/public-scan-assembly-control]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: matched-public-vex2-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-scan-assembly-control-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
