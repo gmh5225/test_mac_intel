@@ -1,7 +1,7 @@
-name: Verify the public i386 scan path in the source-built NeverD release
+name: Check corrected RISC-V register spellings in the current source-built NeverD decoder
 on:
   push:
-    branches: [codex/released-public-vex2-scan-product]
+    branches: [codex/riscv-register-pool-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 83dc7b08fa7d90dd8dfc483161840d124e67c7e0
+          ref: 302057ed58ef861699b2a0ef04c92c9b0ec78287
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,6 +70,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-public-vex2-scan-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: riscv-register-pool-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

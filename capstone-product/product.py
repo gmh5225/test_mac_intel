@@ -84,15 +84,19 @@ try:
         members=sp.check_output(['ar','t',lib],text=True).splitlines()
         assert members==json.loads((r/'archive-members.json').read_bytes());save('members-'+stage,members)
         actual={Path(name).name:value for name,value in objs.items()}
+        independent=json.loads((r/'paired-program-archives.json').read_bytes())
+        assert sha(lib)==independent['archives'][stage],(stage,sha(lib),independent['archives'][stage])
         control=json.loads((r/'released-product.json').read_bytes())
         reference={Path(k).name:v for k,v in control['objects'].items()}
-        assert actual.keys()==reference.keys() and 'registerByteTransfer' not in names
-        delta={k for k in actual if actual[k]!=reference[k]}
+        assert actual.keys()==reference.keys()
+        delta=sorted(k for k in actual if actual[k]!=reference[k])
+        assert delta==([] if stage=='shipping' else independent['deltas']['shipping/'+stage]),(stage,delta)
         if stage=='shipping':
-            assert not delta and sha(lib)==control['archive']
-            save('published-link',dict(reference=control['exe'],actual=sha(binary),same_exe=sha(binary)==control['exe'],llvm=llvm,reference_llvm=control['llvm'],archive=sha(lib),register_byte_transfer_linked=False))
-        else:
-            assert 'X86DisassemblerDecoder.c.o' in delta and delta<={'X86DisassemblerDecoder.c.o','X86BatchScan.c.o'},delta
+            save('published-link',dict(dev=dev,archive=sha(lib),actual=sha(binary),llvm=llvm,prior_exe=control['exe']))
+        command(['clang','-std=c11','-O2','-I',cs/'include','-I',cs/'tests/unit/include',r/'riscv-syntax-unit.c',lib,'-o',t/'riscv-syntax-unit'],'link-riscv-syntax-'+stage)
+        check=sp.run([t/'riscv-syntax-unit'],capture_output=True,text=True)
+        assert (check.returncode!=0 and 'numeric=1: x10 / a0, a1, 1 / {ra, s0-s2}, 0x20' in check.stderr) if stage=='shipping' else (check.returncode==0),(stage,check.stderr)
+        save('riscv-syntax-'+stage,dict(status=check.returncode,stderr=check.stderr))
         identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
         from product_layout import record_layout
         save('elf-'+stage,record_layout(binary))
@@ -188,8 +192,7 @@ try:
         a,b=identities[before],identities[after]
         ao,bo=a['objects'],b['objects']
         delta={Path(k).name for k in ao.keys()|bo.keys() if ao.get(k)!=bo.get(k)}
-        assert 'X86DisassemblerDecoder.c.o' in delta and delta<={'X86DisassemblerDecoder.c.o','X86BatchScan.c.o'},delta
-        if before=='base':assert delta=={'X86DisassemblerDecoder.c.o'}
+        assert sorted(delta)==independent['deltas'][before+'/'+after],(before,after,delta)
         comparisons[before+'/'+after]=sorted(delta)
     save('checked-objects',comparisons)
     # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
