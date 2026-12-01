@@ -1,0 +1,234 @@
+diff --git a/SStream.c b/SStream.c
+index 5d387fb08210463904962d68e2030c236cd868e6..193205853790f604ebee6190f655d1f364396f00 100644
+--- a/SStream.c
++++ b/SStream.c
+@@ -70,6 +70,9 @@ void SStream_Init(SStream *ss)
+ 	ss->markup_stream = false;
+ 	ss->prefixed_by_markup = false;
+ 	ss->unsigned_num = false;
++#ifdef CAPSTONE_HAS_RISCV
++	ss->numeric_reg_names = false;
++#endif
+ }
+ 
+ void SStream_opt_unum(SStream *ss, bool print_unsigned_numbers)
+diff --git a/SStream.h b/SStream.h
+index 2c9bc2c3a888f67ff3e31c37cd603478f59bec6b..d33062fb0b6e299c176ae06bacaf83170e3e36b5 100644
+--- a/SStream.h
++++ b/SStream.h
+@@ -25,6 +25,9 @@ typedef struct SStream {
+ 	bool markup_stream; ///< If true, markups to the stream are allowed.
+ 	bool prefixed_by_markup; ///< Set after the stream wrote a markup for an operand.
+ 	bool unsigned_num; ///< Print all numbers as unsigned. Set with CS_OPT_UNSIGNED.
++#ifdef CAPSTONE_HAS_RISCV
++	bool numeric_reg_names; ///< RISC-V register syntax for this output stream.
++#endif
+ } SStream;
+ 
+ #define SSTREAM_RETURN_IF_CLOSED(OS) \
+diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
+index 6d55574b293f5d65cd0fb922275ff664168e3c86..d64e9c238c4f0491904e6e0ed5846e65c9c1d1de 100644
+--- a/arch/RISCV/RISCVInstPrinter.c
++++ b/arch/RISCV/RISCVInstPrinter.c
+@@ -73,12 +73,6 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O);
+ #include "RISCVGenAsmWriter.inc"
+ #undef matchAliasPatterns
+ 
+-// Print architectural register names rather than the ABI names (such as x2
+-// instead of sp).
+-// TODO: Make RISCVInstPrinter_doGetRegisterName non-static so that this can a
+-// member.
+-static bool ArchRegNames;
+-
+ static bool isRealSyntax(const MCInst *MI)
+ {
+ 	return MI->csh->syntax & CS_OPT_SYNTAX_REAL;
+@@ -114,16 +108,17 @@ static bool isAliasDetail(const MCInst *MI)
+ 
+ const char *doGetRegisterName(MCRegister Reg)
+ {
+-	return getRegisterName(Reg, ArchRegNames ? RISCV_NoRegAltName :
+-						   RISCV_ABIRegAltName);
++	return getRegisterName(Reg, RISCV_ABIRegAltName);
+ }
+ 
+ static inline void printRegName(SStream *O, MCRegister Reg)
+ {
++	const char *name = getRegisterName(Reg, O->numeric_reg_names ?
++						    RISCV_NoRegAltName :
++						    RISCV_ABIRegAltName);
+ #if defined(CAPSTONE_RISCV_ONLY) && !defined(CAPSTONE_DIET)
+ 	if (O->markup_stream)
+ 		O = markup_OS(O, Markup_Register);
+-	const char *name = doGetRegisterName(Reg);
+ 	if ((unsigned)Reg - RISCV_X0 <= (unsigned)(RISCV_X31 - RISCV_X0) &&
+ 	    name[2] == '\0') {
+ 		SStream_concat0_small(O, name, 2);
+@@ -131,7 +126,7 @@ static inline void printRegName(SStream *O, MCRegister Reg)
+ 	}
+ 	SStream_concat0(O, name);
+ #else
+-	SStream_concat0(markup_OS(O, Markup_Register), doGetRegisterName(Reg));
++	SStream_concat0(markup_OS(O, Markup_Register), name);
+ #endif
+ }
+ 
+@@ -297,76 +292,35 @@ void printVTypeI(MCInst *MI, unsigned OpNo, SStream *O)
+ void printRlist(MCInst *MI, unsigned OpNo, SStream *O)
+ {
+ 	RISCV_add_cs_detail_0(MI, RISCV_OP_GROUP_Rlist, OpNo);
+-	unsigned Imm = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
++	const unsigned list = MCOperand_getImm(MCInst_getOperand(MI, OpNo));
+ 	SStream_concat0(O, "{");
+-	switch (Imm) {
+-	case RISCVZC_RLISTENCODE_RA:
+-		SStream_concat0(markup_OS(O, Markup_Register),
+-				(ArchRegNames ? "x1" : "ra"));
+-		break;
+-	case RISCVZC_RLISTENCODE_RA_S0:
+-		SStream_concat0(markup_OS(O, Markup_Register),
+-				(ArchRegNames ? "x1" : "ra"));
+-		SStream_concat0(O, ", ");
+-		SStream_concat0(markup_OS(O, Markup_Register),
+-				(ArchRegNames ? "x8" : "s0"));
+-		break;
+-	case RISCVZC_RLISTENCODE_RA_S0_S1:
+-		SStream_concat0(markup_OS(O, Markup_Register),
+-				(ArchRegNames ? "x1" : "ra"));
+-		SStream_concat0(O, ", ");
+-		SStream_concat0(markup_OS(O, Markup_Register),
+-				(ArchRegNames ? "x8" : "s0"));
+-		SStream_concat0(O, "-");
+-
+-		SStream_concat0(markup_OS(O, Markup_Register),
+-				(ArchRegNames ? "x9" : "s1"));
+-		break;
+-	case RISCVZC_RLISTENCODE_RA_S0_S2:
+-		SStream_concat0(markup_OS(O, Markup_Register),
+-				(ArchRegNames ? "x1" : "ra"));
+-		SStream_concat0(O, ", ");
+-		SStream_concat0(markup_OS(O, Markup_Register),
+-				(ArchRegNames ? "x8" : "s0"));
+-		SStream_concat0(O, "-");
+-
+-		SStream_concat0(markup_OS(O, Markup_Register),
+-				(ArchRegNames ? "x9" : "s2"));
+-		if (ArchRegNames) {
++	if (list >= RISCVZC_RLISTENCODE_RA &&
++	    list <= RISCVZC_RLISTENCODE_RA_S0_S11) {
++		printRegName(O, RISCV_X1);
++		if (list >= RISCVZC_RLISTENCODE_RA_S0) {
+ 			SStream_concat0(O, ", ");
+-			SStream_concat0(markup_OS(O, Markup_Register), "x18");
++			printRegName(O, RISCV_X8);
+ 		}
+-		break;
+-	case RISCVZC_RLISTENCODE_RA_S0_S3:
+-	case RISCVZC_RLISTENCODE_RA_S0_S4:
+-	case RISCVZC_RLISTENCODE_RA_S0_S5:
+-	case RISCVZC_RLISTENCODE_RA_S0_S6:
+-	case RISCVZC_RLISTENCODE_RA_S0_S7:
+-	case RISCVZC_RLISTENCODE_RA_S0_S8:
+-	case RISCVZC_RLISTENCODE_RA_S0_S9:
+-	case RISCVZC_RLISTENCODE_RA_S0_S11:
+-		SStream_concat0(markup_OS(O, Markup_Register),
+-				(ArchRegNames ? "x1" : "ra"));
+-		SStream_concat0(O, ", ");
+-		SStream_concat0(markup_OS(O, Markup_Register),
+-				(ArchRegNames ? "x8" : "s0"));
+-		SStream_concat0(O, "-");
+-
+-		if (ArchRegNames) {
+-			SStream_concat0(markup_OS(O, Markup_Register), "x9");
+-			SStream_concat0(O, ", ");
+-			SStream_concat0(markup_OS(O, Markup_Register), "x18");
++		if (list >= RISCVZC_RLISTENCODE_RA_S0_S1) {
+ 			SStream_concat0(O, "-");
++			/* The ABI range s0..s11 spans x8..x9 and x18..x27. */
++			const bool numeric = O->numeric_reg_names;
++			if (numeric && list >= RISCVZC_RLISTENCODE_RA_S0_S2) {
++				printRegName(O, RISCV_X9);
++				SStream_concat0(O, ", ");
++				if (list > RISCVZC_RLISTENCODE_RA_S0_S2) {
++					printRegName(O, RISCV_X18);
++					SStream_concat0(O, "-");
++				}
++			}
++			unsigned last = RISCV_X9;
++			if (list == RISCVZC_RLISTENCODE_RA_S0_S11)
++				last = RISCV_X27;
++			else if (list >= RISCVZC_RLISTENCODE_RA_S0_S2)
++				last = RISCV_X18 + (list - RISCVZC_RLISTENCODE_RA_S0_S2);
++			printRegName(O, last);
+ 		}
+-		SStream_concat0(
+-			markup_OS(O, Markup_Register),
+-			doGetRegisterName(
+-				RISCV_X19 +
+-				(Imm == RISCVZC_RLISTENCODE_RA_S0_S11 ?
+-					 8 :
+-					 Imm - RISCVZC_RLISTENCODE_RA_S0_S3)));
+-		break;
+-	default:
++	} else {
+ 		CS_ASSERT(0 && "invalid register list");
+ 	}
+ 	SStream_concat0(O, "}");
+@@ -444,6 +398,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
+ 				 void * /* MCRegisterInfo* */ info)
+ {
+ 	MI->MRI = (MCRegisterInfo *)info;
++	O->numeric_reg_names = (MI->csh->syntax & CS_OPT_SYNTAX_NOREGNAME) != 0;
+ 
+ 	MCInst_setIsAlias(MI, false);
+ 	bool usesAliasDetails = detail_is_set(MI) && isAliasDetail(MI) &&
+diff --git a/tests/unit/riscv_op_count_iter.c b/tests/unit/riscv_op_count_iter.c
+index 79f2fe93ead39854d7080a9911d8c4d66834b2e5..c8b0442b7859b8b5b5bef0aefe7d99b4a1f4a88e 100644
+--- a/tests/unit/riscv_op_count_iter.c
++++ b/tests/unit/riscv_op_count_iter.c
+@@ -87,10 +87,45 @@ static bool check_detail_syntax(cs_opt_value detail, cs_opt_value reference)
+ 	return ok;
+ }
+ 
++static bool check_register_names(bool numeric)
++{
++	static const uint8_t code[] = {
++		0x13, 0x85, 0x15, 0x00, /* addi a0, a1, 1 */
++		0x72, 0xbe, /* cm.popret {ra, s0-s2}, 32 */
++	};
++	csh handle;
++	cs_insn *insn = NULL;
++	if (cs_open(CS_ARCH_RISCV, CS_MODE_RISCV64 | CS_MODE_RISCV_ZCMP_ZCMT_ZCE,
++		    &handle) != CS_ERR_OK)
++		return false;
++	cs_opt_value syntax = numeric ? CS_OPT_SYNTAX_NOREGNAME :
++					CS_OPT_SYNTAX_DEFAULT;
++	bool ok = cs_option(handle, CS_OPT_SYNTAX, syntax) == CS_ERR_OK;
++	size_t count = ok ? cs_disasm(handle, code, sizeof(code), 0, 0, &insn) : 0;
++	ok = count == 2 &&
++	     strcmp(cs_reg_name(handle, RISCV_REG_X10),
++		    numeric ? "x10" : "a0") == 0 &&
++	     strcmp(insn[0].op_str,
++		    numeric ? "x10, x11, 1" : "a0, a1, 1") == 0 &&
++	     strcmp(insn[1].op_str, numeric ? "{x1, x8-x9, x18}, 0x20" :
++					      "{ra, s0-s2}, 0x20") == 0;
++	if (!ok && count == 2)
++		fprintf(stderr, "numeric=%d: %s / %s / %s\n", numeric,
++			cs_reg_name(handle, RISCV_REG_X10), insn[0].op_str,
++			insn[1].op_str);
++	cs_free(insn, count);
++	cs_close(&handle);
++	return ok;
++}
++
+ int main(void)
+ {
+ 	bool ret = true;
+ 	ret &= test_riscv_op_count_no_stale();
++	if (!cs_support(CS_SUPPORT_DIET)) {
++		ret &= check_register_names(false);
++		ret &= check_register_names(true);
++	}
+ 	ret &= check_detail_syntax(CS_OPT_DETAIL_REAL, CS_OPT_SYNTAX_REAL);
+ 	ret &= check_detail_syntax(CS_OPT_DETAIL_UNCOMPRESSED_REAL,
+ 				   CS_OPT_SYNTAX_UNCOMPRESSED_REAL);
