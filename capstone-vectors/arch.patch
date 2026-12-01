@@ -1,0 +1,41 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index efbbb77e82c1666e702a14fdb0a62a398df72f3a..9365d15b126ea03343057a80c71a6d85191acee6 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1159,7 +1159,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+         set(capstone_public_scalar_output ON)
+         set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
+-            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_SCALAR_ONLY>")
++            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_SCALAR_ONLY;X86_PUBLIC_ARCH_GATE>")
+     endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index b7193ef63f4fb9b7775c126bbdc9181043af5e4b..9e43fef36d7a39f8bbd626344bd261c508d323d7 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -16,7 +16,7 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ 					    cs_insn *insn, uint16_t *length,
+ 					    bool batch)
+ {
+-	if (!batch && handle->arch == CS_ARCH_X86 && handle->syntax == CS_OPT_SYNTAX_INTEL &&
++	if (!batch && handle->syntax == CS_OPT_SYNTAX_INTEL &&
+ 	    !handle->skipdata &&
+ 	    X86_trySimpleOutput(handle, code, size, insn, length))
+ 		return true;
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index b024c3b534699c0a8fac3b6e964fb6420c34cc5e..ca4b9ef0cc1d298539b46af00c7ac812c52bce19 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -189,6 +189,10 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ 		return true;
+ #endif
+ #ifdef CS_DECODE_OUTPUT_MISS
++#ifdef X86_PUBLIC_ARCH_GATE
++	if (handle->arch != CS_ARCH_X86)
++		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++#endif
+ 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
+ #elif defined(CS_PUBLIC_FIXED_RECORD)
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size,
