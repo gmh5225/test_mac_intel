@@ -24,7 +24,7 @@ def compare(work, cases, save, stages):
     target = FixedProgram(work, 'api', save)
     affinity = ['setarch',platform.machine(),'-R']
     times = {}
-    for name in ('putty-32-0.85','libmvec-amd64'):
+    for name in ('putty-32-0.85','libmvec-amd64','jpeg-avx2-i386'):
         _, file, index, bits = cases[name + '/0']
         spans = [tuple(map(int, line.split())) for line in index.read_text().splitlines()]
         start, = {address - off for off, length, address in spans}
