@@ -44,7 +44,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     end=re.search(r'^\s*\.size\s+'+caller+r',',asm[start:],re.M).start()+start
     body=asm[start:end]
     old='decodeVex2OrGenericScan';new='decodeScanResultGeneric'
-    changed,n=re.subn(r'(?m)^(\s*(?:jmpq?|b)\s+)'+old+r'(?=\s|@|$)',r'\g<1>'+new,body)
+    changed,n=re.subn(r'(?m)^(\s*(?:callq?|jmpq?|bl?)\s+)'+old+r'(?=\s|@|$)',r'\g<1>'+new,body)
     assert n=={'x86_64':1,'aarch64':2}[isa] and old not in changed,(isa,n,[l for l in body.splitlines()if old in l])
     proof=dict(isa=isa,compiler=get('clang','--version'),branch_count=n,original_assembly=sha(assembly),old_target=old,new_target=new)
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'guard-scan.cpp','-ldl','-o',w/'domain')

@@ -1,7 +1,7 @@
-name: Time source-built i386 scan paths with identical function locations
+name: Measure the i386 scan continuation across native call and branch encodings
 on:
   push:
-    branches: [codex/public-scan-assembly-control]
+    branches: [codex/public-scan-assembly-call]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-scan-assembly-control-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-scan-assembly-call-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
