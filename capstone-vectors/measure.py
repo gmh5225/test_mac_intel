@@ -98,11 +98,23 @@ try:
     run('cmake','-G','Ninja Multi-Config','-S',base,'-B',multibuild,'-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_CONFIGURATION_TYPES=Debug;Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF')
     suites={}
     assert sha(lib)==rd(r/'base-images.json')[platform.machine()]['archive']
-    for st in ('base','cursor','record'):
+    for st in ('base','fields','pairs'):
         if st!='base':
             patch=r/(st+'.patch');expected=stages[st];assert sha(patch)==expected['increment_sha256']
             if patch.stat().st_size:run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==expected['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        # Compile the underlying reader with the stage's options on this native CPU, and keep timing binaries untouched.
+        flags={'base':[],'fields':['-DX86_FIXED_VEX_MEMORY_BYTES'],'pairs':['-DX86_VEX_HEX_BYTE_PAIRS']}[st]
+        label='baseline' if st=='base' else 'candidate'
+        probe=(r/'wrap.c').read_text().replace('NAME',label);(w/'wrap.c').write_text(probe)
+        run('clang','-std=c11','-O2','-DNDEBUG','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',*flags,'-c',w/'wrap.c','-o',w/(st+'-writer.o'))
+        if st!='base':
+            checks={}
+            for name in ('guard','displacement'):
+                run('clang','-std=c11','-D_DEFAULT_SOURCE','-O2','-I',base/'include',r/(name+'.c'),w/'base-writer.o',w/(st+'-writer.o'),'-o',w/'writer-check')
+                checks[name]=list(map(int,get(w/'writer-check').split()))
+            assert checks=={'guard':[319488,13526,305962],'displacement':[2131154]},checks
+            save('writer-domain-'+st,checks)
         suites[st]={}
         for config in configs:
             run('cmake','--build',multibuild,'--config',config,'--target',*units,'--parallel','4')
@@ -133,7 +145,7 @@ try:
             if mode!=0:continue
             n=key.rsplit('/',1)[0];outputs[st][n]=[list(map(int,get(w/'compare',*pair,data,index,bits,str(i)).split()))for i in range(8)]
         save('record-comparisons',outputs)
-    assert all(v==states['record']for v in states.values()) and all(v==outputs['record']for v in outputs.values())
-    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['record'].values()for x in row),domains=states,object_clients=suites,private_i386=private,public_vex=vex,option_transitions=switches))
+    assert all(v==states['pairs']for v in states.values()) and all(v==outputs['pairs']for v in outputs.values())
+    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['pairs'].values()for x in row),domains=states,object_clients=suites,private_i386=private,public_vex=vex,option_transitions=switches))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
