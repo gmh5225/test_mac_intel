@@ -1,7 +1,7 @@
 {
-  "capstone": "8c2f9001f355dc8c5e69b6bd938f378846a2abd8",
+  "capstone": "9794e5b43203c7481439b1f4ff528222ed44c372",
   "iced": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
-  "neverd_recipe": "19e4770f2e6c193227e6e765c8d793dcbc2f8491",
+  "neverd_recipe": "83dc7b08fa7d90dd8dfc483161840d124e67c7e0",
   "profiler_revision": "792cbae169eabfe83cab5fcb3e6541b9ec24f733",
   "profiler": {
     "tools/neverd-bench/sigprof/sigprof.cpp": "96046bca9fc7fe523a7b0e027f8303e839a0997ea43bcefbfc4e749edb5e1404",
@@ -76,8 +76,8 @@
       }
     },
     "x86_64": {
-      "archive": "e4d4b32081151a28f2a7cf0cf2f1806038c9d86fcbb1406ed0828ea76dcc29ae",
-      "score_program": "efdd9d74cb405cbc1df4b9dc41e94efd44199cd0d9ec27dcff448a10903fa45a",
+      "archive": "40a760a075ff5d88a8576563dda2e9764a8183fbdb3a323587ef24f85ca5840c",
+      "score_program": "0600c2dfd8213fce53b80503d13759bbba5d5fcbf648997dc5f3d1cedcbb3659",
       "objects": {
         "cs.c.o": "757cceeec3f84c8b9a5f5cb73c25426c2ae97291160cb54834262cae49f58107",
         "Mapping.c.o": "39633ca47a2fea208923a85567f43a2a3437df548ea8ba48e4057e5fed77c649",
@@ -133,11 +133,11 @@
         "AliasMapping.c.o": "cf5c8a06157b268b384f728d83ca7238cccbe1b86e9c05024b82898952b29148",
         "X86BatchScan.c.o": "f394ce47741d1fc0570e53ee5b1141d99402ad0b414e469215f93fa8d3f24264",
         "X86MemoryFallback32.c.o": "6bdd793043e6692cdd22329076372663b464bdc47a2ca4daec349ff8cada1f9c",
-        "X86VectorFallback64.c.o": "5405aa0989770837c1f4d78562ac3701a990a74429ef0a71603792cc50b42b37",
+        "X86VectorFallback64.c.o": "d9d6433642cc681cffbb8322c7abf60ba039df58c03be0caf507dd7df8337600",
         "X86VexRegisterImmediate.c.o": "df56542cf951a52b5abd7f2b089ec7d1ca22476523f7b53bff6888cf43c6b159",
         "X86PlainEvexOutput.c.o": "c63815f1bc7ba3b24f97b3b86f01cd19b4060eae73589a930237800b26f6e6e5",
         "X86RegisterFallback32.c.o": "d15b62a510b36faa20fdab732e2f51c0c6a88957ed18993997ffef13aba1b3ad",
-        "X86Vex3MemoryOutput.c.o": "e8685c88d83a67f24618c65e9ce16eb7a7a4a387f6f2142f9be40e4c7d1bf464",
+        "X86Vex3MemoryOutput.c.o": "79b5e2c62fa4b9669de91868b3dccd8c3ce955c41b4aebf2cb4db9c4dda1bfcf",
         "AliasPatternLookup.c.o": "cee63c941aff4a9f4a923506715db3961c648ca078ae849e1fbc876e0a707238",
         "ARMFormattedChar.c.o": "e64cdfa35f2cb9c414b061e21a57948dc942e5df9e2319bc447f197679d5437d"
       }
@@ -148,5 +148,13 @@
     "parent": "f0f184148149da6046a6500f9f5533bb07ed001c",
     "tree": "786814e1b854983219fcc11381fc0fe06dc500a4",
     "sha256": "8887763db9679ed8f6724f71b4394ab67f936f4879233f28638caf7a7db446e6"
-  }
+  },
+  "modes": [
+    "Intel text",
+    "Intel text with detail"
+  ],
+  "benchmark_modes": [
+    1,
+    2
+  ]
 }

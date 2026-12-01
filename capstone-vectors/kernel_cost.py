@@ -46,8 +46,8 @@ def profile(r,w,cases,save,manifest):
             assert tally[family]>.55*len(rows) and len(rows)>150,controls
         save('libc-controls',controls)
         names=tuple(dict.fromkeys(key.split('/')[0] for key in cases));assert len(names)==9
-        engines=('private','capstone','iced')
-        tags=[(name,mode,engine)for name in names for mode in ('0',)for engine in engines]
+        engines=('private','capstone','fast','iced')
+        tags=[(name,mode,engine)for name in names for mode in ('1','2')for engine in engines]
         data={}
         for tag in tags:
             once=bare(tag,1)
@@ -56,7 +56,7 @@ def profile(r,w,cases,save,manifest):
             assert once[2]>0 and once[2]*reps==repeated[2]
             data[tag]=dict(reps=reps,once=once[2:],check=repeated[2:],timings=[repeated[:2]],epochs=[])
         for name in names:
-            for mode in ('0',):
+            for mode in ('1','2'):
                 assert len({tuple(data[name,mode,e]['once'][:3])for e in engines})==1
         rng=random.Random(host+os.environ['GITHUB_RUN_ID'])
         for hz in (997,619,461):
