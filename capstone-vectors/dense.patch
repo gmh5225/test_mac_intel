@@ -1,0 +1,53 @@
+diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
+index 68c19d1465fc77330d7573d2c16fa02a77b119f9..df9030e74385fe2e731aef99eecbb9317f24482a 100644
+--- a/arch/X86/X86GenMappingCounts.inc
++++ b/arch/X86/X86GenMappingCounts.inc
+@@ -4,6 +4,7 @@
+ #define X86_MAPPING_IMPLICIT_REPAIR (1U << 14)
+ 
+ #ifdef CAPSTONE_X86_REDUCE
++#define X86_FIRST_DETAIL_OPCODE X86_AAA
+ static const uint16_t x86_mapping_counts[] = {
+ 	1024, // X86_AAA
+ 	1024, // X86_AAD8i8
+@@ -1556,6 +1557,7 @@ static const uint16_t x86_mapping_counts[] = {
+ 	1024, // X86_MOVSX16rr32
+ };
+ #else
++#define X86_FIRST_DETAIL_OPCODE X86_AAA
+ static const uint16_t x86_mapping_counts[] = {
+ 	1024, // X86_AAA
+ 	1024, // X86_AAD8i8
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 49837a5e104df77764745cf806ae464fde504fa2..3082c38a23ba865121f2c286c994b3c0632a1c2c 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -10320,8 +10320,13 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+ 	if (X86_get_insn_id_no_detail(h, insn, id))
+ 		return;
+ 
++#ifdef X86_FIRST_DETAIL_OPCODE
++	/* A contiguous canonical mapping needs one unsigned range check. */
++	i = id - X86_FIRST_DETAIL_OPCODE;
++#else
+ 	i = find_insn_h(h, id);
+-	if (i != -1) {
++#endif
++	if (i < ARR_SIZE(insns)) {
+ 		insn->id = insns[i].mapid;
+ 
+ 		if (h->detail_opt) {
+diff --git a/suite/synctools/x86_mapping_counts.py b/suite/synctools/x86_mapping_counts.py
+index dba05bbae0b52536cdf841336b21e545808d24c1..e74ea6fc3710db0ba3f2a2b9ab2ab9b676ae6947 100644
+--- a/suite/synctools/x86_mapping_counts.py
++++ b/suite/synctools/x86_mapping_counts.py
+@@ -123,6 +123,9 @@ def generate(directory, suffix):
+     )
+     previous = -1
+     rows = entries(source)
++    first = enum[rows[0][1]]
++    if all(enum[row[1]] == first + i for i, row in enumerate(rows)):
++        lines.insert(0, f"#define X86_FIRST_DETAIL_OPCODE {rows[0][1]}")
+     for row in rows:
+         family = re.fullmatch(r"X86_(VPCMPU?[BWDQ])Z\w+", row[1])
+         if family:

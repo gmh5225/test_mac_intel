@@ -6,7 +6,7 @@
 #include <capstone/capstone.h>
 
 extern unsigned long long probe_counts[4];
-
+extern int verify_mapping(csh handle);
 
 static uint64_t digest(uint64_t value, const void *buffer, size_t length)
 {
@@ -25,11 +25,15 @@ int main(int argc, char **argv)
 					CS_MODE_32 : CS_MODE_64;
 	if (cs_open(CS_ARCH_X86, mode, &handle) != CS_ERR_OK)
 		return 3;
+	if (argc == 2) {
+		const int result = verify_mapping(handle);
+		cs_close(&handle);
+		return result;
+	}
 	if (argc != 5)
 		return 4;
 	const bool detail = !strcmp(argv[4], "2");
-	if (cs_option(handle, CS_OPT_TEXT, !strcmp(argv[4], "0") ? CS_OPT_OFF : CS_OPT_ON) ||
-	    cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_INTEL) ||
+	if (cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_INTEL) ||
 	    cs_option(handle, CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF))
 		return 5;
 	FILE *input = fopen(argv[1], "rb"), *index = fopen(argv[2], "r");

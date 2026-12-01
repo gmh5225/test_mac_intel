@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'late', 'tail')
+    stages=('base', 'dense', 'packed')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -36,7 +36,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from public_clients import link
         link(r,w,base,lib,flags,stage,save)
-        from scan_counts import measure
+        from counts import measure
         measure(r,w,base,build,lib,stage,cases,save)
         assert sha(lib)==images[stage]['archive']
 
@@ -107,8 +107,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        expected={'X86DisassemblerDecoder.c.o'}
-        if a=='base' and x['X86BatchScan.c.o']!=y['X86BatchScan.c.o']:expected.add('X86BatchScan.c.o')
+        expected={'X86Mapping.c.o'} | ({'X86DisassemblerDecoder.c.o'} if b=='packed' else set())
         assert delta==expected,(a,b,delta,expected)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
