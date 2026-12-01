@@ -1,7 +1,7 @@
-name: Verify VEX2 memory output on the published displacement formatter (domain)
+name: Test direct lookup of uncached x86 mapping rows (domain)
 on:
   push:
-    branches: [codex/vex2-published-displacements-domain]
+    branches: [codex/mapping-tail-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex2-published-displacements-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mapping-tail-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

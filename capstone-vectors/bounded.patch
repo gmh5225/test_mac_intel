@@ -1,0 +1,18 @@
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 49837a5e104df77764745cf806ae464fde504fa2..c54cf2bc22a7eae491fb1c7bb6b89a921477f925 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -10267,7 +10267,12 @@ unsigned int find_insn(unsigned int id)
+ 		// not found
+ 		return -1;
+ 
+-	left = 0;
++	/* Sorted distinct IDs can rise by at least one per row. This
++	 * bounds the first possible row and locates a dense suffix directly. */
++	const unsigned int distance = insns[right].id - id;
++	left = distance < right ? right - distance : 0;
++	if (insns[left].id == id)
++		return left;
+ 
+ 	while (left <= right) {
+ 		m = (left + right) / 2;
