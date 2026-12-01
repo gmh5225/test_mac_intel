@@ -1,7 +1,7 @@
-name: Attribute real formatter CPU costs with independently sampled user call chains
+name: Measure user CPU cost and validated call chains inside real formatter loops
 on:
   push:
-    branches: [codex/timed-user-dwarf-stacks]
+    branches: [codex/timed-interrupted-formatter-pcs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: timed-user-dwarf-stacks-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: windowed-formatter-stacks-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

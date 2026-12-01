@@ -51,17 +51,18 @@ class Module:
         for flags in ([], ["-D"]):
             self.dynamic_only = bool(flags)
             listing = subprocess.run(
-                ["nm", "-C", "-n", "--defined-only", *flags, path],
+                ["nm", "-C", "-n", "-S", "--defined-only", *flags, path],
                 capture_output=True, text=True).stdout
             for line in listing.splitlines():
-                field = line.split(" ", 2)
-                if len(field) == 3 and field[1] in "tTwW" and field[0]:
-                    symbols.append((int(field[0], 16), field[2]))
+                field=line.split(None,3)
+                if len(field)==4 and field[2] in ('t','T','w','W','i','I'):
+                    symbols.append((int(field[0],16),int(field[1],16),field[3]))
             if symbols:
                 break
         symbols.sort()
-        self.addresses = [address for address, _ in symbols]
-        self.names = [name for _, name in symbols]
+        self.addresses = [address for address, size, name in symbols]
+        self.sizes = [size for address, size, name in symbols]
+        self.names = [name for address, size, name in symbols]
 
     def name_at(self, file_offset: int) -> str | None:
         for offset, vaddr, size in self.loads:
@@ -73,7 +74,7 @@ class Module:
         index = bisect.bisect_right(self.addresses, address) - 1
         if index < 0:
             return None
-        if self.dynamic_only and address - self.addresses[index] > DISTANT_EXPORT:
+        if address >= self.addresses[index] + self.sizes[index]:
             return f"<{Path(self.path).name}+{address:#x}>"
         return self.names[index]
 
