@@ -1,0 +1,18 @@
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 111f33e12a951e4c3d3b19a89138be0d71fe6f86..2483ae69e7fdc3396b8c23a42a84a8d32cc0407e 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12595,11 +12595,8 @@ static void repair_avx_broadcast(cs_x86_op *memory, const SStream *assembly)
+ {
+ 	x86_avx_bcast broadcast = X86_AVX_BCAST_INVALID;
+ 	const char *p = assembly->buffer;
+-	while ((p = strchr(p, '{')) != NULL) {
+-		++p;
+-		if (strncmp(p, "1to", 3) != 0)
+-			continue;
+-		p += 3;
++	while ((p = strstr(p, "{1to")) != NULL) {
++		p += 4;
+ 		/* A custom formatter can emit several decorators. Preserve the
+ 		 * largest recognized broadcast anywhere in the original text. */
+ 		switch (*p) {

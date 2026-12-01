@@ -1,22 +1,28 @@
-"""Count slow-scan attempts and successful VEX2 projections in an untimed image."""
-def one(s,a,b):assert s.count(a)==1,(a,s.count(a));return s.replace(a,b)
-def instrument(source,stage,force=False):
-    a='#include "X86Mapping.h"'
-    exports='''
-__attribute__((visibility("default"))) unsigned long long probe_counts[4];
-__attribute__((visibility("default"))) unsigned long long count_vex2(bool hit)
+"""Count full-string searches separately from fixed-width comparisons in a companion library."""
+bridge=r'''
+__attribute__((visibility("default"))) void probe_broadcast(cs_x86_op *op, const char *raw, size_t index)
 {
-	return probe_counts[hit ? 3 : 2];
+    SStream s;
+    memcpy(s.buffer,raw,sizeof(s.buffer));
+    s.index=index;
+    repair_avx_broadcast(op,&s);
 }
+int verify_mapping(csh h) { (void)h; return 0; }
 '''
-    if force and stage!='base':
-        exports+='\n#define '+('X86_PUBLIC_VEX2_SCAN32' if stage=='late' else 'X86_PUBLIC_VEX2_TAIL32')+'\n'
-    s=one(source,a,a+'\n'+exports)
-    a='cs_mode mode, MCInst *instr, uint16_t *size)\n{\n\tInternalInstruction insn = { 0 };'
-    s=one(s,a,a+'\n\t++probe_counts[0];\n\tif (mode == CS_MODE_32 && code_len > 1 && code[0] == 0xc5 && (code[1] & 0xc0) == 0xc0)\n\t\t++probe_counts[1];')
-    if stage!='base':
-        a='/* In 32-bit mode C5 introduces LDS';s=one(s,a,'++probe_counts[2];\n\t'+a)
-        a='const uint32_t word = readVex2Plan(code, code_len);\n\tif (!word)\n\t\treturn false;'
-        s=one(s,a,a+'\n\t++probe_counts[3];')
-        if stage=='mutant':s=one(s,'result->opcode_pub = word >> 8;','result->opcode_pub = (word >> 8) + 1;')
-    return s
+def instrument(code,stage):
+    a=code.index('static void repair_avx_broadcast(');b=code.index('\nstatic void repair_vpcmp_id',a)
+    body=code[a:b];needle='x86_avx_bcast broadcast = X86_AVX_BCAST_INVALID;';assert body.count(needle)==1
+    if stage=='mutant':
+        change='memory->avx_bcast = X86_AVX_BCAST_16;';assert body.count(change)==1
+        body=body.replace(change,'memory->avx_bcast = X86_AVX_BCAST_2;')
+    body=body.replace('strchr(','SEARCH_CHAR(').replace('strstr(','SEARCH_STRING(')
+    pre='''unsigned long long probe_counts[4];
+#define SEARCH_CHAR(s,c) (++probe_counts[3], strchr((s),(c)))
+#define SEARCH_STRING(s,t) (++probe_counts[3], strstr((s),(t)))
+'''
+    body=body.replace(needle,needle+'''
+	++probe_counts[0];
+	probe_counts[1] += strchr(assembly->buffer, '{') != NULL;
+	probe_counts[2] += strstr(assembly->buffer, "{1to") != NULL;''')
+    return code[:a]+pre+body+'\n#undef SEARCH_STRING\n#undef SEARCH_CHAR\n'+bridge+code[b:]
+
