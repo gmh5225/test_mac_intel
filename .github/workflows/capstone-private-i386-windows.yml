@@ -1,7 +1,7 @@
-name: Qualify late VEX2 records in the existing out-of-line memory reader (portable)
+name: Verify VEX2 memory output on the published displacement formatter (portable)
 on:
   push:
-    branches: [codex/vex-memory-owned-portable]
+    branches: [codex/vex2-published-displacements-portable]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: acd3662e8935f7ab7927d84d7a850b899904aafd
+          ref: 8c2f9001f355dc8c5e69b6bd938f378846a2abd8
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vex-memory-owned-portable-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: vex2-published-displacements-portable-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
