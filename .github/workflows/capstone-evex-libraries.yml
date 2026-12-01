@@ -1,7 +1,7 @@
-name: Check complete RISC-V register spellings across native and real programs (programs)
+name: Check bound RISC-V register name pools with real mixed programs (programs)
 on:
   push:
-    branches: [codex/riscv-complete-spellings-programs]
+    branches: [codex/riscv-register-pool-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: acd3662e8935f7ab7927d84d7a850b899904aafd
+          ref: 9794e5b43203c7481439b1f4ff528222ed44c372
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: e6db57857f45e1ca7179381a72055f0ecb0a2ae6
+          ref: 83dc7b08fa7d90dd8dfc483161840d124e67c7e0
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-complete-spellings-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-register-pool-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
