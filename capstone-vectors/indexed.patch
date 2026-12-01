@@ -1,0 +1,197 @@
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index c9c64e98f5af51a4fba3bea0b0a4faa341efc85a..2c58ccc2895f385193ccce146ebaed1ca37d3473 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -89,6 +89,11 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
+ 		      bool wide);
+ 
++/* AMD64 VEX2 register addressing with at least four available bytes. */
++CAPSTONE_INTERNAL bool X86_writeVex2SignMask(cs_struct *handle,
++					 const uint8_t *code, cs_insn *insn,
++					 uint16_t *insn_size);
++
+ /* The caller has identified a three-byte VEX prefix in the fixed-mode iterator. */
+ CAPSTONE_INTERNAL bool
+ X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+index e6941d7f3bdf86b6ced97f002e3e7c60cc4d4507..646134dc6e571474246c2e9983cd0a654aa82c99 100644
+--- a/arch/X86/X86Vex3MemoryOutput.c
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -28,9 +28,14 @@ X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    cs_insn *insn, uint16_t *insn_size,
+ 		    const struct X86SimpleRegister regs[4][16], bool wide)
+ {
+-	if (code[0] == 0xc5)
+-		return wide && writeVex2MemoryMiss(handle, code, size, insn,
+-						   insn_size, regs[3]);
++	if (code[0] == 0xc5) {
++		if (!wide || size < 4)
++			return false;
++		if (code[3] >= 0xc0)
++			return X86_writeVex2SignMask(handle, code, insn, insn_size);
++		return writeVex2MemoryMiss(handle, code, size, insn,
++					   insn_size, regs[3]);
++	}
+ 	if (wide && size >= 5 && code[4] < 0xc0) {
+ 		return !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+ 		       writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
+diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
+index 1cd2eef74435c18456a968f0f785b27dc241f844..c7fe66bf1a430581c759fdc11999f242cac604e6 100644
+--- a/arch/X86/X86VexRegisterImmediate.c
++++ b/arch/X86/X86VexRegisterImmediate.c
+@@ -26,51 +26,27 @@ struct VexRegisterImmediateRow {
+ };
+ #include "X86GenVexRegisterImmediates.inc"
+ 
+-/* Both iterators have identified C4 in their fixed address mode. */
+-bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+-				   size_t size, cs_insn *insn,
+-				   uint16_t *insn_size,
+-				   const struct X86SimpleRegister regs[4][16],
+-				   bool wide)
++static inline bool writeVexRegisterRecord(const uint8_t *code, cs_insn *insn,
++					  uint16_t *insn_size,
++					  const struct VexRegisterImmediateRow *row,
++					  const struct X86SimpleRegister regs[4][16],
++					  unsigned prefix, unsigned src,
++					  bool immediate, bool wide)
+ {
+ #ifdef X86_VEX3_SIGN_MASK_RECORD
+ 	(void)regs;
+-	if (size < 5 || code[4] < 0xc0)
+-#else
+-	if (size < 6 || (code[1] & 31) != 3 || code[4] < 0xc0)
+ #endif
+-		return false;
+-	const unsigned flags = code[2];
+-	const unsigned src = (~flags >> 3) & 15;
+-	if (!wide && (code[1] != 0xe3 || src >= 8))
+-		return false;
+-	const unsigned form = vex_immediate_opcodes[wide][code[3]];
+-	const unsigned key = ((flags >> 4) & 8) | (flags & 7);
+-	const unsigned index = vex_immediate_prefixes[form][key];
+-	if (!index)
+-		return false;
+-	const struct VexRegisterImmediateRow *row =
+-		&vex_immediate_rows[index - 1];
+-#ifdef X86_VEX3_SIGN_MASK_RECORD
+-	/* The two opcode sets are disjoint. The selected row owns the map
+-	 * and determines whether byte 5 is readable. */
+-	const bool immediate = row->instruction.immediate;
+-	if ((code[1] & 31) != (immediate ? 3 : 1) || size < 5u + immediate)
+-		return false;
+-#else
+-	const bool immediate = true;
+-#endif
+-	if ((!row->uses_vvvv && src) || X86_OUTPUT_UNSUPPORTED(handle, false))
+-		return false;
+ 	const struct VectorOutputRow *record = &row->instruction;
+-	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
+-	const unsigned mr = code[4];
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 2 ? 4 : 7);
++	const unsigned mr = code[prefix + 1];
+ 	const unsigned numbers[] = { ((mr >> 3) & 7) | ((rxb & 4) << 1), src,
+ 				     (mr & 7) | ((rxb & 1) << 3) };
+ 	insn->id = record->id;
+-	*insn_size = insn->size = 5 + immediate;
++	*insn_size = insn->size = (uint16_t)(prefix + 2 + immediate);
+ 	if (immediate)
+ 		memcpy(insn->bytes, code, 6);
++	else if (prefix == 2)
++		memcpy(insn->bytes, code, 4);
+ 	else
+ 		memcpy(insn->bytes, code, 5);
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+@@ -83,11 +59,12 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ 		detail->groups_count = record->group_count;
+ 		memcpy(detail->groups, record->groups, sizeof(record->groups));
+ 		x = &detail->x86;
+-		memcpy(x->opcode, code, 3);
+-		x->rex = wide ? (uint8_t)(0x40 | ((flags >> 4) & 8) | rxb) : 0;
++		memcpy(x->opcode, code, prefix);
++		const unsigned w = prefix == 3 ? (code[2] >> 4) & 8 : 0;
++		x->rex = wide ? (uint8_t)(0x40 | w | rxb) : 0;
+ 		x->addr_size = wide ? 8 : 4;
+ 		x->modrm = (uint8_t)mr;
+-		x->encoding.modrm_offset = 4;
++		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
+ 		if (immediate) {
+ 			x->encoding.imm_offset = 5;
+ 			x->encoding.imm_size = 1;
+@@ -147,5 +124,75 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+ #endif
+ 	return true;
+ }
++
++/* Both iterators have identified C4 in their fixed address mode. */
++bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
++				   size_t size, cs_insn *insn,
++				   uint16_t *insn_size,
++				   const struct X86SimpleRegister regs[4][16],
++				   bool wide)
++{
++#ifdef X86_VEX3_SIGN_MASK_RECORD
++	if (size < 5 || code[4] < 0xc0)
++#else
++	if (size < 6 || (code[1] & 31) != 3 || code[4] < 0xc0)
++#endif
++		return false;
++	const unsigned flags = code[2];
++	const unsigned src = (~flags >> 3) & 15;
++	if (!wide && (code[1] != 0xe3 || src >= 8))
++		return false;
++	const unsigned form = vex_immediate_opcodes[wide][code[3]];
++	const unsigned key = ((flags >> 4) & 8) | (flags & 7);
++	const unsigned index = vex_immediate_prefixes[form][key];
++	if (!index)
++		return false;
++	const struct VexRegisterImmediateRow *row =
++		&vex_immediate_rows[index - 1];
++#ifdef X86_VEX3_SIGN_MASK_RECORD
++	/* The two opcode sets are disjoint. The selected row owns the map
++	 * and determines whether byte 5 is readable. */
++	const bool immediate = row->instruction.immediate;
++	if ((code[1] & 31) != (immediate ? 3 : 1) || size < 5u + immediate)
++		return false;
++#else
++	const bool immediate = true;
++#endif
++	if ((!row->uses_vvvv && src) || X86_OUTPUT_UNSUPPORTED(handle, false))
++		return false;
++	return writeVexRegisterRecord(code, insn, insn_size, row, regs, 3, src,
++				      immediate, wide);
++}
++
++/* The AMD64 fallback checked four bytes and register addressing. A VEX2
++ * encoding selects map 1 and has no X, B or W extension bits. */
++bool X86_writeVex2SignMask(cs_struct *handle, const uint8_t *code,
++			   cs_insn *insn, uint16_t *insn_size)
++{
++#ifdef X86_VEX3_SIGN_MASK_RECORD
++	const unsigned flags = code[1];
++	if ((flags & 0x78) != 0x78)
++		return false;
++	const unsigned form = vex_immediate_opcodes[1][code[2]];
++	const unsigned index = vex_immediate_prefixes[form][flags & 7];
++	if (!index)
++		return false;
++	const struct VexRegisterImmediateRow *row =
++		&vex_immediate_rows[index - 1];
++	/* Immediate rows belong to map 3. The other generated rows are
++	 * register sign masks with reserved vvvv. */
++	if (row->instruction.immediate || X86_OUTPUT_UNSUPPORTED(handle, false))
++		return false;
++	return writeVexRegisterRecord(code, insn, insn_size, row, NULL, 2, 0,
++				      false, true);
++#else
++	(void)handle;
++	(void)code;
++	(void)insn;
++	(void)insn_size;
++	return false;
++#endif
++}
++
+ #endif
+ #endif
