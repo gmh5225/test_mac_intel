@@ -1,7 +1,7 @@
-name: Verify the cold i386 public VEX2 scanner on JPEG, PE32 and mixed clients (programs)
+name: Compare bounded broadcast decorator searches with public and private clients (programs)
 on:
   push:
-    branches: [codex/released-public-vex2-scan-programs]
+    branches: [codex/broadcast-search-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: released-public-vex2-scan-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: broadcast-search-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
