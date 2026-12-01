@@ -1,7 +1,7 @@
-name: Profile the shipped Intel text and detail paths against both iced formatters
+name: Measure which direct calls account for libc time in the released formatter
 on:
   push:
-    branches: [codex/shipping-formatter-instruction-profiles]
+    branches: [codex/libc-formatter-callers]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shipping-formatter-instruction-profiles-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: libc-formatter-callers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

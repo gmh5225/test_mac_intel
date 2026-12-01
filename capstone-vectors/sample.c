@@ -16,7 +16,8 @@
 enum { capacity = 16384, max_frames = 24, max_segments = 256 };
 static volatile sig_atomic_t count;
 static unsigned calls, nr_segments;
-static uintptr_t stack_low, stack_high;
+static uintptr_t stack_low, stack_high, libc_start, libc_end;
+static uintptr_t return_ips[capacity];
 static struct { uintptr_t low, high; } segments[max_segments];
 static struct { unsigned depth; uintptr_t ip[max_frames]; } records[capacity];
 
@@ -32,6 +33,10 @@ static int remember_code(struct dl_phdr_info *info, size_t size, void *data)
             _exit(85);
         segments[nr_segments].low = info->dlpi_addr + p->p_vaddr;
         segments[nr_segments++].high = info->dlpi_addr + p->p_vaddr + p->p_memsz;
+        if (info->dlpi_name && strstr(info->dlpi_name, "/libc.so.6")) {
+            libc_start = info->dlpi_addr + p->p_vaddr;
+            libc_end = libc_start + p->p_memsz;
+        }
     }
     return 0;
 }
@@ -60,6 +65,14 @@ static void capture(int sig, siginfo_t *info, void *ctx)
     if (n >= capacity)
         _exit(81);
     records[n].ip[0] = pc;
+    if (libc_start <= pc && pc < libc_end) {
+#if defined(__x86_64__)
+        if (sp >= stack_low && sp <= stack_high-sizeof(uintptr_t))
+            memcpy(&return_ips[n], (const void*)sp, sizeof(uintptr_t));
+#elif defined(__aarch64__)
+        return_ips[n] = uc->uc_mcontext.regs[30];
+#endif
+    }
     unsigned depth = 1;
     if (sp >= stack_low && sp < stack_high) {
         while (depth < max_frames && fp >= sp && fp <= stack_high - 2 * sizeof(uintptr_t) && !(fp % sizeof(uintptr_t))) {
@@ -119,6 +132,8 @@ __attribute__((destructor)) static void save_records(void)
             _exit(91);
     }
     if (fclose(out)) _exit(92);
+    out = fopen(getenv("BENCH_RETURN_FILE"), "wb");
+    if (!out || fwrite(return_ips, sizeof(*return_ips), count, out) != (unsigned)count || fclose(out)) _exit(96);
     FILE *maps = fopen("/proc/self/maps","r");
     out = fopen(getenv("BENCH_MAP_FILE"),"w");
     if (!maps || !out) _exit(94);

@@ -19,14 +19,22 @@ def profile(r,w,cases,save,manifest):
     sp.run(['clang','-O2','-fno-omit-frame-pointer','-mno-omit-leaf-frame-pointer','-fno-builtin-clock',r/'smoke.c','-o',w/'smoke'],check=True)
     from instruction_pcs import InstructionLocations
     sites=InstructionLocations(runner)
+    from callers import DirectCalls
+    readers={runner:DirectCalls(runner,sites)}
+
     def record(cmd,hz,nice=False):
-        trace=w/'capture.bin';maps=w/'capture.maps'
+        trace=w/'capture.bin';maps=w/'capture.maps';links=w/'returns.bin'
         captured=sp.run([*prefix,'env','LD_PRELOAD='+str(w/'sample.so'),'BENCH_SAMPLE_FILE='+str(trace),
-                         'BENCH_MAP_FILE='+str(maps),'SAMPLE_HZ='+str(hz),*cmd],text=True,capture_output=True,check=True,timeout=55)
+                         'BENCH_MAP_FILE='+str(maps),'BENCH_RETURN_FILE='+str(links),'SAMPLE_HZ='+str(hz),*cmd],text=True,capture_output=True,check=True,timeout=55)
         import struct
         magic,count,dropped=struct.unpack('<3Q',trace.read_bytes()[:24]);assert magic==0x4e44505246 and dropped==0
         samples=[stack for _,_,stack in load(str(trace))];assert count==len(samples)
         example=sites.sample(trace, maps) if cmd[0]==runner else repr(samples[:3])
+        if cmd[0] in readers:
+            matched=readers[cmd[0]].count(trace,maps,links,samples)
+            if cmd[0]==runner:example['calls']=matched
+            else:example=matched
+        links.unlink()
         trace.unlink();maps.unlink()
         return captured.stdout,samples,count,example
     permission=Path('/proc/sys/kernel/perf_event_paranoid')
@@ -37,15 +45,17 @@ def profile(r,w,cases,save,manifest):
         stacked=sum('burn' in s and 'call_burn' in s for s in active)
         save('sampler-control',dict(method='SIGPROF PC and bounded frame-pointer chains',active=len(active),idle=len(off),known_chain=stacked,example=example))
         assert len(active)>=90 and stacked>=len(active)*.8 and len(off)<len(active)/15,(len(active),stacked,len(off),example)
-        sp.run(['clang','-O2','-std=c11','-fno-builtin',r/'libc-control.c','-o',w/'libc-control'],check=True)
-        controls={}
-        for arg,family in [('clear','memset'),('copy','memcpy/memmove')]:
-            _,rows,_,_=record([w/'libc-control','m'if family=='memset'else 'c'],997)
+        sp.run(['clang','-O2','-std=c11','-fno-builtin','-no-pie',r/'libc-control.c','-o',w/'libc-control'],check=True)
+        readers[w/'libc-control']=DirectCalls(w/'libc-control');controls={}
+        for arg,family in [('clear','memset'),('copy','memcpy/memmove'),('len','strlen/strnlen')]:
+            _,rows,_,matches=record([w/'libc-control',{'clear':'m','len':'l','copy':'c'}[arg]],997)
             tally=Counter(operation(row[0])for row in rows)
             controls[family]=dict(total=len(rows),leaf=tally,examples=Counter(row[0]for row in rows).most_common(6))
-            assert tally[family]>.55*len(rows) and len(rows)>150,controls
+            correct=sum(n for k,n in matches.items()if k.startswith(family+'\tmeasure_'+arg+'+'))
+            controls[family].update(matched=correct,call_sites=matches)
+            assert correct>.75*tally[family] and tally[family]>.55*len(rows) and len(rows)>150,controls
         save('libc-controls',controls)
-        names=tuple(dict.fromkeys(key.split('/')[0] for key in cases));assert len(names)==9
+        names=('openssl-ifma','jpeg-avx2-i386','putty-32-0.85','libmvec-amd64')
         engines=('private','capstone','fast','iced')
         tags=[(name,mode,engine)for name in names for mode in ('1','2')for engine in engines]
         data={}
