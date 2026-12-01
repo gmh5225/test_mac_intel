@@ -15,6 +15,14 @@ int verify_mapping(csh handle)
         while (i < ARR_SIZE(insns) && insns[i].id < id)
             ++i;
         const unsigned int expected = i < ARR_SIZE(insns) && insns[i].id == id ? i : ~0U;
+        enum cs_ac_type access = CS_AC_INVALID, ref_access = CS_AC_INVALID;
+        x86_reg a = X86_insn_reg_intel_h((cs_struct *)h,id,&access);
+        x86_reg b = X86_insn_reg_intel(id,&ref_access);
+        if (a != b || access != ref_access) return 21;
+        access = ref_access = CS_AC_INVALID;
+        a = X86_insn_reg_att_h((cs_struct *)h,id,&access);
+        b = X86_insn_reg_att(id,&ref_access);
+        if (a != b || access != ref_access) return 22;
         const unsigned int observed[] = {
             find_insn(id), find_insn_h((cs_struct *)h, id), find_insn_h(&partial, id),
             find_insn_h(&empty, id), find_insn_h(NULL, id)
@@ -35,14 +43,15 @@ def instrument(s,stage):
     a='unsigned int find_insn(unsigned int id)\n{'
     s=one(s,a,'unsigned long long probe_counts[4];\n'+a+'\n\t++probe_counts[0];')
     a='\t\tm = (left + right) / 2;';s=one(s,a,'\t\t++probe_counts[1];\n'+a)
-    if stage=='bounded':
-        a='\tif (insns[left].id == id)';s=one(s,a,'\t++probe_counts[2];\n'+a)
-    if stage in ('cached','mutant'):
+    if stage=='projected':
         a='\tif (distance > last || insns[last - distance].id != id)';s=one(s,a,'\tprobe_counts[2] += distance <= last;\n'+a)
-        a='\t*mapping = ((uint32_t)insns[row].mapid << 16) | row;'
-        s=one(s,a,'\t++probe_counts[3];\n'+(a if stage=='cached'else a.replace('| row;', '| (row ^ 1);')))
+        a='\t*mapping = ((uint32_t)insns[row].mapid << 16) | row;';s=one(s,a,'\t++probe_counts[3];\n'+a)
+    if stage in ('capacity','mutant'):
+        a='\t*mapping = h->x86_insn_lut[id];'
+        check='#ifndef CAPSTONE_X86_REDUCE\n\tprobe_counts[3] += id >= X86_VPMADD52LUQrm && id <= X86_VPMADD52HUQYrr;\n#endif\n'
+        if stage=='mutant':check+='\tif (id == insns[1].id) { *mapping = 0; return true; }\n'
+        s=one(s,a,check+a)
     return s+wrapper
-
 def measure(root, work, source, build, archive, stage, cases, save):
     path=source/'arch/X86/X86Mapping.c';text=path.read_text()
     def rebuild():sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
@@ -58,4 +67,8 @@ def measure(root, work, source, build, archive, stage, cases, save):
         assert len(records)==18
         save('mapping-probes-'+stage,dict(domain=domain,records=records))
     finally:
-        path.write_text(text);rebuild()
+        path.write_text(text)
+        relative=str(path.relative_to(source))
+        git=lambda *a:sp.check_output(['git','-C',source,*a],text=True).strip()
+        assert git('hash-object',relative)==git('rev-parse',':'+relative)
+        git('update-index','--refresh');rebuild()

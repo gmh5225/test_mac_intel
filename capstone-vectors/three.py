@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'bounded', 'cached')
+    stages=('base', 'projected', 'capacity')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -36,6 +36,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from public_clients import link
         link(r,w,base,lib,flags,stage,save)
+        hook=w/('hooks-'+stage)
+        sp.run(['clang','-O2','-I',base/'include',r/'hooks.c',lib,'-lm','-o',hook],check=True)
+        trace=get(hook);assert len(trace.splitlines())==270
+        save('hooks-'+stage,dict(count=270,sha256=hashlib.sha256(trace.strip().encode()).hexdigest()))
+        sp.run(['clang','-O2','-I',base/'include',r/'open-cost.c',lib,'-lm','-o',w/('open-'+stage)],check=True)
         from mapping_counts import measure
         measure(r,w,base,build,lib,stage,cases,save)
         assert sha(lib)==images[stage]['archive']
@@ -113,6 +118,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
+    import random as prng
+    rng=prng.Random('open/'+platform.machine());blocks=[]
+    for i in range(31):
+        order=list(stages);rng.shuffle(order);row={}
+        for st in order:
+            row[st]=list(map(int,get(w/('open-'+st),'2500').split()))
+            assert row[st][2]==7500
+        blocks.append(row)
+    save('open-cost',dict(blocks=blocks,handles=7500))
     import public_clients
     public_clients.compare(w,cases,save,stages)
     from foreign_program import compare

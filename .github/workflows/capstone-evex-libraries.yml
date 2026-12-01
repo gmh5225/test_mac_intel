@@ -1,7 +1,7 @@
-name: Test direct lookup of uncached x86 mapping rows (programs)
+name: Measure filling the complete x86 opcode cache during normal handle setup (programs)
 on:
   push:
-    branches: [codex/mapping-tail-programs]
+    branches: [codex/x86-default-cache-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 8c2f9001f355dc8c5e69b6bd938f378846a2abd8
+          ref: 9794e5b43203c7481439b1f4ff528222ed44c372
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 19e4770f2e6c193227e6e765c8d793dcbc2f8491
+          ref: 83dc7b08fa7d90dd8dfc483161840d124e67c7e0
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: mapping-tail-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: x86-default-cache-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
