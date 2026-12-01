@@ -34,42 +34,31 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     link('active',lib)
     assert final['active']==[sha(lib),sha(w/'score-active')]
     images['active']=dict(archive=sha(lib),executable=sha(w/'score-active'),commit=source['active']['commit'])
-    entry,=[c for c in rd(build/'compile_commands.json')if Path(c['file']).name=='X86DisassemblerDecoder.c']
-    cmd=shlex.split(entry['command'])
-    assembly=w/'decoder.s';cmd[cmd.index('-o')+1]=str(assembly);cmd[cmd.index('-c')]='-S'
-    run(*cmd,cwd=entry['directory'])
-    asm=assembly.read_text()
-    caller='decodeScanResultFallback'
-    start=re.search(r'^'+caller+r':',asm,re.M).start()
-    end=re.search(r'^\s*\.size\s+'+caller+r',',asm[start:],re.M).start()+start
-    body=asm[start:end]
-    old='decodeVex2OrGenericScan';new='decodeScanResultGeneric'
-    changed,n=re.subn(r'(?m)^(\s*(?:callq?|jmpq?|bl?)\s+)'+old+r'(?=\s|@|$)',r'\g<1>'+new,body)
-    assert n=={'x86_64':1,'aarch64':2}[isa] and old not in changed,(isa,n,[l for l in body.splitlines()if old in l])
-    proof=dict(isa=isa,compiler=get('clang','--version'),branch_count=n,original_assembly=sha(assembly),old_target=old,new_target=new)
+    from control import retarget
+    original_member=sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o'])
+    redirected,proof=retarget(original_member,isa)
+    proof['compiler']=get('clang','--version')
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'guard-scan.cpp','-ldl','-o',w/'domain')
     def shared(name,archive):
         so=w/(name+'.so')
         run('clang','-shared','-fPIC','-Wl,--whole-archive',archive,'-Wl,--no-whole-archive','-lm','-o',so)
         return so
-    for stage,body2 in [('reassembled',body),('shadow',changed)]:
-        folder=w/stage;folder.mkdir();out=folder/'decoder.s'
-        out.write_text(asm[:start]+body2+asm[end:])
-        member=folder/'X86DisassemblerDecoder.c.o'
-        run(cmd[0],'-c','-x','assembler',out,'-o',member)
+    for stage,object_bytes in [('reassembled',original_member),('shadow',redirected)]:
+        folder=w/stage;folder.mkdir()
+        member=folder/'X86DisassemblerDecoder.c.o';member.write_bytes(object_bytes)
         alt=folder/'libcapstone.a';shutil.copyfile(lib,alt)
         run('ar','rD',alt,member);assert get('ar','t',alt)==get('ar','t',lib)
         link(stage,alt)
         if stage=='reassembled':
             same=compare_elf(w/'score-active',w/'score-reassembled')
             assert same['layout_identical'] and set(same['changed_sections'])<={'.note.gnu.build-id'},(isa,same)
-            proof['reassembled']=dict(assembly=sha(out),member=sha(member),score=sha(w/'score-reassembled'),alloc_except_build_id_identical=True)
+            proof['reassembled']=dict(member=sha(member),score=sha(w/'score-reassembled'),alloc_except_build_id_identical=True)
         else:
             images[stage]=dict(archive=sha(alt),executable=sha(w/'score-shadow'),commit=source['active']['commit'],diagnostic_redirect=True)
             vals=list(map(int,get(w/'domain',shared('active',lib),shared('shadow',alt)).split()))
             assert vals==[14553088,6918445]
             proof['guard']=vals
-            proof['shadow_assembly']=sha(out);proof['shadow_member']=sha(member)
+            proof['shadow_member']=sha(member)
     save('assembly-control',proof)
     pairs={c:compare_elf(w/(c+'-active'),w/(c+'-shadow'))for c in ('score','api','foreign','att')}
     assert all(v['layout_identical'] and v['only_fallback_branch_and_build_id']for v in pairs.values()),pairs
