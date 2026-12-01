@@ -3,12 +3,12 @@
   "guests": {
     "observable-signing-address": {
       "entry": "0x80001000",
-      "sha256": "8c39cf4b1f8ae20373f7a2400bd261ae5de62085edbbb9d9c8752143d9a5c67b",
-      "object_sha256": "f110e9f2c408b4b0862605055863c2a5c7208c481385889860cf8f7a48ccd36a"
+      "sha256": "6c746d36f5e83a2abdcd4d793528ff028d80b268a539011f880deb26d7d8f4c9",
+      "object_sha256": "0421589aebff51261f8e34b59755a1139444452ee982e7d9ef83eb586d8b49e6"
     }
   },
-  "test_binary_sha256": "bcff2d824f6a7b1505db5bbb63d309c57f251d54e62d6d1ecf34cb236e855b19",
-  "assembly_sha256": "3749ff07a8eb78f0fe8073855ad1b4402550f1e8e18fbe20a1cb2ae4e1818c8d",
-  "signing_address_inventory": "live-signing-modifier",
-  "exported_signing_address_bodies": 96
+  "test_binary_sha256": "5cee1707c1255990f05247c1b95e662b0ed74286ccb9294f61f428bcc439898a",
+  "assembly_sha256": "182d55586109a06f60fe54f0885b494459916cfbf83ff5816b9b9f3c6d8755d1",
+  "signing_address_inventory": "single-block-signing-modifiers",
+  "exported_signing_address_bodies": 108
 }

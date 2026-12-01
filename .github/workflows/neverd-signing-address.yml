@@ -1,7 +1,7 @@
-name: Execute published arm64e signing-address consumers
+name: Execute composed arm64e signing addresses
 on:
   push:
-    branches: [codex/neverd-live-signing-modifier]
+    branches: [codex/arm64e-composed-signing-model]
 permissions:
   contents: read
 jobs:

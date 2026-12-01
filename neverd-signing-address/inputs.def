@@ -1,12 +1,24 @@
 {
-  "purpose": "Execute NeverD 0f1c512659 live-modifier Release and archived r6 guests",
+  "purpose": "Execute composed single-block signing address and archived arm64e fixtures with the pinned Arm model.",
+  "executions": {
+    "guests": "execution",
+    "previous": "previous-execution",
+    "legacy": "legacy-execution"
+  },
+  "manifests": {
+    "guests": "guests.json",
+    "previous": "previous-guests.json",
+    "legacy": "legacy-guests.json"
+  },
   "files": {
-    "guests/guests.json": "49bf5946b6edc28390f0b160212d3a061eabb4ee851d1ea8b6fc29f5b0070533",
-    "guests/observable-signing-address": "8c39cf4b1f8ae20373f7a2400bd261ae5de62085edbbb9d9c8752143d9a5c67b",
+    "guests/guests.json": "fe954be8354c40895446da2d906ca603d3781eab39ead8fc6de97c75a01745be",
+    "guests/observable-signing-address": "6c746d36f5e83a2abdcd4d793528ff028d80b268a539011f880deb26d7d8f4c9",
     "legacy/guests.json": "f2909ad561ac462a8045e94a772a835689bf4c43617d54d941c2cdf3d11947d2",
     "legacy/observable-signing-address": "cd3cb071590e01d50a384f57231cd1cc0fadac3a46c405703d2bf1b6ffdeb49d",
-    "run.py": "643bfd7fa18da5f9681b397644b2de98081d8bf8950068560e2b6bb76fc98aeb",
-    "verify_arm64e_return_model.def": "1af5d28c1bee1fca30f804e7fe83c8cdde0992a4cd98982b66c734788794478b",
-    "verify_arm64e_return_model.py": "7489919e51c8e93e3464d35ec98a57d11b0483568e7050d0529a697d68f8be20"
+    "previous/guests.json": "49bf5946b6edc28390f0b160212d3a061eabb4ee851d1ea8b6fc29f5b0070533",
+    "previous/observable-signing-address": "8c39cf4b1f8ae20373f7a2400bd261ae5de62085edbbb9d9c8752143d9a5c67b",
+    "run.py": "115c824f1778298d19df194c3beabf60168b65d4542a6d89f0fa48224c902d99",
+    "verify_arm64e_return_model.def": "a55067bf653b6401dd0eda76620ff5841a4cee083a467709ab977ebb1c90c96d",
+    "verify_arm64e_return_model.py": "8ffa81108aa8e77a7947ddb7d8ac6fef647bef21773f5d077dba3b89ff75952a"
   }
 }

@@ -171,9 +171,12 @@
     "count_property": "exported_signing_address_bodies",
     "assembly_hash_property": "assembly_sha256",
     "inventory_property": "signing_address_inventory",
-    "inventory": "live-signing-modifier",
+    "inventory": "single-block-signing-modifiers",
     "legacy_bodies": 66,
-    "bodies": 96
+    "bodies": 108,
+    "archived_inventories": {
+      "live-signing-modifier": 96
+    }
   },
   "commands": {
     "build_signing_address": "build-signing-address",
@@ -215,8 +218,12 @@
     "native_probe": "cpta_probe",
     "define": "-DRETURN_MODEL_WRITEBACK",
     "name": "writeback-{optimization}",
-    "parameters": {"cluster0.checked_pointer_arithmetic_support_level": 2},
-    "negative_parameters": {"cluster0.checked_pointer_arithmetic_support_level": 1},
+    "parameters": {
+      "cluster0.checked_pointer_arithmetic_support_level": 2
+    },
+    "negative_parameters": {
+      "cluster0.checked_pointer_arithmetic_support_level": 1
+    },
     "record_prefix": "WRITEBACK-MODEL ",
     "feature_mismatch": "WRITEBACK-MODEL CPA2 unavailable",
     "control_count": 16,
