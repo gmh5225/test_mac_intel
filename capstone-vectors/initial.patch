@@ -1,0 +1,307 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..f053e27d5774358af3c404d36f2c6ef7f5fe62eb 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1156,6 +1156,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
+     endif()
++    if(NOT CAPSTONE_X86_SCAN_ADAPTER)
++        set(capstone_public_vex2_scan ON)
++        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_VEX2_INITIAL32>")
++    endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
+@@ -1195,6 +1200,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+ endif()
+ add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
+ target_link_libraries(capstone PUBLIC capstone_build_settings)
++if(capstone_public_vex2_scan)
++    target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/X86/X86PublicVex2Scan.c>")
++endif()
+ set_property(TARGET capstone PROPERTY C_STANDARD 99)
+ target_include_directories(capstone_build_settings INTERFACE
+     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+@@ -1258,9 +1266,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+             # Keep alias rows and the mixed operand initializer after the native readers.
+             set(capstone_static_tail
+                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/(AliasPatternLookup|MCInstStorage)[.]c[.]o$>"
+-                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/ARMFormattedChar[.]c[.]o$>")
++                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/ARMFormattedChar[.]c[.]o$>"
++                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/X86PublicVex2Scan[.]c[.]o$>")
+             set(capstone_static_objects
+-                "$<FILTER:$<TARGET_OBJECTS:capstone>,EXCLUDE,/(AliasMapping|AliasPatternLookup|MCInstStorage|ARMFormattedChar)[.]c[.]o$>"
++                "$<FILTER:$<TARGET_OBJECTS:capstone>,EXCLUDE,/(AliasMapping|AliasPatternLookup|MCInstStorage|ARMFormattedChar|X86PublicVex2Scan)[.]c[.]o$>"
+                 $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
+                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/AliasMapping[.]c[.]o$>")
+         else()
+diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
+index 65b9cbe817ac667f572a4c89a6f98a0e1ad5b083..2268b488b11f0650e71e1fcba59cd9d2d8dbe5db 100644
+--- a/arch/X86/X86BatchScan.c
++++ b/arch/X86/X86BatchScan.c
+@@ -36,30 +36,7 @@
+ #undef X86_SHIFT_SCAN_IDS
+ #endif
+ 
+-/* Number of bytes following the ModR/M byte in 32- and 64-bit addressing. */
+-static bool addressBytes(const uint8_t *code, size_t size, unsigned offset,
+-			 unsigned *tail)
+-{
+-	if (size <= offset)
+-		return false;
+-	const uint8_t modrm = code[offset];
+-	if (modrm >= 0xc0) {
+-		*tail = 0;
+-		return true;
+-	}
+-	static const uint8_t lengths[3][8] = { { 0, 0, 0, 0, 1, 4, 0, 0 },
+-					       { 1, 1, 1, 1, 2, 1, 1, 1 },
+-					       { 4, 4, 4, 4, 5, 4, 4, 4 } };
+-	unsigned length = lengths[modrm >> 6][modrm & 7];
+-	if ((modrm & 0xc7) == 4) {
+-		if (size <= offset + 1)
+-			return false;
+-		if ((code[offset + 1] & 7) == 5)
+-			length += 4;
+-	}
+-	*tail = length;
+-	return true;
+-}
++#include "X86Vex2ScanPlan.h"
+ 
+ static uint32_t readPrimary(const uint8_t *code, size_t size, unsigned plan)
+ {
+@@ -82,57 +59,6 @@ static uint32_t readPrimary(const uint8_t *code, size_t size, unsigned plan)
+ 	return length <= size ? (plan & ~0xffu) | length : 0;
+ }
+ 
+-CS_DECODE_INLINE uint32_t finishVexPlan(const uint8_t *code, size_t size,
+-					unsigned modrm_offset, unsigned payload,
+-					unsigned plan)
+-{
+-	if (!plan)
+-		return 0;
+-	if ((plan & 2) && (payload & 0x78) != 0x78)
+-		return 0;
+-	unsigned end = modrm_offset;
+-	if (plan & 4) {
+-		unsigned tail;
+-		if (!addressBytes(code, size, modrm_offset, &tail))
+-			return 0;
+-		end = modrm_offset + 1 + tail;
+-	}
+-	end += plan & 1;
+-	if (end > size)
+-		return 0;
+-	return ((plan >> 3) << 8) | end;
+-}
+-
+-/* Every admitted plan has the same public ID, reserved-vvvv rule and
+- * immediate extent as all of its canonical ModR/M outcomes. */
+-static uint32_t readVex2Plan(const uint8_t *code, size_t size)
+-{
+-	if (size < 3)
+-		return 0;
+-	const unsigned payload = code[1];
+-	unsigned plan = x86Vex2PublicPlans[payload & 3][code[2]];
+-	if (plan & (X86_VEX2_PUBLIC_LENGTH | X86_VEX2_PUBLIC_GROUP)) {
+-#if X86_HAS_VEX2_LENGTH_PLANS
+-		if (plan & X86_VEX2_PUBLIC_LENGTH)
+-			plan = x86Vex2LengthPlans[plan &
+-						  (X86_VEX2_PUBLIC_LENGTH - 1)]
+-						 [(payload >> 2) & 1];
+-#endif
+-#if X86_HAS_VEX2_PUBLIC_GROUPS
+-		if (plan & X86_VEX2_PUBLIC_GROUP) {
+-			if (size < 4)
+-				return 0;
+-			const unsigned modrm = code[3];
+-			plan = x86Vex2PublicGroups[plan &
+-						   (X86_VEX2_PUBLIC_GROUP - 1)]
+-						  [((modrm >> 3) & 7) +
+-						   (modrm >= 0xc0 ? 8 : 0)];
+-		}
+-#endif
+-	}
+-	return finishVexPlan(code, size, 3, payload, plan);
+-}
+-
+ static uint32_t readVex3Plan(const uint8_t *code, size_t size)
+ {
+ 	if (size < 4)
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 197453cbfaf3eabbe335000dee47ee478ad4fc96..f4998d0bc5a3ddc14dedf7a6bb92d0a23799b61d 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -36,6 +36,9 @@
+ #include "X86FeatureExtension.h"
+ #include "X86DisassemblerTranslator.h"
+ #include "X86ScanAdapter.h"
++#ifdef X86_PUBLIC_VEX2_INITIAL32
++#include "X86PublicVex2Scan.h"
++#endif
+ #include "X86InstPrinterCommon.h"
+ 
+ #if defined(_MSC_VER)
+@@ -3666,10 +3669,23 @@ X86_DECODE_INLINE int tryInitialScanResult(cs_struct *handle,
+ 		initial = tryInitialLegacyScan(code, code_len, CS_MODE_16,
+ 					       feature64, instructionID, length,
+ 					       readerFlags);
+-	else
++	else {
++#ifdef X86_PUBLIC_VEX2_INITIAL32
++		if (code_len && code[0] == 0xc5 && handle->mode == CS_MODE_32 &&
++		    handle->disasm == X86_getInstruction &&
++		    handle->insn_id == X86_get_insn_id) {
++			const uint32_t word = X86_readPublicVex2Scan32(code, code_len);
++			if (word) {
++				*instructionID = word >> 8;
++				*length = (uint16_t)(word & 0xff);
++				return X86_SCAN_COMPLETE;
++			}
++		}
++#endif
+ 		initial = tryInitialLegacyScan(code, code_len, CS_MODE_32,
+ 					       feature64, instructionID, length,
+ 					       readerFlags);
++	}
+ 	return initial;
+ }
+ 
+diff --git a/arch/X86/X86PublicVex2Scan.c b/arch/X86/X86PublicVex2Scan.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..5069ec4801c1d0357c9ec4861dafb667864403c8
+--- /dev/null
++++ b/arch/X86/X86PublicVex2Scan.c
+@@ -0,0 +1,21 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#include "X86PublicVex2Scan.h"
++#include "../../cs_disasm_internal.h"
++
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section text = ".cs_x86_public_vex2_scan_text" rodata = ".cs_x86_public_vex2_scan_rodata"
++#endif
++#define X86_DEFINE_VEX2_PUBLIC_PLANS
++#include "X86GenVexPublicPlans.inc"
++#undef X86_DEFINE_VEX2_PUBLIC_PLANS
++#include "X86Vex2ScanPlan.h"
++
++uint32_t X86_readPublicVex2Scan32(const uint8_t *code, size_t size)
++{
++	/* Without these two bits C5 is LDS in 32-bit mode. */
++	if (size < 3 || (code[1] & 0xc0) != 0xc0)
++		return 0;
++	return readVex2Plan(code, size);
++}
+diff --git a/arch/X86/X86PublicVex2Scan.h b/arch/X86/X86PublicVex2Scan.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..f086a3c018b4dc66bca0e17b88c5e91ec122f61a
+--- /dev/null
++++ b/arch/X86/X86PublicVex2Scan.h
+@@ -0,0 +1,13 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_X86_PUBLIC_VEX2_SCAN_H
++#define CS_X86_PUBLIC_VEX2_SCAN_H
++
++#include "../../cs_priv.h"
++
++/* Return the public instruction ID above the low eight length bits, or zero. */
++CAPSTONE_INTERNAL uint32_t X86_readPublicVex2Scan32(const uint8_t *code,
++						  size_t size);
++
++#endif
+diff --git a/arch/X86/X86Vex2ScanPlan.h b/arch/X86/X86Vex2ScanPlan.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..aed87c356cc22c0448140c2974b6fe26ea37d446
+--- /dev/null
++++ b/arch/X86/X86Vex2ScanPlan.h
+@@ -0,0 +1,83 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_X86_VEX2_SCAN_PLAN_H
++#define CS_X86_VEX2_SCAN_PLAN_H
++
++/* Number of bytes following the ModR/M byte in 32- and 64-bit addressing. */
++static bool addressBytes(const uint8_t *code, size_t size, unsigned offset,
++			 unsigned *tail)
++{
++	if (size <= offset)
++		return false;
++	const uint8_t modrm = code[offset];
++	if (modrm >= 0xc0) {
++		*tail = 0;
++		return true;
++	}
++	static const uint8_t lengths[3][8] = { { 0, 0, 0, 0, 1, 4, 0, 0 },
++					       { 1, 1, 1, 1, 2, 1, 1, 1 },
++					       { 4, 4, 4, 4, 5, 4, 4, 4 } };
++	unsigned length = lengths[modrm >> 6][modrm & 7];
++	if ((modrm & 0xc7) == 4) {
++		if (size <= offset + 1)
++			return false;
++		if ((code[offset + 1] & 7) == 5)
++			length += 4;
++	}
++	*tail = length;
++	return true;
++}
++
++CS_DECODE_INLINE uint32_t finishVexPlan(const uint8_t *code, size_t size,
++					unsigned modrm_offset, unsigned payload,
++					unsigned plan)
++{
++	if (!plan)
++		return 0;
++	if ((plan & 2) && (payload & 0x78) != 0x78)
++		return 0;
++	unsigned end = modrm_offset;
++	if (plan & 4) {
++		unsigned tail;
++		if (!addressBytes(code, size, modrm_offset, &tail))
++			return 0;
++		end = modrm_offset + 1 + tail;
++	}
++	end += plan & 1;
++	if (end > size)
++		return 0;
++	return ((plan >> 3) << 8) | end;
++}
++
++/* Every admitted plan has the same public ID, reserved-vvvv rule and
++ * immediate extent as all of its canonical ModR/M outcomes. */
++static uint32_t readVex2Plan(const uint8_t *code, size_t size)
++{
++	if (size < 3)
++		return 0;
++	const unsigned payload = code[1];
++	unsigned plan = x86Vex2PublicPlans[payload & 3][code[2]];
++	if (plan & (X86_VEX2_PUBLIC_LENGTH | X86_VEX2_PUBLIC_GROUP)) {
++#if X86_HAS_VEX2_LENGTH_PLANS
++		if (plan & X86_VEX2_PUBLIC_LENGTH)
++			plan = x86Vex2LengthPlans[plan &
++						  (X86_VEX2_PUBLIC_LENGTH - 1)]
++						 [(payload >> 2) & 1];
++#endif
++#if X86_HAS_VEX2_PUBLIC_GROUPS
++		if (plan & X86_VEX2_PUBLIC_GROUP) {
++			if (size < 4)
++				return 0;
++			const unsigned modrm = code[3];
++			plan = x86Vex2PublicGroups[plan &
++						   (X86_VEX2_PUBLIC_GROUP - 1)]
++						  [((modrm >> 3) & 7) +
++						   (modrm >= 0xc0 ? 8 : 0)];
++		}
++#endif
++	}
++	return finishVexPlan(code, size, 3, payload, plan);
++}
++
++#endif

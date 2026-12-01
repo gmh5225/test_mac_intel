@@ -55,9 +55,9 @@ def profile(r,w,cases,save,manifest):
             controls[family].update(matched=correct,call_sites=matches)
             assert correct>.75*tally[family] and tally[family]>.55*len(rows) and len(rows)>150,controls
         save('libc-controls',controls)
-        names=('openssl-ifma','jpeg-avx2-i386','putty-32-0.85','libmvec-amd64')
-        engines=('private','capstone','fast','iced')
-        tags=[(name,mode,engine)for name in names for mode in ('1','2')for engine in engines]
+        names=('jpeg-avx2-i386','jpeg-c5','jpeg-rest','putty-32-0.85','libmvec-amd64')
+        engines=('private','capstone','iced')
+        tags=[(name,mode,engine)for name in names for mode in ('0',)for engine in engines]
         data={}
         for tag in tags:
             once=bare(tag,1)
@@ -66,7 +66,7 @@ def profile(r,w,cases,save,manifest):
             assert once[2]>0 and once[2]*reps==repeated[2]
             data[tag]=dict(reps=reps,once=once[2:],check=repeated[2:],timings=[repeated[:2]],epochs=[])
         for name in names:
-            for mode in ('1','2'):
+            for mode in ('0',):
                 assert len({tuple(data[name,mode,e]['once'][:3])for e in engines})==1
         rng=random.Random(host+os.environ['GITHUB_RUN_ID'])
         for hz in (997,619,461):

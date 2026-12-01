@@ -156,5 +156,37 @@
   "benchmark_modes": [
     1,
     2
-  ]
+  ],
+  "scan": {
+    "parent": "9794e5b43203c7481439b1f4ff528222ed44c372",
+    "commit": "8030bc4f48c26aad3ab3ebb456f9c9f631c659f2",
+    "tree": "9b69df66081dc3aa7f165edf62faed12ab3416be",
+    "sha256": "1308a98aa272f2dab5895d3ca13573f82252cfc57785374f12597d062c73fe68"
+  },
+  "qualified_images": {
+    "x86_64": {
+      "base": {
+        "commit": "9794e5b43203c7481439b1f4ff528222ed44c372",
+        "archive": "40a760a075ff5d88a8576563dda2e9764a8183fbdb3a323587ef24f85ca5840c",
+        "executable": "0600c2dfd8213fce53b80503d13759bbba5d5fcbf648997dc5f3d1cedcbb3659"
+      },
+      "initial": {
+        "commit": "8030bc4f48c26aad3ab3ebb456f9c9f631c659f2",
+        "archive": "e2a146e5ac387d89083a7ea4d387f467cf5c028130d5d9bb5e41709ee63b2682",
+        "executable": "bbaa4e6589981d810320c16e18ca8212d82445bb312878fc230fc53f158218c6"
+      }
+    },
+    "aarch64": {
+      "base": {
+        "commit": "9794e5b43203c7481439b1f4ff528222ed44c372",
+        "archive": "3c31c101992f412f43e847ed597066b33ab71cce5ddd0e66ce319bd95af5e6a4",
+        "executable": "dbc571dde477f30837ce67b514f9d0ba85e4fda8ec50056a69f51bdc550503f5"
+      },
+      "initial": {
+        "commit": "8030bc4f48c26aad3ab3ebb456f9c9f631c659f2",
+        "archive": "d17080ba82ae0e7d50db2c02dbf3c8c014f4e0439332479673dfd1e49ad40950",
+        "executable": "225a4f0d7d2deaca9ca447a58cdbb63c5a098536aa760f0d76d0cea5818c411a"
+      }
+    }
+  }
 }

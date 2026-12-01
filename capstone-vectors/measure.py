@@ -83,6 +83,22 @@ try:
     manifest=rd(r/'source.json');proof=manifest['archives'][platform.machine()]
     assert sha(lib)==proof['archive'] and sha(w/'runner')==proof['score_program']
     from kernel_cost import profile
-    profile(r,w,cases,save,manifest)
+    images=manifest['qualified_images'][platform.machine()]
+    for st in ('base','initial'):
+        image=images[st]
+        if st=='initial':
+            patch=r/'initial.patch';src=manifest['scan'];assert sha(patch)==src['sha256']
+            run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==src['tree']
+            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+            run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
+            run('clang','-O2','-I',base/'include',r/'partition.c',lib,'-lm','-o',w/'partition')
+        assert sha(lib)==image['archive'] and sha(w/'runner')==image['executable']
+        destination=w/st;destination.mkdir();shutil.copy2(w/'runner',destination/'runner')
+    from partitions import select
+    select(w,cases,save)
+    for st in ('base','initial'):
+        profile(r,w/st,cases,lambda k,v:save(st+'-'+k,v),manifest)
+    save('complete',dict(complete=True,source=manifest,images=images,host=platform.machine()))
+
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
