@@ -1,24 +1,24 @@
 {
   "base": {
-    "commit": "8c2f9001f355dc8c5e69b6bd938f378846a2abd8",
-    "parent": "acd3662e8935f7ab7927d84d7a850b899904aafd",
-    "tree": "5d013d1950eb7f3c4c1120f3c5e151f0313905c4",
-    "sha256": "f7139b3d1e97ecaaa0949e5d3cce3174571e6f3f343ec49190772ccfc4a0f598"
-  },
-  "rip": {
-    "commit": "6345d245a2412dac0e69b71881b035ecd760f0bb",
-    "parent": "8c2f9001f355dc8c5e69b6bd938f378846a2abd8",
-    "tree": "8018c1cdb32619c9e23944afd7dcec3289c6f48b",
-    "sha256": "68bc30098a10b5ffc2b1e9897e964389d4356ce017320a4f0e4115f24c35f524",
-    "patch_base": "8c2f9001f355dc8c5e69b6bd938f378846a2abd8",
-    "increment_sha256": "68bc30098a10b5ffc2b1e9897e964389d4356ce017320a4f0e4115f24c35f524"
-  },
-  "memory": {
     "commit": "9794e5b43203c7481439b1f4ff528222ed44c372",
     "parent": "8c2f9001f355dc8c5e69b6bd938f378846a2abd8",
     "tree": "01d75110ed33274fa0873d2e18a047c51766a8b2",
-    "sha256": "c4bdcb5f916ebb1f24edb62ef639e879877405f6a8298740941fef4131e3e720",
-    "patch_base": "6345d245a2412dac0e69b71881b035ecd760f0bb",
-    "increment_sha256": "eecc5c8e36bbf90bbb65c4170ec970f8cc2fe2de4c75edeb038198d05a80216c"
+    "sha256": "c4bdcb5f916ebb1f24edb62ef639e879877405f6a8298740941fef4131e3e720"
+  },
+  "projected": {
+    "commit": "6dbf0660b10079a3c5de1b5c5b736ef0ec55d8fb",
+    "parent": "9794e5b43203c7481439b1f4ff528222ed44c372",
+    "tree": "75ac914b4fc287fd06cd1b011bf17d367a84a067",
+    "sha256": "ef70f418e74b756e9294955eca0ef300602503bdc752566b7ee517c58b6bc9a2",
+    "patch_base": "9794e5b43203c7481439b1f4ff528222ed44c372",
+    "increment_sha256": "ef70f418e74b756e9294955eca0ef300602503bdc752566b7ee517c58b6bc9a2"
+  },
+  "capacity": {
+    "commit": "b9307210d0cd8277214943c31580abfcbd1e855b",
+    "parent": "9794e5b43203c7481439b1f4ff528222ed44c372",
+    "tree": "cde8b0b1bba4d3134ea84186e22f41f9d6ea7e1b",
+    "sha256": "74654960e32a285ed2c96fc7e4ddf718f5f49f5b6a111d19f1f1c3630bc7cd2f",
+    "patch_base": "6dbf0660b10079a3c5de1b5c5b736ef0ec55d8fb",
+    "increment_sha256": "defae2719dcb2e1d274865704649f52dbc5c288bc729352cf7940d6f22fc3b25"
   }
 }

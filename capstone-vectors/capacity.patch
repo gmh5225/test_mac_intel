@@ -1,0 +1,70 @@
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 7796ea561e61dff195fc649c59e6d3c24e9059fe..d292183a86d8d237835a2a60118ce3abe0b51c84 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -10289,21 +10289,9 @@ unsigned int find_insn(unsigned int id)
+ static inline bool cached_insn_mapping(const cs_struct *h, unsigned int id,
+ 				       uint32_t *mapping)
+ {
+-	if (!h || !h->x86_insn_lut)
++	if (!h || !h->x86_insn_lut || id > h->x86_insn_lut_max)
+ 		return false;
+-	if (id <= h->x86_insn_lut_max) {
+-		*mapping = h->x86_insn_lut[id];
+-		return true;
+-	}
+-
+-	/* The per-handle cache may omit a dense suffix of the sorted
+-	 * mapping table. Validate the projected row before using either ID. */
+-	const unsigned int last = ARR_SIZE(insns) - 1;
+-	const unsigned int distance = insns[last].id - id;
+-	if (distance > last || insns[last - distance].id != id)
+-		return false;
+-	const unsigned int row = last - distance;
+-	*mapping = ((uint32_t)insns[row].mapid << 16) | row;
++	*mapping = h->x86_insn_lut[id];
+ 	return true;
+ }
+ 
+@@ -11250,6 +11238,26 @@ static int binary_search2(const struct insn_reg2 *insns, unsigned int max,
+ 	return -1;
+ }
+ 
++#ifndef CAPSTONE_X86_REDUCE
++static bool usesSystemLookupAllocator(void)
++{
++#if defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
++	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
++#if defined(_MSC_VER) && defined(_DLL)
++	if (cs_mem_malloc == cs_initial_memory_hooks.malloc &&
++	    cs_mem_calloc == cs_initial_memory_hooks.calloc &&
++	    cs_mem_realloc == cs_initial_memory_hooks.realloc &&
++	    cs_mem_free == cs_initial_memory_hooks.free)
++		return true;
++#endif
++	return cs_mem_malloc == malloc && cs_mem_calloc == calloc &&
++	       cs_mem_realloc == realloc && cs_mem_free == free;
++#else
++	return false;
++#endif
++}
++#endif
++
+ void X86_build_lookup_tables(cs_struct *h)
+ {
+ 	unsigned int i;
+@@ -11260,11 +11268,10 @@ void X86_build_lookup_tables(cs_struct *h)
+ 	CS_ASSERT_RET(max <= INT16_MAX && X86_INS_ENDING < UINT16_MAX);
+ 
+ #ifndef CAPSTONE_X86_REDUCE
+-	/* These trailing VEX-IFMA forms have no embedded registers. Serve
+-	 * their mappings from the sorted rows without growing both per-handle
+-	 * tables. Use the full cache if the generated table layout changes. */
++	/* Preserve the allocation sizes visible to custom memory hooks. */
+ 	const unsigned int ifma_rows = X86_VPMADD52HUQYrr - X86_VPMADD52LUQrm + 1;
+-	if (ifma_rows < max && insns[max - 1].id == X86_VPMADD52HUQYrr &&
++	if (!usesSystemLookupAllocator() && ifma_rows < max &&
++	    insns[max - 1].id == X86_VPMADD52HUQYrr &&
+ 	    insns[max - ifma_rows].id == X86_VPMADD52LUQrm)
+ 		max -= ifma_rows;
+ #endif

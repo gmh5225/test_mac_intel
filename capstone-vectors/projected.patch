@@ -1,0 +1,28 @@
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 49837a5e104df77764745cf806ae464fde504fa2..7796ea561e61dff195fc649c59e6d3c24e9059fe 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -10289,9 +10289,21 @@ unsigned int find_insn(unsigned int id)
+ static inline bool cached_insn_mapping(const cs_struct *h, unsigned int id,
+ 				       uint32_t *mapping)
+ {
+-	if (!h || !h->x86_insn_lut || id > h->x86_insn_lut_max)
++	if (!h || !h->x86_insn_lut)
+ 		return false;
+-	*mapping = h->x86_insn_lut[id];
++	if (id <= h->x86_insn_lut_max) {
++		*mapping = h->x86_insn_lut[id];
++		return true;
++	}
++
++	/* The per-handle cache may omit a dense suffix of the sorted
++	 * mapping table. Validate the projected row before using either ID. */
++	const unsigned int last = ARR_SIZE(insns) - 1;
++	const unsigned int distance = insns[last].id - id;
++	if (distance > last || insns[last - distance].id != id)
++		return false;
++	const unsigned int row = last - distance;
++	*mapping = ((uint32_t)insns[row].mapid << 16) | row;
+ 	return true;
+ }
+ 
