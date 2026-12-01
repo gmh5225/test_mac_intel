@@ -17,6 +17,8 @@ def profile(r,w,cases,save,manifest):
     configure(w,save)
     sp.run(['clang','-O2','-std=c11','-fPIC','-shared',r/'sample.c','-ldl','-pthread','-o',w/'sample.so'],check=True)
     sp.run(['clang','-O2','-fno-omit-frame-pointer','-mno-omit-leaf-frame-pointer','-fno-builtin-clock',r/'smoke.c','-o',w/'smoke'],check=True)
+    from instruction_pcs import InstructionLocations
+    sites=InstructionLocations(runner)
     def record(cmd,hz,nice=False):
         trace=w/'capture.bin';maps=w/'capture.maps'
         captured=sp.run([*prefix,'env','LD_PRELOAD='+str(w/'sample.so'),'BENCH_SAMPLE_FILE='+str(trace),
@@ -24,8 +26,9 @@ def profile(r,w,cases,save,manifest):
         import struct
         magic,count,dropped=struct.unpack('<3Q',trace.read_bytes()[:24]);assert magic==0x4e44505246 and dropped==0
         samples=[stack for _,_,stack in load(str(trace))];assert count==len(samples)
+        example=sites.sample(trace, maps) if cmd[0]==runner else repr(samples[:3])
         trace.unlink();maps.unlink()
-        return captured.stdout,samples,count,repr(samples[:3])
+        return captured.stdout,samples,count,example
     permission=Path('/proc/sys/kernel/perf_event_paranoid')
     default=permission.read_text().strip()
     try:
@@ -42,9 +45,9 @@ def profile(r,w,cases,save,manifest):
             controls[family]=dict(total=len(rows),leaf=tally,examples=Counter(row[0]for row in rows).most_common(6))
             assert tally[family]>.55*len(rows) and len(rows)>150,controls
         save('libc-controls',controls)
-        names=('openssl-ifma','libmvec-amd64','putty-32-0.85','libssl3t64-i386')
-        engines=('private','capstone','fast','iced')
-        tags=[(name,mode,engine)for name in names for mode in ('1','2')for engine in engines]
+        names=tuple(dict.fromkeys(key.split('/')[0] for key in cases));assert len(names)==9
+        engines=('private','capstone','iced')
+        tags=[(name,mode,engine)for name in names for mode in ('0',)for engine in engines]
         data={}
         for tag in tags:
             once=bare(tag,1)
@@ -53,21 +56,21 @@ def profile(r,w,cases,save,manifest):
             assert once[2]>0 and once[2]*reps==repeated[2]
             data[tag]=dict(reps=reps,once=once[2:],check=repeated[2:],timings=[repeated[:2]],epochs=[])
         for name in names:
-            for mode in ('1','2'):
+            for mode in ('0',):
                 assert len({tuple(data[name,mode,e]['once'][:3])for e in engines})==1
         rng=random.Random(host+os.environ['GITHUB_RUN_ID'])
         for hz in (997,619,461):
             order=tags[:];rng.shuffle(order)
             for tag in order:
                 v=data[tag];n=v['reps']
-                result=bare(tag,n);out,stacks,_,_=record(command(tag,n),hz)
+                result=bare(tag,n);out,stacks,_,sites_report=record(command(tag,n),hz)
                 measured=list(map(int,out.split()))
                 assert result[2:]==measured[2:]==v['check'] and len(stacks)>=100,(tag,len(stacks))
                 v['timings'].append(result[:2])
                 groups=Counter(phase(s,tag[2]) for s in stacks)
                 leaves=Counter(s[0]for s in stacks)
                 paths=Counter(tuple(s[:6])for s in stacks)
-                v['epochs'].append(dict(hz=hz,inside=len(stacks),groups=dict(groups),self=dict(leaves),stack_depths=dict(Counter(map(len,stacks))),stacks=paths.most_common(36)))
+                v['epochs'].append(dict(hz=hz,inside=len(stacks),locations=sites_report,groups=dict(groups),self=dict(leaves),stack_depths=dict(Counter(map(len,stacks))),stacks=paths.most_common(36)))
             save('cost-epochs',{'/'.join(key):val for key,val in data.items()})
         output={}
         for tag,v in data.items():
