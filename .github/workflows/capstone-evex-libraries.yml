@@ -1,7 +1,7 @@
-name: Measure generated VEX operand reads and construction in complete disassembly clients
+name: Qualify the corrected narrow immediate ABI on four shipping Release hosts
 on:
   push:
-    branches: [codex/vex-full-operands]
+    branches: [codex/narrow-immediate-release]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-full-operands-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: narrow-immediate-release-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
