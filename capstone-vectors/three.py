@@ -11,10 +11,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         return p.stdout
     def loaded(p):
         with p.open('rb') as s:
-            elf=ELFFile(s);return {x.name:[x['sh_addr'],x['sh_size'],hashlib.sha256(x.data()).hexdigest()] for x in elf.iter_sections() if x['sh_flags']&4 or 'rodata' in x.name}
+            elf=ELFFile(s);return {x.name:[x['sh_addr'],x['sh_size'],hashlib.sha256(x.data()).hexdigest()] for x in elf.iter_sections() if x['sh_flags']&2 and (x['sh_flags']&4 or 'rodata' in x.name)}
     rel=w/'layout-input';sp.run(['clang++',w/'driver.o',lib,ice_lib,*flags,'-Wl,--emit-relocs','-o',rel],check=True)
     orig=loaded(w/'runner');emit=loaded(rel);difference={k:[orig.get(k),emit.get(k)]for k in orig.keys()|emit.keys() if orig.get(k)!=emit.get(k)}
-    save('elf-input',dict(natural=sha(w/'runner'),relocated_input=sha(rel),sections=emit,changed_executable_or_readonly=difference))
+    with rel.open('rb') as stream:
+        el=ELFFile(stream);relocs={sec.name:dict(type=sec['sh_type'],flags=sec['sh_flags'],address=sec['sh_addr'],bytes=sec['sh_size']) for sec in el.iter_sections() if sec['sh_type'] in ('SHT_REL','SHT_RELA') and not (sec['sh_flags']&2)}
+    assert relocs and all(v['address']==0 for v in relocs.values())
+    save('elf-input',dict(nonloaded_relocations=relocs,natural=sha(w/'runner'),relocated_input=sha(rel),sections=emit,changed_executable_or_readonly=difference))
     assert not difference,difference
     tool=w/'layout-tools/llvm-bolt';merge=w/'layout-tools/merge-fdata';rt=w/'layout-tools/libbolt_rt_instr.a'
     from bolt_training import fetch

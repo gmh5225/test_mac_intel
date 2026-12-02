@@ -1,7 +1,7 @@
-name: Measure held-out disassembly with LLVM BOLT built using the fork runtime type configuration
+name: Measure profile-directed LLVM code layout after verifying executable and read-only loadable sections
 on:
   push:
-    branches: [codex/layout-llvm-source-rtti]
+    branches: [codex/bolt-loadable-sections]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: layout-llvm-source-rtti-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: bolt-loadable-sections-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
