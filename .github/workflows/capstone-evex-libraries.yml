@@ -1,7 +1,7 @@
-name: Measure shared VEX register formatting on AArch64 hosts (programs)
+name: Verify canonical primary records on native x86 and ARM (programs)
 on:
   push:
-    branches: [codex/arm-host-vex-output-programs]
+    branches: [codex/primary-records-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-host-vex-output-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: primary-records-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

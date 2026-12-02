@@ -1,0 +1,382 @@
+{
+  "reduce": {
+    "32": {
+      "70": {
+        "uid": 714,
+        "encoded": 1
+      },
+      "71": {
+        "uid": 705,
+        "encoded": 1
+      },
+      "72": {
+        "uid": 667,
+        "encoded": 1
+      },
+      "73": {
+        "uid": 658,
+        "encoded": 1
+      },
+      "74": {
+        "uid": 672,
+        "encoded": 1
+      },
+      "75": {
+        "uid": 702,
+        "encoded": 1
+      },
+      "76": {
+        "uid": 664,
+        "encoded": 1
+      },
+      "77": {
+        "uid": 661,
+        "encoded": 1
+      },
+      "78": {
+        "uid": 721,
+        "encoded": 1
+      },
+      "79": {
+        "uid": 711,
+        "encoded": 1
+      },
+      "7a": {
+        "uid": 717,
+        "encoded": 1
+      },
+      "7b": {
+        "uid": 708,
+        "encoded": 1
+      },
+      "7c": {
+        "uid": 684,
+        "encoded": 1
+      },
+      "7d": {
+        "uid": 675,
+        "encoded": 1
+      },
+      "7e": {
+        "uid": 681,
+        "encoded": 1
+      },
+      "7f": {
+        "uid": 678,
+        "encoded": 1
+      },
+      "e0": {
+        "uid": 766,
+        "encoded": 1
+      },
+      "e1": {
+        "uid": 765,
+        "encoded": 1
+      },
+      "e2": {
+        "uid": 764,
+        "encoded": 1
+      },
+      "e3": {
+        "uid": 671,
+        "encoded": 1
+      },
+      "e8": {
+        "uid": 383,
+        "encoded": 4
+      },
+      "e9": {
+        "uid": 701,
+        "encoded": 4
+      },
+      "eb": {
+        "uid": 699,
+        "encoded": 1
+      }
+    },
+    "64": {
+      "70": {
+        "uid": 714,
+        "encoded": 1
+      },
+      "71": {
+        "uid": 705,
+        "encoded": 1
+      },
+      "72": {
+        "uid": 667,
+        "encoded": 1
+      },
+      "73": {
+        "uid": 658,
+        "encoded": 1
+      },
+      "74": {
+        "uid": 672,
+        "encoded": 1
+      },
+      "75": {
+        "uid": 702,
+        "encoded": 1
+      },
+      "76": {
+        "uid": 664,
+        "encoded": 1
+      },
+      "77": {
+        "uid": 661,
+        "encoded": 1
+      },
+      "78": {
+        "uid": 721,
+        "encoded": 1
+      },
+      "79": {
+        "uid": 711,
+        "encoded": 1
+      },
+      "7a": {
+        "uid": 717,
+        "encoded": 1
+      },
+      "7b": {
+        "uid": 708,
+        "encoded": 1
+      },
+      "7c": {
+        "uid": 684,
+        "encoded": 1
+      },
+      "7d": {
+        "uid": 675,
+        "encoded": 1
+      },
+      "7e": {
+        "uid": 681,
+        "encoded": 1
+      },
+      "7f": {
+        "uid": 678,
+        "encoded": 1
+      },
+      "e0": {
+        "uid": 766,
+        "encoded": 1
+      },
+      "e1": {
+        "uid": 765,
+        "encoded": 1
+      },
+      "e2": {
+        "uid": 764,
+        "encoded": 1
+      },
+      "e3": {
+        "uid": 720,
+        "encoded": 1
+      },
+      "e8": {
+        "uid": 379,
+        "encoded": 4
+      },
+      "e9": {
+        "uid": 701,
+        "encoded": 4
+      },
+      "eb": {
+        "uid": 699,
+        "encoded": 1
+      }
+    }
+  },
+  "full": {
+    "32": {
+      "70": {
+        "uid": 1141,
+        "encoded": 1
+      },
+      "71": {
+        "uid": 1132,
+        "encoded": 1
+      },
+      "72": {
+        "uid": 1094,
+        "encoded": 1
+      },
+      "73": {
+        "uid": 1085,
+        "encoded": 1
+      },
+      "74": {
+        "uid": 1099,
+        "encoded": 1
+      },
+      "75": {
+        "uid": 1129,
+        "encoded": 1
+      },
+      "76": {
+        "uid": 1091,
+        "encoded": 1
+      },
+      "77": {
+        "uid": 1088,
+        "encoded": 1
+      },
+      "78": {
+        "uid": 1148,
+        "encoded": 1
+      },
+      "79": {
+        "uid": 1138,
+        "encoded": 1
+      },
+      "7a": {
+        "uid": 1144,
+        "encoded": 1
+      },
+      "7b": {
+        "uid": 1135,
+        "encoded": 1
+      },
+      "7c": {
+        "uid": 1111,
+        "encoded": 1
+      },
+      "7d": {
+        "uid": 1102,
+        "encoded": 1
+      },
+      "7e": {
+        "uid": 1108,
+        "encoded": 1
+      },
+      "7f": {
+        "uid": 1105,
+        "encoded": 1
+      },
+      "e0": {
+        "uid": 1281,
+        "encoded": 1
+      },
+      "e1": {
+        "uid": 1280,
+        "encoded": 1
+      },
+      "e2": {
+        "uid": 1279,
+        "encoded": 1
+      },
+      "e3": {
+        "uid": 1098,
+        "encoded": 1
+      },
+      "e8": {
+        "uid": 494,
+        "encoded": 4
+      },
+      "e9": {
+        "uid": 1128,
+        "encoded": 4
+      },
+      "eb": {
+        "uid": 1126,
+        "encoded": 1
+      }
+    },
+    "64": {
+      "70": {
+        "uid": 1141,
+        "encoded": 1
+      },
+      "71": {
+        "uid": 1132,
+        "encoded": 1
+      },
+      "72": {
+        "uid": 1094,
+        "encoded": 1
+      },
+      "73": {
+        "uid": 1085,
+        "encoded": 1
+      },
+      "74": {
+        "uid": 1099,
+        "encoded": 1
+      },
+      "75": {
+        "uid": 1129,
+        "encoded": 1
+      },
+      "76": {
+        "uid": 1091,
+        "encoded": 1
+      },
+      "77": {
+        "uid": 1088,
+        "encoded": 1
+      },
+      "78": {
+        "uid": 1148,
+        "encoded": 1
+      },
+      "79": {
+        "uid": 1138,
+        "encoded": 1
+      },
+      "7a": {
+        "uid": 1144,
+        "encoded": 1
+      },
+      "7b": {
+        "uid": 1135,
+        "encoded": 1
+      },
+      "7c": {
+        "uid": 1111,
+        "encoded": 1
+      },
+      "7d": {
+        "uid": 1102,
+        "encoded": 1
+      },
+      "7e": {
+        "uid": 1108,
+        "encoded": 1
+      },
+      "7f": {
+        "uid": 1105,
+        "encoded": 1
+      },
+      "e0": {
+        "uid": 1281,
+        "encoded": 1
+      },
+      "e1": {
+        "uid": 1280,
+        "encoded": 1
+      },
+      "e2": {
+        "uid": 1279,
+        "encoded": 1
+      },
+      "e3": {
+        "uid": 1147,
+        "encoded": 1
+      },
+      "e8": {
+        "uid": 490,
+        "encoded": 4
+      },
+      "e9": {
+        "uid": 1128,
+        "encoded": 4
+      },
+      "eb": {
+        "uid": 1126,
+        "encoded": 1
+      }
+    }
+  }
+}
