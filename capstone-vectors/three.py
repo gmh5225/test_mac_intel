@@ -5,10 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'split')
-    if platform.machine()=='x86_64':
-        sp.run(['clang','-O3','-Werror',r/'prefix.c','-o',w/'prefix'],check=True)
-        assert get(w/'prefix')=='8388608'
+    stages=('base', 'mapping')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -31,6 +28,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
         if stage=='base':
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
+        sp.run(['clang','-std=c99','-O2','-I',base,'-I',base/'include',r/'registers.c',lib,'-o',w/'all-register-ids'],check=True)
+        regmap=list(map(int,get(w/'all-register-ids').split()))
+        assert regmap[0]==65536 and regmap[1]>250
+        save('register-ids-'+stage,regmap)
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         from io import BytesIO
@@ -81,7 +82,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta==({'cs.c.o'} if platform.machine()=='x86_64' else set()),(a,b,delta)
+        assert delta and all(name.startswith('X86') for name in delta),(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))

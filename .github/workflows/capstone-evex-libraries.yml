@@ -1,7 +1,7 @@
-name: Test public output splitting on initialized mnemonic bytes across real x86 and foreign instruction records
+name: Measure compiler elimination of redundant public register ID lookups in x86 text and detail construction
 on:
   push:
-    branches: [codex/eight-byte-mnemonic-split]
+    branches: [codex/x86-register-map-contract]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: eight-byte-mnemonic-split-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: x86-register-map-contract-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
