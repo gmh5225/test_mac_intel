@@ -1,26 +1,20 @@
 {
-  "dev": "3140ea7a6f534039de2c9e69804cc0578aa23e8b",
-  "checkout": "2def750142a1b20b6ffe9aff748e9a1c14e8ceeb",
-  "dev_gitlink": "2def750142a1b20b6ffe9aff748e9a1c14e8ceeb",
-  "shipping": {
-    "parent": "ea569044bee3bd60a0ab16481803602b90d2710b",
-    "commit": "2def750142a1b20b6ffe9aff748e9a1c14e8ceeb",
-    "tree": "8a5cc1fa605e087e9a1bf4e3c927113558bfd7c7",
-    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "patch_base": "2def750142a1b20b6ffe9aff748e9a1c14e8ceeb"
-  },
+  "checkout": "0cb80bf5cb91d6e881763f68334536f55ce28eb3",
+  "dev": "065ae533e8d637a33c275578403ecce99c3c833c",
+  "dev_gitlink": "0cb80bf5cb91d6e881763f68334536f55ce28eb3",
   "base": {
-    "commit": "9794e5b43203c7481439b1f4ff528222ed44c372",
-    "parent": "8c2f9001f355dc8c5e69b6bd938f378846a2abd8",
-    "tree": "01d75110ed33274fa0873d2e18a047c51766a8b2",
-    "sha256": "0db5c9e52356b29be46849d40415fb26055a5ae8aa8f7fc3979f8f4d3bd3c12c",
-    "patch_base": "2def750142a1b20b6ffe9aff748e9a1c14e8ceeb"
+    "parent": "b378d8727272aaf4b886c90410e43d9b053dae9a",
+    "commit": "0cb80bf5cb91d6e881763f68334536f55ce28eb3",
+    "tree": "5e60bdb68c4ba76534e011e4a67a9c3495a99e00",
+    "patch_base": "0cb80bf5cb91d6e881763f68334536f55ce28eb3",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "performance_stage": "b378d8727272aaf4b886c90410e43d9b053dae9a"
   },
-  "mask": {
-    "parent": "2def750142a1b20b6ffe9aff748e9a1c14e8ceeb",
-    "commit": "b378d8727272aaf4b886c90410e43d9b053dae9a",
-    "tree": "b54ddf4bcab21ae9564a5bb0349e99a6d52adad3",
-    "sha256": "e9b2b6943b1476ccd943dc2ae78c61c1bdffecb94884e2f5f651c626ebdf7eca",
-    "patch_base": "2def750142a1b20b6ffe9aff748e9a1c14e8ceeb"
+  "packed": {
+    "parent": "0cb80bf5cb91d6e881763f68334536f55ce28eb3",
+    "commit": "d77833c4e469d07e19a61412ced669e2ad2bb7ae",
+    "tree": "b3de06a3fa8cc98dfc1abd8f838cda78dcef5dcc",
+    "sha256": "48d74748b99b5fa47ecdbeaccab6dad57fa713805501e8a40fb132d1c9bcb6e9",
+    "patch_base": "0cb80bf5cb91d6e881763f68334536f55ce28eb3"
   }
 }

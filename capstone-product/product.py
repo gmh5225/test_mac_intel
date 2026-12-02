@@ -12,7 +12,7 @@ def git(path,*args):return sp.check_output(['git','-C',path,*args],text=True).st
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 m=json.loads((r/'source.json').read_text());dev=m['dev']
 assert git(nd,'rev-parse','HEAD')==dev and git(cs,'rev-parse','HEAD')==m['checkout']
-assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('shipping','base','mask'))
+assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('base','packed'))
 assert git(cs,'write-tree')==git(cs,'rev-parse','HEAD^{tree}')
 llvm=git(ll,'rev-parse','HEAD');remote=git(ll,'ls-remote','origin','refs/heads/main').split()[0];assert llvm==remote
 save('source',dict(m,llvm=llvm,main_at_start=remote,prebuilt=False))
@@ -65,85 +65,32 @@ try:
     assert 'NEVERD_LLVM_PREBUILT:BOOL=OFF'in (build/'CMakeCache.txt').read_text()
     command(['clang++','-std=c++20','-fsyntax-only','-I',nd/'include','-I',ll/'llvm/include','-I',build/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp'],'probe-compile-check',nd)
     targets=['NeverDX86DecodeDetailTests','NeverDX86MpxEncodingTests','NeverDX86NoIndexAddressTests']
-    identities={};results={}
-    footprints={}
-    for stage in ('shipping','base','mask'):
-        git(cs,'restore','--source','HEAD','--worktree','--staged','--','.')
-        patches={name:([name] if m[name]['commit']!=m['checkout'] else []) for name in ('shipping','base','mask')}
-        for name in patches[stage]:
-            command(['git','apply','--index',r/(name+'.patch')],'apply-'+stage+'-'+name,cs)
+    stages=('base','packed')
+    results={};images={};object_sets={};tokens={}
+    for stage in stages:
+        git(cs,'restore','--source','HEAD','--staged','--worktree','--','.')
+        if stage!='base':
+            command(['git','apply','--index',r/(stage+'.patch')],'apply-'+stage,cs)
         assert git(cs,'write-tree')==m[stage]['tree']
-        command([sys.executable,nd/'scripts/build.py',build,'--target','LLVMSwiftDemangle','capstone-product',*(['capstone-reference'] if stage=='shipping' else []),*targets,'--parallel','4'],'build-'+stage,nd)
-        assert git(cs,'write-tree')==m[stage]['tree'] and not git(cs,'diff','--name-only') and git(ll,'rev-parse','HEAD')==llvm and not git(ll,'diff','HEAD','--name-only')
+        command([sys.executable,nd/'scripts/build.py',build,'--target','LLVMSwiftDemangle','capstone-product',*(['capstone-reference']if stage=='base'else []),*targets,'--parallel','4'],'build-'+stage,nd)
+        assert git(cs,'write-tree')==m[stage]['tree'] and not git(cs,'diff','--name-only')
+        assert git(ll,'rev-parse','HEAD')==llvm and not git(ll,'diff','HEAD','--name-only')
         command(['ctest','--test-dir',build,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',out/(stage+'.xml'),'-L','^('+'|'.join(targets)+')$'],'tests-'+stage)
         lib,=build.rglob('libcapstone.a');binary,=build.rglob('capstone-product')
-        names=sp.check_output(['nm','--defined-only',binary],text=True)
-        assert all(' '+sym in names for sym in ('X86_scanNativeBatch','X86_disasmIterText','RISCV_compact_operands','cs_disasm_iter'))
-        objs={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o') if '/capstone' in str(f.relative_to(build)) or f.name=='RISCVMapping.c.o'}
-        assert len(objs)>=60 and any(k.endswith('RISCVMapping.c.o') for k in objs),list(objs)
-        members=sp.check_output(['ar','t',lib],text=True).splitlines()
-        assert members==json.loads((r/'archive-members.json').read_bytes());save('members-'+stage,members)
-        actual={Path(name).name:value for name,value in objs.items()}
-        independent=json.loads((r/'paired-program-archives.json').read_bytes())
-        if stage in independent['archives']:assert sha(lib)==independent['archives'][stage],(stage,sha(lib))
-        control=json.loads((r/'released-product.json').read_bytes())
-        reference={Path(k).name:v for k,v in control['objects'].items()}
-        assert actual.keys()==reference.keys()
-        delta=sorted(k for k in actual if actual[k]!=reference[k])
-        assert delta==([] if stage=='shipping' else independent['deltas']['shipping/'+stage]),(stage,delta)
-        if stage=='shipping':
-            save('published-link',dict(dev=dev,archive=sha(lib),actual=sha(binary),llvm=llvm,prior_exe=control['exe']))
-        command(['clang','-std=c11','-O2','-Wall','-Wextra','-Werror','-I',cs/'include',r/'mask-unit.c',lib,'-o',t/'mask-unit'],'link-mask-unit-'+stage)
-        check=sp.run([t/'mask-unit'],capture_output=True,text=True,check=True)
-        records=list(map(int,check.stdout.split()))
-        assert records==independent['records'],(stage,records,independent['records'])
-        save('mask-unit-'+stage,dict(records=records))
-        identities[stage]=dict(archive=sha(lib),exe=sha(binary),objects=objs,llvm=llvm,decoder=sha(nd/'lib/decode/Decoder.cpp'))
-        from product_layout import record_layout
-        save('elf-'+stage,record_layout(binary))
-        command([sys.executable,'-B',cs/'suite/synctools/x86_mnemonic_sizes.py','--check'],'check-att-generator-'+stage)
-        from elftools.elf.elffile import ELFFile
-        obj,=build.rglob('X86ATTInstPrinter.c.o')
-        def symbols(el):
-            return [z for z in el.get_section_by_name('.symtab').iter_symbols() if z.entry.st_info.type=='STT_FUNC' and z.entry.st_size and isinstance(z.entry.st_shndx,int)]
-        with obj.open('rb')as f:
-            el=ELFFile(f);syms={x.name:x for x in symbols(el)};first=syms['X86_ATT_printInst']
-            selected={nm:[syms[nm].entry.st_value-first.entry.st_value,syms[nm].entry.st_size]for nm in ('X86_ATT_printInst','printInstruction','printMemReference')}
-            text=el.get_section(first.entry.st_shndx);footprints[stage]=dict(object_section=[text.name,text['sh_size'],text['sh_addralign']],offsets=selected)
-        with binary.open('rb')as f:
-            el=ELFFile(f);syms=symbols(el);origin=next(x.entry.st_value for x in syms if x.name=='X86_ATT_printInst')
-            pos={}
-            for name,(off,count)in selected.items():
-                x,=[z for z in syms if z.name==name and z.entry.st_value==origin+off and z.entry.st_size==count]
-                pos[name]=[x.entry.st_value,count]
-            footprints[stage]['linked_functions']=pos
-        save('printer-footprints',footprints)
-
-        if stage=='shipping':
-            reference,=build.rglob('capstone-reference');shutil.copy2(reference,t/'oracle-product')
-        command(['clang','-std=c11','-O2','-I',cs/'include',cs/'tests/unit/x86_evex_vpcmp_id.c',lib,'-o',t/'compare-unit'],'link-compare-'+stage)
-        command([t/'compare-unit'],'test-compare-'+stage)
-        command(['clang','-std=c11','-O2','-I',cs/'include',r/'unit-is4.c',lib,'-o',t/'check-is4'],'link-is4-'+stage)
-        observed=sp.run([t/'check-is4'],capture_output=True,text=True)
-        assert observed.returncode!=0 and 'byte=80' in observed.stderr,(stage,observed.stderr)
-        save('is4-'+stage,dict(rc=observed.returncode,output=observed.stderr))
-        command(['clang','-std=c11','-O2','-I',cs/'include',r/'unit-vpermil2.c',lib,'-o',t/'check-vpermil2'],'link-vpermil2-'+stage)
-        observed=sp.run([t/'check-vpermil2'],capture_output=True,text=True)
-        assert observed.returncode==0,(stage,observed.stderr)
-        save('vpermil2-'+stage,dict(rc=observed.returncode,output=observed.stderr))
-        small=t/'compare.text';small.write_bytes(bytes.fromhex('c5fbc2da0662f14c0bc2d0a562f36d481fcb06'))
-        replay={}
-        for mode in range(6):
-            argv=[small,'64',str(mode),'1'];actual=list(map(int,sp.check_output([binary,*argv]).split()))[1:];oracle=list(map(int,sp.check_output([t/'oracle-product',*argv],env=(dict(os.environ,EXPECT_TYPED_SCAN='1') if stage in ('shipping','base','mask') else os.environ)).split()))[1:]
-            assert actual[:3]==oracle[:3] and actual[:2]==[3,0],(stage,mode,actual,oracle)
-            if stage in ('shipping','base','mask') or mode in (0,2,3,5):assert actual==oracle,(stage,mode,actual,oracle)
-            if stage not in ('shipping','base','mask') and mode in (1,4):assert actual!=oracle,(stage,mode,actual,oracle)
-            replay[mode]=dict(actual=actual,oracle=oracle)
-        save('replay-'+stage,replay)
-        if (cs/'tests/unit/x86_vex_ifma.c').is_file():
-            command(['clang','-std=c99','-O2','-I',cs/'include',cs/'tests/unit/x86_vex_ifma.c',lib,'-o',t/'ifma-unit'],'link-ifma-unit-'+stage)
-            command([t/'ifma-unit'],'test-ifma-unit-'+stage)
-        if stage=='shipping':
+        symbols=sp.check_output(['nm','--defined-only',binary],text=True)
+        assert all(' '+k in symbols for k in ('X86_scanNativeBatch','X86_disasmIterText','X86_ATT_printInst','cs_disasm_iter'))
+        memberlist=sp.check_output(['ar','t',lib],text=True).splitlines()
+        assert len(memberlist)==len(set(memberlist))
+        objects={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest()for n in memberlist}
+        object_sets[stage]=objects
+        if stage=='packed':
+            assert list(objects)==list(object_sets['base'])
+            assert [n for n in objects if objects[n]!=object_sets['base'][n]]==['X86ATTInstPrinter.c.o']
+        images[stage]=dict(archive=sha(lib),program=sha(binary),members=memberlist);save('images',images)
+        shutil.copy2(binary,t/(stage+'.exe'))
+        if stage=='base':
+            ref,=build.rglob('capstone-reference');shutil.copy2(ref,t/'oracle-product')
+        if stage=='base':
             import frozen_ssl64
             name,bits,path,spans,metadata=next(iter(frozen_ssl64.prepare(t)));q=json.loads((r/'ssl64-extents.json').read_text())
             assert name=='libssl3t64-amd64' and bits==64 and len(spans)==q['input_functions'] and sha(path)==q['text_sha256']
@@ -156,126 +103,57 @@ try:
             intervals.write_text(''.join('%d %d %d\n'%s for s in chosen));assert len(chosen)==320 and sha(intervals)==q['extent_sha256']
             cases.append(dict(name=name,selector=bits,path=str(path),intervals=str(intervals),text_sha256=q['text_sha256']))
             save('openssl64-input',dict(extents=len(chosen),bytes=sum(n for _,n,_ in chosen),input=q))
-
-        assert len(cases)==17 and len({v['name'] for v in cases})==17
-        assert sum(6 if c['selector'] in (32,64) else 3 for c in cases)==69
-        shutil.copyfile(binary,t/(stage+'.exe'));(t/(stage+'.exe')).chmod(0o755)
-        rows={};reference_rows={};typed_rows={}
-        for c in cases:
+        if stage=='base':
+            assert len(cases)==17
+            ssl=next(c for c in cases if c['name']=='libssl3t64-amd64')
+            cases.append(dict(ssl,name='openssl-ifma',intervals=str(r/'recovered-ifma.tsv')))
+        assert len(cases)==18
+        def args(c,style,reps):
             sel=str(c['selector']) if c['selector'] in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[c['selector']]
-            for mode in (range(6) if c['selector'] in (32,64) else range(3)):
-                args=[binary,c['path'],sel,str(mode),'1',*([c['intervals']] if 'intervals' in c else [])]
-                values=list(map(int,sp.check_output(args,text=True).split()))
-                assert len(values)==5 and values[0]>0 and values[1]>0,(c['name'],mode,values)
-                rows[c['name']+'/'+str(mode)]=dict(text=c['text_sha256'],counts=values[1:3],boundary=values[3],score=values[4])
-                if stage=='shipping':
-                    truth=list(map(int,sp.check_output([t/'oracle-product',*args[1:]]).split()))
-                    assert truth[1:4]==values[1:4]
-                    key=c['name']+'/'+str(mode);reference_rows[key]=dict(rows[key],score=truth[4])
-                    full=list(map(int,sp.check_output([t/'oracle-product',*args[1:]],env=dict(os.environ,EXPECT_TYPED_SCAN='1')).split())) if c['selector'] in (32,64) and mode in (0,3) else truth
-                    assert full[1:4]==values[1:4]
-                    typed_rows[key]=dict(rows[key],score=full[4])
-        if stage=='shipping':
-            save('reference-records',reference_rows);save('typed-records',typed_rows)
-        ssl=next(c for c in cases if c['name']=='libssl3t64-amd64')
-        corrected={}
-        for mode in range(6):
-            argv=[binary,ssl['path'],'64',str(mode),'1',r/'recovered-ifma.tsv']
-            vals=list(map(int,sp.check_output(argv,text=True).split()));assert len(vals)==5 and vals[1:3]==[3277,0],(stage,mode,vals)
-            corrected[mode]=vals[1:]
-        save('ifma-'+stage,corrected)
-        assert len(rows)==69
-        results[stage]=rows;save('products',identities);save('records',results)
-    assert json.loads((out/'ifma-base.json').read_bytes())==json.loads((out/'ifma-mask.json').read_bytes())
-    oracle=json.loads((out/'reference-records.json').read_bytes());assert all(results[tag]==(json.loads((out/'typed-records.json').read_bytes()) if tag in ('shipping','base','mask') else results['shipping']) for tag in results)
-    comparisons={}
-    for before,after in [('shipping','base'),('shipping','mask'),('base','mask')]:
-        a,b=identities[before],identities[after]
-        ao,bo=a['objects'],b['objects']
-        delta={Path(k).name for k in ao.keys()|bo.keys() if ao.get(k)!=bo.get(k)}
-        assert sorted(delta)==independent['deltas'][before+'/'+after],(before,after,delta)
-        comparisons[before+'/'+after]=sorted(delta)
-    save('checked-objects',comparisons)
-    # Compare the addresses and machine code of every defined ELF function, including the real C++ consumer.
-    from product_layout import all_functions
-    funcs={stage:all_functions(t/(stage+'.exe')) for stage in ('shipping','base','mask')}
-    delta={}
-    for previous,next_stage in [('shipping','base'),('base','mask')]:
-        x,y=funcs[previous],funcs[next_stage]
-        keys=set(x)|set(y)
-        changed={k:[x.get(k),y.get(k)] for k in sorted(keys) if x.get(k)!=y.get(k)}
-        delta[previous+'/'+next_stage]=dict(total=len(keys),changed=changed)
-    save('all-function-changes',delta)
-    sections=['.cs_x86_memory_fallback32_text','.cs_x86_native_batch_text','.cs_x86_batch32_text','.cs_x86_batch64_text']
-    elfs={k:json.loads((out/('elf-'+k+'.json')).read_bytes())['sections']for k in ('shipping','base','mask')}
-    save('scan-placement',{sec:{k:layout[sec] for k,layout in elfs.items()}for sec in sections})
-
+            return [c['path'],sel,str(style),str(reps),*([c['intervals']] if 'intervals' in c else [])]
+        def native(exe,c,style,reps,env=None):
+            return list(map(int,sp.check_output([exe,*args(c,style,reps)],text=True,env=env).split()))
+        rows={}
+        for case in cases:
+            for style in (range(6) if case['selector'] in (32,64) else range(3)):
+                key=case['name']+'/'+str(style);v=native(binary,case,style,1);assert len(v)==5 and v[1]>0
+                if stage=='base':
+                    oracle=native(t/'oracle-product',case,style,1,dict(os.environ,EXPECT_TYPED_SCAN='1')if case['selector']in(32,64)and style in(0,3) else os.environ)
+                    assert v[1:]==oracle[1:],(key,v,oracle)
+                else:assert v[1:]==results['base'][key],(key,v)
+                rows[key]=v[1:]
+        assert len(rows)==75;results[stage]=rows;save('records',results)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    image=t/'selected';shutil.copy2(t/'base.exe',image);ino=image.stat().st_ino
-    blobs={k:(t/(k+'.exe')).read_bytes() for k in ('shipping','base','mask')}
-    for tag in ('shipping','base','mask'):blobs[tag+'_copy']=blobs[tag]
-    total=max(map(len,blobs.values()));blobs={k:v+bytes(total-len(v)) for k,v in blobs.items()}
-    page_bytes=4096;diff=[n for n in range(0,total,page_bytes) if len({v[n:n+page_bytes] for v in blobs.values()})>1]
-    assert bool(diff) == any(comparisons.values())
-    if not diff:diff=[0]
-    image.write_bytes(blobs['base']);checked={}
-    def execute(k,c,mode,reps):
-        import errno
-        deadline=time.monotonic()+2
-        while True:
-            try:
-                out_image=image.open('r+b',buffering=0)
-                break
-            except OSError as error:
-                if error.errno!=errno.ETXTBSY or time.monotonic()>=deadline:raise
-                time.sleep(0.001)
-        with out_image as f:
-            for at in diff:
-                f.seek(at);part=blobs[k][at:at+page_bytes];assert f.write(part)==len(part)
-        assert image.stat().st_ino==ino and image.stat().st_size==total
-        if k not in checked:
-            checked[k]=sha(image);assert checked[k]==hashlib.sha256(blobs[k]).hexdigest()
-        sel=str(c['selector']) if c['selector'] in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[c['selector']]
-        args=['setarch',os.uname().machine,'-R',image,c['path'],sel,str(mode),str(reps),*([c['intervals']] if 'intervals'in c else [])]
-        values=list(map(int,sp.check_output(args,text=True,env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
-        assert len(values)==6 and min(values[0],values[-1])>0
-        return values[:-1],values[-1]
-    seed='unrolled vector register records and native fixed-address constants '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('timing-seed',seed);timings={}
-    restored=dict(ssl,intervals=r/'recovered-ifma.tsv');observations={}
-    opts=tuple(blobs)
-    for mode in range(6):
-        v,_=execute('base',restored,mode,1)
-        assert v[1:3]==[3277,0]
-        it=max(1,round(12000/v[0]));expected=execute('base',restored,mode,it)[0][1:]
-        cycles=[]
-        for i in range(23):
-            order=list(opts);rng.shuffle(order);sample_block={tag:[] for tag in order}
-            for tag in order+order[::-1]:
-                vals,wall=execute(tag,restored,mode,it);assert vals[1:]==expected,(tag,mode,vals,expected)
-                sample_block[tag].append([vals[0],wall])
-            cycles.append(sample_block)
-        observations[mode]=dict(reps=it,fields=expected,cycles=cycles);save('restored-times',observations)
+    from fixed_program import FixedProgram
+    for st in stages:
+        shutil.copy2(t/(st+'.exe'),t/('product-'+st))
+        shutil.copy2(t/(st+'.exe'),t/('product-'+st+'-copy'))
+    fixed=FixedProgram(t,'product',save);aff=['setarch',os.uname().machine,'-R']
+    def timed(tag,c,style,n):
+        env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')
+        x=list(map(int,sp.check_output([*aff,fixed.select(tag),*args(c,style,n)],text=True,env=env).split()))
+        assert len(x)==6 and min(x[0],x[-1])>0
+        return x
+    targets_by_case={'putty-32-0.85':(0,1,2,4,5),'putty-64-0.85':(1,2,4,5),'jpeg-avx2-i386':(1,2,4,5),
+                     'libmvec-amd64':(1,2,4,5),'libssl3t64-i386':(1,2),'libssl3t64-amd64':(1,2),'openssl-ifma':(1,2,4,5),
+                     'arm-ls':(1,2),'arm64-ls':(1,2),'mips64el-ls':(1,2),'ppc64el-ls':(1,2),'riscv64-ls':(1,2)}
+    assert set(targets_by_case)<={c['name'] for c in cases}
+    timings={}
     for c in cases:
-        for mode in (range(6) if c['selector'] in (32,64) else range(3)):
-            key=c['name']+'/'+str(mode)
-            first,_=execute('base',c,mode,1)
-            focus=c['name'] in ('jpeg-avx2-i386','libmvec-amd64','libssl3t64-amd64','putty-32-0.85','libssl3t64-i386') and mode in (1,2,4,5)
-            reps=max(1,round((40000 if focus else 15000)/first[0]));expected=execute('base',c,mode,reps)[0][1:]
-            wanted={stage:[*expected[:3],results[stage][key]['score']*reps]for stage in ('shipping','base','mask')}
-            assert wanted['base']==expected
-            count=63 if focus else (35 if mode in (1,2) and c['selector']==32 else 17);cycles=[]
-            for rep in range(count):
-                order=list(blobs);rng.shuffle(order);trial={k:[]for k in order}
-                for stage in order+order[::-1]:
-                    sample,wall=execute(stage,c,mode,reps)
-                    assert sample[1:]==wanted[stage.removesuffix('_copy')],(key,stage,reps,sample,wanted)
-                    trial[stage].append([sample[0],wall])
-                cycles.append(trial)
-            timings[key]=dict(cycles=cycles,reps=reps,fields=expected,sha=c['text_sha256']);save('timings',timings)
-            print('Timed',key,len(timings),'of 69',flush=True)
-    assert set(checked)==set(blobs) and checked['shipping']==checked['shipping_copy'] and checked['mask']==checked['mask_copy'] and (checked['shipping']!=checked['base'])==bool(comparisons['shipping/base'])
-    assert all(checked[k+'_copy']==checked[k] for k in ('base','mask','shipping'))
-    save('fixed-image',dict(inode=ino,verified=checked,bytes=total,blocks=len(diff)))
-    save('complete',dict(complete=True,inputs=len(cases),workloads=len(timings),llvm=llvm,dev=dev,source=m,active=True))
+        for style in targets_by_case.get(c['name'],()):
+            key=c['name']+'/'+str(style);one=timed('base',c,style,1)
+            # The C++ consumer reports CPU and wall microseconds.
+            reps=max(1,round(10000/one[0]));want=timed('base',c,style,reps)[1:-1]
+            labels=['base','base-copy','packed','packed-copy'];blocks=[]
+            rng=random.Random('ATT product '+key+' '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'])
+            for _ in range(19):
+                rng.shuffle(labels);block={}
+                for tag in labels+labels[::-1]:
+                    val=timed(tag,c,style,reps);assert val[1:-1]==want
+                    z=block.setdefault(tag,[0,0]);z[0]+=val[0];z[1]+=val[-1]
+                blocks.append(block)
+            timings[key]=dict(blocks=blocks,reps=reps,checksum=want);save('timings',timings)
+    save('complete',dict(complete=True,stages=stages,source=m,dev=dev,llvm=llvm,workloads=len(timings),semantic_cases=75,isa=os.uname().machine,images=images))
 finally:
-    size=sum(f.stat().st_size for f in t.rglob('*')if f.is_file()and not f.is_symlink());shutil.rmtree(t);save('cleanup',dict(bytes=size,removed=not t.exists()))
+    n=sum(x.stat().st_size for x in t.rglob('*') if x.is_file() and not x.is_symlink());shutil.rmtree(t);save('cleanup',dict(bytes=n,removed=not t.exists()))
+

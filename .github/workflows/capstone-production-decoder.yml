@@ -1,7 +1,7 @@
-name: Measure vector and general register transfers with source-built NeverD
+name: Qualify native AT&T register formatting with NeverD and current source LLVM
 on:
   push:
-    branches: [codex/vex-general-register-copy-product]
+    branches: [codex/att-register-neverd-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -17,6 +17,12 @@ jobs:
           - os: ubuntu-24.04
             cc: clang
             replica: 3
+          - os: ubuntu-24.04-arm
+            cc: clang
+            replica: 2
+          - os: ubuntu-24.04-arm
+            cc: clang
+            replica: 3
     runs-on: ${{ matrix.os }}
     timeout-minutes: 235
     steps:
@@ -28,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 3140ea7a6f534039de2c9e69804cc0578aa23e8b
+          ref: 065ae533e8d637a33c275578403ecce99c3c833c
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,6 +76,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-general-register-copy-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: att-register-neverd-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
