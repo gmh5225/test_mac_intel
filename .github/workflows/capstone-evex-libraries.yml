@@ -1,7 +1,7 @@
-name: Measure PowerPC immediate output on three native program images and verify mixed guest archive identity
+name: Verify PowerPC scan and format with 32-bit immediates owned by the PowerPC printer
 on:
   push:
-    branches: [codex/powerpc-operand-numbers]
+    branches: [codex/powerpc-printer-local-numbers]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: powerpc-operand-numbers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: powerpc-printer-local-numbers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

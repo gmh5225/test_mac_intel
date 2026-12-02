@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "original-numbers.inc"
+#include "arch/PowerPC/PPCOperandNumbers.h"
 
 static unsigned policy, calls;
 static uint64_t trace;
@@ -65,7 +66,7 @@ int main(void)
                 if (type) referencePrintInt32(&a,(int32_t)values[i]); else referencePrintUInt32(&a,values[i]);
                 unsigned hits=calls; uint64_t signature=trace; int builtin=cs_vsnprintf==def;
                 calls=0; trace=11; cs_vsnprintf=policy?observe:def;
-                if (type) printInt32(&b,(int32_t)values[i]); else printUInt32(&b,values[i]);
+                if (type) PPC_printInt32(&b,(int32_t)values[i]); else PPC_printUInt32(&b,values[i]);
                 if (memcmp(&a,&b,sizeof(a)) || hits!=calls || trace!=signature || builtin!=(cs_vsnprintf==def)) {
                     fprintf(stderr,"value=%" PRIu32 " index=%zu flags=%u signed=%u callback=%u\n",values[i],indices[ix],flags,type,policy);
                     return 3;

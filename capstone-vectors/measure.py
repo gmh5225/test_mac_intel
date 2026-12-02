@@ -74,7 +74,7 @@ try:
             so=w/(stage+'-'+cfg+'.so')
             run('clang','-shared','-Wl,-Bsymbolic','-Wl,--whole-archive',a,'-Wl,--no-whole-archive','-o',so)
             if stage=='ppc':
-                flags=['-DCAPSTONE_USE_SYS_DYN_MEM']+(['-DCAPSTONE_DIET'] if diet else [])
+                flags=['-DCAPSTONE_USE_SYS_DYN_MEM','-DCAPSTONE_USE_DIRECT_INT32_OUTPUT']+(['-DCAPSTONE_DIET'] if diet else [])
                 run('clang','-O2',*flags,'-I',base,'-I',base/'include','-I',w,r/'states.c',a,'-o',w/'states')
                 states[cfg]=list(map(int,get(w/'states').split()));assert states[cfg][0]>=3_000_000 and (states[cfg][1]==0)==diet
                 for app,(raw,_)in samples.items():
@@ -83,7 +83,7 @@ try:
             if not diet:
                 exe=w/('foreign-'+stage);run('clang++','-O3','-std=c++17','-I',base/'include',r/'split-timing.cpp',a,'-no-pie','-o',exe);shutil.copyfile(exe,w/('foreign-'+stage+'-copy'))
     assert objects['diet/base']==objects['diet/ppc'] and sections['diet/base']==sections['diet/ppc']
-    delta=[k for k,v in objects['full/base'].items() if objects['full/ppc'][k]!=v];assert delta==['SStream.c.o'],delta
+    delta=[k for k,v in objects['full/base'].items() if objects['full/ppc'][k]!=v];assert delta==['PPCInstPrinter.c.o'],delta
     save('proof',dict(mixed=mixed,dedicated=sections,objects=delta,states=states,records=records,source=stages))
     from fixed_program import FixedProgram
     target=FixedProgram(w,'foreign',save);os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});times={}
