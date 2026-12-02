@@ -1,7 +1,7 @@
-name: Run the combined PowerPC and AT&T printer in current NeverD dev with the LLVM fork built from source
+name: Measure outlined PowerPC and AT&T printers in NeverD dev with the latest LLVM fork built from source
 on:
   push:
-    branches: [codex/mixed-printers-neverd-product]
+    branches: [codex/outlined-printers-neverd-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 1e211cd499205c057de084c05c20c4799484d269
+          ref: 75b72819b0436ca9c573e05e9612f2d3f1991fa3
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -74,6 +74,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: mixed-printers-neverd-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: outlined-printers-neverd-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

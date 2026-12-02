@@ -1,110 +1,142 @@
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 12428fff..2f8f416b 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3795,20 +3795,70 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
- 	return cs_disasm_iter_core(ud, code, size, address, insn);
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 78234c09e6f3346560a4a0dacc7039fcac6e0bbe..71933e5702e188d3dceb1f4a179d632a7fec8ca4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1163,6 +1163,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
++        set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
++        if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
++            set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
++            set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
++        endif()
+         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
+         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
+@@ -1197,7 +1204,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
+     endif()
+ endif()
+-add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
++add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${capstone_att_register_source} ${ALL_HEADERS})
+ target_link_libraries(capstone PUBLIC capstone_build_settings)
+ set_property(TARGET capstone PROPERTY C_STANDARD 99)
+ target_include_directories(capstone_build_settings INTERFACE
+@@ -1262,9 +1269,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+             # Keep alias rows and the mixed operand initializer after the native readers.
+             set(capstone_static_tail
+                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/(AliasPatternLookup|MCInstStorage)[.]c[.]o$>"
+-                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/ARMFormattedChar[.]c[.]o$>")
++                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/ARMFormattedChar[.]c[.]o$>"
++                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/X86ATTRegisterOutput[.]c[.]o$>")
+             set(capstone_static_objects
+-                "$<FILTER:$<TARGET_OBJECTS:capstone>,EXCLUDE,/(AliasMapping|AliasPatternLookup|MCInstStorage|ARMFormattedChar)[.]c[.]o$>"
++                "$<FILTER:$<TARGET_OBJECTS:capstone>,EXCLUDE,/(AliasMapping|AliasPatternLookup|MCInstStorage|ARMFormattedChar|X86ATTRegisterOutput)[.]c[.]o$>"
+                 $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
+                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/AliasMapping[.]c[.]o$>")
+         else()
+diff --git a/arch/PowerPC/PPCOperandNumbers.h b/arch/PowerPC/PPCOperandNumbers.h
+index ef311950a625eab1fcbe4bc07d3979ddcb77fa1e..e59c2428cf91dc1ef7395ca632ddaf828b450523 100644
+--- a/arch/PowerPC/PPCOperandNumbers.h
++++ b/arch/PowerPC/PPCOperandNumbers.h
+@@ -18,7 +18,14 @@ static inline bool PPC_canPrintInt32(const SStream *ss)
+ 	       !(ss->markup_stream && ss->prefixed_by_markup);
  }
  
--X86_DECODE_ALIGN
--CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
--						   size_t size,
--						   uint64_t address,
--						   uint32_t *output,
--						   size_t capacity)
-+#if defined(_MSC_VER)
-+__declspec(noinline)
-+#elif defined(__GNUC__) || defined(__clang__)
-+__attribute__((noinline))
+-static inline void PPC_printUInt32(SStream *ss, uint32_t value)
++/* Mixed libraries keep the numeric conversion out of each printer case. */
++#ifdef CAPSTONE_PPC_OUTLINE_INT32
++#define PPC_NUMBER_FN static __attribute__((noinline, section(".cs_ppc_operand_numbers")))
++#else
++#define PPC_NUMBER_FN static inline
 +#endif
-+static X86ScanBatchResult scanBatch32(csh ud, const uint8_t *code, size_t size,
-+           uint64_t address, uint32_t *output, size_t capacity)
-+{
-+	X86ScanBatchResult batch = { 0, 0 };
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	cs_insn insn = { 0 };
-+	while (batch.count < capacity && batch.bytes < size) {
-+		X86ScanResult result;
-+		if (handle->mode == CS_MODE_32) {
-+			/* An initial legacy terminal needs only its public ID and
-+			 * length. A fallback callback may change the handle mode. */
-+			for (;;) {
-+				unsigned int id = 0;
-+				uint16_t length;
-+				int status = tryInitialLegacyScan(
-+					code + batch.bytes, size - batch.bytes,
-+					CS_MODE_32, false, &id, &length, false);
-+				if (status == X86_SCAN_NOT_HANDLED)
-+					break;
-+				if (status != X86_SCAN_COMPLETE)
-+					return batch;
-+				insn.id = id;
-+				insn.size = length;
-+				output[batch.count++] = (id << 8) | length;
-+				batch.bytes += length;
-+				if (batch.count == capacity || batch.bytes == size)
-+					return batch;
-+			}
-+			insn.address = address + batch.bytes;
-+			if (!getInstructionScanResultAfterInitial(
-+				    ud, code + batch.bytes, size - batch.bytes,
-+				    &insn, &result, false))
-+				break;
-+		} else {
-+			insn.address = address + batch.bytes;
-+			if (!getInstructionScanResult(
-+				    ud, code + batch.bytes, size - batch.bytes,
-+				    &insn, &result, false))
-+				break;
-+		}
-+		finish_x86_scan(handle, &insn, &result, code + batch.bytes,
-+				false, false);
-+		output[batch.count++] = (insn.id << 8) | result.length;
-+		batch.bytes += result.length;
-+	}
-+	return batch;
-+}
 +
-+#if defined(_MSC_VER)
-+__declspec(noinline)
-+#elif defined(__GNUC__) || defined(__clang__)
-+__attribute__((noinline))
-+#endif
-+static X86ScanBatchResult scanBatchOtherModes(csh ud, const uint8_t *code, size_t size,
-+           uint64_t address, uint32_t *output, size_t capacity)
++PPC_NUMBER_FN void PPC_printUInt32(SStream *ss, uint32_t value)
  {
- 	X86ScanBatchResult batch = { 0, 0 };
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
--	if (!handle || !code || !size || !output || !capacity ||
--	    !use_x86_scan(handle) || handle->skipdata)
--		return batch;
- 	cs_insn insn = { 0 };
--	handle->errnum = CS_ERR_OK;
- 	while (batch.count < capacity && size) {
- 		X86ScanResult result;
- 		insn.address = address;
-@@ -3825,6 +3875,24 @@ CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
- 	return batch;
+ 	if (PPC_canPrintInt32(ss))
+ 		printUInt64(ss, value);
+@@ -26,7 +33,7 @@ static inline void PPC_printUInt32(SStream *ss, uint32_t value)
+ 		printUInt32(ss, value);
  }
  
-+X86_DECODE_ALIGN
-+CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
-+						   size_t size,
-+						   uint64_t address,
-+						   uint32_t *output,
-+						   size_t capacity)
-+{
-+	X86ScanBatchResult batch = { 0, 0 };
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	if (!handle || !code || !size || !output || !capacity ||
-+	    !use_x86_scan(handle) || handle->skipdata)
-+		return batch;
-+	handle->errnum = CS_ERR_OK;
-+	if (handle->mode == CS_MODE_32)
-+		return scanBatch32(ud, code, size, address, output, capacity);
-+	return scanBatchOtherModes(ud, code, size, address, output, capacity);
-+}
+-static inline void PPC_printInt32(SStream *ss, int32_t value)
++PPC_NUMBER_FN void PPC_printInt32(SStream *ss, int32_t value)
+ {
+ 	if (PPC_canPrintInt32(ss)) {
+ 		if (ss->unsigned_num)
+@@ -36,6 +43,7 @@ static inline void PPC_printInt32(SStream *ss, int32_t value)
+ 	} else
+ 		printInt32(ss, value);
+ }
++#undef PPC_NUMBER_FN
+ #else
+ #define PPC_printUInt32 printUInt32
+ #define PPC_printInt32 printInt32
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 4fda2efd9e33f78d0e619ff02345b5e79b09cd87..eac2dc308ccf776747ec0cb6021b4ebe1cef4576 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -1056,7 +1056,7 @@ static void printRegName(SStream *OS, unsigned RegNo)
+ 		}
+ 	}
+ #endif
+-	SStream_concat(OS, "%%%s",
++	X86_ATT_appendRegister(OS, "%%%s",
+ 		       extension_name ? extension_name :
+ 					getRegisterName(RegNo));
+ }
+diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..a15e21279b6f03dc52c120a858e396be193e3369
+--- /dev/null
++++ b/arch/X86/X86ATTRegisterOutput.c
+@@ -0,0 +1,27 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
 +
- CAPSTONE_INTERNAL uint16_t X86_scanCallTarget(csh ud, const uint8_t *code,
- 					      size_t size, uint64_t address,
- 					      uint64_t *target)
++#include <string.h>
++
++#include "../../cs_priv.h"
++#include "X86InstPrinterCommon.h"
++
++#ifdef __ELF__
++__attribute__((section(".cs_x86_att_register_text")))
++#endif
++void X86_ATT_appendRegister(SStream *stream, const char *format, const char *name)
++{
++	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
++	    !(stream->markup_stream && stream->prefixed_by_markup)) {
++		const size_t length = strlen(name);
++		if (length < sizeof(stream->buffer) - 1 &&
++		    stream->index < sizeof(stream->buffer) - length - 1) {
++			char *out = stream->buffer + stream->index;
++			*out = '%';
++			memcpy(out + 1, name, length + 1);
++			stream->index += length + 1;
++			return;
++		}
++	}
++	SStream_concat(stream, format, name);
++}
+diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
+index 37b029597c9abeeb6e9d0680c224ed7689fae51c..8906083978c8cca22640085568ac2fdb6a7b6b12 100644
+--- a/arch/X86/X86InstPrinterCommon.h
++++ b/arch/X86/X86InstPrinterCommon.h
+@@ -9,6 +9,14 @@
+ 
+ #define CS_X86_MAXIMUM_OPERAND_SIZE 6
+ 
++#ifdef X86_ATT_REGISTER_OUTPUT
++CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
++					      const char *format,
++					      const char *name);
++#else
++#define X86_ATT_appendRegister SStream_concat
++#endif
++
+ static inline uint64_t X86_relativeBranchTarget(cs_mode mode, uint64_t address,
+ 						uint16_t length,
+ 						uint64_t displacement,
