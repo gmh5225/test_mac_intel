@@ -1,7 +1,7 @@
-name: Measure linked NeverD register formatting and VEX operands with source-built LLVM
+name: Qualify the archive-tail AT&T writer in two independently source-built NeverD x86-64 products
 on:
   push:
-    branches: [codex/source-product-comparison]
+    branches: [codex/att-output-source-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -15,12 +15,6 @@ jobs:
             cc: clang
             replica: 2
           - os: ubuntu-24.04
-            cc: clang
-            replica: 3
-          - os: ubuntu-24.04-arm
-            cc: clang
-            replica: 2
-          - os: ubuntu-24.04-arm
             cc: clang
             replica: 3
     runs-on: ${{ matrix.os }}
@@ -80,6 +74,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: source-product-comparison-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: att-output-source-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

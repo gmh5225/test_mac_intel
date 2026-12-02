@@ -14,7 +14,7 @@ def git(path,*args):return sp.check_output(['git','-C',path,*args],text=True).st
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 m=json.loads((r/'source.json').read_text());dev=m['dev']
 assert git(nd,'rev-parse','HEAD')==dev and git(cs,'rev-parse','HEAD')==m['checkout']
-assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('base', 'packed', 'typed', 'format', 'vhw'))
+assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('base', 'tail'))
 assert git(cs,'write-tree')==git(cs,'rev-parse','HEAD^{tree}')
 llvm=git(ll,'rev-parse','HEAD');remote=git(ll,'ls-remote','origin','refs/heads/main').split()[0];assert llvm==remote
 save('source',dict(m,llvm=llvm,main_at_start=remote,prebuilt=False))
@@ -67,7 +67,7 @@ try:
     assert 'NEVERD_LLVM_PREBUILT:BOOL=OFF'in (build/'CMakeCache.txt').read_text()
     command(['clang++','-std=c++20','-fsyntax-only','-I',nd/'include','-I',ll/'llvm/include','-I',build/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp'],'probe-compile-check',nd)
     targets=['NeverDX86DecodeDetailTests','NeverDX86MpxEncodingTests','NeverDX86NoIndexAddressTests']
-    stages=('base', 'packed', 'typed', 'format', 'vhw')
+    stages=('base', 'tail')
     results={};images={};object_sets={};tokens={}
     for stage in stages:
         git(cs,'read-tree','--reset','-u','HEAD')
@@ -87,13 +87,10 @@ try:
         objects={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest()for n in memberlist}
         object_sets[stage]=objects
         if stage!='base':
-            assert list(objects)==list(object_sets['base'])
-            changed={n for n in objects if objects[n]!=object_sets['base'][n]}
-            expected={'packed':{'X86ATTInstPrinter.c.o'},
-                      'typed':{'X86ATTInstPrinter.c.o','X86InstPrinterCommon.c.o'},
-                      'format':{'X86ATTInstPrinter.c.o','X86InstPrinterCommon.c.o'},
-                      'vhw':{'X86DisassemblerDecoder.c.o'}}
-            assert changed==expected[stage],(stage,changed)
+            last='X86ATTRegisterOutput.c.o'
+            assert list(objects)==list(object_sets['base'])+[last]
+            changed={n for n in object_sets['base'] if objects[n]!=object_sets['base'][n]}
+            assert changed=={'X86ATTInstPrinter.c.o'},changed
         images[stage]=dict(archive=sha(lib),program=sha(binary),members=memberlist);save('images',images)
         shutil.copy2(binary,t/(stage+'.exe'))
         if stage=='base':
