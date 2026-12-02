@@ -9,5 +9,5 @@ def measure(r,w,src,build,lib,stage,cases,save):
         return
     values=list(map(int,cmd(w/'public-records',w/'base-abi.so',path).split()))
     assert values==json.loads((r/'domain-reference.json').read_bytes()),values
-    save('public-records',values)
+    save('public-records',values);save('public-records-'+stage,values)
 

@@ -1,7 +1,7 @@
-name: Measure packed register-name lengths in complete disassembly clients
+name: Compare two dedicated percent-prefixed register writers in complete release consumers
 on:
   push:
-    branches: [codex/att-packed-register-length]
+    branches: [codex/att-register-stream-leaf]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-packed-register-length-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-register-stream-leaf-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

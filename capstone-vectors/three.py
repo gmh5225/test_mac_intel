@@ -5,10 +5,12 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'packed')
+    stages=('base', 'typed', 'format')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
+            get('git','-C',base,'read-tree','--reset','-u',json.loads((r/'tree.json').read_bytes())['tree'])
+            previous=m['base_commit']
             descriptor=json.loads((r/(stage+'.json')).read_bytes())
             patch=r/(stage+'.patch')
             assert sha(patch)==descriptor.get('increment_sha256',descriptor['sha256']) and descriptor.get('patch_base',descriptor['parent'])==previous
@@ -76,9 +78,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     oracle=json.loads((r/'base-images.json').read_bytes())[platform.machine()]
     assert images['base']['archive']==oracle['archive'] and images['base']['executable']==oracle['score_program'] and objects['base']==oracle['objects']
     diff={}
-    for a,b in zip(stages,stages[1:]):
+    for a,b in [('base',t) for t in stages[1:]]:
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta=={'X86ATTInstPrinter.c.o'},(a,b,delta)
+        assert delta=={'X86ATTInstPrinter.c.o','X86InstPrinterCommon.c.o'},(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
