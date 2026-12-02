@@ -48,6 +48,8 @@ try:
     assert observed['rust'].startswith('rustc 1.100.0 ') and observed['archive']==baseline['archive'] and observed['score_program']==baseline['score_program'],observed
     save('linked',dict(archive=sha(lib),program=sha(w/'runner'),drivers=m['drivers'],compiler=get('clang','--version'),rust=get('rustc','--version'),source=q,neverd=dev,iced=m['iced_revision']))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
+    import bolt_build
+    bolt_build.build(w,save)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     cases={}
     inputs=rd(w/'inputs.json');(w/'inputs.json').write_text(json.dumps({n:v for n,v in inputs.items()if n in m['samples']}))
