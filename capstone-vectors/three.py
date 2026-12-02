@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'entry', 'fused')
+    stages=('base', 'duplicate', 'ymm')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -32,7 +32,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         from io import BytesIO
         from elftools.elf.elffile import ELFFile
-        record_obj=ELFFile(BytesIO(sp.check_output(['ar','p',lib,'X86Disassembler.c.o'])))
+        record_obj=ELFFile(BytesIO(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o'])))
         record_sections={sec.name:dict(bytes=sec['sh_size'],alignment=sec['sh_addralign'],sha256=hashlib.sha256(sec.data()).hexdigest()) for sec in record_obj.iter_sections() if sec['sh_flags'] & 2 and sec['sh_size']}
         save('record-sections-'+stage,record_sections)
         original=json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
@@ -65,9 +65,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     positions[z.name]=[z.entry.st_value,z.entry.st_size,hashlib.sha256(raw).hexdigest()]
             assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and 'decodeEVEXRegisters64' not in positions
             images[stage]['functions']=positions
-            if stage!='base':
-                assert 'decodeFullRecord' in positions and positions['X86_getInstruction'][1]*4 < images['base']['functions']['X86_getInstruction'][1],positions
-            else:assert 'decodeFullRecord' not in positions
+            assert 'decodeInstructionFull' in positions and 'X86_getInstruction' in positions
         spans={}
         for k,(mode,raw,idx,bits)in cases.items():
             if mode:continue
@@ -75,47 +73,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             assert all(z[3]==z[4] and z[1]==z[5]for z in rows)
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
-        # Count work in separate images and restore the archive used for the timings.
-        paths=[base/'cs.c',base/'arch/X86/X86Vex32Output.c',base/'arch/X86/X86Sse64Output.c']
-        saved=[path.read_text()for path in paths]
-        mark='\t\tMCInst_InitX86(&mci);';assert saved[0].count(mark)==1
-        paths[0].write_text(saved[0].replace(mark,'\t\textern unsigned long long path_count[3]; ++path_count[2];\n'+mark))
-        for pos,fn in ((1,'X86_disasmIter32'),(2,'X86_disasmIterText')):
-            s=saved[pos];start=s.index('{',s.index('bool '+fn+'('))+1
-            paths[pos].write_text(s[:start]+'\n\textern unsigned long long path_count[3]; ++path_count['+str(pos-1)+'];'+s[start:])
-        sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
-        visits=w/'visits';sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'records.cpp',lib,*flags,'-o',visits],check=True)
-        stats={}
-        for name in ('openssl-ifma','libmvec-amd64','openssl-expanded','putty-32-0.85','libssl3t64-i386','jpeg-avx2-i386'):
-            _,raw,idx,bits=cases[name+'/1']
-            for route in ('0','1','2'):
-                for dt in ('0','1'):
-                    lines=get(visits,raw,idx,bits,dt,route).splitlines();summary=list(map(int,lines[0].split()));rows=[line.split('\t') for line in lines[1:]]
-                    stats[name+'/'+route+'/'+dt]=dict(summary=summary,counts=[sum(int(x[i])for x in rows)for i in (2,3,4)],ifma={x[0]:list(map(int,x[1:5]))for x in rows if x[0].startswith('vpmadd52')},integer={x[0]:list(map(int,x[1:5]))for x in rows if x[0] in ('mov','cmp','and','or','xor','add','adc','sbb','sub')})
-        save('writer-visits-'+stage,stats)
-        if stage in stages:
-            counter=w/'encoding-counts';sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'encoding-counts.cpp',lib,*flags,'-o',counter],check=True)
-            census={}
-            for key,(mode,f,idx,bits)in cases.items():
-                if mode!=1:continue
-                for route in ('0','1'):
-                    for dt in ('0','1'):
-                        lines=get(counter,f,idx,bits,dt,route).splitlines();summary=list(map(int,lines[0].split()))
-                        groups={cols[0]:[*map(int,cols[1:5]),cols[5]if len(cols)>5 else '']for cols in (line.split('\t')for line in lines[1:])}
-                        assert sum(v[0]for v in groups.values())==sum(summary[:2])
-                        census[key.rsplit('/',1)[0]+'/'+route+'/'+dt]=dict(summary=summary,groups=groups)
-            assert len(census)==36;save('encoding-counts-'+stage,census)
-        for path,contents in zip(paths,saved):
-            path.write_text(contents)
-            assert get('git','-C',base,'hash-object',path)==get('git','-C',base,'rev-parse',':'+str(path.relative_to(base)))
-        get('git','-C',base,'update-index','--refresh')
-        sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True);assert sha(lib)==images[stage]['archive']
     oracle=json.loads((r/'base-images.json').read_bytes())[platform.machine()]
     assert images['base']['archive']==oracle['archive'] and images['base']['executable']==oracle['score_program'] and objects['base']==oracle['objects']
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert 'X86Disassembler.c.o' in delta and delta <= ({'X86Disassembler.c.o'} if a=='base' else {'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'}),(a,b,delta)
+        assert delta=={'X86DisassemblerDecoder.c.o'},(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))

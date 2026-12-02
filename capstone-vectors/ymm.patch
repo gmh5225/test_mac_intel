@@ -1,0 +1,78 @@
+diff --git a/arch/X86/X86GenVexFullOperands.inc b/arch/X86/X86GenVexFullOperands.inc
+index d02ecfe7bf7a5c3f7f0afdc4b02244bbb87d2ae4..f69c9de3fd371b2ac46e3a4bac8858f1a44cb9b0 100644
+--- a/arch/X86/X86GenVexFullOperands.inc
++++ b/arch/X86/X86GenVexFullOperands.inc
+@@ -7,6 +7,58 @@
+ #else
+ MCInst *const mcInst = fullMCInst;
+ switch (insn->spec->operands) {
++case 204:
++{
++	int hasVVVV, needVVVV;
++
++	insn->operands = &x86OperandSets[insn->spec->operands][0];
++	hasVVVV = !readVVVV(insn);
++	needVVVV = hasVVVV && (insn->vvvv != 0);
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_YMM) ||
++	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
++	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
++		return X86_SCAN_INVALID;
++	if (needVVVV || finishDecodedInstruction(insn, true))
++		return X86_SCAN_INVALID;
++	*size = (uint16_t)insn->length;
++	if (beginTranslation(mcInst, insn))
++		return X86_SCAN_INVALID;
++	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_YMM };
++	static const OperandSpecifier op2 = { ENCODING_RM, TYPE_M };
++	if (translateRegRegister(mcInst, &op0, insn, true))
++		return X86_SCAN_INVALID;
++	translateRegister(mcInst, insn->vvvv, true);
++	if (translateRM(mcInst, &op2, insn, true))
++		return X86_SCAN_INVALID;
++	return X86_DECODE_OPERANDS_READY;
++}
++case 205:
++{
++	int hasVVVV, needVVVV;
++
++	insn->operands = &x86OperandSets[insn->spec->operands][0];
++	hasVVVV = !readVVVV(insn);
++	needVVVV = hasVVVV && (insn->vvvv != 0);
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_YMM) ||
++	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
++	    fixupRMOperand(insn, TYPE_YMM, ENCODING_RM))
++		return X86_SCAN_INVALID;
++	if (needVVVV || finishDecodedInstruction(insn, true))
++		return X86_SCAN_INVALID;
++	*size = (uint16_t)insn->length;
++	if (beginTranslation(mcInst, insn))
++		return X86_SCAN_INVALID;
++	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_YMM };
++	static const OperandSpecifier op2 = { ENCODING_RM, TYPE_YMM };
++	if (translateRegRegister(mcInst, &op0, insn, true))
++		return X86_SCAN_INVALID;
++	translateRegister(mcInst, insn->vvvv, true);
++	if (translateRM(mcInst, &op2, insn, true))
++		return X86_SCAN_INVALID;
++	return X86_DECODE_OPERANDS_READY;
++}
+ case 527:
+ {
+ 	int hasVVVV, needVVVV;
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index fdbd47deef243435808db4ebbaa4ec5d7382e123..0b8e5ea91a28ffa44eb3fe384caf19c2be0500fa 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -390,7 +390,10 @@ def emit_vex_full_operands(suffix):
+     reg = ("ENCODING_REG", "TYPE_YMM")
+     vvvv = ("ENCODING_VVVV", "TYPE_YMM")
+     mem = ("ENCODING_RM", "TYPE_M")
++    rm = ("ENCODING_RM", "TYPE_YMM")
+     shapes = {
++        ((reg, vvvv, mem), (reg, vvvv, mem)),
++        ((reg, vvvv, rm), (reg, vvvv, rm)),
+         ((reg, vvvv, mem), (reg, reg, vvvv, mem)),
+     }
+     groups = defaultdict(list)
