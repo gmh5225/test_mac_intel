@@ -6,7 +6,6 @@
 #include <capstone/capstone.h>
 
 extern unsigned long long probe_counts[4];
-extern bool X86_disasmIterText(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
 
 
 static uint64_t digest(uint64_t value, const void *buffer, size_t length)
@@ -59,7 +58,7 @@ int main(int argc, char **argv)
 		size_t left = (size_t)len;
 		while (left) {
 			const uint64_t before = ip;
-			if (!X86_disasmIterText(handle, &cursor, &left, &ip, insn)) {
+			if (!cs_disasm_iter(handle, &cursor, &left, &ip, insn)) {
 				++bad;
 				++cursor;
 				--left;
