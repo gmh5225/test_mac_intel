@@ -34,7 +34,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         original=json.loads((r/'base-images.json').read_bytes())[platform.machine()]['objects']
         delta={k for k in objects[stage]if objects[stage][k]!=original[k]}
         assert set(objects[stage])==set(original)
-        expected={'base':set(),'tokens':{'RISCVInstPrinter.c.o'},'pools':{'RISCVInstPrinter.c.o','RISCVMapping.c.o','RISCVModule.c.o'},'bank':{'RISCVInstPrinter.c.o','RISCVModule.c.o'}}
+        expected={'base':set(),'tokens':{'RISCVInstPrinter.c.o'},'pools':{'RISCVInstPrinter.c.o','RISCVModule.c.o'},'bank':{'RISCVInstPrinter.c.o','RISCVModule.c.o'}}
         save('object-delta-'+stage,sorted(delta))
         assert delta==expected[stage],(stage,delta,expected[stage])
         numeric=w/('numeric-'+stage)
@@ -98,6 +98,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
         assert delta and 'RISCVInstPrinter.c.o' in delta and delta <= {'RISCVInstPrinter.c.o','RISCVMapping.c.o','RISCVModule.c.o'},(b,delta)
+        if a=='pools':assert delta=={'RISCVInstPrinter.c.o'}
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))

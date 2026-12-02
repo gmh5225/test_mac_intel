@@ -1,0 +1,6 @@
+{
+  "base": "shipping",
+  "tokens": "independent numeric reference",
+  "pools": "handle-bound bank",
+  "bank": "exact two- and three-byte register appends"
+}

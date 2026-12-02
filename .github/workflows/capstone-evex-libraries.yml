@@ -1,7 +1,7 @@
-name: Measure a handle-bound RISC-V register token bank with real mixed programs (programs)
+name: Validate actual RISC-V register-name copy lengths on the released multiarch library (programs)
 on:
   push:
-    branches: [codex/riscv-register-token-bank-programs]
+    branches: [codex/riscv-short-register-copy-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -18,6 +18,7 @@ jobs:
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
+      RUSTUP_TOOLCHAIN: 1.100.0
       CC: ${{ matrix.cc }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -27,13 +28,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 9794e5b43203c7481439b1f4ff528222ed44c372
+          ref: b378d8727272aaf4b886c90410e43d9b053dae9a
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 83dc7b08fa7d90dd8dfc483161840d124e67c7e0
+          ref: 60dcc06ad336db7588f8ba9d6dde49d0dc076a8e
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -49,6 +50,7 @@ jobs:
           persist-credentials: false
       - name: Build from source and time only verified common function boundaries
         run: |
+          rustup toolchain install 1.100.0 --profile minimal
           if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
           "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
@@ -58,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-register-token-bank-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-short-register-copy-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
