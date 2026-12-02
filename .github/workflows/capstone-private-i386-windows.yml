@@ -1,7 +1,7 @@
-name: Validate narrow AT&T immediates, VEX memory and MIPS operand access in eight native Capstone configurations
+name: Cross-check combined BMI2 and MIPS records and regenerate the operand plans in native build profiles
 on:
   push:
-    branches: [codex/native-output-configurations]
+    branches: [codex/bmi2-mips-configurations]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: native-output-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: bmi2-mips-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

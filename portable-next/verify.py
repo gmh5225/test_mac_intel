@@ -48,8 +48,12 @@ try:
         if sys.platform.startswith('linux'):
             current_hash=hashlib.sha256(next(b.rglob('libcapstone.a')).read_bytes()).hexdigest()
             if original_hash is None:original_hash=current_hash
-            if tag=='base' or (tag in ('grouped','memory') and profile in ('diet',)):assert current_hash==original_hash
-        assert ('x86_att_narrow_immediate' in units)==(tag=='grouped' and profile not in ('diet','noatt'))
+            if profile=='diet' or tag=='base' or (tag=='integer' and profile!='clang'):assert current_hash==original_hash
+        assert 'x86_att_narrow_immediate' not in units
+        if sys.platform.startswith('linux') and profile in ('gcc','clang'):
+            gen=w/'generate-register-plans'
+            run('g++' if profile=='gcc' else 'clang++','-std=c++17','-O2','-I',src/'include',src/'suite/synctools/x86_vector_output.cpp',b/'libcapstone.a','-lm','-o',gen)
+            assert sp.check_output([gen,'--vex-register-immediates'])==(src/'arch/X86/X86GenVexRegisterImmediates.inc').read_bytes()
         observed=0
         if profile!='reduced':
             probe=w/('gfni-sweep-'+tag+('.exe'if os.name=='nt'else ''))
