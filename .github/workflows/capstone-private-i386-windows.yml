@@ -1,7 +1,7 @@
-name: Verify VEX2 reader selection and unchanged output on Windows, macOS, GCC, Clang, reduced, DIET and no-AT&T builds
+name: Verify VEX2 register record selection, static and shared output, generated plans, DIET and reduced builds across portable toolchains
 on:
   push:
-    branches: [codex/vex2-i386-configurations]
+    branches: [codex/vex2-register-configurations]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: b2c106a4e36a3b38a0d929311f8f8392e4f85f38
+          ref: 711d829d88da79e21cec106d0a06d53544a7aebb
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vex2-i386-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: vex2-register-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

@@ -48,11 +48,17 @@ try:
         if sys.platform.startswith('linux'):
             current_hash=hashlib.sha256(next(b.rglob('libcapstone.a')).read_bytes()).hexdigest()
             if original_hash is None:original_hash=current_hash
-            baseline_tag='integer' if tag=='both' and 'integer' in rows else 'base'
-            if tag in ('memory','both') or profile!='clang':
-                expected=original_hash if baseline_tag=='base' else rows[baseline_tag]['archive']
-                assert current_hash==expected,(tag,profile,current_hash,expected)
-        assert 'x86_att_narrow_immediate' not in units
+            archive=next(b.rglob('libcapstone.a'))
+            names=sp.check_output(['ar','t',archive],text=True).splitlines()
+            objects={n:hashlib.sha256(sp.check_output(['ar','p',archive,n])).hexdigest() for n in names}
+            if tag=='base':
+                baseline_members=objects
+            elif tag=='memory':
+                assert current_hash==original_hash and objects==baseline_members
+            elif tag=='records':
+                changes={k for k in objects.keys()|baseline_members.keys() if objects.get(k)!=baseline_members.get(k)}
+                assert list(objects)==list(baseline_members) and changes<={'X86VexRegisterImmediate.c.o'},(profile,changes)
+                if profile in ('diet','reduced'):assert current_hash==original_hash
         if sys.platform.startswith('linux') and profile in ('gcc','clang'):
             gen=w/'generate-register-plans'
             run('g++' if profile=='gcc' else 'clang++','-std=c++17','-O2','-I',src/'include',src/'suite/synctools/x86_vector_output.cpp',b/'libcapstone.a','-lm','-o',gen)
