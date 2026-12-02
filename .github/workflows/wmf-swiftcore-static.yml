@@ -1,7 +1,7 @@
-name: WMF SwiftCore static implementation evidence
+name: WMF Swift throw notification static evidence
 on:
   push:
-    branches: [codex/wmf-swiftcore-static-contract]
+    branches: [codex/wmf-swift-willthrow-static-20261202]
     paths:
       - .github/workflows/wmf-swiftcore-static.yml
       - wmf-swiftcore-static/**
@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - name: Check new collector using synthetic static MachO inputs
         run: python3 -B -m unittest discover -s wmf-swiftcore-static -p 'test_*.py' -v
-      - name: Read exact SwiftCore candidate function bodies and raw context
+      - name: Read the Swift throw notification body and static context
         run: python3 -B wmf-swiftcore-static/collect.py
       - name: Preserve complete bytes and actual command failures
         if: always()

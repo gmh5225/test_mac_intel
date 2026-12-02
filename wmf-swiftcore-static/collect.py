@@ -19,8 +19,7 @@ from macho import MachO, bounds
 OUT = Path('wmf-swiftcore-static-records')
 DEVELOPER = Path('/Applications/Xcode_26.5.app/Contents/Developer')
 EXPECTED_UUID = '278DFF77-40C0-3E59-8FE1-7C91FC72144A'
-SEEDS = ('_swift_slowAlloc', '_swift_stdlib_isStackAllocationSafe',
-         '_swift_willThrowTypedImpl')
+SEEDS = ('_swift_willThrow',)
 CONTEXT_SECTIONS = {'__stubs', '__objc_stubs', '__auth_stubs', '__got',
                     '__auth_got', '__la_symbol_ptr', '__nl_symbol_ptr',
                     '__unwind_info', '__eh_frame', '__gcc_except_tab'}

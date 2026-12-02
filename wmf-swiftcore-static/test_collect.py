@@ -15,7 +15,7 @@ def synthetic_image():
                        0xd65f03c0, 0xd61f0120, 0xd65f03c0)
     strings = bytearray(b'\0')
     symbols = bytearray()
-    for number, name in enumerate(collect.SEEDS):
+    for number, name in enumerate((collect.SEEDS[0], '_other', '_last')):
         string_index = len(strings)
         strings.extend(name.encode() + b'\0')
         symbols.extend(struct.pack('<IBBHQ', string_index, 0x0f, 1, 0,
@@ -65,6 +65,11 @@ class StaticCollectionTests(unittest.TestCase):
         self.assertEqual(result['indirect_branches'][0]['kind'], 'BR')
         self.assertFalse(result['complete_call_closure_or_effect_or_lifetime_qualified'])
 
+    def test_default_collection_starts_only_at_the_untyped_throw_notification(self):
+        result = collect.select_functions(self.image)
+        self.assertEqual([seed['requested_name'] for seed in result['seeds']],
+                         ['_swift_willThrow'])
+
     def test_bounded_frontier_keeps_full_edge(self):
         result = collect.select_functions(self.image, (collect.SEEDS[0],), depth_limit=1)
         self.assertEqual(len(result['functions']), 2)
@@ -89,7 +94,7 @@ class StaticCollectionTests(unittest.TestCase):
 
     def test_distinct_names_sharing_one_entry_are_retained(self):
         self.image.symbols[1]['value'] = self.image.symbols[0]['value']
-        result = collect.select_functions(self.image)
+        result = collect.select_functions(self.image, (collect.SEEDS[0], '_other', '_last'))
         self.assertEqual(len(result['seeds']), 3)
         self.assertEqual(len(result['functions']), 3)
         self.assertEqual(result['seeds'][0]['complete_nlist_record']['value'],
