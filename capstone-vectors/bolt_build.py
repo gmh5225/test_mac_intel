@@ -12,7 +12,7 @@ def build(w,save):
     assert get('git','-C',repo,'rev-parse','HEAD')==rev and get('git','-C',repo,'remote','get-url','origin')==u
     target={'x86_64':'X86','aarch64':'AArch64'}[platform.machine()]
     save('llvm-source',dict(repository=u,branch='main',main_at_checkout=rev,head=rev,backend=target,prebuilt=False))
-    run('cmake','-G','Ninja','-S',repo/'llvm','-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DLLVM_ENABLE_PROJECTS=bolt','-DLLVM_TARGETS_TO_BUILD='+target,'-DBOLT_ENABLE_RUNTIME=ON','-DLLVM_INCLUDE_TESTS=OFF','-DLLVM_INCLUDE_BENCHMARKS=OFF','-DLLVM_INCLUDE_EXAMPLES=OFF','-DLLVM_INCLUDE_DOCS=OFF','-DLLVM_ENABLE_LIBXML2=OFF','-DLLVM_PARALLEL_LINK_JOBS=1')
+    run('cmake','-G','Ninja','-S',repo/'llvm','-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DLLVM_ENABLE_PROJECTS=bolt','-DLLVM_ENABLE_RTTI=ON','-DLLVM_TARGETS_TO_BUILD='+target,'-DBOLT_ENABLE_RUNTIME=ON','-DLLVM_INCLUDE_TESTS=OFF','-DLLVM_INCLUDE_BENCHMARKS=OFF','-DLLVM_INCLUDE_EXAMPLES=OFF','-DLLVM_INCLUDE_DOCS=OFF','-DLLVM_ENABLE_LIBXML2=OFF','-DLLVM_PARALLEL_LINK_JOBS=1')
     run('cmake','--build',b,'--target','llvm-bolt','merge-fdata','bolt_rt','--parallel','4')
     tools=w/'layout-tools';tools.mkdir();hashes={}
     for src in (b/'bin/llvm-bolt',b/'bin/merge-fdata',b/'lib/libbolt_rt_instr.a'):
