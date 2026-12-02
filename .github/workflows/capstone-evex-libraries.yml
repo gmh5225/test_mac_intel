@@ -1,7 +1,7 @@
-name: Isolate output section placement in three actual x86-64 static clients
+name: Verify narrow x86 AT&T immediates on little and big endian printf ABIs
 on:
   push:
-    branches: [codex/att-output-link-placement]
+    branches: [codex/att-narrow-immediate-abi]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -11,13 +11,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-    runs-on: ${{ matrix.host }}
-    timeout-minutes: 105
+          - { abi: x86_64, cc: gcc }
+          - { abi: i686, cc: i686-linux-gnu-gcc }
+          - { abi: ppc32, cc: powerpc-linux-gnu-gcc }
+          - { abi: ppc64, cc: powerpc64-linux-gnu-gcc }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     env:
       RUSTUP_TOOLCHAIN: 1.100.0
       CC: ${{ matrix.cc }}
+      ABI: ${{ matrix.abi }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -26,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: b378d8727272aaf4b886c90410e43d9b053dae9a
+          ref: 0cb80bf5cb91d6e881763f68334536f55ce28eb3
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -46,18 +49,20 @@ jobs:
           path: iced-source
           sparse-checkout: src/rust/iced-x86
           persist-credentials: false
-      - name: Build from source and time only verified common function boundaries
+      - name: Verify the immediate value through each target ABI
         run: |
           rustup toolchain install 1.100.0 --profile minimal
-          if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
-          python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
-          "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
-          "$RUNNER_TEMP/capstone-elf-venv/bin/python" capstone-vectors/measure.py
+          if [ "$ABI" != "x86_64" ]; then
+            triple="${CC%-gcc}"
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y "gcc-$triple" qemu-user
+          fi
+          python3 -B capstone-vectors/cross.py
       - if: always()
         run: rm -rf -- "$RUNNER_TEMP/capstone-elf-venv" "$GITHUB_WORKSPACE/source" "$GITHUB_WORKSPACE/neverd-config" "$GITHUB_WORKSPACE/iced-source"
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-output-link-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-narrow-immediate-abi-${{ matrix.abi }}
           path: evidence/
           retention-days: 14
