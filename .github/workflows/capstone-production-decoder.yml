@@ -1,7 +1,7 @@
-name: Verify the ordered VEX2 memory reader in NeverD real decoding and formatting with the current LLVM fork built from source
+name: Check decoded VEX2 register records in the actual NeverD product on published BMI2 and the VEX2 memory candidate with the latest LLVM fork compiled from source
 on:
   push:
-    branches: [codex/vex2-i386-product]
+    branches: [codex/vex2-register-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 346a64eda7ebd64d8220e7b0f97ecd59edf076e9
+          ref: 261d0810c424bea15af32023a40bbdafa8ceca86
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -80,6 +80,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex2-i386-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: vex2-register-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
