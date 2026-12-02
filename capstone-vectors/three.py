@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'flags', 'immediate')
+    stages=('base', 'inner', 'tail')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -53,7 +53,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 all_functions.setdefault(key,[]).append([sym.entry.st_value,sym.entry.st_size])
             for key,v in all_functions.items():v.sort()
             save('layout-'+stage,dict(sections=sections,functions=all_functions))
-            names.update(('decodeEVEXRegisters64','decodeEVEXInstruction','decodeInstructionScan','decodeInstructionFull','X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch'))
+            names.update(('decodeEVEXRegisters64','decodeEVEXInstruction','decodeInstructionScan','decodeInstructionFull','X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch','decodeScanResultGeneric','decodeScanResultFallback','decodeGenericScan','decodeVex32OrGeneric','X86_readPublicVexScan32'))
             for z in el.get_section_by_name('.symtab').iter_symbols():
                 if z.name in names and z.entry.st_size and isinstance(z.entry.st_shndx,int):
                     sec=el.get_section(z.entry.st_shndx);start=z.entry.st_value-sec['sh_addr'];raw=sec.data()[start:start+z.entry.st_size]
@@ -108,7 +108,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
         expected={'X86DisassemblerDecoder.c.o'}
-        expected.add('X86PublicVex2Scan.c.o')
+        if a=='base':expected.add('X86PublicVex2Scan.c.o')
         if a=='base' and x['X86BatchScan.c.o']!=y['X86BatchScan.c.o']:expected.add('X86BatchScan.c.o')
         assert delta==expected,(a,b,delta,expected)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
