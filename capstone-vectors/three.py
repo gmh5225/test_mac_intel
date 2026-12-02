@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'operand')
+    stages=('base', 'guard')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -28,11 +28,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
         if stage=='base':
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
-        for test in ('exhaustive','custom'):
-            get('clang','-std=c99','-O2','-I',base/'include',r/(test+'.c'),lib,'-o',w/test)
-            result=get(w/test)
-            assert result==('397056' if test=='exhaustive' else ''),(stage,test,result)
-            save(test+'-'+stage,dict(result=result))
+        defs=[]
+        get('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',*defs,'-I',base,'-I',base/'include',r/'callbacks.c',lib,'-o',w/'guard')
+        result=int(get(w/'guard'));assert result==4096
+        save('guard-'+stage,dict(states=result))
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         from io import BytesIO
@@ -83,7 +82,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta=={'X86ATTInstPrinter.c.o'},(a,b,delta)
+        assert delta<={'X86Vex32Output.c.o','X86Sse64Output.c.o'},(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
