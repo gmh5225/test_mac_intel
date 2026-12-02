@@ -1,8 +1,7 @@
-name: Separate public fixed record routing from public archive extraction using identical executable bytes with both routes on the BMI2-qualified release
+name: Measure repeated live option and callback validations per public and fixed x86 instruction on seven real programs in Intel and AT&T syntax
 on:
   push:
-    branches: [codex/public-fixed-record-cost]
-    paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
+    branches: [codex/live-guard-visits]
 permissions:
   contents: read
 jobs:
@@ -58,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-fixed-record-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: live-guard-visits-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
