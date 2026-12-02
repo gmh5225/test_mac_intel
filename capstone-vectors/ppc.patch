@@ -1,68 +1,77 @@
-diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
-index a337d4a92..0206ccdd7 100644
---- a/arch/PowerPC/PPCDisassembler.c
-+++ b/arch/PowerPC/PPCDisassembler.c
-@@ -399,30 +399,25 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
- 			    void *Info)
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..78234c09e6f3346560a4a0dacc7039fcac6e0bbe 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -213,6 +213,10 @@ if(capstone_enabled_architectures STREQUAL "MIPS")
+     endif()
+ endif()
+ 
++if(capstone_enabled_architectures STREQUAL "PPC")
++    add_compile_definitions(CAPSTONE_USE_DIRECT_INT32_OUTPUT)
++endif()
++
+ if(capstone_enabled_architectures STREQUAL "SYSTEMZ")
+     add_compile_definitions(CAPSTONE_SYSTEMZ_DEDICATED_MAPPING)
+ endif()
+diff --git a/Makefile b/Makefile
+index cd1d5aba68129c5c7c309920b885857cf5e3e181..d239c83d56912b6b7ccf533cdca1180a8842eb97 100644
+--- a/Makefile
++++ b/Makefile
+@@ -147,6 +147,10 @@ ifeq ($(sort $(CAPSTONE_ARCHS)),mips)
+ CFLAGS += -DCAPSTONE_MIPS_ONLY
+ endif
+ 
++ifeq ($(sort $(CAPSTONE_ARCHS)),powerpc)
++CFLAGS += -DCAPSTONE_USE_DIRECT_INT32_OUTPUT
++endif
++
+ ifeq ($(sort $(CAPSTONE_ARCHS)),systemz)
+ CFLAGS += -DCAPSTONE_SYSTEMZ_DEDICATED_MAPPING
+ endif
+diff --git a/SStream.c b/SStream.c
+index 5d387fb08210463904962d68e2030c236cd868e6..0b05df051d7a5eee7ce073eaca159b431451112b 100644
+--- a/SStream.c
++++ b/SStream.c
+@@ -575,6 +575,20 @@ void printInt16HexOffset(SStream *ss, int16_t val)
+ 	}
+ }
+ 
++#if defined(CAPSTONE_USE_DIRECT_INT32_OUTPUT) && !defined(CAPSTONE_DIET) && \
++	defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
++	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
++static bool canAppendInt32(const SStream *ss)
++{
++	/* Reserve the complete signed hex spelling, including its terminator. */
++	return cs_vsnprintf == cs_default_vsnprintf &&
++	       ss->index <= sizeof(ss->buffer) - sizeof("-0x80000000") &&
++	       !(ss->markup_stream && ss->prefixed_by_markup);
++}
++#else
++#define canAppendInt32(ss) false
++#endif
++
+ void printInt32(SStream *ss, int32_t val)
  {
- #ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
--	/* Only these primary opcodes can reach a prefixed or extension decoder. */
--	if (BytesLen >= 4) {
--		const uint32_t word = readBytes32(MI, Bytes);
--		const unsigned major = word >> 26;
--		if (major != PPC_PREFIX_MAJOR &&
--		    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major))) {
--			*Size = 4;
--			return decodeInstruction_4(DecoderTable32, MI, word,
--						   Address, NULL);
--		}
-+	if (BytesLen < 4) {
-+		*Size = 0;
-+		return MCDisassembler_Fail;
+ 	assert(ss);
+@@ -583,6 +597,10 @@ void printInt32(SStream *ss, int32_t val)
+ 		return;
  	}
--#endif
--	// If this is an 8-byte prefixed instruction, handle it here.
--	// Note: prefixed instructions aren't technically 8-byte entities - the
--	// prefix
--	//       appears in memory at an address 4 bytes prior to that of the base
--	//       instruction regardless of endianness. So we read the two pieces and
--	//       rebuild the 8-byte instruction.
--	// TODO: In this function we call decodeInstruction several times with
--	//       different decoder tables. It may be possible to only call once by
--	//       looking at the top 6 bits of the instruction.
-+	const uint32_t word = readBytes32(MI, Bytes);
-+	const unsigned major = word >> 26;
-+	*Size = 4;
-+	if (major != PPC_PREFIX_MAJOR &&
-+	    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major)))
-+		return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
-+	/* A prefixed instruction stores its prefix first in either endianness. */
-+	if (major == PPC_PREFIX_MAJOR && BytesLen >= 8 &&
-+	    PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs)) {
-+		const uint32_t Prefix = word;
-+#else
- 	if (PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
- 	    BytesLen >= 8) {
- 		uint32_t Prefix = readBytes32(MI, Bytes);
-+#endif
- 		uint32_t BaseInst = readBytes32(MI, Bytes + 4);
- 		uint64_t Inst = BaseInst | (uint64_t)Prefix << 32;
- 		DecodeStatus result = decodeInstruction_4(DecoderTable64, MI,
-@@ -433,6 +428,9 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
- 		}
- 	}
- 
-+#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
-+	const uint32_t Inst = word;
-+#else
- 	// Get the four bytes of the instruction.
- 	*Size = 4;
- 	if (BytesLen < 4) {
-@@ -442,6 +440,7 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
- 
- 	// Read the instruction in the proper endianness.
- 	uint64_t Inst = readBytes32(MI, Bytes);
-+#endif
- 
- 	if (PPC_fixedFeature(MI->csh->mode, PPC_FeatureQPX)) {
- 		DecodeStatus result = decodeInstruction_4(DecoderTableQPX32, MI,
+ 	SSTREAM_RETURN_IF_CLOSED(ss);
++	if (canAppendInt32(ss)) {
++		printInt64(ss, val);
++		return;
++	}
+ 	if (val >= 0) {
+ 		if (val > HEX_THRESHOLD)
+ 			SStream_concat(ss, "0x%" PRIx32, val);
+@@ -648,6 +666,10 @@ void printUInt32(SStream *ss, uint32_t val)
+ {
+ 	assert(ss);
+ 	SSTREAM_RETURN_IF_CLOSED(ss);
++	if (canAppendInt32(ss)) {
++		printUInt64(ss, val);
++		return;
++	}
+ 	if (val > HEX_THRESHOLD)
+ 		SStream_concat(ss, "0x%x", val);
+ 	else
