@@ -3,23 +3,12 @@
 #include <map>
 #include <string>
 
-struct Frequency {
+namespace {
+struct FormatFrequency {
     unsigned long long calls = 0, bytes = 0, truncated = 0, errors = 0;
 };
 
-static std::map<std::string, Frequency> formats;
-
-extern "C" void cs_bench_note_format(const char *fmt, int result, size_t remaining)
-{
-    auto &row = formats[fmt];
-    ++row.calls;
-    if (result < 0) {
-        ++row.errors;
-    } else {
-        row.bytes += static_cast<unsigned>(result);
-        row.truncated += static_cast<size_t>(result) > remaining;
-    }
-}
+static std::map<std::string, FormatFrequency> formats;
 
 struct FormatReport {
     ~FormatReport()
@@ -37,4 +26,19 @@ struct FormatReport {
     }
 };
 static FormatReport report;
+
+
+} // namespace
+
+extern "C" void cs_bench_note_format(const char *fmt, int result, size_t remaining)
+{
+    auto &row = formats[fmt];
+    ++row.calls;
+    if (result < 0) {
+        ++row.errors;
+    } else {
+        row.bytes += static_cast<unsigned>(result);
+        row.truncated += static_cast<size_t>(result) > remaining;
+    }
+}
 
