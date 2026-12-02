@@ -12,9 +12,6 @@ try:
     flags+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'])[profile]
     run('cmake','-G','Ninja','-S',src,'-B',b,*flags)
     original_hash=None
-    if sys.platform.startswith('linux'):
-        run('cmake','--build',b,'--target','capstone_static','--parallel','4')
-        original_hash=hashlib.sha256(next(b.rglob('libcapstone.a')).read_bytes()).hexdigest()
     for tag,stage in q['stages'].items():
         git('restore','--source=HEAD','--staged','--worktree','--','.')
         f=r/(tag+'.patch');raw=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+f.name]);assert hashlib.sha256(raw).hexdigest()==stage['sha256'];f=w/f.name;f.write_bytes(raw)
@@ -25,7 +22,7 @@ try:
         run(sys.executable,'-B',src/'suite/synctools/x86_operand_specializations.py','--check')
         run(sys.executable,'-B',src/'suite/synctools/x86_register_name_sizes.py','--check')
         run(sys.executable,'-B',src/'tests/unit/test_x86_register_name_sizes.py')
-        requested={'x86_printer_prechecked','sstream','x86_vex_legacy_prefix','x86_evex_vpcmp_id','x86_gfni_broadcast_detail','feature_mode','detail_views','register_descriptors','mips_scan','mips_reglist_offset','arm_post_index','arm_reg_access','arm_writeback_postprocess','aarch64_postprocess','aarch64_scan','text_option','x86_reg_access','x86_buffer_bounds','x86_vex_ifma','x86_simple_output','x86_mapping_counts','riscv_op_count_iter','riscv_reg_access','riscv_mapping_index','riscv_instruction_groups','riscv_scan_options','riscv_writeback_postprocess','riscv_sysreg','riscv_insn_name_segv'}
+        requested={'x86_att_narrow_immediate','x86_printer_prechecked','sstream','x86_vex_legacy_prefix','x86_evex_vpcmp_id','x86_gfni_broadcast_detail','feature_mode','detail_views','register_descriptors','mips_scan','mips_reglist_offset','arm_post_index','arm_reg_access','arm_writeback_postprocess','aarch64_postprocess','aarch64_scan','text_option','x86_reg_access','x86_buffer_bounds','x86_vex_ifma','x86_simple_output','x86_mapping_counts','riscv_op_count_iter','riscv_reg_access','riscv_mapping_index','riscv_instruction_groups','riscv_scan_options','riscv_writeback_postprocess','riscv_sysreg','riscv_insn_name_segv'}
         registry=json.loads(sp.check_output(['ctest','--test-dir',b,'--show-only=json-v1']))
         units=sorted(requested & {x['name'][5:] for x in registry['tests'] if x['name'].startswith('unit_')})
         assert set(units)>={'detail_views','riscv_reg_access','riscv_scan_options','aarch64_scan','arm_writeback_postprocess','mips_scan','register_descriptors','text_option'},(profile,units)
@@ -44,8 +41,11 @@ try:
                 exe=w/('detail-views-'+typ);run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',f,lib,'-Wl,-rpath,'+str(b),'-o',exe)
             run(exe);links.append(typ)
         assert ('x86_gfni_broadcast_detail' in units)==(profile!='reduced')
-        if original_hash:
-            assert hashlib.sha256(next(b.rglob('libcapstone.a')).read_bytes()).hexdigest()==original_hash
+        if sys.platform.startswith('linux'):
+            current_hash=hashlib.sha256(next(b.rglob('libcapstone.a')).read_bytes()).hexdigest()
+            if original_hash is None:original_hash=current_hash
+            assert current_hash==original_hash
+        assert ('x86_att_narrow_immediate' in units)==(profile not in ('diet','noatt'))
         observed=0
         if profile!='reduced':
             probe=w/('gfni-sweep-'+tag+('.exe'if os.name=='nt'else ''))
@@ -55,7 +55,24 @@ try:
                 run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',r/'gfni_sweep.c',b/'libcapstone.a','-lm','-o',probe)
             observed=int(sp.check_output([probe],text=True))
             assert observed==(4320 if profile in ('diet','noatt') else 8640)
-        rows[tag]=dict(tree=git('write-tree'),units=units,links=links,gfni_records=observed)
+        dedicated=w/'dedicated';archflags=[v for v in flags if not any(('-DCAPSTONE_'+a+'_SUPPORT=ON')==v for a in ('X86','MIPS','ARM','AARCH64','RISCV'))]
+        run('cmake','-G','Ninja','-S',src,'-B',dedicated,*archflags)
+        run('cmake','--build',dedicated,'--target','capstone_static','capstone_shared','--parallel','4')
+        assertions={}
+        for typ in ('static','shared'):
+            if os.name=='nt':
+                exe=(dedicated if typ=='shared' else w)/('ppc-records-'+tag+'-'+typ+'.exe')
+                lib=dedicated/('capstone_static.lib' if typ=='static' else 'capstone.lib')
+                run('cl','/nologo','/std:c11','/O2',runtime,'/I'+str(src/'include'),r/'records.c',lib,'/Fo:'+str(w/'ppc.obj'),'/Fe:'+str(exe))
+            else:
+                exe=w/('ppc-records-'+tag+'-'+typ)
+                lib=dedicated/('libcapstone.a' if typ=='static' else ('libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so'))
+                run('gcc' if profile=='gcc' else 'clang','-O2','-std=c11','-I',src/'include',r/'records.c',lib,'-Wl,-rpath,'+str(dedicated),'-o',exe)
+            assertions[typ]=list(map(int,sp.check_output([exe,r/'ppc-ls.text'],text=True).split()))
+            assert assertions[typ][0]>800000 and assertions[typ][1]>100000
+        assert assertions['static']==assertions['shared']
+        if tag!='base':assert assertions==rows['base']['ppc_records']
+        rows[tag]=dict(tree=git('write-tree'),units=units,links=links,gfni_records=observed,ppc_records=assertions)
     save('complete',dict(complete=True,source=q,profile=profile,rows=rows,unchanged_linux_release_archive=original_hash))
 finally:
     size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))
