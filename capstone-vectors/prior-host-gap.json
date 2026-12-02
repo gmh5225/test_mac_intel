@@ -1,0 +1,80 @@
+{
+  "putty-32-0.85/1": {
+    "total": 1271,
+    "forms": {
+      "add/legacy/80": 85,
+      "and/legacy/80": 102,
+      "cmp/legacy/80": 311,
+      "div/legacy/f7": 54,
+      "idiv/legacy/f7": 64,
+      "imul/legacy/f7": 19,
+      "mul/legacy/f7": 146,
+      "neg/legacy/f6": 2,
+      "neg/legacy/f7": 251,
+      "not/legacy/f6": 5,
+      "not/legacy/f7": 184,
+      "or/legacy/80": 19,
+      "xor/legacy/80": 29
+    }
+  },
+  "putty-32-0.85/2": {
+    "total": 1271,
+    "forms": {
+      "add/legacy/80/reg:1/imm1:1": 85,
+      "and/legacy/80/reg:1/imm1:1": 102,
+      "cmp/legacy/80/reg:1/imm1:1": 311,
+      "div/legacy/f7/reg:4": 54,
+      "idiv/legacy/f7/reg:4": 64,
+      "imul/legacy/f7/reg:4": 19,
+      "mul/legacy/f7/reg:4": 146,
+      "neg/legacy/f6/reg:1": 2,
+      "neg/legacy/f7/reg:4": 251,
+      "not/legacy/f6/reg:1": 5,
+      "not/legacy/f7/reg:4": 184,
+      "or/legacy/80/reg:1/imm1:1": 19,
+      "xor/legacy/80/reg:1/imm1:1": 29
+    }
+  },
+  "libssl3t64-i386/1": {
+    "total": 1275,
+    "forms": {
+      "add/legacy/80": 2,
+      "and/legacy/80": 27,
+      "cmp/legacy/80": 235,
+      "div/legacy/f7": 63,
+      "idiv/legacy/f7": 4,
+      "imul/legacy/f7": 121,
+      "mul/legacy/f7": 197,
+      "neg/legacy/f6": 1,
+      "neg/legacy/f7": 267,
+      "not/legacy/f7": 326,
+      "or/legacy/80": 31,
+      "xor/legacy/80": 1
+    }
+  },
+  "libssl3t64-i386/2": {
+    "total": 1275,
+    "forms": {
+      "add/legacy/80/reg:1/imm1:1": 2,
+      "and/legacy/80/reg:1/imm1:1": 27,
+      "cmp/legacy/80/reg:1/imm1:1": 235,
+      "div/legacy/f7/reg:4": 63,
+      "idiv/legacy/f7/reg:4": 4,
+      "imul/legacy/f7/reg:4": 121,
+      "mul/legacy/f7/reg:4": 197,
+      "neg/legacy/f6/reg:1": 1,
+      "neg/legacy/f7/reg:4": 267,
+      "not/legacy/f7/reg:4": 326,
+      "or/legacy/80/reg:1/imm1:1": 31,
+      "xor/legacy/80/reg:1/imm1:1": 1
+    }
+  },
+  "jpeg-avx2-i386/1": {
+    "total": 0,
+    "forms": {}
+  },
+  "jpeg-avx2-i386/2": {
+    "total": 0,
+    "forms": {}
+  }
+}

@@ -1,7 +1,7 @@
-name: Compare VEX register name sources on real SIMD and PE32 programs
+name: Measure native scalar and vector register paths on PE32 and SIMD programs
 on:
   push:
-    branches: [codex/vex-register-name-programs]
+    branches: [codex/i386-and-vector-programs]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-register-name-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-and-vector-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

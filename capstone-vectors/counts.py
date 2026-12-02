@@ -7,8 +7,11 @@ def measure(r,w,src,build,lib,stage,cases,save,domain=False):
     def sha():return hashlib.sha256(lib.read_bytes()).hexdigest()
     before=sha()
     cs=src/'cs.c';writer=src/'arch/X86/X86VexRegisterImmediate.c'
-    originals={p:p.read_text() for p in (cs,writer)}
+    reg=src/'arch/X86/X86RegisterFallback32.c'
+    originals={p:p.read_text() for p in (cs,writer,reg)}
     try:
+        from instrument import scalar_counters
+        reg.write_text(scalar_counters(originals[reg]))
         s=originals[cs];a=s.index('/* Keep the full decoder');b=s.index('\tMCInst mci;',a)
         cs.write_text(s[:a]+'unsigned long long probe_counts[4];\n'+s[a:b]+'''	++probe_counts[0];
 	const unsigned pre = size && code[0] == 0xc5 ? 2 : 3;
@@ -33,7 +36,7 @@ def measure(r,w,src,build,lib,stage,cases,save,domain=False):
             run('clang','-shared','-fPIC','-I',src/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',shared)
             if stage!='base':
                 z=list(map(int,run(w/'mask-domain',w/'instrumented-mask-base.so',shared).split()))
-                assert z[0]>13000000 and z[0]>z[1]>z[2]>0
+                assert z[0]==7096320 and z[0]>z[1]>z[2]>0
                 save('mask-domain-'+stage,z)
     finally:
         for p,original in originals.items():
