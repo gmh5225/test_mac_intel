@@ -1,7 +1,7 @@
-name: Verify VEX vector and general register transfers (domain)
+name: Measure shared VEX register formatting on AArch64 hosts (domain)
 on:
   push:
-    branches: [codex/vex-general-register-copy-domain]
+    branches: [codex/arm-host-vex-output-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 9794e5b43203c7481439b1f4ff528222ed44c372
+          ref: 2def750142a1b20b6ffe9aff748e9a1c14e8ceeb
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 83dc7b08fa7d90dd8dfc483161840d124e67c7e0
+          ref: 3140ea7a6f534039de2c9e69804cc0578aa23e8b
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-general-register-copy-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: arm-host-vex-output-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
