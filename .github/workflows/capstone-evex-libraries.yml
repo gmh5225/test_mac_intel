@@ -1,7 +1,7 @@
-name: Measure generated VEX operand reads and construction in complete disassembly clients
+name: Verify AT&T register output after all native readers in the mixed x86-64 archive
 on:
   push:
-    branches: [codex/vex-full-operands]
+    branches: [codex/att-register-archive-tail]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-full-operands-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-register-archive-tail-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
