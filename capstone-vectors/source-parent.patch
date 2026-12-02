@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..71933e5702e188d3dceb1f4a179d632a7fec8ca4 100644
+index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..972a167ae9f96e12c28a5fea641ad998d5ba245c 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -213,6 +213,10 @@ if(capstone_enabled_architectures STREQUAL "MIPS")
@@ -27,7 +27,17 @@ index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..71933e5702e188d3dceb1f4a179d632a
          set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
          set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
-@@ -1193,7 +1204,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1188,12 +1199,17 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     else()
+         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
++        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
++            set(capstone_vex2_memory_output ON)
++            set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX2_BASE_MEMORY>")
++        endif()
+         # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
      endif()
  endif()
@@ -36,19 +46,64 @@ index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..71933e5702e188d3dceb1f4a179d632a
  target_link_libraries(capstone PUBLIC capstone_build_settings)
  set_property(TARGET capstone PROPERTY C_STANDARD 99)
  target_include_directories(capstone_build_settings INTERFACE
-@@ -1258,9 +1269,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-             # Keep alias rows and the mixed operand initializer after the native readers.
+@@ -1228,6 +1244,10 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         target_sources(capstone_x86_native PRIVATE
+             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
+     endif()
++    if(capstone_vex2_memory_output)
++        target_sources(capstone_x86_native PRIVATE
++            "$<$<CONFIG:Release>:arch/X86/X86Vex2MemoryOutput.c>")
++    endif()
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+     if(capstone_enabled_architectures STREQUAL "X86" OR
+@@ -1251,22 +1271,40 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+     set(capstone_static_objects $<TARGET_OBJECTS:capstone>)
+     set(capstone_static_tail)
+     if(TARGET capstone_x86_iter32)
++        set(capstone_native_objects $<TARGET_OBJECTS:capstone_x86_native>)
+         if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+            AND (CAPSTONE_AARCH64_SUPPORT OR CAPSTONE_MIPS_SUPPORT))
+             # Backends reference the alias parser indirectly. Keep its hot code
+             # ahead of the optional native readers even when all are linked.
+-            # Keep alias rows and the mixed operand initializer after the native readers.
++            set(capstone_alias_storage
++                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/(AliasPatternLookup|MCInstStorage)[.]c[.]o$>")
++            set(capstone_i386_readers)
++            if(capstone_vex2_memory_output)
++                # Resolve the i386 reader and its dependencies before the AMD64
++                # VEX2 writer. This keeps the three i386 hot sections together.
++                set(capstone_i386_readers
++                    "$<$<CONFIG:Release>:$<FILTER:${capstone_native_objects},INCLUDE,/X86MemoryFallback32[.]c[.]o$>>"
++                    "$<$<CONFIG:Release>:$<FILTER:${capstone_native_objects},INCLUDE,/X86RegisterFallback32[.]c[.]o$>>"
++                    "$<$<CONFIG:Release>:$<FILTER:${capstone_alias_storage},INCLUDE,/AliasPatternLookup[.]c[.]o$>>"
++                    "$<$<CONFIG:Release>:$<FILTER:${capstone_native_objects},INCLUDE,/X86Vex2MemoryOutput[.]c[.]o$>>")
++                set(capstone_native_objects
++                    "$<IF:$<CONFIG:Release>,$<FILTER:${capstone_native_objects},EXCLUDE,/(X86MemoryFallback32|X86RegisterFallback32|X86Vex2MemoryOutput)[.]c[.]o$>,${capstone_native_objects}>")
++                set(capstone_alias_storage
++                    "$<IF:$<CONFIG:Release>,$<FILTER:${capstone_alias_storage},EXCLUDE,/AliasPatternLookup[.]c[.]o$>,${capstone_alias_storage}>")
++            endif()
              set(capstone_static_tail
-                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/(AliasPatternLookup|MCInstStorage)[.]c[.]o$>"
+-                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/(AliasPatternLookup|MCInstStorage)[.]c[.]o$>"
 -                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/ARMFormattedChar[.]c[.]o$>")
++                ${capstone_alias_storage}
 +                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/ARMFormattedChar[.]c[.]o$>"
 +                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/X86ATTRegisterOutput[.]c[.]o$>")
              set(capstone_static_objects
 -                "$<FILTER:$<TARGET_OBJECTS:capstone>,EXCLUDE,/(AliasMapping|AliasPatternLookup|MCInstStorage|ARMFormattedChar)[.]c[.]o$>"
+-                $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
 +                "$<FILTER:$<TARGET_OBJECTS:capstone>,EXCLUDE,/(AliasMapping|AliasPatternLookup|MCInstStorage|ARMFormattedChar|X86ATTRegisterOutput)[.]c[.]o$>"
-                 $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
++                $<TARGET_OBJECTS:capstone_x86_iter32> ${capstone_i386_readers}
++                $<TARGET_OBJECTS:capstone_x86_iter64>
                  "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/AliasMapping[.]c[.]o$>")
          else()
+             list(APPEND capstone_static_objects $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>)
+         endif()
+-        list(APPEND capstone_static_objects $<TARGET_OBJECTS:capstone_x86_native> ${capstone_static_tail})
++        list(APPEND capstone_static_objects ${capstone_native_objects} ${capstone_static_tail})
+     endif()
+     add_library(capstone_static STATIC ${capstone_static_objects})
+     # Use normal capstone name. Otherwise we get libcapstone_static.a
 diff --git a/Makefile b/Makefile
 index cd1d5aba68129c5c7c309920b885857cf5e3e181..d239c83d56912b6b7ccf533cdca1180a8842eb97 100644
 --- a/Makefile
@@ -433,6 +488,70 @@ index 49837a5e104df77764745cf806ae464fde504fa2..91e5d64b9bede02210563995508c2447
  	case X86_INS_VMOVDQU8:
  		element_size = 1;
  		break;
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 732d4f1a2494d2259780b060ec096d56297c60f3..f50b0c57f9782380093f52f87e435229cd20661d 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -89,6 +89,15 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
+ 		      bool wide);
+ 
++#ifdef X86_VEX2_BASE_MEMORY
++CAPSTONE_INTERNAL bool
++X86_writeVex2Output(const uint8_t *code, size_t size, cs_insn *insn,
++		    uint16_t *insn_size, const struct X86SimpleRegister *regs,
++		    bool wide);
++#else
++#define X86_writeVex2Output X86_writeVectorOutput
++#endif
++
+ /* The caller has identified a VEX prefix in the fixed-mode iterator. */
+ CAPSTONE_INTERNAL bool
+ X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 2d21c649739cdd9efc1717a2846e9c8e9c507913..dd828c6ad40de6ba0fb8b6b78c2bc4ec7c701ebf 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -133,7 +133,7 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
+ 					      size, true))
+ 			return true;
+ 	}
+-	return X86_writeVectorOutput(code, size, insn, insn_size,
++	return X86_writeVex2Output(code, size, insn, insn_size,
+ 				     x86_simple_registers[3], true);
+ }
+ 
+diff --git a/arch/X86/X86Vex2MemoryOutput.c b/arch/X86/X86Vex2MemoryOutput.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..25ead60a88bdc262893cc18a7ffa83c692d45ccc
+--- /dev/null
++++ b/arch/X86/X86Vex2MemoryOutput.c
+@@ -0,0 +1,25 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#include "../../cs_priv.h"
++#if defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
++	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section text = ".cs_x86_vex2_memory_text" rodata = \
++	".cs_x86_vex2_memory_rodata"
++#endif
++#define X86_VEX2_BASE_MEMORY
++#include "X86VexBaseMemory.h"
++
++/* The fixed iterator has checked the Intel output options and the VEX2
++ * prefix. The base-memory records use 64-bit addressing. */
++bool X86_writeVex2Output(const uint8_t *code, size_t size, cs_insn *insn,
++			 uint16_t *insn_size, const struct X86SimpleRegister *regs,
++			 bool wide)
++{
++	if (wide && size >= 4 && code[3] < 0xc0 &&
++	    writeVexBaseMemory(code, size, 2, insn, insn_size, regs))
++		return true;
++	return X86_writeVectorOutput(code, size, insn, insn_size, regs, wide);
++}
++#endif
 diff --git a/suite/auto-sync/src/autosync/cpptranslator/CppTranslator.py b/suite/auto-sync/src/autosync/cpptranslator/CppTranslator.py
 old mode 100755
 new mode 100644

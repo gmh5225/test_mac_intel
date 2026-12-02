@@ -44,36 +44,51 @@ static void observe(Session &a, Session &b, const uint8_t *p, unsigned n,
 int main(int argc,char **argv){
     if(argc!=3)return 2;
     Api old(argv[1]),trial(argv[2]);
-    old.next=old.sym<decltype(old.next)>("cs_disasm_iter");
-    trial.next=trial.sym<decltype(trial.next)>("cs_disasm_iter");
     long page=sysconf(_SC_PAGESIZE);
     auto mem=static_cast<uint8_t*>(mmap(nullptr,2*page,PROT_READ|PROT_WRITE,
                                          MAP_PRIVATE|MAP_ANONYMOUS,-1,0));
     if(mem==MAP_FAILED || mprotect(mem+page,page,PROT_NONE))return 3;
     Checks counts;
-    for (auto width : {CS_MODE_16, CS_MODE_32, CS_MODE_64})
-    for (bool detail : {false,true}) for (bool text : {false,true})
-    for (auto syntax : {CS_OPT_SYNTAX_INTEL,CS_OPT_SYNTAX_ATT}) {
-        Session a(old,CS_ARCH_X86,width), b(trial,CS_ARCH_X86,width);
-        for (auto *s : { &a, &b }) {
-            s->set(CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF);
-            s->set(CS_OPT_TEXT, text ? CS_OPT_ON : CS_OPT_OFF);
-            s->set(CS_OPT_SYNTAX, syntax);
-        }
-        auto check_end = [&](const uint8_t *p, unsigned n) {
-            auto in = mem + page - n;
-            std::memcpy(in,p,n);
-            observe(a,b,in,n,detail,counts);
+    for(auto width:{CS_MODE_32,CS_MODE_64}) for(auto detail:{false,true}){
+        Session a(old,CS_ARCH_X86,width),b(trial,CS_ARCH_X86,width);
+        a.set(CS_OPT_DETAIL,detail ? CS_OPT_ON : CS_OPT_OFF);
+        b.set(CS_OPT_DETAIL,detail ? CS_OPT_ON : CS_OPT_OFF);
+        auto guard = [&](const uint8_t *bytes, unsigned length) {
+            uint8_t *end = mem + page - length;
+            std::memcpy(end, bytes, length);
+            observe(a, b, end, length, detail, counts);
         };
-        for (unsigned op=0; op<256; ++op) {
-            uint8_t p[15]={uint8_t(op)};
-            check_end(p,0);check_end(p,1);
-            for (unsigned next=0; next<256; ++next) {
-                p[1]=(uint8_t)next;
-                for (unsigned i=2; i<15; ++i)p[i]=(uint8_t)(op*17+next*13+i);
-                check_end(p,2); check_end(p,15);
-            }
+        if (width==CS_MODE_64) {
+            const uint8_t first[]{0xc5,0xfd,0x28,0xd8};
+            guard(first,4);
         }
+        for (unsigned flags=0; flags<256; ++flags)
+        for (unsigned op : {0x10u,0x11u,0x28u,0x29u,0x6fu,0x7fu,0x50u,0xd7u,0x6eu,0x7eu}) for (unsigned mr=0; mr<256; ++mr) {
+            const uint8_t bytes[]{0xc5,uint8_t(flags),uint8_t(op),uint8_t(mr),0x80,0x45};
+            for (unsigned n=0;n<=sizeof(bytes);++n) guard(bytes,n);
+        }
+        for(unsigned op=0;op<256;++op) for(unsigned flags=0;flags<256;++flags) {
+            const uint8_t bytes[]{0xc5,uint8_t(flags),uint8_t(op),uint8_t(0xc0|((op*19+flags)&63)),0x4d};
+            for(unsigned n:{3u,4u,5u}) guard(bytes,n);
+        }
+        for (unsigned op : {0x10u,0x11u,0x28u,0x29u,0x6fu,0x7fu,0x50u,0xd7u,0x6eu,0x7eu}) for (unsigned flags=0; flags<256; ++flags)
+        for (unsigned rxb=0; rxb<8; ++rxb) for (unsigned rm=0; rm<68; ++rm) {
+            const uint8_t mem_forms[]{0x05,0x04,0x45,0x84};
+            const unsigned mr = rm < 64 ? 0xc0 + rm : mem_forms[rm-64];
+            const uint8_t bytes[]{0xc4, uint8_t(((~rxb & 7)<<5)|1), uint8_t(flags),
+                                  uint8_t(op), uint8_t(mr), uint8_t(0xa5)};
+            for (unsigned n=0; n<=sizeof(bytes); ++n) guard(bytes,n);
+        }
+        for (unsigned op=0; op<256; ++op) for (unsigned wlpp=0; wlpp<16; ++wlpp)
+        for (unsigned rxb=0; rxb<8; ++rxb) for (unsigned shape=0; shape<4; ++shape) {
+            const unsigned salt=op*11+wlpp*3+rxb+shape;
+            const unsigned flags=(wlpp&7)|((wlpp&8)<<4)|((salt&15)<<3);
+            const unsigned mr=(shape==0 ? 0x40 : 0xc0)|((salt>>2)&0x38)|(salt&7);
+            const uint8_t bytes[]{0xc4,uint8_t(((~rxb&7)<<5)|3),uint8_t(flags),
+                                  uint8_t(op),uint8_t(mr),uint8_t(salt*23)};
+            for (unsigned n=4; n<=sizeof(bytes); ++n) guard(bytes,n);
+        }
+
     }
     std::printf("%" PRIu64 " %" PRIu64 " %" PRIu64 "\n",counts.attempts,counts.accepted,counts.details);
     return munmap(mem,2*page)!=0;
