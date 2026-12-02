@@ -1,7 +1,7 @@
-name: Test one Intel base-displacement writer against its exact parent on both host architectures
+name: Measure MIPS descriptor access without generic operand-tie searches on real mixed-ISA workloads
 on:
   push:
-    branches: [codex/shared-intel-address-writer]
+    branches: [codex/mips-operand-access]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-intel-address-writer-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mips-operand-access-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

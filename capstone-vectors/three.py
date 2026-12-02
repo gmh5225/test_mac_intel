@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'address')
+    stages=('base', 'access')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -78,38 +78,22 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta=={'X86IntelInstPrinter.c.o','X86IntelInstPrinterPrechecked.c.o'},(a,b,delta)
+        assert delta=={'MipsMapping.c.o'},(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
-    sib='X86_Intel_printBaseDisplacement'
-    owners={}
-    for obj in sorted(diff['base/address']):
-        item=ELFFile(BytesIO(sp.check_output(['ar','p',lib,obj])))
-        matches=[sym for sym in item.get_section_by_name('.symtab').iter_symbols() if sym.name==sib]
-        assert len(matches)==1,(obj,len(matches))
-        symbol=matches[0]
-        section=symbol['st_shndx']
-        owners[obj]=[item.get_section(section).name if isinstance(section,int) else section,symbol['st_size']]
-    assert owners['X86IntelInstPrinter.c.o'][0]=='.cs_x86_intel_address_text' and owners['X86IntelInstPrinter.c.o'][1]>0
-    assert owners['X86IntelInstPrinterPrechecked.c.o']==['SHN_UNDEF',0]
-    save('writer-ownership',owners)
-
-    get('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include','-I',r,r/'stream.c',lib,'-o',w/'streams')
-    streams=list(map(int,get(w/'streams').split()));assert streams==[3386880,304704]
-    proofs={'stream':streams}
-    for source,expect in [('memory-records.cpp',[995328,748152,374076]),('callbacks.cpp',None)]:
-        exe=w/'memory-proof';get('clang++','-std=c++17','-O2','-I',base/'include',r/source,'-ldl','-o',exe)
-        result=list(map(int,get(exe,w/'base-abi.so',w/'address-abi.so').split()))
-        if expect:assert result==expect,result
-        else:assert result[0]==17496 and result[1]>2000,result
-        proofs[source]=result
-    save('memory-proofs',proofs)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     import public_clients
     public_clients.compare(w,cases,save,stages)
     from foreign_program import compare
     compare(r,w,save)
+    get('clang++','-O2','-std=c++17','-I',base/'include',r/'records.cpp','-ldl','-o',w/'record-probe')
+    pairs={}
+    for arch in ('arm','arm64','mips64el','ppc64el','riscv64'):
+        pairs[arch]=list(map(int,get(w/'record-probe',w/'base-abi.so',w/'access-abi.so',w/(arch+'-ls.text'),arch).split()))
+        assert len(pairs[arch])==3 and min(pairs[arch])>0 and pairs[arch][0]>80000
+    save('architecture-records',pairs)
+
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
     for case,(mode,f,index,bits)in cases.items():
         engines=('capstone','private','iced','fast')if mode else ('capstone','private','iced')

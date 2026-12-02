@@ -1,0 +1,19 @@
+diff --git a/arch/Mips/MipsMapping.c b/arch/Mips/MipsMapping.c
+index f7f55e93c423d6a52b1a2678179cb5c4764fcce5..706164505a42d1327dacbe2e3370cc730c2df2f6 100644
+--- a/arch/Mips/MipsMapping.c
++++ b/arch/Mips/MipsMapping.c
+@@ -695,8 +695,13 @@ static cs_ac_type Mips_map_op_access(MCInst *MI, unsigned OpNum)
+ 			break;
+ 		}
+ 	}
++	/* MIPS records read-write operands in its descriptor and the MIPS16
++	 * overrides above. Its decoder does not populate MCInst operand ties. */
++	return (cs_ac_type)map_indexed_operand(MI, Mips_map_op_index(MI, OpNum))
++		->access;
++#else
++	return CS_AC_INVALID;
+ #endif
+-	return map_get_op_access(MI, Mips_map_op_index(MI, OpNum));
+ }
+ 
+ static void Mips_set_detail_op_mem_reg(MCInst *MI, unsigned OpNum, mips_reg Reg)
