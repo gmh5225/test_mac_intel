@@ -48,7 +48,10 @@ try:
         if sys.platform.startswith('linux'):
             current_hash=hashlib.sha256(next(b.rglob('libcapstone.a')).read_bytes()).hexdigest()
             if original_hash is None:original_hash=current_hash
-            if profile=='diet' or tag=='base' or (tag=='integer' and profile!='clang'):assert current_hash==original_hash
+            baseline_tag='integer' if tag=='both' and 'integer' in rows else 'base'
+            if tag in ('memory','both') or profile!='clang':
+                expected=original_hash if baseline_tag=='base' else rows[baseline_tag]['archive']
+                assert current_hash==expected,(tag,profile,current_hash,expected)
         assert 'x86_att_narrow_immediate' not in units
         if sys.platform.startswith('linux') and profile in ('gcc','clang'):
             gen=w/'generate-register-plans'
@@ -95,7 +98,7 @@ try:
         if tag!='base':assert xrecords==rows['base']['x86_records']
 
         if tag!='base':assert assertions==rows['base']['ppc_records']
-        rows[tag]=dict(tree=git('write-tree'),units=units,links=links,gfni_records=observed,ppc_records=assertions,x86_records=xrecords)
+        rows[tag]=dict(archive=current_hash if sys.platform.startswith('linux') else None,tree=git('write-tree'),units=units,links=links,gfni_records=observed,ppc_records=assertions,x86_records=xrecords)
     save('complete',dict(complete=True,source=q,profile=profile,rows=rows,baseline_linux_release_archive=original_hash))
 finally:
     size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))

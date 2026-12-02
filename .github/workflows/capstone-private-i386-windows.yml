@@ -1,7 +1,7 @@
-name: Cross-check combined BMI2 and MIPS records and regenerate the operand plans in native build profiles
+name: Verify VEX2 reader selection and unchanged output on Windows, macOS, GCC, Clang, reduced, DIET and no-AT&T builds
 on:
   push:
-    branches: [codex/bmi2-mips-configurations]
+    branches: [codex/vex2-i386-configurations]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 1343e43d0897983fc5c50aea9d55464ecf0f80e5
+          ref: b2c106a4e36a3b38a0d929311f8f8392e4f85f38
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: bmi2-mips-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: vex2-i386-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
