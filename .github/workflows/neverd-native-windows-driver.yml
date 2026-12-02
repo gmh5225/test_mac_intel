@@ -1,7 +1,7 @@
 name: NeverD native Windows driver and entry validation
 on:
   push:
-    branches: [codex/neverd-windows-native-20261120]
+    branches: [codex/neverd-arm-signed-052ced6f6e]
 permissions:
   contents: read
 jobs:

@@ -1,3 +1,4 @@
+#include <stdbool.h>
 #include <stdint.h>
 
 /* Scalars are read and written through plain pointer casts at any address:

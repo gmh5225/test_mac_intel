@@ -1,6 +1,6 @@
 {
-  "source_revision": "6ce1f1ef54752635e935d41406aa2a6a552f49e1",
-  "core_sha256": "1ef5fb8138d6cd634d7b65827fb1adf2b64f73841fca4e1b6051abdac7c1e8b0",
+  "source_revision": "052ced6f6e1e5cff274baf5d7f56a4ff22aa7098",
+  "core_sha256": "3329d6b80e5d5449df1503042918fa170025ec3dbbd17bfeba7ab8818c70de6d",
   "driver_sha256": "4d79cea45771d9ee36aa599add5528b6f969e874f150d031a942a3b44c0b20cd",
   "pdb_sha256": "c894a01e630edc6a853f3a369d52a2f37a36b2a79503a0a3d291317b35f15a92",
   "compiler": "Ubuntu clang version 23.1.2 (++20260910044155+069ef0e7cb36-1~exp1~20260910044205.69)",
@@ -32,7 +32,7 @@
       }
     },
     "llvm": {
-      "source_sha256": "0bd7934ad1bb9a8c25a217622854845ec85372925a31ae29ff696792ed0570d2",
+      "source_sha256": "93b2055fc15b10d51071bb6dd2684ea63156ddf7806b8b26dc583d0a0db4c42a",
       "object": {
         "length": 48,
         "sha256": "373d3502bba75b4f6fb7a8922926950938dc46ed0e77e1f1919e8c1cd68de181",
