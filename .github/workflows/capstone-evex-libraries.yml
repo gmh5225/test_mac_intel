@@ -1,7 +1,7 @@
-name: Measure a single VEX operand-set dispatch for validating and constructing complete operands
+name: Measure single-pass scalar mnemonic copying and operand boundaries in real PE32 and SIMD text and detail
 on:
   push:
-    branches: [codex/vex-operands-in-read-dispatch]
+    branches: [codex/mnemonic-operand-boundary]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-operands-in-read-dispatch-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mnemonic-operand-boundary-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
