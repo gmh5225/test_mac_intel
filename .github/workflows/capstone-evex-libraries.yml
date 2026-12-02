@@ -1,7 +1,7 @@
-name: Compare the same VEX2 and VEX3 memory dispatcher with independent public and private record oracles
+name: Measure bounded VEX2 memory output at the fixed vector reader and track PE32 code placement against the released parent
 on:
   push:
-    branches: [codex/vex-memory-prefix-retest]
+    branches: [codex/vex2-memory-vector-reader]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-memory-prefix-retest-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex2-memory-vector-reader-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

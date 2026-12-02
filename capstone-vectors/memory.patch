@@ -1,52 +1,91 @@
-diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 683192191a1a9c203946de50cbcc4f8342365eda..2858f86594d54fc7def9c9d7914f9465b31370a3 100644
---- a/arch/X86/X86VectorFallback64.c
-+++ b/arch/X86/X86VectorFallback64.c
-@@ -217,15 +217,6 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 	if (size >= 10 && code[0] == 0x62 && (code[5] & 0xc7) == 5 &&
- 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
- 		return true;
--#ifdef X86_VEX3_BASE_MEMORY
--	/* AT&T requests skip the Intel writer's remaining option checks. */
--	if (size >= 9 && code[0] == 0xc4 && (code[2] & 3) == 1 &&
--	    handle->printer == X86_Intel_printInst &&
--	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
--	    writeVexBaseMemory(code, size, 3, insn, insn_size,
--			       x86_simple_registers[3]))
--		return true;
--#endif
- #ifdef X86_VEX3_MEMORY_RECORD
- 	if ((code[0] & 0xfe) == 0xc4 &&
- 	    X86_writeVexOutputMiss(handle, code, size, insn, insn_size,
-@@ -267,7 +258,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 				return true;
- 		}
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..e6198ad9be60afea28c8c21a321c7131cf02dcb4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1199,6 +1199,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     else()
+         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
++        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
++            set(capstone_vex2_memory_output ON)
++            set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX2_BASE_MEMORY>")
++        endif()
+         # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
+@@ -1239,6 +1244,10 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         target_sources(capstone_x86_native PRIVATE
+             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
+     endif()
++    if(capstone_vex2_memory_output)
++        target_sources(capstone_x86_native PRIVATE
++            "$<$<CONFIG:Release>:arch/X86/X86Vex2MemoryOutput.c>")
++    endif()
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+     if(capstone_enabled_architectures STREQUAL "X86" OR
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 732d4f1a2494d2259780b060ec096d56297c60f3..f50b0c57f9782380093f52f87e435229cd20661d 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -89,6 +89,15 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
+ 		      bool wide);
+ 
++#ifdef X86_VEX2_BASE_MEMORY
++CAPSTONE_INTERNAL bool
++X86_writeVex2Output(const uint8_t *code, size_t size, cs_insn *insn,
++		    uint16_t *insn_size, const struct X86SimpleRegister *regs,
++		    bool wide);
++#else
++#define X86_writeVex2Output X86_writeVectorOutput
++#endif
++
+ /* The caller has identified a VEX prefix in the fixed-mode iterator. */
+ CAPSTONE_INTERNAL bool
+ X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 2d21c649739cdd9efc1717a2846e9c8e9c507913..dd828c6ad40de6ba0fb8b6b78c2bc4ec7c701ebf 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -133,7 +133,7 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
+ 					      size, true))
+ 			return true;
  	}
--#ifdef CAPSTONE_X86_ONLY
-+#if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_BASE_MEMORY)
- 	if ((code[0] & 0xfe) == 0xc4) {
- 		const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
- 		if (size >= prefix + 2 && code[prefix + 1] < 0xc0 &&
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index f339e92c0bb15f84d1f49e74d2f388561c0588dc..362ec7a9927705b1c8d9ef6ed8604645c7734dae 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -75,8 +75,7 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 	return true;
+-	return X86_writeVectorOutput(code, size, insn, insn_size,
++	return X86_writeVex2Output(code, size, insn, insn_size,
+ 				     x86_simple_registers[3], true);
  }
  
--/* The fixed VEX3 caller has verified the 66 mandatory prefix. Other
-- * callers have already checked that the ModR/M selects memory. */
-+/* The caller has checked that ModR/M selects memory. */
- static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix,
- 			    cs_insn *insn, uint16_t *insn_size,
- 			    const struct X86SimpleRegister *regs)
-@@ -86,8 +85,6 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
- 	const unsigned map = short_prefix ? 1 : code[1] & 31;
- #ifdef CS_X86_VEX_SIB_TRANSFER_H
- 	if (map < 1 || map > 3)
--#elif defined(X86_VEX3_BASE_MEMORY)
--	if (map < 1 || map > 3 || code[prefix + 1] >= 0xc0)
- #else
- 	if (map < 1 || map > 3 || (flags & 3) != 1)
- #endif
+diff --git a/arch/X86/X86Vex2MemoryOutput.c b/arch/X86/X86Vex2MemoryOutput.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..25ead60a88bdc262893cc18a7ffa83c692d45ccc
+--- /dev/null
++++ b/arch/X86/X86Vex2MemoryOutput.c
+@@ -0,0 +1,25 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#include "../../cs_priv.h"
++#if defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
++	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section text = ".cs_x86_vex2_memory_text" rodata = \
++	".cs_x86_vex2_memory_rodata"
++#endif
++#define X86_VEX2_BASE_MEMORY
++#include "X86VexBaseMemory.h"
++
++/* The fixed iterator has checked the Intel output options and the VEX2
++ * prefix. The base-memory records use 64-bit addressing. */
++bool X86_writeVex2Output(const uint8_t *code, size_t size, cs_insn *insn,
++			 uint16_t *insn_size, const struct X86SimpleRegister *regs,
++			 bool wide)
++{
++	if (wide && size >= 4 && code[3] < 0xc0 &&
++	    writeVexBaseMemory(code, size, 2, insn, insn_size, regs))
++		return true;
++	return X86_writeVectorOutput(code, size, insn, insn_size, regs, wide);
++}
++#endif
