@@ -1,7 +1,7 @@
-name: Check vector lookup and register formatting across eight native configurations
+name: Verify AT&T archive selection in eight native compiler profiles and both library consumers
 on:
   push:
-    branches: [codex/register-formatter-configurations]
+    branches: [codex/att-output-configurations]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: register-formatter-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: att-output-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

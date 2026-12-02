@@ -44,7 +44,7 @@ try:
                 exe=w/('detail-views-'+typ);run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',f,lib,'-Wl,-rpath,'+str(b),'-o',exe)
             run(exe);links.append(typ)
         assert ('x86_gfni_broadcast_detail' in units)==(profile!='reduced')
-        if tag=='base' and original_hash:
+        if original_hash:
             assert hashlib.sha256(next(b.rglob('libcapstone.a')).read_bytes()).hexdigest()==original_hash
         observed=0
         if profile!='reduced':
