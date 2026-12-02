@@ -120,7 +120,7 @@ try:
         a,both=mixed['base']['objects'],mixed['candidate']['objects']
         assert a.keys()==both.keys()
         delta=[Path(p).name for p in a if a[p]!=both[p]]
-        assert not delta and mixed['base']==mixed['candidate'],(delta,mixed['base']['library'],mixed['candidate']['library'])
+        assert delta==['MipsMapping.c.o'] and mixed['base']['library']!=mixed['candidate']['library'],delta
 
     if not win and profile=='full':
         cmd('numeric-build',[os.environ.get('CXX','c++'),'-std=c++17','-O2','-I',s/'include',d/'numeric.cpp','-o',t/'numeric']+(['-ldl']if linux else []))
@@ -135,7 +135,9 @@ try:
     if linux and profile=='full':
         from riscv_time import measure
         os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-        measure([dict(arch='mips64el',name=n)for n in texts],t,save)
+        cases=[dict(arch='mips64el',name=n) for n in texts]
+        measure(cases,t,save)
+        measure(cases,timing,lambda key,val:save('mixed-'+key,val))
 
     assert variants['base']==variants['candidate'];save('complete',dict(complete=True,source=q,profile=profile,platform=platform.platform(),records=variants['candidate']['static'],programs=source['programs'],linkages=2))
 finally:

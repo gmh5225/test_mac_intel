@@ -1,7 +1,7 @@
-name: Retest the four Linux MIPS timing jobs against their declared ELF architecture
+name: Measure the MIPS access change in dedicated and mixed libraries on Debian coreutils under GCC and Clang
 on:
   push:
-    branches: [codex/dedicated-mips-native-retest]
+    branches: [codex/mips-access-library-profiles]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -50,6 +50,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: dedicated-mips-native-retest-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
+          name: mips-access-library-profiles-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
           path: evidence
           retention-days: 7

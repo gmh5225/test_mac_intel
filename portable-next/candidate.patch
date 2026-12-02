@@ -1,17 +1,19 @@
 diff --git a/arch/Mips/MipsMapping.c b/arch/Mips/MipsMapping.c
-index f7f55e93c423d6a52b1a2678179cb5c4764fcce5..584d9c398f6d8ce48b03ae96a274dbc2c5cb6ce4 100644
+index f7f55e93c423d6a52b1a2678179cb5c4764fcce5..fff4145ab342e5fcf0f0a132cd18a4e96cd4845c 100644
 --- a/arch/Mips/MipsMapping.c
 +++ b/arch/Mips/MipsMapping.c
-@@ -695,6 +695,12 @@ static cs_ac_type Mips_map_op_access(MCInst *MI, unsigned OpNum)
+@@ -695,8 +695,13 @@ static cs_ac_type Mips_map_op_access(MCInst *MI, unsigned OpNum)
  			break;
  		}
  	}
-+#ifdef CAPSTONE_MIPS_ONLY
-+	if (!MI->tied_op_idx_size) {
-+		const unsigned index = Mips_map_op_index(MI, OpNum);
-+		return (cs_ac_type)map_indexed_operand(MI, index)->access;
-+	}
-+#endif
++	const unsigned index = Mips_map_op_index(MI, OpNum);
++	return MI->tied_op_idx_size ?
++		       map_get_op_access(MI, index) :
++		       (cs_ac_type)map_indexed_operand(MI, index)->access;
++#else
++	return CS_AC_INVALID;
  #endif
- 	return map_get_op_access(MI, Mips_map_op_index(MI, OpNum));
+-	return map_get_op_access(MI, Mips_map_op_index(MI, OpNum));
  }
+ 
+ static void Mips_set_detail_op_mem_reg(MCInst *MI, unsigned OpNum, mips_reg Reg)
