@@ -1,0 +1,91 @@
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 197453cbfaf3eabbe335000dee47ee478ad4fc96..34ff73f9d30b5cb98ab380eb67ff4a97826bb26f 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -1261,7 +1261,7 @@ static inline __attribute__((always_inline)) int
+ static inline int
+ #endif
+ getIDForMode(struct InternalInstruction *insn, cs_mode mode,
+-	     DisassemblerMode decoderMode)
++	     DisassemblerMode decoderMode, bool vectorEncoding)
+ {
+ 	uint16_t attrMask;
+ 	uint16_t instructionID;
+@@ -1278,7 +1278,7 @@ getIDForMode(struct InternalInstruction *insn, cs_mode mode,
+ 	if (decoderMode == MODE_64BIT)
+ 		attrMask |= ATTR_64BIT;
+ 
+-	if (insn->vectorExtensionType != TYPE_NO_VEX_XOP) {
++	if (vectorEncoding) {
+ 		attrMask |= (insn->vectorExtensionType == TYPE_EVEX) ?
+ 				    ATTR_EVEX :
+ 				    ATTR_VEX;
+@@ -1406,7 +1406,7 @@ getIDForMode(struct InternalInstruction *insn, cs_mode mode,
+ 
+ 			if ((x86_has_feature(mode, CS_MODE_X86_INTEL) ||
+ 			     x86_has_feature(mode, CS_MODE_X86_AMD)) &&
+-			    insn->vectorExtensionType == TYPE_NO_VEX_XOP) {
++			    !vectorEncoding) {
+ 				if ((x86_has_feature(mode, CS_MODE_X86_AMD)) &&
+ 				    !wFromREX(insn->rexPrefix)) {
+ 					attrMask |= ATTR_OPSIZE;
+@@ -1429,8 +1429,8 @@ getIDForMode(struct InternalInstruction *insn, cs_mode mode,
+ 	}
+ 
+ 	/* The following clauses compensate for limitations of the tables. */
+-	if (decoderMode != MODE_64BIT &&
+-	    insn->vectorExtensionType != TYPE_NO_VEX_XOP) {
++	const bool vectorIDRead = decoderMode != MODE_64BIT && vectorEncoding;
++	if (vectorIDRead) {
+ 		if (getIDWithAttrMask(&instructionID, insn, attrMask)) {
+ 			return -1;
+ 		}
+@@ -1501,7 +1501,9 @@ getIDForMode(struct InternalInstruction *insn, cs_mode mode,
+ 
+ 		return 0;
+ 	}
+-	if (getIDWithAttrMask(&instructionID, insn, attrMask)) {
++	/* The non-long vector path already read this attribute mask. The W
++	 * probe uses a separate ID, and size-sensitive opcodes returned above. */
++	if (!vectorIDRead && getIDWithAttrMask(&instructionID, insn, attrMask)) {
+ 		return -1;
+ 	}
+ 
+@@ -1598,15 +1600,34 @@ getIDForMode(struct InternalInstruction *insn, cs_mode mode,
+ 	return 0;
+ }
+ 
++/* Keep the vector context and W-bit probes out of the ordinary 16/32-bit
++ * decoder frame. This path is reached only for non-long vector encodings. */
++#if defined(_MSC_VER)
++__declspec(noinline)
++#elif defined(__GNUC__) || defined(__clang__)
++__attribute__((noinline))
++#endif
++static int getNonLongVectorID(struct InternalInstruction *insn, cs_mode mode)
++{
++	const DisassemblerMode width =
++		insn->mode == MODE_16BIT ? MODE_16BIT : MODE_32BIT;
++	return getIDForMode(insn, mode, width, true);
++}
++
+ X86_DECODE_INLINE int getIDSlow(struct InternalInstruction *insn, cs_mode mode)
+ {
++	const bool vector = insn->vectorExtensionType != TYPE_NO_VEX_XOP;
+ 	switch (insn->mode) {
+ 	case MODE_16BIT:
+-		return getIDForMode(insn, mode, MODE_16BIT);
++		if (vector)
++			return getNonLongVectorID(insn, mode);
++		return getIDForMode(insn, mode, MODE_16BIT, false);
+ 	case MODE_32BIT:
+-		return getIDForMode(insn, mode, MODE_32BIT);
++		if (vector)
++			return getNonLongVectorID(insn, mode);
++		return getIDForMode(insn, mode, MODE_32BIT, false);
+ 	default:
+-		return getIDForMode(insn, mode, MODE_64BIT);
++		return getIDForMode(insn, mode, MODE_64BIT, vector);
+ 	}
+ }
+ 
