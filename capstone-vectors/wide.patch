@@ -1,42 +1,130 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7e88cb51b500655ca3251f8af3f67cc4efff954f..9b24c8cf46e2dc7840d2047108f6f7a67bd05b9d 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1170,9 +1170,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     else()
-         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
--        # On AArch64 hosts, handle RIP-relative VEX3 sources in the vector fallback.
-+        # On AArch64 hosts, reuse the VEX3 memory writer for complete address windows.
-         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
--            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_RIP_MEMORY>")
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
-     endif()
- endif()
- add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
-diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index c022129543341c80872186ecc30282b6ee58cfd4..4d4ef968a89e194ec57081227d06b89cedf2c32f 100644
---- a/arch/X86/X86VectorFallback64.c
-+++ b/arch/X86/X86VectorFallback64.c
-@@ -27,7 +27,7 @@
- #endif
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..c79543cd7c26b706d304b4a7ac64f2d5bb4f0f3d 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -777,7 +777,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 			if (imm >= 0 && imm <= HEX_THRESHOLD)
+ 				SStream_concat(O, "$%" PRIu64, imm);
+ 			else {
+-				SStream_concat(O, "$0x%x", imm);
++				X86_ATT_appendUnsignedHex(O, "$0x%x", imm);
+ 			}
+ 			break;
  
- #include "X86GenSimpleOutput.inc"
--#if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_RIP_MEMORY)
-+#if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_BASE_MEMORY)
- #include "X86VexBaseMemory.h"
+@@ -813,7 +813,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 				SStream_concat(O, "$%" PRIu64, imm);
+ 			else {
+ 				imm = 0xffff & imm;
+-				SStream_concat(O, "$0x%x", imm);
++				X86_ATT_appendUnsignedHex(O, "$0x%x", imm);
+ 			}
+ 			break;
+ 		}
+diff --git a/arch/X86/X86InstPrinterCommon.c b/arch/X86/X86InstPrinterCommon.c
+index 47c14d853c29947a50e4394961326809833c1530..8c38cac890da91849403a6958cda90b0fbf44808 100644
+--- a/arch/X86/X86InstPrinterCommon.c
++++ b/arch/X86/X86InstPrinterCommon.c
+@@ -297,3 +297,10 @@ void printRoundingControl(MCInst *MI, unsigned Op, SStream *O)
+ 	}
+ }
  #endif
- #define X86_LEGACY_PACKED_MEMORY
-@@ -212,8 +212,10 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 	if (size >= 10 && code[0] == 0x62 && (code[5] & 0xc7) == 5 &&
- 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
- 		return true;
--#ifdef X86_VEX3_RIP_MEMORY
--	if (size >= 9 && code[0] == 0xc4 && (code[4] & 0xc7) == 5 &&
-+#ifdef X86_VEX3_BASE_MEMORY
-+	/* Three VEX bytes, opcode, ModR/M and disp32 cover every base
-+	 * address handled here. Shorter tails use the ordinary decoder. */
-+	if (size >= 9 && code[0] == 0xc4 && code[4] < 0xc0 &&
- 	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
- 	    writeVexBaseMemory(code, size, 3, insn, insn_size,
- 			       x86_simple_registers[3]))
++
++#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_ATT_DISABLE)
++void X86_ATT_appendUnsignedHex(SStream *stream, const char *format, int64_t immediate)
++{
++	SStream_concat(stream, format, (unsigned int)immediate);
++}
++#endif
+diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
+index 8906083978c8cca22640085568ac2fdb6a7b6b12..29bba4be9d0f8a0267ac6ea0e9efbf7c87e9d04d 100644
+--- a/arch/X86/X86InstPrinterCommon.h
++++ b/arch/X86/X86InstPrinterCommon.h
+@@ -30,6 +30,8 @@ static inline uint64_t X86_relativeBranchTarget(cs_mode mode, uint64_t address,
+ 	return target;
+ }
+ 
++CAPSTONE_INTERNAL void X86_ATT_appendUnsignedHex(SStream *stream, const char *format, int64_t immediate);
++
+ void X86_printMemoryScale(SStream *O, uint64_t scale, bool att);
+ 
+ void printSSEAVXCC(MCInst *MI, unsigned Op, SStream *O);
+diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
+index 594f03c2752bf810713b6e5ff11b8043eb40aa8b..9a4453f0fe163af3bc460a4b04487ed81587a406 100644
+--- a/tests/unit/CMakeLists.txt
++++ b/tests/unit/CMakeLists.txt
+@@ -148,6 +148,9 @@ if(CAPSTONE_X86_SUPPORT)
+             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_x86_register_name_sizes.py")
+     endif()
+     list(APPEND UNIT_TEST_SOURCES x86_far_immediate_encoding.c)
++    if(NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_ATT_DISABLE)
++        list(APPEND UNIT_TEST_SOURCES x86_att_narrow_immediate.c)
++    endif()
+     list(APPEND UNIT_TEST_SOURCES x86_buffer_bounds.c)
+     list(APPEND UNIT_TEST_SOURCES x86_encoding_accuracy.c)
+     list(APPEND UNIT_TEST_SOURCES x86_x87_environment.c)
+diff --git a/tests/unit/x86_att_narrow_immediate.c b/tests/unit/x86_att_narrow_immediate.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..8b85ae21512fcf59dc7cf36dd4d2b6a2a045e24a
+--- /dev/null
++++ b/tests/unit/x86_att_narrow_immediate.c
+@@ -0,0 +1,60 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#include <capstone/capstone.h>
++#include <stdio.h>
++#include <string.h>
++
++int main(void)
++{
++	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
++	const uint8_t opcodes[] = { 0xe4, 0xe5, 0xe6, 0xe7, 0xcd, 0xc2, 0xca };
++	const uint16_t values[] = { 0, 1, 8, 9, 10, 0x12, 0xab, 0xff, 0xa55a, 0xffff };
++	unsigned failures = 0;
++	for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m) {
++		csh handle;
++		if (cs_open(CS_ARCH_X86, modes[m], &handle) != CS_ERR_OK ||
++		    cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT) != CS_ERR_OK ||
++		    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) != CS_ERR_OK)
++			return 1;
++		for (size_t i = 0; i < sizeof(opcodes); ++i) {
++			const size_t length = i < 5 ? 2 : 3;
++			for (size_t j = 0; j < sizeof(values) / sizeof(values[0]); ++j) {
++				const unsigned value = values[j];
++				if (length == 2 && value > 0xff)
++					continue;
++				const uint8_t code[] = { opcodes[i], (uint8_t)value,
++							 (uint8_t)(value >> 8) };
++				cs_insn *insn = NULL;
++				const size_t n = cs_disasm(handle, code, length, 0, 1, &insn);
++				if (n != 1) {
++					fprintf(stderr, "decode failed for %02x in mode %u\n",
++						opcodes[i], (unsigned)modes[m]);
++					++failures;
++					continue;
++				}
++				char expected[16];
++				snprintf(expected, sizeof(expected), value <= 9 ? "$%u" : "$0x%x", value);
++				const char *token = strstr(insn->op_str, expected);
++				const bool text_ok = token && (token[strlen(expected)] == '\0' ||
++								token[strlen(expected)] == ',');
++				const cs_x86 *x86 = &insn->detail->x86;
++				bool detail_ok = false;
++				for (unsigned k = 0; k < x86->op_count; ++k) {
++					if (x86->operands[k].type == X86_OP_IMM &&
++					    x86->operands[k].imm == value)
++						detail_ok = true;
++				}
++				if (!text_ok || !detail_ok || insn->size != length) {
++					fprintf(stderr, "mode %u opcode %02x expected %s, got %s %s (detail %u)\n",
++						(unsigned)modes[m], opcodes[i], expected,
++						insn->mnemonic, insn->op_str, (unsigned)detail_ok);
++					++failures;
++				}
++				cs_free(insn, n);
++			}
++		}
++		cs_close(&handle);
++	}
++	return failures != 0;
++}
