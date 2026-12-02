@@ -1,7 +1,7 @@
 name: Verify linked ARM64 ICMP callers
 on:
   push:
-    branches: [codex/neverd-cold-arm64-859e7873b3]
+    branches: [codex/neverd-gui-arm64-052ced6f6e]
     paths:
       - native-icmp-linked/**
       - .github/workflows/neverd-arm64-linked-icmp.yml
