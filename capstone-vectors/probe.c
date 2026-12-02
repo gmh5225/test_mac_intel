@@ -5,7 +5,8 @@
 #include <string.h>
 #include <capstone/capstone.h>
 
-extern unsigned long long probe_counts[5];
+extern unsigned long long probe_counts[4];
+extern bool X86_disasmIterText(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
 
 
 static uint64_t digest(uint64_t value, const void *buffer, size_t length)
@@ -50,7 +51,7 @@ int main(int argc, char **argv)
 	if (allocated)
 		memset(allocated, 0xa5, sizeof(*allocated));
 	uint64_t off, len, ip, good = 0, bad = 0, checksum = 0;
-	memset(probe_counts, 0, 5*sizeof(*probe_counts));
+	memset(probe_counts, 0, 4*sizeof(*probe_counts));
 	while (fscanf(index, "%"SCNu64" %"SCNu64" %"SCNu64, &off, &len, &ip) == 3) {
 		if (off > (uint64_t)length || len > (uint64_t)length - off)
 			return 10;
@@ -58,7 +59,7 @@ int main(int argc, char **argv)
 		size_t left = (size_t)len;
 		while (left) {
 			const uint64_t before = ip;
-			if (!cs_disasm_iter(handle, &cursor, &left, &ip, insn)) {
+			if (!X86_disasmIterText(handle, &cursor, &left, &ip, insn)) {
 				++bad;
 				++cursor;
 				--left;
@@ -80,8 +81,8 @@ int main(int argc, char **argv)
 			}
 		}
 	}
-	printf("%"PRIu64" %"PRIu64" %"PRIu64" %llu %llu %llu %llu %llu\n", good, bad, checksum,
-	       probe_counts[0], probe_counts[1], probe_counts[2], probe_counts[3], probe_counts[4]);
+	printf("%"PRIu64" %"PRIu64" %"PRIu64" %llu %llu %llu %llu\n", good, bad, checksum,
+	       probe_counts[0], probe_counts[1], probe_counts[2], probe_counts[3]);
 	free(data);
 	fclose(index);
 	fclose(input);

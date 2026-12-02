@@ -4,7 +4,7 @@ import hashlib
 def capture(path):
     digest=lambda data:hashlib.sha256(data).hexdigest()
     wanted={'writeVectorRegisters','X86_writeVectorOutput','X86_scanNativeBatch','scanBatch32','scanBatch64',
-            'X86_ATT_printInst','cs_disasm_iter','X86_disasmIterText','RISCV_LLVM_getInstruction','cs_decode_full_insn'}
+            'X86_disasmIter32','X86_writeVexRegisterImmediate','X86_ATT_printInst','cs_disasm_iter','X86_disasmIterText','RISCV_LLVM_getInstruction','cs_decode_full_insn'}
     with path.open('rb') as src:
         elf=ELFFile(src)
         secs={s.name:[s['sh_addr'],s['sh_size'],digest(s.data())] for s in elf.iter_sections() if ((s['sh_flags']&4) or 'rodata' in s.name) and s['sh_size']}

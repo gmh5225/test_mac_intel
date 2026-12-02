@@ -1,46 +1,43 @@
-"""Count fixed backend completions on real public records, then restore the scored archive."""
+"""Confirm which *real private iterator* records stop reaching the generic decoder."""
 from pathlib import Path
-import hashlib,json,shlex,subprocess as sp
+import hashlib,subprocess as sp
 def measure(r,w,src,build,lib,stage,cases,save,domain=False):
-    sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
-    def run(*a):return sp.check_output(a,text=True).strip()
+    def run(*args):return sp.check_output(args,text=True).strip()
     def rebuild():sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
-    source=src/'arch/X86/X86Disassembler.c';original=source.read_text();archive=sha(lib);marker='bool X86_getInstruction(csh ud,'
-    assert original.count(marker)==1
-    body=original.replace(marker,'unsigned long long probe_counts[5];\n'+marker)
-    if stage!='base':
-        target='MCInst_setOpcode(instr, record & X86_PRIMARY_UID_MASK);'
-        assert body.count(target)==1
-        field='(shape == X86_PRIMARY_OPCODE_REG ? 3 : offset_size == 4 ? 2 : offset_size == 1 ? 1 : 0)'
-        body=body.replace(target,target+'\n\textern unsigned long long probe_counts[5];\n\t++probe_counts['+field+'];')
-    pos=body.index('cs_struct *handle = (cs_struct *)(uintptr_t)ud;',body.index(marker))+len('cs_struct *handle = (cs_struct *)(uintptr_t)ud;')
-    body=body[:pos]+'\n\t++probe_counts[4];'+body[pos:]
+    def sha():return hashlib.sha256(lib.read_bytes()).hexdigest()
+    before=sha()
+    cs=src/'cs.c';writer=src/'arch/X86/X86VexRegisterImmediate.c'
+    originals={p:p.read_text() for p in (cs,writer)}
     try:
-        source.write_text(body);rebuild();exe=w/'public-backend-census'
+        s=originals[cs];a=s.index('/* Keep the full decoder');b=s.index('\tMCInst mci;',a)
+        cs.write_text(s[:a]+'unsigned long long probe_counts[4];\n'+s[a:b]+'''	++probe_counts[0];
+	const unsigned pre = size && code[0] == 0xc5 ? 2 : 3;
+	if (size >= pre + 2 && (code[0] & 0xfe) == 0xc4 &&
+	    (pre == 2 || (code[1] & 31) == 1) && code[pre+1] >= 0xc0 &&
+	    (code[pre-1] & 0x78) == 0x78 &&
+	    ((code[pre] == 0x50 || code[pre] == 0xd7) ||
+	     (code[pre] & 0xfe) == 0x10 || (code[pre] & 0xfe) == 0x28 ||
+	     (code[pre] & 0xee) == 0x6e))
+		++probe_counts[1];
+'''+s[b:])
+        s=originals[writer];mark='\tinsn->id = record->id;';assert s.count(mark)==1
+        writer.write_text(s.replace(mark,'\textern unsigned long long probe_counts[4];\n\tif (wide && !immediate) ++probe_counts[2];\n'+mark))
+        rebuild()
+        exe=w/'count-generated-mask'
         run('clang','-O2','-I',src/'include',r/'probe.c',lib,'-lm','-o',exe)
-        records={k:list(map(int,run(exe,f,ix,bits,str(mode)).split()))for k,(mode,f,ix,bits)in cases.items()}
-        assert len(records)==27 and all(len(v)==8 and sum(v[3:7])<=v[7] for v in records.values())
+        records={k:list(map(int,run(exe,f,index,bits,str(mode)).split())) for k,(mode,f,index,bits)in cases.items()}
+        assert len(records)==27 and all(z[4]<=z[3] for z in records.values())
         save('mask-records-'+stage,{'records':records})
         if domain:
-            so=w/('instrumented-mask-'+stage+'.so');run('clang','-shared','-fPIC','-I',src/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',so)
+            shared=w/('instrumented-mask-'+stage+'.so')
+            run('clang','-shared','-fPIC','-I',src/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',shared)
             if stage!='base':
-                checks=list(map(int,run(w/'mask-domain',w/'instrumented-mask-base.so',so).split()))
-                assert checks[0]==3158016;save('mask-domain-'+stage,checks)
-            spec=json.loads((r/'relative-rows.json').read_bytes())['full'];lines=[]
-            for prop,name in [('uid','relative_uid'),('encoded','relative_width')]:
-                lines.append('static const unsigned '+name+'[2][256] = {')
-                for bits in ('32','64'):lines.append('{'+','.join(str(spec[bits].get(f'{op:02x}',{}).get(prop,0))for op in range(256))+'},')
-                lines.append('};')
-            (w/'relative-oracle.inc').write_text('\n'.join(lines)+'\n')
-            command,=[z for z in json.loads((build/'compile_commands.json').read_bytes())if z['file'].endswith('/X86Disassembler.c')]
-            flags=[s for s in shlex.split(command['command'])if s.startswith('-D')]
-            run('clang','-O2','-std=gnu11',*flags,'-I',src,'-I',src/'include','-I',w,r/'relative-domain.c',lib,'-lm','-o',w/'raw-relative')
-            checks=list(map(int,run(w/'raw-relative').split()));assert checks==[118784,167936];save('relative-raw-'+stage,checks)
-            spec=json.loads((r/'register-rows.json').read_bytes())['full']
-            (w/'register-oracle.inc').write_text('static const unsigned register_uids[2][16] = {\n'+''.join('{'+','.join(str(spec[b][f'{op:02x}']) for op in range(0x50,0x60))+'},\n' for b in ('32','64'))+'};\n')
-            run('clang','-O2','-std=gnu11',*flags,'-I',src,'-I',src/'include','-I',w,r/'register-domain.c',lib,'-lm','-o',w/'raw-register')
-            checks=list(map(int,run(w/'raw-register').split()));assert checks==[98304,32768];save('register-raw-'+stage,checks)
+                z=list(map(int,run(w/'mask-domain',w/'instrumented-mask-base.so',shared).split()))
+                assert z[0]>13000000 and z[0]>z[1]>z[2]>0
+                save('mask-domain-'+stage,z)
     finally:
-        source.write_text(original);assert run('git','-C',src,'hash-object',source)==run('git','-C',src,'rev-parse',':arch/X86/X86Disassembler.c')
-        run('git','-C',src,'update-index','--refresh')
-        rebuild();assert sha(lib)==archive
+        for p,original in originals.items():
+            p.write_text(original);rel=str(p.relative_to(src))
+            assert run('git','-C',src,'hash-object',rel)==run('git','-C',src,'rev-parse',':'+rel)
+        run('git','-C',src,'update-index','--refresh');rebuild();assert sha()==before
+

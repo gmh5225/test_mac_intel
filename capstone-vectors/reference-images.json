@@ -1,0 +1,30 @@
+{
+  "x86_64": {
+    "base": {
+      "archive": "85af5ad341d5bfe2470d5072fde7f823017e2b9cbc39fc74d9813133675a8783",
+      "executable": "f49f9afd0e34d6b3ede21ae2ca00bb1af38645165ad89db8486e365f231c7578",
+      "commit": "b378d8727272aaf4b886c90410e43d9b053dae9a",
+      "att": "4d0ef0a2cb57366e81f40d33e4b881893c6642ee5c69b9e411a5ff5c9b090d2a"
+    },
+    "syntax": {
+      "archive": "85af5ad341d5bfe2470d5072fde7f823017e2b9cbc39fc74d9813133675a8783",
+      "executable": "f49f9afd0e34d6b3ede21ae2ca00bb1af38645165ad89db8486e365f231c7578",
+      "commit": "ff15151aa1f3a5141c1df710d2ac8635ca0049ca",
+      "att": "4d0ef0a2cb57366e81f40d33e4b881893c6642ee5c69b9e411a5ff5c9b090d2a"
+    }
+  },
+  "aarch64": {
+    "base": {
+      "archive": "3c31c101992f412f43e847ed597066b33ab71cce5ddd0e66ce319bd95af5e6a4",
+      "executable": "dbc571dde477f30837ce67b514f9d0ba85e4fda8ec50056a69f51bdc550503f5",
+      "commit": "b378d8727272aaf4b886c90410e43d9b053dae9a",
+      "att": "0325c4f2f824de73f7ed9485319b5b1a49f0aa7f5a102cca579ff126bfcb81d1"
+    },
+    "syntax": {
+      "archive": "8069c6b06b4242222b45da8b29a6112ba294b8145dba59024e25c2b315b8caee",
+      "executable": "7a857d3b10cd712808d48043a7ce0587129013b2e8a2fa69406207b1ad294d71",
+      "commit": "ff15151aa1f3a5141c1df710d2ac8635ca0049ca",
+      "att": "4e3428a32a751eee38e970306bc1a58c8c1029e67ee01d7da909f11cd8d54853"
+    }
+  }
+}
