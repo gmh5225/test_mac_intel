@@ -7,10 +7,10 @@
     "sha256": "444d1290459b4e947cb880567ae3a04d583b779934c3b1289c73d6ca34bb7340",
     "performance_stage": "b378d8727272aaf4b886c90410e43d9b053dae9a"
   },
-  "narrow": {
+  "hex": {
     "parent": "0cb80bf5cb91d6e881763f68334536f55ce28eb3",
-    "commit": "701856403ffd15634dcab247f655a2069086e3e2",
-    "tree": "71f706c8cd094a301cce36c9ab5d396178ee3e5b",
-    "sha256": "a6deaccd29c7406fb4262911449d35c2057bb07a277659349120b3f4c11fb754"
+    "commit": "db494d3afe5ef6fa447f84cbd0c40519df9a6023",
+    "tree": "affe94c5ce12ae96ed86fe96ad8f7e4eb21e91e5",
+    "sha256": "e034d149fa0afca3ffad0b5b1884029f8c1ff3a52b4d5d36162b74c1ccbbdfb7"
   }
 }
