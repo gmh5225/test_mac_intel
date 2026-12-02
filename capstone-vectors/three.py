@@ -1,80 +1,63 @@
-"""Compare matching decoder and formatter images with a common executable inode and two independent labels."""
+"""Count successful and rejected visits through the actual release's text paths."""
 from pathlib import Path
-import hashlib,json,math,os,platform,random,shutil,subprocess as sp
-from fixed_program import FixedProgram
+import hashlib
+import json
+import platform
+import subprocess as sp
+
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
-    sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'header', 'fused')
-    objects={};images={};previous=m['base_commit'];reports={}
-    for stage in stages:
-        if stage!='base':
-            descriptor=json.loads((r/(stage+'.json')).read_bytes())
-            patch=r/(stage+'.patch')
-            assert sha(patch)==descriptor.get('increment_sha256',descriptor['sha256']) and descriptor.get('patch_base',descriptor['parent'])==previous
-            get('git','-C',base,'apply','--index',patch)
-            assert get('git','-C',base,'write-tree')==descriptor['tree']
-            previous=descriptor['commit'];sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
-            sp.run(['clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('score-'+stage)],check=True)
-        else:shutil.copyfile(w/'runner',w/'score-base')
-        exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
-        import profile_windows
-        profile_windows.visit(r,w,base,lib,ice_lib,flags,stage,cases,save)
-        objects[stage]={str(f.relative_to(build)):sha(f) for f in build.rglob('*.c.o')}
-        images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
-        from elftools.elf.elffile import ELFFile
-        with exe.open('rb')as f:
-            el=ELFFile(f)
-            names={'X86_disasmIterText','X86_disasmIter32','X86_decodeOutputMiss32','X86_decodeOutputMiss64','X86_writeVexRegisterImmediate','X86_decodeVexOutputMiss64','cs_disasm_iter','cs_decode_full_insn','X86_getInstruction','X86_ATT_printInst','printInstruction'}
-            positions={}
-            sections={sec.name:[sec['sh_addr'],sec['sh_size'],sec['sh_addralign']] for sec in el.iter_sections() if sec['sh_flags']&4 and sec['sh_size']}
-            all_functions={}
-            for sym in el.get_section_by_name('.symtab').iter_symbols():
-                if not isinstance(sym.entry.st_shndx,int) or sym.entry.st_info.type!='STT_FUNC' or not sym.entry.st_size:continue
-                sec=el.get_section(sym.entry.st_shndx);key=sec.name+'/'+sym.name
-                all_functions.setdefault(key,[]).append([sym.entry.st_value,sym.entry.st_size])
-            for key,v in all_functions.items():v.sort()
-            save('layout-'+stage,dict(sections=sections,functions=all_functions))
-            names.update(('decodeEVEXRegisters64','decodeEVEXInstruction','decodeInstructionScan','decodeInstructionFull','X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch'))
-            for z in el.get_section_by_name('.symtab').iter_symbols():
-                if z.name in names and z.entry.st_size and isinstance(z.entry.st_shndx,int):
-                    sec=el.get_section(z.entry.st_shndx);start=z.entry.st_value-sec['sh_addr'];raw=sec.data()[start:start+z.entry.st_size]
-                    positions[z.name]=[z.entry.st_value,z.entry.st_size,hashlib.sha256(raw).hexdigest()]
-            assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and ('decodeEVEXRegisters64' in positions)==(stage!='base')
-            images[stage]['functions']=positions
-        spans={}
-        for k,(mode,raw,idx,bits)in cases.items():
+    def sha(f):
+        return hashlib.sha256(f.read_bytes()).hexdigest()
+    def get(*args):
+        return sp.check_output(args,text=True).strip()
+    def mark(name, signature, index):
+        f=base/name
+        original=f.read_text()
+        assert original.count(signature)==1,(f,signature)
+        brace=original.index('\n{\n',original.index(signature))+3
+        counter='extern unsigned long long path_count[5];'
+        f.write_text(original[:brace]+'\t'+counter+' ++path_count['+str(index)+'];\n'+original[brace:])
+    outputs={}
+    control={}
+    archives={}
+    for traced in (False,True):
+        if traced:
+            mark('arch/X86/X86MemoryFallback32.c','\nX86_decodeOutputMiss32(',0)
+            mark('arch/X86/X86VectorFallback64.c','\nX86_decodeOutputMiss64(',0)
+            mark('arch/X86/X86RegisterFallback32.c','\nX86_decodeRegisterFallback32(',1)
+            core=base/'cs.c'
+            site='\t\tMCInst_InitX86(&mci);'
+            raw=core.read_text()
+            assert raw.count(site)==1
+            core.write_text(raw.replace(site,'\t\textern unsigned long long path_count[5]; ++path_count[2];\n'+site))
+            file=base/'arch/X86/X86Disassembler.c'
+            expr='\t\tresult = operands_ready ||'
+            body=file.read_text();assert body.count(expr)==1
+            file.write_text(body.replace(expr,'\t\textern unsigned long long path_count[5];\n\t\t++path_count[operands_ready ? 3 : 4];\n'+expr))
+            sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
+        archives[str(int(traced))]=sha(lib)
+        exe=w/'observe'
+        sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'records.cpp',lib,*flags,'-o',exe],check=True)
+        for case,(mode,raw,ranges,bits) in cases.items():
             if mode:continue
-            audit=get(exe,'audit','0','1',raw,idx,bits);rows=[list(map(int,l.split()))for l in audit.splitlines()]
-            assert all(z[3]==z[4] and z[1]==z[5]for z in rows)
-            spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
-        assert not reports or reports['base']==spans;reports[stage]=spans
-    diff={}
-    assert len(objects['base'])==60 and all(obj.keys()==objects['base'].keys() for obj in objects.values())
-    for a,b in [('base','header'),('base','fused'),('header','fused')]:
-        changed={Path(k).name for k,v in objects[a].items()if objects[b][k]!=v}
-        assert 'X86DisassemblerDecoder.c.o' in changed and changed<={'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'},(a,b,changed)
-        diff[a+'/'+b]=sorted(changed)
-    save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
-    target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
-    for case,(mode,f,index,bits)in cases.items():
-        engines=('capstone','private','iced','fast')if mode else ('capstone','private','iced')
-        tags=[(stage,engine,copy)for stage in stages for engine in engines for copy in ('','-copy')]
-        def visit(tag,n):
-            stage,engine,copy=tag;exe=target.select(stage+copy)
-            return list(map(int,get(*affinity,exe,engine,str(mode),str(n),f,index,bits).split()))
-        once={t:visit(t,1) for t in tags}
-        assert len({tuple(s[2:5])for s in once.values()})==1
-        reps=max(1,math.ceil(5e6/min(v[0]for v in once.values())))
-        digests={t:visit(t,reps)[2:]for t in tags}
-        assert all(digests[t]==digests[('base',t[1],'')]for t in tags)
-        rng=random.Random('three linked subjects '+case);blocks=[]
-        for _ in range(17):
-            rng.shuffle(tags);block={}
-            for t in tags+tags[::-1]:
-                sample=visit(t,reps);assert sample[2:]==digests[t] and min(sample[:2])>0
-                count=block.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);count[0]+=sample[0];count[1]+=sample[1]
-            blocks.append(block)
-        cycles[case]=dict(reps=reps,checks={t[0]+'/'+t[1]+t[2]:v for t,v in digests.items()},blocks=blocks);save('timings',cycles)
-    save('complete',dict(complete=True,rows=len(cycles),images=images,neverd=m['neverd'],iced=m['iced_revision'],isa=platform.machine(),cpu=get('lscpu')))
+            name=case.rsplit('/',1)[0]
+            for api in ('public','private'):
+                for kind,detail in [('text','0'),('detail','1')]:
+                    key='/'.join((name,api,kind))
+                    lines=get(exe,raw,ranges,bits,detail,str(int(api=='private'))).splitlines()
+                    summary=list(map(int,lines[0].split()));rows={}
+                    for line in lines[1:]:
+                        col=line.split('\t')
+                        rows[col[0]]=[*map(int,col[1:7]),col[7] if len(col)>7 else '']
+                    assert sum(row[0] for row in rows.values())==sum(summary[:2])
+                    basis=[summary,{k:v[0] for k,v in rows.items()}]
+                    if traced:
+                        assert control[key]==basis,key
+                        outputs[key]=dict(summary=summary,rows=rows)
+                    else:
+                        assert all(row[1:6]==[0,0,0,0,0] for row in rows.values())
+                        control[key]=basis
+    assert len(outputs)==36 and archives['0']!=archives['1']
+    save('counts',outputs)
+    save('complete',dict(complete=True,source=json.loads((r/'tree.json').read_bytes()),isa=platform.machine(),archives=archives,keys=len(outputs)))
 
