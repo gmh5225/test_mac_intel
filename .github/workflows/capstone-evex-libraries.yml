@@ -1,7 +1,7 @@
-name: Test public output splitting on initialized mnemonic bytes across real x86 and foreign instruction records
+name: Attribute integrated mnemonic splitting to real release instructions, branch counts and stack references
 on:
   push:
-    branches: [codex/eight-byte-mnemonic-split]
+    branches: [codex/mnemonic-loop-in-final-code]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -12,9 +12,6 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -48,6 +45,8 @@ jobs:
           path: iced-source
           sparse-checkout: src/rust/iced-x86
           persist-credentials: false
+      - name: Install Valgrind for instruction counts
+        run: sudo apt-get -qq update && sudo apt-get -qq install -y valgrind
       - name: Build from source and time only verified common function boundaries
         run: |
           rustup toolchain install 1.100.0 --profile minimal
@@ -60,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: eight-byte-mnemonic-split-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mnemonic-loop-in-final-code-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
