@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Reuse the fixed Intel displacement writer for a complete base-address operand. Verify every public field, formatted callback, cursor and padding on real 32/64-bit code and held-out guest architectures.",
+  "criteria": "Verify the immutable register map against all ushort inputs and compare actual public and native throughput to its exact parent.",
   "previous_tree": "b54ddf4bcab21ae9564a5bb0349e99a6d52adad3",
-  "base_commit": "0cb80bf5cb91d6e881763f68334536f55ce28eb3",
-  "source_patch_sha256": "444d1290459b4e947cb880567ae3a04d583b779934c3b1289c73d6ca34bb7340"
+  "base_commit": "5f961c9114d88984650241acd12a8da5d29f71bc",
+  "source_patch_sha256": "4850fee1f504ebeb6270bae125da60fe04b39e0eb2f521dc790584c6cd7810da"
 }
