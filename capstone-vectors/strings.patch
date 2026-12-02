@@ -1,0 +1,63 @@
+diff --git a/SStream.c b/SStream.c
+index 5d387fb08210463904962d68e2030c236cd868e6..a0490557f30c47a6d0c598095d974550ea770378 100644
+--- a/SStream.c
++++ b/SStream.c
+@@ -311,6 +311,39 @@ void SStream_concat1(SStream *ss, const char c)
+ #endif
+ }
+ 
++#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE)
++static bool appendFormattedNames(SStream *ss, const char *fmt, va_list args,
++				 size_t remaining)
++{
++	const char *prefix;
++	if (fmt[1] == 's' && fmt[2] == '\0')
++		prefix = "";
++	else if (strcmp(fmt, "%s%s") == 0)
++		prefix = va_arg(args, const char *);
++	else if (strcmp(fmt, "%%%s") == 0)
++		prefix = "%";
++	else
++		return false;
++	const char *name = va_arg(args, const char *);
++	if (!prefix || !name)
++		return false;
++	/* Let the platform formatter handle inputs pointing back into the stream. */
++	if ((uintptr_t)prefix - (uintptr_t)ss->buffer < sizeof(ss->buffer) ||
++	    (uintptr_t)name - (uintptr_t)ss->buffer < sizeof(ss->buffer))
++		return false;
++	const size_t first = strlen(prefix), second = strlen(name);
++	if (first > remaining || second > remaining - first)
++		return false;
++	char *out = ss->buffer + ss->index;
++	memcpy(out, prefix, first);
++	memcpy(out + first, name, second + 1);
++	ss->index += first + second;
++	return true;
++}
++#endif
++
+ /**
+  * Copy all strings given to the buffer of \p ss according to formatting \p fmt.
+  */
+@@ -326,6 +359,18 @@ void SStream_concat(SStream *ss, const char *fmt, ...)
+ 		return;
+ 	}
+ 
++#if defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
++	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
++	if (fmt[0] == '%' && cs_vsnprintf == cs_default_vsnprintf) {
++		va_start(ap, fmt);
++		bool appended = appendFormattedNames(ss, fmt, ap, remaining);
++		va_end(ap);
++		if (appended) {
++			SStream_close_markup(ss);
++			return;
++		}
++	}
++#endif
+ 	va_start(ap, fmt);
+ 	ret = cs_vsnprintf(ss->buffer + ss->index, remaining + 1, fmt, ap);
+ 	va_end(ap);

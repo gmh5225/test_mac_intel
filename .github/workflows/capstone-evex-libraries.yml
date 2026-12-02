@@ -1,7 +1,7 @@
-name: Measure generated VEX operand reads and construction in complete disassembly clients
+name: Measure builtin string operands in real x86 and five guest printers
 on:
   push:
-    branches: [codex/vex-full-operands]
+    branches: [codex/common-string-formats]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-full-operands-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: common-string-formats-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
