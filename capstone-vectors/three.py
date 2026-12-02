@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'address')
+    stages=('base', 'memory')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -28,6 +28,30 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
         if stage=='base':
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
+        from re import fullmatch
+        get('clang','-std=c99','-O2','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include','-c',r/'count.c','-o',w/'count.o')
+        get('clang++',w/'driver.o',w/'count.o','-Wl,--wrap=cs_decode_full_insn',lib,ice_lib,*flags,'-o',w/'counted')
+        counts={}
+        for fixture in ('openssl-ifma','libmvec-amd64','putty-32-0.85'):
+            for mode in (1,2):
+                key=fixture+'/'+str(mode);_,f,index,bits=cases[key]
+                for engine in ('private','capstone'):
+                    totals=[]
+                    for reps in (1,2):
+                        args=[engine,str(mode),str(reps),f,index,bits]
+                        c=sp.run([w/'counted',*args],text=True,capture_output=True,check=True)
+                        assert c.stdout.split()[2:]==get(exe,*args).split()[2:],(key,stage,engine)
+                        totals.append(int(fullmatch('full_record_calls=([0-9]+)',c.stderr.strip())[1]))
+                    assert totals[1]>=totals[0]
+                    counts[engine+'/'+key]=totals[1]-totals[0]
+        save('full-calls-'+stage,counts)
+        get('clang','-O2','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'-fixed.so'))
+        if stage!='base':
+            for name,required in (('vex2-private-domain',13107200),('vex3-domain',11796480)):
+                get('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
+                vals=list(map(int,get(w/name,w/'base-fixed.so',w/(stage+'-fixed.so')).split()))
+                assert len(vals)==3 and vals[0]==required and min(vals)>0
+                save(name,vals)
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         from io import BytesIO
@@ -78,33 +102,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta=={'X86IntelInstPrinter.c.o','X86IntelInstPrinterPrechecked.c.o'},(a,b,delta)
+        assert delta==({'X86VectorFallback64.c.o'} if platform.machine()=='aarch64' else set()),(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
-    sib='X86_Intel_printBaseDisplacement'
-    owners={}
-    for obj in sorted(diff['base/address']):
-        item=ELFFile(BytesIO(sp.check_output(['ar','p',lib,obj])))
-        matches=[sym for sym in item.get_section_by_name('.symtab').iter_symbols() if sym.name==sib]
-        assert len(matches)==1,(obj,len(matches))
-        symbol=matches[0]
-        section=symbol['st_shndx']
-        owners[obj]=[item.get_section(section).name if isinstance(section,int) else section,symbol['st_size']]
-    assert owners['X86IntelInstPrinter.c.o'][0]=='.cs_x86_intel_address_text' and owners['X86IntelInstPrinter.c.o'][1]>0
-    assert owners['X86IntelInstPrinterPrechecked.c.o']==['SHN_UNDEF',0]
-    save('writer-ownership',owners)
-
-    get('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include','-I',r,r/'stream.c',lib,'-o',w/'streams')
-    streams=list(map(int,get(w/'streams').split()));assert streams==[3386880,304704]
-    proofs={'stream':streams}
-    for source,expect in [('memory-records.cpp',[995328,748152,374076]),('callbacks.cpp',None)]:
-        exe=w/'memory-proof';get('clang++','-std=c++17','-O2','-I',base/'include',r/source,'-ldl','-o',exe)
-        result=list(map(int,get(exe,w/'base-abi.so',w/'address-abi.so').split()))
-        if expect:assert result==expect,result
-        else:assert result[0]==17496 and result[1]>2000,result
-        proofs[source]=result
-    save('memory-proofs',proofs)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     import public_clients
     public_clients.compare(w,cases,save,stages)
