@@ -1,7 +1,7 @@
-name: Compare the same VEX2 and VEX3 memory dispatcher with independent public and private record oracles
+name: Measure generated BMI2 register records and count full decoder calls on native x86-64 and ARM64
 on:
   push:
-    branches: [codex/vex-memory-prefix-retest]
+    branches: [codex/bmi2-register-dispatch]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-memory-prefix-retest-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: bmi2-register-dispatch-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
