@@ -1,6 +1,4 @@
-#define main other_address_tests
-#include "memory-records.cpp"
-#undef main
+#include "address-probe.hpp"
 
 struct Call {
 	std::string format, bytes;

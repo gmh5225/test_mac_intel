@@ -1,7 +1,7 @@
-name: Verify both compiled instances of the Intel address printer and measure complete native real-sample workloads
+name: Compare address formatter callbacks and full instruction records using separately compiled probes
 on:
   push:
-    branches: [codex/intel-address-printer-instances]
+    branches: [codex/intel-memory-callback-comparison]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: intel-address-printer-instances-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: intel-memory-callback-comparison-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
