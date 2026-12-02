@@ -2,7 +2,6 @@ name: Compare three externally compiled typed hexadecimal writers for the AT&T f
 on:
   push:
     branches: [codex/att-common-argument-width]
-    paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
 jobs:
