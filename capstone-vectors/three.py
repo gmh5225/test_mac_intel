@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'records')
+    stages=('base', 'sib')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -47,7 +47,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('full-calls-'+stage,counts)
         get('clang','-O2','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'-fixed.so'))
         if stage!='base':
-            for name,required in (('vex2-private-domain',13107200),('vex3-domain',11796480),('mask-domain',59703298)):
+            for name,required in (('vex2-private-domain',13107200),('vex3-domain',11796480),('sib-domain',34603012)):
                 get('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
                 vals=list(map(int,get(w/name,w/'base-fixed.so',w/(stage+'-fixed.so')).split()))
                 assert len(vals)==3 and vals[0]==required and min(vals)>0
@@ -102,7 +102,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta<={'X86Vex2MemoryOutput.c.o','X86VexRegisterImmediate.c.o'} and (platform.machine()!='aarch64' or 'X86Vex2MemoryOutput.c.o' in delta),(a,b,delta)
+        assert delta<={'X86Vex2MemoryOutput.c.o','X86VectorFallback64.c.o'} and (platform.machine()!='aarch64' or 'X86Vex2MemoryOutput.c.o' in delta),(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))

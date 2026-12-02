@@ -1,15 +1,70 @@
-diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
-index f75c3794..c5d400c5 100644
---- a/arch/X86/X86MemoryOutputImpl.h
-+++ b/arch/X86/X86MemoryOutputImpl.h
-@@ -70,8 +70,8 @@ bool X86_writeMemoryOutput(
- 		const unsigned index_reg = ((rex & 2) << 2) |
- 					   ((encoding >> 3) & 7);
- 		base_reg = encoding & 7;
--#ifdef X86_SEGMENT_LEA32
--		/* A scale-one SIB without an index names only its base. */
-+#ifdef X86_MEMORY32_OUTPUT
-+		/* Every scale-one i386 SIB without an index names only its base. */
- 		if ((!mod && base_reg == 5) ||
- 		    (index_reg == 4 && (encoding >> 6) != 0))
- #else
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index f339e92c0bb15f84d1f49e74d2f388561c0588dc..92d4aa454ec966ee9cf81fcc53ec90219da20f20 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -21,9 +21,10 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 				 unsigned prefix, unsigned ll, unsigned rex,
+ 				 unsigned dst, unsigned src,
+ 				 const struct X86SimpleRegister *base,
+-				 unsigned disp_size, int32_t displacement)
++				 unsigned offset, uint8_t sib, unsigned disp_size,
++				 int32_t displacement)
+ {
+-	const unsigned length = prefix + 2 + disp_size;
++	const unsigned length = offset + disp_size;
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)length;
+ 	memcpy(insn->bytes, code, length);
+@@ -50,7 +51,7 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 		x->modrm = code[prefix + 1];
+ 		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
+ 		if (disp_size) {
+-			x->encoding.disp_offset = (uint8_t)(prefix + 2);
++			x->encoding.disp_offset = (uint8_t)offset;
+ 			x->encoding.disp_size = (uint8_t)disp_size;
+ 		}
+ 		x->disp = displacement;
+@@ -68,6 +69,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 		mem->type = X86_OP_MEM;
+ 		mem->mem.base = (x86_reg)base->reg;
+ 		mem->mem.scale = 1;
++		if (sib) {
++			x->sib = sib;
++			x->sib_base = (x86_reg)base->reg;
++			x->sib_scale = 1;
++		}
+ 		mem->mem.disp = displacement;
+ 		mem->size = (uint8_t)(16 << ll);
+ 		mem->access = (cs_ac_type)row->access[2];
+@@ -114,11 +120,20 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
+ 	const unsigned dst = ((code[prefix + 1] >> 3) & 7) | ((rxb & 4) << 1);
+ 	const unsigned mod = code[prefix + 1] >> 6;
+ 	const unsigned rm = code[prefix + 1] & 7;
+-	if (rm == 4)
++	unsigned offset = prefix + 2;
++	uint8_t sib = 0;
++	if (rm == 4) {
++#ifdef X86_VEX2_BASE_MEMORY
++		/* Other base-only SIB forms can expose the synthetic RIZ index. */
++		if (!short_prefix || size <= offset || code[offset] != 0x24)
++			return false;
++		sib = code[offset++];
++#else
+ 		return false;
++#endif
++	}
+ 	const bool rip = mod == 0 && rm == 5;
+ 	const unsigned disp_size = rip || mod == 2 ? 4 : mod;
+-	const unsigned offset = prefix + 2;
+ 	if (size < offset + disp_size)
+ 		return false;
+ 	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + offset) :
+@@ -127,6 +142,7 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
+ 		rip ? &vector_rip : &regs[rm | ((rxb & 1) << 3)];
+ 	return writeVectorMemory(code, insn, insn_size, &vex_base_rows[index],
+ 				 prefix, ll, 0x40 | (w << 3) | rxb, dst,
+-				 (~flags >> 3) & 15, base, disp_size, disp);
++				 (~flags >> 3) & 15, base, offset, sib,
++				 disp_size, disp);
+ }
+ #endif
