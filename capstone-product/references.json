@@ -1,0 +1,44 @@
+{
+  "archives": {
+    "base": "e632dad146c67693728ddd0310bde5cd42b9cae1f62934f9116a3e770d1e2871",
+    "stock": "9bbe33a4abe20c7180e1bdc06a3fccec584e49a1b284349333a13e1c4c3c2bef"
+  },
+  "base_order": {
+    "product": [
+      ".cs_x86_feature_text",
+      ".cs_x86_evex_scan_text",
+      ".cs_x86_evex_output",
+      ".cs_x86_i386_text",
+      ".cs_x86_amd64_text",
+      ".cs_alias_lookup",
+      ".cs_x86_memory_fallback32_text",
+      ".cs_x86_native_batch_text",
+      ".cs_x86_batch32_text",
+      ".cs_x86_batch64_text",
+      ".cs_x86_vector_fallback64_text",
+      ".cs_x86_vex_immediate_text",
+      ".cs_x86_plain_evex_text",
+      ".cs_x86_register_fallback32_text",
+      ".cs_mcinst_storage_text",
+      ".cs_alias_pattern_lookup"
+    ],
+    "score": [
+      ".cs_x86_feature_text",
+      ".cs_x86_evex_scan_text",
+      ".cs_x86_amd64_text",
+      ".cs_alias_lookup",
+      ".cs_x86_native_batch_text",
+      ".cs_x86_batch32_text",
+      ".cs_x86_batch64_text",
+      ".cs_x86_vector_fallback64_text",
+      ".cs_x86_vex_immediate_text",
+      ".cs_x86_plain_evex_text",
+      ".cs_mcinst_storage_text",
+      ".cs_x86_evex_output",
+      ".cs_x86_i386_text",
+      ".cs_x86_memory_fallback32_text",
+      ".cs_x86_register_fallback32_text",
+      ".cs_alias_pattern_lookup"
+    ]
+  }
+}
