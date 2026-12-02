@@ -1,121 +1,366 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index bd61faa7..a5e99d32 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1152,9 +1152,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FIXED_MASKED_SUFFIX>")
-     endif()
--    # The fixed AMD64 iterator can reuse the generated VEX memory rows on a miss.
--    set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
--        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_VEX_BASE_MEMORY>")
-+    # Keep the optional VEX3 writer after the mixed library's fixed readers.
-+    set(capstone_vex3_output_source "$<$<CONFIG:Release>:arch/X86/X86Vex3Output64.c>")
-+    set_property(SOURCE arch/X86/X86VectorFallback64.c arch/X86/X86Vex3Output64.c APPEND PROPERTY
-+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_VEX3_OUTPUT64>")
- endif()
- add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})
- target_link_libraries(capstone PUBLIC capstone_build_settings)
-@@ -1175,7 +1176,7 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-         target_compile_definitions(capstone_x86_iter64 PRIVATE CAPSTONE_X86_NEAR_INDIRECT_OUTPUT)
-     endif()
-     set_target_properties(capstone_x86_iter64 PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
--    add_library(capstone_x86_native OBJECT arch/X86/X86MemoryFallback32.c arch/X86/X86BatchScan.c arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
-+    add_library(capstone_x86_native OBJECT arch/X86/X86MemoryFallback32.c arch/X86/X86BatchScan.c arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c ${capstone_vex3_output_source})
-     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
-     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
-     if(capstone_enabled_architectures STREQUAL "X86" OR
-diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index 8a139246..2426640c 100644
---- a/arch/X86/X86SimpleOutput.h
-+++ b/arch/X86/X86SimpleOutput.h
-@@ -89,6 +89,12 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
- 		      bool wide);
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 197453cbfaf3eabbe335000dee47ee478ad4fc96..12582c72db87052f5bbefe1730ddd8f091a0b42b 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -2385,14 +2385,20 @@ X86_DECODE_INLINE int readVVVVOperand(struct InternalInstruction *insn,
+ 	return 0;
+ }
  
-+#ifdef X86_MIXED_VEX3_OUTPUT64
-+CAPSTONE_INTERNAL bool X86_writeVex3Output64(
-+	cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
-+	uint16_t *insn_size, const struct X86SimpleRegister regs[4][16]);
-+#endif
++X86_DECODE_INLINE int finishDecodedInstruction(struct InternalInstruction *insn,
++					       bool genericChecks);
 +
- /* The caller has identified a three-byte VEX prefix in the fixed-mode iterator. */
- CAPSTONE_INTERNAL bool
- X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
-diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index a3561536..f61b6275 100644
---- a/arch/X86/X86VectorFallback64.c
-+++ b/arch/X86/X86VectorFallback64.c
-@@ -27,7 +27,7 @@
- #endif
- 
- #include "X86GenSimpleOutput.inc"
--#if defined(CAPSTONE_X86_ONLY) || defined(X86_MIXED_VEX_BASE_MEMORY)
-+#ifdef CAPSTONE_X86_ONLY
- #include "X86VexBaseMemory.h"
- #endif
- #define X86_LEGACY_PACKED_MEMORY
-@@ -212,10 +212,17 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 	if (size >= 10 && code[0] == 0x62 && (code[5] & 0xc7) == 5 &&
- 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
- 		return true;
--	if (code[0] == 0xc4 &&
--	    X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
--					  x86_simple_registers, true))
--		return true;
-+	if (code[0] == 0xc4) {
-+#ifdef X86_MIXED_VEX3_OUTPUT64
-+		if (X86_writeVex3Output64(handle, code, size, insn, insn_size,
-+					  x86_simple_registers))
-+#else
-+		if (X86_writeVexRegisterImmediate(handle, code, size, insn,
-+						  insn_size, x86_simple_registers,
-+						  true))
-+#endif
-+			return true;
-+	}
- 	if (size >= 4 && (code[0] == 0x66 || (code[0] & 0xfe) == 0xf2)) {
- 		const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
- 		const unsigned offset = 4 + (rex != 0);
-@@ -246,7 +253,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 				return true;
- 		}
+ /*
+  * readOperands - Consults the specifier for an instruction and consumes all
+  *   operands for that instruction, interpreting them as it goes.
+  *
+  * @param insn  - The instruction whose operands are to be read and interpreted.
+- * @return      - 0 if all operands could be read; nonzero otherwise.
++ * @param mcInst - Optional output for instruction forms with a full operand writer.
++ * @param size   - Receives the validated length before full operand translation.
++ * @return       - RAW_READY, OPERANDS_READY, or INVALID.
+  */
+-static int readOperands(struct InternalInstruction *insn)
++static int readOperands(struct InternalInstruction *insn, MCInst *mcInst,
++			uint16_t *size)
+ {
+ 	static const OperandSpecifier ud1Operands[2][X86_MAX_OPERANDS] = {
+ 		{ { ENCODING_REG, TYPE_R32 }, { ENCODING_RM, TYPE_R32 } },
+@@ -2975,7 +2981,7 @@ static int readOperandsScan(struct InternalInstruction *insn, MCInst *mcInst,
+ #include "X86GenOperandScan.inc"
  	}
--#if defined(CAPSTONE_X86_ONLY) || defined(X86_MIXED_VEX_BASE_MEMORY)
-+#ifdef CAPSTONE_X86_ONLY
- 	if ((code[0] & 0xfe) == 0xc4) {
- 		const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
- 		if (size >= prefix + 2 && code[prefix + 1] < 0xc0 &&
-diff --git a/arch/X86/X86Vex3Output64.c b/arch/X86/X86Vex3Output64.c
-new file mode 100644
-index 00000000..53904e07
---- /dev/null
-+++ b/arch/X86/X86Vex3Output64.c
-@@ -0,0 +1,27 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#ifdef X86_MIXED_VEX3_OUTPUT64
-+#if defined(__ELF__) && defined(__clang__)
-+#pragma clang section text = ".cs_x86_vex3_output64_text" rodata = \
-+	".cs_x86_vex3_output64_rodata"
-+#endif
-+#include "X86OutputOptions.h"
-+#include "X86VexBaseMemory.h"
-+
-+/* The AMD64 iterator has already identified a C4 prefix. The ModR/M
-+ * address form selects between the memory and register readers. */
-+bool X86_writeVex3Output64(cs_struct *handle, const uint8_t *code, size_t size,
-+			   cs_insn *insn, uint16_t *insn_size,
-+			   const struct X86SimpleRegister regs[4][16])
+ 
+-	if (readOperands(insn) || finishDecodedInstruction(insn, true))
++	if (readOperands(insn, NULL, NULL) || finishDecodedInstruction(insn, true))
+ 		return X86_SCAN_INVALID;
+ 	return X86_SCAN_RAW_READY;
+ }
+@@ -3074,7 +3080,10 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
+ 		return X86_SCAN_INVALID;
+ 	if (mcInst)
+ 		return readOperandsScan(insn, mcInst, size);
+-	if (readOperands(insn) || finishDecodedInstruction(insn, true))
++	int result = readOperands(insn, fullMCInst, size);
++	if (result != X86_SCAN_RAW_READY)
++		return result;
++	if (finishDecodedInstruction(insn, true))
+ 		return X86_SCAN_INVALID;
+ 	return X86_SCAN_RAW_READY;
+ }
+diff --git a/arch/X86/X86DisassemblerDecoder.h b/arch/X86/X86DisassemblerDecoder.h
+index ae3428b5a30578da7609e1cd0b96c86b82b97d11..6a924a2106b2c16747e212483d6a51fd5b2aef7d 100644
+--- a/arch/X86/X86DisassemblerDecoder.h
++++ b/arch/X86/X86DisassemblerDecoder.h
+@@ -714,7 +714,8 @@ int decodeInstructionScan(struct InternalInstruction *insn, const uint8_t *code,
+ 			  uint16_t *size);
+ 
+ /* The full entry returns OPERANDS_READY with both raw state and constructed
+- * MCInst operands for admitted legacy terminals. RAW_READY leaves translation
++ * MCInst operands for admitted legacy terminals and ordinary VEX operand sets.
++ * RAW_READY leaves translation
+  * to the caller; INVALID retains the original failure/size-write ordering.
+  * EVEX normalization callers keep the raw decoder. */
+ enum { X86_DECODE_OPERANDS_READY = 2 };
+diff --git a/arch/X86/X86GenOperandRead.inc b/arch/X86/X86GenOperandRead.inc
+index 45018f74e602958a89a200c7916ce56b2c3dc0a7..54c5c3c68b8b6202fc5c1925414c999856101f2e 100644
+--- a/arch/X86/X86GenOperandRead.inc
++++ b/arch/X86/X86GenOperandRead.inc
+@@ -1284,21 +1284,57 @@ case 210:
+ 		return -1;
+ 	return needVVVV ? -1 : 0;
+ case 204:
+-case 527:
 +{
-+	if (size < 5)
-+		return false;
-+	if (code[4] < 0xc0)
-+		return !X86_OUTPUT_UNSUPPORTED(handle, false) &&
-+		       writeVexBaseMemory(code, size, 3, insn, insn_size,
-+					  regs[3]);
-+	return X86_writeVexRegisterImmediate(handle, code, size, insn,
-+					     insn_size, regs, true);
+ 	if ((!insn->consumedModRM && readModRM(insn)) ||
+ 	    fixupRegisterOperand(insn, TYPE_YMM) ||
+ 	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
+ 	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
+ 		return -1;
+-	return needVVVV ? -1 : 0;
++	if (needVVVV)
++		return X86_SCAN_INVALID;
++	if (!mcInst || (insn->vectorExtensionType != TYPE_VEX_2B &&
++			insn->vectorExtensionType != TYPE_VEX_3B))
++		return X86_SCAN_RAW_READY;
++	if (finishDecodedInstruction(insn, true))
++		return X86_SCAN_INVALID;
++	*size = (uint16_t)insn->length;
++	if (beginTranslation(mcInst, insn))
++		return X86_SCAN_INVALID;
++	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_YMM };
++	static const OperandSpecifier op2 = { ENCODING_RM, TYPE_M };
++	if (translateRegRegister(mcInst, &op0, insn, true))
++		return X86_SCAN_INVALID;
++	translateRegister(mcInst, insn->vvvv, true);
++	if (translateRM(mcInst, &op2, insn, true))
++		return X86_SCAN_INVALID;
++	return X86_DECODE_OPERANDS_READY;
 +}
-+#endif
+ case 205:
+-case 528:
++{
+ 	if ((!insn->consumedModRM && readModRM(insn)) ||
+ 	    fixupRegisterOperand(insn, TYPE_YMM) ||
+ 	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
+ 	    fixupRMOperand(insn, TYPE_YMM, ENCODING_RM))
+ 		return -1;
+-	return needVVVV ? -1 : 0;
++	if (needVVVV)
++		return X86_SCAN_INVALID;
++	if (!mcInst || (insn->vectorExtensionType != TYPE_VEX_2B &&
++			insn->vectorExtensionType != TYPE_VEX_3B))
++		return X86_SCAN_RAW_READY;
++	if (finishDecodedInstruction(insn, true))
++		return X86_SCAN_INVALID;
++	*size = (uint16_t)insn->length;
++	if (beginTranslation(mcInst, insn))
++		return X86_SCAN_INVALID;
++	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_YMM };
++	static const OperandSpecifier op2 = { ENCODING_RM, TYPE_YMM };
++	if (translateRegRegister(mcInst, &op0, insn, true))
++		return X86_SCAN_INVALID;
++	translateRegister(mcInst, insn->vvvv, true);
++	if (translateRM(mcInst, &op2, insn, true))
++		return X86_SCAN_INVALID;
++	return X86_DECODE_OPERANDS_READY;
++}
+ case 207:
+ case 529:
+ 	if ((!insn->consumedModRM && readModRM(insn)) ||
+@@ -1436,21 +1472,57 @@ case 234:
+ 		return -1;
+ 	return needVVVV ? -1 : 0;
+ case 235:
+-case 538:
++{
+ 	if ((!insn->consumedModRM && readModRM(insn)) ||
+ 	    fixupRegisterOperand(insn, TYPE_XMM) ||
+ 	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
+ 	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
+ 		return -1;
+-	return needVVVV ? -1 : 0;
++	if (needVVVV)
++		return X86_SCAN_INVALID;
++	if (!mcInst || (insn->vectorExtensionType != TYPE_VEX_2B &&
++			insn->vectorExtensionType != TYPE_VEX_3B))
++		return X86_SCAN_RAW_READY;
++	if (finishDecodedInstruction(insn, true))
++		return X86_SCAN_INVALID;
++	*size = (uint16_t)insn->length;
++	if (beginTranslation(mcInst, insn))
++		return X86_SCAN_INVALID;
++	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_XMM };
++	static const OperandSpecifier op2 = { ENCODING_RM, TYPE_M };
++	if (translateRegRegister(mcInst, &op0, insn, true))
++		return X86_SCAN_INVALID;
++	translateRegister(mcInst, insn->vvvv, true);
++	if (translateRM(mcInst, &op2, insn, true))
++		return X86_SCAN_INVALID;
++	return X86_DECODE_OPERANDS_READY;
++}
+ case 236:
+-case 539:
++{
+ 	if ((!insn->consumedModRM && readModRM(insn)) ||
+ 	    fixupRegisterOperand(insn, TYPE_XMM) ||
+ 	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
+ 	    fixupRMOperand(insn, TYPE_XMM, ENCODING_RM))
+ 		return -1;
+-	return needVVVV ? -1 : 0;
++	if (needVVVV)
++		return X86_SCAN_INVALID;
++	if (!mcInst || (insn->vectorExtensionType != TYPE_VEX_2B &&
++			insn->vectorExtensionType != TYPE_VEX_3B))
++		return X86_SCAN_RAW_READY;
++	if (finishDecodedInstruction(insn, true))
++		return X86_SCAN_INVALID;
++	*size = (uint16_t)insn->length;
++	if (beginTranslation(mcInst, insn))
++		return X86_SCAN_INVALID;
++	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_XMM };
++	static const OperandSpecifier op2 = { ENCODING_RM, TYPE_XMM };
++	if (translateRegRegister(mcInst, &op0, insn, true))
++		return X86_SCAN_INVALID;
++	translateRegister(mcInst, insn->vvvv, true);
++	if (translateRM(mcInst, &op2, insn, true))
++		return X86_SCAN_INVALID;
++	return X86_DECODE_OPERANDS_READY;
++}
+ case 237:
+ case 540:
+ 	if ((!insn->consumedModRM && readModRM(insn)) ||
+@@ -2505,6 +2577,122 @@ case 633:
+ 	    readImmediate(insn, 1))
+ 		return -1;
+ 	return needVVVV ? -1 : 0;
++case 527:
++{
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_YMM) ||
++	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
++	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
++		return -1;
++	if (needVVVV)
++		return X86_SCAN_INVALID;
++	if (!mcInst || (insn->vectorExtensionType != TYPE_VEX_2B &&
++			insn->vectorExtensionType != TYPE_VEX_3B))
++		return X86_SCAN_RAW_READY;
++	if (finishDecodedInstruction(insn, true))
++		return X86_SCAN_INVALID;
++	*size = (uint16_t)insn->length;
++	if (beginTranslation(mcInst, insn))
++		return X86_SCAN_INVALID;
++	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_YMM };
++	static const OperandSpecifier op1 = { ENCODING_REG, TYPE_YMM };
++	static const OperandSpecifier op3 = { ENCODING_RM, TYPE_M };
++	if (translateRegRegister(mcInst, &op0, insn, true))
++		return X86_SCAN_INVALID;
++	if (translateRegRegister(mcInst, &op1, insn, true))
++		return X86_SCAN_INVALID;
++	translateRegister(mcInst, insn->vvvv, true);
++	if (translateRM(mcInst, &op3, insn, true))
++		return X86_SCAN_INVALID;
++	return X86_DECODE_OPERANDS_READY;
++}
++case 528:
++{
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_YMM) ||
++	    readVVVVOperand(insn, TYPE_YMM, hasVVVV, &needVVVV) ||
++	    fixupRMOperand(insn, TYPE_YMM, ENCODING_RM))
++		return -1;
++	if (needVVVV)
++		return X86_SCAN_INVALID;
++	if (!mcInst || (insn->vectorExtensionType != TYPE_VEX_2B &&
++			insn->vectorExtensionType != TYPE_VEX_3B))
++		return X86_SCAN_RAW_READY;
++	if (finishDecodedInstruction(insn, true))
++		return X86_SCAN_INVALID;
++	*size = (uint16_t)insn->length;
++	if (beginTranslation(mcInst, insn))
++		return X86_SCAN_INVALID;
++	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_YMM };
++	static const OperandSpecifier op1 = { ENCODING_REG, TYPE_YMM };
++	static const OperandSpecifier op3 = { ENCODING_RM, TYPE_YMM };
++	if (translateRegRegister(mcInst, &op0, insn, true))
++		return X86_SCAN_INVALID;
++	if (translateRegRegister(mcInst, &op1, insn, true))
++		return X86_SCAN_INVALID;
++	translateRegister(mcInst, insn->vvvv, true);
++	if (translateRM(mcInst, &op3, insn, true))
++		return X86_SCAN_INVALID;
++	return X86_DECODE_OPERANDS_READY;
++}
++case 538:
++{
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_XMM) ||
++	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
++	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
++		return -1;
++	if (needVVVV)
++		return X86_SCAN_INVALID;
++	if (!mcInst || (insn->vectorExtensionType != TYPE_VEX_2B &&
++			insn->vectorExtensionType != TYPE_VEX_3B))
++		return X86_SCAN_RAW_READY;
++	if (finishDecodedInstruction(insn, true))
++		return X86_SCAN_INVALID;
++	*size = (uint16_t)insn->length;
++	if (beginTranslation(mcInst, insn))
++		return X86_SCAN_INVALID;
++	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_XMM };
++	static const OperandSpecifier op1 = { ENCODING_REG, TYPE_XMM };
++	static const OperandSpecifier op3 = { ENCODING_RM, TYPE_M };
++	if (translateRegRegister(mcInst, &op0, insn, true))
++		return X86_SCAN_INVALID;
++	if (translateRegRegister(mcInst, &op1, insn, true))
++		return X86_SCAN_INVALID;
++	translateRegister(mcInst, insn->vvvv, true);
++	if (translateRM(mcInst, &op3, insn, true))
++		return X86_SCAN_INVALID;
++	return X86_DECODE_OPERANDS_READY;
++}
++case 539:
++{
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_XMM) ||
++	    readVVVVOperand(insn, TYPE_XMM, hasVVVV, &needVVVV) ||
++	    fixupRMOperand(insn, TYPE_XMM, ENCODING_RM))
++		return -1;
++	if (needVVVV)
++		return X86_SCAN_INVALID;
++	if (!mcInst || (insn->vectorExtensionType != TYPE_VEX_2B &&
++			insn->vectorExtensionType != TYPE_VEX_3B))
++		return X86_SCAN_RAW_READY;
++	if (finishDecodedInstruction(insn, true))
++		return X86_SCAN_INVALID;
++	*size = (uint16_t)insn->length;
++	if (beginTranslation(mcInst, insn))
++		return X86_SCAN_INVALID;
++	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_XMM };
++	static const OperandSpecifier op1 = { ENCODING_REG, TYPE_XMM };
++	static const OperandSpecifier op3 = { ENCODING_RM, TYPE_XMM };
++	if (translateRegRegister(mcInst, &op0, insn, true))
++		return X86_SCAN_INVALID;
++	if (translateRegRegister(mcInst, &op1, insn, true))
++		return X86_SCAN_INVALID;
++	translateRegister(mcInst, insn->vvvv, true);
++	if (translateRM(mcInst, &op3, insn, true))
++		return X86_SCAN_INVALID;
++	return X86_DECODE_OPERANDS_READY;
++}
+ case 552:
+ 	if ((!insn->consumedModRM && readModRM(insn)) ||
+ 	    fixupRegisterOperand(insn, TYPE_VK) ||
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 529fb90a0bf7b5dde0265479107f8ef97b9d8a38..0e8ae24f990e96a1777f9cd24b3be02f1c9f2610 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -179,17 +179,45 @@ def read_operand_calls(operands, *, materialize=True):
+ 
+ def emit_switch(suffix):
+     groups = defaultdict(list)
++    translations = dict(translation_specializations(suffix))
+     for index, operands in read_specializations(suffix):
+-        groups[operands].append(index)
++        # Ordinary VEX V/H/W uses one destination and two sources. Duplicate
++        # descriptors affect the constructed operands even when the reads match.
++        emit_vex = (
++            tuple(encoding for encoding, _ in operands)
++            == ("ENCODING_REG", "ENCODING_VVVV", "ENCODING_RM")
++            and operands[0][1] in {"TYPE_XMM", "TYPE_YMM"}
++            and operands[1][1] == operands[0][1]
++            and operands[2][1] in {operands[0][1], "TYPE_M"}
++        )
++        groups[operands, translations.get(index) if emit_vex else None].append(index)
+ 
+     lines = ["switch (insn->spec->operands) {"]
+-    for operands, indices in groups.items():
++    for (operands, output), indices in groups.items():
+         lines.extend(f"case {index}:" for index in indices)
++        if output:
++            lines.append("{")
+         calls = read_operand_calls(operands)
+         if calls:
+             lines.append("\tif (" + " ||\n\t    ".join(calls) + ")")
+             lines.append("\t\treturn -1;")
+-        lines.append("\treturn needVVVV ? -1 : 0;")
++        if not output:
++            lines.append("\treturn needVVVV ? -1 : 0;")
++            continue
++        lines.extend([
++            "\tif (needVVVV)",
++            "\t\treturn X86_SCAN_INVALID;",
++            "\tif (!mcInst || (insn->vectorExtensionType != TYPE_VEX_2B &&",
++            "\t\t\tinsn->vectorExtensionType != TYPE_VEX_3B))",
++            "\t\treturn X86_SCAN_RAW_READY;",
++            "\tif (finishDecodedInstruction(insn, true))",
++            "\t\treturn X86_SCAN_INVALID;",
++            "\t*size = (uint16_t)insn->length;",
++            "\tif (beginTranslation(mcInst, insn))",
++            "\t\treturn X86_SCAN_INVALID;",
++        ])
++        lines.extend(translation_body(output, emit_operands="true", failure_result="X86_SCAN_INVALID"))
++        lines.extend(["\treturn X86_DECODE_OPERANDS_READY;", "}"])
+     lines.extend(["default:", "\tbreak;", "}"])
+     return "\n".join(lines)
+ 

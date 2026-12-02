@@ -1,7 +1,7 @@
-name: Measure generated VEX operand reads and construction in complete disassembly clients
+name: Measure a single VEX operand-set dispatch for validating and constructing complete operands
 on:
   push:
-    branches: [codex/vex-full-operands]
+    branches: [codex/vex-operands-in-read-dispatch]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-full-operands-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-operands-in-read-dispatch-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
