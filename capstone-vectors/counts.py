@@ -36,6 +36,10 @@ def measure(r,w,src,build,lib,stage,cases,save,domain=False):
             flags=[s for s in shlex.split(command['command'])if s.startswith('-D')]
             run('clang','-O2','-std=gnu11',*flags,'-I',src,'-I',src/'include','-I',w,r/'relative-domain.c',lib,'-lm','-o',w/'raw-relative')
             checks=list(map(int,run(w/'raw-relative').split()));assert checks==[118784,167936];save('relative-raw-'+stage,checks)
+            if stage=='fused':
+                from classifier_proof import measure as prove
+                evidence=prove(r,src,w,json.loads((r/'tree.json').read_bytes())['commit'],flags,'full')
+                save('feature-classes',evidence)
             spec=json.loads((r/'register-rows.json').read_bytes())['full']
             (w/'register-oracle.inc').write_text('static const unsigned register_uids[2][16] = {\n'+''.join('{'+','.join(str(spec[b][f'{op:02x}']) for op in range(0x50,0x60))+'},\n' for b in ('32','64'))+'};\n')
             run('clang','-O2','-std=gnu11',*flags,'-I',src,'-I',src/'include','-I',w,r/'register-domain.c',lib,'-lm','-o',w/'raw-register')
