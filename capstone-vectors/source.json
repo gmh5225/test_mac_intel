@@ -12,5 +12,23 @@
     "commit": "701856403ffd15634dcab247f655a2069086e3e2",
     "tree": "71f706c8cd094a301cce36c9ab5d396178ee3e5b",
     "sha256": "a6deaccd29c7406fb4262911449d35c2057bb07a277659349120b3f4c11fb754"
+  },
+  "joined": {
+    "parent": "0cb80bf5cb91d6e881763f68334536f55ce28eb3",
+    "tree": "c2f5b27e12bbfaaa3e2755063ef00638ac756170",
+    "commit": "1a2d9149ea08fccd6a56b31bcdddca5806a7ce21",
+    "sha256": "c5d0f77c318c7c28766f52868e9bbf8de5c50adefe0005a84b333f60f3d7568e"
+  },
+  "values": {
+    "parent": "0cb80bf5cb91d6e881763f68334536f55ce28eb3",
+    "tree": "3c9670116082780d40b93a16ec081ad85115b59a",
+    "commit": "27c88f5e38b3fe3427481310adb9692bc23366b5",
+    "sha256": "c519a4ceb21b5fa0164f8b93443cf1e405dc75ea88c1c0a5ec35a5a785a78a8e"
+  },
+  "shared": {
+    "parent": "0cb80bf5cb91d6e881763f68334536f55ce28eb3",
+    "tree": "c444b968bae7944dbaa77588d3d0fb31a4e20a5d",
+    "commit": "ce189c50e42e18305cbeef81a5eac997b224cb0c",
+    "sha256": "22b47ead3f705ab60bd3718a24dfcc9089d3753e462400e2619c60b856463728"
   }
 }
