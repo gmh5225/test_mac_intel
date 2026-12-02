@@ -1,37 +1,52 @@
-diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
-index dceebc42..a611621c 100644
---- a/arch/X86/X86VectorOutput.c
-+++ b/arch/X86/X86VectorOutput.c
-@@ -22,6 +22,9 @@ struct PaddingOutput {
- 
- #include "X86GenVectorOutput.inc"
- #include "X86VectorRegisterOutput.h"
-+#ifndef CAPSTONE_X86_ONLY
-+#include "X86VexBaseMemory.h"
-+#endif
- 
- #ifndef CAPSTONE_X86_EVEX_MEMORY_OUTPUT
- static bool writeEvexBroadcast(const uint8_t *code, size_t size, cs_insn *insn,
-@@ -446,9 +449,19 @@ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 	if (code[0] == 0xc5 && size >= 4 && (code[3] & 0xc7) == 5)
- 		return writeVexRipLoad(code, size, insn, insn_size);
- 	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
--	if (size >= prefix + 2 && code[prefix + 1] >= 0xc0)
--		return writeVexRegisterOutput(code, size, insn, insn_size,
--					      prefix);
-+	if (size >= prefix + 2) {
-+		const unsigned modrm = code[prefix + 1];
-+		if (modrm >= 0xc0)
-+			return writeVexRegisterOutput(code, size, insn, insn_size,
-+						      prefix);
-+#ifndef CAPSTONE_X86_ONLY
-+		/* Non-SIB memory forms are disjoint from the indexed writer.
-+		 * The iterator has already selected the default Intel printer. */
-+		if (wide && code[0] == 0xc4 && (modrm & 7) != 4)
-+			return writeVexBaseMemory(code, size, 3, insn, insn_size,
-+						  regs);
-+#endif
-+	}
- 	return writeVexIndexedOutput(code, size, insn, insn_size, regs);
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 683192191a1a9c203946de50cbcc4f8342365eda..2858f86594d54fc7def9c9d7914f9465b31370a3 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -217,15 +217,6 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 	if (size >= 10 && code[0] == 0x62 && (code[5] & 0xc7) == 5 &&
+ 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
+ 		return true;
+-#ifdef X86_VEX3_BASE_MEMORY
+-	/* AT&T requests skip the Intel writer's remaining option checks. */
+-	if (size >= 9 && code[0] == 0xc4 && (code[2] & 3) == 1 &&
+-	    handle->printer == X86_Intel_printInst &&
+-	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+-	    writeVexBaseMemory(code, size, 3, insn, insn_size,
+-			       x86_simple_registers[3]))
+-		return true;
+-#endif
+ #ifdef X86_VEX3_MEMORY_RECORD
+ 	if ((code[0] & 0xfe) == 0xc4 &&
+ 	    X86_writeVexOutputMiss(handle, code, size, insn, insn_size,
+@@ -267,7 +258,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 				return true;
+ 		}
+ 	}
+-#ifdef CAPSTONE_X86_ONLY
++#if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_BASE_MEMORY)
+ 	if ((code[0] & 0xfe) == 0xc4) {
+ 		const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
+ 		if (size >= prefix + 2 && code[prefix + 1] < 0xc0 &&
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index f339e92c0bb15f84d1f49e74d2f388561c0588dc..362ec7a9927705b1c8d9ef6ed8604645c7734dae 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -75,8 +75,7 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 	return true;
  }
- /* A regular base, an unmasked destination and a full 128-bit memory tuple.
+ 
+-/* The fixed VEX3 caller has verified the 66 mandatory prefix. Other
+- * callers have already checked that the ModR/M selects memory. */
++/* The caller has checked that ModR/M selects memory. */
+ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix,
+ 			    cs_insn *insn, uint16_t *insn_size,
+ 			    const struct X86SimpleRegister *regs)
+@@ -86,8 +85,6 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
+ 	const unsigned map = short_prefix ? 1 : code[1] & 31;
+ #ifdef CS_X86_VEX_SIB_TRANSFER_H
+ 	if (map < 1 || map > 3)
+-#elif defined(X86_VEX3_BASE_MEMORY)
+-	if (map < 1 || map > 3 || code[prefix + 1] >= 0xc0)
+ #else
+ 	if (map < 1 || map > 3 || (flags & 3) != 1)
+ #endif
