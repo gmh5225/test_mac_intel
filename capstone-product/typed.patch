@@ -1,0 +1,64 @@
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 4fda2efd9e33f78d0e619ff02345b5e79b09cd87..eac2dc308ccf776747ec0cb6021b4ebe1cef4576 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -1056,7 +1056,7 @@ static void printRegName(SStream *OS, unsigned RegNo)
+ 		}
+ 	}
+ #endif
+-	SStream_concat(OS, "%%%s",
++	X86_ATT_appendRegister(OS, "%%%s",
+ 		       extension_name ? extension_name :
+ 					getRegisterName(RegNo));
+ }
+diff --git a/arch/X86/X86InstPrinterCommon.c b/arch/X86/X86InstPrinterCommon.c
+index 47c14d853c29947a50e4394961326809833c1530..80427b4aa20941a2534fbc3b5bc1f8e970243e04 100644
+--- a/arch/X86/X86InstPrinterCommon.c
++++ b/arch/X86/X86InstPrinterCommon.c
+@@ -297,3 +297,27 @@ void printRoundingControl(MCInst *MI, unsigned Op, SStream *O)
+ 	}
+ }
+ #endif
++
++#if defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
++	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE) && \
++	!defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_ATT_DISABLE)
++#if defined(__ELF__) && (defined(__GNUC__) || defined(__clang__))
++__attribute__((section(".cs_x86_att_register_text")))
++#endif
++void X86_ATT_appendRegister(SStream *stream, const char *format, const char *name)
++{
++	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
++	    !(stream->markup_stream && stream->prefixed_by_markup)) {
++		const size_t length = strlen(name);
++		if (length < sizeof(stream->buffer) - 1 &&
++		    stream->index < sizeof(stream->buffer) - length - 1) {
++			char *out = stream->buffer + stream->index;
++			*out = '%';
++			memcpy(out + 1, name, length + 1);
++			stream->index += length + 1;
++			return;
++		}
++	}
++	SStream_concat(stream, format, name);
++}
++#endif
+diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
+index 37b029597c9abeeb6e9d0680c224ed7689fae51c..76d09e4b55395a0183ec0ec45f3c416b9891181a 100644
+--- a/arch/X86/X86InstPrinterCommon.h
++++ b/arch/X86/X86InstPrinterCommon.h
+@@ -9,6 +9,14 @@
+ 
+ #define CS_X86_MAXIMUM_OPERAND_SIZE 6
+ 
++#if defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
++	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE) && \
++	!defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_ATT_DISABLE)
++void X86_ATT_appendRegister(SStream *stream, const char *format, const char *name);
++#else
++#define X86_ATT_appendRegister SStream_concat
++#endif
++
+ static inline uint64_t X86_relativeBranchTarget(cs_mode mode, uint64_t address,
+ 						uint16_t length,
+ 						uint64_t displacement,
