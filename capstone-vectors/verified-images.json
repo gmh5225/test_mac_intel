@@ -1,0 +1,110 @@
+{
+  "x86_64": {
+    "dedicated": {
+      "full/base": "91b58bf87f762f0a36512e73ea1d3bdb322d12ec91a490bdf035a076f1dfabf4",
+      "diet/base": "88df0dac145f3de558689088cdda4a9416913ea57614c7e086e9d9a3f222868e",
+      "full/ppc": "0fb85294dcf253db518956bf805a23d9d37ece1f1615a34305e16f29ce25fe88",
+      "diet/ppc": "88df0dac145f3de558689088cdda4a9416913ea57614c7e086e9d9a3f222868e"
+    },
+    "programs": {
+      "base": "085f81ac967e42e0993c50d9bc6042547e466f51db8803ba758ab60d94048fe7",
+      "ppc": "491f6c056e07ec1b1ee7385c3ed574f10d3f8e004fadea50a0bb69f176c6a672"
+    },
+    "states": {
+      "full": [
+        3948000,
+        1398720
+      ],
+      "diet": [
+        3609600,
+        0
+      ]
+    },
+    "records": {
+      "full/ls": [
+        1366560,
+        656120,
+        355220
+      ],
+      "full/sort": [
+        1130064,
+        594848,
+        267608
+      ],
+      "full/cat": [
+        707952,
+        478976,
+        114488
+      ],
+      "diet/ls": [
+        1366560,
+        656120,
+        355220
+      ],
+      "diet/sort": [
+        1130064,
+        594848,
+        267608
+      ],
+      "diet/cat": [
+        707952,
+        478976,
+        114488
+      ]
+    }
+  },
+  "aarch64": {
+    "dedicated": {
+      "full/base": "0e425a5aebba768c092c69bdff2ed64f63207b70e62c65e36be4c3faac60b9df",
+      "diet/base": "6ba720f3132c9e131b7689c68ddf3f3692353f01ddc19b5841a599d75dffe72a",
+      "full/ppc": "92f57f119286e1db52de444e792628e195176a431abcccf11ff3171c05080912",
+      "diet/ppc": "6ba720f3132c9e131b7689c68ddf3f3692353f01ddc19b5841a599d75dffe72a"
+    },
+    "programs": {
+      "base": "dc72c43f90900f8449d34e66e6d4d2bda0beb9c2c2cb275963b9ac45543daa94",
+      "ppc": "e6a425fa5d51665f3199b9274d2cd98bb138b5d325c4802f395fc3ba622af318"
+    },
+    "states": {
+      "full": [
+        3948000,
+        1398720
+      ],
+      "diet": [
+        3609600,
+        0
+      ]
+    },
+    "records": {
+      "full/ls": [
+        1366560,
+        656120,
+        355220
+      ],
+      "full/sort": [
+        1130064,
+        594848,
+        267608
+      ],
+      "full/cat": [
+        707952,
+        478976,
+        114488
+      ],
+      "diet/ls": [
+        1366560,
+        656120,
+        355220
+      ],
+      "diet/sort": [
+        1130064,
+        594848,
+        267608
+      ],
+      "diet/cat": [
+        707952,
+        478976,
+        114488
+      ]
+    }
+  }
+}

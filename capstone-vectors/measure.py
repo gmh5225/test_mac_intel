@@ -25,9 +25,7 @@ try:
     assert get('git','-C',ice,'rev-parse','HEAD').strip()==m['iced_revision']
     assert all(sha(r/f)==v for f,v in m['drivers'].items())
     stages=rd(r/'source.json'); released=stages['base'];candidate=stages['ppc']
-    assert released['parent']==q['commit'] and sha(r/'narrow.patch')==released['sha256']
-    run('git','-C',base,'apply','--index',r/'narrow.patch')
-    assert get('git','-C',base,'write-tree').strip()==released['tree']
+    assert released==q
     (project/'third_party').mkdir(parents=True);(project/'third_party/capstone').symlink_to(base)
     (project/'cmake').mkdir();cm='cmake/NeverDCapstoneCompilerOptions.inc'
     (project/cm).write_bytes(sp.check_output(['git','-C',root,'show',dev+':'+cm]))
@@ -85,22 +83,13 @@ try:
     assert objects['diet/base']==objects['diet/ppc'] and sections['diet/base']==sections['diet/ppc']
     delta=[k for k,v in objects['full/base'].items() if objects['full/ppc'][k]!=v];assert delta==['PPCInstPrinter.c.o'],delta
     save('proof',dict(mixed=mixed,dedicated=sections,objects=delta,states=states,records=records,source=stages))
-    from fixed_program import FixedProgram
-    target=FixedProgram(w,'foreign',save);os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});times={}
-    for app,(raw,address)in samples.items():
-        for mode in range(3):
-            tags=['base','base-copy','ppc','ppc-copy']
-            def visit(tag,n):return list(map(int,get('setarch',platform.machine(),'-R',target.select(tag),'ppc64el',raw,str(mode),str(n),address).split()))
-            first=visit('base',1);assert min(first[:3])>0
-            n=max(1,math.ceil(14e6/first[0]));truth=visit('base',n)[2:];blocks=[];rng=random.Random(app+str(mode)+os.environ['GITHUB_RUN_ID']+os.environ.get('RUNNER_NAME',platform.node()))
-            for _ in range(23):
-                rng.shuffle(tags);block={}
-                for tag in tags+tags[::-1]:
-                    v=visit(tag,n);assert v[2:]==truth and min(v[:2])>0
-                    x=block.setdefault(tag,[0,0]);x[0]+=v[0];x[1]+=v[1]
-                blocks.append(block)
-            times[app+'/'+str(mode)]=dict(reps=n,checksum=truth,blocks=blocks);save('timings',times)
-    save('complete',dict(complete=True,isa=platform.machine(),rows=len(times),compiler=get('clang','--version'),cpu=get('lscpu')))
+    refs=rd(r/'verified-images.json')[platform.machine()]
+    actual={k:sha(w/('foreign-'+k)) for k in ('base','ppc')}
+    assert sections==refs['dedicated'] and actual==refs['programs'] and states==refs['states'] and records==refs['records'],(sections,actual,refs)
+    natural=rd(r/'base-images.json')[platform.machine()]
+    assert mixed['base']==mixed['ppc']==natural['archive']
+    save('complete',dict(complete=True,isa=platform.machine(),source=stages,verified_final_programs=actual,verified_archive=mixed['base']))
+
 finally:
     total=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=total))
 

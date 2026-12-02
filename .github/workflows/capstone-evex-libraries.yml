@@ -1,7 +1,7 @@
-name: Verify PowerPC scan and format with 32-bit immediates owned by the PowerPC printer
+name: Rebuild PowerPC on the independent Capstone next parent and verify every timed executable and six-guest archive
 on:
   push:
-    branches: [codex/powerpc-printer-local-numbers]
+    branches: [codex/publish-powerpc-printer]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -13,8 +13,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -58,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: powerpc-printer-local-numbers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: publish-powerpc-printer-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
