@@ -1,7 +1,7 @@
-name: Verify narrow x86 AT&T immediates on little and big endian printf ABIs
+name: Check immediate widths and numeric thresholds against the forked iced on four target ABIs
 on:
   push:
-    branches: [codex/att-narrow-immediate-abi]
+    branches: [codex/typed-immediate-four-abis]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -63,6 +63,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-narrow-immediate-abi-${{ matrix.abi }}
+          name: typed-immediate-four-abis-${{ matrix.abi }}
           path: evidence/
           retention-days: 14

@@ -9,7 +9,7 @@ int main(void)
 {
 	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
 	const uint8_t opcodes[] = { 0xe4, 0xe5, 0xe6, 0xe7, 0xcd, 0xc2, 0xca };
-	const uint16_t values[] = { 0x12, 0xab, 0xff, 0xa55a, 0xffff };
+	const uint16_t values[] = { 0, 1, 8, 9, 10, 0x12, 0xab, 0xff, 0xa55a, 0xffff };
 	unsigned failures = 0;
 	for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m) {
 		csh handle;
@@ -34,7 +34,7 @@ int main(void)
 					continue;
 				}
 				char expected[16];
-				snprintf(expected, sizeof(expected), "$0x%x", value);
+				snprintf(expected, sizeof(expected), value <= 9 ? "$%u" : "$0x%x", value);
 				const char *token = strstr(insn->op_str, expected);
 				const bool text_ok = token && (token[strlen(expected)] == '\0' ||
 								token[strlen(expected)] == ',');
