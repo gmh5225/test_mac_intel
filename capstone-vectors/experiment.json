@@ -267,7 +267,7 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Determine which parts of the original release ELF account for instructions and data references when producing public and private Intel text and detail.",
+  "criteria": "Use actual Release ELF instruction addresses to measure the source of write traffic on real IFMA and i386 JPEG records.",
   "previous_tree": "8a5cc1fa605e087e9a1bf4e3c927113558bfd7c7",
   "base_commit": "b378d8727272aaf4b886c90410e43d9b053dae9a",
   "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
