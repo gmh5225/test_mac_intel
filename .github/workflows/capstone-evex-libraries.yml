@@ -2,7 +2,6 @@ name: Classify the remaining complete decode and format calls by actual recorded
 on:
   push:
     branches: [codex/real-full-record-forms]
-    paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
 jobs:
