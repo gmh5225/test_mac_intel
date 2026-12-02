@@ -66,8 +66,8 @@
     }
   },
   "x86_64": {
-    "archive": "85af5ad341d5bfe2470d5072fde7f823017e2b9cbc39fc74d9813133675a8783",
-    "score_program": "f49f9afd0e34d6b3ede21ae2ca00bb1af38645165ad89db8486e365f231c7578",
+    "archive": "a80898aa0c3b7378e9a269f6b0c5285cb3e811ba7fe20c8f6c1745f1ef85b97f",
+    "score_program": "ef7122d195ccf5e4c15289a5c39f842498137e5f1473171a0c48d4a74ea09485",
     "objects": {
       "cs.c.o": "757cceeec3f84c8b9a5f5cb73c25426c2ae97291160cb54834262cae49f58107",
       "Mapping.c.o": "39633ca47a2fea208923a85567f43a2a3437df548ea8ba48e4057e5fed77c649",
@@ -94,7 +94,7 @@
       "MipsMapping.c.o": "419fea80504a25ac8a379d35740ca7f91f464366ae3b32eddc299140307d7f33",
       "MipsModule.c.o": "3ff21d251639815e6fbaa65672f39849ba32f140ce91a1eac8e1d0117269a6d8",
       "PPCDisassembler.c.o": "82e27e1d9efe0105deea9a8ad2987c0df2878af72c41e5da8eeadbeecf7ed54a",
-      "PPCInstPrinter.c.o": "7e519ac61597f733d2a3225d83083202e669b9d0b2dd47643c71ae1efeb7e359",
+      "PPCInstPrinter.c.o": "aa16e16d68bac6e6aca3fa3fede8a939ea7fa9a1c8209e947856d1a6a0ce2601",
       "PPCMapping.c.o": "1174132f0577e6e895dc06da04fc3ba5ef8f4f8c64ef72388f8001b9ce42ec6e",
       "PPCModule.c.o": "9e1f5bcb62f4feb5e03a467680f24e9757c959e570a7ee91331ac1270f9f9b81",
       "X86Disassembler.c.o": "326cb5d003b2d7d6f2fb8927cd282b6dee853312f4768fc40832d8388d2cc54a",
@@ -110,7 +110,7 @@
       "X86VectorOutput.c.o": "d38c523c2a6a37ddd9ba8948eea723c8b61bde9557b01aaf77e261474bfac0f8",
       "X86EvexScan.c.o": "75d5fbbb90db4846051b12eaf2ff9702336c4b8da4bdd3926ddbe7a3f280d15e",
       "X86EvexMemoryOutput.c.o": "202f5d2d8dca4066a00b3ca90d90c4284635e81ee13193d41cb37b20950ab012",
-      "X86ATTInstPrinter.c.o": "9d138ff4834422c442738deb9993c4fdb348f43008fd2bc0d020c5f8519512a5",
+      "X86ATTInstPrinter.c.o": "95260b46a24fc5a0c0f511facf3cad24da4dab2696f65cfe38b62b941fc54635",
       "RISCVBaseInfo.c.o": "4dcd329af442ee1c7975c39198e35abb743461cbca7f3901db76ae2706614931",
       "RISCVDisassembler.c.o": "729f8d3d65925da12c3d57deee4b8511b41d554f8814e778181994806d235d4e",
       "RISCVDisassemblerExtension.c.o": "f812aad756917a0dfa10fc2f260e3f778ca906bfa316779380c0f58a607943f8",
@@ -129,7 +129,8 @@
       "X86RegisterFallback32.c.o": "d15b62a510b36faa20fdab732e2f51c0c6a88957ed18993997ffef13aba1b3ad",
       "X86Vex3MemoryOutput.c.o": "d64fa05d75092885f32f284903f7b4970b639e411b450c30c9ea1b00d8722efe",
       "AliasPatternLookup.c.o": "cee63c941aff4a9f4a923506715db3961c648ca078ae849e1fbc876e0a707238",
-      "ARMFormattedChar.c.o": "e64cdfa35f2cb9c414b061e21a57948dc942e5df9e2319bc447f197679d5437d"
+      "ARMFormattedChar.c.o": "e64cdfa35f2cb9c414b061e21a57948dc942e5df9e2319bc447f197679d5437d",
+      "X86ATTRegisterOutput.c.o": "c40bf4cd0e29cb59779e50807c423ae3a2717326292bb248bcc613cc1672523c"
     }
   }
 }

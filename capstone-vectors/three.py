@@ -82,6 +82,19 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
+    sib='X86_Intel_printBaseDisplacement'
+    owners={}
+    for obj in sorted(diff['base/address']):
+        item=ELFFile(BytesIO(sp.check_output(['ar','p',lib,obj])))
+        matches=[sym for sym in item.get_section_by_name('.symtab').iter_symbols() if sym.name==sib]
+        assert len(matches)==1,(obj,len(matches))
+        symbol=matches[0]
+        section=symbol['st_shndx']
+        owners[obj]=[item.get_section(section).name if isinstance(section,int) else section,symbol['st_size']]
+    assert owners['X86IntelInstPrinter.c.o'][0]=='.cs_x86_intel_address_text' and owners['X86IntelInstPrinter.c.o'][1]>0
+    assert owners['X86IntelInstPrinterPrechecked.c.o']==['SHN_UNDEF',0]
+    save('writer-ownership',owners)
+
     get('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include','-I',r,r/'stream.c',lib,'-o',w/'streams')
     streams=list(map(int,get(w/'streams').split()));assert streams==[3386880,304704]
     proofs={'stream':streams}

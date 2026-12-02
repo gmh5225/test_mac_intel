@@ -122,6 +122,7 @@
     "X86RegisterFallback32.c.o",
     "X86Vex3MemoryOutput.c.o",
     "AliasPatternLookup.c.o",
-    "ARMFormattedChar.c.o"
+    "ARMFormattedChar.c.o",
+    "X86ATTRegisterOutput.c.o"
   ]
 }

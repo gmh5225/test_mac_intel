@@ -3,8 +3,7 @@
 #define GET_REGINFO_ENUM
 #include "arch/X86/X86GenRegisterInfo.inc"
 #include "arch/X86/X86GenRegisterName1.inc"
-#define X86_INTEL_BASE_DISPLACEMENT
-#include "writer.inc"
+#include "arch/X86/X86InstPrinter.h"
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,7 +41,7 @@ int main(void)
 					memcpy(&b, &a, sizeof b);
 					bool want = table_reg && disp >= INT32_MIN && disp <= INT32_MAX && !(flags & 17) &&
 						!(a.markup_stream && a.prefixed_by_markup) && offsets[j] <= sizeof(a.buffer) - 23;
-					bool hit = printBaseDisplacement(&a, base, disp);
+					bool hit = X86_Intel_printBaseDisplacement(&a, base, disp);
 					if (want) {
 						char suffix[24]="";
 						uint64_t magnitude = disp < 0 ? (uint64_t)(-disp) : (uint64_t)disp;
