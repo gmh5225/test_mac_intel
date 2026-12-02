@@ -1,7 +1,7 @@
-name: Measure the cost of consuming formatted Capstone fields in one executable
+name: Verify exact native Release images for the GFNI DIET correction
 on:
   push:
-    branches: [codex/format-consumer-cost]
+    branches: [codex/gfni-release-binary]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: format-consumer-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: gfni-release-binary-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
