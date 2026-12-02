@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'regular', 'entry')
+    stages=('base', 'entry', 'fused')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -65,8 +65,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     positions[z.name]=[z.entry.st_value,z.entry.st_size,hashlib.sha256(raw).hexdigest()]
             assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and 'decodeEVEXRegisters64' not in positions
             images[stage]['functions']=positions
-            if stage=='entry':
-                assert 'decodeFullRecord' in positions and positions['X86_getInstruction'][1]*4 < images['regular']['functions']['X86_getInstruction'][1],positions
+            if stage!='base':
+                assert 'decodeFullRecord' in positions and positions['X86_getInstruction'][1]*4 < images['base']['functions']['X86_getInstruction'][1],positions
             else:assert 'decodeFullRecord' not in positions
         spans={}
         for k,(mode,raw,idx,bits)in cases.items():
@@ -115,7 +115,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta=={'X86Disassembler.c.o'},(a,b,delta)
+        assert 'X86Disassembler.c.o' in delta and delta <= ({'X86Disassembler.c.o'} if a=='base' else {'X86Disassembler.c.o','X86DisassemblerDecoder.c.o'}),(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
