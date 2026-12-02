@@ -47,6 +47,6 @@ def read(path,out,prefix):
     exclusive={}
     for (obj,name),counts in by_symbol.items():
         key=(obj or '???').split('/')[-1]+'/'+(name or '???')
-        row=exclusive.setdefault(key,{k:0 for k in ('Ir','Dr','Dw')})
+        row=exclusive.setdefault(key,{k:0 for k in events})
         for k in row:row[k]+=counts[k]
     return dict(events=whole,accounted=accounted,exclusive=exclusive)
