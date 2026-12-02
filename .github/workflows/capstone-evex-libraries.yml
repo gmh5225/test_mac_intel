@@ -1,7 +1,7 @@
-name: Compare correct AT&T narrow immediate output at native link and public PE32, SIMD and foreign program boundaries
+name: Compare ABI-correct AT&T narrow operand emitters and real PE32, SIMD and foreign program throughput
 on:
   push:
-    branches: [codex/narrow-operand-layout]
+    branches: [codex/narrow-operand-format-boundary]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: narrow-operand-layout-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: narrow-operand-format-boundary-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

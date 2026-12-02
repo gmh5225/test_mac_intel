@@ -22,7 +22,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             if stem=='score':run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',out)
             else:run('clang++','-O3','-std=c++17','-I',base/'include',r/'split-timing.cpp',lib,*flags,'-o',out)
             shutil.copyfile(out,w/(stem+'-'+stage+'-copy'));bins[stem]=sha(out);layouts[stem+'/'+stage]=capture(out)
-        for test in ('narrow','boundaries'):
+        for test in ('narrow','boundaries','custom'):
             run('clang','-O2','-I',base/'include',r/(test+'.c'),lib,'-o',w/'test');run(w/'test')
         from domain import measure
         measure(r,w,base,build,lib,stage,cases,save)
