@@ -1,5 +1,5 @@
 #define main compare_driver_main
-#include "compare.cpp"
+#include "fixed-compare.cpp"
 #undef main
 
 struct Checks {

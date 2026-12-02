@@ -1,7 +1,7 @@
-name: Measure a common VEX2 and VEX3 memory fallback, verify actual full decodes and compare guarded instruction and detail records
+name: Compare the same VEX2 and VEX3 memory dispatcher with independent public and private record oracles
 on:
   push:
-    branches: [codex/vex-memory-prefix-dispatch]
+    branches: [codex/vex-memory-prefix-retest]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-memory-prefix-dispatch-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-memory-prefix-retest-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
