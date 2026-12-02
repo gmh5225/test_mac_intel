@@ -1,0 +1,27 @@
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 197453cbfaf3eabbe335000dee47ee478ad4fc96..2c8e78039735537c7641d67e4af13cd3404be2b6 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -1429,8 +1429,9 @@ getIDForMode(struct InternalInstruction *insn, cs_mode mode,
+ 	}
+ 
+ 	/* The following clauses compensate for limitations of the tables. */
+-	if (decoderMode != MODE_64BIT &&
+-	    insn->vectorExtensionType != TYPE_NO_VEX_XOP) {
++	const bool vectorIDRead = decoderMode != MODE_64BIT &&
++				  insn->vectorExtensionType != TYPE_NO_VEX_XOP;
++	if (vectorIDRead) {
+ 		if (getIDWithAttrMask(&instructionID, insn, attrMask)) {
+ 			return -1;
+ 		}
+@@ -1501,7 +1502,9 @@ getIDForMode(struct InternalInstruction *insn, cs_mode mode,
+ 
+ 		return 0;
+ 	}
+-	if (getIDWithAttrMask(&instructionID, insn, attrMask)) {
++	/* The non-long vector path already read this attribute mask. The W
++	 * probe uses a separate ID, and size-sensitive opcodes returned above. */
++	if (!vectorIDRead && getIDWithAttrMask(&instructionID, insn, attrMask)) {
+ 		return -1;
+ 	}
+ 
