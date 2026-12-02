@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'narrow')
+    stages=('base', 'hex')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -28,8 +28,18 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
         if stage=='base':
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
-        sp.run(['clang','-O2','-I',base/'include',r/'narrow.c',lib,'-o',w/'narrow-exe'],check=True)
+        sp.run(['clang','-O2','-I',base/'include',r/'boundaries.c',lib,'-o',w/'narrow-exe'],check=True)
         assert get(w/'narrow-exe')==''
+        if stage=='hex':
+            import shlex
+            row,=[x for x in json.loads((build/'compile_commands.json').read_bytes()) if Path(x['file']).name=='X86ATTInstPrinter.c']
+            args=shlex.split(row['command']);flags_c=args[:args.index('-o')]
+            original=(r/'immediate.inc').read_text()
+            assert original in (base/'arch/X86/X86ATTInstPrinter.c').read_text()
+            sp.run([*flags_c,'-I',base,'-I',r,r/'states-hex.c',lib,'-o',w/'state-hex'],check=True)
+            results=list(map(int,get(w/'state-hex').split()))
+            assert results[0]==3948000 and results[1]>1000000
+            save('hex-states',results)
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         from io import BytesIO
