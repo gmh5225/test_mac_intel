@@ -42,6 +42,10 @@ try:
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
     for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
     run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
+    baseline=rd(r/'base-images.json')[platform.machine()]
+    observed={'archive':sha(lib),'score_program':sha(w/'runner'),'rust':get('rustc','--version').strip(),'expected':dict(archive=baseline['archive'],score_program=baseline['score_program'])}
+    save('toolchain-reference',observed)
+    assert observed['rust'].startswith('rustc 1.100.0 ') and observed['archive']==baseline['archive'] and observed['score_program']==baseline['score_program'],observed
     save('linked',dict(archive=sha(lib),program=sha(w/'runner'),drivers=m['drivers'],compiler=get('clang','--version'),rust=get('rustc','--version'),source=q,neverd=dev,iced=m['iced_revision']))
     run('clang++','-O2','-I',base/'include',w/'vectors.cpp',lib,'-o',w/'vectors')
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
@@ -80,72 +84,7 @@ try:
     index=r/'putty-complete.tsv'
     assert sha(index)=='cd0a2801739c0079643c89e82fbd0a0af727553d23e61e99ba312dc64f1042bb' and len(index.read_text().splitlines())==2430
     for mode in (0,1,2):cases['putty-complete/'+str(mode)]=(mode,binary,index,bits)
-    stages=rd(r/'source.json');libs={};outputs={};states={};coverage={}
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'all-records.cpp','-ldl','-o',w/'compare')
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'domain')
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'public-vex-domain.cpp','-ldl','-o',w/'public-vex')
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'public-pair-domain.cpp','-ldl','-o',w/'public-pairs')
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'switches.cpp','-ldl','-o',w/'switches')
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'i386-immediate-domain.cpp','-ldl','-o',w/'private-i386')
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'vex3-mask-domain.cpp','-ldl','-o',w/'vex-mask')
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'foreign-states.cpp','-ldl','-o',w/'foreign-states')
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'vex2-private-domain.cpp','-ldl','-o',w/'private-vex2')
-    memory_proof={}
-    private={};foreign={};masks={}
-    selected={};vex={};switches={}
-    multibuild=w/'multi' 
-    units=['text_option','x86_simple_output','x86_buffer_bounds','x86_mapping_counts','arm_reg_access','aarch64_scan','mips_scan','riscv_reg_access']
-    configs=('Release','Debug')
-    arches=('X86','ARM','AARCH64','MIPS','PPC','RISCV')
-    run('cmake','-G','Ninja Multi-Config','-S',base,'-B',multibuild,'-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_CONFIGURATION_TYPES=Debug;Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF')
-    suites={}
-    assert sha(lib)==rd(r/'base-images.json')[platform.machine()]['archive']
-    from counts import measure as ymm_counts
-    run('clang++','-std=c++17','-O2','-I',base/'include',r/'ymm-domain.cpp','-ldl','-o',w/'mask-domain')
-    for st in ('base','duplicate','ymm'):
-        if st!='base':
-            patch=r/(st+'.patch');expected=stages[st];assert sha(patch)==expected['increment_sha256']
-            if patch.stat().st_size:run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==expected['tree']
-            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        suites[st]={}
-        for config in configs:
-            run('cmake','--build',multibuild,'--config',config,'--target',*units,'--parallel','4')
-            raw=get('ctest','--test-dir',multibuild,'--build-config',config,'--no-tests=error','--output-on-failure','-R','^unit_('+'|'.join(units)+')$')
-            assert '100% tests passed' in raw and all('unit_'+name in raw for name in units)
-            suites[st][config]=sorted(units)
-        save('object-clients',suites)
-        libs[st]=sha(lib);run('clang','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(st+'.so'))
-        ymm_counts(r,w,base,build,lib,st,cases,save)
-        run(sys.executable,'-B',base/'suite/synctools/x86_operand_specializations.py','--check')
-        if st=='base':continue
-        pair=[w/'base.so',w/(st+'.so')];outputs[st]={};states[st]={}
-        observed=list(map(int,get(w/'mask-domain',*pair).split()))
-        assert observed[0]==rd(r/'domain-shape.json')['attempts'] and observed[1]>=observed[2]>0
-        save('ymm-domain-'+st,observed)
-        memory_proof[st]=list(map(int,get(w/'private-vex2',*pair).split()))
-        assert memory_proof[st]==[13107200,595184,297592],memory_proof
-        save('private-vex2-domain',memory_proof)
-        output=get(w/'foreign-states',*pair,'256').splitlines()[-1]
-        assert output.startswith('equal foreign public records, cursor and errors for ') and output.endswith(' inputs');foreign[st]=int(output.split()[-2]);assert foreign[st]>100000;save('foreign-states',foreign)
-        switches[st]=list(map(int,get(w/'switches',*pair).split()));assert switches[st][0]>10000
-        save('option-transitions',switches)
-        masks[st]=list(map(int,get(w/'vex-mask',*pair).split()));assert masks[st][0]==9531392;save('vex-masks',masks)
-        private[st]=list(map(int,get(w/'private-i386',*pair).split()))
-        assert private[st][0]==689216 and 0<private[st][2]<=private[st][1]<private[st][0]
-        save('private-i386-domain',private)
-        vex[st]=list(map(int,get(w/'public-vex',*pair).split()))
-        assert vex[st][0]==8386560 and 0<vex[st][2]<=vex[st][1]<vex[st][0]
-        save('public-vex-domain',vex)
-        selected[st]=list(map(int,get(w/'public-pairs',*pair,r/'plans.tsv').split()));assert selected[st]==[346752,257608,128804]
-        save('public-pair-domain',selected)
-        for api in (0,1):
-            obs=list(map(int,get(w/'domain',*pair,str(api)).split()));assert obs[0]==4423680 and obs[2]>0;states[st][str(api)]=obs
-        save('evex-domain',states)
-        for key,(mode,data,index,bits)in cases.items():
-            if mode!=0:continue
-            n=key.rsplit('/',1)[0];outputs[st][n]=[list(map(int,get(w/'compare',*pair,data,index,bits,str(i)).split()))for i in range(8)]
-        save('record-comparisons',outputs)
-    assert all(v==states['ymm']for v in states.values()) and all(v==outputs['ymm']for v in outputs.values())
-    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['ymm'].values()for x in row),domains=states,object_clients=suites,private_i386=private,public_vex=vex,option_transitions=switches))
+    from calls import collect as group
+    group(r,w,base,build,lib,ice_lib,flags,save,m,cases)
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
