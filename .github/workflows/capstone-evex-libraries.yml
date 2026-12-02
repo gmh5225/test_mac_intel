@@ -1,7 +1,7 @@
-name: Measure the empty operand-tie path while retaining populated MIPS tie semantics on both host architectures
+name: Measure descriptor access with empty and populated operand ties on real ARM, PowerPC, RISC-V, MIPS and x86 records
 on:
   push:
-    branches: [codex/mips-untied-operand-access]
+    branches: [codex/empty-tie-access]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: mips-untied-operand-access-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: empty-tie-access-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -1,19 +1,13 @@
-diff --git a/arch/Mips/MipsMapping.c b/arch/Mips/MipsMapping.c
-index f7f55e93c423d6a52b1a2678179cb5c4764fcce5..fff4145ab342e5fcf0f0a132cd18a4e96cd4845c 100644
---- a/arch/Mips/MipsMapping.c
-+++ b/arch/Mips/MipsMapping.c
-@@ -695,8 +695,13 @@ static cs_ac_type Mips_map_op_access(MCInst *MI, unsigned OpNum)
- 			break;
- 		}
- 	}
-+	const unsigned index = Mips_map_op_index(MI, OpNum);
-+	return MI->tied_op_idx_size ?
-+		       map_get_op_access(MI, index) :
-+		       (cs_ac_type)map_indexed_operand(MI, index)->access;
-+#else
-+	return CS_AC_INVALID;
- #endif
--	return map_get_op_access(MI, Mips_map_op_index(MI, OpNum));
- }
- 
- static void Mips_set_detail_op_mem_reg(MCInst *MI, unsigned OpNum, mips_reg Reg)
+diff --git a/Mapping.h b/Mapping.h
+index 5137d8fc7a628ad5833e3f4fe571c8dd2218d741..826d207269f4a3071d0c945f195d30f1b8bc9042 100644
+--- a/Mapping.h
++++ b/Mapping.h
+@@ -108,6 +108,8 @@ mapping_get_op_type_diet(MCInst *MI, unsigned OpNum,
+ static inline cs_ac_type
+ mapping_operand_access(const MCInst *MI, unsigned OpNum, cs_ac_type access)
+ {
++	if (!MI->tied_op_idx_size)
++		return access;
+ 	if (MCInst_opIsTied(MI, OpNum) || MCInst_opIsTying(MI, OpNum)) {
+ 		const cs_ac_type other = access == CS_AC_READ ? CS_AC_WRITE :
+ 								CS_AC_READ;

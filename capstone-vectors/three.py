@@ -28,6 +28,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
         if stage=='base':
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
+        from count import link as link_counts
+        link_counts(r,w,base,lib,flags,stage)
+        get('clang','-O2','-std=c11','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',r/'ties.c',lib,'-lm','-o',w/'tie-states')
+        states=list(map(int,get(w/'tie-states').split()))
+        assert states==[2458624,385088]
+        save('tie-states-'+stage,states)
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         from io import BytesIO
@@ -78,7 +84,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta=={'MipsMapping.c.o'},(a,b,delta)
+        assert {'Mapping.c.o','AArch64Mapping.c.o','ARMMapping.c.o','PPCMapping.c.o','RISCVMapping.c.o'}<=delta and all(n.endswith('Mapping.c.o') for n in delta),(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
@@ -87,6 +93,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     public_clients.compare(w,cases,save,stages)
     from foreign_program import compare
     compare(r,w,save)
+    from count import compare as compare_counts
+    compare_counts(r,w,stages,save)
     get('clang++','-O2','-std=c++17','-I',base/'include',r/'records.cpp','-ldl','-o',w/'record-probe')
     pairs={}
     for arch in ('arm','arm64','mips64el','ppc64el','riscv64'):
