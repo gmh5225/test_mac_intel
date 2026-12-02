@@ -1,64 +1,86 @@
-from contextlib import contextmanager
+"""Attribute memory references to their actual Release instructions."""
+from collections import Counter,defaultdict
 from pathlib import Path
-import os
-import random
-import subprocess as sp
+import hashlib,json,os,platform,subprocess as sp
+from sites import layout,classify
 
-GROUPS={
-    'work':['cycles:u','instructions:u'],
-    'branch':['branches:u','branch-misses:u'],
-    'delivery':['idq.dsb_uops:u','idq.mite_uops:u'],
-    'frontend_stalls':['dsb2mite_switches.penalty_cycles:u','idq_uops_not_delivered.core:u'],
-    'icache_stalls':['icache_data.stalls:u','icache_tag.stalls:u'],
-    'cache':['L1-dcache-loads:u','L1-dcache-load-misses:u'],
-}
-@contextmanager
-def hardware(source,work,save):
-    sp.run(['clang','-std=c11','-O2','-fPIC','-shared',source/'window.c','-ldl','-o',work/'window.so'],check=True)
-    sp.run(['clang','-std=c11','-O2','-fno-builtin-clock',source/'smoke.c','-o',work/'smoke'],check=True)
-    paths=sorted(Path('/usr/lib/linux-tools').glob('*/perf'))
-    tool=str(paths[-1])if paths else 'perf'
-    setting=Path('/proc/sys/kernel/perf_event_paranoid')
-    original=setting.read_text().strip()
-    permission=sp.run(['sudo','-n','sysctl','-w','kernel.perf_event_paranoid=2'],capture_output=True,text=True) if int(original)>2 else None
-    audit=dict(original=original,permission_returncode=permission.returncode if permission else None,perf=tool,groups={},cpu=sp.check_output(['lscpu'],text=True))
-    def measure(events,command):
-        inp,send=os.pipe();receive,ack=os.pipe()
-        log=work/'current-stat.txt';log.unlink(missing_ok=True)
-        try:
-            args=[tool,'stat','--no-big-num','-x,','-o',log,'--delay=-1','--control',f'fd:{inp},{ack}','-e','{'+','.join(events)+'}','--',
-                  'setarch',os.uname().machine,'-R','env','LD_PRELOAD='+str(work/'window.so'),f'ND_COUNTER_REQUEST={send}',f'ND_COUNTER_ACK={receive}',*command]
-            result=sp.run(args,capture_output=True,text=True,pass_fds=(inp,send,receive,ack),timeout=35)
-        finally:
-            for fd in (inp,send,receive,ack):os.close(fd)
-        raw=log.read_text() if log.exists() else ''
-        counts={};running={}
-        for line in raw.splitlines():
-            cols=line.split(',')
-            if len(cols)>=5 and cols[2]in events and cols[0].isdigit():
-                counts[cols[2]]=int(cols[0]);running[cols[2]]=float(cols[4])
-        usable=(result.returncode==0 and set(counts)==set(events) and min(running.values(),default=0)>=99 and result.stderr.count('nd-perf-window=2')==1)
-        diagnostics=dict(rc=result.returncode,stderr=result.stderr[-1400:],perf=raw[-1400:],running=running)
-        return usable,counts,result.stdout,diagnostics
-    try:
-        supported={}
-        for group,events in GROUPS.items():
-            ok,counts,stdout,diagnostics=measure(events,[work/'smoke','1'])
-            audit['groups'][group]=dict(supported=ok,active=counts,diagnostics=diagnostics)
-            if ok:supported[group]=events
-        if 'work' in supported:
-            ok,counts,_,diag=measure(GROUPS['work'],[work/'smoke','0'])
-            hot=audit['groups']['work']['active']
-            assert ok and hot['instructions:u']>1000000 and counts['instructions:u']<hot['instructions:u']/100,(counts,hot,diag)
-            audit['inactive_window']=counts
-        else:
-            err=audit['groups']['work']['diagnostics']
-            assert err['rc'] not in (81,82,83,84) and 'control did not acknowledge' not in err['stderr'],err
-        save('hardware-capability',audit)
-        yield supported,measure
-    finally:
-        if permission and permission.returncode==0:
-            sp.run(['sudo','-n','sysctl','-w','kernel.perf_event_paranoid='+original],check=True,capture_output=True)
-        audit['restored']=setting.read_text().strip()==original
-        save('hardware-capability',audit)
-        assert audit['restored']
+def read(dump,exe):
+    fields=None;edge=False;current='';symbol='';totals=None
+    global_counts=[0,0,0];op_counts=defaultdict(lambda:[0,0,0]);units=defaultdict(lambda:[0,0,0])
+    for line in dump.open():
+        if line.startswith('positions:'):
+            assert line.split()[1:]==['instr']
+        elif line.startswith('events:'):
+            ev=line.split()[1:];fields=[ev.index(k) for k in ('Ir','Dr','Dw')]
+        elif line.startswith('ob='):current=line[3:].rstrip()
+        elif line.startswith('fn='):symbol=line[3:].strip().split("'")[0]
+        elif line.startswith(('calls=','jump=','jcnd=')):edge=True
+        elif line.startswith('totals:'):
+            ev=list(map(int,line.split()[1:]));totals=[ev[i] if i<len(ev) else 0 for i in fields]
+        elif line and line[0].isdigit():
+            if edge:edge=False;continue
+            loc,*s=line.split();ev=[int(s[i]) if i<len(s) else 0 for i in fields]
+            key=('client' if current==str(exe) else Path(current).name or 'unknown')+'/'+symbol
+            fn=units[key]
+            for i,v in enumerate(ev):global_counts[i]+=v;fn[i]+=v
+            if current==str(exe) and symbol in ('decodeInstructionFull','getModRMDecision','readOperands','readModRM'):
+                cell=op_counts[symbol,int(loc,0)]
+                for i,v in enumerate(ev):cell[i]+=v
+    assert totals==global_counts and totals[0]>0
+    return units,op_counts
+
+def collect(r,w,src,build,lib,iced,flags,save,m,cases):
+    sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+    get=lambda *a:sp.check_output(a,text=True).strip()
+    q=json.loads((r/'source.json').read_bytes());host=platform.machine()
+    expected=json.loads((r/'expected.json').read_bytes())[host]
+    _,code,idx,bits=cases['putty-32-0.85/2'];epoch=w/'epoch.so'
+    get('clang','-std=c11','-O2','-shared','-fPIC',r/'epoch.c','-ldl','-o',epoch)
+    get('clang++','-O3','-DNDEBUG','-std=c++17','-I',src,'-I',src/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
+    data={};descs={};oracle=None
+    for stage,desc in q.items():
+        get('git','-C',src,'read-tree','--reset','-u',q['base']['tree'])
+        if stage!='base':
+            patch=r/(stage+'.patch');assert sha(patch)==desc['sha256']
+            get('git','-C',src,'apply','--index',patch)
+        assert get('git','-C',src,'write-tree')==desc['tree']
+        get('cmake','--build',build,'--parallel','4','--target','capstone_static')
+        exe=w/('att-'+stage);score=w/('score-'+stage)
+        get('clang++',w/'att.o',lib,iced,*flags,'-o',exe)
+        get('clang++',w/'driver.o',lib,iced,*flags,'-o',score)
+        descs[stage]=dict(archive=sha(lib),att=sha(exe),score=sha(score))
+        if stage in ('base','once'):
+            assert descs[stage]['att']==expected[stage]['att']['file'] and descs[stage]['score']==expected[stage]['score']['file']
+        bias,owner,dis=layout(exe)
+        path=w/'probe.out';one=None
+        for n in (1,2):
+            args=[exe,'capstone','2',str(n),code,idx,bits]
+            truth=list(map(int,get(*args).split()))[2:]
+            if oracle is None:oracle=truth
+            assert truth[:2]==[n*v for v in oracle[:2]]
+            call=['valgrind','--tool=callgrind','--instr-atstart=no','--dump-instr=yes','--dump-line=no','--compress-strings=no','--compress-pos=no','--cache-sim=yes','--branch-sim=yes','--callgrind-out-file='+str(path),*args]
+            z=sp.run(call,env=dict(os.environ,LD_PRELOAD=str(epoch)),capture_output=True,text=True,timeout=360)
+            if z.returncode or z.stderr.count('decoder-profile-edges=2')!=1:raise RuntimeError(z.stderr[-2500:])
+            assert list(map(int,z.stdout.split()))[2:]==truth
+            dump=w/'probe.out.1';current=read(dump,exe);dump.unlink();path.unlink()
+            if n==1:one=current
+        f1,c1=one;f2,c2=current;zero=[0,0,0]
+        units={k:[a-b for a,b in zip(f2.get(k,zero),f1.get(k,zero))] for k in f2.keys()|f1.keys()}
+        anchored={delta:sum(a[0] for (name,pc),a in c2.items() if owner(pc+delta) and owner(pc+delta)[0]==name) for delta in {0,bias}}
+        adjust=max(anchored,key=anchored.get)
+        assert anchored[adjust]>0 and (len(anchored)==1 or anchored[adjust]>4*min(anchored.values())),anchored
+        functions=defaultdict(list);attribution=defaultdict(list)
+        for name,raw in sorted(c2.keys()|c1.keys()):
+            pc=raw+adjust;belongs=owner(pc);asm=dis.get(pc)
+            delta=[x-y for x,y in zip(c2.get((name,raw),zero),c1.get((name,raw),zero))]
+            if delta==zero:continue
+            if belongs and belongs[0]==name and asm is not None:
+                functions[name].append([pc-belongs[1],asm,classify(asm,host),*delta])
+            else:
+                attribution[name].append([hex(pc),belongs,asm,*delta])
+        for name in functions.keys()|attribution.keys():
+            assert [sum(v[3+i] for v in functions.get(name,[]))+sum(v[3+i] for v in attribution.get(name,[])) for i in range(3)]==units['client/'+name]
+        data[stage]=dict(checks=truth,units=units,functions=functions,other_attribution=attribution,anchored=anchored)
+        save('sites',data);save('images',descs)
+    save('complete',dict(complete=True,stages=descs,source=q,isa=host,oracle=oracle))
+

@@ -1,7 +1,7 @@
-name: Compare decoder stack writes before and after changing the internal record call
+name: Resolve native function attribution for PE32 decoder memory references
 on:
   push:
-    branches: [codex/full-record-call-writes]
+    branches: [codex/pe32-decoder-memory-sites]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: full-record-call-writes-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-decoder-memory-sites-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

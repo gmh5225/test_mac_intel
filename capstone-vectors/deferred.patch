@@ -1,0 +1,59 @@
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 197453cbfaf3eabbe335000dee47ee478ad4fc96..b155f30afc4f0db27292627e26bac260c02b1206 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -1428,23 +1428,31 @@ getIDForMode(struct InternalInstruction *insn, cs_mode mode,
+ 		}
+ 	}
+ 
++	const bool restoreSizeAttributes =
++		(insn->opcodeType == ONEBYTE && (insn->opcode & 0xFC) == 0xA0) ||
++		(insn->opcodeType == TWOBYTE && insn->opcode == 0xAE) ||
++		(insn->opcodeType == THREEBYTE_38 && insn->opcode == 0xF8);
++
+ 	/* The following clauses compensate for limitations of the tables. */
+ 	if (decoderMode != MODE_64BIT &&
+ 	    insn->vectorExtensionType != TYPE_NO_VEX_XOP) {
+-		if (getIDWithAttrMask(&instructionID, insn, attrMask)) {
++		const bool vectorW =
++			(insn->vectorExtensionType == TYPE_EVEX &&
++			 wFromEVEX3of4(insn->vectorExtensionPrefix[2])) ||
++			(insn->vectorExtensionType == TYPE_VEX_3B &&
++			 wFromVEX3of3(insn->vectorExtensionPrefix[2])) ||
++			(insn->vectorExtensionType == TYPE_XOP &&
++			 wFromXOP3of3(insn->vectorExtensionPrefix[2]));
++
++		/* Probe the original context before a different mask can change
++		 * whether the decoder consumes ModR/M. Ordinary W=0 encodings
++		 * use the common lookup below with the same context. */
++		if ((vectorW || restoreSizeAttributes) &&
++		    getIDWithAttrMask(&instructionID, insn, attrMask))
+ 			return -1;
+-		}
+ 
+-		/*
+-		 * The tables can't distinguish between cases where the W-bit is used to
+-		 * select register size and cases where it's a required part of the opcode.
+-		 */
+-		if ((insn->vectorExtensionType == TYPE_EVEX &&
+-		     wFromEVEX3of4(insn->vectorExtensionPrefix[2])) ||
+-		    (insn->vectorExtensionType == TYPE_VEX_3B &&
+-		     wFromVEX3of3(insn->vectorExtensionPrefix[2])) ||
+-		    (insn->vectorExtensionType == TYPE_XOP &&
+-		     wFromXOP3of3(insn->vectorExtensionPrefix[2]))) {
++		/* W can select the register size or be part of the opcode. */
++		if (vectorW) {
+ 			uint16_t instructionIDWithREXW;
+ 
+ 			if (getIDWithAttrMask(&instructionIDWithREXW, insn,
+@@ -1472,9 +1480,7 @@ getIDForMode(struct InternalInstruction *insn, cs_mode mode,
+ 	 * -For 32-bit mode we need to ensure the ADSIZE prefix is observed in
+ 	 *  any position.
+ 	 */
+-	if ((insn->opcodeType == ONEBYTE && ((insn->opcode & 0xFC) == 0xA0)) ||
+-	    (insn->opcodeType == TWOBYTE && (insn->opcode == 0xAE)) ||
+-	    (insn->opcodeType == THREEBYTE_38 && insn->opcode == 0xF8)) {
++	if (restoreSizeAttributes) {
+ 		/* Make sure we observed the prefixes in any position. */
+ 		if (insn->hasAdSize)
+ 			attrMask |= ATTR_ADSIZE;
