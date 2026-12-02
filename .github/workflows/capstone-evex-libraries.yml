@@ -1,7 +1,7 @@
-name: Qualify the out-of-line AT&T immediate operand writer and its 32-bit ABI correction with real PE32, SIMD and five other guest architectures against its released parent
+name: Time the typed AT&T narrow-immediate writer on four released real-workload images with PE32 and foreign architecture controls
 on:
   push:
-    branches: [codex/att-immediate-operand-printer]
+    branches: [codex/att-narrow-typed-output]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-immediate-operand-printer-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-narrow-typed-output-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
