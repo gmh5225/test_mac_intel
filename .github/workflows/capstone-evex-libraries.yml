@@ -1,7 +1,7 @@
-name: Validate typed AT&T hexadecimal output across register, scalar, SIMD, PE32 and foreign clients
+name: Qualify the typed AT&T immediate formatter against original records, callbacks and whole-workload throughput
 on:
   push:
-    branches: [codex/att-typed-hexadecimal]
+    branches: [codex/att-immediate-magnitude]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-typed-hexadecimal-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-immediate-magnitude-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
