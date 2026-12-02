@@ -11,6 +11,10 @@ try:
     flags=['-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_X86_SUPPORT=ON','-DCAPSTONE_PPC_SUPPORT=ON','-DCAPSTONE_ARM_SUPPORT=ON','-DCAPSTONE_AARCH64_SUPPORT=ON','-DCAPSTONE_RISCV_SUPPORT=ON','-DCAPSTONE_MIPS_SUPPORT=ON','-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON']
     flags+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'])[profile]
     run('cmake','-G','Ninja','-S',src,'-B',b,*flags)
+    original_hash=None
+    if sys.platform.startswith('linux'):
+        run('cmake','--build',b,'--target','capstone_static','--parallel','4')
+        original_hash=hashlib.sha256(next(b.rglob('libcapstone.a')).read_bytes()).hexdigest()
     for tag,stage in q['stages'].items():
         git('restore','--source=HEAD','--staged','--worktree','--','.')
         f=r/(tag+'.patch');raw=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+f.name]);assert hashlib.sha256(raw).hexdigest()==stage['sha256'];f=w/f.name;f.write_bytes(raw)
@@ -26,20 +30,31 @@ try:
         run('cmake','--build',b,'--target','capstone_static','capstone_shared',*units,'--parallel','4')
         res=sp.run(['ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$'],capture_output=True,text=True);(ev/(tag+'-ctest.txt')).write_text(res.stdout+res.stderr);print(res.stdout,res.stderr,flush=True);res.check_returncode()
         links=[]
-        if tag!='base':
-            f=src/'tests/unit/detail_views.c'
-            for typ in ('static','shared'):
-                if os.name=='nt':
-                    exe=(b if typ=='shared' else w)/('detail-views-'+tag+'-'+typ+'.exe')
-                    runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
-                    lib=b/('capstone_static.lib' if typ=='static' else 'capstone.lib')
-                    run('cl','/nologo','/std:c11','/O2',runtime,'/I'+str(src/'include'),f,lib,'/Fo:'+str(w/'test.obj'),'/Fe:'+str(exe))
-                else:
-                    lib=b/('libcapstone.a' if typ=='static' else ('libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so'))
-                    exe=w/('detail-views-'+typ);run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',f,lib,'-Wl,-rpath,'+str(b),'-o',exe)
-                run(exe);links.append(typ)
-        rows[tag]=dict(tree=git('write-tree'),units=units,links=links)
-    save('complete',dict(complete=True,source=q,profile=profile,rows=rows))
+        f=src/'tests/unit/detail_views.c'
+        for typ in ('static','shared'):
+            if os.name=='nt':
+                exe=(b if typ=='shared' else w)/('detail-views-'+tag+'-'+typ+'.exe')
+                runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
+                lib=b/('capstone_static.lib' if typ=='static' else 'capstone.lib')
+                run('cl','/nologo','/std:c11','/O2',runtime,'/I'+str(src/'include'),f,lib,'/Fo:'+str(w/'test.obj'),'/Fe:'+str(exe))
+            else:
+                lib=b/('libcapstone.a' if typ=='static' else ('libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so'))
+                exe=w/('detail-views-'+typ);run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',f,lib,'-Wl,-rpath,'+str(b),'-o',exe)
+            run(exe);links.append(typ)
+        assert ('x86_gfni_broadcast_detail' in units)==(profile!='reduced')
+        if tag=='base' and original_hash:
+            assert hashlib.sha256(next(b.rglob('libcapstone.a')).read_bytes()).hexdigest()==original_hash
+        observed=0
+        if profile!='reduced':
+            probe=w/('gfni-sweep-'+tag+('.exe'if os.name=='nt'else ''))
+            if os.name=='nt':
+                run('cl','/nologo','/std:c11','/O2',runtime,'/I'+str(src/'include'),r/'gfni_sweep.c',b/'capstone_static.lib','/Fo:'+str(w/'sweep.obj'),'/Fe:'+str(probe))
+            else:
+                run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',r/'gfni_sweep.c',b/'libcapstone.a','-lm','-o',probe)
+            observed=int(sp.check_output([probe],text=True))
+            assert observed==(4320 if profile in ('diet','noatt') else 8640)
+        rows[tag]=dict(tree=git('write-tree'),units=units,links=links,gfni_records=observed)
+    save('complete',dict(complete=True,source=q,profile=profile,rows=rows,unchanged_linux_release_archive=original_hash))
 finally:
     size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))
 
