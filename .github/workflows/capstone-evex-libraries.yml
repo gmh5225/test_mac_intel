@@ -1,7 +1,7 @@
-name: Measure public operand text and detail costs on five real cross-architecture programs
+name: Profile the verified complete public iterator on five native ELF inputs
 on:
   push:
-    branches: [codex/multiarch-operand-format-cost]
+    branches: [codex/multiarch-release-format-cost]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: multiarch-operand-format-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: multiarch-release-format-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
