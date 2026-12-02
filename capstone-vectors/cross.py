@@ -12,9 +12,9 @@ w=Path(tempfile.mkdtemp());results={};source=get('git','-C',src,'rev-parse','HEA
 try:
     args=['cmake','-G','Ninja','-S',src,'-B',w/'build','-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER='+cc,'-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_X86_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
     if cross:args+=['-DCMAKE_SYSTEM_NAME=Linux','-DCMAKE_SYSTEM_PROCESSOR='+cpu]
-    for stage in ('base','immediate'):
-        if stage=='immediate':
-            patch=r/'immediate.patch';assert hashlib.sha256(patch.read_bytes()).hexdigest()==q[stage]['sha256']
+    for stage in ('base','grouped'):
+        if stage=='grouped':
+            patch=r/'grouped.patch';assert hashlib.sha256(patch.read_bytes()).hexdigest()==q[stage]['sha256']
             run('git','-C',src,'apply','--index',patch);assert get('git','-C',src,'write-tree')==q[stage]['tree']
         run(*args);run('cmake','--build',w/'build','--target','capstone_static','--parallel','4')
         lib,=(w/'build').rglob('libcapstone.a');exe=w/'probe'
@@ -24,9 +24,13 @@ try:
         run(cc,'-std=c99','-O2','-static','-I',src/'include',r/'custom.c',lib,'-o',w/'custom')
         custom=sp.run([*emulator,w/'custom'],capture_output=True,text=True)
         results[stage]['custom']=dict(returncode=custom.returncode,diagnostic=custom.stderr.strip())
-        if stage=='immediate':
+        if stage=='grouped':
             assert row.returncode==0,row.stderr[:3000]
             assert custom.returncode==0,custom.stderr[:3000]
+            run(cc,'-std=c99','-O2','-static','-I',src/'include',r/'exhaustive.c',lib,'-o',w/'exhaustive')
+            trials=int(get(*emulator,w/'exhaustive'))
+            assert trials==397056
+            results[stage]['exhaustive_records']=trials
         save('observed',results)
     ad=w/'iced';(ad/'src').mkdir(parents=True);shutil.copyfile(r/'iced.rs',ad/'src/main.rs')
     (ad/'Cargo.toml').write_text('[package]\nname="iced_abi"\nversion="0.1.0"\nedition="2021"\n[dependencies.iced-x86]\npath="'+str(iced/'src/rust/iced-x86')+'"\ndefault-features=false\nfeatures=["std","decoder","gas"]\n')

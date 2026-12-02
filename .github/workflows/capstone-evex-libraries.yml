@@ -1,7 +1,7 @@
-name: Verify typed immediate magnitude and exact callback ABI on two little-endian and two big-endian targets
+name: Verify all 8-bit and 16-bit immediate values and compare gas formatting against iced across four target ABIs
 on:
   push:
-    branches: [codex/att-magnitude-four-abis]
+    branches: [codex/att-grouped-four-abis]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 0cb80bf5cb91d6e881763f68334536f55ce28eb3
+          ref: 1343e43d0897983fc5c50aea9d55464ecf0f80e5
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -63,6 +63,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-magnitude-four-abis-${{ matrix.abi }}
+          name: att-grouped-four-abis-${{ matrix.abi }}
           path: evidence/
           retention-days: 14
