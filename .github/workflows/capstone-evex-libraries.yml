@@ -1,7 +1,7 @@
-name: Measure descriptor access with empty and populated operand ties on real ARM, PowerPC, RISC-V, MIPS and x86 records
+name: Isolate the shared descriptor and empty-tie check in the RISC-V detail mapper and measure real guest output without changing any other decoder object
 on:
   push:
-    branches: [codex/empty-tie-access]
+    branches: [codex/riscv-detail-map-row]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: empty-tie-access-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-detail-map-row-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

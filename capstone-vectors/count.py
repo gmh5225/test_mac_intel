@@ -30,6 +30,7 @@ def compare(r,w,stages,save):
             base=cases[case]['base'];new=cases[case]['access']
             assert base==baseline['cases'][case]['totals'],case
             assert base[1:]==new[1:] and 0<=new[0]<=base[0],(case,cases[case])
-            if output==2 and arch in ('arm','arm64','ppc64el','riscv64'):
+            if arch!='riscv64':assert base==new,(case,base,new)
+            if output==2 and arch=='riscv64':
                 assert new[0]<base[0],(case,cases[case])
     save('operand-tie-counts',cases)

@@ -34,6 +34,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         states=list(map(int,get(w/'tie-states').split()))
         assert states==[2458624,385088]
         save('tie-states-'+stage,states)
+        sym=get('nm','-g','--defined-only',lib)
+        inline=['-DCAPSTONE_RISCV_INLINE_OPERAND_DETAILS'] if ' T RISCV_record_operand_detail' in sym else []
+        get('clang','-std=c11','-O2','-DCAPSTONE_USE_SYS_DYN_MEM',*inline,'-I',base,'-I',base/'include',r/'relation.c',lib,'-lm','-o',w/'relation')
+        actual=list(map(int,get(w/'relation').split()))
+        assert actual==[115248,18051]
+        save('riscv-mapper-'+stage,actual)
+
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         from io import BytesIO
@@ -84,7 +91,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert {'Mapping.c.o','AArch64Mapping.c.o','ARMMapping.c.o','PPCMapping.c.o','RISCVMapping.c.o'}<=delta and all(n.endswith('Mapping.c.o') for n in delta),(a,b,delta)
+        assert delta=={'RISCVMapping.c.o'},(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))

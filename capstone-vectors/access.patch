@@ -1,13 +1,24 @@
-diff --git a/Mapping.h b/Mapping.h
-index 5137d8fc7a628ad5833e3f4fe571c8dd2218d741..826d207269f4a3071d0c945f195d30f1b8bc9042 100644
---- a/Mapping.h
-+++ b/Mapping.h
-@@ -108,6 +108,8 @@ mapping_get_op_type_diet(MCInst *MI, unsigned OpNum,
- static inline cs_ac_type
- mapping_operand_access(const MCInst *MI, unsigned OpNum, cs_ac_type access)
- {
-+	if (!MI->tied_op_idx_size)
-+		return access;
- 	if (MCInst_opIsTied(MI, OpNum) || MCInst_opIsTying(MI, OpNum)) {
- 		const cs_ac_type other = access == CS_AC_READ ? CS_AC_WRITE :
- 								CS_AC_READ;
+diff --git a/arch/RISCV/RISCVMapping.c b/arch/RISCV/RISCVMapping.c
+index c47d0bb62bdd42733ba5fb7a6ab2c508f525b523..21f477551aeca61379c99e224d59f99bb6f41a8e 100644
+--- a/arch/RISCV/RISCVMapping.c
++++ b/arch/RISCV/RISCVMapping.c
+@@ -145,14 +145,14 @@ void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
+ 		return;
+ 	}
+ 	cs_riscv_op *op = RISCV_get_detail_op_at(MI, OpNum);
+-#if defined(CAPSTONE_RISCV_ONLY) && !defined(CAPSTONE_DIET)
+-	/* Type and access come from one generated operand. Only a tied
+-	 * operand can change the access recorded in that entry. */
++#ifndef CAPSTONE_DIET
++	/* Type and access share one generated operand descriptor. */
+ 	const mapping_op *mapped = map_indexed_operand(MI, OpNum);
+ 	const cs_op_type type = (cs_op_type)mapped->type;
++	const cs_ac_type access = (cs_ac_type)mapped->access;
+ 	op->type = (riscv_op_type)type;
+-	op->access = MI->tied_op_idx_size ? map_get_op_access(MI, OpNum) :
+-					    (cs_ac_type)mapped->access;
++	op->access = MI->tied_op_idx_size ?
++			     mapping_operand_access(MI, OpNum, access) : access;
+ #else
+ 	const cs_op_type type = map_get_op_type(MI, OpNum);
+ 	op->type = (riscv_op_type)type;
