@@ -83,7 +83,7 @@ static std::string form(const cs_insn &insn, bool wide)
 
 int main(int argc, char **argv)
 {
-    if (argc != 6) return 2;
+    if (argc != 7) return 2;
     std::ifstream data_file(argv[1], std::ios::binary), ranges(argv[2]);
     std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(data_file), {}};
     if (!ranges || bytes.empty()) return 3;
@@ -91,6 +91,7 @@ int main(int argc, char **argv)
     if (cs_open(CS_ARCH_X86, std::atoi(argv[3]) == 64 ? CS_MODE_64 : CS_MODE_32, &h)) return 4;
     bool detail = std::atoi(argv[4]) != 0;
     if (cs_option(h, CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF)) return 5;
+    if (std::atoi(argv[6]) && cs_option(h, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT)) return 8;
     auto next = std::atoi(argv[5]) ? X86_disasmIterText : cs_disasm_iter;
     cs_insn *s = cs_malloc(h);
     if (!s) return 6;

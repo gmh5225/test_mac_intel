@@ -1,63 +1,62 @@
-"""Count successful and rejected visits through the actual release's text paths."""
-from pathlib import Path
-import hashlib
-import json
-import platform
-import subprocess as sp
+"""Collect the actual format strings seen by SStream_concat before choosing a specialization."""
+import hashlib, io, json, os, platform, subprocess as sp
+from elftools.elf.elffile import ELFFile
+from profile_corpus import deb_binary
 
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
-    def sha(f):
-        return hashlib.sha256(f.read_bytes()).hexdigest()
-    def get(*args):
-        return sp.check_output(args,text=True).strip()
-    def mark(name, signature, index):
-        f=base/name
-        original=f.read_text()
-        assert original.count(signature)==1,(f,signature)
-        brace=original.index('\n{\n',original.index(signature))+3
-        counter='extern unsigned long long path_count[5];'
-        f.write_text(original[:brace]+'\t'+counter+' ++path_count['+str(index)+'];\n'+original[brace:])
-    outputs={}
-    control={}
-    archives={}
-    for traced in (False,True):
-        if traced:
-            mark('arch/X86/X86MemoryFallback32.c','\nX86_decodeOutputMiss32(',0)
-            mark('arch/X86/X86VectorFallback64.c','\nX86_decodeOutputMiss64(',0)
-            mark('arch/X86/X86RegisterFallback32.c','\nX86_decodeRegisterFallback32(',1)
-            core=base/'cs.c'
-            site='\t\tMCInst_InitX86(&mci);'
-            raw=core.read_text()
-            assert raw.count(site)==1
-            core.write_text(raw.replace(site,'\t\textern unsigned long long path_count[5]; ++path_count[2];\n'+site))
-            file=base/'arch/X86/X86Disassembler.c'
-            expr='\t\tresult = operands_ready ||'
-            body=file.read_text();assert body.count(expr)==1
-            file.write_text(body.replace(expr,'\t\textern unsigned long long path_count[5];\n\t\t++path_count[operands_ready ? 3 : 4];\n'+expr))
+    rd=lambda f:json.loads(f.read_bytes())
+    digest=lambda b:hashlib.sha256(b).hexdigest()
+    targets=[];proof={};foreign={}
+    for k,(mode,raw,index,bits) in cases.items():
+        if mode:continue
+        name=k.rsplit('/',1)[0]
+        for syntax in ('intel','att'):
+            for public in ('public','private'):
+                for detail in (0,1):
+                    key='/'.join((name,syntax,public,str(detail)))
+                    targets.append((key,'x86',[raw,index,bits,str(detail),str(int(public=='private')),str(int(syntax=='att'))]))
+    for sample in rd(r/'training.json'):
+        arch=sample['arch'];deb=w/(arch+'.deb')
+        sp.run(['curl','-fsSL','--retry','3','--max-time','120',sample['url'],'-o',deb],check=True)
+        assert digest(deb.read_bytes())==sample['package_sha256']
+        binary=deb_binary(deb,'ls');deb.unlink()
+        sec=ELFFile(io.BytesIO(binary)).get_section_by_name('.text')
+        text=sec.data();p=w/(arch+'-foreign.text');p.write_bytes(text)
+        foreign[arch]=dict(binary=digest(binary),text=digest(text),address=sec['sh_addr'],bytes=len(text),package=sample['package_sha256'])
+        for mode in (0,1,2):
+            targets.append((arch+'/'+str(mode),'foreign',['aarch64' if arch=='arm64' else arch,p,str(mode),'1',str(sec['sh_addr'])]))
+    assert foreign==rd(r/'fixture-reference.json') and len(targets)==87
+    save('foreign-inputs',foreign)
+    counts={};archives={};record_summary={}
+    for stage in ('base','trace'):
+        if stage=='trace':
+            file=base/'SStream.c';src=file.read_text()
+            call='ret = cs_vsnprintf(ss->buffer + ss->index, remaining + 1, fmt, ap);'
+            assert src.count(call)==1
+            file.write_text(src.replace(call,call+'\n\textern void cs_bench_note_format(const char *, int, size_t);\n\tcs_bench_note_format(fmt, ret, remaining);'))
             sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
-        archives[str(int(traced))]=sha(lib)
-        exe=w/'observe'
-        sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'records.cpp',lib,*flags,'-o',exe],check=True)
-        for case,(mode,raw,ranges,bits) in cases.items():
-            if mode:continue
-            name=case.rsplit('/',1)[0]
-            for api in ('public','private'):
-                for kind,detail in [('text','0'),('detail','1')]:
-                    key='/'.join((name,api,kind))
-                    lines=get(exe,raw,ranges,bits,detail,str(int(api=='private'))).splitlines()
-                    summary=list(map(int,lines[0].split()));rows={}
-                    for line in lines[1:]:
-                        col=line.split('\t')
-                        rows[col[0]]=[*map(int,col[1:7]),col[7] if len(col)>7 else '']
-                    assert sum(row[0] for row in rows.values())==sum(summary[:2])
-                    basis=[summary,{k:v[0] for k,v in rows.items()}]
-                    if traced:
-                        assert control[key]==basis,key
-                        outputs[key]=dict(summary=summary,rows=rows)
-                    else:
-                        assert all(row[1:6]==[0,0,0,0,0] for row in rows.values())
-                        control[key]=basis
-    assert len(outputs)==36 and archives['0']!=archives['1']
-    save('counts',outputs)
-    save('complete',dict(complete=True,source=json.loads((r/'tree.json').read_bytes()),isa=platform.machine(),archives=archives,keys=len(outputs)))
-
+        archives[stage]=digest(lib.read_bytes())
+        for name,file in [('x86','records.cpp'),('foreign','split-timing.cpp')]:
+            sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/file,r/'observe.cpp',lib,*flags,'-o',w/name],check=True)
+        for key,arch,args in targets:
+            report=w/'format.tsv'
+            report.unlink(missing_ok=True)
+            content=sp.check_output([w/arch,*args],text=True,env=dict(os.environ,CS_BENCH_FORMATS=str(report)))
+            head=list(map(int,content.splitlines()[0].split()))
+            # Foreign output starts with two clock observations. Both drivers include record fingerprints.
+            basis=content if arch=='x86' else ' '.join(map(str,head[2:]))
+            proof_hash=digest(basis.encode())
+            rows={}
+            for line in report.read_text().splitlines():
+                fmt,calls,nbytes,trunc,failed=line.split('\t');s=bytes.fromhex(fmt).decode('ascii')
+                rows[s]=list(map(int,(calls,nbytes,trunc,failed)))
+            if stage=='base':
+                assert not rows
+                proof[key]=proof_hash
+                record_summary[key]=head if arch=='x86' else head[2:]
+            else:
+                assert proof[key]==proof_hash,key
+                counts[key]=rows
+    assert archives['trace']!=archives['base'] and counts and len(counts)==len(proof)
+    save('counts',counts);save('summaries',record_summary);save('record-hashes',proof)
+    save('complete',dict(complete=True,isa=platform.machine(),archives=archives,source=rd(r/'tree.json'),cases=len(proof)))
