@@ -1,7 +1,7 @@
-name: Measure live callback comparisons on real i386 decoder and formatter workloads against the MIPS-qualified release
+name: Attribute tied operand access queries in released Capstone on real ARM, AArch64, MIPS, PowerPC and RISC-V libraries
 on:
   push:
-    branches: [codex/i386-live-callback-checks]
+    branches: [codex/guest-operand-tie-census]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -13,8 +13,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -60,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-live-callback-checks-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: guest-operand-tie-census-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
