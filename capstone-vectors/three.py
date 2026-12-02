@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'brace', 'prefix')
+    stages=('base', 'copies', 'mixed')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -30,6 +30,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
+        from io import BytesIO
+        from elftools.elf.elffile import ELFFile
+        record_obj=ELFFile(BytesIO(sp.check_output(['ar','p',lib,'X86VexRegisterImmediate.c.o'])))
+        record_sections={sec.name:dict(bytes=sec['sh_size'],alignment=sec['sh_addralign'],sha256=hashlib.sha256(sec.data()).hexdigest()) for sec in record_obj.iter_sections() if sec['sh_flags'] & 2 and sec['sh_size']}
+        save('record-sections-'+stage,record_sections)
         original=json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
         assert names==original
         save('members-'+stage,names)
@@ -107,8 +112,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        expected={'X86Mapping.c.o'}
-        assert delta==expected,(a,b,delta,expected)
+        if platform.machine()=='x86_64':
+            expected={'X86VexRegisterImmediate.c.o'}
+            if a=='base':expected.add('X86Vex3MemoryOutput.c.o')
+            assert delta==expected,(a,b,delta,expected)
+        else:assert not delta,(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
