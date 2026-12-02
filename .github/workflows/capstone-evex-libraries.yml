@@ -1,7 +1,7 @@
-name: Measure reuse of 32-bit vector opcode decisions on native 32/64-bit program inputs
+name: Isolate linker placement from x86 ID reuse in five real non-x86 clients
 on:
   push:
-    branches: [codex/nonlong-vector-opcode-programs]
+    branches: [codex/nonx86-iterator-placement]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: nonlong-vector-opcode-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: nonx86-iterator-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
