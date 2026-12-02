@@ -1,7 +1,7 @@
-name: Compare guarded VEX2 register writers against the layout-qualified VEX2 memory reader on real x86 and multi-ISA workloads
+name: Measure whole-iterator symbol selection on real PE32, amd64, five guest architectures and 16-bit SeaBIOS, including linked instruction addresses and complete public records
 on:
   push:
-    branches: [codex/vex2-register-records]
+    branches: [codex/public-iterator-symbols]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex2-register-records-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-iterator-symbols-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
