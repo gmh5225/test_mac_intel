@@ -1,151 +1,71 @@
-"""Compare matching decoder and formatter images with a common executable inode and two independent labels."""
+"""Vary only archive order and a single output section using the original shipping objects."""
 from pathlib import Path
-import hashlib,json,math,os,platform,random,shutil,subprocess as sp
-from fixed_program import FixedProgram
-def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
-    sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'tail')
-    objects={};images={};previous=m['base_commit'];reports={}
-    for stage in stages:
-        if stage!='base':
-            descriptor=json.loads((r/(stage+'.json')).read_bytes())
-            patch=r/(stage+'.patch')
-            assert sha(patch)==descriptor.get('increment_sha256',descriptor['sha256']) and descriptor.get('patch_base',descriptor['parent'])==previous
-            get('git','-C',base,'apply','--index',patch)
-            assert get('git','-C',base,'write-tree')==descriptor['tree']
-            previous=descriptor['commit'];sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
-            sp.run(['clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('score-'+stage)],check=True)
-        else:shutil.copyfile(w/'runner',w/'score-base')
-        if stage=='base':
-            sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o'],check=True)
-        att=w/('att-'+stage)
-        sp.run(['clang++',w/'att.o',lib,ice_lib,*flags,'-o',att],check=True)
-        shutil.copyfile(att,w/('att-'+stage+'-copy'))
-        foreign=w/('foreign-'+stage)
-        sp.run(['clang++','-O3','-std=c++17','-I',base/'include',r/'split-timing.cpp',lib,*flags,'-o',foreign],check=True)
-        shutil.copyfile(foreign,w/('foreign-'+stage+'-copy'))
-        exe=w/('score-'+stage);exe.chmod(0o755);shutil.copyfile(exe,w/('score-'+stage+'-copy'))
-        if stage=='base':
-            sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
-        names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
-        objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
-        from io import BytesIO
-        from elftools.elf.elffile import ELFFile
-        record_obj=ELFFile(BytesIO(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o'])))
-        record_sections={sec.name:dict(bytes=sec['sh_size'],alignment=sec['sh_addralign'],sha256=hashlib.sha256(sec.data()).hexdigest()) for sec in record_obj.iter_sections() if sec['sh_flags'] & 2 and sec['sh_size']}
-        save('record-sections-'+stage,record_sections)
-        original=json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
-        active=platform.machine()=='x86_64' and stage=='tail'
-        assert names==original+(['X86ATTRegisterOutput.c.o'] if active else []),(stage,names[-5:])
-        import re,shlex
-        row,=[x for x in json.loads((build/'compile_commands.json').read_bytes()) if Path(x['file']).name=='X86ATTInstPrinter.c']
-        args=shlex.split(row['command']);assert ('-DX86_ATT_REGISTER_OUTPUT' in args)==active
-        reg=(base/'arch/X86/X86GenRegisterName.inc').read_text()
-        (w/'original-att-register-names.inc').write_text(reg)
-        n=len([x for x in re.search(r'RegAsmOffset\[\]\s*=\s*\{([^}]+)\}',reg)[1].split(',') if x.strip()])
-        cmd=args[:args.index('-o')]
-        sp.run([*cmd,'-I',base,'-I',w,'-DLEGACY_REGS='+str(n),r/'register-stream.c',lib,'-o',w/'stream'],check=True)
-        state=json.loads(get(w/'stream'));assert state['states']==11206400 and state['callbacks']==4169760
-        save('register-stream-'+stage,state)
-        save('members-'+stage,names)
-        images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
-        from public_clients import link
-        link(r,w,base,lib,flags,stage,save)
-        from domain import measure
-        measure(r,w,base,build,lib,stage,cases,save)
-        assert sha(lib)==images[stage]['archive']
+import hashlib,json,platform,re,shutil,subprocess as sp
+from writer_layout import capture
 
-        from elftools.elf.elffile import ELFFile
-        with exe.open('rb')as f:
-            el=ELFFile(f)
-            names={'X86_disasmIterText','X86_disasmIter32','X86_decodeOutputMiss32','X86_decodeOutputMiss64','X86_writeVexRegisterImmediate','X86_decodeVexOutputMiss64','cs_disasm_iter','cs_decode_full_insn','X86_getInstruction','decodeFullRecord','X86_ATT_printInst','printInstruction'}
-            positions={}
-            sections={sec.name:[sec['sh_addr'],sec['sh_size'],sec['sh_addralign']] for sec in el.iter_sections() if sec['sh_flags']&4 and sec['sh_size']}
-            all_functions={}
-            for sym in el.get_section_by_name('.symtab').iter_symbols():
-                if not isinstance(sym.entry.st_shndx,int) or sym.entry.st_info.type!='STT_FUNC' or not sym.entry.st_size:continue
-                sec=el.get_section(sym.entry.st_shndx);key=sec.name+'/'+sym.name
-                all_functions.setdefault(key,[]).append([sym.entry.st_value,sym.entry.st_size])
-            for key,v in all_functions.items():v.sort()
-            save('layout-'+stage,dict(sections=sections,functions=all_functions))
-            names.update(('decodeEVEXRegisters64','decodeEVEXInstruction','decodeInstructionScan','decodeInstructionFull','X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch'))
-            for z in el.get_section_by_name('.symtab').iter_symbols():
-                if z.name in names and z.entry.st_size and isinstance(z.entry.st_shndx,int):
-                    sec=el.get_section(z.entry.st_shndx);start=z.entry.st_value-sec['sh_addr'];raw=sec.data()[start:start+z.entry.st_size]
-                    positions[z.name]=[z.entry.st_value,z.entry.st_size,hashlib.sha256(raw).hexdigest()]
-            assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and 'decodeEVEXRegisters64' not in positions
-            images[stage]['functions']=positions
-            assert 'decodeInstructionFull' in positions and 'X86_getInstruction' in positions
-        spans={}
-        for k,(mode,raw,idx,bits)in cases.items():
-            if mode:continue
-            audit=get(exe,'audit','0','1',raw,idx,bits);rows=[list(map(int,l.split()))for l in audit.splitlines()]
-            assert all(z[3]==z[4] and z[1]==z[5]for z in rows)
-            spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
-        assert not reports or reports['base']==spans;reports[stage]=spans
-    oracle=json.loads((r/'base-images.json').read_bytes())[platform.machine()]
-    assert images['base']['archive']==oracle['archive'] and images['base']['executable']==oracle['score_program'] and objects['base']==oracle['objects']
-    diff={}
-    for a,b in zip(stages,stages[1:]):
-        x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta==({'X86ATTInstPrinter.c.o','X86ATTRegisterOutput.c.o'} if platform.machine()=='x86_64' else set()),(a,b,delta)
-        assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
-        diff[a+'/'+b]=sorted(delta)
-    save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
-    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    import public_clients
-    public_clients.compare(w,cases,save,stages)
+def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
+    assert platform.machine()=='x86_64'
+    get=lambda *a:sp.check_output(a,text=True).strip()
+    run=lambda *a,**k:sp.run(a,check=True,**k)
+    sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+    desc=json.loads((r/'tail.json').read_bytes())
+    baseline=json.loads((r/'base-images.json').read_bytes())['x86_64']
+    natural=json.loads((r/'original-layouts.json').read_bytes())
+    drivers={'score':w/'driver.o','api':w/'public.o','foreign':w/'foreign.o'}
+    for key,filename in (('foreign','split-timing.cpp'),('api','public-only.cpp')):
+        run('clang++','-O3','-std=c++17','-I',base/'include','-c',r/filename,'-o',drivers[key])
+    def link(dataset,archive,path,extra=()):
+        mapfile=w/'link.map'
+        run('clang++',drivers[dataset],'-Wl,-Map='+str(mapfile),archive,*([ice_lib] if dataset=='score' else []),*flags,*extra,'-o',path)
+        header=mapfile.read_text().split('Discarded input sections')[0]
+        pulled=list(dict.fromkeys(re.findall(r'(?m)^\S*libcapstone\.a\(([^) ]+\.o)\)',header)))
+        assert 'PPCInstPrinter.c.o' in pulled and len(pulled)>30
+        return {'members':pulled,'layout':capture(path)}
+    groups={}
+    assignments={}
+    def keep(dataset,tag,obs):
+        digest=hashlib.sha256(json.dumps(obs,sort_keys=True).encode()).hexdigest()
+        groups.setdefault(dataset,{}).setdefault(digest,obs)
+        assignments.setdefault(dataset,{})[tag]=digest
+    for stage in ('base','tail'):
+        if stage=='tail':
+            assert sha(r/'tail.patch')==desc['sha256'] and desc['parent']==m['base_commit']
+            run('git','-C',base,'apply','--index',r/'tail.patch')
+            assert get('git','-C',base,'write-tree')==desc['tree']
+            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        for dataset in drivers:
+            path=w/(dataset+'-'+stage)
+            obs=link(dataset,lib,path)
+            for key in ('sections','functions'):assert obs['layout'][key]==natural[dataset][stage][key],(dataset,stage,key)
+            if dataset=='score':assert obs['layout']['file']==natural[dataset][stage]['file']
+            keep(dataset,stage,obs)
+            if dataset=='foreign':shutil.copyfile(path,w/('foreign-'+stage+'-copy'))
+    members=get('ar','t',lib).splitlines()
+    leaf='X86ATTRegisterOutput.c.o'
+    assert len(members)==len(set(members))==62 and members[-1]==leaf
+    objects=w/'objects';objects.mkdir()
+    run('ar','x',lib,cwd=objects)
+    hashes={name:sha(objects/name) for name in members}
+    assert {n for n in hashes if hashes[n]!=baseline['objects'].get(n)}=={'X86ATTInstPrinter.c.o',leaf}
+    save('objects',dict(order=members,sha256=hashes,baseline=baseline['archive'],natural=sha(lib),ld=get('ld','--version').splitlines()[0]))
+    archive=(w/'order')/'libcapstone.a';archive.parent.mkdir()
+    elf=w/'order-image'
+    for i in range(len(members)):
+        order=members[:-1].copy();order.insert(i,leaf)
+        archive.unlink(missing_ok=True)
+        run('ar','rcsD',archive,*(objects/k for k in order))
+        assert get('ar','t',archive).splitlines()==order
+        for dataset in drivers:keep(dataset,str(i),link(dataset,archive,elf))
+    # Keep the .text and all original named sections in their original order.
+    script=w/'after-arm.lds'
+    script.write_text('SECTIONS { .cs_x86_att_register_text : { *(.cs_x86_att_register_text) } } INSERT AFTER .cs_arm_formatted_char;\n')
+    for dataset in drivers:
+        path=w/(dataset+'-late')
+        obs=link(dataset,lib,path,['-Wl,-T,'+str(script)])
+        keep(dataset,'late',obs)
+        assert obs['layout']['sections']['.cs_x86_att_register_text'][0]>obs['layout']['sections']['.cs_arm_formatted_char'][0]
+        if dataset=='foreign':shutil.copyfile(path,w/'foreign-late-copy')
+    save('link-groups',groups);save('assignments',assignments)
     from foreign_program import compare
     compare(r,w,save)
-    target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
-    for case,(mode,f,index,bits)in cases.items():
-        engines=('capstone','private','iced','fast')if mode else ('capstone','private','iced')
-        tags=[(stage,engine,copy)for stage in stages for engine in engines for copy in ('','-copy')]
-        def visit(tag,n):
-            stage,engine,copy=tag;exe=target.select(stage+copy)
-            return list(map(int,get(*affinity,exe,engine,str(mode),str(n),f,index,bits).split()))
-        once={t:visit(t,1) for t in tags}
-        assert len({tuple(s[2:5])for s in once.values()})==1
-        reps=max(1,math.ceil(5e6/min(v[0]for v in once.values())))
-        digests={t:visit(t,reps)[2:]for t in tags}
-        expected={}
-        if mode:
-            for engine in ('capstone','private','bulk'):
-                expected[engine]=list(map(int,get(w/'reference',engine,str(mode),str(reps),f,index,bits).split()))[2:]
-            assert expected['capstone']==expected['bulk'],(case,expected)
-        else:
-            # The text-enabled bulk record retains the floating and integer compare families.
-            # Suppress the text checksum only in this untimed scan reference.
-            typed=list(map(int,get(w/'reference','bulk',str(mode),str(reps),f,index,bits).split()))[2:]
-            expected={k:typed for k in ('bulk','capstone','private')}
-        for stage,engine,copy in tags:
-            want=digests['base',engine,'']
-            assert digests[stage,engine,copy]==want,(case,stage,engine,digests[stage,engine,copy],want)
-        save('oracle-'+case.replace('/','-'),dict(bulk=expected,checks={stage+'/'+engine:digests[stage,engine,'']for stage in stages for engine in engines}))
-        rng=random.Random('three linked subjects '+case);blocks=[]
-        for _ in range(17):
-            rng.shuffle(tags);block={}
-            for t in tags+tags[::-1]:
-                sample=visit(t,reps);assert sample[2:]==digests[t] and min(sample[:2])>0
-                count=block.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);count[0]+=sample[0];count[1]+=sample[1]
-            blocks.append(block)
-        cycles[case]=dict(reps=reps,checks={t[0]+'/'+t[1]+t[2]:v for t,v in digests.items()},blocks=blocks);save('timings',cycles)
-    target=FixedProgram(w,'att',save);reports={}
-    for name in ('openssl-ifma','openssl-expanded','putty-32-0.85','putty-complete','libmvec-amd64'):
-        for detail in (1,2):
-            mode,f,index,bits=cases[name+'/'+str(detail)]
-            tags=[(stage,engine,copy)for stage in stages for engine in ('private','capstone') for copy in ('','-copy')]
-            once={t:visit(t,1) for t in tags};assert len({tuple(s[2:]) for s in once.values()})==1
-            reps=max(1,math.ceil(9e6/min(v[0]for v in once.values())));digests={t:visit(t,reps)[2:]for t in tags}
-            assert len({tuple(v)for v in digests.values()})==1
-            seed='AT&T linked programs '+name+str(detail)+' '+os.environ.get('RUNNER_NAME',platform.node())+' '+os.environ['GITHUB_RUN_ID'];rng=random.Random(seed);save('att-seed-'+name+'-'+str(detail),seed);blocks=[]
-            for _ in range(23):
-                rng.shuffle(tags);block={}
-                for t in tags+tags[::-1]:
-                    v=visit(t,reps);assert v[2:]==digests[t]
-                    sums=block.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);sums[0]+=v[0];sums[1]+=v[1]
-                blocks.append(block)
-            reports[name+'/'+str(detail)]=dict(reps=reps,checksum=next(iter(digests.values())),blocks=blocks);save('att-timings',reports)
-    save('complete',dict(complete=True,rows=len(cycles),images=images,neverd=m['neverd'],iced=m['iced_revision'],isa=platform.machine(),cpu=get('lscpu')))
-
+    save('complete',dict(complete=True,positions=len(members),clients=list(drivers),candidates=len(groups['foreign']),source=desc,isa=platform.machine()))
