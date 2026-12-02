@@ -1,7 +1,7 @@
-name: Compare address formatter callbacks and full instruction records using separately compiled probes
+name: Attribute real PE32, scalar and vector formatting costs in identical scored executable images
 on:
   push:
-    branches: [codex/intel-memory-callback-comparison]
+    branches: [codex/intel-memory-instruction-cost]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -13,8 +13,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -48,6 +46,8 @@ jobs:
           path: iced-source
           sparse-checkout: src/rust/iced-x86
           persist-credentials: false
+      - name: Install Valgrind for instruction counts
+        run: sudo apt-get -qq update && sudo apt-get -qq install -y valgrind
       - name: Build from source and time only verified common function boundaries
         run: |
           rustup toolchain install 1.100.0 --profile minimal
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: intel-memory-callback-comparison-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: intel-memory-instruction-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
