@@ -1,7 +1,7 @@
-name: Exercise VEX register copy rows in eight end-user configurations
+name: Exercise non-long-mode opcode selection in eight real build configurations
 on:
   push:
-    branches: [codex/vex-general-register-copy-portability]
+    branches: [codex/nonlong-vector-opcode-configurations]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 2def750142a1b20b6ffe9aff748e9a1c14e8ceeb
+          ref: b378d8727272aaf4b886c90410e43d9b053dae9a
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vex-general-register-copy-portability-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: nonlong-vector-opcode-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
