@@ -1,6 +1,6 @@
 {
-  "checkout_commit": "2def750142a1b20b6ffe9aff748e9a1c14e8ceeb",
-  "checkout_tree": "8a5cc1fa605e087e9a1bf4e3c927113558bfd7c7",
+  "checkout_commit": "b378d8727272aaf4b886c90410e43d9b053dae9a",
+  "checkout_tree": "b54ddf4bcab21ae9564a5bb0349e99a6d52adad3",
   "iced_revision": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
   "samples": {
     "putty-32-0.85": "whole-text",
@@ -261,14 +261,14 @@
       "excluded_incompatible_extents": []
     }
   },
-  "neverd": "3140ea7a6f534039de2c9e69804cc0578aa23e8b",
+  "neverd": "60dcc06ad336db7588f8ba9d6dde49d0dc076a8e",
   "drivers": {
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Released six-architecture Capstone versus both iced formatters, with a second counter-free timing control and independent user-space hardware-event windows.",
-  "previous_tree": "fe0bbb70d2ce0b3be158a0a94908b5facdd2d9c4",
-  "base_commit": "2def750142a1b20b6ffe9aff748e9a1c14e8ceeb",
+  "criteria": "Compare complete fixed primary records with and without a separate fallback frame on the published six-backend build.",
+  "previous_tree": "8a5cc1fa605e087e9a1bf4e3c927113558bfd7c7",
+  "base_commit": "b378d8727272aaf4b886c90410e43d9b053dae9a",
   "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }

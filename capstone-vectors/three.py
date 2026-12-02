@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'primary', 'relative')
+    stages=('base', 'regular', 'entry')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -48,7 +48,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         from elftools.elf.elffile import ELFFile
         with exe.open('rb')as f:
             el=ELFFile(f)
-            names={'X86_disasmIterText','X86_disasmIter32','X86_decodeOutputMiss32','X86_decodeOutputMiss64','X86_writeVexRegisterImmediate','X86_decodeVexOutputMiss64','cs_disasm_iter','cs_decode_full_insn','X86_getInstruction','X86_ATT_printInst','printInstruction'}
+            names={'X86_disasmIterText','X86_disasmIter32','X86_decodeOutputMiss32','X86_decodeOutputMiss64','X86_writeVexRegisterImmediate','X86_decodeVexOutputMiss64','cs_disasm_iter','cs_decode_full_insn','X86_getInstruction','decodeFullRecord','X86_ATT_printInst','printInstruction'}
             positions={}
             sections={sec.name:[sec['sh_addr'],sec['sh_size'],sec['sh_addralign']] for sec in el.iter_sections() if sec['sh_flags']&4 and sec['sh_size']}
             all_functions={}
@@ -65,6 +65,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     positions[z.name]=[z.entry.st_value,z.entry.st_size,hashlib.sha256(raw).hexdigest()]
             assert {'X86_disasmIter32','X86_decodeOutputMiss32','cs_disasm_iter'}<=positions.keys() and 'decodeEVEXRegisters64' not in positions
             images[stage]['functions']=positions
+            if stage=='entry':
+                assert 'decodeFullRecord' in positions and positions['X86_getInstruction'][1]*4 < images['regular']['functions']['X86_getInstruction'][1],positions
+            else:assert 'decodeFullRecord' not in positions
         spans={}
         for k,(mode,raw,idx,bits)in cases.items():
             if mode:continue
