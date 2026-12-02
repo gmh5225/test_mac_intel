@@ -84,7 +84,7 @@ try:
     index=r/'putty-complete.tsv'
     assert sha(index)=='cd0a2801739c0079643c89e82fbd0a0af727553d23e61e99ba312dc64f1042bb' and len(index.read_text().splitlines())==2430
     for mode in (0,1,2):cases['putty-complete/'+str(mode)]=(mode,binary,index,bits)
-    from consumer import collect as group
+    from traffic import collect as group
     group(r,w,base,build,lib,ice_lib,flags,save,m,cases)
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
