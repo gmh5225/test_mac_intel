@@ -38,4 +38,5 @@ def measure(r,w,src,build,lib,stage,cases,save,domain=False):
             checks=list(map(int,run(w/'raw-relative').split()));assert checks==[118784,167936];save('relative-raw-'+stage,checks)
     finally:
         source.write_text(original);assert run('git','-C',src,'hash-object',source)==run('git','-C',src,'rev-parse',':arch/X86/X86Disassembler.c')
+        run('git','-C',src,'update-index','--refresh')
         rebuild();assert sha(lib)==archive

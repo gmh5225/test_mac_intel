@@ -1,7 +1,7 @@
-name: Verify canonical primary records on native x86 and ARM (domain)
+name: Verify primary-record differentials after restoring the Git index stat data
 on:
   push:
-    branches: [codex/primary-records-domain]
+    branches: [codex/primary-records-domain-refresh]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: primary-records-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: primary-records-domain-refresh-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
