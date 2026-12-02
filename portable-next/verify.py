@@ -48,8 +48,8 @@ try:
         if sys.platform.startswith('linux'):
             current_hash=hashlib.sha256(next(b.rglob('libcapstone.a')).read_bytes()).hexdigest()
             if original_hash is None:original_hash=current_hash
-            if tag=='leaf' or profile=='diet':assert current_hash==original_hash
-        assert 'x86_att_narrow_immediate' not in units
+            if tag=='base' or (tag in ('grouped','memory') and profile in ('diet',)):assert current_hash==original_hash
+        assert ('x86_att_narrow_immediate' in units)==(tag=='grouped' and profile not in ('diet','noatt'))
         observed=0
         if profile!='reduced':
             probe=w/('gfni-sweep-'+tag+('.exe'if os.name=='nt'else ''))
@@ -92,7 +92,7 @@ try:
 
         if tag!='base':assert assertions==rows['base']['ppc_records']
         rows[tag]=dict(tree=git('write-tree'),units=units,links=links,gfni_records=observed,ppc_records=assertions,x86_records=xrecords)
-    save('complete',dict(complete=True,source=q,profile=profile,rows=rows,unchanged_linux_release_archive=original_hash))
+    save('complete',dict(complete=True,source=q,profile=profile,rows=rows,baseline_linux_release_archive=original_hash))
 finally:
     size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))
 
