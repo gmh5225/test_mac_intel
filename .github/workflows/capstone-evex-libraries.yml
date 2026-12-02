@@ -1,7 +1,7 @@
-name: Verify primary-record differentials after restoring the Git index stat data
+name: Compare inline and frame-free primary decoding on the published Capstone (domain)
 on:
   push:
-    branches: [codex/primary-records-domain-refresh]
+    branches: [codex/primary-entry-frame-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 2def750142a1b20b6ffe9aff748e9a1c14e8ceeb
+          ref: b378d8727272aaf4b886c90410e43d9b053dae9a
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 3140ea7a6f534039de2c9e69804cc0578aa23e8b
+          ref: 60dcc06ad336db7588f8ba9d6dde49d0dc076a8e
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: primary-records-domain-refresh-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: primary-entry-frame-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
