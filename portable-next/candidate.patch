@@ -1,43 +1,17 @@
 diff --git a/arch/Mips/MipsMapping.c b/arch/Mips/MipsMapping.c
-index 68a2c4d8..ac1cdb48 100644
+index f7f55e93c423d6a52b1a2678179cb5c4764fcce5..584d9c398f6d8ce48b03ae96a274dbc2c5cb6ce4 100644
 --- a/arch/Mips/MipsMapping.c
 +++ b/arch/Mips/MipsMapping.c
-@@ -882,10 +882,15 @@ uint64_t Mips_getBranchTarget(const MCInst *MI, uint64_t Address,
- 	return Target;
+@@ -695,6 +695,12 @@ static cs_ac_type Mips_map_op_access(MCInst *MI, unsigned OpNum)
+ 			break;
+ 		}
+ 	}
++#ifdef CAPSTONE_MIPS_ONLY
++	if (!MI->tied_op_idx_size) {
++		const unsigned index = Mips_map_op_index(MI, OpNum);
++		return (cs_ac_type)map_indexed_operand(MI, index)->access;
++	}
++#endif
+ #endif
+ 	return map_get_op_access(MI, Mips_map_op_index(MI, OpNum));
  }
- 
-+#ifdef CAPSTONE_MIPS_ONLY
-+void Mips_recordOperandDetail(MCInst *MI, mips_op_group op_group, size_t OpNum)
-+{
-+#else
- void Mips_add_cs_detail_0(MCInst *MI, mips_op_group op_group, size_t OpNum)
- {
- 	if (!detail_is_set(MI) || !map_fill_detail_ops(MI))
- 		return;
-+#endif
- 
- 	switch (op_group) {
- 	default:
-diff --git a/arch/Mips/MipsMapping.h b/arch/Mips/MipsMapping.h
-index b745afb2..6c9eb21a 100644
---- a/arch/Mips/MipsMapping.h
-+++ b/arch/Mips/MipsMapping.h
-@@ -56,7 +56,18 @@ uint64_t Mips_getJumpTarget(const MCInst *MI, uint64_t Target);
- uint64_t Mips_getBranchTarget(const MCInst *MI, uint64_t Address,
- 			      int64_t Displacement);
- 
-+#ifdef CAPSTONE_MIPS_ONLY
-+void Mips_recordOperandDetail(MCInst *MI, mips_op_group group, size_t op_num);
-+
-+static inline void Mips_add_cs_detail_0(MCInst *MI, mips_op_group group,
-+					size_t op_num)
-+{
-+	if (detail_is_set(MI) && map_fill_detail_ops(MI))
-+		Mips_recordOperandDetail(MI, group, op_num);
-+}
-+#else
- void Mips_add_cs_detail_0(MCInst *MI, mips_op_group op_group, size_t op_num);
-+#endif
- 
- static inline void set_mem_access(MCInst *MI, bool status)
- {

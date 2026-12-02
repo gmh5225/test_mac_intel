@@ -1,7 +1,7 @@
-name: Time the dedicated MIPS operand pass across real programs, check public APIs and require identical six-backend products
+name: Time dedicated MIPS operand access, verify populated ties and compare every mixed-architecture product object
 on:
   push:
-    branches: [codex/mips-dedicated-exact-operand-pass]
+    branches: [codex/dedicated-mips-tie-lookup]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: c0dd4b7f60f55de69a91a4fbcd1f6834ef5a6387
+          ref: 1343e43d0897983fc5c50aea9d55464ecf0f80e5
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -46,7 +46,7 @@ jobs:
         if: runner.os == 'Linux' && matrix.profile == 'full'
         with:
           repository: NeverSight/NeverD
-          ref: e56cbd41ad935219fe977b156c7e1706c7e51862
+          ref: 45e670e2f868d9c0e542997062427b9b0b39ae8c
           path: neverd-config
           sparse-checkout: |
             cmake
@@ -60,6 +60,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: dedicated-mips-operand-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
+          name: dedicated-mips-tie-lookup-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.compiler }}
           path: evidence
           retention-days: 7
