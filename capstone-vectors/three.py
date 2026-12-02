@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'tail')
+    stages=('base', 'joint')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -36,11 +36,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         record_sections={sec.name:dict(bytes=sec['sh_size'],alignment=sec['sh_addralign'],sha256=hashlib.sha256(sec.data()).hexdigest()) for sec in record_obj.iter_sections() if sec['sh_flags'] & 2 and sec['sh_size']}
         save('record-sections-'+stage,record_sections)
         original=json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
-        active=platform.machine()=='x86_64' and stage=='tail'
+        active=platform.machine()=='x86_64' and stage=='joint'
         assert names==original+(['X86ATTRegisterOutput.c.o'] if active else []),(stage,names[-5:])
         import re,shlex
         row,=[x for x in json.loads((build/'compile_commands.json').read_bytes()) if Path(x['file']).name=='X86ATTInstPrinter.c']
         args=shlex.split(row['command']);assert ('-DX86_ATT_REGISTER_OUTPUT' in args)==active
+        ppc,=[x for x in json.loads((build/'compile_commands.json').read_bytes()) if Path(x['file']).name=='PPCInstPrinter.c']
+        assert ('-DCAPSTONE_USE_DIRECT_INT32_OUTPUT' in shlex.split(ppc['command']))==active
         reg=(base/'arch/X86/X86GenRegisterName.inc').read_text()
         (w/'original-att-register-names.inc').write_text(reg)
         n=len([x for x in re.search(r'RegAsmOffset\[\]\s*=\s*\{([^}]+)\}',reg)[1].split(',') if x.strip()])
@@ -89,7 +91,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta==({'X86ATTInstPrinter.c.o','X86ATTRegisterOutput.c.o'} if platform.machine()=='x86_64' else set()),(a,b,delta)
+        assert delta==({'X86ATTInstPrinter.c.o','X86ATTRegisterOutput.c.o','PPCInstPrinter.c.o'} if platform.machine()=='x86_64' else set()),(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
