@@ -1,7 +1,7 @@
-name: Validate i386 public VEX map 0F3A register scans in native domain
+name: Measure cold i386 VEX scan entries in native domain
 on:
   push:
-    branches: [codex/i386-map3-register-domain]
+    branches: [codex/i386-cold-edge-domain]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 9794e5b43203c7481439b1f4ff528222ed44c372
+          ref: 2def750142a1b20b6ffe9aff748e9a1c14e8ceeb
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 83dc7b08fa7d90dd8dfc483161840d124e67c7e0
+          ref: 3140ea7a6f534039de2c9e69804cc0578aa23e8b
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-map3-register-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-cold-edge-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
