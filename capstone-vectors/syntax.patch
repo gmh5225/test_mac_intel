@@ -1,17 +1,13 @@
-diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index c022129543341c80872186ecc30282b6ee58cfd4..0596a852e4ca9e14fd55002bed2b1b5a3f51c1be 100644
---- a/arch/X86/X86VectorFallback64.c
-+++ b/arch/X86/X86VectorFallback64.c
-@@ -173,6 +173,12 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *insn_size, bool batch)
- {
-+#ifdef X86_VEX3_MEMORY_RECORD
-+	/* These vector writers use Intel operand order. AT&T output goes
-+	 * directly to the configured instruction printer. */
-+	if (handle->syntax == CS_OPT_SYNTAX_ATT)
-+		goto fallback;
-+#endif
- 	if (size >= 7 && code[0] == 0x62 && code[5] >= 0xc0 &&
- 	    (code[1] & 0x9f) == 0x91 && code[4] >= 0x71 && code[4] <= 0x73 &&
- 	    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size) &&
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3b04df15d6da64bb31e0c79d8b8b67154da49cfd..86155c588a28b866d7861d6dda3c94ce272cc642 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1191,7 +1191,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
+         # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY;X86_EARLY_INTEL_PRINTER>")
+     endif()
+ endif()
+ add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${ALL_HEADERS})

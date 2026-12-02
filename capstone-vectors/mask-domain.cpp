@@ -59,7 +59,7 @@ int main(int argc,char **argv){
             observe(a, b, end, length, detail, counts);
         };
         for (unsigned flags=0; flags<256; ++flags)
-        for (unsigned op : {0x10u,0x11u,0x28u,0x29u,0x6fu,0x7fu,0x50u,0xd7u}) for (unsigned mr=0; mr<256; ++mr) {
+        for (unsigned op : {0x10u,0x11u,0x28u,0x29u,0x6fu,0x7fu,0x50u,0xd7u,0x6eu,0x7eu}) for (unsigned mr=0; mr<256; ++mr) {
             const uint8_t bytes[]{0xc5,uint8_t(flags),uint8_t(op),uint8_t(mr),0x80,0x45};
             for (unsigned n=0;n<=sizeof(bytes);++n) guard(bytes,n);
         }
@@ -67,7 +67,7 @@ int main(int argc,char **argv){
             const uint8_t bytes[]{0xc5,uint8_t(flags),uint8_t(op),uint8_t(0xc0|((op*19+flags)&63)),0x4d};
             for(unsigned n:{3u,4u,5u}) guard(bytes,n);
         }
-        for (unsigned op : {0x10u,0x11u,0x28u,0x29u,0x6fu,0x7fu,0x50u,0xd7u}) for (unsigned flags=0; flags<256; ++flags)
+        for (unsigned op : {0x10u,0x11u,0x28u,0x29u,0x6fu,0x7fu,0x50u,0xd7u,0x6eu,0x7eu}) for (unsigned flags=0; flags<256; ++flags)
         for (unsigned rxb=0; rxb<8; ++rxb) for (unsigned rm=0; rm<68; ++rm) {
             const uint8_t mem_forms[]{0x05,0x04,0x45,0x84};
             const unsigned mr = rm < 64 ? 0xc0 + rm : mem_forms[rm-64];
@@ -85,6 +85,16 @@ int main(int argc,char **argv){
             for (unsigned n=4; n<=sizeof(bytes); ++n) guard(bytes,n);
         }
 
+        for (auto syntax : {CS_OPT_SYNTAX_ATT, CS_OPT_SYNTAX_INTEL}) {
+            a.set(CS_OPT_SYNTAX,syntax); b.set(CS_OPT_SYNTAX,syntax);
+            for (unsigned op : {0x6eu,0x7eu,0x28u,0x50u,0xd7u})
+            for (unsigned rm=0;rm<256;++rm) {
+                const uint8_t c5[]{0xc5,0xf9,uint8_t(op),uint8_t(rm),0x62,0x30};
+                const uint8_t c4[]{0xc4,0x41,0xf9,uint8_t(op),uint8_t(rm),0x62,0x30};
+                for(unsigned n=0;n<=sizeof(c5);++n) guard(c5,n);
+                for(unsigned n=0;n<=sizeof(c4);++n) guard(c4,n);
+            }
+        }
     }
     std::printf("%" PRIu64 " %" PRIu64 " %" PRIu64 "\n",counts.attempts,counts.accepted,counts.details);
     return munmap(mem,2*page)!=0;
