@@ -64,6 +64,25 @@ index cd1d5aba68129c5c7c309920b885857cf5e3e181..d239c83d56912b6b7ccf533cdca1180a
  ifeq ($(sort $(CAPSTONE_ARCHS)),systemz)
  CFLAGS += -DCAPSTONE_SYSTEMZ_DEDICATED_MAPPING
  endif
+diff --git a/arch/Mips/MipsMapping.c b/arch/Mips/MipsMapping.c
+index f7f55e93c423d6a52b1a2678179cb5c4764fcce5..fff4145ab342e5fcf0f0a132cd18a4e96cd4845c 100644
+--- a/arch/Mips/MipsMapping.c
++++ b/arch/Mips/MipsMapping.c
+@@ -695,8 +695,13 @@ static cs_ac_type Mips_map_op_access(MCInst *MI, unsigned OpNum)
+ 			break;
+ 		}
+ 	}
++	const unsigned index = Mips_map_op_index(MI, OpNum);
++	return MI->tied_op_idx_size ?
++		       map_get_op_access(MI, index) :
++		       (cs_ac_type)map_indexed_operand(MI, index)->access;
++#else
++	return CS_AC_INVALID;
+ #endif
+-	return map_get_op_access(MI, Mips_map_op_index(MI, OpNum));
+ }
+ 
+ static void Mips_set_detail_op_mem_reg(MCInst *MI, unsigned OpNum, mips_reg Reg)
 diff --git a/arch/PowerPC/PPCInstPrinter.c b/arch/PowerPC/PPCInstPrinter.c
 index 047bd719853c9b19b687f69ef4fab35363df548e..0071d98f0d000edde22422e83914149af050adc3 100644
 --- a/arch/PowerPC/PPCInstPrinter.c

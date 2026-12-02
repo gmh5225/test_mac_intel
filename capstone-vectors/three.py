@@ -61,7 +61,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('record-sections-'+stage,record_sections)
         original=json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
         expected_extra=['X86Vex2MemoryOutput.c.o'] if platform.machine()=='aarch64' and stage=='memory' else []
-        assert [x for x in names if x not in expected_extra]==original and set(names)-set(original)==set(expected_extra)
+        wanted=json.loads((r/'aarch64-memory-members.json').read_bytes()) if expected_extra else original
+        assert names==wanted and set(names)-set(original)==set(expected_extra),(stage,names,wanted)
         save('members-'+stage,names)
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from public_clients import link
