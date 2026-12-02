@@ -14,7 +14,7 @@ def git(path,*args):return sp.check_output(['git','-C',path,*args],text=True).st
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 m=json.loads((r/'source.json').read_text());dev=m['dev']
 assert git(nd,'rev-parse','HEAD')==dev and git(cs,'rev-parse','HEAD')==m['checkout']
-assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('base', 'access', 'integer', 'both'))
+assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('base', 'integer', 'memory', 'both'))
 assert git(cs,'write-tree')==git(cs,'rev-parse','HEAD^{tree}')
 llvm=git(ll,'rev-parse','HEAD');remote=git(ll,'ls-remote','origin','refs/heads/main').split()[0];assert llvm==remote
 save('source',dict(m,llvm=llvm,main_at_start=remote,prebuilt=False))
@@ -67,7 +67,7 @@ try:
     assert 'NEVERD_LLVM_PREBUILT:BOOL=OFF'in (build/'CMakeCache.txt').read_text()
     command(['clang++','-std=c++20','-fsyntax-only','-I',nd/'include','-I',ll/'llvm/include','-I',build/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp'],'probe-compile-check',nd)
     targets=['NeverDX86DecodeDetailTests','NeverDX86MpxEncodingTests','NeverDX86NoIndexAddressTests']
-    stages=('base', 'access', 'integer', 'both')
+    stages=('base', 'integer', 'memory', 'both')
     results={};images={};object_sets={};tokens={}
     for stage in stages:
         git(cs,'read-tree','--reset','-u','HEAD')
@@ -87,13 +87,20 @@ try:
         objects={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest()for n in memberlist}
         object_sets[stage]=objects
         if stage!='base':
-            assert list(objects)==list(object_sets['base'])
-            changed={n for n in objects if objects[n]!=object_sets['base'][n]}
+            previous=object_sets['base']
+            wanted=list(previous)
             expected=set()
-            if stage in ('both','access') and 'access' in stages:
-                expected.add('MipsMapping.c.o')
-            if stage in ('both','integer') and os.uname().machine=='x86_64':
+            if stage in ('both','memory') and os.uname().machine=='aarch64':
+                leaf='X86Vex2MemoryOutput.c.o'
+                readers=['X86MemoryFallback32.c.o','X86RegisterFallback32.c.o','AliasPatternLookup.c.o',leaf]
+                wanted=[n for n in wanted if n not in readers]
+                i=wanted.index('X86Vex32Output.c.o')+1
+                wanted[i:i]=readers
+                expected.update(('X86Sse64Output.c.o',leaf))
+            if stage in ('both','integer') and 'integer' in stages and os.uname().machine=='x86_64':
                 expected.add('X86VexRegisterImmediate.c.o')
+            assert list(objects)==wanted,(stage,list(objects),wanted)
+            changed={n for n in objects.keys()|previous.keys() if objects.get(n)!=previous.get(n)}
             assert changed==expected,(stage,os.uname().machine,changed)
         images[stage]=dict(archive=sha(lib),program=sha(binary),members=memberlist);save('images',images)
         shutil.copy2(binary,t/(stage+'.exe'))

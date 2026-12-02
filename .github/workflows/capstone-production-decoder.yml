@@ -1,7 +1,7 @@
-name: Qualify independent and combined BMI2 and MIPS operand records in NeverD with the latest LLVM source
+name: Verify the ordered VEX2 memory reader in NeverD real decoding and formatting with the current LLVM fork built from source
 on:
   push:
-    branches: [codex/bmi2-mips-product]
+    branches: [codex/vex2-i386-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 787fdb1fad8bfc19e46427b94ecaa3c3dfeb0fac
+          ref: 346a64eda7ebd64d8220e7b0f97ecd59edf076e9
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -80,6 +80,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: bmi2-mips-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: vex2-i386-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
