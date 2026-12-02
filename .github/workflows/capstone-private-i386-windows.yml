@@ -1,7 +1,7 @@
 name: Exercise VEX register copy rows in eight end-user configurations
 on:
   push:
-    branches: [codex/packed-register-copy-portability]
+    branches: [codex/vex-general-register-copy-portability]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: ea569044bee3bd60a0ab16481803602b90d2710b
+          ref: 2def750142a1b20b6ffe9aff748e9a1c14e8ceeb
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: packed-register-copy-portability-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: vex-general-register-copy-portability-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
