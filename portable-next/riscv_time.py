@@ -30,7 +30,7 @@ def measure(rows, w, save):
         return list(map(int,sp.check_output(cmd,text=True).split()))
     data={}
     for row in rows:
-        assert row['arch']=='riscv64'
+        assert row['arch']=='mips64el'
         for mode in range(6):
             n=max(1,math.ceil(25e6/run('base',row,mode,1)[0]))
             expected=run('base',row,mode,n)[2:]
