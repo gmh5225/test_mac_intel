@@ -17,7 +17,7 @@ def measure(r,w,src,build,lib,stage,cases,save,domain=False):
 	    (code[pre-1] & 0x78) == 0x78 &&
 	    ((code[pre] == 0x50 || code[pre] == 0xd7) ||
 	     (code[pre] & 0xfe) == 0x10 || (code[pre] & 0xfe) == 0x28 ||
-	     (code[pre] & 0xef) == 0x6f))
+	     (code[pre] & 0xee) == 0x6e))
 		++probe_counts[1];
 '''+s[b:])
         s=originals[writer];mark='\tinsn->id = record->id;';assert s.count(mark)==1
