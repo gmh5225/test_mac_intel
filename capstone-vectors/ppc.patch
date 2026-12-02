@@ -1,68 +1,32 @@
-diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
-index a337d4a92..0206ccdd7 100644
---- a/arch/PowerPC/PPCDisassembler.c
-+++ b/arch/PowerPC/PPCDisassembler.c
-@@ -399,30 +399,25 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
- 			    void *Info)
- {
- #ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
--	/* Only these primary opcodes can reach a prefixed or extension decoder. */
--	if (BytesLen >= 4) {
--		const uint32_t word = readBytes32(MI, Bytes);
--		const unsigned major = word >> 26;
--		if (major != PPC_PREFIX_MAJOR &&
--		    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major))) {
--			*Size = 4;
--			return decodeInstruction_4(DecoderTable32, MI, word,
--						   Address, NULL);
--		}
-+	if (BytesLen < 4) {
-+		*Size = 0;
-+		return MCDisassembler_Fail;
- 	}
--#endif
--	// If this is an 8-byte prefixed instruction, handle it here.
--	// Note: prefixed instructions aren't technically 8-byte entities - the
--	// prefix
--	//       appears in memory at an address 4 bytes prior to that of the base
--	//       instruction regardless of endianness. So we read the two pieces and
--	//       rebuild the 8-byte instruction.
--	// TODO: In this function we call decodeInstruction several times with
--	//       different decoder tables. It may be possible to only call once by
--	//       looking at the top 6 bits of the instruction.
-+	const uint32_t word = readBytes32(MI, Bytes);
-+	const unsigned major = word >> 26;
-+	*Size = 4;
-+	if (major != PPC_PREFIX_MAJOR &&
-+	    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major)))
-+		return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
-+	/* A prefixed instruction stores its prefix first in either endianness. */
-+	if (major == PPC_PREFIX_MAJOR && BytesLen >= 8 &&
-+	    PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs)) {
-+		const uint32_t Prefix = word;
-+#else
- 	if (PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
- 	    BytesLen >= 8) {
- 		uint32_t Prefix = readBytes32(MI, Bytes);
-+#endif
- 		uint32_t BaseInst = readBytes32(MI, Bytes + 4);
- 		uint64_t Inst = BaseInst | (uint64_t)Prefix << 32;
- 		DecodeStatus result = decodeInstruction_4(DecoderTable64, MI,
-@@ -433,6 +428,9 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
- 		}
- 	}
+diff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c
+index f13ce0356af134184fcfc4db88f72c4dbfa9ec7f..300649cd878fd166c602de9f92cc5eb705d3fc2b 100644
+--- a/arch/PowerPC/PPCMapping.c
++++ b/arch/PowerPC/PPCMapping.c
+@@ -598,9 +598,10 @@ void PPC_set_detail_op_reg(MCInst *MI, unsigned OpNum, ppc_reg Reg)
+ 	CS_ASSERT_RET(!(map_get_op_type(MI, OpNum) & CS_OP_MEM));
+ 	CS_ASSERT_RET(map_get_op_type(MI, OpNum) == CS_OP_REG);
  
-+#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
-+	const uint32_t Inst = word;
-+#else
- 	// Get the four bytes of the instruction.
- 	*Size = 4;
- 	if (BytesLen < 4) {
-@@ -442,6 +440,7 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
+-	PPC_get_detail_op(MI, 0)->type = PPC_OP_REG;
+-	PPC_get_detail_op(MI, 0)->reg = Reg;
+-	PPC_get_detail_op(MI, 0)->access = map_get_op_access(MI, OpNum);
++	cs_ppc_op *op = PPC_get_detail_op(MI, 0);
++	op->type = PPC_OP_REG;
++	op->reg = Reg;
++	op->access = map_get_op_access(MI, OpNum);
+ 	PPC_inc_op_count(MI);
+ }
  
- 	// Read the instruction in the proper endianness.
- 	uint64_t Inst = readBytes32(MI, Bytes);
-+#endif
+@@ -614,9 +615,10 @@ void PPC_set_detail_op_imm(MCInst *MI, unsigned OpNum, int64_t Imm)
+ 	CS_ASSERT_RET(!(map_get_op_type(MI, OpNum) & CS_OP_MEM));
+ 	CS_ASSERT_RET(map_get_op_type(MI, OpNum) == CS_OP_IMM);
  
- 	if (PPC_fixedFeature(MI->csh->mode, PPC_FeatureQPX)) {
- 		DecodeStatus result = decodeInstruction_4(DecoderTableQPX32, MI,
+-	PPC_get_detail_op(MI, 0)->type = PPC_OP_IMM;
+-	PPC_get_detail_op(MI, 0)->imm = Imm;
+-	PPC_get_detail_op(MI, 0)->access = map_get_op_access(MI, OpNum);
++	cs_ppc_op *op = PPC_get_detail_op(MI, 0);
++	op->type = PPC_OP_IMM;
++	op->imm = Imm;
++	op->access = map_get_op_access(MI, OpNum);
+ 	PPC_inc_op_count(MI);
+ }
+ 

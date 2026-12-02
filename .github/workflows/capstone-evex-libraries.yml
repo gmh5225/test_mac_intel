@@ -1,7 +1,7 @@
-name: Measure packed register-name lengths in complete disassembly clients
+name: Measure MIPS and PowerPC operand field writes in complete multiarch clients
 on:
   push:
-    branches: [codex/att-packed-register-length]
+    branches: [codex/mips-ppc-operand-fields]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-packed-register-length-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mips-ppc-operand-fields-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

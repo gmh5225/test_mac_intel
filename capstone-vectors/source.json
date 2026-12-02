@@ -7,10 +7,16 @@
     "sha256": "444d1290459b4e947cb880567ae3a04d583b779934c3b1289c73d6ca34bb7340",
     "performance_stage": "b378d8727272aaf4b886c90410e43d9b053dae9a"
   },
-  "packed": {
+  "mips": {
     "parent": "0cb80bf5cb91d6e881763f68334536f55ce28eb3",
-    "commit": "d77833c4e469d07e19a61412ced669e2ad2bb7ae",
-    "tree": "b3de06a3fa8cc98dfc1abd8f838cda78dcef5dcc",
-    "sha256": "48d74748b99b5fa47ecdbeaccab6dad57fa713805501e8a40fb132d1c9bcb6e9"
+    "commit": "84ec43c0cc61bd8b9dc145d048be66049b5bcf6b",
+    "tree": "8654d9bb59115aeae64e653769ca324387c7ae4b",
+    "sha256": "b58ac4b3eef27af5a05166daebbbbd67bd70dd5a41b7765d43c4a279cdb020db"
+  },
+  "ppc": {
+    "parent": "0cb80bf5cb91d6e881763f68334536f55ce28eb3",
+    "commit": "0d6cc34293fbaf6d1bb2d959e4b15bdcad1e4f5e",
+    "tree": "ba87ed9e7073d65fc8aba422be93cf008baa33f5",
+    "sha256": "edfec557f84132b8aecf5dabed1d4eadb69cddff1485c40abfeca63f5425b804"
   }
 }

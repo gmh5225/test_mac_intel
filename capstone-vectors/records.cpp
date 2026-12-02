@@ -1,122 +1,78 @@
 #include <capstone/capstone.h>
-#include "arch/X86/X86ScanAdapter.h"
-#include <array>
-#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <dlfcn.h>
 #include <fstream>
 #include <iterator>
-#include <map>
-#include <string>
 #include <vector>
 
-extern "C" {
-unsigned long long path_count[3] = {};
-}
-using Counts = std::array<unsigned long long, 4>;
-struct Frequency {
-    Counts counts{};
-    std::string example;
+struct Api {
+	void *lib;
+	decltype(&cs_open) open;
+	decltype(&cs_option) opt;
+	decltype(&cs_disasm_iter) next;
+	decltype(&cs_regs_access) access;
+	decltype(&cs_errno) error;
+	decltype(&cs_close) close;
+	template<class T> T sym(const char *name) {
+		T p=reinterpret_cast<T>(dlsym(lib,name));
+		if (!p) std::exit(2);
+		return p;
+	}
+	explicit Api(const char *name):lib(dlopen(name,RTLD_LOCAL|RTLD_NOW)) {
+		if (!lib) { std::fprintf(stderr,"%s\n",dlerror());std::exit(3); }
+		open=sym<decltype(open)>("cs_open");opt=sym<decltype(opt)>("cs_option");next=sym<decltype(next)>("cs_disasm_iter");access=sym<decltype(access)>("cs_regs_access");error=sym<decltype(error)>("cs_errno");close=sym<decltype(close)>("cs_close");
+	}
 };
-
-static std::string form(const cs_insn &insn)
-{
-    const uint8_t *p = insn.bytes;
-    unsigned prefix = 0;
-    const char *family = "legacy";
-    if (p[0] == 0x62 && insn.size >= 6 && insn.id != X86_INS_BOUND) {
-        family = "evex"; prefix = 4;
-    } else if (p[0] == 0xc4 && insn.size >= 5 && insn.id != X86_INS_LES) {
-        family = "vex3"; prefix = 3;
-    } else if (p[0] == 0xc5 && insn.size >= 4 && insn.id != X86_INS_LDS) {
-        family = "vex2"; prefix = 2;
-    }
-    std::string result = insn.mnemonic;
-    result += '/';
-    result += family;
-    if (prefix && insn.id != X86_INS_VZEROUPPER && insn.id != X86_INS_VZEROALL)
-        result += p[prefix + 1] >= 0xc0 ? "/reg" : "/mem";
-    return result;
+int main(int argc,char **argv) {
+	if (argc!=5) return 2;
+	bool mips=std::strcmp(argv[4],"mips")==0;
+	if (!mips && std::strcmp(argv[4],"ppc")!=0) return 2;
+	const cs_arch arch=mips ? CS_ARCH_MIPS : CS_ARCH_PPC;
+	const std::vector<unsigned> modes=mips ?
+		std::vector<unsigned>{CS_MODE_MIPS32,CS_MODE_MIPS64,CS_MODE_MIPS16,CS_MODE_MICRO32R3,CS_MODE_MIPS32R6} :
+		std::vector<unsigned>{CS_MODE_32,CS_MODE_64,CS_MODE_32|CS_MODE_BOOKE};
+	Api a(argv[1]),b(argv[2]);std::ifstream input(argv[3],std::ios::binary);
+	std::vector<uint8_t> raw{std::istreambuf_iterator<char>(input),{}};
+	if(raw.empty())return 3;
+	unsigned long records=0,invalid=0,reads=0;
+	for (unsigned width : modes)
+	for (unsigned endian : {0u,unsigned(CS_MODE_BIG_ENDIAN)})
+	for (unsigned detail : {unsigned(CS_OPT_OFF),unsigned(CS_OPT_ON)})
+	for (unsigned output : {unsigned(CS_OPT_OFF),unsigned(CS_OPT_ON)}) {
+		cs_mode mode=cs_mode(width|endian);csh handles[2]={};
+		for (unsigned i=0;i<2;i++) {
+			Api &api=i?b:a;
+			if(api.open(arch,mode,&handles[i])!=CS_ERR_OK || api.opt(handles[i],CS_OPT_DETAIL,detail)!=CS_ERR_OK || api.opt(handles[i],CS_OPT_TEXT,output)!=CS_ERR_OK)return 4;
+		}
+		auto check=[&](const uint8_t *start,size_t n,uint64_t addr,unsigned poison) {
+			cs_insn insns[2];cs_detail details[2];size_t sizes[2]={n,n};const uint8_t *p[2]={start,start};uint64_t ip[2]={addr,addr};bool ok[2];cs_err errors[2];
+			for(unsigned i=0;i<2;i++) {
+				Api &api=i?b:a;
+				std::memset(&insns[i],poison,sizeof(cs_insn));std::memset(&details[i],poison,sizeof(cs_detail));
+				insns[i].detail=&details[i];ok[i]=api.next(handles[i],&p[i],&sizes[i],&ip[i],&insns[i]);errors[i]=api.error(handles[i]);
+				if(insns[i].detail!=&details[i])std::exit(5);
+				insns[i].detail=nullptr;
+			}
+			if(ok[0]!=ok[1]||errors[0]!=errors[1]||p[0]!=p[1]||sizes[0]!=sizes[1]||ip[0]!=ip[1]||std::memcmp(insns,insns+1,sizeof(cs_insn))||std::memcmp(details,details+1,sizeof(cs_detail))) {
+				std::fprintf(stderr,"operand record difference at %llx length %zu mode %u detail %u text %u\n",(unsigned long long)addr,n,unsigned(mode),detail,output);std::exit(6);
+			}
+			if(ok[0] && detail) {
+				cs_regs rs[2]{},ws[2]{};uint8_t nr[2]{},nw[2]{};
+				for(unsigned i=0;i<2;i++) { insns[i].detail=&details[i]; errors[i]=(i?b:a).access(handles[i],&insns[i],rs[i],nr+i,ws[i],nw+i); }
+				if(errors[0]!=errors[1]||nr[0]!=nr[1]||nw[0]!=nw[1]||std::memcmp(rs,rs+1,sizeof(cs_regs))||std::memcmp(ws,ws+1,sizeof(cs_regs)))std::exit(7);
+				reads++;
+			}
+			records++;invalid+=!ok[0];return ok[0]?size_t(p[0]-start):size_t(mips && (width==CS_MODE_MIPS16 || (width&CS_MODE_MICRO)) ? 2 : 4);
+		};
+		for (size_t off=0;off<raw.size();) off+=check(raw.data()+off,raw.size()-off,0x100000+off,off&255);
+		for (unsigned i=0;i<4096;i++) {
+			uint32_t word=0x9e3779b9u*(i+1);uint8_t bytes[4]={uint8_t(word),uint8_t(word>>8),uint8_t(word>>16),uint8_t(word>>24)};
+			for(unsigned n=0;n<=4;n++)check(bytes,n,0xffff0000+i,i&255);
+		}
+		a.close(handles);b.close(handles+1);
+	}
+	std::printf("%lu %lu %lu\n",records,invalid,reads);
 }
 
-int main(int argc, char **argv)
-{
-    if (argc != 6) return 2;
-    std::ifstream data_file(argv[1], std::ios::binary), ranges(argv[2]);
-    std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(data_file), {}};
-    if (!ranges || bytes.empty()) return 3;
-    csh h;
-    if (cs_open(CS_ARCH_X86, std::atoi(argv[3]) == 64 ? CS_MODE_64 : CS_MODE_32, &h)) return 4;
-    bool detail = std::atoi(argv[4]) != 0;
-    if (cs_option(h, CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF)) return 5;
-    if (std::atoi(argv[5]) == 2 && cs_option(h, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT)) return 5;
-    auto next = std::atoi(argv[5]) ? X86_disasmIterText : cs_disasm_iter;
-    cs_insn *s = cs_malloc(h);
-    if (!s) return 6;
-    std::map<std::string, Frequency> rows;
-    uint64_t valid = 0, invalid = 0, off, len, ip, hash = 1469598103934665603ULL;
-    auto mix = [&](uint64_t x) { hash = (hash ^ x) * 1099511628211ULL; };
-    while (ranges >> off >> len >> ip) {
-        if (off > bytes.size() || len > bytes.size() - off) return 7;
-        const uint8_t *p = bytes.data() + off;
-        size_t left = len;
-        while (left) {
-            const uint8_t *start = p;
-            const size_t available = left;
-            const uint64_t addr = ip;
-            for (auto &v : path_count) v = 0;
-            std::string key;
-            if (!next(h, &p, &left, &ip, s)) {
-                if (p != start || left != available || ip != addr) return 8;
-                ++invalid; ++p; --left; ++ip; mix(addr); mix(0);
-                key = "(invalid)";
-            } else {
-                if (!s->size || p != start + s->size || ip != addr + s->size || left != available - s->size) return 9;
-                ++valid; mix(addr); mix(s->size); mix(s->id);
-                for (const char *str : {s->mnemonic, s->op_str}) {
-                    for (; *str; ++str) mix(static_cast<uint8_t>(*str));
-                    mix(0);
-                }
-                if (detail) {
-                    cs_regs reads, writes;
-                    uint8_t nr, nw;
-                    if (cs_regs_access(h, s, reads, &nr, writes, &nw)) return 10;
-                    mix(nr); mix(nw);
-                    for (unsigned i = 0; i < nr; ++i) mix(reads[i]);
-                    for (unsigned i = 0; i < nw; ++i) mix(writes[i]);
-                    mix(s->detail->groups_count);
-                    for (unsigned i = 0; i < s->detail->groups_count; ++i) mix(s->detail->groups[i]);
-                    const cs_x86 &x = s->detail->x86;
-                    mix(x.eflags); mix(x.op_count);
-                    for (unsigned i = 0; i < x.op_count; ++i) {
-                        const cs_x86_op &op = x.operands[i];
-                        mix(op.type); mix(op.size); mix(op.access); mix(op.avx_zero_opmask);
-                        if (op.type == X86_OP_REG) mix(op.reg);
-                        if (op.type == X86_OP_IMM) mix(op.imm);
-                        if (op.type == X86_OP_MEM) {
-                            mix(op.mem.segment); mix(op.mem.base); mix(op.mem.index); mix(op.mem.scale); mix(op.mem.disp);
-                        }
-                    }
-                }
-                key = form(*s);
-            }
-            auto &row = rows[key];
-            ++row.counts[0];
-            for (unsigned i = 0; i < 3; ++i) {
-                if (path_count[i] > 1) return 11;
-                row.counts[i + 1] += path_count[i];
-            }
-            if (path_count[2] && row.example.empty()) {
-                for (unsigned i = 0; i < (key == "(invalid)" ? 1 : s->size); ++i) {
-                    char hex[3];
-                    std::snprintf(hex, sizeof(hex), "%02x", start[i]);
-                    row.example += hex;
-                }
-            }
-        }
-    }
-    std::printf("%llu %llu %llu\n", (unsigned long long)valid, (unsigned long long)invalid, (unsigned long long)hash);
-    for (const auto &[k, v] : rows)
-        std::printf("%s\t%llu\t%llu\t%llu\t%llu\t%s\n", k.c_str(), v.counts[0], v.counts[1], v.counts[2], v.counts[3], v.example.c_str());
-    cs_free(s, 1); cs_close(&h);
-}
