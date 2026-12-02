@@ -1,0 +1,526 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..78234c09e6f3346560a4a0dacc7039fcac6e0bbe 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -213,6 +213,10 @@ if(capstone_enabled_architectures STREQUAL "MIPS")
+     endif()
+ endif()
+ 
++if(capstone_enabled_architectures STREQUAL "PPC")
++    add_compile_definitions(CAPSTONE_USE_DIRECT_INT32_OUTPUT)
++endif()
++
+ if(capstone_enabled_architectures STREQUAL "SYSTEMZ")
+     add_compile_definitions(CAPSTONE_SYSTEMZ_DEDICATED_MAPPING)
+ endif()
+diff --git a/MCInst.c b/MCInst.c
+index 014715caa6a03759631970b2798a180c14e7ca53..fa4e6d0cfb2eb4751e28c91ad7881fe4ba0e86c4 100644
+--- a/MCInst.c
++++ b/MCInst.c
+@@ -103,6 +103,29 @@ bool MCInst_isPredicable(const MCInstrDesc *MIDesc)
+ 	return false;
+ }
+ 
++enum { MCINST_TIE_INDEX_MASK = 0x7f, MCINST_NOT_TIED = 0x80 };
++
++static void recordOperandTie(MCInst *MI, unsigned source, unsigned dest)
++{
++	uint8_t *slots = MI->tied_op_idx;
++	const unsigned old_dest = slots[source] & MCINST_TIE_INDEX_MASK;
++	assert(dest < MAX_MC_OPS && dest < MCINST_TIE_INDEX_MASK);
++	slots[source] = (uint8_t)((slots[source] & MCINST_NOT_TIED) | dest);
++	slots[dest] &= MCINST_TIE_INDEX_MASK;
++	if (source >= MI->tied_op_idx_size)
++		MI->tied_op_idx_size = (uint8_t)(source + 1);
++	if (old_dest == MCINST_TIE_INDEX_MASK || old_dest == dest)
++		return;
++
++	/* Replacing a tie keeps its old destination marked if another
++	 * source still names it, including slots outside a shorter descriptor. */
++	for (unsigned i = 0; i < MI->tied_op_idx_size; ++i) {
++		if ((slots[i] & MCINST_TIE_INDEX_MASK) == old_dest)
++			return;
++	}
++	slots[old_dest] |= MCINST_NOT_TIED;
++}
++
+ /// Checks if tied operands exist in the instruction and sets
+ /// - The writeback flag in detail
+ /// - Saves the indices of the tied destination operands.
+@@ -129,9 +152,7 @@ void MCInst_handleWriteback(MCInst *MI, const MCInstrDesc *InstDescTable,
+ 				assert(0 &&
+ 				       "Maximum number of MC operands reached.");
+ 			}
+-			MI->tied_op_idx[i] = idx;
+-			if (i >= MI->tied_op_idx_size)
+-				MI->tied_op_idx_size = i + 1;
++			recordOperandTie(MI, i, (unsigned)idx);
+ 
+ 			if (MI->flat_insn->detail)
+ 				MI->flat_insn->detail->writeback = true;
+@@ -144,11 +165,7 @@ void MCInst_handleWriteback(MCInst *MI, const MCInstrDesc *InstDescTable,
+ bool MCInst_opIsTied(const MCInst *MI, unsigned OpNum)
+ {
+ 	assert(OpNum < MAX_MC_OPS && "Maximum number of MC operands exceeded.");
+-	for (unsigned i = 0; i < MI->tied_op_idx_size; ++i) {
+-		if (MI->tied_op_idx[i] == OpNum)
+-			return true;
+-	}
+-	return false;
++	return !(MI->tied_op_idx[OpNum] & MCINST_NOT_TIED);
+ }
+ 
+ /// Check if operand with OpNum is tying another operand
+@@ -156,7 +173,8 @@ bool MCInst_opIsTied(const MCInst *MI, unsigned OpNum)
+ bool MCInst_opIsTying(const MCInst *MI, unsigned OpNum)
+ {
+ 	assert(OpNum < MAX_MC_OPS && "Maximum number of MC operands exceeded.");
+-	return MI->tied_op_idx[OpNum] != -1;
++	return (MI->tied_op_idx[OpNum] & MCINST_TIE_INDEX_MASK) !=
++	       MCINST_TIE_INDEX_MASK;
+ }
+ 
+ /// Returns the value of the @MCInst operand at index @OpNum.
+diff --git a/MCInst.h b/MCInst.h
+index 911b255418618868db0dc5c0df4d062e0de2204f..966c8d85fbdc933c2c7d8dd3281f3f39de140b11 100644
+--- a/MCInst.h
++++ b/MCInst.h
+@@ -166,8 +166,9 @@ struct MCInst {
+ 	uint8_t x86_prefix[4];
+ 	uint8_t imm_size; // immediate size for X86_OP_IMM operand
+ 	bool writeback; // writeback for ARM
+-	int8_t tied_op_idx
+-		[MAX_MC_OPS]; ///< Tied operand indices. Index = Src op; Value: Dest op
++	/* Low seven bits name the slot's tie destination, or 0x7f for none.
++	 * A clear high bit means another operand ties to this slot. */
++	uint8_t tied_op_idx[MAX_MC_OPS];
+ 	// operand access index for list of registers sharing the same access right (for ARM)
+ 	uint8_t ac_idx;
+ 	uint8_t popcode_adjust; // Pseudo X86 instruction adjust
+@@ -319,6 +320,12 @@ bool MCInst_isPredicable(const MCInstrDesc *MIDesc);
+ void MCInst_handleWriteback(MCInst *MI, const MCInstrDesc *InstDescTable,
+ 			    unsigned tbl_size);
+ 
++static inline bool MCInst_operandHasTie(const MCInst *MI, unsigned OpNum)
++{
++	assert(OpNum < MAX_MC_OPS && "Maximum number of MC operands exceeded.");
++	return MI->tied_op_idx[OpNum] != UINT8_MAX;
++}
++
+ bool MCInst_opIsTied(const MCInst *MI, unsigned OpNum);
+ 
+ bool MCInst_opIsTying(const MCInst *MI, unsigned OpNum);
+diff --git a/Makefile b/Makefile
+index cd1d5aba68129c5c7c309920b885857cf5e3e181..d239c83d56912b6b7ccf533cdca1180a8842eb97 100644
+--- a/Makefile
++++ b/Makefile
+@@ -147,6 +147,10 @@ ifeq ($(sort $(CAPSTONE_ARCHS)),mips)
+ CFLAGS += -DCAPSTONE_MIPS_ONLY
+ endif
+ 
++ifeq ($(sort $(CAPSTONE_ARCHS)),powerpc)
++CFLAGS += -DCAPSTONE_USE_DIRECT_INT32_OUTPUT
++endif
++
+ ifeq ($(sort $(CAPSTONE_ARCHS)),systemz)
+ CFLAGS += -DCAPSTONE_SYSTEMZ_DEDICATED_MAPPING
+ endif
+diff --git a/Mapping.h b/Mapping.h
+index 5137d8fc7a628ad5833e3f4fe571c8dd2218d741..806aa3ee609ca752c3ae2b7c98c8eb3de5f6a1f6 100644
+--- a/Mapping.h
++++ b/Mapping.h
+@@ -108,7 +108,7 @@ mapping_get_op_type_diet(MCInst *MI, unsigned OpNum,
+ static inline cs_ac_type
+ mapping_operand_access(const MCInst *MI, unsigned OpNum, cs_ac_type access)
+ {
+-	if (MCInst_opIsTied(MI, OpNum) || MCInst_opIsTying(MI, OpNum)) {
++	if (MCInst_operandHasTie(MI, OpNum)) {
+ 		const cs_ac_type other = access == CS_AC_READ ? CS_AC_WRITE :
+ 								CS_AC_READ;
+ 		return (cs_ac_type)(access | other);
+diff --git a/arch/PowerPC/PPCInstPrinter.c b/arch/PowerPC/PPCInstPrinter.c
+index 047bd719853c9b19b687f69ef4fab35363df548e..0071d98f0d000edde22422e83914149af050adc3 100644
+--- a/arch/PowerPC/PPCInstPrinter.c
++++ b/arch/PowerPC/PPCInstPrinter.c
+@@ -29,6 +29,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
++#include "PPCOperandNumbers.h"
+ #include "../../utils.h"
+ #include "../../LEB128.h"
+ #include "../../Mapping.h"
+@@ -259,7 +260,7 @@ static inline void printU1ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U1ImmOperand, OpNo);
+ 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
+ 	CS_ASSERT(Value <= 1 && "Invalid u1imm argument!");
+-	printUInt32(O, (unsigned int)Value);
++	PPC_printUInt32(O, (unsigned int)Value);
+ }
+ 
+ static inline void printU2ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -267,7 +268,7 @@ static inline void printU2ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U2ImmOperand, OpNo);
+ 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
+ 	CS_ASSERT(Value <= 3 && "Invalid u2imm argument!");
+-	printUInt32(O, (unsigned int)Value);
++	PPC_printUInt32(O, (unsigned int)Value);
+ }
+ 
+ static inline void printU3ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -275,7 +276,7 @@ static inline void printU3ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U3ImmOperand, OpNo);
+ 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
+ 	CS_ASSERT(Value <= 8 && "Invalid u3imm argument!");
+-	printUInt32(O, (unsigned int)Value);
++	PPC_printUInt32(O, (unsigned int)Value);
+ }
+ 
+ static inline void printU4ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -283,7 +284,7 @@ static inline void printU4ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U4ImmOperand, OpNo);
+ 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
+ 	CS_ASSERT(Value <= 15 && "Invalid u4imm argument!");
+-	printUInt32(O, (unsigned int)Value);
++	PPC_printUInt32(O, (unsigned int)Value);
+ }
+ 
+ static inline void printS5ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -291,7 +292,7 @@ static inline void printS5ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_S5ImmOperand, OpNo);
+ 	int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
+ 	Value = SignExtend32((Value), 5);
+-	printInt32(O, (int)Value);
++	PPC_printInt32(O, (int)Value);
+ }
+ 
+ static inline void printImmZeroOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -299,7 +300,7 @@ static inline void printImmZeroOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_ImmZeroOperand, OpNo);
+ 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
+ 	CS_ASSERT(Value == 0 && "Operand must be zero");
+-	printUInt32(O, (unsigned int)Value);
++	PPC_printUInt32(O, (unsigned int)Value);
+ }
+ 
+ static inline void printU5ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -307,7 +308,7 @@ static inline void printU5ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U5ImmOperand, OpNo);
+ 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
+ 	CS_ASSERT(Value <= 31 && "Invalid u5imm argument!");
+-	printUInt32(O, (unsigned int)Value);
++	PPC_printUInt32(O, (unsigned int)Value);
+ }
+ 
+ static inline void printU6ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -315,7 +316,7 @@ static inline void printU6ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U6ImmOperand, OpNo);
+ 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
+ 	CS_ASSERT(Value <= 63 && "Invalid u6imm argument!");
+-	printUInt32(O, (unsigned int)Value);
++	PPC_printUInt32(O, (unsigned int)Value);
+ }
+ 
+ static inline void printU7ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -323,7 +324,7 @@ static inline void printU7ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U7ImmOperand, OpNo);
+ 	unsigned int Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
+ 	CS_ASSERT(Value <= 127 && "Invalid u7imm argument!");
+-	printUInt32(O, (unsigned int)Value);
++	PPC_printUInt32(O, (unsigned int)Value);
+ }
+ 
+ // Operands of BUILD_VECTOR are signed and we use this to print operands
+@@ -334,7 +335,7 @@ static inline void printU8ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U8ImmOperand, OpNo);
+ 	unsigned char Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
+ 	CS_ASSERT(Value <= 255 && "Invalid u8imm argument!");
+-	printUInt32(O, (unsigned int)Value);
++	PPC_printUInt32(O, (unsigned int)Value);
+ }
+ 
+ static inline void printU10ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -342,7 +343,7 @@ static inline void printU10ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U10ImmOperand, OpNo);
+ 	unsigned short Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
+ 	CS_ASSERT(Value <= 1023 && "Invalid u10imm argument!");
+-	printUInt32(O, (unsigned short)Value);
++	PPC_printUInt32(O, (unsigned short)Value);
+ }
+ 
+ static inline void printU12ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -350,7 +351,7 @@ static inline void printU12ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U12ImmOperand, OpNo);
+ 	unsigned short Value = MCOperand_getImm(MCInst_getOperand(MI, (OpNo)));
+ 	CS_ASSERT(Value <= 4095 && "Invalid u12imm argument!");
+-	printUInt32(O, (unsigned short)Value);
++	PPC_printUInt32(O, (unsigned short)Value);
+ }
+ 
+ static inline void printS12ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -359,7 +360,7 @@ static inline void printS12ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	if (MCOperand_isImm(MCInst_getOperand(MI, OpNo))) {
+ 		int Imm = (int)MCOperand_getImm(MCInst_getOperand(MI, OpNo));
+ 		Imm = SignExtend32(Imm, 12);
+-		printInt32(O, Imm);
++		PPC_printInt32(O, Imm);
+ 	} else
+ 		printOperand(MI, OpNo, O);
+ }
+@@ -380,7 +381,7 @@ static inline void printS16ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ {
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_S16ImmOperand, OpNo);
+ 	if (MCOperand_isImm(MCInst_getOperand(MI, (OpNo))))
+-		printInt32(O, (short)MCOperand_getImm(
++		PPC_printInt32(O, (short)MCOperand_getImm(
+ 				      MCInst_getOperand(MI, (OpNo))));
+ 	else
+ 		printOperand(MI, OpNo, O);
+@@ -402,7 +403,7 @@ static inline void printU16ImmOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ {
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_U16ImmOperand, OpNo);
+ 	if (MCOperand_isImm(MCInst_getOperand(MI, (OpNo))))
+-		printUInt32(O, (unsigned short)MCOperand_getImm(
++		PPC_printUInt32(O, (unsigned short)MCOperand_getImm(
+ 				       MCInst_getOperand(MI, (OpNo))));
+ 	else
+ 		printOperand(MI, OpNo, O);
+@@ -436,7 +437,7 @@ static inline void printBranchOperand(MCInst *MI, uint64_t Address,
+ 
+ 		if (Imm >= 0)
+ 			SStream_concat0(O, "+");
+-		printInt32(O, Imm);
++		PPC_printInt32(O, Imm);
+ 	}
+ }
+ 
+@@ -486,7 +487,7 @@ static inline void printcrbitm(MCInst *MI, unsigned OpNo, SStream *O)
+ 		RegNo = 7;
+ 		break;
+ 	}
+-	printUInt32(O, (0x80 >> RegNo));
++	PPC_printUInt32(O, (0x80 >> RegNo));
+ }
+ 
+ static inline void printMemRegImm(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -508,7 +509,7 @@ static inline void printMemRegImmHash(MCInst *MI, unsigned OpNo, SStream *O)
+ {
+ 	set_mem_access(MI, true);
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_MemRegImmHash, OpNo);
+-	printInt32(O, MCOperand_getImm(MCInst_getOperand(MI, (OpNo))));
++	PPC_printInt32(O, MCOperand_getImm(MCInst_getOperand(MI, (OpNo))));
+ 	SStream_concat0(O, "(");
+ 
+ 	printOperand(MI, OpNo + 1, O);
+@@ -640,7 +641,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
+ 			SStream_concat0(O, ", ");
+ 			printOperand(MI, 1, O);
+ 			SStream_concat(O, "%s", ", ");
+-			printUInt32(O, (unsigned int)SH);
++			PPC_printUInt32(O, (unsigned int)SH);
+ 			PPC_insert_detail_op_imm_at(MI, 2, SH, CS_AC_READ);
+ 
+ 			if (useAliasDetails)
+@@ -664,7 +665,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
+ 			SStream_concat0(O, ", ");
+ 			printOperand(MI, 1, O);
+ 			SStream_concat(O, "%s", ", ");
+-			printUInt32(O, (unsigned int)SH);
++			PPC_printUInt32(O, (unsigned int)SH);
+ 			PPC_insert_detail_op_imm_at(MI, 2, SH, CS_AC_READ);
+ 
+ 			if (useAliasDetails)
+@@ -696,7 +697,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
+ 		bool IsBookE =
+ 			PPC_fixedFeature(MI->csh->mode, PPC_FeatureBookE);
+ 		if (IsBookE && TH != 0 && TH != 16) {
+-			printUInt32(O, (unsigned int)TH);
++			PPC_printUInt32(O, (unsigned int)TH);
+ 			SStream_concat0(O, ", ");
+ 			PPC_set_detail_op_imm(MI, 0, TH);
+ 		}
+@@ -708,7 +709,7 @@ static void printInst(MCInst *MI, uint64_t Address, const char *Annot,
+ 
+ 		if (!IsBookE && TH != 0 && TH != 16) {
+ 			SStream_concat(O, "%s", ", ");
+-			printUInt32(O, (unsigned int)TH);
++			PPC_printUInt32(O, (unsigned int)TH);
+ 			PPC_set_detail_op_imm(MI, 0, TH);
+ 		}
+ 
+diff --git a/arch/PowerPC/PPCOperandNumbers.h b/arch/PowerPC/PPCOperandNumbers.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef311950a625eab1fcbe4bc07d3979ddcb77fa1e
+--- /dev/null
++++ b/arch/PowerPC/PPCOperandNumbers.h
+@@ -0,0 +1,44 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++#ifndef CS_PPC_OPERAND_NUMBERS_H
++#define CS_PPC_OPERAND_NUMBERS_H
++
++#include "../../SStream.h"
++
++#if defined(CAPSTONE_USE_DIRECT_INT32_OUTPUT) && !defined(CAPSTONE_DIET) && \
++	defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
++	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
++#include "../../cs_priv.h"
++
++static inline bool PPC_canPrintInt32(const SStream *ss)
++{
++	/* Reserve the complete signed hex spelling, including its terminator. */
++	return cs_vsnprintf == cs_default_vsnprintf &&
++	       ss->index <= sizeof(ss->buffer) - sizeof("-0x80000000") &&
++	       !(ss->markup_stream && ss->prefixed_by_markup);
++}
++
++static inline void PPC_printUInt32(SStream *ss, uint32_t value)
++{
++	if (PPC_canPrintInt32(ss))
++		printUInt64(ss, value);
++	else
++		printUInt32(ss, value);
++}
++
++static inline void PPC_printInt32(SStream *ss, int32_t value)
++{
++	if (PPC_canPrintInt32(ss)) {
++		if (ss->unsigned_num)
++			printUInt64(ss, (uint32_t)value);
++		else
++			printInt64(ss, value);
++	} else
++		printInt32(ss, value);
++}
++#else
++#define PPC_printUInt32 printUInt32
++#define PPC_printInt32 printInt32
++#endif
++
++#endif
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/CppTranslator.py b/suite/auto-sync/src/autosync/cpptranslator/CppTranslator.py
+old mode 100755
+new mode 100644
+index 37010f31774efa13969158ff421950899fa9134b..69b0070db6f396aeec91c4d060e88c29e5d41e1f
+--- a/suite/auto-sync/src/autosync/cpptranslator/CppTranslator.py
++++ b/suite/auto-sync/src/autosync/cpptranslator/CppTranslator.py
+@@ -482,7 +482,7 @@ class Translator:
+         default_kwargs = dict()
+         default_kwargs["tree"] = self.tree
+         default_kwargs["ts_cpp_lang"] = self.ts_cpp_lang
+-        if isinstance(patch, Includes) and self.current_src_path_in:
++        if isinstance(patch, (Includes, StreamOperations)) and self.current_src_path_in:
+             default_kwargs["filename"] = self.current_src_path_in.name
+         return default_kwargs
+ 
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/Tests/test_patches.py b/suite/auto-sync/src/autosync/cpptranslator/Tests/test_patches.py
+index 74b6dc6ee4ba6a339efd1c9271e549740586a45e..50bcffe153ce91192281e2e9e58836d6d6f38353 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/Tests/test_patches.py
++++ b/suite/auto-sync/src/autosync/cpptranslator/Tests/test_patches.py
+@@ -633,6 +633,30 @@ public:
+         syntax = b"{ int y = 1; int x = 1; OS << x; }"
+         self.check_patching_result(patch, syntax, b"printInt32(OS, x);")
+ 
++    def test_powerpc_immediate_stream_casts(self):
++        patch = StreamOperations(0, "PPC")
++        for typ, writer in (
++            (b"int", b"PPC_printInt32"),
++            (b"short", b"PPC_printInt32"),
++            (b"unsigned", b"PPC_printUInt32"),
++            (b"unsigned int", b"PPC_printUInt32"),
++            (b"unsigned short", b"PPC_printUInt32"),
++            (b"const char *", b"SStream_concat0"),
++        ):
++            operand = b"(" + typ + b")Value"
++            self.check_patching_result(
++                patch, b"{ O << " + operand + b"; }",
++                writer + b"(O, " + operand + b");", filename="PPCInstPrinter.cpp",
++            )
++        self.check_patching_result(
++            patch, b"{ int Value = 1; O << Value; }",
++            b"PPC_printInt32(O, Value);", filename="PPCInstPrinter.cpp",
++        )
++        self.check_patching_result(
++            patch, b"{ int Value = 1; O << Value; }",
++            b"printInt32(O, Value);", filename="PPCDisassembler.cpp",
++        )
++
+     def test_arm_formatted_literal(self):
+         suffix = b'SStream_concat0(O, markup(">"));'
+         self.check_patching_result(
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/patches/Includes.py b/suite/auto-sync/src/autosync/cpptranslator/patches/Includes.py
+index 10def3d37151ef51b17bb7a2cd4e4b62a7020221..144b380cf7a6e91a0bebb81bd114f2a83efe856a 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/patches/Includes.py
++++ b/suite/auto-sync/src/autosync/cpptranslator/patches/Includes.py
+@@ -131,7 +131,8 @@ def get_PPC_includes(filename: str) -> bytes:
+             )
+         case "PPCInstPrinter.cpp":
+             return (
+-                b'#include "../../LEB128.h"\n'
++                b'#include "PPCOperandNumbers.h"\n'
++                + b'#include "../../LEB128.h"\n'
+                 + b'#include "../../MCInst.h"\n'
+                 + b'#include "../../MCInstrDesc.h"\n'
+                 + b'#include "../../MCInstPrinter.h"\n'
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/patches/StreamOperation.py b/suite/auto-sync/src/autosync/cpptranslator/patches/StreamOperation.py
+index 113e716d938c84daf07a803862baba2f5488f702..81a99760a264dc34ab9fc0799196a14964fcfb57 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/patches/StreamOperation.py
++++ b/suite/auto-sync/src/autosync/cpptranslator/patches/StreamOperation.py
+@@ -104,7 +104,18 @@ class StreamOperations(Patch):
+             string_ops.clear()
+ 
+         last_op_text = get_text(src, last_op.start_byte, last_op.end_byte)
+-        if last_op.type == "char_literal":
++        ppc_printer = self.arch == "PPC" and kwargs.get("filename") == "PPCInstPrinter.cpp"
++        if ppc_printer and last_op.type == "cast_expression":
++            cast_type = get_text_from_node(src, last_op.child_by_field_name("type"))
++            writer = {
++                b"int": b"PPC_printInt32",
++                b"short": b"PPC_printInt32",
++                b"unsigned": b"PPC_printUInt32",
++                b"unsigned int": b"PPC_printUInt32",
++                b"unsigned short": b"PPC_printUInt32",
++            }.get(cast_type, b"SStream_concat0")
++            res += writer + b"(" + s_name + b", " + last_op_text + b");"
++        elif last_op.type == "char_literal":
+             res += (
+                 b"SStream_concat0("
+                 + s_name
+@@ -135,7 +146,8 @@ class StreamOperations(Patch):
+                 typ = get_text_from_node(src, query_result[0][1]["typ"][-1])
+                 match typ:
+                     case b"int":
+-                        res += b"printInt32(" + s_name + b", " + last_op_text + b");"
++                        writer = b"PPC_printInt32" if ppc_printer else b"printInt32"
++                        res += writer + b"(" + s_name + b", " + last_op_text + b");"
+                     case b"int64_t":
+                         res += b"printInt64(" + s_name + b", " + last_op_text + b");"
+                     case _:
+diff --git a/suite/synctools/operand_writeback.py b/suite/synctools/operand_writeback.py
+index 9ae0850422507c57e290cab303994be7fe5d80be..3d4226fcfa61fdaa32fb48b0a81f6ee67ee9dc0c 100644
+--- a/suite/synctools/operand_writeback.py
++++ b/suite/synctools/operand_writeback.py
+@@ -10,7 +10,7 @@ import re
+ ROOT = Path(__file__).resolve().parents[2]
+ # An unflagged traversal must perform no writes. Review the owning helper when
+ # its implementation changes; flagged instructions still use that helper.
+-WRITEBACK_BODY = "0f34dacc20441f8f80eedeb7280867aee0526c0b44fe395a1a16f587f1654f1d"
++WRITEBACK_BODY = "f3a0f2a9bc7746ad1986587798283dad0556c2422eea92448b60569e7213c617"
+ 
+ 
+ def require(condition, message):
+diff --git a/tests/unit/mcinst.c b/tests/unit/mcinst.c
+index e2d16749c2ea85578d365141eb33d23798ca706d..607b2ae21fb80c6f26d789642516267824e075bf 100644
+--- a/tests/unit/mcinst.c
++++ b/tests/unit/mcinst.c
+@@ -11,7 +11,9 @@ static bool check_ties(const MCInst *MI, uint64_t tied, uint64_t tying)
+ {
+ 	for (unsigned i = 0; i < MAX_MC_OPS; ++i) {
+ 		if (MCInst_opIsTied(MI, i) != !!(tied & (UINT64_C(1) << i)) ||
+-		    MCInst_opIsTying(MI, i) != !!(tying & (UINT64_C(1) << i))) {
++		    MCInst_opIsTying(MI, i) != !!(tying & (UINT64_C(1) << i)) ||
++		    MCInst_operandHasTie(MI, i) !=
++			    !!((tied | tying) & (UINT64_C(1) << i))) {
+ 			fprintf(stderr,
+ 				"Unexpected tie membership at operand %u\n", i);
+ 			return false;

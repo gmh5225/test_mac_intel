@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'owned')
+    stages=('base', 'ties')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -78,7 +78,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta=={'X86DisassemblerDecoder.c.o'},(a,b,delta)
+        assert {'MCInst.c.o','RISCVMapping.c.o'} <= delta and not any(n.startswith('X86') for n in delta),(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
@@ -87,6 +87,18 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     public_clients.compare(w,cases,save,stages)
     from foreign_program import compare
     compare(r,w,save)
+    get('clang++','-O2','-std=c++17','-I',base/'include',r/'ties-records.cpp','-ldl','-o',w/'ties-records')
+    record_proofs={}
+    for name in ('arm','arm64','mips64el','ppc64el','riscv64'):
+        raw=w/(name+'-ls.text');assert raw.is_file()
+        nums=list(map(int,get(w/'ties-records',w/'base-abi.so',w/'ties-abi.so',raw,name).split()))
+        assert len(nums)==3 and min(nums)>0 and nums[0]>80000,(name,nums)
+        record_proofs[name]=nums
+    save('tie-records',record_proofs)
+    get('clang','-O2','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',r/'membership.c',lib,'-o',w/'tie-history')
+    checks=int(get(w/'tie-history'));assert checks==4915200
+    save('tie-history',dict(directional_and_access=checks))
+
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
     for case,(mode,f,index,bits)in cases.items():
         engines=('capstone','private','iced','fast')if mode else ('capstone','private','iced')
