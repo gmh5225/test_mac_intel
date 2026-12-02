@@ -61,9 +61,9 @@ def classify(ins,host):
         if re.search(r'\[x29(?:,|\])',ins):return 'frame-register'
     return 'other-address'
 
-def collect(r,w,src,build,lib,iced,flags,save,manifest,cases):
+def collect(r,w,src,build,lib,iced,flags,save,manifest,cases,e):
     host=platform.machine();runner=w/'runner';bias,symbol,ins=layout(runner)
-    e=json.loads((r/'base-images.json').read_bytes())[host]
+    assert hashlib.sha256(lib.read_bytes()).hexdigest()==e['archive']
     assert hashlib.sha256(runner.read_bytes()).hexdigest()==e['score_program']
     so=w/'epoch.so';sp.run(['clang','-std=c11','-O2','-fPIC','-shared',r/'epoch.c','-ldl','-o',so],check=True)
     path=w/'writes.profile';out={}
