@@ -1,7 +1,7 @@
-name: Count ordinary feature printer calls, exercise extension and ordinary opcodes, and measure real public and NeverD x86 workloads
+name: Isolate the effect of the public feature-printer position on scalar i386 and vector workloads for both decoder APIs
 on:
   push:
-    branches: [codex/feature-printer-boundary]
+    branches: [codex/feature-printer-i386-order]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -11,9 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
@@ -60,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: feature-printer-boundary-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: feature-printer-i386-order-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
