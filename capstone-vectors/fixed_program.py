@@ -7,7 +7,7 @@ import shutil
 
 class FixedProgram:
     def __init__(self, work, stem, save):
-        stages = ('base', 'joint')
+        stages = ('base', 'leaf')
         digest = lambda data: hashlib.sha256(data).hexdigest()
         raw = {}
         for stage in stages:
@@ -17,6 +17,7 @@ class FixedProgram:
             from writer_layout import capture
             save('layout-'+stem+'-'+stage,capture(work/(stem+'-'+stage)))
         size=max(map(len,raw.values()))
+        if __import__("platform").machine()=="x86_64":size=max(size, {'score': 19517128, 'att': 19517128, 'api': 13012824, 'foreign': 13012720}[stem])
         padded={k:v+bytes(size-len(v)) for k,v in raw.items()}
         self.data={k:memoryview(v)for k,v in padded.items()}
         spans=[]

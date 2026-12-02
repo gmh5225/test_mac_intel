@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'joint')
+    stages=('base', 'leaf')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -36,13 +36,23 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         record_sections={sec.name:dict(bytes=sec['sh_size'],alignment=sec['sh_addralign'],sha256=hashlib.sha256(sec.data()).hexdigest()) for sec in record_obj.iter_sections() if sec['sh_flags'] & 2 and sec['sh_size']}
         save('record-sections-'+stage,record_sections)
         original=json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
-        active=platform.machine()=='x86_64' and stage=='joint'
+        active=platform.machine()=='x86_64' and stage=='leaf'
         assert names==original+(['X86ATTRegisterOutput.c.o'] if active else []),(stage,names[-5:])
         import re,shlex
         row,=[x for x in json.loads((build/'compile_commands.json').read_bytes()) if Path(x['file']).name=='X86ATTInstPrinter.c']
         args=shlex.split(row['command']);assert ('-DX86_ATT_REGISTER_OUTPUT' in args)==active
         ppc,=[x for x in json.loads((build/'compile_commands.json').read_bytes()) if Path(x['file']).name=='PPCInstPrinter.c']
         assert ('-DCAPSTONE_USE_DIRECT_INT32_OUTPUT' in shlex.split(ppc['command']))==active
+        assert ('-DCAPSTONE_PPC_OUTLINE_INT32' in shlex.split(ppc['command']))==active
+        ppc_obj=ELFFile(BytesIO(sp.check_output(['ar','p',lib,'PPCInstPrinter.c.o'])))
+        member={sec.name:[sec['sh_size'],hashlib.sha256(sec.data()).hexdigest()] for sec in ppc_obj.iter_sections() if sec['sh_flags']&2 and sec['sh_size']}
+        assert ('.cs_ppc_operand_numbers' in member)==active
+        save('powerpc-sections-'+stage,member)
+        if active:
+            sp.run(['clang','-O2','-DCAPSTONE_USE_SYS_DYN_MEM','-DCAPSTONE_USE_DIRECT_INT32_OUTPUT','-DCAPSTONE_PPC_OUTLINE_INT32','-I',base,'-I',base/'include','-I',r,r/'states.c',lib,'-o',w/'ppc-states'],check=True)
+            count=list(map(int,get(w/'ppc-states').split()));assert count==[3948000,1398720],count
+            save('ppc-stream',count)
+
         reg=(base/'arch/X86/X86GenRegisterName.inc').read_text()
         (w/'original-att-register-names.inc').write_text(reg)
         n=len([x for x in re.search(r'RegAsmOffset\[\]\s*=\s*\{([^}]+)\}',reg)[1].split(',') if x.strip()])
@@ -149,5 +159,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     sums=block.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);sums[0]+=v[0];sums[1]+=v[1]
                 blocks.append(block)
             reports[name+'/'+str(detail)]=dict(reps=reps,checksum=next(iter(digests.values())),blocks=blocks);save('att-timings',reports)
+    if platform.machine()=='x86_64':
+        from timing import run_guard
+        run_guard(r,w,save,cases)
     save('complete',dict(complete=True,rows=len(cycles),images=images,neverd=m['neverd'],iced=m['iced_revision'],isa=platform.machine(),cpu=get('lscpu')))
 
