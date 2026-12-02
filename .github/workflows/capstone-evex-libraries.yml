@@ -1,7 +1,7 @@
-name: Test the i386 scan layout independently of the RISC-V formatter
+name: Separate RISC-V register spelling from formatter placement on two host architectures
 on:
   push:
-    branches: [codex/riscv-pe32-scan-alignment]
+    branches: [codex/riscv-formatter-linked-position]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-pe32-scan-alignment-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-formatter-linked-position-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

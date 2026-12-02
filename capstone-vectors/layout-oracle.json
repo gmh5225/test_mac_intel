@@ -1,0 +1,32 @@
+{
+  "x86_64": {
+    "base": {
+      "start": 7153376,
+      "foreign": "f5a53781087e3f4ebe691298b9afb993ba16f29d60e54c1e576eb8e718b242cb",
+      "score": "0600c2dfd8213fce53b80503d13759bbba5d5fcbf648997dc5f3d1cedcbb3659",
+      "size": 260
+    },
+    "bank": {
+      "start": 7153200,
+      "foreign": "fbc0e55a2cc91823e2b25d2a2712a9fe05eafe3a30a560c92b278bd62675294f",
+      "score": "4083525f5283e3084b46046cb3856d5ef2d3e2bae11d327ee940f856b26a8911",
+      "size": 260
+    },
+    "alignment": 256
+  },
+  "aarch64": {
+    "base": {
+      "start": 6963388,
+      "foreign": "b7dd1fcb8bf9060d1199c53013b33c6eeb66f7076d1d0bba6e02eb52287cdd2d",
+      "score": "dbc571dde477f30837ce67b514f9d0ba85e4fda8ec50056a69f51bdc550503f5",
+      "size": 292
+    },
+    "bank": {
+      "start": 6963468,
+      "foreign": "11da95d3803ac86b86d6a9d1b392b9edeea8624af162bbe2df8a590d7e130020",
+      "score": "e229ee6e94acbbe5fa4baf59d11d2c3f92b6b4bf48dfed9a39e3375d7a6d70fe",
+      "size": 292
+    },
+    "alignment": 512
+  }
+}
