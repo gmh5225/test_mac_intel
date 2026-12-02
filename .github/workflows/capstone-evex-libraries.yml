@@ -1,7 +1,7 @@
-name: Compare normal and register-preserving full record calls in the actual multiarch library
+name: Measure one-copy ARM detail construction in complete disassembly clients
 on:
   push:
-    branches: [codex/full-record-call]
+    branches: [codex/arm-detail-default-record]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: full-record-call-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: arm-detail-default-record-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

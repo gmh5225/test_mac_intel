@@ -1,14 +1,133 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index fb04a70d815ca802d906398141deaffeafd5e1b0..b09c5c84a416b4a62e41b9806c63334080901a14 100644
+index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..a0436cea19be602dbfd6cb22d6367f02b8ddf748 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1158,6 +1158,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     endif()
-     if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-         set(capstone_mixed_public_output ON)
-+        set_property(SOURCE arch/X86/X86Vex32Output.c arch/X86/X86Sse64Output.c
-+            arch/X86/X86PublicOutput.c APPEND PROPERTY COMPILE_DEFINITIONS
-+            "$<$<CONFIG:Release>:CAPSTONE_X86_DIRECT_PUBLIC_RECORD>")
-         set_property(SOURCE arch/X86/X86ImmediateOutput.c arch/X86/X86MemoryOutput.c
-             arch/X86/X86OutputIterator.c arch/X86/X86VectorOutput.c
-             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_OUTPUT_SECTIONS>")
+@@ -190,7 +190,7 @@ if(capstone_enabled_architectures STREQUAL "XCORE")
+ endif()
+ 
+ if(capstone_enabled_architectures STREQUAL "ARM")
+-    add_compile_definitions(CAPSTONE_ARM_ONLY CAPSTONE_ARM_COPY_OPERAND_DEFAULTS CAPSTONE_ARM_INIT_CONSTRUCTED_OPERANDS)
++    add_compile_definitions(CAPSTONE_ARM_ONLY CAPSTONE_ARM_INIT_CONSTRUCTED_OPERANDS)
+     # These two callers select real or alias operands during each ARM print.
+     if(NOT CAPSTONE_BUILD_DIET AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+        AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
+diff --git a/Makefile b/Makefile
+index cd1d5aba68129c5c7c309920b885857cf5e3e181..9b50f2db1d20ad0d2e97da18833ce5185b4e966f 100644
+--- a/Makefile
++++ b/Makefile
+@@ -140,7 +140,7 @@ endif
+ endif
+ 
+ ifeq ($(sort $(CAPSTONE_ARCHS)),arm)
+-CFLAGS += -DCAPSTONE_ARM_ONLY -DCAPSTONE_ARM_COPY_OPERAND_DEFAULTS
++CFLAGS += -DCAPSTONE_ARM_ONLY
+ endif
+ 
+ ifeq ($(sort $(CAPSTONE_ARCHS)),mips)
+diff --git a/arch/ARM/ARMMapping.c b/arch/ARM/ARMMapping.c
+index ce60741e00745847840b507e18459067c580594c..6bd3bde7f77d3c4378b16c7ae23c9cb332d7ab47 100644
+--- a/arch/ARM/ARMMapping.c
++++ b/arch/ARM/ARMMapping.c
+@@ -997,86 +997,39 @@ void ARM_reg_access(const cs_insn *insn, cs_regs regs_read,
+ }
+ #endif
+ 
+-#if defined(CAPSTONE_ARM_COPY_OPERAND_DEFAULTS) || defined(ARM_GNU_MIXED_SCAN)
+-/* Unused operands have observable invalid indices and zeroed padding too. */
++/* The public detail prefix and all 36 ARM slots have defined defaults,
++ * including the invalid indices in unused operands. */
+ #define ARM_EMPTY_OP \
+ 	{ .vector_index = -1, .type = ARM_OP_INVALID, .neon_lane = -1 }
+ #define ARM_FOUR_EMPTY_OPS \
+ 	ARM_EMPTY_OP, ARM_EMPTY_OP, ARM_EMPTY_OP, ARM_EMPTY_OP
+-static const cs_arm_op arm_empty_operands[] = {
+-	ARM_FOUR_EMPTY_OPS, ARM_FOUR_EMPTY_OPS, ARM_FOUR_EMPTY_OPS,
+-	ARM_FOUR_EMPTY_OPS, ARM_FOUR_EMPTY_OPS, ARM_FOUR_EMPTY_OPS,
+-	ARM_FOUR_EMPTY_OPS, ARM_FOUR_EMPTY_OPS, ARM_FOUR_EMPTY_OPS
++static const cs_detail arm_default_detail = {
++	.arm = {
++		.cc = ARMCC_UNDEF,
++		.vcc = ARMVCC_None,
++		.operands = {
++			ARM_FOUR_EMPTY_OPS, ARM_FOUR_EMPTY_OPS, ARM_FOUR_EMPTY_OPS,
++			ARM_FOUR_EMPTY_OPS, ARM_FOUR_EMPTY_OPS, ARM_FOUR_EMPTY_OPS,
++			ARM_FOUR_EMPTY_OPS, ARM_FOUR_EMPTY_OPS, ARM_FOUR_EMPTY_OPS,
++		},
++	},
+ };
+ #undef ARM_FOUR_EMPTY_OPS
+ #undef ARM_EMPTY_OP
+-/* Capstone builds as C99, including with MSVC. */
+-typedef char ARMOperandDefaultsCoverSlots
+-	[ARR_SIZE(arm_empty_operands) == NUM_ARM_OPS ? 1 : -1];
+-typedef char ARMOperandDefaultsCoverTail
+-	[offsetof(cs_arm, operands) + sizeof(arm_empty_operands) ==
+-			 sizeof(cs_arm) ?
+-		 1 :
+-		 -1];
+ 
+-void ARM_setup_op(cs_arm_op *op)
+-{
+-	memcpy(op, arm_empty_operands, sizeof(*op));
+-}
+-
+-void ARM_init_cs_detail(MCInst *MI)
+-{
+-	if (!detail_is_set(MI))
+-		return;
+-	cs_detail *detail = get_detail(MI);
+-	memset(detail, 0,
+-	       offsetof(cs_detail, arm) + offsetof(cs_arm, operands));
+-	detail->arm.cc = ARMCC_UNDEF;
+-	detail->arm.vcc = ARMVCC_None;
+-	memcpy(detail->arm.operands, arm_empty_operands,
+-	       sizeof(arm_empty_operands));
+-}
+-#else
+-#if defined(CAPSTONE_ARM_AARCH64_MIPS_X86) && defined(__linux__) && \
+-	defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__)
+-#define ARM_INIT_CLEARED_OPERANDS
+-#endif
+-
+-static inline void ARM_set_op_defaults(cs_arm_op *op)
+-{
+-#ifndef ARM_INIT_CLEARED_OPERANDS
+-	op->type = ARM_OP_INVALID;
+-#endif
+-	op->vector_index = -1;
+-	op->neon_lane = -1;
+-}
++typedef char ARMOperandDefaultsCoverSlots[NUM_ARM_OPS == 36 ? 1 : -1];
+ 
+ void ARM_setup_op(cs_arm_op *op)
+ {
+-	memset(op, 0, sizeof(cs_arm_op));
+-	ARM_set_op_defaults(op);
++	memcpy(op, arm_default_detail.arm.operands, sizeof(*op));
+ }
+ 
+ void ARM_init_cs_detail(MCInst *MI)
+ {
+-	if (detail_is_set(MI)) {
+-		unsigned int i;
+-
+-		memset(get_detail(MI), 0,
++	if (detail_is_set(MI))
++		memcpy(get_detail(MI), &arm_default_detail,
+ 		       offsetof(cs_detail, arm) + sizeof(cs_arm));
+-
+-		for (i = 0; i < ARR_SIZE(ARM_get_detail(MI)->operands); i++)
+-#ifdef ARM_INIT_CLEARED_OPERANDS
+-			ARM_set_op_defaults(&ARM_get_detail(MI)->operands[i]);
+-#else
+-			ARM_setup_op(&ARM_get_detail(MI)->operands[i]);
+-#endif
+-		ARM_get_detail(MI)->cc = ARMCC_UNDEF;
+-		ARM_get_detail(MI)->vcc = ARMVCC_None;
+-	}
+ }
+-#undef ARM_INIT_CLEARED_OPERANDS
+-#endif
+ 
+ static uint64_t t_add_pc(MCInst *MI, uint64_t v)
+ {
