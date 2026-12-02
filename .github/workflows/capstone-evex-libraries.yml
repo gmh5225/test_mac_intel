@@ -1,7 +1,7 @@
-name: Measure complete builtin 32-bit numeric output in real multi-architecture programs
+name: Test public output splitting on initialized mnemonic bytes across real x86 and foreign instruction records
 on:
   push:
-    branches: [codex/builtin-32-bit-numbers]
+    branches: [codex/eight-byte-mnemonic-split]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: builtin-32-bit-numbers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: eight-byte-mnemonic-split-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

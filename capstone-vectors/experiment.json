@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Require faster real 32-bit numeric output on foreign architectures and compare all Intel, AT&T, public and foreign guard cases.",
+  "criteria": "Compare a bounded eight-byte mnemonic partition against the corrected full native source on x86 and unchanged Arm hosts, including actual PE32, PE64, SIMD and guest images.",
   "previous_tree": "b54ddf4bcab21ae9564a5bb0349e99a6d52adad3",
-  "base_commit": "0cb80bf5cb91d6e881763f68334536f55ce28eb3",
-  "source_patch_sha256": "444d1290459b4e947cb880567ae3a04d583b779934c3b1289c73d6ca34bb7340"
+  "base_commit": "701856403ffd15634dcab247f655a2069086e3e2",
+  "source_patch_sha256": "bd553b06819e5dd5aca51ae626421b465c6e171615612079922b997bf1e0c5a3"
 }
