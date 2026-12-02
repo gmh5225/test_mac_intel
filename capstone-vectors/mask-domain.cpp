@@ -59,7 +59,7 @@ int main(int argc,char **argv){
             observe(a, b, end, length, detail, counts);
         };
         for (unsigned flags=0; flags<256; ++flags)
-        for (unsigned op : {0x6eu,0x7eu}) for (unsigned mr=0; mr<256; ++mr) {
+        for (unsigned op : {0x10u,0x11u,0x28u,0x29u,0x6fu,0x7fu,0x50u,0xd7u}) for (unsigned mr=0; mr<256; ++mr) {
             const uint8_t bytes[]{0xc5,uint8_t(flags),uint8_t(op),uint8_t(mr),0x80,0x45};
             for (unsigned n=0;n<=sizeof(bytes);++n) guard(bytes,n);
         }
@@ -67,7 +67,7 @@ int main(int argc,char **argv){
             const uint8_t bytes[]{0xc5,uint8_t(flags),uint8_t(op),uint8_t(0xc0|((op*19+flags)&63)),0x4d};
             for(unsigned n:{3u,4u,5u}) guard(bytes,n);
         }
-        for (unsigned op : {0x6eu,0x7eu}) for (unsigned flags=0; flags<256; ++flags)
+        for (unsigned op : {0x10u,0x11u,0x28u,0x29u,0x6fu,0x7fu,0x50u,0xd7u}) for (unsigned flags=0; flags<256; ++flags)
         for (unsigned rxb=0; rxb<8; ++rxb) for (unsigned rm=0; rm<68; ++rm) {
             const uint8_t mem_forms[]{0x05,0x04,0x45,0x84};
             const unsigned mr = rm < 64 ? 0xc0 + rm : mem_forms[rm-64];

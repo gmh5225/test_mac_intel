@@ -15,14 +15,13 @@ def measure(r,w,src,build,lib,stage,cases,save,domain=False):
 	if (size >= pre + 2 && (code[0] & 0xfe) == 0xc4 &&
 	    (pre == 2 || (code[1] & 31) == 1) && code[pre+1] >= 0xc0 &&
 	    (code[pre-1] & 0x78) == 0x78 &&
-	    ((pre == 2 && (code[pre] == 0x50 || code[pre] == 0xd7)) ||
+	    ((code[pre] == 0x50 || code[pre] == 0xd7) ||
 	     (code[pre] & 0xfe) == 0x10 || (code[pre] & 0xfe) == 0x28 ||
-	     (code[pre] & 0xee) == 0x6e))
+	     (code[pre] & 0xef) == 0x6f))
 		++probe_counts[1];
 '''+s[b:])
-        if stage!='base':
-            s=originals[writer];mark='\tinsn->id = record->id;';assert s.count(mark)==1
-            writer.write_text(s.replace(mark,'\textern unsigned long long probe_counts[4];\n\tif (prefix == 2 || (code[prefix] & 0xfe) == 0x10 || (code[prefix] & 0xfe) == 0x28 || (code[prefix] & 0xee) == 0x6e) ++probe_counts[2];\n'+mark))
+        s=originals[writer];mark='\tinsn->id = record->id;';assert s.count(mark)==1
+        writer.write_text(s.replace(mark,'\textern unsigned long long probe_counts[4];\n\tif (wide && !immediate) ++probe_counts[2];\n'+mark))
         rebuild()
         exe=w/'count-generated-mask'
         run('clang','-O2','-I',src/'include',r/'probe.c',lib,'-lm','-o',exe)
