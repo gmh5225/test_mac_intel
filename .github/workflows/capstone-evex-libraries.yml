@@ -1,7 +1,7 @@
-name: Isolate output section placement in three actual x86-64 static clients
+name: Measure natural archive order and hold linked guest sections at their original addresses
 on:
   push:
-    branches: [codex/att-output-link-placement]
+    branches: [codex/explicit-output-section-order]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-output-link-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: explicit-output-section-order-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

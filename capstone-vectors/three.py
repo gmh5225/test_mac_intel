@@ -56,10 +56,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run('ar','rcsD',archive,*(objects/k for k in order))
         assert get('ar','t',archive).splitlines()==order
         for dataset in drivers:keep(dataset,str(i),link(dataset,archive,elf))
-    # Keep the .text and all original named sections in their original order.
-    script=w/'after-arm.lds'
-    script.write_text('SECTIONS { .cs_x86_att_register_text : { *(.cs_x86_att_register_text) } } INSERT AFTER .cs_arm_formatted_char;\n')
+    save('link-groups',groups);save('assignments',assignments)
+    # INSERT can reference default script sections. Give the executable orphans
+    # their natural sequence explicitly before the default .fini section.
+    script=w/'before-fini.lds'
     for dataset in drivers:
+        sections=natural[dataset]['base']['sections']
+        names=[k for k,v in sorted(sections.items(),key=lambda p:p[1][0]) if sections['.text'][0]<v[0]<sections['.fini'][0]]
+        assert names[-1]=='.cs_arm_formatted_char' and all(n.startswith('.cs_') for n in names)
+        names.append('.cs_x86_att_register_text')
+        lines=['SECTIONS {']+[f'  {n} : {{ *({n}) }}' for n in names]+['} INSERT BEFORE .fini;']
+        script.write_text('\\n'.join(lines)+'\\n')
         path=w/(dataset+'-late')
         obs=link(dataset,lib,path,['-Wl,-T,'+str(script)])
         keep(dataset,'late',obs)
