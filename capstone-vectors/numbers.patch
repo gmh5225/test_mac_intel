@@ -1,0 +1,48 @@
+diff --git a/SStream.c b/SStream.c
+index 5d387fb08210463904962d68e2030c236cd868e6..3bc0c8bac7664a85d9c71aaae9706e2550f6492f 100644
+--- a/SStream.c
++++ b/SStream.c
+@@ -575,6 +575,21 @@ void printInt16HexOffset(SStream *ss, int16_t val)
+ 	}
+ }
+ 
++static bool canAppendInt32(const SStream *ss)
++{
++#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE)
++	/* The longest signed hexadecimal spelling includes the sign and prefix. */
++	return cs_vsnprintf == cs_default_vsnprintf &&
++	       ss->index <= sizeof(ss->buffer) - sizeof("-0x80000000") &&
++	       !(ss->markup_stream && ss->prefixed_by_markup);
++#else
++	(void)ss;
++	return false;
++#endif
++}
++
+ void printInt32(SStream *ss, int32_t val)
+ {
+ 	assert(ss);
+@@ -583,6 +598,10 @@ void printInt32(SStream *ss, int32_t val)
+ 		return;
+ 	}
+ 	SSTREAM_RETURN_IF_CLOSED(ss);
++	if (canAppendInt32(ss)) {
++		printInt64(ss, val);
++		return;
++	}
+ 	if (val >= 0) {
+ 		if (val > HEX_THRESHOLD)
+ 			SStream_concat(ss, "0x%" PRIx32, val);
+@@ -648,6 +667,10 @@ void printUInt32(SStream *ss, uint32_t val)
+ {
+ 	assert(ss);
+ 	SSTREAM_RETURN_IF_CLOSED(ss);
++	if (canAppendInt32(ss)) {
++		printUInt64(ss, val);
++		return;
++	}
+ 	if (val > HEX_THRESHOLD)
+ 		SStream_concat(ss, "0x%x", val);
+ 	else
