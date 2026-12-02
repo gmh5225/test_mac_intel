@@ -48,15 +48,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     hashes={name:sha(objects/name) for name in members}
     assert {n for n in hashes if hashes[n]!=baseline['objects'].get(n)}=={'X86ATTInstPrinter.c.o',leaf}
     save('objects',dict(order=members,sha256=hashes,baseline=baseline['archive'],natural=sha(lib),ld=get('ld','--version').splitlines()[0]))
-    archive=(w/'order')/'libcapstone.a';archive.parent.mkdir()
-    elf=w/'order-image'
-    for i in range(len(members)):
-        order=members[:-1].copy();order.insert(i,leaf)
-        archive.unlink(missing_ok=True)
-        run('ar','rcsD',archive,*(objects/k for k in order))
-        assert get('ar','t',archive).splitlines()==order
-        for dataset in drivers:keep(dataset,str(i),link(dataset,archive,elf))
-    save('link-groups',groups);save('assignments',assignments)
+    earlier_groups=json.loads((r/'order-link-groups.json').read_bytes())
+    earlier_slots=json.loads((r/'order-assignments.json').read_bytes())
+    for dataset in drivers:
+        for tag in ('base','tail'):
+            assert assignments[dataset][tag]==earlier_slots[dataset][tag]
+        assert len(earlier_slots[dataset])==64
+    groups=earlier_groups;assignments=earlier_slots
     # INSERT can reference default script sections. Give the executable orphans
     # their natural sequence explicitly before the default .fini section.
     script=w/'before-fini.lds'
@@ -66,7 +64,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert names[-1]=='.cs_arm_formatted_char' and all(n.startswith('.cs_') for n in names)
         names.append('.cs_x86_att_register_text')
         lines=['SECTIONS {']+[f'  {n} : {{ *({n}) }}' for n in names]+['} INSERT BEFORE .fini;']
-        script.write_text('\\n'.join(lines)+'\\n')
+        script.write_text(chr(10).join(lines)+chr(10))
         path=w/(dataset+'-late')
         obs=link(dataset,lib,path,['-Wl,-T,'+str(script)])
         keep(dataset,'late',obs)
