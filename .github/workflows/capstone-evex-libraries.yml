@@ -1,7 +1,7 @@
-name: Compare guarded VEX2 register writers against the layout-qualified VEX2 memory reader on real x86 and multi-ISA workloads
+name: Measure reuse of fixed text entry checks together with the layout-qualified VEX2 reader and verify byte-identical inactive x86 host images
 on:
   push:
-    branches: [codex/vex2-register-records]
+    branches: [codex/arm64-fixed-entry-options]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex2-register-records-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: arm64-fixed-entry-options-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

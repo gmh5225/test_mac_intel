@@ -1,0 +1,84 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 972a167ae9f96e12c28a5fea641ad998d5ba245c..47a3dcd3c628153a64d6c8c1ab5545a2dc9fcef1 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1197,6 +1197,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FIXED_MASKED_SUFFIX>")
+     else()
++        set_property(SOURCE arch/X86/X86Vex32Output.c arch/X86/X86Sse64Output.c
++            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FIXED_ENTRY_OPTIONS>")
+         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
+         if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 49bcf5797872ceebe1f70408312a1ff445e9b35d..63263edd0e6a2f6c40887e762522ffe932ea630c 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -35,11 +35,9 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 			cs_insn *insn, uint16_t *insn_size, bool batch);
+ 
+-/* Keep the mode, option and callback checks in a single short-circuit chain
+- * in both instantiations of the scalar writer. */
+-#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
+-	((mode_mismatch) || (handle)->no_text || (handle)->imm_unsigned || \
+-	 (handle)->mnem_list || (handle)->doing_mem || \
++/* Options and callbacks can change between iterator calls. */
++#define X86_OUTPUT_OPTIONS_CHANGED(handle) \
++	((handle)->imm_unsigned || (handle)->mnem_list || (handle)->doing_mem || \
+ 	 ((handle)->syntax != CS_OPT_SYNTAX_INTEL && \
+ 	  (handle)->syntax != CS_OPT_SYNTAX_DEFAULT) || \
+ 	 (handle)->disasm != X86_getInstruction || \
+@@ -48,4 +46,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 	 (handle)->post_printer != X86_postprinter || \
+ 	 cs_vsnprintf != cs_default_vsnprintf)
+ 
++#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
++	((mode_mismatch) || (handle)->no_text || X86_OUTPUT_OPTIONS_CHANGED(handle))
++
+ #endif
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 9e815b726e4e7d7f4eaff814d5b7f84ee1c44724..debaab882698d42e1cf794939f4966234b49c013 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -36,6 +36,16 @@ static void writeRelativeHex(char *out, uint64_t value)
+ #ifdef X86_MEMORY32_OUTPUT
+ #include "X86GenIndirectMemory.inc"
+ #endif
++/* The fixed text iterators establish mode and text eligibility before
++ * entering this reader. Direct record entry points keep their own check. */
++#if defined(X86_FIXED_ENTRY_OPTIONS) && defined(X86_FIXED_OUTPUT) && \
++	!defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && \
++	!defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
++#define X86_SCALAR_OUTPUT_UNSUPPORTED(handle, mismatch) \
++	X86_OUTPUT_OPTIONS_CHANGED(handle)
++#else
++#define X86_SCALAR_OUTPUT_UNSUPPORTED X86_OUTPUT_UNSUPPORTED
++#endif
+ #ifdef X86_FIXED_OUTPUT
+ static bool X86_FIXED_OUTPUT(cs_struct *handle, const uint8_t *code,
+ 			     size_t size, cs_insn *insn, uint16_t *insn_size)
+@@ -91,7 +101,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ #ifdef X86_FIXED_INDIRECT
+ 		if (opcode == 0xff &&
+ 		    ((modrm & 0x38) == 0x10 || (modrm & 0x38) == 0x20)) {
+-			if (X86_OUTPUT_UNSUPPORTED(handle, false))
++			if (X86_SCALAR_OUTPUT_UNSUPPORTED(handle, false))
+ 				return false;
+ 			return X86_FIXED_INDIRECT(code, size, insn, insn_size,
+ 						  rex, modrm);
+@@ -132,7 +142,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		}
+ #endif
+ 	}
+-	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
++	if (X86_SCALAR_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
+ 		return false;
+ 
+ 	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
+@@ -293,3 +303,4 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ }
+ 
+ #endif
++#undef X86_SCALAR_OUTPUT_UNSUPPORTED
