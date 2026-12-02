@@ -64,50 +64,5 @@ def collect(r,w,src,build,lib,iced,flags,save,manifest,cases):
         assert {k:z[:2] for k,z in restored["sections"].items()}=={k:z[:2] for k,z in witness["sections"].items()}
         matched[kind]={k:coords(restored).get(k)==v for k,v in coords(base).items()}
     save("placement",dict(layouts=layouts,matched=matched,bytes=delta,source=candidate))
-    panels={
-        "att":[(api,name,mode) for api in ("capstone","private") for name in ("putty-32-0.85","openssl-ifma") for mode in (1,2)]
-              +[(api,"putty-complete",2) for api in ("capstone","private")],
-        "score":[("capstone",name,mode) for name in ("putty-32-0.85","jpeg-avx2-i386") for mode in (1,2)]}
-    observations={}
-    affinity=["setarch",host,"-R"]
-    for kind,entries in panels.items():
-        target=FixedProgram(w,kind,save)
-        for api,name,mode in entries:
-            _,binary,index,bits=cases[name+"/"+str(mode)]
-            key="/".join((kind,api,name,str(mode)))
-            def command(exe,reps):
-                return [*affinity,exe,api,str(mode),str(reps),binary,index,bits]
-            def visit(tag,reps):
-                values=list(map(int,run(*command(target.select(tag),reps)).split()))
-                assert len(values)==6 and min(values[:3])>0
-                return values
-            original_time=visit("base",1)
-            witness=sp.run(command(w/(kind+"-witness"),1),text=True,capture_output=True)
-            if witness.returncode==-signal.SIGTRAP:
-                observations[key]=dict(witness_entered=True,signal=witness.returncode)
-                save("observations",observations)
-                continue
-            witness.check_returncode()
-            assert list(map(int,witness.stdout.split()))[2:]==original_time[2:]
-            tags=[s+c for s in ("base","once","matched") for c in ("","-copy")]
-            once={t:visit(t,1) for t in tags}
-            assert all(v[2:]==original_time[2:] for v in once.values())
-            reps=max(1,math.ceil(9e6/min(v[0] for v in once.values())))
-            truth=visit("base",reps)[2:]
-            blocks=[]
-            seed=key+os.environ["GITHUB_RUN_ID"]+os.environ.get("RUNNER_NAME",host)
-            rng=random.Random(seed)
-            for _ in range(23):
-                rng.shuffle(tags)
-                block={}
-                for t in tags+tags[::-1]:
-                    v=visit(t,reps)
-                    assert v[2:]==truth
-                    counters=block.setdefault(t,[0,0])
-                    counters[0]+=v[0];counters[1]+=v[1]
-                blocks.append(block)
-            observations[key]=dict(witness_entered=False,seed=seed,single=original_time[2:],checks=truth,reps=reps,blocks=blocks)
-            save("observations",observations)
-    assert len(observations)==14
-    save("complete",dict(complete=True,source=candidate,host=host,bytes=delta,matched=matched))
-
+    from profile_client import run as profile_client
+    profile_client(r,w,cases,save,layouts,read(r/'images-to-profile.json'))
