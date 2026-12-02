@@ -1,19 +1,16 @@
-#include "cs_disasm_internal.h"
+#include "arch/X86/X86FeatureExtension.h"
 #include <inttypes.h>
 #include <stdio.h>
 
-static uint64_t calls;
-extern __typeof__(cs_decode_full_insn) __real_cs_decode_full_insn;
-
-CS_PRESERVE_MOST bool __wrap_cs_decode_full_insn(cs_struct *handle,
-    const uint8_t *code, size_t length, cs_insn *insn, uint16_t *size,
-    cs_record_request request)
+static uint64_t feature_calls;
+extern __typeof__(X86_printFeatureExtension) __real_X86_printFeatureExtension;
+bool __wrap_X86_printFeatureExtension(MCInst *instr, SStream *stream, bool att)
 {
-    ++calls;
-    return __real_cs_decode_full_insn(handle, code, length, insn, size, request);
+    ++feature_calls;
+    return __real_X86_printFeatureExtension(instr, stream, att);
 }
+
 __attribute__((destructor)) static void report(void)
 {
-    fprintf(stderr, "full_record_calls=%" PRIu64 "\n", calls);
+    fprintf(stderr, "feature_printer_calls=%" PRIu64 "\n", feature_calls);
 }
-

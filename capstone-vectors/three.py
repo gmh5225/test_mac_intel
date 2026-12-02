@@ -5,7 +5,7 @@ from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
-    stages=('base', 'memory')
+    stages=('base', 'entry')
     objects={};images={};previous=m['base_commit'];reports={}
     for stage in stages:
         if stage!='base':
@@ -30,7 +30,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             sp.run(['clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'reference.cpp',lib,ice_lib,*flags,'-o',w/'reference'],check=True)
         from re import fullmatch
         get('clang','-std=c99','-O2','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include','-c',r/'count.c','-o',w/'count.o')
-        get('clang++',w/'driver.o',w/'count.o','-Wl,--wrap=cs_decode_full_insn',lib,ice_lib,*flags,'-o',w/'counted')
+        get('clang++',w/'driver.o',w/'count.o','-Wl,--wrap=X86_printFeatureExtension',lib,ice_lib,*flags,'-o',w/'counted')
         counts={}
         for fixture in ('openssl-ifma','libmvec-amd64','putty-32-0.85'):
             for mode in (1,2):
@@ -41,17 +41,26 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                         args=[engine,str(mode),str(reps),f,index,bits]
                         c=sp.run([w/'counted',*args],text=True,capture_output=True,check=True)
                         assert c.stdout.split()[2:]==get(exe,*args).split()[2:],(key,stage,engine)
-                        totals.append(int(fullmatch('full_record_calls=([0-9]+)',c.stderr.strip())[1]))
+                        totals.append(int(fullmatch('feature_printer_calls=([0-9]+)',c.stderr.strip())[1]))
                     assert totals[1]>=totals[0]
                     counts[engine+'/'+key]=totals[1]-totals[0]
-        save('full-calls-'+stage,counts)
-        get('clang','-O2','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'-fixed.so'))
-        if stage!='base':
-            for name,required in (('vex2-private-domain',13107200),('vex3-domain',11796480)):
-                get('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
-                vals=list(map(int,get(w/name,w/'base-fixed.so',w/(stage+'-fixed.so')).split()))
-                assert len(vals)==3 and vals[0]==required and min(vals)>0
-                save(name,vals)
+        save('feature-calls-'+stage,counts)
+        selected=platform.machine()=='aarch64' and stage=='entry'
+        defines=['-DX86_FEATURE_PRINTER_ENTRY'] if selected else []
+        get('clang','-O2','-shared','-fPIC',*defines,'-I',base,'-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'-fixed.so'))
+        units=[]
+        for file in sorted((base/'tests/unit').glob('x86_*.c')):
+            if not file.stem.startswith(('x86_apx','x86_amx','x86_sha512','x86_sm3','x86_sm4','x86_system','x86_rao','x86_cmpcc')):
+                continue
+            get('clang','-std=c11','-O2','-I',base,'-I',base/'include',file,lib,'-lm','-o',w/'feature-unit')
+            get(w/'feature-unit')
+            units.append(file.stem)
+        save('feature-units-'+stage,units)
+        if stage=='entry':
+            get('clang','-std=c11','-O2','-I',base,'-I',base/'include',r/'feature-boundary.c','-ldl','-o',w/'feature-boundary')
+            boundary=get(w/'feature-boundary',w/'base-fixed.so',w/'entry-fixed.so')
+            assert boundary.startswith('2097152 '),boundary
+            save('feature-boundary',dict(states=2097152,description=boundary))
         names=get('ar','t',lib).splitlines();assert len(names)==len(set(names))
         objects[stage]={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         from io import BytesIO
@@ -60,7 +69,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         record_sections={sec.name:dict(bytes=sec['sh_size'],alignment=sec['sh_addralign'],sha256=hashlib.sha256(sec.data()).hexdigest()) for sec in record_obj.iter_sections() if sec['sh_flags'] & 2 and sec['sh_size']}
         save('record-sections-'+stage,record_sections)
         original=json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
-        assert names==original
+        extra=['X86FeaturePrinter.c.o'] if selected else []
+        assert [n for n in names if n not in extra]==original and set(names)-set(original)==set(extra)
         save('members-'+stage,names)
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from public_clients import link
@@ -82,7 +92,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 all_functions.setdefault(key,[]).append([sym.entry.st_value,sym.entry.st_size])
             for key,v in all_functions.items():v.sort()
             save('layout-'+stage,dict(sections=sections,functions=all_functions))
-            names.update(('decodeEVEXRegisters64','decodeEVEXInstruction','decodeInstructionScan','decodeInstructionFull','X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch'))
+            names.update(('X86_printFeatureExtension','X86_tryPrintFeatureExtension','X86_Intel_printInst','decodeEVEXRegisters64','decodeEVEXInstruction','decodeInstructionScan','decodeInstructionFull','X86_decodeRegisterFallback32','X86_disasmIter','X86_scanBatch'))
             for z in el.get_section_by_name('.symtab').iter_symbols():
                 if z.name in names and z.entry.st_size and isinstance(z.entry.st_shndx,int):
                     sec=el.get_section(z.entry.st_shndx);start=z.entry.st_value-sec['sh_addr'];raw=sec.data()[start:start+z.entry.st_size]
@@ -102,7 +112,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta==({'X86VectorFallback64.c.o'} if platform.machine()=='aarch64' else set()),(a,b,delta)
+        assert delta==({'X86IntelInstPrinter.c.o','X86ATTInstPrinter.c.o','X86FeaturePrinter.c.o'} if platform.machine()=='aarch64' else set()),(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
