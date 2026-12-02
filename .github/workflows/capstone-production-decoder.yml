@@ -2,7 +2,6 @@ name: Check decoded VEX2 register records in the actual NeverD product on publis
 on:
   push:
     branches: [codex/vex2-register-product]
-    paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
 jobs:
