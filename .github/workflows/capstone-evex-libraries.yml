@@ -1,7 +1,7 @@
-name: Compare guarded VEX2 register writers against the layout-qualified VEX2 memory reader on real x86 and multi-ISA workloads
+name: Classify the remaining complete decode and format calls by actual recorded operand form across seven real programs and the combined BMI2 and VEX2 candidate
 on:
   push:
-    branches: [codex/vex2-register-records]
+    branches: [codex/real-full-record-forms]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -13,8 +13,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -60,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex2-register-records-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: real-full-record-forms-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

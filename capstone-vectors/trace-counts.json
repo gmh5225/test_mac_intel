@@ -1,0 +1,86 @@
+{
+  "x86_64": {
+    "base": {
+      "images": {
+        "archive": "f12c90129b82ce4df2d3488a05900e74b87541b46d5429b6dc56d885e2fa81b1",
+        "score": "9b0a0f23eb8cf7f597d18697e27f38f8771e5f361c96bdd4422659e05fe64622"
+      },
+      "visits": {
+        "private/openssl-ifma/1": 408,
+        "capstone/openssl-ifma/1": 3277,
+        "private/openssl-ifma/2": 408,
+        "capstone/openssl-ifma/2": 3277,
+        "private/libmvec-amd64/1": 4052,
+        "capstone/libmvec-amd64/1": 25021,
+        "private/libmvec-amd64/2": 4052,
+        "capstone/libmvec-amd64/2": 25021,
+        "private/putty-32-0.85/1": 12250,
+        "capstone/putty-32-0.85/1": 282909,
+        "private/putty-32-0.85/2": 12250,
+        "capstone/putty-32-0.85/2": 282909
+      }
+    },
+    "records": {
+      "images": {
+        "archive": "6cbcf759611f7e04320e28a1b1e6c48d13ee6bee9ee61fc69ff260ef115c055f",
+        "score": "cbcc70a27b660344fef91049a0e50a579f6a1b00b371a7f247a667dddc7776e3"
+      },
+      "visits": {
+        "private/openssl-ifma/1": 408,
+        "capstone/openssl-ifma/1": 3277,
+        "private/openssl-ifma/2": 408,
+        "capstone/openssl-ifma/2": 3277,
+        "private/libmvec-amd64/1": 4052,
+        "capstone/libmvec-amd64/1": 25021,
+        "private/libmvec-amd64/2": 4052,
+        "capstone/libmvec-amd64/2": 25021,
+        "private/putty-32-0.85/1": 12250,
+        "capstone/putty-32-0.85/1": 282909,
+        "private/putty-32-0.85/2": 12250,
+        "capstone/putty-32-0.85/2": 282909
+      }
+    }
+  },
+  "aarch64": {
+    "base": {
+      "images": {
+        "archive": "9bbe33a4abe20c7180e1bdc06a3fccec584e49a1b284349333a13e1c4c3c2bef",
+        "score": "7855aeeedca6031bcfc1b80b8151a2669df21b52e33882cd2e03176842de8eb9"
+      },
+      "visits": {
+        "private/openssl-ifma/1": 644,
+        "capstone/openssl-ifma/1": 3277,
+        "private/openssl-ifma/2": 644,
+        "capstone/openssl-ifma/2": 3277,
+        "private/libmvec-amd64/1": 4529,
+        "capstone/libmvec-amd64/1": 25021,
+        "private/libmvec-amd64/2": 4529,
+        "capstone/libmvec-amd64/2": 25021,
+        "private/putty-32-0.85/1": 13521,
+        "capstone/putty-32-0.85/1": 282909,
+        "private/putty-32-0.85/2": 13521,
+        "capstone/putty-32-0.85/2": 282909
+      }
+    },
+    "records": {
+      "images": {
+        "archive": "e105bd5bac8eba29107729429368a085df4dd47f0a625061f0b567565af301b6",
+        "score": "6c789715705a4d03aeeeb3e100dee1fa8ce5708f552aea0d80da84ea01d4e3a4"
+      },
+      "visits": {
+        "private/openssl-ifma/1": 539,
+        "capstone/openssl-ifma/1": 3277,
+        "private/openssl-ifma/2": 539,
+        "capstone/openssl-ifma/2": 3277,
+        "private/libmvec-amd64/1": 4384,
+        "capstone/libmvec-amd64/1": 25021,
+        "private/libmvec-amd64/2": 4384,
+        "capstone/libmvec-amd64/2": 25021,
+        "private/putty-32-0.85/1": 13521,
+        "capstone/putty-32-0.85/1": 282909,
+        "private/putty-32-0.85/2": 13521,
+        "capstone/putty-32-0.85/2": 282909
+      }
+    }
+  }
+}
