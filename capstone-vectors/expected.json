@@ -1,451 +1,2293 @@
 {
   "aarch64": {
     "base": {
-      "file": "b7dd1fcb8bf9060d1199c53013b33c6eeb66f7076d1d0bba6e02eb52287cdd2d",
-      "sections": {
-        ".init": [
-          4198648,
-          24,
-          "a3453630729caf0097e6af2e74c06281e19dd82be23d3979cf5bed524fab960f"
-        ],
-        ".plt": [
-          4198672,
-          768,
-          "c9ad99f7181b58f608e6fbfde59ff6311f5e9837bb0bef5944f15d31343edb05"
-        ],
-        ".text": [
-          4199552,
-          1849392,
-          "23ca3a86f4b9fd015a568f3e5d66118368266686d2c7e6b69af43a588777cf3c"
-        ],
-        ".cs_x86_feature_text": [
-          6048944,
-          96,
-          "3bf64515657519a54442bef6af58ac71e08bcfbac508e214b769d79667d7d667"
-        ],
-        ".cs_x86_evex_scan_text": [
-          6049040,
-          508,
-          "dd6ace7f06d42d4f7d36672636d05fc5418d9329d51d2747e1b6818e2e0a91ed"
-        ],
-        ".cs_alias_lookup": [
-          6049548,
-          304,
-          "b2b65974f991b1578484ae340b4bf993d59fb5742a665860e5f9c09952ff75c2"
-        ],
-        ".cs_mcinst_storage_text": [
-          6049852,
-          76,
-          "5691eaccc3f6890333d1bd5d1c763b98580a8c0219717d4f2f8fed7a4f3e118b"
-        ],
-        ".cs_alias_pattern_lookup": [
-          6049928,
-          768,
-          "f741c909bc60cff8c9ada32e606c678d62af6715608248b9166784295b1cfed8"
-        ],
-        ".fini": [
-          6050696,
-          20,
-          "7d39706b791b17f4e655c8b38aef56b5aede4b5bb0623dcb65a38d2f90ad64cf"
-        ],
-        ".rodata": [
-          6050816,
-          9733998,
-          "8768ce187dd8ece17c5bd309cf89d6135523018db4dcb484e8d9995e5ffaac2a"
-        ],
-        ".cs_x86_feature_rodata": [
-          15784814,
-          256,
-          "2992d83a95cba2d9805efe27a8b746a8828d5f03fba1bd4e8bd76c0146020686"
-        ],
-        ".cs_x86_evex_scan_rodata": [
-          15785070,
-          452,
-          "eb0ac6c6d022700a93248a14220f250ad39c4dd1b44b8955af1e006afa0e3d0d"
-        ],
-        ".cs_x86_evex_transfer_rodata": [
-          15785522,
-          80,
-          "73fec57bf9307ac6101a076d4136e3eb87582cefbb09e0f53cdf18cabf4310c5"
-        ],
-        ".cs_alias_lookup_rodata": [
-          15785604,
-          8720,
-          "ae4fc86d4f5fc8c646cb9de8fc59baf4e7afb0026271dd38bde8e658c8a626d1"
-        ]
+      "att": {
+        "file": "0325c4f2f824de73f7ed9485319b5b1a49f0aa7f5a102cca579ff126bfcb81d1",
+        "sections": {
+          ".init": [
+            4209752,
+            24,
+            "1c8ff8848a02249cbb109a670db069874b60daf2ed2765dac1491df052901126"
+          ],
+          ".plt": [
+            4209776,
+            3424,
+            "e6a2a78b274fef5a73461520c84f882bbb216ac0fb630ff0d1847d6a5a216a75"
+          ],
+          ".text": [
+            4213248,
+            2749536,
+            "2fa80eb5252779b179cbe90a95a34ec3d83b7ead2d2957b771a2c70f7bec8804"
+          ],
+          ".cs_x86_feature_text": [
+            6962784,
+            96,
+            "cfc79e53c9ae66bd041db4361fea33a4c2860d7749191884283a30886978db7f"
+          ],
+          ".cs_x86_evex_scan_text": [
+            6962880,
+            508,
+            "232851167a18fca721f71e323d31eb5d49d48cc5bc9954065ccb1ddd3056c38a"
+          ],
+          ".cs_x86_amd64_text": [
+            6963388,
+            10508,
+            "2ee17e71c78b1c4c2b3a6326310ce0adb5c118020649864d544ca4efae7b1538"
+          ],
+          ".cs_alias_lookup": [
+            6973896,
+            304,
+            "02ee4ac3f725179c6e54ea541e3e803b49fd304e8f7583f27c4a43ddfb969662"
+          ],
+          ".cs_x86_native_batch_text": [
+            6974200,
+            924,
+            "3ca394c07dc20f0a915f9ec612ee11685a75d3e441b3986ef330c663918b91cd"
+          ],
+          ".cs_x86_batch32_text": [
+            6975124,
+            580,
+            "b3791f95b7358eedd74cc67adaac0eed0a8a370d91fa57552a0f1ea84e22e7e0"
+          ],
+          ".cs_x86_batch64_text": [
+            6975704,
+            2840,
+            "c7398dd70dc9930ae5ff8bfd6ba08546a88154c11e10fa118b1503ff82a34099"
+          ],
+          ".cs_x86_vector_fallback64_text": [
+            6978544,
+            8732,
+            "6831bee8dc227df1bca071569acd40eb3aa2400efe40cff8f740cb51228ac90b"
+          ],
+          ".cs_x86_vex_immediate_text": [
+            6987276,
+            1336,
+            "ab2910b46b23f515c0ac7a8d501d2a509367b702f585d300f56a8746df0bdda1"
+          ],
+          ".cs_x86_plain_evex_text": [
+            6988612,
+            2736,
+            "8b3e5cba29dc5840391ad94133ada410ef0f1a003afda3f43816d91338db49e3"
+          ],
+          ".cs_mcinst_storage_text": [
+            6991348,
+            76,
+            "5691eaccc3f6890333d1bd5d1c763b98580a8c0219717d4f2f8fed7a4f3e118b"
+          ],
+          ".cs_x86_evex_output": [
+            6991424,
+            1688,
+            "98f0ce7c6a03e937178fbbc8d2ddd5a190efa45a1a17136d472856c2c200717d"
+          ],
+          ".cs_x86_i386_text": [
+            6993112,
+            9576,
+            "e6c7c2d37945dde61dfbf43d4f779745d9c327dd787fe186052b089c2b5e4d78"
+          ],
+          ".cs_x86_memory_fallback32_text": [
+            7002688,
+            5240,
+            "ccab6ffce80394424d9479c17c1a7c592ef98e771c9f6dbeebf8fe0ed89ddf26"
+          ],
+          ".cs_x86_register_fallback32_text": [
+            7007928,
+            948,
+            "03d9278ecb6360a23722f82d58c5b4ad6be3e27300fe986f2e365c6e4118d3fc"
+          ],
+          ".cs_alias_pattern_lookup": [
+            7008876,
+            768,
+            "c230d4db5d8296809e3ac79a5c78016007b8cbd14b4f3bbaf97a45f2f7615920"
+          ],
+          ".fini": [
+            7009644,
+            20,
+            "7d39706b791b17f4e655c8b38aef56b5aede4b5bb0623dcb65a38d2f90ad64cf"
+          ],
+          ".rodata": [
+            7009664,
+            10166230,
+            "674fcd3e5f84dce2d431e448d336f47dff344684d854f0f8846b94175c7c4220"
+          ],
+          ".cs_x86_feature_rodata": [
+            17175894,
+            256,
+            "2992d83a95cba2d9805efe27a8b746a8828d5f03fba1bd4e8bd76c0146020686"
+          ],
+          ".cs_x86_evex_scan_rodata": [
+            17176150,
+            452,
+            "eb0ac6c6d022700a93248a14220f250ad39c4dd1b44b8955af1e006afa0e3d0d"
+          ],
+          ".cs_x86_evex_transfer_rodata": [
+            17176602,
+            80,
+            "73fec57bf9307ac6101a076d4136e3eb87582cefbb09e0f53cdf18cabf4310c5"
+          ],
+          ".cs_x86_amd64_rodata": [
+            17176688,
+            44492,
+            "fb5a7b286cbae776d01b0a2f4b63bfb0ba9be4bb1bfbd8abe2e67eb2e555f089"
+          ],
+          ".cs_alias_lookup_rodata": [
+            17221180,
+            8720,
+            "ae4fc86d4f5fc8c646cb9de8fc59baf4e7afb0026271dd38bde8e658c8a626d1"
+          ],
+          ".cs_x86_native_batch_rodata": [
+            17229900,
+            28740,
+            "70167dd39bb57d0f4018c6e04eebd1bf41e5f671e8bba065704c15f9b24585d1"
+          ],
+          ".cs_x86_vector_fallback64_rodata": [
+            17258640,
+            21553,
+            "6953eee3d15c98e37f3c2f9e966b617b9df77f236c2664b1bf2276e74564c179"
+          ],
+          ".cs_x86_vex_immediate_rodata": [
+            17280194,
+            1183,
+            "12e164df9a3a50e64739f560fb42fd89de52abab9f5bd67237fc234b34990bdf"
+          ],
+          ".cs_x86_plain_evex_rodata": [
+            17281380,
+            31721,
+            "a2f80147ae4fcbede62a1962d64567da5ac84625bbe1c81d61f9390eef63629e"
+          ],
+          ".cs_x86_evex_output_rodata": [
+            17313104,
+            1860,
+            "a23e57a2fd86df5d37401409fb8506338adf5af84cd8b2aa0a8a6ac4cc058a49"
+          ],
+          ".cs_x86_i386_rodata": [
+            17314968,
+            36425,
+            "2ab30bdf7c88e4a51281aa03dbd33e9e4e18456ae3dc202cea459954068e3b73"
+          ],
+          ".cs_x86_memory_fallback32_rodata": [
+            17351400,
+            29141,
+            "a87aba875d64a40d2e4c803adeb93b4167737e003d0beaef1dd7b93a811e684a"
+          ],
+          ".cs_x86_register_fallback32_rodata": [
+            17380544,
+            353,
+            "0b3120c2b61fea022025eb2673d055ff939ea358b14c5f1e6611d289d8e95154"
+          ]
+        },
+        "functions": {
+          "scanBatch32": [
+            [
+              ".cs_x86_batch32_text",
+              6975124,
+              580,
+              "b3791f95b7358eedd74cc67adaac0eed0a8a370d91fa57552a0f1ea84e22e7e0"
+            ]
+          ],
+          "scanBatch64": [
+            [
+              ".cs_x86_batch64_text",
+              6975704,
+              2840,
+              "c7398dd70dc9930ae5ff8bfd6ba08546a88154c11e10fa118b1503ff82a34099"
+            ]
+          ],
+          "writeVectorRegisters": [
+            [
+              ".cs_x86_vector_fallback64_text",
+              6981484,
+              832,
+              "eaf79347f5da1070ba619b81a98b99ac7cccb4eaa6e8c7d0427b8c69d53ec077"
+            ],
+            [
+              ".cs_x86_plain_evex_text",
+              6989144,
+              832,
+              "51324bd3187cf81f165a6a8b6ced8bb40f6ec4bf28eabfc81ace1c260ecdc253"
+            ],
+            [
+              ".text",
+              5161876,
+              828,
+              "2f405e4f70bd95a4b7e34b737c0e6d920e475371b93d5576cadc930ec72696b4"
+            ],
+            [
+              ".cs_x86_memory_fallback32_text",
+              7003804,
+              712,
+              "13fd1f72bd086a2af72a1db42fd24d90db45964ab169552e78cf844ff30903dd"
+            ]
+          ],
+          "X86_ATT_printInst": [
+            [
+              ".text",
+              4708968,
+              1824,
+              "b136309fe480626f757d2a5e51d4ce0fefc3dded52f83c9f13cc54975a155779"
+            ]
+          ],
+          "X86_scanNativeBatch": [
+            [
+              ".cs_x86_native_batch_text",
+              6974200,
+              128,
+              "3ae618ca2b5e099bb75df805d9cd2b9665f9fad7d49d3238e7322d102dbd1f92"
+            ]
+          ],
+          "cs_disasm_iter": [
+            [
+              ".text",
+              4356864,
+              13212,
+              "4e7f1a8a03673725127f2e89f856dc0648145448c7fd5b56529c0179f11e157e"
+            ]
+          ],
+          "RISCV_LLVM_getInstruction": [
+            [
+              ".text",
+              5175648,
+              148,
+              "6b23da0378fc3f2b64374cfc4df3f952b1ccb27e8854a664a807f9bdf082d348"
+            ]
+          ],
+          "X86_disasmIterText": [
+            [
+              ".cs_x86_amd64_text",
+              6963388,
+              292,
+              "f2ee5c26c6e02ae8f54b0ab0175d7d0a8f894966d96b64588055cbd6e1bb755a"
+            ]
+          ],
+          "cs_decode_full_insn": [
+            [
+              ".text",
+              4250648,
+              5900,
+              "fd03f79093a64fad36adb54328db0eeedc1826bfa80a153f23b8543d845b99b3"
+            ]
+          ],
+          "X86_writeVectorOutput": [
+            [
+              ".text",
+              5155544,
+              1732,
+              "6f06496eaf885cad4ae2a2708e2f98bbd0bf668bd7ab7b62aae445610d6cdf03"
+            ]
+          ]
+        }
       },
-      "functions": {
-        "X86_ATT_printInst": [
-          [
-            ".text",
-            4663400,
-            1824,
-            "fad8f2747cccd35dfeb8d2a5d78bfa9e56773b39156d6976611e0dd5a655420f"
+      "score": {
+        "file": "dbc571dde477f30837ce67b514f9d0ba85e4fda8ec50056a69f51bdc550503f5",
+        "sections": {
+          ".init": [
+            4209752,
+            24,
+            "1c8ff8848a02249cbb109a670db069874b60daf2ed2765dac1491df052901126"
+          ],
+          ".plt": [
+            4209776,
+            3424,
+            "e6a2a78b274fef5a73461520c84f882bbb216ac0fb630ff0d1847d6a5a216a75"
+          ],
+          ".text": [
+            4213248,
+            2749536,
+            "dc0df94915a534873772da0f1c7b9f1df460e2eebd2fc6d653bba403194d281c"
+          ],
+          ".cs_x86_feature_text": [
+            6962784,
+            96,
+            "cfc79e53c9ae66bd041db4361fea33a4c2860d7749191884283a30886978db7f"
+          ],
+          ".cs_x86_evex_scan_text": [
+            6962880,
+            508,
+            "232851167a18fca721f71e323d31eb5d49d48cc5bc9954065ccb1ddd3056c38a"
+          ],
+          ".cs_x86_amd64_text": [
+            6963388,
+            10508,
+            "edeab16eb33301b0cdfa45d705eb2679dbc9c09d3780ae460cea889d086078d8"
+          ],
+          ".cs_alias_lookup": [
+            6973896,
+            304,
+            "02ee4ac3f725179c6e54ea541e3e803b49fd304e8f7583f27c4a43ddfb969662"
+          ],
+          ".cs_x86_native_batch_text": [
+            6974200,
+            924,
+            "3ca394c07dc20f0a915f9ec612ee11685a75d3e441b3986ef330c663918b91cd"
+          ],
+          ".cs_x86_batch32_text": [
+            6975124,
+            580,
+            "b3791f95b7358eedd74cc67adaac0eed0a8a370d91fa57552a0f1ea84e22e7e0"
+          ],
+          ".cs_x86_batch64_text": [
+            6975704,
+            2840,
+            "c7398dd70dc9930ae5ff8bfd6ba08546a88154c11e10fa118b1503ff82a34099"
+          ],
+          ".cs_x86_vector_fallback64_text": [
+            6978544,
+            8732,
+            "5107d984d7412e01ffa5822fb1b30a3ecf3b0174155bde4e127d525b6f0ee662"
+          ],
+          ".cs_x86_vex_immediate_text": [
+            6987276,
+            1336,
+            "ab2910b46b23f515c0ac7a8d501d2a509367b702f585d300f56a8746df0bdda1"
+          ],
+          ".cs_x86_plain_evex_text": [
+            6988612,
+            2736,
+            "8b3e5cba29dc5840391ad94133ada410ef0f1a003afda3f43816d91338db49e3"
+          ],
+          ".cs_mcinst_storage_text": [
+            6991348,
+            76,
+            "5691eaccc3f6890333d1bd5d1c763b98580a8c0219717d4f2f8fed7a4f3e118b"
+          ],
+          ".cs_x86_evex_output": [
+            6991424,
+            1688,
+            "98f0ce7c6a03e937178fbbc8d2ddd5a190efa45a1a17136d472856c2c200717d"
+          ],
+          ".cs_x86_i386_text": [
+            6993112,
+            9576,
+            "8da4619d00b689b51d9fff99c27db3cd08bf0feb888345acaa665bc62d2a7a8c"
+          ],
+          ".cs_x86_memory_fallback32_text": [
+            7002688,
+            5240,
+            "ccab6ffce80394424d9479c17c1a7c592ef98e771c9f6dbeebf8fe0ed89ddf26"
+          ],
+          ".cs_x86_register_fallback32_text": [
+            7007928,
+            948,
+            "a9a6d3fe5d48f4824bc056009e52b830dcb8135cf47fd71dae164477c5551679"
+          ],
+          ".cs_alias_pattern_lookup": [
+            7008876,
+            768,
+            "c230d4db5d8296809e3ac79a5c78016007b8cbd14b4f3bbaf97a45f2f7615920"
+          ],
+          ".fini": [
+            7009644,
+            20,
+            "7d39706b791b17f4e655c8b38aef56b5aede4b5bb0623dcb65a38d2f90ad64cf"
+          ],
+          ".rodata": [
+            7009664,
+            10166230,
+            "674fcd3e5f84dce2d431e448d336f47dff344684d854f0f8846b94175c7c4220"
+          ],
+          ".cs_x86_feature_rodata": [
+            17175894,
+            256,
+            "2992d83a95cba2d9805efe27a8b746a8828d5f03fba1bd4e8bd76c0146020686"
+          ],
+          ".cs_x86_evex_scan_rodata": [
+            17176150,
+            452,
+            "eb0ac6c6d022700a93248a14220f250ad39c4dd1b44b8955af1e006afa0e3d0d"
+          ],
+          ".cs_x86_evex_transfer_rodata": [
+            17176602,
+            80,
+            "73fec57bf9307ac6101a076d4136e3eb87582cefbb09e0f53cdf18cabf4310c5"
+          ],
+          ".cs_x86_amd64_rodata": [
+            17176688,
+            44492,
+            "fb5a7b286cbae776d01b0a2f4b63bfb0ba9be4bb1bfbd8abe2e67eb2e555f089"
+          ],
+          ".cs_alias_lookup_rodata": [
+            17221180,
+            8720,
+            "ae4fc86d4f5fc8c646cb9de8fc59baf4e7afb0026271dd38bde8e658c8a626d1"
+          ],
+          ".cs_x86_native_batch_rodata": [
+            17229900,
+            28740,
+            "70167dd39bb57d0f4018c6e04eebd1bf41e5f671e8bba065704c15f9b24585d1"
+          ],
+          ".cs_x86_vector_fallback64_rodata": [
+            17258640,
+            21553,
+            "6953eee3d15c98e37f3c2f9e966b617b9df77f236c2664b1bf2276e74564c179"
+          ],
+          ".cs_x86_vex_immediate_rodata": [
+            17280194,
+            1183,
+            "12e164df9a3a50e64739f560fb42fd89de52abab9f5bd67237fc234b34990bdf"
+          ],
+          ".cs_x86_plain_evex_rodata": [
+            17281380,
+            31721,
+            "a2f80147ae4fcbede62a1962d64567da5ac84625bbe1c81d61f9390eef63629e"
+          ],
+          ".cs_x86_evex_output_rodata": [
+            17313104,
+            1860,
+            "a23e57a2fd86df5d37401409fb8506338adf5af84cd8b2aa0a8a6ac4cc058a49"
+          ],
+          ".cs_x86_i386_rodata": [
+            17314968,
+            36425,
+            "2ab30bdf7c88e4a51281aa03dbd33e9e4e18456ae3dc202cea459954068e3b73"
+          ],
+          ".cs_x86_memory_fallback32_rodata": [
+            17351400,
+            29141,
+            "a87aba875d64a40d2e4c803adeb93b4167737e003d0beaef1dd7b93a811e684a"
+          ],
+          ".cs_x86_register_fallback32_rodata": [
+            17380544,
+            353,
+            "0b3120c2b61fea022025eb2673d055ff939ea358b14c5f1e6611d289d8e95154"
           ]
-        ],
-        "cs_disasm_iter": [
-          [
-            ".text",
-            4311296,
-            13212,
-            "20df55f253410b7cfa6fc1f1e79a1c115c5579f27eacf0e37cfff794bec06fd2"
+        },
+        "functions": {
+          "scanBatch32": [
+            [
+              ".cs_x86_batch32_text",
+              6975124,
+              580,
+              "b3791f95b7358eedd74cc67adaac0eed0a8a370d91fa57552a0f1ea84e22e7e0"
+            ]
+          ],
+          "scanBatch64": [
+            [
+              ".cs_x86_batch64_text",
+              6975704,
+              2840,
+              "c7398dd70dc9930ae5ff8bfd6ba08546a88154c11e10fa118b1503ff82a34099"
+            ]
+          ],
+          "writeVectorRegisters": [
+            [
+              ".cs_x86_vector_fallback64_text",
+              6981484,
+              832,
+              "eaf79347f5da1070ba619b81a98b99ac7cccb4eaa6e8c7d0427b8c69d53ec077"
+            ],
+            [
+              ".cs_x86_plain_evex_text",
+              6989144,
+              832,
+              "51324bd3187cf81f165a6a8b6ced8bb40f6ec4bf28eabfc81ace1c260ecdc253"
+            ],
+            [
+              ".text",
+              5161876,
+              828,
+              "2f405e4f70bd95a4b7e34b737c0e6d920e475371b93d5576cadc930ec72696b4"
+            ],
+            [
+              ".cs_x86_memory_fallback32_text",
+              7003804,
+              712,
+              "13fd1f72bd086a2af72a1db42fd24d90db45964ab169552e78cf844ff30903dd"
+            ]
+          ],
+          "X86_ATT_printInst": [
+            [
+              ".text",
+              4708968,
+              1824,
+              "c0215bff05e1424a318e24397645b87c25aca7867f96d63ce2063e3bd8044ae2"
+            ]
+          ],
+          "X86_scanNativeBatch": [
+            [
+              ".cs_x86_native_batch_text",
+              6974200,
+              128,
+              "3ae618ca2b5e099bb75df805d9cd2b9665f9fad7d49d3238e7322d102dbd1f92"
+            ]
+          ],
+          "cs_disasm_iter": [
+            [
+              ".text",
+              4356864,
+              13212,
+              "e286aa5ae67ce4945b6cb0374375b4e24c29e695faee436db8feca296a81c083"
+            ]
+          ],
+          "RISCV_LLVM_getInstruction": [
+            [
+              ".text",
+              5175648,
+              148,
+              "6e222ab33dca20bb8030fb118086bc240d73f9828baf4dc609f8373f4a17a3e1"
+            ]
+          ],
+          "X86_disasmIterText": [
+            [
+              ".cs_x86_amd64_text",
+              6963388,
+              292,
+              "7b96246eab4ab4acc0f2e8967a594d8ae844eb426d3e24c7d1a6e4977842d086"
+            ]
+          ],
+          "cs_decode_full_insn": [
+            [
+              ".text",
+              4250632,
+              5900,
+              "147b11efd9cc3d12b1dc46d388897740edb44649da2b01147c19d468b8a8cd45"
+            ]
+          ],
+          "X86_writeVectorOutput": [
+            [
+              ".text",
+              5155544,
+              1732,
+              "6f06496eaf885cad4ae2a2708e2f98bbd0bf668bd7ab7b62aae445610d6cdf03"
+            ]
           ]
-        ],
-        "RISCV_LLVM_getInstruction": [
-          [
-            ".text",
-            5119076,
-            148,
-            "89dac5b45319f666f64ae5f470da5cdb9dc91ad3efcaaa7a8161b635292a55bc"
-          ]
-        ],
-        "cs_decode_full_insn": [
-          [
-            ".text",
-            4205112,
-            5900,
-            "f1ffc94ed80363d7c5d258b89d3691abafdfebb29a864ce57941d39086a509cf"
-          ]
-        ]
+        }
       }
     },
     "once": {
-      "file": "881dea30be0279ffb97dbf854d5570e74af7ab2541d2a88aa9be4e8b19df5884",
-      "sections": {
-        ".init": [
-          4198648,
-          24,
-          "a3453630729caf0097e6af2e74c06281e19dd82be23d3979cf5bed524fab960f"
-        ],
-        ".plt": [
-          4198672,
-          768,
-          "c9ad99f7181b58f608e6fbfde59ff6311f5e9837bb0bef5944f15d31343edb05"
-        ],
-        ".text": [
-          4199552,
-          1848624,
-          "c948437e2de43cf2c6725aa92b1da9f8f16c98e29a029c9362229ad6b642a15f"
-        ],
-        ".cs_x86_feature_text": [
-          6048176,
-          96,
-          "543c49a70b73d0e858bd443a69509cb735dddbc7668fb3a53288628ef5932c2b"
-        ],
-        ".cs_x86_evex_scan_text": [
-          6048272,
-          508,
-          "241764bf1aeae45261e5f2958d45952f5e39b7cb88591c9df333beceb94b5458"
-        ],
-        ".cs_alias_lookup": [
-          6048780,
-          304,
-          "a17c1b39085e62144108724a88684ad73e507819b5180aed3e138d7d8fca9238"
-        ],
-        ".cs_mcinst_storage_text": [
-          6049084,
-          76,
-          "5691eaccc3f6890333d1bd5d1c763b98580a8c0219717d4f2f8fed7a4f3e118b"
-        ],
-        ".cs_alias_pattern_lookup": [
-          6049160,
-          768,
-          "852609e6bd79987148f33a05f28adfcb45c4848a3064f84e348f5730d11fca52"
-        ],
-        ".fini": [
-          6049928,
-          20,
-          "7d39706b791b17f4e655c8b38aef56b5aede4b5bb0623dcb65a38d2f90ad64cf"
-        ],
-        ".rodata": [
-          6050048,
-          9733998,
-          "d2f152c25722566f4d5505fee4878f79c755567f18400a33a815936bebd0c20c"
-        ],
-        ".cs_x86_feature_rodata": [
-          15784046,
-          256,
-          "2992d83a95cba2d9805efe27a8b746a8828d5f03fba1bd4e8bd76c0146020686"
-        ],
-        ".cs_x86_evex_scan_rodata": [
-          15784302,
-          452,
-          "eb0ac6c6d022700a93248a14220f250ad39c4dd1b44b8955af1e006afa0e3d0d"
-        ],
-        ".cs_x86_evex_transfer_rodata": [
-          15784754,
-          80,
-          "73fec57bf9307ac6101a076d4136e3eb87582cefbb09e0f53cdf18cabf4310c5"
-        ],
-        ".cs_alias_lookup_rodata": [
-          15784836,
-          8720,
-          "ae4fc86d4f5fc8c646cb9de8fc59baf4e7afb0026271dd38bde8e658c8a626d1"
-        ]
+      "att": {
+        "file": "9aa52c553045df03f25d8c6db702bd02108c44a108fae2cc03ae0a0e1e713c38",
+        "sections": {
+          ".init": [
+            4209752,
+            24,
+            "1c8ff8848a02249cbb109a670db069874b60daf2ed2765dac1491df052901126"
+          ],
+          ".plt": [
+            4209776,
+            3424,
+            "e6a2a78b274fef5a73461520c84f882bbb216ac0fb630ff0d1847d6a5a216a75"
+          ],
+          ".text": [
+            4213248,
+            2748768,
+            "9e88642940b5a88a6d5aedcbe0a7b0dbb49084fa608367c740be1bf5b264cf26"
+          ],
+          ".cs_x86_feature_text": [
+            6962016,
+            96,
+            "56d405648f865591c8317d1eb6caa89f4dfb5eebd54caf310c44fb49e96c74ef"
+          ],
+          ".cs_x86_evex_scan_text": [
+            6962112,
+            508,
+            "4116209b201dd4071582aaa08cb09184e6469fcff25587c0bcc26c7f1561c125"
+          ],
+          ".cs_x86_amd64_text": [
+            6962620,
+            10508,
+            "ef0e2770ecc0e8b611c73942394d944db6d89a10d67a87f7b905311573efa5a4"
+          ],
+          ".cs_alias_lookup": [
+            6973128,
+            304,
+            "019ddea3048bd0d0f817767c6d715ab095c95000ac319d7adcdd7dbbdbbd3593"
+          ],
+          ".cs_x86_native_batch_text": [
+            6973432,
+            924,
+            "4f838cd6ad13866c0e79043da1161fcf8a265c2d014ab31da009e239d8b75e67"
+          ],
+          ".cs_x86_batch32_text": [
+            6974356,
+            580,
+            "0fae2a167d62c4683b68093a030255264b75314cb91e31de77f3f35029f91f13"
+          ],
+          ".cs_x86_batch64_text": [
+            6974936,
+            2840,
+            "96aa0f909492e494ac00f57e618b2e8066ff0cabf5923166b469246ac7dd7f97"
+          ],
+          ".cs_x86_vector_fallback64_text": [
+            6977776,
+            8732,
+            "8a84f47592bd4cded8f84e304c4854d9af3437a46a8901ffdcccb8b1c1686205"
+          ],
+          ".cs_x86_vex_immediate_text": [
+            6986508,
+            1336,
+            "f24bfdb38ef644a79c7dcbc4f146721aed4b2bbd3c0b70bf5bd66fb2daf941f3"
+          ],
+          ".cs_x86_plain_evex_text": [
+            6987844,
+            2736,
+            "8e92625442a15e3402444017f135469d56df3e54571638655df62d5b1090ec27"
+          ],
+          ".cs_mcinst_storage_text": [
+            6990580,
+            76,
+            "5691eaccc3f6890333d1bd5d1c763b98580a8c0219717d4f2f8fed7a4f3e118b"
+          ],
+          ".cs_x86_evex_output": [
+            6990656,
+            1688,
+            "1a46e43f439bd7ec35f5ebdc7673009c83fb3ca615172304148caa78ee2fbfc3"
+          ],
+          ".cs_x86_i386_text": [
+            6992344,
+            9576,
+            "b00b2575c9e56d1a2681b7c3536f966a2759ce3c4c7d26972202aaae02b202cb"
+          ],
+          ".cs_x86_memory_fallback32_text": [
+            7001920,
+            5240,
+            "72ab0825ee4399c439f8d77a78f2262af96eb21f022befaf4089a7e48d0a8b90"
+          ],
+          ".cs_x86_register_fallback32_text": [
+            7007160,
+            948,
+            "c59370daffc1c2d3614cf38f46696804d7de6e56cccd786a73f7de7d888dc372"
+          ],
+          ".cs_alias_pattern_lookup": [
+            7008108,
+            768,
+            "ed67907a3ca7dd7b4f0f33818c4f97beb3e228c02c601d6d9b459f61feefd383"
+          ],
+          ".fini": [
+            7008876,
+            20,
+            "7d39706b791b17f4e655c8b38aef56b5aede4b5bb0623dcb65a38d2f90ad64cf"
+          ],
+          ".rodata": [
+            7008896,
+            10166230,
+            "b4a350a12697aca587e2f9a26d982a44f670ed4539c11cfb3c277c373cb37cd1"
+          ],
+          ".cs_x86_feature_rodata": [
+            17175126,
+            256,
+            "2992d83a95cba2d9805efe27a8b746a8828d5f03fba1bd4e8bd76c0146020686"
+          ],
+          ".cs_x86_evex_scan_rodata": [
+            17175382,
+            452,
+            "eb0ac6c6d022700a93248a14220f250ad39c4dd1b44b8955af1e006afa0e3d0d"
+          ],
+          ".cs_x86_evex_transfer_rodata": [
+            17175834,
+            80,
+            "73fec57bf9307ac6101a076d4136e3eb87582cefbb09e0f53cdf18cabf4310c5"
+          ],
+          ".cs_x86_amd64_rodata": [
+            17175920,
+            44492,
+            "fb5a7b286cbae776d01b0a2f4b63bfb0ba9be4bb1bfbd8abe2e67eb2e555f089"
+          ],
+          ".cs_alias_lookup_rodata": [
+            17220412,
+            8720,
+            "ae4fc86d4f5fc8c646cb9de8fc59baf4e7afb0026271dd38bde8e658c8a626d1"
+          ],
+          ".cs_x86_native_batch_rodata": [
+            17229132,
+            28740,
+            "70167dd39bb57d0f4018c6e04eebd1bf41e5f671e8bba065704c15f9b24585d1"
+          ],
+          ".cs_x86_vector_fallback64_rodata": [
+            17257872,
+            21553,
+            "6953eee3d15c98e37f3c2f9e966b617b9df77f236c2664b1bf2276e74564c179"
+          ],
+          ".cs_x86_vex_immediate_rodata": [
+            17279426,
+            1183,
+            "12e164df9a3a50e64739f560fb42fd89de52abab9f5bd67237fc234b34990bdf"
+          ],
+          ".cs_x86_plain_evex_rodata": [
+            17280612,
+            31721,
+            "a2f80147ae4fcbede62a1962d64567da5ac84625bbe1c81d61f9390eef63629e"
+          ],
+          ".cs_x86_evex_output_rodata": [
+            17312336,
+            1860,
+            "a23e57a2fd86df5d37401409fb8506338adf5af84cd8b2aa0a8a6ac4cc058a49"
+          ],
+          ".cs_x86_i386_rodata": [
+            17314200,
+            36425,
+            "2ab30bdf7c88e4a51281aa03dbd33e9e4e18456ae3dc202cea459954068e3b73"
+          ],
+          ".cs_x86_memory_fallback32_rodata": [
+            17350632,
+            29141,
+            "a87aba875d64a40d2e4c803adeb93b4167737e003d0beaef1dd7b93a811e684a"
+          ],
+          ".cs_x86_register_fallback32_rodata": [
+            17379776,
+            353,
+            "0b3120c2b61fea022025eb2673d055ff939ea358b14c5f1e6611d289d8e95154"
+          ]
+        },
+        "functions": {
+          "scanBatch32": [
+            [
+              ".cs_x86_batch32_text",
+              6974356,
+              580,
+              "0fae2a167d62c4683b68093a030255264b75314cb91e31de77f3f35029f91f13"
+            ]
+          ],
+          "scanBatch64": [
+            [
+              ".cs_x86_batch64_text",
+              6974936,
+              2840,
+              "96aa0f909492e494ac00f57e618b2e8066ff0cabf5923166b469246ac7dd7f97"
+            ]
+          ],
+          "writeVectorRegisters": [
+            [
+              ".cs_x86_vector_fallback64_text",
+              6980716,
+              832,
+              "732c7c80594fb170d1173e1ea981e389e7c180f44ce017a073d7741d3ab189fb"
+            ],
+            [
+              ".cs_x86_plain_evex_text",
+              6988376,
+              832,
+              "923ba093844c57f7664f4fc6a2af1e2298eb365eea511612cb9f3add2e941862"
+            ],
+            [
+              ".text",
+              5161108,
+              828,
+              "307737ce81399949443d49c3c65c67c4fe34d26d4a5c18a0c777ba8ff1801413"
+            ],
+            [
+              ".cs_x86_memory_fallback32_text",
+              7003036,
+              712,
+              "93fbfcbd611d76ba4bd845ecf4a54c88b5dc9b49bd5a42414ab21408ad9c7276"
+            ]
+          ],
+          "X86_ATT_printInst": [
+            [
+              ".text",
+              4708200,
+              1824,
+              "292b3fbf38096cc63d985c2241563b98052021752fd42d575a8ec238064574e3"
+            ]
+          ],
+          "X86_scanNativeBatch": [
+            [
+              ".cs_x86_native_batch_text",
+              6973432,
+              128,
+              "3ae618ca2b5e099bb75df805d9cd2b9665f9fad7d49d3238e7322d102dbd1f92"
+            ]
+          ],
+          "cs_disasm_iter": [
+            [
+              ".text",
+              4356096,
+              13212,
+              "ecd5bcb4353f549d18e626837ea8375f01c9410706bc388fb712ef597fa97333"
+            ]
+          ],
+          "RISCV_LLVM_getInstruction": [
+            [
+              ".text",
+              5174880,
+              148,
+              "b4d59203a3bb073995b19dabd03f13d717494c9401a65a749a1068dc19f35d2b"
+            ]
+          ],
+          "X86_disasmIterText": [
+            [
+              ".cs_x86_amd64_text",
+              6962620,
+              292,
+              "6c5204908cc7a1bd5e43c95147f2e3de8b7ea3c210f99cfd6faa4ff3c8d5e332"
+            ]
+          ],
+          "cs_decode_full_insn": [
+            [
+              ".text",
+              4250648,
+              5900,
+              "c3ca002218a08cb4ba4fe2a5db7367b154629eb0021a2a20f2e2af3696f40c0a"
+            ]
+          ],
+          "X86_writeVectorOutput": [
+            [
+              ".text",
+              5154776,
+              1732,
+              "80ee4946556002893c1d3d0e9bd57e3b486180d5e2026e99c1e69c42cf990ddd"
+            ]
+          ]
+        }
       },
-      "functions": {
-        "X86_ATT_printInst": [
-          [
-            ".text",
-            4662632,
-            1824,
-            "e97dab4cafddd9e731c381c62cd0c8bc1a5b5db597179774144c1019d56501ad"
+      "score": {
+        "file": "1fd3d93f27d1cc0fa317ee49caae03c3a7751af448837f9e0838ac14c53fc399",
+        "sections": {
+          ".init": [
+            4209752,
+            24,
+            "1c8ff8848a02249cbb109a670db069874b60daf2ed2765dac1491df052901126"
+          ],
+          ".plt": [
+            4209776,
+            3424,
+            "e6a2a78b274fef5a73461520c84f882bbb216ac0fb630ff0d1847d6a5a216a75"
+          ],
+          ".text": [
+            4213248,
+            2748768,
+            "b0d0f1ed36b24dfc233e979eff70fb4c024541e5c50cfc021ec1164873be62ff"
+          ],
+          ".cs_x86_feature_text": [
+            6962016,
+            96,
+            "56d405648f865591c8317d1eb6caa89f4dfb5eebd54caf310c44fb49e96c74ef"
+          ],
+          ".cs_x86_evex_scan_text": [
+            6962112,
+            508,
+            "4116209b201dd4071582aaa08cb09184e6469fcff25587c0bcc26c7f1561c125"
+          ],
+          ".cs_x86_amd64_text": [
+            6962620,
+            10508,
+            "d2d817590ca45fde29d3b85648f68417be4f694ac12c7441c938473c7e3d46f8"
+          ],
+          ".cs_alias_lookup": [
+            6973128,
+            304,
+            "019ddea3048bd0d0f817767c6d715ab095c95000ac319d7adcdd7dbbdbbd3593"
+          ],
+          ".cs_x86_native_batch_text": [
+            6973432,
+            924,
+            "4f838cd6ad13866c0e79043da1161fcf8a265c2d014ab31da009e239d8b75e67"
+          ],
+          ".cs_x86_batch32_text": [
+            6974356,
+            580,
+            "0fae2a167d62c4683b68093a030255264b75314cb91e31de77f3f35029f91f13"
+          ],
+          ".cs_x86_batch64_text": [
+            6974936,
+            2840,
+            "96aa0f909492e494ac00f57e618b2e8066ff0cabf5923166b469246ac7dd7f97"
+          ],
+          ".cs_x86_vector_fallback64_text": [
+            6977776,
+            8732,
+            "6b90538c3cb979b807564ca63641a6f5b4d39000857362191d659333e063e369"
+          ],
+          ".cs_x86_vex_immediate_text": [
+            6986508,
+            1336,
+            "f24bfdb38ef644a79c7dcbc4f146721aed4b2bbd3c0b70bf5bd66fb2daf941f3"
+          ],
+          ".cs_x86_plain_evex_text": [
+            6987844,
+            2736,
+            "8e92625442a15e3402444017f135469d56df3e54571638655df62d5b1090ec27"
+          ],
+          ".cs_mcinst_storage_text": [
+            6990580,
+            76,
+            "5691eaccc3f6890333d1bd5d1c763b98580a8c0219717d4f2f8fed7a4f3e118b"
+          ],
+          ".cs_x86_evex_output": [
+            6990656,
+            1688,
+            "1a46e43f439bd7ec35f5ebdc7673009c83fb3ca615172304148caa78ee2fbfc3"
+          ],
+          ".cs_x86_i386_text": [
+            6992344,
+            9576,
+            "76d2f65f2449c1b97b9a26fb14c3898838ca534ce48ed42a144a9cf0202c5e49"
+          ],
+          ".cs_x86_memory_fallback32_text": [
+            7001920,
+            5240,
+            "72ab0825ee4399c439f8d77a78f2262af96eb21f022befaf4089a7e48d0a8b90"
+          ],
+          ".cs_x86_register_fallback32_text": [
+            7007160,
+            948,
+            "1c299d5ee148b5edc0576b7143b7bad04056fda4005398681aa6f6d0cce41b25"
+          ],
+          ".cs_alias_pattern_lookup": [
+            7008108,
+            768,
+            "ed67907a3ca7dd7b4f0f33818c4f97beb3e228c02c601d6d9b459f61feefd383"
+          ],
+          ".fini": [
+            7008876,
+            20,
+            "7d39706b791b17f4e655c8b38aef56b5aede4b5bb0623dcb65a38d2f90ad64cf"
+          ],
+          ".rodata": [
+            7008896,
+            10166230,
+            "b4a350a12697aca587e2f9a26d982a44f670ed4539c11cfb3c277c373cb37cd1"
+          ],
+          ".cs_x86_feature_rodata": [
+            17175126,
+            256,
+            "2992d83a95cba2d9805efe27a8b746a8828d5f03fba1bd4e8bd76c0146020686"
+          ],
+          ".cs_x86_evex_scan_rodata": [
+            17175382,
+            452,
+            "eb0ac6c6d022700a93248a14220f250ad39c4dd1b44b8955af1e006afa0e3d0d"
+          ],
+          ".cs_x86_evex_transfer_rodata": [
+            17175834,
+            80,
+            "73fec57bf9307ac6101a076d4136e3eb87582cefbb09e0f53cdf18cabf4310c5"
+          ],
+          ".cs_x86_amd64_rodata": [
+            17175920,
+            44492,
+            "fb5a7b286cbae776d01b0a2f4b63bfb0ba9be4bb1bfbd8abe2e67eb2e555f089"
+          ],
+          ".cs_alias_lookup_rodata": [
+            17220412,
+            8720,
+            "ae4fc86d4f5fc8c646cb9de8fc59baf4e7afb0026271dd38bde8e658c8a626d1"
+          ],
+          ".cs_x86_native_batch_rodata": [
+            17229132,
+            28740,
+            "70167dd39bb57d0f4018c6e04eebd1bf41e5f671e8bba065704c15f9b24585d1"
+          ],
+          ".cs_x86_vector_fallback64_rodata": [
+            17257872,
+            21553,
+            "6953eee3d15c98e37f3c2f9e966b617b9df77f236c2664b1bf2276e74564c179"
+          ],
+          ".cs_x86_vex_immediate_rodata": [
+            17279426,
+            1183,
+            "12e164df9a3a50e64739f560fb42fd89de52abab9f5bd67237fc234b34990bdf"
+          ],
+          ".cs_x86_plain_evex_rodata": [
+            17280612,
+            31721,
+            "a2f80147ae4fcbede62a1962d64567da5ac84625bbe1c81d61f9390eef63629e"
+          ],
+          ".cs_x86_evex_output_rodata": [
+            17312336,
+            1860,
+            "a23e57a2fd86df5d37401409fb8506338adf5af84cd8b2aa0a8a6ac4cc058a49"
+          ],
+          ".cs_x86_i386_rodata": [
+            17314200,
+            36425,
+            "2ab30bdf7c88e4a51281aa03dbd33e9e4e18456ae3dc202cea459954068e3b73"
+          ],
+          ".cs_x86_memory_fallback32_rodata": [
+            17350632,
+            29141,
+            "a87aba875d64a40d2e4c803adeb93b4167737e003d0beaef1dd7b93a811e684a"
+          ],
+          ".cs_x86_register_fallback32_rodata": [
+            17379776,
+            353,
+            "0b3120c2b61fea022025eb2673d055ff939ea358b14c5f1e6611d289d8e95154"
           ]
-        ],
-        "cs_disasm_iter": [
-          [
-            ".text",
-            4310528,
-            13212,
-            "d020716b632d88af11d18135b52813ca1772c4a7dc99d6cc260d31b67da51bf5"
+        },
+        "functions": {
+          "scanBatch32": [
+            [
+              ".cs_x86_batch32_text",
+              6974356,
+              580,
+              "0fae2a167d62c4683b68093a030255264b75314cb91e31de77f3f35029f91f13"
+            ]
+          ],
+          "scanBatch64": [
+            [
+              ".cs_x86_batch64_text",
+              6974936,
+              2840,
+              "96aa0f909492e494ac00f57e618b2e8066ff0cabf5923166b469246ac7dd7f97"
+            ]
+          ],
+          "writeVectorRegisters": [
+            [
+              ".cs_x86_vector_fallback64_text",
+              6980716,
+              832,
+              "732c7c80594fb170d1173e1ea981e389e7c180f44ce017a073d7741d3ab189fb"
+            ],
+            [
+              ".cs_x86_plain_evex_text",
+              6988376,
+              832,
+              "923ba093844c57f7664f4fc6a2af1e2298eb365eea511612cb9f3add2e941862"
+            ],
+            [
+              ".text",
+              5161108,
+              828,
+              "307737ce81399949443d49c3c65c67c4fe34d26d4a5c18a0c777ba8ff1801413"
+            ],
+            [
+              ".cs_x86_memory_fallback32_text",
+              7003036,
+              712,
+              "93fbfcbd611d76ba4bd845ecf4a54c88b5dc9b49bd5a42414ab21408ad9c7276"
+            ]
+          ],
+          "X86_ATT_printInst": [
+            [
+              ".text",
+              4708200,
+              1824,
+              "1769adf54b8ae942febb03cdd658351f727be255006dd073ffbc48dcee7bf984"
+            ]
+          ],
+          "X86_scanNativeBatch": [
+            [
+              ".cs_x86_native_batch_text",
+              6973432,
+              128,
+              "3ae618ca2b5e099bb75df805d9cd2b9665f9fad7d49d3238e7322d102dbd1f92"
+            ]
+          ],
+          "cs_disasm_iter": [
+            [
+              ".text",
+              4356096,
+              13212,
+              "5c50aee63a2bfbcea46fb667ae63fdd9e4cf9dc75fe85f895e76f3982806d549"
+            ]
+          ],
+          "RISCV_LLVM_getInstruction": [
+            [
+              ".text",
+              5174880,
+              148,
+              "39d7e5e703e8a93df66695cb2ac9e8852bd46184c6e59deb309647bb1d903ab0"
+            ]
+          ],
+          "X86_disasmIterText": [
+            [
+              ".cs_x86_amd64_text",
+              6962620,
+              292,
+              "8575b9ba88b754631280194f9e2b96b33d50343092874ec7b2ba757c67e5bdc1"
+            ]
+          ],
+          "cs_decode_full_insn": [
+            [
+              ".text",
+              4250632,
+              5900,
+              "8c286e7d9406e07dc1b02bb09d4e4fb00e62dbf5acf9793b330d2070a9f0442a"
+            ]
+          ],
+          "X86_writeVectorOutput": [
+            [
+              ".text",
+              5154776,
+              1732,
+              "80ee4946556002893c1d3d0e9bd57e3b486180d5e2026e99c1e69c42cf990ddd"
+            ]
           ]
-        ],
-        "RISCV_LLVM_getInstruction": [
-          [
-            ".text",
-            5118308,
-            148,
-            "1a89df5c3788835c10c2710e45195f5444d3ce544f10bad18a467bb8bd0571dd"
-          ]
-        ],
-        "cs_decode_full_insn": [
-          [
-            ".text",
-            4205112,
-            5900,
-            "c93850081d0e3f2bab7cf6af0383d1242424d99e7154ba4b15e7cf7790528e38"
-          ]
-        ]
+        }
       }
     }
   },
   "x86_64": {
     "base": {
-      "file": "f5a53781087e3f4ebe691298b9afb993ba16f29d60e54c1e576eb8e718b242cb",
-      "sections": {
-        ".init": [
-          4202496,
-          27,
-          "ece88cafb8cee2e844b6d5e8557493159f89294f330745ee17057883ee150568"
-        ],
-        ".plt": [
-          4202528,
-          608,
-          "428820c79525247fed2f846f522638c3adf2378f91b0d01c4b1a20cf8d8673fb"
-        ],
-        ".text": [
-          4203136,
-          1993508,
-          "57ce77967586b58a869b26b11c20057a81200aa5d15771df57317baec473a499"
-        ],
-        ".cs_x86_feature_text": [
-          6196656,
-          75,
-          "26e4f4c507138759c7b1613b2a8462e24f2e537775e7acd30b1e486dc1bd9e01"
-        ],
-        ".cs_x86_evex_scan_text": [
-          6196736,
-          575,
-          "80073f04db3977354112c8123dea4050ef519341c28a687f5f2c6cc3fbb52e57"
-        ],
-        ".cs_alias_lookup": [
-          6197312,
-          257,
-          "2f94b098d16f6d67d3afc101d7013293dde358006ecb2a47986cd40ce437723d"
-        ],
-        ".cs_alias_pattern_lookup": [
-          6197584,
-          945,
-          "95197458144bfbc9b89ab8bc09a502f76a7998ade8907f7c0305ab6bea6a2da0"
-        ],
-        ".cs_ppc_alias_text": [
-          6198544,
-          202,
-          "3aaa8b0403b9cf5e8356fb9ca7b7afd8166ea0878891d0774cca85a9a0d5800b"
-        ],
-        ".cs_arm_formatted_char": [
-          6198752,
-          219,
-          "7390640f23227c2aa14d0a5abc2f8162d1ad2720867cb17bb9e3cfd79db4f9a3"
-        ],
-        ".fini": [
-          6198972,
-          13,
-          "6a4f3e5efc7c1f7ee7d6f21afd9ed040ba1d7f0b97bb12b016f5b176cc558bd8"
-        ],
-        ".rodata": [
-          6201344,
-          9890184,
-          "896b7360d410667ec1e9069a9193b29d4f97019e27d85f401a3e755baba66ac2"
-        ],
-        ".cs_x86_feature_rodata": [
-          16091536,
-          256,
-          "2992d83a95cba2d9805efe27a8b746a8828d5f03fba1bd4e8bd76c0146020686"
-        ],
-        ".cs_x86_evex_scan_rodata": [
-          16091792,
-          452,
-          "eb0ac6c6d022700a93248a14220f250ad39c4dd1b44b8955af1e006afa0e3d0d"
-        ],
-        ".cs_x86_evex_transfer_rodata": [
-          16092256,
-          80,
-          "73fec57bf9307ac6101a076d4136e3eb87582cefbb09e0f53cdf18cabf4310c5"
-        ],
-        ".cs_alias_lookup_rodata": [
-          16092336,
-          8728,
-          "6a95c157c4b26a5a8e8b02a0f24df9f0fdd91551acad0482a1ab054575ff1891"
-        ]
+      "att": {
+        "file": "4d0ef0a2cb57366e81f40d33e4b881893c6642ee5c69b9e411a5ff5c9b090d2a",
+        "sections": {
+          ".init": [
+            4210688,
+            27,
+            "f7f1ea61ba6faac0e6835d7414742c25046a4e145fd3bb9cd42e6bfba9625aaa"
+          ],
+          ".plt": [
+            4210720,
+            592,
+            "aa51d112dafe56ced78a235bfbcf5dbe19818261f690159430c1be968631b52f"
+          ],
+          ".plt.got": [
+            4211312,
+            48,
+            "e4303b82fd80bfe7135489f31f6d0950bac6c4bbd6ef524c753d3daa26ce3335"
+          ],
+          ".text": [
+            4211456,
+            2941252,
+            "d2c71b9a59968fbc70d1365d6ecf34871226381a1cd95a9da81d5f611e5cb115"
+          ],
+          ".cs_x86_feature_text": [
+            7152720,
+            75,
+            "02329582c23dabbe8d878de179150d1a5e7ecd69d50e38cb98e5d0905643c1e4"
+          ],
+          ".cs_x86_evex_scan_text": [
+            7152800,
+            575,
+            "6407e5071685740d5457380e68dd3898f1ae2446e65aced9fc858bba188b378e"
+          ],
+          ".cs_x86_amd64_text": [
+            7153376,
+            12504,
+            "7b8f08435b5a8b5696c2eba9e543776f179fd75576e5506a44b80f2db6aef038"
+          ],
+          ".cs_alias_lookup": [
+            7165888,
+            257,
+            "ab417b596f52d2126525a6ba140ac36ef7d15fc9f874fa7127df2669708e5832"
+          ],
+          ".cs_x86_native_batch_text": [
+            7166160,
+            870,
+            "6ca43fbbf9876b2c491c7122cd407cbe62a98a64834eba052d37e46c7c6f6922"
+          ],
+          ".cs_x86_batch32_text": [
+            7167040,
+            648,
+            "55fb669d20a078dbbe386a6f16d3abdf560bd4f7d9815805d40330fb6c3a9806"
+          ],
+          ".cs_x86_batch64_text": [
+            7167696,
+            3002,
+            "a5657a705fa7a84f037d84f3cb59bb32ae523562bff03f6d005d3c1e665ec7eb"
+          ],
+          ".cs_x86_vector_fallback64_text": [
+            7170704,
+            7808,
+            "ff2557ce4c26c6845e6b1a24d0620c5f2ac0a6ec417d653ce8ea7a78b6b4467f"
+          ],
+          ".cs_x86_plain_evex_text": [
+            7178512,
+            2832,
+            "cd8cea1b8809f921cd648e3873fd9c5e032cf9eb7d6409b3adf25c961c32974c"
+          ],
+          ".cs_x86_vex3_memory_text": [
+            7181344,
+            1839,
+            "a1ba0a4fe9fd20d6fec7442b4aa9ac32aceae6b870ba9d6ca8f7185e27cc81df"
+          ],
+          ".cs_x86_evex_output": [
+            7183184,
+            1754,
+            "5ceb5aaca86ac151e2b98be0843b89181f9baf7da53bb65ce4cd74209671c7b3"
+          ],
+          ".cs_x86_i386_text": [
+            7184944,
+            10338,
+            "935089939239c0c429fb2398b9a50bb2fe1f5de226f8a9812c1fef71570d6130"
+          ],
+          ".cs_x86_memory_fallback32_text": [
+            7195296,
+            5907,
+            "9ba2103c49ff0270d0565208334e9cc17a8f1f064a86a51ca3768a79a2ad92f4"
+          ],
+          ".cs_x86_vex_immediate_text": [
+            7201216,
+            1577,
+            "1d42a79b496468e71fe5620bac374d7b9b79835ac9d5cf1e03b690e83c3f2a3d"
+          ],
+          ".cs_x86_register_fallback32_text": [
+            7202800,
+            1798,
+            "6dcb50d7c34af333cef10f06f35de087a13a601698134fb14e116216b24081a2"
+          ],
+          ".cs_alias_pattern_lookup": [
+            7204608,
+            945,
+            "376d1a6a670434eaacd8bd03567049cc4ea18a59000433d7120b3ce7c2423954"
+          ],
+          ".cs_ppc_alias_text": [
+            7205568,
+            202,
+            "3aaa8b0403b9cf5e8356fb9ca7b7afd8166ea0878891d0774cca85a9a0d5800b"
+          ],
+          ".cs_arm_formatted_char": [
+            7205776,
+            219,
+            "42f20fcf06fce715ff07f68e3d372f627ea4ba6b8d55f45c9f5521410d9cbc22"
+          ],
+          ".fini": [
+            7205996,
+            13,
+            "6a4f3e5efc7c1f7ee7d6f21afd9ed040ba1d7f0b97bb12b016f5b176cc558bd8"
+          ],
+          ".rodata": [
+            7208960,
+            10340568,
+            "c5797ba4a658001ed02bb856193017152b0bc541d43442d2fe38a85d8cac3162"
+          ],
+          ".cs_x86_feature_rodata": [
+            17549536,
+            256,
+            "2992d83a95cba2d9805efe27a8b746a8828d5f03fba1bd4e8bd76c0146020686"
+          ],
+          ".cs_x86_evex_scan_rodata": [
+            17549792,
+            452,
+            "eb0ac6c6d022700a93248a14220f250ad39c4dd1b44b8955af1e006afa0e3d0d"
+          ],
+          ".cs_x86_evex_transfer_rodata": [
+            17550256,
+            80,
+            "73fec57bf9307ac6101a076d4136e3eb87582cefbb09e0f53cdf18cabf4310c5"
+          ],
+          ".cs_x86_amd64_rodata": [
+            17550336,
+            42784,
+            "38d60bd155cb73a148698d4f5ce1255bc604d73313e368f22798c6d3987ea978"
+          ],
+          ".cs_alias_lookup_rodata": [
+            17593120,
+            8728,
+            "6a95c157c4b26a5a8e8b02a0f24df9f0fdd91551acad0482a1ab054575ff1891"
+          ],
+          ".cs_x86_native_batch_rodata": [
+            17601856,
+            28784,
+            "ee42403b007b30d84e8570a614fd34d2352a80269571da5d417326d2fb9469e6"
+          ],
+          ".cs_x86_vector_fallback64_rodata": [
+            17630640,
+            14016,
+            "8cad3b811a4a08ef12731b1c81d14870e455b936b43d7ce1b3cad12cc629cb75"
+          ],
+          ".cs_x86_plain_evex_rodata": [
+            17644656,
+            31729,
+            "9c5de97102e81a41f052c3f96f771f3bd5c674b3b8b105497d3249f9c7128a52"
+          ],
+          ".cs_x86_vex3_memory_rodata": [
+            17676400,
+            8145,
+            "2e9c38d6549f10911a721e1438dbfd21984e255543d7e50a0c3ced421a467c6e"
+          ],
+          ".cs_x86_evex_output_rodata": [
+            17684560,
+            1860,
+            "a23e57a2fd86df5d37401409fb8506338adf5af84cd8b2aa0a8a6ac4cc058a49"
+          ],
+          ".cs_x86_i386_rodata": [
+            17686432,
+            38497,
+            "c5f0f9a69f6c412b6d434bd7fb0e1e6c83a8e53bb28a79bdea4456cdacd610d6"
+          ],
+          ".cs_x86_memory_fallback32_rodata": [
+            17724944,
+            29169,
+            "79e05a2e42b56b7ca5ecc5e416a7f21e97181d6e60f841785258e59aaea7e5c4"
+          ],
+          ".cs_x86_vex_immediate_rodata": [
+            17754128,
+            3281,
+            "942a44936c10c4c8e0ca844371de38cc5c0e090e47457b4a390d4a53514e10f6"
+          ],
+          ".cs_x86_register_fallback32_rodata": [
+            17757424,
+            1217,
+            "8cf8efc056ee8af4f995a708ddb603754c6bff852f6ab315cf26210a6915b41d"
+          ]
+        },
+        "functions": {
+          "scanBatch64": [
+            [
+              ".cs_x86_batch64_text",
+              7167696,
+              3002,
+              "a5657a705fa7a84f037d84f3cb59bb32ae523562bff03f6d005d3c1e665ec7eb"
+            ]
+          ],
+          "scanBatch32": [
+            [
+              ".cs_x86_batch32_text",
+              7167040,
+              648,
+              "55fb669d20a078dbbe386a6f16d3abdf560bd4f7d9815805d40330fb6c3a9806"
+            ]
+          ],
+          "writeVectorRegisters": [
+            [
+              ".cs_x86_vector_fallback64_text",
+              7172752,
+              896,
+              "3d02d1223bed606d71760bf91f51c5c23665e8755575135714c225bb5a45126c"
+            ],
+            [
+              ".cs_x86_plain_evex_text",
+              7179088,
+              854,
+              "8c605a187a4db9b99a8e2e3bc64ad8b546e172c924b0727ffe6563f7f602723c"
+            ],
+            [
+              ".text",
+              5213360,
+              891,
+              "b7c902078ac53f6af727cb1543004eace1b7a4223f6d210a3b20aa90ff526767"
+            ],
+            [
+              ".cs_x86_memory_fallback32_text",
+              7196608,
+              773,
+              "c448c3705549d6299a5dee13084f176a5e24e178ff2a6416840e8f57291a220a"
+            ]
+          ],
+          "X86_ATT_printInst": [
+            [
+              ".text",
+              4753936,
+              2185,
+              "cce47fe4e7a918aac2f38300e017d750581b148e88ed4df255237f46f87e0bea"
+            ]
+          ],
+          "X86_scanNativeBatch": [
+            [
+              ".cs_x86_native_batch_text",
+              7166160,
+              150,
+              "52a351ded7e901499a454359f1a35023acd92d19e01b7cd511fd79eb1a17023c"
+            ]
+          ],
+          "cs_disasm_iter": [
+            [
+              ".text",
+              4367744,
+              14829,
+              "55a0d95c9b9d9eeea5647d8d0007f53f61457cfc15ae2a20615f66efbd598cc4"
+            ]
+          ],
+          "RISCV_LLVM_getInstruction": [
+            [
+              ".text",
+              5228384,
+              124,
+              "393eb4f96295d7fb77eab79498f7d22766f904cc02a794fb8274f17953fe4982"
+            ]
+          ],
+          "X86_disasmIterText": [
+            [
+              ".cs_x86_amd64_text",
+              7153376,
+              260,
+              "9c79d85267d525cc0bab50cdeca1af78b604cd53636380dc3eb227655fe25335"
+            ]
+          ],
+          "cs_decode_full_insn": [
+            [
+              ".text",
+              4253728,
+              5228,
+              "b8a02b2967f6de2d1ced3f46162a1bb286a9bb189abef77b422f5b1063a4de2d"
+            ]
+          ],
+          "X86_writeVectorOutput": [
+            [
+              ".text",
+              5206336,
+              1849,
+              "c6b59b397c4465add097daf9a7e1208c66b0f55347b7e3220ada069d537daa8c"
+            ]
+          ]
+        }
       },
-      "functions": {
-        "X86_ATT_printInst": [
-          [
-            ".text",
-            4709392,
-            2185,
-            "ed06b4a3f086614625d3236db88b2287783372cf5be75aaf68976ea20e1ca36d"
+      "score": {
+        "file": "f49f9afd0e34d6b3ede21ae2ca00bb1af38645165ad89db8486e365f231c7578",
+        "sections": {
+          ".init": [
+            4210688,
+            27,
+            "f7f1ea61ba6faac0e6835d7414742c25046a4e145fd3bb9cd42e6bfba9625aaa"
+          ],
+          ".plt": [
+            4210720,
+            592,
+            "aa51d112dafe56ced78a235bfbcf5dbe19818261f690159430c1be968631b52f"
+          ],
+          ".plt.got": [
+            4211312,
+            48,
+            "e4303b82fd80bfe7135489f31f6d0950bac6c4bbd6ef524c753d3daa26ce3335"
+          ],
+          ".text": [
+            4211456,
+            2941252,
+            "60ed4673bfd4c81c8f51647283c2c2cc1ea86a3ba560b85eb32842b25deee051"
+          ],
+          ".cs_x86_feature_text": [
+            7152720,
+            75,
+            "02329582c23dabbe8d878de179150d1a5e7ecd69d50e38cb98e5d0905643c1e4"
+          ],
+          ".cs_x86_evex_scan_text": [
+            7152800,
+            575,
+            "6407e5071685740d5457380e68dd3898f1ae2446e65aced9fc858bba188b378e"
+          ],
+          ".cs_x86_amd64_text": [
+            7153376,
+            12504,
+            "7b8f08435b5a8b5696c2eba9e543776f179fd75576e5506a44b80f2db6aef038"
+          ],
+          ".cs_alias_lookup": [
+            7165888,
+            257,
+            "ab417b596f52d2126525a6ba140ac36ef7d15fc9f874fa7127df2669708e5832"
+          ],
+          ".cs_x86_native_batch_text": [
+            7166160,
+            870,
+            "6ca43fbbf9876b2c491c7122cd407cbe62a98a64834eba052d37e46c7c6f6922"
+          ],
+          ".cs_x86_batch32_text": [
+            7167040,
+            648,
+            "55fb669d20a078dbbe386a6f16d3abdf560bd4f7d9815805d40330fb6c3a9806"
+          ],
+          ".cs_x86_batch64_text": [
+            7167696,
+            3002,
+            "a5657a705fa7a84f037d84f3cb59bb32ae523562bff03f6d005d3c1e665ec7eb"
+          ],
+          ".cs_x86_vector_fallback64_text": [
+            7170704,
+            7808,
+            "ff2557ce4c26c6845e6b1a24d0620c5f2ac0a6ec417d653ce8ea7a78b6b4467f"
+          ],
+          ".cs_x86_plain_evex_text": [
+            7178512,
+            2832,
+            "cd8cea1b8809f921cd648e3873fd9c5e032cf9eb7d6409b3adf25c961c32974c"
+          ],
+          ".cs_x86_vex3_memory_text": [
+            7181344,
+            1839,
+            "a1ba0a4fe9fd20d6fec7442b4aa9ac32aceae6b870ba9d6ca8f7185e27cc81df"
+          ],
+          ".cs_x86_evex_output": [
+            7183184,
+            1754,
+            "5ceb5aaca86ac151e2b98be0843b89181f9baf7da53bb65ce4cd74209671c7b3"
+          ],
+          ".cs_x86_i386_text": [
+            7184944,
+            10338,
+            "935089939239c0c429fb2398b9a50bb2fe1f5de226f8a9812c1fef71570d6130"
+          ],
+          ".cs_x86_memory_fallback32_text": [
+            7195296,
+            5907,
+            "9ba2103c49ff0270d0565208334e9cc17a8f1f064a86a51ca3768a79a2ad92f4"
+          ],
+          ".cs_x86_vex_immediate_text": [
+            7201216,
+            1577,
+            "1d42a79b496468e71fe5620bac374d7b9b79835ac9d5cf1e03b690e83c3f2a3d"
+          ],
+          ".cs_x86_register_fallback32_text": [
+            7202800,
+            1798,
+            "6dcb50d7c34af333cef10f06f35de087a13a601698134fb14e116216b24081a2"
+          ],
+          ".cs_alias_pattern_lookup": [
+            7204608,
+            945,
+            "376d1a6a670434eaacd8bd03567049cc4ea18a59000433d7120b3ce7c2423954"
+          ],
+          ".cs_ppc_alias_text": [
+            7205568,
+            202,
+            "3aaa8b0403b9cf5e8356fb9ca7b7afd8166ea0878891d0774cca85a9a0d5800b"
+          ],
+          ".cs_arm_formatted_char": [
+            7205776,
+            219,
+            "42f20fcf06fce715ff07f68e3d372f627ea4ba6b8d55f45c9f5521410d9cbc22"
+          ],
+          ".fini": [
+            7205996,
+            13,
+            "6a4f3e5efc7c1f7ee7d6f21afd9ed040ba1d7f0b97bb12b016f5b176cc558bd8"
+          ],
+          ".rodata": [
+            7208960,
+            10340568,
+            "c5797ba4a658001ed02bb856193017152b0bc541d43442d2fe38a85d8cac3162"
+          ],
+          ".cs_x86_feature_rodata": [
+            17549536,
+            256,
+            "2992d83a95cba2d9805efe27a8b746a8828d5f03fba1bd4e8bd76c0146020686"
+          ],
+          ".cs_x86_evex_scan_rodata": [
+            17549792,
+            452,
+            "eb0ac6c6d022700a93248a14220f250ad39c4dd1b44b8955af1e006afa0e3d0d"
+          ],
+          ".cs_x86_evex_transfer_rodata": [
+            17550256,
+            80,
+            "73fec57bf9307ac6101a076d4136e3eb87582cefbb09e0f53cdf18cabf4310c5"
+          ],
+          ".cs_x86_amd64_rodata": [
+            17550336,
+            42784,
+            "38d60bd155cb73a148698d4f5ce1255bc604d73313e368f22798c6d3987ea978"
+          ],
+          ".cs_alias_lookup_rodata": [
+            17593120,
+            8728,
+            "6a95c157c4b26a5a8e8b02a0f24df9f0fdd91551acad0482a1ab054575ff1891"
+          ],
+          ".cs_x86_native_batch_rodata": [
+            17601856,
+            28784,
+            "ee42403b007b30d84e8570a614fd34d2352a80269571da5d417326d2fb9469e6"
+          ],
+          ".cs_x86_vector_fallback64_rodata": [
+            17630640,
+            14016,
+            "8cad3b811a4a08ef12731b1c81d14870e455b936b43d7ce1b3cad12cc629cb75"
+          ],
+          ".cs_x86_plain_evex_rodata": [
+            17644656,
+            31729,
+            "9c5de97102e81a41f052c3f96f771f3bd5c674b3b8b105497d3249f9c7128a52"
+          ],
+          ".cs_x86_vex3_memory_rodata": [
+            17676400,
+            8145,
+            "2e9c38d6549f10911a721e1438dbfd21984e255543d7e50a0c3ced421a467c6e"
+          ],
+          ".cs_x86_evex_output_rodata": [
+            17684560,
+            1860,
+            "a23e57a2fd86df5d37401409fb8506338adf5af84cd8b2aa0a8a6ac4cc058a49"
+          ],
+          ".cs_x86_i386_rodata": [
+            17686432,
+            38497,
+            "c5f0f9a69f6c412b6d434bd7fb0e1e6c83a8e53bb28a79bdea4456cdacd610d6"
+          ],
+          ".cs_x86_memory_fallback32_rodata": [
+            17724944,
+            29169,
+            "79e05a2e42b56b7ca5ecc5e416a7f21e97181d6e60f841785258e59aaea7e5c4"
+          ],
+          ".cs_x86_vex_immediate_rodata": [
+            17754128,
+            3281,
+            "942a44936c10c4c8e0ca844371de38cc5c0e090e47457b4a390d4a53514e10f6"
+          ],
+          ".cs_x86_register_fallback32_rodata": [
+            17757424,
+            1217,
+            "8cf8efc056ee8af4f995a708ddb603754c6bff852f6ab315cf26210a6915b41d"
           ]
-        ],
-        "cs_disasm_iter": [
-          [
-            ".text",
-            4323200,
-            14829,
-            "c80dee2369ae45ea6f52ed987492de565198dea10bd18c72d37f421b5ffc4630"
+        },
+        "functions": {
+          "scanBatch64": [
+            [
+              ".cs_x86_batch64_text",
+              7167696,
+              3002,
+              "a5657a705fa7a84f037d84f3cb59bb32ae523562bff03f6d005d3c1e665ec7eb"
+            ]
+          ],
+          "scanBatch32": [
+            [
+              ".cs_x86_batch32_text",
+              7167040,
+              648,
+              "55fb669d20a078dbbe386a6f16d3abdf560bd4f7d9815805d40330fb6c3a9806"
+            ]
+          ],
+          "writeVectorRegisters": [
+            [
+              ".cs_x86_vector_fallback64_text",
+              7172752,
+              896,
+              "3d02d1223bed606d71760bf91f51c5c23665e8755575135714c225bb5a45126c"
+            ],
+            [
+              ".cs_x86_plain_evex_text",
+              7179088,
+              854,
+              "8c605a187a4db9b99a8e2e3bc64ad8b546e172c924b0727ffe6563f7f602723c"
+            ],
+            [
+              ".text",
+              5213360,
+              891,
+              "b7c902078ac53f6af727cb1543004eace1b7a4223f6d210a3b20aa90ff526767"
+            ],
+            [
+              ".cs_x86_memory_fallback32_text",
+              7196608,
+              773,
+              "c448c3705549d6299a5dee13084f176a5e24e178ff2a6416840e8f57291a220a"
+            ]
+          ],
+          "X86_ATT_printInst": [
+            [
+              ".text",
+              4753936,
+              2185,
+              "cce47fe4e7a918aac2f38300e017d750581b148e88ed4df255237f46f87e0bea"
+            ]
+          ],
+          "X86_scanNativeBatch": [
+            [
+              ".cs_x86_native_batch_text",
+              7166160,
+              150,
+              "52a351ded7e901499a454359f1a35023acd92d19e01b7cd511fd79eb1a17023c"
+            ]
+          ],
+          "cs_disasm_iter": [
+            [
+              ".text",
+              4367744,
+              14829,
+              "55a0d95c9b9d9eeea5647d8d0007f53f61457cfc15ae2a20615f66efbd598cc4"
+            ]
+          ],
+          "RISCV_LLVM_getInstruction": [
+            [
+              ".text",
+              5228384,
+              124,
+              "393eb4f96295d7fb77eab79498f7d22766f904cc02a794fb8274f17953fe4982"
+            ]
+          ],
+          "X86_disasmIterText": [
+            [
+              ".cs_x86_amd64_text",
+              7153376,
+              260,
+              "9c79d85267d525cc0bab50cdeca1af78b604cd53636380dc3eb227655fe25335"
+            ]
+          ],
+          "cs_decode_full_insn": [
+            [
+              ".text",
+              4253728,
+              5228,
+              "b8a02b2967f6de2d1ced3f46162a1bb286a9bb189abef77b422f5b1063a4de2d"
+            ]
+          ],
+          "X86_writeVectorOutput": [
+            [
+              ".text",
+              5206336,
+              1849,
+              "c6b59b397c4465add097daf9a7e1208c66b0f55347b7e3220ada069d537daa8c"
+            ]
           ]
-        ],
-        "RISCV_LLVM_getInstruction": [
-          [
-            ".text",
-            5171392,
-            124,
-            "a3add64d82f7fb7c6ab223f19f3a4e82c1e05b6602d20051d6b36f83e9bf3964"
-          ]
-        ],
-        "cs_decode_full_insn": [
-          [
-            ".text",
-            4209264,
-            5228,
-            "668d1fd18e50bb6685c64ebed26124c79123b7a75cf93ac296d1b099bc084d3a"
-          ]
-        ]
+        }
       }
     },
     "once": {
-      "file": "aa83bd6bff25326c6718885d4f961c5135f07977b11d7194afd0e233cb2bf8cc",
-      "sections": {
-        ".init": [
-          4202496,
-          27,
-          "ece88cafb8cee2e844b6d5e8557493159f89294f330745ee17057883ee150568"
-        ],
-        ".plt": [
-          4202528,
-          608,
-          "428820c79525247fed2f846f522638c3adf2378f91b0d01c4b1a20cf8d8673fb"
-        ],
-        ".text": [
-          4203136,
-          1992484,
-          "8db64a885f011ce2d489111d3c214925a4b28ea039df217f19f81b9d6d578081"
-        ],
-        ".cs_x86_feature_text": [
-          6195632,
-          75,
-          "0b800080446cfb091b67dc4ca0afe83cafc685a343f72e4c3033ba4638875fdd"
-        ],
-        ".cs_x86_evex_scan_text": [
-          6195712,
-          575,
-          "6c03f05153a9c322f9a774715e9440d11b0889128049b81f668e5847b6d9ab3e"
-        ],
-        ".cs_alias_lookup": [
-          6196288,
-          257,
-          "f7e2404d5c91e344d0d8a01a4682d213e94bc672dc04d2f34e8107bcfc8893d3"
-        ],
-        ".cs_alias_pattern_lookup": [
-          6196560,
-          945,
-          "0fa5730c588c01a1be2045b9075a6c1a255114dbc9e696bcbd08018ff7625c49"
-        ],
-        ".cs_ppc_alias_text": [
-          6197520,
-          202,
-          "3aaa8b0403b9cf5e8356fb9ca7b7afd8166ea0878891d0774cca85a9a0d5800b"
-        ],
-        ".cs_arm_formatted_char": [
-          6197728,
-          219,
-          "06be7038631c1f454fb8e7a3419bc8f59235ef5e4a03378a137eaa5547c8a3c1"
-        ],
-        ".fini": [
-          6197948,
-          13,
-          "6a4f3e5efc7c1f7ee7d6f21afd9ed040ba1d7f0b97bb12b016f5b176cc558bd8"
-        ],
-        ".rodata": [
-          6201344,
-          9890056,
-          "9407562130bbf23ce97bf8154b43588f96ff4ff2c7f608652e16c16d1bb10cd0"
-        ],
-        ".cs_x86_feature_rodata": [
-          16091408,
-          256,
-          "2992d83a95cba2d9805efe27a8b746a8828d5f03fba1bd4e8bd76c0146020686"
-        ],
-        ".cs_x86_evex_scan_rodata": [
-          16091664,
-          452,
-          "eb0ac6c6d022700a93248a14220f250ad39c4dd1b44b8955af1e006afa0e3d0d"
-        ],
-        ".cs_x86_evex_transfer_rodata": [
-          16092128,
-          80,
-          "73fec57bf9307ac6101a076d4136e3eb87582cefbb09e0f53cdf18cabf4310c5"
-        ],
-        ".cs_alias_lookup_rodata": [
-          16092208,
-          8728,
-          "6a95c157c4b26a5a8e8b02a0f24df9f0fdd91551acad0482a1ab054575ff1891"
-        ]
+      "att": {
+        "file": "984b3a6682dea032098b1fc452bba9861d6fd204ef04cdb7a0b09df43b57f27e",
+        "sections": {
+          ".init": [
+            4210688,
+            27,
+            "f7f1ea61ba6faac0e6835d7414742c25046a4e145fd3bb9cd42e6bfba9625aaa"
+          ],
+          ".plt": [
+            4210720,
+            592,
+            "aa51d112dafe56ced78a235bfbcf5dbe19818261f690159430c1be968631b52f"
+          ],
+          ".plt.got": [
+            4211312,
+            48,
+            "e4303b82fd80bfe7135489f31f6d0950bac6c4bbd6ef524c753d3daa26ce3335"
+          ],
+          ".text": [
+            4211456,
+            2940228,
+            "1d78349d489f733ec3c9284f54477f7494109171a4dc94f37028796472bd25c4"
+          ],
+          ".cs_x86_feature_text": [
+            7151696,
+            75,
+            "a760468095a04cf6573268a6f45ffabca749980d4b6eaaea68545388217f527d"
+          ],
+          ".cs_x86_evex_scan_text": [
+            7151776,
+            575,
+            "7a0c1d681319016e7169ff6aadad1566601e54aecab9b9ec89045699c11ccb51"
+          ],
+          ".cs_x86_amd64_text": [
+            7152352,
+            12504,
+            "3467ca2d03335826ce64120f5fb1e2b898c05c35e3d4d9d8ce49d289e728d5b7"
+          ],
+          ".cs_alias_lookup": [
+            7164864,
+            257,
+            "3f7c1a306445f7674fab1f23df0ac8b65942bfb2b4538f417edcd6786cc98c8e"
+          ],
+          ".cs_x86_native_batch_text": [
+            7165136,
+            870,
+            "2d97189b0376fa3e1b658b2eeb0fed65429cd8786f1431b7dbaeff7407f4de4b"
+          ],
+          ".cs_x86_batch32_text": [
+            7166016,
+            648,
+            "bd47277ba737d70f25db9dbbf36b9e2cc2106d1f18b37b4a949cedd2b1dcf350"
+          ],
+          ".cs_x86_batch64_text": [
+            7166672,
+            3002,
+            "04a7d267b66178d60586db5bba2347b7e4369b0a54284c1dc5c88904f2d5378d"
+          ],
+          ".cs_x86_vector_fallback64_text": [
+            7169680,
+            7808,
+            "ea682625914d0df6d03fbc4d57a5ff6101cb8a6058c837cfcb5c80cee75d2398"
+          ],
+          ".cs_x86_plain_evex_text": [
+            7177488,
+            2832,
+            "44a75e98c721d17835cbf2eabe410ab45083ce6c464a5845e1b41e946a049a47"
+          ],
+          ".cs_x86_vex3_memory_text": [
+            7180320,
+            1839,
+            "91f8f54c07617bf42d864a87cb5af2582261c9d0dca685c41442d8732936f7c7"
+          ],
+          ".cs_x86_evex_output": [
+            7182160,
+            1754,
+            "98761dffe85febd087be7f8030e2d1ca82ba9c444b1730b77ba8310c400926a0"
+          ],
+          ".cs_x86_i386_text": [
+            7183920,
+            10338,
+            "22b4656b71682fc5890e1e7b28ec21b95c5f900d0a0ed8130baa830f66016246"
+          ],
+          ".cs_x86_memory_fallback32_text": [
+            7194272,
+            5907,
+            "b2f69a90cf37172f5bd6d99cc74c6a9c91e7d480748eab61e3c4a9e72fa51552"
+          ],
+          ".cs_x86_vex_immediate_text": [
+            7200192,
+            1577,
+            "c551be6eaa39fbdbe6f473eedd53162c22af5f0f9db1c80b4dd3e2684dc36e78"
+          ],
+          ".cs_x86_register_fallback32_text": [
+            7201776,
+            1798,
+            "4ff529c0ee903fe59893532d90a6d205be38cef4a45d8235fb1581be4aee65b2"
+          ],
+          ".cs_alias_pattern_lookup": [
+            7203584,
+            945,
+            "38ea211976779b8dc567d475cde557dd2f916b2f341736e4531c30e7f5fd26ab"
+          ],
+          ".cs_ppc_alias_text": [
+            7204544,
+            202,
+            "3aaa8b0403b9cf5e8356fb9ca7b7afd8166ea0878891d0774cca85a9a0d5800b"
+          ],
+          ".cs_arm_formatted_char": [
+            7204752,
+            219,
+            "459ef29bcc1482ffe53225d61bccb595cda7e28c84a0d8e4bfea2085da690457"
+          ],
+          ".fini": [
+            7204972,
+            13,
+            "6a4f3e5efc7c1f7ee7d6f21afd9ed040ba1d7f0b97bb12b016f5b176cc558bd8"
+          ],
+          ".rodata": [
+            7208960,
+            10340440,
+            "6d612d8da7cd84ac63d60eba8eecc6da9a1cbdf98f295c46647837a5fc5ddb8f"
+          ],
+          ".cs_x86_feature_rodata": [
+            17549408,
+            256,
+            "2992d83a95cba2d9805efe27a8b746a8828d5f03fba1bd4e8bd76c0146020686"
+          ],
+          ".cs_x86_evex_scan_rodata": [
+            17549664,
+            452,
+            "eb0ac6c6d022700a93248a14220f250ad39c4dd1b44b8955af1e006afa0e3d0d"
+          ],
+          ".cs_x86_evex_transfer_rodata": [
+            17550128,
+            80,
+            "73fec57bf9307ac6101a076d4136e3eb87582cefbb09e0f53cdf18cabf4310c5"
+          ],
+          ".cs_x86_amd64_rodata": [
+            17550208,
+            42784,
+            "38d60bd155cb73a148698d4f5ce1255bc604d73313e368f22798c6d3987ea978"
+          ],
+          ".cs_alias_lookup_rodata": [
+            17592992,
+            8728,
+            "6a95c157c4b26a5a8e8b02a0f24df9f0fdd91551acad0482a1ab054575ff1891"
+          ],
+          ".cs_x86_native_batch_rodata": [
+            17601728,
+            28784,
+            "ee42403b007b30d84e8570a614fd34d2352a80269571da5d417326d2fb9469e6"
+          ],
+          ".cs_x86_vector_fallback64_rodata": [
+            17630512,
+            14016,
+            "8cad3b811a4a08ef12731b1c81d14870e455b936b43d7ce1b3cad12cc629cb75"
+          ],
+          ".cs_x86_plain_evex_rodata": [
+            17644528,
+            31729,
+            "9c5de97102e81a41f052c3f96f771f3bd5c674b3b8b105497d3249f9c7128a52"
+          ],
+          ".cs_x86_vex3_memory_rodata": [
+            17676272,
+            8145,
+            "2e9c38d6549f10911a721e1438dbfd21984e255543d7e50a0c3ced421a467c6e"
+          ],
+          ".cs_x86_evex_output_rodata": [
+            17684432,
+            1860,
+            "a23e57a2fd86df5d37401409fb8506338adf5af84cd8b2aa0a8a6ac4cc058a49"
+          ],
+          ".cs_x86_i386_rodata": [
+            17686304,
+            38497,
+            "c5f0f9a69f6c412b6d434bd7fb0e1e6c83a8e53bb28a79bdea4456cdacd610d6"
+          ],
+          ".cs_x86_memory_fallback32_rodata": [
+            17724816,
+            29169,
+            "79e05a2e42b56b7ca5ecc5e416a7f21e97181d6e60f841785258e59aaea7e5c4"
+          ],
+          ".cs_x86_vex_immediate_rodata": [
+            17754000,
+            3281,
+            "942a44936c10c4c8e0ca844371de38cc5c0e090e47457b4a390d4a53514e10f6"
+          ],
+          ".cs_x86_register_fallback32_rodata": [
+            17757296,
+            1217,
+            "8cf8efc056ee8af4f995a708ddb603754c6bff852f6ab315cf26210a6915b41d"
+          ]
+        },
+        "functions": {
+          "scanBatch64": [
+            [
+              ".cs_x86_batch64_text",
+              7166672,
+              3002,
+              "04a7d267b66178d60586db5bba2347b7e4369b0a54284c1dc5c88904f2d5378d"
+            ]
+          ],
+          "scanBatch32": [
+            [
+              ".cs_x86_batch32_text",
+              7166016,
+              648,
+              "bd47277ba737d70f25db9dbbf36b9e2cc2106d1f18b37b4a949cedd2b1dcf350"
+            ]
+          ],
+          "writeVectorRegisters": [
+            [
+              ".cs_x86_vector_fallback64_text",
+              7171728,
+              896,
+              "ed9b9c4ea717572ad66529968d7a6f4afef80e3b88df2bd66e734a422c2ae3b5"
+            ],
+            [
+              ".cs_x86_plain_evex_text",
+              7178064,
+              854,
+              "f289a91400860472a183e3bf1b17413dcaa98f67dd104bd8a003ce2d28b9e084"
+            ],
+            [
+              ".text",
+              5212336,
+              891,
+              "d86a9ddaa03eac4a0dba095cc63ff1b3fd374308c0a760b8892ad0218a34724e"
+            ],
+            [
+              ".cs_x86_memory_fallback32_text",
+              7195584,
+              773,
+              "c4efd54b05b116c2246b1d2d9af445fe82f52d7d0d8c9e280e1b4ce6b3d081a6"
+            ]
+          ],
+          "X86_ATT_printInst": [
+            [
+              ".text",
+              4752912,
+              2185,
+              "93e0745eb37fe4139c8daadec7c5bef756d7e65a8c404584a0bf38d6843cde8d"
+            ]
+          ],
+          "X86_scanNativeBatch": [
+            [
+              ".cs_x86_native_batch_text",
+              7165136,
+              150,
+              "91210a9274958588991b44053925d89af8a70374f2bae9ba437cc94ffe1740d0"
+            ]
+          ],
+          "cs_disasm_iter": [
+            [
+              ".text",
+              4366720,
+              14829,
+              "eb68b4f09ff57a6e41079dcf9e7e23dfc4c2f55a34b2e47b958328f217a3d971"
+            ]
+          ],
+          "RISCV_LLVM_getInstruction": [
+            [
+              ".text",
+              5227360,
+              124,
+              "bfe3d60495d7d6eb117b9b71e8f3729fdc3161b6e5b399ef80f6371437fd1eff"
+            ]
+          ],
+          "X86_disasmIterText": [
+            [
+              ".cs_x86_amd64_text",
+              7152352,
+              260,
+              "a9bbb1d2cac4e5a0d90efb4f139b6d7ebe73a495ece543d4d2c699db7c85aea9"
+            ]
+          ],
+          "cs_decode_full_insn": [
+            [
+              ".text",
+              4253728,
+              5228,
+              "7133f03a17145b8253842229a0a8ff9e874198bf89c5744a30d994bccfefc57e"
+            ]
+          ],
+          "X86_writeVectorOutput": [
+            [
+              ".text",
+              5205312,
+              1849,
+              "17c7a046b3d6699bb06826b46b9df0f79d2dbf5332ce6b28f2ae16c66377bc05"
+            ]
+          ]
+        }
       },
-      "functions": {
-        "X86_ATT_printInst": [
-          [
-            ".text",
-            4708368,
-            2185,
-            "2bcb6ce648b5de935540b6b40de963b76cb4a8684a08649a1121884bdc133d51"
+      "score": {
+        "file": "2c47ead98d5d1a5c5bf5515c88ea5c1ef4d9d93b975031a3931b0edd30f694a3",
+        "sections": {
+          ".init": [
+            4210688,
+            27,
+            "f7f1ea61ba6faac0e6835d7414742c25046a4e145fd3bb9cd42e6bfba9625aaa"
+          ],
+          ".plt": [
+            4210720,
+            592,
+            "aa51d112dafe56ced78a235bfbcf5dbe19818261f690159430c1be968631b52f"
+          ],
+          ".plt.got": [
+            4211312,
+            48,
+            "e4303b82fd80bfe7135489f31f6d0950bac6c4bbd6ef524c753d3daa26ce3335"
+          ],
+          ".text": [
+            4211456,
+            2940228,
+            "e7261fbc8d0fe5583f20a6efd89d150ffdb69558a7dc9863c8cf06ae5719e9d7"
+          ],
+          ".cs_x86_feature_text": [
+            7151696,
+            75,
+            "a760468095a04cf6573268a6f45ffabca749980d4b6eaaea68545388217f527d"
+          ],
+          ".cs_x86_evex_scan_text": [
+            7151776,
+            575,
+            "7a0c1d681319016e7169ff6aadad1566601e54aecab9b9ec89045699c11ccb51"
+          ],
+          ".cs_x86_amd64_text": [
+            7152352,
+            12504,
+            "3467ca2d03335826ce64120f5fb1e2b898c05c35e3d4d9d8ce49d289e728d5b7"
+          ],
+          ".cs_alias_lookup": [
+            7164864,
+            257,
+            "3f7c1a306445f7674fab1f23df0ac8b65942bfb2b4538f417edcd6786cc98c8e"
+          ],
+          ".cs_x86_native_batch_text": [
+            7165136,
+            870,
+            "2d97189b0376fa3e1b658b2eeb0fed65429cd8786f1431b7dbaeff7407f4de4b"
+          ],
+          ".cs_x86_batch32_text": [
+            7166016,
+            648,
+            "bd47277ba737d70f25db9dbbf36b9e2cc2106d1f18b37b4a949cedd2b1dcf350"
+          ],
+          ".cs_x86_batch64_text": [
+            7166672,
+            3002,
+            "04a7d267b66178d60586db5bba2347b7e4369b0a54284c1dc5c88904f2d5378d"
+          ],
+          ".cs_x86_vector_fallback64_text": [
+            7169680,
+            7808,
+            "ea682625914d0df6d03fbc4d57a5ff6101cb8a6058c837cfcb5c80cee75d2398"
+          ],
+          ".cs_x86_plain_evex_text": [
+            7177488,
+            2832,
+            "44a75e98c721d17835cbf2eabe410ab45083ce6c464a5845e1b41e946a049a47"
+          ],
+          ".cs_x86_vex3_memory_text": [
+            7180320,
+            1839,
+            "91f8f54c07617bf42d864a87cb5af2582261c9d0dca685c41442d8732936f7c7"
+          ],
+          ".cs_x86_evex_output": [
+            7182160,
+            1754,
+            "98761dffe85febd087be7f8030e2d1ca82ba9c444b1730b77ba8310c400926a0"
+          ],
+          ".cs_x86_i386_text": [
+            7183920,
+            10338,
+            "22b4656b71682fc5890e1e7b28ec21b95c5f900d0a0ed8130baa830f66016246"
+          ],
+          ".cs_x86_memory_fallback32_text": [
+            7194272,
+            5907,
+            "b2f69a90cf37172f5bd6d99cc74c6a9c91e7d480748eab61e3c4a9e72fa51552"
+          ],
+          ".cs_x86_vex_immediate_text": [
+            7200192,
+            1577,
+            "c551be6eaa39fbdbe6f473eedd53162c22af5f0f9db1c80b4dd3e2684dc36e78"
+          ],
+          ".cs_x86_register_fallback32_text": [
+            7201776,
+            1798,
+            "4ff529c0ee903fe59893532d90a6d205be38cef4a45d8235fb1581be4aee65b2"
+          ],
+          ".cs_alias_pattern_lookup": [
+            7203584,
+            945,
+            "38ea211976779b8dc567d475cde557dd2f916b2f341736e4531c30e7f5fd26ab"
+          ],
+          ".cs_ppc_alias_text": [
+            7204544,
+            202,
+            "3aaa8b0403b9cf5e8356fb9ca7b7afd8166ea0878891d0774cca85a9a0d5800b"
+          ],
+          ".cs_arm_formatted_char": [
+            7204752,
+            219,
+            "459ef29bcc1482ffe53225d61bccb595cda7e28c84a0d8e4bfea2085da690457"
+          ],
+          ".fini": [
+            7204972,
+            13,
+            "6a4f3e5efc7c1f7ee7d6f21afd9ed040ba1d7f0b97bb12b016f5b176cc558bd8"
+          ],
+          ".rodata": [
+            7208960,
+            10340440,
+            "6d612d8da7cd84ac63d60eba8eecc6da9a1cbdf98f295c46647837a5fc5ddb8f"
+          ],
+          ".cs_x86_feature_rodata": [
+            17549408,
+            256,
+            "2992d83a95cba2d9805efe27a8b746a8828d5f03fba1bd4e8bd76c0146020686"
+          ],
+          ".cs_x86_evex_scan_rodata": [
+            17549664,
+            452,
+            "eb0ac6c6d022700a93248a14220f250ad39c4dd1b44b8955af1e006afa0e3d0d"
+          ],
+          ".cs_x86_evex_transfer_rodata": [
+            17550128,
+            80,
+            "73fec57bf9307ac6101a076d4136e3eb87582cefbb09e0f53cdf18cabf4310c5"
+          ],
+          ".cs_x86_amd64_rodata": [
+            17550208,
+            42784,
+            "38d60bd155cb73a148698d4f5ce1255bc604d73313e368f22798c6d3987ea978"
+          ],
+          ".cs_alias_lookup_rodata": [
+            17592992,
+            8728,
+            "6a95c157c4b26a5a8e8b02a0f24df9f0fdd91551acad0482a1ab054575ff1891"
+          ],
+          ".cs_x86_native_batch_rodata": [
+            17601728,
+            28784,
+            "ee42403b007b30d84e8570a614fd34d2352a80269571da5d417326d2fb9469e6"
+          ],
+          ".cs_x86_vector_fallback64_rodata": [
+            17630512,
+            14016,
+            "8cad3b811a4a08ef12731b1c81d14870e455b936b43d7ce1b3cad12cc629cb75"
+          ],
+          ".cs_x86_plain_evex_rodata": [
+            17644528,
+            31729,
+            "9c5de97102e81a41f052c3f96f771f3bd5c674b3b8b105497d3249f9c7128a52"
+          ],
+          ".cs_x86_vex3_memory_rodata": [
+            17676272,
+            8145,
+            "2e9c38d6549f10911a721e1438dbfd21984e255543d7e50a0c3ced421a467c6e"
+          ],
+          ".cs_x86_evex_output_rodata": [
+            17684432,
+            1860,
+            "a23e57a2fd86df5d37401409fb8506338adf5af84cd8b2aa0a8a6ac4cc058a49"
+          ],
+          ".cs_x86_i386_rodata": [
+            17686304,
+            38497,
+            "c5f0f9a69f6c412b6d434bd7fb0e1e6c83a8e53bb28a79bdea4456cdacd610d6"
+          ],
+          ".cs_x86_memory_fallback32_rodata": [
+            17724816,
+            29169,
+            "79e05a2e42b56b7ca5ecc5e416a7f21e97181d6e60f841785258e59aaea7e5c4"
+          ],
+          ".cs_x86_vex_immediate_rodata": [
+            17754000,
+            3281,
+            "942a44936c10c4c8e0ca844371de38cc5c0e090e47457b4a390d4a53514e10f6"
+          ],
+          ".cs_x86_register_fallback32_rodata": [
+            17757296,
+            1217,
+            "8cf8efc056ee8af4f995a708ddb603754c6bff852f6ab315cf26210a6915b41d"
           ]
-        ],
-        "cs_disasm_iter": [
-          [
-            ".text",
-            4322176,
-            14829,
-            "85656e3f83ed8396c89fe6b4145b87643e332abcdfac09870b7a12717b42b0a2"
+        },
+        "functions": {
+          "scanBatch64": [
+            [
+              ".cs_x86_batch64_text",
+              7166672,
+              3002,
+              "04a7d267b66178d60586db5bba2347b7e4369b0a54284c1dc5c88904f2d5378d"
+            ]
+          ],
+          "scanBatch32": [
+            [
+              ".cs_x86_batch32_text",
+              7166016,
+              648,
+              "bd47277ba737d70f25db9dbbf36b9e2cc2106d1f18b37b4a949cedd2b1dcf350"
+            ]
+          ],
+          "writeVectorRegisters": [
+            [
+              ".cs_x86_vector_fallback64_text",
+              7171728,
+              896,
+              "ed9b9c4ea717572ad66529968d7a6f4afef80e3b88df2bd66e734a422c2ae3b5"
+            ],
+            [
+              ".cs_x86_plain_evex_text",
+              7178064,
+              854,
+              "f289a91400860472a183e3bf1b17413dcaa98f67dd104bd8a003ce2d28b9e084"
+            ],
+            [
+              ".text",
+              5212336,
+              891,
+              "d86a9ddaa03eac4a0dba095cc63ff1b3fd374308c0a760b8892ad0218a34724e"
+            ],
+            [
+              ".cs_x86_memory_fallback32_text",
+              7195584,
+              773,
+              "c4efd54b05b116c2246b1d2d9af445fe82f52d7d0d8c9e280e1b4ce6b3d081a6"
+            ]
+          ],
+          "X86_ATT_printInst": [
+            [
+              ".text",
+              4752912,
+              2185,
+              "93e0745eb37fe4139c8daadec7c5bef756d7e65a8c404584a0bf38d6843cde8d"
+            ]
+          ],
+          "X86_scanNativeBatch": [
+            [
+              ".cs_x86_native_batch_text",
+              7165136,
+              150,
+              "91210a9274958588991b44053925d89af8a70374f2bae9ba437cc94ffe1740d0"
+            ]
+          ],
+          "cs_disasm_iter": [
+            [
+              ".text",
+              4366720,
+              14829,
+              "eb68b4f09ff57a6e41079dcf9e7e23dfc4c2f55a34b2e47b958328f217a3d971"
+            ]
+          ],
+          "RISCV_LLVM_getInstruction": [
+            [
+              ".text",
+              5227360,
+              124,
+              "bfe3d60495d7d6eb117b9b71e8f3729fdc3161b6e5b399ef80f6371437fd1eff"
+            ]
+          ],
+          "X86_disasmIterText": [
+            [
+              ".cs_x86_amd64_text",
+              7152352,
+              260,
+              "a9bbb1d2cac4e5a0d90efb4f139b6d7ebe73a495ece543d4d2c699db7c85aea9"
+            ]
+          ],
+          "cs_decode_full_insn": [
+            [
+              ".text",
+              4253728,
+              5228,
+              "7133f03a17145b8253842229a0a8ff9e874198bf89c5744a30d994bccfefc57e"
+            ]
+          ],
+          "X86_writeVectorOutput": [
+            [
+              ".text",
+              5205312,
+              1849,
+              "17c7a046b3d6699bb06826b46b9df0f79d2dbf5332ce6b28f2ae16c66377bc05"
+            ]
           ]
-        ],
-        "RISCV_LLVM_getInstruction": [
-          [
-            ".text",
-            5170368,
-            124,
-            "a83ccb02de8c2816ec19e4cd806528ff6f55dd611163d6153c707b6452481202"
-          ]
-        ],
-        "cs_decode_full_insn": [
-          [
-            ".text",
-            4209264,
-            5228,
-            "d4a27b9c7ab2b59d45b28fda20bf2ab474f7a575839926497b449ca1d1115911"
-          ]
-        ]
+        }
       }
     }
   }
