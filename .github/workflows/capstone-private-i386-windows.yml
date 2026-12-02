@@ -1,7 +1,7 @@
-name: Verify corrected x86 immediates and dedicated PowerPC output on eight native static and shared configurations
+name: Verify native Intel and PowerPC printer candidates against real PE32 and ELF code on eight static and shared platforms
 on:
   push:
-    branches: [codex/ppc-and-att-native-profiles]
+    branches: [codex/native-printer-configurations]
     paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 0cb80bf5cb91d6e881763f68334536f55ce28eb3
+          ref: 5f961c9114d88984650241acd12a8da5d29f71bc
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: ppc-and-att-native-profiles-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: native-printer-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

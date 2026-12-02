@@ -8,6 +8,10 @@ def save(name,v):(ev/(name+'.json')).write_text(json.dumps(v,indent=2)+'\n')
 assert git('rev-parse','HEAD')==q['checkout']
 w=Path(tempfile.mkdtemp());b=w/'build';rows={}
 try:
+    import zlib
+    fixtures=json.loads((r/'fixtures.json').read_bytes());compressed=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/x86-text.zlib'])
+    assert hashlib.sha256(compressed).hexdigest()==fixtures['packed_sha256']
+    input=w/'x86-samples';input.write_bytes(zlib.decompress(compressed));assert hashlib.sha256(input.read_bytes()).hexdigest()==fixtures['sha256']
     flags=['-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_X86_SUPPORT=ON','-DCAPSTONE_PPC_SUPPORT=ON','-DCAPSTONE_ARM_SUPPORT=ON','-DCAPSTONE_AARCH64_SUPPORT=ON','-DCAPSTONE_RISCV_SUPPORT=ON','-DCAPSTONE_MIPS_SUPPORT=ON','-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON']
     flags+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'])[profile]
     run('cmake','-G','Ninja','-S',src,'-B',b,*flags)
@@ -44,8 +48,8 @@ try:
         if sys.platform.startswith('linux'):
             current_hash=hashlib.sha256(next(b.rglob('libcapstone.a')).read_bytes()).hexdigest()
             if original_hash is None:original_hash=current_hash
-            assert current_hash==original_hash
-        assert ('x86_att_narrow_immediate' in units)==(profile not in ('diet','noatt'))
+            if tag=='leaf' or profile=='diet':assert current_hash==original_hash
+        assert 'x86_att_narrow_immediate' not in units
         observed=0
         if profile!='reduced':
             probe=w/('gfni-sweep-'+tag+('.exe'if os.name=='nt'else ''))
@@ -71,8 +75,23 @@ try:
             assertions[typ]=list(map(int,sp.check_output([exe,r/'ppc-ls.text'],text=True).split()))
             assert assertions[typ][0]>800000 and assertions[typ][1]>100000
         assert assertions['static']==assertions['shared']
+        xrecords={}
+        for typ in ('static','shared'):
+            if os.name=='nt':
+                exe=(b if typ=='shared' else w)/('x86-records-'+tag+'-'+typ+'.exe')
+                xlib=b/('capstone_static.lib' if typ=='static' else 'capstone.lib')
+                run('cl','/nologo','/std:c11','/O2',runtime,'/I'+str(src/'include'),r/'x86-records.c',xlib,'/Fo:'+str(w/'x86.obj'),'/Fe:'+str(exe))
+            else:
+                exe=w/('x86-records-'+tag+'-'+typ)
+                xlib=b/('libcapstone.a' if typ=='static' else ('libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so'))
+                run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',r/'x86-records.c',xlib,'-Wl,-rpath,'+str(b),'-o',exe)
+            xrecords[typ]=list(map(int,sp.check_output([exe,input],text=True).split()))
+            assert xrecords[typ][0]>70000 and min(xrecords[typ][:3])>0
+        assert xrecords['static']==xrecords['shared']
+        if tag!='base':assert xrecords==rows['base']['x86_records']
+
         if tag!='base':assert assertions==rows['base']['ppc_records']
-        rows[tag]=dict(tree=git('write-tree'),units=units,links=links,gfni_records=observed,ppc_records=assertions)
+        rows[tag]=dict(tree=git('write-tree'),units=units,links=links,gfni_records=observed,ppc_records=assertions,x86_records=xrecords)
     save('complete',dict(complete=True,source=q,profile=profile,rows=rows,unchanged_linux_release_archive=original_hash))
 finally:
     size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))

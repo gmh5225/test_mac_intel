@@ -1,0 +1,72 @@
+{
+  "samples": {
+    "putty-32-0.85": {
+      "bits": 32,
+      "address": 4198400,
+      "bytes": 32768,
+      "sha256": "0e513221714c92aeaa60ffc863ef442b28efb024d51313ee9fef38a2693c8159",
+      "section_sha256": "f9269b449a06aac5daf0082b2fd07fbb6bfad5d99a6864b6a584e3b71c010953",
+      "source": {
+        "source": {
+          "name": "putty-32-0.85",
+          "bits": 32,
+          "path": "putty-0.85-32.text",
+          "bytes": 824794,
+          "executable": "putty-0.85-32.exe",
+          "executable_sha256": "4c70267ca03a00ea761ec358498b990a7221decb36eace9b7dbe6a751be0fb3b",
+          "sha256": "f9269b449a06aac5daf0082b2fd07fbb6bfad5d99a6864b6a584e3b71c010953",
+          "source": "https://the.earth.li/~sgtatham/putty/0.85/w32/putty.exe",
+          "source_page": "https://www.chiark.greenend.org.uk/~sgtatham/putty/releases/0.85.html",
+          "checksums": "https://the.earth.li/~sgtatham/putty/0.85/sha256sums",
+          "section": ".text",
+          "section_rva": 4096,
+          "section_file_offset": 1024,
+          "extraction": "Entire initialized executable .text section; no instruction filtering.",
+          "executable_was_run": false,
+          "extent_source": "Entire initialized PE32 .text section, including rejected bytes",
+          "input_extents": 1,
+          "outside_text": 0
+        },
+        "input_functions": 1,
+        "common_functions": 1,
+        "timed_functions": 1,
+        "bytes": 824794,
+        "selection": "whole-text",
+        "extent_sha256": "97406df7c16774b041a2a9e9352c3f69845f8e4aaab322f2f3a4a911abb28dd4",
+        "text_sha256": "f9269b449a06aac5daf0082b2fd07fbb6bfad5d99a6864b6a584e3b71c010953",
+        "excluded_incompatible_extents": []
+      }
+    },
+    "libmvec-amd64": {
+      "bits": 64,
+      "address": 26608,
+      "bytes": 32768,
+      "sha256": "5376de2e3431d6a92760cab89597f3d386631994abde38ec069481bc74cfa9aa",
+      "section_sha256": "f09973df8e1b3d5c6b650f2b9af977a635eeb0f9621bcc45b4c38cb8686a1cc1",
+      "source": {
+        "source": {
+          "package": "libc6",
+          "version": "2.41-12+deb13u4",
+          "url": "https://deb.debian.org/debian/pool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb",
+          "package_sha256": "967aa62605721081c3eb2a17650611a792aa802d76a6511d1840242623d204c9",
+          "index_sha256": "7778d3e3f303b7ddb8ce0fe7c8d57473a076c6bf2e8f241f75421d2396352498",
+          "member": "./usr/lib/x86_64-linux-gnu/libmvec.so.1",
+          "binary_sha256": "cd2f99df70ed0fa44f79bd6322396180d19eaa1fb527b1b6e2aec9cdfc034d9d",
+          "text_sha256": "f09973df8e1b3d5c6b650f2b9af977a635eeb0f9621bcc45b4c38cb8686a1cc1",
+          "bytes": 133596,
+          "address": 26608
+        },
+        "input_functions": 1,
+        "common_functions": 1,
+        "timed_functions": 1,
+        "bytes": 133596,
+        "selection": "whole-text",
+        "extent_sha256": "dac79dc51a209fe81bc3cb357d0182adfeb87da3a87f0dedf76477da03c75305",
+        "text_sha256": "f09973df8e1b3d5c6b650f2b9af977a635eeb0f9621bcc45b4c38cb8686a1cc1",
+        "excluded_incompatible_extents": []
+      }
+    }
+  },
+  "sha256": "dba757654f8c8d91a8a5ce42974b48d4acadf183c3d320e9400565d26bad244a",
+  "packed_sha256": "9fb134614704cfe191e0d263c48743cc4e744fa6db9fcf184e27408a6556e024"
+}
