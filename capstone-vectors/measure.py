@@ -100,9 +100,9 @@ try:
     run('cmake','-G','Ninja Multi-Config','-S',base,'-B',multibuild,'-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_CONFIGURATION_TYPES=Debug;Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF',*['-DCAPSTONE_'+a+'_SUPPORT=ON'for a in arches],'-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF')
     suites={}
     assert sha(lib)==rd(r/'base-images.json')[platform.machine()]['archive']
-    from counts import measure as mapping_counts
-    run('clang++','-std=c++17','-O2','-I',base/'include',r/'mask-domain.cpp','-ldl','-o',w/'mask-domain')
-    for st in ('base','entry','fused'):
+    from counts import measure as ymm_counts
+    run('clang++','-std=c++17','-O2','-I',base/'include',r/'ymm-domain.cpp','-ldl','-o',w/'mask-domain')
+    for st in ('base','duplicate','ymm'):
         if st!='base':
             patch=r/(st+'.patch');expected=stages[st];assert sha(patch)==expected['increment_sha256']
             if patch.stat().st_size:run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree').strip()==expected['tree']
@@ -115,9 +115,13 @@ try:
             suites[st][config]=sorted(units)
         save('object-clients',suites)
         libs[st]=sha(lib);run('clang','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(st+'.so'))
-        mapping_counts(r,w,base,build,lib,st,cases,save,domain=True)
+        ymm_counts(r,w,base,build,lib,st,cases,save)
+        run(sys.executable,'-B',base/'suite/synctools/x86_operand_specializations.py','--check')
         if st=='base':continue
         pair=[w/'base.so',w/(st+'.so')];outputs[st]={};states[st]={}
+        observed=list(map(int,get(w/'mask-domain',*pair).split()))
+        assert observed[0]==rd(r/'domain-shape.json')['attempts'] and observed[1]>=observed[2]>0
+        save('ymm-domain-'+st,observed)
         memory_proof[st]=list(map(int,get(w/'private-vex2',*pair).split()))
         assert memory_proof[st]==[13107200,595184,297592],memory_proof
         save('private-vex2-domain',memory_proof)
@@ -141,7 +145,7 @@ try:
             if mode!=0:continue
             n=key.rsplit('/',1)[0];outputs[st][n]=[list(map(int,get(w/'compare',*pair,data,index,bits,str(i)).split()))for i in range(8)]
         save('record-comparisons',outputs)
-    assert all(v==states['fused']for v in states.values()) and all(v==outputs['fused']for v in outputs.values())
-    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['fused'].values()for x in row),domains=states,object_clients=suites,private_i386=private,public_vex=vex,option_transitions=switches))
+    assert all(v==states['ymm']for v in states.values()) and all(v==outputs['ymm']for v in outputs.values())
+    save('complete',dict(complete=True,source=stages,host=platform.machine(),archives=libs,records=sum(x[0]+x[1]for row in outputs['ymm'].values()for x in row),domains=states,object_clients=suites,private_i386=private,public_vex=vex,option_transitions=switches))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=n))
