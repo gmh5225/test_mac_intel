@@ -1,8 +1,72 @@
 {
-  "commit": "acd3662e8935f7ab7927d84d7a850b899904aafd",
-  "parent": "f0f184148149da6046a6500f9f5533bb07ed001c",
-  "tree": "786814e1b854983219fcc11381fc0fe06dc500a4",
-  "sha256": "8887763db9679ed8f6724f71b4394ab67f936f4879233f28638caf7a7db446e6",
-  "patch_base": "f0f184148149da6046a6500f9f5533bb07ed001c",
-  "increment_sha256": "8887763db9679ed8f6724f71b4394ab67f936f4879233f28638caf7a7db446e6"
+  "base": {
+    "archive": "3c31c101992f412f43e847ed597066b33ab71cce5ddd0e66ce319bd95af5e6a4",
+    "score": {
+      "sha256": "dbc571dde477f30837ce67b514f9d0ba85e4fda8ec50056a69f51bdc550503f5",
+      "sections": {
+        ".cs_x86_i386_text": [
+          6993112,
+          9576,
+          "8da4619d00b689b51d9fff99c27db3cd08bf0feb888345acaa665bc62d2a7a8c"
+        ],
+        ".cs_x86_i386_rodata": [
+          17314968,
+          36425,
+          "2ab30bdf7c88e4a51281aa03dbd33e9e4e18456ae3dc202cea459954068e3b73"
+        ]
+      }
+    },
+    "att": {
+      "sha256": "0325c4f2f824de73f7ed9485319b5b1a49f0aa7f5a102cca579ff126bfcb81d1",
+      "sections": {
+        ".cs_x86_i386_text": [
+          6993112,
+          9576,
+          "e6c7c2d37945dde61dfbf43d4f779745d9c327dd787fe186052b089c2b5e4d78"
+        ],
+        ".cs_x86_i386_rodata": [
+          17314968,
+          36425,
+          "2ab30bdf7c88e4a51281aa03dbd33e9e4e18456ae3dc202cea459954068e3b73"
+        ]
+      }
+    }
+  },
+  "both": {
+    "archive": "27cad5385b954105d1a4f7b03f275c6f735ce1222f6b6fec03f36050675368ac",
+    "score": {
+      "sha256": "8d73a61523edc8242a0911d62fa582a62b294c9db78d04bfa624efdf9c3c9cca",
+      "sections": {
+        ".cs_x86_i386_text": [
+          6992916,
+          9576,
+          "69867531d826d32f0c932a0dd6f4193bfb4b03867ecd5642a3f070c3b44842d5"
+        ],
+        ".cs_x86_i386_rodata": [
+          17316752,
+          36425,
+          "2ab30bdf7c88e4a51281aa03dbd33e9e4e18456ae3dc202cea459954068e3b73"
+        ]
+      }
+    },
+    "att": {
+      "sha256": "055bcd7af5e7146c38f57fc8a9fd7516098d0fa5ec6680f0bc19cffc0bc4048c",
+      "sections": {
+        ".cs_x86_i386_text": [
+          6992916,
+          9576,
+          "d32edab6cf5c6641610a2a56f4a1e62e2d3f40b2ff62a6e1476bc3e0afa02454"
+        ],
+        ".cs_x86_i386_rodata": [
+          17316752,
+          36425,
+          "2ab30bdf7c88e4a51281aa03dbd33e9e4e18456ae3dc202cea459954068e3b73"
+        ]
+      }
+    }
+  },
+  "alignment": [
+    256,
+    4096
+  ]
 }
