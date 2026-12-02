@@ -1,7 +1,7 @@
-name: Separate dispatch, full decoder, formatted output and consumer costs in the verified x86 score programs
+name: Locate retired instructions inside real scalar and SIMD formatters and measure the actual callers of strlen
 on:
   push:
-    branches: [codex/x86-dispatch-call-cost]
+    branches: [codex/instruction-format-line-cost]
     paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
 permissions:
   contents: read
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: x86-dispatch-call-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: instruction-format-line-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
