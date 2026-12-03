@@ -1,163 +1,63 @@
 from pathlib import Path
-import hashlib,json,time,os,random,shutil,statistics,subprocess as sp,sys,tempfile
-import corpus,avx_corpus,load_ssl
-from fixed_program import FixedProgram
-from writer_layout import capture
-r=Path(__file__).resolve().parent;nd=r.parent/'neverd';out=r.parent/'product-evidence';out.mkdir(exist_ok=True)
-cs=nd/'third_party/capstone';ll=nd/'third_party/llvm-project'
+import hashlib,io,json,os,platform,shutil,struct,subprocess as sp,sys,tempfile,xml.etree.ElementTree as ET,zipfile
+import avx_corpus,corpus,frozen_ssl64,static_pe32
+r=Path(__file__).resolve().parent;nd=r.parent/'neverd';cs=nd/'third_party/capstone';ll=nd/'third_party/llvm-project';out=r.parent/'product-evidence';out.mkdir(exist_ok=True)
+m=json.loads((r/'source.json').read_bytes())
 def save(n,v):(out/(n+'.json')).write_text(json.dumps(v,indent=2)+'\n')
+def get(*args,**kw):return sp.check_output(args,text=True,**kw).strip()
 def command(args,label,cwd=None):
     print(label,flush=True)
-    with (out/(label+'.log')).open('w')as f:z=sp.run(list(map(str,args)),stdout=f,stderr=sp.STDOUT,cwd=cwd)
-    if z.returncode:print((out/(label+'.log')).read_text(errors='replace')[-3500:],flush=True);z.check_returncode()
-def git(path,*args):return sp.check_output(['git','-C',path,*args],text=True).strip()
-def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
-m=json.loads((r/'source.json').read_text());dev=m['dev']
-assert git(nd,'rev-parse','HEAD')==dev and git(cs,'rev-parse','HEAD')==m['checkout']
-assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('base', 'grouped', 'memory', 'access'))
-assert git(cs,'write-tree')==git(cs,'rev-parse','HEAD^{tree}')
-llvm=git(ll,'rev-parse','HEAD');remote=git(ll,'ls-remote','origin','refs/heads/main').split()[0];assert llvm==remote
-save('source',dict(m,llvm=llvm,main_at_start=remote,prebuilt=False))
-t=Path(tempfile.mkdtemp(dir=os.environ['RUNNER_TEMP']))
+    with (out/(label+'.log')).open('w') as f:
+        z=sp.run(args,cwd=cwd,stdout=f,stderr=sp.STDOUT)
+    if z.returncode:print((out/(label+'.log')).read_text(errors='replace')[-3000:],flush=True);z.check_returncode()
+def git(repo,*args):return get('git','-C',repo,*args)
+def sha(x):return hashlib.sha256(x).hexdigest()
+assert git(nd,'rev-parse','HEAD')==m['dev'] and git(nd,'rev-parse','HEAD:third_party/capstone')==git(cs,'rev-parse','HEAD')==m['checkout']
+llvm=git(ll,'rev-parse','HEAD');remote=git(ll,'ls-remote','origin','refs/heads/main').split()[0]
+if llvm!=remote:
+    command(['git','-C',ll,'fetch','--depth','1','origin','refs/heads/main'],'refresh-llvm');command(['git','-C',ll,'checkout','-q','--detach','FETCH_HEAD'],'checkout-llvm');llvm=git(ll,'rev-parse','HEAD')
+assert llvm==remote
+save('source',dict(m,llvm=llvm,llvm_main_at_start=remote,prebuilt=False))
+w=Path(tempfile.mkdtemp(dir=os.environ['RUNNER_TEMP']))
 try:
-    build=t/'build';cases=corpus.prepare(r,t,out,command)
-    foreign=[z for z in cases if z['name'].startswith(('arm64-','mips64el-'))]
-    selected={'putty-32-0.85','putty-64-0.85','arm64-ls','mips64el-ls','arm-ls','ppc64el-ls','riscv64-ls'}
-    cases=[c for c in cases if c['name'] in selected]
-    assert {c['name']for c in cases}==selected
-    specs=json.loads((r/'mips-samples.json').read_text())['fixtures']
-    ls=next(c for c in cases if c['name']=='mips64el-ls');pkg=t/'corpus'/ls['package_sha256']
-    for name,spec in specs.items():
-        assert sha(pkg)==spec['package'];elf=corpus.deb_binary(pkg,spec['command'])
-        assert corpus.digest(elf)==spec['binary_sha256'];data=corpus.elf_text(elf)
-        assert corpus.digest(data)==spec['sha256']
-        if name==ls['name']:assert ls['text_sha256']==spec['sha256'];continue
-        dest=t/(name+'.text');dest.write_bytes(data)
-        case=dict(name=name,path=str(dest),selector=4,text_sha256=spec['sha256']);cases.append(case)
-        if not any(x['name']==name for x in foreign):foreign.append(case)
-    save('mips-inputs',specs)
-    ppc=json.loads((r/'ppc-samples.json').read_bytes())['fixtures']
-    pkg=t/'corpus'/ppc['ppc64el-ls']['package'];assert sha(pkg)==ppc['ppc64el-ls']['package']
-    for name,spec in ppc.items():
-        if name=='ppc64el-ls':
-            assert next(c for c in cases if c['name']==name)['text_sha256']==spec['sha256']
-            continue
-        data=corpus.elf_text(corpus.deb_binary(pkg,name.split('-')[1]))
-        assert len(data)==spec['bytes'] and corpus.digest(data)==spec['sha256']
-        dest=t/(name+'.text');dest.write_bytes(data)
-        cases.append(dict(name=name,path=str(dest),selector=3,text_sha256=spec['sha256']))
-    save('ppc-inputs',ppc)
-    rv=next(c for c in cases if c['name']=='riscv64-ls')
-    elf=corpus.deb_binary(t/'corpus'/rv['package_sha256'],'ls')
-    assert corpus.digest(elf)==rv['binary_sha256'] and corpus.digest(corpus.elf_text(elf))==rv['text_sha256']
-    assert elf[:6]==b'\x7fELF\x02\x01' and int.from_bytes(elf[48:52],'little')&1
-    assert b'rv64i2p1_m2p0_a2p1_f2p2_d2p2_c2p0_' in elf
-    save('new-architectures',dict(riscv=rv['binary_sha256'],ppc=next(c['binary_sha256'] for c in cases if c['name']=='ppc64el-ls')))
-    for f in ('libmvec.py','libmvec.json'):shutil.copy2(r/f,t/f)
-    command([sys.executable,t/'libmvec.py'],'libmvec')
-    glibc=json.loads((t/'libmvec.json').read_text());cases.append(dict(name='libmvec-amd64',selector=64,path=str(t/'libmvec.text'),text_sha256=glibc['text_sha256']))
-    cases.append(avx_corpus.prepare(r,t,out,command))
-    data=load_ssl.prepare(r,t,out,command)
-    cases.append(data)
-    shutil.copyfile(r/'probe.cpp',nd/'capstone-product.cpp')
-    with (nd/'CMakeLists.txt').open('a') as f:f.write('\nadd_executable(capstone-product capstone-product.cpp)\ntarget_link_libraries(capstone-product PRIVATE NeverDDecode)\n')
-    shutil.copyfile(r/'reference.cpp',nd/'capstone-reference.cpp')
-    with (nd/'CMakeLists.txt').open('a') as f:f.write('\nadd_executable(capstone-reference capstone-reference.cpp)\ntarget_link_libraries(capstone-reference PRIVATE NeverDDecode)\n')
-    command(['cmake','-S',nd,'-B',build,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types-discards-qualifiers','-DNEVERD_LLVM_PREBUILT=OFF','-DBUILD_TESTING=ON','-DNEVERD_ENABLE_WEB_ANALYSIS=OFF','-DNEVERD_ENABLE_CPU_EMULATION=OFF','-DNEVERD_ENABLE_DRIVER_EMULATION=OFF','-DNEVERD_ENABLE_PYTHON_PLUGINS=OFF','-DNEVERD_BUILD_GUI=OFF'],'configure')
-    assert 'NEVERD_LLVM_PREBUILT:BOOL=OFF'in (build/'CMakeCache.txt').read_text()
-    command(['clang++','-std=c++20','-fsyntax-only','-I',nd/'include','-I',ll/'llvm/include','-I',build/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp'],'probe-compile-check',nd)
+    b=w/'build';all_cases=corpus.prepare(r,w,out,command);wanted={'putty-32-0.85','putty-64-0.85','arm64-ls','arm-ls','mips64el-ls','ppc64el-ls','riscv64-ls'}
+    cases=[q for q in all_cases if q['name'] in wanted];assert {q['name'] for q in cases}==wanted
+    cases.append(avx_corpus.prepare(r,w,out,command))
+    name,bits,f,spans,metadata=next(iter(frozen_ssl64.prepare(w)));manifest=json.loads((r/'ssl64-extents.json').read_bytes());assert name=='libssl3t64-amd64' and bits==64 and sha(Path(f).read_bytes())==manifest['text_sha256']
+    cases.append(dict(name='openssl-ifma',selector=64,path=str(f),intervals=str(r/'recovered-ifma.tsv'),text_sha256=manifest['text_sha256']))
+    for k in ('libmvec.py','libmvec.json'):shutil.copyfile(r/k,w/k)
+    command([sys.executable,w/'libmvec.py'],'libmvec');f=w/'libmvec.text';digest=json.loads((w/'libmvec.json').read_bytes())['text_sha256'];assert sha(f.read_bytes())==digest
+    cases.append(dict(name='libmvec-amd64',selector=64,path=str(f),text_sha256=digest))
+    pack=w/'python.zip';command(['curl','-fsSL','--retry','4','--retry-all-errors','--max-time','180',static_pe32.URL,'-o',pack],'download-pe32');assert sha(pack.read_bytes())==static_pe32.PACKAGE
+    with zipfile.ZipFile(pack) as zipped:
+        for label,(member,digest,length,section) in static_pe32.FILES.items():
+            raw=zipped.read(member);assert sha(raw)==digest;pe=struct.unpack_from('<I',raw,0x3c)[0];opt=pe+24;nsec=struct.unpack_from('<H',raw,pe+6)[0];size=struct.unpack_from('<H',raw,pe+20)[0];off,=[i for i in range(opt+size,opt+size+40*nsec,40) if raw[i:i+8].rstrip(bytes(1))==b'.text']
+            vs,rva,rs,begin=struct.unpack_from('<4I',raw,off+8);text=raw[begin:begin+min(vs,rs)];assert len(text)==length and sha(text)==section
+            f=w/(label+'.bin');f.write_bytes(text);ix=w/(label+'.tsv');ix.write_text(f'0 {length} {rva+struct.unpack_from("<I",raw,opt+28)[0]}\n')
+            cases.append(dict(name=label,selector=32,path=str(f),intervals=str(ix),text_sha256=section))
+    assert len(cases)==14;save('inputs',{c['name']:c['text_sha256'] for c in cases})
+    shutil.copyfile(r/'product-records.cpp',nd/'capstone-product.cpp');shutil.copyfile(r/'public-route.cpp',nd/'capstone-public.cpp')
+    with (nd/'CMakeLists.txt').open('a') as f:
+        f.write('\nadd_executable(capstone-product capstone-product.cpp)\ntarget_link_libraries(capstone-product PRIVATE NeverDDecode)\nadd_executable(capstone-reference capstone-product.cpp capstone-public.cpp)\ntarget_link_libraries(capstone-reference PRIVATE NeverDDecode)\ntarget_link_options(capstone-reference PRIVATE "LINKER:--wrap=X86_disasmIterText")\n')
+    command(['cmake','-S',nd,'-B',b,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types-discards-qualifiers','-DNEVERD_LLVM_PREBUILT=OFF','-DBUILD_TESTING=ON','-DNEVERD_ENABLE_WEB_ANALYSIS=OFF','-DNEVERD_ENABLE_CPU_EMULATION=OFF','-DNEVERD_ENABLE_DRIVER_EMULATION=OFF','-DNEVERD_ENABLE_PYTHON_PLUGINS=OFF','-DNEVERD_BUILD_GUI=OFF'],'configure')
+    assert 'NEVERD_LLVM_PREBUILT:BOOL=OFF' in (b/'CMakeCache.txt').read_text()
+    command(['clang++','-fsyntax-only','-std=c++20','-I',nd/'include','-I',ll/'llvm/include','-I',b/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp',nd/'capstone-public.cpp'],'syntax',nd)
     targets=['NeverDX86DecodeDetailTests','NeverDX86MpxEncodingTests','NeverDX86NoIndexAddressTests']
-    stages=('base', 'grouped', 'memory', 'access')
-    results={};images={};object_sets={};tokens={}
-    for stage in stages:
-        git(cs,'read-tree','--reset','-u','HEAD')
-        assert not git(cs,'diff','HEAD','--name-only')
-        if stage!='base':
-            command(['git','apply','--index',r/(stage+'.patch')],'apply-'+stage,cs)
-        assert git(cs,'write-tree')==m[stage]['tree']
-        command([sys.executable,nd/'scripts/build.py',build,'--target','LLVMSwiftDemangle','capstone-product',*(['capstone-reference']if stage=='base'else []),*targets,'--parallel','4'],'build-'+stage,nd)
-        assert git(cs,'write-tree')==m[stage]['tree'] and not git(cs,'diff','--name-only')
-        assert git(ll,'rev-parse','HEAD')==llvm and not git(ll,'diff','HEAD','--name-only')
-        command(['ctest','--test-dir',build,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',out/(stage+'.xml'),'-L','^('+'|'.join(targets)+')$'],'tests-'+stage)
-        lib,=build.rglob('libcapstone.a');binary,=build.rglob('capstone-product')
-        symbols=sp.check_output(['nm','--defined-only',binary],text=True)
-        assert all(' '+k in symbols for k in ('X86_scanNativeBatch','X86_disasmIterText','X86_ATT_printInst','cs_disasm_iter'))
-        memberlist=sp.check_output(['ar','t',lib],text=True).splitlines()
-        assert len(memberlist)==len(set(memberlist))
-        objects={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest()for n in memberlist}
-        object_sets[stage]=objects
-        if stage!='base':
-            assert list(objects)==list(object_sets['base'])
-            changed={n for n in objects if objects[n]!=object_sets['base'][n]}
-            expected={'grouped':{'X86ATTInstPrinter.c.o'},'memory':({'X86VectorFallback64.c.o'} if os.uname().machine=='aarch64' else set()),'access':{'MipsMapping.c.o'}}[stage]
-            assert changed==expected,(stage,os.uname().machine,changed)
-        images[stage]=dict(archive=sha(lib),program=sha(binary),members=memberlist);save('images',images)
-        shutil.copy2(binary,t/(stage+'.exe'))
-        if stage=='base':
-            ref,=build.rglob('capstone-reference');shutil.copy2(ref,t/'oracle-product')
-        if stage=='base':
-            import frozen_ssl64
-            name,bits,path,spans,metadata=next(iter(frozen_ssl64.prepare(t)));q=json.loads((r/'ssl64-extents.json').read_text())
-            assert name=='libssl3t64-amd64' and bits==64 and len(spans)==q['input_functions'] and sha(path)==q['text_sha256']
-            intervals=t/'openssl-amd64.tsv';intervals.write_text(''.join('%d %d %d\n'%s for s in spans))
-            command(['clang++','-O2','-I',cs/'include',r/'vectors.cpp',lib,'-o',t/'vectors'],'vectors')
-            views=[list(map(int,x.split()))for x in sp.check_output([t/'vectors','64',path,intervals],text=True).splitlines()]
-            assert len(views)==len(spans)
-            skip={tuple(s[:3]) for s in q['excluded_incompatible_extents']}
-            chosen=[z for z,(total,vectors) in zip(spans,views)if tuple(z)not in skip and vectors>=8 and vectors>=.15*total]
-            intervals.write_text(''.join('%d %d %d\n'%s for s in chosen));assert len(chosen)==320 and sha(intervals)==q['extent_sha256']
-            cases.append(dict(name=name,selector=bits,path=str(path),intervals=str(intervals),text_sha256=q['text_sha256']))
-            save('openssl64-input',dict(extents=len(chosen),bytes=sum(n for _,n,_ in chosen),input=q))
-        if stage=='base':
-            assert len(cases)==17
-            ssl=next(c for c in cases if c['name']=='libssl3t64-amd64')
-            cases.append(dict(ssl,name='openssl-ifma',intervals=str(r/'recovered-ifma.tsv')))
-        assert len(cases)==18
-        def args(c,style,reps):
-            sel=str(c['selector']) if c['selector'] in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[c['selector']]
-            return [c['path'],sel,str(style),str(reps),*([c['intervals']] if 'intervals' in c else [])]
-        def native(exe,c,style,reps,env=None):
-            return list(map(int,sp.check_output([exe,*args(c,style,reps)],text=True,env=env).split()))
-        rows={}
-        for case in cases:
-            for style in (range(6) if case['selector'] in (32,64) else range(3)):
-                key=case['name']+'/'+str(style);v=native(binary,case,style,1);assert len(v)==5 and v[1]>0
-                if stage=='base':
-                    oracle=native(t/'oracle-product',case,style,1,dict(os.environ,EXPECT_TYPED_SCAN='1')if case['selector']in(32,64)and style in(0,3) else os.environ)
-                    assert v[1:]==oracle[1:],(key,v,oracle)
-                else:assert v[1:]==results['base'][key],(key,v)
-                rows[key]=v[1:]
-        assert len(rows)==75;results[stage]=rows;save('records',results)
-    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    for st in stages:
-        shutil.copy2(t/(st+'.exe'),t/('product-'+st))
-        shutil.copy2(t/(st+'.exe'),t/('product-'+st+'-copy'))
-    fixed=FixedProgram(t,'product',save);aff=['setarch',os.uname().machine,'-R']
-    def timed(tag,c,style,n):
-        env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')
-        x=list(map(int,sp.check_output([*aff,fixed.select(tag),*args(c,style,n)],text=True,env=env).split()))
-        assert len(x)==6 and min(x[0],x[-1])>0
-        return x
-    targets_by_case={'putty-32-0.85':(0,1,2,4,5),'putty-64-0.85':(1,2,4,5),'jpeg-avx2-i386':(1,2,4,5),
-                     'libmvec-amd64':(1,2,4,5),'libssl3t64-i386':(1,2),'libssl3t64-amd64':(1,2),'openssl-ifma':(1,2,4,5),
-                     'arm-ls':(0,1,2),'arm64-ls':(0,1,2),'mips64el-ls':(0,1,2),'ppc64el-ls':(0,1,2),'riscv64-ls':(0,1,2)}
-    assert set(targets_by_case)<={c['name'] for c in cases}
-    timings={}
+    command([sys.executable,nd/'scripts/build.py',b,'--target','LLVMSwiftDemangle','capstone-product','capstone-reference',*targets,'--parallel','4'],'build',nd)
+    command(['ctest','--test-dir',b,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',out/'tests.xml','-L','^('+'|'.join(targets)+')$'],'tests',nd)
+    tests=ET.parse(out/'tests.xml').findall('.//testcase');assert tests and not any(t.find('failure') is not None or t.find('error') is not None for t in tests)
+    prod,=b.rglob('capstone-product');ref,=b.rglob('capstone-reference')
+    syms=get('nm','--defined-only',prod);assert all(' '+k in syms for k in ('X86_scanNativeBatch','X86_disasmIterText','cs_disasm_iter'))
+    rows={}
     for c in cases:
-        for style in targets_by_case.get(c['name'],()):
-            key=c['name']+'/'+str(style);one=timed('base',c,style,1)
-            # The C++ consumer reports CPU and wall microseconds.
-            reps=max(1,round(10000/one[0]));want=timed('base',c,style,reps)[1:-1]
-            labels=[stage+suffix for stage in stages for suffix in ('','-copy')];blocks=[]
-            rng=random.Random('ATT product '+key+' '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'])
-            for _ in range(19):
-                rng.shuffle(labels);block={}
-                for tag in labels+labels[::-1]:
-                    val=timed(tag,c,style,reps);assert val[1:-1]==want
-                    z=block.setdefault(tag,[0,0]);z[0]+=val[0];z[1]+=val[-1]
-                blocks.append(block)
-            timings[key]=dict(blocks=blocks,reps=reps,checksum=want);save('timings',timings)
-    save('complete',dict(complete=True,stages=stages,source=m,dev=dev,llvm=llvm,workloads=len(timings),semantic_cases=75,isa=os.uname().machine,images=images))
+        sel=c['selector'];arch=str(sel) if sel in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[sel]
+        for mode in (range(6) if sel in (32,64) else range(3)):
+            args=[c['path'],arch,str(mode),'1']+([c['intervals']] if 'intervals' in c else [])
+            v=list(map(int,get(prod,*args).split()));need=sel in (32,64) and mode in (1,2,4,5)
+            q=list(map(int,get(ref,*args,env=dict(os.environ,VERIFY_PUBLIC_TEXT=str(int(need)))).split()))
+            assert len(v)==len(q)==5 and v[1]>0 and v[1:]==q[1:],(c['name'],mode,v,q)
+            rows[c['name']+'/'+str(mode)]=v[1:];save('records',rows)
+    assert len(rows)==69;save('complete',dict(complete=True,source=m,llvm=llvm,isa=platform.machine(),records=len(rows),samples=len(cases),tests=len(tests),skipped=sum(t.find('skipped') is not None for t in tests),product=sha(prod.read_bytes()),oracle=sha(ref.read_bytes())))
 finally:
-    n=sum(x.stat().st_size for x in t.rglob('*') if x.is_file() and not x.is_symlink());shutil.rmtree(t);save('cleanup',dict(bytes=n,removed=not t.exists()))
+    size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))
 

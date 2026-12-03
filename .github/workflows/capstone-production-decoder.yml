@@ -1,7 +1,7 @@
-name: Measure independent decoder changes in NeverD dev on native x86-64 and ARM64 with the latest LLVM fork built from source
+name: Verify the published NeverD dev Decoder on real x86 and five other targets with the current LLVM fork built from source
 on:
   push:
-    branches: [codex/neverd-native-register-qualification]
+    branches: [codex/neverd-dev-decoder-integration]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -14,15 +14,9 @@ jobs:
           - os: ubuntu-24.04
             cc: clang
             replica: 2
-          - os: ubuntu-24.04
-            cc: clang
-            replica: 3
           - os: ubuntu-24.04-arm
             cc: clang
             replica: 2
-          - os: ubuntu-24.04-arm
-            cc: clang
-            replica: 3
     runs-on: ${{ matrix.os }}
     timeout-minutes: 300
     steps:
@@ -34,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 45e670e2f868d9c0e542997062427b9b0b39ae8c
+          ref: 2d6ef5a2223b95e869122275cdfaca5d99e88954
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -80,6 +74,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-native-register-qualification-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-dev-decoder-integration-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
