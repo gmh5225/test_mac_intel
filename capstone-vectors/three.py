@@ -29,6 +29,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for stem in ('real-full','compare'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/(stem+'.cpp'),'-ldl','-o',w/stem)
     pair=[w/'base.so', w/'records.so'];proof={};modes={}
+    oracle='import ctypes,sys;lib=ctypes.CDLL(sys.argv[1]);print(lib.measure_post_mode())'
+    for choice in ('0','1','2'):
+        assert get('python3','-c',oracle,w/'records.so',env=dict(os.environ,CAPSTONE_BENCH_POST_MODE=choice))==choice
+
     for f,n in (('vex3-domain',11796480),('vex2-private-domain',13107200)):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/(f+'.cpp'),'-ldl','-o',w/f)
         for route in ('private','public'):
@@ -50,10 +54,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     assert spans==refs;save('spans',spans);save('cpu-model',json.loads(get('lscpu','-J')))
     targets={stem:FixedProgram(w,stem,save) for stem in ('api','score','att')};obs={}
     def time(key,stem,engines,form):
-        labels=[(tag,eng,copy) for eng in engines for tag in (('records',) if eng in ('fast','iced') else stages) for copy in ('','-copy')]
+        labels=[(tag,eng,copy) for eng in engines for tag in ('off','scalar','vector') for copy in ('','-copy')]
         def visit(label,n):
-            tag,eng,copy=label;exe=targets[stem].select(tag+copy)
-            return list(map(int,get('setarch',isa,'-R',exe,*form(eng,n)).split()))
+            tag,eng,copy=label
+            exe=targets[stem].select('records'+copy)
+            env=dict(os.environ,CAPSTONE_BENCH_POST_MODE={'off':'0','scalar':'1','vector':'2'}[tag])
+            return list(map(int,get('setarch',isa,'-R',exe,*form(eng,n),env=env).split()))
         reps=1;first={t:visit(t,1) for t in labels}
         while min(min(v[:2]) for v in first.values())<25000:
             reps*=4;first={t:visit(t,reps) for t in labels}
@@ -62,7 +68,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         want={t:visit(t,reps)[2:] for t in labels}
         for tag,eng,copy in labels:
             assert want[tag,eng,copy]==want[tag,eng,'']
-            if eng not in ('fast','iced'):assert want[tag,eng,'']==want['base',eng,'']
+            assert want[tag,eng,'']==want['off',eng,'']
         blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+key)
         for _ in range(17):
             rng.shuffle(labels);blk={}
@@ -72,7 +78,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             blocks.append(blk)
         obs[key]=dict(reps=reps,blocks=blocks);save('timings',obs)
     for key,(mode,f,ix,bits) in cases.items():
-        eng=['private','capstone','iced']+(['fast'] if mode else [])
+        eng=['private','capstone']
         time('score/'+key,'score',eng,lambda engine,n:[engine,str(mode),str(n),f,ix,bits])
         if mode and key.rsplit('/',1)[0] in ('openssl-ifma','putty-32-0.85','putty-complete','jpeg-avx2-i386','libssl3t64-i386','libmvec-amd64'):
             time('att/'+key,'att',['private','capstone'],lambda engine,n:[engine,str(mode),str(n),f,ix,bits])

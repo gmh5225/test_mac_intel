@@ -150,28 +150,44 @@ index 0000000000000000000000000000000000000000..908d73cb48b8ec1155f5563154809e5b
 +};
 +#endif
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 91e5d64b9bede02210563995508c244712375e71..1507658e67221ee8f2c8c64191b4788d10a063b5 100644
+index 91e5d64b9bede02210563995508c244712375e71..7478a98dd023b54b3b79880694d5e5f8fa41847e 100644
 --- a/arch/X86/X86Mapping.c
 +++ b/arch/X86/X86Mapping.c
-@@ -12824,6 +12824,10 @@ static void repair_x87_environment_detail(csh handle, cs_insn *insn)
+@@ -12824,6 +12824,23 @@ static void repair_x87_environment_detail(csh handle, cs_insn *insn)
  					  CS_AC_WRITE;
  }
  
 +#ifdef X86_VEX_PLAIN_DETAIL
 +#include "X86GenVexPlainDetail.inc"
++
++// Benchmark selection happens once before main, outside the measured traversal.
++static unsigned measured_post_mode = 2;
++__attribute__((constructor)) static void select_measured_post_mode(void)
++{
++	const char *value = getenv("CAPSTONE_BENCH_POST_MODE");
++	if (value && value[0] >= '0' && value[0] <= '2' && !value[1])
++		measured_post_mode = (unsigned)(value[0] - '0');
++}
++__attribute__((visibility("default"))) unsigned measure_post_mode(void)
++{
++	return measured_post_mode;
++}
 +#endif
 +
  /// The post-printer function. Used to fixup flaws in the disassembly information
  /// of certain instructions.
  #ifdef X86_SEPARATE_POSTPRINTER
-@@ -12843,6 +12847,17 @@ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
+@@ -12843,6 +12860,20 @@ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
  		return;
  
  	cs_x86 *x86 = &insn->detail->x86;
 +#ifdef X86_VEX_PLAIN_DETAIL
 +	/* Ordinary VEX vector operands cannot expose a mask register. Narrow
 +	 * destinations and text carrying a decorator still need their repairs. */
-+	if ((x86->opcode[0] & 0xfe) == 0xc4 &&
++	if (measured_post_mode && X86_ONLY_REPAIRS_BROADCAST(x86->opcode[0]) &&
++	    !strchr(mnem->buffer, '{'))
++		return;
++	if (measured_post_mode == 2 && (x86->opcode[0] & 0xfe) == 0xc4 &&
 +	    mci->Opcode / 8 < ARR_SIZE(x86PlainVectorOperands) &&
 +	    (x86PlainVectorOperands[mci->Opcode / 8] & (1U << (mci->Opcode % 8))) &&
 +	    cs_vsnprintf == cs_default_vsnprintf && !mci->assembly[0] &&

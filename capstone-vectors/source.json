@@ -8,10 +8,11 @@
     "performance_stage": "8f46858a5d4abcdd1f7a924baad1d0896a14401a"
   },
   "records": {
+    "commit": "2f80e847dd4d22c28680daa66d145cb505e4b531",
+    "tree": "d5ba926e384def364168a68133abed43cdb5c9d8",
     "parent": "8f46858a5d4abcdd1f7a924baad1d0896a14401a",
     "patch_base": "8f46858a5d4abcdd1f7a924baad1d0896a14401a",
-    "commit": "6af22143d9f46c9e00bbcf83538194d795dad432",
-    "tree": "3c03326881826706c331f919a9944cd6215c6045",
-    "sha256": "a0e47f52a4236d9bb8e64d1493dd4fc37932b13ffc0baea271b8439e5a78345b"
+    "sha256": "dbbd5df8a90d3f58d56a2c560fd515bf92eb2259aeb397e717ef22a0c075dbee",
+    "measurement_only": true
   }
 }
