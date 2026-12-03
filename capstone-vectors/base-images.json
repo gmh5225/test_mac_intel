@@ -1,7 +1,7 @@
 {
   "aarch64": {
-    "archive": "9bbe33a4abe20c7180e1bdc06a3fccec584e49a1b284349333a13e1c4c3c2bef",
-    "score_program": "7855aeeedca6031bcfc1b80b8151a2669df21b52e33882cd2e03176842de8eb9",
+    "archive": "e632dad146c67693728ddd0310bde5cd42b9cae1f62934f9116a3e770d1e2871",
+    "score_program": "d1f34a07c1ea3ea6408f861b33f101ea51b21aec95f10ffd4175bbabe017adf3",
     "objects": {
       "cs.c.o": "ca699f3c1da3db89e4ffb2118523b939e9a9b6bee63e613d16ab259dafc60ca7",
       "Mapping.c.o": "22f6ff4960ec9af6fa67818f2aa7be8580667f83359d6663da98c881a9ef8d62",
@@ -53,22 +53,21 @@
       "RISCVModule.c.o": "9cc45cfee859c50c665b50d47dc801d3ef48d4c07276135cfe4ccd64ee50586a",
       "X86IntelInstPrinterNumbers.c.o": "86240aa2bbc3f5f920a01a5bab6af81c050b68c4fce37bee3182c4e2f073cd45",
       "X86Vex32Output.c.o": "0995aa6b6877163c6cc368b4f260c82e216e56f22211564844a053b1e6777d6d",
-      "X86MemoryFallback32.c.o": "f0bb48adaa4275b753c683bf51a932faa5eb42e10a890a17bcb4f8601ef79c12",
-      "X86RegisterFallback32.c.o": "1e9d2db2cff642bff7fb3ae3d2cd97fe07b35b211a6acc86d1152a5836f4f87d",
-      "AliasPatternLookup.c.o": "31e0e0e057a4c63a2fe9651bfc9699a16be3ae673ebe2fe6d0f960ff421cb9a4",
-      "X86Vex2MemoryOutput.c.o": "1021789ea1056e52d7f4752ceee4610ec4be1e25872c500dbcedcfd92951a4f5",
-      "X86Sse64Output.c.o": "163a5c74d7f0a422c036deaae87083d8a482536aa47e2f5fe468bcd65ad2e81d",
+      "X86Sse64Output.c.o": "8aef0a6a7967060d5c8b0f7c236a96d8dad71331272e553874d5991dfd7c1ce5",
       "AliasMapping.c.o": "6808f9348c2c8286e261dc8500aa820210df184bb018f27b67380412cc39a28a",
+      "X86MemoryFallback32.c.o": "f0bb48adaa4275b753c683bf51a932faa5eb42e10a890a17bcb4f8601ef79c12",
       "X86BatchScan.c.o": "6417eb09d106c3dd69ad34f7cef16bbd60dc6dec930d88724d6c40069b355fcd",
       "X86VectorFallback64.c.o": "8aee76798d70429b885cdbc1fa8d7e5117741a77b2af3cec338ba81e9ad725a4",
       "X86VexRegisterImmediate.c.o": "aaaa48553d73a28f7f56fe8096e6545bc2787fadb00fc1ff0bdc18e89db03223",
       "X86PlainEvexOutput.c.o": "4e6c0140b7fcbb1debe111b5a6af833cee4bb87260ac5d6d4b9d8dae4bb807ac",
+      "X86RegisterFallback32.c.o": "1e9d2db2cff642bff7fb3ae3d2cd97fe07b35b211a6acc86d1152a5836f4f87d",
+      "AliasPatternLookup.c.o": "31e0e0e057a4c63a2fe9651bfc9699a16be3ae673ebe2fe6d0f960ff421cb9a4",
       "MCInstStorage.c.o": "6448054c2805200fda0e67d9c88fa7b29cd08351ad58b92e9c59ed3a032b68fa"
     }
   },
   "x86_64": {
-    "archive": "f12c90129b82ce4df2d3488a05900e74b87541b46d5429b6dc56d885e2fa81b1",
-    "score_program": "9b0a0f23eb8cf7f597d18697e27f38f8771e5f361c96bdd4422659e05fe64622",
+    "archive": "a7f45d295bd87620249ae6c15bbfb28598bbe621ee586716bd04259337f743d6",
+    "score_program": "03ab01645faa4744492810d403ed99b9df08dd83bc56a94be100dd437c17489c",
     "objects": {
       "cs.c.o": "757cceeec3f84c8b9a5f5cb73c25426c2ae97291160cb54834262cae49f58107",
       "Mapping.c.o": "39633ca47a2fea208923a85567f43a2a3437df548ea8ba48e4057e5fed77c649",
@@ -125,7 +124,7 @@
       "X86BatchScan.c.o": "f394ce47741d1fc0570e53ee5b1141d99402ad0b414e469215f93fa8d3f24264",
       "X86MemoryFallback32.c.o": "6bdd793043e6692cdd22329076372663b464bdc47a2ca4daec349ff8cada1f9c",
       "X86VectorFallback64.c.o": "d9d6433642cc681cffbb8322c7abf60ba039df58c03be0caf507dd7df8337600",
-      "X86VexRegisterImmediate.c.o": "07bb2fe2ba7707cede98aecd181de2b47d41fe400f1faa52b2d7d1dfe7601d83",
+      "X86VexRegisterImmediate.c.o": "66a169e8f6268f6db2a497d256c54607090c6000ee02fd55763d8fe18d5381e9",
       "X86PlainEvexOutput.c.o": "c63815f1bc7ba3b24f97b3b86f01cd19b4060eae73589a930237800b26f6e6e5",
       "X86RegisterFallback32.c.o": "d15b62a510b36faa20fdab732e2f51c0c6a88957ed18993997ffef13aba1b3ad",
       "X86Vex3MemoryOutput.c.o": "d64fa05d75092885f32f284903f7b4970b639e411b450c30c9ea1b00d8722efe",

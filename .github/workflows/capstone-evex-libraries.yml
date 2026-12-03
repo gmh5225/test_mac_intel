@@ -1,8 +1,7 @@
-name: Compare guarded VEX2 register writers against the layout-qualified VEX2 memory reader on real x86 and multi-ISA workloads
+name: Compare the combined VEX2 reader directly with the published BMI2 archive across mixed, public-only, AT&T, and non-x86 clients
 on:
   push:
-    branches: [codex/vex2-register-records]
-    paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
+    branches: [codex/combined-vex2-release]
 permissions:
   contents: read
 jobs:
@@ -60,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex2-register-records-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: combined-vex2-release-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

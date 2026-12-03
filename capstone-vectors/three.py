@@ -60,7 +60,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         record_sections={sec.name:dict(bytes=sec['sh_size'],alignment=sec['sh_addralign'],sha256=hashlib.sha256(sec.data()).hexdigest()) for sec in record_obj.iter_sections() if sec['sh_flags'] & 2 and sec['sh_size']}
         save('record-sections-'+stage,record_sections)
         original=json.loads((r/'archive-members.json').read_bytes())[platform.machine()]
-        assert names==original,(stage,names,original)
+        assert names==original[stage],(stage,names,original[stage])
         save('members-'+stage,names)
         images[stage]=dict(commit=previous,archive=sha(lib),executable=sha(exe))
         from public_clients import link
@@ -99,10 +99,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert not reports or reports['base']==spans;reports[stage]=spans
     oracle=json.loads((r/'base-images.json').read_bytes())[platform.machine()]
     assert images['base']['archive']==oracle['archive'] and images['base']['executable']==oracle['score_program'] and objects['base']==oracle['objects']
+    reference=json.loads((r/'combined-images.json').read_bytes())[platform.machine()]
+    assert images['records']['archive']==reference['archive'] and images['records']['executable']==reference['score']
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta<={'X86Vex2MemoryOutput.c.o','X86VexRegisterImmediate.c.o'} and (platform.machine()!='aarch64' or 'X86Vex2MemoryOutput.c.o' in delta),(a,b,delta)
+        assert delta==({'X86VexRegisterImmediate.c.o','X86Sse64Output.c.o','X86Vex2MemoryOutput.c.o'} if platform.machine()=='aarch64' else {'X86VexRegisterImmediate.c.o'}),(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))

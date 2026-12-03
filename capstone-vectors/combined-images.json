@@ -1,0 +1,10 @@
+{
+  "aarch64": {
+    "archive": "ac95fa0fc9b57eb781b6ca632e8cc81c931141f67c493ceafb2923f9fc567f78",
+    "score": "d9f86c2806ae264d33a4d45b2cd92b9e6742f0fc9cd3e0e49c710eafb1eef9bc"
+  },
+  "x86_64": {
+    "archive": "051a570eb11de4871f752e28865adf147a296fe222241654f237b1fc9632d6f8",
+    "score": "4ae2218643f01d487d093857a75c348f291e11d54beb2032c5c5a99468763621"
+  }
+}
