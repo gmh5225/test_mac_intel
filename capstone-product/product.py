@@ -14,7 +14,7 @@ def git(path,*args):return sp.check_output(['git','-C',path,*args],text=True).st
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 m=json.loads((r/'source.json').read_text());dev=m['dev']
 assert git(nd,'rev-parse','HEAD')==dev and git(cs,'rev-parse','HEAD')==m['checkout']
-assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('base', 'trie', 'plans', 'both'))
+assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('base', 'plans', 'both'))
 assert git(cs,'write-tree')==git(cs,'rev-parse','HEAD^{tree}')
 llvm=git(ll,'rev-parse','HEAD');remote=git(ll,'ls-remote','origin','refs/heads/main').split()[0];assert llvm==remote
 save('source',dict(m,llvm=llvm,main_at_start=remote,prebuilt=False))
@@ -67,7 +67,7 @@ try:
     assert 'NEVERD_LLVM_PREBUILT:BOOL=OFF'in (build/'CMakeCache.txt').read_text()
     command(['clang++','-std=c++20','-fsyntax-only','-I',nd/'include','-I',ll/'llvm/include','-I',build/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp'],'probe-compile-check',nd)
     targets=['NeverDX86DecodeDetailTests','NeverDX86MpxEncodingTests','NeverDX86NoIndexAddressTests']
-    stages=('base', 'trie', 'plans', 'both')
+    stages=('base', 'plans', 'both')
     results={};images={};object_sets={};tokens={}
     for stage in stages:
         git(cs,'read-tree','--reset','-u','HEAD')
@@ -90,9 +90,7 @@ try:
             previous=object_sets['base']
             changes={n for n in previous.keys()|objects.keys() if previous.get(n)!=objects.get(n)}
             assert list(objects)==list(previous)
-            expected={'PPCMapping.c.o','AliasMapping.c.o'} if os.uname().machine=='aarch64' else set()
-            if stage=='plans':expected=set()
-            if stage in ('plans','both'):expected.add('X86Vex32Output.c.o')
+            expected={'X86Vex32Output.c.o'}
             assert changes==expected,(stage,changes,expected)
         images[stage]=dict(archive=sha(lib),program=sha(binary),members=memberlist);save('images',images)
         shutil.copy2(binary,t/(stage+'.exe'))
