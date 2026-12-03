@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['X86VectorOutput.c.o'] if tag=='records' else []),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['X86Vex3MemoryOutput.c.o'] if tag=='records' and isa=='x86_64' else []),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -51,6 +51,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         gen=w/'native-register-generator';run('clang++','-O2','-std=c++17','-I',base/'include',base/'suite/synctools/x86_vector_output.cpp',lib,'-lm','-o',gen)
         assert sp.check_output([gen,'--vex-register-immediates'])==(base/'arch/X86/X86GenVexRegisterImmediates.inc').read_bytes()
         assert sp.check_output([gen])==(base/'arch/X86/X86GenVectorOutput.inc').read_bytes()
+        assert sp.check_output([gen,'--vex-base-memory'])==(base/'arch/X86/X86GenVexBaseMemory.inc').read_bytes()
         asm=get('objdump','-d','--disassemble=RISCV_LLVM_getInstruction',w/('api-'+tag));assert 'RISCV_LLVM_getInstruction>:' in asm
         save('riscv-decode-'+tag,asm)
         run('python3','-B',base/'suite/synctools/aarch64_postprocess.py','--check')
@@ -70,6 +71,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
 
 
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+        from linked_symbols import record
+        save('linked-symbols-'+tag,{stem:record(w/(stem+'-'+tag)) for stem in ('score','att')})
         from index_census import count_ifma
         count_ifma(r,w,base,build,lib,tag,img,cases,save)
     save('images',images)
@@ -91,6 +94,18 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert row==['total','2961408','0','1815424'],(label,row)
         guards[label]=row
     save('indexed-domain',guards)
+    if isa=='x86_64':
+        header=base/'arch/X86/X86VexIndexedMemory.h';original=header.read_text();needle='vex_aligned_load_rows[flags & 1]';assert original.count(needle)==1
+        try:
+            header.write_text(original.replace(needle,'vex_aligned_load_rows[0]'));run('cmake','--build',build,'--parallel','4','--target','capstone_static')
+            mutant=w/'indexed-mutant.so';run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',mutant)
+            wrong=get(exe,pair[0],mutant,env=dict(os.environ,TEST_NATIVE_INDEX='1')).splitlines();q=wrong[-1].split()
+            assert q[0]=='total' and q[1]=='2961408' and int(q[2])>0 and q[3]=='1815424',wrong[:3]
+            save('indexed-mutant',dict(summary=q,first=wrong[0]))
+            mutant.unlink()
+        finally:
+            header.write_text(original);run('cmake','--build',build,'--parallel','4','--target','capstone_static');assert sha(lib)==images['records']['archive']
+
 
 
     save('standalone',solo_images)

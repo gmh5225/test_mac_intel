@@ -1,7 +1,7 @@
-name: Compare VEX indexed packed loads in the actual six-backend static archive on real PE32, SIMD, and non-x86 applications and count full-decoder entries
+name: Measure indexed VEX3 loads in the dedicated static memory reader, preserving the common vector object and checking scanner code after linking
 on:
   push:
-    branches: [codex/indexed-vector-real-programs]
+    branches: [codex/fixed-indexed-load-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: indexed-vector-real-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fixed-indexed-load-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
