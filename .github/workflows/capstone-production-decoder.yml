@@ -1,7 +1,7 @@
-name: Check decoded VEX2 register records in the actual NeverD product on published BMI2 and the VEX2 memory candidate with the latest LLVM fork compiled from source
+name: Measure operandless i386 AVX records independently and with the VEX2 record reader in actual NeverD using source-built LLVM
 on:
   push:
-    branches: [codex/vex2-register-product]
+    branches: [codex/i386-clear-product]
 permissions:
   contents: read
 jobs:
@@ -33,7 +33,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 261d0810c424bea15af32023a40bbdafa8ceca86
+          ref: bd157dba7f9d24444a3339ac82acd4efaa925ef4
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -79,6 +79,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex2-register-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: i386-clear-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
