@@ -1,7 +1,7 @@
-name: Validate merged fixed-width dispatch and fixed real-mode rows with eight host and build profiles and external static and shared clients
+name: Verify a 16-bit scalar probe bypass in eight static and shared Linux Windows and macOS build profiles
 on:
   push:
-    branches: [codex/combined-dispatch-configurations]
+    branches: [codex/firmware-body-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: combined-dispatch-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: firmware-body-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
