@@ -1,7 +1,7 @@
-name: Validate the compact i386 operand table and its generator with and without the PowerPC change across eight static and shared configurations
+name: Verify i386 ModR/M direct form selection on eight Capstone static and shared profiles
 on:
   push:
-    branches: [codex/i386-trie-configs]
+    branches: [codex/i386-forms-configs]
 permissions:
   contents: read
 jobs:
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 711d829d88da79e21cec106d0a06d53544a7aebb
+          ref: 1ee85c24b3ccb0d80dcb1464e788dbf348a0f9f8
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: i386-trie-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: i386-forms-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
