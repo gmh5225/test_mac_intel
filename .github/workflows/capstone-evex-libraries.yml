@@ -1,7 +1,7 @@
-name: Isolate the 16-bit record writer register frame from PE32 and AMD64 dispatch and measure exact firmware records alongside real SIMD and AT&T
+name: Measure ordinary real-mode ALU and MOV register-pair construction on SeaBIOS, DOS, boot sectors, PE32, SIMD and multicore host pairs
 on:
   push:
-    branches: [codex/real-mode-frame-comparison]
+    branches: [codex/firmware-register-pair-cost]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: real-mode-frame-comparison-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: firmware-register-pair-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

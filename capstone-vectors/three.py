@@ -5,7 +5,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*args):sp.run(args,check=True)
     def get(*args,env=None):return sp.check_output(args,text=True,env=env).strip()
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','leaf','section')
+    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','records')
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     mixed_lib=lib
     mixed_images={}
@@ -47,7 +47,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     frames={}
     for tag in stages:
         lines=assembly[tag].split('<X86_decodePublicRecord>:\n')[-1].split('\n\n')[0].splitlines()
-        transfers=[v for v in lines if '<decodeFixedRecord16' in v]
+        transfers=[v for v in lines if '<decodeRegisterPair16' in v]
         if tag!='base':assert transfers,(tag,lines)
         frames[tag]=dict(first=lines[:16],width16=transfers,full=len(lines))
     save('entry-frames',frames)
@@ -72,7 +72,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     save('records16',domain)
     gen=w/'generate-fixed16'
     run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',base/'suite/synctools/x86_simple_output.cpp',lib,'-o',gen)
-    assert sp.check_output([gen,'--fixed16'])==(base/'arch/X86/X86GenFixed16Output.inc').read_bytes()
+    assert sp.check_output([gen,'--pairs16'])==(base/'arch/X86/X86GenRegisterPair16.inc').read_bytes()
     matrix={}
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'compare.cpp','-ldl','-o',w/'checked')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'real-full.cpp','-ldl','-o',w/'real-full')
