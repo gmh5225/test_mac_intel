@@ -1,112 +1,165 @@
-diff --git a/arch/AArch64/AArch64Disassembler.c b/arch/AArch64/AArch64Disassembler.c
-index 9cc0ce60bae4b2538bf346f123d7636d5c1deced..04f345e4c71769cbba0f3969c4e759b066ef3792 100644
---- a/arch/AArch64/AArch64Disassembler.c
-+++ b/arch/AArch64/AArch64Disassembler.c
-@@ -398,16 +398,16 @@ static DecodeStatus getInstruction(csh handle, const uint8_t *Bytes,
- 									    0));
- 				}
- 			}
+diff --git a/MCInst.c b/MCInst.c
+index 014715caa6a03759631970b2798a180c14e7ca53..6f47a0ea28b4dd8759d5937e55093cc25413424b 100644
+--- a/MCInst.c
++++ b/MCInst.c
+@@ -109,33 +109,20 @@ bool MCInst_isPredicable(const MCInstrDesc *MIDesc)
+ void MCInst_handleWriteback(MCInst *MI, const MCInstrDesc *InstDescTable,
+ 			    unsigned tbl_size)
+ {
+-	const MCInstrDesc *InstDesc = NULL;
+-	const MCOperandInfo *OpInfo = NULL;
+-	unsigned short NumOps = 0;
+-	InstDesc =
++	const MCInstrDesc *desc =
+ 		MCInstrDesc_get(MCInst_getOpcode(MI), InstDescTable, tbl_size);
+-	OpInfo = InstDesc->OpInfo;
+-	NumOps = InstDesc->NumOperands;
+-
+-	for (unsigned i = 0; i < NumOps; ++i) {
+-		if (MCOperandInfo_isTiedToOp(&OpInfo[i])) {
+-			int idx = MCOperandInfo_getOperandConstraint(
+-				InstDesc, i, MCOI_TIED_TO);
+-
+-			if (idx == -1)
+-				continue;
+-
+-			if (i >= MAX_MC_OPS) {
+-				assert(0 &&
+-				       "Maximum number of MC operands reached.");
+-			}
+-			MI->tied_op_idx[i] = idx;
+-			if (i >= MI->tied_op_idx_size)
+-				MI->tied_op_idx_size = i + 1;
+-
+-			if (MI->flat_insn->detail)
+-				MI->flat_insn->detail->writeback = true;
 -		}
++	for (unsigned i = 0; i < desc->NumOperands; ++i) {
++		int idx = MCOperandInfo_getConstraint(&desc->OpInfo[i],
++						      MCOI_TIED_TO);
++		if (idx < 0)
++			continue;
++
++		assert(i < MAX_MC_OPS && "Maximum number of MC operands reached.");
++		MI->tied_op_idx[i] = idx;
++		if (i >= MI->tied_op_idx_size)
++			MI->tied_op_idx_size = i + 1;
++		if (MI->flat_insn->detail)
++			MI->flat_insn->detail->writeback = true;
+ 	}
+ }
  
--		if (MCInst_getOpcode(MI) == AArch64_LDR_ZA ||
--		    MCInst_getOpcode(MI) == AArch64_STR_ZA) {
--			// Spill and fill instructions have a single immediate used for both
--			// the vector select offset and optional memory offset. Replicate
--			// the decoded immediate.
--			MCOperand *Imm4Op = MCInst_getOperand(MI, (2));
-+			if (MCInst_getOpcode(MI) == AArch64_LDR_ZA ||
-+			    MCInst_getOpcode(MI) == AArch64_STR_ZA) {
-+				// Spill and fill instructions have a single immediate used for both
-+				// the vector select offset and optional memory offset. Replicate
-+				// the decoded immediate.
-+				MCOperand *Imm4Op = MCInst_getOperand(MI, (2));
+diff --git a/MCInstrDesc.c b/MCInstrDesc.c
+index 52e5f79a83640fe7dc56b7d1d67bcc04bc963f77..9f771ee04e99f8a85f95f2506f6f422605651908 100644
+--- a/MCInstrDesc.c
++++ b/MCInstrDesc.c
+@@ -33,12 +33,7 @@ int MCOperandInfo_getOperandConstraint(const MCInstrDesc *InstrDesc,
+ {
+ 	if (OpNum >= InstrDesc->NumOperands)
+ 		return -1;
+-	const MCOperandInfo OpInfo = InstrDesc->OpInfo[OpNum];
+-	if (OpInfo.Constraints & (1 << Constraint)) {
+-		unsigned ValuePos = 4 + Constraint * 4;
+-		return (OpInfo.Constraints >> ValuePos) & 0xf;
+-	}
+-	return -1;
++	return MCOperandInfo_getConstraint(&InstrDesc->OpInfo[OpNum], Constraint);
+ }
  
--			MCInst_addOperand2(MI, (Imm4Op));
-+				MCInst_addOperand2(MI, (Imm4Op));
-+			}
- 		}
+ /// Returns the instruction description for the given MCInst opcode.
+diff --git a/MCInstrDesc.h b/MCInstrDesc.h
+index c104429dbab2ea79d57628e7016348c42245767d..2f976bdd98c6b08f817761cdf6073d46a2e0a55e 100644
+--- a/MCInstrDesc.h
++++ b/MCInstrDesc.h
+@@ -157,6 +157,16 @@ bool MCOperandInfo_isOptionalDef(const MCOperandInfo *m);
  
- 		if (Result != MCDisassembler_Fail)
+ bool MCOperandInfo_isTiedToOp(const MCOperandInfo *m);
+ 
++/* Read a constraint from an operand already selected by its caller. */
++static inline int MCOperandInfo_getConstraint(const MCOperandInfo *op,
++					      MCOI_OperandConstraint constraint)
++{
++	const unsigned bits = op->Constraints;
++	if (!(bits & (1U << constraint)))
++		return -1;
++	return (bits >> (4 + constraint * 4)) & 0xf;
++}
++
+ int MCOperandInfo_getOperandConstraint(const MCInstrDesc *OpInfo,
+ 				       unsigned OpNum,
+ 				       MCOI_OperandConstraint Constraint);
 diff --git a/suite/synctools/aarch64_postprocess.py b/suite/synctools/aarch64_postprocess.py
-index 62f46256cc39695f209a118286671ec7b98b6443..66946b4e09ae4ddf5f89e29b58250d76e86c1de2 100644
+index 66946b4e09ae4ddf5f89e29b58250d76e86c1de2..8f17c3ecd6c009ab5f0ab26614a82153e8f1b8f1 100644
 --- a/suite/synctools/aarch64_postprocess.py
 +++ b/suite/synctools/aarch64_postprocess.py
-@@ -40,7 +40,9 @@ def generated_flags(source):
-         "AArch64 opcode coverage changed",
-     )
-     flags = [0] * count
--    for length, offset, uid, _ in descriptors:
-+    spill_fill = {"LDR_ZA", "STR_ZA"}
-+    checked_spill_fill = set()
-+    for length, offset, uid, name in descriptors:
-         length, offset, uid = int(length), int(offset), int(uid)
-         require(
-             offset + length <= len(operands), "AArch64 operand extent exceeds table"
-@@ -63,6 +65,10 @@ def generated_flags(source):
-                     constraints in {"0", "CONSTRAINT_MCOI_EARLY_CLOBBER"},
-                     "Unknown AArch64 operand constraint: " + constraints,
-                 )
-+        if name in spill_fill:
-+            require(flags[uid] & 1, f"{name} must insert an implicit operand before duplicating its offset")
-+            checked_spill_fill.add(name)
-+    require(checked_spill_fill == spill_fill, "Missing AArch64 ZA spill/fill descriptor")
-     lines = [
-         "/* Capstone Disassembly Engine */",
-         "/* SPDX-License-Identifier: BSD-3-Clause */",
-@@ -112,6 +118,24 @@ def integrated_source(source):
-             + "\t\t}\n"
-             + source[end:]
-         )
-+    # Both ZA spill/fill opcodes already enter the implicit-operand traversal.
-+    # Move their offset duplication into that branch, after operand insertion.
-+    spill = "if (MCInst_getOpcode(MI) == AArch64_LDR_ZA ||\n"
-+    outside = "\n\t\t" + spill
-+    if outside in source:
-+        start = source.index(outside)
-+        close = "\n\t\t}\n"
-+        require(source[:start].endswith(close), "Missing implicit guard before ZA spill/fill")
-+        end = source.index("\n\n\t\tif (Result != MCDisassembler_Fail)", start)
-+        block = source[start + 1:end]
-+        source = (
-+            source[:start - len(close)]
-+            + "\n\n"
-+            + "\n".join("\t" + line if line else "" for line in block.splitlines())
-+            + "\n\t\t}"
-+            + source[end:]
-+        )
-+    require(source.count("\n\t\t\t" + spill) == 1, "Missing guarded ZA spill/fill")
-     if "AARCH64_POSTPROCESS_TIED" not in source:
-         call = "\tMCInst_handleWriteback(MI, AArch64Descs.Insts,\n\t\t\t       ARR_SIZE(AArch64Descs.Insts));"
-         require(source.count(call) == 1, "AArch64 writeback call changed")
-diff --git a/tests/unit/test_aarch64_postprocess.py b/tests/unit/test_aarch64_postprocess.py
-index 35dfa443725dd7cfb3faaa4731abf2ec0a26bb21..bef2db45fb6d472f7316067115482519f3bbd7b7 100644
---- a/tests/unit/test_aarch64_postprocess.py
-+++ b/tests/unit/test_aarch64_postprocess.py
-@@ -2,6 +2,7 @@
- # SPDX-License-Identifier: BSD-3-Clause
- 
- import importlib.util
-+import re
+@@ -7,7 +7,7 @@ import hashlib
  from pathlib import Path
- import tempfile
- import sys
-@@ -17,6 +18,19 @@ SPEC.loader.exec_module(GENERATOR)
+ import re
+ 
+-from operand_writeback import WRITEBACK_BODY, body_digest, function_body, require
++from operand_writeback import body_digest, check_writeback_implementation, function_body, require
+ 
+ ROOT = Path(__file__).resolve().parents[2]
+ # Skipping a descriptor traversal is valid only while an unflagged traversal
+@@ -94,12 +94,7 @@ def integrated_source(source):
+         == IMPLICIT_BODY,
+         "Review changed AArch64 implicit operand handling",
+     )
+-    writeback = (ROOT / "MCInst.c").read_text()
+-    require(
+-        body_digest(function_body(writeback, "void MCInst_handleWriteback("))
+-        == WRITEBACK_BODY,
+-        "Review changed operand writeback handling",
+-    )
++    check_writeback_implementation()
+     include = '#include "AArch64GenPostprocess.inc"'
+     if include not in source:
+         anchor = '#include "AArch64GenDirectDecoder.inc"'
+diff --git a/suite/synctools/operand_writeback.py b/suite/synctools/operand_writeback.py
+index 9ae0850422507c57e290cab303994be7fe5d80be..0b1762644b4f0c47c555b5c5f16e9e5f51481bdf 100644
+--- a/suite/synctools/operand_writeback.py
++++ b/suite/synctools/operand_writeback.py
+@@ -10,7 +10,7 @@ import re
+ ROOT = Path(__file__).resolve().parents[2]
+ # An unflagged traversal must perform no writes. Review the owning helper when
+ # its implementation changes; flagged instructions still use that helper.
+-WRITEBACK_BODY = "0f34dacc20441f8f80eedeb7280867aee0526c0b44fe395a1a16f587f1654f1d"
++WRITEBACK_BODY = "6d8e16b6f219deff004605f59c4f52e17ddfd29e7693e9c5f5e0c74b70d6da8c"
  
  
- class PostprocessGeneration(unittest.TestCase):
-+    def test_spill_requires_implicit_operand(self):
-+        source = ROOT / "arch/AArch64/AArch64GenInstrInfo.inc"
-+        text, count = re.subn(
-+            r"(&AArch64Descs\.OperandInfo)\[\d+\](\s*\},\s*// Inst #\d+ = LDR_ZA\b)",
-+            r"\1[0]\2", source.read_text()
-+        )
-+        self.assertEqual(count, 1)
-+        with tempfile.TemporaryDirectory() as directory:
-+            changed = Path(directory) / source.name
-+            changed.write_text(text)
-+            with self.assertRaisesRegex(ValueError, "LDR_ZA must insert"):
-+                GENERATOR.generated_flags(changed)
+ def require(condition, message):
+@@ -32,6 +32,20 @@ def body_digest(body):
+     return hashlib.sha256(re.sub(r"\s+", "", body).encode()).hexdigest()
+ 
+ 
++def check_writeback_implementation():
++    writeback = function_body(
++        (ROOT / "MCInst.c").read_text(), "void MCInst_handleWriteback("
++    )
++    constraint = function_body(
++        (ROOT / "MCInstrDesc.h").read_text(),
++        "static inline int MCOperandInfo_getConstraint(",
++    )
++    require(
++        body_digest(writeback + constraint) == WRITEBACK_BODY,
++        "Review changed operand writeback handling",
++    )
 +
-     def test_checkout_newlines(self):
-         source = ROOT / "arch/AArch64/AArch64GenInstrInfo.inc"
-         expected = GENERATOR.generated_flags(source)
++
+ def generated_flags(arch, source):
+     text = source.read_text()
+     count = int(re.search(r"MCInstrDesc Insts\[(\d+)\]", text)[1])
+@@ -115,12 +129,7 @@ def generated_flags(arch, source):
+ 
+ 
+ def integrated_source(arch, source):
+-    writeback = (ROOT / "MCInst.c").read_text()
+-    require(
+-        body_digest(function_body(writeback, "void MCInst_handleWriteback("))
+-        == WRITEBACK_BODY,
+-        "Review changed operand writeback handling",
+-    )
++    check_writeback_implementation()
+     include = f'#include "{arch}GenWriteback.inc"'
+     if include not in source:
+         anchor = f'#include "{arch}GenDirectDecoder.inc"'
