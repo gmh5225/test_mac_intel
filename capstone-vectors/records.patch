@@ -1,18 +1,229 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 8d97ee74209d3fe5ef9985f0d671bcffbf880be4..e5d76ccfe5845da35db1a2c7465974474ffa0a79 100644
+index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..e5d76ccfe5845da35db1a2c7465974474ffa0a79 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1201,7 +1201,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1199,7 +1199,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     else()
+         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
-         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
 -        # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
++        set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
 +        # The fixed AMD64 fallback classifies both VEX prefixes by ModR/M.
 +        set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
 +            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_SIGN_MASK_RECORD>")
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
      endif()
+diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
+index 45d7e96b7d09a96cc7526e342bd0432fade48f12..e8148a0c0d6f5fbe0db99aa7b12e44367e14d735 100644
+--- a/arch/X86/X86GenSimpleOutput.inc
++++ b/arch/X86/X86GenSimpleOutput.inc
+@@ -583,74 +583,74 @@ static const uint16_t x86_push_rows[2][2] = {
+ };
+ 
+ #ifdef X86_I386_MODRM_PLANS
+-static const uint32_t x86_i386_modrm_plans[2][256] = {
++static const uint16_t x86_i386_modrm_plans[2][256] = {
+ 	{
+-		33488901U, 33488905U, 33488902U, 33488906U, 0U, 0U, 0U, 0U,
+-		33488909U, 33488913U, 33488910U, 33488914U, 0U, 0U, 0U, 0U,
+-		33488917U, 33488921U, 33488918U, 33488922U, 0U, 0U, 0U, 0U,
+-		33488925U, 33488929U, 33488926U, 33488930U, 0U, 0U, 0U, 0U,
+-		33488933U, 33488937U, 33488934U, 33488938U, 0U, 0U, 0U, 0U,
+-		33488941U, 33488945U, 33488942U, 33488946U, 0U, 0U, 0U, 0U,
+-		33488949U, 33488953U, 33488950U, 33488954U, 0U, 0U, 0U, 0U,
+-		33488957U, 33488961U, 33488958U, 33488962U, 0U, 0U, 0U, 0U,
+-		68U, 72U, 76U, 80U, 84U, 88U, 92U, 96U,
+-		100U, 104U, 108U, 112U, 116U, 120U, 124U, 128U,
+-		132U, 136U, 140U, 144U, 148U, 152U, 156U, 160U,
+-		164U, 168U, 172U, 176U, 180U, 184U, 188U, 192U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 65535U, 0U,
+-		65528U, 0U, 65528U, 0U, 0U, 0U, 0U, 0U,
+-		199U, 203U, 207U, 211U, 215U, 219U, 223U, 227U,
+-		231U, 235U, 239U, 243U, 247U, 251U, 255U, 259U,
+-		0U, 16842750U, 0U, 16842750U, 33489157U, 33489161U, 16777485U, 16777489U,
+-		33489173U, 33489177U, 33489174U, 33489178U, 0U, 16711966U, 0U, 0U,
+-		288U, 292U, 296U, 300U, 304U, 308U, 312U, 316U,
+-		320U, 324U, 0U, 0U, 328U, 332U, 336U, 340U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		65532U, 65532U, 65532U, 65532U, 65532U, 65532U, 65532U, 65532U,
+-		0U, 16842749U, 0U, 344U, 0U, 0U, 0U, 0U,
+-		0U, 348U, 0U, 352U, 356U, 0U, 0U, 360U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 364U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		371U, 375U, 0U, 379U, 380U, 384U, 388U, 392U,
+-		0U, 0U, 0U, 65535U, 396U, 400U, 0U, 0U,
+-		404U, 408U, 412U, 416U, 420U, 424U, 0U, 5505453U,
++		61445, 61449, 61446, 61450, 0, 0, 0, 0,
++		61453, 61457, 61454, 61458, 0, 0, 0, 0,
++		61461, 61465, 61462, 61466, 0, 0, 0, 0,
++		61469, 61473, 61470, 61474, 0, 0, 0, 0,
++		61477, 61481, 61478, 61482, 0, 0, 0, 0,
++		61485, 61489, 61486, 61490, 0, 0, 0, 0,
++		61493, 61497, 61494, 61498, 0, 0, 0, 0,
++		61501, 61505, 61502, 61506, 0, 0, 0, 0,
++		68, 72, 76, 80, 84, 88, 92, 96,
++		100, 104, 108, 112, 116, 120, 124, 128,
++		132, 136, 140, 144, 148, 152, 156, 160,
++		164, 168, 172, 176, 180, 184, 188, 192,
++		0, 0, 0, 0, 0, 0, 2047, 0,
++		2040, 0, 2040, 0, 0, 0, 0, 0,
++		199, 203, 207, 211, 215, 219, 223, 227,
++		231, 235, 239, 243, 247, 251, 255, 259,
++		0, 34814, 0, 34814, 61701, 61705, 33037, 33041,
++		61717, 61721, 61718, 61722, 0, 28958, 0, 0,
++		288, 292, 296, 300, 304, 308, 312, 316,
++		320, 324, 0, 0, 328, 332, 336, 340,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		2044, 2044, 2044, 2044, 2044, 2044, 2044, 2044,
++		0, 34813, 0, 344, 0, 0, 0, 0,
++		0, 348, 0, 352, 356, 0, 0, 360,
++		0, 0, 0, 0, 0, 0, 0, 364,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		371, 375, 0, 379, 380, 384, 388, 392,
++		0, 0, 0, 2047, 396, 400, 0, 0,
++		404, 408, 412, 416, 420, 424, 0, 29101,
+ 	},
+ 	{
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 65535U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		435U, 439U, 443U, 447U, 451U, 455U, 459U, 463U,
+-		467U, 471U, 475U, 479U, 483U, 487U, 491U, 495U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 2047,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		435, 439, 443, 447, 451, 455, 459, 463,
++		467, 471, 475, 479, 483, 487, 491, 495,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
+ 	},
+ };
+ #endif
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 732d4f1a2494d2259780b060ec096d56297c60f3..81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -62,7 +62,7 @@ enum X86SimpleForm {
+ 
+ /* This plan gets its ALU row from ModR/M.reg. Its low bits select the
+  * same register-only operand check as a register pair. */
+-#ifdef X86_AMD64_MODRM_PLANS
++#if defined(X86_AMD64_MODRM_PLANS) || defined(X86_I386_MODRM_PLANS)
+ #define X86_SCALAR_PLAN_MASK 0x07ffu
+ #else
+ #define X86_SCALAR_PLAN_MASK UINT16_MAX
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 9e815b726e4e7d7f4eaff814d5b7f84ee1c44724..643d6ae35fcf03d84a41b60b3b5615303f737c78 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -69,8 +69,9 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 	const unsigned descriptor = plans[opcode];
+ 	const unsigned plan = descriptor & X86_SCALAR_PLAN_MASK;
+ #elif defined(X86_I386_MODRM_PLANS)
+-	const uint32_t descriptor = x86_i386_modrm_plans[escaped][opcode];
+-	const unsigned plan = (uint16_t)descriptor;
++	const uint16_t *plans = x86_i386_modrm_plans[escaped];
++	const unsigned descriptor = plans[opcode];
++	const unsigned plan = descriptor & X86_SCALAR_PLAN_MASK;
+ #else
+ 	const unsigned plan = x86_simple_plans[wide][prefix_class][opcode];
+ #endif
+@@ -104,8 +105,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		base_memory = modrm < 0xc0;
+ #elif defined(X86_I386_MODRM_PLANS)
+ 		base_memory = modrm < 0xc0;
+-		const unsigned kind = base_memory ? ((modrm >> 3) & 7) : 8;
+-		if (!(descriptor & (1u << (16 + kind))))
++		if (!(descriptor & (0x1000u << (modrm >> 6))))
+ 			return false;
+ #else
+ 		if (modrm < 0xc0) {
+@@ -152,7 +152,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 						     x86_simple_registers[3],
+ 						     wide);
+ 		}
+-#ifdef X86_AMD64_MODRM_PLANS
++#if defined(X86_AMD64_MODRM_PLANS) || defined(X86_I386_MODRM_PLANS)
+ #define X86_SCALAR_IMMEDIATE_ROW(op) ((plans[(op)] & X86_SCALAR_PLAN_MASK) >> 2)
+ #else
+ #define X86_SCALAR_IMMEDIATE_ROW(op) (x86_simple_plans[wide][prefix_class][(op)] >> 2)
+@@ -189,8 +189,15 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 	const struct X86SimpleOutput *row = &x86_simple_outputs[plan >> 2];
+ 	if (base_memory) {
+ #ifdef X86_MEMORY32_OUTPUT
+-		if (opcode == 0xff && (modrm & 0x38) != 0x30)
++		if (opcode == 0xff && (modrm & 0x38) != 0x30) {
++#ifdef X86_I386_MODRM_PLANS
++			/* The /6 push row is already selected. */
++			const unsigned group = modrm & 0x38;
++			if (group != 0x10 && group != 0x20)
++				return false;
++#endif
+ 			row = &x86_indirect_memory[(modrm & 0x20) != 0];
++		}
+ 		return X86_MEMORY32_OUTPUT(code, size, insn, insn_size, row,
+ 					   x86_simple_registers);
+ #else
 diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
 index 683192191a1a9c203946de50cbcc4f8342365eda..708af37548154a555bf43fd29ce4edb45b119849 100644
 --- a/arch/X86/X86VectorFallback64.c
@@ -53,3 +264,67 @@ index 683192191a1a9c203946de50cbcc4f8342365eda..708af37548154a555bf43fd29ce4edb4
  	if ((code[0] & 0xfe) == 0xc4 &&
  	    X86_writeVexOutputMiss(handle, code, size, insn, insn_size,
  				   x86_simple_registers, true))
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 6c0006afaf1b7da90ef91978e27eb4f12bb01202..175b7dd01c5355f183c4b58c3330f124b7dcb767 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -184,7 +184,12 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ 		if (size < 2 || code[1] >= 0xc0 || (code[1] & 0x38))
+ 			return false;
+ 		const unsigned opcode = 0x88 | (code[0] & 1);
++#ifdef X86_I386_MODRM_PLANS
++		const unsigned row = (x86_i386_modrm_plans[0][opcode] &
++				      X86_SCALAR_PLAN_MASK) >> 2;
++#else
+ 		const unsigned row = x86_simple_plans[0][0][opcode] >> 2;
++#endif
+ 		return writeMemoryImmediate32(code, size, insn, insn_size,
+ 					      &x86_simple_outputs[row],
+ 					      x86_simple_registers);
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 6eb797a7783aadab865ecf373ac9508b363bf421..04b107534d6cc72d10093c41b41997ace617d4a2 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -1190,30 +1190,31 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
+ 
+ } // namespace
+ 
+-/* Pack the existing plan and its permitted ModR/M forms into one i386
+- * descriptor. Bits 16..23 select memory groups and bit 24 admits a register.
+- * XCHG and immediate register rows do not describe their memory forms. */
++/* The high four bits select the allowed ModR/M.mod values. The FF
++ * writer selects its /2, /4 or /6 memory row after operand admission. */
+ static void emit_i386_modrm_plans(const PlanTable &plans)
+ {
+ 	std::cout << "\n#ifdef X86_I386_MODRM_PLANS\n"
+-		     "static const uint32_t x86_i386_modrm_plans[2][256] = {\n";
++		     "static const uint16_t x86_i386_modrm_plans[2][256] = {\n";
+ 	for (unsigned cls : { 0u, 3u }) {
+ 		std::cout << "\t{\n";
+ 		for (unsigned opcode = 0; opcode < 256; ++opcode) {
+-			uint32_t record = plans[0][cls][opcode];
+-			const unsigned form = record & 3;
++			const unsigned plan = plans[0][cls][opcode];
++			if (plan >= 0x7f8 && plan < X86_PLAN_PUSH_IMMEDIATE)
++				throw std::runtime_error("i386 output plan exceeds 11 bits");
++			unsigned record = plan & 0x7ff;
++			const unsigned form = plan & 3;
+ 			if (form == X86_SIMPLE_REG_RM || form == X86_SIMPLE_RM_REG) {
+ 				const bool pair_memory = pair_opcode(opcode) &&
+ 							 (opcode & 0xfe) != 0x86;
+-				const unsigned groups = pair_memory || opcode == 0x8d ?
+-					0xff : opcode == 0xff ? 0x54 : 0;
+-				record |= groups << 16;
++				if (pair_memory || opcode == 0x8d || opcode == 0xff)
++					record |= 0x7000;
+ 				if (opcode != 0x8d && opcode != 0xff)
+-					record |= 1u << 24;
++					record |= 0x8000;
+ 			}
+ 			if (opcode % 8 == 0)
+ 				std::cout << "\t\t";
+-			std::cout << record << "U," << (opcode % 8 == 7 ? '\n' : ' ');
++			std::cout << record << ',' << (opcode % 8 == 7 ? '\n' : ' ');
+ 		}
+ 		std::cout << "\t},\n";
+ 	}
