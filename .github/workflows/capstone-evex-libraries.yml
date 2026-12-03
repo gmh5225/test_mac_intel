@@ -1,7 +1,7 @@
-name: Check rare-tail vector-clear mapping on the scoped PE32 source against independent metadata and real programs
+name: Verify mode-dependent vector and timestamp writes selected by generated metadata on four real-program runners
 on:
   push:
-    branches: [codex/late-map-programs]
+    branches: [codex/legacy-metadata-workloads]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: late-map-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: legacy-metadata-workloads-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
