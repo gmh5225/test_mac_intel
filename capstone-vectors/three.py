@@ -30,7 +30,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     save('encoding-checks',proof)
     # Verify the complete PE32 image before taking its real-mode entry through DOS exit.
     import struct
-    pe=w/'putty-32-0.85.exe';data=pe.read_bytes()
+    pe=w/'putty-32-0.85.exe'
+    if not pe.exists():
+        spec=next(z for z in json.loads((r/'pe-images.json').read_bytes()) if z['name']=='putty-32-0.85')
+        run('curl','--fail','--silent','--show-error','--location','--retry','4','--retry-all-errors','--max-time','180','--output',pe,spec['source'])
+    data=pe.read_bytes()
     assert hashlib.sha256(data).hexdigest()=='4c70267ca03a00ea761ec358498b990a7221decb36eace9b7dbe6a751be0fb3b' and data[:2]==b'MZ'
     word=lambda off:struct.unpack_from('<H',data,off)[0];entry=16*(word(8)+word(22))+word(20)
     stub=bytes.fromhex('0e1fba0e00b409cd21b8014ccd21');assert data[entry:entry+len(stub)]==stub
@@ -59,4 +63,3 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                         blocks.append(block)
                     timings[key]=dict(reps=reps,digest=want,blocks=blocks);save('timings',timings)
     save('complete',dict(complete=True,stages=stages,source=src,isa=platform.machine(),cases=len(timings),images=images,encoding_checks=proof,iced=m['iced_revision']))
-
