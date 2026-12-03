@@ -20,25 +20,26 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert (not delta if tag=='base' else ('MCInst.c.o' in delta and set(delta)<={'MCInst.c.o','MCInstrDesc.c.o'})),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert (not delta if tag=='base' else ('RISCVDisassembler.c.o' in delta and set(delta)<={'MCInst.c.o','RISCVDisassembler.c.o'})),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
-        single=w/'aarch64-build'
-        run('cmake','-G','Ninja','-S',base,'-B',single,'-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_AARCH64_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF')
+        single=w/'riscv-build'
+        run('cmake','-G','Ninja','-S',base,'-B',single,'-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_RISCV_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF')
         run('cmake','--build',single,'--target','capstone_static','--parallel','4')
         archlib,=single.rglob('libcapstone.a')
         members={n:hashlib.sha256(sp.check_output(['ar','p',archlib,n])).hexdigest() for n in get('ar','t',archlib).splitlines()}
-        assert 'AArch64Disassembler.c.o' in members and 'X86DisassemblerDecoder.c.o' not in members
+        assert 'RISCVDisassembler.c.o' in members and 'X86DisassemblerDecoder.c.o' not in members
         if tag=='base':original=members
-        else:assert set(original)==set(members) and {n for n in members if members[n]!=original[n]}==set(delta)
+        else:
+            solo_delta={n for n in members if members[n]!=original[n]};assert set(original)==set(members) and 'RISCVDisassembler.c.o' in solo_delta and solo_delta<={'RISCVDisassembler.c.o','MCInst.c.o'},solo_delta
         solo=w/('solo-'+tag);run('clang++','-O3','-std=c++17','-I',base/'include',r/'public-only.cpp',archlib,*flags,'-o',solo);shutil.copyfile(solo,w/(solo.name+'-copy'))
         run('clang','-shared','-fPIC','-Wl,--whole-archive',archlib,'-Wl,--no-whole-archive','-lm','-o',w/('solo-'+tag+'.so'))
-        solo_images[tag]=dict(archive=sha(archlib),client=sha(solo),member=members['AArch64Disassembler.c.o'])
-        asm=get('objdump','-d','--disassemble=AArch64_LLVM_getInstruction',w/('api-'+tag));assert 'AArch64_LLVM_getInstruction>:' in asm
-        save('aarch64-decode-'+tag,asm)
+        solo_images[tag]=dict(archive=sha(archlib),client=sha(solo),member=members['RISCVDisassembler.c.o'])
+        asm=get('objdump','-d','--disassemble=RISCV_LLVM_getInstruction',w/('api-'+tag));assert 'RISCV_LLVM_getInstruction>:' in asm
+        save('riscv-decode-'+tag,asm)
         run('python3','-B',base/'suite/synctools/aarch64_postprocess.py','--check')
         run('python3','-B',base/'tests/unit/test_aarch64_postprocess.py')
         run('python3','-B',base/'suite/synctools/operand_writeback.py','--check')
@@ -46,8 +47,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         cc=['clang','-O2','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include']
         run(*cc,r/'membership.c',lib,'-o',w/'membership')
         assert int(get(w/'membership'))==4915200
-        if tag=='records':
-            run(*cc,r/'packed.c',lib,'-o',w/'packed');assert int(get(w/'packed'))==131072
+        unit=base/'tests/unit/writeback_postprocess.c'
+        for arch,library in [('RISCV',lib),('RISCV',archlib),('ARM',lib)]:
+            run(*cc,'-DWRITEBACK_TEST_'+arch,unit,library,'-lm','-o',w/'oracle')
+            run(w/'oracle')
         asm=get('objdump','-d','--disassemble=MCInst_handleWriteback',w/('api-'+tag))
         assert 'MCInst_handleWriteback>:' in asm
         save('writeback-'+tag,asm)
@@ -60,8 +63,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     pair=[w/'base.so', w/'records.so'];proof={};modes={}
     save('standalone',solo_images)
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'aarch64-domain.cpp','-ldl','-o',w/'aarch64-domain')
-    for kind,pair2 in [('mixed',pair),('standalone',[w/'solo-base.so',w/'solo-records.so'])]:
-        counts=list(map(int,get(w/'aarch64-domain',*pair2).split()));assert counts==[2752512,131072];proof[kind]=counts
+    counts=list(map(int,get(w/'aarch64-domain',*pair).split()));assert counts==[2752512,131072];proof['mixed']=counts
     opts=json.loads(get(w/'compare',*pair,'options'));assert opts['records']==28375 and opts['callback_events']==6
     for key in ('putty-32-0.85','putty-64-0.85','openssl-ifma','libmvec-amd64','jpeg-avx2-i386','libssl3t64-i386'):
         _,raw,ix,bits=cases[key+'/0']
@@ -108,12 +110,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     records={};inputs={}
     for sample in json.loads((r/'training.json').read_bytes()):
         arch=sample['arch'];deb=w/(arch+'.deb');run('curl','-fsSL','--retry','4','--retry-all-errors','--max-time','180','--output',deb,sample['url']);assert sha(deb)==sample['package_sha256']
-        for name in (('ls','cat','cp') if arch=='arm64' else ('ls',)):
+        for name in (('ls','cat','cp') if arch=='riscv64' else ('ls',)):
             elf=deb_binary(deb,name);section=ELFFile(io.BytesIO(elf)).get_section_by_name('.text');sample_key=arch if name=='ls' else arch+'-'+name
             f=w/(sample_key+'-foreign.bin');f.write_bytes(section.data());addr=str(section['sh_addr'])
             inputs[sample_key]=dict(package=sample['package_sha256'],binary=hashlib.sha256(elf).hexdigest(),text=sha(f),bytes=f.stat().st_size)
             results=list(map(int,get(w/'foreign-records',*pair,f,arch).split()));assert results[0]>0;records[sample_key]=results;save('foreign-records',records)
-            for stem in (('api','solo') if arch=='arm64' else ('api',)):
+            if arch=='riscv64':
+                sv=list(map(int,get(w/'foreign-records',w/'solo-base.so',w/'solo-records.so',f,arch).split()))
+                assert sv==results,(sample_key,sv,results)
+            for stem in (('api','solo') if arch=='riscv64' else ('api',)):
                 for mode in range(3):
                     time(stem+'/'+sample_key+'/'+str(mode),stem,['public'],lambda eng,n:['aarch64' if arch=='arm64' else arch,f,str(mode),str(n),addr])
         deb.unlink()

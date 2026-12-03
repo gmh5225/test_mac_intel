@@ -1,7 +1,7 @@
-name: Measure a single operand-constraint read in six-backend and AArch64-only libraries with full public records on seven foreign ELF text sections and real x86 controls
+name: Read the proven RISC-V tied operand directly in standalone and mixed Capstone for real ls, cat and cp text, validating raw records, PE32 and SIMD controls
 on:
   push:
-    branches: [codex/operand-constraint-read]
+    branches: [codex/riscv-packed-writeback]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: operand-constraint-read-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-packed-writeback-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
