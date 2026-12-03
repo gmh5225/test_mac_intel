@@ -1,7 +1,7 @@
-name: Measure indexed VEX3 loads in the dedicated static memory reader, preserving the common vector object and checking scanner code after linking
+name: Isolate AT-and-T register writer placement at fixed function and section addresses on two x86 hosts
 on:
   push:
-    branches: [codex/fixed-indexed-load-programs]
+    branches: [codex/att-register-placement]
 permissions:
   contents: read
 jobs:
@@ -11,9 +11,7 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -59,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fixed-indexed-load-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-register-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
