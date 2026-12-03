@@ -1,8 +1,7 @@
-name: Count ordinary feature printer calls, exercise extension and ordinary opcodes, and measure real public and NeverD x86 workloads
+name: Verify the Intel-only ordinary opcode boundary on the released BMI2 parent with unchanged AT&T and x86-64 archive members
 on:
   push:
-    branches: [codex/feature-printer-boundary]
-    paths: [capstone-vectors/**, .github/workflows/capstone-evex-libraries.yml]
+    branches: [codex/intel-feature-printer-entry]
 permissions:
   contents: read
 jobs:
@@ -60,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: feature-printer-boundary-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: intel-feature-printer-entry-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

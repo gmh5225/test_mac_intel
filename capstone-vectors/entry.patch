@@ -1,50 +1,30 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..1e2438a0636967f6c9cf98302177cf5645bce921 100644
+index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..ad4cf690c774ebb94b56bf80d91e1755b9b89502 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1199,12 +1199,15 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1199,6 +1199,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
      else()
          set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
-+        set(capstone_feature_printer_source "$<$<CONFIG:Release>:arch/X86/X86FeaturePrinter.c>")
-+        set_property(SOURCE arch/X86/X86IntelInstPrinter.c arch/X86/X86ATTInstPrinter.c
-+            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FEATURE_PRINTER_ENTRY>")
++        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
++            set(capstone_intel_feature_entry ON)
++            set_property(SOURCE arch/X86/X86IntelInstPrinter.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FEATURE_PRINTER_ENTRY>")
++        endif()
          # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
+@@ -1239,6 +1244,10 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         target_sources(capstone_x86_native PRIVATE
+             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
      endif()
- endif()
--add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${capstone_att_register_source} ${ALL_HEADERS})
-+add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${capstone_att_register_source} ${capstone_feature_printer_source} ${ALL_HEADERS})
- target_link_libraries(capstone PUBLIC capstone_build_settings)
- set_property(TARGET capstone PROPERTY C_STANDARD 99)
- target_include_directories(capstone_build_settings INTERFACE
-@@ -1270,9 +1273,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-             set(capstone_static_tail
-                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/(AliasPatternLookup|MCInstStorage)[.]c[.]o$>"
-                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/ARMFormattedChar[.]c[.]o$>"
--                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/X86ATTRegisterOutput[.]c[.]o$>")
-+                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/X86ATTRegisterOutput[.]c[.]o$>"
-+                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/X86FeaturePrinter[.]c[.]o$>")
-             set(capstone_static_objects
--                "$<FILTER:$<TARGET_OBJECTS:capstone>,EXCLUDE,/(AliasMapping|AliasPatternLookup|MCInstStorage|ARMFormattedChar|X86ATTRegisterOutput)[.]c[.]o$>"
-+                "$<FILTER:$<TARGET_OBJECTS:capstone>,EXCLUDE,/(AliasMapping|AliasPatternLookup|MCInstStorage|ARMFormattedChar|X86ATTRegisterOutput|X86FeaturePrinter)[.]c[.]o$>"
-                 $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
-                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/AliasMapping[.]c[.]o$>")
-         else()
-diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..6de25644f5e9de1c5f5050b85707410b96bd6f4a 100644
---- a/arch/X86/X86ATTInstPrinter.c
-+++ b/arch/X86/X86ATTInstPrinter.c
-@@ -1067,7 +1067,7 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
- 	enum cs_ac_type access1, access2;
- 	int i;
- 
--	if (X86_printFeatureExtension(MI, OS, true))
-+	if (X86_tryPrintFeatureExtension(MI, OS, true))
- 		return;
- 
- 	// perhaps this instruction does not need printer
++    if(capstone_intel_feature_entry)
++        target_sources(capstone_x86_native PRIVATE
++            "$<$<CONFIG:Release>:arch/X86/X86FeaturePrinter.c>")
++    endif()
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+     if(capstone_enabled_architectures STREQUAL "X86" OR
 diff --git a/arch/X86/X86FeatureExtension.h b/arch/X86/X86FeatureExtension.h
 index 15ac5a2df5ba33754b9933b8b3bce52bfd41cb2e..ab19b57ea6f18a72706190ca54d28cb17f5c4a2c 100644
 --- a/arch/X86/X86FeatureExtension.h
