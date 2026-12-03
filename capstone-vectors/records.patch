@@ -1,13 +1,56 @@
-diff --git a/arch/PowerPC/PPCMapping.h b/arch/PowerPC/PPCMapping.h
-index c99abd275262375a126a938ea96693269cbed6fc..c03245f394d67f0ba30baee36ef44b364cf20e83 100644
---- a/arch/PowerPC/PPCMapping.h
-+++ b/arch/PowerPC/PPCMapping.h
-@@ -12,7 +12,7 @@ typedef enum {
- #include "PPCGenCSOpGroup.inc"
- } ppc_op_group;
- 
--#if defined(__linux__) && defined(__x86_64__) && \
-+#if defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__)) && \
- 	defined(CAPSTONE_ISOLATED_ALIAS_LOOKUP) && !defined(CAPSTONE_USE_ALIAS_TRIE) && \
- 	!defined(CAPSTONE_DIET) && UINTPTR_MAX == UINT64_MAX && \
- 	(defined(CAPSTONE_HAS_AARCH64) || defined(CAPSTONE_HAS_MIPS))
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..434f3afdcfa1d58722cd9bb4efcde0eacdea056b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1199,7 +1199,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     else()
+         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
+-        # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
++        # The fixed AMD64 fallback classifies both VEX prefixes by ModR/M.
++        set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_SIGN_MASK_RECORD>")
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
+     endif()
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 683192191a1a9c203946de50cbcc4f8342365eda..bc7f20a2194ea1f3c5ea26a089d0580720b7f450 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -218,15 +218,27 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
+ 		return true;
+ #ifdef X86_VEX3_BASE_MEMORY
+-	/* AT&T requests skip the Intel writer's remaining option checks. */
+-	if (size >= 9 && code[0] == 0xc4 && (code[2] & 3) == 1 &&
+-	    handle->printer == X86_Intel_printInst &&
+-	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+-	    writeVexBaseMemory(code, size, 3, insn, insn_size,
+-			       x86_simple_registers[3]))
+-		return true;
+-#endif
+-#ifdef X86_VEX3_MEMORY_RECORD
++	/* Both VEX encodings name the same register and base-memory rows.
++	 * ModR/M selects the writer before it reads the operands. */
++	if ((code[0] & 0xfe) == 0xc4) {
++		const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
++		if (size < prefix + 2)
++			goto fallback;
++		if (code[prefix + 1] >= 0xc0) {
++			if (X86_writeVexRegisterImmediate(handle, code, size,
++					insn, insn_size, x86_simple_registers,
++					true))
++				return true;
++		} else if ((code[prefix - 1] & 3) == 1 &&
++			   handle->printer == X86_Intel_printInst &&
++			   !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++			   writeVexBaseMemory(code, size, prefix, insn, insn_size,
++					      x86_simple_registers[3])) {
++			return true;
++		}
++		goto fallback;
++	}
++#elif defined(X86_VEX3_MEMORY_RECORD)
+ 	if ((code[0] & 0xfe) == 0xc4 &&
+ 	    X86_writeVexOutputMiss(handle, code, size, insn, insn_size,
+ 				   x86_simple_registers, true))
