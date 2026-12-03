@@ -6,7 +6,7 @@ from fixed_program import FixedProgram
 from profile_corpus import deb_binary
 from public_clients import link
 def group(r,w,base,build,lib,ice,flags,save,m,cases):
-    stages=('base','correct','mapped','shared','copy')
+    stages=('base', 'correct', 'mapped', 'shared')
     read=lambda p:json.loads(p.read_bytes())
     sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()

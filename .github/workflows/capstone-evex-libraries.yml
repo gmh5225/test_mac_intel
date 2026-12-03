@@ -1,7 +1,7 @@
-name: Compare released and mode-correct public Intel and AT&T consumers on complete binaries and five guest architectures
+name: Measure generated mode-specific implicit writes in complete public binaries and cross-architecture controls
 on:
   push:
-    branches: [codex/corrected-public-products]
+    branches: [codex/indexed-writes-public]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: corrected-public-products-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: indexed-writes-public-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
