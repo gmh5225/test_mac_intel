@@ -1,0 +1,19 @@
+{
+  "source": {
+    "commit": "5e3ca2468fb91e7e96b2ecc3e7e1faa15203d76b",
+    "parent": "6b02d167b4a1fb88f9ce0934f1e4281edb53b455",
+    "patch_base": "6b02d167b4a1fb88f9ce0934f1e4281edb53b455",
+    "tree": "17633487e5526b9c650ae96a96212706f30a96ee",
+    "sha256": "5f661c51c5325d371c689b576e2412b0885178146a569afe111e427b8fced117"
+  },
+  "complete": true,
+  "edges": 2097152,
+  "internal": 1503,
+  "public": 437,
+  "eligible": 364,
+  "mixed_public": 4,
+  "old_bytes": 1913,
+  "new_bytes": 185,
+  "negative_narrow": 19,
+  "generator_check": true
+}
