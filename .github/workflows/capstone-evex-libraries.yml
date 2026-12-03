@@ -1,7 +1,7 @@
-name: Count exclusive guest instructions, memory operations and branches in real SIMD text and detail versus both iced formatters
+name: Trace the exact released standalone public and private binaries against both iced formatters on 32-bit JPEG, OpenSSL IFMA and glibc vector text
 on:
   push:
-    branches: [codex/simd-decoder-costs]
+    branches: [codex/standalone-output-costs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: simd-decoder-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: standalone-output-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

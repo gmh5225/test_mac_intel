@@ -1,20 +1,3 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..e5d76ccfe5845da35db1a2c7465974474ffa0a79 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1199,7 +1199,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     else()
-         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
--        # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
-+        set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
-+        # The fixed AMD64 fallback classifies both VEX prefixes by ModR/M.
-+        set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_SIGN_MASK_RECORD>")
-         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
-     endif()
 diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
 index 45d7e96b7d09a96cc7526e342bd0432fade48f12..e8148a0c0d6f5fbe0db99aa7b12e44367e14d735 100644
 --- a/arch/X86/X86GenSimpleOutput.inc
@@ -224,46 +207,6 @@ index 9e815b726e4e7d7f4eaff814d5b7f84ee1c44724..643d6ae35fcf03d84a41b60b3b561530
  		return X86_MEMORY32_OUTPUT(code, size, insn, insn_size, row,
  					   x86_simple_registers);
  #else
-diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 683192191a1a9c203946de50cbcc4f8342365eda..708af37548154a555bf43fd29ce4edb45b119849 100644
---- a/arch/X86/X86VectorFallback64.c
-+++ b/arch/X86/X86VectorFallback64.c
-@@ -218,15 +218,26 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 	    X86_writeEvexRipMemory(handle, code, insn, insn_size))
- 		return true;
- #ifdef X86_VEX3_BASE_MEMORY
--	/* AT&T requests skip the Intel writer's remaining option checks. */
--	if (size >= 9 && code[0] == 0xc4 && (code[2] & 3) == 1 &&
--	    handle->printer == X86_Intel_printInst &&
--	    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
--	    writeVexBaseMemory(code, size, 3, insn, insn_size,
--			       x86_simple_registers[3]))
--		return true;
--#endif
--#ifdef X86_VEX3_MEMORY_RECORD
-+	/* The specialized VEX rows produce Intel syntax. Other printers use
-+	 * the full record without looking up an Intel operand row. */
-+	if ((code[0] & 0xfe) == 0xc4) {
-+		const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
-+		if (handle->printer != X86_Intel_printInst || size < prefix + 2)
-+			goto fallback;
-+		if (code[prefix + 1] >= 0xc0) {
-+			if (X86_writeVexRegisterImmediate(handle, code, size,
-+					insn, insn_size, x86_simple_registers,
-+					true))
-+				return true;
-+		} else if ((code[prefix - 1] & 3) == 1 &&
-+			   !X86_OUTPUT_UNSUPPORTED(handle, false) &&
-+			   writeVexBaseMemory(code, size, prefix, insn, insn_size,
-+					      x86_simple_registers[3])) {
-+			return true;
-+		}
-+		goto fallback;
-+	}
-+#elif defined(X86_VEX3_MEMORY_RECORD)
- 	if ((code[0] & 0xfe) == 0xc4 &&
- 	    X86_writeVexOutputMiss(handle, code, size, insn, insn_size,
- 				   x86_simple_registers, true))
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
 index 6c0006afaf1b7da90ef91978e27eb4f12bb01202..175b7dd01c5355f183c4b58c3330f124b7dcb767 100644
 --- a/arch/X86/X86Vex32Output.c

@@ -35,14 +35,13 @@ def parse(path,exe):
     return total,byfunc,edges
 
 def collect(r,w,save,cases):
-    host=platform.machine();hashes={st:hashlib.sha256((w/('score-'+st)).read_bytes()).hexdigest() for st in ('base','records')};assert hashes['base']==json.loads((r/'base-score.json').read_bytes())[host]
+    host=platform.machine();hashes={st:hashlib.sha256((w/('score-'+st)).read_bytes()).hexdigest() for st in ('base','records')};assert all(hashes[k]==json.loads((r/'qualified-images.json').read_bytes())[host][k]['score'] for k in hashes)
     so=w/'epoch.so';sp.run(['clang','-std=c11','-O2','-fPIC','-shared',r/'epoch.c','-ldl','-o',so],check=True)
     runs={}
-    subjects=[(name+'/'+str(mode),api) for name in ('libmvec-amd64','openssl-ifma') for mode in (1,2) for api in ('private','capstone','fast','iced')]
-    for stage in ('base','records'):
+    subjects=[(name+'/'+str(mode),api) for name in ('libmvec-amd64','openssl-ifma','jpeg-avx2-i386') for mode in (1,2) for api in ('private','capstone','fast','iced')]
+    for stage in ('records',):
         exe=w/('score-'+stage);assert hashlib.sha256(exe.read_bytes()).hexdigest()==hashes[stage]
         for case,api in subjects:
-            if stage!='base' and api!='private':continue
             mode,raw,index,bits=cases[case];epochs=[];results=[]
             for n in (1,2):
                 args=[exe,api,str(mode),str(n),raw,index,bits]
@@ -61,6 +60,6 @@ def collect(r,w,save,cases):
             edges=dict(sorted(((name,eb[name]-ea[name]) for name in eb.keys()|ea.keys() if eb[name]>ea[name]),key=lambda item:-item[1])[:40])
             runs['/'.join((stage,api,case))]=dict(records=results[0][0],oracle=results[0],totals={k:tb[k]-ta[k] for k in events},functions=functions,calls=edges)
             save('costs',runs)
-    assert len(runs)==20
+    assert len(runs)==24
     save('complete',dict(complete=True,programs=hashes,isa=host,cases=len(runs)))
 
