@@ -1,28 +1,15 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 9b24c8cf46e2dc7840d2047108f6f7a67bd05b9d..91debe69d9e3276be9289f59497397bbd361aa99 100644
+index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..39949e1fe953cfee874169ceff9e057b60e9567e 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1171,6 +1171,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1197,6 +1197,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FIXED_MASKED_SUFFIX>")
+     else()
++        # Keep i386 decoder function entries on instruction-cache line boundaries.
++        set_property(SOURCE arch/X86/X86Vex32Output.c arch/X86/X86MemoryFallback32.c
++            arch/X86/X86RegisterFallback32.c APPEND PROPERTY COMPILE_OPTIONS
++            "$<$<CONFIG:Release>:-falign-functions=64>")
          set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
-         # On AArch64 hosts, reuse the VEX3 memory writer for complete address windows.
-+        # Keep the independent i386 iterator on an eight-byte boundary as this writer changes size.
-+        set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ALIGN_I386_ITERATOR>")
-         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
-     endif()
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 6c0006afaf1b7da90ef91978e27eb4f12bb01202..d77e3434ba69e91a38a4464b1ef16578d96eb696 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -230,6 +230,9 @@ bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size
- #endif
- #endif
- 
-+#ifdef X86_ALIGN_I386_ITERATOR
-+__attribute__((aligned(8)))
-+#endif
- CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
- 					size_t *size, uint64_t *address,
- 					cs_insn *insn)
+         # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.

@@ -13,5 +13,19 @@
     "tree": "5a6bcdb10347b5a5f4015308487a1197d1ecb225",
     "patch_base": "d0d594d215d16b856f1a770508a29a81bf7d8ef4",
     "sha256": "4b3c9ce1dd516bd2859f29a053544b1eb477c6cf2ca2c51ee87e00c3cd96d7e2"
+  },
+  "aligned": {
+    "commit": "96a74ea1831779eeaf7d860990a57c799a339e28",
+    "tree": "f4396d9292af6d7b2de35302bde3b080f7aa8b7b",
+    "parent": "d0d594d215d16b856f1a770508a29a81bf7d8ef4",
+    "patch_base": "d0d594d215d16b856f1a770508a29a81bf7d8ef4",
+    "sha256": "5a17c919a8685c86f9d6617f852b10cbd3b13494ee8dc9b2398bd4381dade44d"
+  },
+  "both": {
+    "commit": "79fde5db0a75e76119bf4161647013c8f31db4be",
+    "tree": "8b9f0a0a65107894f2bbe2fe81611810d130eed8",
+    "parent": "6c22e90c6c8a63bc1c5af175155d9b4e94da7c91",
+    "patch_base": "d0d594d215d16b856f1a770508a29a81bf7d8ef4",
+    "sha256": "94a8ec7d26470768848bf63a74a053b75e2ca8435f11e174a597f7463cdc6d3e"
   }
 }

@@ -1,7 +1,7 @@
-name: Check merged VEX operand dispatch against matching production objects and iced on both host architectures
+name: Separate AArch64 instruction-line alignment from active VEX decoding on ten actual 32- and 64-bit cases
 on:
   push:
-    branches: [codex/vex-prefix-programs]
+    branches: [codex/i386-entry-alignment]
 permissions:
   contents: read
 jobs:
@@ -10,9 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
@@ -59,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-prefix-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-entry-alignment-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
