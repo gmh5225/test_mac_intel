@@ -6,7 +6,7 @@ from fixed_program import FixedProgram
 from profile_corpus import deb_binary
 from public_clients import link
 def group(r,w,base,build,lib,ice,flags,save,m,cases):
-    stages=('base','indexed')
+    stages=('base','record')
     read=lambda p:json.loads(p.read_bytes())
     sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
@@ -29,11 +29,11 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         images[stage]=dict(archive=sha(lib),api=sha(w/('api-'+stage)),att=sha(att),objects=objs)
         prior=control['objects'];delta={n for n in objs.keys()|prior.keys() if objs.get(n)!=prior.get(n)}
-        expected={'PPCMapping.c.o','PPCInstPrinter.c.o'} if stage=='indexed' and machine=='aarch64' else set()
-        if machine=='x86_64' or stage=='indexed':
-            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_POWERPC','-DCAPSTONE_HAS_MIPS','-I',base,'-I',base/'include',r/'ppc-names.c',lib,'-o',w/'ppc-names')
-            count=int(get(w/'ppc-names'));assert count==275204,count
-            save('ppc-parser-'+stage,dict(comparisons=count))
+        expected={'ARMMapping.c.o'} if stage=='record' else set()
+        run('clang','-O2','-std=c11','-I',base,'-I',base/'include',r/'arm-defaults.c',lib,'-lm','-o',w/'arm-defaults')
+        storage=list(map(int,get(w/'arm-defaults').split()));assert storage[0]==8448
+        save('arm-defaults-'+stage,storage)
+        run('clang','-O2','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'-arm.so'))
         assert delta==expected,(stage,delta,expected)
         names=list(objs)
         ordered=read(r/'archive-members.json')[machine]['records' if stage=='mapped' else 'base']
@@ -78,6 +78,10 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         name='aarch64' if arch=='arm64' else arch
         for style in (0,1,2):visit_key('api',arch,style,0,'public',lambda n:[name,f,str(style),str(n),str(address)])
     save('foreign-fixtures',fixtures)
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'arm-records.cpp','-ldl','-o',w/'arm-records')
+    records=list(map(int,get(w/'arm-records',w/'base-arm.so',w/'record-arm.so',w/'arm.text').split()))
+    assert records[0]>600000 and min(records[1:])>0
+    save('arm-records',records)
     for name in ('putty-32-0.85','putty-complete','openssl-ifma','openssl-expanded','jpeg-avx2-i386'):
         _,f,ix,b=cases[name+'/0']
         for style in (1,2):
