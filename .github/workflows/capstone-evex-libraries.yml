@@ -1,7 +1,7 @@
-name: Test option-selected native records, protected output transitions and complete PE32 applications against the published six-backend library
+name: Qualify the combined native blend and option-selected shared iterator on complete PE32 and SIMD applications with controlled output and register mutations
 on:
   push:
-    branches: [codex/option-record-real-programs]
+    branches: [codex/shared-and-static-real-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: option-record-real-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shared-and-static-real-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -1,0 +1,14 @@
+{
+  "aarch64": {
+    "score": "ab4240e87ba0449db6ba0dd98fbc20c20dc9f68e6a01f4a686d5bf08bcd023a8",
+    "att": "c05f39d9cb7a57e885b28c6d4b35a689f9d378be8948b47a0598bd0addf26282",
+    "api": "dcc031976f8be0d59460a52709152849ba811f706c1d9afe59222a2e71290d72",
+    "load": "libcapstone.so.6"
+  },
+  "x86_64": {
+    "score": "e8294faee1bc80b5ec95e90d7ae4da226f13fc219d70465acc7a733415e24dba",
+    "att": "00496b89c945efe3aa5d41f1d5ed0599617e70d011841b0e3324ceea8352e188",
+    "api": "96b64e628c81175652e54efbe004d92b5a8bd4af8803a27b80c698473f7741a1",
+    "load": "libcapstone.so.6"
+  }
+}

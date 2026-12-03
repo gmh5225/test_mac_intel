@@ -67,6 +67,7 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     run(*clang,r/'shared-compare.cpp','-ldl','-o',cmp)
     assert all(str(folder/soname) in get('ldd',exe,env=env) for exe in (x,f,att))
     save('clients',dict(score=sha(x),att=sha(att),api=sha(f),load=soname))
+    assert rd(r/'reference-shared-clients.json')[isa]==dict(score=sha(x),att=sha(att),api=sha(f),load=soname)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     prefix=['setarch',isa,'-R'];spans={};checks={};obs={}
     def time(key,engines,args):
@@ -132,6 +133,25 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     for tag in ('base','records'):
         module.select(tag);get(unit,env=env)
     save('vex-prefix-contract',receipt)
+    exe=w/'blend-domain'
+    run(*clang,r/'blend.cpp','-ldl','-o',exe)
+    normal=get(exe,*source_pair).split();assert normal==['total','2525184','0','1365504'],normal
+    blend={'normal':normal}
+    if isa=='x86_64':
+        file=source/'arch/X86/X86VexRegisterImmediate.c';good=file.read_text();key='code[5] >> 4'
+        assert good.count(key)==1
+        try:
+            file.write_text(good.replace(key,'code[5] >> 5'))
+            run('cmake','--build',b,'--target','capstone_shared','--parallel','4')
+            assert sha(shared)!=images['records']['library']
+            mutant=get(exe,w/'module-base',shared).splitlines()
+            summary=mutant[-1].split();assert summary==['total','2525184','93216','1365504'],(summary,mutant[:1])
+            blend['mutated']=summary
+        finally:
+            file.write_text(good);run('cmake','--build',b,'--target','capstone_shared','--parallel','4')
+            assert sha(shared)==images['records']['library']
+    save('public-blends',blend)
+
 
     for stem,expected in [('vex3-domain',11796480),('vex2-private-domain',13107200)]:
         run(*clang,r/(stem+'.cpp'),'-ldl','-o',w/stem)
