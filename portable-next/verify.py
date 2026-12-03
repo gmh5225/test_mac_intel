@@ -12,7 +12,7 @@ cache=['-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAP
 cache+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'])[profile]
 def clients(directory,kind,sample):
     answers={}
-    for inputfile,name in [('prefix-contract.c','prefix'),('option-contract.c','options'),('x86-records.c','real')]:
+    for inputfile,name in [('prefix-contract.c','prefix'),('option-contract.c','options'),('accumulator-contract.c','accumulator'),('x86-records.c','real')]:
         if os.name=='nt':
             folder=directory if kind=='shared' else w
             exe=folder/(name+'-'+kind+'.exe')
@@ -45,9 +45,10 @@ try:
             run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if both else 'OFF'),'-DCAPSTONE_BUILD_CSTEST='+('ON' if shape=='mixed' else 'OFF'),'-DCAPSTONE_X86_SCAN_ADAPTER='+('ON' if shape=='adapter' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
             cmds=rd(b/'compile_commands.json')
             def carries(macro):return sorted(Path(c['file']).name for c in cmds if macro in c['command'])
+            assert not carries('X86_I386_SHARED_IMMEDIATE'),(tag,shape)
             native=carries('CAPSTONE_SHARED_X86_READERS')
             scan=carries('X86_SHARED_PACKED_SCAN');memory=carries('X86_VEX3_MEMORY_RECORD');register=carries('X86_VEX3_SIGN_MASK_RECORD')
-            active=eligible and tag=='records' and shape in ('shared','adapter')
+            active=eligible and shape in ('shared','adapter')
             assert bool(native)==active
             assert scan==(['X86BatchScan.c','X86DisassemblerDecoder.c'] if active and shape=='shared' else []),(tag,shape,scan)
             assert memory==(['X86VectorFallback64.c'] if active else []) and register==(['X86VexRegisterImmediate.c'] if active else []),(tag,shape,memory,register)
