@@ -1,508 +1,380 @@
+diff --git a/AliasMapping.c b/AliasMapping.c
+index 77e2395c3e6232b209d87b5b9e1d3aaa5a911740..79631131ad464646263d9d55655d66c1a36d2c79 100644
+--- a/AliasMapping.c
++++ b/AliasMapping.c
+@@ -19,7 +19,13 @@
+ 
+ /* Preserve the original caller ABI while the generated trie owns lookup.
+  * Keep a compiler-outlined parser in the same dedicated code section. */
+-static void map_set_alias_id_trie_impl(MCInst *MI, const SStream *O,
++#ifdef CAPSTONE_PPC_SHARED_ALIAS_TRIE
++#define map_set_alias_id_trie_impl map_set_alias_id_trie
++CAPSTONE_INTERNAL
++#else
++static
++#endif
++void map_set_alias_id_trie_impl(MCInst *MI, const SStream *O,
+ 				       const alias_trie_node *trie,
+ 				       size_t trie_size) ALIAS_LOOKUP_CODE
+ 	__attribute__((minsize));
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..972a167ae9f96e12c28a5fea641ad998d5ba245c 100644
+index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..8d97ee74209d3fe5ef9985f0d671bcffbf880be4 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1199,6 +1199,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1199,6 +1199,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
      else()
          set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
-+        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+            set(capstone_vex2_memory_output ON)
-+            set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX2_BASE_MEMORY>")
-+        endif()
++        set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
          # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
-@@ -1239,6 +1244,10 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-         target_sources(capstone_x86_native PRIVATE
-             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
-     endif()
-+    if(capstone_vex2_memory_output)
-+        target_sources(capstone_x86_native PRIVATE
-+            "$<$<CONFIG:Release>:arch/X86/X86Vex2MemoryOutput.c>")
-+    endif()
-     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
-     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
-     if(capstone_enabled_architectures STREQUAL "X86" OR
-@@ -1262,23 +1271,40 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-     set(capstone_static_objects $<TARGET_OBJECTS:capstone>)
-     set(capstone_static_tail)
-     if(TARGET capstone_x86_iter32)
-+        set(capstone_native_objects $<TARGET_OBJECTS:capstone_x86_native>)
-         if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
-            AND (CAPSTONE_AARCH64_SUPPORT OR CAPSTONE_MIPS_SUPPORT))
-             # Backends reference the alias parser indirectly. Keep its hot code
-             # ahead of the optional native readers even when all are linked.
--            # Keep alias rows and the mixed operand initializer after the native readers.
-+            set(capstone_alias_storage
-+                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/(AliasPatternLookup|MCInstStorage)[.]c[.]o$>")
-+            set(capstone_i386_readers)
-+            if(capstone_vex2_memory_output)
-+                # Resolve the i386 reader and its dependencies before the AMD64
-+                # VEX2 writer. This keeps the three i386 hot sections together.
-+                set(capstone_i386_readers
-+                    "$<$<CONFIG:Release>:$<FILTER:${capstone_native_objects},INCLUDE,/X86MemoryFallback32[.]c[.]o$>>"
-+                    "$<$<CONFIG:Release>:$<FILTER:${capstone_native_objects},INCLUDE,/X86RegisterFallback32[.]c[.]o$>>"
-+                    "$<$<CONFIG:Release>:$<FILTER:${capstone_alias_storage},INCLUDE,/AliasPatternLookup[.]c[.]o$>>"
-+                    "$<$<CONFIG:Release>:$<FILTER:${capstone_native_objects},INCLUDE,/X86Vex2MemoryOutput[.]c[.]o$>>")
-+                set(capstone_native_objects
-+                    "$<IF:$<CONFIG:Release>,$<FILTER:${capstone_native_objects},EXCLUDE,/(X86MemoryFallback32|X86RegisterFallback32|X86Vex2MemoryOutput)[.]c[.]o$>,${capstone_native_objects}>")
-+                set(capstone_alias_storage
-+                    "$<IF:$<CONFIG:Release>,$<FILTER:${capstone_alias_storage},EXCLUDE,/AliasPatternLookup[.]c[.]o$>,${capstone_alias_storage}>")
-+            endif()
-             set(capstone_static_tail
--                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/(AliasPatternLookup|MCInstStorage)[.]c[.]o$>"
-+                ${capstone_alias_storage}
-                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/ARMFormattedChar[.]c[.]o$>"
-                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/X86ATTRegisterOutput[.]c[.]o$>")
-             set(capstone_static_objects
-                 "$<FILTER:$<TARGET_OBJECTS:capstone>,EXCLUDE,/(AliasMapping|AliasPatternLookup|MCInstStorage|ARMFormattedChar|X86ATTRegisterOutput)[.]c[.]o$>"
--                $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
-+                $<TARGET_OBJECTS:capstone_x86_iter32> ${capstone_i386_readers}
-+                $<TARGET_OBJECTS:capstone_x86_iter64>
-                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/AliasMapping[.]c[.]o$>")
-         else()
-             list(APPEND capstone_static_objects $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>)
-         endif()
--        list(APPEND capstone_static_objects $<TARGET_OBJECTS:capstone_x86_native> ${capstone_static_tail})
-+        list(APPEND capstone_static_objects ${capstone_native_objects} ${capstone_static_tail})
-     endif()
-     add_library(capstone_static STATIC ${capstone_static_objects})
-     # Use normal capstone name. Otherwise we get libcapstone_static.a
-diff --git a/arch/X86/X86GenVexRegisterImmediates.inc b/arch/X86/X86GenVexRegisterImmediates.inc
-index 7271927be01a6836a6708d1d1494e90575f7fee0..1d5b8fe74449f2751fd1d6202a834f237b51cff7 100644
---- a/arch/X86/X86GenVexRegisterImmediates.inc
-+++ b/arch/X86/X86GenVexRegisterImmediates.inc
-@@ -48,6 +48,18 @@ static const struct VexRegisterImmediateRow vex_immediate_rows[] = {
- 	{ { X86_INS_VMOVQ, "vmovq", 1, { 132, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 }, { 0, 11 }, 2, false },
- 	{ { X86_INS_VMOVD, "vmovd", 1, { 132, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 }, { 10, 0 }, 2, false },
- 	{ { X86_INS_VMOVQ, "vmovq", 1, { 132, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 }, { 11, 0 }, 2, false },
-+	{ { X86_INS_PEXT, "pext", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 2, 6, 10 }, 3, true, 0 },
-+	{ { X86_INS_PDEP, "pdep", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 2, 6, 10 }, 3, true, 0 },
-+	{ { X86_INS_PEXT, "pext", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 3, 7, 11 }, 3, true, 0 },
-+	{ { X86_INS_PDEP, "pdep", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 3, 7, 11 }, 3, true, 0 },
-+	{ { X86_INS_MULX, "mulx", 1, { 136, 0, 0, 0 }, { 2, 2, 1, 0 }, 0 }, { 2, 6, 10 }, 3, true, 24 },
-+	{ { X86_INS_MULX, "mulx", 1, { 136, 0, 0, 0 }, { 2, 2, 1, 0 }, 0 }, { 3, 7, 11 }, 3, true, 40 },
-+	{ { X86_INS_SHLX, "shlx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 2, 10, 6 }, 3, true, 0 },
-+	{ { X86_INS_SARX, "sarx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 2, 10, 6 }, 3, true, 0 },
-+	{ { X86_INS_SHRX, "shrx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 2, 10, 6 }, 3, true, 0 },
-+	{ { X86_INS_SHLX, "shlx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 3, 11, 7 }, 3, true, 0 },
-+	{ { X86_INS_SARX, "sarx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 3, 11, 7 }, 3, true, 0 },
-+	{ { X86_INS_SHRX, "shrx", 1, { 136, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 3, 11, 7 }, 3, true, 0 },
+diff --git a/Mapping.h b/Mapping.h
+index 5137d8fc7a628ad5833e3f4fe571c8dd2218d741..f683d4f59e3a151b61f2dd3a4bf1c4fa28f0e76c 100644
+--- a/Mapping.h
++++ b/Mapping.h
+@@ -365,11 +365,21 @@ CAPSTONE_INTERNAL void map_set_mips_alias_id(MCInst *MI, const SStream *O,
+ 					     const name_map *map, int map_size);
  #endif
- };
- static const uint8_t vex_immediate_prefixes[][16] = {
-@@ -75,19 +87,22 @@ static const uint8_t vex_immediate_prefixes[][16] = {
- 	{ 0, 40, 41, 0, 0, 42, 43, 0, 0, 40, 41, 0, 0, 42, 43, 0, },
- 	{ 0, 44, 0, 0, 0, 0, 0, 0, 0, 45, 0, 0, 0, 0, 0, 0, },
- 	{ 0, 46, 0, 0, 0, 0, 0, 0, 0, 47, 0, 0, 0, 0, 0, 0, },
-+	{ 0, 0, 48, 49, 0, 0, 0, 0, 0, 0, 50, 51, 0, 0, 0, 0, },
-+	{ 0, 0, 0, 52, 0, 0, 0, 0, 0, 0, 0, 53, 0, 0, 0, 0, },
-+	{ 0, 54, 55, 56, 0, 0, 0, 0, 0, 57, 58, 59, 0, 0, 0, 0, },
- #endif
- };
- #ifdef X86_VEX3_SIGN_MASK_RECORD
--#define VEX_MASK_PLAN(n) n
-+#define VEX_REGISTER_PLAN(map, index) (((map) << 6) | (index))
+ 
+-#ifdef CAPSTONE_USE_ALIAS_TRIE
++/* The mixed Linux AArch64 build already has a shared alias trie walker. */
++#if defined(__linux__) && defined(__aarch64__) && \
++	defined(CAPSTONE_ISOLATED_ALIAS_LOOKUP) && defined(CAPSTONE_HAS_POWERPC) && \
++	!defined(CAPSTONE_USE_ALIAS_TRIE) && !defined(CAPSTONE_DIET) && \
++	(defined(CAPSTONE_HAS_AARCH64) || defined(CAPSTONE_HAS_MIPS))
++#define CAPSTONE_PPC_SHARED_ALIAS_TRIE
++#endif
+ 
++#if defined(CAPSTONE_USE_ALIAS_TRIE) || defined(CAPSTONE_PPC_SHARED_ALIAS_TRIE)
+ CAPSTONE_INTERNAL void map_set_alias_id_trie(MCInst *MI, const SStream *O,
+ 					    const alias_trie_node *trie,
+ 					    size_t trie_size);
++#endif
++
++#ifdef CAPSTONE_USE_ALIAS_TRIE
+ #define MAP_SET_ALIAS_ID(mi, stream, map, count, trie) \
+ 	map_set_alias_id_trie((mi), (stream), (trie), ARR_SIZE(trie))
  #else
--#define VEX_MASK_PLAN(n) 0
-+#define VEX_REGISTER_PLAN(map, index) ((map) == 3 ? (index) : 0)
+diff --git a/MappingAlias.h b/MappingAlias.h
+index d6575cb90dcac44431e8d77bd416bfb6b3b5dc7b..a943e811e3cf2e2c00b452ed34ab2ddeb4344c30 100644
+--- a/MappingAlias.h
++++ b/MappingAlias.h
+@@ -20,12 +20,10 @@ static inline bool char_ends_mnem(const char c, cs_arch arch)
+ 	}
+ }
+ 
+-#ifdef CAPSTONE_ALIAS_ROLLED_LOOP
+-static
+-#else
++#ifndef CAPSTONE_ALIAS_ROLLED_LOOP
+ static inline
  #endif
- static const uint8_t vex_immediate_opcodes[2][256] = {
+-	void map_set_alias_id_trie_impl(MCInst *MI, const SStream *O,
++void map_set_alias_id_trie_impl(MCInst *MI, const SStream *O,
+ 					const alias_trie_node *trie,
+ 					size_t trie_size)
+ {
+diff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c
+index f13ce0356af134184fcfc4db88f72c4dbfa9ec7f..75151e25f114891a73d152966c6d6b9cf85f81c5 100644
+--- a/arch/PowerPC/PPCMapping.c
++++ b/arch/PowerPC/PPCMapping.c
+@@ -67,8 +67,12 @@ static const name_map insn_alias_mnem_map[] = {
+ };
+ #endif
+ 
+-#ifdef CAPSTONE_USE_ALIAS_TRIE
+-static const alias_trie_node alias_trie[] = {
++#if defined(CAPSTONE_PPC_SHARED_ALIAS_TRIE) || defined(CAPSTONE_USE_ALIAS_TRIE)
++static const alias_trie_node alias_trie[]
++#ifdef CAPSTONE_PPC_SHARED_ALIAS_TRIE
++	__attribute__((section(".cs_ppc_alias_rodata")))
++#endif
++	= {
+ #include "PPCGenAliasTrie.inc"
+ };
+ #endif
+@@ -255,6 +259,8 @@ void PPC_printer(MCInst *MI, SStream *O, void * /* MCRegisterInfo* */ info)
+ #ifndef CAPSTONE_DIET
+ #ifdef PPC_INDEXED_ALIAS_NAMES
+ 	PPC_setAliasId(MI, O, insn_alias_mnem_map, PPC_ALIAS_BUCKET_MASK);
++#elif defined(CAPSTONE_PPC_SHARED_ALIAS_TRIE)
++	map_set_alias_id_trie(MI, O, alias_trie, ARR_SIZE(alias_trie));
+ #else
+ 	MAP_SET_ALIAS_ID(MI, O, insn_alias_mnem_map,
+ 			ARR_SIZE(insn_alias_mnem_map), alias_trie);
+diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
+index 45d7e96b7d09a96cc7526e342bd0432fade48f12..ea1473eb49851dba5cb169927632596ef223c9b0 100644
+--- a/arch/X86/X86GenSimpleOutput.inc
++++ b/arch/X86/X86GenSimpleOutput.inc
+@@ -583,74 +583,80 @@ static const uint16_t x86_push_rows[2][2] = {
+ };
+ 
+ #ifdef X86_I386_MODRM_PLANS
+-static const uint32_t x86_i386_modrm_plans[2][256] = {
++static const uint16_t x86_i386_modrm_forms[32] = {
++	4096, 4096, 8192, 4096, 16384, 4096, 32768, 4096,
++	4096, 4096, 8192, 4096, 16384, 4096, 32768, 4096,
++	4096, 4096, 8192, 4096, 16384, 4096, 32768, 4096,
++	2048, 2048, 2048, 2048, 2048, 2048, 2048, 2048,
++};
++static const uint16_t x86_i386_modrm_plans[2][256] = {
  	{
--		1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
--		0, 0, 0, 0, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0, 0, 0,
-+		VEX_REGISTER_PLAN(3, 1), VEX_REGISTER_PLAN(3, 2), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, VEX_REGISTER_PLAN(3, 3), VEX_REGISTER_PLAN(3, 4), VEX_REGISTER_PLAN(3, 5), VEX_REGISTER_PLAN(3, 6), VEX_REGISTER_PLAN(3, 7), VEX_REGISTER_PLAN(3, 8), 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
--		0, 0, 0, 0, 0, 0, 0, 0, 9, 10, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(3, 9), VEX_REGISTER_PLAN(3, 10), 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-@@ -99,28 +114,28 @@ static const uint8_t vex_immediate_opcodes[2][256] = {
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
--		11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		VEX_REGISTER_PLAN(3, 11), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-		33488901U, 33488905U, 33488902U, 33488906U, 0U, 0U, 0U, 0U,
+-		33488909U, 33488913U, 33488910U, 33488914U, 0U, 0U, 0U, 0U,
+-		33488917U, 33488921U, 33488918U, 33488922U, 0U, 0U, 0U, 0U,
+-		33488925U, 33488929U, 33488926U, 33488930U, 0U, 0U, 0U, 0U,
+-		33488933U, 33488937U, 33488934U, 33488938U, 0U, 0U, 0U, 0U,
+-		33488941U, 33488945U, 33488942U, 33488946U, 0U, 0U, 0U, 0U,
+-		33488949U, 33488953U, 33488950U, 33488954U, 0U, 0U, 0U, 0U,
+-		33488957U, 33488961U, 33488958U, 33488962U, 0U, 0U, 0U, 0U,
+-		68U, 72U, 76U, 80U, 84U, 88U, 92U, 96U,
+-		100U, 104U, 108U, 112U, 116U, 120U, 124U, 128U,
+-		132U, 136U, 140U, 144U, 148U, 152U, 156U, 160U,
+-		164U, 168U, 172U, 176U, 180U, 184U, 188U, 192U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 65535U, 0U,
+-		65528U, 0U, 65528U, 0U, 0U, 0U, 0U, 0U,
+-		199U, 203U, 207U, 211U, 215U, 219U, 223U, 227U,
+-		231U, 235U, 239U, 243U, 247U, 251U, 255U, 259U,
+-		0U, 16842750U, 0U, 16842750U, 33489157U, 33489161U, 16777485U, 16777489U,
+-		33489173U, 33489177U, 33489174U, 33489178U, 0U, 16711966U, 0U, 0U,
+-		288U, 292U, 296U, 300U, 304U, 308U, 312U, 316U,
+-		320U, 324U, 0U, 0U, 328U, 332U, 336U, 340U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		65532U, 65532U, 65532U, 65532U, 65532U, 65532U, 65532U, 65532U,
+-		0U, 16842749U, 0U, 344U, 0U, 0U, 0U, 0U,
+-		0U, 348U, 0U, 352U, 356U, 0U, 0U, 360U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 364U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		371U, 375U, 0U, 379U, 380U, 384U, 388U, 392U,
+-		0U, 0U, 0U, 65535U, 396U, 400U, 0U, 0U,
+-		404U, 408U, 412U, 416U, 420U, 424U, 0U, 5505453U,
++		63493, 63497, 63494, 63498, 0, 0, 0, 0,
++		63501, 63505, 63502, 63506, 0, 0, 0, 0,
++		63509, 63513, 63510, 63514, 0, 0, 0, 0,
++		63517, 63521, 63518, 63522, 0, 0, 0, 0,
++		63525, 63529, 63526, 63530, 0, 0, 0, 0,
++		63533, 63537, 63534, 63538, 0, 0, 0, 0,
++		63541, 63545, 63542, 63546, 0, 0, 0, 0,
++		63549, 63553, 63550, 63554, 0, 0, 0, 0,
++		68, 72, 76, 80, 84, 88, 92, 96,
++		100, 104, 108, 112, 116, 120, 124, 128,
++		132, 136, 140, 144, 148, 152, 156, 160,
++		164, 168, 172, 176, 180, 184, 188, 192,
++		0, 0, 0, 0, 0, 0, 2047, 0,
++		2040, 0, 2040, 0, 0, 0, 0, 0,
++		199, 203, 207, 211, 215, 219, 223, 227,
++		231, 235, 239, 243, 247, 251, 255, 259,
++		0, 4094, 0, 4094, 63749, 63753, 2317, 2321,
++		63765, 63769, 63766, 63770, 0, 61726, 0, 0,
++		288, 292, 296, 300, 304, 308, 312, 316,
++		320, 324, 0, 0, 328, 332, 336, 340,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		2044, 2044, 2044, 2044, 2044, 2044, 2044, 2044,
++		0, 4093, 0, 344, 0, 0, 0, 0,
++		0, 348, 0, 352, 356, 0, 0, 360,
++		0, 0, 0, 0, 0, 0, 0, 364,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		371, 375, 0, 379, 380, 384, 388, 392,
++		0, 0, 0, 2047, 396, 400, 0, 0,
++		404, 408, 412, 416, 420, 424, 0, 57773,
  	},
  	{
--		1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
--		VEX_MASK_PLAN(15), VEX_MASK_PLAN(16), 0, 0, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0, 0, 0,
--		0, 0, 0, 0, 0, 0, 0, 0, VEX_MASK_PLAN(17), VEX_MASK_PLAN(18), 0, 0, 0, 0, 0, 0,
--		0, 0, 0, 0, 0, 0, 0, 0, 9, 10, 0, 0, 0, 0, 0, 0,
-+		VEX_REGISTER_PLAN(3, 1), VEX_REGISTER_PLAN(3, 2), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		VEX_REGISTER_PLAN(1, 15), VEX_REGISTER_PLAN(1, 16), 0, 0, VEX_REGISTER_PLAN(3, 3), VEX_REGISTER_PLAN(3, 4), VEX_REGISTER_PLAN(3, 5), VEX_REGISTER_PLAN(3, 6), VEX_REGISTER_PLAN(3, 7), VEX_REGISTER_PLAN(3, 8), 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 17), VEX_REGISTER_PLAN(1, 18), 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(3, 9), VEX_REGISTER_PLAN(3, 10), 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
--		VEX_MASK_PLAN(13), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
--		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_MASK_PLAN(21), VEX_MASK_PLAN(19),
--		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_MASK_PLAN(22), VEX_MASK_PLAN(20),
-+		VEX_REGISTER_PLAN(1, 13), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 21), VEX_REGISTER_PLAN(1, 19),
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 22), VEX_REGISTER_PLAN(1, 20),
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
--		0, 0, 0, 0, 0, 0, 0, VEX_MASK_PLAN(14), 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 14), 0, 0, 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
--		12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		VEX_REGISTER_PLAN(3, 12), 0, 0, 0, 0, VEX_REGISTER_PLAN(2, 23), VEX_REGISTER_PLAN(2, 24), VEX_REGISTER_PLAN(2, 25), 0, 0, 0, 0, 0, 0, 0, 0,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 65535U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		435U, 439U, 443U, 447U, 451U, 455U, 459U, 463U,
+-		467U, 471U, 475U, 479U, 483U, 487U, 491U, 495U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
+-		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 2047,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		435, 439, 443, 447, 451, 455, 459, 463,
++		467, 471, 475, 479, 483, 487, 491, 495,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0,
  	},
  };
--#undef VEX_MASK_PLAN
-+#undef VEX_REGISTER_PLAN
- #ifdef X86_VEX3_SIGN_MASK_RECORD
- /* Register spellings include the operand separator. */
- static const struct X86SimpleRegister vex_register_names[4][16] = {
+ #endif
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index 732d4f1a2494d2259780b060ec096d56297c60f3..f50b0c57f9782380093f52f87e435229cd20661d 100644
+index 732d4f1a2494d2259780b060ec096d56297c60f3..81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
-@@ -89,6 +89,15 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
- 		      bool wide);
+@@ -62,7 +62,7 @@ enum X86SimpleForm {
  
-+#ifdef X86_VEX2_BASE_MEMORY
-+CAPSTONE_INTERNAL bool
-+X86_writeVex2Output(const uint8_t *code, size_t size, cs_insn *insn,
-+		    uint16_t *insn_size, const struct X86SimpleRegister *regs,
-+		    bool wide);
-+#else
-+#define X86_writeVex2Output X86_writeVectorOutput
-+#endif
-+
- /* The caller has identified a VEX prefix in the fixed-mode iterator. */
- CAPSTONE_INTERNAL bool
- X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 2d21c649739cdd9efc1717a2846e9c8e9c507913..dd828c6ad40de6ba0fb8b6b78c2bc4ec7c701ebf 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -133,7 +133,7 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
- 					      size, true))
- 			return true;
- 	}
--	return X86_writeVectorOutput(code, size, insn, insn_size,
-+	return X86_writeVex2Output(code, size, insn, insn_size,
- 				     x86_simple_registers[3], true);
- }
- 
-diff --git a/arch/X86/X86Vex2MemoryOutput.c b/arch/X86/X86Vex2MemoryOutput.c
-new file mode 100644
-index 0000000000000000000000000000000000000000..25ead60a88bdc262893cc18a7ffa83c692d45ccc
---- /dev/null
-+++ b/arch/X86/X86Vex2MemoryOutput.c
-@@ -0,0 +1,25 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#include "../../cs_priv.h"
-+#if defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
-+	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
-+#if defined(__ELF__) && defined(__clang__)
-+#pragma clang section text = ".cs_x86_vex2_memory_text" rodata = \
-+	".cs_x86_vex2_memory_rodata"
-+#endif
-+#define X86_VEX2_BASE_MEMORY
-+#include "X86VexBaseMemory.h"
-+
-+/* The fixed iterator has checked the Intel output options and the VEX2
-+ * prefix. The base-memory records use 64-bit addressing. */
-+bool X86_writeVex2Output(const uint8_t *code, size_t size, cs_insn *insn,
-+			 uint16_t *insn_size, const struct X86SimpleRegister *regs,
-+			 bool wide)
-+{
-+	if (wide && size >= 4 && code[3] < 0xc0 &&
-+	    writeVexBaseMemory(code, size, 2, insn, insn_size, regs))
-+		return true;
-+	return X86_writeVectorOutput(code, size, insn, insn_size, regs, wide);
-+}
-+#endif
-diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
-index c26b2e2bf4b8dd49196bdc74c062a2a836a9e7c4..fb61ab596f55ca3ed1e8bb0fcf315608cbcb98a1 100644
---- a/arch/X86/X86VexRegisterImmediate.c
-+++ b/arch/X86/X86VexRegisterImmediate.c
-@@ -23,6 +23,9 @@ struct VexRegisterImmediateRow {
-      * XMM, YMM, a 32-bit GPR or a 64-bit GPR. */
- 	uint8_t operands[3], register_count;
- 	bool uses_vvvv;
-+#ifdef X86_VEX3_SIGN_MASK_RECORD
-+	uint8_t implicit_read;
-+#endif
- };
- #include "X86GenVexRegisterImmediates.inc"
- 
-@@ -52,17 +55,22 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 	const unsigned form = vex_immediate_opcodes[wide][code[prefix]];
- 	const unsigned w = prefix == 3 ? (flags >> 4) & 8 : 0;
- 	const unsigned key = w | (flags & 7);
-+#ifdef X86_VEX3_SIGN_MASK_RECORD
-+	const unsigned map = prefix == 2 ? 1 : code[1] & 31;
-+	if ((form >> 6) != map)
-+		return false;
-+	const unsigned index = vex_immediate_prefixes[form & 63][key];
-+#else
- 	const unsigned index = vex_immediate_prefixes[form][key];
-+#endif
- 	if (!index)
- 		return false;
- 	const struct VexRegisterImmediateRow *row =
- 		&vex_immediate_rows[index - 1];
- #ifdef X86_VEX3_SIGN_MASK_RECORD
--	/* The two opcode sets are disjoint. The selected row owns the map
--	 * and determines whether byte 5 is readable. */
--	const bool immediate = row->instruction.immediate;
--	const unsigned map = prefix == 2 ? 1 : code[1] & 31;
--	if (map != (immediate ? 3u : 1u) || size < prefix + 2 + immediate)
-+	/* Each admitted 0F3A row has an imm8. The two other maps end at ModR/M. */
-+	const bool immediate = map == 3;
-+	if (size < prefix + 2 + immediate)
- 		return false;
+ /* This plan gets its ALU row from ModR/M.reg. Its low bits select the
+  * same register-only operand check as a register pair. */
+-#ifdef X86_AMD64_MODRM_PLANS
++#if defined(X86_AMD64_MODRM_PLANS) || defined(X86_I386_MODRM_PLANS)
+ #define X86_SCALAR_PLAN_MASK 0x07ffu
  #else
- 	const bool immediate = true;
-@@ -89,6 +97,12 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 	if (insn->detail) {
- 		cs_detail *detail = insn->detail;
- 		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-+#ifdef X86_VEX3_SIGN_MASK_RECORD
-+		if (row->implicit_read) {
-+			detail->regs_read_count = 1;
-+			detail->regs_read[0] = row->implicit_read;
-+		}
+ #define X86_SCALAR_PLAN_MASK UINT16_MAX
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 9e815b726e4e7d7f4eaff814d5b7f84ee1c44724..0c8e39bd71fce66109f17f636f06344c054f5474 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -69,8 +69,9 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 	const unsigned descriptor = plans[opcode];
+ 	const unsigned plan = descriptor & X86_SCALAR_PLAN_MASK;
+ #elif defined(X86_I386_MODRM_PLANS)
+-	const uint32_t descriptor = x86_i386_modrm_plans[escaped][opcode];
+-	const unsigned plan = (uint16_t)descriptor;
++	const uint16_t *plans = x86_i386_modrm_plans[escaped];
++	const unsigned descriptor = plans[opcode];
++	const unsigned plan = descriptor & X86_SCALAR_PLAN_MASK;
+ #else
+ 	const unsigned plan = x86_simple_plans[wide][prefix_class][opcode];
+ #endif
+@@ -104,8 +105,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		base_memory = modrm < 0xc0;
+ #elif defined(X86_I386_MODRM_PLANS)
+ 		base_memory = modrm < 0xc0;
+-		const unsigned kind = base_memory ? ((modrm >> 3) & 7) : 8;
+-		if (!(descriptor & (1u << (16 + kind))))
++		if (!(descriptor & x86_i386_modrm_forms[modrm >> 3]))
+ 			return false;
+ #else
+ 		if (modrm < 0xc0) {
+@@ -152,7 +152,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 						     x86_simple_registers[3],
+ 						     wide);
+ 		}
+-#ifdef X86_AMD64_MODRM_PLANS
++#if defined(X86_AMD64_MODRM_PLANS) || defined(X86_I386_MODRM_PLANS)
+ #define X86_SCALAR_IMMEDIATE_ROW(op) ((plans[(op)] & X86_SCALAR_PLAN_MASK) >> 2)
+ #else
+ #define X86_SCALAR_IMMEDIATE_ROW(op) (x86_simple_plans[wide][prefix_class][(op)] >> 2)
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 6c0006afaf1b7da90ef91978e27eb4f12bb01202..175b7dd01c5355f183c4b58c3330f124b7dcb767 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -184,7 +184,12 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ 		if (size < 2 || code[1] >= 0xc0 || (code[1] & 0x38))
+ 			return false;
+ 		const unsigned opcode = 0x88 | (code[0] & 1);
++#ifdef X86_I386_MODRM_PLANS
++		const unsigned row = (x86_i386_modrm_plans[0][opcode] &
++				      X86_SCALAR_PLAN_MASK) >> 2;
++#else
+ 		const unsigned row = x86_simple_plans[0][0][opcode] >> 2;
 +#endif
- 		detail->groups_count = record->group_count;
- 		memcpy(detail->groups, record->groups, sizeof(record->groups));
- 		x = &detail->x86;
-diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
-index ee4bb47aeb17aa77a01096095be6554dd94d8d6b..380e1c5a26e38b4dc619ddf937fa705a8048c892 100644
---- a/suite/synctools/x86_vector_output.cpp
-+++ b/suite/synctools/x86_vector_output.cpp
-@@ -776,7 +776,8 @@ std::string checked_vex_registers(Decoder &decoder, const uint8_t *bytes,
- 				  unsigned rex_bits, unsigned ll,
- 				  const unsigned *numbers, unsigned reg_count,
- 				  bool immediate,
--				  const VexRegisterOperand *selected = nullptr)
-+				  const VexRegisterOperand *selected = nullptr,
-+				  x86_reg implicit_read = X86_REG_INVALID)
+ 		return writeMemoryImmediate32(code, size, insn, insn_size,
+ 					      &x86_simple_outputs[row],
+ 					      x86_simple_registers);
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 6eb797a7783aadab865ecf373ac9508b363bf421..2b8f346a8088a373754e99c025f6091891b77bcc 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -1190,30 +1190,43 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
+ 
+ } // namespace
+ 
+-/* Pack the existing plan and its permitted ModR/M forms into one i386
+- * descriptor. Bits 16..23 select memory groups and bit 24 admits a register.
+- * XCHG and immediate register rows do not describe their memory forms. */
++/* The low eleven bits hold the same scalar row and reserved plans as
++ * the AMD64 table. Each addressing form selects one of the five high
++ * bits. FF admits memory /2, /4 and /6, which need distinct form bits. */
+ static void emit_i386_modrm_plans(const PlanTable &plans)
  {
- 	unsigned id = decoder.decode(bytes, prefix + 2 + immediate);
- 	if (!id)
-@@ -785,7 +786,9 @@ std::string checked_vex_registers(Decoder &decoder, const uint8_t *bytes,
- 	const cs_detail &detail = *insn.detail;
- 	const cs_x86 &x = detail.x86;
- 	if (insn.illegal || insn.is_alias || insn.usesAliasDetails ||
--	    std::strlen(insn.mnemonic) >= 16 || detail.regs_read_count ||
-+	    std::strlen(insn.mnemonic) >= 16 ||
-+	    detail.regs_read_count != (implicit_read != X86_REG_INVALID) ||
-+	    (implicit_read != X86_REG_INVALID && detail.regs_read[0] != implicit_read) ||
- 	    detail.regs_write_count || detail.groups_count > 4 ||
- 	    x.op_count != reg_count + immediate)
- 		return {};
-@@ -870,13 +873,13 @@ VexRegisterBanks vex_register_banks(Decoder &decoder)
- 
- using VexImmediateBytes = std::array<uint8_t, 6>;
- 
--VexImmediateBytes vex_immediate_bytes(unsigned opcode, unsigned wlpp,
-+VexImmediateBytes vex_register_bytes(unsigned map, unsigned opcode, unsigned wlpp,
- 				      unsigned reg, unsigned src, unsigned rm,
--				      unsigned x, unsigned imm)
-+				      unsigned x, unsigned imm = 0)
- {
- 	const unsigned rxb = ((reg >> 3) << 2) | x | (rm >> 3);
- 	return { 0xc4,
--		 uint8_t(((7 ^ rxb) << 5) | 3),
-+		 uint8_t(((7 ^ rxb) << 5) | map),
- 		 uint8_t(((wlpp & 8) << 4) | ((15 ^ src) << 3) | (wlpp & 7)),
- 		 uint8_t(opcode),
- 		 uint8_t(0xc0 | ((reg & 7) << 3) | (rm & 7)),
-@@ -892,10 +895,10 @@ std::string vex_mixed_immediate_row(Decoder &decoder,
- 	constexpr unsigned widths[] = { 16, 32, 4, 8 };
- 	unsigned sample_src = 2;
- 	auto sample =
--		vex_immediate_bytes(opcode, wlpp, 3, sample_src, 1, 0, 0x80);
-+		vex_register_bytes(3, opcode, wlpp, 3, sample_src, 1, 0, 0x80);
- 	if (!decoder.decode(sample.data(), sample.size())) {
- 		sample_src = 0;
--		sample = vex_immediate_bytes(opcode, wlpp, 3, 0, 1, 0, 0x80);
-+		sample = vex_register_bytes(3, opcode, wlpp, 3, 0, 1, 0, 0x80);
- 		if (!decoder.decode(sample.data(), sample.size()))
- 			return {};
- 	}
-@@ -927,7 +930,7 @@ std::string vex_mixed_immediate_row(Decoder &decoder,
- 	}
- 	const auto probe = [&](unsigned reg, unsigned src, unsigned rm,
- 			       unsigned xbit, unsigned imm) {
--		const auto bytes = vex_immediate_bytes(opcode, wlpp, reg, src,
-+		const auto bytes = vex_register_bytes(3, opcode, wlpp, reg, src,
- 						       rm, xbit, imm);
- 		const unsigned rxb = ((reg >> 3) << 2) | xbit | (rm >> 3);
- 		const unsigned ids[] = { reg, src, rm };
-@@ -1053,6 +1056,67 @@ std::string vex_register_copy_row(Decoder &decoder, const VexRegisterBanks &bank
- }
- 
- 
-+// The BMI2 three-register forms use L=0 and one GPR width throughout.
-+// Distinct sample registers reveal whether vvvv is operand 1 or operand 2.
-+std::string vex_integer_register_row(Decoder &decoder, const VexRegisterBanks &banks,
-+				     unsigned opcode, unsigned key)
-+{
-+	if (key & 4)
-+		return {};
-+	const unsigned bank = 2 + (key >> 3);
-+	const uint8_t width = bank == 2 ? 4 : 8;
-+	const unsigned sample_regs[] = { 3, 2, 1 };
-+	const auto sample = vex_register_bytes(2, opcode, key, 3, 2, 1, 0);
-+	const unsigned id = decoder.decode(sample.data(), 5);
-+	if (id != X86_INS_MULX && id != X86_INS_PDEP && id != X86_INS_PEXT &&
-+	    id != X86_INS_SARX && id != X86_INS_SHLX && id != X86_INS_SHRX)
-+		return {};
-+	const cs_detail &detail = *decoder.insn->detail;
-+	const cs_x86 &x = detail.x86;
-+	if (x.op_count != 3 || detail.regs_read_count > 1)
-+		return {};
-+	const auto implicit_read = detail.regs_read_count ?
-+		x86_reg(detail.regs_read[0]) : X86_REG_INVALID;
-+	if (implicit_read > UINT8_MAX)
-+		return {};
-+	std::array<unsigned, 3> selectors{};
-+	for (unsigned i = 0; i < selectors.size(); ++i) {
-+		const auto &op = x.operands[i];
-+		if (op.type != X86_OP_REG || op.size != width)
-+			return {};
-+		unsigned field = 0;
-+		while (field < 3 && banks[bank][sample_regs[field]] != op.reg)
-+			++field;
-+		if (field == 3)
-+			return {};
-+		selectors[i] = field;
+ 	std::cout << "\n#ifdef X86_I386_MODRM_PLANS\n"
+-		     "static const uint32_t x86_i386_modrm_plans[2][256] = {\n";
++		     "static const uint16_t x86_i386_modrm_forms[32] = {\n";
++	for (unsigned field = 0; field < 32; ++field) {
++		const unsigned group = field & 7;
++		const unsigned bit = field >= 24 ? 11 :
++				     (group & 1) ? 12 : 12 + (group >> 1);
++		if (field % 8 == 0)
++			std::cout << "\t";
++		std::cout << (1u << bit) << ',' << (field % 8 == 7 ? '\n' : ' ');
 +	}
-+	const auto probe = [&](unsigned reg, unsigned src, unsigned rm, unsigned xb) {
-+		const unsigned numbers[] = { reg, src, rm };
-+		const auto bytes = vex_register_bytes(2, opcode, key, reg, src, rm, xb);
-+		const unsigned rex = (key & 8) | ((reg >> 3) << 2) | xb | (rm >> 3);
-+		VexRegisterOperand operands[3];
-+		for (unsigned i = 0; i < 3; ++i)
-+			operands[i] = { banks[bank][numbers[selectors[i]]], width };
-+		return checked_vex_registers(decoder, bytes.data(), 3, false, rex, 0,
-+					     nullptr, 3, false, operands, implicit_read);
-+	};
-+	const auto row = probe(3, 2, 1, 0);
-+	if (row.empty())
-+		return {};
-+	for (unsigned reg = 0; reg < 16; ++reg)
-+		for (unsigned src = 0; src < 16; ++src)
-+			for (unsigned rm = 0; rm < 16; ++rm)
-+				for (unsigned xb : { 0u, 2u })
-+					if (probe(reg, src, rm, xb) != row)
-+						return {};
-+	return "{ " + row + ", { " + std::to_string(4 * selectors[0] + bank) + ", " +
-+	       std::to_string(4 * selectors[1] + bank) + ", " +
-+	       std::to_string(4 * selectors[2] + bank) + " }, 3, true, " +
-+	       std::to_string(unsigned(implicit_read)) + " }";
-+}
-+
-+
- void emit_vex_mixed_immediates(Decoder &decoder64)
- {
- 	Decoder decoder32(CS_MODE_32);
-@@ -1063,7 +1127,8 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
- 	std::vector<std::string> rows;
- 	std::vector<PrefixRows> prefixes(1);
- 	std::array<std::array<unsigned, 256>, 2> plans{};
--	const auto add_plan = [&](unsigned wide, unsigned opcode, auto select) {
-+	std::array<unsigned, 256> opcode_maps{};
-+	const auto add_plan = [&](unsigned wide, unsigned map, unsigned opcode, auto select) {
- 		PrefixRows p{};
- 		for (unsigned key = 0; key < p.size(); ++key) {
- 			const auto row = select(key);
-@@ -1075,13 +1140,16 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
- 				rows.push_back(row);
- 		}
- 		const auto it = std::find(prefixes.begin(), prefixes.end(), p);
-+		if (opcode_maps[opcode] && opcode_maps[opcode] != map)
-+			throw std::runtime_error("overlapping VEX register opcode maps");
-+		opcode_maps[opcode] = map;
- 		plans[wide][opcode] = unsigned(it - prefixes.begin());
- 		if (it == prefixes.end())
- 			prefixes.push_back(p);
- 	};
- 	for (unsigned wide = 0; wide < 2; ++wide)
- 		for (auto opcode : opcodes)
--			add_plan(wide, opcode, [&](unsigned key) {
-+			add_plan(wide, 3, opcode, [&](unsigned key) {
- 				return vex_mixed_immediate_row(
- 					wide ? decoder64 : decoder32, banks,
- 					!wide, opcode, key);
-@@ -1090,22 +1158,29 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
- 	for (unsigned opcode : { 0x50, 0xd7 }) {
- 		if (plans[1][opcode])
- 			throw std::runtime_error("overlapping VEX register maps");
--		add_plan(1, opcode, [&](unsigned key) {
-+		add_plan(1, 1, opcode, [&](unsigned key) {
- 			return vex_sign_mask_row(decoder64, banks, opcode, key);
- 		});
- 	}
- 	for (unsigned opcode : { 0x10, 0x11, 0x28, 0x29, 0x6f, 0x7f, 0x6e, 0x7e }) {
- 		if (plans[1][opcode])
- 			throw std::runtime_error("overlapping VEX register copy opcode");
--		add_plan(1, opcode, [&](unsigned key) {
-+		add_plan(1, 1, opcode, [&](unsigned key) {
- 			return vex_register_copy_row(decoder64, banks, opcode, key);
- 		});
- 		if (!plans[1][opcode])
- 			throw std::runtime_error("missing VEX register copy row");
- 	}
-+	for (unsigned opcode : { 0xf5, 0xf6, 0xf7 }) {
-+		add_plan(1, 2, opcode, [&](unsigned key) {
-+			return vex_integer_register_row(decoder64, banks, opcode, key);
-+		});
-+		if (!plans[1][opcode])
-+			throw std::runtime_error("missing BMI2 register operands");
-+	}
- 	if (!plans[1][0x50] || !plans[1][0xd7] || rows.size() == immediate_rows ||
- 	    prefixes.size() == immediate_plans || !plans[0][0x38] || !plans[1][0x18] || !plans[1][0xf0] ||
--	    rows.size() > UINT8_MAX || prefixes.size() > UINT8_MAX + 1u)
-+	    rows.size() > UINT8_MAX || prefixes.size() > 64)
- 		throw std::runtime_error(
- 			"unrepresentable VEX register-immediate plans");
- 	std::puts(
-@@ -1130,8 +1205,8 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
- 	}
- 	std::puts("#endif");
- 	std::puts("};\n#ifdef X86_VEX3_SIGN_MASK_RECORD\n"
--		  "#define VEX_MASK_PLAN(n) n\n#else\n"
--		  "#define VEX_MASK_PLAN(n) 0\n#endif\n"
-+		  "#define VEX_REGISTER_PLAN(map, index) (((map) << 6) | (index))\n#else\n"
-+		  "#define VEX_REGISTER_PLAN(map, index) ((map) == 3 ? (index) : 0)\n#endif\n"
- 		  "static const uint8_t vex_immediate_opcodes[2][256] = {");
- 	for (const auto &map : plans) {
- 		std::puts("\t{");
-@@ -1139,14 +1214,18 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
- 			std::printf("\t\t");
- 			for (unsigned j = 0; j < 16; ++j) {
- 				const unsigned n = map[i + j];
--				std::printf(n < immediate_plans ? "%s%u," : "%sVEX_MASK_PLAN(%u),",
--					    j ? " " : "", n);
-+				if (j)
-+					std::putchar(' ');
-+				if (n)
-+					std::printf("VEX_REGISTER_PLAN(%u, %u),", opcode_maps[i+j], n);
-+				else
-+					std::printf("0,");
++	std::cout << "};\nstatic const uint16_t x86_i386_modrm_plans[2][256] = {\n";
+ 	for (unsigned cls : { 0u, 3u }) {
+ 		std::cout << "\t{\n";
+ 		for (unsigned opcode = 0; opcode < 256; ++opcode) {
+-			uint32_t record = plans[0][cls][opcode];
+-			const unsigned form = record & 3;
++			const unsigned plan = plans[0][cls][opcode];
++			if (plan >= 0x7f8 && plan < X86_PLAN_PUSH_IMMEDIATE)
++				throw std::runtime_error("i386 output plan exceeds 11 bits");
++			unsigned record = plan & 0x7ff;
++			const unsigned form = plan & 3;
+ 			if (form == X86_SIMPLE_REG_RM || form == X86_SIMPLE_RM_REG) {
+ 				const bool pair_memory = pair_opcode(opcode) &&
+ 							 (opcode & 0xfe) != 0x86;
+-				const unsigned groups = pair_memory || opcode == 0x8d ?
+-					0xff : opcode == 0xff ? 0x54 : 0;
+-				record |= groups << 16;
++				if (pair_memory || opcode == 0x8d)
++					record |= 0xf000;
++				else if (opcode == 0xff)
++					record |= 0xe000;
+ 				if (opcode != 0x8d && opcode != 0xff)
+-					record |= 1u << 24;
++					record |= 0x0800;
  			}
- 			std::putchar('\n');
+ 			if (opcode % 8 == 0)
+ 				std::cout << "\t\t";
+-			std::cout << record << "U," << (opcode % 8 == 7 ? '\n' : ' ');
++			std::cout << record << ',' << (opcode % 8 == 7 ? '\n' : ' ');
  		}
- 		std::puts("\t},");
+ 		std::cout << "\t},\n";
  	}
--	std::puts("};\n#undef VEX_MASK_PLAN");
-+	std::puts("};\n#undef VEX_REGISTER_PLAN");
- 	std::puts("#ifdef X86_VEX3_SIGN_MASK_RECORD\n"
- 		  "/* Register spellings include the operand separator. */\n"
- 		  "static const struct X86SimpleRegister vex_register_names[4][16] = {");

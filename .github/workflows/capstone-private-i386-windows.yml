@@ -1,7 +1,7 @@
-name: Check shared PPC lookup through eight compiler and API configurations with the generated trie
+name: Validate the compact i386 operand table and its generator with and without the PowerPC change across eight static and shared configurations
 on:
   push:
-    branches: [codex/powerpc-trie-configs]
+    branches: [codex/i386-trie-configs]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: powerpc-trie-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: i386-trie-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
