@@ -1,7 +1,7 @@
-name: Measure the native public 32-bit and 64-bit readers in six-architecture shared libraries with identical real ELF clients, complete public records and PE32 controls
+name: Attribute instruction and branch costs to the linked formatter, register detail, full decoder and iced FastFormatter on four real SIMD and PE32 workloads
 on:
   push:
-    branches: [codex/shared-public-fixed-reader]
+    branches: [codex/shared-public-formatter-costs]
 permissions:
   contents: read
 jobs:
@@ -12,8 +12,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -59,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-public-fixed-reader-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shared-public-formatter-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
