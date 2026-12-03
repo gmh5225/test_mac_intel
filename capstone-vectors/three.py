@@ -131,13 +131,19 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
             assert len(v)>0 and v[0]>0;real[key+'/'+str(style)]=v
     save('fixed-reader-semantics',dict(scalar=scalar,vex=proof,guarded=public,options=opts,real=real))
 
+    from holdout import extend
+    panels=extend(r,w,clang,ice_lib,flags,module,env,get,run,source_pair,cases,save)
     for key,(mode,raw,index,bits) in cases.items():
         if mode:continue
         for tag in ('base','records'):
             module.select(tag);out=get(*prefix,x,'audit','0','1',raw,index,bits,env=env)
             rows=[list(map(int,s.split())) for s in out.splitlines()];assert all(s[3]==s[4] and s[5]==s[1] for s in rows)
             z=[hashlib.sha256(out.encode()).hexdigest(),len(rows),sum(s[4] for s in rows)]
-            assert z==rd(r/'reference-spans.json')[isa][key];spans[key]=z
+            if key.split('/')[0] in panels:
+                assert len(rows)==panels[key.split('/')[0]]['ranges'] and sum(row[1] for row in rows)==panels[key.split('/')[0]]['eligible_bytes']
+                if key in spans:assert z==spans[key]
+            else:assert z==rd(r/'reference-spans.json')[isa][key]
+            spans[key]=z
         # Use bytes from the measured extents for record comparison, including SIMD holdouts.
         data=raw.read_bytes();sample=w/'comparison.bin';raw_parts=[]
         for line in index.read_text().splitlines():
@@ -158,6 +164,6 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
         checks[arch]=list(map(int,get(cmp,*source_pair,raw,arch).split()));assert checks[arch][0]>checks[arch][1] and checks[arch][2]>0
         fixtures[arch]=dict(bytes=raw.stat().st_size,text=sha(raw),elf=hashlib.sha256(binary).hexdigest())
         for mode in range(3):time('api/'+arch+'/'+str(mode),['public'],lambda eng,n:[f,'aarch64' if arch=='arm64' else arch,raw,str(mode),str(n),addr])
-    assert len(obs)==60 and len(fixtures)==5 and len(spans)==9 and len(checks)==14
+    assert len(obs)==80 and len(fixtures)==5 and len(spans)==13 and len(checks)==18
     save('records',checks);save('complete',dict(complete=True,source=src,isa=isa,images=images,cases=len(obs),fixtures=fixtures,iced=m['iced_revision']))
 
