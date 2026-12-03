@@ -1,0 +1,13 @@
+diff --git a/arch/PowerPC/PPCMapping.h b/arch/PowerPC/PPCMapping.h
+index c99abd275262375a126a938ea96693269cbed6fc..c03245f394d67f0ba30baee36ef44b364cf20e83 100644
+--- a/arch/PowerPC/PPCMapping.h
++++ b/arch/PowerPC/PPCMapping.h
+@@ -12,7 +12,7 @@ typedef enum {
+ #include "PPCGenCSOpGroup.inc"
+ } ppc_op_group;
+ 
+-#if defined(__linux__) && defined(__x86_64__) && \
++#if defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__)) && \
+ 	defined(CAPSTONE_ISOLATED_ALIAS_LOOKUP) && !defined(CAPSTONE_USE_ALIAS_TRIE) && \
+ 	!defined(CAPSTONE_DIET) && UINTPTR_MAX == UINT64_MAX && \
+ 	(defined(CAPSTONE_HAS_AARCH64) || defined(CAPSTONE_HAS_MIPS))

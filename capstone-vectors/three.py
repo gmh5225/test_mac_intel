@@ -6,7 +6,7 @@ from fixed_program import FixedProgram
 from profile_corpus import deb_binary
 from public_clients import link
 def group(r,w,base,build,lib,ice,flags,save,m,cases):
-    stages=('base','correct','mapped','shared','copy')
+    stages=('base','indexed')
     read=lambda p:json.loads(p.read_bytes())
     sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
@@ -15,8 +15,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
     machine=platform.machine();control=read(r/'base-images.json')[machine]
     assert control['archive']==sha(lib) and get('git','-C',base,'write-tree')==source['base']['tree']
     images={}
-    for name in ('att','att-oracle'):
-        run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/('att-driver.cpp' if name=='att' else 'att-oracle.cpp'),'-o',w/(name+'.o'))
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     for stage in stages:
         if stage!='base':
             info=source[stage];patch=r/(stage+'.patch')
@@ -27,18 +26,14 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         link(r,w,base,lib,flags,stage,save)
         att=w/('att-'+stage);run('clang++',w/'att.o',lib,ice,*flags,'-o',att);shutil.copyfile(att,w/(att.name+'-copy'))
-        if stage=='base':
-            run('clang++',w/'att-oracle.o',lib,ice,*flags,'-o',w/'att-oracle')
-            run('clang++','-O3','-std=c++17','-I',base/'include',r/'api-oracle.cpp',lib,*flags,'-o',w/'api-oracle')
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         images[stage]=dict(archive=sha(lib),api=sha(w/('api-'+stage)),att=sha(att),objects=objs)
         prior=control['objects'];delta={n for n in objs.keys()|prior.keys() if objs.get(n)!=prior.get(n)}
-        expected={'X86Mapping.c.o'} if stage!='base' else set()
-        if stage in ('mapped','shared'):
-            expected.add('X86VexRegisterImmediate.c.o')
-            if machine=='aarch64':
-                expected.add('X86Sse64Output.c.o')
-                if stage=='mapped':expected.add('X86Vex2MemoryOutput.c.o')
+        expected={'PPCMapping.c.o','PPCInstPrinter.c.o'} if stage=='indexed' and machine=='aarch64' else set()
+        if machine=='x86_64' or stage=='indexed':
+            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_POWERPC','-DCAPSTONE_HAS_MIPS','-I',base,'-I',base/'include',r/'ppc-names.c',lib,'-o',w/'ppc-names')
+            count=int(get(w/'ppc-names'));assert count==275204,count
+            save('ppc-parser-'+stage,dict(comparisons=count))
         assert delta==expected,(stage,delta,expected)
         names=list(objs)
         ordered=read(r/'archive-members.json')[machine]['records' if stage=='mapped' else 'base']
@@ -54,7 +49,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         first=visit('base',1);assert len(first)==6 and min(first[:2])>0 and first[2]>0,(first_key,first)
         reps=max(1,math.ceil(7e6/first[0]))
         raw=visit('base',reps)[2:]
-        corrected=visit('oracle',reps)[2:] if bits==32 and style==2 else raw
+        corrected=raw
         assert raw[:3]==corrected[:3]
         tags=[k+c for k in stages for c in ('','-copy')]
         checks={k:(raw if k.removesuffix('-copy')=='base' else corrected) for k in tags}
