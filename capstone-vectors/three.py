@@ -35,7 +35,7 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     assert parts['base'].keys()==parts['records'].keys() and images['base']['soname']==images['records']['soname']
     change=sorted(n for n,v in parts['base'].items() if parts['records'][n]!=v)
     changed_names={Path(item).name for item in change}
-    assert 'X86PostPrinter.c.o' in changed_names and changed_names<={'X86Mapping.c.o','X86PostPrinter.c.o'},change
+    assert changed_names=={'X86PostPrinter.c.o'},change
     save('shared-images',dict(images=images,changed=change,object_count=len(parts['base'])))
     module=FixedProgram(w,'module',save);folder=w/'load';folder.mkdir();(folder/soname).symlink_to(module.path)
     env=dict(os.environ,LD_LIBRARY_PATH=str(folder))

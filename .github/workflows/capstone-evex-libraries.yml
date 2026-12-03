@@ -1,7 +1,7 @@
-name: Compare the actual mixed shared libraries via unmodified public APIs, full records, ELF loading and both iced formatters
+name: Check the 185-byte VEX table in a shared Capstone with bit-identical full mapper and unchanged ELF clients across PE32, SIMD and other architecture controls
 on:
   push:
-    branches: [codex/shared-vex-actual-clients]
+    branches: [codex/shared-vex-original-mapper]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-vex-actual-clients-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shared-vex-original-mapper-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
