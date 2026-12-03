@@ -1,7 +1,7 @@
-name: Count true generic x86 decoder entries by opcode form on nine real x86 samples and compare every observed record with its uninstrumented library
+name: Count real fallback instruction forms in the exact NeverD static archive through its public and native iterators
 on:
   push:
-    branches: [codex/shared-fallback-census]
+    branches: [codex/neverd-native-form-census]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-fallback-census-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: neverd-native-form-census-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

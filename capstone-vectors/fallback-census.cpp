@@ -25,8 +25,12 @@ static std::string encoding(const uint8_t *p, unsigned n, bool wide) {
 struct Form { uint64_t n=0, full=0; std::string first_miss; };
 
 int main(int argc, char **argv) {
-    if(argc!=7) return 2;
+    if(argc!=8) return 2;
     Api ref(argv[1]), counted(argv[2]);
+    if(std::strcmp(argv[7],"private")==0){
+        ref.next=ref.sym<decltype(ref.next)>("measure_fixed_iterator");
+        counted.next=counted.sym<decltype(counted.next)>("measure_fixed_iterator");
+    }else if(std::strcmp(argv[7],"public")!=0)return 2;
     auto entries=counted.sym<uint64_t(*)()>("capstone_diagnostic_full_records");
     const unsigned bits=unsigned(std::atoi(argv[5])), detail=unsigned(std::atoi(argv[6]));
     Session a(ref,CS_ARCH_X86,bits==32?CS_MODE_32:CS_MODE_64), b(counted,CS_ARCH_X86,bits==32?CS_MODE_32:CS_MODE_64);
@@ -51,6 +55,19 @@ int main(int argc, char **argv) {
             if(!good){++bad;rejected_full+=calls;++p;--left;++address;continue;}
             if(!insns[0].size || insns[0].size>left) return 8;
             auto name=std::string(insns[0].mnemonic)+"|"+encoding(p,insns[0].size,bits==64)+"|"+(std::strchr(insns[0].op_str,'[')?"mem":"other");
+            if(detail) {
+                const cs_x86 &x=extra[0].x86;
+                if (x.encoding.modrm_offset) name+="|mod"+std::to_string(unsigned(x.modrm>>6));
+                for(unsigned j=0;j<x.op_count;++j) {
+                    const cs_x86_op &o=x.operands[j];
+                    if(o.type==X86_OP_MEM) {
+                        name+=o.mem.index!=X86_REG_INVALID?"/idx":(o.mem.base==X86_REG_RIP || o.mem.base==X86_REG_EIP)?"/ip":o.mem.base!=X86_REG_INVALID?"/base":"/absolute";
+                    }else if(o.type==X86_OP_REG) name+="/reg";
+                    else if(o.type==X86_OP_IMM) name+="/imm";
+                    else name+="/other";
+                    name+=std::to_string(unsigned(o.size));
+                }
+            }
             auto &v=forms[name];++v.n;v.full+=calls;if(calls && v.first_miss.empty()) for(unsigned j=0;j<insns[0].size;++j){char h[3];std::snprintf(h,sizeof(h),"%02x",p[j]);v.first_miss+=h;}
             ++ok;miss+=calls;p=cursors[0];left=sizes[0];address=pcs[0];
         }
