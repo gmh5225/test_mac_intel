@@ -31,24 +31,35 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
             symbols=elf.get_section_by_name('.symtab')
             names={s.name for s in symbols.iter_symbols() if s['st_shndx']!='SHN_UNDEF'}
             readers=sorted(n for n in names if n in ('X86_decodeFixedRecord32','X86_decodeFixedRecord64'))
-            assert len(readers)==(2 if tag=='records' else 0),readers
+            assert len(readers)==2,readers
             exports=sorted(s.name for s in elf.get_section_by_name('.dynsym').iter_symbols() if s['st_shndx']!='SHN_UNDEF' and s['st_info']['bind'] in ('STB_GLOBAL','STB_WEAK') and s['st_other']['visibility'] in ('STV_DEFAULT','STV_PROTECTED') and s.name)
             assert 'cs_disasm_iter' in exports
         jumps=get('objdump','-d','--disassemble=cs_decode_full_insn',exe)
         reached=[s for s in readers if '<'+s+'>' in jumps]
         assert 'cs_decode_full_insn>:' in jumps and reached==readers and 'X86_decodePublicRecord' not in names
         into=get('objdump','-d','--disassemble=cs_disasm_iter',exe)
-        assert '<cs_decode_full_insn>' in into and ('<X86_readPackedScanRecord>' in into)==(tag=='records')
+        assert '<cs_decode_full_insn>' in into and '<X86_readPackedScanRecord>' in into
+        vexjumps=get('objdump','-d','--disassemble=X86_decodeOutputMiss64',exe)
+        assert ('X86_writeVexOutputMiss' in names)==(tag=='records')
+        assert ('<X86_writeVexOutputMiss>' in vexjumps)==(tag=='records')
         aliases={f.relative_to(b).as_posix():sha(f) for f in b.rglob('*.c.o')};assert len(aliases)>40
         parts[tag]=aliases
         images[tag]=dict(library=sha(exe),size=exe.stat().st_size,soname=soname,postprinter=code['sh_size'],readers=readers,direct=reached,exports=exports)
+        unit=source/'cs.c';original=unit.read_text()
+        marker="/* Keep the full decoder"
+        body='\t\tMCInst_InitX86(&mci);'
+        assert original.count(marker)==original.count(body)==1
+        observed=original.replace(marker,'static uint64_t diagnostic_full_records;\nCAPSTONE_EXPORT uint64_t capstone_diagnostic_full_records(void) { return diagnostic_full_records; }\n'+marker).replace(body,'\t\t++diagnostic_full_records;\n'+body)
+        try:
+            unit.write_text(observed);run('cmake','--build',b,'--target','capstone_shared','--parallel','4');shutil.copyfile(shared,w/('counted-'+tag))
+        finally:unit.write_text(original)
     assert parts['base'].keys()<=parts['records'].keys() and images['base']['soname']==images['records']['soname']
     change=sorted(n for n,v in parts['base'].items() if parts['records'][n]!=v)
     added=sorted(parts['records'].keys()-parts['base'].keys())
     save('shared-images',dict(images=images,changed=change,added=added,object_count=len(parts['base'])))
     assert images['base']['exports']==images['records']['exports'],[set(i['exports'])-set(j['exports']) for i,j in ((images['records'],images['base']),(images['base'],images['records']))]
-    assert {Path(n).name for n in added}>={'X86Vex32Output.c.o','X86Sse64Output.c.o','X86MemoryFallback32.c.o','X86VectorFallback64.c.o','X86RegisterFallback32.c.o'},added
-    assert 'X86BatchScan.c.o' in {Path(n).name for n in added} and {Path(n).name for n in change}=={'cs.c.o','X86DisassemblerDecoder.c.o'},change
+    assert [Path(n).name for n in added]==['X86Vex3MemoryOutput.c.o']
+    assert [Path(n).name for n in change]==['X86VectorFallback64.c.o']
     module=FixedProgram(w,'module',save);folder=w/'load';folder.mkdir();(folder/soname).symlink_to(module.path)
     env=dict(os.environ,LD_LIBRARY_PATH=str(folder))
     x=w/'score-public-dynamic';f=w/'public-dynamic';cmp=w/'record-dynamic'
@@ -82,6 +93,30 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
                 k=blk.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);k[0]+=v[0];k[1]+=v[1]
             blocks.append(blk)
         obs[key]=dict(reps=reps,blocks=blocks);save('timings',obs)
+    exe=w/'census'
+    run('clang++','-O2','-std=c++17','-I',source/'include',r/'fallback-census.cpp','-ldl','-o',exe)
+    reference=rd(r/'fallback-reference.json');report={}
+    for key,(mode,raw,index,bits) in cases.items():
+        if not mode:continue
+        bystage={}
+        for tag in ('base','records'):
+            lines=get(exe,w/'module-base',w/('counted-'+tag),raw,index,bits,str(int(mode==2))).splitlines()
+            name,*tot=lines[0].split('\t');cnt=list(map(int,tot));assert name=='TOTAL' and cnt[0]>0
+            forms={}
+            for line in lines[1:]:
+                name,total,full,example=line.split('\t');forms[name]=[int(total),int(full),example]
+            assert sum(v[0] for v in forms.values())==cnt[0] and sum(v[1] for v in forms.values())==cnt[2]
+            if tag=='base':assert cnt[:3]==reference[isa][key],(isa,key,cnt,reference[isa][key])
+            bystage[tag]=dict(total=cnt,forms=forms)
+        assert bystage['base']['total'][:2]==bystage['records']['total'][:2]
+        assert {k:v[0] for k,v in bystage['base']['forms'].items()}=={k:v[0] for k,v in bystage['records']['forms'].items()}
+        report[key]=bystage;save('fallback-forms',report)
+    assert len(report)==18
+    for name,v in report.items():
+        base,rec=v['base'],v['records']
+        for k,brow in base['forms'].items():
+            crow=rec['forms'][k];assert crow[1]<=brow[1],(name,k,brow,crow)
+            if crow[1]!=brow[1]:assert k.split('|')[1].startswith(('VEX2.','VEX3.')),(name,k)
     source_pair=[w/'module-base',w/'module-records']
     proof={};opt_env=dict(env,PUBLIC_VEX_DETAIL='1')
     for stem,expected in [('vex3-domain',11796480),('vex2-private-domain',13107200)]:

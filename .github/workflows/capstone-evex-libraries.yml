@@ -1,7 +1,7 @@
-name: Test the shared Intel record dispatcher inside the original x86 branch, with native packed scans and direct generic paths on AT&T and other ISAs
+name: Measure native VEX memory formatting on real x86 code with an exact per-form fallback census and public semantic controls
 on:
   push:
-    branches: [codex/shared-record-entry-controls]
+    branches: [codex/vex-memory-real-cost]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-record-entry-controls-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-memory-real-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

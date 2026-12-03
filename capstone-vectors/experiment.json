@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Compare one hidden Intel base-displacement writer and exact-range short-name copies with its actual parent, holding the scored baseline binaries fixed.",
-  "previous_tree": "b54ddf4bcab21ae9564a5bb0349e99a6d52adad3",
-  "base_commit": "6b02d167b4a1fb88f9ce0934f1e4281edb53b455",
-  "source_patch_sha256": "127fd10d9abc17257c7b544389354111b8c2a80389a18afeb9aafadad7a52f5b"
+  "criteria": "Compare only the native VEX memory writer with the same six-architecture packed scan and fixed public decoder on both sides.",
+  "previous_tree": "e62cfc669e91b55ecf7d4391630a38a3e7cba698",
+  "base_commit": "7c9a10c8433d64c50932349163dcccf63bd03e69",
+  "source_patch_sha256": "ec116cd5ccf258a310d4194d9e239c1a4a6bd5c855da1fe09847b679407ff112"
 }
