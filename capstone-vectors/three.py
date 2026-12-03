@@ -25,6 +25,10 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
             get('git','-C',base,'apply','--index',patch)
             assert get('git','-C',base,'write-tree')==info['tree']
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        score=w/('score-'+stage);run('clang++',w/'driver.o',lib,ice,*flags,'-o',score);shutil.copyfile(score,w/(score.name+'-copy'))
+        if stage=='base':
+            assert sha(score)==control['score_program']
+            run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'score-oracle.cpp',lib,ice,*flags,'-o',w/'score-oracle')
         link(r,w,base,lib,flags,stage,save)
         att=w/('att-'+stage);run('clang++',w/'att.o',lib,ice,*flags,'-o',att);shutil.copyfile(att,w/(att.name+'-copy'))
         if stage=='base':
@@ -33,7 +37,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         images[stage]=dict(archive=sha(lib),api=sha(w/('api-'+stage)),att=sha(att),objects=objs)
         prior=images['base']['objects'];delta={n for n in objs.keys()|prior.keys() if objs.get(n)!=prior.get(n)}
-        expected={'X86Mapping.c.o'} if stage!='base' else set()
+        expected={'X86Mapping.c.o','X86Module.c.o'} if stage=='correct' else {'X86Mapping.c.o'} if stage=='reference' else set()
         assert delta==expected,(stage,delta,expected)
         if stage=='base':
             baseline_members=list(objs)
@@ -46,9 +50,19 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         run('clang','-O2','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',module)
         probes=list(map(int,get(w/'probe',module,str(int(stage!='base'))).split()))
         assert probes==[576,144,144,288];save('probes-'+stage,probes)
+        if stage!='base':
+            shared=w/('domain-'+stage+'.so')
+            defs=['-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-DMAPPING_LIBRARY']
+            run('clang','-shared','-fPIC','-std=c11','-O2',*defs,'-I',base,'-I',base/'include',r/'mapping-domain.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',shared)
+    run('clang','-std=c11','-O2','-I',base/'include',r/'mapping-domain.c','-ldl','-o',w/'domain-check')
+    raw=list(map(int,get(w/'domain-check',w/'domain-reference.so',w/'domain-correct.so').split()))
+    assert raw==[2396196,554724,1841472],raw;save('mapping-domain',raw)
+    run('clang++','-std=c++17','-O2','-I',base/'include',r/'pe32-real-full.cpp','-ldl','-o',w/'pe32-real-full')
+    from static_pe32 import extend
+    panels=extend(w,cases,[w/'reference.so',w/'correct.so'],get,read(r/'published-panels.json'));save('complete-panels',panels)
     save('archive-images',images)
     affinity=['setarch',machine,'-R'];os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    layouts={key:FixedProgram(w,key,save) for key in ('api','att')}
+    layouts={key:FixedProgram(w,key,save) for key in ('api','att','score')}
     def visit_key(stem,case,style,bits,engine,form):
         first_key=stem+'/'+engine+'/'+case+'/'+str(style)
         def visit(tag,n):
@@ -91,5 +105,10 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         for style in (1,2):
             for engine in ('private','capstone'):
                 visit_key('att',name,style,int(b),engine,lambda n:[engine,str(style),str(n),f,ix,b])
-    assert len(times)==50 and len(fixtures)==5
+    for name in ('jpeg-avx2-i386','libssl3t64-i386','putty-32-0.85','putty-64-0.85','libmvec-amd64','openssl-ifma',*panels):
+        _,f,ix,b=cases[name+'/0']
+        for style in (0,1,2):
+            for engine in ('private','capstone'):
+                visit_key('score',name,style,int(b),engine,lambda n:[engine,str(style),str(n),f,ix,b])
+    assert len(times)==110 and len(fixtures)==5
     save('complete',dict(complete=True,source=source,isa=machine,cases=len(times),inputs=m['provenance']))

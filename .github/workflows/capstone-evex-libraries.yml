@@ -1,7 +1,7 @@
-name: Compare a mode-correct VZERO reference with combined x86 instruction mapping in real six-backend clients
+name: Measure mode-selected VZERO vector counts against the current release and a separate semantic reference on real x86 and non-x86 binaries
 on:
   push:
-    branches: [codex/mapped-detail-verified-baseline]
+    branches: [codex/mode-lookup-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: mapped-detail-verified-baseline-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mode-lookup-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
