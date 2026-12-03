@@ -1,7 +1,7 @@
-name: Compare integrated i386 and VEX operand selection to released Capstone on real PE, SIMD, public and foreign clients
+name: Isolate code and constant placement for the ordinary AT&T PuTTY decoder on two AArch64 hosts
 on:
   push:
-    branches: [codex/scalar-vex-real-programs]
+    branches: [codex/putty-att-sections]
 permissions:
   contents: read
 jobs:
@@ -10,9 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
@@ -59,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scalar-vex-real-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: putty-att-sections-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
