@@ -1,7 +1,7 @@
-name: Verify i386 ModR/M direct form selection on eight Capstone static and shared profiles
+name: Check the existing host selection in eight full, reduced, DIET, static and shared client builds
 on:
   push:
-    branches: [codex/i386-forms-configs]
+    branches: [codex/i386-profile-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: i386-forms-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: i386-profile-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
