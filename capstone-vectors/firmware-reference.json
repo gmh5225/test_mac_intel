@@ -1,0 +1,11 @@
+{
+  "source": "b52ca86e094d19b58e2304417787e96b940e39c6",
+  "rom_sha256": "02d4c80991ebf7059c884e8a331ce904eeca5b62e387acdc57faaa74b1c6b752",
+  "symbol_count": 152,
+  "extents": 148,
+  "code_bytes": 32400,
+  "code_sha256": "66404fdad8c4723f9f80cc2f840b6a5772cb300f832312429b9ec3b7827ae7f5",
+  "extent_sha256": "ef71538b31c64c196886fcdd91c6398c209260aa9c10b71f039e08f735703e32",
+  "records": 8709,
+  "compiler": "13.3.0"
+}

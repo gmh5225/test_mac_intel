@@ -9,6 +9,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def get(*a,env=None):return sp.check_output(a,text=True,env=env).strip()
     def run(*a):sp.run(a,check=True)
     src=json.loads((r/'source.json').read_bytes());stages=('base','records');selected='records';images={};isa=platform.machine()
+    from census import inputs as read_corpus, count
+    tracked=read_corpus(w)
     control=json.loads((r/'base-images.json').read_bytes())[isa]
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     solo_images={}
@@ -20,7 +22,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['X86VectorOutput.c.o'] if tag=='records' else []),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['X86MemoryFallback32.c.o'] if tag=='records' else []),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -70,8 +72,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
 
 
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-        from index_census import count_ifma
-        count_ifma(r,w,base,build,lib,tag,img,cases,save)
+        count(r,w,base,build,lib,tag,img,save,tracked)
     save('images',images)
     for stem in ('real-full','compare'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/(stem+'.cpp'),'-ldl','-o',w/stem)
@@ -83,14 +84,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert counts[0]=='total' and list(map(int,counts[1:3]))==[2525184,0] and int(counts[3])>0,(tag,counts)
         checked[tag]=counts
     save('native-blends',checked)
-    exe=w/'indexed-domain'
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'indexed.cpp','-ldl','-o',exe)
+    exe=w/'acc-domain'
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'guard.cpp','-ldl','-o',exe)
     guards={}
-    for label,libs,env in [('native',pair,dict(os.environ,TEST_NATIVE_INDEX='1')),('public-static',pair,os.environ),('public-shared',[w/'public-base.so',w/'public-records.so'],os.environ)]:
-        row=get(exe,*libs,env=env).split()
-        assert row==['total','2961408','0','1815424'],(label,row)
+    for label,libs,env in [('fixed-and-public',pair,os.environ),('shared',[w/'public-base.so',w/'public-records.so'],dict(os.environ,ACC_PUBLIC_ONLY='1'))]:
+        row=list(map(int,get(exe,*libs,env=env).split()))
+        assert row==[11069184,5795072],(label,row)
         guards[label]=row
-    save('indexed-domain',guards)
+    save('acc-domain',guards)
 
 
     save('standalone',solo_images)
@@ -114,6 +115,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     from static_pe32 import extend
     panels=extend(w,cases,pair,get,json.loads((r/'published-panels.json').read_bytes()));save('pe32-panels',panels)
 
+    if isa=='x86_64':
+        from firmware_inputs import firmware
+        bios,spans,evidence=firmware(w,images)
+        previous=json.loads((r/'firmware-reference.json').read_bytes())
+        assert all(evidence[k]==previous[k] for k in ('source','extents','code_bytes','code_sha256','extent_sha256','records')),(evidence,previous)
+        save('seabios',evidence)
     targets={stem:FixedProgram(w,stem,save) for stem in ('api','score','att','solo')};obs={}
     def time(key,stem,engines,form):
         labels=[(tag,eng,copy) for eng in engines for tag in (('records',) if eng in ('fast','iced') else stages) for copy in ('','-copy')]
@@ -162,6 +169,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         _,f,ix,bits=cases[name+'/0'];addr,={int(row.split()[2])-int(row.split()[0]) for row in ix.read_text().splitlines()}
         for mode in range(3):
             time('api/'+name+'/'+str(mode),'api',['public'],lambda eng,n:['i386' if bits=='32' else 'amd64',f,str(mode),str(n),str(addr)])
-    assert len(obs)==104 and len(inputs)==7
+    if isa=='x86_64':
+        for mode in range(3):
+            time('firmware/seabios16/'+str(mode),'score',['private','capstone','iced']+(['fast'] if mode else []),lambda eng,n:[eng,str(mode),str(n),bios,spans,'16'])
+    assert len(obs)==(107 if isa=='x86_64' else 104) and len(inputs)==7
     save('foreign-fixtures',inputs);save('complete',dict(complete=True,source=src,isa=isa,images=images,cases=len(obs),iced=m['iced_revision']))
 

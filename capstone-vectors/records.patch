@@ -1,114 +1,34 @@
-diff --git a/arch/X86/X86GenVectorOutput.inc b/arch/X86/X86GenVectorOutput.inc
-index 5e64da453cf352f7390f6a42a087a3f9b5d6ee93..4dafc0f305efabc3cf3fb900222949f4ee321204 100644
---- a/arch/X86/X86GenVectorOutput.inc
-+++ b/arch/X86/X86GenVectorOutput.inc
-@@ -81,7 +81,7 @@ static const struct VectorOutputRow *evexOutputRow(unsigned key, unsigned w, uns
- 	default: return NULL;
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index bb9b70a25d0efbce49dce74d5c99775480233bf6..130b5a9470b311188a7fb61f48cbe16e7c0ec491 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -13,6 +13,7 @@
+ 	!defined(_WIN32_WCE)
+ #include "X86OutputOptions.h"
+ #include "X86SimpleOutput.h"
++#include "X86RegisterImmediateOutput.h"
+ #include "X86VectorRegisterOutput.h"
+ #define X86_VEX32_REGISTER_MOVES
+ #include "X86GenVex32MemoryOutput.inc"
+@@ -109,6 +110,21 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 				return true;
+ 		}
+ 		break;
++	default:
++		/* Each accumulator ALU opcode uses the access and flags of its
++		 * register pair. Bit zero selects AL/imm8 or EAX/imm32. */
++		if ((opcode & 0xc6) == 0x04) {
++			const unsigned width = (opcode & 1) ? 4 : 1;
++			if (size >= 1 + width && !X86_OUTPUT_UNSUPPORTED(handle, false)) {
++				const unsigned row = x86_simple_plans[0][0][opcode & 0x39] >> 2;
++				writeUnsignedRegisterImmediate(
++					insn, &x86_simple_outputs[row],
++					&x86_simple_registers[width == 4 ? 2 : 0][0],
++					code, 0, 0, 1, width, insn_size);
++				return true;
++			}
++		}
++		break;
  	}
+ 	return X86_decodeRegisterFallback32(handle, code, size, insn, insn_size, batch);
  }
--static const struct VectorOutputRow vex_indexed_rows[2][2] = {
-+static const struct VectorOutputRow vex_indexed_rows[][2] = {
- 	{
- 		{ X86_INS_VMOVAPS, "vmovaps", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
- 		{ X86_INS_VMOVAPS, "vmovaps", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
-@@ -90,6 +90,10 @@ static const struct VectorOutputRow vex_indexed_rows[2][2] = {
- 		{ X86_INS_VFMADD213PS, "vfmadd213ps", 0, { 0, 0, 0, 0 }, { 3, 1, 1, 0 }, 0 },
- 		{ X86_INS_VFMADD213PS, "vfmadd213ps", 0, { 0, 0, 0, 0 }, { 3, 1, 1, 0 }, 0 },
- 	},
-+	{
-+		{ X86_INS_VMOVAPD, "vmovapd", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
-+		{ X86_INS_VMOVAPD, "vmovapd", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
-+	},
- };
- static const struct VectorOutputRow vex_register_rows[] = {
- 	{ 0 },
-diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
-index dceebc421e0616a735a0fd01ec6765f33f7f530e..cab14bd4d1c082e6c830f7dd5e6ef94c794bf1dd 100644
---- a/arch/X86/X86VectorOutput.c
-+++ b/arch/X86/X86VectorOutput.c
-@@ -83,18 +83,20 @@ __attribute__((noinline))
- #endif
- static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
- 				  cs_insn *insn, uint16_t *insn_size,
--				  const struct X86SimpleRegister *regs)
-+				  const struct X86SimpleRegister *regs, bool wide)
- {
--	const bool fma = code[0] == 0xc4;
--	const unsigned prefix = fma ? 3 : 2;
-+	const bool vex3 = code[0] == 0xc4;
-+	const unsigned prefix = vex3 ? 3 : 2;
- 	if (size < prefix + 3)
- 		return false;
- 	const uint8_t flags = code[prefix - 1];
-+	const unsigned map = vex3 ? code[1] & 31 : 1;
-+	const bool fma = map == 2;
- 	if (fma) {
--		if ((code[1] & 0x1f) != 2 || (flags & 0x83) != 1 ||
--		    code[prefix] != 0xa8)
-+		if ((flags & 0x83) != 1 || code[prefix] != 0xa8)
- 			return false;
--	} else if ((flags & 0x7b) != 0x78 || code[prefix] != 0x28) {
-+	} else if (map != 1 || code[prefix] != 0x28 ||
-+		   (flags & 0x7a) != 0x78 || (!wide && (vex3 || (flags & 1)))) {
- 		return false;
- 	}
- 	const unsigned modrm = code[prefix + 1];
-@@ -103,7 +105,7 @@ static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
- 	const unsigned len = prefix + 3 + has_disp;
- 	if ((modrm & 0x87) != 4 || len > size || (!has_disp && (sib & 7) == 5))
- 		return false;
--	const unsigned rxb = (~(unsigned)code[1] >> 5) & (fma ? 7 : 4);
-+	const unsigned rxb = (~(unsigned)code[1] >> 5) & (vex3 ? 7 : 4);
- 	const unsigned index = ((rxb & 2) << 2) | ((sib >> 3) & 7);
- 	if (index == 4)
- 		return false;
-@@ -113,7 +115,9 @@ static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
- 	const unsigned ll = (flags >> 2) & 1;
- 	const unsigned dst = ((rxb & 4) << 1) | ((modrm >> 3) & 7);
- 	const unsigned src = (~(unsigned)flags >> 3) & 15;
--	const struct VectorOutputRow *row = &vex_indexed_rows[fma][ll];
-+	/* Map 0F uses pp=0 for VMOVAPS and pp=1 for VMOVAPD. */
-+	const unsigned form = fma ? 1 : (flags & 1) << 1;
-+	const struct VectorOutputRow *row = &vex_indexed_rows[form][ll];
- 	*insn_size = insn->size = (uint16_t)len;
- 	insn->id = row->id;
- 	memcpy(insn->bytes, code, len);
-@@ -148,7 +152,7 @@ static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
- 		cs_x86 *x = &d->x86;
- 		memcpy(x->opcode, code, prefix);
- 		x->addr_size = 8;
--		x->rex = (uint8_t)(0x40 | rxb);
-+		x->rex = (uint8_t)(0x40 | rxb | (vex3 ? (flags >> 4) & 8 : 0));
- 		x->modrm = (uint8_t)modrm;
- 		x->sib = (uint8_t)sib;
- 		x->sib_base = (x86_reg)regs[base].reg;
-@@ -449,7 +453,7 @@ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 	if (size >= prefix + 2 && code[prefix + 1] >= 0xc0)
- 		return writeVexRegisterOutput(code, size, insn, insn_size,
- 					      prefix);
--	return writeVexIndexedOutput(code, size, insn, insn_size, regs);
-+	return writeVexIndexedOutput(code, size, insn, insn_size, regs, wide);
- }
- /* A regular base, an unmasked destination and a full 128-bit memory tuple.
-  * Indexed, absolute and RIP-relative addresses go through the ordinary reader. */
-diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
-index 561041a97310dc65ea5e8a80b6f3a247a2a3ebfa..372f2cb3be310c15c50ff4766b84d60345f20d07 100644
---- a/suite/synctools/x86_vector_output.cpp
-+++ b/suite/synctools/x86_vector_output.cpp
-@@ -236,11 +236,13 @@ std::string output_record(Decoder &decoder, const Form &form, unsigned w,
- void emit_vex_indexed(Decoder &decoder)
- {
- 	std::puts(
--		"static const struct VectorOutputRow vex_indexed_rows[2][2] = {");
--	for (unsigned fma = 0; fma < 2; ++fma) {
-+		"static const struct VectorOutputRow vex_indexed_rows[][2] = {");
-+	for (unsigned form = 0; form < 3; ++form) {
-+		const bool fma = form == 1;
-+		const bool packed_double = form == 2;
- 		std::puts("\t{");
- 		for (unsigned ll = 0; ll < 2; ++ll) {
--			const uint8_t move[] = { 0xc5, uint8_t(0xf8 | ll << 2),
-+			const uint8_t move[] = { 0xc5, uint8_t(0xf8 | ll << 2 | packed_double),
- 						 0x28, 0x44,
- 						 0x17, 0xa0 };
- 			const uint8_t add[] = {

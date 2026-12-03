@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Admit VEX3 map 0F indexed VMOVAPD and VMOVAPS using the existing indexed register/memory writer while preserving reserved fields, FMA and all prior results.",
+  "criteria": "Count real i386 accumulator fallbacks, compare exact records and measure x86 and foreign programs including SeaBIOS 16-bit functions.",
   "previous_tree": "857192299e2e7bb6c350493ae8d538b40dcfe117",
-  "base_commit": "372c71e0b0b7df77a21fdf2bb2a970330819f796",
-  "source_patch_sha256": "a15386c398792fd4bc35bba3435c88811fc1c4638fd7d9a129c7bf822ee91bd1"
+  "base_commit": "ac138cc5f66c6eb8711605674d12de72fdf21484",
+  "source_patch_sha256": "01c6f71bdd59f74679cd12004ae6c199d7343484a18a8e89ec0624e9f7e90145"
 }
