@@ -1,7 +1,7 @@
-name: Qualify scoped i386 accumulator decoding against the measured x86 image and the published inactive binaries
+name: Benchmark true i386 register-call and jump decoding with complete PE32 sections, real-mode firmware and foreign programs
 on:
   push:
-    branches: [codex/scoped-accumulator-programs]
+    branches: [codex/verified-indirect-targets]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scoped-accumulator-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: verified-indirect-targets-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
