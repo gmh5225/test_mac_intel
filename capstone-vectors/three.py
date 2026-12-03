@@ -5,7 +5,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*args):sp.run(args,check=True)
     def get(*args,env=None):return sp.check_output(args,text=True,env=env).strip()
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','plans')
+    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','compact','retained')
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     mixed_lib=lib
     mixed_images={}
@@ -31,10 +31,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run('clang','-O2','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'.so'))
     assert images['base']==json.loads((r/'standalone-base.json').read_bytes())[platform.machine()]
     deltas={tag:sorted(n for n in objects['base'] if objects['base'][n]!=objects[tag][n]) for tag in stages[1:]}
-    assert images==json.loads((r/'qualified-images.json').read_bytes())[platform.machine()],images
-    assert set(objects['plans'])==set(objects['base'])
-    expected={'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o'} if platform.machine()=='x86_64' else set()
-    assert set(deltas['plans'])==expected,deltas
+    for tag in stages[1:]:
+        assert set(objects[tag])==set(objects['base'])
+        expected=({'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o'} if tag=='compact' else {'X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'}) if platform.machine()=='x86_64' else set()
+        assert set(deltas[tag])==expected,(tag,deltas[tag])
+        if not expected:assert all(images[tag][k]==images['base'][k] for k in ('archive','score','att'))
+    exact=json.loads((r/'retained-reference.json').read_bytes())[platform.machine()]
+    assert all(images['retained'][k]==exact[k] for k in ('archive','score','att'))
     save('deltas',deltas);save('images',images)
     assembly={}
     for tag in stages:
@@ -49,6 +52,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             env=dict(os.environ,MODRM_PUBLIC='1') if api=='public' else os.environ
             vals=list(map(int,get(w/'pairs',w/'base.so',w/(tag+'.so'),env=env).split()))
             assert vals[0]==10616832 and min(vals)>0;proof[tag+'/'+api]=vals
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'scan16.cpp','-ldl','-o',w/'scan16')
+    terminal={}
+    for tag in stages[1:]:
+        counts=list(map(int,get(w/'scan16',w/'base.so',w/(tag+'.so')).split()));assert counts[0]==5242880 and counts[1]>0
+        terminal[tag]=counts;save('scan16-domain',terminal)
     matrix={}
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'compare.cpp','-ldl','-o',w/'checked')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'real-full.cpp','-ldl','-o',w/'real-full')
@@ -75,14 +83,38 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     stub=bytes.fromhex('0e1fba0e00b409cd21b8014ccd21');assert data[entry:entry+len(stub)]==stub
     index=w/'dos-entry.tsv';index.write_text(f'{entry} {len(stub)} 0\n')
     for mode in range(3):cases['putty-dos-stub/'+str(mode)]=(mode,pe,index,'16')
-    ns={'putty-32-0.85':(0,1,2),'jpeg-avx2-i386':(1,2),'libssl3t64-i386':(1,2),'putty-complete':(0,1,2),'libmvec-amd64':(1,2),'openssl-ifma':(1,2),'putty-dos-stub':(0,1,2)}
+    import tarfile,subprocess
+    boot=json.loads((r/'boot-inputs.json').read_bytes());pkg=w/'syslinux.deb'
+    run('curl','-fsSL','--retry','4','--retry-all-errors','--max-time','150','--output',pkg,boot['package'])
+    assert sha(pkg)==boot['package_sha256']
+    audit={}
+    for label,spec in boot['images'].items():
+        fname=w/(label+'.bin')
+        member=spec['member']
+        arname=get('ar','t',pkg).splitlines();data,=[m for m in arname if m.startswith('data.tar')]
+        import io
+        with tarfile.open(fileobj=io.BytesIO(sp.check_output(['ar','p',pkg,data]))) as tar:
+            fname.write_bytes(tar.extractfile(member).read())
+        assert sha(fname)==spec['binary_sha256'] and fname.stat().st_size==spec['bytes']
+        ix=w/(label+'.tsv');ix.write_text(''.join('%d %d %d\n'%tuple(span) for span in spec['ranges']))
+        for mode in range(3):cases[label+'/'+str(mode)]=(mode,fname,ix,'16')
+    for case in ('putty-dos-stub','mbr','gptmbr'):
+        _,data,index,bits=cases[case+'/0']
+        for tag in stages:
+            lines=get(w/('score-'+tag),'audit','0','1',data,index,bits);rows=[list(map(int,s.split())) for s in lines.splitlines()]
+            assert all(z[3]==z[4] and z[1]==z[5] for z in rows) and sum(z[3] for z in rows)>0
+            audit[case+'/'+tag]=rows
+        assert all(audit[case+'/base']==audit[case+'/'+tag] for tag in stages[1:])
+    save('boot-boundaries',audit)
+    save('scan-machine-code',{tag:get('objdump','-d','--disassemble=cs_disasm_iter',w/('score-'+tag)) for tag in stages})
+    ns={'putty-32-0.85':(0,1,2),'jpeg-avx2-i386':(1,2),'libssl3t64-i386':(1,2),'putty-complete':(0,1,2),'libmvec-amd64':(1,2),'openssl-ifma':(1,2),'putty-dos-stub':(0,1,2),'mbr':(0,1,2),'gptmbr':(0,1,2)}
     assert {n+'/'+str(k) for n,ks in ns.items() for k in ks}<=cases.keys()
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});timings={}
     for stem in ('score','att'):
         fixed=FixedProgram(w,stem,save)
         for name,styles in ns.items():
             for mode in styles:
-                if stem=='att' and (not mode or name=='putty-dos-stub'):continue
+                if stem=='att' and (not mode or name in ('putty-dos-stub','mbr','gptmbr')):continue
                 _,f,index,bits=cases[name+'/'+str(mode)]
                 for api in ('private','capstone'):
                     key='/'.join([stem,api,name,str(mode)]);tags=[stage+suf for stage in stages for suf in ('','-copy')]
@@ -101,36 +133,4 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                             val=block.setdefault(tag,[0,0]);val[0]+=v[0];val[1]+=v[1]
                         blocks.append(block)
                     timings[key]=dict(reps=reps,digest=want,blocks=blocks);save('timings',timings)
-    reference=json.loads((r/'reference-spans.json').read_bytes())[platform.machine()]
-    spans={}
-    for case,(mode,data,index,bits) in original_cases.items():
-        if mode:continue
-        rows=get(w/'score-plans','audit','0','1',data,index,bits)
-        decoded=[list(map(int,line.split())) for line in rows.splitlines()]
-        assert all(z[3]==z[4] and z[1]==z[5] for z in decoded)
-        spans[case]=[hashlib.sha256(rows.encode()).hexdigest(),len(decoded),sum(z[4] for z in decoded)]
-    assert spans==reference;save('spans',spans)
-    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    target=FixedProgram(w,'score',save);out={}
-    for case,(mode,data,index,bits) in original_cases.items():
-        engines=('capstone','private','iced','fast') if mode else ('capstone','private','iced')
-        tags=[(engine,copy) for engine in engines for copy in ('','-copy')]
-        def visit(tag,reps):
-            engine,copy=tag
-            exe=target.select('plans'+copy)
-            return list(map(int,get('setarch',platform.machine(),'-R',exe,engine,str(mode),str(reps),data,index,bits).split()))
-        once={t:visit(t,1) for t in tags}
-        assert len({tuple(a[2:5]) for a in once.values()})==1
-        reps=max(1,math.ceil(5e6/min(a[0] for a in once.values())))
-        hashes={t:visit(t,reps)[2:] for t in tags}
-        assert all(hashes[t]==hashes[(t[0],'')] for t in tags)
-        blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+case)
-        for _ in range(17):
-            rng.shuffle(tags);block={}
-            for tag in tags+tags[::-1]:
-                sample=visit(tag,reps);assert min(sample[:2])>0 and sample[2:]==hashes[tag]
-                val=block.setdefault(''.join(tag),[0,0]);val[0]+=sample[0];val[1]+=sample[1]
-            blocks.append(block)
-        out[case]=dict(reps=reps,checks={e:hashes[(e,'')] for e in engines},blocks=blocks)
-        save('iced-timings',out)
     save('complete',dict(complete=True,stages=stages,source=src,isa=platform.machine(),cases=len(timings),images=images,encoding_checks=proof,iced=m['iced_revision']))
