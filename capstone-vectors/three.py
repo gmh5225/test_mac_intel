@@ -69,5 +69,5 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     confirmed=rd(r/'primary-images.json')[isa]
     assert confirmed['images']==dict(images=images,changed=change,added=added,object_count=len(parts['base']))
     assert confirmed['clients']==dict(score=sha(x),att=sha(att),api=sha(f),load=soname)
-    from costs import collect_shared
+    from instructions import collect_shared
     collect_shared(r,w,save,cases,module,env,x)
