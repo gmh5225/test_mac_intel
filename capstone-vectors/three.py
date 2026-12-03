@@ -60,19 +60,35 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
             for (fn,off),(ip,linked) in windows.items():
                 pcs=sorted((pc,x) for pc,x in sites.items() if x['fn']==fn and x['start']==off)
                 if fn!=name or not pcs:continue
-                if len(linked)!=length or scrub(raw,rs)!=scrub(linked,rs):continue
-                if not matches:continue
-                _,_,dbgstart,*_=matches[0]
-                args=['addr2line','-e',debug,'-j',section,*[hex(dbgstart+x['offset']) for pc,x in pcs]]
-                lines=sp.check_output(args,text=True).splitlines();assert len(lines)==len(pcs)
-                proof[fn+'/'+hex(off)]=dict(unit=source.name,section=section,size=length,relocations=len(rs),raw=hashlib.sha256(raw).hexdigest(),linked=hashlib.sha256(linked).hexdigest())
-                for (pc,x),line in zip(pcs,lines):
+                if len(linked)!=length:continue
+                linked_clean,raw_clean=scrub(linked,rs),scrub(raw,rs)
+                exact=linked_clean==raw_clean
+                opts=[q for q in rows if q[0]==name and q[1]==section]
+                if len(opts)!=1:continue
+                dbg=opts[0];ddata=dbg[4];matched=[];spans={}
+                for pc,x in pcs:
+                    at=x['offset']
+                    for width in (80,56,40,32):
+                        left=max(0,at-width//2);right=min(len(raw),left+width);left=max(0,right-width)
+                        if left>at or at>=right or right-left<32:continue
+                        if raw_clean[left:right]!=linked_clean[left:right]:continue
+                        needle=raw[left:right];z=ddata.find(needle)
+                        if z==-1 or raw.count(needle)!=1 or ddata.count(needle)!=1 or sum(b!=0 for b in needle)<12:continue
+                        offset=z+(at-left)
+                        matched.append((pc,x,dbg[2]+offset));spans[pc]=[left,right,z,hashlib.sha256(needle).hexdigest()]
+                        break
+                if not matched:continue
+                args=['addr2line','-e',debug,'-j',section,*[hex(off_dbg) for pc,x,off_dbg in matched]]
+                lines=sp.check_output(args,text=True).splitlines();assert len(lines)==len(matched)
+                proof[fn+'/'+hex(off)]=dict(unit=source.name,section=section,size=length,debug_size=dbg[3],relocations=len(rs),full_link_match=exact,full_debug_match=ddata==raw,windows=spans)
+                for (pc,x,_),line in zip(matched,lines):
                     loc=re.match(r'^(.*?):(\d+)',line)
                     if not loc or not int(loc[2]):continue
                     file=Path(loc[1]);lineno=int(loc[2])
                     if file.is_file() and base in file.resolve().parents:
                         linesrc=file.read_text(errors='replace').splitlines()
                         x.update(source=str(file.resolve().relative_to(base)),line=lineno,code=linesrc[lineno-1].strip())
+
     save('sites',sites);save('proof',proof)
     assert any(x['fn']=='tryOutput32' and 'line' in x for x in sites.values()),proof
     save('complete',dict(complete=True,source=src,isa=platform.machine(),program=sha(exe),archive=sha(lib),inputs=sha(r/'instruction-points.json'),matched=len(proof),sites=len(sites),lines=sum('line' in x for x in sites.values())))

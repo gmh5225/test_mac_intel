@@ -894,205 +894,205 @@
     "1/openssl-ifma/1/private": {
       "total": 3849,
       "functions": {
-        "writeMemory32": 0,
-        "tryOutput32": 0,
-        "X86_writeVexRegisterImmediate": 182,
+        "X86_writeImmediateOutput": 38,
         "writeVectorRegisters": 20,
+        "X86_writeVexRegisterImmediate": 182,
+        "tryOutput32": 0,
         "X86_writeSimpleDetail": 0,
+        "X86_reg_access": 0,
+        "X86_writeMemoryOutput": 74,
         "X86_writeDisplacement": 0,
         "writeVexBaseMemory": 334,
-        "X86_reg_access": 0,
-        "tryOutput64": 468,
-        "X86_writeMemoryOutput": 74,
         "writePackedMemory": 113,
-        "X86_writeImmediateOutput": 38
+        "writeMemory32": 0,
+        "tryOutput64": 468
       }
     },
     "1/openssl-ifma/2/private": {
       "total": 3790,
       "functions": {
-        "writeMemory32": 0,
-        "tryOutput32": 0,
-        "X86_writeVexRegisterImmediate": 109,
+        "X86_writeImmediateOutput": 63,
         "writeVectorRegisters": 18,
+        "X86_writeVexRegisterImmediate": 109,
+        "tryOutput32": 0,
         "X86_writeSimpleDetail": 102,
+        "X86_reg_access": 241,
+        "X86_writeMemoryOutput": 80,
         "X86_writeDisplacement": 0,
         "writeVexBaseMemory": 308,
-        "X86_reg_access": 241,
-        "tryOutput64": 319,
-        "X86_writeMemoryOutput": 80,
         "writePackedMemory": 190,
-        "X86_writeImmediateOutput": 63
+        "writeMemory32": 0,
+        "tryOutput64": 319
       }
     },
     "1/cpython-pe32/2/private": {
       "total": 3846,
       "functions": {
-        "writeMemory32": 419,
-        "tryOutput32": 867,
-        "X86_writeVexRegisterImmediate": 0,
+        "X86_writeImmediateOutput": 156,
         "writeVectorRegisters": 0,
+        "X86_writeVexRegisterImmediate": 0,
+        "tryOutput32": 867,
         "X86_writeSimpleDetail": 113,
+        "X86_reg_access": 289,
+        "X86_writeMemoryOutput": 0,
         "X86_writeDisplacement": 0,
         "writeVexBaseMemory": 0,
-        "X86_reg_access": 289,
-        "tryOutput64": 0,
-        "X86_writeMemoryOutput": 0,
         "writePackedMemory": 0,
-        "X86_writeImmediateOutput": 156
+        "writeMemory32": 419,
+        "tryOutput64": 0
       }
     },
     "1/libmvec-amd64/2/private": {
       "total": 3824,
       "functions": {
-        "writeMemory32": 0,
-        "tryOutput32": 0,
-        "X86_writeVexRegisterImmediate": 27,
+        "X86_writeImmediateOutput": 31,
         "writeVectorRegisters": 69,
+        "X86_writeVexRegisterImmediate": 27,
+        "tryOutput32": 0,
         "X86_writeSimpleDetail": 37,
+        "X86_reg_access": 198,
+        "X86_writeMemoryOutput": 107,
         "X86_writeDisplacement": 15,
         "writeVexBaseMemory": 32,
-        "X86_reg_access": 198,
-        "tryOutput64": 497,
-        "X86_writeMemoryOutput": 107,
         "writePackedMemory": 104,
-        "X86_writeImmediateOutput": 31
+        "writeMemory32": 0,
+        "tryOutput64": 497
       }
     },
     "1/cpython-pe32/1/private": {
       "total": 3768,
       "functions": {
-        "writeMemory32": 355,
-        "tryOutput32": 927,
-        "X86_writeVexRegisterImmediate": 0,
+        "X86_writeImmediateOutput": 117,
         "writeVectorRegisters": 0,
+        "X86_writeVexRegisterImmediate": 0,
+        "tryOutput32": 927,
         "X86_writeSimpleDetail": 0,
+        "X86_reg_access": 0,
+        "X86_writeMemoryOutput": 0,
         "X86_writeDisplacement": 0,
         "writeVexBaseMemory": 0,
-        "X86_reg_access": 0,
-        "tryOutput64": 0,
-        "X86_writeMemoryOutput": 0,
         "writePackedMemory": 0,
-        "X86_writeImmediateOutput": 117
+        "writeMemory32": 355,
+        "tryOutput64": 0
       }
     },
     "1/libmvec-amd64/1/private": {
       "total": 3825,
       "functions": {
-        "writeMemory32": 0,
-        "tryOutput32": 0,
-        "X86_writeVexRegisterImmediate": 41,
+        "X86_writeImmediateOutput": 24,
         "writeVectorRegisters": 64,
+        "X86_writeVexRegisterImmediate": 41,
+        "tryOutput32": 0,
         "X86_writeSimpleDetail": 0,
+        "X86_reg_access": 0,
+        "X86_writeMemoryOutput": 99,
         "X86_writeDisplacement": 15,
         "writeVexBaseMemory": 30,
-        "X86_reg_access": 0,
-        "tryOutput64": 478,
-        "X86_writeMemoryOutput": 99,
         "writePackedMemory": 90,
-        "X86_writeImmediateOutput": 24
+        "writeMemory32": 0,
+        "tryOutput64": 478
       }
     },
     "2/openssl-ifma/1/private": {
       "total": 3805,
       "functions": {
-        "writeMemory32": 0,
-        "tryOutput32": 0,
-        "X86_writeVexRegisterImmediate": 170,
+        "X86_writeImmediateOutput": 24,
         "writeVectorRegisters": 22,
+        "X86_writeVexRegisterImmediate": 170,
+        "tryOutput32": 0,
         "X86_writeSimpleDetail": 0,
+        "X86_reg_access": 0,
+        "X86_writeMemoryOutput": 67,
         "X86_writeDisplacement": 0,
         "writeVexBaseMemory": 324,
-        "X86_reg_access": 0,
-        "tryOutput64": 495,
-        "X86_writeMemoryOutput": 67,
         "writePackedMemory": 118,
-        "X86_writeImmediateOutput": 24
+        "writeMemory32": 0,
+        "tryOutput64": 495
       }
     },
     "2/openssl-ifma/2/private": {
       "total": 3806,
       "functions": {
-        "writeMemory32": 0,
-        "tryOutput32": 0,
-        "X86_writeVexRegisterImmediate": 137,
+        "X86_writeImmediateOutput": 50,
         "writeVectorRegisters": 24,
+        "X86_writeVexRegisterImmediate": 137,
+        "tryOutput32": 0,
         "X86_writeSimpleDetail": 92,
+        "X86_reg_access": 187,
+        "X86_writeMemoryOutput": 104,
         "X86_writeDisplacement": 0,
         "writeVexBaseMemory": 311,
-        "X86_reg_access": 187,
-        "tryOutput64": 412,
-        "X86_writeMemoryOutput": 104,
         "writePackedMemory": 156,
-        "X86_writeImmediateOutput": 50
+        "writeMemory32": 0,
+        "tryOutput64": 412
       }
     },
     "2/cpython-pe32/2/private": {
       "total": 3856,
       "functions": {
-        "writeMemory32": 391,
-        "tryOutput32": 944,
-        "X86_writeVexRegisterImmediate": 0,
+        "X86_writeImmediateOutput": 122,
         "writeVectorRegisters": 0,
+        "X86_writeVexRegisterImmediate": 0,
+        "tryOutput32": 944,
         "X86_writeSimpleDetail": 140,
+        "X86_reg_access": 249,
+        "X86_writeMemoryOutput": 0,
         "X86_writeDisplacement": 0,
         "writeVexBaseMemory": 0,
-        "X86_reg_access": 249,
-        "tryOutput64": 0,
-        "X86_writeMemoryOutput": 0,
         "writePackedMemory": 0,
-        "X86_writeImmediateOutput": 122
+        "writeMemory32": 391,
+        "tryOutput64": 0
       }
     },
     "2/libmvec-amd64/2/private": {
       "total": 3773,
       "functions": {
-        "writeMemory32": 0,
-        "tryOutput32": 0,
-        "X86_writeVexRegisterImmediate": 35,
+        "X86_writeImmediateOutput": 15,
         "writeVectorRegisters": 39,
+        "X86_writeVexRegisterImmediate": 35,
+        "tryOutput32": 0,
         "X86_writeSimpleDetail": 28,
+        "X86_reg_access": 183,
+        "X86_writeMemoryOutput": 125,
         "X86_writeDisplacement": 14,
         "writeVexBaseMemory": 24,
-        "X86_reg_access": 183,
-        "tryOutput64": 541,
-        "X86_writeMemoryOutput": 125,
         "writePackedMemory": 110,
-        "X86_writeImmediateOutput": 15
+        "writeMemory32": 0,
+        "tryOutput64": 541
       }
     },
     "2/cpython-pe32/1/private": {
       "total": 3854,
       "functions": {
-        "writeMemory32": 389,
-        "tryOutput32": 882,
-        "X86_writeVexRegisterImmediate": 0,
+        "X86_writeImmediateOutput": 110,
         "writeVectorRegisters": 0,
+        "X86_writeVexRegisterImmediate": 0,
+        "tryOutput32": 882,
         "X86_writeSimpleDetail": 0,
+        "X86_reg_access": 0,
+        "X86_writeMemoryOutput": 0,
         "X86_writeDisplacement": 0,
         "writeVexBaseMemory": 0,
-        "X86_reg_access": 0,
-        "tryOutput64": 0,
-        "X86_writeMemoryOutput": 0,
         "writePackedMemory": 0,
-        "X86_writeImmediateOutput": 110
+        "writeMemory32": 389,
+        "tryOutput64": 0
       }
     },
     "2/libmvec-amd64/1/private": {
       "total": 3812,
       "functions": {
-        "writeMemory32": 0,
-        "tryOutput32": 0,
-        "X86_writeVexRegisterImmediate": 32,
+        "X86_writeImmediateOutput": 21,
         "writeVectorRegisters": 59,
+        "X86_writeVexRegisterImmediate": 32,
+        "tryOutput32": 0,
         "X86_writeSimpleDetail": 0,
+        "X86_reg_access": 0,
+        "X86_writeMemoryOutput": 99,
         "X86_writeDisplacement": 14,
         "writeVexBaseMemory": 29,
-        "X86_reg_access": 0,
-        "tryOutput64": 495,
-        "X86_writeMemoryOutput": 99,
         "writePackedMemory": 98,
-        "X86_writeImmediateOutput": 21
+        "writeMemory32": 0,
+        "tryOutput64": 495
       }
     }
   },
