@@ -86,35 +86,16 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     assert spans==reference
     save('spans',spans)
     save('cpu-model',json.loads(get('lscpu','-J')))
-    fixed=FixedProgram(w,'score',save);timings={}
-    for k,(mode,data,ix,bits) in cases.items():
-        engines=['base-public','base-private','public','private','iced']+(['fast'] if mode else [])
-        tags=[(name,tail) for name in engines for tail in ('','-copy')]
-        def visit(tag,reps):
-            name,tail=tag
-            stage='base' if name.startswith('base-') else selected
-            engine=name.removeprefix('base-')
-            if engine=='public':engine='capstone'
-            exe=fixed.select(stage+tail)
-            return list(map(int,get('setarch',platform.machine(),'-R',exe,engine,str(mode),str(reps),data,ix,bits).split()))
-        pilot=1
-        initial={tag:visit(tag,pilot) for tag in tags}
-        while min(min(v[:2]) for v in initial.values())<25000:
-            pilot*=4;initial={tag:visit(tag,pilot) for tag in tags}
-        assert len({tuple(v[2:5]) for v in initial.values()})==1
-        reps=max(1,math.ceil(6e6*pilot/min(v[0] for v in initial.values())))
-        want={tag:visit(tag,reps)[2:] for tag in tags}
-        for name in engines:
-            assert want[(name,'')]==want[(name,'-copy')]
-        assert want[('base-public','')]==want[('public','')] and want[('base-private','')]==want[('private','')]
-        blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+k)
-        for _ in range(17):
-            rng.shuffle(tags);blk={}
-            for tag in tags+tags[::-1]:
-                got=visit(tag,reps);assert min(got[:2])>0 and got[2:]==want[tag]
-                row=blk.setdefault(''.join(tag),[0,0]);row[0]+=got[0];row[1]+=got[1]
-            blocks.append(blk)
-        timings[k]={'reps':reps,'hashes':{name:want[(name,'')] for name in engines},'blocks':blocks};save('timings',timings)
-    assert len(cases)==(39 if platform.machine()=='x86_64' else 36)
-    save('complete',dict(complete=True,source=src,selected=selected,images=images,isa=platform.machine(),iced=m['iced_revision'],cases=len(cases)))
 
+    run('clang++','-std=c++17','-O2','-I',base/'include',r/'shapes.cpp',lib,'-lm','-o',w/'shapes')
+    shapes={}
+    for key in ('putty-dos-stub','mbr','gptmbr','seabios16'):
+        _,raw,ix,bits=cases[key+'/1'];assert bits=='16'
+        lines=get(w/'shapes',raw,ix).splitlines()
+        rows=[line.split('\t') for line in lines];assert all(len(l)==11 for l in rows)
+        shapes[key]=[[l[0],*map(int,l[1:])] for l in rows]
+        assert sum(l[-1] for l in shapes[key])==(proof['records'] if key=='seabios16' else sum(l[3] for l in audit[key+'/base']))
+    save('operand-shapes',shapes)
+    from costs import collect
+    counts=collect(r,w,save,cases)
+    save('complete',dict(complete=True,source=src,selected=selected,images=images,isa=platform.machine(),iced=m['iced_revision'],cost_cases=len(counts)))

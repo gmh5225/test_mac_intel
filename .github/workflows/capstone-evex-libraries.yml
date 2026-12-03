@@ -1,7 +1,7 @@
-name: Compare the combined fixed dispatch to its AArch64 parent and both iced formatters across complete SeaBIOS symbols, original real binaries and boot sectors
+name: Attribute real-mode text and detail to native decode, formatting and register access using identical complete SeaBIOS and boot ranges in Capstone and iced
 on:
   push:
-    branches: [codex/combined-dispatch-and-iced]
+    branches: [codex/firmware-formatter-costs]
 permissions:
   contents: read
 jobs:
@@ -11,9 +11,7 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -59,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: combined-dispatch-and-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: firmware-formatter-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
