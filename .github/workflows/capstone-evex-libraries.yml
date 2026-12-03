@@ -1,7 +1,7 @@
-name: Compare AT-and-T register appends and indexed SIMD on exact verified scoped PE32 binaries
+name: Sample native CPU time in the exact Capstone and iced formatter binaries on CPython PE32, libmvec and OpenSSL IFMA
 on:
   push:
-    branches: [codex/register-writer-comparison]
+    branches: [codex/native-formatter-samples]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: register-writer-comparison-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-formatter-samples-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

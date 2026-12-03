@@ -1,77 +1,80 @@
-from elftools.elf.elffile import ELFFile
-from fixed_program import FixedProgram
-from writer_layout import capture
-from census import inputs
+from bisect import bisect_right
+from collections import Counter
 from pathlib import Path
-import hashlib,json,math,os,platform,random,re,shlex,shutil,subprocess as sp
+import hashlib,json,math,os,platform,random,struct,subprocess as sp
+from elftools.elf.elffile import ELFFile
+from census import inputs
 
-SYMBOL='X86_ATT_appendRegister'
-SECTION='.cs_x86_att_register_text'
-def sha(f):return hashlib.sha256(f.read_bytes()).hexdigest()
-def get(*a):return sp.check_output(a,text=True).strip()
-def run(*a,**kw):sp.run(a,check=True,**kw)
-def projection(path):
-    with path.open('rb') as f:
-        elf=ELFFile(f);sym=elf.get_section_by_name('.symtab')
-        functions=sorted((s.name,int(s['st_value']),int(s['st_size'])) for s in sym.iter_symbols() if s['st_info']['type']=='STT_FUNC' and s.name!=SYMBOL and isinstance(s['st_shndx'],int))
-        sections=[(s.name,s['sh_addr'],s['sh_size']) for s in elf.iter_sections() if s['sh_flags']&2]
-        helper,=sym.get_symbol_by_name(SYMBOL)
-        return dict(functions=hashlib.sha256(repr(functions).encode()).hexdigest(),function_count=len(functions),sections=sections,helper=[int(helper['st_value']),int(helper['st_size'])])
+def summarize(exe, pcs, maps, symbols):
+    ranges=[]
+    for line in maps.read_text().splitlines():
+        parts=line.split(None,5)
+        if len(parts)<6 or 'x' not in parts[1]:continue
+        a,b=[int(x,16) for x in parts[0].split('-')];ranges.append((a,b,int(parts[2],16),parts[5]))
+    def resolve(pc):
+        for a,b,offset,name in ranges:
+            if not a<=pc<b:continue
+            path=Path(name)
+            label='program' if path==exe else path.name
+            if not path.is_file():return label+'/unknown'
+            if path not in symbols:
+                entries={}
+                with path.open('rb') as f:
+                    elf=ELFFile(f);ph=[(v['p_offset'],v['p_offset']+v['p_filesz'],v['p_vaddr']) for v in elf.iter_segments() if v['p_type']=='PT_LOAD']
+                    for tabname in ('.dynsym','.symtab'):
+                        table=elf.get_section_by_name(tabname)
+                        if table is None:continue
+                        for sym in table.iter_symbols():
+                            n=sym.name;size=sym['st_size'];ip=sym['st_value']
+                            if size and n and sym['st_info']['type'] in ('STT_FUNC','STT_GNU_IFUNC','STT_LOOS'):
+                                if ip not in entries or entries[ip][0]<=size:entries[ip]=(size,n)
+                symbols[path]=ph,sorted(entries),entries
+            ph,starts,entries=symbols[path];pos=offset+pc-a
+            for fa,fb,va in ph:
+                if fa<=pos<fb:
+                    ip=va+pos-fa;i=bisect_right(starts,ip)-1
+                    if i>=0:
+                        start=starts[i];size,sym=entries[start]
+                        if ip<start+size:return label+'/'+sym
+                    break
+            return label+'/unknown'
+        return 'unknown/unknown'
+    freq=Counter(x[0] for x in struct.iter_unpack('<Q',pcs.read_bytes()));cnt=Counter()
+    for pc,n in freq.items():cnt[resolve(pc)]+=n
+    names=[k for k in cnt if k.startswith('program/')]
+    demangled=sp.check_output(['c++filt'],input='\n'.join(k.split('/',1)[1] for k in names)+'\n',text=True).splitlines()
+    assert len(names)==len(demangled)
+    dem=dict(zip(names,['program/'+k for k in demangled]));out=Counter()
+    for k,v in cnt.items():out[dem.get(k,k)]+=v
+    return dict(out.most_common())
+
 def group(r,w,base,build,lib,ice,flags,save,m,cases):
-    read=lambda p:json.loads(p.read_bytes());src=read(r/'source.json');known=read(r/'known-images.json')
-    assert platform.machine()=='x86_64'
-    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
-    def link(stage,archive):
-        for stem,obj in [('att','att.o'),('score','driver.o')]:
-            exe=w/(stem+'-'+stage)
-            run('clang++',w/obj,archive,ice,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-    images={}
-    stages=('base','writer','indexed','combined')
-    for tag in stages:
-        if tag!='base':
-            patch=r/(tag+'.patch');assert sha(patch)==src[tag]['sha256'];run('git','-C',base,'read-tree','--reset','-u',src['base']['tree'])
-            run('git','-C',base,'apply','--index',patch);run('cmake','--build',build,'--parallel','4','--target','capstone_static')
-        assert get('git','-C',base,'write-tree')==src[tag]['tree']
-        link(tag,lib);im={stem:sha(w/(stem+'-'+tag)) for stem in ('att','score')};im['archive']=sha(lib)
-        if tag=='base':assert all(im[k]==known[k] for k in ('att','score','archive'))
-        names=get('ar','t',lib).splitlines();members={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
-        if tag=='base':ref=members
-        diff=sorted(k for k in names if ref[k]!=members[k])
-        want=(['X86ATTRegisterOutput.c.o'] if tag in ('writer','combined') else [])+(['X86Vex3MemoryOutput.c.o'] if tag in ('indexed','combined') else [])
-        assert set(ref)==set(members) and diff==sorted(want),(tag,diff,want)
-        im['changed']=diff;im['layout']={stem:projection(w/(stem+'-'+tag))['helper'] for stem in ('att','score')}
-        dis=get('objdump','-d','--disassemble='+SYMBOL,w/('att-'+tag));assert (('strlen@' in dis) and ('memcpy@' in dis))==(tag in ('base','indexed')),(tag,dis)
-        im['disassembly']=dis;images[tag]=im;save('images',images)
-        if tag in ('base','writer'):
-            commands=read(build/'compile_commands.json');cmd,=[c for c in commands if Path(c['file']).name=='X86ATTInstPrinter.c'];args=shlex.split(cmd['command']);args=args[:args.index('-o')]
-            regs=(base/'arch/X86/X86GenRegisterName.inc').read_text();num=len([v for v in re.search(r'RegAsmOffset\[\]\s*=\s*\{([^}]+)\}',regs)[1].split(',') if v.strip()])
-            exe=w/('verify-'+tag);run(*args,'-I',base,'-DLEGACY_REGS='+str(num),r/'register-stream.c',lib,'-lm','-o',exe,cwd=cmd['directory'])
-            res=json.loads(get(exe));assert res=={'names':340,'states':11206400,'callbacks':4169760};save('stream-'+tag,res)
-    bios,index=inputs(w)
-    for mode in (0,1,2):cases['cpython-pe32/'+str(mode)]=(mode,bios,index,'32')
-    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    paths={s:FixedProgram(w,s,save) for s in ('att','score')}
-    timed={}
-    def measure(stem,eng,sample,mode):
-        _,data,indices,bits=cases[sample+'/'+str(mode)];key='/'.join((stem,eng,sample,str(mode)))
-        labels=[k+c for k in stages for c in ('','-copy')]
-        def visit(k,n):
-            return list(map(int,get('setarch','x86_64','-R',paths[stem].select(k),eng,str(mode),str(n),data,indices,bits).split()))
-        reps=max(1,math.ceil(7e6/visit('base',1)[0]));expected=visit('base',reps)[2:]
-        assert all(visit(k,reps)[2:]==expected for k in labels)
-        rng=random.Random(os.environ['GITHUB_RUN_ID']+platform.node()+key);blocks=[]
-        for _ in range(19):
-            rng.shuffle(labels);block={}
-            for k in labels+labels[::-1]:
-                v=visit(k,reps);assert min(v[:2])>0 and v[2:]==expected
-                q=block.setdefault(k,[0,0]);q[0]+=v[0];q[1]+=v[1]
-            blocks.append(block)
-        timed[key]=dict(reps=reps,blocks=blocks,expected=expected);save('timings',timed)
-    for sample in ('putty-32-0.85','cpython-pe32','libmvec-amd64','openssl-ifma','libssl3t64-i386','jpeg-avx2-i386'):
+    sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+    src=json.loads((r/'source.json').read_bytes());reference=json.loads((r/'base-images.json').read_bytes())['x86_64'];exe=w/'runner'
+    assert platform.machine()=='x86_64' and sha(lib)==reference['archive'] and sha(exe)==reference['score_program']
+    assert sp.check_output(['git','-C',base,'write-tree'],text=True).strip()==src['base']['tree']
+    probe=w/'sampler.so';sp.run(['clang','-std=c11','-Wall','-Wextra','-Werror','-O2','-fPIC','-shared',r/'sample.c','-ldl','-o',probe],check=True)
+    f,ix=inputs(w)
+    for mode in (1,2):cases['cpython-pe32/'+str(mode)]=(mode,f,ix,'32')
+    timings={};binaries={};symbols={};samples={};keys=[]
+    for name in ('cpython-pe32','libmvec-amd64','openssl-ifma'):
         for mode in (1,2):
-            for engine in ('private','capstone'):measure('att',engine,sample,mode)
-    for sample in ('putty-32-0.85','openssl-ifma','cpython-pe32','libmvec-amd64'):
-        for mode in range(3):measure('score','private',sample,mode)
-    assert len(timed)==36
-    save('complete',dict(complete=True,source=src,isa=platform.machine(),cases=len(timed),cpu=json.loads(get('lscpu','-J'))))
+            _,file,spans,bits=cases[name+'/'+str(mode)];binaries[name]=[sha(file),sha(spans)]
+            for engine in ('private','fast'):
+                key='/'.join((name,str(mode),engine));args=[exe,engine,str(mode),'1',file,spans,bits]
+                def visit(a,options=None):return list(map(int,sp.check_output(['setarch','x86_64','-R',*a],text=True,env=options).split()))
+                quick=visit(args);assert quick[2]>0
+                args[3]=str(max(1,math.ceil(2e7/max(1,quick[0]))));cal=visit(args)
+                reps=max(1,math.ceil(int(args[3])*4e9/cal[0]));args[3]=str(reps)
+                baseline=visit(args);assert baseline[2]==quick[2]*reps
+                timings[key]=dict(reps=reps,cpu=baseline[0],elapsed=baseline[1],oracle=baseline[2:]);keys.append((key,args))
+    random.Random(os.environ['GITHUB_RUN_ID']).shuffle(keys)
+    for interval in (1403,4217):
+        for key,args in keys:
+            pcs=w/'pcs.bin';maps=w/'maps.tsv';env=dict(os.environ,LD_PRELOAD=str(probe),PC_SAMPLES=str(pcs),PC_MAPS=str(maps),PC_INTERVAL=str(interval))
+            got=visit(args,env);assert got[2:]==timings[key]['oracle']
+            profile=summarize(exe,pcs,maps,symbols);n=sum(profile.values());assert n>200 and n*8==pcs.stat().st_size and sum(v for k,v in profile.items() if k.startswith('program/'))>n/2
+            samples.setdefault(key,{})[str(interval)]=dict(samples=n,cpu=got[0],elapsed=got[1],by_function=profile);save('cpu-samples',samples);pcs.unlink();maps.unlink()
+    assert len(samples)==12 and len(timings)==12
+    save('complete',dict(complete=True,source=src,isa=platform.machine(),cpu=json.loads(sp.check_output(['lscpu','-J'],text=True)),archive=sha(lib),program=sha(exe),sampler=sha(probe),fixtures=binaries,timings=timings))
 
