@@ -1,7 +1,7 @@
-name: Measure ordinary VEX detail finalization in the released six-backend library across native hosts and both iced formatters
+name: Measure single traversal of AArch64 implicit operands on complete ARM64 ls cat and cp in standalone and NeverD six-backend archives with four native hosts and unchanged x86 semantics
 on:
   push:
-    branches: [codex/vex-detail-mixed-programs]
+    branches: [codex/aarch64-postprocess-cost]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-detail-mixed-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: aarch64-postprocess-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -11,6 +11,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     src=json.loads((r/'source.json').read_bytes());stages=('base','records');selected='records';images={};isa=platform.machine()
     control=json.loads((r/'base-images.json').read_bytes())[isa]
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
+    solo_images={}
     for tag in stages:
         if tag!='base':
             f=r/(tag+'.patch');assert sha(f)==src[tag]['sha256'];get('git','-C',base,'apply','--index',f)
@@ -18,22 +19,37 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()};ref=control['objects']
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['X86Mapping.c.o'] if tag!='base' else []),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['AArch64Disassembler.c.o'] if tag!='base' else []),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
+        single=w/'aarch64-build'
+        run('cmake','-G','Ninja','-S',base,'-B',single,'-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_AARCH64_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF')
+        run('cmake','--build',single,'--target','capstone_static','--parallel','4')
+        archlib,=single.rglob('libcapstone.a')
+        members={n:hashlib.sha256(sp.check_output(['ar','p',archlib,n])).hexdigest() for n in get('ar','t',archlib).splitlines()}
+        assert 'AArch64Disassembler.c.o' in members and 'X86DisassemblerDecoder.c.o' not in members
+        if tag=='base':original=members
+        else:assert set(original)==set(members) and [n for n in members if members[n]!=original[n]]==['AArch64Disassembler.c.o']
+        solo=w/('solo-'+tag);run('clang++','-O3','-std=c++17','-I',base/'include',r/'public-only.cpp',archlib,*flags,'-o',solo);shutil.copyfile(solo,w/(solo.name+'-copy'))
+        run('clang','-shared','-fPIC','-Wl,--whole-archive',archlib,'-Wl,--no-whole-archive','-lm','-o',w/('solo-'+tag+'.so'))
+        solo_images[tag]=dict(archive=sha(archlib),client=sha(solo),member=members['AArch64Disassembler.c.o'])
+        asm=get('objdump','-d','--disassemble=AArch64_LLVM_getInstruction',w/('api-'+tag));assert 'AArch64_LLVM_getInstruction>:' in asm
+        save('aarch64-decode-'+tag,asm)
+        run('python3','-B',base/'suite/synctools/aarch64_postprocess.py','--check')
+        run('python3','-B',base/'tests/unit/test_aarch64_postprocess.py')
+
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     save('images',images)
     for stem in ('real-full','compare'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/(stem+'.cpp'),'-ldl','-o',w/stem)
     pair=[w/'base.so', w/'records.so'];proof={};modes={}
-    for f,n in (('vex3-domain',11796480),('vex2-private-domain',13107200)):
-        run('clang++','-O2','-std=c++17','-I',base/'include',r/(f+'.cpp'),'-ldl','-o',w/f)
-        for route in ('private','public'):
-            env=dict(os.environ,PUBLIC_VEX_DETAIL='1') if route=='public' else os.environ
-            v=list(map(int,get(w/f,*pair,env=env).split()));assert v[0]==n and min(v)>0;proof[route+'/'+f]=v
+    save('standalone',solo_images)
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'aarch64-domain.cpp','-ldl','-o',w/'aarch64-domain')
+    for kind,pair2 in [('mixed',pair),('standalone',[w/'solo-base.so',w/'solo-records.so'])]:
+        counts=list(map(int,get(w/'aarch64-domain',*pair2).split()));assert counts==[2752512,131072];proof[kind]=counts
     opts=json.loads(get(w/'compare',*pair,'options'));assert opts['records']==28375 and opts['callback_events']==6
     for key in ('putty-32-0.85','putty-64-0.85','openssl-ifma','libmvec-amd64','jpeg-avx2-i386','libssl3t64-i386'):
         _,raw,ix,bits=cases[key+'/0']
@@ -48,7 +64,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         raw=get(w/'score-records','audit','0','1',data,index,bits);lines=[list(map(int,k.split())) for k in raw.splitlines()];assert all(s[3]==s[4] and s[5]==s[1] for s in lines)
         spans[key]=[hashlib.sha256(raw.encode()).hexdigest(),len(lines),sum(s[4] for s in lines)]
     assert spans==refs;save('spans',spans);save('cpu-model',json.loads(get('lscpu','-J')))
-    targets={stem:FixedProgram(w,stem,save) for stem in ('api','score','att')};obs={}
+    targets={stem:FixedProgram(w,stem,save) for stem in ('api','score','att','solo')};obs={}
     def time(key,stem,engines,form):
         labels=[(tag,eng,copy) for eng in engines for tag in (('records',) if eng in ('fast','iced') else stages) for copy in ('','-copy')]
         def visit(label,n):
@@ -79,14 +95,18 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     inputs={}
     for sample in json.loads((r/'training.json').read_bytes()):
         arch=sample['arch'];deb=w/(arch+'.deb');run('curl','-fsSL','--retry','4','--retry-all-errors','--max-time','180','--output',deb,sample['url']);assert sha(deb)==sample['package_sha256']
-        elf=deb_binary(deb,'ls');deb.unlink();section=ELFFile(io.BytesIO(elf)).get_section_by_name('.text');f=w/(arch+'-foreign.bin');f.write_bytes(section.data());addr=str(section['sh_addr'])
-        inputs[arch]=dict(package=sample['package_sha256'],binary=hashlib.sha256(elf).hexdigest(),text=sha(f),bytes=f.stat().st_size)
-        for mode in range(3):
-            time('api/'+arch+'/'+str(mode),'api',['public'],lambda eng,n:['aarch64' if arch=='arm64' else arch,f,str(mode),str(n),addr])
+        for name in (('ls','cat','cp') if arch=='arm64' else ('ls',)):
+            elf=deb_binary(deb,name);section=ELFFile(io.BytesIO(elf)).get_section_by_name('.text');sample_key=arch if name=='ls' else arch+'-'+name
+            f=w/(sample_key+'-foreign.bin');f.write_bytes(section.data());addr=str(section['sh_addr'])
+            inputs[sample_key]=dict(package=sample['package_sha256'],binary=hashlib.sha256(elf).hexdigest(),text=sha(f),bytes=f.stat().st_size)
+            for stem in (('api','solo') if arch=='arm64' else ('api',)):
+                for mode in range(3):
+                    time(stem+'/'+sample_key+'/'+str(mode),stem,['public'],lambda eng,n:['aarch64' if arch=='arm64' else arch,f,str(mode),str(n),addr])
+        deb.unlink()
     for name in ('putty-32-0.85','putty-64-0.85','libmvec-amd64','jpeg-avx2-i386','libssl3t64-i386'):
         _,f,ix,bits=cases[name+'/0'];addr,={int(row.split()[2])-int(row.split()[0]) for row in ix.read_text().splitlines()}
         for mode in range(3):
             time('api/'+name+'/'+str(mode),'api',['public'],lambda eng,n:['i386' if bits=='32' else 'amd64',f,str(mode),str(n),str(addr)])
-    assert len(obs)==69 and len(inputs)==5
+    assert len(obs)==84 and len(inputs)==7
     save('foreign-fixtures',inputs);save('complete',dict(complete=True,source=src,isa=isa,images=images,cases=len(obs),iced=m['iced_revision']))
 
