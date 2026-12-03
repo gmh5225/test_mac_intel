@@ -1,7 +1,7 @@
-name: Time shared Thumb MVE subtree predicates in four feature modes on the real Debian libjpeg with interleaved six-backend controls
+name: Check standalone ARM Thumb MVE feature dispatch on Debian JPEG with four ARM coreutils executables across two native host architectures
 on:
   push:
-    branches: [codex/thumb-decoder-feature-branches]
+    branches: [codex/standalone-thumb-feature-checks]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: thumb-decoder-feature-branches-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: standalone-thumb-feature-checks-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
