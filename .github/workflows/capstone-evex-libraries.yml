@@ -1,7 +1,7 @@
-name: Compare ordinary VEX detail with an isolated post-printer in the actual six-backend library, measure RISC-V and PE32 controls and compare both iced formatters
+name: Time the same VEX post-printer machine code with normal archive extraction and controlled section positions on real PE, ELF and five other targets
 on:
   push:
-    branches: [codex/isolated-mixed-detail]
+    branches: [codex/postprinter-linked-throughput]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: isolated-mixed-detail-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: postprinter-linked-throughput-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
