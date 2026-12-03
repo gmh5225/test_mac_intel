@@ -1,5 +1,5 @@
 from pathlib import Path
-import hashlib,json,os,shutil,subprocess as sp,sys,tempfile
+import hashlib,json,os,platform,shutil,subprocess as sp,sys,tempfile
 p=Path(__file__).resolve().parent;src=p.parent/'source';ev=p.parent/'evidence';ev.mkdir(exist_ok=True);profile=os.environ['SCAN_PROFILE'];manifest=json.loads((p/'source.json').read_bytes())
 def get(*a):return sp.check_output(a,text=True).strip()
 def run(*a):sp.run(a,check=True)
@@ -23,7 +23,7 @@ try:
             sources=json.loads((b/'compile_commands.json').read_bytes())
             command=next(c['command'] for c in sources if Path(c['file']).name=='RISCVDisassembler.c')
             active='RISCV_PACKED_WRITEBACK' in command
-            assert active==(tag=='records' and style=='static' and profile=='clang' and sys.platform.startswith('linux'))
+            assert active==(tag=='records' and style=='static' and profile=='clang' and sys.platform.startswith('linux') and platform.machine()=='aarch64')
             unit=['riscv_writeback_postprocess','riscv_scan_options','riscv_reg_access','riscv_op_count_iter']
             run('cmake','--build',b,'--parallel','4','--target','capstone_static',*(['capstone_shared'] if style!='static' else []),*unit)
             out=get('ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(unit)+')$')
@@ -34,8 +34,10 @@ try:
                 if os.name=='nt':
                     exe=(b if kind=='shared' else work)/('public-'+kind+'-'+style+'.exe')
                     rt='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
-                    lib=b/('capstone_static.lib' if kind=='static' else 'capstone.lib')
-                    run('cl','/nologo','/std:c11','/O2',rt,'/I'+str(src/'include'),test,lib,'/Fo:'+str(work/'test.obj'),'/Fe:'+str(exe))
+                    lib=b/('capstone_static.lib' if kind=='static' and style!='static' else 'capstone.lib')
+                    defs=['/DCAPSTONE_DIET'] if profile=='diet' else []
+                    assert ('CAPSTONE_DIET' in command)==bool(defs)
+                    run('cl','/nologo','/std:c11','/O2',rt,*defs,'/I'+str(src/'include'),test,lib,'/Fo:'+str(work/'test.obj'),'/Fe:'+str(exe))
                 else:
                     exe=work/('public-'+style+'-'+kind)
                     lib=b/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
@@ -43,6 +45,6 @@ try:
                 run(exe);links.append(kind)
             rows[style]=dict(active=active,ctest=4,links=links)
         results[tag]=rows;save('verified-'+tag,rows)
-    save('complete',dict(complete=True,profile=profile,stages=results,source=manifest))
+    save('complete',dict(complete=True,profile=profile,host=platform.machine(),stages=results,source=manifest))
 finally:
     size=sum(f.stat().st_size for f in work.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(work);save('cleanup',dict(removed=not work.exists(),bytes=size))

@@ -1,7 +1,7 @@
-name: Verify RISC-V descriptor writeback and real public iterators in standalone and mixed MSVC, Clang, GCC, DIET and reduced release profiles
+name: Verify AArch64-host RISC-V tied operands on top of shared VEX details in eight RISC-V build configurations
 on:
   push:
-    branches: [codex/riscv-tie-configurations]
+    branches: [codex/riscv-armhost-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: riscv-tie-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: riscv-armhost-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
