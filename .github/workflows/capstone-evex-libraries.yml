@@ -1,7 +1,7 @@
-name: Compare the actual mixed shared libraries via unmodified public APIs, full records, ELF loading and both iced formatters
+name: Measure the native public 32-bit and 64-bit readers in six-architecture shared libraries with identical real ELF clients, complete public records and PE32 controls
 on:
   push:
-    branches: [codex/shared-vex-actual-clients]
+    branches: [codex/shared-public-fixed-reader]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-vex-actual-clients-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shared-public-fixed-reader-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

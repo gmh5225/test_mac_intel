@@ -27,16 +27,26 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
             soname,=[x.soname for x in dynamic.iter_tags('DT_SONAME')]
             code=elf.get_section_by_name('.cs_x86_postprinter_text')
             data=elf.get_section_by_name('.cs_x86_postprinter_data')
-            assert code is not None and (data is not None)==(tag=='records')
-            if data is not None:assert data['sh_size']==rd(r/'public-domain.json')['new_bytes']
+            assert code is not None and data is None
+            symbols=elf.get_section_by_name('.symtab')
+            names={s.name for s in symbols.iter_symbols() if s['st_shndx']!='SHN_UNDEF'}
+            readers=sorted(n for n in names if n in ('X86_decodeFixedRecord32','X86_decodeFixedRecord64'))
+            assert len(readers)==(2 if tag=='records' else 0),readers
+            exports=sorted(s.name for s in elf.get_section_by_name('.dynsym').iter_symbols() if s['st_shndx']!='SHN_UNDEF' and s['st_info']['bind'] in ('STB_GLOBAL','STB_WEAK') and s['st_other']['visibility'] in ('STV_DEFAULT','STV_PROTECTED') and s.name)
+            assert 'cs_disasm_iter' in exports
+        jumps=get('objdump','-d','--disassemble=cs_decode_full_insn',exe)
+        reached=[s for s in readers if '<'+s+'>' in jumps]
+        assert 'cs_decode_full_insn>:' in jumps and reached==readers,(tag,readers,reached)
         aliases={f.relative_to(b).as_posix():sha(f) for f in b.rglob('*.c.o')};assert len(aliases)>40
         parts[tag]=aliases
-        images[tag]=dict(library=sha(exe),size=exe.stat().st_size,soname=soname,postprinter=code['sh_size'],table=0 if data is None else data['sh_size'])
-    assert parts['base'].keys()==parts['records'].keys() and images['base']['soname']==images['records']['soname']
+        images[tag]=dict(library=sha(exe),size=exe.stat().st_size,soname=soname,postprinter=code['sh_size'],readers=readers,direct=reached,exports=exports)
+    assert parts['base'].keys()<=parts['records'].keys() and images['base']['soname']==images['records']['soname']
     change=sorted(n for n,v in parts['base'].items() if parts['records'][n]!=v)
-    changed_names={Path(item).name for item in change}
-    assert 'X86PostPrinter.c.o' in changed_names and changed_names<={'X86Mapping.c.o','X86PostPrinter.c.o'},change
-    save('shared-images',dict(images=images,changed=change,object_count=len(parts['base'])))
+    added=sorted(parts['records'].keys()-parts['base'].keys())
+    save('shared-images',dict(images=images,changed=change,added=added,object_count=len(parts['base'])))
+    assert images['base']['exports']==images['records']['exports'],[set(i['exports'])-set(j['exports']) for i,j in ((images['records'],images['base']),(images['base'],images['records']))]
+    assert {Path(n).name for n in added}>={'X86Vex32Output.c.o','X86Sse64Output.c.o','X86MemoryFallback32.c.o','X86VectorFallback64.c.o','X86RegisterFallback32.c.o'},added
+    assert 'X86BatchScan.c.o' not in {Path(n).name for n in added} and 'cs.c.o' in {Path(n).name for n in change}
     module=FixedProgram(w,'module',save);folder=w/'load';folder.mkdir();(folder/soname).symlink_to(module.path)
     env=dict(os.environ,LD_LIBRARY_PATH=str(folder))
     x=w/'score-public-dynamic';f=w/'public-dynamic';cmp=w/'record-dynamic'
@@ -70,6 +80,24 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
             blocks.append(blk)
         obs[key]=dict(reps=reps,blocks=blocks);save('timings',obs)
     source_pair=[w/'module-base',w/'module-records']
+    proof={};opt_env=dict(env,PUBLIC_VEX_DETAIL='1')
+    for stem,expected in [('vex3-domain',11796480),('vex2-private-domain',13107200)]:
+        run(*clang,r/(stem+'.cpp'),'-ldl','-o',w/stem)
+        v=list(map(int,get(w/stem,*source_pair,env=opt_env).split()))
+        assert v[0]==expected and min(v)>0;proof[stem]=v
+    for stem in ('public-verify','compare','real-full'):run(*clang,r/(stem+'.cpp'),'-ldl','-o',w/stem)
+    public=get(w/'public-verify',*source_pair,env=opt_env)
+    assert public=='equal public records, cursor and errors for 69140480 inputs',public
+    opts=json.loads(get(w/'compare',*source_pair,'options',env=opt_env))
+    assert opts['records']==28375 and opts['callback_events']==6 and opts['reentrant_details']
+    real={}
+    for key in ('putty-32-0.85','putty-64-0.85','openssl-ifma','libmvec-amd64','jpeg-avx2-i386','libssl3t64-i386'):
+        _,raw,ix,bits=cases[key+'/0']
+        for style in range(8):
+            v=list(map(int,get(w/'real-full',*source_pair,raw,ix,bits,str(style),env=opt_env).split()))
+            assert len(v)>0 and v[0]>0;real[key+'/'+str(style)]=v
+    save('fixed-reader-semantics',dict(vex=proof,guarded=public,options=opts,real=real))
+
     for key,(mode,raw,index,bits) in cases.items():
         if mode:continue
         for tag in ('base','records'):
