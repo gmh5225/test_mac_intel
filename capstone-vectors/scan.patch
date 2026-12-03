@@ -1,0 +1,153 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 31fea3e52cab17fc14f949ab4096af50e97c86f7..a881a04651a3700f6ec28b2704d7ecf294e4f868 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -164,6 +164,10 @@ if(capstone_enabled_architectures STREQUAL "X86")
+        AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
+         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
++        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
++            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SCAN16_FIXED_PRIMARY>")
++        endif()
+     endif()
+ elseif(capstone_enabled_architectures STREQUAL "MIPS;X86")
+     add_compile_definitions(CAPSTONE_X86_MIPS_ONLY)
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 197453cbfaf3eabbe335000dee47ee478ad4fc96..062b2a39c5d634754516b3890aa66ba665e9797e 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3626,6 +3626,19 @@ X86_DECODE_INLINE int tryInitialLegacyScan(const uint8_t *code, size_t code_len,
+ 	if (!code_len || (mode == CS_MODE_64) != feature64)
+ 		return X86_SCAN_NOT_HANDLED;
+ 	uint8_t opcode = code[0];
++#ifdef X86_SCAN16_FIXED_PRIMARY
++	if (readerFlags && mode == CS_MODE_16) {
++		const uint16_t entry = x86FixedPrimary16[opcode];
++		if (entry) {
++			const uint16_t length = entry & 15;
++			if (length > code_len)
++				return X86_SCAN_INVALID;
++			*instructionID = entry >> 4;
++			*size = length;
++			return X86_SCAN_COMPLETE;
++		}
++	}
++#endif
+ 	size_t offset = 0;
+ 	if (mode == CS_MODE_16 && (opcode == 0x66 || opcode == 0x67))
+ 		return tryLegacyPrefixedScan(code, code_len, CS_MODE_16,
+diff --git a/arch/X86/X86GenLegacyTerminal.inc b/arch/X86/X86GenLegacyTerminal.inc
+index 5d103efe99c0bbef32bfdaf5752a2c4b371c1ffd..d6ae28f394ef2f3280534678b9ecfd42e85269ff 100644
+--- a/arch/X86/X86GenLegacyTerminal.inc
++++ b/arch/X86/X86GenLegacyTerminal.inc
+@@ -14434,6 +14434,43 @@ static const uint64_t x86LegacyPublicDecisions[X86_TERMINAL_ROW_COUNT][2][256] X
+ },
+ };
+ 
++#ifdef X86_SCAN16_FIXED_PRIMARY
++static const uint16_t x86FixedPrimary16[256] = {
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0082, 0x0083, 0x2611, 0x2491,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x2002, 0x2003, 0x2611, 0x0000,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0062, 0x0063, 0x2611, 0x2491,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x28c2, 0x28c3, 0x2611, 0x2491,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0182, 0x0183, 0x0000, 0x0901,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x2cb2, 0x2cb3, 0x0000, 0x0911,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x5df2, 0x5df3, 0x0000, 0x0011,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0692, 0x0693, 0x0000, 0x0041,
++	0x0e61, 0x0e61, 0x0e61, 0x0e61, 0x0e61, 0x0e61, 0x0e61, 0x0e61,
++	0x0931, 0x0931, 0x0931, 0x0931, 0x0931, 0x0931, 0x0931, 0x0931,
++	0x2611, 0x2611, 0x2611, 0x2611, 0x2611, 0x2611, 0x2611, 0x2611,
++	0x2491, 0x2491, 0x2491, 0x2491, 0x2491, 0x2491, 0x2491, 0x2491,
++	0x2621, 0x24a1, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x2613, 0x0000, 0x2612, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x10d2, 0x10a2, 0x1012, 0x0fe2, 0x1042, 0x1092, 0x1002, 0x0ff2,
++	0x1102, 0x10c2, 0x10e2, 0x10b2, 0x1082, 0x1052, 0x1072, 0x1062,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x1fe1, 0x5d51, 0x5d51, 0x5d51, 0x5d51, 0x5d51, 0x5d51, 0x5d51,
++	0x08f1, 0x0401, 0x0aa5, 0x5c61, 0x2641, 0x24d1, 0x2861, 0x1441,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x2de2, 0x2de3, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x1cc2, 0x1cc2, 0x1cc2, 0x1cc2, 0x1cc2, 0x1cc2, 0x1cc2, 0x1cc2,
++	0x1cc3, 0x1cc3, 0x1cc3, 0x1cc3, 0x1cc3, 0x1cc3, 0x1cc3, 0x1cc3,
++	0x0000, 0x0000, 0x2793, 0x2791, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0a64, 0x14d1, 0x15f3, 0x15f1, 0x0f01, 0x0ee2, 0x0f11, 0x0f81,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0032, 0x0000, 0x2881, 0x5de1,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x15e2, 0x15d2, 0x15c2, 0x0000, 0x0e52, 0x0e52, 0x2032, 0x2032,
++	0x03e3, 0x0ac3, 0x0ab5, 0x0ac2, 0x0e51, 0x0e51, 0x2031, 0x2031,
++	0x0000, 0x0ef1, 0x0000, 0x0000, 0x0df1, 0x04f1, 0x0000, 0x0000,
++	0x0441, 0x2bf1, 0x04a1, 0x2c21, 0x0451, 0x2c01, 0x0000, 0x0000,
++};
++#endif
++
+ #ifdef X86_COMPACT_PUBLIC_HEADER
+ static const uint8_t x86LegacyImmediateBytes[3][10] = {
+ 	{ 0, 1, 2, 4, 2, 2, 3, 4, 8, 4 },
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 529fb90a0bf7b5dde0265479107f8ef97b9d8a38..29c94b5168e7533d8fc63c83598c3f45e1d133f9 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -921,6 +921,17 @@ def terminal_immediate_bytes(tail, size, address_size):
+     return total
+ 
+ 
++def primary_opcode_flags():
++    # Leave every prefix or escape with the existing classifier. REX bytes
++    # encode INC/DEC in i386 mode and use ordinary primary descriptors.
++    header = tables.uncomment((X86 / "X86FeatureExtension.h").read_text())
++    flags = header.split("feature_prefix_flags[256]", 1)[1].split("{", 1)[1].split("}", 1)[0]
++    flags = [int(v.strip(), 0) for v in flags.split(",") if v.strip()]
++    rex = int(re.search(r"\bFEATURE_REX_PREFIX\s*=\s*(\d+)", header)[1])
++    tables.require(len(flags) == 256 and flags[0x0F] != 0, "Invalid primary opcode classes")
++    return flags, rex
++
++
+ def emit_batch_primary(suffix):
+     if suffix:
+         return "/* The private batch entries use the full decoder. */"
+@@ -945,13 +956,7 @@ def emit_batch_primary(suffix):
+         tables.require(modrm_call not in tail, "Expected leading ModR/M")
+         widths[handler] = modrm, tail
+ 
+-    # Leave every prefix or escape with the existing classifier. REX bytes
+-    # encode INC/DEC in i386 mode and use ordinary primary descriptors.
+-    header = tables.uncomment((X86 / "X86FeatureExtension.h").read_text())
+-    flags = header.split("feature_prefix_flags[256]", 1)[1].split("{", 1)[1].split("}", 1)[0]
+-    flags = [int(v.strip(), 0) for v in flags.split(",") if v.strip()]
+-    rex = int(re.search(r"\bFEATURE_REX_PREFIX\s*=\s*(\d+)", header)[1])
+-    tables.require(len(flags) == 256 and flags[0x0F] != 0, "Invalid primary opcode classes")
++    flags, rex = primary_opcode_flags()
+ 
+     indexed = []
+     group_bit = 1 << 31
+@@ -1085,6 +1090,28 @@ def emit_terminal(suffix):
+     # Both projections retain the same decision kind, invalid entries and readers.
+     lines += emit_terminal_tables("Legacy", words, rows, kinds)
+     lines += emit_terminal_tables("LegacyPublic", public_words, public_rows, kinds)
++    if not suffix:
++        # Unprefixed primary opcodes with a single descriptor and no ModR/M
++        # have a fixed extent. The existing public reader owns their ID and tail.
++        flags, rex = primary_opcode_flags()
++        row16 = next(i for i, row in enumerate(TERMINAL_ROWS) if row[0] == "X86_TERMINAL_16")
++        tails = [terminal_immediate_bytes(tail, 2, 2) for tail in public_tails]
++        entries = []
++        for opcode, (first, kind) in enumerate(public_rows[row16][0]):
++            packed = 0
++            if first and kind == "MODRM_ONEENTRY" and flags[opcode] in (0, rex):
++                uid, _, handler = public_terminals[first]
++                pattern = public_patterns[handler]
++                if uid and not (pattern & 1):
++                    length = 1 + tails[pattern >> 1]
++                    tables.require(0 < length <= 15 and 0 < mapping[uid] < 4096,
++                                   "16-bit fixed terminal exceeds packed range")
++                    packed = (mapping[uid] << 4) | length
++            entries.append(packed)
++        lines += ["#ifdef X86_SCAN16_FIXED_PRIMARY", "static const uint16_t x86FixedPrimary16[256] = {"]
++        for start in range(0, len(entries), 8):
++            lines.append("\t" + ", ".join(f"0x{v:04x}" for v in entries[start:start + 8]) + ",")
++        lines += ["};", "#endif", ""]
+     lines.append("#ifdef X86_COMPACT_PUBLIC_HEADER")
+     lines.append("static const uint8_t x86LegacyImmediateBytes[3][" + str(len(public_tails)) + "] = {")
+     for size, address_size in ((2, 2), (4, 4), (4, 8)):

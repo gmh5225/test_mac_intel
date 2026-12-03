@@ -5,7 +5,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*args):sp.run(args,check=True)
     def get(*args,env=None):return sp.check_output(args,text=True,env=env).strip()
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','compact','retained')
+    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','scan','combined')
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     mixed_lib=lib
     mixed_images={}
@@ -33,11 +33,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     deltas={tag:sorted(n for n in objects['base'] if objects['base'][n]!=objects[tag][n]) for tag in stages[1:]}
     for tag in stages[1:]:
         assert set(objects[tag])==set(objects['base'])
-        expected=({'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o'} if tag=='compact' else {'X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'}) if platform.machine()=='x86_64' else set()
+        expected=({'X86DisassemblerDecoder.c.o','X86PublicOutput.c.o'} if tag=='combined' else {'X86DisassemblerDecoder.c.o'}) if platform.machine()=='x86_64' else set()
         assert set(deltas[tag])==expected,(tag,deltas[tag])
         if not expected:assert all(images[tag][k]==images['base'][k] for k in ('archive','score','att'))
-    exact=json.loads((r/'retained-reference.json').read_bytes())[platform.machine()]
-    assert all(images['retained'][k]==exact[k] for k in ('archive','score','att'))
+    save('cpu-model',json.loads(get('lscpu','-J')))
     save('deltas',deltas);save('images',images)
     assembly={}
     for tag in stages:
@@ -107,7 +106,19 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert all(audit[case+'/base']==audit[case+'/'+tag] for tag in stages[1:])
     save('boot-boundaries',audit)
     save('scan-machine-code',{tag:get('objdump','-d','--disassemble=cs_disasm_iter',w/('score-'+tag)) for tag in stages})
+    if platform.machine()=='x86_64':
+        from firmware_inputs import firmware
+        fw,ix,receipt=firmware(w,stages)
+        save('firmware',receipt)
+        for mode in range(3):cases['seabios16/'+str(mode)]=(mode,fw,ix,'16')
+        for tag in stages[1:]:
+            for style in range(8):
+                got=list(map(int,get(w/'real-full',w/'base.so',w/(tag+'.so'),fw,ix,'16',str(style)).split()))
+                assert got[0]>0
+                matrix[tag]['records']['seabios16/'+str(style)]=got
+            save('real-options',matrix)
     ns={'putty-32-0.85':(0,1,2),'jpeg-avx2-i386':(1,2),'libssl3t64-i386':(1,2),'putty-complete':(0,1,2),'libmvec-amd64':(1,2),'openssl-ifma':(1,2),'putty-dos-stub':(0,1,2),'mbr':(0,1,2),'gptmbr':(0,1,2)}
+    if platform.machine()=='x86_64':ns['seabios16']=(0,1,2)
     assert {n+'/'+str(k) for n,ks in ns.items() for k in ks}<=cases.keys()
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});timings={}
     for stem in ('score','att'):
