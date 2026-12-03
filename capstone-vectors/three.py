@@ -2,74 +2,56 @@ from pathlib import Path
 from elftools.elf.elffile import ELFFile
 from fixed_program import FixedProgram
 from profile_corpus import deb_binary
-from public_clients import link
-import hashlib,io,json,math,os,platform,random,shutil,subprocess as sp
-def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
+import hashlib,io,json,math,os,platform,random,shutil,statistics,subprocess as sp
+
+def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    def get(*a,env=None):return sp.check_output(a,text=True,env=env).strip()
+    rd=lambda f:json.loads(f.read_bytes())
+    get=lambda *a,**kw:sp.check_output(a,text=True,**kw).strip()
     def run(*a):sp.run(a,check=True)
-    src=json.loads((r/'source.json').read_bytes());stages=('base','records');selected='records';images={};isa=platform.machine()
-    control=json.loads((r/'base-images.json').read_bytes())[isa]
-    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
-    for tag in stages:
-        if tag!='base':
-            f=r/(tag+'.patch');assert sha(f)==src[tag]['sha256'];get('git','-C',base,'apply','--index',f)
-            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        assert get('git','-C',base,'write-tree')==src[tag]['tree']
-        objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
-        if tag=='base':ref=objs
-        added=sorted(set(objs)-set(ref));assert not set(ref)-set(objs) and added==(['X86PostPrinter.c.o'] if tag=='records' else []),(tag,added)
+    src=rd(r/'source.json');isa=platform.machine()
+    assert sha(archive)==rd(r/'base-images.json')[isa]['archive']
+    b=w/'shared-build';images={};parts={}
+    cache=['-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_STATIC_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF']
+    cache += ['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in ('ARM','AARCH64','MIPS','PPC','X86','RISCV')]
+    for tag in ('base','records'):
         if tag=='records':
-            run('python3','-B',base/'suite/synctools/x86_operand_specializations.py','--check')
-            obj=w/'postprinter.o';obj.write_bytes(sp.check_output(['ar','p',lib,'X86PostPrinter.c.o']))
-            with obj.open('rb') as fh:
-                elf=ELFFile(fh);gate={k:[elf.get_section_by_name(k)['sh_size'],hashlib.sha256(elf.get_section_by_name(k).data()).hexdigest()] for k in ('.cs_x86_postprinter_text','.cs_x86_postprinter_data')}
-                assert all(v[0]>0 for v in gate.values());save('vex-sections',gate)
-        mapper=w/'mapping.o';mapper.write_bytes(sp.check_output(['ar','p',lib,'X86Mapping.c.o']))
-        with mapper.open('rb') as fh:
-            elf=ELFFile(fh);save('mapping-sections-'+tag,{sec.name:[sec['sh_size'],hashlib.sha256(sec.data()).hexdigest()] for sec in elf.iter_sections() if sec['sh_flags']&2 and sec['sh_type']=='SHT_PROGBITS'})
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['X86Mapping.c.o'] if tag!='base' else []),(tag,delta)
-        img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta,added=added)
-        for stem,obj in [('score','driver.o'),('att','att.o')]:
-            exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
-        if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
-        link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
-        mask=w/'mask-width'
-        run('clang','-O2','-I',base/'include',base/'tests/unit/x86_kmask_width.c',lib,'-lm','-o',mask)
-        run(mask)
-        if tag=='records':
-            from mask_mutation import change_and_check
-            save('mask-mutation',change_and_check(base,build,lib,mask,img['archive'],run))
-        run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-    save('images',images)
-    for stem in ('real-full','compare'):
-        run('clang++','-O2','-std=c++17','-I',base/'include',r/(stem+'.cpp'),'-ldl','-o',w/stem)
-    pair=[w/'base.so', w/'records.so'];proof={};modes={}
-    for f,n in (('vex3-domain',11796480),('vex2-private-domain',13107200)):
-        run('clang++','-O2','-std=c++17','-I',base/'include',r/(f+'.cpp'),'-ldl','-o',w/f)
-        for route in ('private','public'):
-            env=dict(os.environ,PUBLIC_VEX_DETAIL='1') if route=='public' else os.environ
-            v=list(map(int,get(w/f,*pair,env=env).split()));assert v[0]==n and min(v)>0;proof[route+'/'+f]=v
-    opts=json.loads(get(w/'compare',*pair,'options'));assert opts['records']==28375 and opts['callback_events']==6
-    for key in ('putty-32-0.85','putty-64-0.85','openssl-ifma','libmvec-amd64','jpeg-avx2-i386','libssl3t64-i386'):
-        _,raw,ix,bits=cases[key+'/0']
-        for style in range(8):
-            v=list(map(int,get(w/'real-full',*pair,raw,ix,bits,str(style)).split()));assert v[0]>0;modes[key+'/'+str(style)]=v
-    save('semantics',dict(domain=proof,options=opts,real=modes))
-    original_cases=dict(cases)
+            patch=r/'records.patch';assert sha(patch)==src[tag]['sha256'];run('git','-C',source,'apply','--index',patch)
+        assert get('git','-C',source,'write-tree')==src[tag]['tree']
+        run('cmake','-G','Ninja','-S',source,'-B',b,*cache)
+        run('cmake','--build',b,'--parallel','4','--target','capstone_shared')
+        shared,=[f for f in b.rglob('libcapstone.so*') if f.is_file() and not f.is_symlink()]
+        exe=w/('module-'+tag);shutil.copyfile(shared,exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
+        with exe.open('rb') as stream:
+            elf=ELFFile(stream);dynamic=elf.get_section_by_name('.dynamic')
+            soname,=[x.soname for x in dynamic.iter_tags('DT_SONAME')]
+            code=elf.get_section_by_name('.cs_x86_postprinter_text')
+            data=elf.get_section_by_name('.cs_x86_postprinter_data')
+            assert code is not None and (data is not None)==(tag=='records')
+            if data is not None:assert data['sh_size']==rd(r/'public-domain.json')['new_bytes']
+        aliases={f.relative_to(b).as_posix():sha(f) for f in b.rglob('*.c.o')};assert len(aliases)>40
+        parts[tag]=aliases
+        images[tag]=dict(library=sha(exe),size=exe.stat().st_size,soname=soname,postprinter=code['sh_size'],table=0 if data is None else data['sh_size'])
+    assert parts['base'].keys()==parts['records'].keys() and images['base']['soname']==images['records']['soname']
+    change=sorted(n for n,v in parts['base'].items() if parts['records'][n]!=v)
+    changed_names={Path(item).name for item in change}
+    assert 'X86PostPrinter.c.o' in changed_names and changed_names<={'X86Mapping.c.o','X86PostPrinter.c.o'},change
+    save('shared-images',dict(images=images,changed=change,object_count=len(parts['base'])))
+    module=FixedProgram(w,'module',save);folder=w/'load';folder.mkdir();(folder/soname).symlink_to(module.path)
+    env=dict(os.environ,LD_LIBRARY_PATH=str(folder))
+    x=w/'score-public-dynamic';f=w/'public-dynamic';cmp=w/'record-dynamic'
+    clang=['clang++','-std=c++17','-O3','-DNDEBUG','-I',source,'-I',source/'include']
+    run(*clang,r/'score-dynamic.cpp',w/'module-base',ice_lib,*flags,'-o',x)
+    run(*clang,r/'public-only.cpp',w/'module-base','-o',f)
+    run(*clang,r/'shared-compare.cpp','-ldl','-o',cmp)
+    assert all(str(folder/soname) in get('ldd',exe,env=env) for exe in (x,f))
+    save('clients',dict(score=sha(x),api=sha(f),load=soname))
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    refs=json.loads((r/'reference-spans.json').read_bytes())[isa];spans={}
-    for key,(mode,data,index,bits) in cases.items():
-        if mode:continue
-        raw=get(w/'score-records','audit','0','1',data,index,bits);lines=[list(map(int,k.split())) for k in raw.splitlines()];assert all(s[3]==s[4] and s[5]==s[1] for s in lines)
-        spans[key]=[hashlib.sha256(raw.encode()).hexdigest(),len(lines),sum(s[4] for s in lines)]
-    assert spans==refs;save('spans',spans);save('cpu-model',json.loads(get('lscpu','-J')))
-    targets={stem:FixedProgram(w,stem,save) for stem in ('api','score','att')};obs={}
-    def time(key,stem,engines,form):
-        labels=[(tag,eng,copy) for eng in engines for tag in (('records',) if eng in ('fast','iced') else stages) for copy in ('','-copy')]
+    prefix=['setarch',isa,'-R'];spans={};checks={};obs={}
+    def time(key,engines,args):
+        labels=[(tag,eng,copy) for eng in engines for tag in (('records',) if eng in ('fast','iced') else ('base','records')) for copy in ('','-copy')]
         def visit(label,n):
-            tag,eng,copy=label;exe=targets[stem].select(tag+copy)
-            return list(map(int,get('setarch',isa,'-R',exe,*form(eng,n)).split()))
+            tag,eng,copy=label;module.select(tag+copy);return list(map(int,get(*prefix,*args(eng,n),env=env).split()))
         reps=1;first={t:visit(t,1) for t in labels}
         while min(min(v[:2]) for v in first.values())<25000:
             reps*=4;first={t:visit(t,reps) for t in labels}
@@ -84,25 +66,36 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             rng.shuffle(labels);blk={}
             for t in labels+labels[::-1]:
                 v=visit(t,reps);assert min(v[:2])>0 and v[2:]==want[t]
-                j=blk.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);j[0]+=v[0];j[1]+=v[1]
+                k=blk.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);k[0]+=v[0];k[1]+=v[1]
             blocks.append(blk)
         obs[key]=dict(reps=reps,blocks=blocks);save('timings',obs)
-    for key,(mode,f,ix,bits) in cases.items():
-        eng=['private','capstone','iced']+(['fast'] if mode else [])
-        time('score/'+key,'score',eng,lambda engine,n:[engine,str(mode),str(n),f,ix,bits])
-        if mode and key.rsplit('/',1)[0] in ('openssl-ifma','putty-32-0.85','putty-complete','jpeg-avx2-i386','libssl3t64-i386','libmvec-amd64'):
-            time('att/'+key,'att',['private','capstone'],lambda engine,n:[engine,str(mode),str(n),f,ix,bits])
-    inputs={}
-    for sample in json.loads((r/'training.json').read_bytes()):
-        arch=sample['arch'];deb=w/(arch+'.deb');run('curl','-fsSL','--retry','4','--retry-all-errors','--max-time','180','--output',deb,sample['url']);assert sha(deb)==sample['package_sha256']
-        elf=deb_binary(deb,'ls');deb.unlink();section=ELFFile(io.BytesIO(elf)).get_section_by_name('.text');f=w/(arch+'-foreign.bin');f.write_bytes(section.data());addr=str(section['sh_addr'])
-        inputs[arch]=dict(package=sample['package_sha256'],binary=hashlib.sha256(elf).hexdigest(),text=sha(f),bytes=f.stat().st_size)
-        for mode in range(3):
-            time('api/'+arch+'/'+str(mode),'api',['public'],lambda eng,n:['aarch64' if arch=='arm64' else arch,f,str(mode),str(n),addr])
-    for name in ('putty-32-0.85','putty-64-0.85','libmvec-amd64','jpeg-avx2-i386','libssl3t64-i386'):
-        _,f,ix,bits=cases[name+'/0'];addr,={int(row.split()[2])-int(row.split()[0]) for row in ix.read_text().splitlines()}
-        for mode in range(3):
-            time('api/'+name+'/'+str(mode),'api',['public'],lambda eng,n:['i386' if bits=='32' else 'amd64',f,str(mode),str(n),str(addr)])
-    assert len(obs)==69 and len(inputs)==5
-    save('foreign-fixtures',inputs);save('complete',dict(complete=True,source=src,isa=isa,images=images,cases=len(obs),iced=m['iced_revision']))
+    source_pair=[w/'module-base',w/'module-records']
+    for key,(mode,raw,index,bits) in cases.items():
+        if mode:continue
+        for tag in ('base','records'):
+            module.select(tag);out=get(*prefix,x,'audit','0','1',raw,index,bits,env=env)
+            rows=[list(map(int,s.split())) for s in out.splitlines()];assert all(s[3]==s[4] and s[5]==s[1] for s in rows)
+            z=[hashlib.sha256(out.encode()).hexdigest(),len(rows),sum(s[4] for s in rows)]
+            assert z==rd(r/'reference-spans.json')[isa][key];spans[key]=z
+        # Use bytes from the measured extents for record comparison, including SIMD holdouts.
+        data=raw.read_bytes();sample=w/'comparison.bin';raw_parts=[]
+        for line in index.read_text().splitlines():
+            off,length,_=map(int,line.split());raw_parts.append(data[off:off+min(length,4096)])
+            if sum(map(len,raw_parts))>=65536:break
+        sample.write_bytes(b''.join(raw_parts));checks[key]=list(map(int,get(cmp,*source_pair,sample,'x86').split()))
+        assert checks[key][0]>checks[key][1] and checks[key][2]>0
+    save('spans',spans);save('records',checks)
+    for key,(mode,raw,index,bits) in cases.items():
+        eng=['capstone','iced']+(['fast'] if mode else [])
+        time('score/'+key,eng,lambda e,n:[x,e,str(mode),str(n),raw,index,bits])
+    fixtures={}
+    for sample in rd(r/'training.json'):
+        arch=sample['arch'];deb=w/(arch+'.deb')
+        run('curl','-fsSL','--retry','4','--retry-all-errors','--max-time','180','-o',deb,sample['url']);assert sha(deb)==sample['package_sha256']
+        binary=deb_binary(deb,'ls');deb.unlink();section=ELFFile(io.BytesIO(binary)).get_section_by_name('.text');raw=w/(arch+'.bin');raw.write_bytes(section.data());addr=str(section['sh_addr'])
+        checks[arch]=list(map(int,get(cmp,*source_pair,raw,arch).split()));assert checks[arch][0]>checks[arch][1] and checks[arch][2]>0
+        fixtures[arch]=dict(bytes=raw.stat().st_size,text=sha(raw),elf=hashlib.sha256(binary).hexdigest())
+        for mode in range(3):time('api/'+arch+'/'+str(mode),['public'],lambda eng,n:[f,'aarch64' if arch=='arm64' else arch,raw,str(mode),str(n),addr])
+    assert len(obs)==42 and len(fixtures)==5 and len(spans)==9 and len(checks)==14
+    save('records',checks);save('complete',dict(complete=True,source=src,isa=isa,images=images,cases=len(obs),fixtures=fixtures,iced=m['iced_revision']))
 

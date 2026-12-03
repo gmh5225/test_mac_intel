@@ -1,21 +1,22 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 11c3f0f63536fa03786dee8d603b39c59e31e7e2..d3c5e5afb2018c3913d659c771071e84f7c73f04 100644
+index 11c3f0f63536fa03786dee8d603b39c59e31e7e2..f14d9733d17403a4168fefa09155fdc6e8e30464 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1172,6 +1172,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-    AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-     target_compile_definitions(capstone_build_settings INTERFACE
-         "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
-+    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND NOT CAPSTONE_X86_ATT_DISABLE)
-+        list(APPEND ALL_SOURCES "$<$<CONFIG:Release>:arch/X86/X86PostPrinter.c>")
-+        set_property(SOURCE arch/X86/X86Mapping.c arch/X86/X86PostPrinter.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_SHARED_POSTPRINTER>")
-+        set_property(SOURCE arch/X86/X86PostPrinter.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX_PLAIN_DETAIL>")
-+    endif()
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
-         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
+@@ -599,6 +599,14 @@ if(CAPSTONE_X86_SUPPORT)
+         set(capstone_x86_postprinter arch/X86/X86PostPrinter.c)
+         set_property(SOURCE arch/X86/X86Mapping.c ${capstone_x86_postprinter} APPEND
+                      PROPERTY COMPILE_DEFINITIONS CAPSTONE_X86_SHARED_POSTPRINTER)
++        if(NOT CAPSTONE_BUILD_STATIC_LIBS AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_X86_ATT_DISABLE
++           AND capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
++           AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
++           AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
++           AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
++            set_property(SOURCE ${capstone_x86_postprinter} APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX_PLAIN_DETAIL>")
++        endif()
+     endif()
+     set(SOURCES_X86
+         arch/X86/X86Disassembler.c
 diff --git a/arch/X86/X86GenVexPlainDetail.inc b/arch/X86/X86GenVexPlainDetail.inc
 new file mode 100644
 index 0000000000000000000000000000000000000000..9afcd41c0734645b962b2006646a7aa1045a5942
