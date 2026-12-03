@@ -37,9 +37,10 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
             exports=sorted(s.name for s in elf.get_section_by_name('.dynsym').iter_symbols() if s['st_shndx']!='SHN_UNDEF' and s['st_info']['bind'] in ('STB_GLOBAL','STB_WEAK') and s['st_other']['visibility'] in ('STV_DEFAULT','STV_PROTECTED') and s.name)
             assert 'cs_disasm_iter' in exports
         jumps=get('objdump','-d','--disassemble=cs_decode_full_insn',exe)
-        reached=[s for s in readers if '<'+s+'>' in jumps]
-        assert 'cs_decode_full_insn>:' in jumps and reached==readers and 'X86_decodePublicRecord' not in names
         into=get('objdump','-d','--disassemble=cs_disasm_iter',exe)
+        reached=[s for s in readers if '<'+s+'>' in into]
+        assert 'cs_decode_full_insn>:' in jumps and reached==readers and 'X86_decodePublicRecord' not in names
+        assert not any('<'+s+'>' in jumps for s in readers)
         assert '<cs_decode_full_insn>' in into and ('<X86_readPackedScanRecord>' in into)==active
         vexjumps=get('objdump','-d','--disassemble=X86_decodeOutputMiss64',exe) if active else ''
         assert ('X86_writeVexOutputMiss' in names)==active and ('<X86_writeVexOutputMiss>' in vexjumps)==active
@@ -90,6 +91,27 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
             blocks.append(blk)
         obs[key]=dict(reps=reps,blocks=blocks);save('timings',obs)
     source_pair=[w/'module-base',w/'module-records']
+    opcheck=w/'option-iterator'
+    run('clang','-std=c11','-O2','-I',source/'include',source/'tests/unit/text_option.c',w/'module-base','-o',opcheck)
+    options={}
+    for tag in ('base','records'):
+        module.select(tag);options[tag]=get(opcheck,env=env)
+    assert options=={'base':'','records':''}
+    if isa=='x86_64':
+        opt_header=source/'cs_disasm_internal.h';good_header=opt_header.read_text()
+        good_call='r = X86_decodeFixedRecord32(handle, *code, *size, insn, &insn_size);'
+        assert good_header.count(good_call)==1
+        try:
+            opt_header.write_text(good_header.replace(good_call,'r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);'))
+            run('cmake','--build',b,'--target','capstone_shared','--parallel','4')
+            assert sha(shared)!=images['records']['library']
+            bad=sp.run([opcheck],env=dict(env,LD_LIBRARY_PATH=str(shared.parent)),capture_output=True,text=True)
+            assert bad.returncode==1 and 'iterator follows syntax changes on the same handle' in bad.stderr,(bad.returncode,bad.stderr)
+            options['mutated_syntax_detected']=True
+        finally:
+            opt_header.write_text(good_header);run('cmake','--build',b,'--target','capstone_shared','--parallel','4');assert sha(shared)==images['records']['library']
+    save('option-routes',options)
+
     proof={};opt_env=dict(env,PUBLIC_VEX_DETAIL='1')
     probe=w/'prefix-contract';run(*clang,r/'prefix.cpp','-ldl','-o',probe)
     receipt={'normal':get(probe,*source_pair),'mutant':None}

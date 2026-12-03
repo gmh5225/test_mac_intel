@@ -1,7 +1,7 @@
-name: Independently compare native shared output and complete real CPython SQLite bzip2 and LZMA PE32 records on four runners
+name: Test option-selected native records, protected output transitions and complete PE32 applications against the published six-backend library
 on:
   push:
-    branches: [codex/shared-native-real-pe32]
+    branches: [codex/option-record-real-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-native-real-pe32-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: option-record-real-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
