@@ -1,7 +1,7 @@
-name: Benchmark true i386 register-call and jump decoding with complete PE32 sections, real-mode firmware and foreign programs
+name: Verify register CALL and JMP on the qualified AT-and-T and vector-output tree across four full-program runners
 on:
   push:
-    branches: [codex/verified-indirect-targets]
+    branches: [codex/integrated-indirect-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: verified-indirect-targets-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: integrated-indirect-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
