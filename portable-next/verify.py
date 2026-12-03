@@ -56,7 +56,7 @@ try:
                 baseline_members=objects
             else:
                 changes={k for k in objects.keys()|baseline_members.keys() if objects.get(k)!=baseline_members.get(k)}
-                allowed={'PPCMapping.c.o','PPCInstPrinter.c.o'}
+                allowed={'PPCMapping.c.o','AliasMapping.c.o'}
                 assert list(objects)==list(baseline_members) and changes<=allowed,(profile,changes)
                 if os.uname().machine!='aarch64' or profile=='diet':assert current_hash==original_hash
         if sys.platform.startswith('linux') and profile in ('gcc','clang'):

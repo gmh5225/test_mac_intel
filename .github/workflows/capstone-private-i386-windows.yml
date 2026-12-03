@@ -1,7 +1,7 @@
-name: Verify PowerPC alias indexing under eight portable configurations with both static and shared libraries
+name: Check shared PPC lookup through eight compiler and API configurations with the generated trie
 on:
   push:
-    branches: [codex/powerpc-index-configs]
+    branches: [codex/powerpc-trie-configs]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: powerpc-index-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: powerpc-trie-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
