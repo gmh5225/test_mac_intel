@@ -22,6 +22,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         att=w/('att-'+stage)
         sp.run(['clang++',w/'att.o',lib,ice_lib,*flags,'-o',att],check=True)
         shutil.copyfile(att,w/('att-'+stage+'-copy'))
+        thumb=w/('thumb-'+stage)
+        sp.run(['clang++','-O3','-std=c++17','-I',base/'include',r/'thumb.cpp',lib,*flags,'-o',thumb],check=True)
+        shutil.copy2(thumb,w/('thumb-'+stage+'-copy'))
         foreign=w/('foreign-'+stage)
         sp.run(['clang++','-O3','-std=c++17','-I',base/'include',r/'split-timing.cpp',lib,*flags,'-o',foreign],check=True)
         shutil.copyfile(foreign,w/('foreign-'+stage+'-copy'))
@@ -102,7 +105,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta=={'X86Vex32Output.c.o'},(a,b,delta)
+        assert delta=={'ARMDisassembler.c.o'},(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
@@ -111,6 +114,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     public_clients.compare(w,cases,save,stages)
     from foreign_program import compare
     compare(r,w,save)
+    import thumb_program
+    thumb_program.compare(r,w,save)
     target=FixedProgram(w,'score',save);affinity=['setarch',platform.machine(),'-R'];cycles={}
     for case,(mode,f,index,bits)in cases.items():
         engines=('capstone','private','iced','fast')if mode else ('capstone','private','iced')
