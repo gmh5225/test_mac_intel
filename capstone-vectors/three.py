@@ -64,8 +64,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     key='/'.join([stem,api,name,str(mode)]);tags=[stage+suf for stage in stages for suf in ('','-copy')]
                     def visit(tag,n):
                         exe=fixed.select(tag);return list(map(int,get('setarch',platform.machine(),'-R',exe,api,str(mode),str(n),f,index,bits).split()))
-                    one=visit('base',1);assert one[0]>0
-                    reps=max(1,math.ceil(5e6/one[0]));want=visit('base',reps)[2:];blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+key)
+                    pilot=1
+                    one=visit('base',pilot)
+                    while min(one[:2])<25000:
+                        pilot*=4
+                        one=visit('base',pilot)
+                    reps=max(1,math.ceil(5e6*pilot/one[0]));want=visit('base',reps)[2:];blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+key)
                     for _ in range(17):
                         rng.shuffle(tags);block={}
                         for tag in tags+tags[::-1]:

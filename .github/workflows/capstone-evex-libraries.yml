@@ -1,7 +1,7 @@
-name: Measure both calling conventions through the released standalone x86 public iterator with exact disassembly, 16-bit, PE32, SIMD and AT&T controls
+name: Calibrate short public record samples across multiple timer ticks and retest both fixed-record conventions
 on:
   push:
-    branches: [codex/standalone-public-record-calls]
+    branches: [codex/public-record-clock-scale]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: standalone-public-record-calls-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-record-clock-scale-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
