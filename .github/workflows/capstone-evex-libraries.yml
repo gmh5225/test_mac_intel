@@ -1,7 +1,7 @@
-name: Measure feature-gated Thumb decoding on real Debian JPEG NEON code with V8, M-class, x86 and other architecture controls
+name: Check the Thumb MVE opcode projection in all four feature modes on Debian libjpeg with mixed public and foreign clients
 on:
   push:
-    branches: [codex/thumb-jpeg-programs]
+    branches: [codex/thumb-mve-prefix-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: thumb-jpeg-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: thumb-mve-prefix-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

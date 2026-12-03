@@ -1,28 +1,43 @@
 diff --git a/arch/ARM/ARMGenDirectDecoder.inc b/arch/ARM/ARMGenDirectDecoder.inc
-index 5c79df8c4afccffc71751cde21d633d7dbcc1b33..eebc7b9be69d24ff954e5cf9b0bc9c88f5dfdfc7 100644
+index 5c79df8c4afccffc71751cde21d633d7dbcc1b33..c212d8f3c84758d403c2995369cdbf538bd16481 100644
 --- a/arch/ARM/ARMGenDirectDecoder.inc
 +++ b/arch/ARM/ARMGenDirectDecoder.inc
-@@ -44801,7 +44801,14 @@ static DecodeStatus directInstruction_4(const uint8_t *Table, MCInst *MI, uint32
- 
- 	if (Table == DecoderTableCoProc32) return direct_DecoderTableCoProc32(MI, insn, Address, Decoder);
- 
--	if (Table == DecoderTableMVE32) return direct_DecoderTableMVE32(MI, insn, Address, Decoder);
-+	if (Table == DecoderTableMVE32) {
-+		if (!checkDecoderPredicate(MI, 22) &&
-+		    !checkDecoderPredicate(MI, 23) &&
-+		    !checkDecoderPredicate(MI, 24) &&
-+		    !checkDecoderPredicate(MI, 25))
-+			return MCDisassembler_Fail;
-+		return direct_DecoderTableMVE32(MI, insn, Address, Decoder);
-+	}
- 
- 	if (Table == DecoderTableNEONData32) return direct_DecoderTableNEONData32(MI, insn, Address, Decoder);
- 
+@@ -4988,6 +4988,11 @@ static DecodeStatus direct_DecoderTableMVE32(MCInst *MI, uint32_t insn, uint64_t
+ 	unsigned Opc, DecodeIdx;
+ 	bool DecodeComplete;
+ 	(void)CurFieldValue;
++	if (!checkDecoderPredicate(MI, 22) &&
++	    !checkDecoderPredicate(MI, 23) &&
++	    !checkDecoderPredicate(MI, 24) &&
++	    ((insn & UINT32_C(0xffc00f7f)) != UINT32_C(0xee000b10) || !checkDecoderPredicate(MI, 25)))
++		return MCDisassembler_Fail;
+ 	goto L0;
+ L0:;
+ 	CurFieldValue = fieldFromInstruction_4(insn, 25, 3);
 diff --git a/suite/synctools/fixed_len_decoder.py b/suite/synctools/fixed_len_decoder.py
-index 09bd1aa722f564d0e04e3ff89d0df6f29b4f4137..5387dfcd1e2f468598c0325b815178ad58d944af 100644
+index 09bd1aa722f564d0e04e3ff89d0df6f29b4f4137..c354e49879850115f9171afb76a30b85317652fa 100644
 --- a/suite/synctools/fixed_len_decoder.py
 +++ b/suite/synctools/fixed_len_decoder.py
-@@ -195,6 +195,27 @@ def observable_field_values(nodes, offset, bits):
+@@ -146,7 +146,7 @@ def successors(n):
+     return [n.end] + ([] if n.target is None else [n.target])
+ 
+ 
+-def observable_field_values(nodes, offset, bits):
++def observable_field_values(nodes, offset, bits, disabled_predicates=()):
+     """Admit every value of the selected bits that could reach an MCInst mutation."""
+     result = set()
+     selected = ((1 << bits) - 1) << offset
+@@ -165,6 +165,9 @@ def observable_field_values(nodes, offset, bits):
+                 break
+             if node.op == 'Fail':
+                 continue
++            if node.op == 'CheckPredicate' and node.args[0] in disabled_predicates:
++                pending.append((node.target, field))
++                continue
+             if node.op == 'ExtractField':
+                 pending.append((node.end, node.args))
+                 continue
+@@ -195,6 +198,59 @@ def observable_field_values(nodes, offset, bits):
      return result
  
  
@@ -47,42 +62,46 @@ index 09bd1aa722f564d0e04e3ff89d0df6f29b4f4137..5387dfcd1e2f468598c0325b815178ad
 +    return sorted(predicates)
 +
 +
++def mve_entry(nodes):
++    """Reject words that cannot reach any decoder under the enabled predicates."""
++    predicates = entry_predicates(nodes)
++    if not predicates:
++        return []
++    # A predicate can be the only one enabled. Preserve fixed opcode bits
++    # shared by every Decode or TryDecode still reachable in that case.
++    candidates = []
++    for predicate in predicates:
++        disabled = set(predicates) - {predicate}
++        mask = expected = 0
++        for offset in range(0, 32, 4):
++            values = observable_field_values(nodes, offset, 4, disabled)
++            if not values:
++                break
++            common = 15
++            first = min(values)
++            for value in values:
++                common &= ~(first ^ value)
++            mask |= common << offset
++            expected |= (first & common) << offset
++        else:
++            candidates.append((bin(mask).count("1"), predicate, mask, expected))
++    if not candidates:
++        return []
++    _, narrow, mask, expected = max(candidates)
++    tests = [f"!checkDecoderPredicate(MI, {p})" for p in predicates if p != narrow]
++    word = f"(insn & UINT32_C(0x{mask:08x})) != UINT32_C(0x{expected:08x})"
++    tests.append(f"({word} || !checkDecoderPredicate(MI, {narrow}))")
++    return ["\tif (" + " &&\n\t    ".join(tests) + ")", "\t\treturn MCDisassembler_Fail;"]
++
++
  def primary_opcode_mask(nodes):
      """A top-level miss must reach Fail without modifying the instruction."""
      root = nodes[0]
-@@ -440,6 +461,7 @@ def main():
-         counts = []
-         extension_majors = 0
-         ppc_extension_majors = 0
-+        mve_predicates = []
-         for name, body in tables:
-             encoded_width = int(name[-2:])
-             require(encoded_width in inputs, "Unsupported instruction width")
-@@ -450,6 +472,8 @@ def main():
-                 "Review changed decoder input width before regenerating",
-             )
-             nodes = parse(body)
-+            if arch == "ARM" and name == "DecoderTableMVE32":
-+                mve_predicates = entry_predicates(nodes)
-             if arch == "RISCV" and name == "DecoderTable32":
-                 riscv_base = nodes
-             if arch == "RISCV" and encoded_width == 32 and name != "DecoderTable32":
-@@ -489,6 +513,18 @@ def main():
-                 "{",
-             ]
-             for name in selected:
-+                if name == "DecoderTableMVE32" and mve_predicates:
-+                    # All predicates are pure. With none enabled the table can
-+                    # return Fail without reading fields or changing the MCInst.
-+                    disabled = " &&\n\t\t    ".join(
-+                        f"!checkDecoderPredicate(MI, {predicate})" for predicate in mve_predicates
-+                    )
-+                    output.append(
-+                        f"\tif (Table == {name}) {{\n\t\tif ({disabled})\n"
-+                        f"\t\t\treturn MCDisassembler_Fail;\n"
-+                        f"\t\treturn direct_{name}(MI, insn, Address, Decoder);\n\t}}"
-+                    )
-+                    continue
-                 output.append(
-                     f"\tif (Table == {name}) return direct_{name}(MI, insn, Address, Decoder);"
-                 )
+@@ -284,6 +340,7 @@ def emit(name, nodes, width, w, compressed=False):
+         "\tbool DecodeComplete;",
+         "\t(void)CurFieldValue;",
+         *(riscv_compressed_entry(nodes, groups) if compressed else []),
++        *(mve_entry(nodes) if name == "DecoderTableMVE32" else []),
+         "\tgoto L0;",
+     ]
+ 

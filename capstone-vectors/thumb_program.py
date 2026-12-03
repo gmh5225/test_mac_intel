@@ -8,7 +8,7 @@ def compare(r,w,save):
     idx.write_text(''.join(f"{reg['offset']} {reg['bytes']}\n" for reg in ref['regions']))
     target=FixedProgram(w,'thumb',save);aff=['setarch',platform.machine(),'-R']
     tags=['base','base-copy','records','records-copy'];obs={}
-    for mode in (0,32,64):
+    for mode in (0,32,64,96):
         for style in (0,1,2):
             name=f'{mode}/{style}'
             def visit(tag,n):return list(map(int,sp.check_output([*aff,target.select(tag),binary,idx,str(mode),str(style),str(n)],text=True).split()))
