@@ -1,5 +1,22 @@
 {
   "dev": "2d6ef5a2223b95e869122275cdfaca5d99e88954",
   "checkout": "ac138cc5f66c6eb8711605674d12de72fdf21484",
-  "dev_gitlink": "ac138cc5f66c6eb8711605674d12de72fdf21484"
+  "dev_gitlink": "ac138cc5f66c6eb8711605674d12de72fdf21484",
+  "variants": {
+    "base": {
+      "commit": "ac138cc5f66c6eb8711605674d12de72fdf21484",
+      "tree": "6e509c411c97c921718730de2a97c2fd4f0dfd33",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "acc": {
+      "commit": "b3d9bd2c5d04cbb0328b8c7987155d9141fecebb",
+      "tree": "777a52fd37e00e3ee0ee1b4b36d98ee6b3ed5258",
+      "sha256": "63a8c2839253ee0a24ae13b14ab6bb2837a1ed46d8b39c159015cbacdc1510e4"
+    },
+    "output": {
+      "commit": "5171296fa76db5aaf0a33c948ab70f00420a6331",
+      "tree": "4dec06c3da9c42f26706e0d3904c5f2924e02fe4",
+      "sha256": "7709fb41e93b7eef7cf40b37e846cd133f89489e703ddfc7b73f844a7e8c3730"
+    }
+  }
 }

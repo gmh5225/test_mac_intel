@@ -1,7 +1,7 @@
-name: Verify the published NeverD dev Decoder on real x86 and five other targets with the current LLVM fork built from source
+name: Measure real NeverD Decoder Intel and ATT throughput on both PE bitnesses and SIMD using latest fork LLVM sources
 on:
   push:
-    branches: [codex/neverd-dev-decoder-integration]
+    branches: [codex/neverd-decoder-throughput]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -14,6 +14,9 @@ jobs:
           - os: ubuntu-24.04
             cc: clang
             replica: 2
+          - os: ubuntu-24.04
+            cc: clang
+            replica: 3
           - os: ubuntu-24.04-arm
             cc: clang
             replica: 2
@@ -74,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-dev-decoder-integration-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-decoder-throughput-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

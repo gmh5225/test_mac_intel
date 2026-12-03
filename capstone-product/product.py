@@ -43,21 +43,71 @@ try:
     assert 'NEVERD_LLVM_PREBUILT:BOOL=OFF' in (b/'CMakeCache.txt').read_text()
     command(['clang++','-fsyntax-only','-std=c++20','-I',nd/'include','-I',ll/'llvm/include','-I',b/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp',nd/'capstone-public.cpp'],'syntax',nd)
     targets=['NeverDX86DecodeDetailTests','NeverDX86MpxEncodingTests','NeverDX86NoIndexAddressTests']
-    command([sys.executable,nd/'scripts/build.py',b,'--target','LLVMSwiftDemangle','capstone-product','capstone-reference',*targets,'--parallel','4'],'build',nd)
-    command(['ctest','--test-dir',b,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',out/'tests.xml','-L','^('+'|'.join(targets)+')$'],'tests',nd)
-    tests=ET.parse(out/'tests.xml').findall('.//testcase');assert tests and not any(t.find('failure') is not None or t.find('error') is not None for t in tests)
-    prod,=b.rglob('capstone-product');ref,=b.rglob('capstone-reference')
-    syms=get('nm','--defined-only',prod);assert all(' '+k in syms for k in ('X86_scanNativeBatch','X86_disasmIterText','cs_disasm_iter'))
-    rows={}
-    for c in cases:
+    import random
+    from fixed_program import FixedProgram
+    def args(c,mode,reps):
         sel=c['selector'];arch=str(sel) if sel in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[sel]
-        for mode in (range(6) if sel in (32,64) else range(3)):
-            args=[c['path'],arch,str(mode),'1']+([c['intervals']] if 'intervals' in c else [])
-            v=list(map(int,get(prod,*args).split()));need=sel in (32,64) and mode in (1,2,4,5)
-            q=list(map(int,get(ref,*args,env=dict(os.environ,VERIFY_PUBLIC_TEXT=str(int(need)))).split()))
-            assert len(v)==len(q)==5 and v[1]>0 and v[1:]==q[1:],(c['name'],mode,v,q)
-            rows[c['name']+'/'+str(mode)]=v[1:];save('records',rows)
-    assert len(rows)==69;save('complete',dict(complete=True,source=m,llvm=llvm,isa=platform.machine(),records=len(rows),samples=len(cases),tests=len(tests),skipped=sum(t.find('skipped') is not None for t in tests),product=sha(prod.read_bytes()),oracle=sha(ref.read_bytes())))
+        return [c['path'],arch,str(mode),str(reps)]+([c['intervals']] if 'intervals' in c else [])
+    scores={};images={};counts={};tests_by_stage={};stages=tuple(m['variants']);assert stages==('base','acc','output')
+    for stage,spec in m['variants'].items():
+        git(cs,'read-tree','--reset','-u',m['checkout'])
+        if stage!='base':
+            patch=r/(stage+'.patch');assert sha(patch.read_bytes())==spec['sha256']
+            command(['git','apply','--index',patch],'apply-'+stage,cs)
+        assert git(cs,'write-tree')==spec['tree'] and not git(cs,'diff','--name-only')
+        command([sys.executable,nd/'scripts/build.py',b,'--target','LLVMSwiftDemangle','capstone-product','capstone-reference',*targets,'--parallel','4'],'build-'+stage,nd)
+        assert git(cs,'write-tree')==spec['tree'] and not git(cs,'diff','--name-only') and git(ll,'rev-parse','HEAD')==llvm
+        xml=out/(stage+'.xml')
+        command(['ctest','--test-dir',b,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',xml,'-L','^('+'|'.join(targets)+')$'],'tests-'+stage,nd)
+        tests=ET.parse(xml).findall('.//testcase')
+        assert len(tests)==43 and not any(t.find('failure') is not None or t.find('error') is not None for t in tests)
+        tests_by_stage[stage]=[t.get('name') for t in tests if t.find('skipped') is not None]
+        prod,=b.rglob('capstone-product');ref,=b.rglob('capstone-reference');lib,=b.rglob('libcapstone.a')
+        syms=get('nm','--defined-only',prod);assert all(' '+k in syms for k in ('X86_scanNativeBatch','X86_disasmIterText','cs_disasm_iter'))
+        members=get('ar','t',lib).splitlines();assert len(members)==len(set(members))
+        # Record object identities independent of the linker's executable build ID.
+        objects={k:sha(sp.check_output(['ar','p',lib,k])) for k in members}
+        if stage=='base':base_objects=objects
+        changed=sorted(k for k in objects if objects[k]!=base_objects[k]);assert objects.keys()==base_objects.keys()
+        images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
+        save('images',images)
+        for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
+        rows={}
+        for c in cases:
+            sel=c['selector']
+            for mode in (range(6) if sel in (32,64) else range(3)):
+                key=c['name']+'/'+str(mode);arg=args(c,mode,1);need=sel in (32,64) and mode in (1,2,4,5)
+                v=list(map(int,get(prod,*arg).split()));q=list(map(int,get(ref,*arg,env=dict(os.environ,VERIFY_PUBLIC_TEXT=str(int(need)))).split()))
+                assert len(v)==len(q)==5 and v[1]>0 and v[1:]==q[1:],(stage,key,v,q)
+                rows[key]=v[1:]
+        assert len(rows)==69
+        if stage!='base':assert rows==counts['base']
+        counts[stage]=rows;save('records',counts)
+    isa=platform.machine()
+    if isa=='x86_64':
+        os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
+        fixed=FixedProgram(w,'product',save)
+        def timed(tag,c,mode,reps):
+            val=list(map(int,get('setarch',isa,'-R',fixed.select(tag),*args(c,mode,reps),env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
+            assert len(val)==6 and min(val[0],val[-1])>0
+            return val
+        views={'putty-32-0.85':(1,2,3,4,5),'putty-64-0.85':(1,2,3,4,5),'cpython-pe32':(1,2,4,5),'sqlite-pe32':(1,2),'bzip2-pe32':(1,2),'lzma-pe32':(1,2),'jpeg-avx2-i386':(1,2,4,5),'openssl-ifma':(1,2,4,5),'libmvec-amd64':(1,2,4,5),'arm64-ls':(2,),'riscv64-ls':(2,)}
+        assert set(views)<={c['name'] for c in cases}
+        for c in cases:
+            for mode in views.get(c['name'],()):
+                key=c['name']+'/'+str(mode);reps=max(1,round(9000/timed('base',c,mode,1)[0]));want=timed('base',c,mode,reps)[1:-1]
+                rng=random.Random(key+os.environ['RUNNER_NAME']+os.environ['GITHUB_RUN_ID'])
+                labels=[s+suffix for s in stages for suffix in ('','-copy')];blocks=[]
+                for _ in range(15):
+                    rng.shuffle(labels);block={}
+                    for tag in labels+labels[::-1]:
+                        v=timed(tag,c,mode,reps);assert v[1:-1]==want
+                        pair=block.setdefault(tag,[0,0]);pair[0]+=v[0];pair[1]+=v[-1]
+                    blocks.append(block)
+                scores[key]=dict(reps=reps,checksum=want,blocks=blocks);save('timings',scores)
+    else:
+        assert isa=='aarch64' and len({v['archive'] for v in images.values()})==1 and all(not v['changed'] for v in images.values())
+    save('complete',dict(complete=True,source=m,llvm=llvm,isa=isa,records=len(rows),samples=len(cases),tests=43,skipped=tests_by_stage,images=images,timed=len(scores)))
 finally:
     size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))
 
