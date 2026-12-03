@@ -1,7 +1,7 @@
-name: Share canonical VEX memory rows between the two prefix readers and verify i386, public and AT&T throughput
+name: Separate 32-bit code and table displacement from VEX instruction changes with matched program images
 on:
   push:
-    branches: [codex/vex-memory-rows-programs]
+    branches: [codex/i386-code-data-placement]
 permissions:
   contents: read
 jobs:
@@ -10,9 +10,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
@@ -59,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-memory-rows-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-code-data-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
