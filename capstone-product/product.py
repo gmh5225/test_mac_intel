@@ -14,7 +14,7 @@ def git(path,*args):return sp.check_output(['git','-C',path,*args],text=True).st
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 m=json.loads((r/'source.json').read_text());dev=m['dev']
 assert git(nd,'rev-parse','HEAD')==dev and git(cs,'rev-parse','HEAD')==m['checkout']
-assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('base', 'plans', 'both'))
+assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('base', 'plans'))
 assert git(cs,'write-tree')==git(cs,'rev-parse','HEAD^{tree}')
 llvm=git(ll,'rev-parse','HEAD');remote=git(ll,'ls-remote','origin','refs/heads/main').split()[0];assert llvm==remote
 save('source',dict(m,llvm=llvm,main_at_start=remote,prebuilt=False))
@@ -67,7 +67,7 @@ try:
     assert 'NEVERD_LLVM_PREBUILT:BOOL=OFF'in (build/'CMakeCache.txt').read_text()
     command(['clang++','-std=c++20','-fsyntax-only','-I',nd/'include','-I',ll/'llvm/include','-I',build/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp'],'probe-compile-check',nd)
     targets=['NeverDX86DecodeDetailTests','NeverDX86MpxEncodingTests','NeverDX86NoIndexAddressTests']
-    stages=('base', 'plans', 'both')
+    stages=('base', 'plans')
     results={};images={};object_sets={};tokens={}
     for stage in stages:
         git(cs,'read-tree','--reset','-u','HEAD')
@@ -90,9 +90,11 @@ try:
             previous=object_sets['base']
             changes={n for n in previous.keys()|objects.keys() if previous.get(n)!=objects.get(n)}
             assert list(objects)==list(previous)
-            expected={'X86Vex32Output.c.o'}
+            expected={'X86Vex32Output.c.o'} if os.uname().machine=='x86_64' else set()
             assert changes==expected,(stage,changes,expected)
         images[stage]=dict(archive=sha(lib),program=sha(binary),members=memberlist);save('images',images)
+        expected_image=json.loads((r/'benchmark-images.json').read_bytes())[os.uname().machine][stage]
+        assert all(images[stage][k]==v for k,v in expected_image.items()),(stage,expected_image,images[stage]['program'],images[stage]['archive'])
         shutil.copy2(binary,t/(stage+'.exe'))
         if stage=='base':
             ref,=build.rglob('capstone-reference');shutil.copy2(ref,t/'oracle-product')
@@ -139,9 +141,7 @@ try:
         x=list(map(int,sp.check_output([*aff,fixed.select(tag),*args(c,style,n)],text=True,env=env).split()))
         assert len(x)==6 and min(x[0],x[-1])>0
         return x
-    targets_by_case={'putty-32-0.85':(0,1,2,4,5),'putty-64-0.85':(1,2,4,5),'jpeg-avx2-i386':(1,2,4,5),
-                     'libmvec-amd64':(1,2,4,5),'libssl3t64-i386':(1,2),'libssl3t64-amd64':(1,2),'openssl-ifma':(1,2,4,5),
-                     'arm-ls':(0,1,2),'arm64-ls':(0,1,2),'mips64el-ls':(0,1,2),'ppc64el-ls':(0,1,2),'ppc64el-sort':(1,2),'ppc64el-cp':(1,2),'ppc64el-cat':(1,2),'riscv64-ls':(0,1,2)}
+    targets_by_case={'putty-32-0.85': (1, 2), 'libssl3t64-i386': (1, 2), 'jpeg-avx2-i386': (1, 2), 'putty-64-0.85': (5,), 'arm64-ls': (1,), 'ppc64el-sort': (2,), 'ppc64el-cp': (2,), 'ppc64el-cat': (2,), 'arm-ls': (0,)}
     assert set(targets_by_case)<={c['name'] for c in cases}
     timings={}
     for c in cases:

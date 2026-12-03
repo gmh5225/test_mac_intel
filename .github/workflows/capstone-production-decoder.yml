@@ -1,7 +1,7 @@
-name: Compare two i386 addressing dispatches against released Capstone in native NeverD with LLVM main
+name: Build the selected i386 reader in native NeverD and verify the exact measured release and candidate executables
 on:
   push:
-    branches: [codex/i386-forms-product]
+    branches: [codex/i386-profile-product]
 permissions:
   contents: read
 jobs:
@@ -79,6 +79,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-forms-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: i386-profile-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
