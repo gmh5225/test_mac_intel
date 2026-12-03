@@ -1,7 +1,7 @@
-name: Benchmark true i386 register-call and jump decoding with complete PE32 sections, real-mode firmware and foreign programs
+name: Profile actual Capstone CPU use decoding five non-x86 coreutils binaries with and without text and detail on two host ISAs
 on:
   push:
-    branches: [codex/verified-indirect-targets]
+    branches: [codex/foreign-decoder-cpu]
 permissions:
   contents: read
 jobs:
@@ -12,8 +12,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -59,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: verified-indirect-targets-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: foreign-decoder-cpu-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
