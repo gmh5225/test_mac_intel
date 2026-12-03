@@ -1,7 +1,7 @@
-name: Check the Thumb MVE opcode projection in all four feature modes on Debian libjpeg with mixed public and foreign clients
+name: Time shared Thumb MVE subtree predicates in four feature modes on the real Debian libjpeg with interleaved six-backend controls
 on:
   push:
-    branches: [codex/thumb-mve-prefix-programs]
+    branches: [codex/thumb-decoder-feature-branches]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: thumb-mve-prefix-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: thumb-decoder-feature-branches-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
