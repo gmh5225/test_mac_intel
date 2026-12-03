@@ -15,9 +15,11 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     cache=['-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_STATIC_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF']
     cache += ['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in ('ARM','AARCH64','MIPS','PPC','X86','RISCV')]
     for tag in ('base','records'):
+        active=tag=='records' and isa=='x86_64'
         if tag=='records':
             patch=r/'records.patch';assert sha(patch)==src[tag]['sha256'];run('git','-C',source,'apply','--index',patch)
         assert get('git','-C',source,'write-tree')==src[tag]['tree']
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4');assert sha(archive)==rd(r/'base-images.json')[isa]['archive']
         run('cmake','-G','Ninja','-S',source,'-B',b,*cache)
         run('cmake','--build',b,'--parallel','4','--target','capstone_shared')
         shared,=[f for f in b.rglob('libcapstone.so*') if f.is_file() and not f.is_symlink()]
@@ -27,18 +29,21 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
             soname,=[x.soname for x in dynamic.iter_tags('DT_SONAME')]
             code=elf.get_section_by_name('.cs_x86_postprinter_text')
             data=elf.get_section_by_name('.cs_x86_postprinter_data')
-            assert code is not None and data is None
+            assert code is not None and data is not None and data['sh_size']==185
             symbols=elf.get_section_by_name('.symtab')
             names={s.name for s in symbols.iter_symbols() if s['st_shndx']!='SHN_UNDEF'}
             readers=sorted(n for n in names if n in ('X86_decodeFixedRecord32','X86_decodeFixedRecord64'))
-            assert len(readers)==(2 if tag=='records' else 0),readers
+            assert len(readers)==(2 if active else 0),readers
             exports=sorted(s.name for s in elf.get_section_by_name('.dynsym').iter_symbols() if s['st_shndx']!='SHN_UNDEF' and s['st_info']['bind'] in ('STB_GLOBAL','STB_WEAK') and s['st_other']['visibility'] in ('STV_DEFAULT','STV_PROTECTED') and s.name)
             assert 'cs_disasm_iter' in exports
         jumps=get('objdump','-d','--disassemble=cs_decode_full_insn',exe)
         reached=[s for s in readers if '<'+s+'>' in jumps]
         assert 'cs_decode_full_insn>:' in jumps and reached==readers and 'X86_decodePublicRecord' not in names
         into=get('objdump','-d','--disassemble=cs_disasm_iter',exe)
-        assert '<cs_decode_full_insn>' in into and ('<X86_readPackedScanRecord>' in into)==(tag=='records')
+        assert '<cs_decode_full_insn>' in into and ('<X86_readPackedScanRecord>' in into)==active
+        vexjumps=get('objdump','-d','--disassemble=X86_decodeOutputMiss64',exe) if active else ''
+        assert ('X86_writeVexOutputMiss' in names)==active and ('<X86_writeVexOutputMiss>' in vexjumps)==active
+        if not active:assert sha(exe)==rd(r/'confirmed-modules.json')[isa]
         aliases={f.relative_to(b).as_posix():sha(f) for f in b.rglob('*.c.o')};assert len(aliases)>40
         parts[tag]=aliases
         images[tag]=dict(library=sha(exe),size=exe.stat().st_size,soname=soname,postprinter=code['sh_size'],readers=readers,direct=reached,exports=exports)
@@ -47,8 +52,10 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     added=sorted(parts['records'].keys()-parts['base'].keys())
     save('shared-images',dict(images=images,changed=change,added=added,object_count=len(parts['base'])))
     assert images['base']['exports']==images['records']['exports'],[set(i['exports'])-set(j['exports']) for i,j in ((images['records'],images['base']),(images['base'],images['records']))]
-    assert {Path(n).name for n in added}>={'X86Vex32Output.c.o','X86Sse64Output.c.o','X86MemoryFallback32.c.o','X86VectorFallback64.c.o','X86RegisterFallback32.c.o'},added
-    assert 'X86BatchScan.c.o' in {Path(n).name for n in added} and {Path(n).name for n in change}=={'cs.c.o','X86DisassemblerDecoder.c.o'},change
+    if isa=='x86_64':
+        assert {Path(n).name for n in added}>={'X86Vex32Output.c.o','X86Sse64Output.c.o','X86MemoryFallback32.c.o','X86VectorFallback64.c.o','X86RegisterFallback32.c.o','X86Vex3MemoryOutput.c.o','X86BatchScan.c.o'},added
+        assert {Path(n).name for n in change}=={'cs.c.o','X86DisassemblerDecoder.c.o'},change
+    else:assert not added and not change and images['base']==images['records']
     module=FixedProgram(w,'module',save);folder=w/'load';folder.mkdir();(folder/soname).symlink_to(module.path)
     env=dict(os.environ,LD_LIBRARY_PATH=str(folder))
     x=w/'score-public-dynamic';f=w/'public-dynamic';cmp=w/'record-dynamic'
@@ -84,6 +91,26 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
         obs[key]=dict(reps=reps,blocks=blocks);save('timings',obs)
     source_pair=[w/'module-base',w/'module-records']
     proof={};opt_env=dict(env,PUBLIC_VEX_DETAIL='1')
+    probe=w/'prefix-contract';run(*clang,r/'prefix.cpp','-ldl','-o',probe)
+    receipt={'normal':get(probe,*source_pair),'mutant':None}
+    assert receipt['normal'].split()==['total','221344','0','46160'],receipt
+    if isa=='x86_64':
+        cmake=source/'CMakeLists.txt';good=cmake.read_text()
+        flag='        set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY\n            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_SIGN_MASK_RECORD>")\n'
+        assert good.count(flag)==1
+        try:
+            cmake.write_text(good.replace(flag,''));run('cmake','--build',b,'--target','capstone_shared','--parallel','4')
+            assert sha(shared)!=images['records']['library']
+            receipt['mutant']=get(probe,w/'module-base',shared)
+            assert receipt['mutant'].splitlines()[0].endswith('invalid/0\trorx/6') and receipt['mutant'].splitlines()[-1].split()==['total','221344','288','46160'],receipt
+        finally:
+            cmake.write_text(good);run('cmake','--build',b,'--target','capstone_shared','--parallel','4')
+        assert sha(shared)==images['records']['library']
+    unit=w/'vex-public-api';run('clang','-O2','-I',source/'include',source/'tests/unit/x86_vex_legacy_prefix.c',w/'module-base','-o',unit)
+    for tag in ('base','records'):
+        module.select(tag);get(unit,env=env)
+    save('vex-prefix-contract',receipt)
+
     for stem,expected in [('vex3-domain',11796480),('vex2-private-domain',13107200)]:
         run(*clang,r/(stem+'.cpp'),'-ldl','-o',w/stem)
         v=list(map(int,get(w/stem,*source_pair,env=opt_env).split()))

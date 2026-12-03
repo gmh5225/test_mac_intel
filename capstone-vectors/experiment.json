@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Compare one hidden Intel base-displacement writer and exact-range short-name copies with its actual parent, holding the scored baseline binaries fixed.",
-  "previous_tree": "b54ddf4bcab21ae9564a5bb0349e99a6d52adad3",
-  "base_commit": "6b02d167b4a1fb88f9ce0934f1e4281edb53b455",
-  "source_patch_sha256": "127fd10d9abc17257c7b544389354111b8c2a80389a18afeb9aafadad7a52f5b"
+  "criteria": "Use fixed-record and correctly paired VEX readers on x86-64 Linux hosts; prove default mixed static and AArch64-hosted shared library bytes identical, including prior VEX detail semantics.",
+  "previous_tree": "857192299e2e7bb6c350493ae8d538b40dcfe117",
+  "base_commit": "b56b7ee6106725dd69e85c69a89cde731bdda0b3",
+  "source_patch_sha256": "860eb302d1f082f84c0cfbbc840dc676e4ef07d48145fa5d0788476be357dfa7"
 }
