@@ -34,7 +34,7 @@ try:
                 if os.name=='nt':
                     exe=(b if kind=='shared' else work)/('public-'+kind+'-'+style+'.exe')
                     rt='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
-                    lib=b/('capstone_static.lib' if kind=='static' else 'capstone.lib')
+                    lib=b/('capstone_static.lib' if kind=='static' and style!='static' else 'capstone.lib')
                     run('cl','/nologo','/std:c11','/O2',rt,'/I'+str(src/'include'),test,lib,'/Fo:'+str(work/'test.obj'),'/Fe:'+str(exe))
                 else:
                     exe=work/('public-'+style+'-'+kind)
