@@ -1,7 +1,7 @@
-name: Verify integrated iterator option changes and native VEX mask semantics on Windows x86 and x64, macOS and Linux Release, reduced, DIET and no-AT-and-T builds
+name: Verify legacy vector-clear register writes against an independent mode-switch reference across eight build configurations
 on:
   push:
-    branches: [codex/shared-and-static-build-configs]
+    branches: [codex/vector-clear-build-configs]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: shared-and-static-build-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: vector-clear-build-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

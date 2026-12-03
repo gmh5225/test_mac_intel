@@ -12,7 +12,7 @@ cache=['-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAP
 cache+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'])[profile]
 def clients(directory,kind,sample):
     answers={}
-    for inputfile,name in [('prefix-contract.c','prefix'),('option-contract.c','options'),('x86-records.c','real')]:
+    for inputfile,name in [('prefix-contract.c','prefix'),('option-contract.c','options'),('register-contract.c','registers'),('x86-records.c','real')]:
         if os.name=='nt':
             folder=directory if kind=='shared' else w
             exe=folder/(name+'-'+kind+'.exe')
@@ -36,8 +36,9 @@ try:
         assert hashlib.sha256(patch).hexdigest()==z['sha256'] and get('git','-C',src,'write-tree')==z['from_tree']
         sp.run(['git','-C',src,'apply','--index','-'],input=patch,check=True)
         assert get('git','-C',src,'write-tree')==z['tree']
-        for checker in ('suite/synctools/x86_operand_specializations.py','suite/synctools/operand_writeback.py'):
+        for checker in ('suite/synctools/x86_operand_specializations.py','suite/synctools/operand_writeback.py','suite/synctools/x86_mapping_counts.py'):
             run(sys.executable,'-B',src/checker,'--check')
+        run(sys.executable,'-B',src/'tests/unit/test_x86_mapping_counts.py')
         current={}
         for shape in (('mixed','shared','solo','adapter') if eligible else ('mixed','shared','solo') if sys.platform.startswith('linux') else ('solo',)):
             b=w/shape;both=shape in ('mixed','solo')
@@ -47,7 +48,7 @@ try:
             def carries(macro):return sorted(Path(c['file']).name for c in cmds if macro in c['command'])
             native=carries('CAPSTONE_SHARED_X86_READERS')
             scan=carries('X86_SHARED_PACKED_SCAN');memory=carries('X86_VEX3_MEMORY_RECORD');register=carries('X86_VEX3_SIGN_MASK_RECORD')
-            active=eligible and tag=='records' and shape in ('shared','adapter')
+            active=eligible and shape in ('shared','adapter')
             assert bool(native)==active
             assert scan==(['X86BatchScan.c','X86DisassemblerDecoder.c'] if active and shape=='shared' else []),(tag,shape,scan)
             assert memory==(['X86VectorFallback64.c'] if active else []) and register==(['X86VexRegisterImmediate.c'] if active else []),(tag,shape,memory,register)
@@ -55,7 +56,7 @@ try:
             if shape=='mixed':
                 registry=json.loads(get('ctest','--test-dir',b,'--show-only=json-v1'))
                 registered={x['name'][5:] for x in registry['tests'] if x['name'].startswith('unit_')}
-                units=sorted({'x86_vex_legacy_prefix','x86_reg_access','x86_vex_ifma','text_option','detail_views','riscv_scan_options','aarch64_scan'}&registered)
+                units=sorted({'x86_vex_legacy_prefix','x86_reg_access','x86_mapping_counts','x86_vex_ifma','text_option','detail_views','riscv_scan_options','aarch64_scan'}&registered)
                 assert {'x86_vex_legacy_prefix','riscv_scan_options'}<=set(units)
             run('cmake','--build',b,'--parallel','4','--target','capstone_shared',*(['capstone_static'] if both else []),*units)
             if units:
