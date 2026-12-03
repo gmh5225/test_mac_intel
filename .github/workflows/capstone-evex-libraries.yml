@@ -1,7 +1,7 @@
-name: Check one canonical implicit-write repair dispatch on fifty public, AT&T and cross-architecture cases
+name: Verify all implicit write sets and time corrected public detail records on Debian, PuTTY, AT&T and five other backends
 on:
   push:
-    branches: [codex/x86-implicit-write-public]
+    branches: [codex/implicit-write-public-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: x86-implicit-write-public-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: implicit-write-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

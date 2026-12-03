@@ -34,15 +34,11 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         images[stage]=dict(archive=sha(lib),api=sha(w/('api-'+stage)),att=sha(att),objects=objs)
         prior=control['objects'];delta={n for n in objs.keys()|prior.keys() if objs.get(n)!=prior.get(n)}
         expected={'X86Mapping.c.o'} if stage!='base' else set()
-        if stage in ('mapped','shared'):
-            expected.add('X86VexRegisterImmediate.c.o')
-            if machine=='aarch64':
-                expected.add('X86Sse64Output.c.o')
-                if stage=='mapped':expected.add('X86Vex2MemoryOutput.c.o')
         assert delta==expected,(stage,delta,expected)
-        names=list(objs)
-        ordered=read(r/'archive-members.json')[machine]['records' if stage=='mapped' else 'base']
-        assert names==ordered,(stage,names,ordered)
+        if stage=='base':baseline_members=list(objs)
+        else:assert list(objs)==baseline_members
+        run('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include',base/'tests/unit/x86_mapping_counts.c',lib,'-o',w/'count-check')
+        run(w/'count-check')
     save('archive-images',images)
     affinity=['setarch',machine,'-R'];os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     layouts={key:FixedProgram(w,key,save) for key in ('api','att')}
