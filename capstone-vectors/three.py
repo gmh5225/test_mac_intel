@@ -16,7 +16,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             f=r/(tag+'.patch');assert sha(f)==src[tag]['sha256'];get('git','-C',base,'apply','--index',f)
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
-        objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()};ref=control['objects']
+        objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
+        if tag=='base':ref=objs
         added=sorted(set(objs)-set(ref));assert not set(ref)-set(objs) and added==(['X86PostPrinter.c.o'] if tag=='records' else []),(tag,added)
         if tag=='records':
             run('python3','-B',base/'suite/synctools/x86_operand_specializations.py','--check')
@@ -33,6 +34,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
+        mask=w/'mask-width'
+        run('clang','-O2','-I',base/'include',base/'tests/unit/x86_kmask_width.c',lib,'-lm','-o',mask)
+        run(mask)
+        if tag=='records':
+            from mask_mutation import change_and_check
+            save('mask-mutation',change_and_check(base,build,lib,mask,img['archive'],run))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     save('images',images)
     for stem in ('real-full','compare'):
