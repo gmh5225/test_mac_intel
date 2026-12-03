@@ -1,13 +1,16 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31fea3e52cab17fc14f949ab4096af50e97c86f7..2a6b3e02825b25d01cb1f3832c9a2e6ec0cb2c76 100644
+index 76a6ce17b552ac86eadaa1383367691330ea2f20..c6582d511faa9e363b9e1f0cb2a6496bc4394369 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1164,6 +1164,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1167,6 +1167,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
     AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
      target_compile_definitions(capstone_build_settings INTERFACE
          "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
 +    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND NOT CAPSTONE_X86_ATT_DISABLE)
-+        set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
++        list(APPEND ALL_SOURCES "$<$<CONFIG:Release>:arch/X86/X86PostPrinter.c>")
++        set_property(SOURCE arch/X86/X86Mapping.c arch/X86/X86PostPrinter.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_SHARED_POSTPRINTER>")
++        set_property(SOURCE arch/X86/X86PostPrinter.c APPEND PROPERTY
 +            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX_PLAIN_DETAIL>")
 +    endif()
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
@@ -150,38 +153,139 @@ index 0000000000000000000000000000000000000000..908d73cb48b8ec1155f5563154809e5b
 +};
 +#endif
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 91e5d64b9bede02210563995508c244712375e71..1507658e67221ee8f2c8c64191b4788d10a063b5 100644
+index 91e5d64b9bede02210563995508c244712375e71..1f4bdf5e13508f00db03594a16f8bcc27caafe0a 100644
 --- a/arch/X86/X86Mapping.c
 +++ b/arch/X86/X86Mapping.c
-@@ -12824,6 +12824,10 @@ static void repair_x87_environment_detail(csh handle, cs_insn *insn)
- 					  CS_AC_WRITE;
+@@ -12333,36 +12333,7 @@ static uint8_t vector_dot_product_destination_element_size(unsigned int id)
+ 	}
  }
  
+-static uint8_t vector_narrow_source_element_size(unsigned int id)
+-{
+-	switch (id) {
+-	default:
+-		return 0;
+-	case X86_INS_VCVTPS2PH:
+-		return 4;
+-	case X86_INS_VPMOVWB:
+-	case X86_INS_VPMOVSWB:
+-	case X86_INS_VPMOVUSWB:
+-		return 2;
+-	case X86_INS_VPMOVDB:
+-	case X86_INS_VPMOVDW:
+-	case X86_INS_VPMOVSDB:
+-	case X86_INS_VPMOVSDW:
+-	case X86_INS_VPMOVUSDB:
+-	case X86_INS_VPMOVUSDW:
+-		return 4;
+-	case X86_INS_VPMOVQB:
+-	case X86_INS_VPMOVQW:
+-	case X86_INS_VPMOVQD:
+-	case X86_INS_VPMOVSQB:
+-	case X86_INS_VPMOVSQW:
+-	case X86_INS_VPMOVSQD:
+-	case X86_INS_VPMOVUSQB:
+-	case X86_INS_VPMOVUSQW:
+-	case X86_INS_VPMOVUSQD:
+-		return 8;
+-	}
+-}
++#include "X86VectorNarrow.h"
+ 
+ static uint8_t vector_conversion_destination_element_size(unsigned int id)
+ {
+diff --git a/arch/X86/X86PostPrinter.c b/arch/X86/X86PostPrinter.c
+index 1202e088581c1ff588df579cbc3a789812f91c72..ad0afe0c032f7e4a7de18c7b6d3a06f31f19d8f5 100644
+--- a/arch/X86/X86PostPrinter.c
++++ b/arch/X86/X86PostPrinter.c
+@@ -7,6 +7,26 @@
+ #ifdef X86_SEPARATE_POSTPRINTER
+ #include <string.h>
+ 
 +#ifdef X86_VEX_PLAIN_DETAIL
++#include "../../utils.h"
++#include "X86VectorNarrow.h"
++#pragma clang section rodata = ".cs_x86_postprinter_data"
 +#include "X86GenVexPlainDetail.inc"
++#pragma clang section rodata = ""
++
++/* Only ordinary VEX descriptors have no mask register to repair. A
++ * converted narrow operand or a custom spelling retains the full path. */
++static inline bool plainVexDetail(const cs_insn *insn, const MCInst *mci)
++{
++	const unsigned op = mci->Opcode;
++	return (insn->detail->x86.opcode[0] & 0xfe) == 0xc4 &&
++	       op / 8 < ARR_SIZE(x86PlainVectorOperands) &&
++	       (x86PlainVectorOperands[op / 8] & (1U << (op % 8))) &&
++	       cs_vsnprintf == cs_default_vsnprintf && !mci->assembly[0] &&
++	       !vector_narrow_source_element_size(insn->id);
++}
 +#endif
 +
- /// The post-printer function. Used to fixup flaws in the disassembly information
- /// of certain instructions.
- #ifdef X86_SEPARATE_POSTPRINTER
-@@ -12843,6 +12847,17 @@ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
- 		return;
- 
- 	cs_x86 *x86 = &insn->detail->x86;
+ /* Preserve custom broadcast spellings, which may appear on a scalar operand. */
+ __attribute__((section(".cs_x86_postprinter_text")))
+ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
+@@ -14,8 +34,12 @@ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
+ 	if (insn && insn->id != X86_INS_VPCMP) {
+ 		if (!insn->detail)
+ 			return;
+-		if (X86_ONLY_REPAIRS_BROADCAST(insn->detail->x86.opcode[0]) &&
+-		    !strchr(mnem->buffer, '{'))
++		bool broadcast_only =
++			X86_ONLY_REPAIRS_BROADCAST(insn->detail->x86.opcode[0]);
 +#ifdef X86_VEX_PLAIN_DETAIL
-+	/* Ordinary VEX vector operands cannot expose a mask register. Narrow
-+	 * destinations and text carrying a decorator still need their repairs. */
-+	if ((x86->opcode[0] & 0xfe) == 0xc4 &&
-+	    mci->Opcode / 8 < ARR_SIZE(x86PlainVectorOperands) &&
-+	    (x86PlainVectorOperands[mci->Opcode / 8] & (1U << (mci->Opcode % 8))) &&
-+	    cs_vsnprintf == cs_default_vsnprintf && !mci->assembly[0] &&
-+	    !vector_narrow_source_element_size(insn->id) &&
-+	    !strchr(mnem->buffer, '{'))
-+		return;
++		broadcast_only = broadcast_only || plainVexDetail(insn, mci);
 +#endif
- #if defined(CAPSTONE_X86_ONLY) && defined(__linux__)
- 	/* VEX/EVEX, x87 environments and RCL retain all operand repairs.
- 	 * Other encodings can only need the first memory operand's broadcast
++		if (broadcast_only && !strchr(mnem->buffer, '{'))
+ 			return;
+ 	}
+ 	X86_postprinter_full(handle, insn, mnem, mci);
+diff --git a/arch/X86/X86VectorNarrow.h b/arch/X86/X86VectorNarrow.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..64f95ba59a4341e5b331d46872d5821d228fca69
+--- /dev/null
++++ b/arch/X86/X86VectorNarrow.h
+@@ -0,0 +1,40 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_X86_VECTOR_NARROW_H
++#define CS_X86_VECTOR_NARROW_H
++
++#include <capstone/capstone.h>
++
++static uint8_t vector_narrow_source_element_size(unsigned int id)
++{
++	switch (id) {
++	default:
++		return 0;
++	case X86_INS_VCVTPS2PH:
++		return 4;
++	case X86_INS_VPMOVWB:
++	case X86_INS_VPMOVSWB:
++	case X86_INS_VPMOVUSWB:
++		return 2;
++	case X86_INS_VPMOVDB:
++	case X86_INS_VPMOVDW:
++	case X86_INS_VPMOVSDB:
++	case X86_INS_VPMOVSDW:
++	case X86_INS_VPMOVUSDB:
++	case X86_INS_VPMOVUSDW:
++		return 4;
++	case X86_INS_VPMOVQB:
++	case X86_INS_VPMOVQW:
++	case X86_INS_VPMOVQD:
++	case X86_INS_VPMOVSQB:
++	case X86_INS_VPMOVSQW:
++	case X86_INS_VPMOVSQD:
++	case X86_INS_VPMOVUSQB:
++	case X86_INS_VPMOVUSQW:
++	case X86_INS_VPMOVUSQD:
++		return 8;
++	}
++}
++
++#endif
 diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
 index 529fb90a0bf7b5dde0265479107f8ef97b9d8a38..12935e482ad9eb7d12e9db5d2f11f9b16aa8e306 100644
 --- a/suite/synctools/x86_operand_specializations.py

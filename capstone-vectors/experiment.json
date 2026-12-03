@@ -269,6 +269,6 @@
   },
   "criteria": "Compare one hidden Intel base-displacement writer and exact-range short-name copies with its actual parent, holding the scored baseline binaries fixed.",
   "previous_tree": "b54ddf4bcab21ae9564a5bb0349e99a6d52adad3",
-  "base_commit": "8f46858a5d4abcdd1f7a924baad1d0896a14401a",
-  "source_patch_sha256": "22b6651e1c9594cf25e1b2c1ea764374bbb51fc0ddd3bf933d81b5e624a7bf3b"
+  "base_commit": "d0e50e96ce7e1bd271bc71768657eb16d77cb9cc",
+  "source_patch_sha256": "11e8fcfb15230ffa78f7e3879c3d6c402b0cdd91f6d86f0b5c2d7aada53ee26e"
 }

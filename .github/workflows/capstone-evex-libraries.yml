@@ -1,7 +1,7 @@
-name: Measure ordinary VEX detail finalization in the released six-backend library across native hosts and both iced formatters
+name: Compare ordinary VEX detail with an isolated post-printer in the actual six-backend library, measure RISC-V and PE32 controls and compare both iced formatters
 on:
   push:
-    branches: [codex/vex-detail-mixed-programs]
+    branches: [codex/isolated-mixed-detail]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-detail-mixed-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: isolated-mixed-detail-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
