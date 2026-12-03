@@ -45,6 +45,22 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     assert totals[1]>=totals[0]
                     counts[engine+'/'+key]=totals[1]-totals[0]
         save('full-calls-'+stage,counts)
+        get('clang','-std=c99','-O2','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include','-c',r/'suffix-count.c','-o',w/'suffix.o')
+        get('clang++',w/'driver.o',w/'suffix.o','-Wl,--wrap=SStream_extract_mnem_opstr',lib,ice_lib,*flags,'-o',w/'count-suffix')
+        calls={}
+        for name in ('openssl-expanded','openssl-ifma','libmvec-amd64','putty-complete','jpeg-avx2-i386'):
+            for mode in (1,2):
+                _,blob,idx,bitness=cases[name+'/'+str(mode)]
+                for api in ('capstone','private'):
+                    values=[]
+                    for n in (1,2):
+                        args=[api,str(mode),str(n),blob,idx,bitness];result=sp.run([w/'count-suffix',*args],text=True,capture_output=True,check=True)
+                        assert result.stdout.split()[2:]==get(exe,*args).split()[2:]
+                        values.append(int(fullmatch(r'extracts=(\d+)',result.stderr)[1]))
+                    calls[api+'/'+name+'/'+str(mode)]=values[1]-values[0]
+        save('format-extractions-'+stage,calls)
+
+
         get('clang','-O2','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'-fixed.so'))
         if stage!='base':
             for name,required in (('vex2-private-domain',13107200),('vex3-domain',11796480),('mask-domain',59703298)):
@@ -102,7 +118,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta=={'X86Vex32Output.c.o'},(a,b,delta)
+        assert delta=={'X86Mapping.c.o'},(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
