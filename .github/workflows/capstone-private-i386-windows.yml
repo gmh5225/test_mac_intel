@@ -1,7 +1,7 @@
-name: Verify AArch64 matrix spill and fill in eight Linux Windows and macOS profiles, two architecture sets and both public library link types
+name: Verify RISC-V descriptor writeback and real public iterators in standalone and mixed MSVC, Clang, GCC, DIET and reduced release profiles
 on:
   push:
-    branches: [codex/aarch64-za-configurations]
+    branches: [codex/riscv-tie-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: aarch64-za-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: riscv-tie-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

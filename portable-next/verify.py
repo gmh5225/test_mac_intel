@@ -1,52 +1,48 @@
 from pathlib import Path
 import hashlib,json,os,shutil,subprocess as sp,sys,tempfile
-r=Path(__file__).resolve().parent;repo=r.parent/'source';ev=r.parent/'evidence';ev.mkdir(exist_ok=True);p=os.environ['SCAN_PROFILE'];manifest=json.loads((r/'source.json').read_bytes())
+p=Path(__file__).resolve().parent;src=p.parent/'source';ev=p.parent/'evidence';ev.mkdir(exist_ok=True);profile=os.environ['SCAN_PROFILE'];manifest=json.loads((p/'source.json').read_bytes())
 def get(*a):return sp.check_output(a,text=True).strip()
 def run(*a):sp.run(a,check=True)
-def save(n,z):(ev/(n+'.json')).write_text(json.dumps(z,indent=2)+'\n')
-assert get('git','-C',repo,'rev-parse','HEAD')==manifest['checkout']
-w=Path(tempfile.mkdtemp());rows={};unit=['aarch64_postprocess','aarch64_scan'];flags=['-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_AARCH64_SUPPORT=ON','-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF']
-flags+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'])[p]
+def save(f,v):(ev/(f+'.json')).write_text(json.dumps(v,indent=2)+'\n')
+assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
+work=Path(tempfile.mkdtemp());results={}
+cache=['-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_RISCV_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
+cache+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'])[profile]
 try:
-    for tag,q in manifest['stages'].items():
-        patch=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+tag+'.patch'])
-        assert hashlib.sha256(patch).hexdigest()==q['sha256'] and get('git','-C',repo,'write-tree')==q['from_tree']
-        sp.run(['git','-C',repo,'apply','--index','-'],input=patch,check=True)
-        assert get('git','-C',repo,'write-tree')==q['tree']
-        for command in ([sys.executable,'-B',repo/'suite/synctools/aarch64_postprocess.py','--check'],[sys.executable,'-B',repo/'tests/unit/test_aarch64_postprocess.py']):run(*command)
-        rows[tag]={}
-        for archs in ('mixed','aarch64'):
-            b=w/archs;opts=flags+(['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in ('ARM','MIPS','PPC','X86','RISCV')] if archs=='mixed' else [])
-            run('cmake','-G','Ninja','-S',repo,'-B',b,*opts)
-            targets=['capstone_static','capstone_shared',*unit]
-            yaml=p!='diet' and archs=='aarch64'
-            if yaml:targets.append('cstest')
-            run('cmake','--build',b,'--target',*targets,'--parallel','4')
-            out=get('ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_aarch64_(postprocess|scan|postprocess_generator|postprocess_newlines)$')
-            assert '100% tests passed' in out and 'out of 4' in out,out
-            y=[]
-            if yaml:
-                exe,=(f for f in b.rglob('cstest'+('.exe' if os.name=='nt' else '')) if f.is_file())
-                for op in ('ldr','str'):
-                    file=repo/('tests/MC/AArch64/SME/'+op+'.s.yaml');receipt=get(exe,file)
-                    assert 'All tests succeeded' in receipt and file.read_text().count('asm_text:')==12
-                    y.append(hashlib.sha256(file.read_bytes()).hexdigest())
-            digests={}
-            for kind in ('static','shared'):
+    for tag,stage in manifest['stages'].items():
+        patch=sp.check_output(['git','-C',p.parent,'cat-file','blob','HEAD:portable-next/'+tag+'.patch'])
+        assert hashlib.sha256(patch).hexdigest()==stage['sha256'] and get('git','-C',src,'write-tree')==stage['from_tree']
+        sp.run(['git','-C',src,'apply','--index','-'],input=patch,check=True);assert get('git','-C',src,'write-tree')==stage['tree']
+        for tool in ['suite/synctools/aarch64_postprocess.py','suite/synctools/operand_writeback.py']:run(sys.executable,'-B',src/tool,'--check')
+        for tool in ['tests/unit/test_aarch64_postprocess.py','tests/unit/test_operand_writeback.py']:run(sys.executable,'-B',src/tool)
+        rows={}
+        for style in ('mixed','both','static'):
+            b=work/style;opts=cache+['-DCAPSTONE_BUILD_SHARED_LIBS='+('OFF' if style=='static' else 'ON')]
+            if style=='mixed':opts+=['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in ('X86','PPC','MIPS','AARCH64','ARM')]
+            run('cmake','-G','Ninja','-S',src,'-B',b,*opts)
+            sources=json.loads((b/'compile_commands.json').read_bytes())
+            command=next(c['command'] for c in sources if Path(c['file']).name=='RISCVDisassembler.c')
+            active='RISCV_PACKED_WRITEBACK' in command
+            assert active==(tag=='records' and style=='static' and profile=='clang' and sys.platform.startswith('linux'))
+            unit=['riscv_writeback_postprocess','riscv_scan_options','riscv_reg_access','riscv_op_count_iter']
+            run('cmake','--build',b,'--parallel','4','--target','capstone_static',*(['capstone_shared'] if style!='static' else []),*unit)
+            out=get('ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(unit)+')$')
+            assert '100% tests passed' in out and 'out of 4' in out
+            links=[]
+            for kind in ('static',) if style=='static' else ('static','shared'):
+                test=src/'tests/unit/riscv_scan_options.c'
                 if os.name=='nt':
-                    exe=(b if kind=='shared' else w)/('client-'+archs+'-'+kind+'.exe')
-                    runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
+                    exe=(b if kind=='shared' else work)/('public-'+kind+'-'+style+'.exe')
+                    rt='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
                     lib=b/('capstone_static.lib' if kind=='static' else 'capstone.lib')
-                    run('cl','/nologo','/std:c11','/O2',runtime,'/I'+str(repo/'include'),r/'portable.c',lib,'/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
+                    run('cl','/nologo','/std:c11','/O2',rt,'/I'+str(src/'include'),test,lib,'/Fo:'+str(work/'test.obj'),'/Fe:'+str(exe))
                 else:
-                    exe=w/('client-'+archs+'-'+kind);lib=b/('libcapstone.a' if kind=='static' else ('libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so'))
-                    run('gcc' if p=='gcc' else 'clang','-std=c11','-O2','-I',repo/'include',r/'portable.c',lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
-                digests[kind]=list(map(int,get(exe).split()))
-                assert digests[kind][:2]==[196608,131072] and digests[kind][2]>=131072
-            assert digests['static']==digests['shared']
-            if tag!='base':assert rows['base'][archs]['digests']==digests
-            rows[tag][archs]=dict(digests=digests,ctest=out.splitlines()[-3:],yaml=y)
-        save('verified-'+tag,rows[tag])
-    save('complete',dict(complete=True,source=manifest,rows=rows,profile=p))
+                    exe=work/('public-'+style+'-'+kind)
+                    lib=b/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
+                    run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',test,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
+                run(exe);links.append(kind)
+            rows[style]=dict(active=active,ctest=4,links=links)
+        results[tag]=rows;save('verified-'+tag,rows)
+    save('complete',dict(complete=True,profile=profile,stages=results,source=manifest))
 finally:
-    size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))
+    size=sum(f.stat().st_size for f in work.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(work);save('cleanup',dict(removed=not work.exists(),bytes=size))
