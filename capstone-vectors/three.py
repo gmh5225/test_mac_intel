@@ -22,6 +22,20 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         att=w/('att-'+stage)
         sp.run(['clang++',w/'att.o',lib,ice_lib,*flags,'-o',att],check=True)
         shutil.copyfile(att,w/('att-'+stage+'-copy'))
+        get('clang','-O2','-std=c99','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include','-c',r/'visits.c','-o',w/'visits.o')
+        get('clang++',w/'att.o',w/'visits.o','-Wl,--wrap=X86_writeVexRegisterImmediate',lib,ice_lib,*flags,'-o',w/'att-counted')
+        calls={}
+        for fixture in ('libmvec-amd64','putty-complete','openssl-expanded','openssl-ifma'):
+            for mode in (1,2):
+                _,blob,index,bits=cases[fixture+'/'+str(mode)];totals=[]
+                for n in (1,2):
+                    args=['private',str(mode),str(n),blob,index,bits]
+                    res=sp.run([w/'att-counted',*args],text=True,capture_output=True,check=True)
+                    assert res.stdout.split()[2:]==get(att,*args).split()[2:]
+                    import re
+                    totals.append(int(re.fullmatch(r'vex_register_calls=(\d+)',res.stderr.strip())[1]))
+                assert totals[1]>=totals[0];calls[fixture+'/'+str(mode)]=totals[1]-totals[0]
+        save('att-writer-visits-'+stage,calls)
         foreign=w/('foreign-'+stage)
         sp.run(['clang++','-O3','-std=c++17','-I',base/'include',r/'split-timing.cpp',lib,*flags,'-o',foreign],check=True)
         shutil.copyfile(foreign,w/('foreign-'+stage+'-copy'))
@@ -47,7 +61,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('full-calls-'+stage,counts)
         get('clang','-O2','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'-fixed.so'))
         if stage!='base':
-            for name,required in (('vex2-private-domain',13107200),('vex3-domain',11796480),('mask-domain',59703298)):
+            for name,required in (('vex2-private-domain',13107200),('vex3-domain',11796480),('mask-domain',63897602)):
                 get('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
                 vals=list(map(int,get(w/name,w/'base-fixed.so',w/(stage+'-fixed.so')).split()))
                 assert len(vals)==3 and vals[0]==required and min(vals)>0
@@ -102,7 +116,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta=={'X86Vex32Output.c.o'},(a,b,delta)
+        assert delta==({'X86VectorFallback64.c.o','X86VexRegisterImmediate.c.o'} if platform.machine()=='aarch64' else set()),(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))

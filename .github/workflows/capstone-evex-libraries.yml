@@ -1,7 +1,7 @@
-name: Compare i386 compact descriptors against the exact shared-trie baseline across two host architectures and all public clients
+name: Measure printer-first VEX operand dispatch on the compact i386 baseline with separate AT&T writer counts
 on:
   push:
-    branches: [codex/i386-trie-iced]
+    branches: [codex/vex-printer-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-trie-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-printer-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
