@@ -5,7 +5,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*args):sp.run(args,check=True)
     def get(*args,env=None):return sp.check_output(args,text=True,env=env).strip()
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','body','records')
+    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','leaf','section')
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     mixed_lib=lib
     mixed_images={}
@@ -33,7 +33,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     deltas={tag:sorted(n for n in objects['base'] if objects['base'][n]!=objects[tag][n]) for tag in stages[1:]}
     for tag in stages[1:]:
         assert set(objects[tag])==set(objects['base'])
-        expected={'X86PublicOutput.c.o'} if tag=='records' or platform.machine()=='x86_64' else set()
+        expected={'X86PublicOutput.c.o'}
         assert set(deltas[tag])==expected,(tag,deltas[tag])
         if not expected:assert all(images[tag][k]==images['base'][k] for k in ('archive','score','att'))
     save('cpu-model',json.loads(get('lscpu','-J')))
@@ -44,6 +44,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert 'X86_decodeFixedRecord32' in body and 'X86_decodeFixedRecord64' in body
         assembly[tag]=body
     save('dispatch-assembly',assembly)
+    frames={}
+    for tag in stages:
+        lines=assembly[tag].split('<X86_decodePublicRecord>:\n')[-1].split('\n\n')[0].splitlines()
+        transfers=[v for v in lines if '<decodeFixedRecord16' in v]
+        if tag!='base':assert transfers,(tag,lines)
+        frames[tag]=dict(first=lines[:16],width16=transfers,full=len(lines))
+    save('entry-frames',frames)
     proof={}
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'pairs.cpp','-ldl','-o',w/'pairs')
     for tag in stages[1:]:

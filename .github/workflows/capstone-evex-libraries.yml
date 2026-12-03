@@ -1,7 +1,7 @@
-name: Separate redundant scalar probes from precomputed fixed real-mode records across protected inputs, complete SeaBIOS and PE32 and SIMD controls
+name: Isolate the 16-bit record writer register frame from PE32 and AMD64 dispatch and measure exact firmware records alongside real SIMD and AT&T
 on:
   push:
-    branches: [codex/firmware-record-dispatch]
+    branches: [codex/real-mode-frame-comparison]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: firmware-record-dispatch-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: real-mode-frame-comparison-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
