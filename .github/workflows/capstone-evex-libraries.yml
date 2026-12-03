@@ -1,7 +1,7 @@
-name: Validate public packed scan and syntax-aware formatting together across primary and prefixed opcode domains, real SIMD, PE32 and five foreign archives
+name: Test the shared Intel record dispatcher inside the original x86 branch, with native packed scans and direct generic paths on AT&T and other ISAs
 on:
   push:
-    branches: [codex/shared-scan-format-validation]
+    branches: [codex/shared-record-entry-controls]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-scan-format-validation-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shared-record-entry-controls-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -34,13 +34,11 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
             assert len(readers)==(2 if tag=='records' else 0),readers
             exports=sorted(s.name for s in elf.get_section_by_name('.dynsym').iter_symbols() if s['st_shndx']!='SHN_UNDEF' and s['st_info']['bind'] in ('STB_GLOBAL','STB_WEAK') and s['st_other']['visibility'] in ('STV_DEFAULT','STV_PROTECTED') and s.name)
             assert 'cs_disasm_iter' in exports
-        dispatch='X86_decodePublicRecord'
-        jumps=get('objdump','-d','--disassemble='+dispatch,exe) if tag=='records' else ''
+        jumps=get('objdump','-d','--disassemble=cs_decode_full_insn',exe)
         reached=[s for s in readers if '<'+s+'>' in jumps]
-        assert (dispatch in names)==(tag=='records') and reached==readers,(tag,readers,reached)
-        if tag=='records':
-            into=get('objdump','-d','--disassemble=cs_disasm_iter',exe)
-            assert '<'+dispatch+'>' in into and '<X86_readPackedScanRecord>' in into and '<cs_decode_full_insn>' in jumps
+        assert 'cs_decode_full_insn>:' in jumps and reached==readers and 'X86_decodePublicRecord' not in names
+        into=get('objdump','-d','--disassemble=cs_disasm_iter',exe)
+        assert '<cs_decode_full_insn>' in into and ('<X86_readPackedScanRecord>' in into)==(tag=='records')
         aliases={f.relative_to(b).as_posix():sha(f) for f in b.rglob('*.c.o')};assert len(aliases)>40
         parts[tag]=aliases
         images[tag]=dict(library=sha(exe),size=exe.stat().st_size,soname=soname,postprinter=code['sh_size'],readers=readers,direct=reached,exports=exports)
@@ -50,7 +48,7 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     save('shared-images',dict(images=images,changed=change,added=added,object_count=len(parts['base'])))
     assert images['base']['exports']==images['records']['exports'],[set(i['exports'])-set(j['exports']) for i,j in ((images['records'],images['base']),(images['base'],images['records']))]
     assert {Path(n).name for n in added}>={'X86Vex32Output.c.o','X86Sse64Output.c.o','X86MemoryFallback32.c.o','X86VectorFallback64.c.o','X86RegisterFallback32.c.o'},added
-    assert 'X86BatchScan.c.o' in {Path(n).name for n in added} and {Path(n).name for n in change}=={'X86DisassemblerDecoder.c.o'},change
+    assert 'X86BatchScan.c.o' in {Path(n).name for n in added} and {Path(n).name for n in change}=={'cs.c.o','X86DisassemblerDecoder.c.o'},change
     module=FixedProgram(w,'module',save);folder=w/'load';folder.mkdir();(folder/soname).symlink_to(module.path)
     env=dict(os.environ,LD_LIBRARY_PATH=str(folder))
     x=w/'score-public-dynamic';f=w/'public-dynamic';cmp=w/'record-dynamic'
