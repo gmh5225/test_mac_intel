@@ -14,7 +14,7 @@ def tables(exe,file,cache):
     def collect(elf):
         for name in ('.dynsym','.symtab'):
             table=elf.get_section_by_name(name)
-            if table is None:continue
+            if table is None or table['sh_type'] not in ('SHT_SYMTAB','SHT_DYNSYM'):continue
             for sym in table.iter_symbols():
                 n=sym.name;size=sym['st_size'];ip=sym['st_value']
                 if size and n and sym['st_info']['type'] in ('STT_FUNC','STT_GNU_IFUNC','STT_LOOS'):

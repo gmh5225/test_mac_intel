@@ -1,7 +1,7 @@
-name: Resolve native CPU samples to specific libc routines and verified direct callers during actual Capstone and iced formatting
+name: Attribute actual PE32 and SIMD formatter CPU samples using matching libc symbol tables and checked program call sites
 on:
   push:
-    branches: [codex/format-library-callers]
+    branches: [codex/native-format-call-sites]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: format-library-callers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-format-call-sites-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
