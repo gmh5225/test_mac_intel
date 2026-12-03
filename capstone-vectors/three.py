@@ -16,6 +16,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             assert get('git','-C',base,'write-tree')==descriptor['tree']
             previous=descriptor['commit'];sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
             sp.run(['clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/('score-'+stage)],check=True)
-        else:shutil.copyfile(w/'runner',w/'score-base')
+        else:shutil.copy2(w/'runner',w/'score-base')
     from costs import collect
     collect(r,w,save,cases)
