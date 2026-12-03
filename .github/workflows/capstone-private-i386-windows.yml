@@ -1,7 +1,7 @@
-name: Check the existing host selection in eight full, reduced, DIET, static and shared client builds
+name: Validate the generated ARM predicate paths and API records in eight static and shared Windows, macOS, GCC and Clang configurations
 on:
   push:
-    branches: [codex/i386-profile-configurations]
+    branches: [codex/arm-generated-configurations]
 permissions:
   contents: read
 jobs:
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 1ee85c24b3ccb0d80dcb1464e788dbf348a0f9f8
+          ref: afb371b40f5dc1cdb7829be85c4606c3580c21e3
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: i386-profile-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: arm-generated-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
