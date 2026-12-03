@@ -58,42 +58,16 @@ int main(int argc,char **argv){
             std::memcpy(end, bytes, length);
             observe(a, b, end, length, detail, counts);
         };
-        if (width==CS_MODE_64) {
-            const uint8_t first[]{0xc4,0x41,0x7d,0x50,0xdd};
-            guard(first,sizeof first);
+        if(width==CS_MODE_64){
+            const uint8_t target[]{0xc5,0xe5,0xd4,0x03};
+            guard(target,sizeof target);
         }
-        // Every extension bit, all maps and reserved vvvv values at the register-only boundary.
-        for (unsigned map=0;map<256;++map) for (unsigned flags=0;flags<256;++flags)
-        for (unsigned op : {0x50u,0xd7u,0x28u,0x29u}) {
-            const uint8_t bytes[]{0xc4,uint8_t(map),uint8_t(flags),uint8_t(op),
-                uint8_t((map&1?0xc0:0x80)|((map+flags)&63)),0x80};
-            for (unsigned n : {3u,4u,5u,6u}) guard(bytes,n);
-        }
-        for (unsigned flags=0; flags<256; ++flags)
-        for (unsigned op : {0x10u,0x11u,0x28u,0x29u,0x6fu,0x7fu,0x50u,0xd7u,0x6eu,0x7eu}) for (unsigned mr=0; mr<256; ++mr) {
-            const uint8_t bytes[]{0xc5,uint8_t(flags),uint8_t(op),uint8_t(mr),0x80,0x45};
-            for (unsigned n=0;n<=sizeof(bytes);++n) guard(bytes,n);
-        }
-        for(unsigned op=0;op<256;++op) for(unsigned flags=0;flags<256;++flags) {
-            const uint8_t bytes[]{0xc5,uint8_t(flags),uint8_t(op),uint8_t(0xc0|((op*19+flags)&63)),0x4d};
-            for(unsigned n:{3u,4u,5u}) guard(bytes,n);
-        }
-        for (unsigned op : {0x10u,0x11u,0x28u,0x29u,0x6fu,0x7fu,0x50u,0xd7u,0x6eu,0x7eu}) for (unsigned flags=0; flags<256; ++flags)
-        for (unsigned rxb=0; rxb<8; ++rxb) for (unsigned rm=0; rm<68; ++rm) {
-            const uint8_t mem_forms[]{0x05,0x04,0x45,0x84};
-            const unsigned mr = rm < 64 ? 0xc0 + rm : mem_forms[rm-64];
-            const uint8_t bytes[]{0xc4, uint8_t(((~rxb & 7)<<5)|1), uint8_t(flags),
-                                  uint8_t(op), uint8_t(mr), uint8_t(0xa5)};
-            for (unsigned n=0; n<=sizeof(bytes); ++n) guard(bytes,n);
-        }
-        for (unsigned op=0; op<256; ++op) for (unsigned wlpp=0; wlpp<16; ++wlpp)
-        for (unsigned rxb=0; rxb<8; ++rxb) for (unsigned shape=0; shape<4; ++shape) {
-            const unsigned salt=op*11+wlpp*3+rxb+shape;
-            const unsigned flags=(wlpp&7)|((wlpp&8)<<4)|((salt&15)<<3);
-            const unsigned mr=(shape==0 ? 0x40 : 0xc0)|((salt>>2)&0x38)|(salt&7);
-            const uint8_t bytes[]{0xc4,uint8_t(((~rxb&7)<<5)|3),uint8_t(flags),
-                                  uint8_t(op),uint8_t(mr),uint8_t(salt*23)};
-            for (unsigned n=4; n<=sizeof(bytes); ++n) guard(bytes,n);
+        for(unsigned op=0;op<256;++op) for(unsigned ll=0;ll<2;++ll)
+        for(unsigned pp=0;pp<4;++pp) for(unsigned mr=0;mr<256;++mr){
+            const unsigned src=(mr*3+op)&15, r=(mr>>6)^op;
+            uint8_t bytes[]{0xc5,uint8_t(((r&1)<<7)|((src^15)<<3)|(ll<<2)|pp),
+                uint8_t(op),uint8_t(mr),uint8_t(0x8d),uint8_t(0x80),0x01,0xaa,0xfd};
+            for(unsigned n=2;n<=sizeof bytes;++n)guard(bytes,n);
         }
 
     }

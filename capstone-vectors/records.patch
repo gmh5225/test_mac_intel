@@ -1,14 +1,14 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..0210be37876eeb3972a8b96814cfeb0e68adc2e5 100644
+index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..3c6fcf0bc00bcaa24b0e3cae95455ce6dce8b415 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1199,6 +1199,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
      else()
          set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
-+        # Both VEX prefix lengths use the same register records on this reader.
++        # Both VEX prefix lengths share the register and memory records.
 +        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+            set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
++            set_property(SOURCE arch/X86/X86Sse64Output.c arch/X86/X86VectorFallback64.c APPEND PROPERTY
 +                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX2_BASE_MEMORY>")
 +            set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
 +                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX2_BASE_MEMORY;X86_VEX3_SIGN_MASK_RECORD>")
@@ -16,15 +16,67 @@ index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..0210be37876eeb3972a8b96814cfeb0e
          # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
+diff --git a/arch/X86/X86GenVexBaseMemory.inc b/arch/X86/X86GenVexBaseMemory.inc
+index 272bea7a858559c9a16798026dc4033567472b7d..a0e9da2d3bf58cb01b0cd03988c5ca86a4141966 100644
+--- a/arch/X86/X86GenVexBaseMemory.inc
++++ b/arch/X86/X86GenVexBaseMemory.inc
+@@ -413,3 +413,43 @@ static const uint8_t vex_base_plans[3][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 	},
+ };
++#ifdef X86_VEX2_BASE_MEMORY
++static const uint8_t vex2_base_indices[2][256] = {
++	{
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 3, 4, 5, 6, 7, 8, 0, 0, 9, 10, 11, 12,
++		13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 0, 0,
++		0, 0, 0, 0, 41, 43, 45, 0, 0, 0, 0, 0, 47, 48, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		49, 50, 51, 52, 53, 55, 0, 0, 57, 59, 61, 63, 65, 67, 69, 71,
++		73, 75, 76, 77, 79, 81, 0, 0, 83, 85, 87, 89, 91, 93, 95, 97,
++		0, 99, 100, 101, 102, 104, 106, 0, 108, 110, 112, 114, 116, 118, 120, 0,
++	},
++	{
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 3, 4, 5, 6, 7, 8, 0, 0, 9, 10, 11, 12,
++		14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40, 0, 0,
++		0, 0, 0, 0, 42, 44, 46, 0, 0, 0, 0, 0, 47, 48, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		49, 0, 0, 0, 54, 56, 0, 0, 58, 60, 62, 64, 66, 68, 70, 72,
++		74, 0, 0, 78, 80, 82, 0, 0, 84, 86, 88, 90, 92, 94, 96, 98,
++		0, 0, 0, 0, 103, 105, 107, 0, 109, 111, 113, 115, 117, 119, 121, 0,
++	},
++};
++#endif
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index 732d4f1a2494d2259780b060ec096d56297c60f3..f50b0c57f9782380093f52f87e435229cd20661d 100644
+index 732d4f1a2494d2259780b060ec096d56297c60f3..9dfb2d1953f665ab4bcce3ab64a853a80c59dc06 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
-@@ -89,6 +89,15 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+@@ -89,6 +89,19 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
  		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
  		      bool wide);
  
 +#ifdef X86_VEX2_BASE_MEMORY
++CAPSTONE_INTERNAL bool
++X86_writeVex2BaseMemory(const uint8_t *code, size_t size, cs_insn *insn,
++			uint16_t *insn_size,
++			const struct X86SimpleRegister *regs);
 +CAPSTONE_INTERNAL bool
 +X86_writeVex2Output(const uint8_t *code, size_t size, cs_insn *insn,
 +		    uint16_t *insn_size, const struct X86SimpleRegister *regs,
@@ -49,11 +101,50 @@ index 2d21c649739cdd9efc1717a2846e9c8e9c507913..dd828c6ad40de6ba0fb8b6b78c2bc4ec
  				     x86_simple_registers[3], true);
  }
  
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 683192191a1a9c203946de50cbcc4f8342365eda..ba02d1228cd5c15892647739156c5aa26e8bcbf8 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -30,6 +30,17 @@
+ #if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_BASE_MEMORY)
+ #include "X86VexBaseMemory.h"
+ #endif
++#ifdef X86_VEX2_BASE_MEMORY
++/* The fixed reader has checked VEX2 and a memory ModR/M. These rows
++ * describe the 66 prefix and use the same metadata as their VEX3 forms. */
++bool X86_writeVex2BaseMemory(const uint8_t *code, size_t size, cs_insn *insn,
++			     uint16_t *insn_size,
++			     const struct X86SimpleRegister *regs)
++{
++	return (code[1] & 3) == 1 &&
++	       writeVexBaseMemory(code, size, 2, insn, insn_size, regs);
++}
++#endif
+ #define X86_LEGACY_PACKED_MEMORY
+ #include "X86PackedMemoryOutput.h"
+ #undef X86_LEGACY_PACKED_MEMORY
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index f339e92c0bb15f84d1f49e74d2f388561c0588dc..2dff78fbbdfd666bb1676c27d78adcdf8f69c237 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -106,7 +106,11 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
+ 		       writeVexSibTransfer(code, size, prefix, insn, insn_size, regs);
+ 	}
+ #else
+-	const unsigned index = vex_base_widths[plan][wl];
++	const unsigned index =
++#ifdef X86_VEX2_BASE_MEMORY
++		short_prefix ? vex2_base_indices[ll][opcode] :
++#endif
++		vex_base_widths[plan][wl];
+ 	if (!index)
+ 		return false;
+ #endif
 diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
-index fb61ab596f55ca3ed1e8bb0fcf315608cbcb98a1..45d02b20056421687454a2b9db1235986424c251 100644
+index fb61ab596f55ca3ed1e8bb0fcf315608cbcb98a1..9f0d6e40d290e112058d74d3c7e83d495e69875d 100644
 --- a/arch/X86/X86VexRegisterImmediate.c
 +++ b/arch/X86/X86VexRegisterImmediate.c
-@@ -10,165 +10,38 @@
+@@ -10,165 +10,35 @@
  #pragma clang section text = ".cs_x86_vex_immediate_text" rodata = \
  	".cs_x86_vex_immediate_rodata"
  #endif
@@ -62,11 +153,8 @@ index fb61ab596f55ca3ed1e8bb0fcf315608cbcb98a1..45d02b20056421687454a2b9db123598
 -#include "X86UnsignedImmediate.h"
 -#ifndef X86_VEX3_SIGN_MASK_RECORD
 -#include "X86VectorRegisterWriter.h"
-+#include "X86VexRegisterRecord.h"
-+#ifdef X86_VEX2_BASE_MEMORY
-+#include "X86VexBaseMemory.h"
- #endif
- 
+-#endif
+-
 -struct VexRegisterImmediateRow {
 -	struct VectorOutputRow instruction;
 -	/* Each register selects ModR/M.reg, vvvv or ModR/M.r/m, then
@@ -78,7 +166,8 @@ index fb61ab596f55ca3ed1e8bb0fcf315608cbcb98a1..45d02b20056421687454a2b9db123598
 -#endif
 -};
 -#include "X86GenVexRegisterImmediates.inc"
--
++#include "X86VexRegisterRecord.h"
+ 
 -/* The fixed iterator identified a VEX prefix. The two-byte form uses
 - * map 0F and has no W, X or B extensions. */
  bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
@@ -225,7 +314,7 @@ index fb61ab596f55ca3ed1e8bb0fcf315608cbcb98a1..45d02b20056421687454a2b9db123598
 +			if (tryVexRegisterRecord(NULL, code, size, insn,
 +					     insn_size, NULL, true, true))
 +				return true;
-+		} else if (writeVexBaseMemory(code, size, 2, insn, insn_size, regs))
++		} else if (X86_writeVex2BaseMemory(code, size, insn, insn_size, regs))
 +			return true;
  	}
 -	if (immediate)
@@ -415,3 +504,31 @@ index 0000000000000000000000000000000000000000..7a700bfb07d459a0dbf4e969d26dd410
 +	return true;
 +}
 +#endif
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index 380e1c5a26e38b4dc619ddf937fa705a8048c892..543b3bbab86a32fc49f7fcbc5049002499741c07 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -2529,6 +2529,23 @@ void emit_vex_base_memory(Decoder &decoder)
+ 		throw std::runtime_error("missing VEX integer or FMA memory form");
+ 	std::puts("/* Generated by suite/synctools/x86_vector_output.cpp --vex-base-memory. */");
+ 	print_vex_tables("vex_base", rows, widths, plans);
++	// VEX2 selects the 0F map and W=0. Resolve the two L values while
++	// generating the table and retain the VEX3 row indices.
++	std::puts("#ifdef X86_VEX2_BASE_MEMORY");
++	std::printf("static const %s vex2_base_indices[2][256] = {\n",
++		    rows.size() <= UINT8_MAX ? "uint8_t" : "uint16_t");
++	for (unsigned ll = 0; ll < 2; ++ll) {
++		std::puts("\t{");
++		for (unsigned i = 0; i < 256; i += 16) {
++			std::printf("\t\t");
++			for (unsigned j = 0; j < 16; ++j)
++				std::printf("%s%u,", j ? " " : "",
++					    widths[plans[0][i + j]][ll]);
++			std::putchar('\n');
++		}
++		std::puts("\t},");
++	}
++	std::puts("};\n#endif");
+ 	std::fprintf(stderr, "%u VEX memory forms, %zu rows and %zu prefix plans\n",
+ 		     admitted, rows.size(), widths.size() - 1);
+ }
