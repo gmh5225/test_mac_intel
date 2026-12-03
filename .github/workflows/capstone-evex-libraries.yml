@@ -1,7 +1,7 @@
-name: Isolate AArch64 register preservation at each fixed writer width on PuTTY, real-mode firmware, OpenSSL, AT&T and unchanged mixed libraries
+name: Measure ordinary VEX detail finalization in the released six-backend library across native hosts and both iced formatters
 on:
   push:
-    branches: [codex/aarch64-fixed-record-widths]
+    branches: [codex/vex-detail-mixed-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: aarch64-fixed-record-widths-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-detail-mixed-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
