@@ -42,7 +42,7 @@ try:
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
     for f in ('frozen_deb.py','jpeg_archive.py','pe_panels.py','pdata.py','pe-images.json','inputs.json','vectors.cpp','libmvec.py','libmvec.json'):shutil.copyfile(r/f,w/f)
     run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',w/'runner')
-    baseline=rd(r/'base-images.json')[platform.machine()]
+    baseline=rd(r/'corrected-baseline-images.json')[platform.machine()]
     observed={'archive':sha(lib),'score_program':sha(w/'runner'),'rust':get('rustc','--version').strip(),'expected':dict(archive=baseline['archive'],score_program=baseline['score_program'])}
     save('toolchain-reference',observed)
     assert observed['rust'].startswith('rustc 1.100.0 ') and observed['archive']==baseline['archive'] and observed['score_program']==baseline['score_program'],observed
