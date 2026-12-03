@@ -22,6 +22,7 @@ try:
         if raw:git('apply','--index',f)
         assert git('write-tree')==stage['tree']
         run('cmake','-S',src,'-B',b,*flags)
+        run(sys.executable,'-B',src/'suite/synctools/alias_mnemonic_trie.py','--check')
         run(sys.executable,'-B',src/'suite/synctools/x86_mapping_counts.py','--check')
         run(sys.executable,'-B',src/'suite/synctools/x86_operand_specializations.py','--check')
         run(sys.executable,'-B',src/'suite/synctools/x86_register_name_sizes.py','--check')
@@ -55,10 +56,9 @@ try:
                 baseline_members=objects
             else:
                 changes={k for k in objects.keys()|baseline_members.keys() if objects.get(k)!=baseline_members.get(k)}
-                allowed={'X86Vex32Output.c.o','X86Sse64Output.c.o'}
-                if tag=='combined':allowed.add('X86VexRegisterImmediate.c.o')
+                allowed={'PPCMapping.c.o','PPCInstPrinter.c.o'}
                 assert list(objects)==list(baseline_members) and changes<=allowed,(profile,changes)
-                if profile in ('diet','reduced'):assert current_hash==original_hash
+                if os.uname().machine!='aarch64' or profile=='diet':assert current_hash==original_hash
         if sys.platform.startswith('linux') and profile in ('gcc','clang'):
             gen=w/'generate-register-plans'
             run('g++' if profile=='gcc' else 'clang++','-std=c++17','-O2','-I',src/'include',src/'suite/synctools/x86_vector_output.cpp',b/'libcapstone.a','-lm','-o',gen)

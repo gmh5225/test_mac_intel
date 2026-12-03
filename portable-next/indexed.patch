@@ -1,123 +1,13 @@
-diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index c9c64e98f5af51a4fba3bea0b0a4faa341efc85a..732d4f1a2494d2259780b060ec096d56297c60f3 100644
---- a/arch/X86/X86SimpleOutput.h
-+++ b/arch/X86/X86SimpleOutput.h
-@@ -89,7 +89,7 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
- 		      bool wide);
+diff --git a/arch/PowerPC/PPCMapping.h b/arch/PowerPC/PPCMapping.h
+index c99abd275262375a126a938ea96693269cbed6fc..c03245f394d67f0ba30baee36ef44b364cf20e83 100644
+--- a/arch/PowerPC/PPCMapping.h
++++ b/arch/PowerPC/PPCMapping.h
+@@ -12,7 +12,7 @@ typedef enum {
+ #include "PPCGenCSOpGroup.inc"
+ } ppc_op_group;
  
--/* The caller has identified a three-byte VEX prefix in the fixed-mode iterator. */
-+/* The caller has identified a VEX prefix in the fixed-mode iterator. */
- CAPSTONE_INTERNAL bool
- X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 			      size_t size, cs_insn *insn, uint16_t *insn_size,
-diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
-index e6941d7f3bdf86b6ced97f002e3e7c60cc4d4507..56954ac53493977a2f4dec425b907625ccddb426 100644
---- a/arch/X86/X86Vex3MemoryOutput.c
-+++ b/arch/X86/X86Vex3MemoryOutput.c
-@@ -28,9 +28,15 @@ X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
- 		    cs_insn *insn, uint16_t *insn_size,
- 		    const struct X86SimpleRegister regs[4][16], bool wide)
- {
--	if (code[0] == 0xc5)
--		return wide && writeVex2MemoryMiss(handle, code, size, insn,
--						   insn_size, regs[3]);
-+	if (code[0] == 0xc5) {
-+		if (!wide || size < 4)
-+			return false;
-+		if (code[3] >= 0xc0)
-+			return X86_writeVexRegisterImmediate(handle, code, size,
-+						     insn, insn_size, regs, true);
-+		return writeVex2MemoryMiss(handle, code, size, insn,
-+					   insn_size, regs[3]);
-+	}
- 	if (wide && size >= 5 && code[4] < 0xc0) {
- 		return !X86_OUTPUT_UNSUPPORTED(handle, false) &&
- 		       writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
-diff --git a/arch/X86/X86VexRegisterImmediate.c b/arch/X86/X86VexRegisterImmediate.c
-index 1cd2eef74435c18456a968f0f785b27dc241f844..c26b2e2bf4b8dd49196bdc74c062a2a836a9e7c4 100644
---- a/arch/X86/X86VexRegisterImmediate.c
-+++ b/arch/X86/X86VexRegisterImmediate.c
-@@ -26,7 +26,8 @@ struct VexRegisterImmediateRow {
- };
- #include "X86GenVexRegisterImmediates.inc"
- 
--/* Both iterators have identified C4 in their fixed address mode. */
-+/* The fixed iterator identified a VEX prefix. The two-byte form uses
-+ * map 0F and has no W, X or B extensions. */
- bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 				   size_t size, cs_insn *insn,
- 				   uint16_t *insn_size,
-@@ -35,17 +36,22 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- {
- #ifdef X86_VEX3_SIGN_MASK_RECORD
- 	(void)regs;
--	if (size < 5 || code[4] < 0xc0)
-+	if (size < 4)
-+		return false;
-+	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
-+	if (size < prefix + 2 || code[prefix + 1] < 0xc0)
- #else
-+	enum { prefix = 3 };
- 	if (size < 6 || (code[1] & 31) != 3 || code[4] < 0xc0)
- #endif
- 		return false;
--	const unsigned flags = code[2];
-+	const unsigned flags = code[prefix - 1];
- 	const unsigned src = (~flags >> 3) & 15;
--	if (!wide && (code[1] != 0xe3 || src >= 8))
-+	if (!wide && (prefix != 3 || code[1] != 0xe3 || src >= 8))
- 		return false;
--	const unsigned form = vex_immediate_opcodes[wide][code[3]];
--	const unsigned key = ((flags >> 4) & 8) | (flags & 7);
-+	const unsigned form = vex_immediate_opcodes[wide][code[prefix]];
-+	const unsigned w = prefix == 3 ? (flags >> 4) & 8 : 0;
-+	const unsigned key = w | (flags & 7);
- 	const unsigned index = vex_immediate_prefixes[form][key];
- 	if (!index)
- 		return false;
-@@ -55,7 +61,8 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 	/* The two opcode sets are disjoint. The selected row owns the map
- 	 * and determines whether byte 5 is readable. */
- 	const bool immediate = row->instruction.immediate;
--	if ((code[1] & 31) != (immediate ? 3 : 1) || size < 5u + immediate)
-+	const unsigned map = prefix == 2 ? 1 : code[1] & 31;
-+	if (map != (immediate ? 3u : 1u) || size < prefix + 2 + immediate)
- 		return false;
- #else
- 	const bool immediate = true;
-@@ -63,14 +70,16 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 	if ((!row->uses_vvvv && src) || X86_OUTPUT_UNSUPPORTED(handle, false))
- 		return false;
- 	const struct VectorOutputRow *record = &row->instruction;
--	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
--	const unsigned mr = code[4];
-+	const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 2 ? 4 : 7);
-+	const unsigned mr = code[prefix + 1];
- 	const unsigned numbers[] = { ((mr >> 3) & 7) | ((rxb & 4) << 1), src,
- 				     (mr & 7) | ((rxb & 1) << 3) };
- 	insn->id = record->id;
--	*insn_size = insn->size = 5 + immediate;
-+	*insn_size = insn->size = (uint16_t)(prefix + 2 + immediate);
- 	if (immediate)
- 		memcpy(insn->bytes, code, 6);
-+	else if (prefix == 2)
-+		memcpy(insn->bytes, code, 4);
- 	else
- 		memcpy(insn->bytes, code, 5);
- 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-@@ -83,11 +92,11 @@ bool X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
- 		detail->groups_count = record->group_count;
- 		memcpy(detail->groups, record->groups, sizeof(record->groups));
- 		x = &detail->x86;
--		memcpy(x->opcode, code, 3);
--		x->rex = wide ? (uint8_t)(0x40 | ((flags >> 4) & 8) | rxb) : 0;
-+		memcpy(x->opcode, code, prefix);
-+		x->rex = wide ? (uint8_t)(0x40 | w | rxb) : 0;
- 		x->addr_size = wide ? 8 : 4;
- 		x->modrm = (uint8_t)mr;
--		x->encoding.modrm_offset = 4;
-+		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
- 		if (immediate) {
- 			x->encoding.imm_offset = 5;
- 			x->encoding.imm_size = 1;
+-#if defined(__linux__) && defined(__x86_64__) && \
++#if defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__)) && \
+ 	defined(CAPSTONE_ISOLATED_ALIAS_LOOKUP) && !defined(CAPSTONE_USE_ALIAS_TRIE) && \
+ 	!defined(CAPSTONE_DIET) && UINTPTR_MAX == UINT64_MAX && \
+ 	(defined(CAPSTONE_HAS_AARCH64) || defined(CAPSTONE_HAS_MIPS))
