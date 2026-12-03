@@ -14,7 +14,8 @@ static uint64_t little(const uint8_t *p,unsigned bytes) {
 	return value;
 }
 int main(int argc,char**argv) {
-	if(argc!=2)return 2;
+	if(argc!=2 && (argc!=3 || strcmp(argv[2],"expected-access")))return 2;
+    const int model_access=argc==3; uint64_t corrected=0;
 	FILE*f=fopen(argv[1],"rb");if(!f)return 2;
 	if(fseek(f,0,SEEK_END))return 3;
 	long fsize=ftell(f);if(fsize<16||fsize>1000000L||fseek(f,0,SEEK_SET))return 3;
@@ -47,6 +48,21 @@ int main(int argc,char**argv) {
 				++n;accepted+=ok;append(&hash,&ok,sizeof ok);append(&hash,&err,sizeof err);
 				append(&hash,&addr,sizeof addr);append(&hash,&size,sizeof size);
 				if(ok && detail) {
+                    if (model_access && (a.id == X86_INS_CALL || a.id == X86_INS_JMP)) {
+                        cs_x86 *x = &d.x86;
+                        cs_x86_op *op = &x->operands[0];
+                        unsigned modrm = x->encoding.modrm_offset;
+                        if (modrm && modrm < a.size && a.bytes[modrm-1] == 0xff &&
+                            x->op_count == 1 && x->modrm == a.bytes[modrm] &&
+                            (x->modrm & 0x38) == (a.id == X86_INS_CALL ? 0x10 : 0x20) &&
+                            op->access == 0 &&
+                            ((op->type == X86_OP_REG && (a.id == X86_INS_JMP ||
+                              op->size == 4 || op->size == 8)) ||
+                             (op->type == X86_OP_MEM && a.id == X86_INS_CALL && op->size == 8))) {
+                            op->access = CS_AC_READ;
+                            ++corrected;
+                        }
+                    }
 					cs_regs r={0},w={0};uint8_t nr=0,nw=0;
 					cs_err e=cs_regs_access(handle,&a,r,&nr,w,&nw);append(&hash,&e,sizeof e);
 					append(&hash,&nr,1);append(&hash,&nw,1);append(&hash,r,sizeof r);append(&hash,w,sizeof w);
@@ -59,6 +75,10 @@ int main(int argc,char**argv) {
 		}
 		for(unsigned i=0;i<2;i++)cs_close(handles+i);
 	}
-	free(raw);printf("%" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",n,accepted,reads,hash);return 0;
+	if (model_access) {
+        if (!corrected) return 8;
+        fprintf(stderr,"expected access updates=%" PRIu64 "\n",corrected);
+    }
+    free(raw);printf("%" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",n,accepted,reads,hash);return 0;
 }
 

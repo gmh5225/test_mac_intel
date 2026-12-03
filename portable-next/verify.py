@@ -6,7 +6,7 @@ def run(*a):sp.run(a,check=True)
 def save(n,v):(ev/(n+'.json')).write_text(json.dumps(v,indent=2)+'\n')
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
 spec=rd(r/'fixtures.json');packed=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/x86-text.zlib']);assert hashlib.sha256(packed).hexdigest()==spec['packed_sha256']
-w=Path(tempfile.mkdtemp());results={};observed_indirect={}
+w=Path(tempfile.mkdtemp());results={};observed_indirect={};real_reference={}
 eligible=profile=='clang' and host=='x86_64' and sys.platform.startswith('linux')
 cache=['-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
 cache+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'])[profile]
@@ -35,6 +35,17 @@ def clients(directory,kind,sample):
             answers[name]=True
         elif name=='real':
             values=list(map(int,out.split()));assert values[0]>70000 and min(values[:3])>0
+            if profile=='reduced':
+                if tag=='base':
+                    expected=sp.run([exe,sample,'expected-access'],capture_output=True,text=True,check=True)
+                    reference=list(map(int,expected.stdout.split()))
+                    assert reference[:3]==values[:3] and reference[3]!=values[3]
+                    prefix='expected access updates='
+                    assert expected.stderr.strip().startswith(prefix)
+                    count=int(expected.stderr.strip()[len(prefix):]);assert 0<count<=values[2]
+                    real_reference[kind]=dict(raw=values,expected=reference,corrected=count)
+                else:assert values==real_reference[kind]['expected'],(tag,kind,values,real_reference[kind])
+                save('reduced-real-reference',real_reference)
             answers[name]=values
         else:answers[name]=True
     return answers
@@ -73,7 +84,10 @@ try:
                 assert '100% tests passed' in out
             answers={kind:clients(b,kind,sample) for kind in (('static','shared') if both else ('shared',))}
             assert all(a==answers['shared'] for a in answers.values())
-            if tag!='base':assert answers==results['base'][shape]['answers']
+            if tag!='base':
+                baseline=results['base'][shape]['answers']
+                expected={k:dict(a,real=real_reference[k]['expected']) if profile=='reduced' else a for k,a in baseline.items()}
+                assert answers==expected,(tag,shape,answers,expected)
             current[shape]=dict(active=active,scan=scan,memory=memory,register=register,units=units,answers=answers)
         results[tag]=current;save('verified-'+tag,current)
     save('complete',dict(complete=True,source=manifest,profile=profile,host=host,eligible=eligible,rows=results))
