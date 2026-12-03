@@ -1,0 +1,96 @@
+{
+  "aarch64": {
+    "libmvec-amd64/0": [
+      "63e1e439900798187eca69d0a47d79f918d3c09ddc25b9866e2fa812008d8130",
+      1,
+      25021
+    ],
+    "putty-32-0.85/0": [
+      "9318336e4ed5a041f8de038764b40de325917321bcc463f4f17f04b4b28cae40",
+      1,
+      282909
+    ],
+    "putty-64-0.85/0": [
+      "78f6675cd19bfa0ccf2297708a41a7f9ad5a35648162682236b753aa5e401e40",
+      2429,
+      231715
+    ],
+    "libssl3t64-amd64/0": [
+      "bdc021983bf01f0ad3588bb6fddd1eacf05d970fee983d88bcb48c1ab6cef5d1",
+      320,
+      187130
+    ],
+    "jpeg-avx2-i386/0": [
+      "5c2dc71fe7f07916e4d443cbaee52c15e9b45c02eafe5c77498018fd4be40605",
+      37,
+      7764
+    ],
+    "libssl3t64-i386/0": [
+      "6f32da5ac1cc8c2aa29660b8563ca0fa11721ee221d6c02944f7a8aa498df75f",
+      12771,
+      745698
+    ],
+    "openssl-ifma/0": [
+      "a02aaf4279ec2c824446879639c55d548a3d8a81f58cafe51338c8247ce7fea4",
+      6,
+      3277
+    ],
+    "openssl-expanded/0": [
+      "faf4a37951ea1995e8047fa4ecacf6ac0c712030c018372902629ed5a79ddd36",
+      326,
+      190407
+    ],
+    "putty-complete/0": [
+      "84c5b1a13ee1293fc27e1c112ac2394e7470b1a7e7ded41bb7722660f992a691",
+      2430,
+      234631
+    ]
+  },
+  "x86_64": {
+    "libmvec-amd64/0": [
+      "63e1e439900798187eca69d0a47d79f918d3c09ddc25b9866e2fa812008d8130",
+      1,
+      25021
+    ],
+    "putty-32-0.85/0": [
+      "9318336e4ed5a041f8de038764b40de325917321bcc463f4f17f04b4b28cae40",
+      1,
+      282909
+    ],
+    "putty-64-0.85/0": [
+      "78f6675cd19bfa0ccf2297708a41a7f9ad5a35648162682236b753aa5e401e40",
+      2429,
+      231715
+    ],
+    "libssl3t64-amd64/0": [
+      "bdc021983bf01f0ad3588bb6fddd1eacf05d970fee983d88bcb48c1ab6cef5d1",
+      320,
+      187130
+    ],
+    "jpeg-avx2-i386/0": [
+      "5c2dc71fe7f07916e4d443cbaee52c15e9b45c02eafe5c77498018fd4be40605",
+      37,
+      7764
+    ],
+    "libssl3t64-i386/0": [
+      "6f32da5ac1cc8c2aa29660b8563ca0fa11721ee221d6c02944f7a8aa498df75f",
+      12771,
+      745698
+    ],
+    "openssl-ifma/0": [
+      "a02aaf4279ec2c824446879639c55d548a3d8a81f58cafe51338c8247ce7fea4",
+      6,
+      3277
+    ],
+    "openssl-expanded/0": [
+      "faf4a37951ea1995e8047fa4ecacf6ac0c712030c018372902629ed5a79ddd36",
+      326,
+      190407
+    ],
+    "putty-complete/0": [
+      "84c5b1a13ee1293fc27e1c112ac2394e7470b1a7e7ded41bb7722660f992a691",
+      2430,
+      234631
+    ]
+  }
+}

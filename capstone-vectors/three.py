@@ -21,45 +21,38 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run('clang','-O2','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'.so'))
     delta={k for k in objects['base'].keys()|objects['records'].keys() if objects['base'].get(k)!=objects['records'].get(k)}
     assert delta=={'X86Vex32Output.c.o'},delta;save('images',images)
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'pairs.cpp','-ldl','-o',w/'pairs')
-    proof={}
-    for api in ('private','public'):
-        env=os.environ.copy()
-        if api=='public':env['MODRM_PUBLIC']='1'
-        vals=list(map(int,get(w/'pairs',w/'base.so',w/'records.so',env=env).split()));assert vals[0]==10616832 and min(vals)>0;proof[api]=vals
-    save('encoding-checks',proof)
-    # Verify the complete PE32 image before taking its real-mode entry through DOS exit.
-    import struct
-    pe=w/'putty-32-0.85.exe'
-    if not pe.exists():
-        spec=next(z for z in json.loads((r/'pe-images.json').read_bytes()) if z['name']=='putty-32-0.85')
-        run('curl','--fail','--silent','--show-error','--location','--retry','4','--retry-all-errors','--max-time','180','--output',pe,spec['source'])
-    data=pe.read_bytes()
-    assert hashlib.sha256(data).hexdigest()=='4c70267ca03a00ea761ec358498b990a7221decb36eace9b7dbe6a751be0fb3b' and data[:2]==b'MZ'
-    word=lambda off:struct.unpack_from('<H',data,off)[0];entry=16*(word(8)+word(22))+word(20)
-    stub=bytes.fromhex('0e1fba0e00b409cd21b8014ccd21');assert data[entry:entry+len(stub)]==stub
-    index=w/'dos-entry.tsv';index.write_text(f'{entry} {len(stub)} 0\n')
-    for mode in range(3):cases['putty-dos-stub/'+str(mode)]=(mode,pe,index,'16')
-    ns={'putty-32-0.85':(0,1,2),'jpeg-avx2-i386':(1,2),'libssl3t64-i386':(1,2),'putty-complete':(0,1,2),'libmvec-amd64':(1,2),'openssl-ifma':(1,2),'putty-dos-stub':(0,1,2)}
-    assert {n+'/'+str(k) for n,ks in ns.items() for k in ks}<=cases.keys()
-    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});timings={}
-    for stem in ('score','att'):
-        fixed=FixedProgram(w,stem,save)
-        for name,styles in ns.items():
-            for mode in styles:
-                if stem=='att' and (not mode or name=='putty-dos-stub'):continue
-                _,f,index,bits=cases[name+'/'+str(mode)]
-                for api in ('private','capstone'):
-                    key='/'.join([stem,api,name,str(mode)]);tags=[stage+suf for stage in stages for suf in ('','-copy')]
-                    def visit(tag,n):
-                        exe=fixed.select(tag);return list(map(int,get('setarch',platform.machine(),'-R',exe,api,str(mode),str(n),f,index,bits).split()))
-                    one=visit('base',1);assert one[0]>0
-                    reps=max(1,math.ceil(5e6/one[0]));want=visit('base',reps)[2:];blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+key)
-                    for _ in range(17):
-                        rng.shuffle(tags);block={}
-                        for tag in tags+tags[::-1]:
-                            v=visit(tag,reps);assert min(v[:2])>0 and v[2:]==want,(key,tag,v,want)
-                            val=block.setdefault(tag,[0,0]);val[0]+=v[0];val[1]+=v[1]
-                        blocks.append(block)
-                    timings[key]=dict(reps=reps,digest=want,blocks=blocks);save('timings',timings)
-    save('complete',dict(complete=True,stages=stages,source=src,isa=platform.machine(),cases=len(timings),images=images,encoding_checks=proof,iced=m['iced_revision']))
+    expected=json.loads((r/'qualified-images.json').read_bytes())[platform.machine()]
+    assert images==expected and len(cases)==27
+    reference=json.loads((r/'reference-spans.json').read_bytes())[platform.machine()]
+    spans={}
+    for case,(mode,data,index,bits) in cases.items():
+        if mode:continue
+        rows=get(w/'score-records','audit','0','1',data,index,bits)
+        decoded=[list(map(int,line.split())) for line in rows.splitlines()]
+        assert all(z[3]==z[4] and z[1]==z[5] for z in decoded)
+        spans[case]=[hashlib.sha256(rows.encode()).hexdigest(),len(decoded),sum(z[4] for z in decoded)]
+    assert spans==reference;save('spans',spans)
+    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
+    target=FixedProgram(w,'score',save);out={}
+    for case,(mode,data,index,bits) in cases.items():
+        engines=('capstone','private','iced','fast') if mode else ('capstone','private','iced')
+        tags=[(engine,copy) for engine in engines for copy in ('','-copy')]
+        def visit(tag,reps):
+            engine,copy=tag
+            exe=target.select('records'+copy)
+            return list(map(int,get('setarch',platform.machine(),'-R',exe,engine,str(mode),str(reps),data,index,bits).split()))
+        once={t:visit(t,1) for t in tags}
+        assert len({tuple(a[2:5]) for a in once.values()})==1
+        reps=max(1,math.ceil(5e6/min(a[0] for a in once.values())))
+        hashes={t:visit(t,reps)[2:] for t in tags}
+        assert all(hashes[t]==hashes[(t[0],'')] for t in tags)
+        blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+case)
+        for _ in range(17):
+            rng.shuffle(tags);block={}
+            for tag in tags+tags[::-1]:
+                sample=visit(tag,reps);assert min(sample[:2])>0 and sample[2:]==hashes[tag]
+                val=block.setdefault(''.join(tag),[0,0]);val[0]+=sample[0];val[1]+=sample[1]
+            blocks.append(block)
+        out[case]=dict(reps=reps,checks={e:hashes[(e,'')] for e in engines},blocks=blocks)
+        save('timings',out)
+    save('complete',dict(complete=True,src=src,images=images,isa=platform.machine(),iced=m['iced_revision'],cases=len(out)))
