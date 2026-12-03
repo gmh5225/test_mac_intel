@@ -40,6 +40,16 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
         aliases={f.relative_to(b).as_posix():sha(f) for f in b.rglob('*.c.o')};assert len(aliases)>40
         parts[tag]=aliases
         images[tag]=dict(library=sha(exe),size=exe.stat().st_size,soname=soname,postprinter=code['sh_size'],readers=readers,direct=reached,exports=exports)
+        expected=rd(r/'qualified-modules.json')[isa][tag]
+        assert images[tag]==expected
+        unit=source/'cs.c';original=unit.read_text()
+        marker="/* Keep the full decoder"
+        body='\t\tMCInst_InitX86(&mci);'
+        assert original.count(marker)==original.count(body)==1
+        observed=original.replace(marker,'static uint64_t diagnostic_full_records;\nCAPSTONE_EXPORT uint64_t capstone_diagnostic_full_records(void) { return diagnostic_full_records; }\n'+marker).replace(body,'\t\t++diagnostic_full_records;\n'+body)
+        try:
+            unit.write_text(observed);run('cmake','--build',b,'--target','capstone_shared','--parallel','4');shutil.copyfile(shared,w/('counted-'+tag))
+        finally:unit.write_text(original)
     assert parts['base'].keys()<=parts['records'].keys() and images['base']['soname']==images['records']['soname']
     change=sorted(n for n,v in parts['base'].items() if parts['records'][n]!=v)
     added=sorted(parts['records'].keys()-parts['base'].keys())
@@ -47,15 +57,23 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     assert images['base']['exports']==images['records']['exports'],[set(i['exports'])-set(j['exports']) for i,j in ((images['records'],images['base']),(images['base'],images['records']))]
     assert {Path(n).name for n in added}>={'X86Vex32Output.c.o','X86Sse64Output.c.o','X86MemoryFallback32.c.o','X86VectorFallback64.c.o','X86RegisterFallback32.c.o'},added
     assert 'X86BatchScan.c.o' not in {Path(n).name for n in added} and 'cs.c.o' in {Path(n).name for n in change}
-    module=FixedProgram(w,'module',save);folder=w/'load';folder.mkdir();(folder/soname).symlink_to(module.path)
-    env=dict(os.environ,LD_LIBRARY_PATH=str(folder))
-    x=w/'score-public-dynamic';f=w/'public-dynamic';cmp=w/'record-dynamic'
-    clang=['clang++','-std=c++17','-O3','-DNDEBUG','-I',source,'-I',source/'include']
-    run(*clang,r/'score-dynamic.cpp',w/'module-base',ice_lib,*flags,'-o',x)
-    run(*clang,r/'public-only.cpp',w/'module-base','-o',f)
-    run(*clang,r/'shared-compare.cpp','-ldl','-o',cmp)
-    assert all(str(folder/soname) in get('ldd',exe,env=env) for exe in (x,f))
-    save('clients',dict(score=sha(x),api=sha(f),load=soname))
-
-    from costs import collect_shared
-    collect_shared(r,w,save,cases,module,env,x)
+    exe=w/'census'
+    run('clang++','-O2','-std=c++17','-I',source/'include',r/'fallback-census.cpp','-ldl','-o',exe)
+    report={}
+    for key,(mode,raw,index,bits) in cases.items():
+        if not mode:continue
+        bystage={}
+        for tag in ('base','records'):
+            lines=get(exe,w/('module-'+tag),w/('counted-'+tag),raw,index,bits,str(int(mode==2))).splitlines()
+            name,*tot=lines[0].split('\t');cnt=list(map(int,tot));assert name=='TOTAL' and cnt[0]>0
+            forms={}
+            for line in lines[1:]:
+                name,total,full,example=line.split('\t');forms[name]=[int(total),int(full),example]
+            assert sum(v[0] for v in forms.values())==cnt[0] and sum(v[1] for v in forms.values())==cnt[2]
+            if tag=='base':assert cnt[2]==cnt[0]
+            bystage[tag]=dict(total=cnt,forms=forms)
+        assert bystage['base']['total'][:2]==bystage['records']['total'][:2]
+        assert {k:v[0] for k,v in bystage['base']['forms'].items()}=={k:v[0] for k,v in bystage['records']['forms'].items()}
+        report[key]=bystage;save('fallback-forms',report)
+    assert len(report)==18
+    save('complete',dict(complete=True,isa=isa,source=src,cases=len(report)))

@@ -1,7 +1,7 @@
-name: Attribute instruction and branch costs to the linked formatter, register detail, full decoder and iced FastFormatter on four real SIMD and PE32 workloads
+name: Count true generic x86 decoder entries by opcode form on nine real x86 samples and compare every observed record with its uninstrumented library
 on:
   push:
-    branches: [codex/shared-public-formatter-costs]
+    branches: [codex/shared-fallback-census]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-public-formatter-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shared-fallback-census-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
