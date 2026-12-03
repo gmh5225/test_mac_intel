@@ -1,7 +1,7 @@
-name: Compare the combined fixed dispatch to its AArch64 parent and both iced formatters across complete SeaBIOS symbols, original real binaries and boot sectors
+name: Recheck the real-mode scalar probe bypass against identical qualified images, full SeaBIOS symbol extents, both iced formatters and real PE32 and SIMD controls
 on:
   push:
-    branches: [codex/combined-dispatch-and-iced]
+    branches: [codex/real-mode-body-comparison]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: combined-dispatch-and-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: real-mode-body-comparison-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

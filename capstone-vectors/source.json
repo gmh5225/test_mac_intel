@@ -7,11 +7,11 @@
     "sha256": "11e8fcfb15230ffa78f7e3879c3d6c402b0cdd91f6d86f0b5c2d7aada53ee26e",
     "performance_stage": "d0e50e96ce7e1bd271bc71768657eb16d77cb9cc"
   },
-  "combined": {
+  "body": {
     "parent": "d0e50e96ce7e1bd271bc71768657eb16d77cb9cc",
     "patch_base": "d0e50e96ce7e1bd271bc71768657eb16d77cb9cc",
-    "commit": "c2588d4f3434dfd545a075148a3db0673989327d",
-    "tree": "9353de6f45247d8e83205b81c9d015844b8091e7",
-    "sha256": "d044f8042223c281b670bd29465fac9f4d8f30629cb2da66a03e73ff4f0af204"
+    "commit": "50f346dcb595dc6a033a74f3ca6dffca02e0f6a7",
+    "tree": "4a5afdd119571c5ea2ea9bb97b4f5c8c86f73717",
+    "sha256": "60b8ea90debed6e88333b39edf3247368d1560d2d1d604825ddd61099f1cef63"
   }
 }

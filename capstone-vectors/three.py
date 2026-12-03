@@ -5,7 +5,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*args):sp.run(args,check=True)
     def get(*args,env=None):return sp.check_output(args,text=True,env=env).strip()
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};selected='combined';stages=('base',selected)
+    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};selected='body';stages=('base',selected)
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     mixed_lib=lib
     mixed_images={}
