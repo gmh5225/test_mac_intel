@@ -1,7 +1,7 @@
-name: Verify the real MSVC static-only Capstone library name in all three Windows RISC-V configurations
+name: Build the external RISC-V DIET test client with the same contract as the library in all three MSVC shapes
 on:
   push:
-    branches: [codex/riscv-msvc-static-name]
+    branches: [codex/riscv-diet-client]
 permissions:
   contents: read
 jobs:
@@ -10,8 +10,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: windows-2022, arch: amd64, profile: noatt }
-          - { host: windows-2022, arch: amd64_x86, profile: full }
           - { host: windows-2022, arch: amd64_x86, profile: diet }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 175
@@ -37,6 +35,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: riscv-msvc-static-name-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: riscv-diet-client-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

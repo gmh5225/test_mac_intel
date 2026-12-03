@@ -35,7 +35,9 @@ try:
                     exe=(b if kind=='shared' else work)/('public-'+kind+'-'+style+'.exe')
                     rt='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
                     lib=b/('capstone_static.lib' if kind=='static' and style!='static' else 'capstone.lib')
-                    run('cl','/nologo','/std:c11','/O2',rt,'/I'+str(src/'include'),test,lib,'/Fo:'+str(work/'test.obj'),'/Fe:'+str(exe))
+                    defs=['/DCAPSTONE_DIET'] if profile=='diet' else []
+                    assert ('CAPSTONE_DIET' in command)==bool(defs)
+                    run('cl','/nologo','/std:c11','/O2',rt,*defs,'/I'+str(src/'include'),test,lib,'/Fo:'+str(work/'test.obj'),'/Fe:'+str(exe))
                 else:
                     exe=work/('public-'+style+'-'+kind)
                     lib=b/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
