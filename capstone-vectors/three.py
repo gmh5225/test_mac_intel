@@ -46,10 +46,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         dso,=[f for f in shared.rglob('libcapstone.so*') if f.is_file() and not f.is_symlink()]
         img['dso']=sha(dso)
         shutil.copyfile(dso,w/('public-'+tag+'.so'))
-        if tag=='base' or isa=='aarch64':
-            assert img['dso']==qualified['dso']
-            assert all(img[k]==qualified['mixed'][k] for k in ('archive','score','att','api'))
-        else:assert img['dso']!=qualified['dso']
+        assert img['dso']==qualified['dso'] and all(img[k]==v for k,v in qualified['static'][tag].items())
         assert solo_images[tag]==qualified['solo'][tag]
         gen=w/'native-register-generator';run('clang++','-O2','-std=c++17','-I',base/'include',base/'suite/synctools/x86_vector_output.cpp',lib,'-lm','-o',gen)
         assert sp.check_output([gen,'--vex-register-immediates'])==(base/'arch/X86/X86GenVexRegisterImmediates.inc').read_bytes()
@@ -101,6 +98,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         raw=get(w/'score-records','audit','0','1',data,index,bits);lines=[list(map(int,k.split())) for k in raw.splitlines()];assert all(s[3]==s[4] and s[5]==s[1] for s in lines)
         spans[key]=[hashlib.sha256(raw.encode()).hexdigest(),len(lines),sum(s[4] for s in lines)]
     assert spans==refs;save('spans',spans);save('cpu-model',json.loads(get('lscpu','-J')))
+    run('clang++','-std=c++17','-O2','-I',base/'include',r/'pe32-real-full.cpp','-ldl','-o',w/'pe32-real-full')
+    from static_pe32 import extend
+    panels=extend(w,cases,pair,get,json.loads((r/'published-panels.json').read_bytes()));save('pe32-panels',panels)
+
     targets={stem:FixedProgram(w,stem,save) for stem in ('api','score','att','solo')};obs={}
     def time(key,stem,engines,form):
         labels=[(tag,eng,copy) for eng in engines for tag in (('records',) if eng in ('fast','iced') else stages) for copy in ('','-copy')]
@@ -127,7 +128,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for key,(mode,f,ix,bits) in cases.items():
         eng=['private','capstone','iced']+(['fast'] if mode else [])
         time('score/'+key,'score',eng,lambda engine,n:[engine,str(mode),str(n),f,ix,bits])
-        if mode and key.rsplit('/',1)[0] in ('openssl-ifma','putty-32-0.85','putty-complete','jpeg-avx2-i386','libssl3t64-i386','libmvec-amd64'):
+        if mode and (key.rsplit('/',1)[0] in panels or key.rsplit('/',1)[0] in ('openssl-ifma','putty-32-0.85','putty-complete','jpeg-avx2-i386','libssl3t64-i386','libmvec-amd64')):
             time('att/'+key,'att',['private','capstone'],lambda engine,n:[engine,str(mode),str(n),f,ix,bits])
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'foreign-records.cpp','-ldl','-o',w/'foreign-records')
     records={};inputs={}
@@ -149,6 +150,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         _,f,ix,bits=cases[name+'/0'];addr,={int(row.split()[2])-int(row.split()[0]) for row in ix.read_text().splitlines()}
         for mode in range(3):
             time('api/'+name+'/'+str(mode),'api',['public'],lambda eng,n:['i386' if bits=='32' else 'amd64',f,str(mode),str(n),str(addr)])
-    assert len(obs)==84 and len(inputs)==7
+    assert len(obs)==104 and len(inputs)==7
     save('foreign-fixtures',inputs);save('complete',dict(complete=True,source=src,isa=isa,images=images,cases=len(obs),iced=m['iced_revision']))
 
