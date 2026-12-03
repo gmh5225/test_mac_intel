@@ -1,7 +1,7 @@
-name: Measure i386 accumulator formatting and details with full PE32 sections, SeaBIOS 16-bit code and non-x86 controls
+name: Qualify scoped i386 accumulator decoding against the measured x86 image and the published inactive binaries
 on:
   push:
-    branches: [codex/i386-accumulator-programs]
+    branches: [codex/scoped-accumulator-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-accumulator-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: scoped-accumulator-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
