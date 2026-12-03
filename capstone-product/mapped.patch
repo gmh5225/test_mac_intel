@@ -70,41 +70,28 @@ index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..972a167ae9f96e12c28a5fea641ad998
      endif()
      add_library(capstone_static STATIC ${capstone_static_objects})
      # Use normal capstone name. Otherwise we get libcapstone_static.a
-diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
-index 68c19d1465fc77330d7573d2c16fa02a77b119f9..abc3d2ee644a85edf8eb21b7a2e7681a08c86df4 100644
---- a/arch/X86/X86GenMappingCounts.inc
-+++ b/arch/X86/X86GenMappingCounts.inc
-@@ -16591,8 +16591,8 @@ static const uint16_t x86_mapping_counts[] = {
- 	0, // X86_VXORPSZrrkz
- 	2048, // X86_VXORPSrm
- 	2048, // X86_VXORPSrr
--	1536, // X86_VZEROALL
--	1536, // X86_VZEROUPPER
-+	17920, // X86_VZEROALL
-+	17920, // X86_VZEROUPPER
- 	1024, // X86_WAIT
- 	1024, // X86_WBINVD
- 	0, // X86_WBNOINVD
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 91e5d64b9bede02210563995508c244712375e71..4d6dec0798518e3635e8a082fd7019a1f87d4c1c 100644
+index 91e5d64b9bede02210563995508c244712375e71..0079cb582f7b5dcb79967abe0217ed90a10e0f89 100644
 --- a/arch/X86/X86Mapping.c
 +++ b/arch/X86/X86Mapping.c
-@@ -10384,6 +10384,15 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- 			switch (insn->id) {
- 			default:
- 				break;
-+			case X86_INS_VZEROALL:
-+			case X86_INS_VZEROUPPER:
-+				/* Outside 64-bit mode VEX can clear only YMM0..7. */
+@@ -10334,6 +10334,17 @@ void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+ 
+ 			// special cases when regs_write[] depends on arch
+ 			switch (id) {
++			case X86_VZEROALL:
++			case X86_VZEROUPPER:
 +				if (mode != CS_MODE_64) {
-+					uint16_t *writes = insn->detail->regs_write;
-+					memset(writes + 8, 0, 8 * sizeof(*writes));
++					/* Only YMM0..7 exist in this mode. */
++					memcpy(insn->detail->regs_write,
++					       insns[i].regs_mod,
++					       8 * sizeof(insns[i].regs_mod[0]));
 +					insn->detail->regs_write_count = 8;
++					break;
 +				}
-+				break;
- 			case X86_INS_XADD:
- 				insn->detail->regs_write[0] = X86_REG_EFLAGS;
- 				insn->detail->regs_write_count = 1;
++				/* fall through */
+ 			default:
+ 				memcpy(insn->detail->regs_write,
+ 				       insns[i].regs_mod,
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
 index 732d4f1a2494d2259780b060ec096d56297c60f3..f50b0c57f9782380093f52f87e435229cd20661d 100644
 --- a/arch/X86/X86SimpleOutput.h

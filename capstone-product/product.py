@@ -95,6 +95,7 @@ try:
                 expected={'X86VexRegisterImmediate.c.o'}
                 if os.uname().machine=='aarch64':
                     expected.add('X86Sse64Output.c.o')
+                    if stage=='shared':expected.add('X86VectorFallback64.c.o')
                     if stage=='mapped':
                         leaf='X86Vex2MemoryOutput.c.o';expected.add(leaf)
                         peers=['X86MemoryFallback32.c.o','X86RegisterFallback32.c.o','AliasPatternLookup.c.o',leaf]
