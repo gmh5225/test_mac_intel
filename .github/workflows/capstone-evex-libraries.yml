@@ -1,7 +1,7 @@
-name: Measure release x86 shared native output against its exact parent and reject wrong VEX-prefix pairing with a negative control
+name: Attribute the remaining scan, formatter and register-detail costs on verified native shared binaries and real PE32 and SIMD code
 on:
   push:
-    branches: [codex/shared-native-publication-benchmark]
+    branches: [codex/qualified-reader-work]
 permissions:
   contents: read
 jobs:
@@ -11,9 +11,6 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -59,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-native-publication-benchmark-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: qualified-reader-work-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
