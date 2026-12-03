@@ -40,7 +40,7 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
         assert (dispatch in names)==(tag=='records') and reached==readers,(tag,readers,reached)
         if tag=='records':
             into=get('objdump','-d','--disassemble=cs_disasm_iter',exe)
-            assert '<'+dispatch+'>' in into and '<cs_decode_full_insn>' in jumps
+            assert '<'+dispatch+'>' in into and '<X86_readPackedScanRecord>' in into and '<cs_decode_full_insn>' in jumps
         aliases={f.relative_to(b).as_posix():sha(f) for f in b.rglob('*.c.o')};assert len(aliases)>40
         parts[tag]=aliases
         images[tag]=dict(library=sha(exe),size=exe.stat().st_size,soname=soname,postprinter=code['sh_size'],readers=readers,direct=reached,exports=exports)
@@ -50,7 +50,7 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     save('shared-images',dict(images=images,changed=change,added=added,object_count=len(parts['base'])))
     assert images['base']['exports']==images['records']['exports'],[set(i['exports'])-set(j['exports']) for i,j in ((images['records'],images['base']),(images['base'],images['records']))]
     assert {Path(n).name for n in added}>={'X86Vex32Output.c.o','X86Sse64Output.c.o','X86MemoryFallback32.c.o','X86VectorFallback64.c.o','X86RegisterFallback32.c.o'},added
-    assert 'X86BatchScan.c.o' not in {Path(n).name for n in added} and {Path(n).name for n in change}=={'X86DisassemblerDecoder.c.o'},change
+    assert 'X86BatchScan.c.o' in {Path(n).name for n in added} and {Path(n).name for n in change}=={'X86DisassemblerDecoder.c.o'},change
     module=FixedProgram(w,'module',save);folder=w/'load';folder.mkdir();(folder/soname).symlink_to(module.path)
     env=dict(os.environ,LD_LIBRARY_PATH=str(folder))
     x=w/'score-public-dynamic';f=w/'public-dynamic';cmp=w/'record-dynamic'
@@ -91,6 +91,9 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
         v=list(map(int,get(w/stem,*source_pair,env=opt_env).split()))
         assert v[0]==expected and min(v)>0;proof[stem]=v
     for stem in ('public-verify','compare','real-full'):run(*clang,r/(stem+'.cpp'),'-ldl','-o',w/stem)
+    run(*clang,r/'scan-all-ops.cpp','-ldl','-o',w/'scan-all-ops')
+    scalar=int(get(w/'scan-all-ops',*source_pair,env=opt_env))
+    assert scalar==3*2*14*256*256*6
     public=get(w/'public-verify',*source_pair,env=opt_env)
     assert public=='equal public records, cursor and errors for 69140480 inputs',public
     opts=json.loads(get(w/'compare',*source_pair,'options',env=opt_env))
@@ -101,7 +104,7 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
         for style in range(8):
             v=list(map(int,get(w/'real-full',*source_pair,raw,ix,bits,str(style),env=opt_env).split()))
             assert len(v)>0 and v[0]>0;real[key+'/'+str(style)]=v
-    save('fixed-reader-semantics',dict(vex=proof,guarded=public,options=opts,real=real))
+    save('fixed-reader-semantics',dict(scalar=scalar,vex=proof,guarded=public,options=opts,real=real))
 
     for key,(mode,raw,index,bits) in cases.items():
         if mode:continue
