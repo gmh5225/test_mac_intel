@@ -1,0 +1,93 @@
+diff --git a/AliasMapping.c b/AliasMapping.c
+index 77e2395c3e6232b209d87b5b9e1d3aaa5a911740..79631131ad464646263d9d55655d66c1a36d2c79 100644
+--- a/AliasMapping.c
++++ b/AliasMapping.c
+@@ -19,7 +19,13 @@
+ 
+ /* Preserve the original caller ABI while the generated trie owns lookup.
+  * Keep a compiler-outlined parser in the same dedicated code section. */
+-static void map_set_alias_id_trie_impl(MCInst *MI, const SStream *O,
++#ifdef CAPSTONE_PPC_SHARED_ALIAS_TRIE
++#define map_set_alias_id_trie_impl map_set_alias_id_trie
++CAPSTONE_INTERNAL
++#else
++static
++#endif
++void map_set_alias_id_trie_impl(MCInst *MI, const SStream *O,
+ 				       const alias_trie_node *trie,
+ 				       size_t trie_size) ALIAS_LOOKUP_CODE
+ 	__attribute__((minsize));
+diff --git a/Mapping.h b/Mapping.h
+index 5137d8fc7a628ad5833e3f4fe571c8dd2218d741..f683d4f59e3a151b61f2dd3a4bf1c4fa28f0e76c 100644
+--- a/Mapping.h
++++ b/Mapping.h
+@@ -365,11 +365,21 @@ CAPSTONE_INTERNAL void map_set_mips_alias_id(MCInst *MI, const SStream *O,
+ 					     const name_map *map, int map_size);
+ #endif
+ 
+-#ifdef CAPSTONE_USE_ALIAS_TRIE
++/* The mixed Linux AArch64 build already has a shared alias trie walker. */
++#if defined(__linux__) && defined(__aarch64__) && \
++	defined(CAPSTONE_ISOLATED_ALIAS_LOOKUP) && defined(CAPSTONE_HAS_POWERPC) && \
++	!defined(CAPSTONE_USE_ALIAS_TRIE) && !defined(CAPSTONE_DIET) && \
++	(defined(CAPSTONE_HAS_AARCH64) || defined(CAPSTONE_HAS_MIPS))
++#define CAPSTONE_PPC_SHARED_ALIAS_TRIE
++#endif
+ 
++#if defined(CAPSTONE_USE_ALIAS_TRIE) || defined(CAPSTONE_PPC_SHARED_ALIAS_TRIE)
+ CAPSTONE_INTERNAL void map_set_alias_id_trie(MCInst *MI, const SStream *O,
+ 					    const alias_trie_node *trie,
+ 					    size_t trie_size);
++#endif
++
++#ifdef CAPSTONE_USE_ALIAS_TRIE
+ #define MAP_SET_ALIAS_ID(mi, stream, map, count, trie) \
+ 	map_set_alias_id_trie((mi), (stream), (trie), ARR_SIZE(trie))
+ #else
+diff --git a/MappingAlias.h b/MappingAlias.h
+index d6575cb90dcac44431e8d77bd416bfb6b3b5dc7b..a943e811e3cf2e2c00b452ed34ab2ddeb4344c30 100644
+--- a/MappingAlias.h
++++ b/MappingAlias.h
+@@ -20,12 +20,10 @@ static inline bool char_ends_mnem(const char c, cs_arch arch)
+ 	}
+ }
+ 
+-#ifdef CAPSTONE_ALIAS_ROLLED_LOOP
+-static
+-#else
++#ifndef CAPSTONE_ALIAS_ROLLED_LOOP
+ static inline
+ #endif
+-	void map_set_alias_id_trie_impl(MCInst *MI, const SStream *O,
++void map_set_alias_id_trie_impl(MCInst *MI, const SStream *O,
+ 					const alias_trie_node *trie,
+ 					size_t trie_size)
+ {
+diff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c
+index f13ce0356af134184fcfc4db88f72c4dbfa9ec7f..75151e25f114891a73d152966c6d6b9cf85f81c5 100644
+--- a/arch/PowerPC/PPCMapping.c
++++ b/arch/PowerPC/PPCMapping.c
+@@ -67,8 +67,12 @@ static const name_map insn_alias_mnem_map[] = {
+ };
+ #endif
+ 
+-#ifdef CAPSTONE_USE_ALIAS_TRIE
+-static const alias_trie_node alias_trie[] = {
++#if defined(CAPSTONE_PPC_SHARED_ALIAS_TRIE) || defined(CAPSTONE_USE_ALIAS_TRIE)
++static const alias_trie_node alias_trie[]
++#ifdef CAPSTONE_PPC_SHARED_ALIAS_TRIE
++	__attribute__((section(".cs_ppc_alias_rodata")))
++#endif
++	= {
+ #include "PPCGenAliasTrie.inc"
+ };
+ #endif
+@@ -255,6 +259,8 @@ void PPC_printer(MCInst *MI, SStream *O, void * /* MCRegisterInfo* */ info)
+ #ifndef CAPSTONE_DIET
+ #ifdef PPC_INDEXED_ALIAS_NAMES
+ 	PPC_setAliasId(MI, O, insn_alias_mnem_map, PPC_ALIAS_BUCKET_MASK);
++#elif defined(CAPSTONE_PPC_SHARED_ALIAS_TRIE)
++	map_set_alias_id_trie(MI, O, alias_trie, ARR_SIZE(alias_trie));
+ #else
+ 	MAP_SET_ALIAS_ID(MI, O, insn_alias_mnem_map,
+ 			ARR_SIZE(insn_alias_mnem_map), alias_trie);

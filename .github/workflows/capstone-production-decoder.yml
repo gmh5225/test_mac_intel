@@ -1,7 +1,7 @@
-name: Measure indexed PowerPC alias lookup in NeverD on four programs and cross-architecture controls with source-built LLVM
+name: Verify shared PowerPC alias lookup in the NeverD consumer against current LLVM source across 46 real workloads
 on:
   push:
-    branches: [codex/powerpc-index-product]
+    branches: [codex/powerpc-trie-product]
 permissions:
   contents: read
 jobs:
@@ -33,7 +33,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 6a2d0a86058f1668bf8b7dcff9b3f496a4e0a6c3
+          ref: 85a9bbbb3988640976f45561b68ed680059a5270
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -79,6 +79,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: powerpc-index-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: powerpc-trie-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
