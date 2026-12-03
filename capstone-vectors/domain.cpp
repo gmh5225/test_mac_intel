@@ -41,55 +41,41 @@ static void observe(Session &a, Session &b, const uint8_t *p, unsigned n,
     }
     ++counts.attempts;counts.accepted+=ok;
 }
-int main(int argc, char **argv)
+int main(int argc,char **argv)
 {
-    if (argc != 4) return 2;
-    Api base(argv[1]), candidate(argv[2]);
-    if (std::string(argv[3]) == "public") {
-        base.next = base.sym<decltype(base.next)>("cs_disasm_iter");
-        candidate.next = candidate.sym<decltype(candidate.next)>("cs_disasm_iter");
+    if (argc!=4) return 2;
+    Api left(argv[1]),right(argv[2]);
+    if (std::string(argv[3])=="public") {
+        left.next=left.sym<decltype(left.next)>("cs_disasm_iter");
+        right.next=right.sym<decltype(right.next)>("cs_disasm_iter");
     }
-    const long pagesize = sysconf(_SC_PAGESIZE);
-    auto page = static_cast<uint8_t *>(mmap(nullptr, 2 * pagesize,
-        PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
-    if (page == MAP_FAILED || mprotect(page + pagesize, pagesize, PROT_NONE)) return 3;
-    Checks checks;
-    for (auto detail : {false, true}) {
-        Session a(base, CS_ARCH_X86, CS_MODE_64), b(candidate, CS_ARCH_X86, CS_MODE_64);
-        a.set(CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF);
-        b.set(CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF);
-        for (unsigned ll = 0; ll < 2; ++ll)
-        for (unsigned dst = 0; dst < 16; ++dst)
-        for (unsigned src = 0; src < 16; ++src)
-        for (unsigned vlen : {2u, 3u})
-        for (unsigned mod = 0; mod < 4; ++mod)
-        for (unsigned base_reg = 0; base_reg < (vlen == 2 ? 8u : 16u); ++base_reg) {
-            uint8_t code[15] = {};
-            unsigned i=0;
-            if (vlen == 3) {
-                code[i++] = 0xc4;
-                code[i++] = static_cast<uint8_t>(0xe1 ^ ((dst >> 3) << 7) ^ ((base_reg >> 3) << 5));
-                code[i++] = static_cast<uint8_t>(((src ^ 15) << 3) | (ll << 2) | 1);
-            } else {
-                code[i++] = 0xc5;
-                code[i++] = static_cast<uint8_t>((((dst >> 3) ^ 1) << 7) | ((src ^ 15) << 3) | (ll << 2) | 1);
-            }
-            code[i++] = 0x58; // VADDPD, with two vector registers and a memory or register source
-            const unsigned rm = base_reg & 7;
-            code[i++] = static_cast<uint8_t>((mod << 6) | ((dst & 7) << 3) | rm);
-            if (mod != 3 && rm == 4) code[i++]=0x24;
-            const unsigned displacement = (mod == 0 && rm == 5) || mod == 2 ? 4 : mod == 1 ? 1 : 0;
-            const uint32_t vals[] = {0, 9, 10, 0x7f, 0x80, 0xff, 0x7fffffff, 0x80000000};
-            const auto value = vals[(dst + 2 * src + base_reg) & 7];
-            for (unsigned j = 0; j < displacement; ++j) code[i++] = static_cast<uint8_t>(value >> (8*j));
-            for (unsigned length : {i, i-1}) {
-                uint8_t *input = page + pagesize - length;
-                memcpy(input, code, length);
-                observe(a,b,input,length,detail,checks);
+    const long page=sysconf(_SC_PAGESIZE);
+    auto region=static_cast<uint8_t*>(mmap(nullptr,2*page,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0));
+    if (region==MAP_FAILED || mprotect(region+page,page,PROT_NONE)) return 3;
+    Checks count;
+    for (auto detail : {false,true}) {
+        Session a(left,CS_ARCH_X86,CS_MODE_64),b(right,CS_ARCH_X86,CS_MODE_64);
+        a.set(CS_OPT_DETAIL,detail?CS_OPT_ON:CS_OPT_OFF);
+        b.set(CS_OPT_DETAIL,detail?CS_OPT_ON:CS_OPT_OFF);
+        for (unsigned opcode=0;opcode<256;++opcode)
+        for (unsigned map=1;map<=3;++map)
+        for (unsigned rc=0;rc<4;++rc)
+        for (unsigned control=0;control<2;++control)
+        for (unsigned pp=0;pp<4;++pp)
+        for (unsigned w=0;w<2;++w)
+        for (unsigned modrm : {0xc1u,0x11u}) {
+            uint8_t data[]={0x62,static_cast<uint8_t>(0xf0|map),
+                static_cast<uint8_t>((w<<7)|0x74|pp),
+                static_cast<uint8_t>((rc<<5)|(control<<4)|8),
+                static_cast<uint8_t>(opcode),static_cast<uint8_t>(modrm),0x33};
+            for (unsigned n : {5u,6u,7u}) {
+                auto at=region+page-n;memcpy(at,data,n);
+                observe(a,b,at,n,detail,count);
             }
         }
     }
-    std::printf("%llu %llu %llu\n",(unsigned long long)checks.attempts,(unsigned long long)checks.accepted,(unsigned long long)checks.details);
-    return munmap(page,2*pagesize) != 0;
+    std::printf("%llu %llu %llu\n",(unsigned long long)count.attempts,
+        (unsigned long long)count.accepted,(unsigned long long)count.details);
+    return munmap(region,2*page)!=0;
 }
 

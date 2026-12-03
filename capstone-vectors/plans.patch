@@ -1,47 +1,105 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31fea3e52cab17fc14f949ab4096af50e97c86f7..c35eea16f940d1193a494a7541fa6a93d147050b 100644
+index c35eea16f940d1193a494a7541fa6a93d147050b..897c54be9809b340e5e22dcaf5f89568366cca1c 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -164,6 +164,9 @@ if(capstone_enabled_architectures STREQUAL "X86")
-        AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
+@@ -166,6 +166,9 @@ if(capstone_enabled_architectures STREQUAL "X86")
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
-+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
-+            add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_TAIL_CALL>")
-+        endif()
+         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
+             add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_TAIL_CALL>")
++        elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
++            set_property(SOURCE cs.c arch/X86/X86VectorFallback64.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_INLINE_DEDICATED_MISS>")
+         endif()
      endif()
  elseif(capstone_enabled_architectures STREQUAL "MIPS;X86")
-     add_compile_definitions(CAPSTONE_X86_MIPS_ONLY)
-diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
-index a03a42e920c18a6ac0d4827ac6efbc22cdadf877..97639d971b21c3c9e2ab1ceb6a883cf8f26d30fb 100644
---- a/arch/X86/X86PublicOutput.c
-+++ b/arch/X86/X86PublicOutput.c
-@@ -8,7 +8,7 @@
- #if defined(__ELF__) && defined(__clang__)
- #pragma clang section text = ".cs_x86_public_output_text"
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 683192191a1a9c203946de50cbcc4f8342365eda..591186cbd8f6cacfc5e3f9e1d6dd157f4db665bb 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -278,7 +278,12 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 	}
  #endif
--CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
-+X86_PUBLIC_RECORD_CC bool X86_decodePublicRecord(cs_struct *handle,
- 					    const uint8_t *code, size_t size,
- 					    cs_insn *insn, uint16_t *length,
- 					    bool batch)
+ fallback:
+-#if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && \
++#ifdef CAPSTONE_X86_FIXED_MISS_BODY
++	/* The EVEX rounding override can decline before trying the shared writer. */
++	if (!batch && !(size >= 6 && code[0] == 0x62 && code[5] >= 0xc0 &&
++			(code[3] & 0x10)))
++		return cs_decode_fixed_miss64(handle, code, size, insn, insn_size);
++#elif defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && \
+ 	defined(__x86_64__)
+ 	/* The fixed AMD64 decoder has just tried the shared output plans.
+ 	 * Its VEX2 helper also tries the shared writer on a miss. Only its
+diff --git a/cs.c b/cs.c
+index 00085b20924f0d060474625cfab05805b46c8fd7..7452047badd0923548cc4555e3ebedb8b1172b96 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1095,7 +1095,13 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
+ 
+ /* Keep the full decoder's stack frame off generated-output hits, while
+  * retaining the public iterator's scan code and private calling convention. */
+-#if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && defined(__x86_64__)
++#if defined(CAPSTONE_X86_FIXED_MISS_BODY)
++CS_DECODE_INLINE bool
++decode_full_record(cs_struct *handle, const uint8_t *code, size_t size,
++		   cs_insn *insn, uint16_t *insn_size, cs_record_request request)
++{
++	const bool batch = request == true;
++#elif defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && defined(__x86_64__)
+ CS_PRESERVE_MOST bool
+ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    cs_insn *insn, uint16_t *insn_size, cs_record_request request)
+@@ -1255,6 +1261,27 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 	return true;
+ }
+ 
++#ifdef CAPSTONE_X86_FIXED_MISS_BODY
++__attribute__((noinline)) CS_PRESERVE_MOST bool
++cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
++		    cs_insn *insn, uint16_t *insn_size, cs_record_request request)
++{
++	if (size && X86_trySimpleOutput(handle, code, size, insn, insn_size))
++		return true;
++	return decode_full_record(handle, code, size, insn, insn_size, request);
++}
++
++/* A fixed-width iterator already tried the shared writer. Keep its
++ * continuation separate so the other iterators keep their original frame. */
++__attribute__((noinline, section(".cs_x86_full_miss64_text")))
++CS_PRESERVE_MOST bool
++cs_decode_fixed_miss64(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *insn_size)
++{
++	return decode_full_record(handle, code, size, insn, insn_size, false);
++}
++#endif
++
+ #if defined(_MSC_VER)
+ __declspec(noinline)
+ #elif defined(__GNUC__)
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 08677417f953bd16a69f0c61dd881b48a09e530e..fc103ae30106572bd23c0e46ef475dd38536047e 100644
+index fc103ae30106572bd23c0e46ef475dd38536047e..24815210f92d0d499c13160903ea3097fd826d82 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
-@@ -19,7 +19,14 @@
+@@ -18,6 +18,9 @@
+  * the compiler can combine scan and output state without an extra boundary.
   * Otherwise cs.c instantiates the same iterator. Input validation, option
   * selection and callbacks keep their original order. */
- #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
--CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+/* Match the fixed-width writers' C calling convention in the selected
-+ * standalone build so the dispatcher can tail-call either writer. */
-+#ifdef CAPSTONE_X86_PUBLIC_TAIL_CALL
-+#define X86_PUBLIC_RECORD_CC
-+#else
-+#define X86_PUBLIC_RECORD_CC CS_PRESERVE_MOST
++#if defined(X86_INLINE_DEDICATED_MISS) && defined(CAPSTONE_X86_DEDICATED_OUTPUT)
++#define CAPSTONE_X86_FIXED_MISS_BODY
 +#endif
-+CAPSTONE_INTERNAL X86_PUBLIC_RECORD_CC bool
- X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *insn_size, bool batch);
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+ /* Match the fixed-width writers' C calling convention in the selected
+  * standalone build so the dispatcher can tail-call either writer. */
+@@ -53,6 +56,11 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ cs_decode_full_insn_body(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *insn_size, bool batch);
  #endif
++#ifdef CAPSTONE_X86_FIXED_MISS_BODY
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++cs_decode_fixed_miss64(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *insn_size);
++#endif
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ cs_disasm_iter_skipdata(struct cs_struct *handle, const uint8_t **code,
+ 			size_t *size, uint64_t *address, cs_insn *insn);

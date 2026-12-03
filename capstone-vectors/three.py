@@ -5,7 +5,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*args):sp.run(args,check=True)
     def get(*args,env=None):return sp.check_output(args,text=True,env=env).strip()
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','prefix','names')
+    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','plans')
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     mixed_lib=lib
     mixed_images={}
@@ -28,12 +28,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         images[stage]={'archive':sha(lib),'tree':src[stage]['tree']}
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+stage);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copy(exe,w/(exe.name+'-copy'));images[stage][stem]=sha(exe)
+        run('clang','-O2','-I',base/'include','-c',r/'count.c','-o',w/'count.o')
+        run('clang++',w/'driver.o',w/'count.o','-Wl,--wrap=X86_trySimpleOutput',lib,ice_lib,*flags,'-o',w/('count-'+stage))
         run('clang','-O2','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'.so'))
     assert images['base']==json.loads((r/'standalone-base.json').read_bytes())[platform.machine()]
     deltas={tag:sorted(n for n in objects['base'] if objects['base'][n]!=objects[tag][n]) for tag in stages[1:]}
     for tag in stages[1:]:
         assert set(objects[tag])==set(objects['base'])
-        expected={'X86VectorFallback64.c.o'} if platform.machine()=='aarch64' else set()
+        expected={'cs.c.o','X86VectorFallback64.c.o'} if platform.machine()=='aarch64' else set()
         assert set(deltas[tag])==expected,(tag,deltas[tag])
         if not expected:assert all(images[tag][key]==images['base'][key] for key in ('archive','score','att'))
     save('deltas',deltas);save('images',images)
@@ -50,14 +52,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             env=dict(os.environ,MODRM_PUBLIC='1') if api=='public' else os.environ
             vals=list(map(int,get(w/'pairs',w/'base.so',w/(tag+'.so'),env=env).split()))
             assert vals[0]==10616832 and min(vals)>0;proof[tag+'/'+api]=vals
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'vex-spelling-domain')
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'domain.cpp','-ldl','-o',w/'evex-boundary')
     guard={}
     for tag in stages[1:]:
         for api in ('public','private'):
-            counts=list(map(int,get(w/'vex-spelling-domain',w/'base.so',w/(tag+'.so'),api).split()))
-            assert counts[0]==196608 and counts[1]>=98304 and counts[2]>0
+            counts=list(map(int,get(w/'evex-boundary',w/'base.so',w/(tag+'.so'),api).split()))
+            assert counts[0]==589824 and counts[1]>0 and counts[2]>0
             guard[tag+'/'+api]=counts
-    save('vex-memory-domain',guard)
+    save('evex-boundary',guard)
     matrix={}
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'compare.cpp','-ldl','-o',w/'checked')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'real-full.cpp','-ldl','-o',w/'real-full')
@@ -71,6 +73,38 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 nums=list(map(int,get(w/'real-full',*match,raw,idx,bits,str(style)).split()));assert nums[0]>0
                 results[fixture+'/'+str(style)]=nums
         matrix[tag]=dict(records=results,options=options);save('real-options',matrix)
+    import re
+    counts={}
+    for fixture in ('openssl-ifma','libmvec-amd64','putty-complete','jpeg-avx2-i386'):
+        for style in (1,2):
+            _,raw,idx,bits=cases[fixture+'/'+str(style)]
+            for api in ('private','capstone'):
+                key='/'.join((fixture,str(style),api));rows={}
+                for tag in stages:
+                    o=sp.run([w/('count-'+tag),api,str(style),'1',raw,idx,bits],check=True,text=True,capture_output=True)
+                    mcount=re.search(r'observed probes (\d+) hits (\d+)',o.stderr)
+                    assert mcount is not None;rows[tag]=list(map(int,mcount.groups()))
+                if platform.machine()=='aarch64' and bits=='64':
+                    assert rows['plans'][0]<=rows['base'][0] and rows['plans'][1]==rows['base'][1],(key,rows)
+                    if fixture=='openssl-ifma':assert rows['base'][0]>rows['plans'][0],(key,rows)
+                else:assert rows['base']==rows['plans'],(key,rows)
+                counts[key]=rows
+    save('shared-probes',counts)
+    listings={}
+    for tag in stages:
+        listings[tag]={}
+        for symbol in ('cs_decode_full_insn','cs_disasm_iter','X86_decodePublicRecord','X86_decodeFixedRecord32','X86_decodeOutputMiss32','cs_decode_fixed_miss64'):
+            raw=get('objdump','--no-show-raw-insn','-d','--disassemble='+symbol,w/('score-'+tag))
+            ins=[]
+            for line in raw.splitlines():
+                hit=re.match(r'^\s*[0-9a-f]+:\s+(.*)$',line)
+                if hit:
+                    normalized=re.sub(r'\b[0-9a-f]+ <([^>]+)>',r'<\1>',hit.group(1)).strip()
+                    ins.append(normalized)
+            listings[tag][symbol]=ins
+        assert len(listings[tag]['cs_decode_full_insn'])>20
+        assert bool(listings[tag]['cs_decode_fixed_miss64'])==(tag=='plans' and platform.machine()=='aarch64')
+    save('fallback-assembly',listings)
     original_cases=dict(cases)
     # Verify the complete PE32 image before taking its real-mode entry through DOS exit.
     import struct

@@ -1,7 +1,7 @@
-name: Compare two bounded vector operand spellings on native AArch64 with exact PE32, AT&T, x86-64 and mixed-library controls
+name: Measure an isolated AMD64 iterator continuation with 32-bit fallback assembly and a guarded EVEX rounding sweep
 on:
   push:
-    branches: [codex/vex-memory-spelling-programs]
+    branches: [codex/amd64-fallback-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-memory-spelling-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: amd64-fallback-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
