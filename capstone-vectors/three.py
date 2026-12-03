@@ -6,7 +6,7 @@ from fixed_program import FixedProgram
 from profile_corpus import deb_binary
 from public_clients import link
 def group(r,w,base,build,lib,ice,flags,save,m,cases):
-    stages=('base','indexed')
+    stages=('base','indexed','trie')
     read=lambda p:json.loads(p.read_bytes())
     sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
@@ -30,8 +30,10 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         images[stage]=dict(archive=sha(lib),api=sha(w/('api-'+stage)),att=sha(att),objects=objs)
         prior=control['objects'];delta={n for n in objs.keys()|prior.keys() if objs.get(n)!=prior.get(n)}
         expected={'PPCMapping.c.o','PPCInstPrinter.c.o'} if stage=='indexed' and machine=='aarch64' else set()
-        if machine=='x86_64' or stage=='indexed':
-            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_POWERPC','-DCAPSTONE_HAS_MIPS','-I',base,'-I',base/'include',r/'ppc-names.c',lib,'-o',w/'ppc-names')
+        if stage=='trie' and machine=='aarch64':expected={'PPCMapping.c.o','AliasMapping.c.o'}
+        if stage in ('base','indexed'):assert sha(att)==read(r/'verified-att.json')[machine][stage]
+        if machine=='x86_64' or stage!='base':
+            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_POWERPC','-DCAPSTONE_HAS_MIPS','-I',base,'-I',base/'include',r/('ppc-trie.c' if stage=='trie' and machine=='aarch64' else 'ppc-names.c'),lib,'-o',w/'ppc-names')
             count=int(get(w/'ppc-names'));assert count==275204,count
             save('ppc-parser-'+stage,dict(comparisons=count))
         assert delta==expected,(stage,delta,expected)
@@ -78,10 +80,10 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         name='aarch64' if arch=='arm64' else arch
         for style in (0,1,2):visit_key('api',arch,style,0,'public',lambda n:[name,f,str(style),str(n),str(address)])
     save('foreign-fixtures',fixtures)
-    for name in ('putty-32-0.85','putty-complete','openssl-ifma','openssl-expanded','jpeg-avx2-i386'):
+    for name in ('putty-32-0.85','putty-complete','openssl-ifma','openssl-expanded','jpeg-avx2-i386','libmvec-amd64'):
         _,f,ix,b=cases[name+'/0']
         for style in (1,2):
             for engine in ('private','capstone'):
                 visit_key('att',name,style,int(b),engine,lambda n:[engine,str(style),str(n),f,ix,b])
-    assert len(times)==50 and len(fixtures)==5
+    assert len(times)==54 and len(fixtures)==5
     save('complete',dict(complete=True,source=source,isa=machine,cases=len(times),inputs=m['provenance']))
