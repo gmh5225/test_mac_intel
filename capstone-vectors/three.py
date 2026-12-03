@@ -13,16 +13,22 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for tag in stages:
         if tag=='records':run('git','-C',base,'apply','--index',r/'records.patch')
         assert get('git','-C',base,'write-tree')==source[tag]['tree']
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        mixed_sha=sha(lib)
+        assert mixed_sha==json.loads((r/'mixed-archives.json').read_bytes())[platform.machine()],(tag,mixed_sha)
+        save('mixed-'+tag,dict(archive=mixed_sha))
         run('cmake','-G','Ninja','-S',base,'-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_ARM_SUPPORT=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF')
         run('cmake','--build',b,'--target','capstone_static','--parallel','4')
         arch,=b.rglob('libcapstone.a');members=get('ar','t',arch).splitlines()
         assert 'ARMDisassembler.c.o' in members and not any(x in ('X86Module.c.o','AArch64Module.c.o') for x in members)
         objs={n:hashlib.sha256(sp.check_output(['ar','p',arch,n])).hexdigest() for n in members}
         if tag=='base':previous=objs
-        else:assert set(objs)==set(previous) and {n for n in objs if objs[n]!=previous[n]}=={'ARMDisassembler.c.o'}
+        else:assert set(objs)==set(previous) and {n for n in objs if objs[n]!=previous[n]}==({'ARMDisassembler.c.o'} if platform.machine()=='x86_64' else set())
         images[tag]={'archive':sha(arch),'members':members}
         for driver,stem in [('thumb.cpp','thumb'),('split-timing.cpp','foreign')]:
             exe=w/(stem+'-'+tag);run('clang++','-O3','-std=c++17','-I',base/'include',r/driver,arch,'-lm','-o',exe);shutil.copy2(exe,w/(exe.name+'-copy'));images[tag][stem]=sha(exe)
+    expected=json.loads((r/'standalone-images.json').read_bytes())[platform.machine()]
+    assert images==expected,(platform.machine(),images,expected)
     save('images',images);os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     import thumb_program
     thumb_program.compare(r,w,save)

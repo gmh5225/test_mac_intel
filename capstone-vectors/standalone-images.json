@@ -1,0 +1,98 @@
+{
+  "aarch64": {
+    "base": {
+      "archive": "424e6ce3ea107d043ad735ad6b64277e8dbe956786390480ae441b601aa78144",
+      "members": [
+        "cs.c.o",
+        "Mapping.c.o",
+        "AliasMapping.c.o",
+        "AliasPatternLookup.c.o",
+        "MCInst.c.o",
+        "MCInstrDesc.c.o",
+        "MCInstPrinter.c.o",
+        "MCRegisterInfo.c.o",
+        "SStream.c.o",
+        "utils.c.o",
+        "ARMBaseInfo.c.o",
+        "ARMDisassembler.c.o",
+        "ARMDisassemblerExtension.c.o",
+        "ARMInstPrinter.c.o",
+        "ARMMapping.c.o",
+        "ARMModule.c.o"
+      ],
+      "thumb": "f736511422c61c6a4e9073af50080652abe6c8adcd5d9aceda3695614eeed985",
+      "foreign": "c94caee4cb7ae1fa2836fe0ff68deb3af81cb0f12c5cd91ab8d16b032a7ae4f7"
+    },
+    "records": {
+      "archive": "424e6ce3ea107d043ad735ad6b64277e8dbe956786390480ae441b601aa78144",
+      "members": [
+        "cs.c.o",
+        "Mapping.c.o",
+        "AliasMapping.c.o",
+        "AliasPatternLookup.c.o",
+        "MCInst.c.o",
+        "MCInstrDesc.c.o",
+        "MCInstPrinter.c.o",
+        "MCRegisterInfo.c.o",
+        "SStream.c.o",
+        "utils.c.o",
+        "ARMBaseInfo.c.o",
+        "ARMDisassembler.c.o",
+        "ARMDisassemblerExtension.c.o",
+        "ARMInstPrinter.c.o",
+        "ARMMapping.c.o",
+        "ARMModule.c.o"
+      ],
+      "thumb": "f736511422c61c6a4e9073af50080652abe6c8adcd5d9aceda3695614eeed985",
+      "foreign": "c94caee4cb7ae1fa2836fe0ff68deb3af81cb0f12c5cd91ab8d16b032a7ae4f7"
+    }
+  },
+  "x86_64": {
+    "base": {
+      "archive": "a17dc670eba5db80efa997e66cbc1777a81c4c95f74b640adcf2ce04db1cd574",
+      "members": [
+        "cs.c.o",
+        "Mapping.c.o",
+        "AliasMapping.c.o",
+        "AliasPatternLookup.c.o",
+        "MCInst.c.o",
+        "MCInstrDesc.c.o",
+        "MCInstPrinter.c.o",
+        "MCRegisterInfo.c.o",
+        "SStream.c.o",
+        "utils.c.o",
+        "ARMBaseInfo.c.o",
+        "ARMDisassembler.c.o",
+        "ARMDisassemblerExtension.c.o",
+        "ARMInstPrinter.c.o",
+        "ARMMapping.c.o",
+        "ARMModule.c.o"
+      ],
+      "thumb": "3f39ff5656b764b45a0aaf483028599c3df2e124084afd9ffbf8510aeb5b8f02",
+      "foreign": "ab4ba351a73ad611b3f9788acbb05b1cb9efa67a5db1bf2e28f4a2fc10880aa4"
+    },
+    "records": {
+      "archive": "7770292b276a9a0d359298e7892ed6e9c49d6b18b382d1f8467f88e7948673de",
+      "members": [
+        "cs.c.o",
+        "Mapping.c.o",
+        "AliasMapping.c.o",
+        "AliasPatternLookup.c.o",
+        "MCInst.c.o",
+        "MCInstrDesc.c.o",
+        "MCInstPrinter.c.o",
+        "MCRegisterInfo.c.o",
+        "SStream.c.o",
+        "utils.c.o",
+        "ARMBaseInfo.c.o",
+        "ARMDisassembler.c.o",
+        "ARMDisassemblerExtension.c.o",
+        "ARMInstPrinter.c.o",
+        "ARMMapping.c.o",
+        "ARMModule.c.o"
+      ],
+      "thumb": "2a91be00348fbf5dc31024e8b468515fc39d5a2aa68e6f358069eef19e916ec2",
+      "foreign": "5e9805b9d01d8c6ba2edec6db1de1e2bd45510f2b824ea611da7eea122ee7817"
+    }
+  }
+}
