@@ -37,14 +37,12 @@ def parse(path,exe):
 def collect(r,w,save,cases):
     host=platform.machine();hashes={st:hashlib.sha256((w/('score-'+st)).read_bytes()).hexdigest() for st in ('base','records')};assert hashes['base']==json.loads((r/'base-score.json').read_bytes())[host]
     so=w/'epoch.so';sp.run(['clang','-std=c11','-O2','-fPIC','-shared',r/'epoch.c','-ldl','-o',so],check=True)
-    runs={};subjects=[]
-    for subject in ('putty-32-0.85','jpeg-avx2-i386','libssl3t64-i386'):
-        for mode in (1,2):subjects.append((subject+'/'+str(mode),'private'))
-    subjects.extend([('putty-32-0.85/1','fast'),('jpeg-avx2-i386/2','fast')])
+    runs={}
+    subjects=[(name+'/'+str(mode),api) for name in ('libmvec-amd64','openssl-ifma') for mode in (1,2) for api in ('private','capstone','fast','iced')]
     for stage in ('base','records'):
         exe=w/('score-'+stage);assert hashlib.sha256(exe.read_bytes()).hexdigest()==hashes[stage]
         for case,api in subjects:
-            if api=='fast' and stage!='base':continue
+            if stage!='base' and api!='private':continue
             mode,raw,index,bits=cases[case];epochs=[];results=[]
             for n in (1,2):
                 args=[exe,api,str(mode),str(n),raw,index,bits]
@@ -57,9 +55,12 @@ def collect(r,w,save,cases):
             (ta,fa,ea),(tb,fb,eb)=epochs
             assert results[1][0]==2*results[0][0]
             functions={name:{k:fb[name][k]-fa[name][k] for k in events} for name in fa.keys()|fb.keys()}
-            edges={name:eb[name]-ea[name] for name in ea.keys()|eb.keys() if any(x in name for x in ('tryOutput32','X86_disasmIter32','X86_decodeOutputMiss32','cs_decode_full_insn','writeMemory32'))}
+            exclusive=functions
+            assert sum(v['Ir'] for v in exclusive.values())==tb['Ir']-ta['Ir']
+            functions=dict(sorted(exclusive.items(),key=lambda item:-item[1]['Ir'])[:45])
+            edges=dict(sorted(((name,eb[name]-ea[name]) for name in eb.keys()|ea.keys() if eb[name]>ea[name]),key=lambda item:-item[1])[:40])
             runs['/'.join((stage,api,case))]=dict(records=results[0][0],oracle=results[0],totals={k:tb[k]-ta[k] for k in events},functions=functions,calls=edges)
             save('costs',runs)
-    assert len(runs)==14
+    assert len(runs)==20
     save('complete',dict(complete=True,programs=hashes,isa=host,cases=len(runs)))
 
