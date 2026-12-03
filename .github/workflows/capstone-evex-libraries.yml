@@ -1,7 +1,7 @@
-name: Time compact i386 operand and legality dispatch on PE32, ELF32, SIMD and all protected public and foreign workloads
+name: Measure instructions, loads, branches and simulated cache events in real PE32 and ELF32 loops against iced FastFormatter
 on:
   push:
-    branches: [codex/i386-compact-plan-programs]
+    branches: [codex/i386-plan-instruction-cost]
 permissions:
   contents: read
 jobs:
@@ -12,8 +12,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -47,6 +45,8 @@ jobs:
           path: iced-source
           sparse-checkout: src/rust/iced-x86
           persist-credentials: false
+      - name: Install Valgrind for decoder instruction counts
+        run: sudo apt-get -qq update && sudo apt-get -qq install -y valgrind
       - name: Build from source and time only verified common function boundaries
         run: |
           rustup toolchain install 1.100.0 --profile minimal
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-compact-plan-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-plan-instruction-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
