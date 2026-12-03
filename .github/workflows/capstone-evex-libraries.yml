@@ -1,7 +1,7 @@
-name: Compare the combined VEX2 reader directly with the published BMI2 archive across mixed, public-only, AT&T, and non-x86 clients
+name: Compare released and mode-correct public Intel and AT&T consumers on complete binaries and five guest architectures
 on:
   push:
-    branches: [codex/combined-vex2-release]
+    branches: [codex/corrected-public-products]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: combined-vex2-release-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: corrected-public-products-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
