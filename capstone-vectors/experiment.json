@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Compile packed standalone RISC-V tied operands only on AArch64 Linux and verify identical mixed, shared and x86-hosted standalone binaries.",
-  "previous_tree": "e62cfc669e91b55ecf7d4391630a38a3e7cba698",
-  "base_commit": "dadbe59f60d0f31b653cdd8148999cc766e932ad",
-  "source_patch_sha256": "053894f991fc358b88c4d9c3b02274c3a1eddd19665acea702f196fcd59365c2"
+  "criteria": "Construct all four public register operands of the VEX.0F3A blend family in its native record writer and preserve exact ordinary x86, AT&T and foreign processor results.",
+  "previous_tree": "a05d4efb2f31fbca4619197d8d00fcbbec4d84ec",
+  "base_commit": "b58617ec8e60a41d8ec330d344e6e25027dde9d4",
+  "source_patch_sha256": "15faa29b76b70358dc5ba7ab52f71270a45d1929b22a63587bc4b2133d434dec"
 }

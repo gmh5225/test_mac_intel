@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert not delta,(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['X86VexRegisterImmediate.c.o'] if isa=='x86_64' and tag=='records' else []),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -34,7 +34,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert 'RISCVDisassembler.c.o' in members and 'X86DisassemblerDecoder.c.o' not in members
         if tag=='base':original=members
         else:
-            solo_delta={n for n in members if members[n]!=original[n]};assert set(original)==set(members) and (('RISCVDisassembler.c.o' in solo_delta and solo_delta<={'RISCVDisassembler.c.o','MCInst.c.o'}) if isa=='aarch64' else not solo_delta),solo_delta
+            assert members==original
         solo=w/('solo-'+tag);run('clang++','-O3','-std=c++17','-I',base/'include',r/'public-only.cpp',archlib,*flags,'-o',solo);shutil.copyfile(solo,w/(solo.name+'-copy'))
         run('clang','-shared','-fPIC','-Wl,--whole-archive',archlib,'-Wl,--no-whole-archive','-lm','-o',w/('solo-'+tag+'.so'))
         solo_images[tag]=dict(archive=sha(archlib),client=sha(solo),member=members['RISCVDisassembler.c.o'])
@@ -44,9 +44,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run('cmake','-G','Ninja','-S',base,'-B',shared,*shared_flags,*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in ('ARM','AARCH64','MIPS','PPC','X86','RISCV')])
         run('cmake','--build',shared,'--target','capstone_shared','--parallel','4')
         dso,=[f for f in shared.rglob('libcapstone.so*') if f.is_file() and not f.is_symlink()]
-        img['dso']=sha(dso);assert img['dso']==qualified['dso'],(tag,isa,img['dso'],qualified['dso'])
-        for key in ('archive','score','att','api'):assert img[key]==qualified['mixed'][key],(tag,key)
-        assert solo_images[tag]==qualified['solo'][tag],(tag,solo_images[tag],qualified['solo'][tag])
+        img['dso']=sha(dso)
+        shutil.copyfile(dso,w/('public-'+tag+'.so'))
+        if tag=='base' or isa=='aarch64':
+            assert img['dso']==qualified['dso']
+            assert all(img[k]==qualified['mixed'][k] for k in ('archive','score','att','api'))
+        else:assert img['dso']!=qualified['dso']
+        assert solo_images[tag]==qualified['solo'][tag]
+        gen=w/'native-register-generator';run('clang++','-O2','-std=c++17','-I',base/'include',base/'suite/synctools/x86_vector_output.cpp',lib,'-lm','-o',gen)
+        assert sp.check_output([gen,'--vex-register-immediates'])==(base/'arch/X86/X86GenVexRegisterImmediates.inc').read_bytes()
         asm=get('objdump','-d','--disassemble=RISCV_LLVM_getInstruction',w/('api-'+tag));assert 'RISCV_LLVM_getInstruction>:' in asm
         save('riscv-decode-'+tag,asm)
         run('python3','-B',base/'suite/synctools/aarch64_postprocess.py','--check')
@@ -58,7 +64,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert int(get(w/'membership'))==4915200
         unit=base/'tests/unit/writeback_postprocess.c'
         for arch,library in [('RISCV',lib),('RISCV',archlib),('ARM',lib)]:
-            run(*cc,*(['-DRISCV_PACKED_WRITEBACK'] if tag=='records' and library==archlib and isa=='aarch64' else []),'-DWRITEBACK_TEST_'+arch,unit,library,'-lm','-o',w/'oracle')
+            run(*cc,*(['-DRISCV_PACKED_WRITEBACK'] if library==archlib and isa=='aarch64' else []),'-DWRITEBACK_TEST_'+arch,unit,library,'-lm','-o',w/'oracle')
             run(w/'oracle')
         asm=get('objdump','-d','--disassemble=MCInst_handleWriteback',w/('api-'+tag))
         assert 'MCInst_handleWriteback>:' in asm
@@ -70,6 +76,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for stem in ('real-full','compare'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/(stem+'.cpp'),'-ldl','-o',w/stem)
     pair=[w/'base.so', w/'records.so'];proof={};modes={}
+    bx=w/'native-blend-contract';run('clang++','-std=c++17','-O2','-I',base/'include',r/'blend.cpp','-ldl','-o',bx)
+    checked={}
+    for tag,libs,nenv in [('public-static',pair,os.environ),('native',pair,dict(os.environ,TEST_NATIVE_BLEND='1')),('shared',[w/'public-base.so',w/'public-records.so'],os.environ)]:
+        counts=get(bx,*libs,env=nenv).split()
+        assert counts[0]=='total' and list(map(int,counts[1:3]))==[2525184,0] and int(counts[3])>0,(tag,counts)
+        checked[tag]=counts
+    save('native-blends',checked)
+
     save('standalone',solo_images)
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'aarch64-domain.cpp','-ldl','-o',w/'aarch64-domain')
     counts=list(map(int,get(w/'aarch64-domain',*pair).split()));assert counts==[2752512,131072];proof['mixed']=counts

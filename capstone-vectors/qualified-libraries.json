@@ -10,9 +10,9 @@
     },
     "solo": {
       "base": {
-        "archive": "969cb7278199cd81bd118d77103c198cc0b3b44770b388f328703fd0d87e5b37",
-        "client": "0c5a8eb5383c7561571a15c63125957900121a42426e566b0719978235e2cd9e",
-        "member": "8270c03247ebadd5962819854205ca4fef5d10e0badfe90c70409c5d2d866044"
+        "archive": "bd20741261f7f2dd71c0699b7dd3d811aac106ef89d2af398ef985ae6169a41f",
+        "client": "555228bd4dc4b8be1ab896a276a11ed2bc13ef4172c052c4b0b5cb34e9c59472",
+        "member": "d694f7b4f9c9ebde816afb41279afb56f66fe671e9c23c76a75b88afa51f4424"
       },
       "records": {
         "archive": "bd20741261f7f2dd71c0699b7dd3d811aac106ef89d2af398ef985ae6169a41f",
@@ -43,6 +43,6 @@
         "member": "2fec22b5f67d6042a543f7148fe88df534e594d609fe9f56109d67900663d27a"
       }
     },
-    "dso": "6c95936087544e28ead58bffe17a18cfe4163bda616fa70a9d4aaab89d36beb1"
+    "dso": "3709278c47dc02874011238dca09c6bf8835af3ca05415f8de16cbc7d5a6c016"
   }
 }
