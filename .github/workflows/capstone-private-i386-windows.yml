@@ -1,8 +1,7 @@
-name: Verify VEX2 register record selection, static and shared output, generated plans, DIET and reduced builds across portable toolchains
+name: Validate operandless VEX2 output under eight portable configurations, both library types, reduced and DIET builds
 on:
   push:
-    branches: [codex/vex2-register-configurations]
-    paths: [portable-next/**, .github/workflows/capstone-private-i386-windows.yml]
+    branches: [codex/i386-clear-configurations]
 permissions:
   contents: read
 jobs:
@@ -43,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vex2-register-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: i386-clear-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

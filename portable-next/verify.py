@@ -53,11 +53,11 @@ try:
             objects={n:hashlib.sha256(sp.check_output(['ar','p',archive,n])).hexdigest() for n in names}
             if tag=='base':
                 baseline_members=objects
-            elif tag=='memory':
-                assert current_hash==original_hash and objects==baseline_members
-            elif tag=='records':
+            else:
                 changes={k for k in objects.keys()|baseline_members.keys() if objects.get(k)!=baseline_members.get(k)}
-                assert list(objects)==list(baseline_members) and changes<={'X86VexRegisterImmediate.c.o'},(profile,changes)
+                allowed={'X86Vex32Output.c.o','X86Sse64Output.c.o'}
+                if tag=='combined':allowed.add('X86VexRegisterImmediate.c.o')
+                assert list(objects)==list(baseline_members) and changes<=allowed,(profile,changes)
                 if profile in ('diet','reduced'):assert current_hash==original_hash
         if sys.platform.startswith('linux') and profile in ('gcc','clang'):
             gen=w/'generate-register-plans'
