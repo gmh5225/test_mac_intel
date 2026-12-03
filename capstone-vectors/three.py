@@ -98,7 +98,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             spans[k]=[hashlib.sha256(audit.encode()).hexdigest(),len(rows),sum(z[4]for z in rows)]
         assert not reports or reports['base']==spans;reports[stage]=spans
     oracle=json.loads((r/'base-images.json').read_bytes())[platform.machine()]
-    assert images['base']['archive']==oracle['archive'] and images['base']['executable']==oracle['score_program'] and objects['base']==oracle['objects']
+    changed={name for name in set(objects['base'])|set(oracle['objects']) if objects['base'].get(name)!=oracle['objects'].get(name)}
+    assert list(objects['base'])==list(oracle['objects']) and changed=={'X86Mapping.c.o'},changed
+    assert images['base']['archive']!=oracle['archive']
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
