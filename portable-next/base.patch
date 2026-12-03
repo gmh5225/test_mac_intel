@@ -1,17 +1,39 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31fea3e52cab17fc14f949ab4096af50e97c86f7..76a6ce17b552ac86eadaa1383367691330ea2f20 100644
+index 31fea3e52cab17fc14f949ab4096af50e97c86f7..11c3f0f63536fa03786dee8d603b39c59e31e7e2 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -164,6 +164,9 @@ if(capstone_enabled_architectures STREQUAL "X86")
+@@ -164,6 +164,14 @@ if(capstone_enabled_architectures STREQUAL "X86")
         AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
          set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
-+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
-+            add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PRESERVE_FIXED_RECORD>")
++        if(NOT CAPSTONE_X86_ATT_DISABLE)
++            if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
++                add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PRESERVE_FIXED_RECORD>")
++            else()
++                set_property(SOURCE arch/X86/X86PublicOutput.c APPEND PROPERTY
++                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_REAL_MODE_FULL_BODY>")
++            endif()
 +        endif()
      endif()
  elseif(capstone_enabled_architectures STREQUAL "MIPS;X86")
      add_compile_definitions(CAPSTONE_X86_MIPS_ONLY)
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index a03a42e920c18a6ac0d4827ac6efbc22cdadf877..82f7e7c835e197c240adc58a776543f810f1a803 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -23,6 +23,12 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ 		if (handle->mode == CS_MODE_64)
+ 			return X86_decodeFixedRecord64(handle, code, size, insn,
+ 						       length);
++#ifdef X86_REAL_MODE_FULL_BODY
++		/* The generic scalar writer probes 32/64-bit records only. */
++		if (handle->mode == CS_MODE_16)
++			return cs_decode_full_insn_body(handle, code, size, insn,
++							length, false);
++#endif
+ 	}
+ #else
+ 	/* The caller owns skipdata callbacks, bulk boundaries and the public
 diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
 index 2d21c649739cdd9efc1717a2846e9c8e9c507913..c5423cacb904d7e6aac453ea3ec4e20a4eedb752 100644
 --- a/arch/X86/X86Sse64Output.c

@@ -1,7 +1,7 @@
-name: Verify a 16-bit scalar probe bypass in eight static and shared Linux Windows and macOS build profiles
+name: Verify AArch64 matrix spill and fill in eight Linux Windows and macOS profiles, two architecture sets and both public library link types
 on:
   push:
-    branches: [codex/firmware-body-configurations]
+    branches: [codex/aarch64-za-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: firmware-body-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: aarch64-za-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
