@@ -1,14 +1,14 @@
 {
   "aarch64": {
     "base": {
-      "archive": "17e80607aab32eaa9ef01a4c843c7ddbb92bfa42034c4d67ac3e022600d912b8",
-      "tree": "173f600e140638a92ce5b631d6b8555e1bfc6bb3",
-      "score": "0e14c10b44cc1f5686f34d061897091dc158af8f64ab1261153af13f20468d7d",
-      "att": "a4b6459c18034f7b3379df6130510d48db9a449a5d9e6b4bc5ee67176e9a5edd"
-    },
-    "wide": {
       "archive": "bacf6ae868974d3333fd6c3fc6a4f3c9911f648e92c0759d9504e9977b592b06",
       "tree": "c95b4c0e62d04fa8b58c844ee658cd94d59325ac",
+      "score": "4189a6efb592b7eb2c4054c5ecb2b0e722b33a01eeaa323db3372dbda85eac36",
+      "att": "1be7f2c128a8bbd9960a0836ddbcb8fc4e1d06c0025d917c6122acd52d856afb"
+    },
+    "combined": {
+      "archive": "bacf6ae868974d3333fd6c3fc6a4f3c9911f648e92c0759d9504e9977b592b06",
+      "tree": "9353de6f45247d8e83205b81c9d015844b8091e7",
       "score": "4189a6efb592b7eb2c4054c5ecb2b0e722b33a01eeaa323db3372dbda85eac36",
       "att": "1be7f2c128a8bbd9960a0836ddbcb8fc4e1d06c0025d917c6122acd52d856afb"
     }
@@ -16,15 +16,15 @@
   "x86_64": {
     "base": {
       "archive": "dc73a3d49b4dc5c361843622104273cbe2a437f450ac34fe81c99e57042af932",
-      "tree": "173f600e140638a92ce5b631d6b8555e1bfc6bb3",
-      "score": "e0b725813c0ea22a1b8d546d2e5e071e3c1b012122726b96fae660bd6298f605",
-      "att": "99a15d081a2647b0bed98341390ff2d02cebde8b1148b12ea7d078bca718034b"
-    },
-    "wide": {
-      "archive": "dc73a3d49b4dc5c361843622104273cbe2a437f450ac34fe81c99e57042af932",
       "tree": "c95b4c0e62d04fa8b58c844ee658cd94d59325ac",
       "score": "e0b725813c0ea22a1b8d546d2e5e071e3c1b012122726b96fae660bd6298f605",
       "att": "99a15d081a2647b0bed98341390ff2d02cebde8b1148b12ea7d078bca718034b"
+    },
+    "combined": {
+      "archive": "0dec9da58ba66bb04fc80c57e64d29d2b8f1ffb6c14301b3b0c0aaaef0ce99f0",
+      "tree": "9353de6f45247d8e83205b81c9d015844b8091e7",
+      "score": "cf3f6b8bde49302165edd6d24b0f8c7f303e04a5cb3c0932324b79f0fbbbb587",
+      "att": "47524ec37bf4b3b5f9db2202b8688470873dd97fe2e4f729935c8359bb83c861"
     }
   }
 }

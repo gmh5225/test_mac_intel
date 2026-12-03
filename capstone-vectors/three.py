@@ -5,7 +5,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*args):sp.run(args,check=True)
     def get(*args,env=None):return sp.check_output(args,text=True,env=env).strip()
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};selected='wide';stages=('base',selected)
+    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};selected='combined';stages=('base',selected)
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     mixed_lib=lib
     mixed_images={}
@@ -66,6 +66,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             assert all(z[3]==z[4] and z[1]==z[5] for z in rows) and sum(z[3] for z in rows)>0
             audit[case+'/'+tag]=rows
         assert all(audit[case+'/base']==audit[case+'/'+tag] for tag in stages[1:])
+    if platform.machine()=='x86_64':
+        from firmware_inputs import firmware
+        image,ranges,proof=firmware(w,stages)
+        assert proof==json.loads((r/'qualified-firmware.json').read_bytes())['x86_64']
+        for mode in range(3):cases['seabios16/'+str(mode)]=(mode,image,ranges,'16')
+        save('firmware',proof)
     save('boot-boundaries',audit)
     save('scan-machine-code',{tag:get('objdump','-d','--disassemble=cs_disasm_iter',w/('score-'+tag)) for tag in stages})
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
@@ -109,6 +115,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 row=blk.setdefault(''.join(tag),[0,0]);row[0]+=got[0];row[1]+=got[1]
             blocks.append(blk)
         timings[k]={'reps':reps,'hashes':{name:want[(name,'')] for name in engines},'blocks':blocks};save('timings',timings)
-    assert len(cases)==36
+    assert len(cases)==(39 if platform.machine()=='x86_64' else 36)
     save('complete',dict(complete=True,source=src,selected=selected,images=images,isa=platform.machine(),iced=m['iced_revision'],cases=len(cases)))
 

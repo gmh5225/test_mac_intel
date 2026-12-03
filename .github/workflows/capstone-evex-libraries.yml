@@ -1,7 +1,7 @@
-name: Compare exact AArch64 fixed-width public and private output against the released libraries, iced IntelFormatter and FastFormatter on real executables and boot code
+name: Compare the combined fixed dispatch to its AArch64 parent and both iced formatters across complete SeaBIOS symbols, original real binaries and boot sectors
 on:
   push:
-    branches: [codex/public-format-and-iced]
+    branches: [codex/combined-dispatch-and-iced]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-format-and-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: combined-dispatch-and-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

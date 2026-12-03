@@ -1,69 +1,74 @@
 {
-  "stage": "wide",
+  "stage": "combined",
   "source": {
-    "parent": "8f46858a5d4abcdd1f7a924baad1d0896a14401a",
-    "patch_base": "8f46858a5d4abcdd1f7a924baad1d0896a14401a",
-    "commit": "d0e50e96ce7e1bd271bc71768657eb16d77cb9cc",
-    "tree": "c95b4c0e62d04fa8b58c844ee658cd94d59325ac",
-    "sha256": "1db18e1c740c1b82e31b2d6b6b0007cb376d5983b3fccf266aecedf1f21f933d"
+    "parent": "d0e50e96ce7e1bd271bc71768657eb16d77cb9cc",
+    "patch_base": "d0e50e96ce7e1bd271bc71768657eb16d77cb9cc",
+    "commit": "c2588d4f3434dfd545a075148a3db0673989327d",
+    "tree": "9353de6f45247d8e83205b81c9d015844b8091e7",
+    "sha256": "d044f8042223c281b670bd29465fac9f4d8f30629cb2da66a03e73ff4f0af204"
   },
   "prior_run": {
-    "id": 47080762682,
-    "head_sha": "e4d3e8387d0229ea21d9d08efee7e1fba4e7ce28",
+    "id": 47083377113,
+    "head_sha": "33624b3cddabf8194991e69b38c2126cea85805e",
     "status": "completed",
     "conclusion": "success",
-    "html_url": "https://github.com/gmh5225/test_mac_intel/actions/runs/47080762682",
+    "html_url": "https://github.com/gmh5225/test_mac_intel/actions/runs/47083377113",
     "run_attempt": 1
   },
   "primary": {
     "aarch64": {
+      "gains": [],
+      "losses": []
+    },
+    "x86_64": {
       "gains": [
-        "att/capstone/jpeg-avx2-i386/1",
+        "att/capstone/libmvec-amd64/1",
         "att/capstone/libmvec-amd64/2",
         "att/capstone/libssl3t64-i386/1",
+        "att/capstone/libssl3t64-i386/2",
+        "att/capstone/openssl-ifma/1",
         "att/capstone/openssl-ifma/2",
         "att/capstone/putty-32-0.85/1",
         "att/capstone/putty-32-0.85/2",
         "att/capstone/putty-complete/1",
         "att/capstone/putty-complete/2",
-        "att/private/putty-complete/2",
-        "score/capstone/gptmbr/1",
+        "att/capstone/seabios16/1",
+        "att/private/putty-32-0.85/1",
+        "att/private/seabios16/1",
         "score/capstone/gptmbr/2",
         "score/capstone/jpeg-avx2-i386/1",
+        "score/capstone/jpeg-avx2-i386/2",
         "score/capstone/libmvec-amd64/1",
         "score/capstone/libmvec-amd64/2",
         "score/capstone/libssl3t64-i386/1",
         "score/capstone/libssl3t64-i386/2",
         "score/capstone/mbr/1",
+        "score/capstone/mbr/2",
         "score/capstone/openssl-ifma/1",
         "score/capstone/openssl-ifma/2",
         "score/capstone/putty-32-0.85/1",
         "score/capstone/putty-32-0.85/2",
         "score/capstone/putty-complete/1",
         "score/capstone/putty-complete/2",
+        "score/capstone/putty-dos-stub/0",
         "score/private/gptmbr/1",
-        "score/private/jpeg-avx2-i386/1",
-        "score/private/libmvec-amd64/2",
-        "score/private/libssl3t64-i386/1",
-        "score/private/libssl3t64-i386/2",
+        "score/private/gptmbr/2",
         "score/private/mbr/1",
-        "score/private/openssl-ifma/1",
-        "score/private/openssl-ifma/2",
-        "score/private/putty-32-0.85/0",
-        "score/private/putty-32-0.85/1",
-        "score/private/putty-32-0.85/2",
-        "score/private/putty-complete/0",
-        "score/private/putty-complete/1",
-        "score/private/putty-complete/2"
+        "score/private/mbr/2",
+        "score/private/putty-dos-stub/1",
+        "score/private/putty-dos-stub/2",
+        "score/private/seabios16/1",
+        "score/private/seabios16/2"
       ],
-      "losses": []
-    },
-    "x86_64": {
-      "gains": [],
       "losses": []
     }
   },
-  "eligible": [
-    "wide"
-  ]
+  "parent_run": {
+    "id": 47084052801,
+    "head_sha": "137dc6c1c17e6470e2e437071bfe97a2c0a2ae9e",
+    "status": "completed",
+    "conclusion": "success",
+    "html_url": "https://github.com/gmh5225/test_mac_intel/actions/runs/47084052801",
+    "run_attempt": 1
+  }
 }
