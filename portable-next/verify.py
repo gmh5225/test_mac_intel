@@ -55,8 +55,8 @@ try:
                 baseline_members=objects
             else:
                 changes={k for k in objects.keys()|baseline_members.keys() if objects.get(k)!=baseline_members.get(k)}
-                allowed={'X86Vex32Output.c.o','X86Sse64Output.c.o'}
-                if tag=='combined':allowed.add('X86VexRegisterImmediate.c.o')
+                allowed={'X86Mapping.c.o'}
+                if tag in ('mapped','shared'):allowed.add('X86VexRegisterImmediate.c.o')
                 assert list(objects)==list(baseline_members) and changes<=allowed,(profile,changes)
                 if profile in ('diet','reduced'):assert current_hash==original_hash
         if sys.platform.startswith('linux') and profile in ('gcc','clang'):
@@ -98,7 +98,7 @@ try:
                 exe=w/('x86-records-'+tag+'-'+typ)
                 xlib=b/('libcapstone.a' if typ=='static' else ('libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so'))
                 run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',r/'x86-records.c',xlib,'-Wl,-rpath,'+str(b),'-o',exe)
-            xrecords[typ]=list(map(int,sp.check_output([exe,input],text=True).split()))
+            xrecords[typ]=list(map(int,sp.check_output([exe,input,'baseline' if tag=='base' else 'correct'],text=True).split()))
             assert xrecords[typ][0]>70000 and min(xrecords[typ][:3])>0
         assert xrecords['static']==xrecords['shared']
         if tag!='base':assert xrecords==rows['base']['x86_records']

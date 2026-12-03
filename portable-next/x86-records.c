@@ -14,7 +14,8 @@ static uint64_t little(const uint8_t *p,unsigned bytes) {
 	return value;
 }
 int main(int argc,char**argv) {
-	if(argc!=2)return 2;
+	if(argc!=3)return 2;
+	const bool baseline=!strcmp(argv[2],"baseline");
 	FILE*f=fopen(argv[1],"rb");if(!f)return 2;
 	if(fseek(f,0,SEEK_END))return 3;
 	long fsize=ftell(f);if(fsize<16||fsize>1000000L||fseek(f,0,SEEK_SET))return 3;
@@ -49,7 +50,18 @@ int main(int argc,char**argv) {
 				if(ok && detail) {
 					cs_regs r={0},w={0};uint8_t nr=0,nw=0;
 					cs_err e=cs_regs_access(handle,&a,r,&nr,w,&nw);append(&hash,&e,sizeof e);
-					append(&hash,&nr,1);append(&hash,&nw,1);append(&hash,r,sizeof r);append(&hash,w,sizeof w);
+					if(e==CS_ERR_OK && bits==32 && (a.id==X86_INS_VZEROALL || a.id==X86_INS_VZEROUPPER)) {
+                        const unsigned count=baseline?16:8;
+                        if (d.regs_write_count!=count || nw!=count) return 8;
+                        for(unsigned i=0;i<count;++i)
+                            if(d.regs_write[i]!=X86_REG_YMM0+i || w[i]!=X86_REG_YMM0+i) return 9;
+                        if (baseline) {
+                            nw=d.regs_write_count=8;
+                            memset(w+8,0,8*sizeof(w[0]));
+                            memset(d.regs_write+8,0,8*sizeof(d.regs_write[0]));
+                        }
+                    }
+                    append(&hash,&nr,1);append(&hash,&nw,1);append(&hash,r,sizeof r);append(&hash,w,sizeof w);
 					reads++;
 				}
 				a.detail=NULL;append(&hash,&a,sizeof a);append(&hash,&d,sizeof d);
