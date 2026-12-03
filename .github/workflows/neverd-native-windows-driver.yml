@@ -1,7 +1,7 @@
 name: NeverD native Windows driver and entry validation
 on:
   push:
-    branches: [codex/neverd-gui-e9217c0700-native]
+    branches: [codex/neverd-gui-e92175976e-native]
 permissions:
   contents: read
 jobs:
