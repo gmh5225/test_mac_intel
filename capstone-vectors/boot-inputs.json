@@ -1,0 +1,50 @@
+{
+  "package": "https://deb.debian.org/debian/pool/main/s/syslinux/syslinux-common_6.04~git20190206.bf6db5b4+dfsg1-3.2_all.deb",
+  "source": "https://deb.debian.org/debian/pool/main/s/syslinux/syslinux_6.04~git20190206.bf6db5b4+dfsg1.orig.tar.xz",
+  "package_sha256": "2abf8dcb2bd456a4fc667f86e7d9d772de720389e3655a0e18c260e1d15f66a9",
+  "source_sha256": "46169f43dabb5f6cb33a3f6fb79a61008179326756481845c0a42d429d0c5bee",
+  "images": {
+    "mbr": {
+      "member": "./usr/lib/syslinux/mbr/mbr.bin",
+      "source_member": "syslinux-6.04~git20190206.bf6db5b4/mbr/mbr.S",
+      "source_sha256": "db98616b1abbc8cdc7242761f539732163c22eff89fab5ca086ea4fc62058d6b",
+      "binary_sha256": "4746f74bc9b9d3d579c41988a4a29bb7ac932ad1c70470ea779ea161eb799b64",
+      "bytes": 440,
+      "ranges": [
+        [
+          0,
+          31,
+          31744
+        ],
+        [
+          31,
+          63,
+          1567
+        ]
+      ],
+      "end": 94,
+      "reason": "initial 16-bit entry and relocated code through last call preceding first inline string"
+    },
+    "gptmbr": {
+      "member": "./usr/lib/syslinux/mbr/gptmbr.bin",
+      "source_member": "syslinux-6.04~git20190206.bf6db5b4/mbr/gptmbr.S",
+      "source_sha256": "c9745f10bd07ae32e2df6ff9daeea235431c70517599aadb581cb6e1d77e1403",
+      "binary_sha256": "d2a9081727f91f4c38494e52cdeb86ebd9009fead17a739effbad4011c581d1f",
+      "bytes": 440,
+      "ranges": [
+        [
+          0,
+          31,
+          31744
+        ],
+        [
+          31,
+          151,
+          1567
+        ]
+      ],
+      "end": 182,
+      "reason": "initial 16-bit entry and relocated code through last call preceding first inline string"
+    }
+  }
+}
