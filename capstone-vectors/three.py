@@ -37,15 +37,18 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     changed_names={Path(item).name for item in change}
     assert changed_names=={'X86PostPrinter.c.o'},change
     save('shared-images',dict(images=images,changed=change,object_count=len(parts['base'])))
+    assert rd(r/'qualified-shared.json')[isa]['images']==dict(images=images,changed=change,object_count=len(parts['base']))
     module=FixedProgram(w,'module',save);folder=w/'load';folder.mkdir();(folder/soname).symlink_to(module.path)
     env=dict(os.environ,LD_LIBRARY_PATH=str(folder))
     x=w/'score-public-dynamic';f=w/'public-dynamic';cmp=w/'record-dynamic'
     clang=['clang++','-std=c++17','-O3','-DNDEBUG','-I',source,'-I',source/'include']
     run(*clang,r/'score-dynamic.cpp',w/'module-base',ice_lib,*flags,'-o',x)
+    att=w/'score-att';run(*clang,r/'score-att-dynamic.cpp',w/'module-base',ice_lib,*flags,'-o',att)
     run(*clang,r/'public-only.cpp',w/'module-base','-o',f)
     run(*clang,r/'shared-compare.cpp','-ldl','-o',cmp)
-    assert all(str(folder/soname) in get('ldd',exe,env=env) for exe in (x,f))
-    save('clients',dict(score=sha(x),api=sha(f),load=soname))
+    assert all(str(folder/soname) in get('ldd',exe,env=env) for exe in (x,f,att))
+    save('clients',dict(score=sha(x),att=sha(att),api=sha(f),load=soname))
+    assert rd(r/'qualified-shared.json')[isa]['clients']==dict(score=sha(x),api=sha(f),load=soname)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     prefix=['setarch',isa,'-R'];spans={};checks={};obs={}
     def time(key,engines,args):
@@ -70,6 +73,24 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
             blocks.append(blk)
         obs[key]=dict(reps=reps,blocks=blocks);save('timings',obs)
     source_pair=[w/'module-base',w/'module-records']
+    proof={};opt_env=dict(env,PUBLIC_VEX_DETAIL='1')
+    for stem,expected in [('vex3-domain',11796480),('vex2-private-domain',13107200)]:
+        run(*clang,r/(stem+'.cpp'),'-ldl','-o',w/stem)
+        v=list(map(int,get(w/stem,*source_pair,env=opt_env).split()))
+        assert v[0]==expected and min(v)>0;proof[stem]=v
+    for stem in ('public-verify','compare','real-full'):run(*clang,r/(stem+'.cpp'),'-ldl','-o',w/stem)
+    public=get(w/'public-verify',*source_pair,env=opt_env)
+    assert public=='equal public records, cursor and errors for 69140480 inputs',public
+    opts=json.loads(get(w/'compare',*source_pair,'options',env=opt_env))
+    assert opts['records']==28375 and opts['callback_events']==6 and opts['reentrant_details']
+    real={}
+    for key in ('putty-32-0.85','putty-64-0.85','openssl-ifma','libmvec-amd64','jpeg-avx2-i386','libssl3t64-i386'):
+        _,raw,ix,bits=cases[key+'/0']
+        for style in range(8):
+            v=list(map(int,get(w/'real-full',*source_pair,raw,ix,bits,str(style),env=opt_env).split()))
+            assert len(v)>0 and v[0]>0;real[key+'/'+str(style)]=v
+    save('fixed-reader-semantics',dict(vex=proof,guarded=public,options=opts,real=real))
+
     for key,(mode,raw,index,bits) in cases.items():
         if mode:continue
         for tag in ('base','records'):
@@ -88,6 +109,7 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     for key,(mode,raw,index,bits) in cases.items():
         eng=['capstone','iced']+(['fast'] if mode else [])
         time('score/'+key,eng,lambda e,n:[x,e,str(mode),str(n),raw,index,bits])
+        if mode:time('att/'+key,['public'],lambda e,n:[att,'capstone',str(mode),str(n),raw,index,bits])
     fixtures={}
     for sample in rd(r/'training.json'):
         arch=sample['arch'];deb=w/(arch+'.deb')
@@ -96,6 +118,6 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
         checks[arch]=list(map(int,get(cmp,*source_pair,raw,arch).split()));assert checks[arch][0]>checks[arch][1] and checks[arch][2]>0
         fixtures[arch]=dict(bytes=raw.stat().st_size,text=sha(raw),elf=hashlib.sha256(binary).hexdigest())
         for mode in range(3):time('api/'+arch+'/'+str(mode),['public'],lambda eng,n:[f,'aarch64' if arch=='arm64' else arch,raw,str(mode),str(n),addr])
-    assert len(obs)==42 and len(fixtures)==5 and len(spans)==9 and len(checks)==14
+    assert len(obs)==60 and len(fixtures)==5 and len(spans)==9 and len(checks)==14
     save('records',checks);save('complete',dict(complete=True,source=src,isa=isa,images=images,cases=len(obs),fixtures=fixtures,iced=m['iced_revision']))
 
