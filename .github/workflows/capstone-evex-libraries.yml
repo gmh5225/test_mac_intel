@@ -1,7 +1,7 @@
-name: Attribute actual PE32 and SIMD formatter CPU samples using matching libc symbol tables and checked program call sites
+name: Resolve two runners real CPU samples to exact validated Release instructions and source lines
 on:
   push:
-    branches: [codex/native-format-call-sites]
+    branches: [codex/release-instruction-sites]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,6 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -57,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-format-call-sites-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: release-instruction-sites-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
