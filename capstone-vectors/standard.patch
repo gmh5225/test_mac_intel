@@ -1,0 +1,33 @@
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index a03a42e920c18a6ac0d4827ac6efbc22cdadf877..97639d971b21c3c9e2ab1ceb6a883cf8f26d30fb 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -8,7 +8,7 @@
+ #if defined(__ELF__) && defined(__clang__)
+ #pragma clang section text = ".cs_x86_public_output_text"
+ #endif
+-CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
++X86_PUBLIC_RECORD_CC bool X86_decodePublicRecord(cs_struct *handle,
+ 					    const uint8_t *code, size_t size,
+ 					    cs_insn *insn, uint16_t *length,
+ 					    bool batch)
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 08677417f953bd16a69f0c61dd881b48a09e530e..e6eea56231b3e90ea084a5076020c8174ed92475 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -19,7 +19,14 @@
+  * Otherwise cs.c instantiates the same iterator. Input validation, option
+  * selection and callbacks keep their original order. */
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+-CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++/* Direct record writers use the standard C convention. Match their entry
++ * so forwarding a 32- or 64-bit formatted record can be a tail call. */
++#ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
++#define X86_PUBLIC_RECORD_CC
++#else
++#define X86_PUBLIC_RECORD_CC CS_PRESERVE_MOST
++#endif
++CAPSTONE_INTERNAL X86_PUBLIC_RECORD_CC bool
+ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
+ 		       cs_insn *insn, uint16_t *insn_size, bool batch);
+ #endif

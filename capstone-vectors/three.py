@@ -5,11 +5,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*args):sp.run(args,check=True)
     def get(*args,env=None):return sp.check_output(args,text=True,env=env).strip()
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','records')
+    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','standard','preserved')
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     for stage in stages:
-        if stage!='base':
-            f=r/'records.patch';assert sha(f)==src[stage]['sha256'];get('git','-C',base,'apply','--index',f)
+        if stage=='base':baseline_tree=get('git','-C',base,'write-tree')
+        else:
+            get('git','-C',base,'read-tree','--reset','-u',baseline_tree)
+            f=r/(stage+'.patch');assert sha(f)==src[stage]['sha256'];get('git','-C',base,'apply','--index',f)
         assert get('git','-C',base,'write-tree')==src[stage]['tree']
         run('cmake','-G','Ninja','-S',base,'-B',p,'-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_X86_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
         run('cmake','--build',p,'--target','capstone_static','--parallel','4')
@@ -19,15 +21,24 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+stage);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copy(exe,w/(exe.name+'-copy'));images[stage][stem]=sha(exe)
         run('clang','-O2','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'.so'))
-    delta={k for k in objects['base'].keys()|objects['records'].keys() if objects['base'].get(k)!=objects['records'].get(k)}
-    assert delta=={'X86Vex32Output.c.o'},delta;save('images',images)
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'pairs.cpp','-ldl','-o',w/'pairs')
+    assert images['base']==json.loads((r/'standalone-base.json').read_bytes())[platform.machine()]
+    deltas={tag:sorted(n for n in objects['base'] if objects['base'][n]!=objects[tag][n]) for tag in stages[1:]}
+    for tag in stages[1:]:
+        assert set(objects['base'])==set(objects[tag]) and deltas[tag] and set(deltas[tag])<={'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o','cs.c.o'},(tag,deltas)
+    save('deltas',deltas);save('images',images)
+    assembly={}
+    for tag in stages:
+        body=get('objdump','-d','--disassemble=X86_decodePublicRecord',w/('score-'+tag))
+        assert 'X86_decodeFixedRecord32' in body and 'X86_decodeFixedRecord64' in body
+        assembly[tag]=body
+    save('dispatch-assembly',assembly)
     proof={}
-    for api in ('private','public'):
-        env=os.environ.copy()
-        if api=='public':env['MODRM_PUBLIC']='1'
-        vals=list(map(int,get(w/'pairs',w/'base.so',w/'records.so',env=env).split()));assert vals[0]==10616832 and min(vals)>0;proof[api]=vals
-    save('encoding-checks',proof)
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'pairs.cpp','-ldl','-o',w/'pairs')
+    for tag in stages[1:]:
+        for api in ('private','public'):
+            env=dict(os.environ,MODRM_PUBLIC='1') if api=='public' else os.environ
+            vals=list(map(int,get(w/'pairs',w/'base.so',w/(tag+'.so'),env=env).split()))
+            assert vals[0]==10616832 and min(vals)>0;proof[tag+'/'+api]=vals
     # Verify the complete PE32 image before taking its real-mode entry through DOS exit.
     import struct
     pe=w/'putty-32-0.85.exe'
