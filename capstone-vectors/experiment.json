@@ -269,6 +269,6 @@
   },
   "criteria": "Format VEX3 indexed aligned vector loads in the isolated fixed-mode memory member, with whole records and fallback counts matched and protected common objects unchanged.",
   "previous_tree": "857192299e2e7bb6c350493ae8d538b40dcfe117",
-  "base_commit": "372c71e0b0b7df77a21fdf2bb2a970330819f796",
-  "source_patch_sha256": "a15386c398792fd4bc35bba3435c88811fc1c4638fd7d9a129c7bf822ee91bd1"
+  "base_commit": "b3d9bd2c5d04cbb0328b8c7987155d9141fecebb",
+  "source_patch_sha256": "20e7c5e1ebda7f00d472d05b14fd146b1493c54521831d337d389660735111d6"
 }

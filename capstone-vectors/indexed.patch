@@ -1,0 +1,355 @@
+diff --git a/arch/X86/X86GenVexBaseMemory.inc b/arch/X86/X86GenVexBaseMemory.inc
+index 272bea7a858559c9a16798026dc4033567472b7d..7afe6f91a4c0aae65dd157e286ff1d45a0315d7e 100644
+--- a/arch/X86/X86GenVexBaseMemory.inc
++++ b/arch/X86/X86GenVexBaseMemory.inc
+@@ -413,3 +413,13 @@ static const uint8_t vex_base_plans[3][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 	},
+ };
++static const struct VectorOutputRow vex_aligned_load_rows[2][2] = {
++	{
++		{ X86_INS_VMOVAPS, "vmovaps", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
++		{ X86_INS_VMOVAPS, "vmovaps", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
++	},
++	{
++		{ X86_INS_VMOVAPD, "vmovapd", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
++		{ X86_INS_VMOVAPD, "vmovapd", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
++	},
++};
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index dceebc421e0616a735a0fd01ec6765f33f7f530e..89667293193c969d262c3d2af667faec2aeabe41 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -74,113 +74,7 @@ static bool writeEvexOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 				    0x40 | (w << 3) | rxb, ll, regs, 3);
+ }
+ 
+-/* VEX packed loads and FMA with an ordinary base, index and optional disp8.
+- * Prefix, ModR/M and SIB also supply all register IDs used in detail. */
+-#if defined(_MSC_VER)
+-__declspec(noinline)
+-#elif defined(__GNUC__)
+-__attribute__((noinline))
+-#endif
+-static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
+-				  cs_insn *insn, uint16_t *insn_size,
+-				  const struct X86SimpleRegister *regs)
+-{
+-	const bool fma = code[0] == 0xc4;
+-	const unsigned prefix = fma ? 3 : 2;
+-	if (size < prefix + 3)
+-		return false;
+-	const uint8_t flags = code[prefix - 1];
+-	if (fma) {
+-		if ((code[1] & 0x1f) != 2 || (flags & 0x83) != 1 ||
+-		    code[prefix] != 0xa8)
+-			return false;
+-	} else if ((flags & 0x7b) != 0x78 || code[prefix] != 0x28) {
+-		return false;
+-	}
+-	const unsigned modrm = code[prefix + 1];
+-	const unsigned sib = code[prefix + 2];
+-	const bool has_disp = (modrm & 0x40) != 0;
+-	const unsigned len = prefix + 3 + has_disp;
+-	if ((modrm & 0x87) != 4 || len > size || (!has_disp && (sib & 7) == 5))
+-		return false;
+-	const unsigned rxb = (~(unsigned)code[1] >> 5) & (fma ? 7 : 4);
+-	const unsigned index = ((rxb & 2) << 2) | ((sib >> 3) & 7);
+-	if (index == 4)
+-		return false;
+-	const unsigned base = ((rxb & 1) << 3) | (sib & 7);
+-	const unsigned scale = 1u << (sib >> 6);
+-	const int disp = has_disp ? (int8_t)code[len - 1] : 0;
+-	const unsigned ll = (flags >> 2) & 1;
+-	const unsigned dst = ((rxb & 4) << 1) | ((modrm >> 3) & 7);
+-	const unsigned src = (~(unsigned)flags >> 3) & 15;
+-	const struct VectorOutputRow *row = &vex_indexed_rows[fma][ll];
+-	*insn_size = insn->size = (uint16_t)len;
+-	insn->id = row->id;
+-	memcpy(insn->bytes, code, len);
+-	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+-	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+-	memset(insn->op_str, 0, sizeof(insn->op_str));
+-	char *out = writeVectorRegister(insn->op_str, ll, dst);
+-	if (fma) {
+-		memcpy(out, ", ", 2);
+-		out = writeVectorRegister(out + 2, ll, src);
+-	}
+-	memcpy(out, ", xmmword ptr [", 15);
+-	out[2] = "xy"[ll];
+-	out += 15;
+-	memcpy(out, regs[base].name, sizeof(regs[base].name));
+-	out += regs[base].length;
+-	memcpy(out, " + ", 3);
+-	out += 3;
+-	memcpy(out, regs[index].name, sizeof(regs[index].name));
+-	out += regs[index].length;
+-	if (scale != 1) {
+-		*out++ = '*';
+-		*out++ = (char)('0' + scale);
+-	}
+-	out = X86_writeDisp8(out, disp);
+-	*out = ']';
+-	if (insn->detail) {
+-		cs_detail *d = insn->detail;
+-		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+-		memcpy(d->groups, row->groups, sizeof(row->groups));
+-		d->groups_count = row->group_count;
+-		cs_x86 *x = &d->x86;
+-		memcpy(x->opcode, code, prefix);
+-		x->addr_size = 8;
+-		x->rex = (uint8_t)(0x40 | rxb);
+-		x->modrm = (uint8_t)modrm;
+-		x->sib = (uint8_t)sib;
+-		x->sib_base = (x86_reg)regs[base].reg;
+-		x->sib_index = (x86_reg)regs[index].reg;
+-		x->sib_scale = (int8_t)scale;
+-		x->disp = disp;
+-		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
+-		if (has_disp) {
+-			x->encoding.disp_offset = (uint8_t)(len - 1);
+-			x->encoding.disp_size = 1;
+-		}
+-		x->op_count = (uint8_t)(2 + fma);
+-		const x86_reg first = ll ? X86_REG_YMM0 : X86_REG_XMM0;
+-		const unsigned reg_count = 1u + fma;
+-		for (unsigned i = 0; i < reg_count; ++i) {
+-			cs_x86_op *op = &x->operands[i];
+-			op->type = X86_OP_REG;
+-			op->reg = (x86_reg)(first + (i ? src : dst));
+-			op->size = (uint8_t)(16u << ll);
+-			op->access = (cs_ac_type)row->access[i];
+-		}
+-		cs_x86_op *op = &x->operands[reg_count];
+-		op->type = X86_OP_MEM;
+-		op->mem.base = x->sib_base;
+-		op->mem.index = x->sib_index;
+-		op->mem.scale = (int)scale;
+-		op->mem.disp = disp;
+-		op->size = (uint8_t)(16u << ll);
+-		op->access = (cs_ac_type)row->access[reg_count];
+-	}
+-	return true;
+-}
++#include "X86VexIndexedMemory.h"
+ 
+ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
+ 				      cs_insn *insn, uint16_t *insn_size,
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+index 56954ac53493977a2f4dec425b907625ccddb426..2b900114142b3802b6577d2f9fb46471f374099c 100644
+--- a/arch/X86/X86Vex3MemoryOutput.c
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -10,6 +10,8 @@
+ #include "X86OutputOptions.h"
+ #include "X86SimpleOutput.h"
+ #include "X86VexBaseMemory.h"
++#define X86_VEX3_ALIGNED_INDEXED_LOADS
++#include "X86VexIndexedMemory.h"
+ 
+ /* The fixed AMD64 iterator has already declined this two-byte VEX prefix.
+  * Reuse the generated arithmetic records and the same address reader as VEX3. */
+@@ -38,8 +40,13 @@ X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 					   insn_size, regs[3]);
+ 	}
+ 	if (wide && size >= 5 && code[4] < 0xc0) {
+-		return !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+-		       writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
++		if (X86_OUTPUT_UNSUPPORTED(handle, false))
++			return false;
++		/* This two-operand opcode has no arithmetic base-memory plan. */
++		if ((code[1] & 31) == 1 && code[3] == 0x28)
++			return writeVexIndexedOutput(code, size, insn, insn_size,
++						     regs[3]);
++		return writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
+ 	}
+ 	return X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
+ 					     regs, wide);
+diff --git a/arch/X86/X86VexIndexedMemory.h b/arch/X86/X86VexIndexedMemory.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..fab2b1d332d2b2653ab7b41e54536a414ac8c5e2
+--- /dev/null
++++ b/arch/X86/X86VexIndexedMemory.h
+@@ -0,0 +1,134 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_X86_VEX_INDEXED_MEMORY_H
++#define CS_X86_VEX_INDEXED_MEMORY_H
++
++#include "X86SimpleOutput.h"
++#include "X86VectorRegisterWriter.h"
++
++/* VEX packed loads and FMA with an ordinary base, index and optional disp8.
++ * Prefix, ModR/M and SIB also supply all register IDs used in detail. */
++#if defined(_MSC_VER)
++__declspec(noinline)
++#elif defined(__GNUC__)
++__attribute__((noinline))
++#endif
++static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
++				  cs_insn *insn, uint16_t *insn_size,
++				  const struct X86SimpleRegister *regs)
++{
++#ifdef X86_VEX3_ALIGNED_INDEXED_LOADS
++	const bool fma = false;
++	const unsigned prefix = 3;
++	if (size < prefix + 3)
++		return false;
++	const uint8_t flags = code[prefix - 1];
++	/* The fixed reader selected VEX3 map 0F, opcode 28. */
++	if ((flags & 0x7a) != 0x78)
++		return false;
++#else
++	const bool fma = code[0] == 0xc4;
++	const unsigned prefix = fma ? 3 : 2;
++	if (size < prefix + 3)
++		return false;
++	const uint8_t flags = code[prefix - 1];
++	if (fma) {
++		if ((code[1] & 0x1f) != 2 || (flags & 0x83) != 1 ||
++		    code[prefix] != 0xa8)
++			return false;
++	} else if ((flags & 0x7b) != 0x78 || code[prefix] != 0x28) {
++		return false;
++	}
++#endif
++	const unsigned modrm = code[prefix + 1];
++	const unsigned sib = code[prefix + 2];
++	const bool has_disp = (modrm & 0x40) != 0;
++	const unsigned len = prefix + 3 + has_disp;
++	if ((modrm & 0x87) != 4 || len > size || (!has_disp && (sib & 7) == 5))
++		return false;
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 3 ? 7 : 4);
++	const unsigned index = ((rxb & 2) << 2) | ((sib >> 3) & 7);
++	if (index == 4)
++		return false;
++	const unsigned base = ((rxb & 1) << 3) | (sib & 7);
++	const unsigned scale = 1u << (sib >> 6);
++	const int disp = has_disp ? (int8_t)code[len - 1] : 0;
++	const unsigned ll = (flags >> 2) & 1;
++	const unsigned dst = ((rxb & 4) << 1) | ((modrm >> 3) & 7);
++	const unsigned src = (~(unsigned)flags >> 3) & 15;
++#ifdef X86_VEX3_ALIGNED_INDEXED_LOADS
++	const struct VectorOutputRow *row = &vex_aligned_load_rows[flags & 1][ll];
++	const unsigned rex = 0x40 | rxb | ((flags >> 4) & 8);
++#else
++	const struct VectorOutputRow *row = &vex_indexed_rows[fma][ll];
++	const unsigned rex = 0x40 | rxb;
++#endif
++	*insn_size = insn->size = (uint16_t)len;
++	insn->id = row->id;
++	memcpy(insn->bytes, code, len);
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++	char *out = writeVectorRegister(insn->op_str, ll, dst);
++	if (fma) {
++		memcpy(out, ", ", 2);
++		out = writeVectorRegister(out + 2, ll, src);
++	}
++	memcpy(out, ", xmmword ptr [", 15);
++	out[2] = "xy"[ll];
++	out += 15;
++	memcpy(out, regs[base].name, sizeof(regs[base].name));
++	out += regs[base].length;
++	memcpy(out, " + ", 3);
++	out += 3;
++	memcpy(out, regs[index].name, sizeof(regs[index].name));
++	out += regs[index].length;
++	if (scale != 1) {
++		*out++ = '*';
++		*out++ = (char)('0' + scale);
++	}
++	out = X86_writeDisp8(out, disp);
++	*out = ']';
++	if (insn->detail) {
++		cs_detail *d = insn->detail;
++		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++		memcpy(d->groups, row->groups, sizeof(row->groups));
++		d->groups_count = row->group_count;
++		cs_x86 *x = &d->x86;
++		memcpy(x->opcode, code, prefix);
++		x->addr_size = 8;
++		x->rex = (uint8_t)rex;
++		x->modrm = (uint8_t)modrm;
++		x->sib = (uint8_t)sib;
++		x->sib_base = (x86_reg)regs[base].reg;
++		x->sib_index = (x86_reg)regs[index].reg;
++		x->sib_scale = (int8_t)scale;
++		x->disp = disp;
++		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
++		if (has_disp) {
++			x->encoding.disp_offset = (uint8_t)(len - 1);
++			x->encoding.disp_size = 1;
++		}
++		x->op_count = (uint8_t)(2 + fma);
++		const x86_reg first = ll ? X86_REG_YMM0 : X86_REG_XMM0;
++		const unsigned reg_count = 1u + fma;
++		for (unsigned i = 0; i < reg_count; ++i) {
++			cs_x86_op *op = &x->operands[i];
++			op->type = X86_OP_REG;
++			op->reg = (x86_reg)(first + (i ? src : dst));
++			op->size = (uint8_t)(16u << ll);
++			op->access = (cs_ac_type)row->access[i];
++		}
++		cs_x86_op *op = &x->operands[reg_count];
++		op->type = X86_OP_MEM;
++		op->mem.base = x->sib_base;
++		op->mem.index = x->sib_index;
++		op->mem.scale = (int)scale;
++		op->mem.disp = disp;
++		op->size = (uint8_t)(16u << ll);
++		op->access = (cs_ac_type)row->access[reg_count];
++	}
++	return true;
++}
++#endif
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index 561041a97310dc65ea5e8a80b6f3a247a2a3ebfa..e306553bdf448f4f008fd746fdae142660c16c01 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -233,11 +233,12 @@ std::string output_record(Decoder &decoder, const Form &form, unsigned w,
+ 	       " }";
+ }
+ 
+-void emit_vex_indexed(Decoder &decoder)
++void emit_vex_indexed(Decoder &decoder, bool aligned_loads = false)
+ {
+-	std::puts(
+-		"static const struct VectorOutputRow vex_indexed_rows[2][2] = {");
+-	for (unsigned fma = 0; fma < 2; ++fma) {
++	std::printf("static const struct VectorOutputRow %s[2][2] = {\n",
++		    aligned_loads ? "vex_aligned_load_rows" : "vex_indexed_rows");
++	for (unsigned form = 0; form < 2; ++form) {
++		const bool fma = !aligned_loads && form;
+ 		std::puts("\t{");
+ 		for (unsigned ll = 0; ll < 2; ++ll) {
+ 			const uint8_t move[] = { 0xc5, uint8_t(0xf8 | ll << 2),
+@@ -247,9 +248,13 @@ void emit_vex_indexed(Decoder &decoder)
+ 				0xc4, 0xe2, uint8_t(0x71 | ll << 2), 0xa8, 0x44,
+ 				0x17, 0xa0
+ 			};
+-			const auto id = decoder.decode(fma ? add : move,
+-						       fma ? sizeof(add) :
+-							     sizeof(move));
++			const uint8_t aligned[] = {
++				0xc4, 0xe1, uint8_t(0x78 | ll << 2 | form),
++				0x28, 0x44, 0x17, 0xa0
++			};
++			const auto id = aligned_loads ? decoder.decode(aligned, sizeof(aligned)) :
++					fma ? decoder.decode(add, sizeof(add)) :
++					      decoder.decode(move, sizeof(move));
+ 			if (!id)
+ 				throw std::runtime_error(
+ 					"missing VEX indexed operand");
+@@ -2547,6 +2552,10 @@ void emit_vex_base_memory(Decoder &decoder)
+ 		throw std::runtime_error("missing VEX integer or FMA memory form");
+ 	std::puts("/* Generated by suite/synctools/x86_vector_output.cpp --vex-base-memory. */");
+ 	print_vex_tables("vex_base", rows, widths, plans);
++	/* Opcode 28 is a two-operand load and has no arithmetic fallback. */
++	if (plans[0][0x28])
++		throw std::runtime_error("overlapping VEX aligned-load memory plan");
++	emit_vex_indexed(decoder, true);
+ 	std::fprintf(stderr, "%u VEX memory forms, %zu rows and %zu prefix plans\n",
+ 		     admitted, rows.size(), widths.size() - 1);
+ }
