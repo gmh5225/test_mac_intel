@@ -38,11 +38,11 @@
   },
   "x86_64": {
     "mixed": {
-      "archive": "a087a50aac9f2a0c5c5111bd4d8f50322f067161941f48951cbbd130ba0625be",
+      "archive": "08a6e3bd7a60bcc5bf1f6e243124b577ce17f1cb09ecfadca026ad8e2916cda7",
       "tree": "e62cfc669e91b55ecf7d4391630a38a3e7cba698",
       "changed": [],
-      "score": "bfcebd06ea4cc3cefc4dd8898b1d6ca7489097f6925740e4c701ec90444a7026",
-      "att": "9a392bfb5a6101b7cad4dd6dc04bbc453b4f54027950f4c3ba1796aab83543ae",
+      "score": "22f5ebd97b664a04076315fa300e6e866bc194a4590aa3930b2161153ce14231",
+      "att": "6536d2a7620545b47ffbda8208c913e1fe85098d7f7441c868b3f6d818aef926",
       "api": "6cb6a250d30b7637f3d88ccbe34a6b7b4d56a031f60269a46761cd01474a7eef"
     },
     "solo": {

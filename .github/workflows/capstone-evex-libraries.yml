@@ -1,7 +1,7 @@
-name: Independently benchmark bit-identical real NeverD static blend readers on published next, add four complete real PE32 programs and protect shared outputs
+name: Compare VEX indexed packed loads in the actual six-backend static archive on real PE32, SIMD, and non-x86 applications and count full-decoder entries
 on:
   push:
-    branches: [codex/static-blend-independent-pe32]
+    branches: [codex/indexed-vector-real-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: static-blend-independent-pe32-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: indexed-vector-real-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

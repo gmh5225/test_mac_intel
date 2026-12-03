@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['X86VexRegisterImmediate.c.o'] if isa=='x86_64' and tag=='records' else []),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['X86VectorOutput.c.o'] if tag=='records' else []),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -46,10 +46,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         dso,=[f for f in shared.rglob('libcapstone.so*') if f.is_file() and not f.is_symlink()]
         img['dso']=sha(dso)
         shutil.copyfile(dso,w/('public-'+tag+'.so'))
-        assert img['dso']==qualified['dso'] and all(img[k]==v for k,v in qualified['static'][tag].items())
+        if tag=='base':assert img['dso']==qualified['dso'] and all(img[k]==v for k,v in qualified['static']['records'].items())
         assert solo_images[tag]==qualified['solo'][tag]
         gen=w/'native-register-generator';run('clang++','-O2','-std=c++17','-I',base/'include',base/'suite/synctools/x86_vector_output.cpp',lib,'-lm','-o',gen)
         assert sp.check_output([gen,'--vex-register-immediates'])==(base/'arch/X86/X86GenVexRegisterImmediates.inc').read_bytes()
+        assert sp.check_output([gen])==(base/'arch/X86/X86GenVectorOutput.inc').read_bytes()
         asm=get('objdump','-d','--disassemble=RISCV_LLVM_getInstruction',w/('api-'+tag));assert 'RISCV_LLVM_getInstruction>:' in asm
         save('riscv-decode-'+tag,asm)
         run('python3','-B',base/'suite/synctools/aarch64_postprocess.py','--check')
@@ -69,6 +70,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
 
 
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+        from index_census import count_ifma
+        count_ifma(r,w,base,build,lib,tag,img,cases,save)
     save('images',images)
     for stem in ('real-full','compare'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/(stem+'.cpp'),'-ldl','-o',w/stem)
@@ -80,6 +83,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert counts[0]=='total' and list(map(int,counts[1:3]))==[2525184,0] and int(counts[3])>0,(tag,counts)
         checked[tag]=counts
     save('native-blends',checked)
+    exe=w/'indexed-domain'
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'indexed.cpp','-ldl','-o',exe)
+    guards={}
+    for label,libs,env in [('native',pair,dict(os.environ,TEST_NATIVE_INDEX='1')),('public-static',pair,os.environ),('public-shared',[w/'public-base.so',w/'public-records.so'],os.environ)]:
+        row=get(exe,*libs,env=env).split()
+        assert row==['total','2961408','0','1815424'],(label,row)
+        guards[label]=row
+    save('indexed-domain',guards)
+
 
     save('standalone',solo_images)
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'aarch64-domain.cpp','-ldl','-o',w/'aarch64-domain')

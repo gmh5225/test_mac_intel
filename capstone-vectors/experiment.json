@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Verify the generated VEX blend register records on published next, with exact static image identity against the first measured blend and unchanged mixed shared libraries.",
+  "criteria": "Admit VEX3 map 0F indexed VMOVAPD and VMOVAPS using the existing indexed register/memory writer while preserving reserved fields, FMA and all prior results.",
   "previous_tree": "857192299e2e7bb6c350493ae8d538b40dcfe117",
-  "base_commit": "b56b7ee6106725dd69e85c69a89cde731bdda0b3",
-  "source_patch_sha256": "860eb302d1f082f84c0cfbbc840dc676e4ef07d48145fa5d0788476be357dfa7"
+  "base_commit": "372c71e0b0b7df77a21fdf2bb2a970330819f796",
+  "source_patch_sha256": "a15386c398792fd4bc35bba3435c88811fc1c4638fd7d9a129c7bf822ee91bd1"
 }
