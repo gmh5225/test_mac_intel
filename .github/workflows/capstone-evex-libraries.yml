@@ -1,7 +1,7 @@
-name: Measure the native public 32-bit and 64-bit readers in six-architecture shared libraries with identical real ELF clients, complete public records and PE32 controls
+name: Measure syntax-dispatched public readers before the unchanged generic decoder with real PE32 and PE64 AT&T controls and 4 full-record output configurations
 on:
   push:
-    branches: [codex/shared-public-fixed-reader]
+    branches: [codex/shared-public-syntax-controls]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shared-public-fixed-reader-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shared-public-syntax-controls-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

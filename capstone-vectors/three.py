@@ -34,9 +34,13 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
             assert len(readers)==(2 if tag=='records' else 0),readers
             exports=sorted(s.name for s in elf.get_section_by_name('.dynsym').iter_symbols() if s['st_shndx']!='SHN_UNDEF' and s['st_info']['bind'] in ('STB_GLOBAL','STB_WEAK') and s['st_other']['visibility'] in ('STV_DEFAULT','STV_PROTECTED') and s.name)
             assert 'cs_disasm_iter' in exports
-        jumps=get('objdump','-d','--disassemble=cs_decode_full_insn',exe)
+        dispatch='X86_decodePublicRecord'
+        jumps=get('objdump','-d','--disassemble='+dispatch,exe) if tag=='records' else ''
         reached=[s for s in readers if '<'+s+'>' in jumps]
-        assert 'cs_decode_full_insn>:' in jumps and reached==readers,(tag,readers,reached)
+        assert (dispatch in names)==(tag=='records') and reached==readers,(tag,readers,reached)
+        if tag=='records':
+            into=get('objdump','-d','--disassemble=cs_disasm_iter',exe)
+            assert '<'+dispatch+'>' in into and '<cs_decode_full_insn>' in jumps
         aliases={f.relative_to(b).as_posix():sha(f) for f in b.rglob('*.c.o')};assert len(aliases)>40
         parts[tag]=aliases
         images[tag]=dict(library=sha(exe),size=exe.stat().st_size,soname=soname,postprinter=code['sh_size'],readers=readers,direct=reached,exports=exports)
@@ -46,16 +50,17 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     save('shared-images',dict(images=images,changed=change,added=added,object_count=len(parts['base'])))
     assert images['base']['exports']==images['records']['exports'],[set(i['exports'])-set(j['exports']) for i,j in ((images['records'],images['base']),(images['base'],images['records']))]
     assert {Path(n).name for n in added}>={'X86Vex32Output.c.o','X86Sse64Output.c.o','X86MemoryFallback32.c.o','X86VectorFallback64.c.o','X86RegisterFallback32.c.o'},added
-    assert 'X86BatchScan.c.o' not in {Path(n).name for n in added} and 'cs.c.o' in {Path(n).name for n in change}
+    assert 'X86BatchScan.c.o' not in {Path(n).name for n in added} and {Path(n).name for n in change}=={'X86DisassemblerDecoder.c.o'},change
     module=FixedProgram(w,'module',save);folder=w/'load';folder.mkdir();(folder/soname).symlink_to(module.path)
     env=dict(os.environ,LD_LIBRARY_PATH=str(folder))
     x=w/'score-public-dynamic';f=w/'public-dynamic';cmp=w/'record-dynamic'
     clang=['clang++','-std=c++17','-O3','-DNDEBUG','-I',source,'-I',source/'include']
     run(*clang,r/'score-dynamic.cpp',w/'module-base',ice_lib,*flags,'-o',x)
+    att=w/'score-att';run(*clang,r/'score-att-dynamic.cpp',w/'module-base',ice_lib,*flags,'-o',att)
     run(*clang,r/'public-only.cpp',w/'module-base','-o',f)
     run(*clang,r/'shared-compare.cpp','-ldl','-o',cmp)
-    assert all(str(folder/soname) in get('ldd',exe,env=env) for exe in (x,f))
-    save('clients',dict(score=sha(x),api=sha(f),load=soname))
+    assert all(str(folder/soname) in get('ldd',exe,env=env) for exe in (x,f,att))
+    save('clients',dict(score=sha(x),att=sha(att),api=sha(f),load=soname))
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     prefix=['setarch',isa,'-R'];spans={};checks={};obs={}
     def time(key,engines,args):
@@ -116,6 +121,7 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     for key,(mode,raw,index,bits) in cases.items():
         eng=['capstone','iced']+(['fast'] if mode else [])
         time('score/'+key,eng,lambda e,n:[x,e,str(mode),str(n),raw,index,bits])
+        if mode:time('att/'+key,['public'],lambda e,n:[att,'capstone',str(mode),str(n),raw,index,bits])
     fixtures={}
     for sample in rd(r/'training.json'):
         arch=sample['arch'];deb=w/(arch+'.deb')
@@ -124,6 +130,6 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
         checks[arch]=list(map(int,get(cmp,*source_pair,raw,arch).split()));assert checks[arch][0]>checks[arch][1] and checks[arch][2]>0
         fixtures[arch]=dict(bytes=raw.stat().st_size,text=sha(raw),elf=hashlib.sha256(binary).hexdigest())
         for mode in range(3):time('api/'+arch+'/'+str(mode),['public'],lambda eng,n:[f,'aarch64' if arch=='arm64' else arch,raw,str(mode),str(n),addr])
-    assert len(obs)==42 and len(fixtures)==5 and len(spans)==9 and len(checks)==14
+    assert len(obs)==60 and len(fixtures)==5 and len(spans)==9 and len(checks)==14
     save('records',checks);save('complete',dict(complete=True,source=src,isa=isa,images=images,cases=len(obs),fixtures=fixtures,iced=m['iced_revision']))
 
