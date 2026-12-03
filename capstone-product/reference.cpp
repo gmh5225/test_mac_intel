@@ -153,6 +153,12 @@ int main(int argc, char **argv) {
           for (unsigned i=0;i<insn.Raw->detail->regs_write_count;++i) value+=insn.Raw->detail->regs_write[i];
         } else if (result != CS_ERR_OK) return 6;
         for (unsigned i = 0; i < nr; ++i) value += reads[i];
+        if (target=="32" && std::getenv("EXPECT_MODE_VECTOR_WRITES") &&
+            (regs_source->id==X86_INS_VZEROALL || regs_source->id==X86_INS_VZEROUPPER)) {
+          if (nw!=16 || regs_source->detail->regs_write_count!=16) return 23;
+          for (unsigned i=0;i<16;++i) if (writes[i]!=X86_REG_YMM0+i) return 24;
+          nw=8;
+        }
         for (unsigned i = 0; i < nw; ++i) value += writes[i];
         value += ppc ? insn.Raw->detail->ppc.op_count : riscv ? insn.Raw->detail->riscv.op_count : arm ? insn.Raw->detail->aarch64.op_count : a32 ? insn.Raw->detail->arm.op_count : mips ? insn.Raw->detail->mips.op_count : insn.Raw->detail->x86.op_count;
       }

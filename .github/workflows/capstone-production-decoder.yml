@@ -1,7 +1,7 @@
-name: Measure operandless i386 AVX records independently and with the VEX2 record reader in actual NeverD using source-built LLVM
+name: Compare the mode-correct implicit vector writes with both VEX register backends in real NeverD against an independent baseline oracle
 on:
   push:
-    branches: [codex/i386-clear-product]
+    branches: [codex/vector-writes-product]
 permissions:
   contents: read
 jobs:
@@ -79,6 +79,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-clear-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: vector-writes-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

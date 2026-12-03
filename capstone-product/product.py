@@ -14,7 +14,7 @@ def git(path,*args):return sp.check_output(['git','-C',path,*args],text=True).st
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 m=json.loads((r/'source.json').read_text());dev=m['dev']
 assert git(nd,'rev-parse','HEAD')==dev and git(cs,'rev-parse','HEAD')==m['checkout']
-assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('base', 'records', 'clear', 'combined'))
+assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('base', 'correct', 'mapped', 'shared'))
 assert git(cs,'write-tree')==git(cs,'rev-parse','HEAD^{tree}')
 llvm=git(ll,'rev-parse','HEAD');remote=git(ll,'ls-remote','origin','refs/heads/main').split()[0];assert llvm==remote
 save('source',dict(m,llvm=llvm,main_at_start=remote,prebuilt=False))
@@ -67,7 +67,7 @@ try:
     assert 'NEVERD_LLVM_PREBUILT:BOOL=OFF'in (build/'CMakeCache.txt').read_text()
     command(['clang++','-std=c++20','-fsyntax-only','-I',nd/'include','-I',ll/'llvm/include','-I',build/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp'],'probe-compile-check',nd)
     targets=['NeverDX86DecodeDetailTests','NeverDX86MpxEncodingTests','NeverDX86NoIndexAddressTests']
-    stages=('base', 'records', 'clear', 'combined')
+    stages=('base', 'correct', 'mapped', 'shared')
     results={};images={};object_sets={};tokens={}
     for stage in stages:
         git(cs,'read-tree','--reset','-u','HEAD')
@@ -87,23 +87,20 @@ try:
         objects={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest()for n in memberlist}
         object_sets[stage]=objects
         if stage!='base':
-            prior='records' if stage=='combined' else 'base'
-            objs=object_sets[prior]
-            expected_order=list(objs)
-            changes={n for n in objs.keys()|objects.keys() if objs.get(n)!=objects.get(n)}
-            if stage=='records':
+            previous=object_sets['base' if stage=='correct' else 'correct']
+            changes={n for n in objects.keys()|previous.keys() if objects.get(n)!=previous.get(n)}
+            order=list(previous)
+            if stage=='correct':expected={'X86Mapping.c.o'}
+            else:
                 expected={'X86VexRegisterImmediate.c.o'}
                 if os.uname().machine=='aarch64':
-                    leaf='X86Vex2MemoryOutput.c.o'
-                    expected.update({'X86Sse64Output.c.o',leaf})
-                    peers=['X86MemoryFallback32.c.o','X86RegisterFallback32.c.o','AliasPatternLookup.c.o',leaf]
-                    expected_order=[n for n in expected_order if n not in peers]
-                    i=expected_order.index('X86Vex32Output.c.o')+1
-                    expected_order[i:i]=peers
-                assert changes==expected,(stage,changes)
-            else:
-                assert 'X86Vex32Output.c.o' in changes and changes<={'X86Vex32Output.c.o','X86Sse64Output.c.o'},(stage,changes)
-            assert list(objects)==expected_order,(stage,list(objects),expected_order)
+                    expected.add('X86Sse64Output.c.o')
+                    if stage=='mapped':
+                        leaf='X86Vex2MemoryOutput.c.o';expected.add(leaf)
+                        peers=['X86MemoryFallback32.c.o','X86RegisterFallback32.c.o','AliasPatternLookup.c.o',leaf]
+                        order=[n for n in order if n not in peers]
+                        j=order.index('X86Vex32Output.c.o')+1;order[j:j]=peers
+            assert changes==expected and list(objects)==order,(stage,changes,expected,order,list(objects))
         images[stage]=dict(archive=sha(lib),program=sha(binary),members=memberlist);save('images',images)
         shutil.copy2(binary,t/(stage+'.exe'))
         if stage=='base':
@@ -135,10 +132,13 @@ try:
         for case in cases:
             for style in (range(6) if case['selector'] in (32,64) else range(3)):
                 key=case['name']+'/'+str(style);v=native(binary,case,style,1);assert len(v)==5 and v[1]>0
-                if stage=='base':
-                    oracle=native(t/'oracle-product',case,style,1,dict(os.environ,EXPECT_TYPED_SCAN='1')if case['selector']in(32,64)and style in(0,3) else os.environ)
-                    assert v[1:]==oracle[1:],(key,v,oracle)
-                else:assert v[1:]==results['base'][key],(key,v)
+                env=dict(os.environ)
+                if case['selector'] in (32,64) and style in (0,3):env['EXPECT_TYPED_SCAN']='1'
+                if stage!='base':env['EXPECT_MODE_VECTOR_WRITES']='1'
+                oracle=native(t/'oracle-product',case,style,1,env)
+                assert v[1:]==oracle[1:],(stage,key,v,oracle)
+                if stage!='base' and (case['selector']!=32 or style not in (2,5)):
+                    assert v[1:]==results['base'][key],(stage,key,v)
                 rows[key]=v[1:]
         assert len(rows)==75;results[stage]=rows;save('records',results)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
@@ -160,13 +160,13 @@ try:
         for style in targets_by_case.get(c['name'],()):
             key=c['name']+'/'+str(style);one=timed('base',c,style,1)
             # The C++ consumer reports CPU and wall microseconds.
-            reps=max(1,round(10000/one[0]));want=timed('base',c,style,reps)[1:-1]
+            reps=max(1,round(10000/one[0]));want={st:timed(st,c,style,reps)[1:-1] for st in stages}
             labels=[stage+suffix for stage in stages for suffix in ('','-copy')];blocks=[]
             rng=random.Random('ATT product '+key+' '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'])
             for _ in range(19):
                 rng.shuffle(labels);block={}
                 for tag in labels+labels[::-1]:
-                    val=timed(tag,c,style,reps);assert val[1:-1]==want
+                    val=timed(tag,c,style,reps);assert val[1:-1]==want[tag.removesuffix('-copy')]
                     z=block.setdefault(tag,[0,0]);z[0]+=val[0];z[1]+=val[-1]
                 blocks.append(block)
             timings[key]=dict(blocks=blocks,reps=reps,checksum=want);save('timings',timings)
