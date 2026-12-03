@@ -18,20 +18,25 @@ index 77e2395c3e6232b209d87b5b9e1d3aaa5a911740..79631131ad464646263d9d55655d66c1
  				       size_t trie_size) ALIAS_LOOKUP_CODE
  	__attribute__((minsize));
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..76a6ce17b552ac86eadaa1383367691330ea2f20 100644
+index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..11c3f0f63536fa03786dee8d603b39c59e31e7e2 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -164,6 +164,9 @@ if(capstone_enabled_architectures STREQUAL "X86")
+@@ -164,6 +164,14 @@ if(capstone_enabled_architectures STREQUAL "X86")
         AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
          set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
-+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
-+            add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PRESERVE_FIXED_RECORD>")
++        if(NOT CAPSTONE_X86_ATT_DISABLE)
++            if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
++                add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PRESERVE_FIXED_RECORD>")
++            else()
++                set_property(SOURCE arch/X86/X86PublicOutput.c APPEND PROPERTY
++                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_REAL_MODE_FULL_BODY>")
++            endif()
 +        endif()
      endif()
  elseif(capstone_enabled_architectures STREQUAL "MIPS;X86")
      add_compile_definitions(CAPSTONE_X86_MIPS_ONLY)
-@@ -213,6 +216,10 @@ if(capstone_enabled_architectures STREQUAL "MIPS")
+@@ -213,6 +221,10 @@ if(capstone_enabled_architectures STREQUAL "MIPS")
      endif()
  endif()
  
@@ -42,7 +47,7 @@ index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..76a6ce17b552ac86eadaa13833676913
  if(capstone_enabled_architectures STREQUAL "SYSTEMZ")
      add_compile_definitions(CAPSTONE_SYSTEMZ_DEDICATED_MAPPING)
  endif()
-@@ -424,6 +431,14 @@ set(HEADERS_COMMON
+@@ -424,6 +436,14 @@ set(HEADERS_COMMON
  ## architecture support
  if(CAPSTONE_ARM_SUPPORT)
      add_definitions(-DCAPSTONE_HAS_ARM)
@@ -57,7 +62,7 @@ index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..76a6ce17b552ac86eadaa13833676913
      set(CSTOOL_SRC
          ${CSTOOL_SRC}
          cstool/cstool_arm.c)
-@@ -1159,6 +1174,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1159,6 +1179,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
          set(capstone_vex3_memory_output ON)
@@ -71,7 +76,7 @@ index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..76a6ce17b552ac86eadaa13833676913
          set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
          set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
-@@ -1193,7 +1215,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1193,7 +1220,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
      endif()
  endif()
@@ -80,7 +85,7 @@ index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..76a6ce17b552ac86eadaa13833676913
  target_link_libraries(capstone PUBLIC capstone_build_settings)
  set_property(TARGET capstone PROPERTY C_STANDARD 99)
  target_include_directories(capstone_build_settings INTERFACE
-@@ -1258,9 +1280,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+@@ -1258,9 +1285,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
              # Keep alias rows and the mixed operand initializer after the native readers.
              set(capstone_static_tail
                  "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/(AliasPatternLookup|MCInstStorage)[.]c[.]o$>"
@@ -7870,6 +7875,23 @@ index 49837a5e104df77764745cf806ae464fde504fa2..91e5d64b9bede02210563995508c2447
  	case X86_INS_VMOVDQU8:
  		element_size = 1;
  		break;
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index a03a42e920c18a6ac0d4827ac6efbc22cdadf877..82f7e7c835e197c240adc58a776543f810f1a803 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -23,6 +23,12 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ 		if (handle->mode == CS_MODE_64)
+ 			return X86_decodeFixedRecord64(handle, code, size, insn,
+ 						       length);
++#ifdef X86_REAL_MODE_FULL_BODY
++		/* The generic scalar writer probes 32/64-bit records only. */
++		if (handle->mode == CS_MODE_16)
++			return cs_decode_full_insn_body(handle, code, size, insn,
++							length, false);
++#endif
+ 	}
+ #else
+ 	/* The caller owns skipdata callbacks, bulk boundaries and the public
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
 index 732d4f1a2494d2259780b060ec096d56297c60f3..81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357 100644
 --- a/arch/X86/X86SimpleOutput.h

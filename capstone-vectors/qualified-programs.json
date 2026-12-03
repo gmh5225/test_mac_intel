@@ -1,0 +1,70 @@
+{
+  "aarch64": {
+    "images": {
+      "base": {
+        "archive": "457eea9cfff655355dd21c3fde31f585e02dae754e825ecdd62cb96724b4631a",
+        "tree": "4a5afdd119571c5ea2ea9bb97b4f5c8c86f73717",
+        "changed": [],
+        "score": "b38dcc428cfd47c366566bccbbaf34e7f0829ad8d26af1e87a3d810e137283bf",
+        "att": "50c4757361fe4c86d1dbd85945e0e51d80f017e4748c9759dbbaa08dd3d6e9f9",
+        "api": "0a1719f2f5f5a61a3cafd8c74add9325f26fa0ac84f205d424aea593f5d84ef7"
+      },
+      "records": {
+        "archive": "4067e79e993ca2871e4950206d4c1fe9fb96743a4ab7511fa1d98565d0679096",
+        "tree": "e62cfc669e91b55ecf7d4391630a38a3e7cba698",
+        "changed": [
+          "AArch64Disassembler.c.o"
+        ],
+        "score": "31526f47bd5e5f7310b2faf0ca5b9372e0d01493c8a570bebd0af17e4508d385",
+        "att": "4fbdd5c8c10ef7a299703d0aa2349e0f5f38cb28a6140e170bd94e9fb327639b",
+        "api": "56a408d951d911061bd1e037163f9c0ef2252395c500798efdc7197dd956c006"
+      }
+    },
+    "standalone": {
+      "base": {
+        "archive": "635a578a34e105ca5fcb4c55b44b13164619daf3f75689dd07ef61ba0e7734fc",
+        "client": "f188841267cea9adc0957b8171b05ba753c74e24450d2d74622b31c788726d81",
+        "member": "07b94f92664495c23784d1575cf0836b4cb0cacda076d1d286970e2b040100e5"
+      },
+      "records": {
+        "archive": "3b9583d67e3e1fe4bb281016504c55e2636eac993a3975196cc1ed7e8ca43e50",
+        "client": "bebfe5b89af5eaf3873cba71f8aba15d959eb82abb2d62b8ef961d9153fda65a",
+        "member": "049f0e43196bb07d4c6da64232202e276462d3cc47574985ef511f5df88c79af"
+      }
+    }
+  },
+  "x86_64": {
+    "images": {
+      "base": {
+        "archive": "52e9c08fd210282d03253e35647efe1d97ce4ff3d94de2b5f7000dd0a82e8440",
+        "tree": "4a5afdd119571c5ea2ea9bb97b4f5c8c86f73717",
+        "changed": [],
+        "score": "99abf9ab2a28b1225bd2c38c1775689f88c5b555e3165c55ca3f027ab1e487a9",
+        "att": "9afa8067c5d4c881847f2cf978925c8830d3cbc15ec45aa92ced16fda3175898",
+        "api": "9cb33c2f96ea7030001a8a7627de975f205f9f6565679a090c67bdaa07dc7824"
+      },
+      "records": {
+        "archive": "a087a50aac9f2a0c5c5111bd4d8f50322f067161941f48951cbbd130ba0625be",
+        "tree": "e62cfc669e91b55ecf7d4391630a38a3e7cba698",
+        "changed": [
+          "AArch64Disassembler.c.o"
+        ],
+        "score": "bfcebd06ea4cc3cefc4dd8898b1d6ca7489097f6925740e4c701ec90444a7026",
+        "att": "9a392bfb5a6101b7cad4dd6dc04bbc453b4f54027950f4c3ba1796aab83543ae",
+        "api": "6cb6a250d30b7637f3d88ccbe34a6b7b4d56a031f60269a46761cd01474a7eef"
+      }
+    },
+    "standalone": {
+      "base": {
+        "archive": "31bd317a6302ea8ea53251c42b59838ccb328803672fe833a88026c9b63b25f5",
+        "client": "8181137f79c8a5938d50e148f419d0d2a6d78b545bb872334a8182b7614a4a00",
+        "member": "76306e5c4a493ded51706d1991b81a8d0e4df5143360e95d9b9b956132c600b8"
+      },
+      "records": {
+        "archive": "c4c67cba5a6604b1901200c533b457195b963fabe907163aab209e06b284b51f",
+        "client": "a8bda94c2fb5e22e264c11953eec3b92e6d75eeb419a15c20ba706b2a3df26ac",
+        "member": "5392e56c444e559d70b9dd9343a784b10baeec1af5dd2edfcf8a0f22e4d37f90"
+      }
+    }
+  }
+}

@@ -46,6 +46,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for stem in ('real-full','compare'):
         run('clang++','-O2','-std=c++17','-I',base/'include',r/(stem+'.cpp'),'-ldl','-o',w/stem)
     pair=[w/'base.so', w/'records.so'];proof={};modes={}
+    checked=json.loads((r/'qualified-programs.json').read_bytes())[isa]
+    assert checked['images']==images and checked['standalone']==solo_images
     save('standalone',solo_images)
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'aarch64-domain.cpp','-ldl','-o',w/'aarch64-domain')
     for kind,pair2 in [('mixed',pair),('standalone',[w/'solo-base.so',w/'solo-records.so'])]:
