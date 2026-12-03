@@ -1,17 +1,16 @@
 {
   "x86_64": {
     "base": {
-      "archive": "08a6e3bd7a60bcc5bf1f6e243124b577ce17f1cb09ecfadca026ad8e2916cda7",
-      "score": "22f5ebd97b664a04076315fa300e6e866bc194a4590aa3930b2161153ce14231",
-      "att": "6536d2a7620545b47ffbda8208c913e1fe85098d7f7441c868b3f6d818aef926",
-      "api": "6cb6a250d30b7637f3d88ccbe34a6b7b4d56a031f60269a46761cd01474a7eef",
-      "dso": "bdd99a61f58bd8e97d284ad765109b1d3444877ab1d8df592da4b109311bbbdb"
-    },
-    "records": {
       "archive": "18efc4edfd24d9a9b4b0d837c02fcae827f21cd1426dd8cf210758817c72386a",
       "score": "63d371e9aa8311635bad1bdddcce01870e5d875facf375e53b76e8f70a5ea084",
       "att": "a47f8ded69b146c3a082ac7fd23f41781e711a7bfa6d48893c213f37ecc23e47",
       "api": "6cb6a250d30b7637f3d88ccbe34a6b7b4d56a031f60269a46761cd01474a7eef",
+      "dso": "bdd99a61f58bd8e97d284ad765109b1d3444877ab1d8df592da4b109311bbbdb"
+    },
+    "records": {
+      "archive": "ef35e880efc50519bd532bca88b09bc83e975d0637fdce2995348dcaea60d3a4",
+      "score": "d2797d113de4eec9c894c629039ae59dd8bdd55d5e27c3e164a2e74e424427ed",
+      "att": "55740346ec006360c76bbcc8bed14668eb6984a6511fd99eb41dc6aa0358503f",
       "dso": "bdd99a61f58bd8e97d284ad765109b1d3444877ab1d8df592da4b109311bbbdb"
     }
   },
