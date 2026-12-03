@@ -76,6 +76,9 @@ int main(void)
 	 * A segment or address-size prefix does not, and neither does a REX
 	 * prefix that a later prefix makes ineffective. */
 	static const prefix_case cases[] = {
+		{ CS_MODE_64, "vex blend fourth register",
+		  { 0xc4, 0xe3, 0x65, 0x4b, 0xd8, 0xaf }, 6,
+		  "vblendvpd ymm3, ymm3, ymm0, ymm10", true },
 		/* A two-byte VEX prefix selects map 0F. Following bytes cannot
 		 * turn it into the map-0F3A RORX encoding. */
 		{ CS_MODE_64, "vex2 register map", { 0xc5, 0x03, 0x7b, 0xf0, 0xc0, 0x00 },

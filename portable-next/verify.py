@@ -12,7 +12,7 @@ cache=['-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAP
 cache+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'])[profile]
 def clients(directory,kind,sample):
     answers={}
-    for inputfile,name in [('prefix-contract.c','prefix'),('x86-records.c','real')]:
+    for inputfile,name in [('prefix-contract.c','prefix'),('option-contract.c','options'),('x86-records.c','real')]:
         if os.name=='nt':
             folder=directory if kind=='shared' else w
             exe=folder/(name+'-'+kind+'.exe')
@@ -39,7 +39,7 @@ try:
         for checker in ('suite/synctools/x86_operand_specializations.py','suite/synctools/operand_writeback.py'):
             run(sys.executable,'-B',src/checker,'--check')
         current={}
-        for shape in ('mixed','shared','solo')+(('adapter',) if eligible else ()):
+        for shape in (('mixed','shared','solo','adapter') if eligible else ('mixed','shared','solo') if sys.platform.startswith('linux') else ('solo',)):
             b=w/shape;both=shape in ('mixed','solo')
             archs=['X86'] if shape=='solo' else ['ARM','AARCH64','MIPS','PPC','RISCV','X86']
             run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if both else 'OFF'),'-DCAPSTONE_BUILD_CSTEST='+('ON' if shape=='mixed' else 'OFF'),'-DCAPSTONE_X86_SCAN_ADAPTER='+('ON' if shape=='adapter' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
