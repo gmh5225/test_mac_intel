@@ -1,5 +1,5 @@
 #define main compare_driver_main
-#include "compare.cpp"
+#include "trial-compare.cpp"
 #undef main
 
 struct Checks {
@@ -59,8 +59,15 @@ int main(int argc,char **argv){
             observe(a, b, end, length, detail, counts);
         };
         if (width==CS_MODE_64) {
-            const uint8_t first[]{0xc5,0xfd,0x28,0xd8};
-            guard(first,4);
+            const uint8_t first[]{0xc4,0x41,0x7d,0x50,0xdd};
+            guard(first,sizeof first);
+        }
+        // Every extension bit, all maps and reserved vvvv values at the register-only boundary.
+        for (unsigned map=0;map<256;++map) for (unsigned flags=0;flags<256;++flags)
+        for (unsigned op : {0x50u,0xd7u,0x28u,0x29u}) {
+            const uint8_t bytes[]{0xc4,uint8_t(map),uint8_t(flags),uint8_t(op),
+                uint8_t((map&1?0xc0:0x80)|((map+flags)&63)),0x80};
+            for (unsigned n : {3u,4u,5u,6u}) guard(bytes,n);
         }
         for (unsigned flags=0; flags<256; ++flags)
         for (unsigned op : {0x10u,0x11u,0x28u,0x29u,0x6fu,0x7fu,0x50u,0xd7u,0x6eu,0x7eu}) for (unsigned mr=0; mr<256; ++mr) {

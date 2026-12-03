@@ -1,0 +1,30 @@
+{
+  "aarch64": {
+    "private/openssl-ifma/1": 860,
+    "capstone/openssl-ifma/1": 3277,
+    "private/openssl-ifma/2": 860,
+    "capstone/openssl-ifma/2": 3277,
+    "private/libmvec-amd64/1": 4732,
+    "capstone/libmvec-amd64/1": 25021,
+    "private/libmvec-amd64/2": 4732,
+    "capstone/libmvec-amd64/2": 25021,
+    "private/putty-32-0.85/1": 13521,
+    "capstone/putty-32-0.85/1": 282909,
+    "private/putty-32-0.85/2": 13521,
+    "capstone/putty-32-0.85/2": 282909
+  },
+  "x86_64": {
+    "private/openssl-ifma/1": 368,
+    "capstone/openssl-ifma/1": 3277,
+    "private/openssl-ifma/2": 368,
+    "capstone/openssl-ifma/2": 3277,
+    "private/libmvec-amd64/1": 4052,
+    "capstone/libmvec-amd64/1": 25021,
+    "private/libmvec-amd64/2": 4052,
+    "capstone/libmvec-amd64/2": 25021,
+    "private/putty-32-0.85/1": 12250,
+    "capstone/putty-32-0.85/1": 282909,
+    "private/putty-32-0.85/2": 12250,
+    "capstone/putty-32-0.85/2": 282909
+  }
+}

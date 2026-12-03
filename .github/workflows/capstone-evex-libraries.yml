@@ -1,7 +1,7 @@
-name: Compare the complete i386 operand selection with the published PowerPC baseline and the iced fork
+name: Measure the shared VEX operand reader against the released archives and both iced formatters on PE32, SIMD, AT&T and cross-target clients
 on:
   push:
-    branches: [codex/squashed-i386-public]
+    branches: [codex/vex-record-owner-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: squashed-i386-public-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-record-owner-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
