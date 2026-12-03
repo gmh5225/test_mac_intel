@@ -1,7 +1,7 @@
-name: Verify the narrow VEX detail table in eight compiler and library configurations, checking real mixed shared clients and unchanged static archives
+name: Verify scoped native output build selection, prefix regressions and real records with static, shared, adapter, reduced and DIET clients
 on:
   push:
-    branches: [codex/vex-shared-configurations]
+    branches: [codex/shared-native-build-configs]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vex-shared-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: shared-native-build-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
