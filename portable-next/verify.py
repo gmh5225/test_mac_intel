@@ -25,7 +25,7 @@ try:
         run(sys.executable,'-B',src/'suite/synctools/alias_mnemonic_trie.py','--check')
         run(sys.executable,'-B',src/'suite/synctools/x86_mapping_counts.py','--check')
         run(sys.executable,'-B',src/'suite/synctools/fixed_len_decoder.py','--check')
-        if tag=='plans':run(sys.executable,'-B',src/'tests/unit/test_fixed_len_decoder.py','ARMFeaturePredicates')
+        run(sys.executable,'-B',src/'tests/unit/test_fixed_len_decoder.py','ARMFeaturePredicates')
         run(sys.executable,'-B',src/'suite/synctools/x86_operand_specializations.py','--check')
         run(sys.executable,'-B',src/'suite/synctools/x86_register_name_sizes.py','--check')
         run(sys.executable,'-B',src/'tests/unit/test_x86_register_name_sizes.py')
@@ -58,7 +58,7 @@ try:
                 baseline_members=objects
             else:
                 changes={k for k in objects.keys()|baseline_members.keys() if objects.get(k)!=baseline_members.get(k)}
-                allowed={'X86Vex32Output.c.o'}
+                allowed=set()
                 assert list(objects)==list(baseline_members) and changes<=allowed,(profile,changes)
                 if profile=='diet':assert current_hash==original_hash
         if sys.platform.startswith('linux') and profile in ('gcc','clang'):
@@ -93,6 +93,16 @@ try:
             assertions[typ]=list(map(int,sp.check_output([exe,r/'ppc-ls.text'],text=True).split()))
             assert assertions[typ][0]>800000 and assertions[typ][1]>100000
         assert assertions['static']==assertions['shared']
+        xonly=w/'x86-only'
+        standflags=[v for v in flags if not any(('-DCAPSTONE_'+a+'_SUPPORT=ON')==v for a in ('ARM','AARCH64','PPC','MIPS','RISCV'))]
+        run('cmake','-G','Ninja','-S',src,'-B',xonly,*standflags,'-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
+        cmds=json.loads((xonly/'compile_commands.json').read_bytes())
+        assert not any('CAPSTONE_X86_PUBLIC_TAIL_CALL' in q['command'] for q in cmds)
+        registry=json.loads(sp.check_output(['ctest','--test-dir',xonly,'--show-only=json-v1']))
+        available={x['name'][5:] for x in registry['tests'] if x['name'].startswith('unit_')}
+        xu=sorted(available & {'x86_encoding_accuracy','x86_reg_access','x86_simple_output','x86_vex_legacy_prefix','x86_buffer_bounds','x86_att_narrow_immediate','x86_gfni_broadcast_detail','x86_mapping_counts','feature_mode'})
+        run('cmake','--build',xonly,'--target','capstone_static','capstone_shared',*xu,'--parallel','4')
+        run('ctest','--test-dir',xonly,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(xu)+')$')
         xrecords={}
         for typ in ('static','shared'):
             if os.name=='nt':
@@ -109,7 +119,7 @@ try:
         if tag!='base':assert xrecords==rows['base']['x86_records']
 
         if tag!='base':assert assertions==rows['base']['ppc_records']
-        rows[tag]=dict(archive=current_hash if sys.platform.startswith('linux') else None,tree=git('write-tree'),units=units,links=links,gfni_records=observed,ppc_records=assertions,x86_records=xrecords)
+        rows[tag]=dict(archive=current_hash if sys.platform.startswith('linux') else None,tree=git('write-tree'),units=units,standalone_units=xu,links=links,gfni_records=observed,ppc_records=assertions,x86_records=xrecords)
     save('complete',dict(complete=True,source=q,profile=profile,rows=rows,baseline_linux_release_archive=original_hash))
 finally:
     size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))

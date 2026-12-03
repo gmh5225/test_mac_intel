@@ -1,8 +1,18 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..31fea3e52cab17fc14f949ab4096af50e97c86f7 100644
+index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..c35eea16f940d1193a494a7541fa6a93d147050b 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -428,6 +428,14 @@ set(HEADERS_COMMON
+@@ -164,6 +164,9 @@ if(capstone_enabled_architectures STREQUAL "X86")
+        AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
+         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
++        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
++            add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_TAIL_CALL>")
++        endif()
+     endif()
+ elseif(capstone_enabled_architectures STREQUAL "MIPS;X86")
+     add_compile_definitions(CAPSTONE_X86_MIPS_ONLY)
+@@ -428,6 +431,14 @@ set(HEADERS_COMMON
  ## architecture support
  if(CAPSTONE_ARM_SUPPORT)
      add_definitions(-DCAPSTONE_HAS_ARM)
@@ -7101,6 +7111,39 @@ index 5c79df8c4afccffc71751cde21d633d7dbcc1b33..7bb0c1445e3647a0973b7373b7a92797
  	goto L25330;
  L25330:;
  	if (fieldFromInstruction_4(insn, 0, 1) != UINT64_C(0)) goto L25342;
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index a03a42e920c18a6ac0d4827ac6efbc22cdadf877..97639d971b21c3c9e2ab1ceb6a883cf8f26d30fb 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -8,7 +8,7 @@
+ #if defined(__ELF__) && defined(__clang__)
+ #pragma clang section text = ".cs_x86_public_output_text"
+ #endif
+-CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
++X86_PUBLIC_RECORD_CC bool X86_decodePublicRecord(cs_struct *handle,
+ 					    const uint8_t *code, size_t size,
+ 					    cs_insn *insn, uint16_t *length,
+ 					    bool batch)
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 08677417f953bd16a69f0c61dd881b48a09e530e..fc103ae30106572bd23c0e46ef475dd38536047e 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -19,7 +19,14 @@
+  * Otherwise cs.c instantiates the same iterator. Input validation, option
+  * selection and callbacks keep their original order. */
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+-CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++/* Match the fixed-width writers' C calling convention in the selected
++ * standalone build so the dispatcher can tail-call either writer. */
++#ifdef CAPSTONE_X86_PUBLIC_TAIL_CALL
++#define X86_PUBLIC_RECORD_CC
++#else
++#define X86_PUBLIC_RECORD_CC CS_PRESERVE_MOST
++#endif
++CAPSTONE_INTERNAL X86_PUBLIC_RECORD_CC bool
+ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
+ 		       cs_insn *insn, uint16_t *insn_size, bool batch);
+ #endif
 diff --git a/suite/synctools/fixed_len_decoder.py b/suite/synctools/fixed_len_decoder.py
 index 09bd1aa722f564d0e04e3ff89d0df6f29b4f4137..3a72d6ce5481ee584f2b3534bc61f0d2a2ff4a70 100644
 --- a/suite/synctools/fixed_len_decoder.py
