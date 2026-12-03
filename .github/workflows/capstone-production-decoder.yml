@@ -1,7 +1,7 @@
-name: Compare two i386 addressing dispatches against released Capstone in native NeverD with LLVM main
+name: Measure unified AMD64 ModR/M group admission and scoped i386 dispatch through NeverD with PuTTY function boundaries and cross-target controls
 on:
   push:
-    branches: [codex/i386-forms-product]
+    branches: [codex/scalar-groups-product]
 permissions:
   contents: read
 jobs:
@@ -33,7 +33,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 12e2c5521c4858df251ea4cd247770c2cfc37ae4
+          ref: 4fea626b84e7ef7ea4bfb6917c8f7510a0f2553a
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -79,6 +79,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-forms-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: scalar-groups-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

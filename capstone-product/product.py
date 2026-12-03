@@ -90,9 +90,13 @@ try:
             previous=object_sets['base']
             changes={n for n in previous.keys()|objects.keys() if previous.get(n)!=objects.get(n)}
             assert list(objects)==list(previous)
-            expected={'X86Vex32Output.c.o'}
+            expected=set()
+            if os.uname().machine=='x86_64':
+                expected.add('X86Vex32Output.c.o')
+                if stage=='both':expected.add('X86Sse64Output.c.o')
             assert changes==expected,(stage,changes,expected)
         images[stage]=dict(archive=sha(lib),program=sha(binary),members=memberlist);save('images',images)
+        assert images[stage]['archive']==json.loads((r/'references.json').read_bytes())[os.uname().machine][stage]
         shutil.copy2(binary,t/(stage+'.exe'))
         if stage=='base':
             ref,=build.rglob('capstone-reference');shutil.copy2(ref,t/'oracle-product')
@@ -113,7 +117,10 @@ try:
             assert len(cases)==17
             ssl=next(c for c in cases if c['name']=='libssl3t64-amd64')
             cases.append(dict(ssl,name='openssl-ifma',intervals=str(r/'recovered-ifma.tsv')))
-        assert len(cases)==18
+            pe=next(c for c in cases if c['name']=='putty-64-0.85')
+            assert sha(Path(pe['path']))=='c000443a8b8924ed28e75eec48a68f7a77dbb09b41244c60313d4c84237d32ab' and sha(r/'putty-complete.tsv')=='cd0a2801739c0079643c89e82fbd0a0af727553d23e61e99ba312dc64f1042bb'
+            cases.append(dict(pe,name='putty-complete',intervals=str(r/'putty-complete.tsv')))
+        assert len(cases)==19
         def args(c,style,reps):
             sel=str(c['selector']) if c['selector'] in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[c['selector']]
             return [c['path'],sel,str(style),str(reps),*([c['intervals']] if 'intervals' in c else [])]
@@ -128,7 +135,7 @@ try:
                     assert v[1:]==oracle[1:],(key,v,oracle)
                 else:assert v[1:]==results['base'][key],(key,v)
                 rows[key]=v[1:]
-        assert len(rows)==75;results[stage]=rows;save('records',results)
+        assert len(rows)==81;results[stage]=rows;save('records',results)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     for st in stages:
         shutil.copy2(t/(st+'.exe'),t/('product-'+st))
@@ -139,7 +146,7 @@ try:
         x=list(map(int,sp.check_output([*aff,fixed.select(tag),*args(c,style,n)],text=True,env=env).split()))
         assert len(x)==6 and min(x[0],x[-1])>0
         return x
-    targets_by_case={'putty-32-0.85':(0,1,2,4,5),'putty-64-0.85':(1,2,4,5),'jpeg-avx2-i386':(1,2,4,5),
+    targets_by_case={'putty-complete':(1,2,4,5),'putty-32-0.85':(0,1,2,4,5),'putty-64-0.85':(1,2,4,5),'jpeg-avx2-i386':(1,2,4,5),
                      'libmvec-amd64':(1,2,4,5),'libssl3t64-i386':(1,2),'libssl3t64-amd64':(1,2),'openssl-ifma':(1,2,4,5),
                      'arm-ls':(0,1,2),'arm64-ls':(0,1,2),'mips64el-ls':(0,1,2),'ppc64el-ls':(0,1,2),'ppc64el-sort':(1,2),'ppc64el-cp':(1,2),'ppc64el-cat':(1,2),'riscv64-ls':(0,1,2)}
     assert set(targets_by_case)<={c['name'] for c in cases}
