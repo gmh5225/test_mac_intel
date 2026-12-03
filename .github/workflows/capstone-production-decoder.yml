@@ -1,7 +1,7 @@
-name: Verify shared PowerPC alias lookup in the NeverD consumer against current LLVM source across 46 real workloads
+name: Measure the compact i386 dispatch with and without shared PPC names in the actual NeverD decoder built from LLVM main
 on:
   push:
-    branches: [codex/powerpc-trie-product]
+    branches: [codex/i386-trie-product]
 permissions:
   contents: read
 jobs:
@@ -33,7 +33,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 85a9bbbb3988640976f45561b68ed680059a5270
+          ref: 7518f0b072eef4728deb20f318d7b4cd0e4d66d1
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -79,6 +79,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: powerpc-trie-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: i386-trie-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
