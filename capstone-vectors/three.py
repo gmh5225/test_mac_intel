@@ -13,9 +13,9 @@ def group(r,w,src,build,lib,ice,flags,save,m,cases):
     source=json.loads((r/'source.json').read_bytes())
     frozen=json.loads((r/'natural.json').read_bytes())
     assert get('git','-C',src,'write-tree')==source['base']['tree']
-    def link(archive,stage):
+    def link(archive,stage,extra=()):
         exe=w/('score-'+stage)
-        run('clang++',w/'driver.o',archive,ice,*flags,'-o',exe)
+        run('clang++',w/'driver.o',archive,ice,*extra,*flags,'-o',exe)
         shutil.copyfile(exe,w/(exe.name+'-copy'))
         return capture(exe)
     members=get('ar','t',lib).splitlines()
@@ -28,29 +28,22 @@ def group(r,w,src,build,lib,ice,flags,save,m,cases):
     assert get('ar','t',lib).splitlines()==members
     layouts['records']=link(lib,'records')
     assert sha(lib)==frozen['records']['archive'] and layouts['records']['file']==frozen['records']['executable']
-    owners={'X86VectorFallback64.c.o':'.cs_x86_vector_fallback64_', 'X86VexRegisterImmediate.c.o':'.cs_x86_vex_immediate_'}
-    sizes={};tool=shutil.which('llvm-objcopy-18') or shutil.which('llvm-objcopy') or shutil.which('objcopy')
-    for member,prefix in owners.items():
-        raw=read('ar','p',base_lib,member);(w/(member+'.original')).write_bytes(raw)
-        old=ELFFile(io.BytesIO(raw));new=ELFFile(io.BytesIO(read('ar','p',lib,member)))
-        for kind in ('text','rodata'):
-            name=prefix+kind;orig=old.get_section_by_name(name).data();wanted=new.get_section_by_name(name)
-            delta=wanted['sh_size']-len(orig)
-            assert delta==layouts['records']['sections'][name][1]-layouts['base']['sections'][name][1] and delta>0
-            suffix=bytes(delta) if kind=='rodata' else (0xd503201f).to_bytes(4,'little')*(delta//4)
-            assert len(suffix)==delta;sizes[name]=delta;(w/(name+'.bin')).write_bytes(orig+suffix)
-    assert sorted(sizes.values())==[148,232,512,2540]
+    sizes={name:values[1]-layouts['base']['sections'][name][1] for name,values in layouts['records']['sections'].items() if values[1]!=layouts['base']['sections'][name][1]}
+    assert sorted(sizes.values())==[148,232,512,2540],sizes
+    assert all(name.startswith(('.cs_x86_vector_fallback64_','.cs_x86_vex_immediate_')) for name in sizes)
     for stage,kinds in [('code',('text',)),('data',('rodata',)),('both',('text','rodata'))]:
-        archive=w/(stage+'.a');shutil.copyfile(base_lib,archive)
-        objects=[]
-        for member,prefix in owners.items():
-            dest=w/member;args=[]
-            for kind in kinds:
-                name=prefix+kind;args+=['--update-section',name+'='+str(w/(name+'.bin'))]
-            run(tool,*args,w/(member+'.original'),dest);objects.append(dest)
-        run('ar','rDs',archive,*objects)
-        assert get('ar','t',archive).splitlines()==members
-        layouts[stage]=link(archive,stage)
+        lines=[]
+        for name,delta in sizes.items():
+            if name.rsplit('_',1)[-1] not in kinds:continue
+            if name.endswith('_text'):
+                assert delta%4==0
+                lines.extend([f'.section {name},"axR",%progbits',f'.fill {delta//4},4,0xd503201f'])
+            else:
+                lines.extend([f'.section {name},"aR",%progbits',f'.zero {delta}'])
+        lines.append('.section .note.GNU-stack,"",%progbits')
+        asm=w/(stage+'.s');asm.write_text(chr(10).join(lines)+chr(10));obj=w/(stage+'.o')
+        run('clang','-c',asm,'-o',obj)
+        layouts[stage]=link(base_lib,stage,[obj])
     names=('.cs_x86_i386_text','.cs_x86_memory_fallback32_text','.cs_x86_register_fallback32_text',
            '.cs_x86_i386_rodata','.cs_x86_memory_fallback32_rodata','.cs_x86_register_fallback32_rodata')
     for name in names:
@@ -60,7 +53,8 @@ def group(r,w,src,build,lib,ice,flags,save,m,cases):
         if name.endswith('_text'):assert v['code'][:2]==v['records'][:2] and v['data'][:2]==v['base'][:2],(name,v)
     # Equal virtual address and size for every loadable contribution captured by the oracle.
     def positions(layout):return {k:v[:2] for k,v in layout['sections'].items()}
-    assert positions(layouts['both'])==positions(layouts['records'])
+    positions_both=positions(layouts['both']);positions_record=positions(layouts['records'])
+    assert positions_both==positions_record,[(k,positions_both.get(k),positions_record.get(k)) for k in positions_both.keys()|positions_record.keys() if positions_both.get(k)!=positions_record.get(k)]
     # All five controls execute the same i386 functions at the same within-section offsets.
     def relative(stage):
         out={}
