@@ -12,7 +12,7 @@ cache=['-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAP
 cache+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'])[profile]
 def clients(directory,kind,sample):
     answers={}
-    for inputfile,name in [('prefix-contract.c','prefix'),('option-contract.c','options'),('accumulator-contract.c','accumulator'),('ifma-contract.c','ifma'),('x86-records.c','real')]:
+    for inputfile,name in [('prefix-contract.c','prefix'),('option-contract.c','options'),('accumulator-contract.c','accumulator'),('ifma-contract.c','ifma'),('indirect-contract.c','indirect'),('x86-records.c','real')]:
         if os.name=='nt':
             folder=directory if kind=='shared' else w
             exe=folder/(name+'-'+kind+'.exe')

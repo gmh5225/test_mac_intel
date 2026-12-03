@@ -1,220 +1,401 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31fea3e52cab17fc14f949ab4096af50e97c86f7..fd599ee86b90d0dd35941119d696b22e35ab6fe3 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -164,6 +164,15 @@ if(capstone_enabled_architectures STREQUAL "X86")
-        AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
-+        if(NOT CAPSTONE_X86_ATT_DISABLE)
-+            if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
-+                add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PRESERVE_FIXED_RECORD>")
-+            else()
-+                add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_TAIL_CALL>")
-+                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
-+                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SCAN16_FIXED_PRIMARY>")
-+            endif()
-+        endif()
-     endif()
- elseif(capstone_enabled_architectures STREQUAL "MIPS;X86")
-     add_compile_definitions(CAPSTONE_X86_MIPS_ONLY)
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cbfaf3eabbe335000dee47ee478ad4fc96..062b2a39c5d634754516b3890aa66ba665e9797e 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3626,6 +3626,19 @@ X86_DECODE_INLINE int tryInitialLegacyScan(const uint8_t *code, size_t code_len,
- 	if (!code_len || (mode == CS_MODE_64) != feature64)
- 		return X86_SCAN_NOT_HANDLED;
- 	uint8_t opcode = code[0];
-+#ifdef X86_SCAN16_FIXED_PRIMARY
-+	if (readerFlags && mode == CS_MODE_16) {
-+		const uint16_t entry = x86FixedPrimary16[opcode];
-+		if (entry) {
-+			const uint16_t length = entry & 15;
-+			if (length > code_len)
-+				return X86_SCAN_INVALID;
-+			*instructionID = entry >> 4;
-+			*size = length;
-+			return X86_SCAN_COMPLETE;
-+		}
+diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
+index a15e21279b6f03dc52c120a858e396be193e3369..2743b6f95259a81943191e6cc92b0cf510510cf2 100644
+--- a/arch/X86/X86ATTRegisterOutput.c
++++ b/arch/X86/X86ATTRegisterOutput.c
+@@ -1,8 +1,6 @@
+ /* Capstone Disassembly Engine */
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+-#include <string.h>
+-
+ #include "../../cs_priv.h"
+ #include "X86InstPrinterCommon.h"
+ 
+@@ -12,15 +10,19 @@ __attribute__((section(".cs_x86_att_register_text")))
+ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *name)
+ {
+ 	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
+-	    !(stream->markup_stream && stream->prefixed_by_markup)) {
+-		const size_t length = strlen(name);
+-		if (length < sizeof(stream->buffer) - 1 &&
+-		    stream->index < sizeof(stream->buffer) - length - 1) {
+-			char *out = stream->buffer + stream->index;
+-			*out = '%';
+-			memcpy(out + 1, name, length + 1);
+-			stream->index += length + 1;
+-			return;
++	    !(stream->markup_stream && stream->prefixed_by_markup) &&
++	    stream->index <= sizeof(stream->buffer) - 9) {
++		/* The generated register names fit in seven bytes. Copy the
++		 * percent prefix, name and terminator in a single pass. */
++		char *out = stream->buffer + stream->index;
++		out[0] = '%';
++		for (unsigned i = 0; i < 8; ++i) {
++			const char c = name[i];
++			out[i + 1] = c;
++			if (c == '\0') {
++				stream->index += i + 1;
++				return;
++			}
+ 		}
+ 	}
+ 	SStream_concat(stream, format, name);
+diff --git a/arch/X86/X86GenVexBaseMemory.inc b/arch/X86/X86GenVexBaseMemory.inc
+index 272bea7a858559c9a16798026dc4033567472b7d..7afe6f91a4c0aae65dd157e286ff1d45a0315d7e 100644
+--- a/arch/X86/X86GenVexBaseMemory.inc
++++ b/arch/X86/X86GenVexBaseMemory.inc
+@@ -413,3 +413,13 @@ static const uint8_t vex_base_plans[3][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 	},
+ };
++static const struct VectorOutputRow vex_aligned_load_rows[2][2] = {
++	{
++		{ X86_INS_VMOVAPS, "vmovaps", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
++		{ X86_INS_VMOVAPS, "vmovaps", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
++	},
++	{
++		{ X86_INS_VMOVAPD, "vmovapd", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
++		{ X86_INS_VMOVAPD, "vmovapd", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
++	},
++};
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index dceebc421e0616a735a0fd01ec6765f33f7f530e..89667293193c969d262c3d2af667faec2aeabe41 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -74,113 +74,7 @@ static bool writeEvexOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 				    0x40 | (w << 3) | rxb, ll, regs, 3);
+ }
+ 
+-/* VEX packed loads and FMA with an ordinary base, index and optional disp8.
+- * Prefix, ModR/M and SIB also supply all register IDs used in detail. */
+-#if defined(_MSC_VER)
+-__declspec(noinline)
+-#elif defined(__GNUC__)
+-__attribute__((noinline))
+-#endif
+-static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
+-				  cs_insn *insn, uint16_t *insn_size,
+-				  const struct X86SimpleRegister *regs)
+-{
+-	const bool fma = code[0] == 0xc4;
+-	const unsigned prefix = fma ? 3 : 2;
+-	if (size < prefix + 3)
+-		return false;
+-	const uint8_t flags = code[prefix - 1];
+-	if (fma) {
+-		if ((code[1] & 0x1f) != 2 || (flags & 0x83) != 1 ||
+-		    code[prefix] != 0xa8)
+-			return false;
+-	} else if ((flags & 0x7b) != 0x78 || code[prefix] != 0x28) {
+-		return false;
+-	}
+-	const unsigned modrm = code[prefix + 1];
+-	const unsigned sib = code[prefix + 2];
+-	const bool has_disp = (modrm & 0x40) != 0;
+-	const unsigned len = prefix + 3 + has_disp;
+-	if ((modrm & 0x87) != 4 || len > size || (!has_disp && (sib & 7) == 5))
+-		return false;
+-	const unsigned rxb = (~(unsigned)code[1] >> 5) & (fma ? 7 : 4);
+-	const unsigned index = ((rxb & 2) << 2) | ((sib >> 3) & 7);
+-	if (index == 4)
+-		return false;
+-	const unsigned base = ((rxb & 1) << 3) | (sib & 7);
+-	const unsigned scale = 1u << (sib >> 6);
+-	const int disp = has_disp ? (int8_t)code[len - 1] : 0;
+-	const unsigned ll = (flags >> 2) & 1;
+-	const unsigned dst = ((rxb & 4) << 1) | ((modrm >> 3) & 7);
+-	const unsigned src = (~(unsigned)flags >> 3) & 15;
+-	const struct VectorOutputRow *row = &vex_indexed_rows[fma][ll];
+-	*insn_size = insn->size = (uint16_t)len;
+-	insn->id = row->id;
+-	memcpy(insn->bytes, code, len);
+-	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+-	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+-	memset(insn->op_str, 0, sizeof(insn->op_str));
+-	char *out = writeVectorRegister(insn->op_str, ll, dst);
+-	if (fma) {
+-		memcpy(out, ", ", 2);
+-		out = writeVectorRegister(out + 2, ll, src);
+-	}
+-	memcpy(out, ", xmmword ptr [", 15);
+-	out[2] = "xy"[ll];
+-	out += 15;
+-	memcpy(out, regs[base].name, sizeof(regs[base].name));
+-	out += regs[base].length;
+-	memcpy(out, " + ", 3);
+-	out += 3;
+-	memcpy(out, regs[index].name, sizeof(regs[index].name));
+-	out += regs[index].length;
+-	if (scale != 1) {
+-		*out++ = '*';
+-		*out++ = (char)('0' + scale);
+-	}
+-	out = X86_writeDisp8(out, disp);
+-	*out = ']';
+-	if (insn->detail) {
+-		cs_detail *d = insn->detail;
+-		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+-		memcpy(d->groups, row->groups, sizeof(row->groups));
+-		d->groups_count = row->group_count;
+-		cs_x86 *x = &d->x86;
+-		memcpy(x->opcode, code, prefix);
+-		x->addr_size = 8;
+-		x->rex = (uint8_t)(0x40 | rxb);
+-		x->modrm = (uint8_t)modrm;
+-		x->sib = (uint8_t)sib;
+-		x->sib_base = (x86_reg)regs[base].reg;
+-		x->sib_index = (x86_reg)regs[index].reg;
+-		x->sib_scale = (int8_t)scale;
+-		x->disp = disp;
+-		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
+-		if (has_disp) {
+-			x->encoding.disp_offset = (uint8_t)(len - 1);
+-			x->encoding.disp_size = 1;
+-		}
+-		x->op_count = (uint8_t)(2 + fma);
+-		const x86_reg first = ll ? X86_REG_YMM0 : X86_REG_XMM0;
+-		const unsigned reg_count = 1u + fma;
+-		for (unsigned i = 0; i < reg_count; ++i) {
+-			cs_x86_op *op = &x->operands[i];
+-			op->type = X86_OP_REG;
+-			op->reg = (x86_reg)(first + (i ? src : dst));
+-			op->size = (uint8_t)(16u << ll);
+-			op->access = (cs_ac_type)row->access[i];
+-		}
+-		cs_x86_op *op = &x->operands[reg_count];
+-		op->type = X86_OP_MEM;
+-		op->mem.base = x->sib_base;
+-		op->mem.index = x->sib_index;
+-		op->mem.scale = (int)scale;
+-		op->mem.disp = disp;
+-		op->size = (uint8_t)(16u << ll);
+-		op->access = (cs_ac_type)row->access[reg_count];
+-	}
+-	return true;
+-}
++#include "X86VexIndexedMemory.h"
+ 
+ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
+ 				      cs_insn *insn, uint16_t *insn_size,
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+index 56954ac53493977a2f4dec425b907625ccddb426..e934518c0624f24aac472f2ae1edb5f365b8a466 100644
+--- a/arch/X86/X86Vex3MemoryOutput.c
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -10,6 +10,10 @@
+ #include "X86OutputOptions.h"
+ #include "X86SimpleOutput.h"
+ #include "X86VexBaseMemory.h"
++#ifndef CAPSTONE_SHARED_X86_READERS
++#define X86_VEX3_ALIGNED_INDEXED_LOADS
++#include "X86VexIndexedMemory.h"
++#endif
+ 
+ /* The fixed AMD64 iterator has already declined this two-byte VEX prefix.
+  * Reuse the generated arithmetic records and the same address reader as VEX3. */
+@@ -38,8 +42,15 @@ X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 					   insn_size, regs[3]);
+ 	}
+ 	if (wide && size >= 5 && code[4] < 0xc0) {
+-		return !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+-		       writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
++		if (X86_OUTPUT_UNSUPPORTED(handle, false))
++			return false;
++#ifdef X86_VEX3_ALIGNED_INDEXED_LOADS
++		/* This two-operand opcode has no arithmetic base-memory plan. */
++		if ((code[1] & 31) == 1 && code[3] == 0x28)
++			return writeVexIndexedOutput(code, size, insn, insn_size,
++						     regs[3]);
++#endif
++		return writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
+ 	}
+ 	return X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
+ 					     regs, wide);
+diff --git a/arch/X86/X86VexIndexedMemory.h b/arch/X86/X86VexIndexedMemory.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..fab2b1d332d2b2653ab7b41e54536a414ac8c5e2
+--- /dev/null
++++ b/arch/X86/X86VexIndexedMemory.h
+@@ -0,0 +1,134 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_X86_VEX_INDEXED_MEMORY_H
++#define CS_X86_VEX_INDEXED_MEMORY_H
++
++#include "X86SimpleOutput.h"
++#include "X86VectorRegisterWriter.h"
++
++/* VEX packed loads and FMA with an ordinary base, index and optional disp8.
++ * Prefix, ModR/M and SIB also supply all register IDs used in detail. */
++#if defined(_MSC_VER)
++__declspec(noinline)
++#elif defined(__GNUC__)
++__attribute__((noinline))
++#endif
++static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
++				  cs_insn *insn, uint16_t *insn_size,
++				  const struct X86SimpleRegister *regs)
++{
++#ifdef X86_VEX3_ALIGNED_INDEXED_LOADS
++	const bool fma = false;
++	const unsigned prefix = 3;
++	if (size < prefix + 3)
++		return false;
++	const uint8_t flags = code[prefix - 1];
++	/* The fixed reader selected VEX3 map 0F, opcode 28. */
++	if ((flags & 0x7a) != 0x78)
++		return false;
++#else
++	const bool fma = code[0] == 0xc4;
++	const unsigned prefix = fma ? 3 : 2;
++	if (size < prefix + 3)
++		return false;
++	const uint8_t flags = code[prefix - 1];
++	if (fma) {
++		if ((code[1] & 0x1f) != 2 || (flags & 0x83) != 1 ||
++		    code[prefix] != 0xa8)
++			return false;
++	} else if ((flags & 0x7b) != 0x78 || code[prefix] != 0x28) {
++		return false;
 +	}
 +#endif
- 	size_t offset = 0;
- 	if (mode == CS_MODE_16 && (opcode == 0x66 || opcode == 0x67))
- 		return tryLegacyPrefixedScan(code, code_len, CS_MODE_16,
-diff --git a/arch/X86/X86GenLegacyTerminal.inc b/arch/X86/X86GenLegacyTerminal.inc
-index 5d103efe99c0bbef32bfdaf5752a2c4b371c1ffd..d6ae28f394ef2f3280534678b9ecfd42e85269ff 100644
---- a/arch/X86/X86GenLegacyTerminal.inc
-+++ b/arch/X86/X86GenLegacyTerminal.inc
-@@ -14434,6 +14434,43 @@ static const uint64_t x86LegacyPublicDecisions[X86_TERMINAL_ROW_COUNT][2][256] X
- },
- };
- 
-+#ifdef X86_SCAN16_FIXED_PRIMARY
-+static const uint16_t x86FixedPrimary16[256] = {
-+	0x0000, 0x0000, 0x0000, 0x0000, 0x0082, 0x0083, 0x2611, 0x2491,
-+	0x0000, 0x0000, 0x0000, 0x0000, 0x2002, 0x2003, 0x2611, 0x0000,
-+	0x0000, 0x0000, 0x0000, 0x0000, 0x0062, 0x0063, 0x2611, 0x2491,
-+	0x0000, 0x0000, 0x0000, 0x0000, 0x28c2, 0x28c3, 0x2611, 0x2491,
-+	0x0000, 0x0000, 0x0000, 0x0000, 0x0182, 0x0183, 0x0000, 0x0901,
-+	0x0000, 0x0000, 0x0000, 0x0000, 0x2cb2, 0x2cb3, 0x0000, 0x0911,
-+	0x0000, 0x0000, 0x0000, 0x0000, 0x5df2, 0x5df3, 0x0000, 0x0011,
-+	0x0000, 0x0000, 0x0000, 0x0000, 0x0692, 0x0693, 0x0000, 0x0041,
-+	0x0e61, 0x0e61, 0x0e61, 0x0e61, 0x0e61, 0x0e61, 0x0e61, 0x0e61,
-+	0x0931, 0x0931, 0x0931, 0x0931, 0x0931, 0x0931, 0x0931, 0x0931,
-+	0x2611, 0x2611, 0x2611, 0x2611, 0x2611, 0x2611, 0x2611, 0x2611,
-+	0x2491, 0x2491, 0x2491, 0x2491, 0x2491, 0x2491, 0x2491, 0x2491,
-+	0x2621, 0x24a1, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
-+	0x2613, 0x0000, 0x2612, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
-+	0x10d2, 0x10a2, 0x1012, 0x0fe2, 0x1042, 0x1092, 0x1002, 0x0ff2,
-+	0x1102, 0x10c2, 0x10e2, 0x10b2, 0x1082, 0x1052, 0x1072, 0x1062,
-+	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
-+	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
-+	0x1fe1, 0x5d51, 0x5d51, 0x5d51, 0x5d51, 0x5d51, 0x5d51, 0x5d51,
-+	0x08f1, 0x0401, 0x0aa5, 0x5c61, 0x2641, 0x24d1, 0x2861, 0x1441,
-+	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
-+	0x2de2, 0x2de3, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
-+	0x1cc2, 0x1cc2, 0x1cc2, 0x1cc2, 0x1cc2, 0x1cc2, 0x1cc2, 0x1cc2,
-+	0x1cc3, 0x1cc3, 0x1cc3, 0x1cc3, 0x1cc3, 0x1cc3, 0x1cc3, 0x1cc3,
-+	0x0000, 0x0000, 0x2793, 0x2791, 0x0000, 0x0000, 0x0000, 0x0000,
-+	0x0a64, 0x14d1, 0x15f3, 0x15f1, 0x0f01, 0x0ee2, 0x0f11, 0x0f81,
-+	0x0000, 0x0000, 0x0000, 0x0000, 0x0032, 0x0000, 0x2881, 0x5de1,
-+	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
-+	0x15e2, 0x15d2, 0x15c2, 0x0000, 0x0e52, 0x0e52, 0x2032, 0x2032,
-+	0x03e3, 0x0ac3, 0x0ab5, 0x0ac2, 0x0e51, 0x0e51, 0x2031, 0x2031,
-+	0x0000, 0x0ef1, 0x0000, 0x0000, 0x0df1, 0x04f1, 0x0000, 0x0000,
-+	0x0441, 0x2bf1, 0x04a1, 0x2c21, 0x0451, 0x2c01, 0x0000, 0x0000,
-+};
++	const unsigned modrm = code[prefix + 1];
++	const unsigned sib = code[prefix + 2];
++	const bool has_disp = (modrm & 0x40) != 0;
++	const unsigned len = prefix + 3 + has_disp;
++	if ((modrm & 0x87) != 4 || len > size || (!has_disp && (sib & 7) == 5))
++		return false;
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 3 ? 7 : 4);
++	const unsigned index = ((rxb & 2) << 2) | ((sib >> 3) & 7);
++	if (index == 4)
++		return false;
++	const unsigned base = ((rxb & 1) << 3) | (sib & 7);
++	const unsigned scale = 1u << (sib >> 6);
++	const int disp = has_disp ? (int8_t)code[len - 1] : 0;
++	const unsigned ll = (flags >> 2) & 1;
++	const unsigned dst = ((rxb & 4) << 1) | ((modrm >> 3) & 7);
++	const unsigned src = (~(unsigned)flags >> 3) & 15;
++#ifdef X86_VEX3_ALIGNED_INDEXED_LOADS
++	const struct VectorOutputRow *row = &vex_aligned_load_rows[flags & 1][ll];
++	const unsigned rex = 0x40 | rxb | ((flags >> 4) & 8);
++#else
++	const struct VectorOutputRow *row = &vex_indexed_rows[fma][ll];
++	const unsigned rex = 0x40 | rxb;
 +#endif
-+
- #ifdef X86_COMPACT_PUBLIC_HEADER
- static const uint8_t x86LegacyImmediateBytes[3][10] = {
- 	{ 0, 1, 2, 4, 2, 2, 3, 4, 8, 4 },
-diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
-index a03a42e920c18a6ac0d4827ac6efbc22cdadf877..97639d971b21c3c9e2ab1ceb6a883cf8f26d30fb 100644
---- a/arch/X86/X86PublicOutput.c
-+++ b/arch/X86/X86PublicOutput.c
-@@ -8,7 +8,7 @@
- #if defined(__ELF__) && defined(__clang__)
- #pragma clang section text = ".cs_x86_public_output_text"
- #endif
--CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
-+X86_PUBLIC_RECORD_CC bool X86_decodePublicRecord(cs_struct *handle,
- 					    const uint8_t *code, size_t size,
- 					    cs_insn *insn, uint16_t *length,
- 					    bool batch)
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 2d21c649739cdd9efc1717a2846e9c8e9c507913..c5423cacb904d7e6aac453ea3ec4e20a4eedb752 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -268,7 +268,7 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
- #undef CS_DECODE_OUTPUT_MISS
++	*insn_size = insn->size = (uint16_t)len;
++	insn->id = row->id;
++	memcpy(insn->bytes, code, len);
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++	char *out = writeVectorRegister(insn->op_str, ll, dst);
++	if (fma) {
++		memcpy(out, ", ", 2);
++		out = writeVectorRegister(out + 2, ll, src);
++	}
++	memcpy(out, ", xmmword ptr [", 15);
++	out[2] = "xy"[ll];
++	out += 15;
++	memcpy(out, regs[base].name, sizeof(regs[base].name));
++	out += regs[base].length;
++	memcpy(out, " + ", 3);
++	out += 3;
++	memcpy(out, regs[index].name, sizeof(regs[index].name));
++	out += regs[index].length;
++	if (scale != 1) {
++		*out++ = '*';
++		*out++ = (char)('0' + scale);
++	}
++	out = X86_writeDisp8(out, disp);
++	*out = ']';
++	if (insn->detail) {
++		cs_detail *d = insn->detail;
++		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++		memcpy(d->groups, row->groups, sizeof(row->groups));
++		d->groups_count = row->group_count;
++		cs_x86 *x = &d->x86;
++		memcpy(x->opcode, code, prefix);
++		x->addr_size = 8;
++		x->rex = (uint8_t)rex;
++		x->modrm = (uint8_t)modrm;
++		x->sib = (uint8_t)sib;
++		x->sib_base = (x86_reg)regs[base].reg;
++		x->sib_index = (x86_reg)regs[index].reg;
++		x->sib_scale = (int8_t)scale;
++		x->disp = disp;
++		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
++		if (has_disp) {
++			x->encoding.disp_offset = (uint8_t)(len - 1);
++			x->encoding.disp_size = 1;
++		}
++		x->op_count = (uint8_t)(2 + fma);
++		const x86_reg first = ll ? X86_REG_YMM0 : X86_REG_XMM0;
++		const unsigned reg_count = 1u + fma;
++		for (unsigned i = 0; i < reg_count; ++i) {
++			cs_x86_op *op = &x->operands[i];
++			op->type = X86_OP_REG;
++			op->reg = (x86_reg)(first + (i ? src : dst));
++			op->size = (uint8_t)(16u << ll);
++			op->access = (cs_ac_type)row->access[i];
++		}
++		cs_x86_op *op = &x->operands[reg_count];
++		op->type = X86_OP_MEM;
++		op->mem.base = x->sib_base;
++		op->mem.index = x->sib_index;
++		op->mem.scale = (int)scale;
++		op->mem.disp = disp;
++		op->size = (uint8_t)(16u << ll);
++		op->access = (cs_ac_type)row->access[reg_count];
++	}
++	return true;
++}
++#endif
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index 561041a97310dc65ea5e8a80b6f3a247a2a3ebfa..e306553bdf448f4f008fd746fdae142660c16c01 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -233,11 +233,12 @@ std::string output_record(Decoder &decoder, const Form &form, unsigned w,
+ 	       " }";
+ }
  
- #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
--bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
-+X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
- 			     cs_insn *insn, uint16_t *length)
+-void emit_vex_indexed(Decoder &decoder)
++void emit_vex_indexed(Decoder &decoder, bool aligned_loads = false)
  {
- 	return decode_insn(handle, code, size, insn, length, false, false);
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 08677417f953bd16a69f0c61dd881b48a09e530e..83c89533fb5d2762ab4a816c7eaff7446da1ba24 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -19,7 +19,14 @@
-  * Otherwise cs.c instantiates the same iterator. Input validation, option
-  * selection and callbacks keep their original order. */
- #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
--CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+/* Match the fixed-width writers' C calling convention in the selected
-+ * standalone build so the dispatcher can tail-call either writer. */
-+#ifdef CAPSTONE_X86_PUBLIC_TAIL_CALL
-+#define X86_PUBLIC_RECORD_CC
-+#else
-+#define X86_PUBLIC_RECORD_CC CS_PRESERVE_MOST
-+#endif
-+CAPSTONE_INTERNAL X86_PUBLIC_RECORD_CC bool
- X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *insn_size, bool batch);
- #endif
-@@ -34,7 +41,14 @@ typedef bool cs_record_request;
- #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
- CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
- 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
--CAPSTONE_INTERNAL bool X86_decodeFixedRecord64(cs_struct *handle,
-+/* Keep live iterator state in registers across this fixed record so the
-+ * public dispatcher can tail-call it on AArch64. */
-+#if defined(CAPSTONE_X86_PRESERVE_FIXED_RECORD) && defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
-+#define X86_FIXED_RECORD_CC64 CS_PRESERVE_MOST
-+#else
-+#define X86_FIXED_RECORD_CC64
-+#endif
-+CAPSTONE_INTERNAL X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle,
- 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
- #endif
- CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
-index 529fb90a0bf7b5dde0265479107f8ef97b9d8a38..29c94b5168e7533d8fc63c83598c3f45e1d133f9 100644
---- a/suite/synctools/x86_operand_specializations.py
-+++ b/suite/synctools/x86_operand_specializations.py
-@@ -921,6 +921,17 @@ def terminal_immediate_bytes(tail, size, address_size):
-     return total
- 
- 
-+def primary_opcode_flags():
-+    # Leave every prefix or escape with the existing classifier. REX bytes
-+    # encode INC/DEC in i386 mode and use ordinary primary descriptors.
-+    header = tables.uncomment((X86 / "X86FeatureExtension.h").read_text())
-+    flags = header.split("feature_prefix_flags[256]", 1)[1].split("{", 1)[1].split("}", 1)[0]
-+    flags = [int(v.strip(), 0) for v in flags.split(",") if v.strip()]
-+    rex = int(re.search(r"\bFEATURE_REX_PREFIX\s*=\s*(\d+)", header)[1])
-+    tables.require(len(flags) == 256 and flags[0x0F] != 0, "Invalid primary opcode classes")
-+    return flags, rex
-+
-+
- def emit_batch_primary(suffix):
-     if suffix:
-         return "/* The private batch entries use the full decoder. */"
-@@ -945,13 +956,7 @@ def emit_batch_primary(suffix):
-         tables.require(modrm_call not in tail, "Expected leading ModR/M")
-         widths[handler] = modrm, tail
- 
--    # Leave every prefix or escape with the existing classifier. REX bytes
--    # encode INC/DEC in i386 mode and use ordinary primary descriptors.
--    header = tables.uncomment((X86 / "X86FeatureExtension.h").read_text())
--    flags = header.split("feature_prefix_flags[256]", 1)[1].split("{", 1)[1].split("}", 1)[0]
--    flags = [int(v.strip(), 0) for v in flags.split(",") if v.strip()]
--    rex = int(re.search(r"\bFEATURE_REX_PREFIX\s*=\s*(\d+)", header)[1])
--    tables.require(len(flags) == 256 and flags[0x0F] != 0, "Invalid primary opcode classes")
-+    flags, rex = primary_opcode_flags()
- 
-     indexed = []
-     group_bit = 1 << 31
-@@ -1085,6 +1090,28 @@ def emit_terminal(suffix):
-     # Both projections retain the same decision kind, invalid entries and readers.
-     lines += emit_terminal_tables("Legacy", words, rows, kinds)
-     lines += emit_terminal_tables("LegacyPublic", public_words, public_rows, kinds)
-+    if not suffix:
-+        # Unprefixed primary opcodes with a single descriptor and no ModR/M
-+        # have a fixed extent. The existing public reader owns their ID and tail.
-+        flags, rex = primary_opcode_flags()
-+        row16 = next(i for i, row in enumerate(TERMINAL_ROWS) if row[0] == "X86_TERMINAL_16")
-+        tails = [terminal_immediate_bytes(tail, 2, 2) for tail in public_tails]
-+        entries = []
-+        for opcode, (first, kind) in enumerate(public_rows[row16][0]):
-+            packed = 0
-+            if first and kind == "MODRM_ONEENTRY" and flags[opcode] in (0, rex):
-+                uid, _, handler = public_terminals[first]
-+                pattern = public_patterns[handler]
-+                if uid and not (pattern & 1):
-+                    length = 1 + tails[pattern >> 1]
-+                    tables.require(0 < length <= 15 and 0 < mapping[uid] < 4096,
-+                                   "16-bit fixed terminal exceeds packed range")
-+                    packed = (mapping[uid] << 4) | length
-+            entries.append(packed)
-+        lines += ["#ifdef X86_SCAN16_FIXED_PRIMARY", "static const uint16_t x86FixedPrimary16[256] = {"]
-+        for start in range(0, len(entries), 8):
-+            lines.append("\t" + ", ".join(f"0x{v:04x}" for v in entries[start:start + 8]) + ",")
-+        lines += ["};", "#endif", ""]
-     lines.append("#ifdef X86_COMPACT_PUBLIC_HEADER")
-     lines.append("static const uint8_t x86LegacyImmediateBytes[3][" + str(len(public_tails)) + "] = {")
-     for size, address_size in ((2, 2), (4, 4), (4, 8)):
+-	std::puts(
+-		"static const struct VectorOutputRow vex_indexed_rows[2][2] = {");
+-	for (unsigned fma = 0; fma < 2; ++fma) {
++	std::printf("static const struct VectorOutputRow %s[2][2] = {\n",
++		    aligned_loads ? "vex_aligned_load_rows" : "vex_indexed_rows");
++	for (unsigned form = 0; form < 2; ++form) {
++		const bool fma = !aligned_loads && form;
+ 		std::puts("\t{");
+ 		for (unsigned ll = 0; ll < 2; ++ll) {
+ 			const uint8_t move[] = { 0xc5, uint8_t(0xf8 | ll << 2),
+@@ -247,9 +248,13 @@ void emit_vex_indexed(Decoder &decoder)
+ 				0xc4, 0xe2, uint8_t(0x71 | ll << 2), 0xa8, 0x44,
+ 				0x17, 0xa0
+ 			};
+-			const auto id = decoder.decode(fma ? add : move,
+-						       fma ? sizeof(add) :
+-							     sizeof(move));
++			const uint8_t aligned[] = {
++				0xc4, 0xe1, uint8_t(0x78 | ll << 2 | form),
++				0x28, 0x44, 0x17, 0xa0
++			};
++			const auto id = aligned_loads ? decoder.decode(aligned, sizeof(aligned)) :
++					fma ? decoder.decode(add, sizeof(add)) :
++					      decoder.decode(move, sizeof(move));
+ 			if (!id)
+ 				throw std::runtime_error(
+ 					"missing VEX indexed operand");
+@@ -2547,6 +2552,10 @@ void emit_vex_base_memory(Decoder &decoder)
+ 		throw std::runtime_error("missing VEX integer or FMA memory form");
+ 	std::puts("/* Generated by suite/synctools/x86_vector_output.cpp --vex-base-memory. */");
+ 	print_vex_tables("vex_base", rows, widths, plans);
++	/* Opcode 28 is a two-operand load and has no arithmetic fallback. */
++	if (plans[0][0x28])
++		throw std::runtime_error("overlapping VEX aligned-load memory plan");
++	emit_vex_indexed(decoder, true);
+ 	std::fprintf(stderr, "%u VEX memory forms, %zu rows and %zu prefix plans\n",
+ 		     admitted, rows.size(), widths.size() - 1);
+ }
