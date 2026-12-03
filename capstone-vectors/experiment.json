@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Retain byte-for-byte the static x86 host that accelerated and the published baseline for all inactive library configurations.",
+  "criteria": "Count true i386 register-call and jump fallbacks on CPython. Check complete records, x86 and foreign real programs and the inactive AArch64-host images.",
   "previous_tree": "857192299e2e7bb6c350493ae8d538b40dcfe117",
-  "base_commit": "ac138cc5f66c6eb8711605674d12de72fdf21484",
-  "source_patch_sha256": "01c6f71bdd59f74679cd12004ae6c199d7343484a18a8e89ec0624e9f7e90145"
+  "base_commit": "b3d9bd2c5d04cbb0328b8c7987155d9141fecebb",
+  "source_patch_sha256": "20e7c5e1ebda7f00d472d05b14fd146b1493c54521831d337d389660735111d6"
 }

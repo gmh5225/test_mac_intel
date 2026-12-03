@@ -1,40 +1,154 @@
-diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
-index bb9b70a25d0efbce49dce74d5c99775480233bf6..fe1fc8d6f9ad12c25bafc7993d9c80efe0a5ce50 100644
---- a/arch/X86/X86MemoryFallback32.c
-+++ b/arch/X86/X86MemoryFallback32.c
-@@ -13,6 +13,9 @@
- 	!defined(_WIN32_WCE)
- #include "X86OutputOptions.h"
- #include "X86SimpleOutput.h"
+diff --git a/arch/X86/X86RegisterFallback32.c b/arch/X86/X86RegisterFallback32.c
+index 06b4e1d85739375ed4bc76d82453c70b863476a0..a47fb6df5bc692c9bfb96722a776d144b50b1895 100644
+--- a/arch/X86/X86RegisterFallback32.c
++++ b/arch/X86/X86RegisterFallback32.c
+@@ -19,6 +19,9 @@
+ #define X86_GROUP3_REGISTER_OUTPUT
+ #include "X86GenGroup3Registers32.inc"
+ #endif
 +#ifdef X86_I386_SHARED_IMMEDIATE
-+#include "X86RegisterImmediateOutput.h"
++#include "X86GenIndirectMemory.inc"
 +#endif
- #include "X86VectorRegisterOutput.h"
- #define X86_VEX32_REGISTER_MOVES
- #include "X86GenVex32MemoryOutput.inc"
-@@ -109,6 +112,25 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- 				return true;
- 		}
- 		break;
-+#ifdef X86_I386_SHARED_IMMEDIATE
-+	default:
-+		/* Each accumulator ALU opcode uses the access and flags of its
-+		 * register pair. Bit zero selects AL/imm8 or EAX/imm32. */
-+		if ((opcode & 0xc6) == 0x04) {
-+			const unsigned width = (opcode & 1) ? 4 : 1;
-+			if (size >= 1 + width &&
-+			    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
-+				const unsigned row =
-+					x86_simple_plans[0][0][opcode & 0x39] >> 2;
-+				writeUnsignedRegisterImmediate(
-+					insn, &x86_simple_outputs[row],
-+					&x86_simple_registers[width == 4 ? 2 : 0][0],
-+					code, 0, 0, 1, width, insn_size);
-+				return true;
-+			}
-+		}
-+		break;
-+#endif
- 	}
- 	return X86_decodeRegisterFallback32(handle, code, size, insn, insn_size, batch);
+ #include "../../cs_disasm_internal.h"
+ 
+ #ifdef X86_I386_SHARED_IMMEDIATE
+@@ -33,6 +36,26 @@ void X86_writeRegisterImmediate32(cs_insn *insn, const struct X86SimpleOutput *r
  }
+ #endif
+ 
++#if defined(X86_GROUP3_REGISTER_OUTPUT) || defined(X86_I386_SHARED_IMMEDIATE)
++static inline bool writeSingleRegister32(const uint8_t *code, cs_insn *insn,
++					 uint16_t *insn_size,
++					 const struct X86SimpleOutput *row,
++					 const struct X86SimpleRegister *reg)
++{
++	insn->id = row->id;
++	*insn_size = insn->size = 2;
++	memcpy(insn->bytes, code, 2);
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++	memcpy(insn->op_str, reg->name, sizeof(reg->name));
++	if (insn->detail)
++		X86_writeSimpleDetail(insn->detail, row, code[0], 0, code[1],
++				      reg->reg, 0);
++	return true;
++}
++#endif
++
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+ 			     size_t size, cs_insn *insn, uint16_t *insn_size,
+@@ -64,20 +87,25 @@ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+ 				&group3_registers[form][((modrm >> 3) & 7) - 2];
+ 			const struct X86SimpleRegister *reg =
+ 				&test32_regs[form][modrm & 7];
+-			insn->id = row->id;
+-			*insn_size = insn->size = 2;
+-			memcpy(insn->bytes, code, 2);
+-			memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+-			memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+-			memset(insn->op_str, 0, sizeof(insn->op_str));
+-			memcpy(insn->op_str, reg->name, sizeof(reg->name));
+-			if (insn->detail)
+-				X86_writeSimpleDetail(insn->detail, row, opcode, 0,
+-						      modrm, reg->reg, 0);
+-			return true;
++			return writeSingleRegister32(code, insn, insn_size,
++						     row, reg);
+ 		}
+ #endif
+ 	}
++#ifdef X86_I386_SHARED_IMMEDIATE
++	if (opcode == 0xff && size >= 2) {
++		const unsigned group = code[1] & 0xf8;
++		if ((group == 0xd0 || group == 0xe0) &&
++		    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
++			/* Near CALL and JMP share their implicit effects with
++			 * the corresponding memory-target forms. */
++			return writeSingleRegister32(
++				code, insn, insn_size,
++				&x86_indirect_memory[group == 0xe0],
++				&test32_regs[1][code[1] & 7]);
++		}
++	}
++#endif
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
+ }
+ #endif
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 04b107534d6cc72d10093c41b41997ace617d4a2..9dbe1f78335df9296ac342b713cb7a3e8fba156f 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -1117,6 +1117,25 @@ void emit_extend32(Decoder &decoder, const RegisterTable &regs)
+ 	std::cout << "};\n";
+ }
+ 
++// The operand register varies while the rest of the public row must agree
++// with the memory target for the same mode and group.
++void check_indirect_register(Decoder &decoder, CheckedRow &row, unsigned id,
++			     uint8_t rex, uint8_t mr, const X86SimpleRegister &reg)
++{
++	decode_pair(decoder, rex, 0xff, mr);
++	cs_insn projected = *decoder.insn;
++	cs_detail detail = *projected.detail;
++	projected.detail = &detail;
++	auto &op = detail.x86.operands[0];
++	if (projected.id != id || detail.x86.op_count != 1 ||
++	    op.type != X86_OP_REG || unsigned(op.reg) != reg.reg ||
++	    std::strcmp(projected.op_str, reg.name))
++		throw std::runtime_error("unexpected near indirect register target");
++	op.reg = X86_REG_INVALID;
++	projected.op_str[0] = 0;
++	row.observe(describe(projected, 0xff, rex, mr, nullptr, nullptr));
++}
++
+ void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
+ {
+ 	std::cout
+@@ -1124,11 +1143,15 @@ void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
+ 		   "static const struct X86SimpleOutput x86_indirect_memory[2] = {\n";
+ 	for (unsigned group : { 2u, 4u }) {
+ 		const auto id = group == 2 ? X86_INS_CALL : X86_INS_JMP;
+-		const auto row =
++		auto row =
+ 			check_ff_memory(decoder, 0, regs, false, group, id);
+ 		if (!row.encodings)
+ 			throw std::runtime_error(
+ 				"missing i386 indirect branch operands");
++		for (unsigned rm = 0; rm < 8; ++rm)
++			check_indirect_register(decoder, row, id, 0,
++						uint8_t(0xc0 | group << 3 | rm),
++						regs[2][rm]);
+ 		std::cout << "\t" << row.fields << ",\n";
+ 	}
+ 	std::cout << "};\n";
+@@ -1159,26 +1182,8 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
+ 				for (unsigned rm = 0; rm < 8; ++rm) {
+ 					const uint8_t mr =
+ 						uint8_t(0xc0 | group << 3 | rm);
+-					decode_pair(decoder, rex, 0xff, mr);
+-					cs_insn projected = *decoder.insn;
+-					cs_detail detail = *projected.detail;
+-					projected.detail = &detail;
+-					auto &op = detail.x86.operands[0];
+-					const auto &reg =
+-						regs[3][(rex & 1) << 3 | rm];
+-					if (projected.id != id ||
+-					    detail.x86.op_count != 1 ||
+-					    op.type != X86_OP_REG ||
+-					    unsigned(op.reg) != reg.reg ||
+-					    std::strcmp(projected.op_str,
+-							reg.name))
+-						throw std::runtime_error(
+-							"unexpected near indirect register target");
+-					op.reg = X86_REG_INVALID;
+-					projected.op_str[0] = 0;
+-					row.observe(describe(projected, 0xff,
+-							     uint8_t(rex), mr,
+-							     nullptr, nullptr));
++					check_indirect_register(decoder, row, id, rex, mr,
++								regs[3][(rex & 1) << 3 | rm]);
+ 				}
+ 			}
+ 			std::cout << "\t\t" << row.fields << ",\n";

@@ -22,7 +22,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['X86MemoryFallback32.c.o'] if tag=='records' and isa=='x86_64' else []),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['X86RegisterFallback32.c.o'] if tag=='records' and isa=='x86_64' else []),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -47,8 +47,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run('cmake','--build',shared,'--target','capstone_shared','--parallel','4')
         dso,=[f for f in shared.rglob('libcapstone.so*') if f.is_file() and not f.is_symlink()]
         img['dso']=sha(dso)
-        expected=json.loads((r/'scoped-reference.json').read_bytes())[isa][tag]
-        assert all(img[k]==v for k,v in expected.items()),(isa,tag,img,expected)
+        assert img['dso']==qualified['dso'],(isa,tag,img)
+        if isa=='aarch64':assert all(img[k]==qualified['mixed'][k] for k in ('archive','score','att','api'))
+        generator=w/'indirect-rows';run('clang++','-O2','-std=c++17','-I',base/'include',base/'suite/synctools/x86_simple_output.cpp',lib,'-o',generator)
+        for switch,outfile in [('indirect-memory','X86GenIndirectMemory.inc'),('indirect64','X86GenIndirect64Output.inc')]:
+            assert sp.check_output([generator,'--'+switch])==(base/'arch/X86'/outfile).read_bytes()
         shutil.copyfile(dso,w/('public-'+tag+'.so'))
         if tag=='base':assert img['dso']==qualified['dso'] and all(img[k]==v for k,v in qualified['static']['records'].items())
         assert solo_images[tag]==qualified['solo'][tag]
@@ -91,7 +94,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     guards={}
     for label,libs,env in [('fixed-and-public',pair,os.environ),('shared',[w/'public-base.so',w/'public-records.so'],dict(os.environ,ACC_PUBLIC_ONLY='1'))]:
         row=list(map(int,get(exe,*libs,env=env).split()))
-        assert row==[11069184,5795072],(label,row)
+        assert row==[20938752,10219264],(label,row)
         guards[label]=row
     save('acc-domain',guards)
 
