@@ -97,7 +97,7 @@ try:
         standflags=[v for v in flags if not any(('-DCAPSTONE_'+a+'_SUPPORT=ON')==v for a in ('ARM','AARCH64','PPC','MIPS','RISCV'))]
         run('cmake','-G','Ninja','-S',src,'-B',xonly,*standflags,'-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
         cmds=json.loads((xonly/'compile_commands.json').read_bytes())
-        assert not any('CAPSTONE_X86_PUBLIC_TAIL_CALL' in q['command'] for q in cmds)
+        assert not any('CAPSTONE_X86_PUBLIC_TAIL_CALL' in q['command'] or 'CAPSTONE_X86_PRESERVE_FIXED_RECORD' in q['command'] for q in cmds)
         registry=json.loads(sp.check_output(['ctest','--test-dir',xonly,'--show-only=json-v1']))
         available={x['name'][5:] for x in registry['tests'] if x['name'].startswith('unit_')}
         xu=sorted(available & {'x86_encoding_accuracy','x86_reg_access','x86_simple_output','x86_vex_legacy_prefix','x86_buffer_bounds','x86_att_narrow_immediate','x86_gfni_broadcast_detail','x86_mapping_counts','feature_mode'})

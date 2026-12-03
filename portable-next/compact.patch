@@ -1,208 +1,81 @@
-diff --git a/cs.c b/cs.c
-index 333e7de2..85795a22 100644
---- a/cs.c
-+++ b/cs.c
-@@ -1568,7 +1568,8 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
- {
- 	struct cs_struct *handle;
- 	uint16_t insn_size;
--	size_t c = 0, i;
-+	size_t c = 0;
-+	bool free_empty;
- 	unsigned int f = 0; // index of the next instruction in the cache
- 	cs_insn *insn_cache; // cache contains disassembled instructions
- 	void *total = NULL;
-@@ -1621,15 +1622,8 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
- 			insn_cache->detail =
- 				cs_mem_calloc(1, sizeof(cs_detail));
- 			if (!insn_cache->detail) {
--				insn_cache = (cs_insn *)total;
--				for (i = 0; i < c; i++, insn_cache++)
--					cs_mem_free(insn_cache->detail);
--
--				cs_mem_free(total);
--				*insn = NULL;
--
--				handle->errnum = CS_ERR_MEM;
--				return 0;
-+				free_empty = true;
-+				goto out_of_memory;
- 			}
- 		} else {
- 			insn_cache->detail = NULL;
-@@ -1650,8 +1644,8 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
- 		} else {
- 			// encounter a broken instruction
- 
--			// free memory of @detail pointer
--			if (handle->detail_opt) {
-+			// Release detail acquired before a callback changed the option.
-+			if (handle->detail_opt || insn_cache->detail) {
- 				cs_mem_free(insn_cache->detail);
- 			}
- 
-@@ -1714,16 +1708,8 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
- 			total_size += (sizeof(cs_insn) * cache_size);
- 			tmp = cs_mem_realloc(total, total_size);
- 			if (tmp == NULL) { // insufficient memory
--				if (handle->detail_opt) {
--					insn_cache = (cs_insn *)total;
--					for (i = 0; i < c; i++, insn_cache++)
--						cs_mem_free(insn_cache->detail);
--				}
--
--				cs_mem_free(total);
--				*insn = NULL;
--				handle->errnum = CS_ERR_MEM;
--				return 0;
-+				free_empty = handle->detail_opt;
-+				goto out_of_memory;
- 			}
- 			// Zero reallocated memory to prevent
- 			// access to uninitialized memory down the line.
-@@ -1756,25 +1742,27 @@ size_t CAPSTONE_API cs_disasm(csh ud, const uint8_t *buffer, size_t size,
- 							  sizeof(*insn_cache));
- 		if (tmp == NULL) { // insufficient memory
- 			// free all detail pointers
--			if (handle->detail_opt) {
--				insn_cache = (cs_insn *)total;
--				for (i = 0; i < c; i++, insn_cache++)
--					cs_mem_free(insn_cache->detail);
--			}
--
--			cs_mem_free(total);
--			*insn = NULL;
--
--			handle->errnum = CS_ERR_MEM;
--			return 0;
-+			free_empty = handle->detail_opt;
-+			goto out_of_memory;
- 		}
- 
- 		total = tmp;
- 	}
- 
- 	*insn = total;
--
- 	return c;
-+
-+out_of_memory:
-+	/* An allocator callback can change CS_OPT_DETAIL between records. */
-+	insn_cache = total;
-+	for (size_t i = 0; i < c; i++) {
-+		if (free_empty || insn_cache[i].detail)
-+			cs_mem_free(insn_cache[i].detail);
-+	}
-+	cs_mem_free(total);
-+	*insn = NULL;
-+	handle->errnum = CS_ERR_MEM;
-+	return 0;
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 31fea3e52cab17fc14f949ab4096af50e97c86f7..c35eea16f940d1193a494a7541fa6a93d147050b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -164,6 +164,9 @@ if(capstone_enabled_architectures STREQUAL "X86")
+        AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
+         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
++        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
++            add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_TAIL_CALL>")
++        endif()
+     endif()
+ elseif(capstone_enabled_architectures STREQUAL "MIPS;X86")
+     add_compile_definitions(CAPSTONE_X86_MIPS_ONLY)
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 197453cbfaf3eabbe335000dee47ee478ad4fc96..a6558cf5f5843be5db92b574143a6d26df44b696 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -2942,13 +2942,16 @@ X86_DECODE_INLINE int finishDecodedInstruction(struct InternalInstruction *insn,
+ 	return 0;
  }
  
- CAPSTONE_EXPORT
-diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
-index 735eaf83..f97cec2c 100644
---- a/tests/unit/CMakeLists.txt
-+++ b/tests/unit/CMakeLists.txt
-@@ -186,7 +186,7 @@ if(CAPSTONE_X86_SUPPORT)
-     list(APPEND UNIT_TEST_SOURCES x86_apx_rex2_generated.c)
-     list(APPEND UNIT_TEST_SOURCES x86_avx512_4fmaps_scalar_llig.c)
-     list(APPEND UNIT_TEST_SOURCES text_option.c x86_printer_prechecked.c)
--    list(APPEND UNIT_TEST_SOURCES detail_option.c)
-+    list(APPEND UNIT_TEST_SOURCES detail_option.c batch_detail_alloc.c)
- endif()
- if(CAPSTONE_RISCV_SUPPORT AND Python3_Interpreter_FOUND)
-     add_test(NAME unit_alias_pattern_rows_generator
-diff --git a/tests/unit/batch_detail_alloc.c b/tests/unit/batch_detail_alloc.c
-new file mode 100644
-index 00000000..82943142
---- /dev/null
-+++ b/tests/unit/batch_detail_alloc.c
-@@ -0,0 +1,87 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#include <capstone/capstone.h>
-+#include <stdio.h>
-+#include <stdlib.h>
-+#include <string.h>
-+
-+static csh active_handle;
-+static void *detail;
-+static bool fail_resize;
-+static unsigned int detail_allocations, detail_frees, resize_failures;
-+
-+static void *CAPSTONE_API disable_detail_on_allocation(size_t count, size_t size)
-+{
-+	void *p = calloc(count, size);
-+	if (active_handle && p && count == 1 && size == sizeof(cs_detail)) {
-+		detail = p;
-+		++detail_allocations;
-+		cs_option(active_handle, CS_OPT_DETAIL, CS_OPT_OFF);
-+	}
-+	return p;
-+}
-+
-+static void *CAPSTONE_API resize_batch(void *p, size_t size)
-+{
-+	if (active_handle && fail_resize) {
-+		++resize_failures;
-+		return NULL;
-+	}
-+	return realloc(p, size);
-+}
-+
-+static void CAPSTONE_API release(void *p)
-+{
-+	if (p && p == detail) {
-+		detail = NULL;
-+		++detail_frees;
-+	}
-+	free(p);
-+}
-+
-+static bool check_batch(const uint8_t *code, size_t length, bool resize)
-+{
-+	csh handle = 0;
-+	cs_insn *out = NULL;
-+	if (cs_open(CS_ARCH_X86, CS_MODE_32, &handle) != CS_ERR_OK)
-+		return false;
-+	if (cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) != CS_ERR_OK) {
-+		cs_close(&handle);
-+		return false;
-+	}
-+	detail_allocations = detail_frees = resize_failures = 0;
-+	fail_resize = resize;
-+	active_handle = handle;
-+	const size_t n = cs_disasm(handle, code, length, 0x1000, 0, &out);
-+	active_handle = 0;
-+	const bool ok = n == 0 && out == NULL &&
-+			cs_errno(handle) == (resize ? CS_ERR_MEM : CS_ERR_OK) &&
-+			detail_allocations == 1 && detail_frees == 1 &&
-+			resize_failures == (resize ? 1U : 0U);
-+	if (!ok)
-+		fprintf(stderr, "batch of %zu bytes: %u detail allocations, "
-+				"%u frees, %u failed resizes\n",
-+			length, detail_allocations, detail_frees, resize_failures);
-+	if (out)
-+		cs_free(out, n);
-+	cs_close(&handle);
-+	free(detail);
-+	detail = NULL;
-+	return ok;
-+}
-+
-+int main(void)
-+{
-+	cs_opt_mem hooks = { malloc, disable_detail_on_allocation, resize_batch,
-+			     release, vsnprintf };
-+	if (cs_option(0, CS_OPT_MEM, (size_t)&hooks) != CS_ERR_OK)
-+		return 1;
-+	const uint8_t truncated[] = { 0x0f };
-+	uint8_t nops[128];
-+	memset(nops, 0x90, sizeof(nops));
-+	bool ok = check_batch(truncated, sizeof(truncated), false);
-+	ok &= check_batch(nops, 1, true); /* shrink */
-+	ok &= check_batch(nops, sizeof(nops), true); /* grow */
-+	return ok ? 0 : 1;
-+}
+-/* GCC materializes the general legacy reader state on these Linux hosts.
+- * The generated terminal row already provides the public ID and extent. */
+-#if defined(__linux__) && defined(__GNUC__) && !defined(__clang__) && \
++/* When using the standard public record convention, read 16-bit IDs and
++ * extents directly from the generated terminal rows. GCC uses the same
++ * compact reader in all three modes in the configurations below. */
++#if defined(CAPSTONE_X86_PUBLIC_TAIL_CALL) && defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
++#define X86_COMPACT_PUBLIC_HEADER(mode) ((mode) == CS_MODE_16)
++#elif defined(__linux__) && defined(__GNUC__) && !defined(__clang__) && \
+     ((defined(CAPSTONE_X86_ONLY) && (defined(__x86_64__) || defined(__aarch64__))) || \
+      ((defined(CAPSTONE_X86_MIPS_ONLY) || defined(CAPSTONE_ARM_AARCH64_MIPS_X86)) && \
+       defined(__x86_64__)))
+-#define X86_COMPACT_PUBLIC_HEADER
++#define X86_COMPACT_PUBLIC_HEADER(mode) true
+ #endif
+ 
+ /* Keep the generated legacy scan switch out of its callers on native MSVC. */
+@@ -3642,7 +3645,7 @@ X86_DECODE_INLINE int tryInitialLegacyScan(const uint8_t *code, size_t code_len,
+ 				      code + offset + 1, code_len - offset - 1))
+ 		return X86_SCAN_NOT_HANDLED;
+ #ifdef X86_COMPACT_PUBLIC_HEADER
+-	if (readerFlags)
++	if (readerFlags && X86_COMPACT_PUBLIC_HEADER(mode))
+ 		return scanInitialPublicTerminal(code, code_len, mode, opcode,
+ 						 (unsigned)offset,
+ 						 instructionID, size);
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index a03a42e920c18a6ac0d4827ac6efbc22cdadf877..97639d971b21c3c9e2ab1ceb6a883cf8f26d30fb 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -8,7 +8,7 @@
+ #if defined(__ELF__) && defined(__clang__)
+ #pragma clang section text = ".cs_x86_public_output_text"
+ #endif
+-CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
++X86_PUBLIC_RECORD_CC bool X86_decodePublicRecord(cs_struct *handle,
+ 					    const uint8_t *code, size_t size,
+ 					    cs_insn *insn, uint16_t *length,
+ 					    bool batch)
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 08677417f953bd16a69f0c61dd881b48a09e530e..fc103ae30106572bd23c0e46ef475dd38536047e 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -19,7 +19,14 @@
+  * Otherwise cs.c instantiates the same iterator. Input validation, option
+  * selection and callbacks keep their original order. */
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+-CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++/* Match the fixed-width writers' C calling convention in the selected
++ * standalone build so the dispatcher can tail-call either writer. */
++#ifdef CAPSTONE_X86_PUBLIC_TAIL_CALL
++#define X86_PUBLIC_RECORD_CC
++#else
++#define X86_PUBLIC_RECORD_CC CS_PRESERVE_MOST
++#endif
++CAPSTONE_INTERNAL X86_PUBLIC_RECORD_CC bool
+ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
+ 		       cs_insn *insn, uint16_t *insn_size, bool batch);
+ #endif

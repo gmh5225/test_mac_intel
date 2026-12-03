@@ -1,7 +1,7 @@
-name: Verify the private x86 record calling convention across standalone and mixed builds on Windows, macOS, Linux, DIET and reduced
+name: Check compact real-mode scanning and both fixed-width record conventions in eight Windows, macOS and Linux configurations
 on:
   push:
-    branches: [codex/x86-tail-configurations]
+    branches: [codex/scan-and-format-configurations]
 permissions:
   contents: read
 jobs:
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: afb371b40f5dc1cdb7829be85c4606c3580c21e3
+          ref: 8f46858a5d4abcdd1f7a924baad1d0896a14401a
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: x86-tail-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: scan-and-format-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
