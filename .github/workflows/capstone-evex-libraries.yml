@@ -1,7 +1,7 @@
-name: Compare the complete i386 operand selection with the published PowerPC baseline and the iced fork
+name: Check the existing standalone x86 profile with guarded records and paired real PE32, PE64, SIMD and 16-bit clients
 on:
   push:
-    branches: [codex/squashed-i386-public]
+    branches: [codex/x86-only-i386-profiles]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: squashed-i386-public-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: x86-only-i386-profiles-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
