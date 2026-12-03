@@ -1,7 +1,7 @@
-name: Compare ordinary VEX detail with an isolated post-printer in the actual six-backend library, measure RISC-V and PE32 controls and compare both iced formatters
+name: Relink identical six-backend objects at every post-printer archive position and measure section addresses in public and private clients
 on:
   push:
-    branches: [codex/isolated-mixed-detail]
+    branches: [codex/postprinter-member-placement]
 permissions:
   contents: read
 jobs:
@@ -12,8 +12,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -59,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: isolated-mixed-detail-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: postprinter-member-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
