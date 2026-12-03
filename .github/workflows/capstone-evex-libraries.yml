@@ -1,7 +1,7 @@
-name: Verify scoped public x86 tail calls against real program records, both iced formatters and all four native reference images
+name: Compare two bounded vector operand spellings on native AArch64 with exact PE32, AT&T, x86-64 and mixed-library controls
 on:
   push:
-    branches: [codex/x86-tail-real-programs]
+    branches: [codex/vex-memory-spelling-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: x86-tail-real-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-memory-spelling-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

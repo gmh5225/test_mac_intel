@@ -1,175 +1,67 @@
-diff --git a/arch/X86/X86GenVectorOutput.inc b/arch/X86/X86GenVectorOutput.inc
-index f869d85f..053c9efe 100644
---- a/arch/X86/X86GenVectorOutput.inc
-+++ b/arch/X86/X86GenVectorOutput.inc
-@@ -72,3 +72,108 @@ static const struct VectorOutputRow vex_indexed_rows[2][2] = {
- 		{ X86_INS_VFMADD213PS, "vfmadd213ps", 0, { 0, 0, 0, 0 }, { 3, 1, 1, 0 }, 0 },
- 	},
- };
-+struct VectorRegisterName { char name[6]; uint8_t length; };
-+static const struct VectorRegisterName vector_register_names[3][32] = {
-+	{
-+		{ "xmm0", 4 },
-+		{ "xmm1", 4 },
-+		{ "xmm2", 4 },
-+		{ "xmm3", 4 },
-+		{ "xmm4", 4 },
-+		{ "xmm5", 4 },
-+		{ "xmm6", 4 },
-+		{ "xmm7", 4 },
-+		{ "xmm8", 4 },
-+		{ "xmm9", 4 },
-+		{ "xmm10", 5 },
-+		{ "xmm11", 5 },
-+		{ "xmm12", 5 },
-+		{ "xmm13", 5 },
-+		{ "xmm14", 5 },
-+		{ "xmm15", 5 },
-+		{ "xmm16", 5 },
-+		{ "xmm17", 5 },
-+		{ "xmm18", 5 },
-+		{ "xmm19", 5 },
-+		{ "xmm20", 5 },
-+		{ "xmm21", 5 },
-+		{ "xmm22", 5 },
-+		{ "xmm23", 5 },
-+		{ "xmm24", 5 },
-+		{ "xmm25", 5 },
-+		{ "xmm26", 5 },
-+		{ "xmm27", 5 },
-+		{ "xmm28", 5 },
-+		{ "xmm29", 5 },
-+		{ "xmm30", 5 },
-+		{ "xmm31", 5 },
-+	},
-+	{
-+		{ "ymm0", 4 },
-+		{ "ymm1", 4 },
-+		{ "ymm2", 4 },
-+		{ "ymm3", 4 },
-+		{ "ymm4", 4 },
-+		{ "ymm5", 4 },
-+		{ "ymm6", 4 },
-+		{ "ymm7", 4 },
-+		{ "ymm8", 4 },
-+		{ "ymm9", 4 },
-+		{ "ymm10", 5 },
-+		{ "ymm11", 5 },
-+		{ "ymm12", 5 },
-+		{ "ymm13", 5 },
-+		{ "ymm14", 5 },
-+		{ "ymm15", 5 },
-+		{ "ymm16", 5 },
-+		{ "ymm17", 5 },
-+		{ "ymm18", 5 },
-+		{ "ymm19", 5 },
-+		{ "ymm20", 5 },
-+		{ "ymm21", 5 },
-+		{ "ymm22", 5 },
-+		{ "ymm23", 5 },
-+		{ "ymm24", 5 },
-+		{ "ymm25", 5 },
-+		{ "ymm26", 5 },
-+		{ "ymm27", 5 },
-+		{ "ymm28", 5 },
-+		{ "ymm29", 5 },
-+		{ "ymm30", 5 },
-+		{ "ymm31", 5 },
-+	},
-+	{
-+		{ "zmm0", 4 },
-+		{ "zmm1", 4 },
-+		{ "zmm2", 4 },
-+		{ "zmm3", 4 },
-+		{ "zmm4", 4 },
-+		{ "zmm5", 4 },
-+		{ "zmm6", 4 },
-+		{ "zmm7", 4 },
-+		{ "zmm8", 4 },
-+		{ "zmm9", 4 },
-+		{ "zmm10", 5 },
-+		{ "zmm11", 5 },
-+		{ "zmm12", 5 },
-+		{ "zmm13", 5 },
-+		{ "zmm14", 5 },
-+		{ "zmm15", 5 },
-+		{ "zmm16", 5 },
-+		{ "zmm17", 5 },
-+		{ "zmm18", 5 },
-+		{ "zmm19", 5 },
-+		{ "zmm20", 5 },
-+		{ "zmm21", 5 },
-+		{ "zmm22", 5 },
-+		{ "zmm23", 5 },
-+		{ "zmm24", 5 },
-+		{ "zmm25", 5 },
-+		{ "zmm26", 5 },
-+		{ "zmm27", 5 },
-+		{ "zmm28", 5 },
-+		{ "zmm29", 5 },
-+		{ "zmm30", 5 },
-+		{ "zmm31", 5 },
-+	},
-+};
-diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
-index 3b1b7759..597fdda4 100644
---- a/arch/X86/X86VectorOutput.c
-+++ b/arch/X86/X86VectorOutput.c
-@@ -12,13 +12,10 @@
- static char *writeVectorRegister(char *out, unsigned length_code,
- 				 unsigned number)
- {
--	*out++ = "xyz"[length_code];
--	*out++ = 'm';
--	*out++ = 'm';
--	if (number >= 10)
--		*out++ = (char)('0' + number / 10);
--	*out++ = (char)('0' + number % 10);
--	return out;
-+	const struct VectorRegisterName *reg =
-+		&vector_register_names[length_code][number];
-+	memcpy(out, reg->name, sizeof(reg->name));
-+	return out + reg->length;
- }
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c35eea16f940d1193a494a7541fa6a93d147050b..875e5e2edf458231c2da771cd1b594d1a35df525 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -166,6 +166,9 @@ if(capstone_enabled_architectures STREQUAL "X86")
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
+         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
+             add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_TAIL_CALL>")
++        elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
++            set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX_MEMORY_PREFIX>")
+         endif()
+     endif()
+ elseif(capstone_enabled_architectures STREQUAL "MIPS;X86")
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index f339e92c0bb15f84d1f49e74d2f388561c0588dc..90f06f703eb436188b9e0dcbec07e894b673d64b 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -13,6 +13,31 @@
  
- #if defined(_MSC_VER)
-diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
-index 032db5d1..f25971db 100644
---- a/suite/synctools/x86_vector_output.cpp
-+++ b/suite/synctools/x86_vector_output.cpp
-@@ -197,6 +197,27 @@ void emit_vex_indexed(Decoder &decoder)
- 	std::puts("};");
- }
+ static const struct X86SimpleRegister vector_rip = { X86_REG_RIP, 3, "rip" };
  
-+void emit_vector_registers(const Decoder &decoder)
++#ifdef X86_VEX_MEMORY_PREFIX
++static char *writeVexMemoryPrefix(char *out, unsigned ll, unsigned dst,
++				  unsigned src)
 +{
-+	std::puts(
-+		"struct VectorRegisterName { char name[6]; uint8_t length; };\nstatic const struct VectorRegisterName vector_register_names[3][32] = {");
-+	for (unsigned base : { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 }) {
-+		std::puts("\t{");
-+		for (unsigned n = 0; n != 32; ++n) {
-+			const char *name =
-+				cs_reg_name(decoder.handle, base + n);
-+			if (!name || std::strlen(name) < 4 ||
-+			    std::strlen(name) > 5)
-+				throw std::runtime_error(
-+					"invalid vector register name");
-+			std::printf("\t\t{ \"%s\", %zu },\n", name,
-+				    std::strlen(name));
-+		}
-+		std::puts("\t},");
-+	}
-+	std::puts("};");
-+}
++	static const char names[2][16][8] = {
++		{ "xmm0, ", "xmm1, ", "xmm2, ", "xmm3, ",
++		  "xmm4, ", "xmm5, ", "xmm6, ", "xmm7, ",
++		  "xmm8, ", "xmm9, ", "xmm10, ", "xmm11, ",
++		  "xmm12, ", "xmm13, ", "xmm14, ", "xmm15, " },
++		{ "ymm0, ", "ymm1, ", "ymm2, ", "ymm3, ",
++		  "ymm4, ", "ymm5, ", "ymm6, ", "ymm7, ",
++		  "ymm8, ", "ymm9, ", "ymm10, ", "ymm11, ",
++		  "ymm12, ", "ymm13, ", "ymm14, ", "ymm15, " },
++	};
++	static const char memory[][14] = { "xmmword ptr [", "ymmword ptr [" };
++	const unsigned second = 6 + (dst >= 10);
++	const unsigned qualifier = second + 6 + (src >= 10);
 +
- void emit_output(Decoder &decoder)
- {
- 	std::vector<std::string> records;
-@@ -239,6 +260,7 @@ void emit_output(Decoder &decoder)
- 	}
- 	std::puts("\tdefault: return NULL;\n\t}\n}");
- 	emit_vex_indexed(decoder);
-+	emit_vector_registers(decoder);
- }
- }
- 
++	memcpy(out, names[ll][dst], sizeof(names[0][0]));
++	memcpy(out + second, names[ll][src], sizeof(names[0][0]));
++	memcpy(out + qualifier, memory[ll], sizeof(memory[0]));
++	return out + qualifier + sizeof(memory[0]) - 1;
++}
++#endif
++
+ /* Two vector registers followed by a full-width memory source.
+  * The encoding reader has checked the full extent and the semantic row. */
+ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+@@ -30,12 +55,16 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
++#ifdef X86_VEX_MEMORY_PREFIX
++	char *out = writeVexMemoryPrefix(insn->op_str, ll, dst, src);
++#else
+ 	char *out = writeVectorRegister(insn->op_str, ll, dst);
+ 	memcpy(out, ", ", 2);
+ 	out = writeVectorRegister(out + 2, ll, src);
+ 	memcpy(out, ", xmmword ptr [", 15);
+ 	out[2] = "xyz"[ll];
+ 	out += 15;
++#endif
+ 	memcpy(out, base->name, sizeof(base->name));
+ 	*X86_writeDisplacement(out + base->length, displacement) = ']';
+ 	if (insn->detail) {

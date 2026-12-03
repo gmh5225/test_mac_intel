@@ -1,18 +1,67 @@
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 111f33e12a951e4c3d3b19a89138be0d71fe6f86..2483ae69e7fdc3396b8c23a42a84a8d32cc0407e 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -12595,11 +12595,8 @@ static void repair_avx_broadcast(cs_x86_op *memory, const SStream *assembly)
- {
- 	x86_avx_bcast broadcast = X86_AVX_BCAST_INVALID;
- 	const char *p = assembly->buffer;
--	while ((p = strchr(p, '{')) != NULL) {
--		++p;
--		if (strncmp(p, "1to", 3) != 0)
--			continue;
--		p += 3;
-+	while ((p = strstr(p, "{1to")) != NULL) {
-+		p += 4;
- 		/* A custom formatter can emit several decorators. Preserve the
- 		 * largest recognized broadcast anywhere in the original text. */
- 		switch (*p) {
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c35eea16f940d1193a494a7541fa6a93d147050b..875e5e2edf458231c2da771cd1b594d1a35df525 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -166,6 +166,9 @@ if(capstone_enabled_architectures STREQUAL "X86")
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
+         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
+             add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_TAIL_CALL>")
++        elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
++            set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX_MEMORY_PREFIX>")
+         endif()
+     endif()
+ elseif(capstone_enabled_architectures STREQUAL "MIPS;X86")
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index f339e92c0bb15f84d1f49e74d2f388561c0588dc..9bb59ad176cc966b0924d1e228007d9006ee36fc 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -13,6 +13,31 @@
+ 
+ static const struct X86SimpleRegister vector_rip = { X86_REG_RIP, 3, "rip" };
+ 
++#ifdef X86_VEX_MEMORY_PREFIX
++static char *writeVexMemoryPrefix(char *out, unsigned ll, unsigned dst,
++				  unsigned src)
++{
++	static const char forms[2][4][28] = {
++		{ "xmm0, xmm0, xmmword ptr [",
++		  "xmm0, xmm10, xmmword ptr [",
++		  "xmm10, xmm0, xmmword ptr [",
++		  "xmm10, xmm10, xmmword ptr [" },
++		{ "ymm0, ymm0, ymmword ptr [",
++		  "ymm0, ymm10, ymmword ptr [",
++		  "ymm10, ymm0, ymmword ptr [",
++		  "ymm10, ymm10, ymmword ptr [" },
++	};
++	const unsigned long_dst = dst >= 10, long_src = src >= 10;
++	const char *form = forms[ll][2 * long_dst + long_src];
++
++	memcpy(out, form, sizeof(forms[0][0]));
++	out[3 + long_dst] = (char)('0' + dst - 10 * long_dst);
++	out[9 + long_dst + long_src] = (char)('0' + src - 10 * long_src);
++	return out + sizeof("xmm0, xmm0, xmmword ptr [") - 1 +
++	       long_dst + long_src;
++}
++#endif
++
+ /* Two vector registers followed by a full-width memory source.
+  * The encoding reader has checked the full extent and the semantic row. */
+ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+@@ -30,12 +55,16 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
++#ifdef X86_VEX_MEMORY_PREFIX
++	char *out = writeVexMemoryPrefix(insn->op_str, ll, dst, src);
++#else
+ 	char *out = writeVectorRegister(insn->op_str, ll, dst);
+ 	memcpy(out, ", ", 2);
+ 	out = writeVectorRegister(out + 2, ll, src);
+ 	memcpy(out, ", xmmword ptr [", 15);
+ 	out[2] = "xyz"[ll];
+ 	out += 15;
++#endif
+ 	memcpy(out, base->name, sizeof(base->name));
+ 	*X86_writeDisplacement(out + base->length, displacement) = ']';
+ 	if (insn->detail) {

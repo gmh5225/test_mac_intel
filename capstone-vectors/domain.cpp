@@ -1,5 +1,5 @@
 #define main compare_driver_main
-#include "compare.cpp"
+#include "trial-compare.cpp"
 #undef main
 
 struct Checks {
@@ -41,55 +41,55 @@ static void observe(Session &a, Session &b, const uint8_t *p, unsigned n,
     }
     ++counts.attempts;counts.accepted+=ok;
 }
-int main(int argc,char **argv){
-    if(argc!=3)return 2;
-    Api old(argv[1]),trial(argv[2]);
-    long page=sysconf(_SC_PAGESIZE);
-    auto mem=static_cast<uint8_t*>(mmap(nullptr,2*page,PROT_READ|PROT_WRITE,
-                                         MAP_PRIVATE|MAP_ANONYMOUS,-1,0));
-    if(mem==MAP_FAILED || mprotect(mem+page,page,PROT_NONE))return 3;
-    Checks counts;
-    for(auto width:{CS_MODE_16,CS_MODE_32,CS_MODE_64}) for(auto detail:{false,true}){
-        Session a(old,CS_ARCH_X86,width),b(trial,CS_ARCH_X86,width);
-        a.set(CS_OPT_DETAIL,detail ? CS_OPT_ON : CS_OPT_OFF);
-        b.set(CS_OPT_DETAIL,detail ? CS_OPT_ON : CS_OPT_OFF);
-        auto guard = [&](const uint8_t *bytes, unsigned length) {
-            uint8_t *end = mem + page - length;
-            std::memcpy(end, bytes, length);
-            observe(a, b, end, length, detail, counts);
-        };
-        for (auto syntax : {CS_OPT_SYNTAX_INTEL, CS_OPT_SYNTAX_ATT, CS_OPT_SYNTAX_MASM}) {
-            a.set(CS_OPT_SYNTAX,syntax); b.set(CS_OPT_SYNTAX,syntax);
-            for (unsigned opcode : {0x58u,0xdbu,0xefu,0x98u,0xa8u,0xb4u,0xb5u})
-            for (unsigned mr=0;mr<256;++mr)
-            for (unsigned k=0;k<24;++k) {
-                unsigned map=k%4;
-                uint8_t rxb=uint8_t((k*37u+mr/32u)&0xe0);
-                unsigned w=k/12, l=(k/3)&1;
-                uint8_t flags=uint8_t((w<<7)|(((mr+k)&15)<<3)|(l<<2)|((k+mr/16)%4));
-                uint8_t bytes[16];unsigned n=0;
-                if (map==0) {
-                    bytes[n++]=0xc5;bytes[n++]=uint8_t((rxb&0x80)|(flags&0x7f));
-                } else {
-                    bytes[n++]=0xc4;bytes[n++]=uint8_t(rxb|map);bytes[n++]=flags;
-                }
-                bytes[n++]=uint8_t(opcode);bytes[n++]=uint8_t(mr);
-                bytes[n++]=uint8_t(0x24+17*k);bytes[n++]=0xf8;bytes[n++]=0x7f;
-                bytes[n++]=0x80;bytes[n++]=0xff;
-                guard(bytes,n);
-                guard(bytes,(mr+k)%(n+1));
-                uint8_t prefixed[17];prefixed[0]=(k&1)?0x67:0xf0;
-                std::memcpy(prefixed+1,bytes,n);guard(prefixed,n+1);
+int main(int argc, char **argv)
+{
+    if (argc != 4) return 2;
+    Api base(argv[1]), candidate(argv[2]);
+    if (std::string(argv[3]) == "public") {
+        base.next = base.sym<decltype(base.next)>("cs_disasm_iter");
+        candidate.next = candidate.sym<decltype(candidate.next)>("cs_disasm_iter");
+    }
+    const long pagesize = sysconf(_SC_PAGESIZE);
+    auto page = static_cast<uint8_t *>(mmap(nullptr, 2 * pagesize,
+        PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+    if (page == MAP_FAILED || mprotect(page + pagesize, pagesize, PROT_NONE)) return 3;
+    Checks checks;
+    for (auto detail : {false, true}) {
+        Session a(base, CS_ARCH_X86, CS_MODE_64), b(candidate, CS_ARCH_X86, CS_MODE_64);
+        a.set(CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF);
+        b.set(CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF);
+        for (unsigned ll = 0; ll < 2; ++ll)
+        for (unsigned dst = 0; dst < 16; ++dst)
+        for (unsigned src = 0; src < 16; ++src)
+        for (unsigned vlen : {2u, 3u})
+        for (unsigned mod = 0; mod < 4; ++mod)
+        for (unsigned base_reg = 0; base_reg < (vlen == 2 ? 8u : 16u); ++base_reg) {
+            uint8_t code[15] = {};
+            unsigned i=0;
+            if (vlen == 3) {
+                code[i++] = 0xc4;
+                code[i++] = static_cast<uint8_t>(0xe1 ^ ((dst >> 3) << 7) ^ ((base_reg >> 3) << 5));
+                code[i++] = static_cast<uint8_t>(((src ^ 15) << 3) | (ll << 2) | 1);
+            } else {
+                code[i++] = 0xc5;
+                code[i++] = static_cast<uint8_t>((((dst >> 3) ^ 1) << 7) | ((src ^ 15) << 3) | (ll << 2) | 1);
             }
-            // VEX2/3 register, memory and tied-destination witnesses, at every prefix length.
-            for (unsigned mr=0;mr<256;++mr) for(unsigned v=0;v<16;++v) {
-                uint8_t examples[][12]={{0xc5,uint8_t(0x85|(v<<3)),0xdb,uint8_t(mr),0x25,0xff,0x80,0xf8,0x7f},
-                    {0xc4,0xe2,uint8_t(0x85|(v<<3)),0xa8,uint8_t(mr),0x25,0xff,0x80,0xf8,0x7f},
-                    {0xc4,0xe2,uint8_t(0x85|(v<<3)),0xb4,uint8_t(mr),0x25,0xff,0x80,0xf8,0x7f}};
-                for(auto &ex:examples)for(unsigned n=0;n<=sizeof(ex);++n) guard(ex,n);
+            code[i++] = 0x58; // VADDPD, with two vector registers and a memory or register source
+            const unsigned rm = base_reg & 7;
+            code[i++] = static_cast<uint8_t>((mod << 6) | ((dst & 7) << 3) | rm);
+            if (mod != 3 && rm == 4) code[i++]=0x24;
+            const unsigned displacement = (mod == 0 && rm == 5) || mod == 2 ? 4 : mod == 1 ? 1 : 0;
+            const uint32_t vals[] = {0, 9, 10, 0x7f, 0x80, 0xff, 0x7fffffff, 0x80000000};
+            const auto value = vals[(dst + 2 * src + base_reg) & 7];
+            for (unsigned j = 0; j < displacement; ++j) code[i++] = static_cast<uint8_t>(value >> (8*j));
+            for (unsigned length : {i, i-1}) {
+                uint8_t *input = page + pagesize - length;
+                memcpy(input, code, length);
+                observe(a,b,input,length,detail,checks);
             }
         }
     }
-    std::printf("%" PRIu64 " %" PRIu64 " %" PRIu64 "\n",counts.attempts,counts.accepted,counts.details);
-    return munmap(mem,2*page)!=0;
+    std::printf("%llu %llu %llu\n",(unsigned long long)checks.attempts,(unsigned long long)checks.accepted,(unsigned long long)checks.details);
+    return munmap(page,2*pagesize) != 0;
 }
+
