@@ -45,6 +45,33 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     assert totals[1]>=totals[0]
                     counts[engine+'/'+key]=totals[1]-totals[0]
         save('full-calls-'+stage,counts)
+        # Diagnose actual indexed writer use in a separate program, then restore the exact archive.
+        file=base/'arch/X86/X86VectorOutput.c';source=file.read_bytes();original_hash=sha(lib)
+        start=b'const bool fma = code[0] == 0xc4;';assert source.count(start)==1
+        diagnostics=b'#include <stdio.h>\nstatic unsigned long long indexed_visits;\n__attribute__((destructor)) static void report_visits(void) {fprintf(stderr, "indexed-visits=%llu\\n", indexed_visits);}\n'
+        try:
+            file.write_bytes(diagnostics+source.replace(start,b'++indexed_visits;\n\t'+start))
+            sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
+            probe=w/'indexed-probe'
+            sp.run(['clang++',w/'driver.o',lib,ice_lib,*flags,'-o',probe],check=True)
+            stats={}
+            from re import fullmatch
+            for name in ('openssl-ifma','openssl-expanded','libmvec-amd64','putty-complete','jpeg-avx2-i386'):
+                for mode in (1,2):
+                    _,blob,idx,bits=cases[name+'/'+str(mode)]
+                    for api in ('private','capstone'):
+                        visits=[]
+                        for repeat in (1,2):
+                            args=[api,str(mode),str(repeat),blob,idx,bits]
+                            obs=sp.run([probe,*args],check=True,capture_output=True,text=True)
+                            assert obs.stdout.split()[2:]==get(exe,*args).split()[2:]
+                            visits.append(int(fullmatch(r'indexed-visits=(\d+)',obs.stderr.strip())[1]))
+                        stats[api+'/'+name+'/'+str(mode)]=visits[1]-visits[0]
+            save('indexed-visits-'+stage,stats)
+        finally:
+            file.write_bytes(source)
+            sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
+        assert sha(lib)==original_hash
         get('clang','-O2','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'-fixed.so'))
         if stage!='base':
             for name,required in (('vex2-private-domain',13107200),('vex3-domain',11796480),('mask-domain',59703298)):
@@ -102,7 +129,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta=={'X86Vex32Output.c.o'},(a,b,delta)
+        assert delta=={'X86VectorOutput.c.o'},(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
