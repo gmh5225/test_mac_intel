@@ -1,17 +1,68 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31fea3e52cab17fc14f949ab4096af50e97c86f7..76a6ce17b552ac86eadaa1383367691330ea2f20 100644
+index 31fea3e52cab17fc14f949ab4096af50e97c86f7..11c3f0f63536fa03786dee8d603b39c59e31e7e2 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -164,6 +164,9 @@ if(capstone_enabled_architectures STREQUAL "X86")
+@@ -164,6 +164,14 @@ if(capstone_enabled_architectures STREQUAL "X86")
         AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
          set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
-+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
-+            add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PRESERVE_FIXED_RECORD>")
++        if(NOT CAPSTONE_X86_ATT_DISABLE)
++            if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
++                add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PRESERVE_FIXED_RECORD>")
++            else()
++                set_property(SOURCE arch/X86/X86PublicOutput.c APPEND PROPERTY
++                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_REAL_MODE_FULL_BODY>")
++            endif()
 +        endif()
      endif()
  elseif(capstone_enabled_architectures STREQUAL "MIPS;X86")
      add_compile_definitions(CAPSTONE_X86_MIPS_ONLY)
+diff --git a/arch/AArch64/AArch64Disassembler.c b/arch/AArch64/AArch64Disassembler.c
+index 9cc0ce60bae4b2538bf346f123d7636d5c1deced..04f345e4c71769cbba0f3969c4e759b066ef3792 100644
+--- a/arch/AArch64/AArch64Disassembler.c
++++ b/arch/AArch64/AArch64Disassembler.c
+@@ -398,16 +398,16 @@ static DecodeStatus getInstruction(csh handle, const uint8_t *Bytes,
+ 									    0));
+ 				}
+ 			}
+-		}
+ 
+-		if (MCInst_getOpcode(MI) == AArch64_LDR_ZA ||
+-		    MCInst_getOpcode(MI) == AArch64_STR_ZA) {
+-			// Spill and fill instructions have a single immediate used for both
+-			// the vector select offset and optional memory offset. Replicate
+-			// the decoded immediate.
+-			MCOperand *Imm4Op = MCInst_getOperand(MI, (2));
++			if (MCInst_getOpcode(MI) == AArch64_LDR_ZA ||
++			    MCInst_getOpcode(MI) == AArch64_STR_ZA) {
++				// Spill and fill instructions have a single immediate used for both
++				// the vector select offset and optional memory offset. Replicate
++				// the decoded immediate.
++				MCOperand *Imm4Op = MCInst_getOperand(MI, (2));
+ 
+-			MCInst_addOperand2(MI, (Imm4Op));
++				MCInst_addOperand2(MI, (Imm4Op));
++			}
+ 		}
+ 
+ 		if (Result != MCDisassembler_Fail)
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index a03a42e920c18a6ac0d4827ac6efbc22cdadf877..82f7e7c835e197c240adc58a776543f810f1a803 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -23,6 +23,12 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ 		if (handle->mode == CS_MODE_64)
+ 			return X86_decodeFixedRecord64(handle, code, size, insn,
+ 						       length);
++#ifdef X86_REAL_MODE_FULL_BODY
++		/* The generic scalar writer probes 32/64-bit records only. */
++		if (handle->mode == CS_MODE_16)
++			return cs_decode_full_insn_body(handle, code, size, insn,
++							length, false);
++#endif
+ 	}
+ #else
+ 	/* The caller owns skipdata callbacks, bulk boundaries and the public
 diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
 index 2d21c649739cdd9efc1717a2846e9c8e9c507913..c5423cacb904d7e6aac453ea3ec4e20a4eedb752 100644
 --- a/arch/X86/X86Sse64Output.c
@@ -45,3 +96,86 @@ index 08677417f953bd16a69f0c61dd881b48a09e530e..d4c83f050cde0d2875f2d7ebb1d740b2
  		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
  #endif
  CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+diff --git a/suite/synctools/aarch64_postprocess.py b/suite/synctools/aarch64_postprocess.py
+index 62f46256cc39695f209a118286671ec7b98b6443..66946b4e09ae4ddf5f89e29b58250d76e86c1de2 100644
+--- a/suite/synctools/aarch64_postprocess.py
++++ b/suite/synctools/aarch64_postprocess.py
+@@ -40,7 +40,9 @@ def generated_flags(source):
+         "AArch64 opcode coverage changed",
+     )
+     flags = [0] * count
+-    for length, offset, uid, _ in descriptors:
++    spill_fill = {"LDR_ZA", "STR_ZA"}
++    checked_spill_fill = set()
++    for length, offset, uid, name in descriptors:
+         length, offset, uid = int(length), int(offset), int(uid)
+         require(
+             offset + length <= len(operands), "AArch64 operand extent exceeds table"
+@@ -63,6 +65,10 @@ def generated_flags(source):
+                     constraints in {"0", "CONSTRAINT_MCOI_EARLY_CLOBBER"},
+                     "Unknown AArch64 operand constraint: " + constraints,
+                 )
++        if name in spill_fill:
++            require(flags[uid] & 1, f"{name} must insert an implicit operand before duplicating its offset")
++            checked_spill_fill.add(name)
++    require(checked_spill_fill == spill_fill, "Missing AArch64 ZA spill/fill descriptor")
+     lines = [
+         "/* Capstone Disassembly Engine */",
+         "/* SPDX-License-Identifier: BSD-3-Clause */",
+@@ -112,6 +118,24 @@ def integrated_source(source):
+             + "\t\t}\n"
+             + source[end:]
+         )
++    # Both ZA spill/fill opcodes already enter the implicit-operand traversal.
++    # Move their offset duplication into that branch, after operand insertion.
++    spill = "if (MCInst_getOpcode(MI) == AArch64_LDR_ZA ||\n"
++    outside = "\n\t\t" + spill
++    if outside in source:
++        start = source.index(outside)
++        close = "\n\t\t}\n"
++        require(source[:start].endswith(close), "Missing implicit guard before ZA spill/fill")
++        end = source.index("\n\n\t\tif (Result != MCDisassembler_Fail)", start)
++        block = source[start + 1:end]
++        source = (
++            source[:start - len(close)]
++            + "\n\n"
++            + "\n".join("\t" + line if line else "" for line in block.splitlines())
++            + "\n\t\t}"
++            + source[end:]
++        )
++    require(source.count("\n\t\t\t" + spill) == 1, "Missing guarded ZA spill/fill")
+     if "AARCH64_POSTPROCESS_TIED" not in source:
+         call = "\tMCInst_handleWriteback(MI, AArch64Descs.Insts,\n\t\t\t       ARR_SIZE(AArch64Descs.Insts));"
+         require(source.count(call) == 1, "AArch64 writeback call changed")
+diff --git a/tests/unit/test_aarch64_postprocess.py b/tests/unit/test_aarch64_postprocess.py
+index 35dfa443725dd7cfb3faaa4731abf2ec0a26bb21..bef2db45fb6d472f7316067115482519f3bbd7b7 100644
+--- a/tests/unit/test_aarch64_postprocess.py
++++ b/tests/unit/test_aarch64_postprocess.py
+@@ -2,6 +2,7 @@
+ # SPDX-License-Identifier: BSD-3-Clause
+ 
+ import importlib.util
++import re
+ from pathlib import Path
+ import tempfile
+ import sys
+@@ -17,6 +18,19 @@ SPEC.loader.exec_module(GENERATOR)
+ 
+ 
+ class PostprocessGeneration(unittest.TestCase):
++    def test_spill_requires_implicit_operand(self):
++        source = ROOT / "arch/AArch64/AArch64GenInstrInfo.inc"
++        text, count = re.subn(
++            r"(&AArch64Descs\.OperandInfo)\[\d+\](\s*\},\s*// Inst #\d+ = LDR_ZA\b)",
++            r"\1[0]\2", source.read_text()
++        )
++        self.assertEqual(count, 1)
++        with tempfile.TemporaryDirectory() as directory:
++            changed = Path(directory) / source.name
++            changed.write_text(text)
++            with self.assertRaisesRegex(ValueError, "LDR_ZA must insert"):
++                GENERATOR.generated_flags(changed)
++
+     def test_checkout_newlines(self):
+         source = ROOT / "arch/AArch64/AArch64GenInstrInfo.inc"
+         expected = GENERATOR.generated_flags(source)

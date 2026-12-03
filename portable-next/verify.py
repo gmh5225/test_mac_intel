@@ -118,8 +118,25 @@ try:
         assert xrecords['static']==xrecords['shared']
         if tag!='base':assert xrecords==rows['base']['x86_records']
 
+        shared=w/'mixed-shared'
+        shared_flags=[x for x in flags if not x.startswith(('-DCAPSTONE_BUILD_STATIC_LIBS=', '-DCAPSTONE_BUILD_CSTEST='))]
+        run('cmake','-G','Ninja','-S',src,'-B',shared,*shared_flags,'-DCAPSTONE_BUILD_STATIC_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
+        commands=json.loads((shared/'compile_commands.json').read_bytes())
+        enabled=[Path(cmd['file']).name for cmd in commands if 'X86_VEX_PLAIN_DETAIL' in cmd['command']]
+        expected=(tag=='records' and profile=='clang' and sys.platform.startswith('linux'))
+        assert enabled==(['X86PostPrinter.c'] if expected else []),(profile,enabled)
+        run('cmake','--build',shared,'--target','capstone_shared','--parallel','4')
+        if os.name=='nt':
+            exe=shared/('mixed-records-'+tag+'.exe')
+            run('cl','/nologo','/std:c11','/O2',runtime,'/I'+str(src/'include'),r/'x86-records.c',shared/'capstone.lib','/Fo:'+str(w/'mixed-records.obj'),'/Fe:'+str(exe))
+        else:
+            exe=w/('mixed-records-'+tag);lib=shared/('libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
+            run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',r/'x86-records.c',lib,'-Wl,-rpath,'+str(shared),'-o',exe)
+        mixed=list(map(int,sp.check_output([exe,input],text=True).split()))
+        assert mixed==xrecords['shared'],(tag,profile,mixed,xrecords)
+        if tag!='base':assert mixed==rows['base']['mixed_shared_records']
         if tag!='base':assert assertions==rows['base']['ppc_records']
-        rows[tag]=dict(archive=current_hash if sys.platform.startswith('linux') else None,tree=git('write-tree'),units=units,standalone_units=xu,links=links,gfni_records=observed,ppc_records=assertions,x86_records=xrecords)
+        rows[tag]=dict(archive=current_hash if sys.platform.startswith('linux') else None,tree=git('write-tree'),units=units,standalone_units=xu,links=links,gfni_records=observed,ppc_records=assertions,x86_records=xrecords,mixed_shared_records=mixed,active_postprinter=enabled)
     save('complete',dict(complete=True,source=q,profile=profile,rows=rows,baseline_linux_release_archive=original_hash))
 finally:
     size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))

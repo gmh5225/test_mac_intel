@@ -1,7 +1,7 @@
-name: Verify a 16-bit scalar probe bypass in eight static and shared Linux Windows and macOS build profiles
+name: Verify the narrow VEX detail table in eight compiler and library configurations, checking real mixed shared clients and unchanged static archives
 on:
   push:
-    branches: [codex/firmware-body-configurations]
+    branches: [codex/vex-shared-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: firmware-body-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: vex-shared-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
