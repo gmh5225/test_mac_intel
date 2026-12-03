@@ -97,7 +97,7 @@ try:
         standflags=[v for v in flags if not any(('-DCAPSTONE_'+a+'_SUPPORT=ON')==v for a in ('ARM','AARCH64','PPC','MIPS','RISCV'))]
         run('cmake','-G','Ninja','-S',src,'-B',xonly,*standflags,'-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
         cmds=json.loads((xonly/'compile_commands.json').read_bytes())
-        assert not any('CAPSTONE_X86_PUBLIC_TAIL_CALL' in q['command'] or 'CAPSTONE_X86_PRESERVE_FIXED_RECORD' in q['command'] for q in cmds)
+        assert not any('CAPSTONE_X86_PUBLIC_TAIL_CALL' in q['command'] or 'X86_SCAN16_FIXED_PRIMARY' in q['command'] for q in cmds)
         registry=json.loads(sp.check_output(['ctest','--test-dir',xonly,'--show-only=json-v1']))
         available={x['name'][5:] for x in registry['tests'] if x['name'].startswith('unit_')}
         xu=sorted(available & {'x86_encoding_accuracy','x86_reg_access','x86_simple_output','x86_vex_legacy_prefix','x86_buffer_bounds','x86_att_narrow_immediate','x86_gfni_broadcast_detail','x86_mapping_counts','feature_mode'})
@@ -106,13 +106,13 @@ try:
         xrecords={}
         for typ in ('static','shared'):
             if os.name=='nt':
-                exe=(b if typ=='shared' else w)/('x86-records-'+tag+'-'+typ+'.exe')
-                xlib=b/('capstone_static.lib' if typ=='static' else 'capstone.lib')
+                exe=(xonly if typ=='shared' else w)/('x86-records-'+tag+'-'+typ+'.exe')
+                xlib=xonly/('capstone_static.lib' if typ=='static' else 'capstone.lib')
                 run('cl','/nologo','/std:c11','/O2',runtime,'/I'+str(src/'include'),r/'x86-records.c',xlib,'/Fo:'+str(w/'x86.obj'),'/Fe:'+str(exe))
             else:
                 exe=w/('x86-records-'+tag+'-'+typ)
-                xlib=b/('libcapstone.a' if typ=='static' else ('libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so'))
-                run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',r/'x86-records.c',xlib,'-Wl,-rpath,'+str(b),'-o',exe)
+                xlib=xonly/('libcapstone.a' if typ=='static' else ('libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so'))
+                run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',r/'x86-records.c',xlib,'-Wl,-rpath,'+str(xonly),'-o',exe)
             xrecords[typ]=list(map(int,sp.check_output([exe,input],text=True).split()))
             assert xrecords[typ][0]>70000 and min(xrecords[typ][:3])>0
         assert xrecords['static']==xrecords['shared']

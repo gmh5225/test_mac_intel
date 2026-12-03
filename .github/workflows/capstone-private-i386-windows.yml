@@ -1,7 +1,7 @@
-name: Check compact real-mode scanning and both fixed-width record conventions in eight Windows, macOS and Linux configurations
+name: Verify generated 16-bit extents and writer dispatch in static, shared, reduced, DIET and AT&T-disabled builds on three operating systems
 on:
   push:
-    branches: [codex/scan-and-format-configurations]
+    branches: [codex/real-mode-format-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: scan-and-format-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: real-mode-format-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
