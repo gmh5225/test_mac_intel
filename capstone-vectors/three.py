@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert (not delta if tag=='base' else ('RISCVDisassembler.c.o' in delta and set(delta)<={'MCInst.c.o','RISCVDisassembler.c.o'})),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert not delta,(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -38,6 +38,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         solo=w/('solo-'+tag);run('clang++','-O3','-std=c++17','-I',base/'include',r/'public-only.cpp',archlib,*flags,'-o',solo);shutil.copyfile(solo,w/(solo.name+'-copy'))
         run('clang','-shared','-fPIC','-Wl,--whole-archive',archlib,'-Wl,--no-whole-archive','-lm','-o',w/('solo-'+tag+'.so'))
         solo_images[tag]=dict(archive=sha(archlib),client=sha(solo),member=members['RISCVDisassembler.c.o'])
+        qualified=json.loads((r/'qualified-libraries.json').read_bytes())[platform.machine()]
+        for key in ('archive','score','att','api'):assert img[key]==qualified['mixed'][key],(tag,key)
+        assert solo_images[tag]==qualified['solo'][tag],(tag,solo_images[tag],qualified['solo'][tag])
         asm=get('objdump','-d','--disassemble=RISCV_LLVM_getInstruction',w/('api-'+tag));assert 'RISCV_LLVM_getInstruction>:' in asm
         save('riscv-decode-'+tag,asm)
         run('python3','-B',base/'suite/synctools/aarch64_postprocess.py','--check')
@@ -49,7 +52,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert int(get(w/'membership'))==4915200
         unit=base/'tests/unit/writeback_postprocess.c'
         for arch,library in [('RISCV',lib),('RISCV',archlib),('ARM',lib)]:
-            run(*cc,'-DWRITEBACK_TEST_'+arch,unit,library,'-lm','-o',w/'oracle')
+            run(*cc,*(['-DRISCV_PACKED_WRITEBACK'] if tag=='records' and library==archlib else []),'-DWRITEBACK_TEST_'+arch,unit,library,'-lm','-o',w/'oracle')
             run(w/'oracle')
         asm=get('objdump','-d','--disassemble=MCInst_handleWriteback',w/('api-'+tag))
         assert 'MCInst_handleWriteback>:' in asm

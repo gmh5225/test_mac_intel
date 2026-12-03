@@ -1,7 +1,7 @@
-name: Read the proven RISC-V tied operand directly in standalone and mixed Capstone for real ls, cat and cp text, validating raw records, PE32 and SIMD controls
+name: Confirm packed RISC-V tied operands in standalone archives and require mixed binaries and all PE32 consumers to match their shipped bytes
 on:
   push:
-    branches: [codex/riscv-packed-writeback]
+    branches: [codex/riscv-standalone-tie-validation]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-packed-writeback-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-standalone-tie-validation-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
