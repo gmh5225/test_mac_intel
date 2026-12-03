@@ -69,7 +69,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                         stats[api+'/'+name+'/'+str(mode)]=visits[1]-visits[0]
             save('indexed-visits-'+stage,stats)
         finally:
-            file.write_bytes(source)
+            rel=file.relative_to(base).as_posix()
+            sp.run(['git','-C',base,'checkout-index','-f','--',rel],check=True)
+            assert file.read_bytes()==source and get('git','-C',base,'hash-object',rel)==get('git','-C',base,'rev-parse',':'+rel)
+            sp.run(['git','-C',base,'update-index','--refresh','--',rel],check=True)
             sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
         assert sha(lib)==original_hash
         get('clang','-O2','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'-fixed.so'))
