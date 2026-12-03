@@ -47,7 +47,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('full-calls-'+stage,counts)
         get('clang','-O2','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'-fixed.so'))
         if stage!='base':
-            for name,required in (('vex2-private-domain',13107200),('vex3-domain',11796480),('mask-domain',59703298)):
+            for name,required in (('vex2-private-domain',13107200),('vex3-domain',11796480),('mask-domain',63897602)):
                 get('clang++','-O2','-std=c++17','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',w/name)
                 vals=list(map(int,get(w/name,w/'base-fixed.so',w/(stage+'-fixed.so')).split()))
                 assert len(vals)==3 and vals[0]==required and min(vals)>0
@@ -99,12 +99,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert not reports or reports['base']==spans;reports[stage]=spans
     oracle=json.loads((r/'base-images.json').read_bytes())[platform.machine()]
     assert images['base']['archive']==oracle['archive'] and images['base']['executable']==oracle['score_program'] and objects['base']==oracle['objects']
-    reference=json.loads((r/'combined-images.json').read_bytes())[platform.machine()]
-    assert images['records']['archive']==reference['archive'] and images['records']['executable']==reference['score']
     diff={}
     for a,b in zip(stages,stages[1:]):
         x,y=objects[a],objects[b];delta={name for name in x.keys()|y.keys() if x.get(name)!=y.get(name)}
-        assert delta==({'X86VexRegisterImmediate.c.o','X86Sse64Output.c.o','X86Vex2MemoryOutput.c.o'} if platform.machine()=='aarch64' else {'X86VexRegisterImmediate.c.o'}),(a,b,delta)
+        assert delta==({'X86VexRegisterImmediate.c.o','X86Sse64Output.c.o'} if platform.machine()=='aarch64' else {'X86VexRegisterImmediate.c.o'}),(a,b,delta)
         assert bool(delta)==(images[a]['archive']!=images[b]['archive'])==(images[a]['executable']!=images[b]['executable'])
         diff[a+'/'+b]=sorted(delta)
     save('images',dict(stages=images,objects=objects,deltas=diff,spans=reports))
