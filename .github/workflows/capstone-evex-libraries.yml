@@ -1,7 +1,7 @@
-name: Measure direct ModR/M form selection against the combined scalar and PowerPC baseline on real public and private clients
+name: Measure AMD64 FF-group dispatch using verified register and memory rows on native public, typed and cross-target clients
 on:
   push:
-    branches: [codex/i386-forms-iced]
+    branches: [codex/amd64-modrm-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-forms-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: amd64-modrm-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

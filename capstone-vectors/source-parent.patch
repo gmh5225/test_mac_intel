@@ -498,20 +498,14 @@ index 0000000000000000000000000000000000000000..a15e21279b6f03dc52c120a858e396be
 +	SStream_concat(stream, format, name);
 +}
 diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
-index 45d7e96b7d09a96cc7526e342bd0432fade48f12..ea1473eb49851dba5cb169927632596ef223c9b0 100644
+index 45d7e96b7d09a96cc7526e342bd0432fade48f12..e8148a0c0d6f5fbe0db99aa7b12e44367e14d735 100644
 --- a/arch/X86/X86GenSimpleOutput.inc
 +++ b/arch/X86/X86GenSimpleOutput.inc
-@@ -583,74 +583,80 @@ static const uint16_t x86_push_rows[2][2] = {
+@@ -583,74 +583,74 @@ static const uint16_t x86_push_rows[2][2] = {
  };
  
  #ifdef X86_I386_MODRM_PLANS
 -static const uint32_t x86_i386_modrm_plans[2][256] = {
-+static const uint16_t x86_i386_modrm_forms[32] = {
-+	4096, 4096, 8192, 4096, 16384, 4096, 32768, 4096,
-+	4096, 4096, 8192, 4096, 16384, 4096, 32768, 4096,
-+	4096, 4096, 8192, 4096, 16384, 4096, 32768, 4096,
-+	2048, 2048, 2048, 2048, 2048, 2048, 2048, 2048,
-+};
 +static const uint16_t x86_i386_modrm_plans[2][256] = {
  	{
 -		33488901U, 33488905U, 33488902U, 33488906U, 0U, 0U, 0U, 0U,
@@ -546,14 +540,14 @@ index 45d7e96b7d09a96cc7526e342bd0432fade48f12..ea1473eb49851dba5cb169927632596e
 -		371U, 375U, 0U, 379U, 380U, 384U, 388U, 392U,
 -		0U, 0U, 0U, 65535U, 396U, 400U, 0U, 0U,
 -		404U, 408U, 412U, 416U, 420U, 424U, 0U, 5505453U,
-+		63493, 63497, 63494, 63498, 0, 0, 0, 0,
-+		63501, 63505, 63502, 63506, 0, 0, 0, 0,
-+		63509, 63513, 63510, 63514, 0, 0, 0, 0,
-+		63517, 63521, 63518, 63522, 0, 0, 0, 0,
-+		63525, 63529, 63526, 63530, 0, 0, 0, 0,
-+		63533, 63537, 63534, 63538, 0, 0, 0, 0,
-+		63541, 63545, 63542, 63546, 0, 0, 0, 0,
-+		63549, 63553, 63550, 63554, 0, 0, 0, 0,
++		61445, 61449, 61446, 61450, 0, 0, 0, 0,
++		61453, 61457, 61454, 61458, 0, 0, 0, 0,
++		61461, 61465, 61462, 61466, 0, 0, 0, 0,
++		61469, 61473, 61470, 61474, 0, 0, 0, 0,
++		61477, 61481, 61478, 61482, 0, 0, 0, 0,
++		61485, 61489, 61486, 61490, 0, 0, 0, 0,
++		61493, 61497, 61494, 61498, 0, 0, 0, 0,
++		61501, 61505, 61502, 61506, 0, 0, 0, 0,
 +		68, 72, 76, 80, 84, 88, 92, 96,
 +		100, 104, 108, 112, 116, 120, 124, 128,
 +		132, 136, 140, 144, 148, 152, 156, 160,
@@ -562,22 +556,22 @@ index 45d7e96b7d09a96cc7526e342bd0432fade48f12..ea1473eb49851dba5cb169927632596e
 +		2040, 0, 2040, 0, 0, 0, 0, 0,
 +		199, 203, 207, 211, 215, 219, 223, 227,
 +		231, 235, 239, 243, 247, 251, 255, 259,
-+		0, 4094, 0, 4094, 63749, 63753, 2317, 2321,
-+		63765, 63769, 63766, 63770, 0, 61726, 0, 0,
++		0, 34814, 0, 34814, 61701, 61705, 33037, 33041,
++		61717, 61721, 61718, 61722, 0, 28958, 0, 0,
 +		288, 292, 296, 300, 304, 308, 312, 316,
 +		320, 324, 0, 0, 328, 332, 336, 340,
 +		0, 0, 0, 0, 0, 0, 0, 0,
 +		0, 0, 0, 0, 0, 0, 0, 0,
 +		0, 0, 0, 0, 0, 0, 0, 0,
 +		2044, 2044, 2044, 2044, 2044, 2044, 2044, 2044,
-+		0, 4093, 0, 344, 0, 0, 0, 0,
++		0, 34813, 0, 344, 0, 0, 0, 0,
 +		0, 348, 0, 352, 356, 0, 0, 360,
 +		0, 0, 0, 0, 0, 0, 0, 364,
 +		0, 0, 0, 0, 0, 0, 0, 0,
 +		0, 0, 0, 0, 0, 0, 0, 0,
 +		371, 375, 0, 379, 380, 384, 388, 392,
 +		0, 0, 0, 2047, 396, 400, 0, 0,
-+		404, 408, 412, 416, 420, 424, 0, 57773,
++		404, 408, 412, 416, 420, 424, 0, 29101,
  	},
  	{
 -		0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U,
@@ -788,7 +782,7 @@ index 732d4f1a2494d2259780b060ec096d56297c60f3..81eb90a7a85c7f4ddb00eb7b0ee631d0
  #else
  #define X86_SCALAR_PLAN_MASK UINT16_MAX
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 9e815b726e4e7d7f4eaff814d5b7f84ee1c44724..0c8e39bd71fce66109f17f636f06344c054f5474 100644
+index 9e815b726e4e7d7f4eaff814d5b7f84ee1c44724..643d6ae35fcf03d84a41b60b3b5615303f737c78 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
 @@ -69,8 +69,9 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
@@ -809,7 +803,7 @@ index 9e815b726e4e7d7f4eaff814d5b7f84ee1c44724..0c8e39bd71fce66109f17f636f06344c
  		base_memory = modrm < 0xc0;
 -		const unsigned kind = base_memory ? ((modrm >> 3) & 7) : 8;
 -		if (!(descriptor & (1u << (16 + kind))))
-+		if (!(descriptor & x86_i386_modrm_forms[modrm >> 3]))
++		if (!(descriptor & (0x1000u << (modrm >> 6))))
  			return false;
  #else
  		if (modrm < 0xc0) {
@@ -822,6 +816,23 @@ index 9e815b726e4e7d7f4eaff814d5b7f84ee1c44724..0c8e39bd71fce66109f17f636f06344c
  #define X86_SCALAR_IMMEDIATE_ROW(op) ((plans[(op)] & X86_SCALAR_PLAN_MASK) >> 2)
  #else
  #define X86_SCALAR_IMMEDIATE_ROW(op) (x86_simple_plans[wide][prefix_class][(op)] >> 2)
+@@ -189,8 +189,15 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 	const struct X86SimpleOutput *row = &x86_simple_outputs[plan >> 2];
+ 	if (base_memory) {
+ #ifdef X86_MEMORY32_OUTPUT
+-		if (opcode == 0xff && (modrm & 0x38) != 0x30)
++		if (opcode == 0xff && (modrm & 0x38) != 0x30) {
++#ifdef X86_I386_MODRM_PLANS
++			/* The /6 push row is already selected. */
++			const unsigned group = modrm & 0x38;
++			if (group != 0x10 && group != 0x20)
++				return false;
++#endif
+ 			row = &x86_indirect_memory[(modrm & 0x20) != 0];
++		}
+ 		return X86_MEMORY32_OUTPUT(code, size, insn, insn_size, row,
+ 					   x86_simple_registers);
+ #else
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
 index 6c0006afaf1b7da90ef91978e27eb4f12bb01202..175b7dd01c5355f183c4b58c3330f124b7dcb767 100644
 --- a/arch/X86/X86Vex32Output.c
@@ -993,33 +1004,23 @@ index 113e716d938c84daf07a803862baba2f5488f702..81a99760a264dc34ab9fc0799196a149
                          res += b"printInt64(" + s_name + b", " + last_op_text + b");"
                      case _:
 diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
-index 6eb797a7783aadab865ecf373ac9508b363bf421..2b8f346a8088a373754e99c025f6091891b77bcc 100644
+index 6eb797a7783aadab865ecf373ac9508b363bf421..04b107534d6cc72d10093c41b41997ace617d4a2 100644
 --- a/suite/synctools/x86_simple_output.cpp
 +++ b/suite/synctools/x86_simple_output.cpp
-@@ -1190,30 +1190,43 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
+@@ -1190,30 +1190,31 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
  
  } // namespace
  
 -/* Pack the existing plan and its permitted ModR/M forms into one i386
 - * descriptor. Bits 16..23 select memory groups and bit 24 admits a register.
 - * XCHG and immediate register rows do not describe their memory forms. */
-+/* The low eleven bits hold the same scalar row and reserved plans as
-+ * the AMD64 table. Each addressing form selects one of the five high
-+ * bits. FF admits memory /2, /4 and /6, which need distinct form bits. */
++/* The high four bits select the allowed ModR/M.mod values. The FF
++ * writer selects its /2, /4 or /6 memory row after operand admission. */
  static void emit_i386_modrm_plans(const PlanTable &plans)
  {
  	std::cout << "\n#ifdef X86_I386_MODRM_PLANS\n"
 -		     "static const uint32_t x86_i386_modrm_plans[2][256] = {\n";
-+		     "static const uint16_t x86_i386_modrm_forms[32] = {\n";
-+	for (unsigned field = 0; field < 32; ++field) {
-+		const unsigned group = field & 7;
-+		const unsigned bit = field >= 24 ? 11 :
-+				     (group & 1) ? 12 : 12 + (group >> 1);
-+		if (field % 8 == 0)
-+			std::cout << "\t";
-+		std::cout << (1u << bit) << ',' << (field % 8 == 7 ? '\n' : ' ');
-+	}
-+	std::cout << "};\nstatic const uint16_t x86_i386_modrm_plans[2][256] = {\n";
++		     "static const uint16_t x86_i386_modrm_plans[2][256] = {\n";
  	for (unsigned cls : { 0u, 3u }) {
  		std::cout << "\t{\n";
  		for (unsigned opcode = 0; opcode < 256; ++opcode) {
@@ -1036,13 +1037,11 @@ index 6eb797a7783aadab865ecf373ac9508b363bf421..2b8f346a8088a373754e99c025f60918
 -				const unsigned groups = pair_memory || opcode == 0x8d ?
 -					0xff : opcode == 0xff ? 0x54 : 0;
 -				record |= groups << 16;
-+				if (pair_memory || opcode == 0x8d)
-+					record |= 0xf000;
-+				else if (opcode == 0xff)
-+					record |= 0xe000;
++				if (pair_memory || opcode == 0x8d || opcode == 0xff)
++					record |= 0x7000;
  				if (opcode != 0x8d && opcode != 0xff)
 -					record |= 1u << 24;
-+					record |= 0x0800;
++					record |= 0x8000;
  			}
  			if (opcode % 8 == 0)
  				std::cout << "\t\t";
