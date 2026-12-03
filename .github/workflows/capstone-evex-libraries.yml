@@ -1,7 +1,7 @@
-name: Time compact i386 operand and legality dispatch on PE32, ELF32, SIMD and all protected public and foreign workloads
+name: Compare i386 compact descriptors against the exact shared-trie baseline across two host architectures and all public clients
 on:
   push:
-    branches: [codex/i386-compact-plan-programs]
+    branches: [codex/i386-trie-iced]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-compact-plan-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-trie-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
