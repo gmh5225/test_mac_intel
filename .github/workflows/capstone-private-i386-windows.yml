@@ -1,7 +1,7 @@
-name: Verify generated 16-bit extents and writer dispatch in static, shared, reduced, DIET and AT&T-disabled builds on three operating systems
+name: Verify the AArch64 64-bit record convention in eight static and shared macOS Windows and Linux build profiles
 on:
   push:
-    branches: [codex/real-mode-format-configurations]
+    branches: [codex/aarch64-writer-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: real-mode-format-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: aarch64-writer-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
