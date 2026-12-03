@@ -5,7 +5,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*args):sp.run(args,check=True)
     def get(*args,env=None):return sp.check_output(args,text=True,env=env).strip()
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','scan','combined')
+    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','body','records')
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     mixed_lib=lib
     mixed_images={}
@@ -33,7 +33,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     deltas={tag:sorted(n for n in objects['base'] if objects['base'][n]!=objects[tag][n]) for tag in stages[1:]}
     for tag in stages[1:]:
         assert set(objects[tag])==set(objects['base'])
-        expected=({'X86DisassemblerDecoder.c.o','X86PublicOutput.c.o'} if tag=='combined' else {'X86DisassemblerDecoder.c.o'}) if platform.machine()=='x86_64' else set()
+        expected={'X86PublicOutput.c.o'} if tag=='records' or platform.machine()=='x86_64' else set()
         assert set(deltas[tag])==expected,(tag,deltas[tag])
         if not expected:assert all(images[tag][k]==images['base'][k] for k in ('archive','score','att'))
     save('cpu-model',json.loads(get('lscpu','-J')))
@@ -56,6 +56,16 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for tag in stages[1:]:
         counts=list(map(int,get(w/'scan16',w/'base.so',w/(tag+'.so')).split()));assert counts[0]==5242880 and counts[1]>0
         terminal[tag]=counts;save('scan16-domain',terminal)
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'records16.cpp','-ldl','-o',w/'records16')
+    domain={}
+    for tag in stages[1:]:
+        counts=list(map(int,get(w/'records16',w/'base.so',w/(tag+'.so')).split()))
+        assert counts[0]==31457280 and counts[1]>0
+        domain[tag]=counts
+    save('records16',domain)
+    gen=w/'generate-fixed16'
+    run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',base/'suite/synctools/x86_simple_output.cpp',lib,'-o',gen)
+    assert sp.check_output([gen,'--fixed16'])==(base/'arch/X86/X86GenFixed16Output.inc').read_bytes()
     matrix={}
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'compare.cpp','-ldl','-o',w/'checked')
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'real-full.cpp','-ldl','-o',w/'real-full')
@@ -109,6 +119,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     if platform.machine()=='x86_64':
         from firmware_inputs import firmware
         fw,ix,receipt=firmware(w,stages)
+        assert receipt==json.loads((r/'qualified-firmware.json').read_bytes())['x86_64']
         save('firmware',receipt)
         for mode in range(3):cases['seabios16/'+str(mode)]=(mode,fw,ix,'16')
         for tag in stages[1:]:
