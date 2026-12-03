@@ -26,7 +26,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
             exe=w/(stem+'-'+stage)
             run('clang++',w/obj,archive,ice,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
     images={}
-    stages=('base','writer','indexed','combined')
+    stages=('base','word','width')
     for tag in stages:
         if tag!='base':
             patch=r/(tag+'.patch');assert sha(patch)==src[tag]['sha256'];run('git','-C',base,'read-tree','--reset','-u',src['base']['tree'])
@@ -37,18 +37,32 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         names=get('ar','t',lib).splitlines();members={k:hashlib.sha256(sp.check_output(['ar','p',lib,k])).hexdigest() for k in names}
         if tag=='base':ref=members
         diff=sorted(k for k in names if ref[k]!=members[k])
-        want=(['X86ATTRegisterOutput.c.o'] if tag in ('writer','combined') else [])+(['X86Vex3MemoryOutput.c.o'] if tag in ('indexed','combined') else [])
-        assert set(ref)==set(members) and diff==sorted(want),(tag,diff,want)
-        im['changed']=diff;im['layout']={stem:projection(w/(stem+'-'+tag))['helper'] for stem in ('att','score')}
-        dis=get('objdump','-d','--disassemble='+SYMBOL,w/('att-'+tag));assert (('strlen@' in dis) and ('memcpy@' in dis))==(tag in ('base','indexed')),(tag,dis)
-        im['disassembly']=dis;images[tag]=im;save('images',images)
-        if tag in ('base','writer'):
-            commands=read(build/'compile_commands.json');cmd,=[c for c in commands if Path(c['file']).name=='X86ATTInstPrinter.c'];args=shlex.split(cmd['command']);args=args[:args.index('-o')]
-            regs=(base/'arch/X86/X86GenRegisterName.inc').read_text();num=len([v for v in re.search(r'RegAsmOffset\[\]\s*=\s*\{([^}]+)\}',regs)[1].split(',') if v.strip()])
-            exe=w/('verify-'+tag);run(*args,'-I',base,'-DLEGACY_REGS='+str(num),r/'register-stream.c',lib,'-lm','-o',exe,cwd=cmd['directory'])
-            res=json.loads(get(exe));assert res=={'names':340,'states':11206400,'callbacks':4169760};save('stream-'+tag,res)
-    bios,index=inputs(w)
-    for mode in (0,1,2):cases['cpython-pe32/'+str(mode)]=(mode,bios,index,'32')
+        want=[] if tag=='base' else ['X86Vex32Output.c.o']
+        assert diff==want,(tag,diff)
+        commands=read(build/'compile_commands.json')
+        active=[Path(x['file']).name for x in commands if 'X86_I386_REGISTER_TARGET_TEXT' in x['command']]
+        assert active==([] if tag=='base' else ['X86Vex32Output.c'])
+        dis=get('objdump','-dw','--disassemble=tryOutput32',w/('score-'+tag))
+        im.update(changed=diff,assembly_sha256=hashlib.sha256(dis.encode()).hexdigest())
+        save('relative-asm-'+tag,dis);images[tag]=im;save('images',images)
+        module=w/(tag+'.so');run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export-fixed.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',module)
+        if tag=='base':run('clang++','-O2','-std=c++17','-I',r,'-I',base/'include',r/'relative.cpp','-ldl','-o',w/'guard-relative')
+        for route in (0,1):
+            record=get(w/'guard-relative',w/'base.so',module,str(route)).splitlines()[-1].split();assert record==['total','2931552','0','1729920'],(tag,route,record)
+    import static_pe32,struct,zipfile
+    from io import BytesIO
+    package=sp.check_output(['curl','-fsSL','--retry','4','--retry-all-errors','--max-time','180',static_pe32.URL]);assert hashlib.sha256(package).hexdigest()==static_pe32.PACKAGE
+    faces={}
+    with zipfile.ZipFile(BytesIO(package)) as z:
+        for label,(member,digest,length,section) in static_pe32.FILES.items():
+            raw=z.read(member);assert hashlib.sha256(raw).hexdigest()==digest;pe=struct.unpack_from('<I',raw,0x3c)[0];opt=pe+24;off=opt+struct.unpack_from('<H',raw,pe+20)[0];n=struct.unpack_from('<H',raw,pe+6)[0];pos,=[i for i in range(off,off+n*40,40) if raw[i:i+8].rstrip(bytes(1))==b'.text'];vs,rva,rs,a=struct.unpack_from('<4I',raw,pos+8);code=raw[a:a+min(vs,rs)];assert len(code)==length and hashlib.sha256(code).hexdigest()==section
+            f=w/(label+'.bin');f.write_bytes(code);ix=w/(label+'.tsv');ip=rva+struct.unpack_from('<I',raw,opt+28)[0];ix.write_text(f'0 {length} {ip}\n')
+            audit=get(w/'score-base','audit','0','1',f,ix,'32')
+            assert all(get(w/('score-'+n),'audit','0','1',f,ix,'32')==audit for n in stages)
+            faces[label]=dict(bytes=length,sha256=section,address=ip,audit=audit)
+            for mode in (0,1,2):cases[label+'/'+str(mode)]=(mode,f,ix,'32')
+    save('complete-pe32',faces)
+
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     paths={s:FixedProgram(w,s,save) for s in ('att','score')}
     timed={}
@@ -67,11 +81,11 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
                 q=block.setdefault(k,[0,0]);q[0]+=v[0];q[1]+=v[1]
             blocks.append(block)
         timed[key]=dict(reps=reps,blocks=blocks,expected=expected);save('timings',timed)
-    for sample in ('putty-32-0.85','cpython-pe32','libmvec-amd64','openssl-ifma','libssl3t64-i386','jpeg-avx2-i386'):
-        for mode in (1,2):
-            for engine in ('private','capstone'):measure('att',engine,sample,mode)
-    for sample in ('putty-32-0.85','openssl-ifma','cpython-pe32','libmvec-amd64'):
-        for mode in range(3):measure('score','private',sample,mode)
-    assert len(timed)==36
+    for sample in ('cpython-pe32','sqlite-pe32','bzip2-pe32','lzma-pe32','putty-32-0.85','putty-complete','libmvec-amd64','openssl-ifma','libssl3t64-i386','jpeg-avx2-i386'):
+        for mode in (1,2):measure('score','private',sample,mode)
+    for sample in ('cpython-pe32','putty-32-0.85','putty-complete','jpeg-avx2-i386'):
+        for mode in (1,2):measure('att','private',sample,mode)
+    for sample in ('cpython-pe32','putty-32-0.85','libmvec-amd64'):measure('score','private',sample,0)
+    assert len(timed)==31
     save('complete',dict(complete=True,source=src,isa=platform.machine(),cases=len(timed),cpu=json.loads(get('lscpu','-J'))))
 

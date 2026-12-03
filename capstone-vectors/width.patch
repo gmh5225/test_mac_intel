@@ -1,0 +1,51 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f86fd189ebc7af59a2b3d17696f264899c3ae16a..b41fb62b844ef06942845509bede4a27af081307 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1213,7 +1213,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CHECK_EVEX_WRITEMASK>")
+         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS;X86_I386_REGISTER_TARGET_TEXT>")
+         set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_MODRM_PLANS>")
+         # The i386 base-memory reader has already determined its SIB and displacement lengths.
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 643d6ae35fcf03d84a41b60b3b5615303f737c78..81c2743e5d143154fe4730cd00fb9df8a063b102 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -15,7 +15,13 @@
+  * the zero-filled tail to copy its significant digits directly to op_str. */
+ static void writeRelativeHex(char *out, uint64_t value)
+ {
++#if defined(X86_I386_REGISTER_TARGET_TEXT) && !X86_FIXED_WIDE
++	/* The i386 target has already wrapped to 32 bits. */
++	const uint32_t target = (uint32_t)value;
++	const uint64_t big = __builtin_bswap32(target);
++#else
+ 	const uint64_t big = __builtin_bswap64(value);
++#endif
+ 	const __m128i bytes = _mm_loadl_epi64((const __m128i *)(const void *)&big);
+ 	const __m128i nibbles = _mm_and_si128(
+ 		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
+@@ -24,11 +30,19 @@ static void writeRelativeHex(char *out, uint64_t value)
+ 	const __m128i ascii = _mm_add_epi8(
+ 		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
+ 		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
++#if defined(X86_I386_REGISTER_TARGET_TEXT) && !X86_FIXED_WIDE
++	uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii);
++	if (target < UINT32_C(0x10000000))
++		digits >>= 8 * (CountLeadingZeros_32(target) / 4);
++	memcpy(out, "0x", 2);
++	memcpy(out + 2, &digits, sizeof(digits));
++#else
+ 	char digits[32];
+ 	_mm_storeu_si128((__m128i *)(void *)digits, ascii);
+ 	_mm_storeu_si128((__m128i *)(void *)(digits + 16), _mm_setzero_si128());
+ 	memcpy(out, "0x", 2);
+ 	memcpy(out + 2, digits + CountLeadingZeros_64(value) / 4, 16);
++#endif
+ }
+ #define X86_FIXED_RELATIVE_HEX writeRelativeHex
+ #endif
