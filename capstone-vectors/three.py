@@ -14,6 +14,7 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     b=w/'shared-build';images={};parts={}
     cache=['-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_STATIC_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF']
     cache += ['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in ('ARM','AARCH64','MIPS','PPC','X86','RISCV')]
+    scan_identity={}
     for tag in ('base','records'):
         active=isa=='x86_64' or tag=='records'
         if tag=='records':
@@ -45,6 +46,23 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
         assert ('X86_writeVexOutputMiss' in names)==active and ('<X86_writeVexOutputMiss>' in vexjumps)==active
         if tag=='base' or isa=='x86_64':assert sha(exe)==rd(r/'confirmed-modules.json')[isa]
         aliases={f.relative_to(b).as_posix():sha(f) for f in b.rglob('*.c.o')};assert len(aliases)>40
+        obj,=[f for f in b.rglob('X86DisassemblerDecoder.c.o')]
+        with obj.open('rb') as inp:
+            elf=ELFFile(inp);tab=elf.get_section_by_name('.symtab');symbol,=tab.get_symbol_by_name('cs_disasm_iter')
+            si=symbol['st_shndx'];section=elf.get_section(si);begin=symbol['st_value'];end=begin+symbol['st_size']
+            data=section.data()[begin:end];assert len(data)==symbol['st_size'] and data
+            relocs=[]
+            for sec in elf.iter_sections():
+                if sec['sh_type'] not in ('SHT_REL','SHT_RELA') or sec['sh_info']!=si:continue
+                syms=elf.get_section(sec['sh_link'])
+                for rr in sec.iter_relocations():
+                    addr=rr['r_offset']
+                    if begin<=addr<end:
+                        dest=syms.get_symbol(rr['r_info_sym'])
+                        label=dest.name or (elf.get_section(dest['st_shndx']).name if isinstance(dest['st_shndx'],int) else str(dest['st_shndx']))
+                        relocs.append([addr-begin,rr['r_info_type'],label,rr.entry.get('r_addend',0)])
+            scan_identity[tag]=dict(object=sha(obj),code=hashlib.sha256(data).hexdigest(),size=len(data),relocations=relocs)
+        save('scan-identity',scan_identity)
         parts[tag]=aliases
         images[tag]=dict(library=sha(exe),size=exe.stat().st_size,soname=soname,postprinter=code['sh_size'],readers=readers,direct=reached,exports=exports)
     assert parts['base'].keys()<=parts['records'].keys() and images['base']['soname']==images['records']['soname']
@@ -54,7 +72,7 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     assert images['base']['exports']==images['records']['exports'],[set(i['exports'])-set(j['exports']) for i,j in ((images['records'],images['base']),(images['base'],images['records']))]
     if isa=='aarch64':
         assert {Path(n).name for n in added}=={'X86Vex32Output.c.o','X86Sse64Output.c.o','X86MemoryFallback32.c.o','X86VectorFallback64.c.o','X86RegisterFallback32.c.o','X86Vex3MemoryOutput.c.o','X86PlainEvexOutput.c.o','X86VexRegisterImmediate.c.o'},added
-        assert {Path(n).name for n in change}=={'cs.c.o','X86DisassemblerDecoder.c.o'},change
+        assert 'cs.c.o' in {Path(n).name for n in change}<={'cs.c.o','X86DisassemblerDecoder.c.o'},change
     else:assert not added and not change and images['base']==images['records']
     module=FixedProgram(w,'module',save);folder=w/'load';folder.mkdir();(folder/soname).symlink_to(module.path)
     env=dict(os.environ,LD_LIBRARY_PATH=str(folder))

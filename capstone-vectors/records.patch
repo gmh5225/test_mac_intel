@@ -20,3 +20,75 @@ index f86fd189ebc7af59a2b3d17696f264899c3ae16a..05ae713e753a688973f8a09d2090e8f3
              list(APPEND capstone_x86_readers ${capstone_x86_scan})
              set_property(SOURCE ${capstone_x86_scan} arch/X86/X86DisassemblerDecoder.c
                  APPEND PROPERTY COMPILE_DEFINITIONS X86_SHARED_PACKED_SCAN)
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index bb9b70a25d0efbce49dce74d5c99775480233bf6..d36eb9f98aaf4e399408ac0d24d9e3cdc87694d8 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -41,7 +41,8 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ #ifdef X86_I386_SHARED_IMMEDIATE
+ 	/* All register and memory miss handlers below produce Intel syntax. */
+ 	if (handle->printer != X86_Intel_printInst)
+-		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++		return cs_decode_full_insn(handle, code, size, insn, insn_size,
++					   cs_output_miss_request(batch));
+ #endif
+ 	const unsigned opcode = code[0];
+ 	switch (opcode) {
+diff --git a/arch/X86/X86RegisterFallback32.c b/arch/X86/X86RegisterFallback32.c
+index 06b4e1d85739375ed4bc76d82453c70b863476a0..3831e54a1185fe8ec129690c1666ae578118b549 100644
+--- a/arch/X86/X86RegisterFallback32.c
++++ b/arch/X86/X86RegisterFallback32.c
+@@ -78,7 +78,8 @@ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+ 		}
+ #endif
+ 	}
+-	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++	return cs_decode_full_insn(handle, code, size, insn, insn_size,
++				   cs_output_miss_request(batch));
+ }
+ #endif
+ #endif
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 683192191a1a9c203946de50cbcc4f8342365eda..7ee9a0a83a51687a098c89b44d858456636fc350 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -288,7 +288,8 @@ fallback:
+ 		return cs_decode_full_insn_body(handle, code, size, insn,
+ 						insn_size, batch);
+ #endif
+-	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++	return cs_decode_full_insn(handle, code, size, insn, insn_size,
++				   cs_output_miss_request(batch));
+ }
+ #endif
+ #endif
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 4d95d8b0221f0041899f2a433d3d168f35b31024..c6527e53da1d70ac5896f7d3f724047e73ba16ee 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -31,10 +31,25 @@ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
+  * reader call the same full decoder with the ordinary iterator request. */
+ #ifdef CAPSTONE_X86_PUBLIC_FIXED_RECORD
+ typedef uint8_t cs_record_request;
++/* The mixed AArch64 iterator already passes false on each public record.
++ * Mark a return from the fixed reader separately so its miss cannot retry it. */
++#if defined(CAPSTONE_SHARED_X86_READERS) && defined(__aarch64__)
++enum { CS_RECORD_PUBLIC_ITER = 0, CS_RECORD_AFTER_FIXED = 2 };
++#else
+ enum { CS_RECORD_PUBLIC_ITER = 2 };
++#endif
+ #else
+ typedef bool cs_record_request;
+ #endif
++static inline cs_record_request cs_output_miss_request(bool batch)
++{
++#if defined(CAPSTONE_SHARED_X86_READERS) && defined(__aarch64__) && defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
++	return batch ? true : CS_RECORD_AFTER_FIXED;
++#else
++	return batch;
++#endif
++}
++
+ #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
+ CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
+ 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);

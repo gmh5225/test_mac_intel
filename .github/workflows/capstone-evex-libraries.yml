@@ -1,7 +1,7 @@
-name: Measure AArch64 native shared x86 text plus the original public scan with byte-identical x86-64 controls
+name: Compare AArch64 native Intel output with unmodified iterator call arguments and exact scan machine-code and relocation checks
 on:
   push:
-    branches: [codex/armhost-scan-and-native-text]
+    branches: [codex/arm-iterator-scan-identity]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: armhost-scan-and-native-text-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: arm-iterator-scan-identity-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

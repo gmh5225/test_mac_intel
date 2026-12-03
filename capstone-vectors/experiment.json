@@ -267,7 +267,7 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Isolate native Intel output on AArch64 while keeping the original scan algorithm and changing only the iterator request tag for text and retaining exact x86-64 shared and static archives.",
+  "criteria": "Keep the original scanner object on mixed AArch64, audit all generic returns, and compare public Intel, AT&T and foreign outputs with identical x86 and static controls.",
   "previous_tree": "a05d4efb2f31fbca4619197d8d00fcbbec4d84ec",
   "base_commit": "b58617ec8e60a41d8ec330d344e6e25027dde9d4",
   "source_patch_sha256": "15faa29b76b70358dc5ba7ab52f71270a45d1929b22a63587bc4b2133d434dec"
