@@ -1,0 +1,30 @@
+{
+  "aarch64": {
+    "base": {
+      "archive": "17e80607aab32eaa9ef01a4c843c7ddbb92bfa42034c4d67ac3e022600d912b8",
+      "tree": "173f600e140638a92ce5b631d6b8555e1bfc6bb3",
+      "score": "0e14c10b44cc1f5686f34d061897091dc158af8f64ab1261153af13f20468d7d",
+      "att": "a4b6459c18034f7b3379df6130510d48db9a449a5d9e6b4bc5ee67176e9a5edd"
+    },
+    "plans": {
+      "archive": "17e80607aab32eaa9ef01a4c843c7ddbb92bfa42034c4d67ac3e022600d912b8",
+      "tree": "61297ce2be3d3bcc13020384f880586bae6c0e15",
+      "score": "0e14c10b44cc1f5686f34d061897091dc158af8f64ab1261153af13f20468d7d",
+      "att": "a4b6459c18034f7b3379df6130510d48db9a449a5d9e6b4bc5ee67176e9a5edd"
+    }
+  },
+  "x86_64": {
+    "base": {
+      "archive": "dc73a3d49b4dc5c361843622104273cbe2a437f450ac34fe81c99e57042af932",
+      "tree": "173f600e140638a92ce5b631d6b8555e1bfc6bb3",
+      "score": "e0b725813c0ea22a1b8d546d2e5e071e3c1b012122726b96fae660bd6298f605",
+      "att": "99a15d081a2647b0bed98341390ff2d02cebde8b1148b12ea7d078bca718034b"
+    },
+    "plans": {
+      "archive": "05c729b1922e8f86c1f4167702424ef050dc4c4ee68de618823e3e18bc51d520",
+      "tree": "61297ce2be3d3bcc13020384f880586bae6c0e15",
+      "score": "4157627c48f2a88096e313b375ebf9d2f85c4d4416885c0d71f7f0b536e50a24",
+      "att": "3ab471cde637055006d6873a2090f4889fee84fdc5561741737877f013d03137"
+    }
+  }
+}

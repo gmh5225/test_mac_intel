@@ -5,14 +5,22 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*args):sp.run(args,check=True)
     def get(*args,env=None):return sp.check_output(args,text=True,env=env).strip()
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','standard','preserved')
+    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','plans')
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
+    mixed_lib=lib
+    mixed_images={}
     for stage in stages:
         if stage=='base':baseline_tree=get('git','-C',base,'write-tree')
         else:
             get('git','-C',base,'read-tree','--reset','-u',baseline_tree)
             f=r/(stage+'.patch');assert sha(f)==src[stage]['sha256'];get('git','-C',base,'apply','--index',f)
         assert get('git','-C',base,'write-tree')==src[stage]['tree']
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        run('clang++',w/'driver.o',mixed_lib,ice_lib,*flags,'-o',w/'mixed-test')
+        mixed_images[stage]=dict(archive=sha(mixed_lib),score_program=sha(w/'mixed-test'))
+        expect=json.loads((r/'base-images.json').read_bytes())[platform.machine()]
+        assert all(mixed_images[stage][k]==expect[k] for k in mixed_images[stage]),(stage,mixed_images,expect)
+        save('mixed-images',mixed_images)
         run('cmake','-G','Ninja','-S',base,'-B',p,'-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_X86_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
         run('cmake','--build',p,'--target','capstone_static','--parallel','4')
         cmds=json.loads((p/'compile_commands.json').read_bytes());row=next(x for x in cmds if x['file'].endswith('/X86Vex32Output.c'));assert 'X86_I386_MODRM_PLANS' in row['command'] and 'CAPSTONE_X86_ONLY' in row['command']
@@ -23,8 +31,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run('clang','-O2','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'.so'))
     assert images['base']==json.loads((r/'standalone-base.json').read_bytes())[platform.machine()]
     deltas={tag:sorted(n for n in objects['base'] if objects['base'][n]!=objects[tag][n]) for tag in stages[1:]}
-    for tag in stages[1:]:
-        assert set(objects['base'])==set(objects[tag]) and deltas[tag] and set(deltas[tag])<={'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o','cs.c.o'},(tag,deltas)
+    assert images==json.loads((r/'qualified-images.json').read_bytes())[platform.machine()],images
+    assert set(objects['plans'])==set(objects['base'])
+    expected={'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o'} if platform.machine()=='x86_64' else set()
+    assert set(deltas['plans'])==expected,deltas
     save('deltas',deltas);save('images',images)
     assembly={}
     for tag in stages:
@@ -39,6 +49,20 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             env=dict(os.environ,MODRM_PUBLIC='1') if api=='public' else os.environ
             vals=list(map(int,get(w/'pairs',w/'base.so',w/(tag+'.so'),env=env).split()))
             assert vals[0]==10616832 and min(vals)>0;proof[tag+'/'+api]=vals
+    matrix={}
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'compare.cpp','-ldl','-o',w/'checked')
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'real-full.cpp','-ldl','-o',w/'real-full')
+    for tag in stages[1:]:
+        match=(w/'base.so',w/(tag+'.so'))
+        options=json.loads(get(w/'checked',*match,'options'));assert options['records']==28375 and options['callback_events']==6
+        results={}
+        for fixture in ('putty-32-0.85','putty-64-0.85','jpeg-avx2-i386','libssl3t64-i386','libmvec-amd64','openssl-ifma'):
+            _,raw,idx,bits=cases[fixture+'/1']
+            for style in range(8):
+                nums=list(map(int,get(w/'real-full',*match,raw,idx,bits,str(style)).split()));assert nums[0]>0
+                results[fixture+'/'+str(style)]=nums
+        matrix[tag]=dict(records=results,options=options);save('real-options',matrix)
+    original_cases=dict(cases)
     # Verify the complete PE32 image before taking its real-mode entry through DOS exit.
     import struct
     pe=w/'putty-32-0.85.exe'
@@ -77,4 +101,36 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                             val=block.setdefault(tag,[0,0]);val[0]+=v[0];val[1]+=v[1]
                         blocks.append(block)
                     timings[key]=dict(reps=reps,digest=want,blocks=blocks);save('timings',timings)
+    reference=json.loads((r/'reference-spans.json').read_bytes())[platform.machine()]
+    spans={}
+    for case,(mode,data,index,bits) in original_cases.items():
+        if mode:continue
+        rows=get(w/'score-plans','audit','0','1',data,index,bits)
+        decoded=[list(map(int,line.split())) for line in rows.splitlines()]
+        assert all(z[3]==z[4] and z[1]==z[5] for z in decoded)
+        spans[case]=[hashlib.sha256(rows.encode()).hexdigest(),len(decoded),sum(z[4] for z in decoded)]
+    assert spans==reference;save('spans',spans)
+    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
+    target=FixedProgram(w,'score',save);out={}
+    for case,(mode,data,index,bits) in original_cases.items():
+        engines=('capstone','private','iced','fast') if mode else ('capstone','private','iced')
+        tags=[(engine,copy) for engine in engines for copy in ('','-copy')]
+        def visit(tag,reps):
+            engine,copy=tag
+            exe=target.select('plans'+copy)
+            return list(map(int,get('setarch',platform.machine(),'-R',exe,engine,str(mode),str(reps),data,index,bits).split()))
+        once={t:visit(t,1) for t in tags}
+        assert len({tuple(a[2:5]) for a in once.values()})==1
+        reps=max(1,math.ceil(5e6/min(a[0] for a in once.values())))
+        hashes={t:visit(t,reps)[2:] for t in tags}
+        assert all(hashes[t]==hashes[(t[0],'')] for t in tags)
+        blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+case)
+        for _ in range(17):
+            rng.shuffle(tags);block={}
+            for tag in tags+tags[::-1]:
+                sample=visit(tag,reps);assert min(sample[:2])>0 and sample[2:]==hashes[tag]
+                val=block.setdefault(''.join(tag),[0,0]);val[0]+=sample[0];val[1]+=sample[1]
+            blocks.append(block)
+        out[case]=dict(reps=reps,checks={e:hashes[(e,'')] for e in engines},blocks=blocks)
+        save('iced-timings',out)
     save('complete',dict(complete=True,stages=stages,source=src,isa=platform.machine(),cases=len(timings),images=images,encoding_checks=proof,iced=m['iced_revision']))
