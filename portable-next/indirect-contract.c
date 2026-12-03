@@ -1,46 +1,61 @@
 #include <capstone/capstone.h>
 #include <stdio.h>
+#include <stdint.h>
 
 int main(void)
 {
-    static const x86_reg regs[] = { X86_REG_EAX, X86_REG_ECX, X86_REG_EDX,
-        X86_REG_EBX, X86_REG_ESP, X86_REG_EBP, X86_REG_ESI, X86_REG_EDI };
-    csh handle;
-    if (cs_open(CS_ARCH_X86, CS_MODE_32, &handle) != CS_ERR_OK ||
-        cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) != CS_ERR_OK)
-        return 1;
-    cs_insn *insn = cs_malloc(handle);
-    if (!insn)
-        return 2;
-    for (unsigned jump = 0; jump < 2; ++jump) {
-        for (unsigned reg = 0; reg < 8; ++reg) {
-            const uint8_t code[] = {0xff, (uint8_t)((jump ? 0xe0 : 0xd0) | reg)};
-            for (size_t size = 0; size <= sizeof(code); ++size) {
-                const uint8_t *cursor = code;
-                uint64_t ip = 0x1000;
-                size_t left = size;
-                bool decoded = cs_disasm_iter(handle, &cursor, &left, &ip, insn);
-                if (decoded != (size == sizeof(code)) || left != (decoded ? 0 : size) ||
-                    cursor != code + (decoded ? size : 0) || ip != 0x1000 + (decoded ? size : 0))
-                    return 3;
-                if (!decoded)
-                    continue;
-                if (insn->id != (jump ? X86_INS_JMP : X86_INS_CALL) || insn->size != 2)
-                    return 4;
-                if (cs_support(CS_SUPPORT_DIET))
-                    continue;
-                const cs_x86 *x = &insn->detail->x86;
-                if (x->encoding.modrm_offset != 1 || x->modrm != code[1] ||
-                    x->addr_size != 4 || x->op_count != 1 ||
-                    x->operands[0].type != X86_OP_REG || x->operands[0].reg != regs[reg] ||
-                    x->operands[0].size != 4 || x->operands[0].access != CS_AC_READ) {
-                    fprintf(stderr, "Unexpected indirect target for ModR/M %02x\n", code[1]);
-                    return 5;
+    const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
+    unsigned mismatches = 0, wrong = 0, checked = 0;
+    for (unsigned m = 0; m < 3; ++m) {
+        csh h;
+        if (cs_open(CS_ARCH_X86, modes[m], &h) != CS_ERR_OK ||
+            cs_option(h, CS_OPT_DETAIL, CS_OPT_ON) != CS_ERR_OK)
+            return 1;
+        cs_insn *insn = cs_malloc(h);
+        if (!insn) return 1;
+        for (unsigned jump = 0; jump < 2; ++jump) {
+            for (unsigned mod = 0; mod < 4; ++mod) {
+                for (unsigned rm = 0; rm < 8; ++rm) {
+                    uint8_t code[8] = { 0xff,
+                        (uint8_t)((mod << 6) | (jump ? 0x20 : 0x10) | rm) };
+                    const uint8_t *pos = code;
+                    size_t left = sizeof(code);
+                    uint64_t ip = 0x1000;
+                    if (!cs_disasm_iter(h, &pos, &left, &ip, insn) ||
+                        insn->id != (jump ? X86_INS_JMP : X86_INS_CALL) ||
+                        insn->size < 2 || pos != code + insn->size ||
+                        ip != UINT64_C(0x1000) + insn->size ||
+                        left != sizeof(code) - insn->size)
+                        return 2;
+                    unsigned length = insn->size;
+                    if (!cs_support(CS_SUPPORT_DIET)) {
+                        const cs_x86 *x = &insn->detail->x86;
+                        if (x->op_count != 1 || x->modrm != code[1] ||
+                            x->encoding.modrm_offset != 1 ||
+                            x->operands[0].size != (2u << m) ||
+                            x->operands[0].type != (mod == 3 ? X86_OP_REG : X86_OP_MEM)) {
+                            fprintf(stderr,"Unexpected indirect form %u/%02x\n", m, code[1]);return 3;
+                        }
+                        if (x->operands[0].access != CS_AC_READ) {
+                            mismatches |= 1u << (m * 4 + jump * 2 + (mod == 3)); ++wrong;
+                        } else if (mod == 3) {
+                            cs_regs reads, writes;
+                            uint8_t nr, nw;
+                            if (cs_regs_access(h,insn,reads,&nr,writes,&nw) != CS_ERR_OK) return 4;
+                            unsigned n = 0;
+                            while (n < nr && reads[n] != x->operands[0].reg) ++n;
+                            if (n == nr) return 5;
+                        }
+                    }
+                    pos = code; left = length - 1; ip = 0x1000;
+                    if (cs_disasm_iter(h,&pos,&left,&ip,insn) || pos != code ||
+                        left != length-1 || ip != 0x1000) return 6;
+                    ++checked;
                 }
             }
         }
+        cs_free(insn,1);cs_close(&h);
     }
-    cs_free(insn, 1);
-    cs_close(&handle);
+    printf("%u %u %u\n",checked,mismatches,wrong);
     return 0;
 }

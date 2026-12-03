@@ -6,7 +6,7 @@ def run(*a):sp.run(a,check=True)
 def save(n,v):(ev/(n+'.json')).write_text(json.dumps(v,indent=2)+'\n')
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
 spec=rd(r/'fixtures.json');packed=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/x86-text.zlib']);assert hashlib.sha256(packed).hexdigest()==spec['packed_sha256']
-w=Path(tempfile.mkdtemp());results={}
+w=Path(tempfile.mkdtemp());results={};observed_indirect={}
 eligible=profile=='clang' and host=='x86_64' and sys.platform.startswith('linux')
 cache=['-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
 cache+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'])[profile]
@@ -24,7 +24,16 @@ def clients(directory,kind,sample):
             library=directory/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
             run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',r/inputfile,library,'-lm','-Wl,-rpath,'+str(directory),'-o',exe)
         out=get(exe,*([sample] if name=='real' else []))
-        if name=='real':
+        if name=='indirect':
+            result=list(map(int,out.split()))
+            mask=sum(1<<i for i in (3,5,7,8,9,11))
+            # One memory row covers three memory ModR/M classes. Each register row covers eight registers.
+            want=[192,mask,64] if profile=='reduced' and tag=='base' else [192,0,0]
+            assert result==want,(profile,tag,kind,result,want)
+            observed_indirect.setdefault(tag,{}).setdefault(shape,{})[kind]=result
+            save('indirect-measurements',observed_indirect)
+            answers[name]=True
+        elif name=='real':
             values=list(map(int,out.split()));assert values[0]>70000 and min(values[:3])>0
             answers[name]=values
         else:answers[name]=True
