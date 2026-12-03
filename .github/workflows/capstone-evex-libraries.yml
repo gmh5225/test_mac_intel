@@ -1,7 +1,7 @@
-name: Confirm packed RISC-V tied operands in standalone archives and require mixed binaries and all PE32 consumers to match their shipped bytes
+name: Validate RISC-V standalone AArch64-host timing and prove all mixed outputs and x86-hosted standalone images unchanged
 on:
   push:
-    branches: [codex/riscv-standalone-tie-validation]
+    branches: [codex/riscv-armhost-performance]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-standalone-tie-validation-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-armhost-performance-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

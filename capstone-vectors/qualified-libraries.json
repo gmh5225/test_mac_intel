@@ -19,7 +19,8 @@
         "client": "555228bd4dc4b8be1ab896a276a11ed2bc13ef4172c052c4b0b5cb34e9c59472",
         "member": "d694f7b4f9c9ebde816afb41279afb56f66fe671e9c23c76a75b88afa51f4424"
       }
-    }
+    },
+    "dso": "9cef2c0aa72e7a35210ea7a9e0dea7a71cd635818cd28a17b71bb18e4b57b0c7"
   },
   "x86_64": {
     "mixed": {
@@ -37,10 +38,11 @@
         "member": "2fec22b5f67d6042a543f7148fe88df534e594d609fe9f56109d67900663d27a"
       },
       "records": {
-        "archive": "5c1640d61bf567c6b4248473aa7b22e965f0c84280e3f97a87d7c182cf9ac8bf",
-        "client": "357c953b70fd86bb96c08a6ff6f83924899dc3273495a41204e024ccf68c5204",
-        "member": "a28d6a36aad0d5524d8624e189f5787416506a71209b7867bd83e78e9c18f6e1"
+        "archive": "7cf2b58db061107a26ec4a97eda48cbbec4f1f1833048b3d6c2d2842b7bd73f6",
+        "client": "494ff887cacf9b296650398743fe8d8c9d1b550667d96394319ff9fc78f2b04c",
+        "member": "2fec22b5f67d6042a543f7148fe88df534e594d609fe9f56109d67900663d27a"
       }
-    }
+    },
+    "dso": "6c95936087544e28ead58bffe17a18cfe4163bda616fa70a9d4aaab89d36beb1"
   }
 }

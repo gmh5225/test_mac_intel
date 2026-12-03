@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 11c3f0f63536fa03786dee8d603b39c59e31e7e2..ab6d5bc3d4ef15bb53bfcf8538184e4fea4a1053 100644
+index f14d9733d17403a4168fefa09155fdc6e8e30464..1cec8b2bf9d9ad619718c5d3dac3db76defdc355 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -243,6 +243,12 @@ endif()
@@ -9,7 +9,7 @@ index 11c3f0f63536fa03786dee8d603b39c59e31e7e2..ab6d5bc3d4ef15bb53bfcf8538184e4f
 +    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
 +       AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
 +       AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
-+       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
++       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
 +        add_compile_definitions("$<$<CONFIG:Release>:RISCV_PACKED_WRITEBACK>")
 +    endif()
      # In the dedicated static library, these compilers inline the expansion's

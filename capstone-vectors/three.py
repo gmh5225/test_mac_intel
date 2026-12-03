@@ -34,11 +34,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert 'RISCVDisassembler.c.o' in members and 'X86DisassemblerDecoder.c.o' not in members
         if tag=='base':original=members
         else:
-            solo_delta={n for n in members if members[n]!=original[n]};assert set(original)==set(members) and 'RISCVDisassembler.c.o' in solo_delta and solo_delta<={'RISCVDisassembler.c.o','MCInst.c.o'},solo_delta
+            solo_delta={n for n in members if members[n]!=original[n]};assert set(original)==set(members) and (('RISCVDisassembler.c.o' in solo_delta and solo_delta<={'RISCVDisassembler.c.o','MCInst.c.o'}) if isa=='aarch64' else not solo_delta),solo_delta
         solo=w/('solo-'+tag);run('clang++','-O3','-std=c++17','-I',base/'include',r/'public-only.cpp',archlib,*flags,'-o',solo);shutil.copyfile(solo,w/(solo.name+'-copy'))
         run('clang','-shared','-fPIC','-Wl,--whole-archive',archlib,'-Wl,--no-whole-archive','-lm','-o',w/('solo-'+tag+'.so'))
         solo_images[tag]=dict(archive=sha(archlib),client=sha(solo),member=members['RISCVDisassembler.c.o'])
         qualified=json.loads((r/'qualified-libraries.json').read_bytes())[platform.machine()]
+        shared=w/'mixed-shared-build'
+        shared_flags=['-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_STATIC_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF']
+        run('cmake','-G','Ninja','-S',base,'-B',shared,*shared_flags,*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in ('ARM','AARCH64','MIPS','PPC','X86','RISCV')])
+        run('cmake','--build',shared,'--target','capstone_shared','--parallel','4')
+        dso,=[f for f in shared.rglob('libcapstone.so*') if f.is_file() and not f.is_symlink()]
+        img['dso']=sha(dso);assert img['dso']==qualified['dso'],(tag,isa,img['dso'],qualified['dso'])
         for key in ('archive','score','att','api'):assert img[key]==qualified['mixed'][key],(tag,key)
         assert solo_images[tag]==qualified['solo'][tag],(tag,solo_images[tag],qualified['solo'][tag])
         asm=get('objdump','-d','--disassemble=RISCV_LLVM_getInstruction',w/('api-'+tag));assert 'RISCV_LLVM_getInstruction>:' in asm
@@ -52,7 +58,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert int(get(w/'membership'))==4915200
         unit=base/'tests/unit/writeback_postprocess.c'
         for arch,library in [('RISCV',lib),('RISCV',archlib),('ARM',lib)]:
-            run(*cc,*(['-DRISCV_PACKED_WRITEBACK'] if tag=='records' and library==archlib else []),'-DWRITEBACK_TEST_'+arch,unit,library,'-lm','-o',w/'oracle')
+            run(*cc,*(['-DRISCV_PACKED_WRITEBACK'] if tag=='records' and library==archlib and isa=='aarch64' else []),'-DWRITEBACK_TEST_'+arch,unit,library,'-lm','-o',w/'oracle')
             run(w/'oracle')
         asm=get('objdump','-d','--disassemble=MCInst_handleWriteback',w/('api-'+tag))
         assert 'MCInst_handleWriteback>:' in asm
