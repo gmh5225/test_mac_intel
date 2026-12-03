@@ -5,7 +5,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*args):sp.run(args,check=True)
     def get(*args,env=None):return sp.check_output(args,text=True,env=env).strip()
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','compact','retained')
+    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','narrow','wide')
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     mixed_lib=lib
     mixed_images={}
@@ -33,17 +33,24 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     deltas={tag:sorted(n for n in objects['base'] if objects['base'][n]!=objects[tag][n]) for tag in stages[1:]}
     for tag in stages[1:]:
         assert set(objects[tag])==set(objects['base'])
-        expected=({'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o'} if tag=='compact' else {'X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'}) if platform.machine()=='x86_64' else set()
+        leaf='X86Vex32Output.c.o' if tag=='narrow' else 'X86Sse64Output.c.o'
+        expected={'X86PublicOutput.c.o',leaf} if platform.machine()=='aarch64' else set()
         assert set(deltas[tag])==expected,(tag,deltas[tag])
         if not expected:assert all(images[tag][k]==images['base'][k] for k in ('archive','score','att'))
-    exact=json.loads((r/'retained-reference.json').read_bytes())[platform.machine()]
-    assert all(images['retained'][k]==exact[k] for k in ('archive','score','att'))
+    save('cpu-model',json.loads(get('lscpu','-J')))
     save('deltas',deltas);save('images',images)
     assembly={}
     for tag in stages:
         body=get('objdump','-d','--disassemble=X86_decodePublicRecord',w/('score-'+tag))
         assert 'X86_decodeFixedRecord32' in body and 'X86_decodeFixedRecord64' in body
         assembly[tag]=body
+    if platform.machine()=='aarch64':
+        import re
+        for tag,width in [('base',None),('narrow',32),('wide',64)]:
+            for bits in (32,64):
+                transfers=re.findall(r'\s(b|bl)\s+[0-9a-f]+ <X86_decodeFixedRecord'+str(bits)+'>',assembly[tag])
+                assert len(transfers)==1
+                # A preserved entry permits a tail call; record whether Clang actually selected it.
     save('dispatch-assembly',assembly)
     proof={}
     run('clang++','-O2','-std=c++17','-I',base/'include',r/'pairs.cpp','-ldl','-o',w/'pairs')

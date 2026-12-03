@@ -1,7 +1,7 @@
-name: Validate compact real-mode scan and public text through all ModRM bytes, real Syslinux entry code, PuTTY, SIMD and cross-host controls
+name: Isolate AArch64 register preservation at each fixed writer width on PuTTY, real-mode firmware, OpenSSL, AT&T and unchanged mixed libraries
 on:
   push:
-    branches: [codex/compact-scan-and-public-records]
+    branches: [codex/aarch64-fixed-record-widths]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: compact-scan-and-public-records-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: aarch64-fixed-record-widths-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
