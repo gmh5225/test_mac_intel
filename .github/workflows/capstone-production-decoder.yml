@@ -1,7 +1,7 @@
-name: Measure operandless i386 AVX records independently and with the VEX2 record reader in actual NeverD using source-built LLVM
+name: Measure indexed PowerPC alias lookup in NeverD on four programs and cross-architecture controls with source-built LLVM
 on:
   push:
-    branches: [codex/i386-clear-product]
+    branches: [codex/powerpc-index-product]
 permissions:
   contents: read
 jobs:
@@ -33,7 +33,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: bd157dba7f9d24444a3339ac82acd4efaa925ef4
+          ref: 6a2d0a86058f1668bf8b7dcff9b3f496a4e0a6c3
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -79,6 +79,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-clear-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: powerpc-index-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
