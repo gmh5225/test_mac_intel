@@ -1,7 +1,7 @@
-name: Measure mode-selected VZERO vector counts against the current release and a separate semantic reference on real x86 and non-x86 binaries
+name: Check rare-tail vector-clear mapping on the scoped PE32 source against independent metadata and real programs
 on:
   push:
-    branches: [codex/mode-lookup-programs]
+    branches: [codex/late-map-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: mode-lookup-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: late-map-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -1,234 +1,76 @@
-diff --git a/arch/X86/X86GenMappingCounts.inc b/arch/X86/X86GenMappingCounts.inc
-index 68c19d1465fc77330d7573d2c16fa02a77b119f9..0532f31802675b0285ee56ca86af638cddb18dca 100644
---- a/arch/X86/X86GenMappingCounts.inc
-+++ b/arch/X86/X86GenMappingCounts.inc
-@@ -4,6 +4,9 @@
- #define X86_MAPPING_IMPLICIT_REPAIR (1U << 14)
- 
- #ifdef CAPSTONE_X86_REDUCE
-+#define X86_LEGACY_VECTOR_CLEAR_COUNT 0
-+#define X86_LEGACY_VECTOR_CLEAR_ROWS
-+
- static const uint16_t x86_mapping_counts[] = {
- 	1024, // X86_AAA
- 	1024, // X86_AAD8i8
-@@ -1556,6 +1559,12 @@ static const uint16_t x86_mapping_counts[] = {
- 	1024, // X86_MOVSX16rr32
- };
- #else
-+#define X86_LEGACY_VECTOR_CLEAR_COUNT 2
-+#define X86_VECTOR_CLEAR_WIDE_INDICES { 15034, 15035 }
-+#define X86_LEGACY_VECTOR_CLEAR_ROWS \
-+{ X86_VZEROALL, X86_INS_VZEROALL, 0, { 0 }, { X86_REG_YMM0, X86_REG_YMM1, X86_REG_YMM2, X86_REG_YMM3, X86_REG_YMM4, X86_REG_YMM5, X86_REG_YMM6, X86_REG_YMM7, 0 }, { X86_GRP_AVX, 0 }, 0, 0 }, \
-+{ X86_VZEROUPPER, X86_INS_VZEROUPPER, 0, { 0 }, { X86_REG_YMM0, X86_REG_YMM1, X86_REG_YMM2, X86_REG_YMM3, X86_REG_YMM4, X86_REG_YMM5, X86_REG_YMM6, X86_REG_YMM7, 0 }, { X86_GRP_AVX, 0 }, 0, 0 },
-+
- static const uint16_t x86_mapping_counts[] = {
- 	1024, // X86_AAA
- 	1024, // X86_AAD8i8
-@@ -16708,5 +16717,7 @@ static const uint16_t x86_mapping_counts[] = {
- 	0, // X86_VPMADD52LUQYrr
- 	0, // X86_VPMADD52HUQYrm
- 	0, // X86_VPMADD52HUQYrr
-+	1280, // X86_VZEROALL, 16/32-bit mode
-+	1280, // X86_VZEROUPPER, 16/32-bit mode
- };
- #endif
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 91e5d64b9bede02210563995508c244712375e71..beadb52aa1f5b6b310fc87c53e7ba88293c62a64 100644
+index 91e5d64b9bede02210563995508c244712375e71..0834bf213e4e97a679827b423465c110a84a4e11 100644
 --- a/arch/X86/X86Mapping.c
 +++ b/arch/X86/X86Mapping.c
-@@ -10221,6 +10221,13 @@ const char *X86_group_name(csh handle, unsigned int id)
- #endif
- }
- 
-+#ifndef CAPSTONE_DIET
-+#include "X86GenMappingCounts.inc"
-+#else
-+#define X86_LEGACY_VECTOR_CLEAR_COUNT 0
-+#define X86_LEGACY_VECTOR_CLEAR_ROWS
-+#endif
-+
- #define GET_INSTRINFO_ENUM
- #ifdef CAPSTONE_X86_REDUCE
- #include "X86GenInstrInfo_reduce.inc"
-@@ -10235,9 +10242,13 @@ const insn_map_x86 insns[] = {
- /// full x86 instructions
- const insn_map_x86 insns[] = {
- #include "X86MappingInsn.inc"
-+	X86_LEGACY_VECTOR_CLEAR_ROWS
- };
+@@ -10308,15 +10308,11 @@ static inline unsigned int find_insn_h(cs_struct *h, unsigned int id)
+ #include "X86GenMappingCounts.inc"
  #endif
  
-+/* Only the original opcode rows participate in the sorted binary search. */
-+enum { X86_SORTED_MAPPING_COUNT = ARR_SIZE(insns) - X86_LEGACY_VECTOR_CLEAR_COUNT };
-+
- #ifndef CAPSTONE_DIET
- // in arr, replace r1 = r2
- static void arr_replace(uint16_t *arr, uint8_t max, x86_reg r1, x86_reg r2)
-@@ -10259,7 +10270,7 @@ unsigned int find_insn(unsigned int id)
- {
- 	// binary searching since the IDs are sorted in order
- 	unsigned int left, right, m;
--	unsigned int max = ARR_SIZE(insns);
-+	unsigned int max = X86_SORTED_MAPPING_COUNT;
- 
- 	right = max - 1;
- 
-@@ -10295,18 +10306,47 @@ static inline bool cached_insn_mapping(const cs_struct *h, unsigned int id,
- 	return true;
- }
- 
-+#if X86_LEGACY_VECTOR_CLEAR_COUNT
-+static const uint16_t vector_clear_wide_indices[] = X86_VECTOR_CLEAR_WIDE_INDICES;
-+
-+static inline unsigned int mode_mapping_index(const cs_struct *h, unsigned int i)
-+{
-+	if (h && x86_get_bit_mode(h->mode) != CS_MODE_64) {
-+		for (unsigned int n = 0; n < ARR_SIZE(vector_clear_wide_indices); ++n)
-+			if (i == vector_clear_wide_indices[n])
-+				return X86_SORTED_MAPPING_COUNT + n;
-+	}
-+	return i;
-+}
-+
-+/* Update the two mode-dependent slots without rebuilding either lookup table. */
-+void X86_refresh_mode_mappings(cs_struct *h)
-+{
-+	if (!h->x86_insn_lut)
-+		return;
-+	for (unsigned int n = 0; n < ARR_SIZE(vector_clear_wide_indices); ++n) {
-+		const unsigned int normal = vector_clear_wide_indices[n];
-+		const unsigned int id = insns[normal].id;
-+		if (id <= h->x86_insn_lut_max)
-+			h->x86_insn_lut[id] = ((uint32_t)insns[normal].mapid << 16) |
-+					      mode_mapping_index(h, normal);
-+	}
-+}
-+#endif
-+
- static inline unsigned int find_insn_h(cs_struct *h, unsigned int id)
- {
- 	uint32_t mapping;
- 	if (cached_insn_mapping(h, id, &mapping))
- 		return (unsigned int)(int16_t)(uint16_t)mapping;
- 
-+#if X86_LEGACY_VECTOR_CLEAR_COUNT
-+	return mode_mapping_index(h, find_insn(id));
-+#else
- 	return find_insn(id);
-+#endif
- }
- 
--#ifndef CAPSTONE_DIET
--#include "X86GenMappingCounts.inc"
--#endif
- 
- // given internal insn id, return public instruction info
- void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
-@@ -11241,7 +11281,7 @@ static int binary_search2(const struct insn_reg2 *insns, unsigned int max,
- void X86_build_lookup_tables(cs_struct *h)
+-// given internal insn id, return public instruction info
+-void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
++/* Map a generated opcode through the regular register and group tables. */
++static void map_generated_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
  {
  	unsigned int i;
--	unsigned int max = ARR_SIZE(insns);
-+	unsigned int max = X86_SORTED_MAPPING_COUNT;
- 	unsigned int id_max;
  
- 	CS_ASSERT_RET(h && !h->x86_insn_lut);
-@@ -11266,6 +11306,9 @@ void X86_build_lookup_tables(cs_struct *h)
- 	for (i = 0; i < max; i++)
- 		h->x86_insn_lut[insns[i].id] =
- 			((uint32_t)insns[i].mapid << 16) | i;
-+#if X86_LEGACY_VECTOR_CLEAR_COUNT
-+	X86_refresh_mode_mappings(h);
-+#endif
+-	if (id >= X86_FEATURE_OPCODE_BASE &&
+-	    X86_mapFeatureExtension(insn, id, h->mode))
+-		return;
+-
+ 	if (X86_get_insn_id_no_detail(h, insn, id))
+ 		return;
  
- 	h->x86_insn_reg_lut =
- 		(uint32_t *)cs_mem_calloc(id_max + 1, sizeof(uint32_t));
-@@ -11951,7 +11994,8 @@ typedef struct insn_op {
- 	uint8_t access[6];
- } insn_op;
+@@ -10866,6 +10862,50 @@ implicit_registers_done:
+ 	}
+ }
  
--static const insn_op insn_ops[] = {
-+/* The two mode-specific vector clears have no explicit operands or flags. */
-+static const insn_op insn_ops[ARR_SIZE(insns)] = {
- #ifdef CAPSTONE_X86_REDUCE
- #include "X86MappingInsnOp_reduce.inc"
- #else
-diff --git a/arch/X86/X86Mapping.h b/arch/X86/X86Mapping.h
-index 380faa79b4995be78c747905850b1c025fcb81e3..d5f6938cf7c76a0d8d6bde4b8f701de4fb608748 100644
---- a/arch/X86/X86Mapping.h
-+++ b/arch/X86/X86Mapping.h
-@@ -119,6 +119,9 @@ unsigned short X86_register_map(unsigned short id);
- unsigned int find_insn(unsigned int id);
- 
- void X86_build_lookup_tables(cs_struct *h);
 +#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE)
-+void X86_refresh_mode_mappings(cs_struct *h);
++enum {
++	X86_FIRST_VECTOR_CLEAR = X86_VZEROALL < X86_VZEROUPPER ?
++				       X86_VZEROALL : X86_VZEROUPPER
++};
++
++/* Both vector clears are near the end of the generated opcode range.
++ * Keep the extension lookup and the legacy write correction off the
++ * common mapping path. Standard rows still have a single owner. */
++#if defined(_MSC_VER)
++__declspec(noinline)
++#elif defined(__GNUC__)
++__attribute__((noinline))
 +#endif
- 
- void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci);
- 
-diff --git a/arch/X86/X86Module.c b/arch/X86/X86Module.c
-index 6fcbe3f4925620ed76c9cd1633eb0d4dd4c3b403..194496e72d4310be3d6fe5bc8cad0e524c30a0b7 100644
---- a/arch/X86/X86Module.c
-+++ b/arch/X86/X86Module.c
-@@ -65,6 +65,9 @@ cs_err X86_option(cs_struct *handle, cs_opt_type type, size_t value)
- 		handle->mode = (cs_mode)(value &
- 					 (CS_MODE_16 | CS_MODE_32 | CS_MODE_64 |
- 					  CS_MODE_X86_INTEL | CS_MODE_X86_AMD));
++static void map_late_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
++{
++	if (id >= X86_FEATURE_OPCODE_BASE &&
++	    X86_mapFeatureExtension(insn, id, h->mode))
++		return;
++	map_generated_insn_id(h, insn, id);
++	if ((id == X86_VZEROALL || id == X86_VZEROUPPER) && h->detail_opt &&
++	    x86_get_bit_mode(h->mode) != CS_MODE_64) {
++		uint16_t *writes = insn->detail->regs_write;
++		memset(writes + 8, 0, 8 * sizeof(writes[0]));
++		insn->detail->regs_write_count = 8;
++	}
++}
++#endif
++
++void X86_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
++{
 +#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE)
-+		X86_refresh_mode_mappings(handle);
++	if (id >= X86_FIRST_VECTOR_CLEAR) {
++		map_late_insn_id(h, insn, id);
++		return;
++	}
++#else
++	if (id >= X86_FEATURE_OPCODE_BASE &&
++	    X86_mapFeatureExtension(insn, id, h->mode))
++		return;
 +#endif
- 		break;
- 	case CS_OPT_SYNTAX:
- 		switch (value) {
-diff --git a/suite/synctools/x86_mapping_counts.py b/suite/synctools/x86_mapping_counts.py
-index dba05bbae0b52536cdf841336b21e545808d24c1..d6f0eec4e69e63ef28d2fcc90c3893aa791f118a 100644
---- a/suite/synctools/x86_mapping_counts.py
-+++ b/suite/synctools/x86_mapping_counts.py
-@@ -123,7 +123,8 @@ def generate(directory, suffix):
-     )
-     previous = -1
-     rows = entries(source)
--    for row in rows:
-+    legacy = []
-+    for index, row in enumerate(rows):
-         family = re.fullmatch(r"X86_(VPCMPU?[BWDQ])Z\w+", row[1])
-         if family:
-             require(
-@@ -168,6 +169,32 @@ def generate(directory, suffix):
-         if repair:
-             value |= 1 << 14
-         lines.append(f"\t{value}, // {name}")
-+        if name in ("X86_VZEROALL", "X86_VZEROUPPER"):
-+            # The corresponding legacy row keeps the opcode, groups and access
-+            # metadata. Only the first eight vector registers exist in this mode.
-+            regs = [r.strip() for r in row[4].split(",")]
-+            require(regs == [f"X86_REG_YMM{i}" for i in range(16)] + ["0"],
-+                    "Unexpected vector-clear register shape")
-+            operands = (directory / f"X86MappingInsnOp{suffix}.inc").read_text()
-+            require(re.search(r"/\*\s*" + name +
-+                              r",[^*]*\*/\s*0\s*,\s*\{\s*0\s*\}", operands),
-+                    "Vector-clear flag and operand-access rows must be empty")
-+            begin, end = [offset - row.start() for offset in row.span(4)]
-+            record = row[0][:begin] + " " + ", ".join(regs[:8] + ["0"]) + " " + row[0][end:]
-+            record = " ".join(record.replace("#ifndef CAPSTONE_DIET", "").replace("#endif", "").split())
-+            legacy.append((index, name, record, value - (8 << 5)))
-+    require(len(legacy) == (0 if suffix else 2), "Missing vector-clear mode rows")
-+    lines.extend(f"\t{count}, // {name}, 16/32-bit mode" for _, name, _, count in legacy)
-+    header = [f"#define X86_LEGACY_VECTOR_CLEAR_COUNT {len(legacy)}"]
-+    if legacy:
-+        header += ["#define X86_VECTOR_CLEAR_WIDE_INDICES { " +
-+                   ", ".join(str(index) for index, _, _, _ in legacy) + " }"]
-+    continuation = " " + chr(92)
-+    header += ["#define X86_LEGACY_VECTOR_CLEAR_ROWS" +
-+               (continuation if legacy else "")]
-+    header += [row + (continuation if n + 1 < len(legacy) else "")
-+               for n, (_, _, row, _) in enumerate(legacy)]
-+    lines = header + [""] + lines
-     return "\n".join(lines + ["};", ""])
- 
- 
++	map_generated_insn_id(h, insn, id);
++}
++
+ // map special instructions with accumulate registers.
+ // this is needed because LLVM embeds these register names into AsmStrs[],
+ // but not separately in operands
 diff --git a/tests/unit/x86_reg_access.c b/tests/unit/x86_reg_access.c
 index d9dd18e2ced246b25960a494f2bd325e01a6eba8..4dd99d85e97a95528841e75a2e88a1237b603baa 100644
 --- a/tests/unit/x86_reg_access.c

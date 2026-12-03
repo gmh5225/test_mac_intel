@@ -37,7 +37,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         images[stage]=dict(archive=sha(lib),api=sha(w/('api-'+stage)),att=sha(att),objects=objs)
         prior=images['base']['objects'];delta={n for n in objs.keys()|prior.keys() if objs.get(n)!=prior.get(n)}
-        expected={'X86Mapping.c.o','X86Module.c.o'} if stage=='correct' else {'X86Mapping.c.o'} if stage=='reference' else set()
+        expected={'X86Mapping.c.o'} if stage!='base' else set()
         assert delta==expected,(stage,delta,expected)
         if stage=='base':
             baseline_members=list(objs)
@@ -76,6 +76,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         tags=[k+c for k in stages for c in ('','-copy')]
         checks={k:(raw if k.removesuffix('-copy')=='base' else corrected) for k in tags}
         for tag,val in checks.items():assert visit(tag,reps)[2:]==val,(first_key,tag,val)
+        tags=[tag for tag in tags if not tag.startswith('reference')]
         rng=random.Random(first_key+os.environ['GITHUB_RUN_ID']+platform.node());blocks=[]
         for _ in range(19):
             rng.shuffle(tags);block={}
