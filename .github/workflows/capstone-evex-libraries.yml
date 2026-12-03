@@ -1,7 +1,7 @@
-name: Sample native CPU time in the exact Capstone and iced formatter binaries on CPython PE32, libmvec and OpenSSL IFMA
+name: Resolve native CPU samples to specific libc routines and verified direct callers during actual Capstone and iced formatting
 on:
   push:
-    branches: [codex/native-formatter-samples]
+    branches: [codex/format-library-callers]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-formatter-samples-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: format-library-callers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
