@@ -39,32 +39,20 @@ try:
         for checker in ('suite/synctools/x86_operand_specializations.py','suite/synctools/operand_writeback.py'):
             run(sys.executable,'-B',src/checker,'--check')
         current={}
-        for shape in ('mixed','shared','solo')+(('adapter',) if eligible else ()):
-            b=w/shape;both=shape in ('mixed','solo')
-            archs=['X86'] if shape=='solo' else ['ARM','AARCH64','MIPS','PPC','RISCV','X86']
-            run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if both else 'OFF'),'-DCAPSTONE_BUILD_CSTEST='+('ON' if shape=='mixed' else 'OFF'),'-DCAPSTONE_X86_SCAN_ADAPTER='+('ON' if shape=='adapter' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
-            cmds=rd(b/'compile_commands.json')
-            def carries(macro):return sorted(Path(c['file']).name for c in cmds if macro in c['command'])
-            native=carries('CAPSTONE_SHARED_X86_READERS')
-            scan=carries('X86_SHARED_PACKED_SCAN');memory=carries('X86_VEX3_MEMORY_RECORD');register=carries('X86_VEX3_SIGN_MASK_RECORD')
-            active=eligible and tag=='records' and shape in ('shared','adapter')
-            assert bool(native)==active
-            assert scan==(['X86BatchScan.c','X86DisassemblerDecoder.c'] if active and shape=='shared' else []),(tag,shape,scan)
-            assert memory==(['X86VectorFallback64.c'] if active else []) and register==(['X86VexRegisterImmediate.c'] if active else []),(tag,shape,memory,register)
-            units=[]
-            if shape=='mixed':
-                registry=json.loads(get('ctest','--test-dir',b,'--show-only=json-v1'))
-                registered={x['name'][5:] for x in registry['tests'] if x['name'].startswith('unit_')}
-                units=sorted({'x86_vex_legacy_prefix','x86_reg_access','x86_vex_ifma','text_option','detail_views','riscv_scan_options','aarch64_scan'}&registered)
-                assert {'x86_vex_legacy_prefix','riscv_scan_options'}<=set(units)
-            run('cmake','--build',b,'--parallel','4','--target','capstone_shared',*(['capstone_static'] if both else []),*units)
-            if units:
-                out=get('ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$')
-                assert '100% tests passed' in out
-            answers={kind:clients(b,kind,sample) for kind in (('static','shared') if both else ('shared',))}
-            assert all(a==answers['shared'] for a in answers.values())
-            if tag!='base':assert answers==results['base'][shape]['answers']
-            current[shape]=dict(active=active,scan=scan,memory=memory,register=register,units=units,answers=answers)
+        for shape in (('solo','mixed-static') if eligible else ('solo',)):
+            b=w/shape;static=shape=='mixed-static';archs=['X86','ARM','AARCH64','PPC','MIPS','RISCV'] if static else ['X86']
+            run('cmake','-G','Ninja','-S',src,'-B',b,*cache,'-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS='+('OFF' if static else 'ON'),'-DCAPSTONE_BUILD_CSTEST=ON',*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
+            cmds=rd(b/'compile_commands.json');active=[Path(c['file']).name for c in cmds if 'X86_VEX3_SIGN_MASK_RECORD' in c['command']]
+            assert active==(['X86VexRegisterImmediate.c'] if static else []),(active,profile,host,shape)
+            registry=json.loads(get('ctest','--test-dir',b,'--show-only=json-v1'))
+            tests=sorted({'x86_vex_legacy_prefix','x86_reg_access','text_option','x86_vex_ifma'}&{t['name'][5:] for t in registry['tests'] if t['name'].startswith('unit_')})
+            assert 'x86_vex_legacy_prefix' in tests
+            run('cmake','--build',b,'--parallel','4','--target','capstone_static',*([] if static else ['capstone_shared']),*tests)
+            out=get('ctest','--test-dir',b,'--no-tests=error','--output-on-failure','-R','^unit_('+'|'.join(tests)+')$');assert '100% tests passed' in out
+            answers={kind:clients(b,kind,sample) for kind in (('static',) if static else ('static','shared'))}
+            assert all(z==answers['static'] for z in answers.values())
+            if tag=='records':assert answers==results['base'][shape]['answers']
+            current[shape]=dict(active=bool(active),units=tests,answers=answers)
         results[tag]=current;save('verified-'+tag,current)
     save('complete',dict(complete=True,source=manifest,profile=profile,host=host,eligible=eligible,rows=results))
 finally:

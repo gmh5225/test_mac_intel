@@ -1,7 +1,7 @@
-name: Verify scoped native output build selection, prefix regressions and real records with static, shared, adapter, reduced and DIET clients
+name: Verify actual native VEX blend builds and real x86 record contracts in full, reduced, DIET and no-AT&T static and shared configurations
 on:
   push:
-    branches: [codex/shared-native-build-configs]
+    branches: [codex/native-blend-build-configs]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: shared-native-build-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: native-blend-build-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
