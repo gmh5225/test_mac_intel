@@ -15,7 +15,7 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     cache=['-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_STATIC_LIBS=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF']
     cache += ['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in ('ARM','AARCH64','MIPS','PPC','X86','RISCV')]
     for tag in ('base','records'):
-        active=tag=='records' and isa=='x86_64'
+        active=isa=='x86_64' or tag=='records'
         if tag=='records':
             patch=r/'records.patch';assert sha(patch)==src[tag]['sha256'];run('git','-C',source,'apply','--index',patch)
         assert get('git','-C',source,'write-tree')==src[tag]['tree']
@@ -40,10 +40,10 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
         reached=[s for s in readers if '<'+s+'>' in jumps]
         assert 'cs_decode_full_insn>:' in jumps and reached==readers and 'X86_decodePublicRecord' not in names
         into=get('objdump','-d','--disassemble=cs_disasm_iter',exe)
-        assert '<cs_decode_full_insn>' in into and ('<X86_readPackedScanRecord>' in into)==active
+        assert '<cs_decode_full_insn>' in into and ('<X86_readPackedScanRecord>' in into)==(isa=='x86_64')
         vexjumps=get('objdump','-d','--disassemble=X86_decodeOutputMiss64',exe) if active else ''
         assert ('X86_writeVexOutputMiss' in names)==active and ('<X86_writeVexOutputMiss>' in vexjumps)==active
-        if not active:assert sha(exe)==rd(r/'confirmed-modules.json')[isa]
+        if tag=='base' or isa=='x86_64':assert sha(exe)==rd(r/'confirmed-modules.json')[isa]
         aliases={f.relative_to(b).as_posix():sha(f) for f in b.rglob('*.c.o')};assert len(aliases)>40
         parts[tag]=aliases
         images[tag]=dict(library=sha(exe),size=exe.stat().st_size,soname=soname,postprinter=code['sh_size'],readers=readers,direct=reached,exports=exports)
@@ -52,8 +52,8 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     added=sorted(parts['records'].keys()-parts['base'].keys())
     save('shared-images',dict(images=images,changed=change,added=added,object_count=len(parts['base'])))
     assert images['base']['exports']==images['records']['exports'],[set(i['exports'])-set(j['exports']) for i,j in ((images['records'],images['base']),(images['base'],images['records']))]
-    if isa=='x86_64':
-        assert {Path(n).name for n in added}>={'X86Vex32Output.c.o','X86Sse64Output.c.o','X86MemoryFallback32.c.o','X86VectorFallback64.c.o','X86RegisterFallback32.c.o','X86Vex3MemoryOutput.c.o','X86BatchScan.c.o'},added
+    if isa=='aarch64':
+        assert {Path(n).name for n in added}=={'X86Vex32Output.c.o','X86Sse64Output.c.o','X86MemoryFallback32.c.o','X86VectorFallback64.c.o','X86RegisterFallback32.c.o','X86Vex3MemoryOutput.c.o','X86PlainEvexOutput.c.o','X86VexRegisterImmediate.c.o'},added
         assert {Path(n).name for n in change}=={'cs.c.o','X86DisassemblerDecoder.c.o'},change
     else:assert not added and not change and images['base']==images['records']
     module=FixedProgram(w,'module',save);folder=w/'load';folder.mkdir();(folder/soname).symlink_to(module.path)
@@ -94,7 +94,7 @@ def group(r,w,source,build,archive,ice_lib,flags,save,m,cases):
     probe=w/'prefix-contract';run(*clang,r/'prefix.cpp','-ldl','-o',probe)
     receipt={'normal':get(probe,*source_pair),'mutant':None}
     assert receipt['normal'].split()==['total','221344','0','46160'],receipt
-    if isa=='x86_64':
+    if isa=='aarch64':
         cmake=source/'CMakeLists.txt';good=cmake.read_text()
         flag='        set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY\n            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_SIGN_MASK_RECORD>")\n'
         assert good.count(flag)==1
