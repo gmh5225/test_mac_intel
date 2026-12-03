@@ -159,6 +159,35 @@ index d6575cb90dcac44431e8d77bd416bfb6b3b5dc7b..a943e811e3cf2e2c00b452ed34ab2dde
  					const alias_trie_node *trie,
  					size_t trie_size)
  {
+diff --git a/arch/AArch64/AArch64Disassembler.c b/arch/AArch64/AArch64Disassembler.c
+index 9cc0ce60bae4b2538bf346f123d7636d5c1deced..04f345e4c71769cbba0f3969c4e759b066ef3792 100644
+--- a/arch/AArch64/AArch64Disassembler.c
++++ b/arch/AArch64/AArch64Disassembler.c
+@@ -398,16 +398,16 @@ static DecodeStatus getInstruction(csh handle, const uint8_t *Bytes,
+ 									    0));
+ 				}
+ 			}
+-		}
+ 
+-		if (MCInst_getOpcode(MI) == AArch64_LDR_ZA ||
+-		    MCInst_getOpcode(MI) == AArch64_STR_ZA) {
+-			// Spill and fill instructions have a single immediate used for both
+-			// the vector select offset and optional memory offset. Replicate
+-			// the decoded immediate.
+-			MCOperand *Imm4Op = MCInst_getOperand(MI, (2));
++			if (MCInst_getOpcode(MI) == AArch64_LDR_ZA ||
++			    MCInst_getOpcode(MI) == AArch64_STR_ZA) {
++				// Spill and fill instructions have a single immediate used for both
++				// the vector select offset and optional memory offset. Replicate
++				// the decoded immediate.
++				MCOperand *Imm4Op = MCInst_getOperand(MI, (2));
+ 
+-			MCInst_addOperand2(MI, (Imm4Op));
++				MCInst_addOperand2(MI, (Imm4Op));
++			}
+ 		}
+ 
+ 		if (Result != MCDisassembler_Fail)
 diff --git a/arch/ARM/ARMDisassembler.c b/arch/ARM/ARMDisassembler.c
 index d7e183f84d870235b38c352bb1ed54b2edc5a8a4..ecc63674faa0f99b31a410f79840baa3ccb57003 100644
 --- a/arch/ARM/ARMDisassembler.c
@@ -8160,6 +8189,57 @@ index 113e716d938c84daf07a803862baba2f5488f702..81a99760a264dc34ab9fc0799196a149
                      case b"int64_t":
                          res += b"printInt64(" + s_name + b", " + last_op_text + b");"
                      case _:
+diff --git a/suite/synctools/aarch64_postprocess.py b/suite/synctools/aarch64_postprocess.py
+index 62f46256cc39695f209a118286671ec7b98b6443..66946b4e09ae4ddf5f89e29b58250d76e86c1de2 100644
+--- a/suite/synctools/aarch64_postprocess.py
++++ b/suite/synctools/aarch64_postprocess.py
+@@ -40,7 +40,9 @@ def generated_flags(source):
+         "AArch64 opcode coverage changed",
+     )
+     flags = [0] * count
+-    for length, offset, uid, _ in descriptors:
++    spill_fill = {"LDR_ZA", "STR_ZA"}
++    checked_spill_fill = set()
++    for length, offset, uid, name in descriptors:
+         length, offset, uid = int(length), int(offset), int(uid)
+         require(
+             offset + length <= len(operands), "AArch64 operand extent exceeds table"
+@@ -63,6 +65,10 @@ def generated_flags(source):
+                     constraints in {"0", "CONSTRAINT_MCOI_EARLY_CLOBBER"},
+                     "Unknown AArch64 operand constraint: " + constraints,
+                 )
++        if name in spill_fill:
++            require(flags[uid] & 1, f"{name} must insert an implicit operand before duplicating its offset")
++            checked_spill_fill.add(name)
++    require(checked_spill_fill == spill_fill, "Missing AArch64 ZA spill/fill descriptor")
+     lines = [
+         "/* Capstone Disassembly Engine */",
+         "/* SPDX-License-Identifier: BSD-3-Clause */",
+@@ -112,6 +118,24 @@ def integrated_source(source):
+             + "\t\t}\n"
+             + source[end:]
+         )
++    # Both ZA spill/fill opcodes already enter the implicit-operand traversal.
++    # Move their offset duplication into that branch, after operand insertion.
++    spill = "if (MCInst_getOpcode(MI) == AArch64_LDR_ZA ||\n"
++    outside = "\n\t\t" + spill
++    if outside in source:
++        start = source.index(outside)
++        close = "\n\t\t}\n"
++        require(source[:start].endswith(close), "Missing implicit guard before ZA spill/fill")
++        end = source.index("\n\n\t\tif (Result != MCDisassembler_Fail)", start)
++        block = source[start + 1:end]
++        source = (
++            source[:start - len(close)]
++            + "\n\n"
++            + "\n".join("\t" + line if line else "" for line in block.splitlines())
++            + "\n\t\t}"
++            + source[end:]
++        )
++    require(source.count("\n\t\t\t" + spill) == 1, "Missing guarded ZA spill/fill")
+     if "AARCH64_POSTPROCESS_TIED" not in source:
+         call = "\tMCInst_handleWriteback(MI, AArch64Descs.Insts,\n\t\t\t       ARR_SIZE(AArch64Descs.Insts));"
+         require(source.count(call) == 1, "AArch64 writeback call changed")
 diff --git a/suite/synctools/fixed_len_decoder.py b/suite/synctools/fixed_len_decoder.py
 index 09bd1aa722f564d0e04e3ff89d0df6f29b4f4137..3a72d6ce5481ee584f2b3534bc61f0d2a2ff4a70 100644
 --- a/suite/synctools/fixed_len_decoder.py
@@ -8548,6 +8628,38 @@ index 0974f0e27870ac67a27c434e46bd696e1abf40d7..594f03c2752bf810713b6e5ff11b8043
      list(APPEND UNIT_TEST_SOURCES x86_sha512.c)
      list(APPEND UNIT_TEST_SOURCES x86_diet_feature_details.c)
      list(APPEND UNIT_TEST_SOURCES x86_amx_avx512.c x86_amx_compute.c x86_amx_fp8_tf32.c x86_amx_tile_contract.c x86_amx_tile_state.c x86_amx_tilezero.c x86_apx_cmov.c x86_apx_evex_arithmetic.c x86_apx_evex_alu.c x86_apx_evex_imul.c x86_apx_evex_shift_rotate.c x86_apx_jmpabs.c x86_apx_push2_pop2.c x86_apx_rex2.c x86_apx_rex2_alu.c x86_apx_rex2_push_pop.c x86_apx_setcc.c x86_evex_detail.c x86_evex_mask_conversion_access.c x86_evex_vpcmp_id.c x86_evex_vpcmp_mask_size.c x86_kmask_access.c x86_kmask_width.c x86_vpbroadcast_mask_source_size.c)
+diff --git a/tests/unit/test_aarch64_postprocess.py b/tests/unit/test_aarch64_postprocess.py
+index 35dfa443725dd7cfb3faaa4731abf2ec0a26bb21..bef2db45fb6d472f7316067115482519f3bbd7b7 100644
+--- a/tests/unit/test_aarch64_postprocess.py
++++ b/tests/unit/test_aarch64_postprocess.py
+@@ -2,6 +2,7 @@
+ # SPDX-License-Identifier: BSD-3-Clause
+ 
+ import importlib.util
++import re
+ from pathlib import Path
+ import tempfile
+ import sys
+@@ -17,6 +18,19 @@ SPEC.loader.exec_module(GENERATOR)
+ 
+ 
+ class PostprocessGeneration(unittest.TestCase):
++    def test_spill_requires_implicit_operand(self):
++        source = ROOT / "arch/AArch64/AArch64GenInstrInfo.inc"
++        text, count = re.subn(
++            r"(&AArch64Descs\.OperandInfo)\[\d+\](\s*\},\s*// Inst #\d+ = LDR_ZA\b)",
++            r"\1[0]\2", source.read_text()
++        )
++        self.assertEqual(count, 1)
++        with tempfile.TemporaryDirectory() as directory:
++            changed = Path(directory) / source.name
++            changed.write_text(text)
++            with self.assertRaisesRegex(ValueError, "LDR_ZA must insert"):
++                GENERATOR.generated_flags(changed)
++
+     def test_checkout_newlines(self):
+         source = ROOT / "arch/AArch64/AArch64GenInstrInfo.inc"
+         expected = GENERATOR.generated_flags(source)
 diff --git a/tests/unit/test_fixed_len_decoder.py b/tests/unit/test_fixed_len_decoder.py
 index d9fba9cac87a08d9cb557f355dda83210119c0b2..cd4cabf30515d3db5c864067afbe8b20e98d1d04 100644
 --- a/tests/unit/test_fixed_len_decoder.py

@@ -1,7 +1,7 @@
-name: Independently reproduce the six-backend and AArch64-only images and complete ls cat cp results on the prospective real-mode release with cross-architecture and iced controls
+name: Measure a single operand-constraint read in six-backend and AArch64-only libraries with full public records on seven foreign ELF text sections and real x86 controls
 on:
   push:
-    branches: [codex/aarch64-postprocess-confirmation]
+    branches: [codex/writeback-public-records]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: aarch64-postprocess-confirmation-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: writeback-public-records-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
