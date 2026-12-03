@@ -6,7 +6,7 @@ from fixed_program import FixedProgram
 from profile_corpus import deb_binary
 from public_clients import link
 def group(r,w,base,build,lib,ice,flags,save,m,cases):
-    stages=('base', 'correct')
+    stages=('base', 'reference', 'correct')
     read=lambda p:json.loads(p.read_bytes())
     sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
     get=lambda *a:sp.check_output(a,text=True).strip()
@@ -32,13 +32,20 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
             run('clang++','-O3','-std=c++17','-I',base/'include',r/'api-oracle.cpp',lib,*flags,'-o',w/'api-oracle')
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         images[stage]=dict(archive=sha(lib),api=sha(w/('api-'+stage)),att=sha(att),objects=objs)
-        prior=control['objects'];delta={n for n in objs.keys()|prior.keys() if objs.get(n)!=prior.get(n)}
+        prior=images['base']['objects'];delta={n for n in objs.keys()|prior.keys() if objs.get(n)!=prior.get(n)}
         expected={'X86Mapping.c.o'} if stage!='base' else set()
         assert delta==expected,(stage,delta,expected)
-        if stage=='base':baseline_members=list(objs)
+        if stage=='base':
+            baseline_members=list(objs)
+            assert images[stage]['api']==control['api'] and images[stage]['att']==control['att']
         else:assert list(objs)==baseline_members
         run('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include',base/'tests/unit/x86_mapping_counts.c',lib,'-o',w/'count-check')
         run(w/'count-check')
+        if stage=='base':run('clang++','-O2','-std=c++17','-I',base/'include',r/'probe.cpp','-ldl','-o',w/'probe')
+        module=w/(stage+'.so')
+        run('clang','-O2','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',module)
+        probes=list(map(int,get(w/'probe',module,str(int(stage!='base'))).split()))
+        assert probes==[576,144,144,288];save('probes-'+stage,probes)
     save('archive-images',images)
     affinity=['setarch',machine,'-R'];os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     layouts={key:FixedProgram(w,key,save) for key in ('api','att')}
