@@ -5,7 +5,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*args):sp.run(args,check=True)
     def get(*args,env=None):return sp.check_output(args,text=True,env=env).strip()
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','standard','preserved')
+    src=json.loads((r/'source.json').read_bytes());p=w/'x86-build';images={};objects={};stages=('base','split','request')
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     for stage in stages:
         if stage=='base':baseline_tree=get('git','-C',base,'write-tree')
@@ -20,11 +20,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         images[stage]={'archive':sha(lib),'tree':src[stage]['tree']}
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+stage);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copy(exe,w/(exe.name+'-copy'));images[stage][stem]=sha(exe)
+        run('clang','-O2','-I',base/'include','-c',r/'count.c','-o',w/'count.o')
+        run('clang++',w/'driver.o',w/'count.o','-Wl,--wrap=X86_trySimpleOutput',lib,ice_lib,*flags,'-o',w/('count-'+stage))
         run('clang','-O2','-fPIC','-shared','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'.so'))
     assert images['base']==json.loads((r/'standalone-base.json').read_bytes())[platform.machine()]
     deltas={tag:sorted(n for n in objects['base'] if objects['base'][n]!=objects[tag][n]) for tag in stages[1:]}
     for tag in stages[1:]:
-        assert set(objects['base'])==set(objects[tag]) and deltas[tag] and set(deltas[tag])<={'X86PublicOutput.c.o','X86DisassemblerDecoder.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o','cs.c.o'},(tag,deltas)
+        assert set(objects[tag])==set(objects['base'])
+        if platform.machine()=='x86_64':
+            assert not deltas[tag] and all(images[tag][k]==images['base'][k] for k in ('archive','score','att'))
+        else:
+            assert {'cs.c.o','X86VectorFallback64.c.o'}<=set(deltas[tag]),(tag,deltas[tag])
     save('deltas',deltas);save('images',images)
     assembly={}
     for tag in stages:
@@ -39,6 +45,36 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             env=dict(os.environ,MODRM_PUBLIC='1') if api=='public' else os.environ
             vals=list(map(int,get(w/'pairs',w/'base.so',w/(tag+'.so'),env=env).split()))
             assert vals[0]==10616832 and min(vals)>0;proof[tag+'/'+api]=vals
+    matrix={}
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'compare.cpp','-ldl','-o',w/'checked')
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'real-full.cpp','-ldl','-o',w/'real-full')
+    for tag in stages[1:]:
+        match=(w/'base.so',w/(tag+'.so'))
+        options=json.loads(get(w/'checked',*match,'options'));assert options['records']==28375 and options['callback_events']==6
+        results={}
+        for fixture in ('putty-32-0.85','putty-64-0.85','jpeg-avx2-i386','libssl3t64-i386','libmvec-amd64','openssl-ifma'):
+            _,raw,idx,bits=cases[fixture+'/1']
+            for style in range(8):
+                nums=list(map(int,get(w/'real-full',*match,raw,idx,bits,str(style)).split()));assert nums[0]>0
+                results[fixture+'/'+str(style)]=nums
+        matrix[tag]=dict(records=results,options=options);save('real-options',matrix)
+    import re
+    counts={}
+    for fixture in ('openssl-ifma','libmvec-amd64','putty-complete','jpeg-avx2-i386'):
+        for style in (1,2):
+            _,raw,idx,bits=cases[fixture+'/'+str(style)]
+            for api in ('private','capstone'):
+                key='/'.join((fixture,str(style),api));rows={}
+                for tag in stages:
+                    o=sp.run([w/('count-'+tag),api,str(style),'1',raw,idx,bits],check=True,text=True,capture_output=True)
+                    mcount=re.search(r'observed probes (\d+) hits (\d+)',o.stderr)
+                    assert mcount is not None;rows[tag]=list(map(int,mcount.groups()))
+                if platform.machine()=='aarch64' and bits=='64':
+                    assert rows['split'][0]==rows['request'][0]<=rows['base'][0] and rows['split'][1]==rows['request'][1]==rows['base'][1],(key,rows)
+                    if fixture=='openssl-ifma':assert rows['base'][0]>rows['split'][0],(key,rows)
+                else:assert rows['base']==rows['split']==rows['request'],(key,rows)
+                counts[key]=rows
+    save('shared-probes',counts)
     # Verify the complete PE32 image before taking its real-mode entry through DOS exit.
     import struct
     pe=w/'putty-32-0.85.exe'

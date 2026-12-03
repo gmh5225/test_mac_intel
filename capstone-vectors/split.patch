@@ -1,98 +1,56 @@
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index fcdb7dd1a459e74a1e859362c1d139230b75fce0..941ee0c1cd9f315b7a73995ccad77915dac53e38 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3801,11 +3801,22 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
- 				 uint64_t *address, cs_insn *insn)
- {
- #ifdef CS_HAS_X86_TEXT_ITER
--	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
--	if (handle && handle->public_iter_kind == CS_PUBLIC_ITER_TEXT)
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	if (*size == 0 || !handle)
-+		return false;
-+	switch (handle->public_iter_kind) {
-+	case CS_PUBLIC_ITER_SCAN:
-+		return cs_disasm_iter_selected(handle, code, size, address,
-+					       insn, true);
-+	case CS_PUBLIC_ITER_TEXT:
- 		return X86_disasmIterText(ud, code, size, address, insn);
--#endif
-+	default:
-+		return cs_disasm_iter_selected(handle, code, size, address,
-+					       insn, false);
-+	}
-+#else
- 	return cs_disasm_iter_core(ud, code, size, address, insn);
+diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
+index 709e128665e0b681fd54a81ac43fffea5735144e..ed05ca0ea9cc4353e756c2464534fdd06d948307 100644
+--- a/arch/X86/X86Disassembler.h
++++ b/arch/X86/X86Disassembler.h
+@@ -25,6 +25,10 @@
+ 	defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(_KERNEL_MODE)
+ #include "../../cs_priv.h"
+ #define CAPSTONE_X86_DEDICATED_OUTPUT
++#if defined(__clang__) && (defined(__x86_64__) || \
++	(defined(__aarch64__) && __clang_major__ == 18))
++#define CAPSTONE_X86_SEPARATE_FULL_OUTPUT
 +#endif
- }
+ CAPSTONE_INTERNAL bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code,
+ 					 size_t size, cs_insn *insn,
+ 					 uint16_t *insn_size);
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 683192191a1a9c203946de50cbcc4f8342365eda..c78696307801ffb32b280b8ecf1adadce795c558 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -278,8 +278,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 	}
+ #endif
+ fallback:
+-#if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && \
+-	defined(__x86_64__)
++#ifdef CAPSTONE_X86_SEPARATE_FULL_OUTPUT
+ 	/* The fixed AMD64 decoder has just tried the shared output plans.
+ 	 * Its VEX2 helper also tries the shared writer on a miss. Only its
+ 	 * EVEX register-rounding override can decline before that writer. */
+diff --git a/cs.c b/cs.c
+index 00085b20924f0d060474625cfab05805b46c8fd7..fea93dd69d9dc5ec0d06f6343e6571cade41351b 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1095,7 +1095,7 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
  
- X86_DECODE_ALIGN
+ /* Keep the full decoder's stack frame off generated-output hits, while
+  * retaining the public iterator's scan code and private calling convention. */
+-#if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && defined(__x86_64__)
++#ifdef CAPSTONE_X86_SEPARATE_FULL_OUTPUT
+ CS_PRESERVE_MOST bool
+ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    cs_insn *insn, uint16_t *insn_size, cs_record_request request)
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index e5d627e1fb5ed1a47962a2a86e568b36affc9f0d..e54420761d713427cfa8c709f8eaa8b3e4f110a4 100644
+index 08677417f953bd16a69f0c61dd881b48a09e530e..f43dc1f6d51d79dd7f411d75c4f7023abbc1518f 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
-@@ -195,18 +195,13 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
- 
- CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
- 					  const uint8_t **code, size_t *size,
--					  uint64_t *address, cs_insn *insn)
-+					  uint64_t *address, cs_insn *insn, bool scan)
- {
- 	uint16_t insn_size;
- 	bool r;
- 
- 	handle->errnum = CS_ERR_OK;
- 
--#if defined(CS_HAS_X86_TEXT_ITER) && defined(CS_DECODE_SCAN_IMPL)
--	const bool scan = handle->public_iter_kind == CS_PUBLIC_ITER_SCAN;
--#else
--	const bool scan = use_x86_scan(handle);
--#endif
- 	insn->address = *address;
- #ifdef CAPSTONE_DIET
- 	// zero out mnemonic & op_str
-@@ -227,17 +222,14 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
- 	return true;
- }
- 
--CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
--					  size_t *size, uint64_t *address,
--					  cs_insn *insn)
-+CS_DECODE_INLINE bool cs_disasm_iter_selected(cs_struct *handle,
-+					       const uint8_t **code, size_t *size,
-+					       uint64_t *address, cs_insn *insn,
-+					       bool scan)
- {
--	struct cs_struct *handle = (struct cs_struct *)(uintptr_t)ud;
- 	cs_detail *detail;
- 	bool r;
- 
--	if (*size == 0 || !handle)
--		return false;
--
- 	// An instruction cs_malloc() allocated while detail was on keeps its
- 	// detail after detail is turned off.  Much of the decoder tests only
- 	// whether that pointer is set, so a decode without detail hides it, as
-@@ -245,9 +237,20 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
- 	detail = insn->detail;
- 	if (CS_DECODE_LIKELY(!handle->detail_opt))
- 		insn->detail = NULL;
--	r = cs_disasm_iter_body(handle, code, size, address, insn);
-+	r = cs_disasm_iter_body(handle, code, size, address, insn, scan);
- 	insn->detail = detail;
- 	return r;
- }
- 
-+CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
-+					  size_t *size, uint64_t *address,
-+					  cs_insn *insn)
-+{
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	if (*size == 0 || !handle)
-+		return false;
-+	return cs_disasm_iter_selected(handle, code, size, address, insn,
-+				       use_x86_scan(handle));
-+}
-+
- #endif
+@@ -40,8 +40,7 @@ CAPSTONE_INTERNAL bool X86_decodeFixedRecord64(cs_struct *handle,
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    cs_insn *insn, uint16_t *insn_size, cs_record_request request);
+-#if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && \
+-	defined(__x86_64__)
++#ifdef CAPSTONE_X86_SEPARATE_FULL_OUTPUT
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ cs_decode_full_insn_body(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *insn_size, bool batch);

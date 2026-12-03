@@ -1,7 +1,7 @@
-name: Calibrate short public record samples across multiple timer ticks and retest both fixed-record conventions
+name: Measure duplicate AMD64 output probes with two continuations, complete register records and native reference executables
 on:
   push:
-    branches: [codex/public-record-clock-scale]
+    branches: [codex/fixed-writer-miss-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-record-clock-scale-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fixed-writer-miss-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -1,19 +1,18 @@
-#include "cs_disasm_internal.h"
-#include <inttypes.h>
+#include <capstone/capstone.h>
 #include <stdio.h>
-
-static uint64_t calls;
-extern __typeof__(cs_decode_full_insn) __real_cs_decode_full_insn;
-
-CS_PRESERVE_MOST bool __wrap_cs_decode_full_insn(cs_struct *handle,
-    const uint8_t *code, size_t length, cs_insn *insn, uint16_t *size,
-    cs_record_request request)
+struct cs_struct;
+static unsigned long long probes, accepted;
+bool __real_X86_trySimpleOutput(struct cs_struct *, const uint8_t *, size_t,
+                                cs_insn *, uint16_t *);
+bool __wrap_X86_trySimpleOutput(struct cs_struct *handle, const uint8_t *code,
+                                size_t size, cs_insn *insn, uint16_t *length)
 {
-    ++calls;
-    return __real_cs_decode_full_insn(handle, code, length, insn, size, request);
+    ++probes;
+    bool ok = __real_X86_trySimpleOutput(handle, code, size, insn, length);
+    accepted += ok;
+    return ok;
 }
 __attribute__((destructor)) static void report(void)
 {
-    fprintf(stderr, "full_record_calls=%" PRIu64 "\n", calls);
+    fprintf(stderr, "observed probes %llu hits %llu\n", probes, accepted);
 }
-
