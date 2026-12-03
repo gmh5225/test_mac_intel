@@ -1,7 +1,7 @@
-name: Verify the AArch64 64-bit record convention in eight static and shared macOS Windows and Linux build profiles
+name: Validate merged fixed-width dispatch and fixed real-mode rows with eight host and build profiles and external static and shared clients
 on:
   push:
-    branches: [codex/aarch64-writer-configurations]
+    branches: [codex/combined-dispatch-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: aarch64-writer-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: combined-dispatch-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
