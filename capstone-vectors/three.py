@@ -25,6 +25,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run('cmake','--build',p,'--target','capstone_static','--parallel','4')
         cmds=json.loads((p/'compile_commands.json').read_bytes());row=next(x for x in cmds if x['file'].endswith('/X86Vex32Output.c'));assert 'X86_I386_MODRM_PLANS' in row['command'] and 'CAPSTONE_X86_ONLY' in row['command']
         lib,=p.rglob('libcapstone.a');members=get('ar','t',lib).splitlines();assert len(members)==len(set(members));objects[stage]={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in members}
+        import io
+        from elftools.elf.elffile import ELFFile
+        member=sp.check_output(['ar','p',lib,'X86PublicOutput.c.o']);elf=ELFFile(io.BytesIO(member))
+        section=elf.get_section_by_name('.cs_x86_public_output_text');assert section is not None
+        entry_digest=hashlib.sha256(section.data()).hexdigest()
+        if stage=='base':old_entry=entry_digest
+        else:assert entry_digest==old_entry
+        save('entry-section-'+stage,dict(sha256=entry_digest,bytes=section['sh_size']))
         images[stage]={'archive':sha(lib),'tree':src[stage]['tree']}
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+stage);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copy(exe,w/(exe.name+'-copy'));images[stage][stem]=sha(exe)
@@ -32,8 +40,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     assert images['base']==json.loads((r/'standalone-base.json').read_bytes())[platform.machine()]
     deltas={tag:sorted(n for n in objects['base'] if objects['base'][n]!=objects[tag][n]) for tag in stages[1:]}
     for tag in stages[1:]:
-        assert set(objects[tag])==set(objects['base'])
-        expected={'X86PublicOutput.c.o'}
+        expected={'X86PublicOutput.c.o'} if platform.machine()=='x86_64' else set()
+        assert set(objects[tag])-set(objects['base'])==({'X86RegisterPair16.c.o'} if expected else set())
         assert set(deltas[tag])==expected,(tag,deltas[tag])
         if not expected:assert all(images[tag][k]==images['base'][k] for k in ('archive','score','att'))
     save('cpu-model',json.loads(get('lscpu','-J')))
@@ -47,8 +55,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     frames={}
     for tag in stages:
         lines=assembly[tag].split('<X86_decodePublicRecord>:\n')[-1].split('\n\n')[0].splitlines()
-        transfers=[v for v in lines if '<decodeRegisterPair16' in v]
-        if tag!='base':assert transfers,(tag,lines)
+        transfers=[v for v in lines if '<X86_decodeRegisterPair16' in v]
+        if tag!='base':assert bool(transfers)==(platform.machine()=='x86_64'),(tag,lines)
         frames[tag]=dict(first=lines[:16],width16=transfers,full=len(lines))
     save('entry-frames',frames)
     proof={}

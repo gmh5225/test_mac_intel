@@ -1,16 +1,28 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 11c3f0f63536fa03786dee8d603b39c59e31e7e2..5e74948dcd0fc9f0c23206b0840180936e7d7412 100644
+index 11c3f0f63536fa03786dee8d603b39c59e31e7e2..09988913e5a228b9b371c5589fafae212bb42780 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -165,6 +165,8 @@ if(capstone_enabled_architectures STREQUAL "X86")
-         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
-         if(NOT CAPSTONE_X86_ATT_DISABLE)
-+            set_property(SOURCE arch/X86/X86PublicOutput.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_REAL_MODE_REGISTER_PAIRS>")
+@@ -168,7 +168,8 @@ if(capstone_enabled_architectures STREQUAL "X86")
              if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
                  add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PRESERVE_FIXED_RECORD>")
              else()
+-                set_property(SOURCE arch/X86/X86PublicOutput.c APPEND PROPERTY
++                set(capstone_x86_real_mode_pairs ON)
++                set_property(SOURCE arch/X86/X86PublicOutput.c arch/X86/X86RegisterPair16.c APPEND PROPERTY
+                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_REAL_MODE_FULL_BODY>")
+             endif()
+         endif()
+@@ -1264,6 +1265,10 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE))
+         if(capstone_enabled_architectures STREQUAL "X86")
+             target_sources(capstone_x86_native PRIVATE arch/X86/X86PublicOutput.c)
++            if(capstone_x86_real_mode_pairs)
++                target_sources(capstone_x86_native PRIVATE
++                    "$<$<CONFIG:Release>:arch/X86/X86RegisterPair16.c>")
++            endif()
+         else()
+             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
+         endif()
 diff --git a/arch/X86/X86GenRegisterPair16.inc b/arch/X86/X86GenRegisterPair16.inc
 new file mode 100644
 index 0000000000000000000000000000000000000000..668fa075ec5da5a3f742c8565f800a8fecab9743
@@ -138,31 +150,50 @@ index 0000000000000000000000000000000000000000..668fa075ec5da5a3f742c8565f800a8f
 +	},
 +};
 diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
-index 82f7e7c835e197c240adc58a776543f810f1a803..bb793e9ead3047c28c29110661fb2a864b61ea90 100644
+index 82f7e7c835e197c240adc58a776543f810f1a803..62fe5269b60d1565eac00d0184e5c493c9715594 100644
 --- a/arch/X86/X86PublicOutput.c
 +++ b/arch/X86/X86PublicOutput.c
-@@ -5,6 +5,62 @@
- #include "X86ScanAdapter.h"
- 
- #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
-+#ifdef X86_REAL_MODE_REGISTER_PAIRS
+@@ -26,7 +26,7 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ #ifdef X86_REAL_MODE_FULL_BODY
+ 		/* The generic scalar writer probes 32/64-bit records only. */
+ 		if (handle->mode == CS_MODE_16)
+-			return cs_decode_full_insn_body(handle, code, size, insn,
++			return X86_decodeRegisterPair16(handle, code, size, insn,
+ 							length, false);
+ #endif
+ 	}
+diff --git a/arch/X86/X86RegisterPair16.c b/arch/X86/X86RegisterPair16.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..d986330e2b417458e414974af099e652fe3c72f0
+--- /dev/null
++++ b/arch/X86/X86RegisterPair16.c
+@@ -0,0 +1,58 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#include "../../cs_disasm_internal.h"
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section text = ".cs_x86_real_mode_text" rodata = ".cs_x86_real_mode_rodata"
++#endif
 +#include "X86OutputOptions.h"
 +#include "X86SimpleOutput.h"
 +#include "X86GenRegisterPair16.inc"
 +
 +/* Only the register-direct encodings verified by the generator use this
 + * form. All other addressing modes retain the full decoder's checks. */
-+static __attribute__((noinline)) CS_PRESERVE_MOST bool
-+decodeRegisterPair16(cs_struct *handle, const uint8_t *code, size_t size,
-+		     cs_insn *insn, uint16_t *length)
++CS_PRESERVE_MOST bool X86_decodeRegisterPair16(cs_struct *handle, const uint8_t *code, size_t size,
++		     cs_insn *insn, uint16_t *length, bool batch)
 +{
++	if (X86_OUTPUT_UNSUPPORTED(handle, false))
++		return cs_decode_full_insn_body(handle, code, size, insn, length,
++					       batch);
 +	const unsigned prefixed = code[0] == X86_PREFIX_OPSIZE;
 +	const unsigned bytes = 2 + prefixed;
 +	if (size >= bytes) {
 +		const uint8_t opcode = code[prefixed];
 +		const uint8_t modrm = code[prefixed + 1];
 +		const uint16_t plan = x86_pairs16_plan[prefixed][opcode];
-+		if (plan && modrm >= 0xc0 && !X86_OUTPUT_UNSUPPORTED(handle, false)) {
++		if (plan && modrm >= 0xc0) {
 +			const struct X86SimpleOutput *row = &x86_pairs16_rows[plan >> 1];
 +			const struct X86SimpleRegister *names =
 +				x86_pairs16_names[(opcode & 1) ? 1 + prefixed : 0];
@@ -193,32 +224,24 @@ index 82f7e7c835e197c240adc58a776543f810f1a803..bb793e9ead3047c28c29110661fb2a86
 +			return true;
 +		}
 +	}
-+#ifdef X86_REAL_MODE_FULL_BODY
-+	return cs_decode_full_insn_body(handle, code, size, insn, length, false);
-+#else
-+	return cs_decode_full_insn(handle, code, size, insn, length, false);
-+#endif
++	return cs_decode_full_insn_body(handle, code, size, insn, length, batch);
 +}
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index d4c83f050cde0d2875f2d7ebb1d740b2072997c5..482e8f98b2aba44edc5ba732c0ae2e6ff52f8e93 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -52,6 +52,11 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ cs_decode_full_insn_body(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *insn_size, bool batch);
++#ifdef X86_REAL_MODE_FULL_BODY
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeRegisterPair16(cs_struct *handle, const uint8_t *code, size_t size,
++			 cs_insn *insn, uint16_t *insn_size, bool batch);
 +#endif
-+
- #if defined(__ELF__) && defined(__clang__)
- #pragma clang section text = ".cs_x86_public_output_text"
  #endif
-@@ -23,11 +79,10 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
- 		if (handle->mode == CS_MODE_64)
- 			return X86_decodeFixedRecord64(handle, code, size, insn,
- 						       length);
--#ifdef X86_REAL_MODE_FULL_BODY
--		/* The generic scalar writer probes 32/64-bit records only. */
-+#ifdef X86_REAL_MODE_REGISTER_PAIRS
- 		if (handle->mode == CS_MODE_16)
--			return cs_decode_full_insn_body(handle, code, size, insn,
--							length, false);
-+			return decodeRegisterPair16(handle, code, size, insn,
-+						    length);
- #endif
- 	}
- #else
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ cs_disasm_iter_skipdata(struct cs_struct *handle, const uint8_t **code,
 diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
 index 04b107534d6cc72d10093c41b41997ace617d4a2..7b62e07169e65c19a57a5504f6d69c5b0dfdfd3c 100644
 --- a/suite/synctools/x86_simple_output.cpp
