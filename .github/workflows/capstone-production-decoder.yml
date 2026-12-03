@@ -1,7 +1,7 @@
-name: Measure unified AMD64 ModR/M group admission and scoped i386 dispatch through NeverD with PuTTY function boundaries and cross-target controls
+name: Retest AMD64 group admission against the published parent on original complete PuTTY function boundaries through the current NeverD source build
 on:
   push:
-    branches: [codex/scalar-groups-product]
+    branches: [codex/amd64-group-product-retest]
 permissions:
   contents: read
 jobs:
@@ -16,12 +16,6 @@ jobs:
           - os: ubuntu-24.04
             cc: clang
             replica: 3
-          - os: ubuntu-24.04-arm
-            cc: clang
-            replica: 2
-          - os: ubuntu-24.04-arm
-            cc: clang
-            replica: 3
     runs-on: ${{ matrix.os }}
     timeout-minutes: 300
     steps:
@@ -33,7 +27,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 4fea626b84e7ef7ea4bfb6917c8f7510a0f2553a
+          ref: aa8b2992153136324a79148ac20c18d319bb5a82
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -79,6 +73,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scalar-groups-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: amd64-group-product-retest-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

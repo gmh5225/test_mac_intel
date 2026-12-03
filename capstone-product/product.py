@@ -14,7 +14,7 @@ def git(path,*args):return sp.check_output(['git','-C',path,*args],text=True).st
 def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
 m=json.loads((r/'source.json').read_text());dev=m['dev']
 assert git(nd,'rev-parse','HEAD')==dev and git(cs,'rev-parse','HEAD')==m['checkout']
-assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('base', 'plans', 'both'))
+assert all(sha(r/(stage+'.patch'))==m[stage]['sha256'] for stage in ('base', 'plans'))
 assert git(cs,'write-tree')==git(cs,'rev-parse','HEAD^{tree}')
 llvm=git(ll,'rev-parse','HEAD');remote=git(ll,'ls-remote','origin','refs/heads/main').split()[0];assert llvm==remote
 save('source',dict(m,llvm=llvm,main_at_start=remote,prebuilt=False))
@@ -67,7 +67,7 @@ try:
     assert 'NEVERD_LLVM_PREBUILT:BOOL=OFF'in (build/'CMakeCache.txt').read_text()
     command(['clang++','-std=c++20','-fsyntax-only','-I',nd/'include','-I',ll/'llvm/include','-I',build/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp'],'probe-compile-check',nd)
     targets=['NeverDX86DecodeDetailTests','NeverDX86MpxEncodingTests','NeverDX86NoIndexAddressTests']
-    stages=('base', 'plans', 'both')
+    stages=('base', 'plans')
     results={};images={};object_sets={};tokens={}
     for stage in stages:
         git(cs,'read-tree','--reset','-u','HEAD')
@@ -90,10 +90,7 @@ try:
             previous=object_sets['base']
             changes={n for n in previous.keys()|objects.keys() if previous.get(n)!=objects.get(n)}
             assert list(objects)==list(previous)
-            expected=set()
-            if os.uname().machine=='x86_64':
-                expected.add('X86Vex32Output.c.o')
-                if stage=='both':expected.add('X86Sse64Output.c.o')
+            expected={'X86Sse64Output.c.o'}
             assert changes==expected,(stage,changes,expected)
         images[stage]=dict(archive=sha(lib),program=sha(binary),members=memberlist);save('images',images)
         assert images[stage]['archive']==json.loads((r/'references.json').read_bytes())[os.uname().machine][stage]
@@ -146,26 +143,24 @@ try:
         x=list(map(int,sp.check_output([*aff,fixed.select(tag),*args(c,style,n)],text=True,env=env).split()))
         assert len(x)==6 and min(x[0],x[-1])>0
         return x
-    targets_by_case={'putty-complete':(1,2,4,5),'putty-32-0.85':(0,1,2,4,5),'putty-64-0.85':(1,2,4,5),'jpeg-avx2-i386':(1,2,4,5),
-                     'libmvec-amd64':(1,2,4,5),'libssl3t64-i386':(1,2),'libssl3t64-amd64':(1,2),'openssl-ifma':(1,2,4,5),
-                     'arm-ls':(0,1,2),'arm64-ls':(0,1,2),'mips64el-ls':(0,1,2),'ppc64el-ls':(0,1,2),'ppc64el-sort':(1,2),'ppc64el-cp':(1,2),'ppc64el-cat':(1,2),'riscv64-ls':(0,1,2)}
+    targets_by_case={'putty-complete': (1, 2, 4), 'putty-32-0.85': (1,), 'libssl3t64-amd64': (2,), 'libmvec-amd64': (2,), 'ppc64el-ls': (2,)}
     assert set(targets_by_case)<={c['name'] for c in cases}
     timings={}
     for c in cases:
         for style in targets_by_case.get(c['name'],()):
             key=c['name']+'/'+str(style);one=timed('base',c,style,1)
             # The C++ consumer reports CPU and wall microseconds.
-            reps=max(1,round(10000/one[0]));want=timed('base',c,style,reps)[1:-1]
+            reps=max(1,round(50000/one[0]));want=timed('base',c,style,reps)[1:-1]
             labels=[stage+suffix for stage in stages for suffix in ('','-copy')];blocks=[]
             rng=random.Random('ATT product '+key+' '+os.environ['RUNNER_NAME']+' '+os.environ['GITHUB_RUN_ID'])
-            for _ in range(19):
+            for _ in range(35):
                 rng.shuffle(labels);block={}
                 for tag in labels+labels[::-1]:
                     val=timed(tag,c,style,reps);assert val[1:-1]==want
                     z=block.setdefault(tag,[0,0]);z[0]+=val[0];z[1]+=val[-1]
                 blocks.append(block)
             timings[key]=dict(blocks=blocks,reps=reps,checksum=want);save('timings',timings)
-    save('complete',dict(complete=True,stages=stages,source=m,dev=dev,llvm=llvm,workloads=len(timings),semantic_cases=75,isa=os.uname().machine,images=images))
+    save('complete',dict(complete=True,stages=stages,source=m,dev=dev,llvm=llvm,workloads=len(timings),semantic_cases=81,isa=os.uname().machine,images=images))
 finally:
     n=sum(x.stat().st_size for x in t.rglob('*') if x.is_file() and not x.is_symlink());shutil.rmtree(t);save('cleanup',dict(bytes=n,removed=not t.exists()))
 
