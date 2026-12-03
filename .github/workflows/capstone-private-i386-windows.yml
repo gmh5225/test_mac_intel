@@ -1,7 +1,7 @@
-name: Check accumulator decode, complete details and inactive library profiles on eight Windows, macOS, Linux configurations
+name: Verify AT-and-T register output and VEX syntax, operands, option and invalid-encoding contracts under eight build configurations
 on:
   push:
-    branches: [codex/scoped-accumulator-configs]
+    branches: [codex/portable-register-and-indexed]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: scoped-accumulator-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: portable-register-and-indexed-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
