@@ -1,7 +1,7 @@
-name: Verify mixed RISC-V compressed expansion and empty group handling on four native hosts, all halfwords, RV32/RV64 alias modes and complete Debian programs
+name: Test mixed-backend operand initialization independently on complete programs and deliberately poisoned unused slots on four hosts
 on:
   push:
-    branches: [codex/riscv-mixed-panels]
+    branches: [codex/mixed-storage-host-validation]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-mixed-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mixed-storage-host-validation-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

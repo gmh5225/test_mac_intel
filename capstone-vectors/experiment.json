@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Count true i386 register-call and jump fallbacks on CPython. Check complete records, x86 and foreign real programs and the inactive AArch64-host images.",
-  "previous_tree": "857192299e2e7bb6c350493ae8d538b40dcfe117",
-  "base_commit": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
-  "source_patch_sha256": "6d75dc5cb98c7f47205e999d7fe0022732bc46957d6459bcd9caa30a30256a49"
+  "criteria": "Measure the public option-selected cursors with packed x86 scanning, aligned full-decoder storage and the existing constructed-operand initializer.",
+  "previous_tree": "131d4c2708623a96ea91b2c66845070a409d7969",
+  "base_commit": "4d4592b04abfa27c14acb773292eb8055fb1974c",
+  "source_patch_sha256": "ace28ffdcffbd904e701e8987a6ddaac70c4e9640d000787969546bc0098b758"
 }
