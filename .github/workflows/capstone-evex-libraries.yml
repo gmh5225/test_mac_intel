@@ -1,7 +1,7 @@
-name: Compare scoped ARM-only suffix formatting and a same-signature mixed number writer against 42 real workload panels on four hosts
+name: Validate final ARM offset formatting against the integrated PE32 base on four independent real-program panels
 on:
   push:
-    branches: [codex/arm-offset-binaries]
+    branches: [codex/arm-format-final-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-offset-binaries-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: arm-format-final-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

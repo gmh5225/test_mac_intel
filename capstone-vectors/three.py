@@ -25,6 +25,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         if tag=='base':solo_orig=arm_objs
         delta=sorted(n for n in arm_objs if arm_objs[n]!=solo_orig[n]);assert delta==(['ARMInstPrinter.c.o'] if tag=='records' else [])
         exe=w/('solo-'+tag);run('clang++','-O3','-std=c++17','-I',base/'include',r/'split-timing.cpp',arm,'-lm','-o',exe);shutil.copy2(exe,w/(exe.name+'-copy'));images[tag].update(solo_archive=sha(arm.read_bytes()),solo=sha(exe.read_bytes()),solo_changed=delta)
+        if tag=='base':assert all(images[tag][k]==control[k] for k in ('solo_archive','solo'))
         run('clang','-shared','-Wl,--whole-archive',arm,'-Wl,--no-whole-archive','-lm','-o',w/('solo-'+tag+'.so'))
         if tag=='records' and host=='x86_64':
             exe=w/'numbers';run('clang','-std=c11','-O2','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',r/'number-contract.c',lib,'-lm','-o',exe)
