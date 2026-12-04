@@ -1,7 +1,7 @@
-name: Test SME allocation failure recovery independently and isolate tile formatting to the measured Arm host
+name: Verify and measure SME fixes on the integrated PE32 and x87 product with 28 real programs and kernels
 on:
   push:
-    branches: [codex/sme-arm-formatter]
+    branches: [codex/sme-integrated-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: b1cbd65983468bb26b75bc59061f6dae008d3d74
+          ref: bf17747f7d79584ff47d2937e86c3e2045700c7e
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sme-arm-formatter-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: sme-integrated-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
