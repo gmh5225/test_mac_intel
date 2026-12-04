@@ -1,7 +1,7 @@
-name: Bypass unsupported scalar output plans in SeaBIOS and vendor modes and verify actual PE32 and SIMD regressions
+name: Separate changes in executed decoder work from code placement on whole SeaBIOS and SQLite x86 images
 on:
   push:
-    branches: [codex/x86-width-dispatch-programs]
+    branches: [codex/width-layout-costs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: x86-width-dispatch-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: width-layout-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

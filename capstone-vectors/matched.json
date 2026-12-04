@@ -1,0 +1,30 @@
+{
+  "base": {
+    "archive": "74ebed822b2ebb057e2d0bbeb38f14d3f4036ed31e84c615e57ac06f953a7d09",
+    "tree": "a20c7ac0a7ea736f21de5a9eea25f01b084382ab",
+    "changed": [],
+    "score": "90fbaa023131b06083e281cb65db3350216801f62c80a6305833a853fff20a88",
+    "att": "705a271843b6c7a5aa95e91927ea7dc6c0b5f4c78058f31463591e6a411e25cb",
+    "api": "1ea765ebacd373937b89a7e7b00089fad9b9dacb9678774ba174953cf2e52be6"
+  },
+  "entry": {
+    "archive": "b1da9c6578b2fdd4a1c291e7ad315a02651f69907d688b4a42eedb3aa83721c9",
+    "tree": "1d3c72fdcc931033ade2836716471d467aea23b6",
+    "changed": [
+      "X86OutputIterator.c.o"
+    ],
+    "score": "300a74e612a33e377f3241dc83d52222a010fd2ec10f09640f4d8065984368e3",
+    "att": "09377d5b9771127a6b311a43a3f7b24b94869095de5955af555644ac0af2f9cb",
+    "api": "1ea765ebacd373937b89a7e7b00089fad9b9dacb9678774ba174953cf2e52be6"
+  },
+  "records": {
+    "archive": "7a89f261974fe8ab9ae82f151e2e0702640add1b4dfc0d1b2908ae49839ba25f",
+    "tree": "d9e331ceef41480156a06d7670e539c6ec1b099e",
+    "changed": [
+      "X86OutputIterator.c.o"
+    ],
+    "score": "71ba4bdae0c196108953e96a2ab19b1d362f618df8de50b9cdec600a9318e838",
+    "att": "0c777bb837a1f88c78807a2ce834b71eca1bcc03c1ca2148230b644e72b5933d",
+    "api": "1ea765ebacd373937b89a7e7b00089fad9b9dacb9678774ba174953cf2e52be6"
+  }
+}
