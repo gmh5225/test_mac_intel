@@ -19,7 +19,7 @@ def measure(b,kind):
     result={}
     for private in ([False,True] if kind=='static' else [False]):
         name='fixed' if private else 'public';exe=compile_client(b,kind,r/'records.c',name,private)
-        row=list(map(int,get(exe).split()));assert len(row)==5 and row[0]==(15-row[3])*6*4*256*3 and 0<row[1]<=row[0] and row[4]>0,(name,row)
+        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(15-row[3])*6*4*256*3 and 0<=row[1]<=row[0] and row[4]==15-row[3] and row[5]>0 and (row[1]>0 or profile=="reduced"),(name,row)
         result[name]=row
     return result
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']

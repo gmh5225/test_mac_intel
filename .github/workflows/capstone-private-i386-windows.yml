@@ -1,7 +1,7 @@
-name: Verify i386 SSE memory text, operands and cursor state across portable static and shared configurations
+name: Validate SSE rejection on reduced x86 and full records across all portable configurations with a required NOP control
 on:
   push:
-    branches: [codex/sse32-portability]
+    branches: [codex/sse32-portability-controls]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: sse32-portability-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: sse32-portability-controls-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

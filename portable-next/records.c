@@ -25,7 +25,7 @@ static void operands(const cs_detail *d)
 	for (unsigned i = 0; i < d->regs_write_count; ++i) add(d->regs_write[i]);
 	bytes(d->groups, d->groups_count);
 	bytes(x->prefix, sizeof(x->prefix)); bytes(x->opcode, sizeof(x->opcode));
-	add(x->rex); add(x->addr_size); add(x->modrm); add(x->sib); add(x->disp);
+	add(x->rex); add(x->rex2); add(x->addr_size); add(x->modrm); add(x->sib); add(x->disp);
 	add(x->sib_index); add(x->sib_scale); add(x->sib_base); add(x->eflags);
 	add(x->avx_cc); add(x->xop_cc); add(x->sse_cc); add(x->avx_sae); add(x->avx_rm);
 	bytes(&x->encoding, sizeof(x->encoding)); add(x->op_count);
@@ -48,7 +48,7 @@ int main(void)
 	static const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
 	static const uint8_t prefixes[] = { 0, 0xf2, 0xf3, 0x66, 0x67, 0x64 };
 	static const uint8_t opcodes[] = { 0x10, 0x11, 0x28, 0x29 };
-	unsigned checked = 0, accepted = 0, memory = 0, skipped = 0;
+	unsigned checked = 0, accepted = 0, memory = 0, skipped = 0, controls = 0;
 	for (unsigned m = 0; m < 3; ++m) for (unsigned option = 0; option < 5; ++option) {
 		csh h;
 		if (cs_open(CS_ARCH_X86, modes[m], &h) != CS_ERR_OK) return 2;
@@ -58,6 +58,20 @@ int main(void)
 		if (res == CS_ERR_OK && option == 4) res = cs_option(h, CS_OPT_TEXT, CS_OPT_OFF);
 		add(res);
 		if (res != CS_ERR_OK) { ++skipped; cs_close(&h); continue; }
+		const uint8_t nop = 0x90;
+		const uint8_t *cur = &nop;
+		size_t left = 1;
+		uint64_t pc = 0x2000;
+		cs_insn control = { 0 };
+		cs_detail control_detail = { 0 };
+		control.detail = option ? &control_detail : NULL;
+#ifdef FIXED_ITER
+		bool valid = X86_disasmIterText(h, &cur, &left, &pc, &control);
+#else
+		bool valid = cs_disasm_iter(h, &cur, &left, &pc, &control);
+#endif
+		if (!valid || left || pc != 0x2001 || cur != &nop + 1 || control.id != X86_INS_NOP || control.size != 1) return 4;
+		++controls;
 		for (unsigned pref = 0; pref < 6; ++pref) for (unsigned op = 0; op < 4; ++op)
 		for (unsigned mr = 0; mr < 256; ++mr) {
 			uint8_t raw[10]; unsigned n = 0;
@@ -91,6 +105,6 @@ int main(void)
 		}
 		cs_close(&h);
 	}
-	printf("%u %u %u %u %" PRIu64 "\n", checked, accepted, memory, skipped, digest);
-	return checked && accepted ? 0 : 3;
+	printf("%u %u %u %u %u %" PRIu64 "\n", checked, accepted, memory, skipped, controls, digest);
+	return checked && controls ? 0 : 3;
 }

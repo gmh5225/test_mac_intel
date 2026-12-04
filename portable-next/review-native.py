@@ -8,7 +8,7 @@ for h in (p/'native').iterdir():
     for name,z in by['base'].items():
         assert set(z['records'])==({'public','fixed'} if '-static' in name else {'public'})
         if '-static' in name:fixed+=1
-        assert all(v[0]>0 and v[1]>0 for v in z['records'].values())
+        assert all(v[0]>0 and v[4]>0 and (v[1]>0 or q['profile']=='reduced') for v in z['records'].values())
         configs+=1
     hosts[h.name]=q
 assert len(hosts)==8 and configs==31 and fixed>15
