@@ -1,66 +1,28 @@
-diff --git a/arch/PowerPC/PPCInstPrinter.c b/arch/PowerPC/PPCInstPrinter.c
-index 52f30bdecc7c61c955085dfe7e31ca77e018d9e0..988c641de87c66977d586aab64ec6240426a0770 100644
---- a/arch/PowerPC/PPCInstPrinter.c
-+++ b/arch/PowerPC/PPCInstPrinter.c
-@@ -118,14 +118,8 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 	MCOperand *Op = MCInst_getOperand(MI, (OpNo));
- 	if (MCOperand_isReg(Op)) {
- 		unsigned Reg = MCOperand_getReg(Op);
--		/* Only the two vector banks can acquire a VSX spelling. */
--		if (!MI->csh->ShowVSRNumsAsVR &&
--		    (isVFRegister(Reg) || isVRRegister(Reg)))
--			Reg = PPCInstrInfo_getRegNumForOperand(
--				MCInstrDesc_get(MCInst_getOpcode(MI),
--						PPCDescs.Insts,
--						ARR_SIZE(PPCDescs.Insts)),
--				Reg, OpNo);
-+		if (!MI->csh->ShowVSRNumsAsVR)
-+			Reg = PPCInstrInfo_getRegNumForOperand(MI, Reg, OpNo);
- 
- 		const char *RegName;
- 		RegName = getVerboseConditionRegName(
-diff --git a/arch/PowerPC/PPCInstrInfo.h b/arch/PowerPC/PPCInstrInfo.h
-index 3a61f5a6f8147dee2eb83532e23ed136134fe55c..6cf8bd9ed9a689aaf3e69ddf4fe3aaa53c3513be 100644
---- a/arch/PowerPC/PPCInstrInfo.h
-+++ b/arch/PowerPC/PPCInstrInfo.h
-@@ -23,27 +23,22 @@ static bool isVRRegister(unsigned Reg)
- /// The operand number argument will be useful when we need to extend this
- /// to instructions that use both Altivec and VSX numbering (for different
- /// operands).
--static unsigned PPCInstrInfo_getRegNumForOperand(const MCInstrDesc *Desc,
-+static unsigned PPCInstrInfo_getRegNumForOperand(const MCInst *MI,
- 						 unsigned Reg, unsigned OpNo)
- {
--	int16_t regClass = Desc->OpInfo[OpNo].RegClass;
--	switch (regClass) {
--	// We store F0-F31, VF0-VF31 in MCOperand and it should be F0-F31,
--	// VSX32-VSX63 during encoding/disassembling
--	case PPC_VSSRCRegClassID:
--	case PPC_VSFRCRegClassID:
--		if (isVFRegister(Reg))
-+	/* Other registers keep their numbering for every operand class. */
-+	const bool vf = isVFRegister(Reg);
-+	if (!vf && !isVRRegister(Reg))
-+		return Reg;
-+	const MCInstrDesc *Desc = MCInstrDesc_get(MCInst_getOpcode(MI),
-+						  PPCDescs.Insts,
-+						  ARR_SIZE(PPCDescs.Insts));
-+	const int16_t regClass = Desc->OpInfo[OpNo].RegClass;
-+	if (vf) {
-+		if (regClass == PPC_VSSRCRegClassID || regClass == PPC_VSFRCRegClassID)
- 			return PPC_VSX32 + (Reg - PPC_VF0);
--		break;
--	// We store VSL0-VSL31, V0-V31 in MCOperand and it should be VSL0-VSL31,
--	// VSX32-VSX63 during encoding/disassembling
--	case PPC_VSRCRegClassID:
--		if (isVRRegister(Reg))
--			return PPC_VSX32 + (Reg - PPC_V0);
--		break;
--	// Other RegClass doesn't need mapping
--	default:
--		break;
-+	} else if (regClass == PPC_VSRCRegClassID) {
-+		return PPC_VSX32 + (Reg - PPC_V0);
- 	}
- 	return Reg;
- }
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 9705a750cb3ec476268f1e699ac33d6d133b82e4..aeff05ec17699025531d0e3e38d0331c01f17799 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -1690,7 +1690,12 @@ X86_DECODE_INLINE int readSIB(struct InternalInstruction *insn,
+ 			insn->consumedDisplacement = true;
+ 			insn->displacementOffset = (uint8_t)(cursor + 1);
+ 			insn->displacementSize = (uint8_t)trailing;
+-			insn->displacement = (int8_t)p[1];
++			if (trailing == 1)
++				insn->displacement = (int8_t)p[1];
++			else
++				insn->displacement = (int32_t)((uint32_t)p[1] |
++					(uint32_t)p[2] << 8 | (uint32_t)p[3] << 16 |
++					(uint32_t)p[4] << 24);
+ 		}
+ 		read_pair = true;
+ 	} else if (consumeByte(insn, &insn->sib)) {
+@@ -1982,8 +1987,7 @@ X86_DECODE_INLINE int readModRMImpl(struct InternalInstruction *insn,
+ 				if (materialize) {
+ 					insn->eaBase = EA_BASE_sib;
+ 				}
+-				if (readSIB(insn, materialize, mod == 1 ? 1 : 0) ||
+-				    (mod == 2 && readDisplacement(insn, materialize)))
++				if (readSIB(insn, materialize, mod == 1 ? 1 : 4))
+ 					return -1;
+ 				break;
+ 			default:

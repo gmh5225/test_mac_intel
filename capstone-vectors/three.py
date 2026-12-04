@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        required={'base':[], 'entry':['PPCInstPrinter.c.o'], 'records':['PPCInstPrinter.c.o']}
+        required={'base':[], 'entry':['X86DisassemblerDecoder.c.o'], 'records':['X86DisassemblerDecoder.c.o']}
         assert set(ref)==set(objs)
         delta=sorted(n for n in objs if objs[n]!=ref[n]);assert delta==required[tag],(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
@@ -43,6 +43,20 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 layout[stem]=dict(sections=sections,symbols=symbols)
         save('loaded-'+tag,layout)
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+    exe=w/'sib-edges';run('clang++','-std=c++17','-O2','-I',base/'include',r/'sib-edges.cpp','-ldl','-o',exe)
+    edges={}
+    for tag in ('entry','records'):
+        counts=list(map(int,get(exe,w/'base.so',w/(tag+'.so')).split()))
+        assert counts[0]==3145728 and 0<counts[2]<counts[1]<counts[0],counts
+        edges[tag]=counts
+    assert edges['entry']==edges['records'];save('sib-edges',edges)
+    f=base/'arch/X86/X86DisassemblerDecoder.c';orig=f.read_text();needle='displacementOffset = (uint8_t)(cursor + 1);';assert orig.count(needle)==1
+    f.write_text(orig.replace(needle,'displacementOffset = (uint8_t)(cursor + 2);'))
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/'mutated.so')
+    bad=sp.run([exe,w/'base.so',w/'mutated.so'],text=True,capture_output=True);assert bad.returncode==3 and 'SIB record mismatch' in bad.stderr,(bad.returncode,bad.stderr)
+    save('sib-mutation',dict(code=bad.returncode,observation=bad.stderr.strip()))
+    f.write_text(orig);run('cmake','--build',build,'--target','capstone_static','--parallel','4');assert sha(lib)==images['records']['archive']
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}

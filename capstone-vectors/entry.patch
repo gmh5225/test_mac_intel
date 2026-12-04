@@ -1,15 +1,82 @@
-diff --git a/arch/PowerPC/PPCInstPrinter.c b/arch/PowerPC/PPCInstPrinter.c
-index 0071d98f0d000edde22422e83914149af050adc3..52f30bdecc7c61c955085dfe7e31ca77e018d9e0 100644
---- a/arch/PowerPC/PPCInstPrinter.c
-+++ b/arch/PowerPC/PPCInstPrinter.c
-@@ -118,7 +118,9 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 	MCOperand *Op = MCInst_getOperand(MI, (OpNo));
- 	if (MCOperand_isReg(Op)) {
- 		unsigned Reg = MCOperand_getReg(Op);
--		if (!MI->csh->ShowVSRNumsAsVR)
-+		/* Only the two vector banks can acquire a VSX spelling. */
-+		if (!MI->csh->ShowVSRNumsAsVR &&
-+		    (isVFRegister(Reg) || isVRRegister(Reg)))
- 			Reg = PPCInstrInfo_getRegNumForOperand(
- 				MCInstrDesc_get(MCInst_getOpcode(MI),
- 						PPCDescs.Insts,
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..9705a750cb3ec476268f1e699ac33d6d133b82e4 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -1644,16 +1644,20 @@ X86_DECODE_INLINE int getID(struct InternalInstruction *insn, cs_mode mode)
+  * @param insn  - The instruction whose SIB byte is to be read.
+  * @return      - 0 if the SIB byte was successfully read; nonzero otherwise.
+  */
++X86_DECODE_INLINE int readDisplacement(struct InternalInstruction *insn,
++				       bool materialize);
++
+ X86_DECODE_INLINE int readSIB(struct InternalInstruction *insn,
+-			      bool materialize)
++			      bool materialize, unsigned trailing)
+ {
+ 	SIBBase sibBaseBase = SIB_BASE_NONE;
+ 	uint8_t index, base;
++	bool read_pair = false;
+ 
+ 	// dbgprintf(insn, "readSIB()");
+ 
+ 	if (materialize && insn->consumedSIB)
+-		return 0;
++		return trailing ? readDisplacement(insn, materialize) : 0;
+ 
+ 	if (materialize)
+ 		insn->consumedSIB = true;
+@@ -1674,8 +1678,24 @@ X86_DECODE_INLINE int readSIB(struct InternalInstruction *insn,
+ 		break;
+ 	}
+ 
+-	if (consumeByte(insn, &insn->sib))
++	/* A displaced SIB fixes the width of both reads. Truncation follows
++	 * the ordinary reader so its cursor and partial fields stay exact. */
++	const size_t cursor = insn->readerCursor;
++	if (trailing && insn->codeSize - cursor > trailing &&
++	    !(materialize && insn->consumedDisplacement)) {
++		const uint8_t *p = insn->code + cursor;
++		insn->sib = p[0];
++		insn->readerCursor = cursor + 1 + trailing;
++		if (materialize) {
++			insn->consumedDisplacement = true;
++			insn->displacementOffset = (uint8_t)(cursor + 1);
++			insn->displacementSize = (uint8_t)trailing;
++			insn->displacement = (int8_t)p[1];
++		}
++		read_pair = true;
++	} else if (consumeByte(insn, &insn->sib)) {
+ 		return -1;
++	}
+ 
+ 	if (materialize) {
+ 		index = indexFromSIB(insn->sib) |
+@@ -1722,7 +1742,7 @@ X86_DECODE_INLINE int readSIB(struct InternalInstruction *insn,
+ 		break;
+ 	}
+ 
+-	return 0;
++	return trailing && !read_pair ? readDisplacement(insn, materialize) : 0;
+ }
+ 
+ /*
+@@ -1929,7 +1949,7 @@ X86_DECODE_INLINE int readModRMImpl(struct InternalInstruction *insn,
+ 								EA_BASE_sib :
+ 								EA_BASE_sib64);
+ 				}
+-				if (readSIB(insn, materialize) ||
++				if (readSIB(insn, materialize, 0) ||
+ 				    readDisplacement(insn, materialize))
+ 					return -1;
+ 				break;
+@@ -1962,8 +1982,8 @@ X86_DECODE_INLINE int readModRMImpl(struct InternalInstruction *insn,
+ 				if (materialize) {
+ 					insn->eaBase = EA_BASE_sib;
+ 				}
+-				if (readSIB(insn, materialize) ||
+-				    readDisplacement(insn, materialize))
++				if (readSIB(insn, materialize, mod == 1 ? 1 : 0) ||
++				    (mod == 2 && readDisplacement(insn, materialize)))
+ 					return -1;
+ 				break;
+ 			default:
