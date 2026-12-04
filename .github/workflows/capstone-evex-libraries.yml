@@ -1,7 +1,7 @@
-name: Measure cached RISC-V mode predicates on whole native programs with an independent correctness oracle
+name: Verify guarded RISC-V family selection and measure cross-architecture decode text and detail throughput
 on:
   push:
-    branches: [codex/corev-cached-predicate-programs]
+    branches: [codex/corev-selection-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: corev-cached-predicate-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: corev-selection-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

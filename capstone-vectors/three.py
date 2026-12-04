@@ -12,6 +12,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     control=json.loads((r/'base-images.json').read_bytes())[isa]
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     solo_images={}
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base/'include','-c',r/'riscv-options.cpp','-o',w/'riscv-options.o')
     oracle=json.loads((r/'oracle.json').read_bytes());assert sha(r/'oracle.patch')==oracle['sha256']
     get('git','-C',base,'apply','--index',r/'oracle.patch');assert get('git','-C',base,'write-tree')==oracle['tree']
     run('cmake','--build',build,'--target','capstone_static','--parallel','4')
@@ -56,6 +57,16 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         if tag=='base':assert img['att']==control['att'] and img['api']==control['api']
+        exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
+        with (w/('att-'+tag)).open('rb') as st:
+            ef=ELFFile(st);section=ef.get_section_by_name('.cs_riscv_corev_text')
+            assert section is None
+            if section is not None:assert section['sh_size']>0
+            sym=ef.get_section_by_name('.symtab')
+            info={n:[s['st_value'] for s in sym.get_symbol_by_name(n) or [] if s['st_info']['type']=='STT_FUNC'] for n in ('X86_disasmIterText','X86_disasmIter32','cs_decode_full_insn','X86_ATT_printInst')}
+            assert all(len(row)==1 for row in info.values())
+            save('vendor-section-'+tag,dict(bytes=section['sh_size'] if section is not None else 0,addresses=info))
+
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
 
@@ -73,6 +84,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
 
     from public_samples import check_public
     check_public(r,w,base,cases,save,isa)
+    from riscv_modes import measure
+    measure(r,w,save,isa)
     if isa=='x86_64':
         from firmware_inputs import firmware
         bios,spans,evidence=firmware(w,images)

@@ -34,6 +34,11 @@ for h in (p/'native').iterdir():
         for phase,v in paired.items():
             a,b=phase.split('/');v['public/'+k][h.name]=compare(row['blocks'],a,b,19)
 
+    modes=rd(h/'riscv-modes.json');assert len(modes)==15
+    for k,row in modes.items():
+        for phase,v in paired.items():
+            a,b=phase.split('/');v['riscv-mode/'+k][h.name]=compare(row['blocks'],a,b,19)
+    hosts[h.name]['vendor_sections']={t:rd(h/('vendor-section-'+t+'.json')) for t in ('base','entry','records')}
     for k,v in obs.items():
         stem,name,mode=k.split('/')
         for engine in ('private','capstone'):
@@ -46,7 +51,7 @@ for h in (p/'native').iterdir():
                     z=compare(v['blocks'],'records/'+peer,phase+'/'+engine)
                     ratios[phase][key+'/'+peer][h.name]=z
                     sc['/'.join([stem,engine,mode,peer])][{-1:'loss',0:'tie',1:'win'}[z['direction']]]+=1
-assert len(hosts)==2 and all(len(v)==163 for v in paired.values())
+assert len(hosts)==2 and all(len(v)==178 for v in paired.values())
 assert all(sum(v.values())==(26 if k.startswith('score/') else 2) for vs in scores.values() for k,v in vs.items())
 rep={phase:{label:sorted(k for k,row in v.items() if all(z['direction']==sg for z in row.values())) for label,sg in [('gains',1),('losses',-1)]} for phase,v in paired.items()}
 (p/'decision.json').write_text(json.dumps(dict(complete=True,overall_goal_complete=False,run=run,source=s,hosts=hosts,comparisons=paired,ratios=ratios,scores=scores,repeated=rep),indent=2)+'\n')

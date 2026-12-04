@@ -1,0 +1,20 @@
+{
+  "riscv64-ls": {
+    "text": "59520508376e30943d11d74866cd5b57c323aa8161f665b61862c19d32e1f487",
+    "binary": "990b7de7d64a76d007f1fbb4ea9165590334e98c5be84f588d6637f4ed3a21b8",
+    "bytes": 72566,
+    "address": 17088
+  },
+  "riscv64-cat": {
+    "text": "52cbe7898e718dbeba718093bd129817eb8e150b07e584675386b2705c2a54fc",
+    "binary": "c30da41db42a4287e26d7f32c4f9751dff386eeb2e3faf22a7a3026c02b18a62",
+    "bytes": 16896,
+    "address": 7952
+  },
+  "riscv64-cp": {
+    "text": "96f9c1f6b78863061c7d2a62b1c18da5b872d3115bb37cdbed72357bc17cee80",
+    "binary": "a92f8df1d034d8ef395ed114e6cff5979db95637c70ca4bc3481fde7720d9316",
+    "bytes": 66532,
+    "address": 17024
+  }
+}
