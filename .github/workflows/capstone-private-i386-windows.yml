@@ -1,7 +1,7 @@
-name: Build and check the exact independent ARM release on current next across eight real toolchain configurations
+name: Build exact consolidated RISC-V alias printing with the PE32 transfer changes and compare real Debian records across eight toolchain configurations
 on:
   push:
-    branches: [codex/arm-next-configurations]
+    branches: [codex/riscv-release-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: arm-next-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: riscv-release-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

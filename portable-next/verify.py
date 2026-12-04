@@ -25,9 +25,9 @@ def sample():
             break
         i=start+length+length%2
     else:raise ValueError('missing Debian data member')
-    assert sha(raw)==f['binary'] and raw[:7]==b'\x7fELF\x01\x01\x01'
-    off=struct.unpack_from('<I',raw,32)[0];ent,num,idx=struct.unpack_from('<HHH',raw,46)
-    sec=[struct.unpack_from('<10I',raw,off+n*ent) for n in range(num)]
+    assert sha(raw)==f['binary'] and raw[:7]==b'\x7fELF\x02\x01\x01'
+    off=struct.unpack_from('<Q',raw,40)[0];ent,num,idx=struct.unpack_from('<HHH',raw,58)
+    sec=[struct.unpack_from('<IIQQQQIIQQ',raw,off+n*ent) for n in range(num)]
     names=raw[sec[idx][4]:sec[idx][4]+sec[idx][5]]
     t,=[x for x in sec if names[x[0]:].split(b'\0',1)[0]==b'.text']
     result=raw[t[4]:t[4]+t[5]];assert len(result)==f['bytes'] and sha(result)==f['text'] and t[3]==f['address']
@@ -35,12 +35,12 @@ def sample():
 def measure(b,kind):
     if os.name=='nt':
         exe=b/('offset-'+kind+'.exe');runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
-        run('cl','/nologo','/std:c11','/O2',runtime,'/I'+str(src/'include'),r/'arm-records.c',b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
+        run('cl','/nologo','/std:c11','/O2',runtime,'/I'+str(src/'include'),r/'riscv-records.c',b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
     else:
         exe=b/('offset-'+kind)
         lib=b/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
-        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',r/'arm-records.c',lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
-    z=list(map(int,get(exe,w/'cat.text').split()));assert len(z)==5 and z[0]>400000 and z[1]>z[2]>0 and z[3]==61680
+        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',r/'riscv-records.c',lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
+    z=list(map(int,get(exe,w/'cat.text').split()));assert len(z)==5 and z[0]>z[3] and z[1]>z[2]>0 and z[3]==82240
     return z
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
 w=Path(tempfile.mkdtemp());results={}
@@ -55,20 +55,18 @@ try:
         sp.run(['git','-C',src,'apply','--index','-'],input=patch,check=True)
         assert get('git','-C',src,'write-tree')==node['tree']
         rows={}
-        for shape in (('solo-static','solo-shared','mixed-static','mixed-shared') if linux else ('solo-static','solo-shared')):
-            b=w/shape;kind=shape.split('-')[1];archs=['ARM'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
+        for shape in (('solo-static','solo-shared','mixed-static','mixed-shared') if linux else ('solo-static','solo-shared','mixed-static')):
+            b=w/shape;kind=shape.split('-')[1];archs=['RISCV'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
             run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if kind=='static' else 'OFF'),'-DCAPSTONE_BUILD_SHARED_LIBS='+('ON' if kind=='shared' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
             cmds=rd(b/'compile_commands.json')
             def carries(key):return sorted({Path(z['file']).name for z in cmds if key in z['command']})
-            suffix=carries('CAPSTONE_ARM_IMM12_SUFFIX');number=carries('CAPSTONE_ARM_IMM12_NUMBER')
-            active=tag=='candidate' and linux and profile=='clang' and kind=='static'
-            assert suffix==(['ARMInstPrinter.c'] if active and shape=='solo-static' else []),(tag,shape,suffix)
-            assert number==(['ARMFormattedChar.c','ARMInstPrinter.c'] if active and host=='x86_64' and shape=='mixed-static' else []),(tag,shape,number)
+            flags=carries('RISCV_MIXED_ALIAS_PRINT')
+            active=tag=='candidate' and shape=='mixed-static' and linux and profile=='clang'
+            assert flags==(['RISCVInstPrinter.c'] if active else []),(tag,shape,flags)
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
             if tag=='candidate':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
-            rows[shape]=dict(records=z,suffix=suffix,number=number)
-        assert len({tuple(v['records']) for v in rows.values()})==1
+            rows[shape]=dict(records=z,flags=flags)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:

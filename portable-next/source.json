@@ -1,27 +1,25 @@
 {
   "checkout": "8f46858a5d4abcdd1f7a924baad1d0896a14401a",
+  "input": {
+    "text": "52cbe7898e718dbeba718093bd129817eb8e150b07e584675386b2705c2a54fc",
+    "binary": "c30da41db42a4287e26d7f32c4f9751dff386eeb2e3faf22a7a3026c02b18a62",
+    "bytes": 16896,
+    "address": 7952,
+    "package": "47b00d78d09c7921296f1b849cd04e5cdda7fd948abf17d8659efb906ac386d7",
+    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_riscv64.deb"
+  },
   "stages": {
     "base": {
-      "parent": "5171296fa76db5aaf0a33c948ab70f00420a6331",
-      "commit": "68e53016c4019df8961bd33d199023ee00a5a738",
+      "commit": "4d4592b04abfa27c14acb773292eb8055fb1974c",
+      "tree": "131d4c2708623a96ea91b2c66845070a409d7969",
       "from_tree": "173f600e140638a92ce5b631d6b8555e1bfc6bb3",
-      "tree": "a4f56d00d1a35b743dd09f138d0d12da0fba6829",
-      "sha256": "bca835181bf01d6436f6c33ebe212b0315bc47abd371c34e054dd28bc2d0d172"
+      "sha256": "dddc43e9b138b5876f1cdda840400b44b0878b06baeab4da29daf8cac8c982b8"
     },
     "candidate": {
-      "parent": "68e53016c4019df8961bd33d199023ee00a5a738",
-      "commit": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
-      "from_tree": "a4f56d00d1a35b743dd09f138d0d12da0fba6829",
-      "tree": "6cd0f314d2fc6e2d8487920c28326274a6a5eb96",
-      "sha256": "bbab5263bca35cad286a93b402433f60bedd32e0d90895be3fde1765c2181ded"
+      "commit": "a94bf7b5968367aad92d1a986fde2c30dad62e3a",
+      "tree": "44b48601170bac017a4f6363f6bbf0caa41a2bf7",
+      "from_tree": "131d4c2708623a96ea91b2c66845070a409d7969",
+      "sha256": "c788758229c697ef1afabd192b3b8654f37e62b99912347303c0c45577f73082"
     }
-  },
-  "input": {
-    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_armel.deb",
-    "package": "7cf6eb05e7f5e0ea8fe9ca1dbb43a58c9c6953c89dd1f02995fc9b4cb53f7ac1",
-    "text": "55bac13d8ef28e44d79d0a53fba886b4996e4aa2cd59b91c1ab1878e9553e3ba",
-    "binary": "b8a530da6c603cb9e799d60990b9fe88ca0af6e907fb0b0b5fad199b0fc4e66d",
-    "address": 4800,
-    "bytes": 25820
   }
 }
