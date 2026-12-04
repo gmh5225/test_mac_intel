@@ -2,28 +2,26 @@
   "checkout": "8f46858a5d4abcdd1f7a924baad1d0896a14401a",
   "stages": {
     "base": {
-      "commit": "5171296fa76db5aaf0a33c948ab70f00420a6331",
-      "parent": "b3d9bd2c5d04cbb0328b8c7987155d9141fecebb",
-      "tree": "4dec06c3da9c42f26706e0d3904c5f2924e02fe4",
-      "from_tree": "173f600e140638a92ce5b631d6b8555e1bfc6bb3",
-      "patch_base": "8f46858a5d4abcdd1f7a924baad1d0896a14401a",
-      "sha256": "b66dd0cf5efdfba934fdfae7b268428792c14adc6849f1761f5a2f9893ed43ba"
-    },
-    "fixed": {
-      "commit": "68e53016c4019df8961bd33d199023ee00a5a738",
-      "parent": "5171296fa76db5aaf0a33c948ab70f00420a6331",
-      "tree": "a4f56d00d1a35b743dd09f138d0d12da0fba6829",
-      "from_tree": "4dec06c3da9c42f26706e0d3904c5f2924e02fe4",
-      "patch_base": "5171296fa76db5aaf0a33c948ab70f00420a6331",
-      "sha256": "370070209397069e0ff044fbeee823e970a95014ae9ba0f1719bff21ef1f0ae4"
-    },
-    "combined": {
-      "commit": "ea4b7ce4cebd3fc3453c47dc5456dd117fa581fc",
       "parent": "68e53016c4019df8961bd33d199023ee00a5a738",
+      "commit": "ea4b7ce4cebd3fc3453c47dc5456dd117fa581fc",
+      "from_tree": "173f600e140638a92ce5b631d6b8555e1bfc6bb3",
       "tree": "266959b6aa2c08d88e2aac3fd1125264719c4778",
-      "from_tree": "a4f56d00d1a35b743dd09f138d0d12da0fba6829",
-      "patch_base": "68e53016c4019df8961bd33d199023ee00a5a738",
-      "sha256": "f4b92804b7652b23e56d2a65496c09b2586e3d2a0605ec35746132e4dd04ac18"
+      "sha256": "a2ecf70e7afdcc812a8beb0dfff79bff8fe6e36ac075844d3e33bb1e98cd6f2f"
+    },
+    "candidate": {
+      "parent": "ea4b7ce4cebd3fc3453c47dc5456dd117fa581fc",
+      "commit": "901f0886feb344e046a767fd271051b3e9aa42e1",
+      "from_tree": "266959b6aa2c08d88e2aac3fd1125264719c4778",
+      "tree": "255a197917c88cee30d6eecebd3d7845addd10cd",
+      "sha256": "bbab5263bca35cad286a93b402433f60bedd32e0d90895be3fde1765c2181ded"
     }
+  },
+  "input": {
+    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_armel.deb",
+    "package": "7cf6eb05e7f5e0ea8fe9ca1dbb43a58c9c6953c89dd1f02995fc9b4cb53f7ac1",
+    "text": "55bac13d8ef28e44d79d0a53fba886b4996e4aa2cd59b91c1ab1878e9553e3ba",
+    "binary": "b8a530da6c603cb9e799d60990b9fe88ca0af6e907fb0b0b5fad199b0fc4e66d",
+    "address": 4800,
+    "bytes": 25820
   }
 }

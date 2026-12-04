@@ -1,7 +1,7 @@
-name: Check reduced real instruction bytes and registers against the six corrected access fields across eight profiles
+name: Compare final ARM output bit for bit across eight Release configurations and forty-eight instruction views
 on:
   push:
-    branches: [codex/actual-reduced-records]
+    branches: [codex/arm-offset-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: actual-reduced-records-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: arm-offset-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
