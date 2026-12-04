@@ -46,6 +46,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         verified[tag]=rows
     save('aarch64-validation',verified)
     assert isa=='x86_64' and images==json.loads((r/'images.json').read_bytes())
+    run('clang++','-std=c++17','-O2','-I',base/'include',r/'pe32-real-full.cpp','-ldl','-o',w/'pe32-real-full')
+    from static_pe32 import extend
+    panels=extend(w,cases,[w/'base.so',w/'records.so'],get,json.loads((r/'published-panels.json').read_bytes()))
+    assert {'cpython-pe32','sqlite-pe32','bzip2-pe32','lzma-pe32'}<=set(panels)
+    save('pe32-panels',panels)
     from layout import interventions
     interventions(r,w,lib,ice_lib,flags,save,cases)
     save('complete',dict(complete=True,source=src,images=images))

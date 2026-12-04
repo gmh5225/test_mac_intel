@@ -21,6 +21,10 @@ def interventions(r,w,lib,ice_lib,flags,save,cases):
     host=platform.machine()
     plans=[('score','putty-32-0.85',2),('score','libssl3t64-i386',0),('score','libssl3t64-i386',2),
            ('att','libmvec-amd64',1),('att','openssl-ifma',1),('att','jpeg-avx2-i386',2)]
+    plans.extend([
+        ('score','cpython-pe32',0),('score','cpython-pe32',2),('score','bzip2-pe32',2),
+        ('score','sqlite-pe32',0),('att','sqlite-pe32',1),('att','lzma-pe32',1),
+    ])
     dig=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     controls={};targets={}
     for stem,obj in [('score','driver.o'),('att','att.o')]:
@@ -42,7 +46,7 @@ def interventions(r,w,lib,ice_lib,flags,save,cases):
                     if name in ('tryOutput64','tryOutput32','X86_disasmIterText','X86_reg_access','X86_getInstruction','readOperands','cs_decode_full_insn','readModRM','printOperand','X86_Intel_printInst','X86_ATT_printInst','X86_decodeRegisterFallback32','x86_simple_outputs','x86_amd64_modrm_plans','AArch64_printInst'):
                         hot[name+'/'+str(j)]=[hex(a),b-a,n,m-n]
             report[tag]=dict(image=dig(exe),sections=sections,symbol_offsets={k:dict(v) for k,v in shifts.items()},hot=hot)
-        controls[stem]=report;save('layout',controls);targets[stem]=FixedProgram(w,stem,save)
+        controls[stem]=report;save('layout',controls);targets[stem]=FixedProgram(w,stem,save,stages=('base','records','relocated'))
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});rows={}
     for stem,name,mode in plans:
         _,data,idx,bits=cases[name+'/0'];tags=['base','base-copy','records','records-copy','relocated','relocated-copy']

@@ -1,7 +1,7 @@
-name: Relink one AArch64 formatter section and measure unchanged x86 PE32 and SIMD paths at their actual final addresses
+name: Isolate formatter placement with inode-matched relinks on verified PE32 and SIMD instruction streams
 on:
   push:
-    branches: [codex/aarch64-linked-code]
+    branches: [codex/aarch64-placement-controls]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: aarch64-linked-code-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: aarch64-placement-controls-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -5,7 +5,7 @@ assert run['conclusion']=='success' and run['head_sha']==(p/'native-revision.txt
 hosts={};curves={}
 for h in sorted((p/'native').iterdir()):
     q=rd(h/'complete.json');cl=rd(h/'cleanup.json');lyt=rd(h/'layout.json');tt=rd(h/'paired-layout.json')
-    assert q['complete'] and q['images']==im and q['source']==s and cl['removed'] and len(tt)==6
+    assert q['complete'] and q['images']==im and q['source']==s and cl['removed'] and len(tt)==12
     assert all(lyt[t]['base']['image']==im['base'][t] and lyt[t]['records']['image']==im['records'][t] for t in ('score','att'))
     for k,x in tt.items():
         for a,b in [('base','records'),('base','relocated'),('records','relocated')]:
