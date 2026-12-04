@@ -11,7 +11,7 @@ def check_public(r,w,base,cases,save,host):
     rows={};files={};checks={}
     for q in rd(r/'training.json'):
         arch=q['arch'];deb=w/(arch+'.deb');run('curl','-fsSL','--retry','4','--retry-all-errors','--max-time','160',q['url'],'-o',deb);assert sha(deb.read_bytes())==q['package_sha256']==foreign[arch]['package']
-        for cmd in (('ls','cat','cp') if arch=='arm' else ('ls',)):
+        for cmd in (('ls','cat','cp') if arch in ('arm','riscv64') else ('ls',)):
             data=deb_binary(deb,cmd);sec=ELFFile(io.BytesIO(data)).get_section_by_name('.text');raw=sec.data();address=sec['sh_addr'];key=arch+'-'+cmd
             if arch=='arm':assert sha(raw)==ref[cmd]['text'] and sha(data)==ref[cmd]['binary'] and address==ref[cmd]['address']
             if cmd=='ls':assert sha(raw)==foreign[arch]['text'] and sha(data)==foreign[arch]['binary']
@@ -25,9 +25,16 @@ def check_public(r,w,base,cases,save,host):
     for name in ('putty-32-0.85','putty-64-0.85','jpeg-avx2-i386','libmvec-amd64'):
         _,f,index,bits=cases[name+'/0'];addr,={int(line.split()[2])-int(line.split()[0]) for line in index.read_text().splitlines()};files[name]=('i386' if bits=='32' else 'amd64',f,addr)
         rows[name]=dict(text=sha(f.read_bytes()),bytes=f.stat().st_size,address=addr)
-    assert len(files)==11 and len(checks)==7
+    assert len(files)==13 and len(checks)==9
     save('public-records',checks);save('public-inputs',rows)
+    exe=w/'riscv-domain';run('clang++','-std=c++17','-O2','-I',base/'include',r/'riscv-domain.cpp','-ldl','-o',exe);domain={}
+    for tag in ('entry','records'):
+        values=list(map(int,get(exe,w/'base.so',w/(tag+'.so'),files['riscv64-ls'][1],'riscv64').split()))
+        assert len(values)==3 and values[0]>8000000 and min(values)>0
+        domain[tag]=values
+    assert domain['entry']==domain['records'];save('riscv-domain',domain)
     tags=['base','base-copy','entry','entry-copy','records','records-copy'];fixed=FixedProgram(w,'api',save);timings={}
+    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     for key,(arch,path,addr) in files.items():
         current=fixed
         for mode in range(3):
