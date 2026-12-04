@@ -10,16 +10,16 @@
   },
   "stages": {
     "base": {
-      "commit": "4d4592b04abfa27c14acb773292eb8055fb1974c",
-      "tree": "131d4c2708623a96ea91b2c66845070a409d7969",
-      "from_tree": "173f600e140638a92ce5b631d6b8555e1bfc6bb3",
-      "sha256": "dddc43e9b138b5876f1cdda840400b44b0878b06baeab4da29daf8cac8c982b8"
-    },
-    "candidate": {
       "commit": "a94bf7b5968367aad92d1a986fde2c30dad62e3a",
       "tree": "44b48601170bac017a4f6363f6bbf0caa41a2bf7",
-      "from_tree": "131d4c2708623a96ea91b2c66845070a409d7969",
-      "sha256": "c788758229c697ef1afabd192b3b8654f37e62b99912347303c0c45577f73082"
+      "from_tree": "173f600e140638a92ce5b631d6b8555e1bfc6bb3",
+      "sha256": "8742df7829267f6831bd972dead5b4d0cdb1708d47b19a14248eee338e906dc4"
+    },
+    "candidate": {
+      "commit": "97a7e34abaf07eb89e1adead2a1da95ae898e474",
+      "tree": "dea4af4777c5ddf8ad04fa37de4572ee24f3b729",
+      "from_tree": "44b48601170bac017a4f6363f6bbf0caa41a2bf7",
+      "sha256": "bde1bb57d6d2e5a0d909a471bd5da63fbdbbeedc33f7ffd51b70c98bb70227b2"
     }
   }
 }

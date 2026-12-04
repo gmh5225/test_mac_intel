@@ -1,7 +1,7 @@
-name: Build exact consolidated RISC-V alias printing with the PE32 transfer changes and compare real Debian records across eight toolchain configurations
+name: Check mixed operand initialization in Debug, RelWithDebInfo and Release and run retained full RISC-V records across eight toolchains
 on:
   push:
-    branches: [codex/riscv-release-configurations]
+    branches: [codex/storage-build-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: riscv-release-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: storage-build-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

@@ -55,18 +55,25 @@ try:
         sp.run(['git','-C',src,'apply','--index','-'],input=patch,check=True)
         assert get('git','-C',src,'write-tree')==node['tree']
         rows={}
-        for shape in (('solo-static','solo-shared','mixed-static','mixed-shared') if linux else ('solo-static','solo-shared','mixed-static')):
+        shapes=(('solo-static','solo-shared','mixed-static','mixed-shared') if linux else ('solo-static','solo-shared','mixed-static'))
+        if linux and profile=='clang':shapes+=('mixed-static-debug','mixed-static-relwithdebinfo')
+        for shape in shapes:
+            config={'debug':'Debug','relwithdebinfo':'RelWithDebInfo'}.get(shape.split('-')[-1],'Release')
             b=w/shape;kind=shape.split('-')[1];archs=['RISCV'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
-            run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if kind=='static' else 'OFF'),'-DCAPSTONE_BUILD_SHARED_LIBS='+('ON' if kind=='shared' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
+            run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCMAKE_BUILD_TYPE='+config,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if kind=='static' else 'OFF'),'-DCAPSTONE_BUILD_SHARED_LIBS='+('ON' if kind=='shared' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
             cmds=rd(b/'compile_commands.json')
             def carries(key):return sorted({Path(z['file']).name for z in cmds if key in z['command']})
-            flags=carries('RISCV_MIXED_ALIAS_PRINT')
-            active=tag=='candidate' and shape=='mixed-static' and linux and profile=='clang'
-            assert flags==(['RISCVInstPrinter.c'] if active else []),(tag,shape,flags)
+            flags=carries('CAPSTONE_MIXED_CONSTRUCTED_OPERANDS')
+            storage=any(Path(z['file']).name=='MCInstStorage.c' for z in cmds)
+            active=shape=='mixed-static' and linux and host=='x86_64' and profile=='clang'
+            if active:
+                assert flags==(['MCInstStorage.c','cs.c'] if tag=='candidate' else []) and storage==(tag=='candidate')
+            elif tag=='candidate':
+                assert flags==results['base'][shape]['flags'] and storage==results['base'][shape]['storage'],(host,shape)
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
             if tag=='candidate':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
-            rows[shape]=dict(records=z,flags=flags)
+            rows[shape]=dict(records=z,flags=flags,storage=storage,active=active)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:
