@@ -1,0 +1,90 @@
+{
+  "base": "c6dea912345f0d77bab8e2709d44dea823eae4d46b98eebd081a4a30cb0b6b76",
+  "compact": "5ced843810aca5e30464ac14dbd428c0f5f823c4871a5e48edc215c01df8a890",
+  "layout": {
+    ".cs_x86_amd64_text": [
+      [
+        7153376,
+        12504,
+        "926335b476c68587f6b499ac2ba0b6c62b6ea8a581b4965a9f9493c284e9aebd"
+      ],
+      [
+        7153376,
+        12376,
+        "cb65960757263b216311acf1dd1d589f52c4f56a5637ea9c7177a68faee1f369"
+      ]
+    ],
+    ".cs_arm_offset_number": [
+      [
+        7208848,
+        184,
+        "3b46aa68226cbd852991fc811de94d593d5c8268e8242a419d9d3fa8f9753305"
+      ],
+      [
+        7208720,
+        184,
+        "94de32b804afad12f401d11361e0120ac8c50c6cfe0f75e6c8a9387433c62ae7"
+      ]
+    ],
+    ".cs_x86_native_batch_text": [
+      [
+        7166160,
+        870,
+        "9699a3ceddf310a209e0f7b57bb41b958033439866527d8c74defaf725eccebf"
+      ],
+      [
+        7166032,
+        870,
+        "9cd3b7ca521a7a4df8e0e8c5fa1ed35a0343cede5828f2d2af32ff87363a1b3a"
+      ]
+    ],
+    ".cs_x86_batch64_text": [
+      [
+        7167696,
+        3002,
+        "9c656a5ceae07a12fc00529414ce47435f4069c1aba3dd2ed4b4fa81e868fe14"
+      ],
+      [
+        7167568,
+        3002,
+        "cdd113fa21fd13bba6662f138ee42965117130f3eccd2cf9777c70791c755896"
+      ]
+    ],
+    ".rodata": [
+      [
+        7213056,
+        10340568,
+        "1d17f6752c8bd4ab163cece0b38107e3140dc6d5b43dc4470fd871336e8d4717"
+      ],
+      [
+        7208960,
+        10340568,
+        "b977b923678e43db6e42f906ebfb1e03df652c12f15b342d826481cb5777c651"
+      ]
+    ],
+    ".cs_x86_amd64_rodata": [
+      [
+        17554432,
+        42784,
+        "38d60bd155cb73a148698d4f5ce1255bc604d73313e368f22798c6d3987ea978"
+      ],
+      [
+        17550336,
+        42816,
+        "f966b7daabfa0bfabcb476c5e0597f2e8e7724d50cd69cd4f86f0f3e0891fb1d"
+      ]
+    ],
+    ".cs_x86_native_batch_rodata": [
+      [
+        17605952,
+        28784,
+        "ee42403b007b30d84e8570a614fd34d2352a80269571da5d417326d2fb9469e6"
+      ],
+      [
+        17601888,
+        28784,
+        "ee42403b007b30d84e8570a614fd34d2352a80269571da5d417326d2fb9469e6"
+      ]
+    ]
+  }
+}

@@ -1,81 +1,189 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31fea3e52cab17fc14f949ab4096af50e97c86f7..c35eea16f940d1193a494a7541fa6a93d147050b 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -164,6 +164,9 @@ if(capstone_enabled_architectures STREQUAL "X86")
-        AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
-+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
-+            add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_TAIL_CALL>")
-+        endif()
-     endif()
- elseif(capstone_enabled_architectures STREQUAL "MIPS;X86")
-     add_compile_definitions(CAPSTONE_X86_MIPS_ONLY)
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cbfaf3eabbe335000dee47ee478ad4fc96..a6558cf5f5843be5db92b574143a6d26df44b696 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -2942,13 +2942,16 @@ X86_DECODE_INLINE int finishDecodedInstruction(struct InternalInstruction *insn,
- 	return 0;
+diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
+index e8148a0c0d6f5fbe0db99aa7b12e44367e14d735..d7bf274630de073082c06bc7244d0b4ee61829a8 100644
+--- a/arch/X86/X86GenSimpleOutput.inc
++++ b/arch/X86/X86GenSimpleOutput.inc
+@@ -682,13 +682,13 @@ static const uint16_t x86_amd64_modrm_plans[4][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		2044, 2044, 2044, 2044, 2044, 2044, 2044, 2044,
+-		0, 34813, 0, 772, 2047, 2047, 0, 0,
++		0, 34813, 0, 772, 2047, 2047, 2048, 4096,
+ 		0, 776, 0, 780, 784, 0, 0, 788,
+ 		0, 0, 0, 0, 0, 0, 0, 792,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		799, 803, 0, 807, 808, 812, 816, 820,
+-		0, 0, 0, 2047, 824, 828, 0, 0,
++		0, 0, 0, 2047, 824, 828, 6144, 0,
+ 		832, 836, 840, 844, 848, 852, 0, 31577,
+ 	},
+ 	{
+@@ -716,13 +716,13 @@ static const uint16_t x86_amd64_modrm_plans[4][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		2044, 2044, 2044, 2044, 2044, 2044, 2044, 2044,
+-		0, 34813, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 34813, 0, 0, 0, 0, 8192, 10240,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 12288, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 31673,
+ 	},
+ 	{
+@@ -750,13 +750,13 @@ static const uint16_t x86_amd64_modrm_plans[4][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 34813, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 34813, 0, 0, 0, 0, 14336, 16384,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 18432, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 31673,
+ 	},
+ 	{
+@@ -794,4 +794,5 @@ static const uint16_t x86_amd64_modrm_plans[4][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 	},
+ };
++static const uint16_t x86_amd64_memory_immediate_rows[] = { 0, 176, 177, 172, 235, 236, 231, 235, 249, 231 };
+ #endif
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 643d6ae35fcf03d84a41b60b3b5615303f737c78..85a8c04634c69ad99d8fd7977a506caf350522f3 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -76,7 +76,10 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 	const unsigned plan = x86_simple_plans[wide][prefix_class][opcode];
+ #endif
+ 	if (!plan) {
+-#ifdef X86_OUTPUT_MISS
++#ifdef X86_OUTPUT_DESCRIPTOR_MISS
++		return X86_OUTPUT_DESCRIPTOR_MISS(handle, code, size, insn, insn_size,
++						  lead, descriptor);
++#elif defined(X86_OUTPUT_MISS)
+ 		return X86_OUTPUT_MISS(handle, code, size, insn, insn_size);
+ #else
+ 		return false;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..5f0c6cd39d5443ab06d3e392f5787a3aed591f83 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -158,6 +158,9 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 				     rex_byte, code[length - 2]);
+ 	}
+ 	if (primary != 0x0f) {
++#ifdef X86_AMD64_MODRM_PLANS
++		return false;
++#else
+ 		const uint8_t mr = code[has_rex + 1];
+ 		if ((primary & 0xfe) != 0xc6 || mr >= 0xc0 || (mr & 0x38) ||
+ 		    X86_OUTPUT_UNSUPPORTED(handle, false))
+@@ -165,18 +168,13 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 		const unsigned prefix_class =
+ 			has_rex ? ((code[0] & 8) ? 2 : 1) : 0;
+ 		/* The MOV store row carries its operand width and access. */
+-#ifdef X86_AMD64_MODRM_PLANS
+-		const unsigned row =
+-			(x86_amd64_modrm_plans[prefix_class][0x88 | (primary & 1)] &
+-			 X86_SCALAR_PLAN_MASK) >> 2;
+-#else
+ 		const unsigned row = x86_simple_plans[1][prefix_class]
+ 						     [0x88 | (primary & 1)] >>
+ 				     2;
+-#endif
+ 		return writeMemoryImmediate64(code, size, insn, insn_size,
+ 					      &x86_simple_outputs[row],
+ 					      x86_simple_registers);
++#endif
+ 	}
+ 	const uint8_t opcode = code[length - 2];
+ 	const unsigned index = opcode - X86_SSE_REGISTER_FIRST;
+@@ -257,9 +255,28 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+ #define X86_FIXED_ROUNDED writeRoundedRegisters
+ #define X86_FIXED_OUTPUT tryOutput64
+ #define X86_FIXED_WIDE true
++#ifdef X86_AMD64_MODRM_PLANS
++/* The scalar lookup has already identified the REX class and the /0 row. */
++static bool writePlannedExtra64(cs_struct *handle, const uint8_t *code,
++				size_t size, cs_insn *insn, uint16_t *insn_size,
++				unsigned lead, unsigned descriptor)
++{
++	if (!descriptor)
++		return writeExtraOutput64(handle, code, size, insn, insn_size);
++	if (size < lead + 2 || code[lead + 1] >= 0xc0 ||
++	    (code[lead + 1] & 0x38) || X86_OUTPUT_UNSUPPORTED(handle, false))
++		return false;
++	const unsigned row = x86_amd64_memory_immediate_rows[descriptor >> 11];
++	return writeMemoryImmediate64(code, size, insn, insn_size,
++				      &x86_simple_outputs[row], x86_simple_registers);
++}
++#define X86_OUTPUT_DESCRIPTOR_MISS writePlannedExtra64
++#else
+ #define X86_OUTPUT_MISS writeExtraOutput64
++#endif
+ #include "X86SimpleOutputImpl.h"
+ #undef X86_OUTPUT_MISS
++#undef X86_OUTPUT_DESCRIPTOR_MISS
+ #undef X86_FIXED_WIDE
+ #undef X86_FIXED_OUTPUT
+ #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss64
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 04b107534d6cc72d10093c41b41997ace617d4a2..4bf9a2d0196dca17ad903391796c9228d140fb9e 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -1228,7 +1228,13 @@ static void emit_amd64_modrm_plans(const PlanTable &plans)
+ {
+ 	std::cout << "\n#ifdef X86_AMD64_MODRM_PLANS\n"
+ 		     "static const uint16_t x86_amd64_modrm_plans[4][256] = {\n";
+-	for (const auto &prefix : plans[1]) {
++	// The low eleven bits are zero for misses. A /0 memory-immediate
++	// form stores its row selector in the otherwise unused upper bits.
++	static constexpr struct { unsigned opcode, pair; } immediates[] = {
++		{ 0xc6, 0x88 }, { 0xc7, 0x89 }, { 0xf6, 0x84 },
++	};
++	for (unsigned cls = 0; cls < 4; ++cls) {
++		const auto &prefix = plans[1][cls];
+ 		std::cout << "\t{\n";
+ 		for (unsigned opcode = 0; opcode < 256; ++opcode) {
+ 			const unsigned plan = prefix[opcode];
+@@ -1246,13 +1252,31 @@ static void emit_amd64_modrm_plans(const PlanTable &plans)
+ 				else if (opcode != 0x8d)
+ 					record |= 0x8000;
+ 			}
++			if (cls < 3) {
++				for (unsigned k = 0; k < 3; ++k) {
++					if (opcode != immediates[k].opcode)
++						continue;
++					if (record != 0)
++						throw std::runtime_error("memory-immediate opcode already assigned");
++					record = (1 + 3 * cls + k) << 11;
++				}
++			}
+ 			if (opcode % 8 == 0)
+ 				std::cout << "\t\t";
+ 			std::cout << record << ',' << (opcode % 8 == 7 ? '\n' : ' ');
+ 		}
+ 		std::cout << "\t},\n";
+ 	}
+-	std::cout << "};\n#endif\n";
++	std::cout << "};\nstatic const uint16_t x86_amd64_memory_immediate_rows[] = { 0";
++	for (unsigned cls = 0; cls < 3; ++cls) {
++		for (const auto &form : immediates) {
++			const unsigned row = plans[1][cls][form.pair] >> 2;
++			if (!row)
++				throw std::runtime_error("missing memory-immediate output row");
++			std::cout << ", " << row;
++		}
++	}
++	std::cout << " };\n#endif\n";
  }
  
--/* GCC materializes the general legacy reader state on these Linux hosts.
-- * The generated terminal row already provides the public ID and extent. */
--#if defined(__linux__) && defined(__GNUC__) && !defined(__clang__) && \
-+/* When using the standard public record convention, read 16-bit IDs and
-+ * extents directly from the generated terminal rows. GCC uses the same
-+ * compact reader in all three modes in the configurations below. */
-+#if defined(CAPSTONE_X86_PUBLIC_TAIL_CALL) && defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
-+#define X86_COMPACT_PUBLIC_HEADER(mode) ((mode) == CS_MODE_16)
-+#elif defined(__linux__) && defined(__GNUC__) && !defined(__clang__) && \
-     ((defined(CAPSTONE_X86_ONLY) && (defined(__x86_64__) || defined(__aarch64__))) || \
-      ((defined(CAPSTONE_X86_MIPS_ONLY) || defined(CAPSTONE_ARM_AARCH64_MIPS_X86)) && \
-       defined(__x86_64__)))
--#define X86_COMPACT_PUBLIC_HEADER
-+#define X86_COMPACT_PUBLIC_HEADER(mode) true
- #endif
- 
- /* Keep the generated legacy scan switch out of its callers on native MSVC. */
-@@ -3642,7 +3645,7 @@ X86_DECODE_INLINE int tryInitialLegacyScan(const uint8_t *code, size_t code_len,
- 				      code + offset + 1, code_len - offset - 1))
- 		return X86_SCAN_NOT_HANDLED;
- #ifdef X86_COMPACT_PUBLIC_HEADER
--	if (readerFlags)
-+	if (readerFlags && X86_COMPACT_PUBLIC_HEADER(mode))
- 		return scanInitialPublicTerminal(code, code_len, mode, opcode,
- 						 (unsigned)offset,
- 						 instructionID, size);
-diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
-index a03a42e920c18a6ac0d4827ac6efbc22cdadf877..97639d971b21c3c9e2ab1ceb6a883cf8f26d30fb 100644
---- a/arch/X86/X86PublicOutput.c
-+++ b/arch/X86/X86PublicOutput.c
-@@ -8,7 +8,7 @@
- #if defined(__ELF__) && defined(__clang__)
- #pragma clang section text = ".cs_x86_public_output_text"
- #endif
--CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
-+X86_PUBLIC_RECORD_CC bool X86_decodePublicRecord(cs_struct *handle,
- 					    const uint8_t *code, size_t size,
- 					    cs_insn *insn, uint16_t *length,
- 					    bool batch)
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 08677417f953bd16a69f0c61dd881b48a09e530e..fc103ae30106572bd23c0e46ef475dd38536047e 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -19,7 +19,14 @@
-  * Otherwise cs.c instantiates the same iterator. Input validation, option
-  * selection and callbacks keep their original order. */
- #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
--CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+/* Match the fixed-width writers' C calling convention in the selected
-+ * standalone build so the dispatcher can tail-call either writer. */
-+#ifdef CAPSTONE_X86_PUBLIC_TAIL_CALL
-+#define X86_PUBLIC_RECORD_CC
-+#else
-+#define X86_PUBLIC_RECORD_CC CS_PRESERVE_MOST
-+#endif
-+CAPSTONE_INTERNAL X86_PUBLIC_RECORD_CC bool
- X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *insn_size, bool batch);
- #endif
+ int main(int argc, char **argv)

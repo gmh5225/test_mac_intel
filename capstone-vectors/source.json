@@ -6,11 +6,17 @@
     "patch_base": "b378d8727272aaf4b886c90410e43d9b053dae9a",
     "sha256": "6d75dc5cb98c7f47205e999d7fe0022732bc46957d6459bcd9caa30a30256a49"
   },
-  "records": {
+  "compact": {
     "parent": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
-    "commit": "e9ee97379635826c7258fa88407eb43e2a8315b3",
-    "tree": "9f18f914641a3caf15005fd27af3baf67c26ac83",
-    "sha256": "0f1232b5d094fab6f4b318f025defcce0d7bb3cb6b1633ee15400c22ed4fc3b0",
-    "patch_base": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13"
+    "tree": "f9571e0f718ffe4deb63fda0cc498512a44a8736",
+    "commit": "47dbb339d1a117a95bbb94f26b2fd6c4b3158fc6",
+    "patch_base": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
+    "sha256": "82d19051b7c796447abf3cd846919ab0294fee9741ef13e22e0426ac14f67658"
+  },
+  "reuse": {
+    "parent": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
+    "commit": "5a3695475ab4b627550f34d0c5bea571d2061422",
+    "tree": "910acd2d70ba557c085a0811dee0e900c7841240",
+    "sha256": "6f50543667d861ec46deb5bd85f310ff7adc16b85b9a90ecf8b40bfc048eaf71"
   }
 }

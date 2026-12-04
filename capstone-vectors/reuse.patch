@@ -1,0 +1,172 @@
+diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
+index e8148a0c0d6f5fbe0db99aa7b12e44367e14d735..be9e00bdb7f71d6676b5e5190e92f0eac7d66703 100644
+--- a/arch/X86/X86GenSimpleOutput.inc
++++ b/arch/X86/X86GenSimpleOutput.inc
+@@ -682,13 +682,13 @@ static const uint16_t x86_amd64_modrm_plans[4][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		2044, 2044, 2044, 2044, 2044, 2044, 2044, 2044,
+-		0, 34813, 0, 772, 2047, 2047, 0, 0,
++		0, 34813, 0, 772, 2047, 2047, 16384, 18432,
+ 		0, 776, 0, 780, 784, 0, 0, 788,
+ 		0, 0, 0, 0, 0, 0, 0, 792,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		799, 803, 0, 807, 808, 812, 816, 820,
+-		0, 0, 0, 2047, 824, 828, 0, 0,
++		0, 0, 0, 2047, 824, 828, 8192, 0,
+ 		832, 836, 840, 844, 848, 852, 0, 31577,
+ 	},
+ 	{
+@@ -716,13 +716,13 @@ static const uint16_t x86_amd64_modrm_plans[4][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		2044, 2044, 2044, 2044, 2044, 2044, 2044, 2044,
+-		0, 34813, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 34813, 0, 0, 0, 0, 16384, 18432,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 8192, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 31673,
+ 	},
+ 	{
+@@ -750,13 +750,13 @@ static const uint16_t x86_amd64_modrm_plans[4][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 34813, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 34813, 0, 0, 0, 0, 16384, 18432,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 8192, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 31673,
+ 	},
+ 	{
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 643d6ae35fcf03d84a41b60b3b5615303f737c78..76cb5bc52017595909bc9fc9e3bde2ec7ae15218 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -76,7 +76,10 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 	const unsigned plan = x86_simple_plans[wide][prefix_class][opcode];
+ #endif
+ 	if (!plan) {
+-#ifdef X86_OUTPUT_MISS
++#ifdef X86_OUTPUT_DESCRIPTOR_MISS
++		return X86_OUTPUT_DESCRIPTOR_MISS(handle, code, size, insn, insn_size,
++						  lead, descriptor, plans);
++#elif defined(X86_OUTPUT_MISS)
+ 		return X86_OUTPUT_MISS(handle, code, size, insn, insn_size);
+ #else
+ 		return false;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..1f7fc602baa27ad007574e05209cf364b6a8e772 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -158,6 +158,9 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 				     rex_byte, code[length - 2]);
+ 	}
+ 	if (primary != 0x0f) {
++#ifdef X86_AMD64_MODRM_PLANS
++		return false;
++#else
+ 		const uint8_t mr = code[has_rex + 1];
+ 		if ((primary & 0xfe) != 0xc6 || mr >= 0xc0 || (mr & 0x38) ||
+ 		    X86_OUTPUT_UNSUPPORTED(handle, false))
+@@ -165,18 +168,13 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 		const unsigned prefix_class =
+ 			has_rex ? ((code[0] & 8) ? 2 : 1) : 0;
+ 		/* The MOV store row carries its operand width and access. */
+-#ifdef X86_AMD64_MODRM_PLANS
+-		const unsigned row =
+-			(x86_amd64_modrm_plans[prefix_class][0x88 | (primary & 1)] &
+-			 X86_SCALAR_PLAN_MASK) >> 2;
+-#else
+ 		const unsigned row = x86_simple_plans[1][prefix_class]
+ 						     [0x88 | (primary & 1)] >>
+ 				     2;
+-#endif
+ 		return writeMemoryImmediate64(code, size, insn, insn_size,
+ 					      &x86_simple_outputs[row],
+ 					      x86_simple_registers);
++#endif
+ 	}
+ 	const uint8_t opcode = code[length - 2];
+ 	const unsigned index = opcode - X86_SSE_REGISTER_FIRST;
+@@ -257,9 +255,31 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+ #define X86_FIXED_ROUNDED writeRoundedRegisters
+ #define X86_FIXED_OUTPUT tryOutput64
+ #define X86_FIXED_WIDE true
++#ifdef X86_AMD64_MODRM_PLANS
++/* The scalar lookup has already identified the REX class and the /0 row. */
++static bool writePlannedExtra64(cs_struct *handle, const uint8_t *code,
++				size_t size, cs_insn *insn, uint16_t *insn_size,
++				unsigned lead, unsigned descriptor,
++				const uint16_t *plans)
++{
++	if (!descriptor)
++		return writeExtraOutput64(handle, code, size, insn, insn_size);
++	if (size < lead + 2 || code[lead + 1] >= 0xc0 ||
++	    (code[lead + 1] & 0x38) || X86_OUTPUT_UNSUPPORTED(handle, false))
++		return false;
++	/* The paired register form owns the mnemonic, widths and access flags. */
++	const unsigned pair = plans[0x80 | (descriptor >> 11)];
++	const unsigned row = (pair & X86_SCALAR_PLAN_MASK) >> 2;
++	return writeMemoryImmediate64(code, size, insn, insn_size,
++				      &x86_simple_outputs[row], x86_simple_registers);
++}
++#define X86_OUTPUT_DESCRIPTOR_MISS writePlannedExtra64
++#else
+ #define X86_OUTPUT_MISS writeExtraOutput64
++#endif
+ #include "X86SimpleOutputImpl.h"
+ #undef X86_OUTPUT_MISS
++#undef X86_OUTPUT_DESCRIPTOR_MISS
+ #undef X86_FIXED_WIDE
+ #undef X86_FIXED_OUTPUT
+ #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss64
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 04b107534d6cc72d10093c41b41997ace617d4a2..7eefbed75141db501f72ea85a773c9042ee30e2c 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -1228,7 +1228,13 @@ static void emit_amd64_modrm_plans(const PlanTable &plans)
+ {
+ 	std::cout << "\n#ifdef X86_AMD64_MODRM_PLANS\n"
+ 		     "static const uint16_t x86_amd64_modrm_plans[4][256] = {\n";
+-	for (const auto &prefix : plans[1]) {
++	// The low eleven bits are zero for misses. A /0 memory-immediate
++	// form stores the low five bits of the corresponding register-pair opcode.
++	static constexpr struct { unsigned opcode, pair; } immediates[] = {
++		{ 0xc6, 0x88 }, { 0xc7, 0x89 }, { 0xf6, 0x84 },
++	};
++	for (unsigned cls = 0; cls < 4; ++cls) {
++		const auto &prefix = plans[1][cls];
+ 		std::cout << "\t{\n";
+ 		for (unsigned opcode = 0; opcode < 256; ++opcode) {
+ 			const unsigned plan = prefix[opcode];
+@@ -1246,6 +1252,18 @@ static void emit_amd64_modrm_plans(const PlanTable &plans)
+ 				else if (opcode != 0x8d)
+ 					record |= 0x8000;
+ 			}
++			if (cls < 3) {
++				for (const auto &immediate : immediates) {
++					if (opcode != immediate.opcode)
++						continue;
++					if (record != 0)
++						throw std::runtime_error("memory-immediate opcode already assigned");
++					if (immediate.pair <= 0x80 || immediate.pair >= 0xa0 ||
++					    !(prefix[immediate.pair] >> 2))
++						throw std::runtime_error("invalid memory-immediate pair opcode");
++					record = (immediate.pair & 31) << 11;
++				}
++			}
+ 			if (opcode % 8 == 0)
+ 				std::cout << "\t\t";
+ 			std::cout << record << ',' << (opcode % 8 == 7 ? '\n' : ' ');
