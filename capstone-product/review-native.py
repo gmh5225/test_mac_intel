@@ -1,0 +1,37 @@
+from pathlib import Path
+import json,statistics
+p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());r=rd(p/'native-run.json');s=rd(p/'source.json')
+assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
+hosts={};cmp={};stages=list(s['variants']);groups=[('base','miss'),('miss','classified'),('base','classified')]
+def compare(blocks,old,new):
+    vals=[];sign=[]
+    for i in (0,1):
+        for a in ('','-copy'):
+            for b in ('','-copy'):
+                z=sorted(100*(q[old+a][i]/q[new+b][i]-1) for q in blocks);assert len(z)==15
+                vals.append(statistics.median(z));sign.append(1 if z[3]>0 else -1 if z[-4]<0 else 0)
+    return dict(percent=round(statistics.median(vals),3),direction=sign[0] if len(set(sign))==1 else 0,medians=vals)
+for h in sorted((p/'native').iterdir()):
+    q=rd(h/'complete.json');log=rd(h/'source.json');clean=rd(h/'cleanup.json');records=rd(h/'records.json');inputs=rd(h/'inputs.json')
+    assert q['complete'] and q['source']==s and q['llvm']==log['llvm']==log['llvm_main_at_start'] and not log['prebuilt'] and clean['removed']
+    assert q['samples']==len(inputs)==14 and q['records']==len(records['base'])==69 and q['tests']>=43 and all(records[k]==records['base'] for k in stages)
+    assert q['isa'] in ('aarch64','x86_64') and all(len(t)==int(q['isa']=='aarch64') for t in q['skipped'].values())
+    im=q['images'];assert im['base']['changed']==[]
+    owners={'X86Vex3MemoryOutput.c.o','X86VectorFallback64.c.o'}
+    for tag in ('miss','classified'):
+        assert set(im[tag]['changed']) <= owners
+        if q['isa']=='x86_64':assert 'X86Vex3MemoryOutput.c.o' in im[tag]['changed']
+        if not im[tag]['changed']:assert im[tag]['program']==im['base']['program']
+    if q['isa']=='x86_64':
+        for label in im:assert len(rd(h/('disassembly-'+label+'.json')))==5
+    hosts[h.name]=dict(q,inputs=inputs,records_checked=records['base'],cleanup=clean)
+    if q['isa'] in ('x86_64','aarch64'):
+        tt=rd(h/'timings.json');assert len(tt)==q['timed']==31
+        fp=rd(h/'fixed-path-product.json');assert len(fp['verified'])==2*len(stages)
+        for a,b in groups:
+            record=cmp.setdefault(a+'/'+b,{})
+            for k,z in tt.items():record.setdefault(k,{})[h.name]=compare(z['blocks'],a,b)
+assert len(hosts)==3 and sum(v['isa']=='x86_64' for v in hosts.values())==2
+x=next(iter(hosts.values()));assert all(v['records_checked']==x['records_checked'] and v['inputs']==x['inputs'] for v in hosts.values())
+repeated={s:{t:[k for k,hs in rows.items() if all(z['direction']==dir for z in hs.values())] for t,dir in (('gains',1),('losses',-1))} for s,rows in cmp.items()}
+(p/'decision.json').write_text(json.dumps(dict(complete=True,overall_goal_complete=False,source=s,run=r,hosts=hosts,comparisons=cmp,repeated=repeated),indent=2)+'\n')

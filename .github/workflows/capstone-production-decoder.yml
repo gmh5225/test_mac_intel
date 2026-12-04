@@ -1,7 +1,7 @@
-name: Validate the exact-width vector name table in real NeverD PE32 and SIMD workloads with current LLVM sources
+name: Verify VEX prefix detail construction in NeverD against current LLVM source on real PE32 and SIMD programs
 on:
   push:
-    branches: [codex/neverd-vex-names]
+    branches: [codex/neverd-vex-prefix]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 0bf2ea4b41fff5635b4c7f63d2678c9b5644df4d
+          ref: 1cd5067b52f166612aa1f90bef690d592d1f6037
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-vex-names-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-vex-prefix-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

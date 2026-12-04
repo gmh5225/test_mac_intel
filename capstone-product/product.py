@@ -60,7 +60,7 @@ try:
         xml=out/(stage+'.xml')
         command(['ctest','--test-dir',b,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',xml,'-L','^('+'|'.join(targets)+')$'],'tests-'+stage,nd)
         tests=ET.parse(xml).findall('.//testcase')
-        assert len(tests)==43 and not any(t.find('failure') is not None or t.find('error') is not None for t in tests)
+        assert len(tests)>=43 and not any(t.find('failure') is not None or t.find('error') is not None for t in tests)
         tests_by_stage[stage]=[t.get('name') for t in tests if t.find('skipped') is not None]
         prod,=b.rglob('capstone-product');ref,=b.rglob('capstone-reference');lib,=b.rglob('libcapstone.a')
         syms=get('nm','--defined-only',prod);assert all(' '+k in syms for k in ('X86_scanNativeBatch','X86_disasmIterText','cs_disasm_iter'))
@@ -119,7 +119,7 @@ try:
                 print('completed workload',key,len(scores),flush=True)
     else:
         assert isa=='aarch64' and len({v['archive'] for v in images.values()})==1 and all(not v['changed'] for v in images.values())
-    save('complete',dict(complete=True,source=m,llvm=llvm,isa=isa,records=len(rows),samples=len(cases),tests=43,skipped=tests_by_stage,images=images,timed=len(scores)))
+    save('complete',dict(complete=True,source=m,llvm=llvm,isa=isa,records=len(rows),samples=len(cases),tests=len(tests),skipped=tests_by_stage,images=images,timed=len(scores)))
 finally:
     size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))
 

@@ -1,42 +1,28 @@
-diff --git a/arch/X86/X86VectorRegisterWriter.h b/arch/X86/X86VectorRegisterWriter.h
-index 9c434eac622b458599125b50be19936fd4f3c8c9..3ea6b4e1fe4318499f537ec23e9668c97160d47e 100644
---- a/arch/X86/X86VectorRegisterWriter.h
-+++ b/arch/X86/X86VectorRegisterWriter.h
-@@ -7,6 +7,15 @@
- static char *writeVectorRegister(char *out, unsigned length_code,
- 				 unsigned number)
- {
-+#ifdef X86_VEX_MEMORY_REGISTER_NAMES
-+	/* VEX addresses registers 0 through 15. For 10 through 15 the
-+	 * first decimal digit is always one. Both stores stay in the name. */
-+	const unsigned two_digits = number >= 10;
-+	memcpy(out, "xmm1", 4);
-+	out[0] = "xy"[length_code];
-+	out[3 + two_digits] = (char)('0' + number - 10 * two_digits);
-+	return out + 4 + two_digits;
-+#else
- 	*out++ = "xyz"[length_code];
- 	*out++ = 'm';
- 	*out++ = 'm';
-@@ -14,6 +23,7 @@ static char *writeVectorRegister(char *out, unsigned length_code,
- 		*out++ = (char)('0' + number / 10);
- 	*out++ = (char)('0' + number % 10);
- 	return out;
-+#endif
- }
- 
- #endif
-diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
-index 14899280a041703084cab01f9b142d5edeefc67b..24140e39f9a70b8c6c1fc30c892ed85d85c137fd 100644
---- a/arch/X86/X86Vex3MemoryOutput.c
-+++ b/arch/X86/X86Vex3MemoryOutput.c
-@@ -7,6 +7,9 @@
- 	".cs_x86_vex3_memory_rodata"
- #endif
- #define X86_VEX_HEX_BYTE_PAIRS
-+#ifdef X86_MIXED_SIB_TRANSFERS
-+#define X86_VEX_MEMORY_REGISTER_NAMES
-+#endif
- #include "X86OutputOptions.h"
- #include "X86SimpleOutput.h"
- #include "X86VexBaseMemory.h"
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index f339e92c0bb15f84d1f49e74d2f388561c0588dc..da47b3aa22d9891c3e5d6055a90e24af1fead070 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -26,7 +26,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 	const unsigned length = prefix + 2 + disp_size;
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)length;
+-	memcpy(insn->bytes, code, length);
++	/* The first and last four bytes cover these 4-9 byte forms.
++	 * Only a nine-byte form has a gap, at its ModR/M byte. */
++	memcpy(insn->bytes, code, 4);
++	insn->bytes[prefix + 1] = code[prefix + 1];
++	memcpy(insn->bytes + length - 4, code + length - 4, 4);
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+@@ -44,7 +48,9 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 		d->groups_count = row->group_count;
+ 		memcpy(d->groups, row->groups, sizeof(row->groups));
+ 		cs_x86 *x = &d->x86;
+-		memcpy(x->opcode, code, prefix);
++		/* VEX has two or three prefix bytes. */
++		memcpy(x->opcode, code, 2);
++		x->opcode[prefix - 1] = code[prefix - 1];
+ 		x->rex = (uint8_t)rex;
+ 		x->addr_size = 8;
+ 		x->modrm = code[prefix + 1];
