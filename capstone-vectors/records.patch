@@ -1,66 +1,49 @@
-diff --git a/arch/PowerPC/PPCInstPrinter.c b/arch/PowerPC/PPCInstPrinter.c
-index 52f30bdecc7c61c955085dfe7e31ca77e018d9e0..988c641de87c66977d586aab64ec6240426a0770 100644
---- a/arch/PowerPC/PPCInstPrinter.c
-+++ b/arch/PowerPC/PPCInstPrinter.c
-@@ -118,14 +118,8 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 	MCOperand *Op = MCInst_getOperand(MI, (OpNo));
- 	if (MCOperand_isReg(Op)) {
- 		unsigned Reg = MCOperand_getReg(Op);
--		/* Only the two vector banks can acquire a VSX spelling. */
--		if (!MI->csh->ShowVSRNumsAsVR &&
--		    (isVFRegister(Reg) || isVRRegister(Reg)))
--			Reg = PPCInstrInfo_getRegNumForOperand(
--				MCInstrDesc_get(MCInst_getOpcode(MI),
--						PPCDescs.Insts,
--						ARR_SIZE(PPCDescs.Insts)),
--				Reg, OpNo);
-+		if (!MI->csh->ShowVSRNumsAsVR)
-+			Reg = PPCInstrInfo_getRegNumForOperand(MI, Reg, OpNo);
- 
- 		const char *RegName;
- 		RegName = getVerboseConditionRegName(
-diff --git a/arch/PowerPC/PPCInstrInfo.h b/arch/PowerPC/PPCInstrInfo.h
-index 3a61f5a6f8147dee2eb83532e23ed136134fe55c..6cf8bd9ed9a689aaf3e69ddf4fe3aaa53c3513be 100644
---- a/arch/PowerPC/PPCInstrInfo.h
-+++ b/arch/PowerPC/PPCInstrInfo.h
-@@ -23,27 +23,22 @@ static bool isVRRegister(unsigned Reg)
- /// The operand number argument will be useful when we need to extend this
- /// to instructions that use both Altivec and VSX numbering (for different
- /// operands).
--static unsigned PPCInstrInfo_getRegNumForOperand(const MCInstrDesc *Desc,
-+static unsigned PPCInstrInfo_getRegNumForOperand(const MCInst *MI,
- 						 unsigned Reg, unsigned OpNo)
- {
--	int16_t regClass = Desc->OpInfo[OpNo].RegClass;
--	switch (regClass) {
--	// We store F0-F31, VF0-VF31 in MCOperand and it should be F0-F31,
--	// VSX32-VSX63 during encoding/disassembling
--	case PPC_VSSRCRegClassID:
--	case PPC_VSFRCRegClassID:
--		if (isVFRegister(Reg))
-+	/* Other registers keep their numbering for every operand class. */
-+	const bool vf = isVFRegister(Reg);
-+	if (!vf && !isVRRegister(Reg))
-+		return Reg;
-+	const MCInstrDesc *Desc = MCInstrDesc_get(MCInst_getOpcode(MI),
-+						  PPCDescs.Insts,
-+						  ARR_SIZE(PPCDescs.Insts));
-+	const int16_t regClass = Desc->OpInfo[OpNo].RegClass;
-+	if (vf) {
-+		if (regClass == PPC_VSSRCRegClassID || regClass == PPC_VSFRCRegClassID)
- 			return PPC_VSX32 + (Reg - PPC_VF0);
--		break;
--	// We store VSL0-VSL31, V0-V31 in MCOperand and it should be VSL0-VSL31,
--	// VSX32-VSX63 during encoding/disassembling
--	case PPC_VSRCRegClassID:
--		if (isVRRegister(Reg))
--			return PPC_VSX32 + (Reg - PPC_V0);
--		break;
--	// Other RegClass doesn't need mapping
--	default:
--		break;
-+	} else if (regClass == PPC_VSRCRegClassID) {
-+		return PPC_VSX32 + (Reg - PPC_V0);
- 	}
- 	return Reg;
- }
+diff --git a/arch/X86/X86GenIndirectMemory.inc b/arch/X86/X86GenIndirectMemory.inc
+index 2141567bcb4bdc9ac8c77bccfe804af0ceba4f6f..59f22deeb8210ce8a9e5052af3f90d0a5358c6e4 100644
+--- a/arch/X86/X86GenIndirectMemory.inc
++++ b/arch/X86/X86GenIndirectMemory.inc
+@@ -5,6 +5,7 @@ static const struct X86SimpleOutput x86_indirect_memory[2] = {
+ };
+ #ifdef X86_MEMORY32_OUTPUT
+ static const struct X86SimpleOutput x86_unary_memory[] = {
++	{ 230, "inc", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 1, 4, 1, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
+ 	{ 147, "dec", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 1, 4, 1, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
+ };
+ #endif
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 6aad2c65cb123c4cd7ce2a64ff0b478b4f33191b..c1b776814ce939dce1cf4b606c0fb5601031925f 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -119,7 +119,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			const unsigned group = (modrm >> 3) & 7;
+ 			const bool single =
+ 				opcode == 0xff &&
+-				(group == 1 || group == 2 || group == 4 || group == 6);
++				(group < 2 || group == 2 || group == 4 || group == 6);
+ #else
+ 			const bool single = opcode == 0xff &&
+ 					    (modrm & 0x38) == 0x30;
+@@ -191,8 +191,8 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ #ifdef X86_MEMORY32_OUTPUT
+ 		if (opcode == 0xff && (modrm & 0x38) != 0x30) {
+ 			const unsigned group = (modrm >> 3) & 7;
+-			if (group == 1)
+-				row = &x86_unary_memory[0];
++			if (group < 2)
++				row = &x86_unary_memory[group];
+ 			else if (group == 2 || group == 4)
+ 				row = &x86_indirect_memory[group == 4];
+ 			else
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index f0b6b72aef5cbdf69f38c5711eddad4a9541682d..23b42184dd3bd41a4a4de1d8d882e8efe7037274 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -1157,7 +1157,7 @@ void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
+ 	std::cout << "};\n"
+ 		     "#ifdef X86_MEMORY32_OUTPUT\n"
+ 		     "static const struct X86SimpleOutput x86_unary_memory[] = {\n";
+-	for (unsigned group = 1; group < 2; ++group) {
++	for (unsigned group = 0; group < 2; ++group) {
+ 		const auto id = group ? X86_INS_DEC : X86_INS_INC;
+ 		const auto row = check_ff_memory(decoder, 0, regs, false, group, id);
+ 		if (!row.encodings)

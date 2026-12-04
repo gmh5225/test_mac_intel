@@ -1,7 +1,7 @@
-name: Screen PowerPC VSX register mapping across the complete x86, PE32, firmware and foreign architecture panel
+name: Verify and measure generated i386 INC and DEC memory operands across 178 real workloads using the PE32 holdout images
 on:
   push:
-    branches: [codex/powerpc-cross-target-panel]
+    branches: [codex/i386-unary-release-panel]
 permissions:
   contents: read
 jobs:
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 268c0afa9f88a865a0d30b78ebe40029436f5b79
+          ref: 646e21e80553a6be4ff617d8d3ea20b769fc96b0
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: d0627d89d7b41d84c50d29c14e48200d49dfc633
+          ref: f3d07b2e8cbaf98c915ba89c5208be71eef9f54b
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: powerpc-cross-target-panel-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-unary-release-panel-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

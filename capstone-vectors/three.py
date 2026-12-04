@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        required={'base':[], 'entry':['PPCInstPrinter.c.o'], 'records':['PPCInstPrinter.c.o']}
+        required={'base':[], 'entry':['X86Vex32Output.c.o'], 'records':['X86Vex32Output.c.o']}
         assert set(ref)==set(objs)
         delta=sorted(n for n in objs if objs[n]!=ref[n]);assert delta==required[tag],(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
@@ -30,6 +30,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
+        expected=json.loads((r/'holdout-images.json').read_text())[tag]
+        assert all(img[key]==expected[key] for key in ('archive','score','att','api','changed')),(tag,img,expected)
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
         layout={}
@@ -42,7 +44,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                         symbols[sym.name]=[sym['st_value'],sym['st_size']]
                 layout[stem]=dict(sections=sections,symbols=symbols)
         save('loaded-'+tag,layout)
+        exe=w/('unary-edges-'+tag);run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'unary-edges.c',lib,'-lm','-o',exe)
+        count=int(get(exe));assert count==4013496;save('unary-'+tag,dict(comparisons=count))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+    path=base/'arch/X86/X86MemoryOutputImpl.h';original=path.read_text();mark='cs_x86 *x = &insn->detail->x86;';assert original.count(mark)==1
+    path.write_text(original.replace(mark,mark+' if (opcode == 0xff && ((modrm >> 3) & 7) < 2) x->eflags ^= 1;'));run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    exe=w/'unary-mutant';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'unary-edges.c',lib,'-lm','-o',exe)
+    z=sp.run([exe],text=True,capture_output=True);assert z.returncode==3 and 'mode=4 option=1' in z.stderr,(z.returncode,z.stderr)
+    save('unary-mutation',dict(exit=z.returncode,observation=z.stderr.strip()));path.write_text(original);run('cmake','--build',build,'--target','capstone_static','--parallel','4');assert sha(lib)==images['records']['archive']
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}

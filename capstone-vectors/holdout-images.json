@@ -1,0 +1,30 @@
+{
+  "base": {
+    "archive": "7b13c49f42178b6ac92a70da5c97965b17962102821ef74b3102f4b36cd11ff0",
+    "tree": "9c13f2796e205f360114daa9ca02d48af65c3e33",
+    "changed": [],
+    "score": "e8df94b198dc102b69b3d27215754defc41df06b07746b6a9da969219b092757",
+    "att": "b6d77f7da9bfd6bb21bcf20f1814a4e8e9d3bc65a7a961c20a1f5a71dbca9453",
+    "api": "2366c360e7cc62b3a63d5aab729fe7ae3856b55adc0f1e7fdfcfd90ffeedba82"
+  },
+  "entry": {
+    "archive": "38e290162f3aa91127d8f8ffe2b19c983fc70c18714aac65a7a5bef82252f82a",
+    "tree": "51bab57d9ba142b8664040cc2b14e18a906c35c0",
+    "changed": [
+      "X86Vex32Output.c.o"
+    ],
+    "score": "aa1050ba2a23d736c24ba0f1fa2de87c98db757443dfda97851bfb29324fe566",
+    "att": "ec177c917f25ecf8172db1d69d85f49751abeff7d7203cb6298f2aea50435b97",
+    "api": "2366c360e7cc62b3a63d5aab729fe7ae3856b55adc0f1e7fdfcfd90ffeedba82"
+  },
+  "records": {
+    "archive": "46c4951e6f2c641d5ed57081db70e9916af17a99f69350bffa3e487950488c2d",
+    "tree": "85ba5967e07115f366c2a98b1df5b9782cec0d85",
+    "changed": [
+      "X86Vex32Output.c.o"
+    ],
+    "score": "216e27bc74e4705f678da07a5a41a9850b096179c33a737f3882877bbe6d17f3",
+    "att": "a6fc7b44eb96e5425b91b16e588fdef22d326eb64a7cfe31457e24b03991732c",
+    "api": "2366c360e7cc62b3a63d5aab729fe7ae3856b55adc0f1e7fdfcfd90ffeedba82"
+  }
+}
