@@ -24,5 +24,5 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     from static_pe32 import extend
     pe=extend(w,cases,[probe,probe],get,json.loads((r/'published-panels.json').read_bytes()))
     assert len(pe)==4;save('pe32',pe);probe.unlink()
-    from windows import measure
-    measure(r,w,base,build,lib,flags,save,cases)
+    from measure_windows import measure
+    measure(r,w,base,build,lib,ice_lib,flags,save,cases)

@@ -1,7 +1,7 @@
-name: Time matched contiguous native instruction windows by observed full-decoder frequency on the untouched release versus iced
+name: Compare isolated and combined PE32 fallback reductions against iced on the exact original low and high windows
 on:
   push:
-    branches: [codex/windowed-format-costs]
+    branches: [codex/pe32-window-interventions]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: windowed-format-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-window-interventions-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

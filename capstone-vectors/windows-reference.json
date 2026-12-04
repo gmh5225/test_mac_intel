@@ -1,0 +1,98 @@
+{
+  "cpython-pe32": {
+    "eligible": 15160,
+    "eligible_instructions": 970240,
+    "file_sha": "88d757d7432b643c3d0c9a52f5695335500ba394565dce65d6aa8e71da07d18c",
+    "source_ranges_sha": "9b49e25c4c838ea54ae282092e9b685c6bf8acc957b1ee75f8a0ad6fc1179419",
+    "groups": {
+      "low": {
+        "windows": 64,
+        "instructions": 4096,
+        "full": 0,
+        "min_full": 0,
+        "max_full": 0,
+        "extents_sha": "250a3362ce4d4418307533a86948d9624898d61420e9ddf6de4e98d56d0f69a3"
+      },
+      "high": {
+        "windows": 64,
+        "instructions": 4096,
+        "full": 437,
+        "min_full": 3,
+        "max_full": 51,
+        "extents_sha": "abfe601a48b05b065bf13b1c711acde0e6640cd16c70185af6dcf7840aa65783"
+      }
+    }
+  },
+  "sqlite-pe32": {
+    "eligible": 5977,
+    "eligible_instructions": 382528,
+    "file_sha": "9dc5f3eefa12f41c1c1e99835e6647e110d893fc93ebb83debb091f7196ee7d1",
+    "source_ranges_sha": "d95df438d2b33517ccc2940033864dd2de7da5ab562acc5f9190e5b6ce854085",
+    "groups": {
+      "low": {
+        "windows": 64,
+        "instructions": 4096,
+        "full": 5,
+        "min_full": 0,
+        "max_full": 1,
+        "extents_sha": "f8152459a121ee36f1a67101298f48e80e26dffd1ec2293d6e1bac25f5e824b9"
+      },
+      "high": {
+        "windows": 64,
+        "instructions": 4096,
+        "full": 481,
+        "min_full": 4,
+        "max_full": 52,
+        "extents_sha": "d7883a10857671f84e57101e5bb527439ba2158b3df1a67d9cdffde723a48746"
+      }
+    }
+  },
+  "libssl3t64-i386": {
+    "eligible": 7287,
+    "eligible_instructions": 466368,
+    "file_sha": "f744fce5bb1098e3ece5b928b06f01113d3e982a0c591741828522a23afdfde8",
+    "source_ranges_sha": "96ce11ce2ca170f97bf8bbd4b1b247002bbf41e9e41e19f3f5dc0f088ffe318e",
+    "groups": {
+      "low": {
+        "windows": 64,
+        "instructions": 4096,
+        "full": 0,
+        "min_full": 0,
+        "max_full": 0,
+        "extents_sha": "2d79775883e2f79ee2bb1f1e9b26e52ce062f8b695d839f1bbe5922ae138faf7"
+      },
+      "high": {
+        "windows": 64,
+        "instructions": 4096,
+        "full": 232,
+        "min_full": 2,
+        "max_full": 16,
+        "extents_sha": "968dbb980dff712635aeb0400d0fefc7a23bf1469a787097fb9b04d2bbcdd595"
+      }
+    }
+  },
+  "libmvec-amd64": {
+    "eligible": 390,
+    "eligible_instructions": 24960,
+    "file_sha": "f09973df8e1b3d5c6b650f2b9af977a635eeb0f9621bcc45b4c38cb8686a1cc1",
+    "source_ranges_sha": "dac79dc51a209fe81bc3cb357d0182adfeb87da3a87f0dedf76477da03c75305",
+    "groups": {
+      "low": {
+        "windows": 64,
+        "instructions": 4096,
+        "full": 101,
+        "min_full": 0,
+        "max_full": 4,
+        "extents_sha": "71e24b1ca3c2c891f251b7f01d0628c355fe4b39123bf96557588d22651001ec"
+      },
+      "high": {
+        "windows": 64,
+        "instructions": 4096,
+        "full": 1194,
+        "min_full": 11,
+        "max_full": 38,
+        "extents_sha": "5f5e1df973df537e2b9c7eaa9a405e2df0fae305b1bc95e4028b8852199378cc"
+      }
+    }
+  }
+}

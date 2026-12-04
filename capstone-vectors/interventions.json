@@ -1,0 +1,24 @@
+{
+  "base": {
+    "commit": "717c5d8a5cd9165c9f5ff479d054e12de494cef4",
+    "tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "known_score": "ac3d4c53b7c524403b5819b32b890bf7f15bc7559ff1bfd531208b91d29e5689"
+  },
+  "absolute": {
+    "commit": "22a2678393532b23c84ce26841900c7d293e0358",
+    "tree": "3e8d8a13c83a5d907f65919d0b2f53a853e144f7",
+    "sha256": "a98c379217ee17b259ffd4615c10eed444cbdda1d26fea8abb2e2eeaf9f1df7d"
+  },
+  "sse": {
+    "commit": "56fd6a9bf664791b529941a05125732951811f6a",
+    "tree": "6c6db15da16e45a9ad8c9ebd10d0e036664fef3d",
+    "sha256": "c7afb69b0f7345d3e80f5ab8a382bf057741a787317ef0962de522bbdd9739ec",
+    "known_score": "8553d52881d9444eee21f78e315c4543eb8abc7e682617d8279ec750db2c3bad"
+  },
+  "combined": {
+    "commit": "afd07254edc41413237cef27e8edb264e1f395da",
+    "tree": "fecbf35745f81c5e77642e8521f0537abd2df336",
+    "sha256": "a98c379217ee17b259ffd4615c10eed444cbdda1d26fea8abb2e2eeaf9f1df7d"
+  }
+}
