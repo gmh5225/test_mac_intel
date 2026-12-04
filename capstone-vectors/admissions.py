@@ -34,6 +34,8 @@ def measure(r,w,base,build,lib,flags,save,cases):
                 assert len(data)==55 and data[0]==4096 and 0<sum(data[1:])<=proof['matched'][key][group]['evex-memory']
                 out[key+'/'+group]=dict(instructions=data[0],full=want['full'],evex_fallbacks=misses,counts=[[[data[1+a*27+b*9+c] for c in range(9)] for b in range(3)] for a in range(2)])
     finally:
-        source.write_bytes(old);core.write_bytes(oldcore);run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        run('git','-C',base,'checkout-index','--force','--index','--',source.relative_to(base),core.relative_to(base))
+        assert source.read_bytes()==old and core.read_bytes()==oldcore
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     assert sha(lib)==digest
     save('admissions',out)
