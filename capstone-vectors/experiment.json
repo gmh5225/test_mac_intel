@@ -267,7 +267,7 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Measure two lazy PowerPC VSX descriptor lookups against the published release on seven distinct standard ELF programs.",
+  "criteria": "Compare the latest published release, its parent, and i386 INC/DEC against IntelFormatter and FastFormatter inside each linked binary. Check complete inputs, public consumers and RISC-V configuration controls.",
   "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
   "base_commit": "646e21e80553a6be4ff617d8d3ea20b769fc96b0",
   "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

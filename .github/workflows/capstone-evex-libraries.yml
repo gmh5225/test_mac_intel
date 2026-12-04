@@ -1,7 +1,7 @@
-name: Verify and measure generated i386 INC and DEC memory operands across 178 real workloads using the PE32 holdout images
+name: Score the published six-architecture library and PE32 unary operands against iced in each exact executable
 on:
   push:
-    branches: [codex/i386-unary-release-panel]
+    branches: [codex/published-and-unary-iced]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-unary-release-panel-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: published-and-unary-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

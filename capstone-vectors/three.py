@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        required={'base':[], 'entry':['X86Vex32Output.c.o'], 'records':['X86Vex32Output.c.o']}
+        required={'base': [], 'entry': ['PPCInstPrinter.c.o'], 'records': ['PPCInstPrinter.c.o', 'X86Vex32Output.c.o']}
         assert set(ref)==set(objs)
         delta=sorted(n for n in objs if objs[n]!=ref[n]);assert delta==required[tag],(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
@@ -30,8 +30,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
-        expected=json.loads((r/'holdout-images.json').read_text())[tag]
-        assert all(img[key]==expected[key] for key in ('archive','score','att','api','changed')),(tag,img,expected)
+        expected=json.loads((r/'holdout-images.json').read_text()).get(tag)
+        if expected:
+            matched={k:img[k]==expected[k] for k in ('archive','score','att','api','changed')}
+            if tag=='base':assert all(matched.values())
+            save('earlier-binaries-'+tag,matched)
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
         layout={}
@@ -85,7 +88,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('seabios',evidence)
     targets={stem:FixedProgram(w,stem,save) for stem in ('score','att')};obs={}
     def time(key,stem,engines,form):
-        labels=[(tag,eng,copy) for eng in engines for tag in (('records',) if eng in ('fast','iced') else stages) for copy in ('','-copy')]
+        labels=[(tag,eng,copy) for eng in engines for tag in stages for copy in ('','-copy')]
         def visit(label,n):
             tag,eng,copy=label;exe=targets[stem].select(tag+copy)
             return list(map(int,get('setarch',isa,'-R',exe,*form(eng,n)).split()))

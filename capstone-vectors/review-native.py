@@ -14,7 +14,8 @@ def compare(blocks,left,right,expected=17):
 for h in (p/'native').iterdir():
     q=rd(h/'complete.json');cl=rd(h/'cleanup.json');obs=rd(h/'timings.json')
     assert q['complete'] and q['isa']=='x86_64' and q['source']==s and q['iced']=='8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31' and q['cases']==len(obs)==62 and cl['removed']
-    assert {t:v['changed'] for t,v in q['images'].items()}=={'base':[], 'entry':['X86Vex32Output.c.o'],'records':['X86Vex32Output.c.o']}
+    assert {t:v['changed'] for t,v in q['images'].items()}=={'base': [], 'entry': ['PPCInstPrinter.c.o'], 'records': ['PPCInstPrinter.c.o', 'X86Vex32Output.c.o']}
+    q['earlier_binaries']={tag:rd(h/('earlier-binaries-'+tag+'.json')) for tag in ('base','entry')}
     q['unary_edges']={tag:rd(h/('unary-'+tag+'.json'))['comparisons'] for tag in ('base','entry','records')}
     assert set(q['unary_edges'].values())=={4013496} and rd(h/'unary-mutation.json')['exit']==3
     guard=rd(h/'family-guard.json');assert len(guard)==4 and all(v[0]==10809344+4*2*8*32*256*2 for v in guard.values())
@@ -43,7 +44,7 @@ for h in (p/'native').iterdir():
             if stem=='att':continue
             for peer in (['iced'] if mode=='0' else ['iced','fast']):
                 for phase,sc in scores.items():
-                    z=compare(v['blocks'],'records/'+peer,phase+'/'+engine)
+                    z=compare(v['blocks'],phase+'/'+peer,phase+'/'+engine)
                     ratios[phase][key+'/'+peer][h.name]=z
                     sc['/'.join([stem,engine,mode,peer])][{-1:'loss',0:'tie',1:'win'}[z['direction']]]+=1
 assert len(hosts)==2 and all(len(v)==178 for v in paired.values())
