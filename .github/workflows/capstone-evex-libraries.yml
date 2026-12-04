@@ -1,7 +1,7 @@
-name: Verify independent ARM immediate-offset formatting on the currently published Capstone next without the i386 prototype
+name: Verify mixed RISC-V compressed expansion and empty group handling on four native hosts, all halfwords, RV32/RV64 alias modes and complete Debian programs
 on:
   push:
-    branches: [codex/arm-current-next]
+    branches: [codex/riscv-mixed-panels]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-current-next-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-mixed-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
