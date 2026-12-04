@@ -1,75 +1,19 @@
 from pathlib import Path
-import collections,json,statistics
-r=Path(__file__).resolve().parent;d=lambda n:next(r.parent.glob(f'round{n}-*'))
-exec((d(3746)/'nov28-operand-results.py').read_text().split('r=d(4430)')[0])
-run=rd(r/'native-run.json');m=rd(r/'experiment.json');q=rd(r/'tree.json')
-assert run['head_sha']==(r/'native-revision.txt').read_text().strip() and run['conclusion']=='success'
-hosts={};panels={};groups=collections.defaultdict(list);hardware={};controls={};scores={}
-def bounds13(xs):
- assert len(xs)==13
- v=sorted(xs);return [statistics.median(v),v[2],v[-3]]
-def labels(tag,checks):return [tag]+([tag+'+copy'] if tag+'+copy' in checks else [])
-def win(v):return all(pair[1]>1 for pair in v.values())
-def cost(c,den):
- return {t:{k:bounds13([v[t][k]/den for v in c])for k in c[0][t]}for t in c[0]}
-for h in sorted((r/'native').iterdir()):
- host=h.name;done=raw(r,host,'complete');caps=raw(r,host,'hardware-capability');timed=raw(r,host,'real-times');counter=raw(r,host,'hardware-events');linked=raw(r,host,'linked');cleanup=raw(r,host,'cleanup')
- assert done['source']==linked['source']==q and done['iced']==linked['iced']==m['iced_revision'] and done['neverd']==linked['neverd']==m['neverd']
- assert linked['drivers']==m['drivers'] and done['complete'] and len(timed)==18 and set(done['cases'])==set(timed) and len(counter)==4
- assert caps['restored'] and cleanup['removed'] and set(timed)=={p+'/'+str(i)for p in m['samples']for i in (0,1,2)}
- isa='aarch64' if 'ubuntu-24.04-arm-' in host else 'x86_64';assert isa in done['cpu']
- available=[k for k,v in caps['groups'].items()if v['supported']]
- hosts[host]=dict(isa=isa,cpu=done['cpu'],linked=linked,groups=available,capability=caps,cleanup=cleanup)
- identity=raw(r,host,'mixed-identity');assert identity['before']==identity['after'] and len(identity['before']['objects'])>=60 and linked['program']==identity['before']['program'] and linked['archive']==identity['before']['archive'];hosts[host]['parent_image']=identity['before']
- for k,v in timed.items():
-  program,mode=k.split('/');blocks=v['blocks'];checks=v['checks'];denom=2*v['reps']*v['attempts']
-  assert len(blocks)==17 and denom>0 and all(z[:3]==checks['private'][:3]and sum(z[:2])*2==denom for z in checks.values())
-  assert all(set(b)==set(checks)and all(set(s)=={'cpu','wall'} and min(s.values())>0 for s in b.values())for b in blocks)
-  assert all(checks[t]==checks[t.partition('+')[0]]for t in checks if '+'in t)
-  for rival in ('iced','fast'):
-   if rival not in checks:continue
-   for route in ('private','capstone'):
-    pairs={t+'/'+o:{clock:bounds([b[o][clock]/b[t][clock]for b in blocks]) for clock in ('cpu','wall')}for t in labels(route,checks)for o in labels(rival,checks)}
-    primary=pairs[route+'/'+rival];passed=win(primary);explicit=all(win(row)for row in pairs.values())
-    key='/'.join((route,program,mode,rival))
-    panels.setdefault(key,{})[host]=dict(**primary,win=passed,all_copy_pairs_win=explicit,pairs=pairs,capstone_ns=statistics.median(b[route]['cpu']for b in blocks)/denom,iced_ns=statistics.median(b[rival]['cpu']for b in blocks)/denom)
-    groups['/'.join((route,mode,rival))].append((passed,explicit))
-  comparisons={}
-  for t in checks:
-   if '+'not in t:continue
-   ref=t.partition('+')[0];comparisons[t]={clock:bounds([b[ref][clock]/b[t][clock]for b in blocks])for clock in ('cpu','wall')}
-  controls.setdefault(k,{})[host]=comparisons
- for key,values in counter.items():
-  assert key.split('/')[0] in ('putty-32-0.85','libmvec-amd64') and key.endswith(('/1','/2'))
-  assert (values['reps'],values['attempts'])==(timed[key]['reps'],timed[key]['attempts'])
-  samples=values['events'];assert set(samples)==set(available)
-  den=2*values['reps']*values['attempts'];stats={}
-  for group,blocks in samples.items():
-   baseline=caps['groups'][group]['active']
-   assert len(blocks)==13 and all(set(b)=={'capstone','private','fast','fast+copy'} and all(set(z)==set(baseline) and min(z.values())>=0 for z in b.values())for b in blocks)
-   per=cost(blocks,den)
-   ratios={}
-   for a in ('private','capstone'):
-    for b in ('fast','fast+copy'):
-     by_event={k:bounds13([s[a][k]/s[b][k]for s in blocks])for k in baseline if all(s[b][k]>0 for s in blocks)}
-     if group=='work':
-      for tag in (a,b):per[tag]['cycles_per_instruction']=bounds13([s[tag]['cycles:u']/s[tag]['instructions:u']for s in blocks])
-      by_event['cycles_per_instruction']=bounds13([(s[a]['cycles:u']/s[a]['instructions:u'])/(s[b]['cycles:u']/s[b]['instructions:u'])for s in blocks])
-     ratios[a+'/'+b]=by_event
-   stats[group]=dict(per_attempt=per,paired_ratio=ratios)
-  hardware.setdefault(key,{})[host]=stats
-assert collections.Counter(z['isa']for z in hosts.values())=={'aarch64':2,'x86_64':2} and len(panels)==60 and len(groups)==10
-for k,items in groups.items():
- assert len(items)==24;scores[k]=dict(wins=sum(x[0]for x in items),total=len(items),all_copy_pairs_wins=sum(x[1]for x in items))
-summary={}
-for k,vs in panels.items():
- assert set(vs)==set(hosts);s=dict(cpu_min=min(v['cpu'][0] for v in vs.values()),cpu_max=max(v['cpu'][0]for v in vs.values()),wins=sum(v['win']for v in vs.values()),n=len(vs))
- for field in ('capstone_ns','iced_ns'):
-  s[field]=[min(v[field]for v in vs.values()),max(v[field]for v in vs.values())]
- summary[k]=s
-src={'base':q};save(r/'source.json',src);save(r/'by-program-base.json',dict(complete=True,run=run,source=src,stage='base',summary=summary,programs=panels))
-proof=dict(complete=True,run=run,source=src,hosts=hosts,control=controls,iced={'base':scores},baseline_only=True)
-save(r/'release-assessment.json',proof);save(r/'hardware-costs.json',dict(complete=True,run=run,source=src,rows=hardware,units='per attempted instruction, except cycles_per_instruction and paired ratios'))
-save(r/'native-review.json',proof);save(r/'decision.json',proof)
-print(scores)
-
+import json,statistics
+p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());run=rd(p/'native-run.json');s=rd(p/'source.json')
+assert run['conclusion']=='success' and run['head_sha']==(p/'native-revision.txt').read_text().strip()
+hosts={};results={}
+for h in sorted((p/'native').iterdir()):
+    v=rd(h/'complete.json');c=rd(h/'cleanup.json');t=rd(h/'timings.json')
+    assert v['complete'] and c['removed'] and v['source']==s and v['rows']==len(t)==14
+    hosts[h.name]=dict(v,cleanup=c)
+    for key,q in t.items():
+        order,name=key.split('/')
+        for mode,blocks in q['observations'].items():
+            assert len(blocks)==19 and v['real_inputs'][name]['sampled']>0
+            for ref,tag in [('native',x) for x in ('base','cursor','count')]+[('base',x) for x in ('cursor','count')]:
+                band=[sorted((z[ref][col]/z[tag][col]-1)*100 for z in blocks.values()) for col in (0,1)]
+                results.setdefault('/'.join((ref,tag,mode,name)),{})[h.name+'/'+order]=dict(percent=round(statistics.median(statistics.median(z) for z in band),3),direction=int(all(z[3]>0 for z in band))-int(all(z[-4]<0 for z in band)))
+assert len(hosts)==2 and len({json.dumps(h['real_inputs'],sort_keys=True) for h in hosts.values()})==1
+rep={k:[name for name,v in results.items() if len(v)==4 and all(t['direction']==sign for t in v.values())] for k,sign in [('gains',1),('losses',-1)]}
+(p/'decision.json').write_text(json.dumps(dict(complete=True,overall_goal_complete=False,isolated_register_access=True,run=run,source=s,hosts=hosts,comparisons=results,repeated=rep),indent=2)+'\n')

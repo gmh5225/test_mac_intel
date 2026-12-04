@@ -6,18 +6,18 @@
     "sha256": "b35148e3c106d04ebd8f73bf3053537640c1432c56afd3207d2f4778c8844701",
     "patch_base": "b378d8727272aaf4b886c90410e43d9b053dae9a"
   },
-  "entry": {
-    "commit": "190ad06625cf61ecfe65159ca78df3f9104f88da",
-    "parent": "8791a05a773cf8247ccd315b769b90b877aff925",
-    "tree": "2dce60cc38903ffe5c70bf2d988dc1e39c4b6614",
-    "patch_base": "8791a05a773cf8247ccd315b769b90b877aff925",
-    "sha256": "9810039c0287cd19a47b6073d3fb5aa943d20f7b6b9bd98c897d825c344185a0"
-  },
-  "records": {
-    "commit": "b88d482479446dead74b2cc52ce97c243a028533",
-    "parent": "8791a05a773cf8247ccd315b769b90b877aff925",
-    "tree": "330419fbd8b42a02c6424eeea07bf8f5f45199ea",
-    "patch_base": "190ad06625cf61ecfe65159ca78df3f9104f88da",
-    "sha256": "1cff71a519a03dcda4dd86a5266affc3bcb6e8ba48f5d382926ecad8d7811a93"
+  "fragments": {
+    "base": {
+      "commit": "8791a05a773cf8247ccd315b769b90b877aff925",
+      "sha256": "3de1c2ea38297b06e5201d0db8e8e84668984e246780d1b8b4bec28f31e262ec"
+    },
+    "cursor": {
+      "commit": "de682329a08c01500eec95057283cdcc5b9eb07e",
+      "sha256": "2e81f6d036e428d31266107821255396e6ba150a5a05a279a75292211b7c3188"
+    },
+    "count": {
+      "commit": "50f05e09e897e0322b4648b4fbba4b4b2454cdc1",
+      "sha256": "e17b089c2b920c92ab03899e5279a30fde05732c23851a47282261420c9fd432"
+    }
   }
 }
