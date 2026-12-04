@@ -1,7 +1,7 @@
-name: Compare the public static packed scanner alone and alongside direct formatting across real 16/32/64-bit and five foreign backends with protected input bounds
+name: Compare public packed scanning and selected text with aligned or constructed operands on the independently qualified PE32 tree across six architectures and iced
 on:
   push:
-    branches: [codex/public-packed-panels]
+    branches: [codex/public-packed-storage-panels]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-packed-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-packed-storage-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

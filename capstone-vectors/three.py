@@ -19,8 +19,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86BatchScan.c.o','X86DisassemblerDecoder.c.o']+(['X86Sse64Output.c.o','X86Vex32Output.c.o'] if tag=='records' else [])),(tag,delta)
+        added=['MCInstStorage.c.o'] if tag=='records' else []
+        assert set(objs)==set(ref)|set(added)
+        delta=sorted(n for n,v in objs.items() if ref.get(n)!=v)
+        expected=['X86BatchScan.c.o','X86DisassemblerDecoder.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o','cs.c.o']
+        assert delta==([] if tag=='base' else added+expected),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)

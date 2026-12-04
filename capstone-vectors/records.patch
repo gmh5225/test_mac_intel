@@ -1,108 +1,16 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index a1984c13091a1019aa19e0a9fcaad8e75ac30dae..80839517259d96b8b4b643d03379d46174e10a42 100644
+index d2a3b066108e458b63f7d9b3de319e6872ce36b0..47992c5c65614b10820f73b83ebccb16d4631586 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1209,6 +1209,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-             set_property(SOURCE arch/X86/X86BatchScan.c arch/X86/X86DisassemblerDecoder.c
-                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_PACKED_SCAN>")
-         endif()
-+        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_X86_ATT_DISABLE AND
-+           NOT CAPSTONE_OSXKERNEL_SUPPORT AND CMAKE_BUILD_TYPE STREQUAL "Release")
-+            set(capstone_mixed_static_readers ON)
-+        endif()
-         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
-         if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-@@ -1311,7 +1315,7 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-     endif()
-     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
-     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
--    if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR capstone_mixed_static_scan OR
-+    if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR capstone_mixed_static_scan OR capstone_mixed_static_readers OR
-        (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_C_COMPILER_ID MATCHES "Clang"
-         AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
-@@ -1322,6 +1326,10 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-             set_target_properties(capstone_x86_iter32 capstone_x86_iter64 capstone_x86_native
-                 PROPERTIES C_VISIBILITY_PRESET hidden)
-             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_SHARED_X86_READERS)
-+        elseif(capstone_mixed_static_readers)
-+            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c
-+                arch/X86/X86Vex32Output.c arch/X86/X86Sse64Output.c
-+                APPEND PROPERTY COMPILE_DEFINITIONS X86_MIXED_PUBLIC_WIDTH)
-         elseif(NOT capstone_mixed_static_scan)
-             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
-         endif()
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index f1592446d095546ba56759554e597d4cf8483190..4ed77b3138afb949f5716b350bb2aa0a78a26a31 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3755,6 +3755,8 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- 
- #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
- #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
-+#elif defined(X86_MIXED_PUBLIC_WIDTH)
-+#define CS_PUBLIC_WIDTH_OUTPUT
- #elif defined(CS_X86_SHARED_ITERATOR)
- #define CS_PUBLIC_ITER_SELECT
- #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..243c81844813b5572c36540073fef1f5ab1b11ac 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -267,7 +267,8 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_OUTPUT_MISS
- 
--#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
-+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
-+    defined(X86_MIXED_PUBLIC_WIDTH)
- X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
- 			     cs_insn *insn, uint16_t *length)
- {
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 175b7dd01c5355f183c4b58c3330f124b7dcb767..91c77bcf7a485d66940ce8f61d4482046d4c1f07 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -226,7 +226,8 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_OUTPUT_MISS
- 
--#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
-+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
-+    defined(X86_MIXED_PUBLIC_WIDTH)
- bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
- 			     cs_insn *insn, uint16_t *length)
- {
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 0e585a9b7a5930ecce553acaa9f0062c88d0a0f6..67b3f07400f9219c41cfa97779d0eb54da2a0689 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -35,7 +35,8 @@ enum { CS_RECORD_PUBLIC_ITER = 2 };
- #else
- typedef bool cs_record_request;
- #endif
--#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
-+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
-+    defined(X86_MIXED_PUBLIC_WIDTH)
- CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
- 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
- /* Keep live iterator state in registers across this fixed record so the
-@@ -201,6 +202,17 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
- #endif
- #ifdef CS_DECODE_OUTPUT_MISS
- 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
-+#elif defined(CS_PUBLIC_WIDTH_OUTPUT)
-+	/* Only the public iterator requests a fixed record here. Its miss
-+	 * handlers already finish the full decode, including rejection. */
-+	if (!batch && handle->arch == CS_ARCH_X86 && !handle->no_text &&
-+	    handle->syntax == CS_OPT_SYNTAX_INTEL) {
-+		if (handle->mode == CS_MODE_32)
-+			return X86_decodeFixedRecord32(handle, code, size, insn, insn_size);
-+		if (handle->mode == CS_MODE_64)
-+			return X86_decodeFixedRecord64(handle, code, size, insn, insn_size);
-+	}
-+	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
- #elif defined(CS_PUBLIC_FIXED_RECORD)
- 	return cs_decode_full_insn(handle, code, size, insn, insn_size,
- 				   batch ? true : CS_RECORD_PUBLIC_ITER);
+@@ -1207,6 +1207,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             set(capstone_mixed_static_iterator ON)
+             set_property(SOURCE cs.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CS_ALIGN_FULL_DECODE_STORAGE>")
++            # The remaining full decoder handles ARM, AArch64, PowerPC and RISC-V.
++            # Their active operands are constructed before use.
++            set(capstone_storage_source MCInstStorage.c)
++            set_property(SOURCE cs.c MCInstStorage.c APPEND PROPERTY
++                COMPILE_DEFINITIONS CAPSTONE_MIXED_CONSTRUCTED_OPERANDS)
+             if(NOT CAPSTONE_X86_SCAN_ADAPTER)
+                 set_property(SOURCE arch/X86/X86BatchScan.c arch/X86/X86DisassemblerDecoder.c
+                     APPEND PROPERTY COMPILE_DEFINITIONS X86_PUBLIC_PACKED_SCAN)
