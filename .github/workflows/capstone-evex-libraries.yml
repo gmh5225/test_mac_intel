@@ -1,7 +1,7 @@
-name: Measure verified escaped GPR formatting on 13 scalar, SIMD and PE32 inputs across independently linked readers
+name: Measure escaped GPR formatting through the uncommon Intel paths on the original 13 program panel
 on:
   push:
-    branches: [codex/escaped-register-benchmarks]
+    branches: [codex/escaped-fallback-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: escaped-register-benchmarks-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: escaped-fallback-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

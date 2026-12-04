@@ -18,7 +18,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        required={'base': [], 'entry':['X86Sse64Output.c.o'], 'records':['X86Sse64Output.c.o','X86Vex32Output.c.o']}
+        required={'base': [], 'entry':['X86VectorFallback64.c.o'], 'records':['X86MemoryFallback32.c.o','X86VectorFallback64.c.o']}
         assert set(ref)==set(objs)
         delta=sorted(n for n in objs if objs[n]!=ref[n]);assert delta==required[tag],(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)

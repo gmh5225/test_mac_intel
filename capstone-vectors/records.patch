@@ -59,36 +59,29 @@ index 0000000000000000000000000000000000000000..6dbe1bbd5c11fc3fb1611d9a2a183f6e
 +		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 +	},
 +};
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 175b7dd01c5355f183c4b58c3330f124b7dcb767..839659502913ffbe9ede5a95e9588e45abd2bdfb 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -50,6 +50,8 @@ static inline void copyMemory32Bytes(uint8_t *out, const uint8_t *code,
- #undef X86_EXTEND32_MEMORY
- #include "X86GenExtend32Output.inc"
- #include "X86ExtendRegisterOutput.h"
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index b6989cf357275fea183e2fce65c22f596fcec291..ce9a7e44c71331bd1d3cd01baf2dde05888c9110 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -22,6 +22,9 @@
+ #include "X86GenVex32MemoryOutput.inc"
+ #undef X86_VEX32_REGISTER_MOVES
+ #include "X86GenSimpleOutput.inc"
++#include "X86ExtendRegisterOutput.h"
 +#include "X86GenEscapedGpr32.inc"
 +#include "X86EscapedRegisterOutput.h"
- 
- #include "X86GenVex32MemoryOutput.inc"
- 
-@@ -173,11 +175,15 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- 			       size_t size, cs_insn *insn, uint16_t *insn_size)
+ #include "../../cs_disasm_internal.h"
+ #define X86_MEMORY32_OUTPUT
+ #define X86_MEMORY_IMMEDIATE writeGroup1Memory32
+@@ -50,6 +53,11 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
  {
- 	/* C4/C5 introduce VEX. The /0 forms of C6/C7 encode MOV r/m, immediate. */
--	if ((code[0] & 0xfc) != 0xc4)
--		return code[0] == 0x0f && size >= 3 &&
--		       (code[1] & 0xf6) == 0xb6 &&
--		       !X86_OUTPUT_UNSUPPORTED(handle, false) &&
-+	if ((code[0] & 0xfc) != 0xc4) {
-+		if (code[0] != 0x0f || size < 3)
-+			return false;
-+		if ((code[1] & 0xf6) != 0xb6)
-+			return writeEscapedGprPair(handle, code, 3, 0, insn,
-+						  insn_size);
-+		return !X86_OUTPUT_UNSUPPORTED(handle, false) &&
- 		       writeExtend32(code, size, insn, insn_size);
-+	}
- 	if (X86_OUTPUT_UNSUPPORTED(handle, false))
- 		return false;
- 	if (code[0] & 2) {
+ 	const unsigned opcode = code[0];
+ 	switch (opcode) {
++	case 0x0f:
++		if (size >= 3 &&
++		    writeEscapedGprPair(handle, code, 3, 0, insn, insn_size))
++			return true;
++		break;
+ 	case 0xc4:
+ 		if (X86_writeVexRegisterImmediate(handle, code, size, insn,
+ 						  insn_size, x86_simple_registers, false))
