@@ -1,7 +1,7 @@
-name: Verify and measure SME fixes on the integrated PE32 and x87 product with 28 real programs and kernels
+name: Check shared SME spelling and caller-defined output on 28 production samples, including PE32 and PowerPC
 on:
   push:
-    branches: [codex/sme-integrated-product]
+    branches: [codex/sme-shared-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sme-integrated-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: sme-shared-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

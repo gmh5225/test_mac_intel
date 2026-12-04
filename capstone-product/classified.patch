@@ -1,72 +1,82 @@
 diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
-index ace4663fcc096884caee361e4d5d13d3f752aae7..e3256f1028c9f46d37499c8c73bb27d61b801883 100644
+index ace4663fcc096884caee361e4d5d13d3f752aae7..6d40b55904c8d15c50874470d9f12cfd2bf64026 100644
 --- a/arch/AArch64/AArch64InstPrinter.c
 +++ b/arch/AArch64/AArch64InstPrinter.c
-@@ -971,6 +971,38 @@ DEFINE_printMatrix(32);
+@@ -971,6 +971,48 @@ DEFINE_printMatrix(32);
  DEFINE_printMatrix(16);
  DEFINE_printMatrix(0);
  
-+/* The stack-built spelling is beneficial on Linux AArch64 Clang. */
-+#if defined(__linux__) && defined(__aarch64__) && defined(__clang__) && \
-+    !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-+	!defined(_WIN32_WCE)
-+static bool tryPrintMatrixTileVectorName(SStream *O, const char *name,
-+					 bool vertical)
++/* Both slice orientations use the same register spelling and formatter. */
++static void printMatrixTileVectorName(SStream *O, const char *Name,
++				      const char *Orientation)
 +{
-+	if (cs_mem_calloc != calloc || cs_mem_free != free ||
-+	    cs_vsnprintf != cs_default_vsnprintf)
-+		return false;
-+	if (O->is_closed || (O->markup_stream && O->prefixed_by_markup) ||
-+	    O->index > SSTREAM_BUF_LEN - sizeof("za15h.q"))
-+		return false;
-+	const char *dot = strchr(name, '.');
-+	if (!dot || (dot - name != 3 && dot - name != 4) || !dot[1] || dot[2])
-+		return false;
-+	/* Generated tile names run from za0.b to za15.q. */
-+	const size_t prefix = (size_t)(dot - name);
-+	char spelling[sizeof("za15h.q")];
-+	memcpy(spelling, name, prefix);
-+	spelling[prefix] = vertical ? 'v' : 'h';
-+	spelling[prefix + 1] = '.';
-+	spelling[prefix + 2] = dot[1];
-+	spelling[prefix + 3] = '\0';
-+	SStream_concat0_n(O, spelling, prefix + 3);
-+	return true;
-+}
-+#else
-+#define tryPrintMatrixTileVectorName(O, name, vertical) false
++	if (!Name)
++		return;
++
++	const size_t Size = strlen(Name) + 1;
++	char Local[sizeof("za15.q")];
++	char *Allocated = NULL;
++#if defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
++	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
++	/* Keep caller-supplied allocation hooks visible to the client. */
++	if (Size > sizeof(Local) || cs_mem_calloc != calloc ||
++	    cs_mem_free != free)
 +#endif
++		Allocated = cs_mem_calloc(1, Size);
++	char *Base = Allocated ? Allocated : Local;
++	if (!Allocated && Size > sizeof(Local)) {
++		const char *Dot = strchr(Name, '.');
++		if (Dot)
++			SStream_concat(O, "%.*s%s%s", (int)(Dot - Name), Name,
++				       Orientation, Dot);
++		else
++			SStream_concat0(O, Name);
++		return;
++	}
++
++	memcpy(Base, Name, Size);
++	char *Dot = strchr(Base, '.');
++	if (Dot) {
++		*Dot = '\0';
++		SStream_concat(O, "%s%s", Base, Orientation);
++		SStream_concat1(O, '.');
++		SStream_concat0(O, Dot + 1);
++	} else {
++		SStream_concat0(O, Name);
++	}
++	if (Allocated)
++		cs_mem_free(Allocated);
++}
 +
  #define DEFINE_printMatrixTileVector(IsVertical) \
  	void CONCAT(printMatrixTileVector, \
  		    IsVertical)(MCInst * MI, unsigned OpNum, SStream *O) \
-@@ -988,12 +1020,25 @@ DEFINE_printMatrix(0);
- 		if (!RegName) \
- 			return; \
+@@ -984,24 +1026,7 @@ DEFINE_printMatrix(0);
+ 		const char *RegName = getRegisterName(MCOperand_getReg(RegOp), \
+ 						      AArch64_NoRegAltName); \
  \
-+		if (tryPrintMatrixTileVectorName(O, RegName, IsVertical)) \
-+			return; \
- 		unsigned buf_len = strlen(RegName) + 1; \
- 		char *Base = cs_mem_calloc(1, buf_len); \
-+		if (!Base) { \
-+			const char *Sep = strchr(RegName, '.'); \
-+			if (Sep) \
-+				SStream_concat(O, "%.*s%s%s", \
-+					       (int)(Sep - RegName), RegName, \
-+					       IsVertical ? "v" : "h", Sep); \
-+			else \
-+				SStream_concat0(O, RegName); \
-+			return; \
-+		} \
- 		memcpy(Base, RegName, buf_len); \
- 		char *Dot = strchr(Base, '.'); \
- 		if (!Dot) { \
- 			SStream_concat0(O, RegName); \
-+			cs_mem_free(Base); \
- 			return; \
- 		} \
- 		*Dot = '\0'; /* Split string */ \
+-		/* Diet builds have no register-name table; skip printing. */ \
+-		if (!RegName) \
+-			return; \
+-\
+-		unsigned buf_len = strlen(RegName) + 1; \
+-		char *Base = cs_mem_calloc(1, buf_len); \
+-		memcpy(Base, RegName, buf_len); \
+-		char *Dot = strchr(Base, '.'); \
+-		if (!Dot) { \
+-			SStream_concat0(O, RegName); \
+-			return; \
+-		} \
+-		*Dot = '\0'; /* Split string */ \
+-		char *Suffix = Dot + 1; \
+-		SStream_concat(O, "%s%s", Base, (IsVertical ? "v" : "h")); \
+-		SStream_concat1(O, '.'); \
+-		SStream_concat0(O, Suffix); \
+-		cs_mem_free(Base); \
++		printMatrixTileVectorName(O, RegName, IsVertical ? "v" : "h"); \
+ 	}
+ DEFINE_printMatrixTileVector(0);
+ DEFINE_printMatrixTileVector(1);
 diff --git a/arch/X86/X86GenDisassemblerTables.inc b/arch/X86/X86GenDisassemblerTables.inc
 index 81c92f5888682be26482e89034140ef86f8d2aa2..88dabbe54f5f8a8eb76d773bed84cac49addd62b 100644
 --- a/arch/X86/X86GenDisassemblerTables.inc
@@ -106,31 +116,33 @@ index 81c92f5888682be26482e89034140ef86f8d2aa2..88dabbe54f5f8a8eb76d773bed84cac4
    0x38e, /* FCOMPP */
    0x0, /*  */
 diff --git a/suite/auto-sync/README.md b/suite/auto-sync/README.md
-index 1c132ab8e973bce1f226077db91b38d4639ef4d1..ae6d35232fd85a856c8f6bd5b2072bb9ff92e763 100644
+index 1c132ab8e973bce1f226077db91b38d4639ef4d1..a6021f15ef394555cc9c0d7b9a69e24077a02b98 100644
 --- a/suite/auto-sync/README.md
 +++ b/suite/auto-sync/README.md
 @@ -124,6 +124,8 @@ that guard around the short-width admission during the Differ step.
  After regenerating the AArch64 assembly writer or translating its printer,
  run `python3 suite/synctools/aarch64_register_names.py`. Run it again with
  `--check` to verify short register spellings against the default name pool.
-+Retain the allocation-failure spelling in `DEFINE_printMatrixTileVector` and run
++Retain temporary-storage failure handling in `printMatrixTileVectorName` and run
 +`unit_aarch64_postprocess` after updating SME printer operands.
  
  When translating the PowerPC printer, retain the DIET return in the register
  branch of `printOperand` after `PPC_add_cs_detail_0`. Run `unit_ppc_register_syntax`
 diff --git a/tests/unit/aarch64_postprocess.c b/tests/unit/aarch64_postprocess.c
-index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..51e7ebb210391aaf35316cb6093d9ce2b1160dd9 100644
+index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..326b4dcddee8f51f4f8c784e07d36e8f37d45ded 100644
 --- a/tests/unit/aarch64_postprocess.c
 +++ b/tests/unit/aarch64_postprocess.c
-@@ -2,6 +2,7 @@
+@@ -1,7 +1,9 @@
+ /* Capstone Disassembly Engine */
  /* SPDX-License-Identifier: BSD-3-Clause */
  
++#include <stdarg.h>
  #include <stdio.h>
 +#include <stdlib.h>
  #include <string.h>
  #include "../../MCInstrDesc.h"
  #include "../../utils.h"
-@@ -234,11 +235,22 @@ done:
+@@ -234,11 +236,32 @@ done:
  	return result;
  }
  
@@ -145,16 +157,26 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..51e7ebb210391aaf35316cb6093d9ce2
 +	return calloc(count, size);
 +}
 +
-+static bool check_matrix_details(bool omit_storage)
++static int tile_test_format(char *buffer, size_t size, const char *format,
++			    va_list args)
++{
++	int count = vsnprintf(buffer, size, format, args);
++	if (count >= 2 && size > 2 && strcmp(format, "%s%s") == 0 &&
++	    buffer[0] == 'z' && buffer[1] == 'a')
++		buffer[0] = 'Z';
++	return count;
++}
++
++static bool check_matrix_details(bool omit_storage, bool custom_format)
  {
  	/* Encodings from tests/MC/AArch64/SME/{ld1b,ld1h,ld1w,ld1d,ld1q,fmopa}.s.yaml. */
  	static const struct {
  		const char *name;
-+		const char *tile_spelling;
++		char tile_spelling[sizeof("za15v.q")];
  		uint8_t bytes[4];
  		unsigned id, count;
  		aarch64_reg tile, slice_reg;
-@@ -246,7 +258,7 @@ static bool check_matrix_details(void)
+@@ -246,7 +269,7 @@ static bool check_matrix_details(void)
  		uint16_t slice_offset;
  		bool vertical;
  	} cases[] = {
@@ -163,7 +185,7 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..51e7ebb210391aaf35316cb6093d9ce2
  		  { 0x00, 0x00, 0x00, 0xe0 },
  		  AARCH64_INS_LD1B,
  		  3,
-@@ -255,7 +267,7 @@ static bool check_matrix_details(void)
+@@ -255,7 +278,7 @@ static bool check_matrix_details(void)
  		  AARCH64LAYOUT_VL_B,
  		  0,
  		  false },
@@ -172,7 +194,7 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..51e7ebb210391aaf35316cb6093d9ce2
  		  { 0xef, 0xff, 0x5f, 0xe0 },
  		  AARCH64_INS_LD1H,
  		  3,
-@@ -264,7 +276,7 @@ static bool check_matrix_details(void)
+@@ -264,7 +287,7 @@ static bool check_matrix_details(void)
  		  AARCH64LAYOUT_VL_H,
  		  7,
  		  true },
@@ -181,7 +203,7 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..51e7ebb210391aaf35316cb6093d9ce2
  		  { 0xef, 0xff, 0x9f, 0xe0 },
  		  AARCH64_INS_LD1W,
  		  3,
-@@ -273,7 +285,7 @@ static bool check_matrix_details(void)
+@@ -273,7 +296,7 @@ static bool check_matrix_details(void)
  		  AARCH64LAYOUT_VL_S,
  		  3,
  		  true },
@@ -190,7 +212,7 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..51e7ebb210391aaf35316cb6093d9ce2
  		  { 0xef, 0x7f, 0xdf, 0xe0 },
  		  AARCH64_INS_LD1D,
  		  3,
-@@ -282,7 +294,7 @@ static bool check_matrix_details(void)
+@@ -282,7 +305,7 @@ static bool check_matrix_details(void)
  		  AARCH64LAYOUT_VL_D,
  		  1,
  		  false },
@@ -199,7 +221,7 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..51e7ebb210391aaf35316cb6093d9ce2
  		  { 0xef, 0xff, 0xdf, 0xe1 },
  		  AARCH64_INS_LD1Q,
  		  3,
-@@ -291,7 +303,7 @@ static bool check_matrix_details(void)
+@@ -291,7 +314,7 @@ static bool check_matrix_details(void)
  		  AARCH64LAYOUT_VL_Q,
  		  0,
  		  true },
@@ -208,7 +230,7 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..51e7ebb210391aaf35316cb6093d9ce2
  		  { 0x00, 0x00, 0xa0, 0x81 },
  		  AARCH64_INS_FMOPA,
  		  5,
-@@ -317,12 +329,23 @@ static bool check_matrix_details(void)
+@@ -317,12 +340,27 @@ static bool check_matrix_details(void)
  		const uint8_t *cursor = cases[i].bytes;
  		size_t left = sizeof(cases[i].bytes);
  		uint64_t address = 0x1000;
@@ -224,28 +246,32 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..51e7ebb210391aaf35316cb6093d9ce2
  			goto done;
  		}
 +#ifndef CAPSTONE_DIET
-+		if (!strstr(insn->op_str, cases[i].tile_spelling)) {
++		char expected[sizeof(cases[i].tile_spelling)];
++		memcpy(expected, cases[i].tile_spelling, sizeof(expected));
++		if (custom_format && cases[i].slice_reg != AARCH64_REG_INVALID)
++			expected[0] = 'Z';
++		if (!strstr(insn->op_str, expected)) {
 +			fprintf(stderr, "missing SME tile %s in %s\n",
-+				cases[i].tile_spelling, insn->op_str);
++				expected, insn->op_str);
 +			goto done;
 +		}
 +#endif
  		const cs_aarch64 *detail = &insn->detail->aarch64;
  		const cs_aarch64_op *op = &detail->operands[0];
  		aarch64_sme_op_type type = cases[i].slice_reg ==
-@@ -386,5 +409,12 @@ int main(void)
+@@ -386,5 +424,12 @@ int main(void)
  	}
  	printf("%zu descriptors equal: %u implicit, %u tied\n",
  	       ARR_SIZE(AArch64Descs.Insts), implicit, tied);
 -	return check_addressing_details() && check_matrix_details() ? 0 : 1;
-+	if (!check_addressing_details() || !check_matrix_details(false))
++	if (!check_addressing_details() || !check_matrix_details(false, false))
 +		return 1;
 +	if (cs_support(CS_SUPPORT_DIET))
 +		return 0;
-+	cs_opt_mem hooks = { malloc, tile_test_calloc, realloc, free, vsnprintf };
++	cs_opt_mem hooks = { malloc, tile_test_calloc, realloc, free, tile_test_format };
 +	if (cs_option(0, CS_OPT_MEM, (size_t)&hooks) != CS_ERR_OK)
 +		return 1;
-+	return check_matrix_details(true) ? 0 : 1;
++	return check_matrix_details(false, true) && check_matrix_details(true, true) ? 0 : 1;
  }
 diff --git a/tests/unit/x86_encoding_accuracy.c b/tests/unit/x86_encoding_accuracy.c
 index fe50e9e9ef142e7b75b10c8a64f85be0bc9050f5..fb2466a0682d0640ee1bcd985d5b511573e3db88 100644
