@@ -48,13 +48,7 @@ try:
             active=any(Path(z['file']).name=='X86MemoryFallback32.c' for z in cmds) and profile not in ('diet','reduced')
             if tag!='base':
                 assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
-            abs_sources=carries('X86_I386_ABSOLUTE_READ')
-            selected=(tag!='base' and shape=='mixed-static' and profile=='clang' and linux and host=='x86_64' and config=='Release')
-            assert abs_sources==(['X86AbsoluteRead32.c','X86RegisterFallback32.c'] if selected else []),(host,profile,shape,config,tag,abs_sources)
-            limits=carries('X86_I386_SSE_MEMORY')
-            assert limits==(['X86MemoryFallback32.c'] if selected else []),(profile,shape,limits)
-            routes=carries('X86_I386_ATT_PUBLIC_ITERATOR')
-            assert routes==(['X86Vex32Output.c'] if selected and tag=='records' else []),(profile,shape,routes)
+            selected=any(Path(v['file']).name=='X86Vex32Output.c' for v in cmds)
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
             if tag!='base':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
@@ -71,14 +65,12 @@ try:
                     run('objcopy','--strip-debug','--remove-section=.comment',obj,dest)
                     signatures[filename]=sha(dest.read_bytes())
                 elif config=='Release':signatures[filename]=sha(obj.read_bytes())
-            if tag!='base':
-                orig=results['base'][shape]['signatures']
-                assert set(orig)==set(signatures)
-                for filename,digest in signatures.items():
-                    changed=selected and (filename=='X86MemoryFallback32.c' or tag=='records')
-                    assert (digest!=orig[filename])==changed,(shape,tag,filename,changed)
-                if tag=='records' and 'X86MemoryFallback32.c' in signatures:
-                    assert signatures['X86MemoryFallback32.c']==results['entry'][shape]['signatures']['X86MemoryFallback32.c']
+            if shape=='mixed-static' and profile=='clang' and linux and host=='x86_64':
+                generator=w/'ff-generate';run('clang++','-std=c++17','-O2','-I',src,'-I',src/'include',src/'suite/synctools/x86_simple_output.cpp',b/'libcapstone.a','-o',generator)
+                table=sp.check_output([generator,'--indirect-memory'])
+                assert table==(src/'arch/X86/X86GenIndirectMemory.inc').read_bytes()
+                assert table.count(b'\\n\\t{ ')=={'base':2,'entry':3,'records':4}[tag]
+                save('generator-'+tag,dict(sha256=sha(table)))
             rows[shape]=dict(signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))

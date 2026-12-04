@@ -1,33 +1,49 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index b2a2bbd6ea6fe0e04145a16b8f43a57468c437e2..44e89c0644401267d3acacb9829c9e15e128135c 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1207,6 +1207,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-             set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SSE_MEMORY>")
-+            set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ATT_PUBLIC_ITERATOR>")
-             set(capstone_i386_absolute_source "$<$<CONFIG:Release>:arch/X86/X86AbsoluteRead32.c>")
-             set_property(SOURCE arch/X86/X86RegisterFallback32.c arch/X86/X86AbsoluteRead32.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ABSOLUTE_READ>")
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 175b7dd01c5355f183c4b58c3330f124b7dcb767..0956d9b097e3bef44aa28ce63271152129169b15 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -242,8 +242,14 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
- #ifdef CS_DECODE_TRY_OUTPUT
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
- 	if (handle && handle->arch == CS_ARCH_X86 &&
--	    handle->mode == CS_MODE_32 && !handle->no_text)
-+	    handle->mode == CS_MODE_32 && !handle->no_text) {
-+#ifdef X86_I386_ATT_PUBLIC_ITERATOR
-+		/* The fixed output writers use Intel operand order. */
-+		if (handle->syntax == CS_OPT_SYNTAX_ATT)
-+			return cs_disasm_iter(ud, code, size, address, insn);
-+#endif
- 		return cs_disasm_iter_core(ud, code, size, address, insn);
-+	}
+diff --git a/arch/X86/X86GenIndirectMemory.inc b/arch/X86/X86GenIndirectMemory.inc
+index 2141567bcb4bdc9ac8c77bccfe804af0ceba4f6f..59f22deeb8210ce8a9e5052af3f90d0a5358c6e4 100644
+--- a/arch/X86/X86GenIndirectMemory.inc
++++ b/arch/X86/X86GenIndirectMemory.inc
+@@ -5,6 +5,7 @@ static const struct X86SimpleOutput x86_indirect_memory[2] = {
+ };
+ #ifdef X86_MEMORY32_OUTPUT
+ static const struct X86SimpleOutput x86_unary_memory[] = {
++	{ 230, "inc", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 1, 4, 1, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
+ 	{ 147, "dec", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 1, 4, 1, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
+ };
  #endif
- 	return X86_disasmIter(ud, code, size, address, insn);
- }
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 6aad2c65cb123c4cd7ce2a64ff0b478b4f33191b..c1b776814ce939dce1cf4b606c0fb5601031925f 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -119,7 +119,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			const unsigned group = (modrm >> 3) & 7;
+ 			const bool single =
+ 				opcode == 0xff &&
+-				(group == 1 || group == 2 || group == 4 || group == 6);
++				(group < 2 || group == 2 || group == 4 || group == 6);
+ #else
+ 			const bool single = opcode == 0xff &&
+ 					    (modrm & 0x38) == 0x30;
+@@ -191,8 +191,8 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ #ifdef X86_MEMORY32_OUTPUT
+ 		if (opcode == 0xff && (modrm & 0x38) != 0x30) {
+ 			const unsigned group = (modrm >> 3) & 7;
+-			if (group == 1)
+-				row = &x86_unary_memory[0];
++			if (group < 2)
++				row = &x86_unary_memory[group];
+ 			else if (group == 2 || group == 4)
+ 				row = &x86_indirect_memory[group == 4];
+ 			else
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index f0b6b72aef5cbdf69f38c5711eddad4a9541682d..23b42184dd3bd41a4a4de1d8d882e8efe7037274 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -1157,7 +1157,7 @@ void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
+ 	std::cout << "};\n"
+ 		     "#ifdef X86_MEMORY32_OUTPUT\n"
+ 		     "static const struct X86SimpleOutput x86_unary_memory[] = {\n";
+-	for (unsigned group = 1; group < 2; ++group) {
++	for (unsigned group = 0; group < 2; ++group) {
+ 		const auto id = group ? X86_INS_DEC : X86_INS_INC;
+ 		const auto row = check_ff_memory(decoder, 0, regs, false, group, id);
+ 		if (!row.encodings)

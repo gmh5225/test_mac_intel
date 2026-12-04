@@ -46,8 +46,8 @@ static void operands(const cs_detail *d)
 int main(void)
 {
 	static const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
-	static const uint8_t prefixes[] = { 0, 0xf2, 0xf3, 0x66, 0x67, 0x64, 0x65, 0x26, 0x2e, 0x36, 0x3e };
-	static const uint8_t opcodes[] = { 0x10, 0x11, 0x28, 0x29, 0xa1, 0x8b, 0x2b, 0xa3 };
+	static const uint8_t prefixes[] = { 0, 0xf2, 0xf3, 0x66, 0x67, 0x64, 0x65, 0xf0, 0x2e, 0x36, 0x3e };
+	static const uint8_t opcodes[] = { 0xff, 0xfe, 0x8f, 0xf7, 0x8b, 0x8d, 0x83, 0x90 };
 	unsigned checked = 0, accepted = 0, memory = 0, skipped = 0, controls = 0;
 	for (unsigned m = 0; m < 3; ++m) for (unsigned option = 0; option < 7; ++option) {
 		csh h;
@@ -77,9 +77,8 @@ int main(void)
 		for (unsigned mr = 0; mr < 256; ++mr) {
 			uint8_t raw[10]; unsigned n = 0;
 			if (pref) raw[n++] = prefixes[pref];
-            if (op < 4) raw[n++] = 0x0f;
             raw[n++] = opcodes[op];
-            if (op != 4 && op != 7) {
+            if (op != 7) {
                 raw[n++] = (uint8_t)mr;
                 if (mr < 0xc0 && (mr & 7) == 4) raw[n++] = (mr & 8) ? 0x24 : (uint8_t)(mr ^ 0xa3);
             }

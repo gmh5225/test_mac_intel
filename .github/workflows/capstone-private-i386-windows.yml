@@ -1,7 +1,7 @@
-name: Verify i386 Intel and AT&T records on current Capstone next across 31 configurations
+name: Verify generated x86 INC and DEC memory records in 31 configurations on eight native hosts
 on:
   push:
-    branches: [codex/release-att-configurations]
+    branches: [codex/pe32-unary-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: release-att-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: pe32-unary-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

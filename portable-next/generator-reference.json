@@ -1,0 +1,17 @@
+{
+  "complete": true,
+  "rows": {
+    "decrement": {
+      "generated": "4250060090a998a3d134379fe3ffc8138d2ee48be444f0e1d4d4121c21fb9db8",
+      "new": 1
+    },
+    "both": {
+      "generated": "c007ff33e4559c811e3e953ad1361c1e18ae43dcc0e8090194daa12645a15d8c",
+      "new": 2
+    }
+  },
+  "cleanup": {
+    "bytes": 127835739,
+    "removed": true
+  }
+}

@@ -10,6 +10,12 @@ for h in (p/'native').iterdir():
         if '-static' in name:fixed+=1
         assert all(v[0]>0 and v[4]>0 and (v[1]>0 or q['profile']=='reduced') for v in z['records'].values())
         configs+=1
+    if q['profile']=='clang' and q['host']=='x86_64':
+        generated={tag:rd(h/('generator-'+tag+'.json'))['sha256'] for tag in by}
+        expected=rd(p/'generator-reference.json')
+        assert generated['entry']==expected['rows']['decrement']['generated'] and generated['records']==expected['rows']['both']['generated']
+        q['generator']=generated
     hosts[h.name]=q
+assert sum("generator" in h for h in hosts.values())==1
 assert len(hosts)==8 and configs==31 and fixed>15
 (p/'decision.json').write_text(json.dumps(dict(complete=True,source=m,run=r,hosts=hosts,configurations=configs,fixed_configurations=fixed),indent=2)+'\n')
