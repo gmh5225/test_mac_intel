@@ -1,9 +1,7 @@
 {
   "archive": "f07288558b70714c3f104a6cf57117668964f6a3fe4f54135e22cc4432fcce87",
   "tree": "82cfd7fb55610af6af75f215f90b9d86990f5888",
-  "changed": [
-    "RISCVInstPrinter.c.o"
-  ],
+  "changed": [],
   "score": "b48a7e4f78bffd02e92d61b7c33b3395d2eb2b7cf523f4435bcec06d619b4787",
   "att": "cabe3e1cd797953d863470d3a85c69460ad4dae571e0bfc12fb97b3badfed3bf",
   "api": "39f4cfb94aa87317f32c112e0d1aa324fa5daf629af49c28217aa6dfc8f8a208"
