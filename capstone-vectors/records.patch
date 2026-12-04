@@ -1,31 +1,79 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7c2a1a728954c86ec8c2ab843ed62a4f80ce766d..cb510e58ea879c926a896d590523aab8fc44a1a0 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1204,7 +1204,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set(capstone_vex3_memory_output ON)
--        set_property(SOURCE arch/X86/X86Sse64Output.c arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
-+        set_property(SOURCE arch/X86/X86Sse64Output.c arch/X86/X86Vex3MemoryOutput.c arch/X86/X86VectorFallback64.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ADMITTED_VEX3_BASE>")
-         set_property(SOURCE arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_SIB_TRANSFERS>")
-diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 683192191a1a9c203946de50cbcc4f8342365eda..5c4bbc44b03d4080968ba306d680187539d72e69 100644
---- a/arch/X86/X86VectorFallback64.c
-+++ b/arch/X86/X86VectorFallback64.c
-@@ -227,6 +227,13 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 		return true;
- #endif
- #ifdef X86_VEX3_MEMORY_RECORD
-+#ifdef X86_ADMITTED_VEX3_BASE
-+	/* Non-SIB VEX3 memory went through the same writer in the primary
-+	 * reader, or its output options already required the full decoder. */
-+	if (code[0] == 0xc4 && size >= 5 && code[4] < 0xc0 &&
-+	    (code[4] & 7) != 4)
-+		goto fallback;
-+#endif
- 	if ((code[0] & 0xfe) == 0xc4 &&
- 	    X86_writeVexOutputMiss(handle, code, size, insn, insn_size,
- 				   x86_simple_registers, true))
+diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
+index 15b9a57f04fefd25245b4f97a75e8e819fcfdfb0..4f8b67789cb306b96a7a3f770ad1d9874129526b 100644
+--- a/arch/X86/X86Disassembler.c
++++ b/arch/X86/X86Disassembler.c
+@@ -330,6 +330,24 @@ enum EVEXLengthAction {
+ 	EVEX_KEEP_LL, EVEX_REJECT_LL, EVEX_CLEAR_LL, EVEX_CLEAR_COMPARE_LL,
+ };
+ 
++enum EVEXLengthRule { EVEX_LENGTH_NONE, EVEX_LENGTH_COMPARE, EVEX_LENGTH_ER, EVEX_LENGTH_RCP14, EVEX_LENGTH_FPCLASS, EVEX_LENGTH_FMAPS };
++
++static const uint8_t evex_length_rules[256] = {
++	[0xc2] = EVEX_LENGTH_COMPARE,
++	[0xc8] = EVEX_LENGTH_ER,
++	[0xca] = EVEX_LENGTH_ER,
++	[0xcb] = EVEX_LENGTH_ER,
++	[0xcc] = EVEX_LENGTH_ER,
++	[0xcd] = EVEX_LENGTH_ER,
++	[0x4c] = EVEX_LENGTH_RCP14,
++	[0x4d] = EVEX_LENGTH_RCP14,
++	[0x4e] = EVEX_LENGTH_RCP14,
++	[0x4f] = EVEX_LENGTH_RCP14,
++	[0x67] = EVEX_LENGTH_FPCLASS,
++	[0x9b] = EVEX_LENGTH_FMAPS,
++	[0xab] = EVEX_LENGTH_FMAPS,
++};
++
+ /* The decoder has found a complete EVEX prefix, opcode and ModR/M. Leave
+  * unrelated instructions to the generated table. Validate length policy on
+  * the original prefix before normalizing any APX register-extension bits. */
+@@ -342,8 +360,9 @@ static enum EVEXLengthAction evexLengthAction(const uint8_t *p, size_t remaining
+ 	const unsigned ll = (p[3] >> 5) & 3;
+ 	const bool broadcast = (p[3] & 0x10) != 0;
+ 	const bool memory = p[5] < 0xc0;
+-	switch ((map << 8) | p[4]) {
+-	case 0x1c2: /* VCMPPS/PD/SS/SD */
++	switch (evex_length_rules[p[4]]) {
++	case EVEX_LENGTH_COMPARE:
++		if (map != 1) break; /* VCMPPS/PD/SS/SD */
+ 		if (remaining < 7)
+ 			break;
+ 		if (wpp == 0 || wpp == 0x81) {
+@@ -356,7 +375,8 @@ static enum EVEXLengthAction evexLengthAction(const uint8_t *p, size_t remaining
+ 				return EVEX_CLEAR_COMPARE_LL;
+ 		}
+ 		break;
+-	case 0x2c8: case 0x2ca: case 0x2cb: case 0x2cc: case 0x2cd:
++	case EVEX_LENGTH_ER:
++		if (map != 2) break;
+ 		/* AVX512ER scalar forms are LLIG. Packed forms are 512 bits
+ 		 * except when a register uses embedded SAE. */
+ 		if (pp != 1)
+@@ -370,7 +390,8 @@ static enum EVEXLengthAction evexLengthAction(const uint8_t *p, size_t remaining
+ 			return EVEX_REJECT_LL;
+ 		}
+ 		break;
+-	case 0x24c: case 0x24d: case 0x24e: case 0x24f:
++	case EVEX_LENGTH_RCP14:
++		if (map != 2) break;
+ 		/* VRCP14/VRSQRT14 permit broadcast only on packed memory. */
+ 		if (pp != 1)
+ 			break;
+@@ -378,13 +399,15 @@ static enum EVEXLengthAction evexLengthAction(const uint8_t *p, size_t remaining
+ 			return EVEX_REJECT_LL;
+ 		if ((p[4] & 1) && ll) return EVEX_CLEAR_LL;
+ 		break;
+-	case 0x367: /* VFPCLASSSS/SD */
++	case EVEX_LENGTH_FPCLASS:
++		if (map != 3) break; /* VFPCLASSSS/SD */
+ 		if (pp != 1 || remaining < 7)
+ 			break;
+ 		if (bad_prefix || ll == 3 || broadcast) return EVEX_REJECT_LL;
+ 		if (ll) return EVEX_CLEAR_LL;
+ 		break;
+-	case 0x29b: case 0x2ab: /* Scalar AVX512_4FMAPS */
++	case EVEX_LENGTH_FMAPS:
++		if (map != 2) break; /* Scalar AVX512_4FMAPS */
+ 		if (pp != 3)
+ 			break;
+ 		if (bad_prefix || broadcast || ((p[3] & 0x80) && !(p[3] & 7)) || ll == 3)

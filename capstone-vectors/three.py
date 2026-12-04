@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        required={'base': [], 'entry': ['X86Sse64Output.c.o', 'X86Vex3MemoryOutput.c.o'], 'records': ['X86Sse64Output.c.o', 'X86VectorFallback64.c.o', 'X86Vex3MemoryOutput.c.o']}
+        required={'base':[],'entry':['X86Disassembler.c.o'],'records':['X86Disassembler.c.o']}
         assert set(ref)==set(objs)
         delta=sorted(n for n in objs if objs[n]!=ref[n]);assert delta==required[tag],(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
@@ -43,13 +43,21 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 layout[stem]=dict(sections=sections,symbols=symbols)
         save('loaded-'+tag,layout)
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-    exe=w/'vex3-edges';run('clang++','-std=c++17','-O2','-I',base/'include',r/'vex3-edges.cpp','-ldl','-o',exe)
+    exe=w/'vex3-edges';run('clang++','-std=c++17','-O2','-I',base/'include',r/'evex-length.cpp','-ldl','-o',exe)
     outputs={}
     for tag in ('entry','records'):
         rows=list(map(int,get(exe,w/'base.so',w/(tag+'.so')).split()))
-        assert rows[0]==8388608 and 0<rows[2]<rows[1]<rows[0]
+        assert rows[0]==12582912 and 0<rows[2]<rows[1]<rows[0]
         outputs[tag]=rows
-    assert outputs['entry']==outputs['records'];save('vex3-edges',outputs)
+    assert outputs['entry']==outputs['records'];save('evex-length',outputs)
+    source=base/'arch/X86/X86Disassembler.c';original=source.read_text()
+    mark='return EVEX_CLEAR_COMPARE_LL;';assert original.count(mark)==1
+    source.write_text(original.replace(mark,'return EVEX_REJECT_LL;'))
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/'bad.so')
+    bad=sp.run([exe,w/'base.so',w/'bad.so'],capture_output=True,text=True)
+    assert bad.returncode==3 and 'EVEX record mismatch' in bad.stderr,(bad.returncode,bad.stderr);save('mutation',dict(code=3,observation=bad.stderr.strip()))
+    source.write_text(original);run('cmake','--build',build,'--target','capstone_static','--parallel','4');assert sha(lib)==images['records']['archive']
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}
