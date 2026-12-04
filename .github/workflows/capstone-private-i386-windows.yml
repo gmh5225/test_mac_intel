@@ -1,7 +1,7 @@
-name: Check mixed operand initialization in Debug, RelWithDebInfo and Release and run retained full RISC-V records across eight toolchains
+name: Verify CORE-V valid and reserved packed shift/BITREV operands and mixed initialization in Debug, RelWithDebInfo, Release, DIET, shared and static builds
 on:
   push:
-    branches: [codex/storage-build-configurations]
+    branches: [codex/corev-storage-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: storage-build-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: corev-storage-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
