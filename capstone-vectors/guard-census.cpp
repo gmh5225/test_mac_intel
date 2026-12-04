@@ -18,9 +18,13 @@ unsigned char path_recipe[12] = {};
 #include <tuple>
 using Site = std::tuple<const char *, const char *, unsigned>;
 static unsigned visits, rejected;
+static std::vector<Site> sequence;
+using Chain = std::tuple<std::vector<Site>, unsigned, unsigned>;
+static std::map<Chain, uint64_t> counts;
 static std::map<Site, std::array<uint64_t, 2>> sites;
 static std::map<std::array<unsigned, 4>, uint64_t> distribution;
 extern "C" bool record_output_check(const char *unit, const char *file, unsigned line, bool denied) {
+    sequence.emplace_back(unit, file, line);
     ++visits;
     rejected += denied;
     ++sites[{unit,file,line}][denied];
@@ -57,7 +61,7 @@ int main(int argc, char **argv)
             const uint64_t addr = ip;
             for (auto &v : path_count) v = 0;
             for (auto &v : path_recipe) v = 0;
-            visits = rejected = 0; bool decoded = true;
+            sequence.clear(); visits = rejected = 0; bool decoded = true;
             if (!next(h, &p, &left, &ip, s)) {
                 if (p != start || left != available || ip != addr) return 8;
                 ++invalid; ++p; --left; ++ip; mix(addr); mix(0);
@@ -91,6 +95,9 @@ int main(int argc, char **argv)
                     }
                 }
             }
+            if (visits > 1 || path_count[2]) {
+                ++counts[{sequence, static_cast<unsigned>(path_count[2]), decoded ? s->id : 0u}];
+            }
             ++distribution[{visits, rejected, static_cast<unsigned>(path_count[2]), decoded}];
         }
     }
@@ -99,5 +106,18 @@ int main(int argc, char **argv)
         std::printf("hist %u %u %u %u %llu\n", k[0],k[1],k[2],k[3],(unsigned long long)v);
     for (const auto &[k,v] : sites)
         std::printf("site %s/%s:%u %llu %llu\n",short_name(std::get<0>(k)),short_name(std::get<1>(k)),std::get<2>(k),(unsigned long long)v[0],(unsigned long long)v[1]);
+    for (const auto &[k,v] : counts) {
+        const auto &[chain,full,id] = k;
+        const char *name = id ? cs_insn_name(h,id) : "INVALID";
+        if (!name) return 11;
+        std::printf("path %u %s ",full,name);
+        if (chain.empty()) std::putchar('-');
+        for (size_t i=0;i<chain.size();++i) {
+            auto [unit,file,line] = chain[i];
+            if (i) std::putchar(',');
+            std::printf("%s/%s:%u",short_name(unit),short_name(file),line);
+        }
+        std::printf(" %llu\n",(unsigned long long)v);
+    }
     cs_free(s, 1); cs_close(&h);
 }
