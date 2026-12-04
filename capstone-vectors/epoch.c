@@ -34,3 +34,18 @@ __attribute__((destructor)) static void check_edges(void)
 	}
 }
 
+
+#include <link.h>
+#include <inttypes.h>
+static int locate_main(struct dl_phdr_info *info, size_t size, void *data)
+{
+    (void)size;
+    (void)data;
+    if (!info->dlpi_name || !*info->dlpi_name)
+        fprintf(stderr, "main-load-bias=%jx\n", (uintmax_t)info->dlpi_addr);
+    return 0;
+}
+__attribute__((constructor)) static void record_elf_bias(void)
+{
+    dl_iterate_phdr(locate_main, NULL);
+}

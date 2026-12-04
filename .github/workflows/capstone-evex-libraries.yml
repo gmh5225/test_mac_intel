@@ -1,7 +1,7 @@
-name: Attribute live-buffer and fully consumed decode and detail costs in the exact timed executables
+name: Locate string length, memory initialization, store and branch sites in the exact trained formatter executables
 on:
   push:
-    branches: [codex/observed-formatter-costs]
+    branches: [codex/trained-materialization-sites]
 permissions:
   contents: read
 jobs:
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: observed-formatter-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: trained-materialization-sites-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -40,15 +40,14 @@ def collect(r,w,save,cases):
     assert all(hashes[k]==measured['programs'][k] for k in hashes)
     so=w/'epoch.so';sp.run(['clang','-std=c11','-O2','-fPIC','-shared',r/'epoch.c','-ldl','-o',so],check=True)
     runs={}
-    for stage in ('base','profile'):
-        exe=w/('score-'+stage)
-        plan=[(sample,str(mode),api,kind) for sample in ('libmvec-amd64','libssl3t64-amd64','sqlite-pe32','openssl-ifma','seabios16')
-              for mode in (1,2) for api in ('private','fast') for kind in (('buffer','digest') if stage=='profile' else ('buffer',))
-              if stage=='profile' or sample in ('libmvec-amd64','sqlite-pe32','openssl-ifma')]
-        if stage=='profile':
-            plan.extend((sample,str(mode),api,'null') for sample in ('libmvec-amd64','sqlite-pe32') for mode in (1,2) for api in ('private','fast'))
+    from sites import describe,capture,summarize
+    import re
+    sites={}
+    for stage in ('profile',):
+        exe=w/('score-'+stage);index_code=describe(exe)
+        plan=[(sample,str(mode),api,'buffer') for sample in ('libmvec-amd64','sqlite-pe32','openssl-ifma') for mode in (1,2) for api in ('private','fast')]
         for sample,mode,api,kind in plan:
-            _,raw,index,bits=cases[sample+'/0'];epochs=[];results=[]
+            _,raw,index,bits=cases[sample+'/0'];epochs=[];results=[];pc_epochs=[]
             case=sample+'/'+mode+'/'+kind
             for n in (1, 2):
                 args=[exe,api,str(mode),str(n),raw,index,bits,str({"null":1,"buffer":2,"digest":3}[kind])]
@@ -57,7 +56,11 @@ def collect(r,w,save,cases):
                 q=sp.run(['valgrind','--tool=callgrind','--instr-atstart=no','--dump-instr=yes','--dump-line=no','--compress-strings=no','--compress-pos=no','--cache-sim=yes','--branch-sim=yes','--callgrind-out-file='+str(pf),*args],
                          capture_output=True,text=True,env=dict(os.environ,LD_PRELOAD=str(so)),timeout=500)
                 assert q.returncode==0 and q.stderr.count('decoder-profile-edges=2')==1 and list(map(int,q.stdout.split()))[2:]==oracle,(q.returncode,q.stderr[-1200:])
-                dump=pf.with_suffix('.profile.1');epochs.append(parse(dump,exe));results.append(oracle);dump.unlink();pf.unlink()
+                dump=pf.with_suffix('.profile.1')
+                bias=re.findall(r'^main-load-bias=([0-9a-f]+)$',q.stderr,re.M)
+                assert bias,(args,q.stderr[-1600:])
+                pc_epochs.append(capture(dump,exe,index_code,int(bias[-1],16)))
+                epochs.append(parse(dump,exe));results.append(oracle);dump.unlink();pf.unlink()
             (ta,fa,ea),(tb,fb,eb)=epochs
             assert results[1][0]==2*results[0][0]
             functions={name:{k:fb[name][k]-fa[name][k] for k in events} for name in fa.keys()|fb.keys()}
@@ -66,6 +69,7 @@ def collect(r,w,save,cases):
             functions=dict(sorted(exclusive.items(),key=lambda item:-item[1]['Ir']))
             edges=dict(sorted(((name,eb[name]-ea[name]) for name in eb.keys()|ea.keys() if eb[name]>ea[name]),key=lambda item:-item[1]))
             runs['/'.join((stage,api,case))]=dict(records=results[0][0],oracle=results[0],totals={k:tb[k]-ta[k] for k in events},functions=functions,calls=edges)
-            save('costs',runs)
-    assert len(runs)==60
+            key='/'.join((stage,api,case));sites[key]=summarize(*pc_epochs,index_code)
+            save('sites',sites);save('costs',runs)
+    assert len(runs)==len(sites)==12
     return runs
