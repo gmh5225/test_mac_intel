@@ -1,7 +1,7 @@
-name: Attribute public and private output construction to executed instructions in the unchanged released binary
+name: Use linked ELF symbol sizes to measure output construction in the released public and private iterators
 on:
   push:
-    branches: [codex/public-output-cost]
+    branches: [codex/public-output-lines]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-output-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-output-lines-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

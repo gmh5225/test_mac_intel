@@ -22,7 +22,7 @@ def group(r, w, base, build, lib, ice_lib, flags, save, manifest, cases):
     assert sp.check_output(['git', '-C', base, 'write-tree'], text=True).strip() == control['tree']
     info = describe(exe)
     asm = info[0]
-    evidence, lines = map_lines(w, build, lib, asm)
+    evidence, lines = map_lines(w, build, lib, exe, asm)
     save('line-proof', evidence)
     epoch = w/'epochs.so'
     sp.run(['clang', '-std=c11', '-shared', '-fPIC', '-O2', r/'epoch.c', '-ldl', '-o', epoch], check=True)

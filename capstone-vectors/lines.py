@@ -48,7 +48,7 @@ def functions(path):
         return out
 
 
-def map_lines(work, build, lib, assembly):
+def map_lines(work, build, lib, executable, assembly):
     command, = (c for c in json.loads((build/'compile_commands.json').read_bytes())
                 if Path(c['file']).name == 'cs.c')
     args = command.get('arguments') or shlex.split(command['command'])
@@ -61,12 +61,21 @@ def map_lines(work, build, lib, assembly):
     sp.run(args, cwd=command['directory'], check=True)
     a, b = functions(original), functions(sidecar)
     assert a.keys() == b.keys()
+    with executable.open('rb') as f:
+        symbols = ELFFile(f).get_section_by_name('.symtab')
+        linked = {name: [(s['st_value'], s['st_size']) for s in symbols.get_symbol_by_name(name) or ()
+                         if s['st_info']['type'] == 'STT_FUNC'] for name in a}
     report, by_pc = {}, {}
     for name, old in a.items():
         new = b[name]
         matches = all(old[k] == new[k] for k in ('size', 'bytes', 'relocations', 'section'))
         evidence = report[name] = dict(source_map_verified=matches, original=old, sidecar=new)
         pcs = {pc: pc - start for pc, (start, owner, _) in assembly.items() if owner == name}
+        (start, length), = linked[name]
+        assert length == old['size'] and start in pcs and pcs[start] == 0
+        assert all(pc - offset == start for pc, offset in pcs.items())
+        evidence['trailing_disassembly_offsets'] = [offset for offset in pcs.values() if offset >= length]
+        pcs = {pc: offset for pc, offset in pcs.items() if offset < length}
         evidence['instructions'] = len(pcs)
         if not matches or not pcs:
             continue
