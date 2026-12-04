@@ -42,6 +42,8 @@ try:
             flags=carries('CAPSTONE_MIXED_CONSTRUCTED_OPERANDS')
             storage=any(Path(z['file']).name=='MCInstStorage.c' for z in cmds)
             active=shape=='mixed-static' and linux and host=='x86_64' and profile=='clang'
+            scopes=carries('AARCH64_COMBINED_UIMM')
+            assert scopes==(['AArch64InstPrinter.c','SStream.c'] if active and tag!='base' else []),(tag,shape,scopes)
             if tag!='base':
                 assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)

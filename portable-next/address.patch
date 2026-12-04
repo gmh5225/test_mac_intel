@@ -1,16 +1,27 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index e59e07853a5dffc83f5552c0fee36649419c352f..b5c9a1ca75fd37fa14692986c45dcf6e7884d032 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1204,6 +1204,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
++        set_property(SOURCE SStream.c arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_COMBINED_UIMM>")
+         set_property(SOURCE arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_SIB_TRANSFERS>")
+         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
 diff --git a/SStream.c b/SStream.c
-index 5d387fb08210463904962d68e2030c236cd868e6..fc00d6ed8a7ecff845477d72bad423a4b9a152ca 100644
+index 5d387fb08210463904962d68e2030c236cd868e6..b296dad1be23437072cdc89184dc18bc0707865f 100644
 --- a/SStream.c
 +++ b/SStream.c
-@@ -734,3 +734,40 @@ void SStream_concat2(SStream *ss, const char *first, const char *second)
+@@ -734,3 +734,38 @@ void SStream_concat2(SStream *ss, const char *first, const char *second)
  #endif
  	SStream_concat(ss, "%s%s", first, second);
  }
 +
-+#ifdef CAPSTONE_HAS_AARCH64
-+#if defined(__ELF__) && defined(__GNUC__)
++#ifdef AARCH64_COMBINED_UIMM
 +__attribute__((section(".cs_aarch64_prefixed_u32")))
-+#endif
 +void SStream_concatUImm32(SStream *ss, uint32_t val)
 +{
 +	assert(ss);
@@ -44,18 +55,20 @@ index 5d387fb08210463904962d68e2030c236cd868e6..fc00d6ed8a7ecff845477d72bad423a4
 +}
 +#endif
 diff --git a/SStream.h b/SStream.h
-index 2c9bc2c3a888f67ff3e31c37cd603478f59bec6b..979cbcaad6d101b4f4da4fdb3faefe982cceb076 100644
+index 2c9bc2c3a888f67ff3e31c37cd603478f59bec6b..4165af40def38ad86502ce6be0aef2978ba947b6 100644
 --- a/SStream.h
 +++ b/SStream.h
-@@ -181,6 +181,8 @@ void printInt32Hex(SStream *ss, int32_t val);
- void printInt32HexOffset(SStream *ss, int32_t val);
+@@ -243,4 +243,10 @@ static inline void SStream_concat0_small(SStream *ss, const char *s, size_t len)
+ 	SStream_concat0(ss, s);
+ }
  
- void printUInt32Bang(SStream *O, uint32_t val);
-+/* Combined prefix and magnitude for AArch64 unsigned immediate operands. */
++#ifdef AARCH64_COMBINED_UIMM
 +void SStream_concatUImm32(SStream *ss, uint32_t val);
- 
- void printUInt8(SStream *ss, uint8_t val);
- void printUInt16(SStream *ss, uint16_t val);
++#else
++#define SStream_concatUImm32 printUInt32Bang
++#endif
++
+ #endif
 diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
 index 940902b476f16d855864f29677308b473044292a..b6b3a1479ce63fde5187891a743812166b319bd0 100644
 --- a/arch/AArch64/AArch64InstPrinter.c

@@ -1,7 +1,7 @@
-name: Check scoped AArch64 memory and arithmetic operand output across compilers and configurations
+name: Verify host-scoped AArch64 immediate output, operand details and source flags in 31 builds
 on:
   push:
-    branches: [codex/aarch64-offset-configurations]
+    branches: [codex/aarch64-host-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: aarch64-offset-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: aarch64-host-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
