@@ -1,0 +1,31 @@
+{
+  "base": {
+    "archive": "f07288558b70714c3f104a6cf57117668964f6a3fe4f54135e22cc4432fcce87",
+    "tree": "82cfd7fb55610af6af75f215f90b9d86990f5888",
+    "changed": [],
+    "score": "b48a7e4f78bffd02e92d61b7c33b3395d2eb2b7cf523f4435bcec06d619b4787",
+    "att": "cabe3e1cd797953d863470d3a85c69460ad4dae571e0bfc12fb97b3badfed3bf",
+    "api": "39f4cfb94aa87317f32c112e0d1aa324fa5daf629af49c28217aa6dfc8f8a208"
+  },
+  "entry": {
+    "archive": "4d181b4cbaaf6ce6df4c016045c0d1817ca4d3e997240db991301eaf8dab2619",
+    "tree": "1fc20e2507a7e988f5265d10065e1d584a5c8b0a",
+    "changed": [
+      "X86DisassemblerDecoder.c.o",
+      "cs.c.o"
+    ],
+    "score": "dd90718d47d2a7ea9454c426c4c374282e01b8db267ff4b86e0210b5008855ed",
+    "att": "e918762eaf542dcbb35d562fa1742bd84371bd93d599ab8549c0f0e8547277f8",
+    "api": "d9f43ce881e1e4c4b55cfa0b6b27cbe58289b392d5629d383940954a956e724f"
+  },
+  "records": {
+    "archive": "0cae699c641527899921b9d7bcb11587f6edf371edc713b8b38b655d692eac39",
+    "tree": "2f0bdd3038c785f191bf625aaaf459d75975b6f4",
+    "changed": [
+      "X86DisassemblerDecoder.c.o"
+    ],
+    "score": "1e976fcf2845040d8b0d67362922fceeb4678d9c4d2355db85a90b949398477b",
+    "att": "c94ac6b128ec44f72a911f42f1ac4604536c9fd59e6ee009b8a40da96205f24b",
+    "api": "9a1ed3c6c8b4fa34bbfef98af4da3904a62024584c1c70d506837d2a0cf01c33"
+  }
+}

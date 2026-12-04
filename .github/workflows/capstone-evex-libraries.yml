@@ -1,7 +1,7 @@
-name: Reuse linked x86 fixed text readers while measuring unchanged archive extraction in natural public clients
+name: Trace the real PE32 scan regression and RISC-V detail under both optional x86 reader entry points
 on:
   push:
-    branches: [codex/optional-reader-programs]
+    branches: [codex/public-scan-routing-cost]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: optional-reader-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-scan-routing-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
