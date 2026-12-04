@@ -1,7 +1,7 @@
-name: Measure fused hash-prefixed immediate formatting on real AArch64, ARM, x86, MIPS, PPC and RISC-V binaries
+name: Retest hash-prefixed immediates in seven AArch64 coreutils on byte-identical Capstone public clients
 on:
   push:
-    branches: [codex/prefixed-uint32-programs]
+    branches: [codex/aarch64-coreutils-numbers]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: prefixed-uint32-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: aarch64-coreutils-numbers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
