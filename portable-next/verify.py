@@ -39,14 +39,23 @@ def compile_client(b,kind,file,stem):
     else:
         exe=b/(stem+'-'+kind)
         lib=b/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
-        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
+        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2',*(['-DTRACE_RESERVED_ASSERTIONS'] if b.name.endswith('-debug') else []),'-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
     return exe
 def measure(b,kind):
     exe=compile_client(b,kind,r/'riscv-records.c','offset')
-    z=list(map(int,get(exe,w/'cat.text').split()));assert len(z)==5 and z[0]>z[3] and z[1]>z[2]>0 and z[3]==82240
+    job=sp.run([exe,w/'cat.text'],capture_output=True,text=True)
+    assert not job.returncode,(job.returncode,job.stderr[-1800:])
+    z=list(map(int,job.stdout.split()));assert len(z)==5 and z[0]>z[3] and z[1]>z[2]>0 and z[3]==82240
+    outcomes=job.stderr.splitlines()
+    if b.name.endswith('-debug'):
+        assert outcomes and all(line.startswith('reserved ') and len(line.split())==6 for line in outcomes),outcomes[:4]
+        probes[tag]=outcomes
+        save('assertions-'+tag,outcomes)
+    else:assert not outcomes,outcomes[:2]
     return z
+
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
-w=Path(tempfile.mkdtemp());results={}
+w=Path(tempfile.mkdtemp());results={};probes={}
 try:
     (w/'cat.text').write_bytes(sample())
     cache=['-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
@@ -76,6 +85,7 @@ try:
             if tag=='candidate':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
             rows[shape]=dict(records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
-    save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
+    assert probes['base']==probes['candidate'] and probes['base']
+    save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results,debug_assertions=probes['base']))
 finally:
     count=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=count))
