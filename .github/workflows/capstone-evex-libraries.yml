@@ -1,7 +1,7 @@
-name: Compare public native Intel iterators with inline and separate dispatch, raw API equality and standalone mixed-architecture clients
+name: Trace the exact public iterator images on affected scan, foreign and Intel decoder paths to separate dynamic work from ELF placement
 on:
   push:
-    branches: [codex/public-iterator-programs]
+    branches: [codex/public-iterator-costs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-iterator-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-iterator-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
