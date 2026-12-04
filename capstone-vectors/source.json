@@ -11,9 +11,9 @@
       "commit": "83dd0bea2392cb649aa26dda0fd2a97f3d384edc",
       "sha256": "82d09f2298926fb45580a3452ff565c4c36df2ba70443d5ce80b72f5c5fe2c9d"
     },
-    "written": {
-      "commit": "78570a95131436361aa0274725c77587d7b9a540",
-      "sha256": "1bef4301f989d5baeea0482d00913974a79cba8d9bf7f164483b665c585e6024"
+    "pairs": {
+      "commit": "04e40321e945743d60adf8ff6d523c88169b4e36",
+      "sha256": "5e03d58aad002736a7a4841312d3abb243ff79d65301bbc11c3a89019f10670b"
     },
     "first": {
       "commit": "1bf864142e32adab84de3627fce04e54ab343b62",
@@ -23,9 +23,9 @@
       "commit": "cc59ae4acb3d2444ff16262b03fc99c8db0cb4e8",
       "sha256": "27e3c4282790bf35d1d06cf4e9485d6d1f4ca79d2fc15a6f8710b98a9c7740f1"
     },
-    "paired": {
-      "commit": "29a2688b68ff4f883c49d1f47600404fbced0c67",
-      "sha256": "814bf1605e53f91e2db63189ac202d0cff405ec0407ccdc2fb91911579e4401e"
+    "triples": {
+      "commit": "4b129cdb088ed4b3b5256cbb214077f250735966",
+      "sha256": "0888a92f78599d3a5b30ec9238e019dba596e9ebe0059ee714b1fdfbb6910162"
     }
   }
 }

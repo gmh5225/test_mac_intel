@@ -11,7 +11,7 @@ for h in sorted((p/'native').iterdir()):
         order,name=key.split('/')
         for mode,blocks in q['observations'].items():
             assert len(blocks)==19 and v['real_inputs'][name]['sampled']>0
-            for ref,tag in [('native',x) for x in ('base','written','first','second','paired')]+[('base',x) for x in ('written','first','second','paired')]:
+            for ref,tag in [('native',x) for x in ('base','pairs','first','second','triples')]+[('base',x) for x in ('pairs','first','second','triples')]:
                 band=[sorted((z[ref][col]/z[tag][col]-1)*100 for z in blocks.values()) for col in (0,1)]
                 results.setdefault('/'.join((ref,tag,mode,name)),{})[h.name+'/'+order]=dict(percent=round(statistics.median(statistics.median(z) for z in band),3),direction=int(all(z[3]>0 for z in band))-int(all(z[-4]<0 for z in band)))
 assert len(hosts)==2 and len({json.dumps(h['real_inputs'],sort_keys=True) for h in hosts.values()})==1
