@@ -125,19 +125,16 @@ def group(r,w,base,build,lib,rust_lib,flags,save,manifest,cases):
                 b=block.setdefault(tag+'/'+eng,[0,0]);b[0]+=v[0];b[1]+=v[1]
             blocks.append(block)
         times[key]=dict(repeats=n,expected=expected,blocks=blocks);save('timings',times)
-    for key,(mode,path,ix,bits) in cases.items():
-        if mode==0:
-            raw=get(original,'audit','0','1',path,ix,bits)
-            assert raw==get(trained,'audit','0','1',path,ix,bits)
-            rows=[list(map(int,s.split())) for s in raw.splitlines()];assert all(z[3]==z[4] and z[1]==z[5] for z in rows)
-            checks[key]=dict(rows=len(rows),digest=hashlib.sha256(raw.encode()).hexdigest())
-        engines=('private','capstone','iced','fast') if mode else ('private','capstone','iced')
-        measure('x86/'+key,'score',engines,lambda e,n:[e,mode,n,path,ix,bits])
-    for row in public:
-        if row['command']!='ls':continue
-        for mode in range(3):
-            measure(row['target']+'/'+str(mode),'api',['capstone'],lambda e,n:[row['target'],row['path'],mode,n,row['address']])
-    assert len(times)==57 and len(checks)==14
-    save('boundary-audit',checks)
-    save('complete',dict(complete=True,source=source,iced=manifest['iced_revision'],independent_training=11,heldout_x86=len(checks),cases=len(times),images={k:{s:sha(w/(s+'-'+k)) for s in ('api','score')} for k in ('base','profile')}))
-
+    subjects=('libmvec-amd64','libssl3t64-amd64','sqlite-pe32','openssl-ifma')
+    for name in subjects:
+        _,rawpath,spans,bits=cases[name+'/0']
+        a=get(original,'audit','0','1',rawpath,spans,bits)
+        assert a==get(trained,'audit','0','1',rawpath,spans,bits)
+        rows=[list(map(int,row.split())) for row in a.splitlines()]
+        assert rows and all(v[3]==v[4] and v[1]==v[5] for v in rows)
+        checks[name]=dict(rows=len(rows),records=sum(v[4] for v in rows),sha256=hashlib.sha256(a.encode()).hexdigest(),text=sha(rawpath),spans=sha(spans))
+        for mode in (1,2):
+            measure(name+'/'+str(mode),'score',('private','capstone','fast'),lambda e,n:[e,mode,n,rawpath,spans,bits])
+    from costs import collect
+    runs=collect(r,w,save,cases)
+    save('complete',dict(complete=True,source=source,iced=manifest['iced_revision'],inputs=checks,native=len(times),profiles=len(runs),images={k:sha(w/('score-'+k)) for k in ('base','profile')}))
