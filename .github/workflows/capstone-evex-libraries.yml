@@ -1,7 +1,7 @@
-name: Measure public and private PE32 fallback splits against iced across firmware, whole executables, SIMD and six public backends
+name: Preserve original full and scan selection while exposing the existing 32/64 public readers and compare actual archive extraction and six real architectures
 on:
   push:
-    branches: [codex/i386-entry-full-panels]
+    branches: [codex/public-width-panels]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-entry-full-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-width-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -1,121 +1,88 @@
-diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
-index a8263234c06a4954e18f2aa9f30a76541190f166..b6989cf357275fea183e2fce65c22f596fcec291 100644
---- a/arch/X86/X86MemoryFallback32.c
-+++ b/arch/X86/X86MemoryFallback32.c
-@@ -15,6 +15,7 @@
- #include "X86SimpleOutput.h"
- #ifdef X86_I386_SHARED_IMMEDIATE
- #include "X86RegisterImmediateOutput.h"
-+#include "X86GenIndirectMemory.inc"
- #endif
- #include "X86VectorRegisterOutput.h"
- #define X86_VEX32_REGISTER_MOVES
-@@ -114,6 +115,32 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- 		}
- 		break;
- #ifdef X86_I386_SHARED_IMMEDIATE
-+	case 0xff: {
-+		if (size < 2)
-+			break;
-+		const uint8_t modrm = code[1];
-+		const unsigned group = modrm & 0xf8;
-+		if ((group != 0xd0 && group != 0xe0) ||
-+		    X86_OUTPUT_UNSUPPORTED(handle, false))
-+			break;
-+		/* Near CALL and JMP use the same implicit effects for every
-+		 * register target as for the corresponding memory target. */
-+		const struct X86SimpleOutput *row =
-+			&x86_indirect_memory[group == 0xe0];
-+		const struct X86SimpleRegister *reg =
-+			&x86_simple_registers[2][modrm & 7];
-+		insn->id = row->id;
-+		*insn_size = insn->size = 2;
-+		memcpy(insn->bytes, code, 2);
-+		memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-+		memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-+		memset(insn->op_str, 0, sizeof(insn->op_str));
-+		memcpy(insn->op_str, reg->name, sizeof(reg->name));
-+		if (insn->detail)
-+			X86_writeSimpleDetail(insn->detail, row, opcode, 0,
-+					      modrm, reg->reg, 0);
-+		return true;
-+	}
- 	default:
- 		/* Each accumulator ALU opcode uses the access and flags of its
- 		 * register pair. Bit zero selects AL/imm8 or EAX/imm32. */
-diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
-index 04b107534d6cc72d10093c41b41997ace617d4a2..9dbe1f78335df9296ac342b713cb7a3e8fba156f 100644
---- a/suite/synctools/x86_simple_output.cpp
-+++ b/suite/synctools/x86_simple_output.cpp
-@@ -1117,6 +1117,25 @@ void emit_extend32(Decoder &decoder, const RegisterTable &regs)
- 	std::cout << "};\n";
- }
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3edb49aecb27f5e95ef95bff32eda088789dd572..c13a646d2809dcda0ce97267d20f2893789db5d7 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1319,6 +1319,10 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+             set_target_properties(capstone_x86_iter32 capstone_x86_iter64 capstone_x86_native
+                 PROPERTIES C_VISIBILITY_PRESET hidden)
+             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_SHARED_X86_READERS)
++        elseif(capstone_mixed_static_readers)
++            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c
++                arch/X86/X86Vex32Output.c arch/X86/X86Sse64Output.c
++                APPEND PROPERTY COMPILE_DEFINITIONS X86_MIXED_PUBLIC_WIDTH)
+         else()
+             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
+         endif()
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..65174712d64ffff0c89bd5eeb9a2384bc763495a 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3755,6 +3755,8 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
  
-+// The operand register varies while the rest of the public row must agree
-+// with the memory target for the same mode and group.
-+void check_indirect_register(Decoder &decoder, CheckedRow &row, unsigned id,
-+			     uint8_t rex, uint8_t mr, const X86SimpleRegister &reg)
-+{
-+	decode_pair(decoder, rex, 0xff, mr);
-+	cs_insn projected = *decoder.insn;
-+	cs_detail detail = *projected.detail;
-+	projected.detail = &detail;
-+	auto &op = detail.x86.operands[0];
-+	if (projected.id != id || detail.x86.op_count != 1 ||
-+	    op.type != X86_OP_REG || unsigned(op.reg) != reg.reg ||
-+	    std::strcmp(projected.op_str, reg.name))
-+		throw std::runtime_error("unexpected near indirect register target");
-+	op.reg = X86_REG_INVALID;
-+	projected.op_str[0] = 0;
-+	row.observe(describe(projected, 0xff, rex, mr, nullptr, nullptr));
-+}
-+
- void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+ #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
++#elif defined(X86_MIXED_PUBLIC_WIDTH)
++#define CS_PUBLIC_WIDTH_OUTPUT
+ #elif defined(CS_X86_SHARED_ITERATOR)
+ #define CS_PUBLIC_ITER_SELECT
+ #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..243c81844813b5572c36540073fef1f5ab1b11ac 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -267,7 +267,8 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_OUTPUT_MISS
+ 
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
++    defined(X86_MIXED_PUBLIC_WIDTH)
+ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
+ 			     cs_insn *insn, uint16_t *length)
  {
- 	std::cout
-@@ -1124,11 +1143,15 @@ void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
- 		   "static const struct X86SimpleOutput x86_indirect_memory[2] = {\n";
- 	for (unsigned group : { 2u, 4u }) {
- 		const auto id = group == 2 ? X86_INS_CALL : X86_INS_JMP;
--		const auto row =
-+		auto row =
- 			check_ff_memory(decoder, 0, regs, false, group, id);
- 		if (!row.encodings)
- 			throw std::runtime_error(
- 				"missing i386 indirect branch operands");
-+		for (unsigned rm = 0; rm < 8; ++rm)
-+			check_indirect_register(decoder, row, id, 0,
-+						uint8_t(0xc0 | group << 3 | rm),
-+						regs[2][rm]);
- 		std::cout << "\t" << row.fields << ",\n";
- 	}
- 	std::cout << "};\n";
-@@ -1159,26 +1182,8 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
- 				for (unsigned rm = 0; rm < 8; ++rm) {
- 					const uint8_t mr =
- 						uint8_t(0xc0 | group << 3 | rm);
--					decode_pair(decoder, rex, 0xff, mr);
--					cs_insn projected = *decoder.insn;
--					cs_detail detail = *projected.detail;
--					projected.detail = &detail;
--					auto &op = detail.x86.operands[0];
--					const auto &reg =
--						regs[3][(rex & 1) << 3 | rm];
--					if (projected.id != id ||
--					    detail.x86.op_count != 1 ||
--					    op.type != X86_OP_REG ||
--					    unsigned(op.reg) != reg.reg ||
--					    std::strcmp(projected.op_str,
--							reg.name))
--						throw std::runtime_error(
--							"unexpected near indirect register target");
--					op.reg = X86_REG_INVALID;
--					projected.op_str[0] = 0;
--					row.observe(describe(projected, 0xff,
--							     uint8_t(rex), mr,
--							     nullptr, nullptr));
-+					check_indirect_register(decoder, row, id, rex, mr,
-+								regs[3][(rex & 1) << 3 | rm]);
- 				}
- 			}
- 			std::cout << "\t\t" << row.fields << ",\n";
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 175b7dd01c5355f183c4b58c3330f124b7dcb767..91c77bcf7a485d66940ce8f61d4482046d4c1f07 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -226,7 +226,8 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_OUTPUT_MISS
+ 
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
++    defined(X86_MIXED_PUBLIC_WIDTH)
+ bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
+ 			     cs_insn *insn, uint16_t *length)
+ {
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index c06da70532ece0bfcd20d9dee53b8e35431445a3..ed1a7926a48a1aacd08b92171d18316f95f9a293 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -35,7 +35,8 @@ enum { CS_RECORD_PUBLIC_ITER = 2 };
+ #else
+ typedef bool cs_record_request;
+ #endif
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
++    defined(X86_MIXED_PUBLIC_WIDTH)
+ CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
+ 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
+ /* Keep live iterator state in registers across this fixed record so the
+@@ -201,6 +202,17 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ #endif
+ #ifdef CS_DECODE_OUTPUT_MISS
+ 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
++#elif defined(CS_PUBLIC_WIDTH_OUTPUT)
++	/* Only the public iterator requests a fixed record here. Its miss
++	 * handlers already finish the full decode, including rejection. */
++	if (!batch && handle->arch == CS_ARCH_X86 && !handle->no_text &&
++	    handle->syntax == CS_OPT_SYNTAX_INTEL) {
++		if (handle->mode == CS_MODE_32)
++			return X86_decodeFixedRecord32(handle, code, size, insn, insn_size);
++		if (handle->mode == CS_MODE_64)
++			return X86_decodeFixedRecord64(handle, code, size, insn, insn_size);
++	}
++	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
+ #elif defined(CS_PUBLIC_FIXED_RECORD)
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size,
+ 				   batch ? true : CS_RECORD_PUBLIC_ITER);
