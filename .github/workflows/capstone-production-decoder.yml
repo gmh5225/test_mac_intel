@@ -1,7 +1,7 @@
-name: Validate register writers and SME spelling in NeverD after exercising the exact timing selector
+name: Identify exact i386 Release archives in the full NeverD build on AMD64 and AArch64
 on:
   push:
-    branches: [codex/source-product-controls]
+    branches: [codex/i386-production-images]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -14,9 +14,6 @@ jobs:
           - os: ubuntu-24.04
             cc: clang
             replica: 2
-          - os: ubuntu-24.04
-            cc: clang
-            replica: 3
           - os: ubuntu-24.04-arm
             cc: clang
             replica: 2
@@ -31,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 904ea9f5833f6925c8280a4c07cd8bfc8a992d2a
+          ref: 2fcc2c59dcf4fae5b0d6a0be45fda0ade2d24893
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -44,15 +41,6 @@ jobs:
             libc
             third-party
           persist-credentials: false
-      - name: Prepare ELF fixture reader
-        run: |
-          python3 -m venv "$RUNNER_TEMP/capstone-product-venv"
-          "$RUNNER_TEMP/capstone-product-venv/bin/python" -m pip install pyelftools==0.32 zstandard==0.23.0
-      - name: Check timing modules before the LLVM build
-        run: |
-          cd capstone-product
-          "$RUNNER_TEMP/capstone-product-venv/bin/python" -c "import corpus, avx_corpus, load_ssl, frozen_ssl64, fixed_program, writer_layout"
-          "$RUNNER_TEMP/capstone-product-venv/bin/python" -B preflight.py
       - name: Initialize source dependencies
         working-directory: neverd
         run: |
@@ -67,17 +55,17 @@ jobs:
           PY
           git submodule update --init --depth 1 -- third_party/capstone third_party/unicorn third_party/mimalloc third_party/simdjson third_party/simdutf third_party/oneTBB third_party/highway
           test "$(git -C third_party/capstone rev-parse HEAD)" = "$(git rev-parse HEAD:third_party/capstone)"
-      - name: Build production decoding from source and time real PE, ELF and targeted SIMD
+      - name: Compare every archive member in the production Release configuration
         env:
           CC: ${{ matrix.cc }}
           CXX: clang++
-        run: '"$RUNNER_TEMP/capstone-product-venv/bin/python" capstone-product/product.py'
+        run: 'python3 -B capstone-product/images.py'
       - name: Clean temporary source exports
         if: always()
         run: rm -rf -- "$GITHUB_WORKSPACE/neverd" "$RUNNER_TEMP/capstone-product-venv"
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: source-product-controls-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: i386-production-images-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
