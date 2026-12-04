@@ -1,7 +1,7 @@
-name: Measure RISC-V canonical operand reuse on Debian coreutils and verify the mixed architecture library
+name: Recheck RISC-V printer initialization on the released Capstone image across 178 real workload comparisons
 on:
   push:
-    branches: [codex/riscv-detail-print-programs]
+    branches: [codex/rebased-riscv-printer-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-detail-print-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: rebased-riscv-printer-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
