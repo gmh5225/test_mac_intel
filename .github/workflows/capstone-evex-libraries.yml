@@ -1,7 +1,7 @@
-name: Measure verified escaped GPR formatting on 13 scalar, SIMD and PE32 inputs across independently linked readers
+name: Measure register, memory, VEX and EVEX formatter cost within real windows matched for full decoder traffic
 on:
   push:
-    branches: [codex/escaped-register-benchmarks]
+    branches: [codex/matched-formatter-work]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: escaped-register-benchmarks-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: matched-formatter-work-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
