@@ -74,13 +74,13 @@ try:
         objects={k:sha(sp.check_output(['ar','p',lib,k])) for k in members}
         if stage=='base':base_objects=objects
         changed=sorted(k for k in objects if objects[k]!=base_objects.get(k))
-        extra={'X86AbsoluteRead32.c.o'} if stage=='classified' and platform.machine()=='x86_64' else set()
+        extra={'X86AbsoluteRead32.c.o'} if stage!='base' and platform.machine()=='x86_64' else set()
         assert objects.keys()==base_objects.keys()|extra
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
         if platform.machine()=='x86_64':
             shapes={}
-            for symbol in (('X86_decodeOutputMiss32',) if stage!='classified' else ('X86_decodeOutputMiss32','X86_decodeAbsoluteRead32')):
+            for symbol in (('X86_decodeOutputMiss32',) if stage=='base' else ('X86_decodeOutputMiss32','X86_decodeAbsoluteRead32')):
                 asm=get('objdump','-d','-M','intel','--disassemble='+symbol,prod)
                 body=asm.partition('<'+symbol+'>:')
                 assert body[1] and body[2].strip(),(stage,symbol)
@@ -100,30 +100,9 @@ try:
         if stage!='base':assert rows==counts['base']
         counts[stage]=rows;save('records',counts)
     isa=platform.machine()
-    if isa in ('x86_64','aarch64'):
-        os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-        fixed=FixedProgram(w,'product',save)
-        def timed(tag,c,mode,reps):
-            val=list(map(int,get('setarch',isa,'-R',fixed.select(tag),*args(c,mode,reps),env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
-            assert len(val)==6 and min(val[0],val[-1])>0
-            return val
-        views={'arm-ls': (0, 1, 2), 'arm64-ls': (0, 1, 2), 'riscv64-ls': (0, 1, 2), 'ppc64el-ls': (0, 1, 2), 'mips64el-ls': (0, 1, 2), 'cpython-pe32': (1, 2, 4, 5), 'jpeg-avx2-i386': (1, 2, 4, 5), 'putty-32-0.85': (0, 1, 2), 'libmvec-amd64': (0, 1, 2), 'openssl-ifma': (1, 2)}
-        assert set(views)<={c['name'] for c in cases}
-        for c in cases:
-            for mode in views.get(c['name'],()):
-                key=c['name']+'/'+str(mode);reps=max(1,round(9000/timed('base',c,mode,1)[0]));want=timed('base',c,mode,reps)[1:-1]
-                rng=random.Random(key+os.environ['RUNNER_NAME']+os.environ['GITHUB_RUN_ID'])
-                labels=[s+suffix for s in stages for suffix in ('','-copy')];blocks=[]
-                for _ in range(15):
-                    rng.shuffle(labels);block={}
-                    for tag in labels+labels[::-1]:
-                        v=timed(tag,c,mode,reps);assert v[1:-1]==want
-                        pair=block.setdefault(tag,[0,0]);pair[0]+=v[0];pair[1]+=v[-1]
-                    blocks.append(block)
-                scores[key]=dict(reps=reps,checksum=want,blocks=blocks);save('timings',scores)
-                print('completed workload',key,len(scores),flush=True)
-    else:
-        assert isa=='aarch64' and len({v['archive'] for v in images.values()})==1 and all(not v['changed'] for v in images.values())
+    assert isa in ('x86_64','aarch64')
+    ref='miss' if isa=='x86_64' else 'base'
+    assert images['classified']==images[ref],(isa,images)
     save('complete',dict(complete=True,source=m,llvm=llvm,isa=isa,records=len(rows),samples=len(cases),tests=len(tests),skipped=tests_by_stage,images=images,timed=len(scores)))
 finally:
     size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))
