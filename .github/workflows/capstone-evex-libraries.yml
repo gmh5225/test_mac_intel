@@ -1,7 +1,7 @@
-name: Compare a single mode-IP branch repair and corrected legacy vector writes against the released decoder on four native hosts
+name: Measure legacy vector semantics and one branch mapping on the verified released tree, with an independently checked linked bootstrap
 on:
   push:
-    branches: [codex/branch-detail-and-vector-clears]
+    branches: [codex/verified-branch-detail-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: branch-detail-and-vector-clears-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: verified-branch-detail-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

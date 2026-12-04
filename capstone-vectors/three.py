@@ -43,7 +43,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
             run('clang++',w/'att-oracle.o',lib,ice,*flags,'-o',w/'att-oracle')
             run('clang++','-O3','-std=c++17','-I',base/'include',r/'api-oracle.cpp',lib,*flags,'-o',w/'api-oracle')
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
-        images[stage]=dict(archive=sha(lib),api=sha(w/('api-'+stage)),att=sha(att),objects=objs)
+        images[stage]=dict(score=sha(score),archive=sha(lib),api=sha(w/('api-'+stage)),att=sha(att),objects=objs)
         prior=images['base']['objects'];delta={n for n in objs.keys()|prior.keys() if objs.get(n)!=prior.get(n)}
         expected={'X86Mapping.c.o'} if stage!='base' else set()
         assert delta==expected,(stage,delta,expected)
