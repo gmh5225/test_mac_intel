@@ -50,7 +50,7 @@ try:
     report['verilator']=get('verilator','--version');save('hardware',report)
     assert not any(z['manual_differences'] for z in report['hardware'].values()),report['hardware']
     base=src['base']['commit'];assert get('git','-C',cs,'rev-parse','HEAD')==base
-    for tag in ('base','inplace','outlined'):
+    for tag in ('base','compact','separate'):
         # In this disposable CI checkout, restore the base before applying each independent test tree.
         run('git','-C',cs,'read-tree','--reset','-u',base)
         if tag!='base':
