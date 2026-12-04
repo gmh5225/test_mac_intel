@@ -65,8 +65,7 @@ static bool check_immediates(csh handle, cs_insn *insn, bool detail)
 int main(void)
 {
 	csh handle;
-	if (cs_open(CS_ARCH_RISCV, CS_MODE_RISCV32 | CS_MODE_RISCV_COREV,
-		    &handle) != CS_ERR_OK)
+	if (cs_open(CS_ARCH_RISCV, (cs_mode)(CS_MODE_RISCV32 | CS_MODE_RISCV_COREV), &handle) != CS_ERR_OK)
 		return 1;
 	bool detail = !cs_support(CS_SUPPORT_DIET);
 	cs_option(handle, CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF);
