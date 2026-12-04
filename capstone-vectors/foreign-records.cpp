@@ -25,6 +25,22 @@ struct Api {
 		open=sym<decltype(open)>("cs_open");opt=sym<decltype(opt)>("cs_option");next=sym<decltype(next)>("cs_disasm_iter");access=sym<decltype(access)>("cs_regs_access");error=sym<decltype(error)>("cs_errno");close=sym<decltype(close)>("cs_close");
 	}
 };
+/* Predicates come from CV32E40P packed-shift and BITREV encoding diagrams. */
+static bool reserved_corev(unsigned id, const uint8_t *p, size_t n) {
+    if (n<4) return false;
+    uint32_t word=p[0] | uint32_t(p[1])<<8 | uint32_t(p[2])<<16 | uint32_t(p[3])<<24;
+    unsigned shape=word & 0xfc00707f;
+    switch (id) {
+    case RISCV_INS_CV_SRL_SCI_B: return shape==0x4000707b && (word&0x01c00000);
+    case RISCV_INS_CV_SRL_SCI_H: return shape==0x4000607b && (word&0x01800000);
+    case RISCV_INS_CV_SRA_SCI_B: return shape==0x4800707b && (word&0x01c00000);
+    case RISCV_INS_CV_SRA_SCI_H: return shape==0x4800607b && (word&0x01800000);
+    case RISCV_INS_CV_SLL_SCI_B: return shape==0x5000707b && (word&0x01c00000);
+    case RISCV_INS_CV_SLL_SCI_H: return shape==0x5000607b && (word&0x01800000);
+    case RISCV_INS_CV_BITREV: return (word&0xc000707f)==0xc000105b && (word&0x38000000);
+    default:return false;
+    }
+}
 int main(int argc,char **argv) {
 	if (argc!=5) return 2;
 	const char *name=argv[4];
@@ -50,7 +66,7 @@ int main(int argc,char **argv) {
 	Api a(argv[1]),b(argv[2]);std::ifstream input(argv[3],std::ios::binary);
 	std::vector<uint8_t> raw{std::istreambuf_iterator<char>(input),{}};
 	if(raw.empty())return 3;
-	unsigned long records=0,invalid=0,reads=0;
+	unsigned long records=0,invalid=0,reads=0,corrections=0;
 	for (unsigned width : modes)
 	for (unsigned endian : endians)
 	for (unsigned detail : details)
@@ -68,6 +84,12 @@ int main(int argc,char **argv) {
 				insns[i].detail=&details[i];ok[i]=api.next(handles[i],&p[i],&sizes[i],&ip[i],&insns[i]);errors[i]=api.error(handles[i]);
 				if(insns[i].detail!=&details[i])std::exit(5);
 				insns[i].detail=nullptr;
+			}
+			if (arch==CS_ARCH_RISCV && ok[0] && !ok[1] &&
+			    reserved_corev(insns[0].id,start,n)) {
+				if (sizes[1]!=n || ip[1]!=addr || p[1]!=start || errors[0]!=errors[1]) std::exit(8);
+				++records; ++invalid; ++corrections;
+				return size_t(2);
 			}
 			if(ok[0]!=ok[1]||errors[0]!=errors[1]||p[0]!=p[1]||sizes[0]!=sizes[1]||ip[0]!=ip[1]||std::memcmp(insns,insns+1,sizeof(cs_insn))||std::memcmp(details,details+1,sizeof(cs_detail))) {
 				std::fprintf(stderr,"operand record difference at %llx length %zu mode %u detail %u text %u\n",(unsigned long long)addr,n,unsigned(mode),detail,output);std::exit(6);

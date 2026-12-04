@@ -1,7 +1,7 @@
-name: Confirm mixed operand initialization gains independently of public x86 dispatch against the released RISC-V and PE32 trees across whole programs
+name: Check that only reserved CORE-V encodings change and isolate mixed initialization on whole binary, firmware and iced panels
 on:
   push:
-    branches: [codex/storage-and-iced-panels]
+    branches: [codex/corev-and-initialization-panels]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: storage-and-iced-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: corev-and-initialization-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

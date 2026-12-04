@@ -22,7 +22,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         added={'MCInstStorage.c.o'} if tag=='records' else set()
         assert set(objs)==set(ref)|added
         delta=sorted(k for k,v in objs.items() if ref.get(k)!=v)
-        expected={'RISCVInstPrinter.c.o'} if tag!='base' else set()
+        expected={'RISCVDisassembler.c.o'} if tag!='base' else set()
         if tag=='records':expected.update(('cs.c.o','MCInstStorage.c.o'))
         assert delta==sorted(expected),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
@@ -32,6 +32,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
+    run('clang','-O2','-std=c11','-I',base/'include',base/'tests/unit/riscv_corev_immediates.c',lib,'-lm','-o',w/'corev');run(w/'corev')
     original_cases=dict(cases)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     refs=json.loads((r/'reference-spans.json').read_bytes())[isa];spans={}
