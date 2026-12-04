@@ -15,9 +15,10 @@ for h in (p/'native').iterdir():
     q=rd(h/'complete.json');cl=rd(h/'cleanup.json');obs=rd(h/'timings.json')
     assert q['complete'] and q['isa']=='x86_64' and q['source']==s and q['iced']=='8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31' and q['cases']==len(obs)==62 and cl['removed']
     assert not q['images']['base']['changed']
-    for tag in ('base','entry','records'):
-        assert rd(h/('contract-'+tag+'.json'))['verified']==800000
-        if tag!='base':assert q['images'][tag]['changed']==['X86Mapping.c.o']
+    assert rd(h/'immediate-validation.json')==dict(inputs=262144,comparisons=524288)
+    for tag in ('entry','records'):
+        delta=q['images'][tag]['changed']
+        assert 'X86ImmediateOutput.c.o' in delta and all(n.startswith('X86') for n in delta)
     opt=rd(h/'split-validation.json');assert opt['entry']==opt['records'] and opt['entry']['records']==28375 and opt['entry']['reentrant_details']
     guard=rd(h/'family-guard.json');assert len(guard)==4 and all(v[0]==10809344+4*2*8*32*256*2 for v in guard.values())
     for stem in ('score','att'):

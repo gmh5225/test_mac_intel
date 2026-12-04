@@ -23,19 +23,30 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert set(objs)==set(ref)
         delta=sorted(n for n in ref if ref[n]!=objs[n])
         if tag=='base':assert not delta
-        if tag!='base':assert delta==['X86Mapping.c.o'],delta
+        if tag!='base':
+            assert 'X86ImmediateOutput.c.o' in delta and all(n.startswith('X86') for n in delta),delta
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-        run('clang','-std=c11','-O3','-I',base,'-I',base/'include',r/'access-baseline.c',r/'access-contract.c',lib,'-lm','-o',w/'register-contract')
-        count=int(get(w/'register-contract'));assert count==800000
-        save('contract-'+tag,dict(verified=count))
-        obj=w/'access.o';obj.write_bytes(sp.check_output(['ar','p',lib,'X86Mapping.c.o']))
-        asm=get('objdump','-dwr','--disassemble=X86_reg_access',obj);assert '<X86_reg_access>:' in asm
-        save('code-'+tag,dict(rows=asm.splitlines()));obj.unlink()
+        key={'base':'base','entry':'unsigned','records':'both'}[tag]
+        common=['-O3','-DNDEBUG','-std=c11','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include']
+        run('clang',*common,'-DMETHOD=writer_'+key,'-DX86_writeImmediateOutput=entry_'+key,'-c',r/'immediate-compare.c','-o',w/('immediate-'+tag+'.o'))
+        if tag=='records':
+            run('clang',*common,r/'immediate-records.c',*(w/('immediate-'+t+'.o') for t in stages),'-o',w/'immediate-contract')
+            count=int(get(w/'immediate-contract'));assert count==262144
+            save('immediate-validation',dict(inputs=count,comparisons=2*count))
+        symbols={}
+        for member in sorted(set(delta)|{'X86ImmediateOutput.c.o','X86MemoryFallback32.c.o','X86RegisterFallback32.c.o'}):
+            blob=sp.check_output(['ar','p',lib,member]);elf=ELFFile(io.BytesIO(blob));symbols[member]={}
+            for sym in elf.get_section_by_name('.symtab').iter_symbols():
+                ix=sym['st_shndx'];n=sym['st_size']
+                if sym['st_info']['type']!='STT_FUNC' or not isinstance(ix,int) or not n:continue
+                at=sym['st_value'];sec=elf.get_section(ix);body=sec.data()[at:at+n]
+                symbols[member][sym.name]=[sec.name,at,n,hashlib.sha256(body).hexdigest()]
+        save('immediate-symbols-'+tag,symbols)
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     verified={}
     exe=w/'split-options';run('clang++','-std=c++17','-O2','-I',base/'include',r/'split-options.cpp','-ldl','-o',exe)

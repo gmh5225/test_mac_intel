@@ -1,7 +1,7 @@
-name: Measure register-access prefixes in the full Capstone archive and verify complete PE32, SIMD and cross-architecture programs
+name: Compare direct immediate-detail construction on complete PE32, ELF, scalar and vector public and private programs
 on:
   push:
-    branches: [codex/leading-register-programs]
+    branches: [codex/immediate-record-pipelines]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: leading-register-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: immediate-record-pipelines-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
