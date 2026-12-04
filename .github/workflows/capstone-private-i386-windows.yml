@@ -1,7 +1,7 @@
-name: Check complete VEX prefix records and truncated instruction boundaries across compilers, library forms and build profiles
+name: Verify public x86 register-access prefixes on Linux Windows macOS shared static DIET and reduced builds
 on:
   push:
-    branches: [codex/vex-prefix-configurations]
+    branches: [codex/x86-register-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vex-prefix-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: x86-register-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

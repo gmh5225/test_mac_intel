@@ -51,10 +51,10 @@ try:
             owners=sorted({Path(row['file']).name for row in cmds if Path(row['file']).name in ('X86VectorFallback64.c','X86Vex3MemoryOutput.c')})
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
-            if tag=='candidate':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
+            if tag!='base':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
             vector=list(map(int,get(compile_client(b,kind,r/'vector-contract.c','vector')).split()))
             assert len(vector)==3 and vector[0]>400 and 0<=vector[1]<=vector[0] and vector[2]
-            if tag=='candidate':assert vector==results['base'][shape]['vector']
+            if tag!='base':assert vector==results['base'][shape]['vector']
             rows[shape]=dict(records=z,source_units=owners,vector=vector);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))

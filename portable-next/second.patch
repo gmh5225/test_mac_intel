@@ -1,0 +1,17 @@
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 10806cc284ac93db34161307e1d7e989c0cac77a..7a4890d1b29d7de66fb8814bc79cf46d89325ec8 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12035,6 +12035,12 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		if (first->access & CS_AC_WRITE)
+ 			regs_write[write_count++] = first->reg;
+ 		i = 1;
++		if (x86->op_count > 1 && first[1].type == X86_OP_REG &&
++		    first[1].access == CS_AC_READ) {
++			if (!read_count || regs_read[0] != first[1].reg)
++				regs_read[read_count++] = first[1].reg;
++			i = 2;
++		}
+ 	} else {
+ 		// implicit registers
+ 		if (read_count == 1)
