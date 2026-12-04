@@ -36,7 +36,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     archives={}
     for traced in (False,True):
         if traced:
-            mark('arch/X86/X86MemoryFallback32.c','\nX86_decodeOutputMiss32(',0)
+            mark('arch/X86/X86MemoryFallback32.c','#ifdef X86_I386_SHARED_IMMEDIATE\nCAPSTONE_INTERNAL CS_PRESERVE_MOST bool\nX86_decodeOutputMiss32(',0)
             mark('arch/X86/X86VectorFallback64.c','\nX86_decodeOutputMiss64(',0)
             mark('arch/X86/X86RegisterFallback32.c','\nX86_decodeRegisterFallback32(',1)
             core=base/'cs.c'

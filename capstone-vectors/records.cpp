@@ -92,7 +92,7 @@ int main(int argc, char **argv)
     if (cs_open(CS_ARCH_X86, std::atoi(argv[3]) == 64 ? CS_MODE_64 : (std::atoi(argv[3]) == 16 ? CS_MODE_16 : CS_MODE_32), &h)) return 4;
     bool detail = std::atoi(argv[4]) != 0;
     if (cs_option(h, CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF)) return 5;
-    auto next = std::atoi(argv[5]) ? (std::atoi(argv[3]) == 16 ? X86_disasmIter : X86_disasmIterText) : cs_disasm_iter;
+    auto next = std::atoi(argv[5]) ? X86_disasmIterText : cs_disasm_iter;
     cs_insn *s = cs_malloc(h);
     if (!s) return 6;
     std::map<std::string, Frequency> rows, recipes;
