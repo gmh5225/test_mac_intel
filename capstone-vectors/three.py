@@ -11,8 +11,8 @@ def group(r,w,base,build,lib,rust_lib,flags,save,manifest,cases):
     def run(*a,env=None,cwd=None):
         cp=sp.run(a,text=True,stdout=sp.PIPE,stderr=sp.STDOUT,env=env,cwd=cwd)
         if cp.returncode:raise RuntimeError(str(list(map(str,a)))+' '+cp.stdout[-6200:])
-    def link(file,c_library,r_library,options=()):
-        run('clang++',w/'driver.o',c_library,r_library,*flags,*options,'-o',file)
+    def link(file,c_library,r_library,options=(),driver=None):
+        run('clang++',driver or w/'driver.o',c_library,r_library,*flags,*options,'-o',file)
     def link_api(file,library,options=()):
         run('clang++','-O3','-std=c++17','-I',base/'include',r/'public-only.cpp',library,*flags,*options,'-o',file)
     def visit(file,args):
@@ -63,7 +63,10 @@ def group(r,w,base,build,lib,rust_lib,flags,save,manifest,cases):
     c_raw=w/'c-raw';r_raw=w/'r-raw';c_raw.mkdir();r_raw.mkdir()
     c_inst=build_c('-fprofile-generate='+str(c_raw))
     cexe=w/'train-capstone';capi=w/'train-public'
-    link(cexe,c_inst,rust_lib,['-fprofile-generate='+str(c_raw)])
+    os.environ['CLANG_PROFILE_TOOL']=cm
+    cdriver=w/'driver-instrumented.o'
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-fprofile-generate='+str(c_raw),'-o',cdriver)
+    link(cexe,c_inst,rust_lib,['-fprofile-generate='+str(c_raw)],driver=cdriver)
     link_api(capi,c_inst,['-fprofile-generate='+str(c_raw)])
     rust_intr=build_rust('-Cprofile-generate='+str(r_raw))
     profiler,=Path(get('rustc','--print','target-libdir')).glob('libprofiler_builtins-*.rlib')
@@ -81,13 +84,19 @@ def group(r,w,base,build,lib,rust_lib,flags,save,manifest,cases):
                 selected=cexe if engine in ('private','capstone') else rexe
                 val=list(map(int,get('setarch',platform.machine(),'-R',selected,*map(str,args),env=dict(os.environ,LLVM_PROFILE_FILE=str((c_raw if selected==cexe else r_raw)/'%m.profraw'))).split()))[2:];assert val==visit(original,args)[2:]
                 traces[name+'/'+engine+'/'+str(mode)]=val
+                if selected==rexe:
+                    # The C++ caller times both libraries. Train its traversal on
+                    # the identical iced inputs too, with Rust instrumentation off.
+                    out=list(map(int,get('setarch',platform.machine(),'-R',cexe,*map(str,args),env=dict(os.environ,LLVM_PROFILE_FILE=str(c_raw/'%m.profraw'))).split()))[2:]
+                    assert out==val
+                    traces[name+'/cpp-'+engine+'/'+str(mode)]=out
     for row in public:
         if row['command']!='sort':continue
         for mode in range(3):
             args=[row['target'],row['path'],mode,2,row['address']]
             val=visit(capi,args)[2:];assert val==visit(api,args)[2:]
             traces[row['target']+'/public/'+str(mode)]=val
-    assert len(traces)==81
+    assert len(traces)==111
     profiles={}
     for tool,label,raw in [(cm,'capstone',c_raw),(rust_merge,'iced',r_raw)]:
         bins=list(raw.glob('*.profraw'));assert bins and sum(x.stat().st_size for x in bins)>0
@@ -98,43 +107,5 @@ def group(r,w,base,build,lib,rust_lib,flags,save,manifest,cases):
     trained_c=build_c('-fprofile-use='+str(w/'capstone.profdata')+' -Werror=profile-instr-out-of-date')
     trained_r=build_rust('-Cprofile-use='+str(w/'iced.profdata'))
     assert sha(trained_c)!=sha(ref) and sha(trained_r)!=sha(rust_lib)
-    trained=w/'score-profile';link(trained,trained_c,trained_r);link_api(w/'api-profile',trained_c)
-    dll(w/'base.so',ref);dll(w/'profile.so',trained_c)
-    run('clang++','-std=c++17','-O2','-I',base/'include',r/'pe32-real-full.cpp','-ldl','-o',w/'pe32-real-full')
-    from static_pe32 import extend
-    panels=extend(w,cases,[w/'base.so',w/'profile.so'],get,json.loads((r/'published-panels.json').read_bytes()),'score-profile');save('panels',panels)
-    from firmware_inputs import firmware
-    bios,bounds,evidence=firmware(w,{k:dict(score=sha(w/('score-'+k))) for k in ('base','profile')})
-    assert evidence['records']==8709;save('firmware',evidence)
-    for mode in range(3):cases['seabios16/'+str(mode)]=(mode,bios,bounds,'16')
-    assert not training.intersection({sha(v[1])for v in cases.values()})
-    for stem in ('score','api'):
-        for phase in ('base','profile'):shutil.copyfile(w/(stem+'-'+phase),w/(stem+'-'+phase+'-copy'))
-    targets={stem:FixedProgram(w,stem,save) for stem in ('score','api')};times={};checks={}
-    def measure(key,stem,engines,make_args):
-        prog=targets[stem];expected={eng:visit(prog.select('base'),make_args(eng,1)) for eng in engines}
-        n=max(1,math.ceil(5e6/min(v[0] for v in expected.values())))
-        labels=[(tag+suffix,engine) for tag in ('base','profile') for suffix in ('','-copy') for engine in engines]
-        expected={e:visit(prog.select('base'),make_args(e,n))[2:] for e in engines}
-        if len(engines)>1:assert len({tuple(v[:3]) for v in expected.values()})==1
-        blocks=[];rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
-        for _ in range(15):
-            rng.shuffle(labels);block={}
-            for tag,eng in labels+labels[::-1]:
-                v=visit(prog.select(tag),make_args(eng,n));assert v[2:]==expected[eng] and min(v[:2])>0
-                b=block.setdefault(tag+'/'+eng,[0,0]);b[0]+=v[0];b[1]+=v[1]
-            blocks.append(block)
-        times[key]=dict(repeats=n,expected=expected,blocks=blocks);save('timings',times)
-    subjects=('libmvec-amd64','libssl3t64-amd64','sqlite-pe32','openssl-ifma')
-    for name in subjects:
-        _,rawpath,spans,bits=cases[name+'/0']
-        a=get(original,'audit','0','1',rawpath,spans,bits)
-        assert a==get(trained,'audit','0','1',rawpath,spans,bits)
-        rows=[list(map(int,row.split())) for row in a.splitlines()]
-        assert rows and all(v[3]==v[4] and v[1]==v[5] for v in rows)
-        checks[name]=dict(rows=len(rows),records=sum(v[4] for v in rows),sha256=hashlib.sha256(a.encode()).hexdigest(),text=sha(rawpath),spans=sha(spans))
-        for mode in (1,2):
-            measure(name+'/'+str(mode),'score',('private','capstone','fast'),lambda e,n:[e,mode,n,rawpath,spans,bits])
-    from costs import collect
-    runs=collect(r,w,save,cases)
-    save('complete',dict(complete=True,source=source,iced=manifest['iced_revision'],inputs=checks,native=len(times),profiles=len(runs),images={k:sha(w/('score-'+k)) for k in ('base','profile')}))
+    from matrix import collect
+    collect(r,w,base,ref,trained_c,rust_lib,trained_r,host,flags,source,manifest,cases,save)

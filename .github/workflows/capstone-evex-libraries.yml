@@ -1,7 +1,7 @@
-name: Measure hot decoder and formatter instructions before and after balanced profile training in the same native programs
+name: Separate library and caller profile optimization for both Capstone and iced on identical verified workloads
 on:
   push:
-    branches: [codex/profiled-formatter-costs]
+    branches: [codex/compiler-profile-ownership]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: profiled-formatter-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: compiler-profile-ownership-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
