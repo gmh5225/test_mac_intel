@@ -1,7 +1,7 @@
-name: Compare complete text materialization and every-byte digests for both formatters under matched compiler profiles
+name: Verify full-text consumption for both engines with executable controls and symmetrically trained libraries and callers
 on:
   push:
-    branches: [codex/full-text-observer]
+    branches: [codex/complete-text-consumers]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: full-text-observer-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: complete-text-consumers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

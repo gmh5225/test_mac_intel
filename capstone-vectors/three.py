@@ -60,7 +60,8 @@ def group(r,w,base,build,lib,rust_lib,flags,save,manifest,cases):
     cm=shutil.which('llvm-profdata-'+clang_major) or shutil.which('llvm-profdata')
     assert cm and ('LLVM version '+clang_major+'.' in get(cm,'--version') or 'version '+clang_major+'.' in get(cm,'--version'))
     save('toolchains',dict(rust=get('rustc','-vV'),clang=get('clang','--version'),rust_merge=get(rust_merge,'--version'),clang_merge=get(cm,'--version')))
-    shutil.copyfile(original,w/'score-prior')
+    shutil.copy2(original,w/'score-prior')
+    assert os.access(w/'score-prior',os.X_OK) and sha(w/'score-prior')==proof['score_program']
     shutil.copyfile(r/'observed.cpp',w/'driver.cpp')
     shutil.copyfile(r/'observed.rs',w/'adapter'/'iced.rs')
     sink=w/'text_observer.o'
