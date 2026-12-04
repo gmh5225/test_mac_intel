@@ -1,7 +1,7 @@
-name: Measure ARM address formatting and compact x86 immediate rows in the actual NeverD decoder built against current LLVM main source
+name: Compare register and memory dispatch independently in NeverD on JPEG AT&T, full CPython, PE32 and PE64 scalar workloads and x86 vector code
 on:
   push:
-    branches: [codex/neverd-arm-and-compact]
+    branches: [codex/neverd-independent-x86]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 13d143c94f9d30f2f9edefcd34bbe1cc94ce538f
+          ref: 983e9eac56e94f80b379c757e4024063b2c53fc4
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-arm-and-compact-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-independent-x86-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

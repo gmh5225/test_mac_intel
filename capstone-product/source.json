@@ -1,22 +1,27 @@
 {
-  "dev": "13d143c94f9d30f2f9edefcd34bbe1cc94ce538f",
+  "dev": "983e9eac56e94f80b379c757e4024063b2c53fc4",
   "checkout": "68e53016c4019df8961bd33d199023ee00a5a738",
   "dev_gitlink": "68e53016c4019df8961bd33d199023ee00a5a738",
   "variants": {
     "base": {
-      "commit": "ea4b7ce4cebd3fc3453c47dc5456dd117fa581fc",
-      "tree": "266959b6aa2c08d88e2aac3fd1125264719c4778",
-      "sha256": "f4b92804b7652b23e56d2a65496c09b2586e3d2a0605ec35746132e4dd04ac18"
+      "commit": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
+      "tree": "6cd0f314d2fc6e2d8487920c28326274a6a5eb96",
+      "sha256": "bbab5263bca35cad286a93b402433f60bedd32e0d90895be3fde1765c2181ded"
     },
-    "arm": {
+    "memory": {
       "commit": "901f0886feb344e046a767fd271051b3e9aa42e1",
       "tree": "255a197917c88cee30d6eecebd3d7845addd10cd",
       "sha256": "eeafaf13066fd941a4a8501fe990a62f017d0fdee5cf5bef31fe99b9215e83b3"
     },
+    "register": {
+      "commit": "1f4ceaee3e1e7a21f2894cbb67d54f5a95fca6d2",
+      "tree": "348c50f42f3e4c225f015e80d40843eb7cc570b6",
+      "sha256": "180c9bb2a318e6579bfdfa7470e88c4cf4fdf85f47ed9ad02ec9bf02944f9ec8"
+    },
     "compact": {
-      "commit": "f28779defaa85d5a5b0c88734c2e851003613b8e",
-      "tree": "e452f9121fde403ad4649119c11eed2239c81722",
-      "sha256": "5a67312414976c87f2fb5b2e309a37d701855d7e2eeff113b9c3aef133a9f8a7"
+      "commit": "47dbb339d1a117a95bbb94f26b2fd6c4b3158fc6",
+      "tree": "f9571e0f718ffe4deb63fda0cc498512a44a8736",
+      "sha256": "4f9ccf49b8323c808b6692f724610e2af1e6b0f99f6bcd1bbff765d418748600"
     }
   }
 }
