@@ -1,7 +1,7 @@
-name: Compare single-dispatch 16-bit size overrides and address prefixes against complete PE32, SIMD and exact SeaBIOS records
+name: Compare selecting the real-mode prefix decoder at handle mode changes with per-instruction width selection on native firmware and the published PE32 tree
 on:
   push:
-    branches: [codex/firmware-single-panels]
+    branches: [codex/real-mode-entry-panels]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: firmware-single-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: real-mode-entry-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

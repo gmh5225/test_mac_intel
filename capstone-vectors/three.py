@@ -20,7 +20,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['X86DisassemblerDecoder.c.o'] if tag!='base' and isa=='x86_64' else []),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86DisassemblerDecoder.c.o'] if tag=='entry' else ['X86Disassembler.c.o','X86DisassemblerDecoder.c.o','X86Module.c.o']),(tag,delta)
+        normal={}
+        for sym in ('X86_getInstruction','X86_getInstructionAfterExtensions','decodeInstructionFull','decodeInstructionScan','X86_getInstructionScanResult','cs_disasm_iter'):
+            obj='X86DisassemblerDecoder.c.o' if sym not in ('X86_getInstruction','X86_getInstructionAfterExtensions') else 'X86Disassembler.c.o'
+            unit=w/'decoder-shape.o';unit.write_bytes(sp.check_output(['ar','p',lib,obj]))
+            normal[sym]=get('objdump','-dr','--no-show-raw-insn','--disassemble='+sym,unit)
+            assert '<'+sym+'>:' in normal[sym]
+        save('decoder-shapes-'+tag,normal)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
