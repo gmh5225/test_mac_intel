@@ -1,23 +1,27 @@
 {
-  "checkout": "646e21e80553a6be4ff617d8d3ea20b769fc96b0",
-  "stages": {
-    "base": {
-      "commit": "646e21e80553a6be4ff617d8d3ea20b769fc96b0",
-      "tree": "36b29ab3a4cc182cfc19cff862074881bb99ad7f",
-      "from_tree": "36b29ab3a4cc182cfc19cff862074881bb99ad7f",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "entry": {
-      "commit": "783a86612fb817a411c3a68a97dc9068044f50aa",
-      "tree": "28dafa2dd3d9b67107cba7755fba9afb19d1aad1",
-      "from_tree": "36b29ab3a4cc182cfc19cff862074881bb99ad7f",
-      "sha256": "df3ae7645df1bca3a25a1d0ddd589fa5fde76ad1d200f4c02423e7ccddb357c2"
-    },
-    "records": {
-      "commit": "ea4761cb88272044eb1747389a1267c7ccb6e594",
-      "tree": "7a73fe08be57717303a9fde6962fedd3cc7887d4",
-      "from_tree": "28dafa2dd3d9b67107cba7755fba9afb19d1aad1",
-      "sha256": "879631cdaf9e12bb04c21660f5503e9db874397175d4254589611c94fbade285"
-    }
-  }
+  "complete": true,
+  "base": "6df388a5c7c913585d710482afd1cf4f3f6662bc",
+  "commit": "2000a8df5736493243fcd92f2f13cffe0317df28",
+  "tree": "516b02670d81ee49e7981dbfac0a6b2bef949d66",
+  "files": [
+    "arch/X86/X86GenDisassemblerTables.inc",
+    "tests/unit/x86_encoding_accuracy.c"
+  ],
+  "changed_slots": {
+    "759": "0x2d4, /* COM_FST0r */",
+    "760": "0x2d1, /* COMP_FST0r */",
+    "805": "0x2d1, /* COMP_FST0r */",
+    "806": "0x2d1, /* COMP_FST0r */",
+    "807": "0x2d1, /* COMP_FST0r */",
+    "808": "0x2d1, /* COMP_FST0r */",
+    "809": "0x2d1, /* COMP_FST0r */",
+    "810": "0x2d1, /* COMP_FST0r */",
+    "811": "0x2d1, /* COMP_FST0r */",
+    "812": "0x2d1, /* COMP_FST0r */"
+  },
+  "generated": {
+    "x86_disassembler_tables": "X86GenDisassemblerTablesPacked.inc: 390 -> 341 rows; 96,993,280 context/opcode/ModR/M comparisons\nX86GenDisassemblerTablesPacked_reduce.inc: 70 -> 52 rows; 48,496,640 context/opcode/ModR/M comparisons\n",
+    "x86_operand_specializations": ""
+  },
+  "patch_sha256": "e5677e759eb07dfb749b44e80ea6145ffa7edd4366e775c5303684f2a3cbd01d"
 }

@@ -1,78 +1,51 @@
 from pathlib import Path
-import hashlib,io,json,os,platform,shutil,struct,subprocess as sp,sys,tarfile,tempfile,urllib.request,time
-r=Path(__file__).resolve().parent;src=r.parent/'source';ev=r.parent/'evidence';ev.mkdir(exist_ok=True)
-rd=lambda f:json.loads(f.read_bytes());manifest=rd(r/'source.json');profile=os.environ['SCAN_PROFILE'];host=platform.machine()
-sha=lambda b:hashlib.sha256(b).hexdigest()
-def run(*a):sp.run(a,check=True)
-def get(*a):return sp.check_output(a,text=True).strip()
-def save(k,z):(ev/(k+'.json')).write_text(json.dumps(z,indent=2)+'\n')
-def compile_client(b,kind,file,stem,private=False):
-    if os.name=='nt':
-        exe=b/(stem+'-'+kind+'.exe');runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
-        run('cl','/nologo','/std:c11','/O2',*(['/DFIXED_ITER'] if private else []),runtime,'/I'+str(src/'include'),file,b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
-    else:
-        exe=b/(stem+'-'+kind)
-        lib=b/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
-        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2',*(['-DFIXED_ITER'] if private else []),'-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
-    return exe
-def measure(b,kind):
-    result={}
-    for private in ([False,True] if kind=='static' else [False]):
-        name='fixed' if private else 'public';exe=compile_client(b,kind,r/'records.c',name,private)
-        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(21-row[3])*11*8*256*3 and 0<=row[1]<=row[0] and row[4]==21-row[3] and row[5]>0 and row[1]>0,(name,row)
-        result[name]=row
-    return result
-assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
-w=Path(tempfile.mkdtemp());results={}
+import json,os,platform,shutil,subprocess as sp,tempfile
+p=Path(__file__).resolve().parent;root=p.parent/'source';o=p.parent/'evidence';o.mkdir(exist_ok=True);src=json.loads((p/'source.json').read_bytes());profile=os.environ['CHECK_PROFILE'];w=Path(tempfile.mkdtemp());j=dict(complete=False,profile=profile,system=platform.system(),machine=platform.machine(),source=src,profiles={})
+def run(*a,expected=0):
+    q=sp.run(a,capture_output=True,text=True)
+    if q.returncode!=expected:
+        (o/'errors.txt').write_text((q.stdout+q.stderr)[-8000:]);raise RuntimeError((a[0],q.returncode,(q.stdout+q.stderr)[-480:]))
+    return q.stdout
 try:
-    cache=['-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
-    cache+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'])[profile]
-    linux=sys.platform.startswith('linux')
-    for tag,node in manifest['stages'].items():
-        patch=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+tag+'.patch'])
-        assert sha(patch)==node['sha256'] and get('git','-C',src,'write-tree')==node['from_tree']
-        if patch:
-            sp.run(['git','-C',src,'apply','--index','-'],input=patch,check=True)
-        assert get('git','-C',src,'write-tree')==node['tree']
-        rows={}
-        shapes=(('solo-static','solo-shared','mixed-static','mixed-shared') if linux else ('solo-static','solo-shared','mixed-static'))
-        if linux and profile=='clang':shapes+=('mixed-static-debug','mixed-static-relwithdebinfo')
-        for shape in shapes:
-            config={'debug':'Debug','relwithdebinfo':'RelWithDebInfo'}.get(shape.split('-')[-1],'Release')
-            b=w/shape;kind=shape.split('-')[1];archs=['X86'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
-            run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCMAKE_BUILD_TYPE='+config,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if kind=='static' else 'OFF'),'-DCAPSTONE_BUILD_SHARED_LIBS='+('ON' if kind=='shared' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
-            cmds=rd(b/'compile_commands.json')
-            def carries(key):return sorted({Path(z['file']).name for z in cmds if key in z['command']})
-            flags=carries('CAPSTONE_MIXED_CONSTRUCTED_OPERANDS')
-            storage=any(Path(z['file']).name=='MCInstStorage.c' for z in cmds)
-            active=any(Path(z['file']).name=='X86MemoryFallback32.c' for z in cmds) and profile not in ('diet','reduced')
-            if tag!='base':
-                assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
-            selected=any(Path(v['file']).name=='X86Vex32Output.c' for v in cmds)
-            run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
-            z=measure(b,kind)
-            if tag!='base':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
-            import shlex
-            signatures={}
-            for filename in ('X86MemoryFallback32.c','X86Vex32Output.c'):
-                found=[c for c in cmds if Path(c['file']).name==filename]
-                if not found or os.name=='nt':continue
-                assert len(found)==1
-                command=shlex.split(found[0]['command'])
-                obj=Path(found[0]['directory'])/command[command.index('-o')+1]
-                if linux:
-                    dest=w/'sections.o'
-                    run('objcopy','--strip-debug','--remove-section=.comment',obj,dest)
-                    signatures[filename]=sha(dest.read_bytes())
-                elif config=='Release':signatures[filename]=sha(obj.read_bytes())
-            if shape=='mixed-static' and profile=='clang' and linux and host=='x86_64':
-                generator=w/'ff-generate';run('clang++','-std=c++17','-O2','-I',src,'-I',src/'include',src/'suite/synctools/x86_simple_output.cpp',b/'libcapstone.a','-o',generator)
-                table=sp.check_output([generator,'--indirect-memory'])
-                assert table==(src/'arch/X86/X86GenIndirectMemory.inc').read_bytes()
-                assert sum(line.lstrip().startswith(b'{ ') for line in table.splitlines())=={'base':2,'entry':3,'records':4}[tag]
-                save('generator-'+tag,dict(sha256=sha(table)))
-            rows[shape]=dict(signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
-        results[tag]=rows;save('verified-'+tag,rows)
-    save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
+    assert run('git','-C',root,'rev-parse','HEAD').strip()==src['base']
+    win=platform.system()=='Windows';options={
+      'full':['static','reduced','diet','noatt'], 'static':['static','reduced','diet'],'shared':['shared','shared-noatt'],'sanitize':['asan-ubsan']}
+    for label in options[profile]:
+        flags=[]
+        if 'noatt' in label:flags+=['-DCAPSTONE_X86_ATT_DISABLE=ON']
+        if label=='reduced':flags+=['-DCAPSTONE_X86_REDUCE=ON']
+        if label=='diet':flags+=['-DCAPSTONE_BUILD_DIET=ON']
+        if label=='asan-ubsan':flags+=['-DCMAKE_C_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer','-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined']
+        share='shared' in label; b=w/label
+        shapes=j['profiles'][label]={}
+        for stage in ['base','fixed']:
+            if stage=='fixed':
+                run('git','-C',root,'apply','--index',p/'aliases.patch');assert run('git','-C',root,'write-tree').strip()==src['tree']
+            run('cmake','-G','Ninja','-S',root,'-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_X86_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS='+('OFF' if share else 'ON'),'-DCAPSTONE_BUILD_SHARED_LIBS='+('ON' if share else 'OFF'),'-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF',*flags)
+            run('cmake','--build',b,'--parallel','3','--target','capstone_shared' if share else 'x86_encoding_accuracy')
+            if not share:
+                t=run('ctest','--test-dir',b,'--no-tests=error','--output-on-failure','-R','^unit_x86_encoding_accuracy$')
+                assert '100% tests passed' in t
+            libs=[f for f in b.rglob('*') if f.name.lower() in (('capstone.lib','libcapstone.dylib','libcapstone.so') if share else ('capstone.lib','capstone_static.lib','libcapstone.a'))]
+            assert libs,(label,list(b.glob('*')))
+            lib=libs[0];apis=['public']+([] if share else ['private']);rec={}
+            for api in apis:
+                c=p/'domain.c';exe=b/('domain-'+api+('.exe' if win else ''));macro=['-DFIXED'] if api=='private' else []
+                if win:
+                    runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
+                    args=['cl','/nologo','/O2','/std:c11',runtime,'/Fo:'+str(b/'domain.obj'),'/I'+str(root/'include'),*macro,c,lib,'/Fe:'+str(exe)]
+                else:
+                    cc=os.environ.get('CC','cc');args=[cc,'-std=c11','-O2','-I'+str(root/'include'),*macro,c,lib,'-o',exe]
+                    if share:args+=['-Wl,-rpath,'+str(lib.parent)]
+                    if label=='asan-ubsan':args+=['-fsanitize=address,undefined']
+                run(*args);rec[api]=[int(w) for w in run(exe,'canonical' if stage=='base' else 'raw').split()]
+                assert rec[api][0]>100000 and (rec[api][2]==0 if label=='reduced' else rec[api][2]>0),(label,rec)
+            shapes[stage]=rec
+            if stage=='fixed':
+                assert shapes['base']==shapes['fixed'],shapes
+                run('git','-C',root,'reset','--hard',src['base'])
+        shutil.rmtree(b)
+    j['complete']=True
 finally:
-    count=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=count))
+    shutil.rmtree(w);j['cleanup']=not w.exists();(o/'configurations.json').write_text(json.dumps(j,indent=2)+'\n')
+
