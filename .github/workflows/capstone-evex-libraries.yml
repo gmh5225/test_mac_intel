@@ -1,7 +1,7 @@
-name: Measure bounded VEX prefix and instruction copies on real SIMD, PE32, firmware and foreign programs
+name: Trace which operand recipes still require a separate translation in real ELF, PE32 and SeaBIOS code
 on:
   push:
-    branches: [codex/vex-memory-copy-programs]
+    branches: [codex/x86-full-operand-recipe-census]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-memory-copy-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: x86-full-operand-recipe-census-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
