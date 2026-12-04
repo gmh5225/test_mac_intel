@@ -80,7 +80,7 @@ try:
         save('images',images)
         if platform.machine()=='x86_64':
             shapes={}
-            for symbol in ('printUInt32Bang',):
+            for symbol in (('ARM_printImm12OffsetNumber',) if stage=='base' else ('ARM_printImm12OffsetNumber','ARM_formatImm12Prefix')):
                 asm=get('objdump','-d','-M','intel','--disassemble='+symbol,prod)
                 body=asm.partition('<'+symbol+'>:')
                 assert body[1] and body[2].strip(),(stage,symbol)

@@ -1,36 +1,79 @@
-diff --git a/SStream.c b/SStream.c
-index 5d387fb08210463904962d68e2030c236cd868e6..c4e90348673621993ce25abf08be96b9836609cc 100644
---- a/SStream.c
-+++ b/SStream.c
-@@ -640,6 +640,31 @@ void printUInt32Bang(SStream *ss, uint32_t val)
- {
- 	assert(ss);
- 	SSTREAM_RETURN_IF_CLOSED(ss);
-+#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-+	!defined(_WIN32_WCE) && HEX_THRESHOLD == 9
-+	/* Without operand markup the prefix and magnitude form one string. */
-+	if (cs_vsnprintf == cs_default_vsnprintf &&
-+	    !(ss->markup_stream && ss->prefixed_by_markup) &&
-+	    ss->index < sizeof(ss->buffer) - 1) {
-+		char number[sizeof("#0xffffffff") - 1];
-+		char *end = number + sizeof(number);
-+		char *out = end;
-+		if (val <= HEX_THRESHOLD) {
-+			*--out = (char)('0' + val);
-+		} else {
-+			do {
-+				*--out = "0123456789abcdef"[val & 15];
-+				val >>= 4;
-+			} while (val);
-+			*--out = 'x';
-+			*--out = '0';
-+		}
-+		*--out = '#';
-+		SStream_concat_raw(ss, out, (size_t)(end - out));
+diff --git a/arch/ARM/ARMFormattedChar.c b/arch/ARM/ARMFormattedChar.c
+index 3e70bc52bdfe9d0966cf339f51005f48b91e5894..ced8e7d9319f5abbcaf1bf86ab8dda94c58261f1 100644
+--- a/arch/ARM/ARMFormattedChar.c
++++ b/arch/ARM/ARMFormattedChar.c
+@@ -38,3 +38,25 @@ void ARM_printImm12OffsetNumber(SStream *O, int32_t offset)
+ 	O->index = (size_t)(out - O->buffer);
+ }
+ #endif
++
++#ifdef ARM_FORMATTED_CHAR_CALL
++/* The two imm12 address forms pass ", " and the current immediate markup.
++ * Keep the variadic ABI at both generated sites and forward the same
++ * format and arguments when the application supplies a formatter. */
++__attribute__((section(".cs_arm_imm12_prefix")))
++void ARM_formatImm12Prefix(SStream *O, const char *fmt,
++					     const char *separator, const char *tag, ...)
++{
++	if (cs_vsnprintf != cs_default_vsnprintf) {
++		SStream_concat(O, fmt, separator, tag);
 +		return;
 +	}
++	if (!tag[0] && !O->is_closed && !O->markup_stream &&
++	    O->index < sizeof(O->buffer) - 2) {
++		memcpy(O->buffer + O->index, ", ", sizeof(", "));
++		O->index += 2;
++		return;
++	}
++	SStream_concat2(O, separator, tag);
++}
 +#endif
- 	SStream_concat1(ss, '#');
- 	printUInt32(ss, val);
- }
+diff --git a/arch/ARM/ARMInstPrinter.c b/arch/ARM/ARMInstPrinter.c
+index 61b4118c5ddb6e66f0f70bebaa82a4931f05b985..c6aaaebcc0adfb72ea018e379b7888440c19de27 100644
+--- a/arch/ARM/ARMInstPrinter.c
++++ b/arch/ARM/ARMInstPrinter.c
+@@ -1135,11 +1135,11 @@ static inline void printT2SOOperand(MCInst *MI, unsigned OpNum, SStream *O)
+ 		if (OffImm == INT32_MIN) \
+ 			OffImm = 0; \
+ 		if (isSub) { \
+-			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
++			ARM_formatImm12Prefix(O, "%s%s", ", ", markup("<imm:")); \
+ 			ARM_printImm12OffsetNumber(O, OffImm); \
+ 			SStream_concat0(O, markup(">")); \
+ 		} else if (AlwaysPrintImm0 || OffImm > 0) { \
+-			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
++			ARM_formatImm12Prefix(O, "%s%s", ", ", markup("<imm:")); \
+ 			ARM_printImm12OffsetNumber(O, OffImm); \
+ 			SStream_concat0(O, markup(">")); \
+ 		} \
+diff --git a/arch/ARM/ARMMapping.h b/arch/ARM/ARMMapping.h
+index 29f6303d402069d43097cb4a513529a1ff7067af..fa312bbcb87e51c8891cd0d7acd879a5bb45932c 100644
+--- a/arch/ARM/ARMMapping.h
++++ b/arch/ARM/ARMMapping.h
+@@ -47,6 +47,13 @@ CAPSTONE_INTERNAL void ARM_formatChar(SStream *O, const char *fmt, ...);
+ #define ARM_printFormattedChar(O, literal) SStream_concat((O), "%s", (literal))
+ #endif
+ 
++#ifdef ARM_FORMATTED_CHAR_CALL
++CAPSTONE_INTERNAL void ARM_formatImm12Prefix(SStream *O, const char *fmt,
++					     const char *separator, const char *tag, ...);
++#else
++#define ARM_formatImm12Prefix SStream_concat
++#endif
++
+ #if (defined(CAPSTONE_ARM_IMM12_SUFFIX) || defined(CAPSTONE_ARM_IMM12_NUMBER)) && \
+ 	defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_DIET) && \
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+index 69bb02f0d87366b73184a773466dcd66b2d9d6f0..28b1646c82a7939f2b608900a4245759e529c837 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
++++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+@@ -2984,7 +2984,7 @@
+     },
+     "DEFINE_printAddrModeImm12Operand": {
+       "apply_type": "OLD",
+-      "old_hash": "0ff8f0d313429b64b0e43b44dc2d10dd5e546e477a7ca2047da493a2874192eb",
++      "old_hash": "8b735355a3eadf8856d79a2265fff60cd664e43104656f25f64df8c1e2eacdae",
+       "new_hash": "bb85af44108007e3ef0cb1d8d420db0cb89424682cfdfd197f2c9114e0da2698",
+       "edit": ""
+     },
