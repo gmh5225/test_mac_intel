@@ -32,7 +32,10 @@ def measure(r,w,base,build,lib,flags,save,cases,anchor):
         cc.write_text(orig);run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     assert sha(lib)==anchor['archive'] and sha(exe)==anchor['score']
     names=['libmvec-amd64','putty-32-0.85','putty-64-0.85','openssl-ifma','jpeg-avx2-i386','cpython-pe32','sqlite-pe32','libssl3t64-i386']
-    sample={};times={};sources={}
+    ref=json.loads((r/'controls.json').read_bytes())['samples'];names=[k for k in names if any(x.startswith(k+'/') for x in ref)]
+    run('clang','-std=c11','-O2','-fPIC','-shared',r/'epoch.c','-ldl','-o',w/'epoch.so')
+    from profile_family import collect
+    sample={};sources={};profiles={}
     for name in names:
         _,raw,source,bits=cases[name+"/0"];bits=str(bits)
         for mode in (1,2):
@@ -50,7 +53,9 @@ def measure(r,w,base,build,lib,flags,save,cases,anchor):
                     keep.append(v);end=v[0]+v[1]
             sources[sourcekey]['nonoverlapping']=len(keep)
             for i,kind in enumerate(KINDS):
-                key=name+'/'+kind+'/'+str(mode);pool=pairs(keep,i)
+                key=name+'/'+kind+'/'+str(mode)
+                if key not in ref:continue
+                pool=pairs(keep,i)
                 if len(pool)<8:
                     sample[key]=dict(pairs=len(pool),timed=False);continue
                 paths=[];groups={}
@@ -64,23 +69,8 @@ def measure(r,w,base,build,lib,flags,save,cases,anchor):
                 lo,hi=groups.values()
                 assert lo['full']==hi['full'] and lo['counts'][i]<hi['counts'][i] and not set(lo['offsets'])&set(hi['offsets'])
                 sample[key]=dict(pairs=len(pool),timed=True,groups=groups)
-                k=key;labels=[(eng,group) for eng in ('private','fast','capstone') for group in (0,1)]
-                def visit(t,n):
-                    result=list(map(int,get('setarch',isa,'-R',exe,t[0],str(mode),str(n),raw,paths[t[1]],bits).split()))
-                    assert min(result[:2])>0 and result[2:4]==[n*len(pool)*64,0]
-                    return result
-                one={t:visit(t,1) for t in labels};reps=max(1,math.ceil(5e6/min(z[0] for z in one.values())))
-                records={t:visit(t,reps)[2:] for t in labels}
-                assert all(len({tuple(records[eng,idx][:3]) for eng in ('private','fast','capstone')})==1 for idx in (0,1))
-                rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+k);blocks=[]
-                for _ in range(15):
-                    order=labels[:];rng.shuffle(order);b={}
-                    for t in order+order[::-1]:
-                        z=visit(t,reps);assert z[2:]==records[t]
-                        pair=b.setdefault(t[0]+'/'+('low','high')[t[1]],[0,0]);pair[0]+=z[0];pair[1]+=z[1]
-                    blocks.append(b)
-                times[k]=dict(reps=reps,blocks=blocks);save('times',times)
+                assert sample[key]==ref[key]
+                for idx,g in enumerate(('low','high')):collect(r,w,exe,raw,paths[idx],bits,mode,key,g,len(pool)*64,save,profiles)
         save('sample',sample);save('sources',sources)
-    assert len(sources)==16 and len(times)>=8
-    save('complete',dict(complete=True,cases=len(times),source=anchor,program=sha(exe)))
-
+    assert len(sources)==2*len(names) and len(profiles)==6*len(ref)
+    save('complete',dict(complete=True,cases=len(profiles),source=anchor,program=sha(exe)))

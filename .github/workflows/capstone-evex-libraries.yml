@@ -1,7 +1,7 @@
-name: Measure register, memory, VEX and EVEX formatter cost within real windows matched for full decoder traffic
+name: Attribute code and memory costs in real EVEX, VEX and PE32 windows matched for full-decode count
 on:
   push:
-    branches: [codex/matched-formatter-work]
+    branches: [codex/formatter-family-profiles]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: matched-formatter-work-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: formatter-family-profiles-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
