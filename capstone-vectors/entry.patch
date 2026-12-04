@@ -1,21 +1,73 @@
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index a9742659f22d8dc1d93e0b322e39dd5857fff94b..3229de51acc28d61bd2718d2eb74da066abc7a5a 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -457,8 +457,6 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- #else
- 	const bool can_expand = true;
+diff --git a/arch/ARM/ARMFormattedChar.c b/arch/ARM/ARMFormattedChar.c
+index 3e70bc52bdfe9d0966cf339f51005f48b91e5894..018f4cf924ff3dcb3e0bf274fbb76430ed55f1d4 100644
+--- a/arch/ARM/ARMFormattedChar.c
++++ b/arch/ARM/ARMFormattedChar.c
+@@ -38,3 +38,19 @@ void ARM_printImm12OffsetNumber(SStream *O, int32_t offset)
+ 	O->index = (size_t)(out - O->buffer);
+ }
  #endif
--	if (can_expand)
--		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
- 	MCInst *MIUncompressed = MI;
- 	bool is_uncompressed = false;
++
++#ifdef ARM_FORMATTED_CHAR_CALL
++/* The two imm12 address forms pass ", " and the current immediate markup.
++ * Keep the variadic ABI at both generated sites and forward the same
++ * format and arguments when the application supplies a formatter. */
++__attribute__((section(".cs_arm_imm12_prefix")))
++void ARM_formatImm12Prefix(SStream *O, const char *fmt,
++					     const char *separator, const char *tag, ...)
++{
++	if (cs_vsnprintf != cs_default_vsnprintf) {
++		SStream_concat(O, fmt, separator, tag);
++		return;
++	}
++	SStream_concat2(O, separator, tag);
++}
++#endif
+diff --git a/arch/ARM/ARMInstPrinter.c b/arch/ARM/ARMInstPrinter.c
+index 61b4118c5ddb6e66f0f70bebaa82a4931f05b985..c6aaaebcc0adfb72ea018e379b7888440c19de27 100644
+--- a/arch/ARM/ARMInstPrinter.c
++++ b/arch/ARM/ARMInstPrinter.c
+@@ -1135,11 +1135,11 @@ static inline void printT2SOOperand(MCInst *MI, unsigned OpNum, SStream *O)
+ 		if (OffImm == INT32_MIN) \
+ 			OffImm = 0; \
+ 		if (isSub) { \
+-			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
++			ARM_formatImm12Prefix(O, "%s%s", ", ", markup("<imm:")); \
+ 			ARM_printImm12OffsetNumber(O, OffImm); \
+ 			SStream_concat0(O, markup(">")); \
+ 		} else if (AlwaysPrintImm0 || OffImm > 0) { \
+-			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
++			ARM_formatImm12Prefix(O, "%s%s", ", ", markup("<imm:")); \
+ 			ARM_printImm12OffsetNumber(O, OffImm); \
+ 			SStream_concat0(O, markup(">")); \
+ 		} \
+diff --git a/arch/ARM/ARMMapping.h b/arch/ARM/ARMMapping.h
+index 29f6303d402069d43097cb4a513529a1ff7067af..fa312bbcb87e51c8891cd0d7acd879a5bb45932c 100644
+--- a/arch/ARM/ARMMapping.h
++++ b/arch/ARM/ARMMapping.h
+@@ -47,6 +47,13 @@ CAPSTONE_INTERNAL void ARM_formatChar(SStream *O, const char *fmt, ...);
+ #define ARM_printFormattedChar(O, literal) SStream_concat((O), "%s", (literal))
+ #endif
  
-@@ -470,6 +468,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 		// uncompressed instruction in case of returning true
- 		// False means no side effect happened
- 		// (LLVM doesn't have an API for doing a pure check)
-+		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
- 		if (uncompressInst(&Uncompressed, MI)) {
- 			MIUncompressed = &Uncompressed;
- 			Uncompressed.address = MI->address;
++#ifdef ARM_FORMATTED_CHAR_CALL
++CAPSTONE_INTERNAL void ARM_formatImm12Prefix(SStream *O, const char *fmt,
++					     const char *separator, const char *tag, ...);
++#else
++#define ARM_formatImm12Prefix SStream_concat
++#endif
++
+ #if (defined(CAPSTONE_ARM_IMM12_SUFFIX) || defined(CAPSTONE_ARM_IMM12_NUMBER)) && \
+ 	defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_DIET) && \
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+index 69bb02f0d87366b73184a773466dcd66b2d9d6f0..28b1646c82a7939f2b608900a4245759e529c837 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
++++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+@@ -2984,7 +2984,7 @@
+     },
+     "DEFINE_printAddrModeImm12Operand": {
+       "apply_type": "OLD",
+-      "old_hash": "0ff8f0d313429b64b0e43b44dc2d10dd5e546e477a7ca2047da493a2874192eb",
++      "old_hash": "8b735355a3eadf8856d79a2265fff60cd664e43104656f25f64df8c1e2eacdae",
+       "new_hash": "bb85af44108007e3ef0cb1d8d420db0cb89424682cfdfd197f2c9114e0da2698",
+       "edit": ""
+     },

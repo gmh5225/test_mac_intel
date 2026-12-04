@@ -1,36 +1,17 @@
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index 3229de51acc28d61bd2718d2eb74da066abc7a5a..6d68000454bfc8887777f7c84450697d167e4bbc 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -479,6 +479,11 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 		}
+diff --git a/arch/ARM/ARMFormattedChar.c b/arch/ARM/ARMFormattedChar.c
+index 018f4cf924ff3dcb3e0bf274fbb76430ed55f1d4..ced8e7d9319f5abbcaf1bf86ab8dda94c58261f1 100644
+--- a/arch/ARM/ARMFormattedChar.c
++++ b/arch/ARM/ARMFormattedChar.c
+@@ -51,6 +51,12 @@ void ARM_formatImm12Prefix(SStream *O, const char *fmt,
+ 		SStream_concat(O, fmt, separator, tag);
+ 		return;
  	}
- 
-+#if defined(RISCV_MIXED_ALIAS_PRINT) && defined(CAPSTONE_USE_SYS_DYN_MEM)
-+	/* Output callbacks can change options while the text is being produced. */
-+	const bool builtin_output = cs_vsnprintf == cs_default_vsnprintf &&
-+		cs_mem_malloc == malloc && cs_mem_free == free;
-+#endif
- 	if (isRealSyntax(MI)) {
- 		printInstruction(MI, MI->address, O);
- 	} else {
-@@ -520,6 +525,19 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 					isUncompressedRealDetail(MI)) ||
- 				       (isAliasSyntax(MI) && isAliasDetail(MI));
- 
-+#if defined(RISCV_MIXED_ALIAS_PRINT) && defined(CAPSTONE_USE_SYS_DYN_MEM)
-+	if (!textAndDetailModesMatch && builtin_output && !O->is_closed &&
-+	    !MCInst_isAlias(MI)) {
-+		/* A failed alias lookup printed the canonical expansion. When both
-+		 * passes select the same MCInst, its operands already contain the
-+		 * requested detail. A real-detail request takes precedence. */
-+		const MCInst *printed = textReal ? MI : MIUncompressed;
-+		if (isRealDetail(MI))
-+			textAndDetailModesMatch = printed == MI;
-+		else if (isUncompressedRealDetail(MI))
-+			textAndDetailModesMatch = printed == MIUncompressed;
++	if (!tag[0] && !O->is_closed && !O->markup_stream &&
++	    O->index < sizeof(O->buffer) - 2) {
++		memcpy(O->buffer + O->index, ", ", sizeof(", "));
++		O->index += 2;
++		return;
 +	}
-+#endif
- 	if (detail_is_set(MI) && !textAndDetailModesMatch
- #ifdef CAPSTONE_RISCV_ONLY
- 	    /* Both passes select the same canonical instruction when neither
+ 	SStream_concat2(O, separator, tag);
+ }
+ #endif

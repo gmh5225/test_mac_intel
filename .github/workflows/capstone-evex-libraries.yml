@@ -1,7 +1,7 @@
-name: Recheck RISC-V printer initialization on the released Capstone image across 178 real workload comparisons
+name: Time ARM imm12 separators with identical caller bytes on full real programs across six architectures
 on:
   push:
-    branches: [codex/rebased-riscv-printer-programs]
+    branches: [codex/arm-prefix-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: rebased-riscv-printer-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: arm-prefix-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
