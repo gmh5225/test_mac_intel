@@ -1,7 +1,7 @@
-name: Regenerate CORE-V fixed fields from the NeverSight TableGen fork
+name: Verify regenerated RISC-V table and direct decoders from the exact fork source
 on:
   push:
-    branches: [codex/corev-tablegen-constraints]
+    branches: [codex/corev-decoder-regeneration]
 permissions:
   contents: read
 jobs:
