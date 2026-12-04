@@ -1,16 +1,47 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 5d6ce894314158dfe6b419d86181d83b44efdb32..0558d389bbe03ae0fda0b2b9153a74e8afb613d5 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1204,6 +1204,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set(capstone_vex3_memory_output ON)
-+        # x86 and MIPS use dedicated initialization above the generic reader.
-+        # ARM, AArch64, PowerPC and RISC-V construct all active operands.
-+        set(capstone_storage_source "$<$<CONFIG:Release>:${CMAKE_CURRENT_SOURCE_DIR}/MCInstStorage.c>")
-+        set_property(SOURCE cs.c MCInstStorage.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_MIXED_CONSTRUCTED_OPERANDS>")
-         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
-         if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+diff --git a/MCInst.h b/MCInst.h
+index 53f53effe1add560ca2e9af5d177bd3ef201c3ba..065d81ecf1229f9030893afbf6f64f8989f99e76 100644
+--- a/MCInst.h
++++ b/MCInst.h
+@@ -215,10 +215,8 @@ CS_MCINST_INLINE void MCOperand_CreateImm0(MCInst *mcInst, int64_t Val)
+ 	op->ImmVal = Val;
+ }
+ 
+-/* Callers that construct every operand before reading it may leave unused
+- * slots untouched. MCInst_Init retains complete initialization. */
+-static inline void MCInst_InitStorage(MCInst *inst, cs_arch arch,
+-				      bool clear_operands)
++/* Clear the metadata, the reserved operand and optionally all operand slots. */
++static inline void MCInst_ClearStorage(MCInst *inst, bool clear_operands)
+ {
+ 	if (clear_operands) {
+ 		memset(inst, 0, sizeof(*inst));
+@@ -232,6 +230,14 @@ static inline void MCInst_InitStorage(MCInst *inst, cs_arch arch,
+ 	}
+ 	/* All zero-valued defaults are established by the clear above. */
+ 	memset(inst->tied_op_idx, -1, sizeof(inst->tied_op_idx));
++}
++
++/* Callers that construct every operand before reading it may leave unused
++ * slots untouched. MCInst_Init retains complete initialization. */
++static inline void MCInst_InitStorage(MCInst *inst, cs_arch arch,
++				      bool clear_operands)
++{
++	MCInst_ClearStorage(inst, clear_operands);
+ 
+ 	// Set default assembly dialect.
+ 	switch (arch) {
+diff --git a/cs.c b/cs.c
+index 2139da4b12c4adfef22be4b08767692759ff6740..20cb822439583e7db144cee1edca41b7c4cd1f01 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1168,8 +1168,8 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 	} else
+ #endif
+ #ifdef CAPSTONE_MIXED_INLINE_STORAGE
+-	/* MIPS, ARM, AArch64, PowerPC and RISC-V share these operand defaults. */
+-	MCInst_InitStorage(&mci, handle->arch, false);
++	/* These five backends also share the zero-initialized assembler dialect. */
++	MCInst_ClearStorage(&mci, false);
+ #else
+ #ifdef CAPSTONE_HAS_MIPS
+ 	if (handle->arch == CS_ARCH_MIPS)

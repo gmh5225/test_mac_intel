@@ -1,35 +1,37 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index b1aaa5addaa401788665af441ce2624e0a9d171b..5d6ce894314158dfe6b419d86181d83b44efdb32 100644
+index 5d6ce894314158dfe6b419d86181d83b44efdb32..244d1f46348303536e5ec362396ee27caf467774 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1200,6 +1200,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
-     endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-+    set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
+@@ -1204,6 +1204,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
          set(capstone_vex3_memory_output ON)
++        # All five non-x86 backends here construct their operands before use.
++        set_property(SOURCE cs.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_MIXED_INLINE_STORAGE>")
          set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index 6d55574b293f5d65cd0fb922275ff664168e3c86..a9742659f22d8dc1d93e0b322e39dd5857fff94b 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -451,7 +451,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 	MI->flat_insn->usesAliasDetails = usesAliasDetails;
- 
- 	MCInst Uncompressed;
--#ifdef CAPSTONE_RISCV_ONLY
-+#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_ALIAS_PRINT)
- 	/* Only the 16-bit decoder can produce an opcode with an expansion. */
- 	const bool can_expand = MI->flat_insn->size == 2;
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
+         if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+diff --git a/cs.c b/cs.c
+index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..2139da4b12c4adfef22be4b08767692759ff6740 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1167,6 +1167,10 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 		MCInst_InitX86(&mci);
+ 	} else
+ #endif
++#ifdef CAPSTONE_MIXED_INLINE_STORAGE
++	/* MIPS, ARM, AArch64, PowerPC and RISC-V share these operand defaults. */
++	MCInst_InitStorage(&mci, handle->arch, false);
++#else
+ #ifdef CAPSTONE_HAS_MIPS
+ 	if (handle->arch == CS_ARCH_MIPS)
+ 		/* MIPS constructs each MCOperand before reading it. The public
+@@ -1213,6 +1217,7 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 	MCInst_InitConstructedOperands(&mci, handle->arch);
  #else
-@@ -508,7 +508,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 		}
- 	}
- 
--#ifdef CAPSTONE_RISCV_ONLY
-+#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_ALIAS_PRINT)
- 	/* Group construction and operand compaction only consume detail. */
- 	if (!detail_is_set(MI)) {
- 		RISCV_set_alias_id(MI, O);
+ 	MCInst_Init(&mci, handle->arch);
++#endif
+ #endif
+ 	mci.csh = handle;
+ 	mci.address = insn->address;
