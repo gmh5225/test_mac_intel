@@ -1,24 +1,26 @@
 diff --git a/arch/X86/X86VectorRegisterWriter.h b/arch/X86/X86VectorRegisterWriter.h
-index 9c434eac622b458599125b50be19936fd4f3c8c9..3ea6b4e1fe4318499f537ec23e9668c97160d47e 100644
+index 9c434eac622b458599125b50be19936fd4f3c8c9..ff103bad007150476aaa717f021a0c43f81abf2a 100644
 --- a/arch/X86/X86VectorRegisterWriter.h
 +++ b/arch/X86/X86VectorRegisterWriter.h
-@@ -7,6 +7,15 @@
+@@ -7,6 +7,17 @@
  static char *writeVectorRegister(char *out, unsigned length_code,
  				 unsigned number)
  {
 +#ifdef X86_VEX_MEMORY_REGISTER_NAMES
-+	/* VEX addresses registers 0 through 15. For 10 through 15 the
-+	 * first decimal digit is always one. Both stores stay in the name. */
++	/* Copy the last four bytes of the VEX register name. For a
++	 * single digit, the width letter replaces the leading space. */
++	static const char tails[] =
++		" mm0 mm1 mm2 mm3 mm4 mm5 mm6 mm7"
++		" mm8 mm9mm10mm11mm12mm13mm14mm15";
 +	const unsigned two_digits = number >= 10;
-+	memcpy(out, "xmm1", 4);
++	memcpy(out + two_digits, tails + 4 * number, 4);
 +	out[0] = "xy"[length_code];
-+	out[3 + two_digits] = (char)('0' + number - 10 * two_digits);
 +	return out + 4 + two_digits;
 +#else
  	*out++ = "xyz"[length_code];
  	*out++ = 'm';
  	*out++ = 'm';
-@@ -14,6 +23,7 @@ static char *writeVectorRegister(char *out, unsigned length_code,
+@@ -14,6 +25,7 @@ static char *writeVectorRegister(char *out, unsigned length_code,
  		*out++ = (char)('0' + number / 10);
  	*out++ = (char)('0' + number % 10);
  	return out;

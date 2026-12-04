@@ -1,23 +1,19 @@
-diff --git a/arch/X86/X86VectorRegisterWriter.h b/arch/X86/X86VectorRegisterWriter.h
-index 3ea6b4e1fe4318499f537ec23e9668c97160d47e..ff103bad007150476aaa717f021a0c43f81abf2a 100644
---- a/arch/X86/X86VectorRegisterWriter.h
-+++ b/arch/X86/X86VectorRegisterWriter.h
-@@ -8,12 +8,14 @@ static char *writeVectorRegister(char *out, unsigned length_code,
- 				 unsigned number)
- {
- #ifdef X86_VEX_MEMORY_REGISTER_NAMES
--	/* VEX addresses registers 0 through 15. For 10 through 15 the
--	 * first decimal digit is always one. Both stores stay in the name. */
-+	/* Copy the last four bytes of the VEX register name. For a
-+	 * single digit, the width letter replaces the leading space. */
-+	static const char tails[] =
-+		" mm0 mm1 mm2 mm3 mm4 mm5 mm6 mm7"
-+		" mm8 mm9mm10mm11mm12mm13mm14mm15";
- 	const unsigned two_digits = number >= 10;
--	memcpy(out, "xmm1", 4);
-+	memcpy(out + two_digits, tails + 4 * number, 4);
- 	out[0] = "xy"[length_code];
--	out[3 + two_digits] = (char)('0' + number - 10 * two_digits);
- 	return out + 4 + two_digits;
- #else
- 	*out++ = "xyz"[length_code];
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index f339e92c0bb15f84d1f49e74d2f388561c0588dc..aed5faedea2e08061800cfebfa3f581b9e160260 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -55,12 +55,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 		}
+ 		x->disp = displacement;
+ 		x->op_count = 3;
+-		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
+-						 X86_REG_ZMM0 };
++		const x86_reg first = ll ? X86_REG_YMM0 : X86_REG_XMM0;
+ 		for (unsigned i = 0; i < 2; ++i) {
+ 			cs_x86_op *op = &x->operands[i];
+ 			op->type = X86_OP_REG;
+-			op->reg = (x86_reg)(bases[ll] + (i ? src : dst));
++			op->reg = (x86_reg)(first + (i ? src : dst));
+ 			op->size = (uint8_t)(16 << ll);
+ 			op->access = (cs_ac_type)row->access[i];
+ 		}

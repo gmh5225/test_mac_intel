@@ -26,6 +26,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
+        known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
+        if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
+        member='X86Vex3MemoryOutput.c.o'
+        obj=w/'measured-vector.o';obj.write_bytes(sp.check_output(['ar','p',lib,member]))
+        save('vex-object-'+tag,dict(sha=sha(obj),symbols=get('nm','-an',obj).splitlines(),disassembly=get('objdump','-dwr',obj).splitlines()))
+        obj.unlink()
+
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
