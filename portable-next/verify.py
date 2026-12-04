@@ -69,7 +69,7 @@ try:
                 generator=w/'ff-generate';run('clang++','-std=c++17','-O2','-I',src,'-I',src/'include',src/'suite/synctools/x86_simple_output.cpp',b/'libcapstone.a','-o',generator)
                 table=sp.check_output([generator,'--indirect-memory'])
                 assert table==(src/'arch/X86/X86GenIndirectMemory.inc').read_bytes()
-                assert table.count(b'\\n\\t{ ')=={'base':2,'entry':3,'records':4}[tag]
+                assert sum(line.lstrip().startswith(b'{ ') for line in table.splitlines())=={'base':2,'entry':3,'records':4}[tag]
                 save('generator-'+tag,dict(sha256=sha(table)))
             rows[shape]=dict(signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
