@@ -1,7 +1,7 @@
-name: Separate library and caller profile optimization for both Capstone and iced on identical verified workloads
+name: Compare complete text materialization and every-byte digests for both formatters under matched compiler profiles
 on:
   push:
-    branches: [codex/compiler-profile-ownership]
+    branches: [codex/full-text-observer]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: compiler-profile-ownership-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: full-text-observer-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

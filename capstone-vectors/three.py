@@ -60,6 +60,18 @@ def group(r,w,base,build,lib,rust_lib,flags,save,manifest,cases):
     cm=shutil.which('llvm-profdata-'+clang_major) or shutil.which('llvm-profdata')
     assert cm and ('LLVM version '+clang_major+'.' in get(cm,'--version') or 'version '+clang_major+'.' in get(cm,'--version'))
     save('toolchains',dict(rust=get('rustc','-vV'),clang=get('clang','--version'),rust_merge=get(rust_merge,'--version'),clang_merge=get(cm,'--version')))
+    shutil.copyfile(original,w/'score-prior')
+    shutil.copyfile(r/'observed.cpp',w/'driver.cpp')
+    shutil.copyfile(r/'observed.rs',w/'adapter'/'iced.rs')
+    sink=w/'text_observer.o'
+    run('clang','-std=c11','-O2','-c',r/'text_observer.c','-o',sink)
+    run('clang','-std=c11','-O2','-DOBSERVER_TEST',r/'text_observer.c','-o',w/'observer-test')
+    run(w/'observer-test')
+    flags=[*flags,sink]
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',w/'driver.cpp','-o',w/'driver.o')
+    built=build_rust('')
+    rust_lib=w/'observed-iced.a';shutil.copyfile(built,rust_lib)
+    link(original,ref,rust_lib)
     c_raw=w/'c-raw';r_raw=w/'r-raw';c_raw.mkdir();r_raw.mkdir()
     c_inst=build_c('-fprofile-generate='+str(c_raw))
     cexe=w/'train-capstone';capi=w/'train-public'
@@ -80,23 +92,28 @@ def group(r,w,base,build,lib,rust_lib,flags,save,manifest,cases):
         name=row['name'];bits=32 if row['arch']=='i386' else 64
         for mode in (0,1,2):
             for engine in (('capstone','private','iced','fast') if mode else ('capstone','private','iced')):
-                args=[engine,mode,2,w/(name+'.text'),w/(name+'.ranges'),bits]
                 selected=cexe if engine in ('private','capstone') else rexe
-                val=list(map(int,get('setarch',platform.machine(),'-R',selected,*map(str,args),env=dict(os.environ,LLVM_PROFILE_FILE=str((c_raw if selected==cexe else r_raw)/'%m.profraw'))).split()))[2:];assert val==visit(original,args)[2:]
-                traces[name+'/'+engine+'/'+str(mode)]=val
-                if selected==rexe:
-                    # The C++ caller times both libraries. Train its traversal on
-                    # the identical iced inputs too, with Rust instrumentation off.
-                    out=list(map(int,get('setarch',platform.machine(),'-R',cexe,*map(str,args),env=dict(os.environ,LLVM_PROFILE_FILE=str(c_raw/'%m.profraw'))).split()))[2:]
-                    assert out==val
-                    traces[name+'/cpp-'+engine+'/'+str(mode)]=out
+                args=[engine,mode,2,w/(name+'.text'),w/(name+'.ranges'),bits]
+                prior=visit(w/'score-prior',args)[2:]
+                for kind in (range(4) if mode else (0,)):
+                    command=[*args,kind]
+                    val=list(map(int,get('setarch',platform.machine(),'-R',selected,*map(str,command),
+                                         env=dict(os.environ,LLVM_PROFILE_FILE=str((c_raw if selected==cexe else r_raw)/'%m.profraw'))).split()))[2:]
+                    assert val==visit(original,command)[2:]
+                    assert val[:-1]==prior[:-1] and ((val[-1]==prior[-1]) if kind<3 else (val[-1]!=prior[-1]))
+                    key='/'.join((name,engine,str(mode),str(kind)))
+                    traces[key]=val
+                    if selected==rexe:
+                        other=list(map(int,get('setarch',platform.machine(),'-R',cexe,*map(str,command),
+                                               env=dict(os.environ,LLVM_PROFILE_FILE=str(c_raw/'%m.profraw'))).split()))[2:]
+                        assert other==val;traces['cpp/'+key]=other
     for row in public:
         if row['command']!='sort':continue
         for mode in range(3):
             args=[row['target'],row['path'],mode,2,row['address']]
             val=visit(capi,args)[2:];assert val==visit(api,args)[2:]
             traces[row['target']+'/public/'+str(mode)]=val
-    assert len(traces)==111
+    assert len(traces)==327
     profiles={}
     for tool,label,raw in [(cm,'capstone',c_raw),(rust_merge,'iced',r_raw)]:
         bins=list(raw.glob('*.profraw'));assert bins and sum(x.stat().st_size for x in bins)>0
@@ -107,5 +124,5 @@ def group(r,w,base,build,lib,rust_lib,flags,save,manifest,cases):
     trained_c=build_c('-fprofile-use='+str(w/'capstone.profdata')+' -Werror=profile-instr-out-of-date')
     trained_r=build_rust('-Cprofile-use='+str(w/'iced.profdata'))
     assert sha(trained_c)!=sha(ref) and sha(trained_r)!=sha(rust_lib)
-    from matrix import collect
-    collect(r,w,base,ref,trained_c,rust_lib,trained_r,host,flags,source,manifest,cases,save)
+    from measure_outputs import collect
+    collect(r,w,base,ref,trained_c,trained_r,original,flags,source,manifest,cases,save)
