@@ -1,7 +1,7 @@
-name: Measure architecture-owned i386 syntax selection with a live text gate on whole PE32 libraries
+name: Isolate i386 reader dispatch from option setter placement in 11 complete PE32 libraries
 on:
   push:
-    branches: [codex/i386-live-route-holdout]
+    branches: [codex/i386-setter-placement]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-live-route-holdout-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-setter-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

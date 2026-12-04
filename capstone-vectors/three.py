@@ -20,6 +20,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
+        if tag=='entry':
+            keep=w/'direct-consumer';keep.mkdir()
+            (keep/'X86Vex32Output.c.o').write_bytes(sp.check_output(['ar','p',lib,'X86Vex32Output.c.o']))
         extra={'X86AbsoluteRead32.c.o'} if tag!='base' else set()
         assert set(objs)==set(ref)|extra
         delta=sorted(extra|{n for n in ref if objs[n]!=ref[n]})
@@ -77,6 +80,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         row=json.loads(get(exe,w/'base.so',w/(tag+'.so'),'options'));assert row['records']==28375 and row['callback_events']==6 and row['reentrant_details']
         verified[tag]=row
     save('split-validation',verified)
+    import hybrid
+    hybrid.measure(r,w,base,lib,ice_lib,flags,images,save)
     from extensions import measure
     measure(r,w,base,save,isa)
     save('complete',dict(complete=True,source=src,isa=isa,images=images))
