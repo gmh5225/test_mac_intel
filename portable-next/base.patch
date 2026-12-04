@@ -1,15 +1,21 @@
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index f339e92c0bb15f84d1f49e74d2f388561c0588dc..300c140533be669fd9f8ceb99b33f847282cd0a8 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -44,7 +44,9 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 		d->groups_count = row->group_count;
- 		memcpy(d->groups, row->groups, sizeof(row->groups));
- 		cs_x86 *x = &d->x86;
--		memcpy(x->opcode, code, prefix);
-+		/* VEX has two or three prefix bytes. */
-+		memcpy(x->opcode, code, 2);
-+		x->opcode[prefix - 1] = code[prefix - 1];
- 		x->rex = (uint8_t)rex;
- 		x->addr_size = 8;
- 		x->modrm = code[prefix + 1];
+diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
+index a9742659f22d8dc1d93e0b322e39dd5857fff94b..3229de51acc28d61bd2718d2eb74da066abc7a5a 100644
+--- a/arch/RISCV/RISCVInstPrinter.c
++++ b/arch/RISCV/RISCVInstPrinter.c
+@@ -457,8 +457,6 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
+ #else
+ 	const bool can_expand = true;
+ #endif
+-	if (can_expand)
+-		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
+ 	MCInst *MIUncompressed = MI;
+ 	bool is_uncompressed = false;
+ 
+@@ -470,6 +468,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
+ 		// uncompressed instruction in case of returning true
+ 		// False means no side effect happened
+ 		// (LLVM doesn't have an API for doing a pure check)
++		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
+ 		if (uncompressInst(&Uncompressed, MI)) {
+ 			MIUncompressed = &Uncompressed;
+ 			Uncompressed.address = MI->address;

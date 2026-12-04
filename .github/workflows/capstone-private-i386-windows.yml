@@ -1,7 +1,7 @@
-name: Verify RISC-V printer scratch initialization in 31 builds with Debian text, alias and detail modes and complete output records
+name: Verify full-width prefixed formatting across Linux macOS and Windows using all AArch64 add and subtract immediates
 on:
   push:
-    branches: [codex/riscv-printer-configurations]
+    branches: [codex/prefixed-number-configs]
 permissions:
   contents: read
 jobs:
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 8791a05a773cf8247ccd315b769b90b877aff925
+          ref: 190ad06625cf61ecfe65159ca78df3f9104f88da
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: riscv-printer-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: prefixed-number-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

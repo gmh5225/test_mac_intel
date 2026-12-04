@@ -1,25 +1,17 @@
 {
-  "checkout": "8791a05a773cf8247ccd315b769b90b877aff925",
-  "input": {
-    "text": "52cbe7898e718dbeba718093bd129817eb8e150b07e584675386b2705c2a54fc",
-    "binary": "c30da41db42a4287e26d7f32c4f9751dff386eeb2e3faf22a7a3026c02b18a62",
-    "bytes": 16896,
-    "address": 7952,
-    "package": "47b00d78d09c7921296f1b849cd04e5cdda7fd948abf17d8659efb906ac386d7",
-    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_riscv64.deb"
-  },
+  "checkout": "190ad06625cf61ecfe65159ca78df3f9104f88da",
   "stages": {
     "base": {
-      "commit": "190ad06625cf61ecfe65159ca78df3f9104f88da",
-      "tree": "2dce60cc38903ffe5c70bf2d988dc1e39c4b6614",
-      "from_tree": "a20c7ac0a7ea736f21de5a9eea25f01b084382ab",
-      "sha256": "9810039c0287cd19a47b6073d3fb5aa943d20f7b6b9bd98c897d825c344185a0"
-    },
-    "candidate": {
       "commit": "83dd0bea2392cb649aa26dda0fd2a97f3d384edc",
       "tree": "82cfd7fb55610af6af75f215f90b9d86990f5888",
       "from_tree": "2dce60cc38903ffe5c70bf2d988dc1e39c4b6614",
       "sha256": "ecd1cfedd26fdc2b7c14cfd3072bc1e4281a30c86570cbc7edbd3c06ff326f74"
+    },
+    "candidate": {
+      "commit": "46b5855fb3f1d1367c7383fc9e2d82b8d4de0af0",
+      "tree": "fea3a83e305d574c2c175c1d6aa3c6e085263d45",
+      "from_tree": "82cfd7fb55610af6af75f215f90b9d86990f5888",
+      "sha256": "85693fb7447aa3c6ab31c0eff42350bf8afc6a8e336a8d394ea4a13172cbb174"
     }
   }
 }
