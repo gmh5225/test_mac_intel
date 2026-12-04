@@ -1,44 +1,56 @@
 from pathlib import Path
-from bisect import bisect_right
-from elftools.elf.elffile import ELFFile
-import hashlib,json,os,subprocess as sp
+from collections import Counter
+import hashlib, json, os, random, subprocess as sp
+from costs import events,parse
 
 def group(r,w,base,build,lib,ice_lib,flags,save,manifest,cases):
-    exe=w/'runner';sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    ref=json.loads((r/'record-reference.json').read_bytes());src=json.loads((r/'source.json').read_bytes())['base']
+    exe=w/'runner'
+    sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
+    ref=json.loads((r/'record-reference.json').read_bytes())
+    src=json.loads((r/'source.json').read_bytes())['base']
     assert sha(exe)==ref['score_program'] and sha(lib)==ref['archive']
     assert sp.check_output(['git','-C',base,'write-tree'],text=True).strip()==src['tree']
-    with exe.open('rb') as fd:
-        elf=ELFFile(fd);assert elf['e_type']=='ET_EXEC'
-        funcs=sorted((s['st_value'],s['st_size'],s.name) for s in elf.get_section_by_name('.symtab').iter_symbols() if s['st_info']['type']=='STT_FUNC' and s['st_size'])
-    starts=[v[0] for v in funcs]
-    def frame(pc):
-        if pc==1:return ['<shared-library>',0]
-        i=bisect_right(starts,pc)-1
-        if i>=0 and funcs[i][0]+funcs[i][1]>pc:return [funcs[i][2],pc-funcs[i][0]]
-        return ['<unresolved>',pc]
-    observer=w/'lengths.so';sp.run(['clang','-std=c11','-Werror','-O2','-fPIC','-shared','-fno-builtin-strlen',r/'lengths.c','-ldl','-o',observer],check=True)
-    rows={}
-    for name in ('libmvec-amd64','openssl-ifma','jpeg-avx2-i386','libssl3t64-i386','putty-32-0.85','putty-64-0.85'):
-        _,data,index,bits=cases[name+'/0']
-        for mode in ('1','2'):
-            for api in ('private','capstone','fast'):
-                obs=[];oracles=[]
+    epoch=w/'epochs.so'
+    sp.run(['clang','-std=c11','-Werror','-shared','-fPIC','-O2',r/'epoch.c','-ldl','-o',epoch],check=True)
+    modes=(1,3,4,2)
+    rows={};bench={}
+    def observe(args):return list(map(int,sp.check_output(args,text=True).split()))
+    for name in ('libmvec-amd64','openssl-ifma','jpeg-avx2-i386'):
+        _,raw,idx,bits=cases[name+'/0']
+        for api in ('private','capstone','fast'):
+            oracles={};samples=[]
+            def command(mode,reps):return [exe,api,str(mode),str(reps),raw,idx,str(bits)]
+            for m in modes:
+                snapshots=[];answers=[]
                 for n in (1,2):
-                    args=[exe,api,mode,str(n),data,index,bits]
-                    want=list(map(int,sp.check_output(args,text=True).split()))[2:]
-                    path=w/'sites.tsv';z=sp.run(args,capture_output=True,text=True,env=dict(os.environ,LD_PRELOAD=str(observer),DECODER_LENGTH_SITES=str(path)))
-                    assert z.returncode==0 and list(map(int,z.stdout.split()))[2:]==want,(name,api,mode,z.returncode,z.stderr[-700:])
-                    obs.append({int(k,16):[int(c),int(b)] for k,c,b in (l.split() for l in path.read_text().splitlines())});path.unlink();oracles.append(want)
-                assert oracles[1][:2]==[2*v for v in oracles[0][:2]] and oracles[0][0]>0
-                first,second=obs;sites=[]
-                for pc in first.keys()|second.keys():
-                    hits,size=(b-a for a,b in zip(first.get(pc,(0,0)),second.get(pc,(0,0))))
-                    assert hits>=0 and size>=0
-                    if hits:sites.append(dict(pc=hex(pc),frame=frame(pc),calls=hits,bytes=size))
-                if api!='fast':assert sum(v['calls'] for v in sites)>=2*oracles[0][0]
-                rows[name+'/'+mode+'/'+api]=dict(oracle=oracles[0],sites=sorted(sites,key=lambda v:(-v['calls'],v['pc'])),text=sha(data),ranges=sha(index))
-                save('lengths',rows)
-    assert len(rows)==36
+                    args=command(m,n);want=observe(args)[2:];answers.append(want)
+                    pf=w/'step.callgrind'
+                    run=sp.run(['valgrind','--tool=callgrind','--instr-atstart=no','--dump-instr=yes','--dump-line=no','--compress-strings=no','--compress-pos=no','--cache-sim=yes','--branch-sim=yes','--callgrind-out-file='+str(pf),*args],
+                               env=dict(os.environ,LD_PRELOAD=str(epoch)),text=True,capture_output=True,timeout=600)
+                    assert run.returncode==0 and 'decoder-profile-edges=2' in run.stderr and list(map(int,run.stdout.split()))[2:]==want,(name,api,m,run.stderr[-600:])
+                    second=pf.with_name(pf.name+'.1');snapshots.append(parse(second,exe));second.unlink();pf.unlink()
+                assert answers[1][:2]==[2*v for v in answers[0][:2]]
+                (total1,f1,c1),(total2,f2,c2)=snapshots
+                totals={e:total2[e]-total1[e] for e in events}
+                functions={n:{e:f2[n][e]-f1[n][e] for e in events} for n in f1.keys()|f2.keys()}
+                assert all(sum(v[e] for v in functions.values())==totals[e] for e in events)
+                perfunc={n:v for n,v in functions.items() if v['Ir']}
+                calls={n:c2[n]-c1[n] for n in c1.keys()|c2.keys() if c2[n]>c1[n] and any(s in n for s in ('cs_regs_access','X86_reg_access','instruction_info','iced_run'))}
+                rows[f'{name}/{api}/{m}']=dict(oracle=answers[0],totals=totals,functions=perfunc,calls=calls,text=sha(raw),ranges=sha(idx))
+                save('counters',rows)
+                elapsed=observe(command(m,8));samples.append(elapsed[0]/8)
+            reps=max(2,min(2048,round(55000000/min(samples))))
+            observed={}
+            for b in range(19):
+                order=list(modes);random.Random(68100+b).shuffle(order)
+                block={}
+                for m in order:
+                    result=observe(command(m,reps))
+                    if m not in oracles:oracles[m]=result[2:]
+                    assert oracles[m]==result[2:] and result[2]==reps*rows[f'{name}/{api}/{m}']['oracle'][0]
+                    block[m]=result[:2]
+                observed[b]=block
+            bench[name+'/'+api]=dict(replays=reps,blocks=observed,oracles=oracles)
+            save('native-stages',bench)
+    assert len(rows)==36 and len(bench)==9
     save('complete',dict(complete=True,archive=sha(lib),executable=sha(exe),source=src))
-
