@@ -1,15 +1,13 @@
 from pathlib import Path
 import json
-p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());m=rd(p/'source.json');r=rd(p/'native-run.json');assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};configs=0;fixed=0
+p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());s=rd(p/"source.json");run=rd(p/"native-run.json")
+assert run["conclusion"]=="success" and run["head_sha"]==(p/"native-revision.txt").read_text().strip()
+hosts={};configs=debug=0
 for h in (p/'native').iterdir():
-    q=rd(h/'complete.json');assert q['complete'] and q['source']==m and rd(h/'cleanup.json')['removed']
-    by=q['results'];assert by['base']==by['entry']==by['records']
-    for name,z in by['base'].items():
-        assert set(z['records'])==({'public','fixed'} if '-static' in name else {'public'})
-        if '-static' in name:fixed+=1
-        assert all(v[0]>0 and v[4]>0 and (v[1]>0 or q['profile']=='reduced') for v in z['records'].values())
-        configs+=1
-    hosts[h.name]=q
-assert len(hosts)==8 and configs==31 and fixed>15
-(p/'decision.json').write_text(json.dumps(dict(complete=True,source=m,run=r,hosts=hosts,configurations=configs,fixed_configurations=fixed),indent=2)+'\n')
+    q=rd(h/'complete.json');cl=rd(h/'cleanup.json')
+    assert q['complete'] and q['source']==s and cl['removed'] and q['results']['base']==q['results']['mapped']
+    for name,rec in q['results']['base'].items():
+        z=rec['records'];assert z[0]==353920 and 0<z[1]<z[0];configs+=1;debug+=name.endswith(('-debug','-relwithdebinfo'))
+    hosts[h.name]=dict(q,cleanup=cl)
+assert len(hosts)==8 and configs==31 and debug==4
+(p/'decision.json').write_text(json.dumps(dict(complete=True,source=s,run=run,hosts=hosts,configurations=configs,debug_or_relwithdebinfo=debug),indent=2)+'\n')

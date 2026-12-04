@@ -6,22 +6,22 @@ sha=lambda b:hashlib.sha256(b).hexdigest()
 def run(*a):sp.run(a,check=True)
 def get(*a):return sp.check_output(a,text=True).strip()
 def save(k,z):(ev/(k+'.json')).write_text(json.dumps(z,indent=2)+'\n')
-def compile_client(b,kind,file,stem,private=False):
+def compile_client(b,kind,file,stem):
     if os.name=='nt':
         exe=b/(stem+'-'+kind+'.exe');runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
-        run('cl','/nologo','/std:c11','/O2',*(['/DFIXED_ITER'] if private else []),runtime,'/I'+str(src/'include'),file,b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
+        run('cl','/nologo','/std:c11','/O2',runtime,'/I'+str(src/'include'),file,b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
     else:
         exe=b/(stem+'-'+kind)
         lib=b/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
-        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2',*(['-DFIXED_ITER'] if private else []),'-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
+        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
     return exe
 def measure(b,kind):
-    result={}
-    for private in ([False,True] if kind=='static' else [False]):
-        name='fixed' if private else 'public';exe=compile_client(b,kind,r/'records.c',name,private)
-        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(15-row[3])*11*8*256*3 and 0<=row[1]<=row[0] and row[4]==15-row[3] and row[5]>0 and row[1]>0,(name,row)
-        result[name]=row
-    return result
+    unit=compile_client(b,kind,src/'tests/unit/ppc_register_syntax.c','syntax')
+    run(unit)
+    exe=compile_client(b,kind,r/'portable.c','ppc')
+    z=list(map(int,get(exe).split()))
+    assert len(z)==4 and z[0]==353920 and 0<z[1]<z[0] and (z[2]==0 if profile=='diet' else z[2]>0),z
+    return z
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
 w=Path(tempfile.mkdtemp());results={}
 try:
@@ -39,22 +39,19 @@ try:
         if linux and profile=='clang':shapes+=('mixed-static-debug','mixed-static-relwithdebinfo')
         for shape in shapes:
             config={'debug':'Debug','relwithdebinfo':'RelWithDebInfo'}.get(shape.split('-')[-1],'Release')
-            b=w/shape;kind=shape.split('-')[1];archs=['X86'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
+            b=w/shape;kind=shape.split('-')[1];archs=['PPC'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
             run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCMAKE_BUILD_TYPE='+config,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if kind=='static' else 'OFF'),'-DCAPSTONE_BUILD_SHARED_LIBS='+('ON' if kind=='shared' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
             cmds=rd(b/'compile_commands.json')
             def carries(key):return sorted({Path(z['file']).name for z in cmds if key in z['command']})
             flags=carries('CAPSTONE_MIXED_CONSTRUCTED_OPERANDS')
             storage=any(Path(z['file']).name=='MCInstStorage.c' for z in cmds)
-            active=any(Path(z['file']).name=='X86MemoryFallback32.c' for z in cmds) and profile not in ('diet','reduced')
+            assert any(Path(z['file']).name=='PPCInstPrinter.c' for z in cmds)
             if tag!='base':
                 assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
-            abs_sources=carries('X86_I386_ABSOLUTE_READ')
-            selected=(tag=='records' and shape=='mixed-static' and profile=='clang' and linux and host=='x86_64' and config=='Release')
-            assert abs_sources==(['X86AbsoluteRead32.c','X86RegisterFallback32.c'] if selected else []),(host,profile,shape,config,tag,abs_sources)
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
             if tag!='base':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
-            rows[shape]=dict(records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+            rows[shape]=dict(records=z,flags=flags,storage=storage,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:

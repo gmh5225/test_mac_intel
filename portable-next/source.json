@@ -2,22 +2,16 @@
   "checkout": "268c0afa9f88a865a0d30b78ebe40029436f5b79",
   "stages": {
     "base": {
-      "commit": "268c0afa9f88a865a0d30b78ebe40029436f5b79",
-      "tree": "9c13f2796e205f360114daa9ca02d48af65c3e33",
+      "commit": "646e21e80553a6be4ff617d8d3ea20b769fc96b0",
+      "tree": "36b29ab3a4cc182cfc19cff862074881bb99ad7f",
       "from_tree": "9c13f2796e205f360114daa9ca02d48af65c3e33",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "sha256": "6f60b94cad8be29305567f65500ed26abda470a018aaf5ec9542985e5d95905d"
     },
-    "entry": {
-      "commit": "ec02c8e8249d2228bf9c721eaad6fd3cc35506a2",
-      "tree": "fb25c29e308257d29291341f29d3c28850ece98d",
-      "from_tree": "9c13f2796e205f360114daa9ca02d48af65c3e33",
-      "sha256": "9089e8c57e763b9006381e6d8b69271d90518eb79e4027f64b12e0bd8ee37655"
-    },
-    "records": {
-      "commit": "7e74b84cfdf7e81d6c1ad690baa609dff44e6327",
-      "tree": "4ef25ffbdaf00c9d40ebe7c60a60f2d04c54df07",
-      "from_tree": "fb25c29e308257d29291341f29d3c28850ece98d",
-      "sha256": "363cacffc4e1394a0549041ed0cee67d52a4c57b575fa51d4f6d268e1f11801a"
+    "mapped": {
+      "commit": "ce53b0c2e1ea992486291254a31e84d43178dd23",
+      "tree": "de0496a0335fe448a7cbdebce2f482c07217334c",
+      "from_tree": "36b29ab3a4cc182cfc19cff862074881bb99ad7f",
+      "sha256": "ad95070d5aa1677824dc167e3e62af193ebd977d71c066a670f34b8c2e911948"
     }
   }
 }
