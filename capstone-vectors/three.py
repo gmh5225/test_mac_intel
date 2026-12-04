@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86Vex3MemoryOutput.c.o']),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86DisassemblerDecoder.c.o']),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -28,12 +28,23 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
-        member='X86Vex3MemoryOutput.c.o'
+        member='X86DisassemblerDecoder.c.o'
         obj=w/'measured-vector.o';obj.write_bytes(sp.check_output(['ar','p',lib,member]))
-        save('vex-object-'+tag,dict(sha=sha(obj),symbols=get('nm','-an',obj).splitlines(),disassembly=get('objdump','-dwr',obj).splitlines()))
+        full=get('objdump','-dwr','--disassemble=decodeInstructionFull',obj).splitlines()
+        assert any('<decodeInstructionFull>:' in line for line in full)
+        save('full-operand-reader-'+tag,dict(sha=sha(obj),disassembly=full))
         obj.unlink()
 
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+    selected_reader=w/'selected-operands'
+    run('clang++','-std=c++17','-O2','-I',base/'include',r/'selected-operands.cpp','-ldl','-o',selected_reader)
+    checked={}
+    for tag in ('entry','records'):
+        for caller in ('cs_disasm_iter','measure_fixed_iterator'):
+            outcome=list(map(int,get(selected_reader,w/'base.so',w/(tag+'.so'),caller).split()))
+            assert len(outcome)==2 and outcome[0]==11943936 and 0<outcome[1]<outcome[0]
+            checked[tag+'/'+caller]=outcome
+    save('selected-operand-records',checked)
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}

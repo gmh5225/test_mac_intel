@@ -1,15 +1,179 @@
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index f339e92c0bb15f84d1f49e74d2f388561c0588dc..300c140533be669fd9f8ceb99b33f847282cd0a8 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -44,7 +44,9 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 		d->groups_count = row->group_count;
- 		memcpy(d->groups, row->groups, sizeof(row->groups));
- 		cs_x86 *x = &d->x86;
--		memcpy(x->opcode, code, prefix);
-+		/* VEX has two or three prefix bytes. */
-+		memcpy(x->opcode, code, 2);
-+		x->opcode[prefix - 1] = code[prefix - 1];
- 		x->rex = (uint8_t)rex;
- 		x->addr_size = 8;
- 		x->modrm = code[prefix + 1];
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..0573105a10a25be7bb6f7ab3a6b26c602b67e05f 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3074,6 +3074,22 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
+ 		return X86_SCAN_INVALID;
+ 	if (mcInst)
+ 		return readOperandsScan(insn, mcInst, size);
++#ifndef CAPSTONE_X86_REDUCE
++	/* The selected two-byte legacy forms use ordinary ModR/M operands.
++	 * Prefix validation is complete and none can carry a VSIB index. */
++	if (fullMCInst && insn->opcodeType == TWOBYTE &&
++	    insn->vectorExtensionType == TYPE_NO_VEX_XOP) {
++		const unsigned operands = insn->spec->operands;
++		switch (operands) {
++		case X86_OPERANDS_XMM_MEM:
++			insn->operands = x86OperandSets[operands];
++			return decodeLegacyXmmMem(insn, fullMCInst, size);
++		case X86_OPERANDS_MEM_XMM:
++			insn->operands = x86OperandSets[operands];
++			return decodeLegacyMemXmm(insn, fullMCInst, size);
++		}
++	}
++#endif
+ 	if (readOperands(insn) || finishDecodedInstruction(insn, true))
+ 		return X86_SCAN_INVALID;
+ 	return X86_SCAN_RAW_READY;
+diff --git a/arch/X86/X86GenLegacyTerminal.inc b/arch/X86/X86GenLegacyTerminal.inc
+index 5d103efe99c0bbef32bfdaf5752a2c4b371c1ffd..5c64b5a4eb5fd764cbc238ba62d6023fd0f51193 100644
+--- a/arch/X86/X86GenLegacyTerminal.inc
++++ b/arch/X86/X86GenLegacyTerminal.inc
+@@ -9758,6 +9758,46 @@ static int (*const x86LegacyFullHandlers[])(struct InternalInstruction *, MCInst
+ 	decodeLegacyFullShape81,
+ };
+ 
++#define X86_OPERANDS_XMM_MEM 30
++static int decodeLegacyXmmMem(struct InternalInstruction *insn, MCInst *mcInst, uint16_t *size)
++{
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_XMM) ||
++	    fixupRMOperand(insn, TYPE_M, ENCODING_RM))
++		return X86_SCAN_INVALID;
++	if (finishDecodedInstruction(insn, false))
++		return X86_SCAN_INVALID;
++	*size = (uint16_t)insn->length;
++	if (beginTranslation(mcInst, insn))
++		return X86_SCAN_INVALID;
++	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_XMM };
++	static const OperandSpecifier op1 = { ENCODING_RM, TYPE_M };
++	if (translateRegRegister(mcInst, &op0, insn, true))
++		return X86_SCAN_INVALID;
++	if (translateRM(mcInst, &op1, insn, true))
++		return X86_SCAN_INVALID;
++	return X86_DECODE_OPERANDS_READY;
++}
++#define X86_OPERANDS_MEM_XMM 169
++static int decodeLegacyMemXmm(struct InternalInstruction *insn, MCInst *mcInst, uint16_t *size)
++{
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRMOperand(insn, TYPE_M, ENCODING_RM) ||
++	    fixupRegisterOperand(insn, TYPE_XMM))
++		return X86_SCAN_INVALID;
++	if (finishDecodedInstruction(insn, false))
++		return X86_SCAN_INVALID;
++	*size = (uint16_t)insn->length;
++	if (beginTranslation(mcInst, insn))
++		return X86_SCAN_INVALID;
++	static const OperandSpecifier op0 = { ENCODING_RM, TYPE_M };
++	static const OperandSpecifier op1 = { ENCODING_REG, TYPE_XMM };
++	if (translateRM(mcInst, &op0, insn, true))
++		return X86_SCAN_INVALID;
++	if (translateRegRegister(mcInst, &op1, insn, true))
++		return X86_SCAN_INVALID;
++	return X86_DECODE_OPERANDS_READY;
++}
+ X86_DECODE_INLINE int scanLegacyPublicOperands(struct InternalInstruction *insn,
+ 		uint16_t *size, unsigned int handler)
+ {
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 85412678760b67527135477d685ff36d15aceb04..8984dd5822d7e234b586028320bf94889f1199ad 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -849,30 +849,36 @@ def emit_public_legacy_handlers(groups):
+     return lines
+ 
+ 
+-def emit_full_legacy_handlers(groups):
++def full_legacy_handler(name, read_ops, translations):
+     lines = []
+-    for (read_ops, translations), handler in groups.items():
+-        lines += [
+-            f"static int decodeLegacyFullShape{handler}(struct InternalInstruction *insn, MCInst *mcInst, uint16_t *size)",
+-            "{",
+-        ]
+-        calls = read_operand_calls(read_ops)
+-        if calls:
+-            lines += [
+-                "\tif (" + " ||\n\t    ".join(calls) + ")",
+-                "\t\treturn X86_SCAN_INVALID;",
+-            ]
++    lines += [
++        f"static int {name}(struct InternalInstruction *insn, MCInst *mcInst, uint16_t *size)",
++        "{",
++    ]
++    calls = read_operand_calls(read_ops)
++    if calls:
+         lines += [
+-            "\tif (finishDecodedInstruction(insn, false))",
+-            "\t\treturn X86_SCAN_INVALID;",
+-            "\t*size = (uint16_t)insn->length;",
+-            "\tif (beginTranslation(mcInst, insn))",
++            "\tif (" + " ||\n\t    ".join(calls) + ")",
+             "\t\treturn X86_SCAN_INVALID;",
+         ]
+-        lines += translation_body(
+-            translations, emit_operands="true", failure_result="X86_SCAN_INVALID"
+-        )
+-        lines += ["\treturn X86_DECODE_OPERANDS_READY;", "}"]
++    lines += [
++        "\tif (finishDecodedInstruction(insn, false))",
++        "\t\treturn X86_SCAN_INVALID;",
++        "\t*size = (uint16_t)insn->length;",
++        "\tif (beginTranslation(mcInst, insn))",
++        "\t\treturn X86_SCAN_INVALID;",
++    ]
++    lines += translation_body(
++        translations, emit_operands="true", failure_result="X86_SCAN_INVALID"
++    )
++    lines += ["\treturn X86_DECODE_OPERANDS_READY;", "}"]
++    return lines
++
++
++def emit_full_legacy_handlers(groups):
++    lines = []
++    for (read_ops, translations), handler in groups.items():
++        lines += full_legacy_handler(f"decodeLegacyFullShape{handler}", read_ops, translations)
+     lines += [
+         "static int (*const x86LegacyFullHandlers[])(struct InternalInstruction *, MCInst *, uint16_t *) = {",
+         "\tNULL,",
+@@ -882,6 +888,31 @@ def emit_full_legacy_handlers(groups):
+     return lines
+ 
+ 
++def emit_selected_sse_handlers(suffix):
++    # Reduced builds use the existing generic decoder for these forms.
++    if suffix:
++        return []
++    descriptors = read_sets(X86 / "X86GenDisassemblerTables.inc", include_duplicates=True)
++    reads = dict(read_specializations(suffix))
++    translations = dict(translation_specializations(suffix))
++    forms = [
++        ("XmmMem", "X86_OPERANDS_XMM_MEM", (
++            ("ENCODING_REG", "TYPE_XMM"),
++            ("ENCODING_RM", "TYPE_M"),
++        )),
++        ("MemXmm", "X86_OPERANDS_MEM_XMM", (
++            ("ENCODING_RM", "TYPE_M"),
++            ("ENCODING_REG", "TYPE_XMM"),
++        )),
++    ]
++    lines = []
++    for name, symbol, operands in forms:
++        index, = (i for i, row in enumerate(descriptors) if row == operands)
++        lines.append(f"#define {symbol} {index}")
++        lines += full_legacy_handler(f"decodeLegacy{name}", reads[index], translations[index])
++    return lines
++
++
+ def emit_terminal_selection(target, modrm, entries, invalid):
+     return [
+         "\tif (decision & X86_TERMINAL_INDEXED) {",
+@@ -1251,6 +1282,7 @@ def emit_terminal(suffix):
+     return "\n".join(
+         handlers
+         + emit_full_legacy_handlers(groups)
++        + emit_selected_sse_handlers(suffix)
+         + emit_public_legacy_handlers(public_groups)
+         + public_reader
+         + lines

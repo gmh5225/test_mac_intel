@@ -1,17 +1,64 @@
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index 300c140533be669fd9f8ceb99b33f847282cd0a8..da47b3aa22d9891c3e5d6055a90e24af1fead070 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -26,7 +26,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 	const unsigned length = prefix + 2 + disp_size;
- 	insn->id = row->id;
- 	*insn_size = insn->size = (uint16_t)length;
--	memcpy(insn->bytes, code, length);
-+	/* The first and last four bytes cover these 4-9 byte forms.
-+	 * Only a nine-byte form has a gap, at its ModR/M byte. */
-+	memcpy(insn->bytes, code, 4);
-+	insn->bytes[prefix + 1] = code[prefix + 1];
-+	memcpy(insn->bytes + length - 4, code + length - 4, 4);
- 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 0573105a10a25be7bb6f7ab3a6b26c602b67e05f..6947be7e78263f0f471b072945e318202855a6bd 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3087,6 +3087,9 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
+ 		case X86_OPERANDS_MEM_XMM:
+ 			insn->operands = x86OperandSets[operands];
+ 			return decodeLegacyMemXmm(insn, fullMCInst, size);
++		case X86_OPERANDS_TIED_XMM:
++			insn->operands = x86OperandSets[operands];
++			return decodeLegacyTiedXmm(insn, fullMCInst, size);
+ 		}
+ 	}
+ #endif
+diff --git a/arch/X86/X86GenLegacyTerminal.inc b/arch/X86/X86GenLegacyTerminal.inc
+index 5c64b5a4eb5fd764cbc238ba62d6023fd0f51193..a84d2b413db382de8d752d371c6d52cc007ca4b0 100644
+--- a/arch/X86/X86GenLegacyTerminal.inc
++++ b/arch/X86/X86GenLegacyTerminal.inc
+@@ -9798,6 +9798,29 @@ static int decodeLegacyMemXmm(struct InternalInstruction *insn, MCInst *mcInst,
+ 		return X86_SCAN_INVALID;
+ 	return X86_DECODE_OPERANDS_READY;
+ }
++#define X86_OPERANDS_TIED_XMM 27
++static int decodeLegacyTiedXmm(struct InternalInstruction *insn, MCInst *mcInst, uint16_t *size)
++{
++	if ((!insn->consumedModRM && readModRM(insn)) ||
++	    fixupRegisterOperand(insn, TYPE_XMM) ||
++	    fixupRMOperand(insn, TYPE_XMM, ENCODING_RM))
++		return X86_SCAN_INVALID;
++	if (finishDecodedInstruction(insn, false))
++		return X86_SCAN_INVALID;
++	*size = (uint16_t)insn->length;
++	if (beginTranslation(mcInst, insn))
++		return X86_SCAN_INVALID;
++	static const OperandSpecifier op0 = { ENCODING_REG, TYPE_XMM };
++	static const OperandSpecifier op1 = { ENCODING_REG, TYPE_XMM };
++	static const OperandSpecifier op2 = { ENCODING_RM, TYPE_XMM };
++	if (translateRegRegister(mcInst, &op0, insn, true))
++		return X86_SCAN_INVALID;
++	if (translateRegRegister(mcInst, &op1, insn, true))
++		return X86_SCAN_INVALID;
++	if (translateRM(mcInst, &op2, insn, true))
++		return X86_SCAN_INVALID;
++	return X86_DECODE_OPERANDS_READY;
++}
+ X86_DECODE_INLINE int scanLegacyPublicOperands(struct InternalInstruction *insn,
+ 		uint16_t *size, unsigned int handler)
+ {
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 8984dd5822d7e234b586028320bf94889f1199ad..a3f60097231e88bb787aacd3220fc2810fbd2e14 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -904,6 +904,11 @@ def emit_selected_sse_handlers(suffix):
+             ("ENCODING_RM", "TYPE_M"),
+             ("ENCODING_REG", "TYPE_XMM"),
+         )),
++        ("TiedXmm", "X86_OPERANDS_TIED_XMM", (
++            ("ENCODING_DUP", "TYPE_DUP1"),
++            ("ENCODING_REG", "TYPE_XMM"),
++            ("ENCODING_RM", "TYPE_XMM"),
++        )),
+     ]
+     lines = []
+     for name, symbol, operands in forms:
