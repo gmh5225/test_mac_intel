@@ -23,32 +23,30 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert set(objs)==set(ref)
         delta=sorted(n for n in ref if ref[n]!=objs[n])
         if tag=='base':assert not delta
-        if tag=='entry':assert {'cs.c.o','X86DisassemblerDecoder.c.o'}<=set(delta)
-        if tag=='records':assert {'cs.c.o','X86DisassemblerDecoder.c.o'}<=set(delta) and all(n=='cs.c.o' or n.startswith('X86') for n in delta),delta
+        required={'cs.c.o','X86DisassemblerDecoder.c.o','X86Sse64Output.c.o'}
+        if tag=='records':required.add('X86Vex32Output.c.o')
+        if tag!='base':assert set(delta)==required,delta
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
-        def binds(exe):
-            return [line.strip().split()[-2] for line in get('nm','-a',exe).splitlines() if line.strip().split()[-1:]==['X86_disasmIterText']]
-        bind={name:binds(w/(name+'-'+tag)) for name in ('api','score','att')}
-        assert not any(s.lower()=='t' for s in bind['api']),bind
-        assert all(any(s.lower()=='t' for s in bind[name]) for name in ('score','att')),bind
-        save('binding-'+tag,bind)
-        with (w/('api-'+tag)).open('rb') as stream:
-            elf=ELFFile(stream);dyn=elf.get_section_by_name('.dynsym')
-            assert not any(z.name=='X86_disasmIterText' for z in dyn.iter_symbols()),tag
-            sec=elf.get_section_by_name('.text');plt=elf.get_section_by_name('.plt.got')
-            save('natural-text-'+tag,dict(text=[sec['sh_addr'],sec['sh_size']],plt_got=[plt['sh_addr'],plt['sh_size']] if plt else None))
-
+        bindings={}
+        for name in ('api','score','att'):
+            with (w/(name+'-'+tag)).open('rb') as fd:
+                elf=ELFFile(fd);sym=elf.get_section_by_name('.symtab')
+                def address(n):
+                    rows=[v['st_value'] for v in sym.get_symbol_by_name(n) or [] if v['st_info']['type']=='STT_FUNC']
+                    assert len(rows)<=1,(name,n,rows)
+                    return rows[0] if rows else None
+                generic=address('cs_decode_full_insn');optional=address('X86_decodeLinkedRecord');private=address('X86_disasmIterText')
+                assert generic and bool(private)==(name!='api'),(name,tag,generic,private)
+                if tag=='base':assert optional is None
+                else:assert optional and (optional==generic)==(name=='api'),(name,tag,optional,generic)
+                sections={s.name:[s['sh_addr'],s['sh_size'],hashlib.sha256(s.data()).hexdigest()] for s in elf.iter_sections() if s['sh_flags']&4 and s['sh_type']=='SHT_PROGBITS'}
+                bindings[name]=dict(generic=generic,optional=optional,reader=private,sections=sections)
+        save('linked-'+tag,bindings)
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-        if tag!='base':
-            name='cs.c.o'
-            obj=w/'owner.o';obj.write_bytes(sp.check_output(['ar','p',lib,name]))
-            matches=[t.split() for t in get('readelf','-Ws',obj).splitlines() if t.split()[-1:]==['X86_disasmIterText']]
-            assert len(matches)==1 and matches[0][4:7]==['WEAK','HIDDEN','UND'],matches
-            save('optional-reference-'+tag,dict(member=name,symbol=matches[0]));obj.unlink()
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     verified={}
     exe=w/'split-options';run('clang++','-std=c++17','-O2','-I',base/'include',r/'split-options.cpp','-ldl','-o',exe)

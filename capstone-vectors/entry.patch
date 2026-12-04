@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e59e07853a5dffc83f5552c0fee36649419c352f..3da30dc5b44117c7853c21f96f488f863e9a0f93 100644
+index e59e07853a5dffc83f5552c0fee36649419c352f..c6bbb0810af56512d5449ba954b82d7a29967501 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1204,6 +1204,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -7,75 +7,94 @@ index e59e07853a5dffc83f5552c0fee36649419c352f..3da30dc5b44117c7853c21f96f488f86
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
          set(capstone_vex3_memory_output ON)
 +        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_X86_ATT_DISABLE AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+            target_compile_definitions(capstone_build_settings INTERFACE
-+                "$<$<CONFIG:Release>:X86_OPTIONAL_FULL_RECORD>")
++            set_property(SOURCE cs.c arch/X86/X86DisassemblerDecoder.c arch/X86/X86Sse64Output.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_LINKED_PUBLIC_RECORD>")
 +        endif()
          set_property(SOURCE arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_SIB_TRANSFERS>")
          set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..ce87985623fb2ffd04e3f9a9ed1823d1d49766d9 100644
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..1b8a46323f8386079ea8eef056d44992efe496f0 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3757,7 +3757,7 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+@@ -3755,6 +3755,8 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
  #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
++#elif defined(X86_LINKED_PUBLIC_RECORD)
++#define CS_DECODE_OUTPUT_MISS X86_decodeLinkedRecord
  #elif defined(CS_X86_SHARED_ITERATOR)
  #define CS_PUBLIC_ITER_SELECT
--#elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
-+#elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(X86_OPTIONAL_FULL_RECORD)
- #define CS_PUBLIC_FIXED_RECORD
+ #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..f8f1e76252549418e22cf66460218cc680f51524 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -288,4 +288,33 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
  #endif
- #define CS_DECODE_SCAN_IMPL decodeIteratorScan
-diff --git a/cs.c b/cs.c
-index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..b4ed8f2947d3138e35dd529fc7a672e6afb0b301 100644
---- a/cs.c
-+++ b/cs.c
-@@ -120,6 +120,13 @@
- #ifdef CAPSTONE_HAS_X86
- #include "arch/X86/X86Mapping.h"
- #include "arch/X86/X86Disassembler.h"
-+#ifdef X86_OPTIONAL_FULL_RECORD
-+#include "arch/X86/X86ScanAdapter.h"
-+/* A public-only static client can use the generic reader. An application
-+ * that already links the x86 text iterator can use it for public records. */
-+extern __typeof__(X86_disasmIterText) X86_disasmIterText
-+	__attribute__((weak, visibility("hidden")));
+ 	return X86_disasmIter32(ud, code, size, address, insn);
+ }
++
++#ifdef X86_LINKED_PUBLIC_RECORD
++static __attribute__((noinline, section(".cs_x86_linked_record")))
++CS_PRESERVE_MOST bool
++decodeLinkedIntelRecord(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *length, cs_record_request request)
++{
++	uint64_t address = insn->address;
++	bool ok = X86_disasmIterText((csh)(uintptr_t)handle, &code, &size, &address, insn);
++	if (ok)
++		*length = insn->size;
++	return ok;
++}
++
++/* Keep the full decoder frame and iterator state off the other architectures. */
++__attribute__((section(".cs_x86_linked_record")))
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeLinkedRecord(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *length, cs_record_request request)
++{
++	if (handle->arch != CS_ARCH_X86 || request || !code || handle->no_text ||
++	    handle->skipdata || handle->syntax != CS_OPT_SYNTAX_INTEL ||
++	    (handle->mode != CS_MODE_32 && handle->mode != CS_MODE_64))
++		__attribute__((musttail)) return cs_decode_full_insn(handle, code, size,
++								 insn, length, request);
++	__attribute__((musttail)) return decodeLinkedIntelRecord(handle, code, size,
++								 insn, length, request);
++}
 +#endif
  #endif
- #include "arch/X86/X86Module.h"
- #include "arch/XCore/XCoreModule.h"
-@@ -1154,7 +1161,19 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
- 	MCInst mci;
- #ifdef CAPSTONE_HAS_X86
- 	if (handle->arch == CS_ARCH_X86) {
--#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
-+#ifdef X86_OPTIONAL_FULL_RECORD
-+		if (request == CS_RECORD_PUBLIC_ITER && code && !handle->no_text &&
-+		    !handle->skipdata && handle->syntax == CS_OPT_SYNTAX_INTEL &&
-+		    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64) &&
-+		    X86_disasmIterText != NULL) {
-+			uint64_t address = insn->address;
-+			bool ok = X86_disasmIterText((csh)(uintptr_t)handle, &code,
-+						    &size, &address, insn);
-+			if (ok)
-+				*insn_size = insn->size;
-+			return ok;
-+		}
-+#elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
- 		if (request == CS_RECORD_PUBLIC_ITER && !handle->no_text) {
- 			if (handle->mode == CS_MODE_32)
- 				return X86_decodeFixedRecord32(handle, code, size,
+diff --git a/cs.c b/cs.c
+index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..e0d34457f4c80f70d5fbcc28ffb4c0d66c93dee3 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1118,6 +1118,13 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
+ #undef CS_SPLIT_TEXT
+ }
+ 
++#ifdef X86_LINKED_PUBLIC_RECORD
++/* A client that links only the public iterator calls the normal decoder.
++ * Linking the Intel text reader supplies its definition for this edge. */
++extern __typeof__(cs_decode_full_insn) X86_decodeLinkedRecord
++	__attribute__((weak, alias("cs_decode_full_insn")));
++#endif
++
+ /* Keep the full decoder's stack frame off generated-output hits, while
+  * retaining the public iterator's scan code and private calling convention. */
+ #if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && defined(__x86_64__)
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index c06da70532ece0bfcd20d9dee53b8e35431445a3..39d8f81a40adf993275f8054e99e26bec6251cac 100644
+index c06da70532ece0bfcd20d9dee53b8e35431445a3..0b94b9014df73f5d205e383f30faee47d5ee0a47 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
-@@ -29,7 +29,8 @@ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
- #endif
- /* The public iterator can enter a fixed x86 reader once. Misses from that
-  * reader call the same full decoder with the ordinary iterator request. */
--#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
-+#if (defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(X86_OPTIONAL_FULL_RECORD)) && \
-+	!defined(CS_X86_SHARED_ITERATOR)
- typedef uint8_t cs_record_request;
- enum { CS_RECORD_PUBLIC_ITER = 2 };
- #else
+@@ -51,6 +51,11 @@ CAPSTONE_INTERNAL X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    cs_insn *insn, uint16_t *insn_size, cs_record_request request);
++#ifdef X86_LINKED_PUBLIC_RECORD
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeLinkedRecord(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *length, cs_record_request request);
++#endif
+ #if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && \
+ 	defined(__x86_64__)
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool

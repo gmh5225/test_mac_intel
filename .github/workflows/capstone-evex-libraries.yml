@@ -1,7 +1,7 @@
-name: Compare hidden optional x86 readers and native public requests on PE32 PE64 and cross-architecture programs
+name: Measure tail-bound public records with identical pure-client code and matched mixed-client semantic checks
 on:
   push:
-    branches: [codex/hidden-reader-programs]
+    branches: [codex/linked-record-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: hidden-reader-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: linked-record-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

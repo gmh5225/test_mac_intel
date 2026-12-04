@@ -17,8 +17,11 @@ for h in (p/'native').iterdir():
     assert not q['images']['base']['changed'] and 'cs.c.o' in q['images']['records']['changed']
     members=[rd(h/('api-members-'+tag+'.json'))['members'] for tag in ('base','entry','records')]
     assert members[0]==members[1]==members[2]
-    for tag in ('entry','records'):
-        weak=rd(h/('optional-reference-'+tag+'.json'));assert weak['symbol'][4:7]==['WEAK','HIDDEN','UND']
+    layouts={t:rd(h/('linked-'+t+'.json')) for t in ('base','entry','records')}
+    for t in ('entry','records'):
+        for name,z in layouts[t].items():
+            assert bool(z['reader'])==(name!='api') and (z['optional']==z['generic'])==(name=='api')
+    q['link_layouts']=layouts
     opt=rd(h/'split-validation.json');assert opt['entry']==opt['records'] and opt['entry']['records']==28375 and opt['entry']['reentrant_details']
     guard=rd(h/'family-guard.json');assert len(guard)==4 and all(v[0]==10809344+4*2*8*32*256*2 for v in guard.values())
     for stem in ('score','att'):
