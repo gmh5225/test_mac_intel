@@ -1,7 +1,7 @@
-name: Compare all x87 ModRM forms on native public, private, DIET, REDUCE, shared and sanitizer builds
+name: Build the static x87 comparison client and verify register aliases in each requested configuration
 on:
   push:
-    branches: [codex/x87-native-configurations]
+    branches: [codex/x87-static-libraries]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,6 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, arch: x86_64, profile: full, cc: clang }
-          - { host: ubuntu-22.04, arch: x86_64, profile: shared, cc: gcc }
           - { host: ubuntu-24.04, arch: x86_64, profile: sanitize, cc: clang }
           - { host: ubuntu-24.04-arm, arch: arm64, profile: static, cc: clang }
           - { host: macos-15-intel, arch: x86_64, profile: static, cc: clang }
@@ -41,6 +40,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: x87-native-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: x87-static-libraries-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

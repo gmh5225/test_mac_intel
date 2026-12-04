@@ -22,7 +22,7 @@ try:
             if stage=='fixed':
                 run('git','-C',root,'apply','--index',p/'aliases.patch');assert run('git','-C',root,'write-tree').strip()==src['tree']
             run('cmake','-G','Ninja','-S',root,'-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_X86_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS='+('OFF' if share else 'ON'),'-DCAPSTONE_BUILD_SHARED_LIBS='+('ON' if share else 'OFF'),'-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF',*flags)
-            run('cmake','--build',b,'--parallel','3','--target','capstone_shared' if share else 'x86_encoding_accuracy')
+            run('cmake','--build',b,'--parallel','3','--target',*(['capstone_shared'] if share else ['x86_encoding_accuracy','capstone_static']))
             if not share:
                 t=run('ctest','--test-dir',b,'--no-tests=error','--output-on-failure','-R','^unit_x86_encoding_accuracy$')
                 assert '100% tests passed' in t
