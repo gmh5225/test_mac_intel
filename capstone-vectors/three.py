@@ -14,7 +14,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         if stage=='base':old=objs
         changed=sorted(k for k in objs if objs[k]!=old[k]);assert objs.keys()==old.keys()
         assert changed==(['X86Sse64Output.c.o'] if stage=='records' else []),changed
-        obj=w/(stage+'.o');obj.write_bytes(sp.check_output(['ar','p',lib,'X86Sse64Output.c.o']));facts=dict(table=[l.strip() for l in get('nm','-aS',obj).splitlines() if 'x86_memory_immediate_rows' in l])
+        obj=w/(stage+'.o');obj.write_bytes(sp.check_output(['ar','p',lib,'X86Sse64Output.c.o']));facts=dict(table=[l.strip() for l in get('nm','-aS',obj).splitlines() if 'x86_amd64_memory_immediate_rows' in l])
         assert len(facts['table'])==int(stage=='records'),facts;save('object-'+stage,facts)
         exe=w/('score-'+stage);run('clang++',w/'driver.o',lib,ice,*flags,'-o',exe);shutil.copy2(exe,w/(exe.name+'-copy'))
         images[stage]=dict(archive=sha(lib.read_bytes()),score=sha(exe.read_bytes()),changed=changed,object=sha(obj.read_bytes()));save('images',images)
