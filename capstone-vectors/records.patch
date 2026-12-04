@@ -1,19 +1,17 @@
 diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index f339e92c0bb15f84d1f49e74d2f388561c0588dc..aed5faedea2e08061800cfebfa3f581b9e160260 100644
+index 300c140533be669fd9f8ceb99b33f847282cd0a8..da47b3aa22d9891c3e5d6055a90e24af1fead070 100644
 --- a/arch/X86/X86VexBaseMemory.h
 +++ b/arch/X86/X86VexBaseMemory.h
-@@ -55,12 +55,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 		}
- 		x->disp = displacement;
- 		x->op_count = 3;
--		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
--						 X86_REG_ZMM0 };
-+		const x86_reg first = ll ? X86_REG_YMM0 : X86_REG_XMM0;
- 		for (unsigned i = 0; i < 2; ++i) {
- 			cs_x86_op *op = &x->operands[i];
- 			op->type = X86_OP_REG;
--			op->reg = (x86_reg)(bases[ll] + (i ? src : dst));
-+			op->reg = (x86_reg)(first + (i ? src : dst));
- 			op->size = (uint8_t)(16 << ll);
- 			op->access = (cs_ac_type)row->access[i];
- 		}
+@@ -26,7 +26,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 	const unsigned length = prefix + 2 + disp_size;
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)length;
+-	memcpy(insn->bytes, code, length);
++	/* The first and last four bytes cover these 4-9 byte forms.
++	 * Only a nine-byte form has a gap, at its ModR/M byte. */
++	memcpy(insn->bytes, code, 4);
++	insn->bytes[prefix + 1] = code[prefix + 1];
++	memcpy(insn->bytes + length - 4, code + length - 4, 4);
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
