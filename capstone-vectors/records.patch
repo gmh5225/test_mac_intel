@@ -1,38 +1,66 @@
 diff --git a/cs.c b/cs.c
-index 8d88feab0761dff4904e7a932c8c1fa0d3cee3f8..e059ddd8f9535823d531aab8632cf05cfcd1848d 100644
+index b4ed8f2947d3138e35dd529fc7a672e6afb0b301..4b46bc60b5b65b0d0d5e17c0d065dad2681b5927 100644
 --- a/cs.c
 +++ b/cs.c
-@@ -1047,25 +1047,23 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
- 		insn->mnemonic[off] = c == '|' ? ' ' : c;
- 		off++;
- 	}
-+	const char *operands = CS_SPLIT_TEXT + off;
- 	/* Generated printers commonly separate the first operand with one tab. */
--	if (CS_SPLIT_TEXT[off] == '\t' &&
--	    (unsigned char)CS_SPLIT_TEXT[off + 1] > ' ') {
--		off++;
-+	if (*operands == '\t' && (unsigned char)operands[1] > ' ') {
-+		operands++;
- 	} else {
--		while (CS_SPLIT_TEXT[off] && CS_SPLIT_TEXT[off] != ' ' &&
--		       CS_SPLIT_TEXT[off] != '\t')
--			off++;
--		while (CS_SPLIT_TEXT[off] == ' ' || CS_SPLIT_TEXT[off] == '\t')
--			off++;
-+		while (*operands && *operands != ' ' && *operands != '\t')
-+			operands++;
-+		while (*operands == ' ' || *operands == '\t')
-+			operands++;
- 	}
--	const char *operands = CS_SPLIT_TEXT + off;
- 	if (stream_length_valid) {
- #ifdef CS_MIPS_VISIBLE_OPERANDS
- 		/* MIPS can remove the MIPS16 comment or a '$' after printing.
- 		 * Both edits shorten the visible string without moving the cursor. */
- 		const size_t extent = strlen(operands);
- #else
--		const size_t extent = OS->index - off;
-+		const size_t extent = OS->index - (size_t)(operands - CS_SPLIT_TEXT);
+@@ -1149,7 +1149,12 @@ __declspec(noinline)
+ __attribute__((noinline))
  #endif
- 		const size_t length = MIN(extent, sizeof(insn->op_str) - 1);
- 		if (length > 32) {
+ CS_PRESERVE_MOST bool
+-cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
++#ifdef X86_OPTIONAL_FULL_RECORD
++cs_decode_requested_record(
++#else
++cs_decode_full_insn(
++#endif
++		    cs_struct *handle, const uint8_t *code, size_t size,
+ 		    cs_insn *insn, uint16_t *insn_size, cs_record_request request)
+ {
+ 	const bool batch = request == true;
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 39d8f81a40adf993275f8054e99e26bec6251cac..6d4df18453651be002d50c7d990e3c66f5c7e261 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -32,7 +32,11 @@ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
+ #if (defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(X86_OPTIONAL_FULL_RECORD)) && \
+ 	!defined(CS_X86_SHARED_ITERATOR)
+ typedef uint8_t cs_record_request;
++#ifdef X86_OPTIONAL_FULL_RECORD
++enum { CS_RECORD_PUBLIC_ITER = 0, CS_RECORD_ITER_FALLBACK = 2 };
++#else
+ enum { CS_RECORD_PUBLIC_ITER = 2 };
++#endif
+ #else
+ typedef bool cs_record_request;
+ #endif
+@@ -49,9 +53,22 @@ CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
+ CAPSTONE_INTERNAL X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle,
+ 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
+ #endif
++#ifdef X86_OPTIONAL_FULL_RECORD
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++cs_decode_requested_record(cs_struct *handle, const uint8_t *code, size_t size,
++		    cs_insn *insn, uint16_t *insn_size, cs_record_request request);
++/* A fixed reader already attempted the public route. Preserve its batch semantics on a miss. */
++static inline bool cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
++				      cs_insn *insn, uint16_t *insn_size, bool batch)
++{
++	return cs_decode_requested_record(handle, code, size, insn, insn_size,
++					  batch ? true : CS_RECORD_ITER_FALLBACK);
++}
++#else
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    cs_insn *insn, uint16_t *insn_size, cs_record_request request);
++#endif
+ #if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && \
+ 	defined(__x86_64__)
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+@@ -202,6 +219,8 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ #endif
+ #ifdef CS_DECODE_OUTPUT_MISS
+ 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
++#elif defined(CS_PUBLIC_FIXED_RECORD) && defined(X86_OPTIONAL_FULL_RECORD)
++	return cs_decode_requested_record(handle, code, size, insn, insn_size, batch);
+ #elif defined(CS_PUBLIC_FIXED_RECORD)
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size,
+ 				   batch ? true : CS_RECORD_PUBLIC_ITER);
