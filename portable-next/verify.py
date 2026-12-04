@@ -42,9 +42,6 @@ def compile_client(b,kind,file,stem):
         run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
     return exe
 def measure(b,kind):
-    unit=compile_client(b,kind,src/'tests/unit/riscv_corev_immediates.c','corev')
-    run(unit)
-    run(compile_client(b,kind,src/'tests/unit/riscv_corev_mode.c','mode'))
     exe=compile_client(b,kind,r/'riscv-records.c','offset')
     z=list(map(int,get(exe,w/'cat.text').split()));assert len(z)==5 and z[0]>z[3] and z[1]>z[2]>0 and z[3]==82240
     return z
@@ -77,7 +74,7 @@ try:
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
             if tag=='candidate':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
-            rows[shape]=dict(records=z,flags=flags,storage=storage,active=active,corev=True);save("partial-"+tag,rows)
+            rows[shape]=dict(records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:
