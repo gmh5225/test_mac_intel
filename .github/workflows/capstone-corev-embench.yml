@@ -1,7 +1,7 @@
-name: Compare Capstone CORE-V decoding with OpenHW CV32E40P RTL
+name: Compare generated CORE-V family selectors to OpenHW hardware decoding and to Embench binaries
 on:
   push:
-    branches: [codex/corev-rtl-decoder]
+    branches: [codex/corev-selection-rtl]
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 8791a05a773cf8247ccd315b769b90b877aff925
+          ref: 83dd0bea2392cb649aa26dda0fd2a97f3d384edc
           path: capstone
           persist-credentials: false
       - name: Compare all shift and bitrev fields with the Verilated decoder
@@ -28,6 +28,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: corev-rtl-differential
+          name: corev-families-rtl-comparison
           path: evidence/
           retention-days: 7

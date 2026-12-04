@@ -1,0 +1,323 @@
+diff --git a/arch/RISCV/RISCVDisassembler.c b/arch/RISCV/RISCVDisassembler.c
+index e0b8afcb602f09751f11c299d64aa5a8ea0b9c0d..c5a578a68ad7576874b03e960185da33f24c9264 100644
+--- a/arch/RISCV/RISCVDisassembler.c
++++ b/arch/RISCV/RISCVDisassembler.c
+@@ -270,12 +270,14 @@ static DecodeStatus decodeVMaskReg(MCInst *Inst, uint64_t RegNo,
+ 	return MCDisassembler_Success;
+ }
+ 
++/* CORE-V encodings can supply more bits than the declared operand width. */
+ #define DEFINE_decodeUImmOperand(N) \
+ 	static DecodeStatus CONCAT(decodeUImmOperand, \
+ 				   N)(MCInst * Inst, uint32_t Imm, \
+ 				      int64_t Address, const void *Decoder) \
+ 	{ \
+-		CS_ASSERT(isUIntN(N, Imm) && "Invalid immediate"); \
++		if (!isUIntN(N, Imm)) \
++			return MCDisassembler_Fail; \
+ 		MCOperand_CreateImm0(Inst, (Imm)); \
+ 		return MCDisassembler_Success; \
+ 	}
+@@ -735,28 +737,25 @@ DecodeStatus RISCV_getInstruction(MCInst *MI, uint16_t *Size,
+ 			4, RISCV_FeatureVendorXSfvfnrclipxfqf,
+ 			DecoderTableXSfvfnrclipxfqf32,
+ 			"SiFive FP32-to-int8 Ranged Clip Instructions opcode table");
+-		TRY_TO_DECODE_FEATURE(
+-			4, RISCV_FeatureVendorXCVbitmanip,
+-			DecoderTableXCVbitmanip32,
+-			"CORE-V Bit Manipulation custom opcode table");
+-		TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCVelw,
+-				      DecoderTableXCVelw32,
+-				      "CORE-V Event load custom opcode table");
+-		TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCVmac,
+-				      DecoderTableXCVmac32,
+-				      "CORE-V MAC custom opcode table");
+-		TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCVmem,
+-				      DecoderTableXCVmem32,
+-				      "CORE-V MEM custom opcode table");
+-		TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCValu,
+-				      DecoderTableXCValu32,
+-				      "CORE-V ALU custom opcode table");
+-		TRY_TO_DECODE_FEATURE(
+-			4, RISCV_FeatureVendorXCVsimd, DecoderTableXCVsimd32,
+-			"CORE-V SIMD extensions custom opcode table");
+-		TRY_TO_DECODE_FEATURE(
+-			4, RISCV_FeatureVendorXCVbi, DecoderTableXCVbi32,
+-			"CORE-V Immediate Branching custom opcode table");
++		/* The seven CORE-V tables share a mode bit and overlap on several
++		 * major opcodes. Probe only possible families in their original order. */
++		if (!RISCV_getFeatureBits(MI->csh->mode, RISCV_FeatureVendorXCVelw))
++			goto base32;
++		const uint8_t families = riscv_corev_tables[major];
++		TRY_TO_DECODE(4, families & RISCV_FAMILY_DecoderTableXCVbitmanip32,
++			      DecoderTableXCVbitmanip32, "CORE-V Bit Manipulation custom opcode table");
++		TRY_TO_DECODE(4, families & RISCV_FAMILY_DecoderTableXCVelw32,
++			      DecoderTableXCVelw32, "CORE-V Event load custom opcode table");
++		TRY_TO_DECODE(4, families & RISCV_FAMILY_DecoderTableXCVmac32,
++			      DecoderTableXCVmac32, "CORE-V MAC custom opcode table");
++		TRY_TO_DECODE(4, families & RISCV_FAMILY_DecoderTableXCVmem32,
++			      DecoderTableXCVmem32, "CORE-V MEM custom opcode table");
++		TRY_TO_DECODE(4, families & RISCV_FAMILY_DecoderTableXCValu32,
++			      DecoderTableXCValu32, "CORE-V ALU custom opcode table");
++		TRY_TO_DECODE(4, families & RISCV_FAMILY_DecoderTableXCVsimd32,
++			      DecoderTableXCVsimd32, "CORE-V SIMD extensions custom opcode table");
++		TRY_TO_DECODE(4, families & RISCV_FAMILY_DecoderTableXCVbi32,
++			      DecoderTableXCVbi32, "CORE-V Immediate Branching custom opcode table");
+ 	base32:
+ 		TRY_TO_DECODE(4, true, DecoderTable32, "RISCV32 table");
+ 
+diff --git a/arch/RISCV/RISCVDisassemblerExtension.h b/arch/RISCV/RISCVDisassemblerExtension.h
+index e45261e9e03d328ea8b3366c0d6bbb8a2d891364..bcb5c64ddfd47ed28a7fd383b96933c477101a02 100644
+--- a/arch/RISCV/RISCVDisassemblerExtension.h
++++ b/arch/RISCV/RISCVDisassemblerExtension.h
+@@ -53,7 +53,13 @@ static inline
+ 	case RISCV_FeatureStdExtA:
+ 		return mode & CS_MODE_RISCV_A;
+ 
++	case RISCV_FeatureVendorXCValu:
++	case RISCV_FeatureVendorXCVbi:
++	case RISCV_FeatureVendorXCVbitmanip:
+ 	case RISCV_FeatureVendorXCVelw:
++	case RISCV_FeatureVendorXCVmac:
++	case RISCV_FeatureVendorXCVmem:
++	case RISCV_FeatureVendorXCVsimd:
+ 		return mode & CS_MODE_RISCV_COREV;
+ 
+ 	case RISCV_FeatureVendorXSfvcp:
+diff --git a/arch/RISCV/RISCVGenDirectDecoder.inc b/arch/RISCV/RISCVGenDirectDecoder.inc
+index b10db87916aaccb55dd467114522afe214ce60b3..2d69adac72dc4d00116734cafd7d184c38ca9f0d 100644
+--- a/arch/RISCV/RISCVGenDirectDecoder.inc
++++ b/arch/RISCV/RISCVGenDirectDecoder.inc
+@@ -17279,6 +17279,27 @@ static const uint16_t RISCVScanOpcodes[32][8] = {
+ 
+ #define RISCV_EXTENSION_MAJORS UINT32_C(0x405f0c04)
+ 
++#define RISCV_FAMILY_DecoderTableXCValu32 0x01u
++
++#define RISCV_FAMILY_DecoderTableXCVbi32 0x02u
++
++#define RISCV_FAMILY_DecoderTableXCVbitmanip32 0x04u
++
++#define RISCV_FAMILY_DecoderTableXCVelw32 0x08u
++
++#define RISCV_FAMILY_DecoderTableXCVmac32 0x10u
++
++#define RISCV_FAMILY_DecoderTableXCVmem32 0x20u
++
++#define RISCV_FAMILY_DecoderTableXCVsimd32 0x40u
++
++static const uint8_t riscv_corev_tables[32] = {
++	0x00, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x00, 0x00,
++	0x00, 0x00, 0x35, 0x00, 0x00, 0x00, 0x00, 0x00,
++	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x15, 0x00,
++	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00
++};
++
+ static DecodeStatus directInstruction_2(const uint8_t *Table, MCInst *MI, uint16_t insn, uint64_t Address, const void *Decoder)
+ 
+ {
+diff --git a/suite/synctools/fixed_len_decoder.py b/suite/synctools/fixed_len_decoder.py
+index 3a72d6ce5481ee584f2b3534bc61f0d2a2ff4a70..b7940af4b3deecbbd7c20c80d0d45f44c0516545 100644
+--- a/suite/synctools/fixed_len_decoder.py
++++ b/suite/synctools/fixed_len_decoder.py
+@@ -498,6 +498,7 @@ def main():
+             f"/* Source SHA256: {hashlib.sha256(text.encode('utf-8')).hexdigest()} */",
+         ]
+         counts = []
++        corev_majors = {}
+         extension_majors = 0
+         ppc_extension_majors = 0
+         for name, body in tables:
+@@ -513,8 +514,10 @@ def main():
+             if arch == "RISCV" and name == "DecoderTable32":
+                 riscv_base = nodes
+             if arch == "RISCV" and encoded_width == 32 and name != "DecoderTable32":
+-                for opcode_prefix in observable_field_values(nodes, 0, 7):
+-                    extension_majors |= 1 << (opcode_prefix >> 2)
++                majors = {value >> 2 for value in observable_field_values(nodes, 0, 7)}
++                extension_majors |= sum(1 << major for major in majors)
++                if name.startswith("DecoderTableXCV"):
++                    corev_majors[name] = majors
+             if arch == "PowerPC" and name != "DecoderTable32":
+                 if encoded_width == 64:
+                     # The first word in memory occupies bits 63:32, for either endianness.
+@@ -536,6 +539,15 @@ def main():
+             output.append(
+                 f"#define RISCV_EXTENSION_MAJORS UINT32_C(0x{extension_majors:08x})"
+             )
++            require(len(corev_majors) <= 8, "CORE-V table selector exceeds one byte")
++            families = [0] * 32
++            for index, (name, majors) in enumerate(corev_majors.items()):
++                flag = 1 << index
++                output.append(f"#define RISCV_FAMILY_{name} 0x{flag:02x}u")
++                for major in majors:
++                    families[major] |= flag
++            rows = [", ".join(f"0x{v:02x}" for v in families[i:i+8]) for i in range(0, 32, 8)]
++            output.append("static const uint8_t riscv_corev_tables[32] = {\n\t" + ",\n\t".join(rows) + "\n};")
+         if arch == "PowerPC":
+             output.append(
+                 f"#define PPC_EXTENSION_MAJORS UINT64_C(0x{ppc_extension_majors:016x})"
+diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
+index 594f03c2752bf810713b6e5ff11b8043eb40aa8b..3afaf2e88ba5b1dc9b3b9f5c24d10c449ef399eb 100644
+--- a/tests/unit/CMakeLists.txt
++++ b/tests/unit/CMakeLists.txt
+@@ -220,7 +220,7 @@ if(CAPSTONE_XCORE_SUPPORT)
+ endif()
+ 
+ if(CAPSTONE_RISCV_SUPPORT)
+-    list(APPEND UNIT_TEST_SOURCES riscv_mapping_index.c riscv_scan_options.c)
++    list(APPEND UNIT_TEST_SOURCES riscv_mapping_index.c riscv_scan_options.c riscv_corev_mode.c riscv_corev_immediates.c)
+     list(APPEND UNIT_TEST_SOURCES riscv_instruction_groups.c)
+     list(APPEND UNIT_TEST_SOURCES riscv_op_count_iter.c riscv_sysreg.c riscv_reg_access.c riscv_insn_name_segv.c)
+ endif()
+diff --git a/tests/unit/riscv_corev_immediates.c b/tests/unit/riscv_corev_immediates.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..e0a85683ce891348e4f4a266d464009aa39a4aa3
+--- /dev/null
++++ b/tests/unit/riscv_corev_immediates.c
+@@ -0,0 +1,78 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++#include <capstone/capstone.h>
++#include <stdio.h>
++
++static bool check_immediates(csh handle, cs_insn *insn, bool detail)
++{
++	/* Encodings for rd=t0 and rs1=t1. The last immediate of BITREV is 1. */
++	static const struct {
++		unsigned id;
++		uint32_t word;
++		unsigned bits;
++	} cases[] = {
++		{ RISCV_INS_CV_SRL_SCI_B, 0x400372fb, 3 },
++		{ RISCV_INS_CV_SRL_SCI_H, 0x400362fb, 4 },
++		{ RISCV_INS_CV_SRA_SCI_B, 0x480372fb, 3 },
++		{ RISCV_INS_CV_SRA_SCI_H, 0x480362fb, 4 },
++		{ RISCV_INS_CV_SLL_SCI_B, 0x500372fb, 3 },
++		{ RISCV_INS_CV_SLL_SCI_H, 0x500362fb, 4 },
++		{ RISCV_INS_CV_BITREV, 0xc01312db, 2 },
++	};
++
++	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
++		bool bitrev = cases[i].id == RISCV_INS_CV_BITREV;
++		for (unsigned imm = 0; imm < (bitrev ? 32u : 64u); ++imm) {
++			/* The shifts encode bit zero above bits five to one. */
++			uint32_t field = bitrev ? imm << 25 :
++						  (imm & 1) << 25 |
++							  (imm >> 1) << 20;
++			uint32_t word = cases[i].word | field;
++			uint8_t bytes[] = { (uint8_t)word, (uint8_t)(word >> 8),
++					    (uint8_t)(word >> 16),
++					    (uint8_t)(word >> 24) };
++			const uint8_t *cursor = bytes;
++			size_t size = sizeof(bytes);
++			uint64_t address = 0x1000;
++			bool valid = imm < (1u << cases[i].bits);
++			bool decoded = cs_disasm_iter(handle, &cursor, &size,
++						      &address, insn);
++			if (decoded != valid ||
++			    (valid && insn->id != cases[i].id) ||
++			    cursor != bytes + (valid ? 4 : 0) ||
++			    size != (valid ? 0 : 4) ||
++			    address != (valid ? 0x1004u : 0x1000u)) {
++				fprintf(stderr,
++					"Unexpected decode for %08x, immediate %u\n",
++					word, imm);
++				return false;
++			}
++			if (valid && detail) {
++				const cs_riscv *rv = &insn->detail->riscv;
++				if (rv->op_count != (bitrev ? 4 : 3) ||
++				    rv->operands[2].type != RISCV_OP_IMM ||
++				    rv->operands[2].imm != imm ||
++				    (bitrev &&
++				     (rv->operands[3].type != RISCV_OP_IMM ||
++				      rv->operands[3].imm != 1)))
++					return false;
++			}
++		}
++	}
++	return true;
++}
++
++int main(void)
++{
++	csh handle;
++	if (cs_open(CS_ARCH_RISCV, (cs_mode)(CS_MODE_RISCV32 | CS_MODE_RISCV_COREV), &handle) != CS_ERR_OK)
++		return 1;
++	bool detail = !cs_support(CS_SUPPORT_DIET);
++	cs_option(handle, CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF);
++	cs_insn *insn = cs_malloc(handle);
++	bool ok = insn && check_immediates(handle, insn, detail);
++	if (insn)
++		cs_free(insn, 1);
++	cs_close(&handle);
++	return ok ? 0 : 1;
++}
+diff --git a/tests/unit/riscv_corev_mode.c b/tests/unit/riscv_corev_mode.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..9b5276bfc3490862550a0db3320242cebb7aeca0
+--- /dev/null
++++ b/tests/unit/riscv_corev_mode.c
+@@ -0,0 +1,61 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++#include <capstone/capstone.h>
++#include <stdio.h>
++
++static bool check_mode(csh handle, cs_insn *insn, bool corev)
++{
++	/* One instruction from each of the seven LLVM CORE-V MC fixtures. */
++	static const struct {
++		uint8_t bytes[4];
++		unsigned id;
++	} cases[] = {
++		{ { 0xab, 0x32, 0x73, 0x86 }, RISCV_INS_CV_ADDURNR },
++		{ { 0x0b, 0xe0, 0x02, 0x00 }, RISCV_INS_CV_BEQIMM },
++		{ { 0xdb, 0x02, 0x13, 0x00 }, RISCV_INS_CV_EXTRACT },
++		{ { 0x0b, 0x35, 0x05, 0x40 }, RISCV_INS_CV_ELW },
++		{ { 0xab, 0x32, 0x73, 0x90 }, RISCV_INS_CV_MAC },
++		{ { 0x8b, 0x02, 0x03, 0x00 }, RISCV_INS_CV_LB },
++		{ { 0xfb, 0x02, 0x73, 0x00 }, RISCV_INS_CV_ADD_H },
++	};
++	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
++		const uint8_t *cursor = cases[i].bytes;
++		size_t size = sizeof(cases[i].bytes);
++		uint64_t address = 0x1000;
++		bool decoded = cs_disasm_iter(handle, &cursor, &size, &address,
++					     insn);
++		if ((decoded && insn->id == cases[i].id) != corev ||
++		    cursor != cases[i].bytes + (decoded ? 4 : 0) ||
++		    size != (decoded ? 0 : 4) ||
++		    address != (decoded ? 0x1004u : 0x1000u)) {
++			fprintf(stderr, "CORE-V mode %u, instruction ID %u, observed %u\n",
++				(unsigned)corev, cases[i].id,
++				decoded ? insn->id : 0);
++			return false;
++		}
++	}
++	return true;
++}
++
++int main(void)
++{
++	const cs_mode enabled = (cs_mode)(CS_MODE_RISCV32 | CS_MODE_RISCV_COREV);
++	csh handle;
++	if (cs_open(CS_ARCH_RISCV, CS_MODE_RISCV32, &handle) != CS_ERR_OK)
++		return 1;
++	cs_insn *insn = cs_malloc(handle);
++	bool ok = insn != NULL;
++	for (unsigned text = 0; ok && text <= 1; ++text) {
++		ok = cs_option(handle, CS_OPT_TEXT, text ? CS_OPT_ON : CS_OPT_OFF) ==
++			     CS_ERR_OK &&
++		     check_mode(handle, insn, false) &&
++		     cs_option(handle, CS_OPT_MODE, enabled) == CS_ERR_OK &&
++		     check_mode(handle, insn, true) &&
++		     cs_option(handle, CS_OPT_MODE, CS_MODE_RISCV32) == CS_ERR_OK &&
++		     check_mode(handle, insn, false);
++	}
++	if (insn)
++		cs_free(insn, 1);
++	cs_close(&handle);
++	return ok ? 0 : 1;
++}
