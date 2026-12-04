@@ -1,7 +1,7 @@
-name: Test public single-tab splitting against the exact RISC-V release-candidate baseline on real binaries
+name: Measure register-access prefixes in the full Capstone archive and verify complete PE32, SIMD and cross-architecture programs
 on:
   push:
-    branches: [codex/single-tab-real-programs]
+    branches: [codex/leading-register-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: single-tab-real-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: leading-register-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
