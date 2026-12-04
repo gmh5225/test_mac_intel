@@ -1,7 +1,7 @@
-name: Time verified register traversal functions with fixed sample labels and byte-identical baseline objects
+name: Measure empty implicit-register lists with one or two explicit register operands on six real programs
 on:
   push:
-    branches: [codex/typed-register-replay]
+    branches: [codex/x86-register-prefix-replay]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: typed-register-replay-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: x86-register-prefix-replay-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

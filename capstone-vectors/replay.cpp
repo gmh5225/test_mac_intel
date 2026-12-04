@@ -14,10 +14,10 @@
 
 using Access = void(const cs_insn *, cs_regs, uint8_t *, cs_regs, uint8_t *);
 extern "C" {
-Access X86_reg_access, baseline_access, end_access, remaining_access, end_small_access, remaining_small_access;
+Access X86_reg_access, baseline_access, written_access, first_access, second_access, paired_access;
 }
 static constexpr std::array<Access *, 6> methods = {
-    X86_reg_access, baseline_access, end_access, remaining_access, end_small_access, remaining_small_access
+    X86_reg_access, baseline_access, written_access, first_access, second_access, paired_access
 };
 struct Answer {
     cs_regs reads, writes;

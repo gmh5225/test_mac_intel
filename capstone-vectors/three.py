@@ -9,7 +9,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     stages=rd(r/'source.json');native=stages['base'];proof=rd(r/'record-reference.json')
     assert platform.machine()=='x86_64' and get('git','-C',base,'write-tree')==native['tree'] and sha(lib)==proof['archive']
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    tags=['base','end','remaining','end_small','remaining_small'];objects=[]
+    tags=['base','written','first','second','paired'];objects=[]
     for tag in tags:
         source=r/('access-'+tag+'.c');assert sha(source)==stages['fragments'][tag]['sha256']
         obj=w/('access-'+tag+'.o')
@@ -19,10 +19,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert '<'+f+'>:' in asm;save('assembly-'+tag,dict(instructions=asm.splitlines(),sha=sha(obj)))
 
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base/'include','-c',r/'replay.cpp','-o',w/'replay.o')
-    rows={};images={};inputs={};names=['native','base','end','remaining','end_small','remaining_small']
+    rows={};images={};inputs={};names=['native','base','written','first','second','paired']
     for order,files in [('forward',objects),('reverse',list(reversed(objects)))]:
         exe=w/('replay-'+order);run('clang++',w/'replay.o',*files,lib,*flags,'-o',exe)
-        images[order]=dict(sha256=sha(exe),symbols=[s for s in get('nm','-S',exe).splitlines() if any(s.endswith(' '+n) for n in ('X86_reg_access','baseline_access','end_access','remaining_access','end_small_access','remaining_small_access'))]);assert len(images[order]['symbols'])==6
+        images[order]=dict(sha256=sha(exe),symbols=[s for s in get('nm','-S',exe).splitlines() if any(s.endswith(' '+n) for n in ('X86_reg_access','baseline_access','written_access','first_access','second_access','paired_access'))]);assert len(images[order]['symbols'])==6
         for name in ('jpeg-avx2-i386','libmvec-amd64','libssl3t64-amd64','libssl3t64-i386','openssl-ifma','putty-32-0.85'):
             _,data,ix,bits=cases[name+'/2']
             seed=int(hashlib.sha256((name+order+os.environ['RUNNER_NAME']+os.environ['GITHUB_RUN_ID']).encode()).hexdigest()[:16],16)
