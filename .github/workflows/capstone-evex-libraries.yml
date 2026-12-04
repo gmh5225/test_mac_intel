@@ -1,7 +1,7 @@
-name: Measure tail-bound public records with identical pure-client code and matched mixed-client semantic checks
+name: Separate AT&T fallback cost from shifted native reader placement using identical public and private PE32, SIMD inputs
 on:
   push:
-    branches: [codex/linked-record-programs]
+    branches: [codex/public-record-relocation]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: linked-record-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-record-relocation-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

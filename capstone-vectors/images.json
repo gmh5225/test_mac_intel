@@ -1,0 +1,35 @@
+{
+  "base": {
+    "archive": "f07288558b70714c3f104a6cf57117668964f6a3fe4f54135e22cc4432fcce87",
+    "tree": "82cfd7fb55610af6af75f215f90b9d86990f5888",
+    "changed": [],
+    "score": "b48a7e4f78bffd02e92d61b7c33b3395d2eb2b7cf523f4435bcec06d619b4787",
+    "att": "cabe3e1cd797953d863470d3a85c69460ad4dae571e0bfc12fb97b3badfed3bf",
+    "api": "39f4cfb94aa87317f32c112e0d1aa324fa5daf629af49c28217aa6dfc8f8a208"
+  },
+  "entry": {
+    "archive": "1b0a8e4f29ff04333e19155287aa4733db641317783f29527eca03c593e66d3a",
+    "tree": "ef0c9f6bec6397bbeaf21366088432340db1b5f9",
+    "changed": [
+      "X86DisassemblerDecoder.c.o",
+      "X86Sse64Output.c.o",
+      "cs.c.o"
+    ],
+    "score": "2f70e7bda5cb2fe9025765909b8f707de1879359e920d414abdc316cee1dc35b",
+    "att": "0652e64421a699f3eea0b893f8c8f999f113b00e67d6391b60a821ccb4993f96",
+    "api": "8822fb017453bdd590c319081568c099891e6ae0b5d4b8ab9e4f3128337dfdfc"
+  },
+  "records": {
+    "archive": "b4422fcf8344690d44a26f8d4eab050a84800d0bfd023def2034036fd4b95f27",
+    "tree": "55dd950897f7fb8d5f9d990bbd3866ecbdd2aac7",
+    "changed": [
+      "X86DisassemblerDecoder.c.o",
+      "X86Sse64Output.c.o",
+      "X86Vex32Output.c.o",
+      "cs.c.o"
+    ],
+    "score": "6f1774e928a894534541b2cc55d0db24818dd784422b4972fb45f79df4be0adf",
+    "att": "63cbd29b29dc65aa40200b4fb141550d7e3c7993e40a529dfb6ac3c691d8fd5f",
+    "api": "8822fb017453bdd590c319081568c099891e6ae0b5d4b8ab9e4f3128337dfdfc"
+  }
+}
