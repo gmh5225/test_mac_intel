@@ -49,3 +49,5 @@ def check_public(r,w,base,cases,save,host):
                     v=block.setdefault(t,[0,0]);v[0]+=z[0];v[1]+=z[1]
                 blocks.append(block)
             timings[k]=dict(one=one[0][2:],expected=truth,reps=n,blocks=blocks);save('public-timings',timings)
+    from link_cost import collect
+    collect(r,w,save,files)

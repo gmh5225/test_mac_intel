@@ -9,6 +9,7 @@ def link(root, work, source, archive, flags, stage, save):
     mapfile = exe.with_suffix('.map')
     subprocess.run(['clang++', '-O3', '-std=c++17', '-I', source / 'include',
                     root / 'public-only.cpp', '-Wl,-Map=' + str(mapfile),
+                    *(['-Wl,--undefined=X86_disasmIterText'] if stage in ('entry','forced-records') else []),
                     archive, *flags, '-o', exe], check=True)
     header = mapfile.read_text().split('Discarded input sections')[0]
     members = list(dict.fromkeys(re.findall(r'(?m)^\S*libcapstone\.a\(([^) ]+\.o)\)',header)))

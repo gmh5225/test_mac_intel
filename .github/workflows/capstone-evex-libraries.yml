@@ -1,7 +1,7 @@
-name: Reuse the compiled x86 Intel iterator in the public full-decoder branch and measure PE32, firmware and foreign code
+name: Isolate the cost of linking dormant public x86 readers using the identical release archive and four real architecture controls
 on:
   push:
-    branches: [codex/public-record-iterator-reuse]
+    branches: [codex/public-archive-extraction]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-record-iterator-reuse-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-archive-extraction-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
