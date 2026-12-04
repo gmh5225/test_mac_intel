@@ -1,74 +1,178 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index c6bbb0810af56512d5449ba954b82d7a29967501..3a2a31a0274fbb956b7b6e1ffca5d38fa9d0ac66 100644
+index 3a2a31a0274fbb956b7b6e1ffca5d38fa9d0ac66..01f09eb9438747f8e3dba63484199987a08a9434 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1205,7 +1205,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1205,6 +1205,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
          set(capstone_vex3_memory_output ON)
          if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_X86_ATT_DISABLE AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
--            set_property(SOURCE cs.c arch/X86/X86DisassemblerDecoder.c arch/X86/X86Sse64Output.c
-+            set_property(SOURCE cs.c arch/X86/X86DisassemblerDecoder.c arch/X86/X86Sse64Output.c arch/X86/X86Vex32Output.c
++            target_compile_definitions(capstone_build_settings INTERFACE
++                "$<$<CONFIG:Release>:X86_LINKED_RECORD_SELECTION>")
+             set_property(SOURCE cs.c arch/X86/X86DisassemblerDecoder.c arch/X86/X86Sse64Output.c arch/X86/X86Vex32Output.c
                  APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_LINKED_PUBLIC_RECORD>")
          endif()
-         set_property(SOURCE arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index e918ec1cdb0581a792581ad14440d8578034ca77..3044cf14c8b75472aabb77e1bc107976d1b1b664 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3756,8 +3756,7 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+ #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
+ #elif defined(X86_LINKED_PUBLIC_RECORD)
+-#define CS_DECODE_OUTPUT_MISS X86_decodeLinkedRecord
+-#define CS_LINKED_INTEL_SYNTAX
++#define CS_LINKED_ITER_SELECT
+ #elif defined(CS_X86_SHARED_ITERATOR)
+ #define CS_PUBLIC_ITER_SELECT
+ #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
 diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index f8f1e76252549418e22cf66460218cc680f51524..545ea20e657a3df6e3b93c9fed7bde68f2f0d2e4 100644
+index 545ea20e657a3df6e3b93c9fed7bde68f2f0d2e4..4b26de3652e663cf4bdbb21ae67d7daf6ee7f2e9 100644
 --- a/arch/X86/X86Sse64Output.c
 +++ b/arch/X86/X86Sse64Output.c
-@@ -295,11 +295,7 @@ CS_PRESERVE_MOST bool
- decodeLinkedIntelRecord(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *length, cs_record_request request)
- {
--	uint64_t address = insn->address;
--	bool ok = X86_disasmIterText((csh)(uintptr_t)handle, &code, &size, &address, insn);
--	if (ok)
--		*length = insn->size;
--	return ok;
-+	return decode_insn(handle, code, size, insn, length, false, false);
+@@ -290,30 +290,12 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
  }
  
- /* Keep the full decoder frame and iterator state off the other architectures. */
-@@ -313,6 +309,9 @@ X86_decodeLinkedRecord(cs_struct *handle, const uint8_t *code, size_t size,
- 	    (handle->mode != CS_MODE_32 && handle->mode != CS_MODE_64))
- 		__attribute__((musttail)) return cs_decode_full_insn(handle, code, size,
- 								 insn, length, request);
-+	if (handle->mode == CS_MODE_32)
-+		__attribute__((musttail)) return X86_decodeLinkedRecord32(handle, code, size,
-+								 insn, length, request);
- 	__attribute__((musttail)) return decodeLinkedIntelRecord(handle, code, size,
- 								 insn, length, request);
- }
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 175b7dd01c5355f183c4b58c3330f124b7dcb767..849454316c5dd526eedea754bd964118ec18cd11 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -247,4 +247,15 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
- #endif
- 	return X86_disasmIter(ud, code, size, address, insn);
- }
-+
-+#ifdef X86_LINKED_PUBLIC_RECORD
-+/* The public selector already checked mode and iterator policy. */
-+__attribute__((section(".cs_x86_linked_record32")))
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+X86_decodeLinkedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
-+		       cs_insn *insn, uint16_t *length, cs_record_request request)
-+{
-+	return decode_insn(handle, code, size, insn, length, false, false);
-+}
-+#endif
- #endif
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 0b94b9014df73f5d205e383f30faee47d5ee0a47..f98e14a0a1d62fdf8bd24d7614312eeb181eb2cf 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -55,6 +55,9 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ #ifdef X86_LINKED_PUBLIC_RECORD
+-static __attribute__((noinline, section(".cs_x86_linked_record")))
+-CS_PRESERVE_MOST bool
+-decodeLinkedIntelRecord(cs_struct *handle, const uint8_t *code, size_t size,
+-		       cs_insn *insn, uint16_t *length, cs_record_request request)
+-{
+-	return decode_insn(handle, code, size, insn, length, false, false);
+-}
+-
+-/* Keep the full decoder frame and iterator state off the other architectures. */
+ __attribute__((section(".cs_x86_linked_record")))
  CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
  X86_decodeLinkedRecord(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *length, cs_record_request request);
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+X86_decodeLinkedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
-+		       cs_insn *insn, uint16_t *length, cs_record_request request);
+ 		       cs_insn *insn, uint16_t *length, cs_record_request request)
+ {
+-	if (handle->arch != CS_ARCH_X86 || request || !code || handle->no_text ||
+-	    handle->skipdata || handle->syntax != CS_OPT_SYNTAX_INTEL ||
+-	    (handle->mode != CS_MODE_32 && handle->mode != CS_MODE_64))
+-		__attribute__((musttail)) return cs_decode_full_insn(handle, code, size,
+-								 insn, length, request);
+-	if (handle->mode == CS_MODE_32)
+-		__attribute__((musttail)) return X86_decodeLinkedRecord32(handle, code, size,
+-								 insn, length, request);
+-	__attribute__((musttail)) return decodeLinkedIntelRecord(handle, code, size,
+-								 insn, length, request);
++	return decode_insn(handle, code, size, insn, length, false, false);
+ }
  #endif
- #if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && \
- 	defined(__x86_64__)
+ #endif
+diff --git a/cs.c b/cs.c
+index e0d34457f4c80f70d5fbcc28ffb4c0d66c93dee3..208496e867802b2893ab8be8e8dd84fe8b995c31 100644
+--- a/cs.c
++++ b/cs.c
+@@ -856,7 +856,7 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
+ 	}
+ }
+ 
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_RECORD_SELECTOR
+ static void select_iter_record(cs_struct *handle);
+ #else
+ #define select_iter_record(handle) ((void)0)
+@@ -984,12 +984,16 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
+ 
+ #include "cs_disasm_internal.h"
+ 
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_RECORD_SELECTOR
+ /* The public iterator uses the same output route until an option changes.
+  * The record reader owns operand checks and the iterator owns cursor updates. */
+ static void select_iter_record(cs_struct *handle)
+ {
+ 	handle->iter_record = CS_ITER_FULL;
++#ifdef X86_LINKED_RECORD_SELECTION
++	if (handle->skipdata)
++		return;
++#endif
+ 	if (use_x86_scan(handle)) {
+ 		handle->iter_record = CS_ITER_SCAN;
+ 	} else if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
+@@ -1123,6 +1127,8 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
+  * Linking the Intel text reader supplies its definition for this edge. */
+ extern __typeof__(cs_decode_full_insn) X86_decodeLinkedRecord
+ 	__attribute__((weak, alias("cs_decode_full_insn")));
++extern __typeof__(cs_decode_full_insn) X86_decodeLinkedRecord32
++	__attribute__((weak, alias("cs_decode_full_insn")));
+ #endif
+ 
+ /* Keep the full decoder's stack frame off generated-output hits, while
+@@ -1474,6 +1480,9 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
+ 
+ 	case CS_OPT_SKIPDATA:
+ 		handle->skipdata = (value == CS_OPT_ON);
++#ifdef X86_LINKED_RECORD_SELECTION
++		select_iter_record(handle);
++#endif
+ 		if (handle->skipdata) {
+ 			if (handle->skipdata_size == 0) {
+ 				// set the default skipdata size
+@@ -1581,7 +1590,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
+ 		return CS_ERR_ARCH;
+ 
+ 	const cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_RECORD_SELECTOR
+ 	if (result == CS_ERR_OK && (type == CS_OPT_MODE || type == CS_OPT_SYNTAX))
+ 		select_iter_record(handle);
+ #endif
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 31b82e9f3f880b61cf79dea8b70e76b32f600a2c..e8dd029933045b41d209bf1af713d77ed8f687dc 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -207,12 +207,21 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ 	if (CS_DECODE_TRY_OUTPUT(handle, code, size, insn, insn_size))
+ 		return true;
+ #endif
+-#ifdef CS_DECODE_OUTPUT_MISS
+-#ifdef CS_LINKED_INTEL_SYNTAX
+-	if (handle->syntax != CS_OPT_SYNTAX_INTEL)
+-		return cs_decode_full_insn(handle, code, size, insn, insn_size,
+-					   batch);
+-#endif
++#ifdef CS_LINKED_ITER_SELECT
++	if (!batch && code != NULL) {
++		switch (handle->iter_record) {
++		case CS_ITER_INTEL32:
++			return X86_decodeLinkedRecord32(handle, code, size, insn,
++							insn_size, false);
++		case CS_ITER_INTEL64:
++			return X86_decodeLinkedRecord(handle, code, size, insn,
++						      insn_size, false);
++		default:
++			break;
++		}
++	}
++	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++#elif defined(CS_DECODE_OUTPUT_MISS)
+ 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
+ #elif defined(CS_PUBLIC_FIXED_RECORD)
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size,
+diff --git a/cs_priv.h b/cs_priv.h
+index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..1602fb54d8b6790e9b94723c4315eb7d83086cb3 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -112,6 +112,10 @@ typedef struct insn_map {
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+ #define CS_X86_SHARED_ITERATOR
++#endif
++
++#if defined(CS_X86_SHARED_ITERATOR) || defined(X86_LINKED_RECORD_SELECTION)
++#define CS_X86_RECORD_SELECTOR
+ enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
+ #endif
+ 
+@@ -149,7 +153,7 @@ struct cs_struct {
+ 	bool no_text; // CS_OPT_TEXT is off: instructions are not printed
+ 	bool skipdata; // set this to True if we skip data when disassembling
+ 	uint8_t skipdata_size; // how many bytes to skip
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_RECORD_SELECTOR
+ 	uint8_t iter_record;
+ #endif
+ 	cs_opt_skipdata skipdata_setup; // user-defined skipdata setup

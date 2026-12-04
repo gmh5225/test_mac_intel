@@ -24,7 +24,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         delta=sorted(n for n in ref if ref[n]!=objs[n])
         if tag=='base':assert not delta
         required={'cs.c.o','X86DisassemblerDecoder.c.o','X86Sse64Output.c.o'}
-        if tag=='records':required.add('X86Vex32Output.c.o')
+        if tag!='base':required.add('X86Vex32Output.c.o')
         if tag!='base':assert set(delta)==required,delta
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
@@ -46,6 +46,23 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 sections={s.name:[s['sh_addr'],s['sh_size'],hashlib.sha256(s.data()).hexdigest()] for s in elf.iter_sections() if s['sh_flags']&4 and s['sh_type']=='SHT_PROGBITS'}
                 bindings[name]=dict(generic=generic,optional=optional,reader=private,sections=sections)
         save('linked-'+tag,bindings)
+        if tag=='records':
+            import shlex
+            commands=json.loads((build/'compile_commands.json').read_bytes());recipe,=[z for z in commands if z['file'].endswith('/cs.c')]
+            words=shlex.split(recipe['command']);assert '-DX86_LINKED_RECORD_SELECTION' in words
+            def build_object(file,out):
+                parts=list(words);parts[parts.index('-c')+1]=str(file);parts[parts.index('-o')+1]=str(out);parts[1:1]=['-I',str(base)]
+                sp.run(parts,cwd=recipe['directory'],check=True)
+            obj=w/'projection.o';build_object(r/'selection.c',obj);exe=w/'check-projection'
+            run('clang',obj,lib,*flags,'-o',exe);values=list(map(int,get(exe).split()))
+            assert len(values)==6 and values[0]==6*32769 and values[1]>0 and sum(values[2:])==values[0] and min(values[2:])>0,values
+            c=(base/'cs.c').read_text();a=c.index('case CS_OPT_SKIPDATA:');b=c.index('case CS_OPT_SKIPDATA_SETUP:',a)
+            block=c[a:b];line='select_iter_record(handle);';assert block.count(line)==1
+            mut=w/'bad-selection.c';mut.write_text(c[:a]+block.replace(line,'(void)handle;')+c[b:])
+            bad=w/'bad-selection.o';build_object(mut,bad);run('clang',obj,bad,lib,*flags,'-o',exe)
+            z=sp.run([exe],capture_output=True,text=True);assert z.returncode==3 and 'routing mismatch' in z.stderr,(z.returncode,z.stderr)
+            save('option-projection',dict(counts=values,mutation=z.stderr.strip()))
+
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     verified={}

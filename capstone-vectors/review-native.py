@@ -17,6 +17,8 @@ for h in (p/'native').iterdir():
     assert not q['images']['base']['changed'] and 'cs.c.o' in q['images']['records']['changed']
     members=[rd(h/('api-members-'+tag+'.json'))['members'] for tag in ('base','entry','records')]
     assert members[0]==members[1]==members[2]
+    assert all(q['images'][tag]['changed']==['X86DisassemblerDecoder.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o','cs.c.o'] for tag in ('entry','records'))
+    v=rd(h/'option-projection.json');assert v['counts'][0]==196614 and 'routing mismatch' in v['mutation']
     layouts={t:rd(h/('linked-'+t+'.json')) for t in ('base','entry','records')}
     for t in ('entry','records'):
         for name,z in layouts[t].items():

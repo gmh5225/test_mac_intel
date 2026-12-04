@@ -1,7 +1,7 @@
-name: Measure tail-bound public records with identical pure-client code and matched mixed-client semantic checks
+name: Compare non-Intel fallback and option-selected x86 public records on complete PE32, SIMD and cross-architecture workloads
 on:
   push:
-    branches: [codex/linked-record-programs]
+    branches: [codex/selected-reader-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: linked-record-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: selected-reader-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
