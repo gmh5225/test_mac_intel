@@ -48,7 +48,7 @@ try:
     def args(c,mode,reps):
         sel=c['selector'];arch=str(sel) if sel in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[sel]
         return [c['path'],arch,str(mode),str(reps)]+([c['intervals']] if 'intervals' in c else [])
-    scores={};images={};counts={};tests_by_stage={};stages=tuple(m['variants']);assert stages==('base','memory','register','compact')
+    scores={};images={};counts={};tests_by_stage={};stages=tuple(m['variants']);assert stages==('base', 'entry', 'transfers', 'combo')
     for stage,spec in m['variants'].items():
         git(cs,'read-tree','--reset','-u',m['checkout'])
         if spec['sha256'] != sha(b''):
@@ -100,7 +100,7 @@ try:
             val=list(map(int,get('setarch',isa,'-R',fixed.select(tag),*args(c,mode,reps),env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
             assert len(val)==6 and min(val[0],val[-1])>0
             return val
-        views={'cpython-pe32': (1, 2, 4, 5), 'jpeg-avx2-i386': (1, 2, 4, 5), 'libmvec-amd64': (0, 1, 2, 4, 5), 'openssl-ifma': (0, 1, 2), 'putty-32-0.85': (1, 2), 'putty-64-0.85': (1, 2), 'arm-ls': (1, 2), 'lzma-pe32': (1,), 'sqlite-pe32': (1,)}
+        views={'cpython-pe32': (0, 1, 2, 4, 5), 'jpeg-avx2-i386': (0, 1, 2, 4, 5), 'libmvec-amd64': (0, 1, 2, 4, 5), 'openssl-ifma': (0, 1, 2), 'putty-32-0.85': (0, 1, 2, 4, 5), 'putty-64-0.85': (0, 1, 2), 'arm-ls': (0, 1, 2), 'lzma-pe32': (1, 2, 4, 5), 'sqlite-pe32': (1, 2), 'bzip2-pe32': (1, 2, 4, 5)}
         assert set(views)<={c['name'] for c in cases}
         for c in cases:
             for mode in views.get(c['name'],()):

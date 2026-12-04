@@ -1,7 +1,7 @@
-name: Compare register and memory dispatch independently in NeverD on JPEG AT&T, full CPython, PE32 and PE64 scalar workloads and x86 vector code
+name: Test i386 syntax dispatch, near transfers and AMD64 compact rows independently in the shipping NeverD decoder with source-built LLVM
 on:
   push:
-    branches: [codex/neverd-independent-x86]
+    branches: [codex/neverd-i386-entry]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 983e9eac56e94f80b379c757e4024063b2c53fc4
+          ref: 6d5e3a582391ad37b3836b92351505bdc3d9b458
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-independent-x86-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-i386-entry-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
