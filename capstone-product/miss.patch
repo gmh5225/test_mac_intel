@@ -1,62 +1,42 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 5d6ce894314158dfe6b419d86181d83b44efdb32..e59e07853a5dffc83f5552c0fee36649419c352f 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1204,6 +1204,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set(capstone_vex3_memory_output ON)
-+        set_property(SOURCE arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_SIB_TRANSFERS>")
-         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
-         if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
-index e934518c0624f24aac472f2ae1edb5f365b8a466..14899280a041703084cab01f9b142d5edeefc67b 100644
---- a/arch/X86/X86Vex3MemoryOutput.c
-+++ b/arch/X86/X86Vex3MemoryOutput.c
-@@ -10,6 +10,9 @@
- #include "X86OutputOptions.h"
- #include "X86SimpleOutput.h"
- #include "X86VexBaseMemory.h"
-+#ifdef X86_MIXED_SIB_TRANSFERS
-+#include "X86VexSibTransfer.h"
-+#endif
- #ifndef CAPSTONE_SHARED_X86_READERS
- #define X86_VEX3_ALIGNED_INDEXED_LOADS
- #include "X86VexIndexedMemory.h"
-@@ -22,9 +25,21 @@ static inline bool writeVex2MemoryMiss(cs_struct *handle, const uint8_t *code,
- 				       uint16_t *insn_size,
- 				       const struct X86SimpleRegister *regs)
+diff --git a/arch/X86/X86VectorRegisterWriter.h b/arch/X86/X86VectorRegisterWriter.h
+index 9c434eac622b458599125b50be19936fd4f3c8c9..3ea6b4e1fe4318499f537ec23e9668c97160d47e 100644
+--- a/arch/X86/X86VectorRegisterWriter.h
++++ b/arch/X86/X86VectorRegisterWriter.h
+@@ -7,6 +7,15 @@
+ static char *writeVectorRegister(char *out, unsigned length_code,
+ 				 unsigned number)
  {
-+#ifdef X86_MIXED_SIB_TRANSFERS
-+	/* Both callers already checked a complete memory ModR/M. The base
-+	 * reader declines SIB addresses, so these records are disjoint. */
-+	if (X86_OUTPUT_UNSUPPORTED(handle, false))
-+		return false;
-+	if ((code[3] & 7) == 4)
-+		return size >= 5 && writeVexSibTransfer(code, size, 2, insn,
-+						       insn_size, regs);
-+	return (code[1] & 3) == 1 &&
-+	       writeVexBaseMemory(code, size, 2, insn, insn_size, regs);
++#ifdef X86_VEX_MEMORY_REGISTER_NAMES
++	/* VEX addresses registers 0 through 15. For 10 through 15 the
++	 * first decimal digit is always one. Both stores stay in the name. */
++	const unsigned two_digits = number >= 10;
++	memcpy(out, "xmm1", 4);
++	out[0] = "xy"[length_code];
++	out[3 + two_digits] = (char)('0' + number - 10 * two_digits);
++	return out + 4 + two_digits;
 +#else
- 	return size >= 4 && code[3] < 0xc0 &&
- 	       (code[1] & 3) == 1 && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
- 	       writeVexBaseMemory(code, size, 2, insn, insn_size, regs);
+ 	*out++ = "xyz"[length_code];
+ 	*out++ = 'm';
+ 	*out++ = 'm';
+@@ -14,6 +23,7 @@ static char *writeVectorRegister(char *out, unsigned length_code,
+ 		*out++ = (char)('0' + number / 10);
+ 	*out++ = (char)('0' + number % 10);
+ 	return out;
 +#endif
  }
  
- CAPSTONE_INTERNAL bool
-@@ -49,6 +64,12 @@ X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
- 		if ((code[1] & 31) == 1 && code[3] == 0x28)
- 			return writeVexIndexedOutput(code, size, insn, insn_size,
- 						     regs[3]);
-+#endif
-+#ifdef X86_MIXED_SIB_TRANSFERS
-+		if ((code[4] & 7) == 4)
-+			return (code[1] & 31) == 1 && size >= 6 &&
-+			       writeVexSibTransfer(code, size, 3, insn,
-+						   insn_size, regs[3]);
  #endif
- 		return writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
- 	}
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+index 14899280a041703084cab01f9b142d5edeefc67b..24140e39f9a70b8c6c1fc30c892ed85d85c137fd 100644
+--- a/arch/X86/X86Vex3MemoryOutput.c
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -7,6 +7,9 @@
+ 	".cs_x86_vex3_memory_rodata"
+ #endif
+ #define X86_VEX_HEX_BYTE_PAIRS
++#ifdef X86_MIXED_SIB_TRANSFERS
++#define X86_VEX_MEMORY_REGISTER_NAMES
++#endif
+ #include "X86OutputOptions.h"
+ #include "X86SimpleOutput.h"
+ #include "X86VexBaseMemory.h"
