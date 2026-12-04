@@ -1,15 +1,62 @@
-diff --git a/arch/PowerPC/PPCInstPrinter.c b/arch/PowerPC/PPCInstPrinter.c
-index 0071d98f0d000edde22422e83914149af050adc3..52f30bdecc7c61c955085dfe7e31ca77e018d9e0 100644
---- a/arch/PowerPC/PPCInstPrinter.c
-+++ b/arch/PowerPC/PPCInstPrinter.c
-@@ -118,7 +118,9 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 	MCOperand *Op = MCInst_getOperand(MI, (OpNo));
- 	if (MCOperand_isReg(Op)) {
- 		unsigned Reg = MCOperand_getReg(Op);
--		if (!MI->csh->ShowVSRNumsAsVR)
-+		/* Only the two vector banks can acquire a VSX spelling. */
-+		if (!MI->csh->ShowVSRNumsAsVR &&
-+		    (isVFRegister(Reg) || isVRRegister(Reg)))
- 			Reg = PPCInstrInfo_getRegNumForOperand(
- 				MCInstrDesc_get(MCInst_getOpcode(MI),
- 						PPCDescs.Insts,
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index 688c2b2799cca6edc1cd1782d9f664275fe794ad..b0864c04bf2a5da19d8a4f4bb3427bda3ed5a317 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -77,9 +77,9 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 	if (insn->detail) {
+ 		const uint16_t reg =
+ 			(uint16_t)((ll ? X86_REG_YMM0 : X86_REG_XMM0) + number);
+-		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
+-				      entry->reverse ? 0 : reg,
+-				      entry->reverse ? reg : 0);
++		X86_writeSimpleDetailCount(insn->detail, row, 0x0f, rex, mr,
++					   entry->reverse ? 0 : reg,
++					   entry->reverse ? reg : 0, 2);
+ 		cs_x86 *x = &insn->detail->x86;
+ 		if (vex) {
+ 			memcpy(x->opcode, code, 2);
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..685ef1bedaa8aafdab192dedb68423655c2ef809 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -228,11 +228,11 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
+ #endif
+ }
+ 
+-static inline void X86_writeSimpleDetail(cs_detail *detail,
+-					 const struct X86SimpleOutput *row,
+-					 uint8_t opcode, uint8_t rex,
+-					 uint8_t modrm, uint16_t first,
+-					 uint16_t second)
++static inline void X86_writeSimpleDetailCount(cs_detail *detail,
++					      const struct X86SimpleOutput *row,
++					      uint8_t opcode, uint8_t rex,
++					      uint8_t modrm, uint16_t first,
++					      uint16_t second, uint8_t count)
+ {
+ 	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+ 	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
+@@ -250,7 +250,7 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 	x86->encoding.modrm_offset = row->modrm_offset;
+ 	x86->encoding.imm_offset = row->imm_offset;
+ 	x86->encoding.imm_size = row->imm_size;
+-	x86->op_count = row->operand_count;
++	x86->op_count = count;
+ 	for (unsigned i = 0; i < x86->op_count; ++i) {
+ 		cs_x86_op *op = &x86->operands[i];
+ 		op->type = X86_OP_REG;
+@@ -260,4 +260,14 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 	}
+ }
+ 
++static inline void X86_writeSimpleDetail(cs_detail *detail,
++					 const struct X86SimpleOutput *row,
++					 uint8_t opcode, uint8_t rex,
++					 uint8_t modrm, uint16_t first,
++					 uint16_t second)
++{
++	X86_writeSimpleDetailCount(detail, row, opcode, rex, modrm, first,
++				   second, row->operand_count);
++}
++
+ #endif

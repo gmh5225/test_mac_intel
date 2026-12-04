@@ -14,7 +14,10 @@ def compare(blocks,left,right,expected=17):
 for h in (p/'native').iterdir():
     q=rd(h/'complete.json');cl=rd(h/'cleanup.json');obs=rd(h/'timings.json')
     assert q['complete'] and q['isa']=='x86_64' and q['source']==s and q['iced']=='8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31' and q['cases']==len(obs)==62 and cl['removed']
-    assert {t:v['changed'] for t,v in q['images'].items()}=={'base':[], 'entry':['PPCInstPrinter.c.o'],'records':['PPCInstPrinter.c.o']}
+    assert not q['images']['base']['changed']
+    assert all({'X86Sse64Output.c.o','X86VectorFallback64.c.o'}<=set(q['images'][tag]['changed']) and all(n.startswith('X86') for n in q['images'][tag]['changed']) for tag in ('entry','records'))
+    census=rd(h/'packed-census.json');assert len(census)==18 and census['libmvec-amd64/2']['accepted_memories']>0
+    q['census']=census
     guard=rd(h/'family-guard.json');assert len(guard)==4 and all(v[0]==10809344+4*2*8*32*256*2 for v in guard.values())
     for stem in ('score','att'):
         f=rd(h/('fixed-path-'+stem+'.json'))['verified'];assert len(f)==6 and all(f[t]==f[t+'-copy'] for t in ('base','entry','records'))
@@ -44,7 +47,7 @@ for h in (p/'native').iterdir():
                     z=compare(v['blocks'],'records/'+peer,phase+'/'+engine)
                     ratios[phase][key+'/'+peer][h.name]=z
                     sc['/'.join([stem,engine,mode,peer])][{-1:'loss',0:'tie',1:'win'}[z['direction']]]+=1
-assert len(hosts)==2 and all(len(v)==178 for v in paired.values())
+assert len(hosts)==2 and len({json.dumps(z['census'],sort_keys=True) for z in hosts.values()})==1 and all(len(v)==178 for v in paired.values())
 assert all(sum(v.values())==(26 if k.startswith('score/') else 2) for vs in scores.values() for k,v in vs.items())
 rep={phase:{label:sorted(k for k,row in v.items() if all(z['direction']==sg for z in row.values())) for label,sg in [('gains',1),('losses',-1)]} for phase,v in paired.items()}
 (p/'decision.json').write_text(json.dumps(dict(complete=True,overall_goal_complete=False,run=run,source=s,hosts=hosts,comparisons=paired,ratios=ratios,scores=scores,repeated=rep),indent=2)+'\n')

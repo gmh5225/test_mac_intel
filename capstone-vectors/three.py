@@ -20,9 +20,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        required={'base':[], 'entry':['PPCInstPrinter.c.o'], 'records':['PPCInstPrinter.c.o']}
         assert set(ref)==set(objs)
-        delta=sorted(n for n in objs if objs[n]!=ref[n]);assert delta==required[tag],(tag,delta)
+        delta=sorted(n for n in objs if ref[n]!=objs[n])
+        if tag=='base':assert not delta
+        else:
+            assert {'X86Sse64Output.c.o','X86VectorFallback64.c.o'}<=set(delta)
+            assert all(n.startswith('X86') for n in delta),delta
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -43,6 +46,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 layout[stem]=dict(sections=sections,symbols=symbols)
         save('loaded-'+tag,layout)
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+    from incidence import capture
+    capture(r,w,base,build,lib,ice_lib,flags,cases,images['records']['archive'],save)
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}
