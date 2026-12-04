@@ -1,7 +1,7 @@
-name: Verify CORE-V reserved operands in real NeverD images and compare ordinary x86, RISC-V and other architecture costs
+name: Verify RISC-V printer initialization on NeverD dev with identical controls and from-source LLVM on x86-64 and ARM64
 on:
   push:
-    branches: [codex/neverd-corev-reserved]
+    branches: [codex/neverd-riscv-printer]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 1cd5067b52f166612aa1f90bef690d592d1f6037
+          ref: 0fffe91a927863ad9acb337aa0f20db82d1b4ed1
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-corev-reserved-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-riscv-printer-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
