@@ -1,7 +1,7 @@
-name: Retest native x86 and AArch64 formatters directly on the published Capstone next and NeverD dev revisions
+name: Attribute fixed-output option checks to real x86 instructions and source call sites on the published Native decoder
 on:
   push:
-    branches: [codex/release-real-formatter-panel]
+    branches: [codex/real-output-option-census]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: release-real-formatter-panel-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: real-output-option-census-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

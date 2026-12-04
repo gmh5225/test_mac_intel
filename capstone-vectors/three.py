@@ -1,127 +1,67 @@
+"""Count successful and rejected visits through the actual release's text paths."""
 from pathlib import Path
-from elftools.elf.elffile import ELFFile
-from fixed_program import FixedProgram
-from profile_corpus import deb_binary
-from public_clients import link
-import hashlib,io,json,math,os,platform,random,shutil,subprocess as sp
-def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
-    sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    def get(*a,env=None):return sp.check_output(a,text=True,env=env).strip()
-    def run(*a):sp.run(a,check=True)
-    src=json.loads((r/'source.json').read_bytes());stages=('base','entry','records');selected='records';images={};isa=platform.machine()
-    control=json.loads((r/'base-images.json').read_bytes())[isa]
-    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
-    solo_images={}
-    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base/'include','-c',r/'riscv-options.cpp','-o',w/'riscv-options.o')
-    for tag in stages:
-        if tag!='base':
-            f=r/(tag+'.patch');assert sha(f)==src[tag]['sha256'];get('git','-C',base,'apply','--index',f)
-            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        assert get('git','-C',base,'write-tree')==src[tag]['tree']
-        objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
-        if tag=='base':ref=objs
-        extra='SStreamPrefixedImmediate.c.o'
-        required={'base':[],'entry':['X86Sse64Output.c.o','X86Vex32Output.c.o'],'records':['AArch64InstPrinter.c.o',extra]}
-        assert set(objs)==(set(ref)|{extra} if tag=='records' else set(ref))
-        delta=sorted(n for n in objs if objs[n]!=ref.get(n));assert delta==required[tag],(tag,delta)
-        if tag=='records':
-            members=get('ar','t',lib).splitlines();assert members.index(extra)>members.index('X86ATTRegisterOutput.c.o')
-        img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
-        for stem,obj in [('score','driver.o'),('att','att.o')]:
-            exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
-        if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
-        link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
-        known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
-        if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
-        exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-        if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
-        obj=w/'stream-writer.o';member=extra if tag=='records' else 'SStream.c.o'
-        obj.write_bytes(sp.check_output(['ar','p',lib,member]))
-        f='SStream_concatUImm32' if tag=='records' else 'printUInt32Bang'
-        asm=get('objdump','-dwr','--disassemble='+f,obj);assert '<'+f+'>:' in asm
-        save('code-'+tag+'-'+f,dict(sha=sha(obj),lines=asm.splitlines()));obj.unlink()
-        run('clang','-std=c11','-O2','-I',base,'-I',base/'include',r/'memory-test.c',lib,'-lm','-o',w/'memory-edges')
-        count=int(get(w/'memory-edges'));assert count==221788
-        save('memory-edges-'+tag,dict(comparisons=count))
-        layout={}
-        for stem in ('score','att','api'):
-            with (w/(stem+'-'+tag)).open('rb') as fd:
-                elf=ELFFile(fd);sections={sec.name:[sec['sh_addr'],sec['sh_size']] for sec in elf.iter_sections() if sec['sh_flags']&2}
-                symbols={}
-                for sym in elf.get_section_by_name('.symtab').iter_symbols():
-                    if sym.name in ('tryOutput32','tryOutput64','X86_disasmIterText','SStream_concatUImm32','X86_ATT_appendRegister','ARM_formatChar','cs_disasm_iter','X86_getInstruction','RISCV_getInstruction','AArch64_LLVM_printInstruction'):
-                        symbols[sym.name]=[sym['st_value'],sym['st_size']]
-                layout[stem]=dict(sections=sections,symbols=symbols)
-        save('loaded-'+tag,layout)
-        run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-    exe=w/'aarch64-operands';run('clang','-std=c11','-O2','-Werror','-I',base/'include',r/'aarch64-operands.c','-ldl','-o',exe)
-    expected=json.loads((r/'aarch64-expected.json').read_bytes());verified={}
-    for tag in ('entry','records'):
-        rows=list(map(int,get(exe,w/'base.so',w/(tag+'.so')).split()))
-        assert len(rows)==5 and rows[0]==expected[tag][0] and rows[1:3]==expected[tag][1:3] and rows[3]>rows[4]>0,(tag,rows)
-        verified[tag]=rows
-    save('aarch64-validation',verified)
-    assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
-    run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
-    guard={}
-    for tag in ('entry','records'):
-        for api in (0,1):
-            out=list(map(int,get(w/'families',w/'base.so',w/(tag+'.so'),str(api)).split()))
-            assert out[0]==10809344+4*2*8*32*256*2 and 0<out[2]<out[1]<out[0],out
-            guard[tag+'/'+str(api)]=out
-    save('family-guard',guard)
-    original_cases=dict(cases)
-    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    refs=json.loads((r/'reference-spans.json').read_bytes())[isa];spans={}
-    for key,(mode,data,index,bits) in cases.items():
-        if mode:continue
-        raw=get(w/'score-records','audit','0','1',data,index,bits);lines=[list(map(int,k.split())) for k in raw.splitlines()];assert all(s[3]==s[4] and s[5]==s[1] for s in lines)
-        spans[key]=[hashlib.sha256(raw.encode()).hexdigest(),len(lines),sum(s[4] for s in lines)]
-    assert spans==refs;save('spans',spans);save('cpu-model',json.loads(get('lscpu','-J')))
-    run('clang++','-std=c++17','-O2','-I',base/'include',r/'pe32-real-full.cpp','-ldl','-o',w/'pe32-real-full')
-    from static_pe32 import extend
-    panels=extend(w,cases,pair,get,json.loads((r/'published-panels.json').read_bytes()));save('pe32-panels',panels)
+import hashlib
+import json
+import platform
+import subprocess as sp
 
-    from public_samples import check_public
-    check_public(r,w,base,cases,save,isa)
-    from riscv_modes import measure
-    measure(r,w,save,isa)
-    if isa=='x86_64':
-        from firmware_inputs import firmware
-        bios,spans,evidence=firmware(w,images)
-        previous=json.loads((r/'firmware-reference.json').read_bytes())
-        assert all(evidence[k]==previous[k] for k in ('source','extents','code_bytes','code_sha256','extent_sha256','records')),(evidence,previous)
-        save('seabios',evidence)
-    targets={stem:FixedProgram(w,stem,save) for stem in ('score','att')};obs={}
-    def time(key,stem,engines,form):
-        labels=[(tag,eng,copy) for eng in engines for tag in (('records',) if eng in ('fast','iced') else stages) for copy in ('','-copy')]
-        def visit(label,n):
-            tag,eng,copy=label;exe=targets[stem].select(tag+copy)
-            return list(map(int,get('setarch',isa,'-R',exe,*form(eng,n)).split()))
-        reps=1;first={t:visit(t,1) for t in labels}
-        while min(min(v[:2]) for v in first.values())<25000:
-            reps*=4;first={t:visit(t,reps) for t in labels}
-        assert len({tuple(v[2:5]) for v in first.values()})==1,(key,first)
-        reps=max(1,math.ceil(5e6*reps/min(v[0] for v in first.values())))
-        want={t:visit(t,reps)[2:] for t in labels}
-        for tag,eng,copy in labels:
-            assert want[tag,eng,copy]==want[tag,eng,'']
-            if eng not in ('fast','iced'):assert want[tag,eng,'']==want['base',eng,'']
-        blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+key)
-        for _ in range(17):
-            rng.shuffle(labels);blk={}
-            for t in labels+labels[::-1]:
-                v=visit(t,reps);assert min(v[:2])>0 and v[2:]==want[t]
-                j=blk.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);j[0]+=v[0];j[1]+=v[1]
-            blocks.append(blk)
-        obs[key]=dict(reps=reps,blocks=blocks);save('timings',obs)
-    for key,(mode,f,ix,bits) in cases.items():
-        eng=['private','capstone','iced']+(['fast'] if mode else [])
-        time('score/'+key,'score',eng,lambda engine,n:[engine,str(mode),str(n),f,ix,bits])
-        if mode and (key.rsplit('/',1)[0] in panels or key.rsplit('/',1)[0] in ('openssl-ifma','putty-32-0.85','putty-complete','jpeg-avx2-i386','libssl3t64-i386','libmvec-amd64')):
-            time('att/'+key,'att',['private','capstone'],lambda engine,n:[engine,str(mode),str(n),f,ix,bits])
-    if isa=='x86_64':
-        for mode in range(3):
-            time('firmware/seabios16/'+str(mode),'score',['private','capstone','iced']+(['fast'] if mode else []),lambda eng,n:[eng,str(mode),str(n),bios,spans,'16'])
-    assert len([k for k in obs if k.startswith('score/')])==39 and len([k for k in obs if k.startswith('firmware/')])==3
-    save('complete',dict(complete=True,source=src,isa=isa,images=images,cases=len(obs),iced=m['iced_revision']))
+def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
+    def sha(f):
+        return hashlib.sha256(f.read_bytes()).hexdigest()
+    def get(*args):
+        return sp.check_output(args,text=True).strip()
+    import os,shutil
+    for stage in ('base','records'):
+        os.symlink(w/'runner',w/('score-'+stage))
+    from firmware_inputs import firmware
+    fw,index,evidence=firmware(w,{'base':None})
+    reference=json.loads((r/'firmware-reference.json').read_bytes())
+    assert all(evidence[k]==reference[k] for k in ('source','extents','code_bytes','code_sha256','extent_sha256','records'))
+    cases['seabios16/0']=(0,fw,index,'16');save('firmware',evidence)
+    # Use the pinned complete .text baselines and both register/operand policies.
+    sp.run(['clang++','-std=c++17','-O2','-I',base/'include',r/'pe32-real-full.cpp','-ldl','-o',w/'pe32-real-full'],check=True)
+    probe=w/'base.so';sp.run(['clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',probe],check=True)
+    from static_pe32 import extend
+    pe=extend(w,cases,[probe,probe],get,json.loads((r/'published-panels.json').read_bytes()))
+    assert len(pe)==4;save('pe32',pe);probe.unlink()
+    outputs={}
+    control={}
+    archives={}
+    for traced in (False,True):
+        if traced:
+            f=base/'arch/X86/X86OutputOptions.h';text=f.read_text();marker='#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch)'
+            assert text.count(marker)==1
+            text=text.replace(marker,'#define X86_UNTRACED_OPTIONS(handle, mode_mismatch)')
+            index=text.rindex('#endif');text=text[:index]+"""extern bool record_output_check(const char *, const char *, unsigned, bool);
+#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \\
+    record_output_check(__BASE_FILE__, __FILE__, __LINE__, X86_UNTRACED_OPTIONS(handle, mode_mismatch))
+"""+text[index:]
+            f.write_text(text);f=base/'cs.c';text=f.read_text();mark='MCInst_InitX86(&mci);';assert text.count(mark)==1
+            f.write_text(text.replace(mark,'extern unsigned long long path_count[5]; ++path_count[2]; '+mark))
+            sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
+        archives[str(int(traced))]=sha(lib)
+        if not traced:assert archives['0']==json.loads((r/'measured-base.json').read_bytes())['archive']
+        exe=w/'guard-census'
+        sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'guard-census.cpp',lib,*flags,'-o',exe],check=True)
+        for name_mode,(mode,raw,idx,bits) in cases.items():
+            if mode!=0:continue
+            name=name_mode.rsplit('/',1)[0]
+            for route in range(4):
+                for detail in range(2):
+                    key='/'.join([name,str(route),str(detail)])
+                    lines=get(exe,raw,idx,bits,str(detail),str(route)).splitlines()
+                    record=list(map(int,lines[0].split()));hist={};sites={}
+                    for line in lines[1:]:
+                        parts=line.split()
+                        if parts[0]=='hist':hist['/'.join(parts[1:5])]=int(parts[5])
+                        else:
+                            assert parts[0]=='site' and parts[1] not in sites;sites[parts[1]]=list(map(int,parts[2:]))
+                    assert sum(hist.values())==sum(record[:2])
+                    if traced:
+                        assert control[key]==record and sum(sum(v) for v in sites.values())==sum(int(k.split('/')[0])*n for k,n in hist.items())
+                        outputs[key]=dict(summary=record,hist=hist,sites=sites)
+                    else:
+                        assert not sites and all(k.startswith('0/0/0/') for k in hist);control[key]=record
+        save('partial-'+str(int(traced)),dict(keys=len(control),observed=len(outputs)))
+    assert len(outputs)==112 and archives['0']!=archives['1']
+    save('counts',outputs);save('complete',dict(complete=True,source=json.loads((r/'tree.json').read_bytes()),isa=platform.machine(),archives=archives,keys=len(outputs)))
