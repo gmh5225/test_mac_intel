@@ -6563,10 +6563,10 @@ index 594f03c2752bf810713b6e5ff11b8043eb40aa8b..c10f7ad305e175d434630ce85be4e62e
  endif()
 diff --git a/tests/unit/riscv_corev_immediates.c b/tests/unit/riscv_corev_immediates.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..ea32f470782f03780c3c344ebdd7a0f7987bcac7
+index 0000000000000000000000000000000000000000..d48d3f50c29d7b250ac610b9bc7f34307a740862
 --- /dev/null
 +++ b/tests/unit/riscv_corev_immediates.c
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,79 @@
 +/* Capstone Disassembly Engine */
 +/* SPDX-License-Identifier: BSD-3-Clause */
 +#include <capstone/capstone.h>
@@ -6634,7 +6634,8 @@ index 0000000000000000000000000000000000000000..ea32f470782f03780c3c344ebdd7a0f7
 +int main(void)
 +{
 +	csh handle;
-+	if (cs_open(CS_ARCH_RISCV, CS_MODE_RISCV32, &handle) != CS_ERR_OK)
++	if (cs_open(CS_ARCH_RISCV, CS_MODE_RISCV32 | CS_MODE_RISCV_COREV,
++		    &handle) != CS_ERR_OK)
 +		return 1;
 +	bool detail = !cs_support(CS_SUPPORT_DIET);
 +	cs_option(handle, CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF);

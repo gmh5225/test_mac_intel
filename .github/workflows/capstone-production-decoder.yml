@@ -1,7 +1,7 @@
-name: Test generated extension decoders and inlined operand initialization in the production NeverD build from source
+name: Verify the generated encodings and feature selection together in NeverD with a freshly built LLVM main
 on:
   push:
-    branches: [codex/neverd-generated-and-shared]
+    branches: [codex/neverd-corev-mode]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: b5786bb50bbe330aa6283bc6852439830966aff5
+          ref: 2c0c5781a9f631ff43e771e25ce4c1554aa86b0b
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-generated-and-shared-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-corev-mode-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
