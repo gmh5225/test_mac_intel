@@ -1,81 +1,60 @@
 from pathlib import Path
-from elftools.elf.elffile import ELFFile
+import hashlib,json,math,os,platform,random,shutil,subprocess as sp
 from fixed_program import FixedProgram
-from profile_corpus import deb_binary
-from public_clients import link
-import hashlib,io,json,math,os,platform,random,shutil,subprocess as sp
-def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
-    sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    def get(*a,env=None):return sp.check_output(a,text=True,env=env).strip()
-    def run(*a):sp.run(a,check=True)
-    src=json.loads((r/'source.json').read_bytes());stages=('base','records');selected='records';images={};isa=platform.machine()
-    control=json.loads((r/'base-images.json').read_bytes())[isa]
-    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
-    solo_images={}
-    for tag in stages:
-        if tag!='base':
-            f=r/(tag+'.patch');assert sha(f)==src[tag]['sha256'];get('git','-C',base,'apply','--index',f)
-            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        assert get('git','-C',base,'write-tree')==src[tag]['tree']
+def group(r,w,base,build,lib,ice,flags,save,m,cases):
+    read=lambda f:json.loads(f.read_bytes());sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
+    def get(*args):return sp.check_output(args,text=True).strip()
+    def run(*args):sp.run(args,check=True)
+    src=read(r/'source.json');stages=tuple(src['variants']);assert stages==('base','memory','entry','transfers')
+    assert platform.machine()=='x86_64'
+    run('clang++','-DNDEBUG','-O3','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
+    images={};assembly={};peers=read(r/'arm-programs.json')
+    for tag,node in src['variants'].items():
+        run('git','-C',base,'read-tree','--reset','-u',src['base']['tree'])
+        patch=r/('stage-'+tag+'.patch');assert sha(patch)==node['sha256'];run('git','-C',base,'apply','--index',patch)
+        assert get('git','-C',base,'write-tree')==node['tree']
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
-        if tag=='base':ref=objs
-        assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['ARMFormattedChar.c.o','ARMInstPrinter.c.o'] if tag=='records' and isa=='x86_64' else []),(tag,delta)
-        img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
-        for stem,obj in [('score','driver.o'),('att','att.o')]:
-            exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
-        if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
-        link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
+        if tag=='base':baseline=objs
+        assert set(objs)==set(baseline)
+        changed=sorted(n for n,h in objs.items() if h!=baseline[n])
+        assert changed==([] if tag=='base' else ['X86MemoryFallback32.c.o'])
+        images[tag]=dict(archive=sha(lib),changed=changed)
+        if tag in ('base','memory'):assert images[tag]['archive']==peers[tag]
+        for stem in ('score','att'):
+            exe=w/(stem+'-'+tag);run('clang++',w/('driver.o' if stem=='score' else 'att.o'),lib,ice,*flags,'-o',exe)
+            shutil.copyfile(exe,w/(exe.name+'-copy'));images[tag][stem]=sha(exe)
+        sym='X86_decodeOutputMiss32';raw=get('objdump','-M','intel','-d','--disassemble='+sym,w/('score-'+tag));head=raw.partition('<'+sym+'>:');assert head[1]
+        assembly[tag]=head[2].strip().splitlines()
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-    assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
-    original_cases=dict(cases)
-    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    refs=json.loads((r/'reference-spans.json').read_bytes())[isa];spans={}
-    for key,(mode,data,index,bits) in cases.items():
-        if mode:continue
-        raw=get(w/'score-records','audit','0','1',data,index,bits);lines=[list(map(int,k.split())) for k in raw.splitlines()];assert all(s[3]==s[4] and s[5]==s[1] for s in lines)
-        spans[key]=[hashlib.sha256(raw.encode()).hexdigest(),len(lines),sum(s[4] for s in lines)]
-    assert spans==refs;save('spans',spans);save('cpu-model',json.loads(get('lscpu','-J')))
+    save('images',images);save('miss-entry-assembly',assembly)
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'pe32-real-full.cpp','-ldl','-o',w/'pe32-real-full')
     from static_pe32 import extend
-    panels=extend(w,cases,pair,get,json.loads((r/'published-panels.json').read_bytes()));save('pe32-panels',panels)
-
-    if isa=='x86_64':
-        from firmware_inputs import firmware
-        bios,spans,evidence=firmware(w,images)
-        previous=json.loads((r/'firmware-reference.json').read_bytes())
-        assert all(evidence[k]==previous[k] for k in ('source','extents','code_bytes','code_sha256','extent_sha256','records')),(evidence,previous)
-        save('seabios',evidence)
-    targets={stem:FixedProgram(w,stem,save) for stem in ('score','att')};obs={}
-    def time(key,stem,engines,form):
-        labels=[(tag,eng,copy) for eng in engines for tag in (('records',) if eng in ('fast','iced') else stages) for copy in ('','-copy')]
-        def visit(label,n):
-            tag,eng,copy=label;exe=targets[stem].select(tag+copy)
-            return list(map(int,get('setarch',isa,'-R',exe,*form(eng,n)).split()))
-        reps=1;first={t:visit(t,1) for t in labels}
-        while min(min(v[:2]) for v in first.values())<25000:
-            reps*=4;first={t:visit(t,reps) for t in labels}
-        assert len({tuple(v[2:5]) for v in first.values()})==1,(key,first)
-        reps=max(1,math.ceil(5e6*reps/min(v[0] for v in first.values())))
-        want={t:visit(t,reps)[2:] for t in labels}
-        for tag,eng,copy in labels:
-            assert want[tag,eng,copy]==want[tag,eng,'']
-            if eng not in ('fast','iced'):assert want[tag,eng,'']==want['base',eng,'']
-        blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+key)
-        for _ in range(17):
-            rng.shuffle(labels);blk={}
-            for t in labels+labels[::-1]:
-                v=visit(t,reps);assert min(v[:2])>0 and v[2:]==want[t]
-                j=blk.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);j[0]+=v[0];j[1]+=v[1]
-            blocks.append(blk)
-        obs[key]=dict(reps=reps,blocks=blocks);save('timings',obs)
-    for key,(mode,f,ix,bits) in cases.items():
-        eng=['private','capstone','iced']+(['fast'] if mode else [])
-        time('score/'+key,'score',eng,lambda engine,n:[engine,str(mode),str(n),f,ix,bits])
-        if mode and (key.rsplit('/',1)[0] in panels or key.rsplit('/',1)[0] in ('openssl-ifma','putty-32-0.85','putty-complete','jpeg-avx2-i386','libssl3t64-i386','libmvec-amd64')):
-            time('att/'+key,'att',['private','capstone'],lambda engine,n:[engine,str(mode),str(n),f,ix,bits])
-    if isa=='x86_64':
-        for mode in range(3):
-            time('firmware/seabios16/'+str(mode),'score',['private','capstone','iced']+(['fast'] if mode else []),lambda eng,n:[eng,str(mode),str(n),bios,spans,'16'])
-    assert len([k for k in obs if k.startswith('score/')])==39 and len([k for k in obs if k.startswith('firmware/')])==3
-    save('complete',dict(complete=True,source=src,isa=isa,images=images,cases=len(obs),iced=m['iced_revision']))
+    panels=extend(w,cases,[w/'base.so',w/'transfers.so'],get,read(r/'published-panels.json'));save('pe32-panels',panels)
+    inputs=['cpython-pe32','jpeg-avx2-i386','putty-32-0.85','lzma-pe32','libssl3t64-i386']
+    # Compare records through public and fixed iterators before using a timing.
+    records={}
+    for name in inputs:
+        _,f,ix,bits=cases[name+'/0'];assert bits=='32'
+        for tag in stages[1:]:
+            rows=[list(map(int,get(w/'pe32-real-full',w/'base.so',w/(tag+'.so'),f,ix,bits,str(mode)).split())) for mode in range(8)]
+            assert all(row[0]>0 for row in rows);records.setdefault(name,{})[tag]=rows
+    save('records',records)
+    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});targets={k:FixedProgram(w,k,save) for k in ('score','att')};timings={}
+    for name in inputs:
+        for stem,mode in [('score',0),('score',1),('score',2),('att',1),('att',2)]:
+            _,f,ix,bits=cases[name+'/'+str(mode)];labels=[(s,copy) for s in stages for copy in ('','-copy')]
+            def visit(t,n):
+                exe=targets[stem].select(t[0]+t[1]);v=list(map(int,get('setarch','x86_64','-R',exe,'private',str(mode),str(n),f,ix,bits).split()));assert min(v[:2])>0;return v
+            reps=1;first=[visit(t,reps) for t in labels]
+            while min(v[0] for v in first)<25000:reps*=4;first=[visit(t,reps) for t in labels]
+            reps=max(1,math.ceil(6e6*reps/min(v[0] for v in first)));expected=visit(labels[0],reps)[2:];key=stem+'/'+name+'/'+str(mode)
+            rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']);blocks=[]
+            for _ in range(17):
+                rng.shuffle(labels);block={}
+                for t in labels+labels[::-1]:
+                    v=visit(t,reps);assert v[2:]==expected
+                    cell=block.setdefault(t[0]+t[1],[0,0]);cell[0]+=v[0];cell[1]+=v[1]
+                blocks.append(block)
+            timings[key]=dict(blocks=blocks,expected=expected,reps=reps);save('timings',timings)
+    save('complete',dict(complete=True,source=src,images=images,iced=m['iced_revision'],cases=len(timings)))
