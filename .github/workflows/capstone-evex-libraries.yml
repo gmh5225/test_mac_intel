@@ -1,7 +1,7 @@
-name: Measure direct VEX register class selection in actual operand detail and verify scalar, PE32 and foreign workloads
+name: Measure VEX operand text writes on real SIMD, PE32, firmware and foreign programs
 on:
   push:
-    branches: [codex/vex-bank-real-programs]
+    branches: [codex/vex-operand-text-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-bank-real-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-operand-text-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

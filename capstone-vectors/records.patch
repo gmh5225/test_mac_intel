@@ -1,19 +1,13 @@
 diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index f339e92c0bb15f84d1f49e74d2f388561c0588dc..aed5faedea2e08061800cfebfa3f581b9e160260 100644
+index 3a69ac42ea99c84dcec307b374493a2bbbfeca8e..6293dcf739df151daaeaceb115e1bccda069f6dc 100644
 --- a/arch/X86/X86VexBaseMemory.h
 +++ b/arch/X86/X86VexBaseMemory.h
-@@ -55,12 +55,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 		}
- 		x->disp = displacement;
- 		x->op_count = 3;
--		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
--						 X86_REG_ZMM0 };
-+		const x86_reg first = ll ? X86_REG_YMM0 : X86_REG_XMM0;
- 		for (unsigned i = 0; i < 2; ++i) {
- 			cs_x86_op *op = &x->operands[i];
- 			op->type = X86_OP_REG;
--			op->reg = (x86_reg)(bases[ll] + (i ? src : dst));
-+			op->reg = (x86_reg)(first + (i ? src : dst));
- 			op->size = (uint8_t)(16 << ll);
- 			op->access = (cs_ac_type)row->access[i];
- 		}
+@@ -36,7 +36,7 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 	memcpy(out, ", ", 2);
+ 	out = writeVectorRegister(out + 2, ll, src);
+ 	memcpy(out, ", xmmword ptr [", 15);
+-	out[2] = "xyz"[ll];
++	out[2] = insn->op_str[0];
+ 	out += 15;
+ 	memcpy(out, base->name, sizeof(base->name));
+ 	*X86_writeDisplacement(out + base->length, displacement) = ']';

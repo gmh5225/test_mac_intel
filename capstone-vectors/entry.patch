@@ -1,44 +1,15 @@
-diff --git a/arch/X86/X86VectorRegisterWriter.h b/arch/X86/X86VectorRegisterWriter.h
-index 9c434eac622b458599125b50be19936fd4f3c8c9..ff103bad007150476aaa717f021a0c43f81abf2a 100644
---- a/arch/X86/X86VectorRegisterWriter.h
-+++ b/arch/X86/X86VectorRegisterWriter.h
-@@ -7,6 +7,17 @@
- static char *writeVectorRegister(char *out, unsigned length_code,
- 				 unsigned number)
- {
-+#ifdef X86_VEX_MEMORY_REGISTER_NAMES
-+	/* Copy the last four bytes of the VEX register name. For a
-+	 * single digit, the width letter replaces the leading space. */
-+	static const char tails[] =
-+		" mm0 mm1 mm2 mm3 mm4 mm5 mm6 mm7"
-+		" mm8 mm9mm10mm11mm12mm13mm14mm15";
-+	const unsigned two_digits = number >= 10;
-+	memcpy(out + two_digits, tails + 4 * number, 4);
-+	out[0] = "xy"[length_code];
-+	return out + 4 + two_digits;
-+#else
- 	*out++ = "xyz"[length_code];
- 	*out++ = 'm';
- 	*out++ = 'm';
-@@ -14,6 +25,7 @@ static char *writeVectorRegister(char *out, unsigned length_code,
- 		*out++ = (char)('0' + number / 10);
- 	*out++ = (char)('0' + number % 10);
- 	return out;
-+#endif
- }
- 
- #endif
-diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
-index 14899280a041703084cab01f9b142d5edeefc67b..24140e39f9a70b8c6c1fc30c892ed85d85c137fd 100644
---- a/arch/X86/X86Vex3MemoryOutput.c
-+++ b/arch/X86/X86Vex3MemoryOutput.c
-@@ -7,6 +7,9 @@
- 	".cs_x86_vex3_memory_rodata"
- #endif
- #define X86_VEX_HEX_BYTE_PAIRS
-+#ifdef X86_MIXED_SIB_TRANSFERS
-+#define X86_VEX_MEMORY_REGISTER_NAMES
-+#endif
- #include "X86OutputOptions.h"
- #include "X86SimpleOutput.h"
- #include "X86VexBaseMemory.h"
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index f339e92c0bb15f84d1f49e74d2f388561c0588dc..3a69ac42ea99c84dcec307b374493a2bbbfeca8e 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -29,7 +29,9 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 	memcpy(insn->bytes, code, length);
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+-	memset(insn->op_str, 0, sizeof(insn->op_str));
++	/* The two register names and memory qualifier overwrite this prefix. */
++	const size_t min_prefix = sizeof("xmm0, xmm0, xmmword ptr [") - 1;
++	memset(insn->op_str + min_prefix, 0, sizeof(insn->op_str) - min_prefix);
+ 	char *out = writeVectorRegister(insn->op_str, ll, dst);
+ 	memcpy(out, ", ", 2);
+ 	out = writeVectorRegister(out + 2, ll, src);
