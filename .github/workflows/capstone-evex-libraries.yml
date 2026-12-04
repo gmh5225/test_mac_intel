@@ -1,7 +1,7 @@
-name: Measure escaped GPR formatting through the uncommon Intel paths on the original 13 program panel
+name: Time shared SSE and GPR register record construction with byte-verified i386 and AT&T controls
 on:
   push:
-    branches: [codex/escaped-fallback-programs]
+    branches: [codex/shared-register-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: escaped-fallback-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shared-register-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
