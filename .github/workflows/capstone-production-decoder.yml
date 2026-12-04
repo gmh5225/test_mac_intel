@@ -1,7 +1,7 @@
-name: Measure real NeverD Decoder Intel and ATT throughput on both PE bitnesses and SIMD using latest fork LLVM sources
+name: Verify near-register and packed relative target improvements in the real NeverD decoder with fresh LLVM main source
 on:
   push:
-    branches: [codex/neverd-decoder-throughput]
+    branches: [codex/neverd-indirect-and-target]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 2d6ef5a2223b95e869122275cdfaca5d99e88954
+          ref: 1a7cd04993ea39f9a0a65979f3b17319d9523c00
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-decoder-throughput-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-indirect-and-target-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
