@@ -35,18 +35,18 @@ try:
         if linux and profile=='clang':shapes+=('mixed-static-debug','mixed-static-relwithdebinfo')
         for shape in shapes:
             config={'debug':'Debug','relwithdebinfo':'RelWithDebInfo'}.get(shape.split('-')[-1],'Release')
-            b=w/shape;kind=shape.split('-')[1];archs=['AARCH64'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
+            b=w/shape;kind=shape.split('-')[1];archs=['ARM'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
             run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCMAKE_BUILD_TYPE='+config,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if kind=='static' else 'OFF'),'-DCAPSTONE_BUILD_SHARED_LIBS='+('ON' if kind=='shared' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
             cmds=rd(b/'compile_commands.json')
             def carries(key):return sorted({Path(z['file']).name for z in cmds if key in z['command']})
             flags=carries('CAPSTONE_MIXED_CONSTRUCTED_OPERANDS')
             storage=any(Path(z['file']).name=='MCInstStorage.c' for z in cmds)
             active=shape=='mixed-static' and linux and host=='x86_64' and profile=='clang'
-            if tag=='candidate':
+            if tag!='base':
                 assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
-            if tag=='candidate':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
+            if tag!='base':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
             rows[shape]=dict(records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))

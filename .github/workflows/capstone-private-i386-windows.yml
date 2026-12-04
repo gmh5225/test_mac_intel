@@ -1,7 +1,7 @@
-name: Verify full-width prefixed formatting across Linux macOS and Windows using all AArch64 add and subtract immediates
+name: Verify ARM32 signed address offsets and load-store widths in 31 compiler target and library configurations
 on:
   push:
-    branches: [codex/prefixed-number-configs]
+    branches: [codex/arm-address-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: prefixed-number-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: arm-address-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

@@ -1,64 +1,73 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..211938bd5d15e8fd27ce4189e89198e21012ce9e 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1159,6 +1159,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set(capstone_vex3_memory_output ON)
-+        set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHORT_IMPLICIT_COPIES>")
-         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
-         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 49837a5e104df77764745cf806ae464fde504fa2..b35ac5088f8ad3d1a86a50030da2af17a00cd83e 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -12014,6 +12014,22 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
- 	return insn_ops[i].access;
+diff --git a/arch/ARM/ARMFormattedChar.c b/arch/ARM/ARMFormattedChar.c
+index 3e70bc52bdfe9d0966cf339f51005f48b91e5894..018f4cf924ff3dcb3e0bf274fbb76430ed55f1d4 100644
+--- a/arch/ARM/ARMFormattedChar.c
++++ b/arch/ARM/ARMFormattedChar.c
+@@ -38,3 +38,19 @@ void ARM_printImm12OffsetNumber(SStream *O, int32_t offset)
+ 	O->index = (size_t)(out - O->buffer);
  }
- 
-+#ifdef X86_SHORT_IMPLICIT_COPIES
-+/* Both callers have already handled counts zero and one. Only the
-+ * active prefix belongs to the caller, including on reused outputs. */
-+static __attribute__((noinline, section(".cs_x86_reg_list_copy"))) void
-+copyImplicitRegisters(uint16_t *to, const uint16_t *from, size_t bytes)
+ #endif
++
++#ifdef ARM_FORMATTED_CHAR_CALL
++/* The two imm12 address forms pass ", " and the current immediate markup.
++ * Keep the variadic ABI at both generated sites and forward the same
++ * format and arguments when the application supplies a formatter. */
++__attribute__((section(".cs_arm_imm12_prefix")))
++void ARM_formatImm12Prefix(SStream *O, const char *fmt,
++					     const char *separator, const char *tag, ...)
 +{
-+	if (bytes == 2 * sizeof(*from)) {
-+		memcpy(to, from, 2 * sizeof(*from));
++	if (cs_vsnprintf != cs_default_vsnprintf) {
++		SStream_concat(O, fmt, separator, tag);
 +		return;
 +	}
-+	memcpy(to, from, bytes);
++	SStream_concat2(O, separator, tag);
 +}
-+#else
-+#define copyImplicitRegisters memcpy
 +#endif
-+
- void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 		    uint8_t *regs_read_count, cs_regs regs_write,
- 		    uint8_t *regs_write_count)
-@@ -12029,12 +12045,12 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 	if (read_count == 1)
- 		regs_read[0] = insn->detail->regs_read[0];
- 	else if (read_count != 0)
--		memcpy(regs_read, insn->detail->regs_read,
-+		copyImplicitRegisters(regs_read, insn->detail->regs_read,
- 		       read_count * sizeof(insn->detail->regs_read[0]));
- 	if (write_count == 1)
- 		regs_write[0] = insn->detail->regs_write[0];
- 	else if (write_count != 0)
--		memcpy(regs_write, insn->detail->regs_write,
-+		copyImplicitRegisters(regs_write, insn->detail->regs_write,
- 		       write_count * sizeof(insn->detail->regs_write[0]));
- 
- 	// explicit registers
-@@ -12080,6 +12096,8 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 	*regs_read_count = read_count;
- 	*regs_write_count = write_count;
- }
-+
-+#undef copyImplicitRegisters
+diff --git a/arch/ARM/ARMInstPrinter.c b/arch/ARM/ARMInstPrinter.c
+index 61b4118c5ddb6e66f0f70bebaa82a4931f05b985..c6aaaebcc0adfb72ea018e379b7888440c19de27 100644
+--- a/arch/ARM/ARMInstPrinter.c
++++ b/arch/ARM/ARMInstPrinter.c
+@@ -1135,11 +1135,11 @@ static inline void printT2SOOperand(MCInst *MI, unsigned OpNum, SStream *O)
+ 		if (OffImm == INT32_MIN) \
+ 			OffImm = 0; \
+ 		if (isSub) { \
+-			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
++			ARM_formatImm12Prefix(O, "%s%s", ", ", markup("<imm:")); \
+ 			ARM_printImm12OffsetNumber(O, OffImm); \
+ 			SStream_concat0(O, markup(">")); \
+ 		} else if (AlwaysPrintImm0 || OffImm > 0) { \
+-			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
++			ARM_formatImm12Prefix(O, "%s%s", ", ", markup("<imm:")); \
+ 			ARM_printImm12OffsetNumber(O, OffImm); \
+ 			SStream_concat0(O, markup(">")); \
+ 		} \
+diff --git a/arch/ARM/ARMMapping.h b/arch/ARM/ARMMapping.h
+index 29f6303d402069d43097cb4a513529a1ff7067af..fa312bbcb87e51c8891cd0d7acd879a5bb45932c 100644
+--- a/arch/ARM/ARMMapping.h
++++ b/arch/ARM/ARMMapping.h
+@@ -47,6 +47,13 @@ CAPSTONE_INTERNAL void ARM_formatChar(SStream *O, const char *fmt, ...);
+ #define ARM_printFormattedChar(O, literal) SStream_concat((O), "%s", (literal))
  #endif
  
- // Generated from X86ImmSize.inc for the full and reduced instruction enums.
++#ifdef ARM_FORMATTED_CHAR_CALL
++CAPSTONE_INTERNAL void ARM_formatImm12Prefix(SStream *O, const char *fmt,
++					     const char *separator, const char *tag, ...);
++#else
++#define ARM_formatImm12Prefix SStream_concat
++#endif
++
+ #if (defined(CAPSTONE_ARM_IMM12_SUFFIX) || defined(CAPSTONE_ARM_IMM12_NUMBER)) && \
+ 	defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_DIET) && \
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+index 69bb02f0d87366b73184a773466dcd66b2d9d6f0..28b1646c82a7939f2b608900a4245759e529c837 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
++++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+@@ -2984,7 +2984,7 @@
+     },
+     "DEFINE_printAddrModeImm12Operand": {
+       "apply_type": "OLD",
+-      "old_hash": "0ff8f0d313429b64b0e43b44dc2d10dd5e546e477a7ca2047da493a2874192eb",
++      "old_hash": "8b735355a3eadf8856d79a2265fff60cd664e43104656f25f64df8c1e2eacdae",
+       "new_hash": "bb85af44108007e3ef0cb1d8d420db0cb89424682cfdfd197f2c9114e0da2698",
+       "edit": ""
+     },

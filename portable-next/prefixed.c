@@ -44,21 +44,22 @@ static int verify(csh handle, unsigned be, unsigned flags, uint32_t word,
 int main(void) {
 	for (unsigned be=0;be<2;++be) for(unsigned flags=0;flags<16;++flags) {
 		csh h;
-		if(cs_open(CS_ARCH_AARCH64,be?CS_MODE_BIG_ENDIAN:CS_MODE_LITTLE_ENDIAN,&h) ||
+		if(cs_open(CS_ARCH_ARM,be?CS_MODE_BIG_ENDIAN:CS_MODE_LITTLE_ENDIAN,&h) ||
 		   cs_option(h,CS_OPT_TEXT,flags&1?CS_OPT_ON:CS_OPT_OFF) ||
 		   cs_option(h,CS_OPT_DETAIL,flags&2?((flags&8)?CS_OPT_ON|CS_OPT_DETAIL_REAL:CS_OPT_ON):CS_OPT_OFF) ||
 		   cs_option(h,CS_OPT_SKIPDATA,flags&4?CS_OPT_ON:CS_OPT_OFF)) return 1;
 		for (unsigned imm=0; imm<4096; ++imm) {
 			for (unsigned form=0; form<8; ++form) {
-				uint32_t word = UINT32_C(0x11000021) | (imm << 10) |
-					((form & 1) << 22) | ((form & 2) << 29) | ((form & 4) << 29);
-				unsigned id = (form & 2) ? AARCH64_INS_SUB : AARCH64_INS_ADD;
+				uint32_t word = UINT32_C(0xe5001000) | ((uint32_t)(form & 1u) << 23) |
+					((uint32_t)(form & 2u) << 19) | ((uint32_t)(form & 4u) << 20) | imm;
+				unsigned id = (form & 2u) ? ((form & 4u) ? ARM_INS_LDRB : ARM_INS_LDR)
+							 : ((form & 4u) ? ARM_INS_STRB : ARM_INS_STR);
 				int result = verify(h, be, flags, word, 4, id);
 				if (result) return result;
 			}
 		}
 		for (unsigned length=0; length<4; ++length)
-			if (verify(h, be, flags, UINT32_C(0x11000021), length, 0)) return 5;
+			if (verify(h, be, flags, UINT32_C(0xe5901000), length, 0)) return 5;
 		cs_close(&h);
 	}
 	printf("%u %u %u %" PRIu64 "\n",checked,selected,accepted,digest);

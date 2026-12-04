@@ -1,0 +1,17 @@
+diff --git a/arch/ARM/ARMFormattedChar.c b/arch/ARM/ARMFormattedChar.c
+index 018f4cf924ff3dcb3e0bf274fbb76430ed55f1d4..ced8e7d9319f5abbcaf1bf86ab8dda94c58261f1 100644
+--- a/arch/ARM/ARMFormattedChar.c
++++ b/arch/ARM/ARMFormattedChar.c
+@@ -51,6 +51,12 @@ void ARM_formatImm12Prefix(SStream *O, const char *fmt,
+ 		SStream_concat(O, fmt, separator, tag);
+ 		return;
+ 	}
++	if (!tag[0] && !O->is_closed && !O->markup_stream &&
++	    O->index < sizeof(O->buffer) - 2) {
++		memcpy(O->buffer + O->index, ", ", sizeof(", "));
++		O->index += 2;
++		return;
++	}
+ 	SStream_concat2(O, separator, tag);
+ }
+ #endif
