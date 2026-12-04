@@ -1,7 +1,7 @@
-name: Compare isolated and combined PE32 memory decoding on the current published Capstone release
+name: Count actual SIB reads, truncations and successful fused-read opportunities on 14 binaries through Intel and AT&T interfaces
 on:
   push:
-    branches: [codex/release-pe32-combined-panel]
+    branches: [codex/real-sib-consumption]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: release-pe32-combined-panel-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: real-sib-consumption-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

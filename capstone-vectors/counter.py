@@ -1,28 +1,34 @@
-import collections
-def profile(dump):
-    lines=dump.read_text(errors='replace').splitlines()
-    events=next(l.split()[1:] for l in lines if l.startswith('events:'))
-    positions=len(next(l.split()[1:]for l in lines if l.startswith('positions:')))
-    def vec():return [0]*len(events)
-    exclusive=collections.defaultdict(vec);incoming=collections.defaultdict(vec)
-    calls=collections.Counter();pending=None;owner=None;callee=None
-    for line in lines:
-        if line.startswith('fn='):owner=line[3:]
-        elif line.startswith('cfn='):callee=line[4:]
-        elif line.startswith('calls='):
-            assert callee is not None
-            pending=callee;calls[callee]+=int(line[6:].split()[0])
-        elif line.startswith(('jump=','jcnd=')):pending=False
-        elif line and line[0].isdigit():
-            values=list(map(int,line.split()[positions:]))
-            if pending is not False and owner:
-                dest=exclusive[owner] if pending is None else incoming[pending]
-                for i,v in enumerate(values):dest[i]+=v
-            pending=None
-    totals=list(map(int,next(l[8:]for l in lines if l.startswith('summary:')).split()))
-    totals += [0]*(len(events)-len(totals))
-    exclusive_total=[sum(z[i]for z in exclusive.values())for i in range(len(events))]
-    assert exclusive and len(totals)==len(events) and {'Ir','Dr','Dw','Bc','Bi'}<=set(events) and totals[0]>0
-    # In-flight requests at the very end of an epoch can cause a short difference.
-    assert abs(exclusive_total[0]-totals[0])<max(100,totals[0]/1000),(exclusive_total,totals)
-    return dict(events=events,totals=totals,exclusive_totals=exclusive_total,exclusive=dict(exclusive),incoming=dict(incoming),calls=calls)
+def count_readers(r,w,base,build,lib,flags,save,cases):
+    import hashlib,json,subprocess as sp
+    sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
+    source=base/'arch/X86/X86DisassemblerDecoder.c';core=base/'cs.c';original=source.read_text();old_core=core.read_text()
+    pre='// dbgprintf(insn, "readSIB()");';mark='MCInst_InitX86(&mci);';assert original.count(pre)==old_core.count(mark)==1
+    counts={};images={};exe=w/'census';release=sha(lib)
+    for traced in (False,True):
+        if traced:
+            src='''extern uint64_t sib_counts[2][3][4];
+	const unsigned m = modFromModRM(insn->modRM);
+	if (m < 3) {
+		const size_t remaining = insn->codeSize - insn->readerCursor;
+		unsigned width = m == 2 ? 4 : m;
+		if (!m && remaining && (insn->code[insn->readerCursor] & 7) == 5)
+			width = 4;
+		const unsigned state = materialize && (insn->consumedSIB || insn->consumedDisplacement) ? 2 :
+			remaining <= width ? 1 : !m && width ? 3 : 0;
+		++sib_counts[materialize][m][state];
+	}'''
+            source.write_text(original.replace(pre,src));core.write_text(old_core.replace(mark,'extern uint64_t full_entries; ++full_entries; '+mark));sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
+        sp.run(['clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'census.cpp',lib,*flags,'-o',exe],check=True);images[str(int(traced))]={'archive':sha(lib),'program':sha(exe)}
+        for k,(mode,data,idx,bits) in cases.items():
+            if mode:continue
+            for route in (0,1,2):
+                for detail in (0,1):
+                    key='/'.join([k.rsplit('/',1)[0],str(route),str(detail)])
+                    v=list(map(int,sp.check_output([exe,data,idx,bits,str(route),str(detail)],text=True).split()));assert len(v)==28 and v[0]>0
+                    if traced:assert v[:3]==counts[key][:3],(key,v,counts[key])
+                    else:assert not any(v[3:])
+                    counts[key]=v
+    assert len(counts)==84 and any(v[4+12+4]>0 for v in counts.values())
+    source.write_text(original);core.write_text(old_core);sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
+    assert sha(lib)==release
+    save('complete',dict(complete=True,counts=counts,images=images,source=json.loads((r/'source.json').read_bytes())['base']))
