@@ -20,9 +20,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        required={'base': [], 'entry': ['X86Sse64Output.c.o', 'X86Vex3MemoryOutput.c.o'], 'records': ['X86Sse64Output.c.o', 'X86VectorFallback64.c.o', 'X86Vex3MemoryOutput.c.o']}
-        assert set(ref)==set(objs)
-        delta=sorted(n for n in objs if objs[n]!=ref[n]);assert delta==required[tag],(tag,delta)
+        required={'base': [], 'entry': ['X86FixedVectorMemory64.c.o', 'X86Sse64Output.c.o'], 'records': ['X86FixedVectorMemory64.c.o', 'X86Sse64Output.c.o', 'X86VectorOutput.c.o']}
+        extra={'X86FixedVectorMemory64.c.o'} if tag!='base' else set()
+        assert set(objs)==set(ref)|extra
+        delta=sorted(extra|{k for k in ref if objs[k]!=ref[k]});assert delta==required[tag],(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -50,6 +51,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert rows[0]==8388608 and 0<rows[2]<rows[1]<rows[0]
         outputs[tag]=rows
     assert outputs['entry']==outputs['records'];save('vex3-edges',outputs)
+    source=base/'arch/X86/X86FixedVectorMemory64.c';original=source.read_text()
+    mark='return writeVexBaseMemory(code, size, 3, insn, insn_size, regs);';assert original.count(mark)==1
+    source.write_text(original.replace(mark,"bool hit = writeVexBaseMemory(code, size, 3, insn, insn_size, regs); if (hit) insn->mnemonic[0]='?'; return hit;"))
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/'bad.so')
+    bad=sp.run([exe,w/'base.so',w/'bad.so'],capture_output=True,text=True)
+    assert bad.returncode==3 and 'VEX mismatch mode=8 option=0' in bad.stderr,(bad.returncode,bad.stderr);save('mutation',dict(code=3,observation=bad.stderr.strip()))
+    source.write_text(original);run('cmake','--build',build,'--target','capstone_static','--parallel','4');assert sha(lib)==images['records']['archive']
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}

@@ -1,74 +1,87 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e59e07853a5dffc83f5552c0fee36649419c352f..7c2a1a728954c86ec8c2ab843ed62a4f80ce766d 100644
+index e59e07853a5dffc83f5552c0fee36649419c352f..7dcf701d264067ab095511dbb7fa5a334795030d 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1204,6 +1204,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1204,6 +1204,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
          set(capstone_vex3_memory_output ON)
-+        set_property(SOURCE arch/X86/X86Sse64Output.c arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ADMITTED_VEX3_BASE>")
++        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
++            set(capstone_fixed_vector_memory_source "$<$<CONFIG:Release>:arch/X86/X86FixedVectorMemory64.c>")
++            set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FIXED_VECTOR_OUTPUT>")
++        endif()
          set_property(SOURCE arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_SIB_TRANSFERS>")
          set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
+@@ -1245,7 +1250,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
+     endif()
+ endif()
+-add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${capstone_att_register_source} ${ALL_HEADERS})
++add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${capstone_att_register_source} ${capstone_fixed_vector_memory_source} ${ALL_HEADERS})
+ target_link_libraries(capstone PUBLIC capstone_build_settings)
+ set_property(TARGET capstone PROPERTY C_STANDARD 99)
+ target_include_directories(capstone_build_settings INTERFACE
+diff --git a/arch/X86/X86FixedVectorMemory64.c b/arch/X86/X86FixedVectorMemory64.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..63f4964df052af7f8127f5991c458c6396a7541d
+--- /dev/null
++++ b/arch/X86/X86FixedVectorMemory64.c
+@@ -0,0 +1,26 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#include "../../cs_priv.h"
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section text = ".cs_x86_fixed_vector_memory64" rodata = \
++	".cs_x86_fixed_vector_memory64_rodata"
++#endif
++#define X86_VEX_HEX_BYTE_PAIRS
++#define X86_VEX_MEMORY_REGISTER_NAMES
++#include "X86VexBaseMemory.h"
++
++bool X86_writeFixedVectorOutput64(const uint8_t *code, size_t size,
++				  cs_insn *insn, uint16_t *insn_size,
++				  const struct X86SimpleRegister *regs,
++				  bool wide)
++{
++	if (code[0] == 0xc4 && size >= 5 && code[4] < 0xc0 &&
++	    (code[4] & 7) != 4) {
++		/* Opcode 28 in map 0F requires the indexed-load writer and a SIB. */
++		if ((code[1] & 31) == 1 && code[3] == 0x28)
++			return false;
++		return writeVexBaseMemory(code, size, 3, insn, insn_size, regs);
++	}
++	return X86_writeVectorOutput(code, size, insn, insn_size, regs, wide);
++}
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..1896eaca4ed37840f24fa9275bc3b8da360d17a1 100644
+index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..6f74b52d5dd485c1b4fbba182d578c8153537a0a 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
-@@ -89,6 +89,14 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+@@ -89,6 +89,11 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
  		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
  		      bool wide);
  
-+#ifdef X86_ADMITTED_VEX3_BASE
-+/* The fixed AMD64 reader has checked Intel output options, the complete
-+ * VEX3 memory ModR/M and the absence of a SIB. */
-+CAPSTONE_INTERNAL bool X86_writeVex3Base64(
-+	const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length,
-+	const struct X86SimpleRegister *regs);
-+#endif
++CAPSTONE_INTERNAL bool X86_writeFixedVectorOutput64(const uint8_t *code, size_t size,
++				  cs_insn *insn, uint16_t *insn_size,
++				  const struct X86SimpleRegister *regs,
++				  bool wide);
 +
  /* The caller has identified a VEX prefix in the fixed-mode iterator. */
  CAPSTONE_INTERNAL bool
  X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 643d6ae35fcf03d84a41b60b3b5615303f737c78..46cbafcca01acf1e3a8033956212a07129e8070a 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -137,6 +137,15 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 
- 	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
- 		if (plan == X86_PLAN_VECTOR) {
-+#ifdef X86_ADMITTED_VEX3_BASE
-+			/* The primary VEX3 memory writer accepts indexed addresses.
-+			 * A non-SIB address belongs to the base-memory writer. */
-+			if (code[0] == 0xc4 && size >= 5 && code[4] < 0xc0 &&
-+			    (code[4] & 7) != 4)
-+				return X86_writeVex3Base64(code, size, insn,
-+							   insn_size,
-+							   x86_simple_registers[3]);
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..aa3b35dc21d70cd923ed978fcfcd64a40bee626d 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -258,6 +258,9 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+ #define X86_FIXED_OUTPUT tryOutput64
+ #define X86_FIXED_WIDE true
+ #define X86_OUTPUT_MISS writeExtraOutput64
++#ifdef X86_FIXED_VECTOR_OUTPUT
++#define X86_writeVectorOutput X86_writeFixedVectorOutput64
 +#endif
- #ifdef X86_FIXED_VEX2
- 			if (code[0] == 0xc5)
- 				return X86_FIXED_VEX2(handle, code, size, insn,
-diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
-index 24140e39f9a70b8c6c1fc30c892ed85d85c137fd..c2889f60867ee0f3341f66581bc1cd16220eefb8 100644
---- a/arch/X86/X86Vex3MemoryOutput.c
-+++ b/arch/X86/X86Vex3MemoryOutput.c
-@@ -21,6 +21,17 @@
- #include "X86VexIndexedMemory.h"
- #endif
- 
-+#ifdef X86_ADMITTED_VEX3_BASE
-+bool X86_writeVex3Base64(const uint8_t *code, size_t size, cs_insn *insn,
-+			 uint16_t *length, const struct X86SimpleRegister *regs)
-+{
-+	/* The aligned indexed-load row requires a SIB. */
-+	if ((code[1] & 31) == 1 && code[3] == 0x28)
-+		return false;
-+	return writeVexBaseMemory(code, size, 3, insn, length, regs);
-+}
-+#endif
-+
- /* The fixed AMD64 iterator has already declined this two-byte VEX prefix.
-  * Reuse the generated arithmetic records and the same address reader as VEX3. */
- static inline bool writeVex2MemoryMiss(cs_struct *handle, const uint8_t *code,
+ #include "X86SimpleOutputImpl.h"
+ #undef X86_OUTPUT_MISS
+ #undef X86_FIXED_WIDE
