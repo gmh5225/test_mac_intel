@@ -48,7 +48,7 @@ try:
     def args(c,mode,reps):
         sel=c['selector'];arch=str(sel) if sel in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[sel]
         return [c['path'],arch,str(mode),str(reps)]+([c['intervals']] if 'intervals' in c else [])
-    scores={};images={};counts={};tests_by_stage={};stages=tuple(m['variants']);assert stages==('base', 'riscv', 'entry', 'entry_riscv', 'transfers', 'transfers_riscv')
+    scores={};images={};counts={};tests_by_stage={};stages=tuple(m['variants']);assert stages==('base', 'mixed', 'vex', 'family')
     for stage,spec in m['variants'].items():
         git(cs,'read-tree','--reset','-u',m['checkout'])
         if spec['sha256'] != sha(b''):
@@ -68,12 +68,14 @@ try:
         # Record object identities independent of the linker's executable build ID.
         objects={k:sha(sp.check_output(['ar','p',lib,k])) for k in members}
         if stage=='base':base_objects=objects
-        changed=sorted(k for k in objects if objects[k]!=base_objects[k]);assert objects.keys()==base_objects.keys()
+        changed=sorted(k for k in objects if objects[k]!=base_objects.get(k))
+        extra={'MCInstStorage.c.o'} if stage=='mixed' and platform.machine()=='x86_64' else set()
+        assert objects.keys()==base_objects.keys()|extra
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
         if platform.machine()=='x86_64':
             shapes={}
-            for symbol in ('X86_decodeOutputMiss32','X86_decodeRegisterFallback32','X86_disasmIter32','cs_decode_full_insn','X86_ATT_printInst'):
+            for symbol in ('X86_decodeOutputMiss64','X86_disasmIterText','X86_disasmIter32','cs_decode_full_insn','X86_ATT_printInst'):
                 asm=get('objdump','-d','-M','intel','--disassemble='+symbol,prod)
                 body=asm.partition('<'+symbol+'>:')
                 assert body[1] and body[2].strip(),(stage,symbol)

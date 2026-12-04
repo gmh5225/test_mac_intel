@@ -1,37 +1,27 @@
 {
-  "dev": "e0cd030a8e7a3666a8528a928fa9690e6ad7e5b3",
-  "checkout": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
-  "dev_gitlink": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
+  "dev": "1172ce62fea1937c9a212310b4e8adcf72296f08",
+  "checkout": "a94bf7b5968367aad92d1a986fde2c30dad62e3a",
+  "dev_gitlink": "a94bf7b5968367aad92d1a986fde2c30dad62e3a",
   "variants": {
     "base": {
-      "commit": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
-      "tree": "6cd0f314d2fc6e2d8487920c28326274a6a5eb96",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "riscv": {
-      "commit": "13bad2869b040b655421e49ad7350a28f5e9ebfe",
-      "tree": "89949e7fa0f50cc739b93a5f4a6f0b291d6b0817",
-      "sha256": "c788758229c697ef1afabd192b3b8654f37e62b99912347303c0c45577f73082"
-    },
-    "entry": {
-      "commit": "097b6ffbc85f3199a46a58131317488a5d98ab73",
-      "tree": "7f5ff93741d7fcc13564c92b89aac6a8d2601ff0",
-      "sha256": "17af501d1ce852248a53912d9f2ad97e8bf2668a54ada2b110f1aaefc210b774"
-    },
-    "entry_riscv": {
-      "commit": "1d4285d436c74f7dc9c573df8cb6689b448d4813",
-      "tree": "73e3186da9a356fcaa21ce9af115c5fbbf670d07",
-      "sha256": "b6a4b3c93bb3d2e482b5fae6697d9c6061b7a8e846bc31c47f824c1f39d003fe"
-    },
-    "transfers": {
-      "commit": "4d4592b04abfa27c14acb773292eb8055fb1974c",
-      "tree": "131d4c2708623a96ea91b2c66845070a409d7969",
-      "sha256": "c8e8fde3d9f582e1e2cc8a39d3d527daabb131aea172f8056195ea55ce6a1337"
-    },
-    "transfers_riscv": {
       "commit": "a94bf7b5968367aad92d1a986fde2c30dad62e3a",
       "tree": "44b48601170bac017a4f6363f6bbf0caa41a2bf7",
-      "sha256": "d4723e9c56ae190ac2407d7e50275cfc2575eab6c73a03364a85d4b8b19d6b44"
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "mixed": {
+      "commit": "97a7e34abaf07eb89e1adead2a1da95ae898e474",
+      "tree": "dea4af4777c5ddf8ad04fa37de4572ee24f3b729",
+      "sha256": "bde1bb57d6d2e5a0d909a471bd5da63fbdbbeedc33f7ffd51b70c98bb70227b2"
+    },
+    "vex": {
+      "commit": "b6c46c5046982de32dcb17aba9c457fcde34c8a0",
+      "tree": "f4ac408eb0c968e1a2a8e5bc224aa10cd46e0d25",
+      "sha256": "c29b579c1d28388393c1f5f0e38ad1625be12ab45ddc85a43a8a179f21a88d92"
+    },
+    "family": {
+      "commit": "cf21ae703c21c470b70ad63d0ef307aaac71934a",
+      "tree": "6cd48d8f2a0bcf24f4bc727ca3e53bf4e8337a00",
+      "sha256": "00f18b353033656d536359cbc2511904d61cf316000bc651c34215001f5dd51e"
     }
   }
 }

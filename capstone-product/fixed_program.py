@@ -7,7 +7,7 @@ import shutil
 
 class FixedProgram:
     def __init__(self, work, stem, save):
-        stages = ('base', 'riscv', 'entry', 'entry_riscv', 'transfers', 'transfers_riscv')
+        stages = ('base', 'mixed', 'vex', 'family')
         digest = lambda data: hashlib.sha256(data).hexdigest()
         raw = {}
         for stage in stages:

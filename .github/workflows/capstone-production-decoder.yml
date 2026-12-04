@@ -1,7 +1,7 @@
-name: Validate mixed RISC-V printing independently and on both PE32 release candidates in real NeverD builds for x86-64 and AArch64
+name: Verify real NeverD output and throughput with the updated RISC-V baseline, the host-specific operand initializer and AMD64 prefix dispatch
 on:
   push:
-    branches: [codex/neverd-riscv-mixed]
+    branches: [codex/neverd-output-and-storage]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: e0cd030a8e7a3666a8528a928fa9690e6ad7e5b3
+          ref: 1172ce62fea1937c9a212310b4e8adcf72296f08
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-riscv-mixed-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-output-and-storage-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
