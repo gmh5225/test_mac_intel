@@ -1,7 +1,7 @@
-name: Verify final ARM formatting with authenticated mixed and standalone baseline executables on four hosts
+name: Verify independent ARM immediate-offset formatting on the currently published Capstone next without the i386 prototype
 on:
   push:
-    branches: [codex/arm-offset-release-programs]
+    branches: [codex/arm-current-next]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-offset-release-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: arm-current-next-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
