@@ -1,69 +1,62 @@
-diff --git a/arch/X86/X86GenIndirectMemory.inc b/arch/X86/X86GenIndirectMemory.inc
-index 8ad234b940218eaa005fb7ffb3c27c99b475a7c1..2141567bcb4bdc9ac8c77bccfe804af0ceba4f6f 100644
---- a/arch/X86/X86GenIndirectMemory.inc
-+++ b/arch/X86/X86GenIndirectMemory.inc
-@@ -3,3 +3,8 @@ static const struct X86SimpleOutput x86_indirect_memory[2] = {
- 	{ 62, "call", "", .flags = UINT64_C(0), .reads = { 30, 26, 0, 0 }, .writes = { 30, 26, 0, 0 }, .groups = { 2, 161, 0, 0 }, .read_count = 2, 2, 2, 1, 4, 1, 0, 0, { { 0, 4, 1 }, { 0, 0, 0 } } },
- 	{ 172, "jmp", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 26, 0, 0, 0 }, .groups = { 161, 1, 0, 0 }, .read_count = 0, 1, 2, 1, 4, 1, 0, 0, { { 0, 4, 1 }, { 0, 0, 0 } } },
- };
-+#ifdef X86_MEMORY32_OUTPUT
-+static const struct X86SimpleOutput x86_unary_memory[] = {
-+	{ 147, "dec", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 1, 4, 1, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
-+};
-+#endif
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 643d6ae35fcf03d84a41b60b3b5615303f737c78..6aad2c65cb123c4cd7ce2a64ff0b478b4f33191b 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -119,7 +119,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 			const unsigned group = (modrm >> 3) & 7;
- 			const bool single =
- 				opcode == 0xff &&
--				(group == 2 || group == 4 || group == 6);
-+				(group == 1 || group == 2 || group == 4 || group == 6);
- #else
- 			const bool single = opcode == 0xff &&
- 					    (modrm & 0x38) == 0x30;
-@@ -190,13 +190,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 	if (base_memory) {
- #ifdef X86_MEMORY32_OUTPUT
- 		if (opcode == 0xff && (modrm & 0x38) != 0x30) {
--#ifdef X86_I386_MODRM_PLANS
--			/* The /6 push row is already selected. */
--			const unsigned group = modrm & 0x38;
--			if (group != 0x10 && group != 0x20)
-+			const unsigned group = (modrm >> 3) & 7;
-+			if (group == 1)
-+				row = &x86_unary_memory[0];
-+			else if (group == 2 || group == 4)
-+				row = &x86_indirect_memory[group == 4];
-+			else
- 				return false;
--#endif
--			row = &x86_indirect_memory[(modrm & 0x20) != 0];
- 		}
- 		return X86_MEMORY32_OUTPUT(code, size, insn, insn_size, row,
- 					   x86_simple_registers);
-diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
-index 9dbe1f78335df9296ac342b713cb7a3e8fba156f..f0b6b72aef5cbdf69f38c5711eddad4a9541682d 100644
---- a/suite/synctools/x86_simple_output.cpp
-+++ b/suite/synctools/x86_simple_output.cpp
-@@ -1154,7 +1154,17 @@ void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
- 						regs[2][rm]);
- 		std::cout << "\t" << row.fields << ",\n";
- 	}
--	std::cout << "};\n";
-+	std::cout << "};\n"
-+		     "#ifdef X86_MEMORY32_OUTPUT\n"
-+		     "static const struct X86SimpleOutput x86_unary_memory[] = {\n";
-+	for (unsigned group = 1; group < 2; ++group) {
-+		const auto id = group ? X86_INS_DEC : X86_INS_INC;
-+		const auto row = check_ff_memory(decoder, 0, regs, false, group, id);
-+		if (!row.encodings)
-+			throw std::runtime_error("missing i386 unary memory operand");
-+		std::cout << "\t" << row.fields << ",\n";
-+	}
-+	std::cout << "};\n#endif\n";
- }
+diff --git a/arch/PowerPC/PPCInstPrinter.c b/arch/PowerPC/PPCInstPrinter.c
+index 465c651b4ef2f37311d454b28800f3ff0dce231c..1ddd1dafd57bd0c3dc5d30b849f607bcf084f380 100644
+--- a/arch/PowerPC/PPCInstPrinter.c
++++ b/arch/PowerPC/PPCInstPrinter.c
+@@ -123,7 +123,11 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ #endif
+ 		unsigned Reg = MCOperand_getReg(Op);
+ 		if (!MI->csh->ShowVSRNumsAsVR)
+-			Reg = PPCInstrInfo_getRegNumForOperand(MI, Reg, OpNo);
++			Reg = PPCInstrInfo_getRegNumForOperand(
++				MCInstrDesc_get(MCInst_getOpcode(MI),
++						PPCDescs.Insts,
++						ARR_SIZE(PPCDescs.Insts)),
++				Reg, OpNo);
  
- // Near indirect register and memory targets have the same access and implicit
+ 		const char *RegName;
+ 		RegName = getVerboseConditionRegName(
+diff --git a/arch/PowerPC/PPCInstrInfo.h b/arch/PowerPC/PPCInstrInfo.h
+index 6cf8bd9ed9a689aaf3e69ddf4fe3aaa53c3513be..3a61f5a6f8147dee2eb83532e23ed136134fe55c 100644
+--- a/arch/PowerPC/PPCInstrInfo.h
++++ b/arch/PowerPC/PPCInstrInfo.h
+@@ -23,22 +23,27 @@ static bool isVRRegister(unsigned Reg)
+ /// The operand number argument will be useful when we need to extend this
+ /// to instructions that use both Altivec and VSX numbering (for different
+ /// operands).
+-static unsigned PPCInstrInfo_getRegNumForOperand(const MCInst *MI,
++static unsigned PPCInstrInfo_getRegNumForOperand(const MCInstrDesc *Desc,
+ 						 unsigned Reg, unsigned OpNo)
+ {
+-	/* Other registers keep their numbering for every operand class. */
+-	const bool vf = isVFRegister(Reg);
+-	if (!vf && !isVRRegister(Reg))
+-		return Reg;
+-	const MCInstrDesc *Desc = MCInstrDesc_get(MCInst_getOpcode(MI),
+-						  PPCDescs.Insts,
+-						  ARR_SIZE(PPCDescs.Insts));
+-	const int16_t regClass = Desc->OpInfo[OpNo].RegClass;
+-	if (vf) {
+-		if (regClass == PPC_VSSRCRegClassID || regClass == PPC_VSFRCRegClassID)
++	int16_t regClass = Desc->OpInfo[OpNo].RegClass;
++	switch (regClass) {
++	// We store F0-F31, VF0-VF31 in MCOperand and it should be F0-F31,
++	// VSX32-VSX63 during encoding/disassembling
++	case PPC_VSSRCRegClassID:
++	case PPC_VSFRCRegClassID:
++		if (isVFRegister(Reg))
+ 			return PPC_VSX32 + (Reg - PPC_VF0);
+-	} else if (regClass == PPC_VSRCRegClassID) {
+-		return PPC_VSX32 + (Reg - PPC_V0);
++		break;
++	// We store VSL0-VSL31, V0-V31 in MCOperand and it should be VSL0-VSL31,
++	// VSX32-VSX63 during encoding/disassembling
++	case PPC_VSRCRegClassID:
++		if (isVRRegister(Reg))
++			return PPC_VSX32 + (Reg - PPC_V0);
++		break;
++	// Other RegClass doesn't need mapping
++	default:
++		break;
+ 	}
+ 	return Reg;
+ }

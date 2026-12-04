@@ -13,7 +13,7 @@ index 8ad234b940218eaa005fb7ffb3c27c99b475a7c1..59f22deeb8210ce8a9e5052af3f90d0a
 +};
 +#endif
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 643d6ae35fcf03d84a41b60b3b5615303f737c78..c1b776814ce939dce1cf4b606c0fb5601031925f 100644
+index 643d6ae35fcf03d84a41b60b3b5615303f737c78..3e0a676fa7348cc71e3f4d9faad7d0782ec9e095 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
 @@ -119,7 +119,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
@@ -21,7 +21,7 @@ index 643d6ae35fcf03d84a41b60b3b5615303f737c78..c1b776814ce939dce1cf4b606c0fb560
  			const bool single =
  				opcode == 0xff &&
 -				(group == 2 || group == 4 || group == 6);
-+				(group < 2 || group == 2 || group == 4 || group == 6);
++				(group <= 2 || group == 4 || group == 6);
  #else
  			const bool single = opcode == 0xff &&
  					    (modrm & 0x38) == 0x30;

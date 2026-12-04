@@ -1,7 +1,7 @@
-name: Test one-operand i386 memory details through NeverD on complete PE32 applications and native cross-architecture controls
+name: Verify i386 INC and DEC on the published PowerPC decoder and current NeverD dev in 22 real programs
 on:
   push:
-    branches: [codex/pe32-unary-product]
+    branches: [codex/unary-on-published-next]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: f3d07b2e8cbaf98c915ba89c5208be71eef9f54b
+          ref: b1cbd65983468bb26b75bc59061f6dae008d3d74
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-unary-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: unary-on-published-next-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

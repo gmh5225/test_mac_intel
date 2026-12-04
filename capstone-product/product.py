@@ -42,7 +42,19 @@ try:
             assert rva+struct.unpack_from('<I',raw,opt+28)[0]==row['base']
             f=w/(label+'.bin');f.write_bytes(text);ix=w/(label+'.tsv');ix.write_text(f'0 {length} {rva+struct.unpack_from("<I",raw,opt+28)[0]}\n')
             cases.append(dict(name=label,selector=32,path=str(f),intervals=str(ix),text_sha256=section))
-    assert len(cases)==16;save('inputs',{c['name']:c['text_sha256'] for c in cases})
+    refs=json.loads((r/'ppc-inputs.json').read_bytes())
+    package=w/'corpus'/'e957dbba78571202de4302b94b977157d461c772f1710be8502e2ef920d7c124'
+    assert sha(package.read_bytes())==package.name
+    for label,record in refs.items():
+        raw=corpus.deb_binary(package,label.split('-',1)[1]);text=corpus.elf_text(raw)
+        assert sha(raw)==record['binary'] and sha(text)==record['text'] and len(text)==record['bytes']
+        if label=='ppc64el-ls':
+            assert [row['text_sha256'] for row in cases if row['name']==label]==[record['text']]
+            continue
+        f=w/(label+'.text');f.write_bytes(text)
+        ix=w/(label+'.tsv');ix.write_text(f'0 {len(text)} {record["address"]}\n')
+        cases.append(dict(name=label,selector=3,path=str(f),intervals=str(ix),text_sha256=record['text']))
+    assert len({c['name'] for c in cases})==len(cases)==22;save('inputs',{c['name']:c['text_sha256'] for c in cases})
     shutil.copyfile(r/'product-records.cpp',nd/'capstone-product.cpp');shutil.copyfile(r/'public-route.cpp',nd/'capstone-public.cpp')
     with (nd/'CMakeLists.txt').open('a') as f:
         f.write('\nadd_executable(capstone-product capstone-product.cpp)\ntarget_link_libraries(capstone-product PRIVATE NeverDDecode)\nadd_executable(capstone-reference capstone-product.cpp capstone-public.cpp)\ntarget_link_libraries(capstone-reference PRIVATE NeverDDecode)\ntarget_link_options(capstone-reference PRIVATE "LINKER:--wrap=X86_disasmIterText")\n')
@@ -85,9 +97,24 @@ try:
         assert objects.keys()==base_objects.keys()|extra
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
-        if stage!='base':
-            if platform.machine()=='x86_64':assert changed==['X86Vex32Output.c.o'],images[stage]
-            else:assert platform.machine()=='aarch64' and set(changed)<={'X86Vex32Output.c.o','X86MemoryFallback32.c.o'},images[stage]
+        if stage=='miss':assert changed==['PPCInstPrinter.c.o'],images[stage]
+        if stage=='classified':
+            if platform.machine()=='x86_64':assert changed==['X86Vex32Output.c.o']
+            else:assert set(changed)<={'X86Vex32Output.c.o','X86MemoryFallback32.c.o'}
+            header=cs/'arch/X86/X86SimpleOutputImpl.h';original=header.read_text()
+            mark='(group <= 2 || group == 4 || group == 6)';assert original.count(mark)==1
+            try:
+                header.write_text(original.replace(mark,'(group < 2 || group == 2 || group == 4 || group == 6)'))
+                command(['cmake','--build',b,'--parallel','4','--target','capstone_static'],'codegen-original',nd)
+                digest=sha(lib.read_bytes())
+            finally:header.write_text(original)
+            command(['cmake','--build',b,'--parallel','4','--target','capstone_static'],'codegen-final',nd)
+            assert sha(lib.read_bytes())==images[stage]['archive']
+            save('predicate-images',dict(normalized=images[stage]['archive'],original=digest,identical=digest==images[stage]['archive']))
+        else:
+            known=json.loads((r/'prior-product-images.json').read_bytes())[platform.machine()][stage]
+            identity=[images[stage][k] for k in ('archive','program','oracle')]
+            save('dev-identity-'+stage,dict(archive_matches=any(x[0]==identity[0] for x in known),program_matches=any(x[1:]==identity[1:] for x in known),known=known,current=identity))
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         rows={}
         for c in cases:
@@ -97,7 +124,7 @@ try:
                 v=list(map(int,get(prod,*arg).split()));q=list(map(int,get(ref,*arg,env=dict(os.environ,VERIFY_PUBLIC_TEXT=str(int(need)))).split()))
                 assert len(v)==len(q)==5 and v[1]>0 and v[1:]==q[1:],(stage,key,v,q)
                 rows[key]=v[1:]
-        assert len(rows)==81
+        assert len(rows)==99
         if stage!='base':assert rows==counts['base']
         counts[stage]=rows;save('records',counts)
     isa=platform.machine()
@@ -111,7 +138,8 @@ try:
         views={'arm-ls': (0, 1, 2), 'arm64-ls': (0, 1, 2), 'riscv64-ls': (0, 1, 2), 'ppc64el-ls': (0, 1, 2), 'mips64el-ls': (0, 1, 2), 'cpython-pe32': (1, 2, 4, 5), 'jpeg-avx2-i386': (1, 2, 4, 5), 'putty-32-0.85': (0, 1, 2), 'libmvec-amd64': (0, 1, 2), 'openssl-ifma': (1, 2)}
         views.update({name:(1,2,4,5) for name in ('bzip2-pe32','sqlite-pe32','lzma-pe32')})
         views.update({name:(1,2) for name in ('pyexpat.pyd','_ctypes.pyd')})
-        assert sum(map(len,views.values()))==47
+        views.update({name:(1,2) for name in refs if name!='ppc64el-ls'})
+        assert sum(map(len,views.values()))==59
         assert set(views)<={c['name'] for c in cases}
         for c in cases:
             for mode in views.get(c['name'],()):

@@ -1,0 +1,34 @@
+{
+  "aarch64": {
+    "base": [
+      [
+        "b52a89a113e2b1d4b7cee268bddce62199f8545d061f49f466030711f722d505",
+        "1d0d1da851df8b23b81b16eed5af912e28d2fa70a8d3d2e03fc370e43dc7973c",
+        "2c230750de570e8bc550a34a26a4788766aefb5c823cded46bc8292dba0acbe9"
+      ]
+    ],
+    "miss": [
+      [
+        "34cdc0c087696255a1d84c3344fe6dacd756560d2b29ecf818e6fe6cc39a149a",
+        "6f609ce149a6bc414cd690d3878f499401eade7f5c5ddf4d539f231d6447a979",
+        "6d3daeb780a3a370cbf6650a72b6b23c38b2c68262c567e64cb476803a7ccc5f"
+      ]
+    ]
+  },
+  "x86_64": {
+    "base": [
+      [
+        "b340c3a83e72f526e6c19e1716b9e44cd7494295e66c77eee570b373b1c86350",
+        "b952e631a6151b2f2a07e651e201483479df16c763537f8de81596350107851f",
+        "abaf4ddce5e573574a9f9289a8fa9b985e59d40e47fce533c2b5fdd29d2799c7"
+      ]
+    ],
+    "miss": [
+      [
+        "7b13c49f42178b6ac92a70da5c97965b17962102821ef74b3102f4b36cd11ff0",
+        "23486a8752a515314a6c19a0d1d0a39397c99944c8136738165d7df9bc2225b6",
+        "0d9956195b304bd88e3bd234b75fc894852e2f8be1a18a21076cc652132263fb"
+      ]
+    ]
+  }
+}
