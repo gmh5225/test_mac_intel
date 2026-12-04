@@ -1,7 +1,7 @@
-name: Check shared SME spelling and caller-defined output on 28 production samples, including PE32 and PowerPC
+name: Measure SME spelling and x86 register output on 28 real programs in source-built NeverD
 on:
   push:
-    branches: [codex/sme-shared-product]
+    branches: [codex/product-spelling-and-registers]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: bf17747f7d79584ff47d2937e86c3e2045700c7e
+          ref: 904ea9f5833f6925c8280a4c07cd8bfc8a992d2a
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sme-shared-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: product-spelling-and-registers-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

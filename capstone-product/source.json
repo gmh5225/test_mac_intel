@@ -1,22 +1,32 @@
 {
-  "dev": "bf17747f7d79584ff47d2937e86c3e2045700c7e",
-  "checkout": "e6e92d142bb81fd809f7047a9503438584397aec",
-  "dev_gitlink": "e6e92d142bb81fd809f7047a9503438584397aec",
+  "dev": "904ea9f5833f6925c8280a4c07cd8bfc8a992d2a",
+  "checkout": "2c5d25b2f08853c47ae2a15edc091e7cf021d725",
+  "dev_gitlink": "2c5d25b2f08853c47ae2a15edc091e7cf021d725",
   "variants": {
     "base": {
       "commit": "2c5d25b2f08853c47ae2a15edc091e7cf021d725",
       "tree": "49eb36e773f38048721267452fd094df56539aa3",
-      "sha256": "e5677e759eb07dfb749b44e80ea6145ffa7edd4366e775c5303684f2a3cbd01d"
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "miss": {
-      "commit": "ce0f58b3181f48a714fbaa31f0d6e476ae1c2fe8",
-      "tree": "1f83423816c20c9b72c4799a439727be4ae7a0ae",
-      "sha256": "61b82fb51f42b5524f59bfa4e78ffac040dd6ec13dae06fd34ade24b8fa2b555"
+    "sme-shared": {
+      "commit": "308f45b6bdebeadd8869df204a402163d792dbd8",
+      "tree": "5105dadd2f23e3601dff7f0166c2ece81bd5d21a",
+      "sha256": "279d65b1aebc51bac4ae2c6b9338ce6a3bff3077a0b00eb6a7c29c1296bc7c3d"
     },
-    "classified": {
-      "commit": "d27ff8ebff3ff2c817feff9ea0467e2477e742eb",
-      "tree": "1ffc8084a08eba57c51f57b56f74701b6941d8ad",
-      "sha256": "c8e23cc61f6e5c77b67414a1270c5bd63792517e6646a64a847ecdfb667bb3ff"
+    "sme-local": {
+      "commit": "2da570f27bc54c080f189dda6c01e0630281585b",
+      "tree": "d30555531ad5cb1a8a42624d54a593057d760a42",
+      "sha256": "46222607610cb48e02a370fd053891fe06e5a6bff876f0cf9b44f4ef07228536"
+    },
+    "gpr-i386": {
+      "commit": "137fd8e9ca3741a581fa0faa7383cffc749bb1ec",
+      "tree": "d80d79295b1835d40891bbaf31d4ad26bd6e5d82",
+      "sha256": "098b0eb405a0986b08f0c3f9642fab9593ffa38c07e55d3b4915f2968d47b50d"
+    },
+    "gpr-both": {
+      "commit": "420e6ba5a358a81113a4bc7d86c5402575a563ca",
+      "tree": "872b082090e941e4d0ecfe75393522a47791de97",
+      "sha256": "233c2e3aaaf091a369f541bcf748a38d2efbe6d9ab33db4aef4dafac9709fab7"
     }
   }
 }

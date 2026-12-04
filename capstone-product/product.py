@@ -69,7 +69,7 @@ try:
     def args(c,mode,reps):
         sel=c['selector'];arch=str(sel) if sel in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[sel]
         return [c['path'],arch,str(mode),str(reps)]+([c['intervals']] if 'intervals' in c else [])
-    scores={};images={};counts={};tests_by_stage={};stages=tuple(m['variants']);assert stages==('base', 'miss', 'classified')
+    scores={};images={};counts={};tests_by_stage={};stages=tuple(m['variants']);expected=json.loads((r/'expected-objects.json').read_bytes());assert stages==tuple(expected)
     for stage,spec in m['variants'].items():
         git(cs,'read-tree','--reset','-u',m['checkout'])
         if spec['sha256'] != sha(b''):
@@ -95,11 +95,11 @@ try:
         objects={k:sha(sp.check_output(['ar','p',lib,k])) for k in members}
         if stage=='base':base_objects=objects
         changed=sorted(k for k in objects if objects[k]!=base_objects.get(k))
-        extra=set()
+        extra={'X86EscapedGpr64.c.o'} if stage=='gpr-both' else set()
         assert objects.keys()==base_objects.keys()|extra
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
-        if stage!='base':assert changed==['AArch64InstPrinter.c.o'],images[stage]
+        assert changed==expected[stage],(stage,images[stage])
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         rows={}
         for c in cases:
@@ -112,8 +112,6 @@ try:
         assert len(rows)==117
         if stage!='base':assert rows==counts['base']
         counts[stage]=rows;save('records',counts)
-    if platform.machine()=='x86_64':
-        assert images['miss']==images['classified'],images
     isa=platform.machine()
     if isa in ('x86_64','aarch64'):
         os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
