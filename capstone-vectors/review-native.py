@@ -1,37 +1,29 @@
 from pathlib import Path
-from collections import Counter,defaultdict
 import json,statistics
-p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());run=rd(p/'native-run.json');s=rd(p/'source.json');assert run['conclusion']=='success' and run['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};paired={phase:{} for phase in ("base/entry","base/records","entry/records")}
-def compare(blocks,left,right,expected=17):
-    bands=[]
+p=Path(__file__).resolve().parent;d=lambda n:next(p.parent.glob(f'round{n}-*'));rd=lambda f:json.loads(f.read_bytes());s=rd(p/'source.json');r=rd(p/'native-run.json');assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
+def compare(blocks,left,right):
+    med=[];directions=[]
     for a in ('','-copy'):
         for b in ('','-copy'):
-            for i in (0,1):
-                z=sorted(v[left+a][i]/v[right+b][i] for v in blocks);assert len(z)==expected
-                bands.append((z[3],statistics.median(z),z[-4]))
-    return dict(direction=int(all(t[0]>1 for t in bands))-int(all(t[2]<1 for t in bands)),percent=round(100*(statistics.median(t[1] for t in bands)-1),3))
-for h in (p/'native').iterdir():
-    q=rd(h/'complete.json');clean=rd(h/'cleanup.json')
-    assert clean['removed'] and q['complete'] and q['source']==s and q['images']['base']==rd(p/'measured-base.json')
-    pe=rd(h/'extension-timings.json');assert len(pe)==88
-    ext=rd(h/'extension-records.json');shape=rd(p/'extensions.json')['modules']
-    assert set(ext)==set(shape) and all(rows['entry']==rows['records']==[shape[name]['results'][str(i)] for i in range(8)] for name,rows in ext.items())
-    assert all(rd(h/('sse32-'+tag+'.json'))['comparisons']==4839840 for tag in s)
-    assert len(rd(h/'fixed-path-att.json')['verified'])==len(rd(h/'fixed-path-score.json')['verified'])==6
-    assert all(rd(h/('absolute32-'+tag+'.json'))['comparisons']==8198400 for tag in s)
-    assert rd(h/'absolute-mutation.json')['code']==3
-    opts=rd(h/'split-validation.json');assert all(z['records']==28375 and z['callback_events']==6 and z['reentrant_details'] for z in opts.values())
-    prior=rd(p/'measured-stages.json')
-    assert all(all(q['images'][tag][k]==prior[tag][k] for k in ('archive','score','att','api','changed')) for tag in prior)
-    transitions={tag:rd(h/('transitions-'+tag+'.json'))['records'] for tag in s}
-    assert all(v==transitions['base'] for v in transitions.values()) and len(transitions['base'])==2
-    tt=pe
-    for phase,results in paired.items():
-        for k,row in tt.items():
-            results.setdefault(k,{})[h.name]=compare(row['blocks'],*phase.split('/'),19)
-    hosts[h.name]=dict(live_option_changes=transitions,extension_records=ext,images=q["images"],cleanup=clean)
-assert len({json.dumps(h['images'],sort_keys=True) for h in hosts.values()})==1
-assert len(hosts)==2 and len({json.dumps(h['extension_records'],sort_keys=True) for h in hosts.values()})==1
-out={phase:{label:[k for k,row in rows.items() if all(v['direction']==sign for v in row.values())] for label,sign in (('gains',1),('losses',-1))} for phase,rows in paired.items()}
-(p/'decision.json').write_text(json.dumps(dict(complete=True,run=run,source=s,overall_goal_complete=False,hosts=hosts,comparisons=paired,repeated=out),indent=2)+'\n')
+            for clock in (0,1):
+                z=sorted(100*(v[left+a][clock]/v[right+b][clock]-1) for v in blocks);assert len(z)==15
+                med.append(statistics.median(z));directions.append(1 if z[3]>0 else -1 if z[-4]<0 else 0)
+    return dict(percent=round(statistics.median(med),3),direction=directions[0] if len(set(directions))==1 else 0)
+hosts={};rows={}
+for h in sorted((p/'native').iterdir()):
+ q=rd(h/'complete.json');m=rd(h/'matched.json');assert q['complete'] and q['source']==s and rd(h/'cleanup.json')['removed'] and q['modules']==len(m)==11
+ assert sum(v['entry'][1] for v in m.values())==sum(v['entry'][0] for v in m.values())==4480323
+ assert all(len({tuple(v0) for v0 in v.values()})==1 for v in m.values())
+ j=rd(h/'timings.json');assert len(j)==44 and q['timed']==44
+ for key,row in j.items():
+    co,name,mode=key.split('/')
+    pairs=[(co+'/'+a+'/'+b+'/'+eng,a+'/'+eng,b+'/'+eng) for a,b in (('base','entry'),('entry','records'),('base','records')) for eng in ('private','capstone')]
+    if co=='score':
+        pairs.extend([(tag+'/'+eng+'/'+peer,tag+'/'+peer,tag+'/'+eng) for tag in s for eng in ('private','capstone') for peer in ('iced','fast')])
+    for phase,left,right in pairs:
+        rows.setdefault(phase,{}).setdefault(name+'/'+mode,{})[h.name]=compare(row['blocks'],left,right)
+ hosts[h.name]=dict(images=q['images'],matched=m)
+assert len(hosts)==2 and len({json.dumps(v,sort_keys=True) for v in hosts.values()})==1
+repeat={pair:{label:[k for k,hs in rr.items() if all(v['direction']==sign for v in hs.values())] for label,sign in [('gains',1),('losses',-1)]} for pair,rr in rows.items()}
+(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,comparisons=rows,repeated=repeat),indent=2)+'\n')
+

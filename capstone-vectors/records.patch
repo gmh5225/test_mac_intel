@@ -1,3 +1,75 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..396b0162187f5799caa200c2f9f08d0d7f5acf16 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1299,7 +1299,7 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+     else()
+         set(capstone_x86_readers ${capstone_x86_memory32} ${capstone_x86_scan})
+     endif()
+-    add_library(capstone_x86_native OBJECT ${capstone_x86_readers} arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
++    add_library(capstone_x86_native OBJECT ${capstone_x86_readers} arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c arch/X86/X86EscapedGpr64.c)
+     if(capstone_vex3_memory_output)
+         # The memory fallback forwards both VEX2 and VEX3 register encodings.
+         set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
+diff --git a/Makefile b/Makefile
+index d239c83d56912b6b7ccf533cdca1180a8842eb97..8360fd63a787bed7004a88b1231d42286e66a9d0 100644
+--- a/Makefile
++++ b/Makefile
+@@ -314,7 +314,7 @@ endif
+ 	LIBOBJ_X86 += $(OBJDIR)/arch/X86/X86VectorOutput.o
+ 	LIBOBJ_X86 += $(OBJDIR)/arch/X86/X86EvexScan.o
+ 	LIBOBJ_X86 += $(OBJDIR)/arch/X86/X86EvexMemoryOutput.o
+-	LIBOBJ_X86_STATIC_OUTPUT = $(OBJDIR)/arch/X86/X86Vex32Output.o $(OBJDIR)/arch/X86/X86Sse64Output.o $(OBJDIR)/arch/X86/X86MemoryFallback32.o $(OBJDIR)/arch/X86/X86BatchScan.o $(OBJDIR)/arch/X86/X86VectorFallback64.o $(OBJDIR)/arch/X86/X86VexRegisterImmediate.o $(OBJDIR)/arch/X86/X86PlainEvexOutput.o $(OBJDIR)/arch/X86/X86RegisterFallback32.o
++	LIBOBJ_X86_STATIC_OUTPUT = $(OBJDIR)/arch/X86/X86Vex32Output.o $(OBJDIR)/arch/X86/X86Sse64Output.o $(OBJDIR)/arch/X86/X86MemoryFallback32.o $(OBJDIR)/arch/X86/X86BatchScan.o $(OBJDIR)/arch/X86/X86VectorFallback64.o $(OBJDIR)/arch/X86/X86VexRegisterImmediate.o $(OBJDIR)/arch/X86/X86PlainEvexOutput.o $(OBJDIR)/arch/X86/X86RegisterFallback32.o $(OBJDIR)/arch/X86/X86EscapedGpr64.o
+ ifeq ($(sort $(CAPSTONE_ARCHS)),x86)
+ 	LIBOBJ_X86_STATIC_OUTPUT += $(OBJDIR)/arch/X86/X86PublicOutput.o
+ else ifeq ($(MIXED_STORAGE_TARGET):$(CAPSTONE_STATIC):$(CAPSTONE_SHARED):$(CAPSTONE_DIET):$(CAPSTONE_X86_REDUCE),macos:yes:no:no:no)
+diff --git a/arch/X86/X86EscapedGpr64.c b/arch/X86/X86EscapedGpr64.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca4d9db6b3d90c15138fe09d35b396431ed5b27b
+--- /dev/null
++++ b/arch/X86/X86EscapedGpr64.c
+@@ -0,0 +1,40 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifdef CAPSTONE_HAS_X86
++/* Keep uncommon register output outside the fixed-width iterator sections. */
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section text = ".cs_x86_escaped_gpr64_text" rodata = \
++	".cs_x86_escaped_gpr64_rodata"
++#endif
++#include "../../cs_priv.h"
++#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
++	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE)
++#include "X86OutputOptions.h"
++#include "../../cs_disasm_internal.h"
++#include "X86SimpleOutput.h"
++#include "X86GenSimpleOutput.inc"
++#include "X86ExtendRegisterOutput.h"
++#include "X86GenEscapedGpr64.inc"
++#include "X86EscapedRegisterOutput.h"
++
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeEscapedGpr64(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *insn_size, bool batch)
++{
++	const uint8_t rex = (code[0] & 0xf0) == 0x40 ? code[0] : 0;
++	const unsigned length = 3 + (rex != 0);
++	if (size >= length && code[length - 3] == 0x0f &&
++	    writeEscapedGprPair(handle, code, length, rex, insn, insn_size))
++		return true;
++#if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && \
++	defined(__x86_64__)
++	return cs_decode_full_insn_body(handle, code, size, insn, insn_size, batch);
++#else
++	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++#endif
++}
++#endif
++#endif
 diff --git a/arch/X86/X86GenEscapedGpr64.inc b/arch/X86/X86GenEscapedGpr64.inc
 new file mode 100644
 index 0000000000000000000000000000000000000000..05022f72fef68302e6f24ee404f697c6e4a5eaa6
@@ -103,31 +175,75 @@ index 0000000000000000000000000000000000000000..05022f72fef68302e6f24ee404f697c6
 +		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 +	},
 +};
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 49bcf5797872ceebe1f70408312a1ff445e9b35d..79ae6a7b7b8e03c7b36d91a12406de9e7b594d6f 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -35,6 +35,11 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 			cs_insn *insn, uint16_t *insn_size, bool batch);
+ 
++/* Complete the remaining register-direct 0F forms or enter the full decoder. */
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeEscapedGpr64(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *insn_size, bool batch);
++
+ /* Keep the mode, option and callback checks in a single short-circuit chain
+  * in both instantiations of the scalar writer. */
+ #define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
 diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 683192191a1a9c203946de50cbcc4f8342365eda..506bfbcd530897c25cd5831d29a3933170abab44 100644
+index 683192191a1a9c203946de50cbcc4f8342365eda..f90d917a0b830eeae87fe4a512ecf95ee05d8a3b 100644
 --- a/arch/X86/X86VectorFallback64.c
 +++ b/arch/X86/X86VectorFallback64.c
-@@ -27,6 +27,9 @@
+@@ -285,10 +285,12 @@ fallback:
+ 	 * EVEX register-rounding override can decline before that writer. */
+ 	if (!(size >= 6 && code[0] == 0x62 && code[5] >= 0xc0 &&
+ 	      (code[3] & 0x10)))
+-		return cs_decode_full_insn_body(handle, code, size, insn,
+-						insn_size, batch);
+-#endif
++		return X86_decodeEscapedGpr64(handle, code, size, insn,
++					     insn_size, batch);
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++#else
++	return X86_decodeEscapedGpr64(handle, code, size, insn, insn_size, batch);
++#endif
+ }
  #endif
- 
- #include "X86GenSimpleOutput.inc"
-+#include "X86ExtendRegisterOutput.h"
-+#include "X86GenEscapedGpr64.inc"
-+#include "X86EscapedRegisterOutput.h"
- #if defined(CAPSTONE_X86_ONLY) || defined(X86_VEX3_BASE_MEMORY)
- #include "X86VexBaseMemory.h"
  #endif
-@@ -237,6 +240,13 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 					  x86_simple_registers, true))
- 		return true;
- #endif
-+	/* Remaining bare 0F register pairs may have one REX prefix. */
-+	const uint8_t gpr_rex = (code[0] & 0xf0) == 0x40 ? code[0] : 0;
-+	const unsigned gpr_length = 3 + (gpr_rex != 0);
-+	if (size >= gpr_length && code[gpr_length - 3] == 0x0f &&
-+	    writeEscapedGprPair(handle, code, gpr_length, gpr_rex,
-+				insn, insn_size))
-+		return true;
- 	if (size >= 4 && (code[0] == 0x66 || (code[0] & 0xfe) == 0xf2)) {
- 		const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
- 		const unsigned offset = 4 + (rex != 0);
+diff --git a/xcode/Capstone.xcodeproj/project.pbxproj b/xcode/Capstone.xcodeproj/project.pbxproj
+index 6723d78856dfea092f0183f471a2f5135ea42768..c988ec620fc2958378f854672a9beddf3ec1daea 100644
+--- a/xcode/Capstone.xcodeproj/project.pbxproj
++++ b/xcode/Capstone.xcodeproj/project.pbxproj
+@@ -239,6 +239,7 @@
+ 		5816C41E14374534B361EF32 /* X86VexRegisterImmediate.c in Sources */ = {isa = PBXBuildFile; fileRef = 029632200F114D2F98A08CA9 /* X86VexRegisterImmediate.c */; };
+ 		A9B7FA0C9D8900A243394458 /* X86PlainEvexOutput.c in Sources */ = {isa = PBXBuildFile; fileRef = 98D1A958BA441848EAB1CA5B /* X86PlainEvexOutput.c */; };
+ 		70ABBD7F903AC493B372F180 /* X86RegisterFallback32.c in Sources */ = {isa = PBXBuildFile; fileRef = 5F8735EB17DC98F7973339F7 /* X86RegisterFallback32.c */; };
++		F1ED1640BCCF9B4D5AF3E33B /* X86EscapedGpr64.c in Sources */ = {isa = PBXBuildFile; fileRef = 915335530993A8382FD0602F /* X86EscapedGpr64.c */; };
+ 		3A53497911EC12DEB29E66FC /* X86MemoryFallback32.c in Sources */ = {isa = PBXBuildFile; fileRef = BFEEA2C504515B50A3D06B29 /* X86MemoryFallback32.c */; };
+ 		F74BC2F8F26F7C2681921DB9 /* X86ImmediateOutput.c in Sources */ = {isa = PBXBuildFile; fileRef = 526314BBC39C6A88358C1D66 /* X86ImmediateOutput.c */; };
+ 		DFEE6EAA73DBA4D92B9766AB /* X86MemoryOutput.c in Sources */ = {isa = PBXBuildFile; fileRef = A6FC550DD32C687728F80D7F /* X86MemoryOutput.c */; };
+@@ -536,6 +537,7 @@
+ 		029632200F114D2F98A08CA9 /* X86VexRegisterImmediate.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = X86VexRegisterImmediate.c; sourceTree = "<group>"; };
+ 		98D1A958BA441848EAB1CA5B /* X86PlainEvexOutput.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = X86PlainEvexOutput.c; sourceTree = "<group>"; };
+ 		5F8735EB17DC98F7973339F7 /* X86RegisterFallback32.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = X86RegisterFallback32.c; sourceTree = "<group>"; };
++		915335530993A8382FD0602F /* X86EscapedGpr64.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = X86EscapedGpr64.c; sourceTree = "<group>"; };
+ 		BFEEA2C504515B50A3D06B29 /* X86MemoryFallback32.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = X86MemoryFallback32.c; sourceTree = "<group>"; };
+ 		526314BBC39C6A88358C1D66 /* X86ImmediateOutput.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = X86ImmediateOutput.c; sourceTree = "<group>"; };
+ 		A6FC550DD32C687728F80D7F /* X86MemoryOutput.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = X86MemoryOutput.c; sourceTree = "<group>"; };
+@@ -1025,6 +1027,7 @@
+ 				029632200F114D2F98A08CA9 /* X86VexRegisterImmediate.c */,
+ 				98D1A958BA441848EAB1CA5B /* X86PlainEvexOutput.c */,
+ 				5F8735EB17DC98F7973339F7 /* X86RegisterFallback32.c */,
++				915335530993A8382FD0602F /* X86EscapedGpr64.c */,
+ 				BFEEA2C504515B50A3D06B29 /* X86MemoryFallback32.c */,
+ 				526314BBC39C6A88358C1D66 /* X86ImmediateOutput.c */,
+ 				A6FC550DD32C687728F80D7F /* X86MemoryOutput.c */,
+@@ -1798,6 +1801,7 @@
+ 				5816C41E14374534B361EF32 /* X86VexRegisterImmediate.c in Sources */,
+ 				A9B7FA0C9D8900A243394458 /* X86PlainEvexOutput.c in Sources */,
+ 				70ABBD7F903AC493B372F180 /* X86RegisterFallback32.c in Sources */,
++				F1ED1640BCCF9B4D5AF3E33B /* X86EscapedGpr64.c in Sources */,
+ 				3A53497911EC12DEB29E66FC /* X86MemoryFallback32.c in Sources */,
+ 				F74BC2F8F26F7C2681921DB9 /* X86ImmediateOutput.c in Sources */,
+ 				DFEE6EAA73DBA4D92B9766AB /* X86MemoryOutput.c in Sources */,
