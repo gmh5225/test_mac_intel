@@ -69,10 +69,10 @@ try:
                 generator=w/'format-generator'
                 run('clang++','-std=c++17','-O2','-I',src,'-I',src/'include',src/'suite/synctools/x86_simple_output.cpp',b/'libcapstone.a','-o',generator)
                 hashes={}
-                for width in (('32',) if tag=='entry' else ('32','64')):
-                    table=sp.check_output([generator,'--escaped-gpr'+width])
-                    assert table==(src/('arch/X86/X86GenEscapedGpr'+width+'.inc')).read_bytes()
-                    hashes[width]=sha(table)
+                for option,name in [('sse64-registers','X86GenSse64RegisterOutput.inc'),('escaped-gpr32','X86GenEscapedGpr32.inc')]:
+                    output=sp.check_output([generator,'--'+option])
+                    assert output==(src/'arch/X86'/name).read_bytes()
+                    hashes[option]=sha(output)
                 save('generator-'+tag,hashes)
             rows[shape]=dict(signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)

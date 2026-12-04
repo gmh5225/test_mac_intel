@@ -1,7 +1,7 @@
-name: Check escaped register records and generated tables in 31 native mixed, solo, full, REDUCE and DIET configurations
+name: Qualify scoped i386 output and regenerate general-register and SSE tables in 31 native configurations
 on:
   push:
-    branches: [codex/escaped-register-configurations]
+    branches: [codex/i386-output-builds]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: escaped-register-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: i386-output-builds-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

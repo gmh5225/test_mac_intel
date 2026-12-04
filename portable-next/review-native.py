@@ -13,7 +13,7 @@ for h in (p/'native').iterdir():
     if q['profile']=='clang' and q['host']=='x86_64':
         expected=rd(p/'generator-reference.json')
         generated={tag:rd(h/('generator-'+tag+'.json')) for tag in ('entry','records')}
-        assert generated['entry']=={'32':expected['32']} and generated['records']==expected
+        assert generated==expected
         q['generator']=generated
     hosts[h.name]=q
 assert sum("generator" in h for h in hosts.values())==1
