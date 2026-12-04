@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Isolate the live-text route on the exact linked baseline and direct dispatcher that exposed the PE32 holdout loss. Compare 11 complete modules in private/public Intel and AT&T, text and details.",
+  "criteria": "Compare escaped GPR pairs through the exact function ranges on 13 real scalar, PE32 and SIMD inputs with a separately built AMD64-only stage, both-mode stage, and unchanged optional-path controls.",
   "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
-  "base_commit": "6df388a5c7c913585d710482afd1cf4f3f6662bc",
-  "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  "base_commit": "2c5d25b2f08853c47ae2a15edc091e7cf021d725",
+  "source_patch_sha256": "454ce4322e215d3be84b1bc4e66682d09446214e6c7378760d50134255e7b8df"
 }

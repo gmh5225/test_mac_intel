@@ -1,7 +1,7 @@
-name: Score all PE32 bytes with the verified x87 aliases and compare the shared original instruction boundaries
+name: Measure verified escaped GPR formatting on 13 scalar, SIMD and PE32 inputs across independently linked readers
 on:
   push:
-    branches: [codex/x87-real-score]
+    branches: [codex/escaped-register-benchmarks]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: x87-real-score-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: escaped-register-benchmarks-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
