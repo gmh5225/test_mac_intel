@@ -1,7 +1,7 @@
-name: Validate SSE rejection on reduced x86 and full records across all portable configurations with a required NOP control
+name: Cross-check PE32 absolute and SIMD typed operands across static, shared, reduced and DIET builds
 on:
   push:
-    branches: [codex/sse32-portability-controls]
+    branches: [codex/release-pe32-configurations]
 permissions:
   contents: read
 jobs:
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 717c5d8a5cd9165c9f5ff479d054e12de494cef4
+          ref: 268c0afa9f88a865a0d30b78ebe40029436f5b79
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: sse32-portability-controls-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: release-pe32-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

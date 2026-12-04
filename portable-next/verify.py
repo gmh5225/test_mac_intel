@@ -19,7 +19,7 @@ def measure(b,kind):
     result={}
     for private in ([False,True] if kind=='static' else [False]):
         name='fixed' if private else 'public';exe=compile_client(b,kind,r/'records.c',name,private)
-        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(15-row[3])*6*4*256*3 and 0<=row[1]<=row[0] and row[4]==15-row[3] and row[5]>0 and (row[1]>0 or profile=="reduced"),(name,row)
+        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(15-row[3])*11*8*256*3 and 0<=row[1]<=row[0] and row[4]==15-row[3] and row[5]>0 and row[1]>0,(name,row)
         result[name]=row
     return result
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
@@ -48,6 +48,9 @@ try:
             active=any(Path(z['file']).name=='X86MemoryFallback32.c' for z in cmds) and profile not in ('diet','reduced')
             if tag!='base':
                 assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
+            abs_sources=carries('X86_I386_ABSOLUTE_READ')
+            selected=(tag=='records' and shape=='mixed-static' and profile=='clang' and linux and host=='x86_64' and config=='Release')
+            assert abs_sources==(['X86AbsoluteRead32.c','X86RegisterFallback32.c'] if selected else []),(host,profile,shape,config,tag,abs_sources)
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
             if tag!='base':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])

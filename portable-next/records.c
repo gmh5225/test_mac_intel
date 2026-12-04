@@ -46,8 +46,8 @@ static void operands(const cs_detail *d)
 int main(void)
 {
 	static const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
-	static const uint8_t prefixes[] = { 0, 0xf2, 0xf3, 0x66, 0x67, 0x64 };
-	static const uint8_t opcodes[] = { 0x10, 0x11, 0x28, 0x29 };
+	static const uint8_t prefixes[] = { 0, 0xf2, 0xf3, 0x66, 0x67, 0x64, 0x65, 0x26, 0x2e, 0x36, 0x3e };
+	static const uint8_t opcodes[] = { 0x10, 0x11, 0x28, 0x29, 0xa1, 0x8b, 0x2b, 0xa3 };
 	unsigned checked = 0, accepted = 0, memory = 0, skipped = 0, controls = 0;
 	for (unsigned m = 0; m < 3; ++m) for (unsigned option = 0; option < 5; ++option) {
 		csh h;
@@ -72,13 +72,18 @@ int main(void)
 #endif
 		if (!valid || left || pc != 0x2001 || cur != &nop + 1 || control.id != X86_INS_NOP || control.size != 1) return 4;
 		++controls;
-		for (unsigned pref = 0; pref < 6; ++pref) for (unsigned op = 0; op < 4; ++op)
+		for (unsigned pref = 0; pref < sizeof(prefixes); ++pref) for (unsigned op = 0; op < sizeof(opcodes); ++op)
 		for (unsigned mr = 0; mr < 256; ++mr) {
 			uint8_t raw[10]; unsigned n = 0;
 			if (pref) raw[n++] = prefixes[pref];
-			raw[n++] = 0x0f; raw[n++] = opcodes[op]; raw[n++] = (uint8_t)mr;
-			if (mr < 0xc0 && (mr & 7) == 4) raw[n++] = (mr & 8) ? 0x24 : (uint8_t)(mr ^ 0xa3);
-			raw[n++] = 0x80; raw[n++] = 0xff; raw[n++] = 0; raw[n++] = 0x80;
+            if (op < 4) raw[n++] = 0x0f;
+            raw[n++] = opcodes[op];
+            if (op != 4 && op != 7) {
+                raw[n++] = (uint8_t)mr;
+                if (mr < 0xc0 && (mr & 7) == 4) raw[n++] = (mr & 8) ? 0x24 : (uint8_t)(mr ^ 0xa3);
+            }
+            raw[n++] = (uint8_t)(mr ^ 0x80); raw[n++] = 0xff;
+            raw[n++] = 0; raw[n++] = (uint8_t)(mr ^ 0x80);
 			for (unsigned span = 0; span < 3; ++span) {
 				const uint8_t *cursor = raw;
 				size_t size = span == 0 ? n : span == 1 ? n - 3 : mr % n;
