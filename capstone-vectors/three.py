@@ -21,7 +21,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['RISCVInstPrinter.c.o']),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['ARMInstPrinter.c.o']),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -30,12 +30,21 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-        member='RISCVInstPrinter.c.o'
-        obj=w/'measured-vector.o';obj.write_bytes(sp.check_output(['ar','p',lib,member]))
-        save('riscv-object-'+tag,dict(sha=sha(obj),symbols=get('nm','-an',obj).splitlines(),disassembly=get('objdump','-dwr','--disassemble=RISCV_LLVM_printInstruction',obj).splitlines()))
+        if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
+        obj=w/'arm-printer.o';obj.write_bytes(sp.check_output(['ar','p',lib,'ARMInstPrinter.c.o']))
+        for f in ('printAddrModeImm12Operand_0','printModImmOperand'):
+            asm=get('objdump','-dwr','--disassemble='+f,obj)
+            assert '<'+f+'>:' in asm
+            save('code-'+tag+'-'+f,dict(sha=sha(obj),lines=asm.splitlines()))
         obj.unlink()
-
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+    exe=w/'arm-operands';run('clang','-std=c11','-O2','-Werror','-I',base/'include',r/'arm-operands.c','-ldl','-o',exe)
+    expected=json.loads((r/'arm-expected.json').read_bytes());verified={}
+    for tag in ('entry','records'):
+        rows=list(map(int,get(exe,w/'base.so',w/(tag+'.so')).split()))
+        assert len(rows)==5 and rows[0]==expected[tag][0] and rows[1:3]==expected[tag][1:3] and rows[3]>rows[4]>0,(tag,rows)
+        verified[tag]=rows
+    save('arm-validation',verified)
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}

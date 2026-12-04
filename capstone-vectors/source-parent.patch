@@ -8333,10 +8333,10 @@ index a49228cc2cf1ad92cc74d26afd1ffc5360f7947a..1d8bc84dec60124c738c29ac104e6bf9
  #ifdef RISCV_USE_STACK_OPERAND_POSITIONS
  static const uint8_t RISCVStackOperandPositions[] = {
 diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index 6d55574b293f5d65cd0fb922275ff664168e3c86..a9742659f22d8dc1d93e0b322e39dd5857fff94b 100644
+index 6d55574b293f5d65cd0fb922275ff664168e3c86..3229de51acc28d61bd2718d2eb74da066abc7a5a 100644
 --- a/arch/RISCV/RISCVInstPrinter.c
 +++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -451,7 +451,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
+@@ -451,14 +451,12 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
  	MI->flat_insn->usesAliasDetails = usesAliasDetails;
  
  	MCInst Uncompressed;
@@ -8345,7 +8345,22 @@ index 6d55574b293f5d65cd0fb922275ff664168e3c86..a9742659f22d8dc1d93e0b322e39dd58
  	/* Only the 16-bit decoder can produce an opcode with an expansion. */
  	const bool can_expand = MI->flat_insn->size == 2;
  #else
-@@ -508,7 +508,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
+ 	const bool can_expand = true;
+ #endif
+-	if (can_expand)
+-		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
+ 	MCInst *MIUncompressed = MI;
+ 	bool is_uncompressed = false;
+ 
+@@ -470,6 +468,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
+ 		// uncompressed instruction in case of returning true
+ 		// False means no side effect happened
+ 		// (LLVM doesn't have an API for doing a pure check)
++		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
+ 		if (uncompressInst(&Uncompressed, MI)) {
+ 			MIUncompressed = &Uncompressed;
+ 			Uncompressed.address = MI->address;
+@@ -508,7 +507,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
  		}
  	}
  

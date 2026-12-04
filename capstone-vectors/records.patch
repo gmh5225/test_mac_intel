@@ -1,36 +1,56 @@
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index 3229de51acc28d61bd2718d2eb74da066abc7a5a..6d68000454bfc8887777f7c84450697d167e4bbc 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -479,6 +479,11 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 		}
- 	}
- 
-+#if defined(RISCV_MIXED_ALIAS_PRINT) && defined(CAPSTONE_USE_SYS_DYN_MEM)
-+	/* Output callbacks can change options while the text is being produced. */
-+	const bool builtin_output = cs_vsnprintf == cs_default_vsnprintf &&
-+		cs_mem_malloc == malloc && cs_mem_free == free;
+diff --git a/arch/ARM/ARMInstPrinter.c b/arch/ARM/ARMInstPrinter.c
+index ccca3ba803717da7d1e9180b798a86083cd808b9..16654e9dee390b06682f980e41162c894088dd34 100644
+--- a/arch/ARM/ARMInstPrinter.c
++++ b/arch/ARM/ARMInstPrinter.c
+@@ -1135,11 +1135,11 @@ static inline void printT2SOOperand(MCInst *MI, unsigned OpNum, SStream *O)
+ 		if (OffImm == INT32_MIN) \
+ 			OffImm = 0; \
+ 		if (isSub) { \
+-			SStream_concat2(O, ", ", markup("<imm:")); \
++			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
+ 			ARM_printImm12OffsetNumber(O, OffImm); \
+ 			SStream_concat0(O, markup(">")); \
+ 		} else if (AlwaysPrintImm0 || OffImm > 0) { \
+-			SStream_concat2(O, ", ", markup("<imm:")); \
++			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
+ 			ARM_printImm12OffsetNumber(O, OffImm); \
+ 			SStream_concat0(O, markup(">")); \
+ 		} \
+@@ -1387,6 +1387,15 @@ static inline void printModImmOperand(MCInst *MI, unsigned OpNum, SStream *O)
+ 		// #rot has the least possible value
+ 		ARM_printFormattedChar(O, "#");
+ 		SStream_concat0(O, markup("<imm:"));
++#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++    !defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++    !defined(_WIN32_WCE) && HEX_THRESHOLD == 9
++		/* Signed and unsigned decimal spellings agree for one digit. */
++		if ((uint32_t)Rotated <= HEX_THRESHOLD &&
++		    cs_vsnprintf == cs_default_vsnprintf)
++			SStream_concat1(O, (char)('0' + Rotated));
++		else
 +#endif
- 	if (isRealSyntax(MI)) {
- 		printInstruction(MI, MI->address, O);
- 	} else {
-@@ -520,6 +525,19 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 					isUncompressedRealDetail(MI)) ||
- 				       (isAliasSyntax(MI) && isAliasDetail(MI));
- 
-+#if defined(RISCV_MIXED_ALIAS_PRINT) && defined(CAPSTONE_USE_SYS_DYN_MEM)
-+	if (!textAndDetailModesMatch && builtin_output && !O->is_closed &&
-+	    !MCInst_isAlias(MI)) {
-+		/* A failed alias lookup printed the canonical expansion. When both
-+		 * passes select the same MCInst, its operands already contain the
-+		 * requested detail. A real-detail request takes precedence. */
-+		const MCInst *printed = textReal ? MI : MIUncompressed;
-+		if (isRealDetail(MI))
-+			textAndDetailModesMatch = printed == MI;
-+		else if (isUncompressedRealDetail(MI))
-+			textAndDetailModesMatch = printed == MIUncompressed;
-+	}
-+#endif
- 	if (detail_is_set(MI) && !textAndDetailModesMatch
- #ifdef CAPSTONE_RISCV_ONLY
- 	    /* Both passes select the same canonical instruction when neither
+ 		if (PrintUnsigned)
+ 			printUInt32(O, (uint32_t)(Rotated));
+ 		else
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+index fb6af3d740c2c28f8db6f193602b1324e761a2bd..d48e1b9d23ed067107f92fc5cffe1f5eac484a27 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
++++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+@@ -2984,7 +2984,7 @@
+     },
+     "DEFINE_printAddrModeImm12Operand": {
+       "apply_type": "OLD",
+-      "old_hash": "be3646a58240ef752c6bc195bfa2ec8b8f3c3909fad887287035131de45d4d69",
++      "old_hash": "0ff8f0d313429b64b0e43b44dc2d10dd5e546e477a7ca2047da493a2874192eb",
+       "new_hash": "bb85af44108007e3ef0cb1d8d420db0cb89424682cfdfd197f2c9114e0da2698",
+       "edit": ""
+     },
+@@ -3212,7 +3212,7 @@
+     },
+     "printModImmOperand": {
+       "apply_type": "OLD",
+-      "old_hash": "2111a39b1d5e33ad19ed54323b079d56001b67aa30296616de545a3ad7ea9321",
++      "old_hash": "74cf9ae8f35968d1e6147376f273d1a26a7dbbd6b1e5f7e37a0adc11ff5d2d5c",
+       "new_hash": "6dd1d5554e2cd1199a3839253142ea274762dc8027acfaf290a9653362a1fbc9",
+       "edit": ""
+     },

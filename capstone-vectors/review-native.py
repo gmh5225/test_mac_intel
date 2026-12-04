@@ -14,7 +14,8 @@ def compare(blocks,left,right,expected=17):
 for h in (p/'native').iterdir():
     q=rd(h/'complete.json');cl=rd(h/'cleanup.json');obs=rd(h/'timings.json')
     assert q['complete'] and q['isa']=='x86_64' and q['source']==s and q['iced']=='8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31' and q['cases']==len(obs)==62 and cl['removed']
-    assert q['images']['base']['changed']==[] and q['images']['entry']['changed']==q['images']['records']['changed']==['RISCVInstPrinter.c.o']
+    assert q['images']['base']['changed']==[] and q['images']['entry']['changed']==q['images']['records']['changed']==['ARMInstPrinter.c.o']
+    arm=rd(h/'arm-validation.json');assert arm['entry']==arm['records'] and arm['entry'][0]==1376256
     guard=rd(h/'family-guard.json');assert len(guard)==4 and all(v[0]==10809344+4*2*8*32*256*2 for v in guard.values())
     for stem in ('score','att'):
         f=rd(h/('fixed-path-'+stem+'.json'))['verified'];assert len(f)==6 and all(f[t]==f[t+'-copy'] for t in ('base','entry','records'))

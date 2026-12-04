@@ -1,21 +1,31 @@
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index a9742659f22d8dc1d93e0b322e39dd5857fff94b..3229de51acc28d61bd2718d2eb74da066abc7a5a 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -457,8 +457,6 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- #else
- 	const bool can_expand = true;
- #endif
--	if (can_expand)
--		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
- 	MCInst *MIUncompressed = MI;
- 	bool is_uncompressed = false;
- 
-@@ -470,6 +468,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 		// uncompressed instruction in case of returning true
- 		// False means no side effect happened
- 		// (LLVM doesn't have an API for doing a pure check)
-+		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
- 		if (uncompressInst(&Uncompressed, MI)) {
- 			MIUncompressed = &Uncompressed;
- 			Uncompressed.address = MI->address;
+diff --git a/arch/ARM/ARMInstPrinter.c b/arch/ARM/ARMInstPrinter.c
+index 61b4118c5ddb6e66f0f70bebaa82a4931f05b985..ccca3ba803717da7d1e9180b798a86083cd808b9 100644
+--- a/arch/ARM/ARMInstPrinter.c
++++ b/arch/ARM/ARMInstPrinter.c
+@@ -1135,11 +1135,11 @@ static inline void printT2SOOperand(MCInst *MI, unsigned OpNum, SStream *O)
+ 		if (OffImm == INT32_MIN) \
+ 			OffImm = 0; \
+ 		if (isSub) { \
+-			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
++			SStream_concat2(O, ", ", markup("<imm:")); \
+ 			ARM_printImm12OffsetNumber(O, OffImm); \
+ 			SStream_concat0(O, markup(">")); \
+ 		} else if (AlwaysPrintImm0 || OffImm > 0) { \
+-			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
++			SStream_concat2(O, ", ", markup("<imm:")); \
+ 			ARM_printImm12OffsetNumber(O, OffImm); \
+ 			SStream_concat0(O, markup(">")); \
+ 		} \
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+index 69bb02f0d87366b73184a773466dcd66b2d9d6f0..fb6af3d740c2c28f8db6f193602b1324e761a2bd 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
++++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+@@ -2984,7 +2984,7 @@
+     },
+     "DEFINE_printAddrModeImm12Operand": {
+       "apply_type": "OLD",
+-      "old_hash": "0ff8f0d313429b64b0e43b44dc2d10dd5e546e477a7ca2047da493a2874192eb",
++      "old_hash": "be3646a58240ef752c6bc195bfa2ec8b8f3c3909fad887287035131de45d4d69",
+       "new_hash": "bb85af44108007e3ef0cb1d8d420db0cb89424682cfdfd197f2c9114e0da2698",
+       "edit": ""
+     },
