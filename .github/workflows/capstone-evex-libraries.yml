@@ -1,7 +1,7 @@
-name: Compare current next, independent ARM release, and compact AMD64 memory formatting against iced on all complete PE32 and firmware panels
+name: Measure public and private PE32 fallback splits against iced across firmware, whole executables, SIMD and six public backends
 on:
   push:
-    branches: [codex/current-arm-compact-peers]
+    branches: [codex/i386-entry-full-panels]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: current-arm-compact-peers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-entry-full-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
