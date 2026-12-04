@@ -1,7 +1,7 @@
-name: Build the static x87 comparison client and verify register aliases in each requested configuration
+name: Verify the exact x87 candidate tree with native Win32 full, reduced and DIET libraries
 on:
   push:
-    branches: [codex/x87-static-libraries]
+    branches: [codex/x87-windows-checkout]
 permissions:
   contents: read
 jobs:
@@ -10,10 +10,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, arch: x86_64, profile: full, cc: clang }
-          - { host: ubuntu-24.04, arch: x86_64, profile: sanitize, cc: clang }
-          - { host: ubuntu-24.04-arm, arch: arm64, profile: static, cc: clang }
-          - { host: macos-15-intel, arch: x86_64, profile: static, cc: clang }
           - { host: windows-2022, arch: amd64_x86, profile: static, cc: cl }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 175
@@ -40,6 +36,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: x87-static-libraries-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: x87-windows-checkout-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
