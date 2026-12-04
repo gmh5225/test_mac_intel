@@ -1,7 +1,7 @@
-name: Run the exact four-way NeverD build from source for CORE-V reserved operands and mixed operand initialization, with native output and register checks
+name: Test generated extension decoders and inlined operand initialization in the production NeverD build from source
 on:
   push:
-    branches: [codex/neverd-corev-and-initialization]
+    branches: [codex/neverd-generated-and-shared]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 8c81b7b95289ddb7cd840d8bd80053ef5348079b
+          ref: b5786bb50bbe330aa6283bc6852439830966aff5
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-corev-and-initialization-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-generated-and-shared-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
