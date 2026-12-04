@@ -1,7 +1,7 @@
-name: Replay complete short-register records with the real production fallback against two verified prefix walkers
+name: Verify the linked short-register methods and time both object orders on six real x86 binaries
 on:
   push:
-    branches: [codex/short-register-replay]
+    branches: [codex/verified-register-replay]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: short-register-replay-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: verified-register-replay-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
