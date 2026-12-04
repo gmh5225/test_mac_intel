@@ -17,10 +17,9 @@ for h in (p/'native').iterdir():
     pe=rd(h/'extension-timings.json');assert len(pe)==88
     ext=rd(h/'extension-records.json');shape=rd(p/'extensions.json')['modules']
     assert set(ext)==set(shape) and all(rows['entry']==rows['records']==[shape[name]['results'][str(i)] for i in range(8)] for name,rows in ext.items())
-    assert all(rd(h/('sse32-'+tag+'.json'))['comparisons']==4839840 for tag in s)
+    assert all(rd(h/('unary-'+tag+'.json'))['comparisons']==4013496 for tag in s)
     assert len(rd(h/'fixed-path-att.json')['verified'])==len(rd(h/'fixed-path-score.json')['verified'])==6
-    assert all(rd(h/('absolute32-'+tag+'.json'))['comparisons']==8198400 for tag in s)
-    assert rd(h/'absolute-mutation.json')['code']==3
+    assert rd(h/'unary-mutation.json')['exit']==3
     tt=pe
     for phase,results in paired.items():
         for k,row in tt.items():

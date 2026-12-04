@@ -1,7 +1,7 @@
-name: Retest combined PE32 operands on eleven complete executable sections with Intel and AT&T records
+name: Validate i386 unary read-modify-write operands and measure 11 complete PE32 code sections
 on:
   push:
-    branches: [codex/pe32-release-holdout]
+    branches: [codex/real-i386-unary-addresses]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-release-holdout-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: real-i386-unary-addresses-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
