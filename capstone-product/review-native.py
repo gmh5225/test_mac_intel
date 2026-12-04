@@ -14,16 +14,19 @@ def compare(blocks,old,new):
 for h in sorted((p/'native').iterdir()):
     q=rd(h/'complete.json');log=rd(h/'source.json');clean=rd(h/'cleanup.json');records=rd(h/'records.json');inputs=rd(h/'inputs.json')
     assert q['complete'] and q['source']==s and q['llvm']==log['llvm']==log['llvm_main_at_start'] and not log['prebuilt'] and clean['removed']
-    assert q['samples']==len(inputs)==20 and q['records']==len(records['base'])==87 and q['tests']>=43 and all(records[k]==records['base'] for k in stages)
+    assert q['samples']==len(inputs)==16 and q['records']==len(records['base'])==81 and q['tests']>=43 and all(records[k]==records['base'] for k in stages)
     assert q['isa'] in ('aarch64','x86_64') and all(len(t)==int(q['isa']=='aarch64') for t in q['skipped'].values())
     im=q['images'];assert im['base']['changed']==[]
-    assert im['miss']==im['base'] and im['classified']['changed']==['PPCInstPrinter.c.o']
+    assert set(inputs)>={'pyexpat.pyd','_ctypes.pyd','bzip2-pe32','sqlite-pe32'}
+    for tag in ('miss','classified'):
+        if q['isa']=='x86_64':assert im[tag]['changed']==['X86Vex32Output.c.o']
+        else:assert set(im[tag]['changed'])<={'X86Vex32Output.c.o','X86MemoryFallback32.c.o'}
     fast={tag:rd(h/('riscv-tests-'+tag+'.json')) for tag in stages}
     assert all(t==fast['base'] for t in fast.values()) and len(fast['base'])>=15
     q['riscv_tests']=fast['base']
     hosts[h.name]=dict(q,inputs=inputs,records_checked=records['base'],cleanup=clean)
     if q['isa'] in ('x86_64','aarch64'):
-        tt=rd(h/'timings.json');assert len(tt)==q['timed']==43
+        tt=rd(h/'timings.json');assert len(tt)==q['timed']==47
         fp=rd(h/'fixed-path-product.json');assert len(fp['verified'])==2*len(stages)
         for a,b in groups:
             record=cmp.setdefault(a+'/'+b,{})

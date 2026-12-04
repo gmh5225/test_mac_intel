@@ -1,7 +1,7 @@
-name: Verify PowerPC formatting on seven production GNU programs through NeverD
+name: Test one-operand i386 memory details through NeverD on complete PE32 applications and native cross-architecture controls
 on:
   push:
-    branches: [codex/ppc-product-coreutils]
+    branches: [codex/pe32-unary-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-product-coreutils-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: pe32-unary-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

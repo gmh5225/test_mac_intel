@@ -30,24 +30,19 @@ try:
     cases.append(dict(name='libmvec-amd64',selector=64,path=str(f),text_sha256=digest))
     pack=w/'python.zip';command(['curl','-fsSL','--retry','4','--retry-all-errors','--max-time','180',static_pe32.URL,'-o',pack],'download-pe32');assert sha(pack.read_bytes())==static_pe32.PACKAGE
     with zipfile.ZipFile(pack) as zipped:
-        for label,(member,digest,length,section) in static_pe32.FILES.items():
+        ext=json.loads((r/'pe32-extension-inputs.json').read_bytes())
+        assert ext['package']==static_pe32.PACKAGE and ext['url']==static_pe32.URL
+        modules=dict(static_pe32.FILES)
+        for member in ('pyexpat.pyd','_ctypes.pyd'):
+            q=ext['modules'][member];modules[member]=(member,q['file_sha256'],q['bytes'],q['text_sha256'])
+        for label,(member,digest,length,section) in modules.items():
+            row=ext['modules'][member];assert [digest,length,section]==[row['file_sha256'],row['bytes'],row['text_sha256']]
             raw=zipped.read(member);assert sha(raw)==digest;pe=struct.unpack_from('<I',raw,0x3c)[0];opt=pe+24;nsec=struct.unpack_from('<H',raw,pe+6)[0];size=struct.unpack_from('<H',raw,pe+20)[0];off,=[i for i in range(opt+size,opt+size+40*nsec,40) if raw[i:i+8].rstrip(bytes(1))==b'.text']
             vs,rva,rs,begin=struct.unpack_from('<4I',raw,off+8);text=raw[begin:begin+min(vs,rs)];assert len(text)==length and sha(text)==section
+            assert rva+struct.unpack_from('<I',raw,opt+28)[0]==row['base']
             f=w/(label+'.bin');f.write_bytes(text);ix=w/(label+'.tsv');ix.write_text(f'0 {length} {rva+struct.unpack_from("<I",raw,opt+28)[0]}\n')
             cases.append(dict(name=label,selector=32,path=str(f),intervals=str(ix),text_sha256=section))
-    refs=json.loads((r/'ppc-inputs.json').read_bytes())
-    package=w/'corpus'/'e957dbba78571202de4302b94b977157d461c772f1710be8502e2ef920d7c124'
-    assert sha(package.read_bytes())==package.name
-    for label,record in refs.items():
-        raw=corpus.deb_binary(package,label.split('-',1)[1]);text=corpus.elf_text(raw)
-        assert sha(raw)==record['binary'] and sha(text)==record['text'] and len(text)==record['bytes']
-        if label=='ppc64el-ls':
-            assert [row['text_sha256'] for row in cases if row['name']==label]==[record['text']]
-            continue
-        f=w/(label+'.text');f.write_bytes(text)
-        ix=w/(label+'.tsv');ix.write_text(f'0 {len(text)} {record["address"]}\n')
-        cases.append(dict(name=label,selector=3,path=str(f),intervals=str(ix),text_sha256=record['text']))
-    assert len({c['name'] for c in cases})==len(cases)==20;save('inputs',{c['name']:c['text_sha256'] for c in cases})
+    assert len(cases)==16;save('inputs',{c['name']:c['text_sha256'] for c in cases})
     shutil.copyfile(r/'product-records.cpp',nd/'capstone-product.cpp');shutil.copyfile(r/'public-route.cpp',nd/'capstone-public.cpp')
     with (nd/'CMakeLists.txt').open('a') as f:
         f.write('\nadd_executable(capstone-product capstone-product.cpp)\ntarget_link_libraries(capstone-product PRIVATE NeverDDecode)\nadd_executable(capstone-reference capstone-product.cpp capstone-public.cpp)\ntarget_link_libraries(capstone-reference PRIVATE NeverDDecode)\ntarget_link_options(capstone-reference PRIVATE "LINKER:--wrap=X86_disasmIterText")\n')
@@ -90,8 +85,9 @@ try:
         assert objects.keys()==base_objects.keys()|extra
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
-        if stage=='miss':assert images[stage]==images['base'],images
-        if stage=='classified':assert images[stage]['changed']==['PPCInstPrinter.c.o'],images[stage]
+        if stage!='base':
+            if platform.machine()=='x86_64':assert changed==['X86Vex32Output.c.o'],images[stage]
+            else:assert platform.machine()=='aarch64' and set(changed)<={'X86Vex32Output.c.o','X86MemoryFallback32.c.o'},images[stage]
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         rows={}
         for c in cases:
@@ -101,7 +97,7 @@ try:
                 v=list(map(int,get(prod,*arg).split()));q=list(map(int,get(ref,*arg,env=dict(os.environ,VERIFY_PUBLIC_TEXT=str(int(need)))).split()))
                 assert len(v)==len(q)==5 and v[1]>0 and v[1:]==q[1:],(stage,key,v,q)
                 rows[key]=v[1:]
-        assert len(rows)==87
+        assert len(rows)==81
         if stage!='base':assert rows==counts['base']
         counts[stage]=rows;save('records',counts)
     isa=platform.machine()
@@ -113,8 +109,9 @@ try:
             assert len(val)==6 and min(val[0],val[-1])>0
             return val
         views={'arm-ls': (0, 1, 2), 'arm64-ls': (0, 1, 2), 'riscv64-ls': (0, 1, 2), 'ppc64el-ls': (0, 1, 2), 'mips64el-ls': (0, 1, 2), 'cpython-pe32': (1, 2, 4, 5), 'jpeg-avx2-i386': (1, 2, 4, 5), 'putty-32-0.85': (0, 1, 2), 'libmvec-amd64': (0, 1, 2), 'openssl-ifma': (1, 2)}
-        views.update({name:(1,2) for name in refs if name!='ppc64el-ls'})
-        assert sum(map(len,views.values()))==43
+        views.update({name:(1,2,4,5) for name in ('bzip2-pe32','sqlite-pe32','lzma-pe32')})
+        views.update({name:(1,2) for name in ('pyexpat.pyd','_ctypes.pyd')})
+        assert sum(map(len,views.values()))==47
         assert set(views)<={c['name'] for c in cases}
         for c in cases:
             for mode in views.get(c['name'],()):
