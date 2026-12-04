@@ -1,7 +1,7 @@
-name: Test fixed native x86 timing at eight measured initial stack displacements after a RISC-V-only decoder fix
+name: Measure RISC-V correction timing across verified initial stack phases after the native dynamic loader starts
 on:
   push:
-    branches: [codex/corev-stack-placement]
+    branches: [codex/corev-loaded-stack]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: corev-stack-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: corev-loaded-stack-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

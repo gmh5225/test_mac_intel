@@ -33,10 +33,16 @@ def measure(r,w,save,cases,images):
                 pos=None
                 while child.poll() is None and time.monotonic()<deadline:
                     try:
-                        if os.readlink(proc/'exe')==path:
+                        # The kernel sets the executable and a provisional start_stack
+                        # before it has installed argc/argv. Wait for the dynamic
+                        # loader to map libc in the new process image.
+                        if os.readlink(proc/'exe')==path and 'libc.so.' in (proc/'maps').read_text():
+                            argv=(proc/'cmdline').read_bytes().split(b'\\0')[:-1]
                             fields=(proc/'stat').read_text().rsplit(') ',1)[1].split()
-                            pos=int(fields[25])
-                            if pos:break
+                            value=int(fields[25]);arg_start,arg_end=map(int,fields[45:47])
+                            if argv==list(map(os.fsencode,args[3:])) and value and value%16==0 and value<arg_start<arg_end:
+                                pos=value
+                                break
                     except FileNotFoundError:
                         pass
                     time.sleep(0.0002)
