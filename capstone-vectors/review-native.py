@@ -15,9 +15,9 @@ for h in (p/'native').iterdir():
     q=rd(h/'complete.json');cl=rd(h/'cleanup.json');obs=rd(h/'timings.json')
     assert q['complete'] and q['isa']=='x86_64' and q['source']==s and q['iced']=='8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31' and q['cases']==len(obs)==62 and cl['removed']
     assert not q['images']['base']['changed']
-    for tag in ('base','entry','records'):
-        assert rd(h/('contract-'+tag+'.json'))['verified']==800000
-        if tag!='base':assert q['images'][tag]['changed']==['X86Mapping.c.o']
+    assert q['images']['entry']['changed']==['X86Sse64Output.c.o'] and q['images']['records']['changed']==['X86Sse64Output.c.o','X86Vex32Output.c.o']
+    assert all(rd(h/('memory-edges-'+tag+'.json'))['comparisons']==221788 for tag in ('base','entry','records'))
+    census=rd(h/'memory-census.json');assert len(census)==13 and min(census['libmvec-amd64/1']['admitted'][1],census['sqlite-pe32/1']['admitted'][0])>0
     opt=rd(h/'split-validation.json');assert opt['entry']==opt['records'] and opt['entry']['records']==28375 and opt['entry']['reentrant_details']
     guard=rd(h/'family-guard.json');assert len(guard)==4 and all(v[0]==10809344+4*2*8*32*256*2 for v in guard.values())
     for stem in ('score','att'):

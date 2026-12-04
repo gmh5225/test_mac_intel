@@ -23,19 +23,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert set(objs)==set(ref)
         delta=sorted(n for n in ref if ref[n]!=objs[n])
         if tag=='base':assert not delta
-        if tag!='base':assert delta==['X86Mapping.c.o'],delta
+        if tag=='entry':assert delta==['X86Sse64Output.c.o'],delta
+        if tag=='records':assert delta==['X86Sse64Output.c.o','X86Vex32Output.c.o'],delta
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-        run('clang','-std=c11','-O3','-I',base,'-I',base/'include',r/'access-baseline.c',r/'access-contract.c',lib,'-lm','-o',w/'register-contract')
-        count=int(get(w/'register-contract'));assert count==800000
-        save('contract-'+tag,dict(verified=count))
-        obj=w/'access.o';obj.write_bytes(sp.check_output(['ar','p',lib,'X86Mapping.c.o']))
-        asm=get('objdump','-dwr','--disassemble=X86_reg_access',obj);assert '<X86_reg_access>:' in asm
-        save('code-'+tag,dict(rows=asm.splitlines()));obj.unlink()
+        run('clang','-std=c11','-O2','-I',base,'-I',base/'include',r/'memory-test.c',lib,'-lm','-o',w/'memory-edges')
+        count=int(get(w/'memory-edges'));assert count==221788,count
+        save('memory-edges-'+tag,dict(comparisons=count))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     verified={}
     exe=w/'split-options';run('clang++','-std=c++17','-O2','-I',base/'include',r/'split-options.cpp','-ldl','-o',exe)
@@ -106,4 +104,31 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         for mode in range(3):
             time('firmware/seabios16/'+str(mode),'score',['private','capstone','iced']+(['fast'] if mode else []),lambda eng,n:[eng,str(mode),str(n),bios,spans,'16'])
     assert len([k for k in obs if k.startswith('score/')])==39 and len([k for k in obs if k.startswith('firmware/')])==3
+    # The timed programs above retain the original archive. Count actual admitted byte TESTs separately.
+    header=base/'arch/X86/X86MemoryOutputImpl.h';original=header.read_text();pos=original.rindex('\treturn true;')
+    header.write_text(original[:pos]+"""#if defined(X86_MEMORY_IMMEDIATE) && !defined(X86_GROUP1_IMMEDIATE)
+	extern unsigned long long memory_tests[2];
+	if (opcode == 0xf6)
+		++memory_tests[X86_IMMEDIATE_WIDE != 0];
+#endif
+"""+original[pos:])
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    run('clang','-O2','-c',r/'memory-count.c','-o',w/'counter.o')
+    diag=w/'test-census';run('clang++',w/'driver.o',w/'counter.o',lib,ice_lib,*flags,'-o',diag)
+    evidence={};counter=w/'counts.txt';env=dict(os.environ,CAPSTONE_MEMORY_TEST_COUNTS=str(counter))
+    for key,(mode,raw,idx,bits) in cases.items():
+        if mode!=1:continue
+        samples=[]
+        for n in (1,2):
+            ctl=list(map(int,get(w/'score-records','private','1',str(n),raw,idx,bits).split()))
+            counter.unlink(missing_ok=True)
+            vals=list(map(int,get(diag,'private','1',str(n),raw,idx,bits,env=env).split()))
+            assert vals[2:]==ctl[2:]
+            samples.append(list(map(int,counter.read_text().split())))
+        hits=[v-u for u,v in zip(*samples)];assert len(hits)==2 and min(hits)>=0
+        if bits=='32':assert hits[1]==0
+        if bits=='64':assert hits[0]==0
+        evidence[key]=dict(admitted=hits,instructions=ctl[2]//2,code=sha(raw),spans=sha(idx))
+    assert len(evidence)==13 and 0<evidence['libmvec-amd64/1']['admitted'][1] and 0<evidence['sqlite-pe32/1']['admitted'][0],evidence
+    save('memory-census',evidence);header.write_text(original)
     save('complete',dict(complete=True,source=src,isa=isa,images=images,cases=len(obs),iced=m['iced_revision']))

@@ -1,49 +1,32 @@
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 91e5d64b9bede02210563995508c244712375e71..10806cc284ac93db34161307e1d7e989c0cac77a 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -12025,20 +12025,32 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 	read_count = insn->detail->regs_read_count;
- 	write_count = insn->detail->regs_write_count;
- 
--	// implicit registers
--	if (read_count == 1)
--		regs_read[0] = insn->detail->regs_read[0];
--	else if (read_count != 0)
--		memcpy(regs_read, insn->detail->regs_read,
--		       read_count * sizeof(insn->detail->regs_read[0]));
--	if (write_count == 1)
--		regs_write[0] = insn->detail->regs_write[0];
--	else if (write_count != 0)
--		memcpy(regs_write, insn->detail->regs_write,
--		       write_count * sizeof(insn->detail->regs_write[0]));
-+	/* The first explicit register cannot duplicate an empty implicit list. */
-+	const cs_x86_op *first = x86->operands;
-+	i = 0;
-+	if (!read_count && !write_count && x86->op_count &&
-+	    first->type == X86_OP_REG) {
-+		if (first->access & CS_AC_READ)
-+			regs_read[read_count++] = first->reg;
-+		if (first->access & CS_AC_WRITE)
-+			regs_write[write_count++] = first->reg;
-+		i = 1;
-+	} else {
-+		// implicit registers
-+		if (read_count == 1)
-+			regs_read[0] = insn->detail->regs_read[0];
-+		else if (read_count != 0)
-+			memcpy(regs_read, insn->detail->regs_read,
-+			       read_count * sizeof(insn->detail->regs_read[0]));
-+		if (write_count == 1)
-+			regs_write[0] = insn->detail->regs_write[0];
-+		else if (write_count != 0)
-+			memcpy(regs_write, insn->detail->regs_write,
-+			       write_count * sizeof(insn->detail->regs_write[0]));
-+	}
- 
- 	// explicit registers
--	for (i = 0; i < x86->op_count; i++) {
-+	for (; i < x86->op_count; i++) {
- 		cs_x86_op *op = &(x86->operands[i]);
- 		switch ((int)op->type) {
- 		case X86_OP_REG:
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..5b6c11946fd04b120983e4a87c6b771a67856217 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -159,19 +159,23 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 	}
+ 	if (primary != 0x0f) {
+ 		const uint8_t mr = code[has_rex + 1];
+-		if ((primary & 0xfe) != 0xc6 || mr >= 0xc0 || (mr & 0x38) ||
++		const bool test = primary == 0xf6;
++		if ((!test && (primary & 0xfe) != 0xc6) || mr >= 0xc0 ||
++		    (mr & 0x38) ||
+ 		    X86_OUTPUT_UNSUPPORTED(handle, false))
+ 			return false;
+ 		const unsigned prefix_class =
+ 			has_rex ? ((code[0] & 8) ? 2 : 1) : 0;
+-		/* The MOV store row carries its operand width and access. */
++		/* The register TEST or MOV row supplies flags, access and width.
++		 * The memory writer supplies the address and encoded immediate. */
++		const unsigned register_opcode = test ? 0x84 : 0x88 | (primary & 1);
+ #ifdef X86_AMD64_MODRM_PLANS
+ 		const unsigned row =
+-			(x86_amd64_modrm_plans[prefix_class][0x88 | (primary & 1)] &
++			(x86_amd64_modrm_plans[prefix_class][register_opcode] &
+ 			 X86_SCALAR_PLAN_MASK) >> 2;
+ #else
+ 		const unsigned row = x86_simple_plans[1][prefix_class]
+-						     [0x88 | (primary & 1)] >>
++						     [register_opcode] >>
+ 				     2;
+ #endif
+ 		return writeMemoryImmediate64(code, size, insn, insn_size,
