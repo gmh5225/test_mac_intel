@@ -13,7 +13,7 @@ for h in (p/'native').iterdir():
     assert end['complete'] and end['source'] == source and clean['removed']
     assert end['archive'] == expected['archive'] and end['executable'] == expected['score_program']
     rows = rd(h/'output-cost.json')
-    assert len(rows) == 8 and set(proof)=={'X86_reg_access'} and proof['X86_reg_access']['source_map_verified']
+    assert len(rows) == 20 and set(proof)=={'X86_disasmIterText','X86_disasmIter32'}
     for key, row in rows.items():
         case, mode, api = key.split('/')
         others = rows['/'.join((case, mode, 'capstone' if api == 'private' else 'private'))]
@@ -21,7 +21,7 @@ for h in (p/'native').iterdir():
         assert row['focused'] == sum(v['Ir'] for v in row['by_category'].values())
         assert row['focused'] == sum(v['events']['Ir'] for v in row['pcs'])
         assert all(not item['frames'] or proof[item['owner']]['source_map_verified'] for item in row['pcs'])
-        assert api != 'capstone' or row['focused'] > 0
+        assert (api == 'private') == (row['focused'] > 0)
         row['hot_pcs'] = sorted(row.pop('pcs'), key=lambda v: -v['events']['Ir'])[:18]
     hosts[h.name] = dict(rows=rows, mapping={k:v['source_map_verified'] for k,v in proof.items()}, cleanup=clean)
 assert len(hosts) == 2

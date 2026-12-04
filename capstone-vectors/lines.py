@@ -15,13 +15,13 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def functions(path):
+def functions(path, symbol_name):
     with path.open('rb') as stream:
         elf = ELFFile(stream)
         symbols = elf.get_section_by_name('.symtab')
         out = {}
         for symbol in symbols.iter_symbols():
-            if symbol.name != 'X86_reg_access' or symbol['st_info']['type'] != 'STT_FUNC':
+            if symbol.name != symbol_name or symbol['st_info']['type'] != 'STT_FUNC':
                 continue
             index = symbol['st_shndx']
             section = elf.get_section(index)
@@ -48,18 +48,18 @@ def functions(path):
         return out
 
 
-def map_lines(work, build, lib, executable, assembly):
+def map_lines(work, build, lib, executable, assembly, source, symbol_name):
     command, = (c for c in json.loads((build/'compile_commands.json').read_bytes())
-                if Path(c['file']).name == 'X86Mapping.c')
+                if Path(c['file']).name == source)
     args = command.get('arguments') or shlex.split(command['command'])
     original = work / 'released-cs.o'
-    original.write_bytes(sp.check_output(['ar', 'p', lib, 'X86Mapping.c.o']))
+    original.write_bytes(sp.check_output(['ar', 'p', lib, source + '.o']))
     sidecar = work / 'cs-lines.o'
     args = list(args)
     args[args.index('-o') + 1] = str(sidecar)
     args.extend(['-gline-tables-only', '-gdwarf-4'])
     sp.run(args, cwd=command['directory'], check=True)
-    a, b = functions(original), functions(sidecar)
+    a, b = functions(original, symbol_name), functions(sidecar, symbol_name)
     assert a.keys() == b.keys()
     with executable.open('rb') as f:
         symbols = ELFFile(f).get_section_by_name('.symtab')
@@ -107,17 +107,7 @@ def map_lines(work, build, lib, executable, assembly):
 
 
 def category(frames):
-    for _,path,line in frames:
-        if path!='X86Mapping.c':continue
-        if 12024<=line<=12026:return 'implicit counts'
-        if 12028<=line<=12033:return 'implicit reads'
-        if 12034<=line<=12038:return 'implicit writes'
-        if 12040<=line<=12044:return 'operand type and iteration'
-        if 12045<=line<=12049:return 'explicit read'
-        if 12050<=line<=12055:return 'explicit write'
-        if 12057<=line<=12062:return 'memory segment'
-        if 12063<=line<=12067:return 'memory base'
-        if 12069<=line<=12074:return 'memory index'
-        if 12079<=line<=12082:return 'result counts'
-    if any(path=='utils.h' for _,path,_ in frames):return 'membership check'
-    return 'other or unmapped'
+    if frames:
+        func, path, line = frames[0]
+        return path + '/' + func
+    return 'machine only'

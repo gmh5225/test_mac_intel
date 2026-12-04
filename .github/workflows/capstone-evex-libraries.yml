@@ -1,7 +1,7 @@
-name: Attribute register-access materialization to verified instructions in the current released x86 executable on ELF and PE32
+name: Measure the two released fixed x86 iterator bodies on real PuTTY, JPEG, IFMA and libmvec inputs
 on:
   push:
-    branches: [codex/register-access-sites]
+    branches: [codex/fixed-reader-lines]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: register-access-sites-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fixed-reader-lines-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

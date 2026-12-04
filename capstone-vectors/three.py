@@ -22,16 +22,21 @@ def group(r, w, base, build, lib, ice_lib, flags, save, manifest, cases):
     assert sp.check_output(['git', '-C', base, 'write-tree'], text=True).strip() == control['tree']
     info = describe(exe)
     asm = info[0]
-    evidence, lines = map_lines(w, build, lib, exe, asm)
+    evidence, lines = {}, {}
+    for source, name in [('X86Sse64Output.c','X86_disasmIterText'),('X86Vex32Output.c','X86_disasmIter32')]:
+        proof, mapping = map_lines(w,build,lib,exe,asm,source,name)
+        assert set(proof)=={name} and not (set(mapping)&set(lines))
+        evidence.update(proof)
+        lines.update(mapping)
     save('line-proof', evidence)
     epoch = w/'epochs.so'
     sp.run(['clang', '-std=c11', '-shared', '-fPIC', '-O2', r/'epoch.c', '-ldl', '-o', epoch], check=True)
     pcs = {pc for pc, (_, owner, _) in asm.items() if owner in evidence}
     assert pcs
     rows = {}
-    for case in ('libmvec-amd64', 'openssl-ifma', 'jpeg-avx2-i386', 'putty-32-0.85'):
+    for case in ('libmvec-amd64', 'openssl-ifma', 'jpeg-avx2-i386', 'putty-32-0.85', 'putty-64-0.85'):
         _, data, index, bits = cases[case+'/0']
-        for mode in ('2',):
+        for mode in ('1','2'):
             for api in ('capstone', 'private'):
                 counts, captures, oracles = [], [], []
                 for n in (1, 2):
@@ -80,6 +85,6 @@ def group(r, w, base, build, lib, ice_lib, flags, save, manifest, cases):
                     focused=focused, functions={k:own[k] for k in top}, calls=edges, pcs=pc_rows,
                     unresolved={k:ub[k]-ua[k] for k in set(ua)|set(ub) if k in evidence and ub[k]!=ua[k]})
                 save('output-cost', rows)
-    assert len(rows) == 8
+    assert len(rows) == 20
     save('complete', dict(complete=True, source=control, archive=sha(lib), executable=sha(exe), iced=manifest['iced_revision']))
 
