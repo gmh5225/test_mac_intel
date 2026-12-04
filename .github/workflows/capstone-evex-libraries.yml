@@ -1,7 +1,7 @@
-name: Measure source-matched branch paths, option admission and record writes in the two hottest fixed x86 decoders
+name: Attribute dynamic string length calls to actual clients and native x86 formatters on six real programs
 on:
   push:
-    branches: [codex/scalar-routing-sites]
+    branches: [codex/x86-length-owners]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scalar-routing-sites-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: x86-length-owners-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
