@@ -23,7 +23,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         extra={'X86AbsoluteRead32.c.o'} if tag!='base' else set()
         assert set(objs)==set(ref)|extra
         delta=sorted(extra|{n for n in ref if objs[n]!=ref[n]})
-        required={'base': [], 'entry': ['X86AbsoluteRead32.c.o', 'X86MemoryFallback32.c.o', 'X86RegisterFallback32.c.o', 'X86Vex32Output.c.o'], 'records': ['X86AbsoluteRead32.c.o', 'X86MemoryFallback32.c.o', 'X86RegisterFallback32.c.o', 'X86Vex32Output.c.o', 'cs.c.o']}
+        required={'base': [], 'entry': ['X86AbsoluteRead32.c.o', 'X86MemoryFallback32.c.o', 'X86RegisterFallback32.c.o', 'X86Vex32Output.c.o'], 'records': ['X86AbsoluteRead32.c.o', 'X86MemoryFallback32.c.o', 'X86Module.c.o', 'X86RegisterFallback32.c.o', 'X86Vex32Output.c.o']}
         assert delta==required[tag],(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
@@ -52,7 +52,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 elf=ELFFile(fd);sections={sec.name:[sec['sh_addr'],sec['sh_size']] for sec in elf.iter_sections() if sec['sh_flags']&2}
                 symbols={}
                 for sym in elf.get_section_by_name('.symtab').iter_symbols():
-                    if sym.name in ('tryOutput32','tryOutput64','X86_disasmIterText','SStream_concatUImm32','X86_ATT_appendRegister','ARM_formatChar','cs_disasm_iter','X86_getInstruction','RISCV_getInstruction','AArch64_LLVM_printInstruction'):
+                    if sym.name in ('X86_global_init','X86_option','X86_disasmIter32','tryOutput32','tryOutput64','X86_disasmIterText','SStream_concatUImm32','X86_ATT_appendRegister','ARM_formatChar','cs_disasm_iter','X86_getInstruction','RISCV_getInstruction','AArch64_LLVM_printInstruction'):
                         symbols[sym.name]=[sym['st_value'],sym['st_size']]
                 layout[stem]=dict(sections=sections,symbols=symbols)
         save('loaded-'+tag,layout)
