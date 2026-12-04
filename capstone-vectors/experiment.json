@@ -267,7 +267,7 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Measure exact-width copies for the VEX2/VEX3 instruction extent and recorded prefix after checking every legal extent and guarded page endings.",
+  "criteria": "Measure reusing generated operand readers after the instruction descriptor and prefixes have been validated. Compare full PE32 text, SeaBIOS, SIMD and other architectures on fixed verified programs.",
   "previous_tree": "fea6ebdfebeae4ebe5511a77aefe007e99811d79",
   "base_commit": "8791a05a773cf8247ccd315b769b90b877aff925",
   "source_patch_sha256": "b35148e3c106d04ebd8f73bf3053537640c1432c56afd3207d2f4778c8844701"

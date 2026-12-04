@@ -1,17 +1,61 @@
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index 300c140533be669fd9f8ceb99b33f847282cd0a8..da47b3aa22d9891c3e5d6055a90e24af1fead070 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -26,7 +26,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 	const unsigned length = prefix + 2 + disp_size;
- 	insn->id = row->id;
- 	*insn_size = insn->size = (uint16_t)length;
--	memcpy(insn->bytes, code, length);
-+	/* The first and last four bytes cover these 4-9 byte forms.
-+	 * Only a nine-byte form has a gap, at its ModR/M byte. */
-+	memcpy(insn->bytes, code, 4);
-+	insn->bytes[prefix + 1] = code[prefix + 1];
-+	memcpy(insn->bytes + length - 4, code + length - 4, 4);
- 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 66ac7095fb0786cdc5d6cb9ca39075ffb1808b66..a0422ebba49ea0198724b386881bb037b5c5adce 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3074,8 +3074,8 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
+ 		return X86_SCAN_INVALID;
+ 	if (mcInst)
+ 		return readOperandsScan(insn, mcInst, size);
+-	/* getID and checkPrefix selected the final descriptor. A legacy
+-	* absolute offset needs no EVEX, gather or segment-register check. */
++	/* getID and checkPrefix selected the final descriptor. These legacy
++	* operands need no EVEX, gather or segment-register check. */
+ 	if (fullMCInst && insn->vectorExtensionType == TYPE_NO_VEX_XOP &&
+ 		insn->opcodeType == ONEBYTE) {
+ 		unsigned operands = insn->spec->operands;
+@@ -3083,6 +3083,10 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
+ 			insn->operands = x86OperandSets[operands];
+ 			return decodeLegacyMoffs(insn, fullMCInst, size);
+ 		}
++		if (insn->mode == MODE_16BIT && operands == X86_OPCODEREG_OPERAND_SET) {
++			insn->operands = x86OperandSets[operands];
++			return decodeLegacyOpcodeReg(insn, fullMCInst, size);
++		}
+ 	}
+ 	if (readOperands(insn) || finishDecodedInstruction(insn, true))
+ 		return X86_SCAN_INVALID;
+diff --git a/arch/X86/X86GenLegacyTerminal.inc b/arch/X86/X86GenLegacyTerminal.inc
+index 55bd7b0ba4b9012353924c4195eb603bb88c46de..28168b975588b37ad10d8a6ff3eb90ac774c0f75 100644
+--- a/arch/X86/X86GenLegacyTerminal.inc
++++ b/arch/X86/X86GenLegacyTerminal.inc
+@@ -2755,6 +2755,8 @@ enum {
+ };
+ #define X86_MOFFS_OPERAND_SET 93
+ #define decodeLegacyMoffs decodeLegacyFullShape34
++#define X86_OPCODEREG_OPERAND_SET 117
++#define decodeLegacyOpcodeReg decodeLegacyFullShape19
+ static const uint32_t x86LegacyTerminals[] = {
+ 	0x00000000u, 0x0104c0c8u, 0x020580ccu, 0x030140b6u, 0x040240bau, 0x050540cbu, 0x0605c0cdu, 0x070200b9u,
+ 	0x080280bbu, 0x090040c5u, 0x0a0080b3u, 0x0b000436u, 0x0b000412u, 0x0104c3ecu, 0x020583f0u, 0x030143dau,
+@@ -9918,6 +9920,8 @@ enum {
+ };
+ #define X86_MOFFS_OPERAND_SET 151
+ #define decodeLegacyMoffs decodeLegacyFullShape34
++#define X86_OPCODEREG_OPERAND_SET 184
++#define decodeLegacyOpcodeReg decodeLegacyFullShape19
+ static const uint32_t x86LegacyTerminals[] = {
+ 	0x00000000u, 0x0104c0e0u, 0x020580e4u, 0x030140ceu, 0x040240d2u, 0x050540e3u, 0x0605c0e5u, 0x070200d1u,
+ 	0x080280d3u, 0x090040ddu, 0x0a0080cbu, 0x0b0008cbu, 0x0b000850u, 0x0104c749u, 0x0205874du, 0x03014737u,
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 446cae07ff1545fa870ae071acddb4a378b92fba..dfaf62a54a8bbc1cdbac4a2c3f7395b006abeef0 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -1088,7 +1088,7 @@ def emit_terminal(suffix):
+             )
+         )
+     # Give selected full readers a stable name in both generated configurations.
+-    for name, encoding, operand_type in [('Moffs', 'ENCODING_Ia', 'TYPE_MOFFS')]:
++    for name, encoding, operand_type in [('Moffs', 'ENCODING_Ia', 'TYPE_MOFFS'), ('OpcodeReg', 'ENCODING_Rv', 'TYPE_Rv')]:
+         shape = ((encoding, operand_type),)
+         handler = groups[(shape, shape)]
+         operand_set, = {opset for uid, opset, number in terminals if uid and number == handler}

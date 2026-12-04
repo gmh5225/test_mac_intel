@@ -1,15 +1,61 @@
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index f339e92c0bb15f84d1f49e74d2f388561c0588dc..300c140533be669fd9f8ceb99b33f847282cd0a8 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -44,7 +44,9 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 		d->groups_count = row->group_count;
- 		memcpy(d->groups, row->groups, sizeof(row->groups));
- 		cs_x86 *x = &d->x86;
--		memcpy(x->opcode, code, prefix);
-+		/* VEX has two or three prefix bytes. */
-+		memcpy(x->opcode, code, 2);
-+		x->opcode[prefix - 1] = code[prefix - 1];
- 		x->rex = (uint8_t)rex;
- 		x->addr_size = 8;
- 		x->modrm = code[prefix + 1];
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..66ac7095fb0786cdc5d6cb9ca39075ffb1808b66 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3074,6 +3074,16 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
+ 		return X86_SCAN_INVALID;
+ 	if (mcInst)
+ 		return readOperandsScan(insn, mcInst, size);
++	/* getID and checkPrefix selected the final descriptor. A legacy
++	* absolute offset needs no EVEX, gather or segment-register check. */
++	if (fullMCInst && insn->vectorExtensionType == TYPE_NO_VEX_XOP &&
++		insn->opcodeType == ONEBYTE) {
++		unsigned operands = insn->spec->operands;
++		if (operands == X86_MOFFS_OPERAND_SET) {
++			insn->operands = x86OperandSets[operands];
++			return decodeLegacyMoffs(insn, fullMCInst, size);
++		}
++	}
+ 	if (readOperands(insn) || finishDecodedInstruction(insn, true))
+ 		return X86_SCAN_INVALID;
+ 	return X86_SCAN_RAW_READY;
+diff --git a/arch/X86/X86GenLegacyTerminal.inc b/arch/X86/X86GenLegacyTerminal.inc
+index 5d103efe99c0bbef32bfdaf5752a2c4b371c1ffd..55bd7b0ba4b9012353924c4195eb603bb88c46de 100644
+--- a/arch/X86/X86GenLegacyTerminal.inc
++++ b/arch/X86/X86GenLegacyTerminal.inc
+@@ -2753,6 +2753,8 @@ enum {
+ 	X86_TERMINAL_16_OPSIZE_ADSIZE,
+ 	X86_TERMINAL_ROW_COUNT,
+ };
++#define X86_MOFFS_OPERAND_SET 93
++#define decodeLegacyMoffs decodeLegacyFullShape34
+ static const uint32_t x86LegacyTerminals[] = {
+ 	0x00000000u, 0x0104c0c8u, 0x020580ccu, 0x030140b6u, 0x040240bau, 0x050540cbu, 0x0605c0cdu, 0x070200b9u,
+ 	0x080280bbu, 0x090040c5u, 0x0a0080b3u, 0x0b000436u, 0x0b000412u, 0x0104c3ecu, 0x020583f0u, 0x030143dau,
+@@ -9914,6 +9916,8 @@ enum {
+ 	X86_TERMINAL_16_OPSIZE_ADSIZE,
+ 	X86_TERMINAL_ROW_COUNT,
+ };
++#define X86_MOFFS_OPERAND_SET 151
++#define decodeLegacyMoffs decodeLegacyFullShape34
+ static const uint32_t x86LegacyTerminals[] = {
+ 	0x00000000u, 0x0104c0e0u, 0x020580e4u, 0x030140ceu, 0x040240d2u, 0x050540e3u, 0x0605c0e5u, 0x070200d1u,
+ 	0x080280d3u, 0x090040ddu, 0x0a0080cbu, 0x0b0008cbu, 0x0b000850u, 0x0104c749u, 0x0205874du, 0x03014737u,
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 85412678760b67527135477d685ff36d15aceb04..446cae07ff1545fa870ae071acddb4a378b92fba 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -1087,6 +1087,13 @@ def emit_terminal(suffix):
+                 (mapping[uid] if uid else 0, public_patterns[handler], handler)
+             )
+         )
++    # Give selected full readers a stable name in both generated configurations.
++    for name, encoding, operand_type in [('Moffs', 'ENCODING_Ia', 'TYPE_MOFFS')]:
++        shape = ((encoding, operand_type),)
++        handler = groups[(shape, shape)]
++        operand_set, = {opset for uid, opset, number in terminals if uid and number == handler}
++        lines.append(f"#define X86_{name.upper()}_OPERAND_SET {operand_set}")
++        lines.append(f"#define decodeLegacy{name} decodeLegacyFullShape{handler}")
+     # Both projections retain the same decision kind, invalid entries and readers.
+     lines += emit_terminal_tables("Legacy", words, rows, kinds)
+     lines += emit_terminal_tables("LegacyPublic", public_words, public_rows, kinds)
