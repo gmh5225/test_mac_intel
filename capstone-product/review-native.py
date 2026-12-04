@@ -17,13 +17,7 @@ for h in sorted((p/'native').iterdir()):
     assert q['samples']==len(inputs)==14 and q['records']==len(records['base'])==69 and q['tests']>=43 and all(records[k]==records['base'] for k in stages)
     assert q['isa'] in ('aarch64','x86_64') and all(len(t)==int(q['isa']=='aarch64') for t in q['skipped'].values())
     im=q['images'];assert im['base']['changed']==[]
-    assert im['miss']['changed']==['X86MemoryFallback32.c.o']
-    if q['isa']=='x86_64':
-        assert im['classified']['changed']==['X86AbsoluteRead32.c.o','X86MemoryFallback32.c.o','X86RegisterFallback32.c.o']
-        for tag in stages:
-            assert set(rd(h/('disassembly-'+tag+'.json')))==({'X86_decodeOutputMiss32','X86_decodeAbsoluteRead32'} if tag=='classified' else {'X86_decodeOutputMiss32'})
-    else:
-        assert im['classified']==im['miss']
+    assert im['miss']==im['base'] and im['classified']['changed']==['PPCInstPrinter.c.o']
     fast={tag:rd(h/('riscv-tests-'+tag+'.json')) for tag in stages}
     assert all(t==fast['base'] for t in fast.values()) and len(fast['base'])>=15
     q['riscv_tests']=fast['base']

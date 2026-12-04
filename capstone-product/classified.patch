@@ -1,311 +1,166 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..7a2d88447f0bf3615864eccb755385488e5710a8 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1204,6 +1204,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set(capstone_vex3_memory_output ON)
-+        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+            set(capstone_i386_absolute_source "$<$<CONFIG:Release>:arch/X86/X86AbsoluteRead32.c>")
-+            set_property(SOURCE arch/X86/X86RegisterFallback32.c arch/X86/X86AbsoluteRead32.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ABSOLUTE_READ>")
-+        endif()
-         set(capstone_prefixed_uimm_source "$<$<CONFIG:Release>:SStreamPrefixedImmediate.c>")
-         set_property(SOURCE SStreamPrefixedImmediate.c arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_COMBINED_UIMM>")
-@@ -1248,7 +1253,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
-     endif()
+diff --git a/arch/PowerPC/PPCInstPrinter.c b/arch/PowerPC/PPCInstPrinter.c
+index 0071d98f0d000edde22422e83914149af050adc3..465c651b4ef2f37311d454b28800f3ff0dce231c 100644
+--- a/arch/PowerPC/PPCInstPrinter.c
++++ b/arch/PowerPC/PPCInstPrinter.c
+@@ -117,13 +117,13 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_Operand, OpNo);
+ 	MCOperand *Op = MCInst_getOperand(MI, (OpNo));
+ 	if (MCOperand_isReg(Op)) {
++#ifdef CAPSTONE_DIET
++		/* The operand detail is complete and DIET omits register names. */
++		return;
++#endif
+ 		unsigned Reg = MCOperand_getReg(Op);
+ 		if (!MI->csh->ShowVSRNumsAsVR)
+-			Reg = PPCInstrInfo_getRegNumForOperand(
+-				MCInstrDesc_get(MCInst_getOpcode(MI),
+-						PPCDescs.Insts,
+-						ARR_SIZE(PPCDescs.Insts)),
+-				Reg, OpNo);
++			Reg = PPCInstrInfo_getRegNumForOperand(MI, Reg, OpNo);
+ 
+ 		const char *RegName;
+ 		RegName = getVerboseConditionRegName(
+diff --git a/arch/PowerPC/PPCInstrInfo.h b/arch/PowerPC/PPCInstrInfo.h
+index 3a61f5a6f8147dee2eb83532e23ed136134fe55c..6cf8bd9ed9a689aaf3e69ddf4fe3aaa53c3513be 100644
+--- a/arch/PowerPC/PPCInstrInfo.h
++++ b/arch/PowerPC/PPCInstrInfo.h
+@@ -23,27 +23,22 @@ static bool isVRRegister(unsigned Reg)
+ /// The operand number argument will be useful when we need to extend this
+ /// to instructions that use both Altivec and VSX numbering (for different
+ /// operands).
+-static unsigned PPCInstrInfo_getRegNumForOperand(const MCInstrDesc *Desc,
++static unsigned PPCInstrInfo_getRegNumForOperand(const MCInst *MI,
+ 						 unsigned Reg, unsigned OpNo)
+ {
+-	int16_t regClass = Desc->OpInfo[OpNo].RegClass;
+-	switch (regClass) {
+-	// We store F0-F31, VF0-VF31 in MCOperand and it should be F0-F31,
+-	// VSX32-VSX63 during encoding/disassembling
+-	case PPC_VSSRCRegClassID:
+-	case PPC_VSFRCRegClassID:
+-		if (isVFRegister(Reg))
++	/* Other registers keep their numbering for every operand class. */
++	const bool vf = isVFRegister(Reg);
++	if (!vf && !isVRRegister(Reg))
++		return Reg;
++	const MCInstrDesc *Desc = MCInstrDesc_get(MCInst_getOpcode(MI),
++						  PPCDescs.Insts,
++						  ARR_SIZE(PPCDescs.Insts));
++	const int16_t regClass = Desc->OpInfo[OpNo].RegClass;
++	if (vf) {
++		if (regClass == PPC_VSSRCRegClassID || regClass == PPC_VSFRCRegClassID)
+ 			return PPC_VSX32 + (Reg - PPC_VF0);
+-		break;
+-	// We store VSL0-VSL31, V0-V31 in MCOperand and it should be VSL0-VSL31,
+-	// VSX32-VSX63 during encoding/disassembling
+-	case PPC_VSRCRegClassID:
+-		if (isVRRegister(Reg))
+-			return PPC_VSX32 + (Reg - PPC_V0);
+-		break;
+-	// Other RegClass doesn't need mapping
+-	default:
+-		break;
++	} else if (regClass == PPC_VSRCRegClassID) {
++		return PPC_VSX32 + (Reg - PPC_V0);
+ 	}
+ 	return Reg;
+ }
+diff --git a/suite/auto-sync/README.md b/suite/auto-sync/README.md
+index c04d3abd9c3f1f7feedaa5b2e9b12228e2f1df55..1c132ab8e973bce1f226077db91b38d4639ef4d1 100644
+--- a/suite/auto-sync/README.md
++++ b/suite/auto-sync/README.md
+@@ -125,6 +125,10 @@ After regenerating the AArch64 assembly writer or translating its printer,
+ run `python3 suite/synctools/aarch64_register_names.py`. Run it again with
+ `--check` to verify short register spellings against the default name pool.
+ 
++When translating the PowerPC printer, retain the DIET return in the register
++branch of `printOperand` after `PPC_add_cs_detail_0`. Run `unit_ppc_register_syntax`
++in both full and DIET builds to verify register spelling and operand details.
++
+ After regenerating the MIPS assembly writer or translating its printer,
+ run `python3 suite/synctools/mips_register_names.py`. Use `--check` to
+ verify the short spellings, ABI aliases and combined dollar-prefix append.
+diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
+index 594f03c2752bf810713b6e5ff11b8043eb40aa8b..c94329c3cd012e7d5f11afefbc381b2e02c96a3e 100644
+--- a/tests/unit/CMakeLists.txt
++++ b/tests/unit/CMakeLists.txt
+@@ -31,6 +31,9 @@ endif()
+ if(CAPSTONE_LOONGARCH_SUPPORT AND NOT CAPSTONE_BUILD_DIET)
+     list(APPEND UNIT_TEST_SOURCES loongarch_register_detail.c)
  endif()
--add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${capstone_att_register_source} ${capstone_prefixed_uimm_source} ${ALL_HEADERS})
-+add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${capstone_att_register_source} ${capstone_prefixed_uimm_source} ${capstone_i386_absolute_source} ${ALL_HEADERS})
- target_link_libraries(capstone PUBLIC capstone_build_settings)
- set_property(TARGET capstone PROPERTY C_STANDARD 99)
- target_include_directories(capstone_build_settings INTERFACE
-diff --git a/arch/X86/X86AbsoluteRead32.c b/arch/X86/X86AbsoluteRead32.c
++if(CAPSTONE_PPC_SUPPORT)
++    list(APPEND UNIT_TEST_SOURCES ppc_register_syntax.c)
++endif()
+ if(CAPSTONE_HPPA_SUPPORT)
+     list(APPEND UNIT_TEST_SOURCES hppa_register_detail.c)
+ endif()
+diff --git a/tests/unit/ppc_register_syntax.c b/tests/unit/ppc_register_syntax.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..4b9a5d31ef90ccd5bfb1695ee91b3b2cb9b30d48
+index 0000000000000000000000000000000000000000..488c31c09fe6cf4fae83db00f472d0c8c9ceaa46
 --- /dev/null
-+++ b/arch/X86/X86AbsoluteRead32.c
-@@ -0,0 +1,96 @@
++++ b/tests/unit/ppc_register_syntax.c
+@@ -0,0 +1,63 @@
 +/* Capstone Disassembly Engine */
 +/* SPDX-License-Identifier: BSD-3-Clause */
 +
-+#ifdef X86_I386_ABSOLUTE_READ
-+#if defined(__ELF__) && defined(__clang__)
-+#pragma clang section text = ".cs_x86_absolute_read32" rodata = ".cs_x86_absolute_read32_rodata"
-+#endif
-+#include "../../cs_disasm_internal.h"
-+#include "X86OutputOptions.h"
-+#include "X86SimpleOutput.h"
-+#include "X86GenSimpleOutput.inc"
-+#include "X86UnsignedImmediate.h"
++#include <capstone/capstone.h>
++#include <stdio.h>
++#include <string.h>
 +
-+/* A1 uses an unsigned moffs32. An absolute ModR/M operand spells the
-+ * same address in Intel syntax, but exposes a signed disp32 in detail. */
-+static void writeAbsoluteRead32(const uint8_t *code, cs_insn *insn,
-+				uint16_t *size, unsigned lead, uint8_t mr,
-+				const struct X86SimpleRegister *segment)
++static bool check(csh handle, cs_insn *insn, size_t syntax, const char *text)
 +{
-+	const uint8_t opcode = code[lead];
-+	const bool moffs = opcode == 0xa1;
-+	const unsigned offset = lead + 1 + !moffs;
-+	const int32_t disp = X86_readDisp32(code + offset);
-+	const struct X86SimpleOutput *row = opcode == 0x2b ?
-+		&x86_simple_outputs[x86_simple_plans[0][0][0x2b] >> 2] :
-+		&x86_simple_outputs[x86_simple_plans[0][0][0x8b] >> 2];
-+	const struct X86SimpleRegister *reg = &x86_simple_registers[2][(mr >> 3) & 7];
-+	insn->id = row->id;
-+	insn->size = *size = (uint16_t)(offset + 4);
-+	memcpy(insn->bytes, code, insn->size);
-+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
-+	char *out = insn->op_str;
-+	memcpy(out, reg->name, reg->length);
-+	out += reg->length;
-+	memcpy(out, ", dword ptr ", 12);
-+	out += 12;
-+	if (segment) {
-+		memcpy(out, segment->name, 2);
-+		out[2] = ':';
-+		out += 3;
-+	}
-+	*out++ = '[';
-+	out = writeUnsignedImmediate(out, (uint32_t)disp);
-+	*out = ']';
-+	if (insn->detail) {
-+		X86_writeSimpleDetail(insn->detail, row, opcode, 0, mr, reg->reg, 0);
-+		cs_x86 *x = &insn->detail->x86;
-+		cs_x86_op *mem = &x->operands[1];
-+		mem->type = X86_OP_MEM;
-+		mem->mem.scale = 1;
-+		mem->mem.disp = x->disp = moffs ? (int64_t)(uint32_t)disp : disp;
-+		x->encoding.modrm_offset = moffs ? 0 : (uint8_t)(lead + 1);
-+		x->encoding.disp_offset = (uint8_t)offset;
-+		x->encoding.disp_size = 4;
-+		if (segment) {
-+			x->prefix[1] = code[0];
-+			mem->mem.segment = (x86_reg)segment->reg;
-+		}
-+	}
-+}
-+
-+/* The preceding i386 readers have declined this encoding. */
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+X86_decodeAbsoluteRead32(cs_struct *handle, const uint8_t *code, size_t size,
-+			 cs_insn *insn, uint16_t *insn_size, bool batch)
-+{
-+	static const struct X86SimpleRegister segments[] = {
-+		{ X86_REG_ES, 2, "es" }, { X86_REG_CS, 2, "cs" },
-+		{ X86_REG_SS, 2, "ss" }, { X86_REG_DS, 2, "ds" },
-+		{ X86_REG_FS, 2, "fs" }, { X86_REG_GS, 2, "gs" },
-+	};
-+	const struct X86SimpleRegister *segment = NULL;
-+	const uint8_t first = code[0];
-+	unsigned lead = 0;
-+	if (first == 0x64 || first == 0x65 || (first & 0xe7) == 0x26) {
-+		lead = 1;
-+		segment = &segments[first >= 0x64 ? 4 + (first & 1) : (first >> 3) & 3];
-+	}
-+	if (size >= lead + 5) {
-+		const uint8_t opcode = code[lead];
-+		uint8_t mr = 0;
-+		bool admitted = opcode == 0xa1;
-+		if (segment && size >= lead + 6 && (opcode == 0x8b || opcode == 0x2b)) {
-+			mr = code[lead + 1];
-+			admitted = (mr & 0xc7) == 5;
-+		}
-+		if (admitted && !X86_OUTPUT_UNSUPPORTED(handle, false)) {
-+			writeAbsoluteRead32(code, insn, insn_size, lead, mr, segment);
-+			return true;
-+		}
-+	}
-+	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
-+}
-+#endif
-diff --git a/arch/X86/X86GenSse32MemoryMoves.inc b/arch/X86/X86GenSse32MemoryMoves.inc
-new file mode 100644
-index 0000000000000000000000000000000000000000..9aa4bbb63967cbf02e6edb4e3cd04bc5139cb4ca
---- /dev/null
-+++ b/arch/X86/X86GenSse32MemoryMoves.inc
-@@ -0,0 +1,9 @@
-+/* Generated by x86_simple_output.cpp --sse32-memory-moves. */
-+static const struct X86SseRegisterOutput x86_sse32_memory_moves[] = {
-+	{ { 495, "movups", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 148, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 4, 2, 0, 0, { { 0, 16, 2 }, { 0, 16, 1 } } }, false, true },
-+	{ { 495, "movups", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 148, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 4, 2, 0, 0, { { 0, 16, 2 }, { 0, 16, 1 } } }, true, true },
-+	{ { 463, "movaps", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 148, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 4, 2, 0, 0, { { 0, 16, 2 }, { 0, 16, 1 } } }, false, true },
-+	{ { 463, "movaps", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 148, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 4, 2, 0, 0, { { 0, 16, 2 }, { 0, 16, 1 } } }, true, true },
-+	{ { 486, "movsd", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 149, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 4, 2, 0, 0, { { 0, 16, 2 }, { 0, 8, 1 } } }, false, true },
-+	{ { 486, "movsd", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 149, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 4, 2, 0, 0, { { 0, 8, 2 }, { 0, 16, 1 } } }, true, true },
-+};
-diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
-index b6989cf357275fea183e2fce65c22f596fcec291..eaef6ef2be3109887e8a2e6659b8573be90b2073 100644
---- a/arch/X86/X86MemoryFallback32.c
-+++ b/arch/X86/X86MemoryFallback32.c
-@@ -22,6 +22,12 @@
- #include "X86GenVex32MemoryOutput.inc"
- #undef X86_VEX32_REGISTER_MOVES
- #include "X86GenSimpleOutput.inc"
-+#define X86_PACKED_MEMORY32
-+#define X86_LEGACY_PACKED_MEMORY
-+#include "X86PackedMemoryOutput.h"
-+#undef X86_LEGACY_PACKED_MEMORY
-+#undef X86_PACKED_MEMORY32
-+#include "X86GenSse32MemoryMoves.inc"
- #include "../../cs_disasm_internal.h"
- #define X86_MEMORY32_OUTPUT
- #define X86_MEMORY_IMMEDIATE writeGroup1Memory32
-@@ -50,6 +56,23 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- {
- 	const unsigned opcode = code[0];
- 	switch (opcode) {
-+	case 0x0f:
-+		if (size >= 3 && ((code[1] | 1) == 0x11 || (code[1] | 1) == 0x29) && code[2] < 0xc0 &&
-+		    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
-+		    writePackedMemory(code, insn, insn_size,
-+				      &x86_sse32_memory_moves[((code[1] & 0x20) >> 4) |
-+							      (code[1] & 1)],
-+				      0, 3, size, false))
-+			return true;
-+		break;
-+	case 0xf2:
-+		if (size >= 4 && code[1] == 0x0f && (code[2] | 1) == 0x11 &&
-+		    code[3] < 0xc0 && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
-+		    writePackedMemory(code, insn, insn_size,
-+				      &x86_sse32_memory_moves[4 + (code[2] & 1)],
-+				      0, 4, size, false))
-+			return true;
-+		break;
- 	case 0xc4:
- 		if (X86_writeVexRegisterImmediate(handle, code, size, insn,
- 						  insn_size, x86_simple_registers, false))
-diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
-index 49bcf5797872ceebe1f70408312a1ff445e9b35d..f5045ebf0877fbcfb6a7fece44d987eef0c35bd2 100644
---- a/arch/X86/X86OutputOptions.h
-+++ b/arch/X86/X86OutputOptions.h
-@@ -24,6 +24,12 @@ CAPSTONE_INTERNAL void X86_writeRegisterImmediate32(
- 	unsigned width, uint16_t *insn_size);
- #endif
- 
-+#ifdef X86_I386_ABSOLUTE_READ
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+X86_decodeAbsoluteRead32(cs_struct *handle, const uint8_t *code, size_t size,
-+			cs_insn *insn, uint16_t *insn_size, bool batch);
-+#endif
-+
- /* Called after the static i386 memory writer declines the encoding. */
- CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
-diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
-index 688c2b2799cca6edc1cd1782d9f664275fe794ad..c0aad361c3a07dc734c61250f367297d5ba36a6e 100644
---- a/arch/X86/X86PackedMemoryOutput.h
-+++ b/arch/X86/X86PackedMemoryOutput.h
-@@ -19,6 +19,11 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
- 	const unsigned number = ((mr >> 3) & 7) | ((rex & 4) << 1);
- 	const unsigned mod = mr >> 6, rm = mr & 7;
- 	const bool rip = !mod && rm == 5, sib = rm == 4;
-+#ifdef X86_PACKED_MEMORY32
-+	/* Absolute disp32 has a different spelling in i386 mode. */
-+	if (rip)
++	/* add r2, r3, r4 */
++	static const uint8_t bytes[] = { 0x7c, 0x43, 0x22, 0x14 };
++	const uint8_t *code = bytes;
++	size_t size = sizeof(bytes);
++	uint64_t address = 0x1000;
++	insn->mnemonic[0] = insn->op_str[0] = '\0';
++	if (cs_option(handle, CS_OPT_SYNTAX, syntax) != CS_ERR_OK ||
++	    !cs_disasm_iter(handle, &code, &size, &address, insn) ||
++	    code != bytes + sizeof(bytes) || size || address != 0x1004 ||
++	    insn->id != PPC_INS_ADD || insn->size != sizeof(bytes))
 +		return false;
-+#endif
- 	const unsigned disp_size = mod == 2 || rip ? 4 : mod;
- 	const unsigned disp_offset = offset + sib,
- 		       length = disp_offset + disp_size;
-@@ -29,7 +34,11 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
- 			     disp_size == 1 ? (int8_t)code[disp_offset] :
- 					      0;
- 	const struct X86SimpleRegister *base =
-+#ifdef X86_PACKED_MEMORY32
-+		&x86_simple_registers[2][rm];
-+#else
- 		&x86_simple_registers[3][((rex & 1) << 3) | rm];
-+#endif
- 	const struct X86SimpleOutput *row = &entry->output;
- 	insn->size = *insn_size = (uint16_t)length;
- 	insn->id = row->id;
-diff --git a/arch/X86/X86RegisterFallback32.c b/arch/X86/X86RegisterFallback32.c
-index 06b4e1d85739375ed4bc76d82453c70b863476a0..1ba9c9e9ba3e990a59127ab4183c0e4e4740d0a8 100644
---- a/arch/X86/X86RegisterFallback32.c
-+++ b/arch/X86/X86RegisterFallback32.c
-@@ -78,7 +78,11 @@ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
- 		}
- #endif
- 	}
-+#ifdef X86_I386_ABSOLUTE_READ
-+	return X86_decodeAbsoluteRead32(handle, code, size, insn, insn_size, batch);
-+#else
- 	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
-+#endif
- }
- #endif
- #endif
-diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
-index 9dbe1f78335df9296ac342b713cb7a3e8fba156f..226b6ad1c1f4d5fa94ec1dca191cf52a02630cca 100644
---- a/suite/synctools/x86_simple_output.cpp
-+++ b/suite/synctools/x86_simple_output.cpp
-@@ -664,11 +664,11 @@ std::string describe_sse_pair(Decoder &decoder, const X86SimpleRegister *regs,
- bool supports_packed_memory(Decoder &decoder, unsigned opcode, bool reverse,
- 			    int selector = -1,
- 			    std::string *memory_row = nullptr,
--			    uint8_t mandatory = 0)
-+			    uint8_t mandatory = 0, unsigned last_rex = 16)
- {
- 	const bool vex = selector >= 0;
- 	const unsigned width_bytes = vex && (selector & 4) ? 32 : 16;
--	for (unsigned prefix = 0; prefix <= (vex ? 1u : 16u); ++prefix) {
-+	for (unsigned prefix = 0; prefix <= (vex ? 1u : last_rex); ++prefix) {
- 		const auto rex = uint8_t(vex ? (0x40 | (prefix << 2)) :
- 					       (prefix ? 0x3f + prefix : 0));
- 		for (unsigned field = 0; field < 8; ++field) {
-@@ -906,6 +906,27 @@ void emit_packed_memory(Decoder &decoder, bool legacy)
- 		  << " memory rows\n";
- }
- 
-+// Project the i386 memory forms from the ordinary decoder without a REX prefix.
-+void emit_sse32_memory_moves(Decoder &decoder)
-+{
-+	std::cout << "/* Generated by x86_simple_output.cpp --sse32-memory-moves. */\n"
-+		     "static const struct X86SseRegisterOutput x86_sse32_memory_moves[] = {\n";
-+	for (unsigned prefix : { 0x0u, 0xf2u }) {
-+		for (unsigned opcode : { 0x10u, 0x11u, 0x28u, 0x29u }) {
-+			if (prefix && opcode >= 0x28)
-+				continue;
-+			const bool store = (opcode & 1) != 0;
-+			std::string row;
-+			if (!supports_packed_memory(decoder, opcode, store, -1,
-+						    &row, uint8_t(prefix), 0))
-+				throw std::runtime_error("nonuniform i386 SSE memory move");
-+			std::cout << "\t{ " << row
-+				  << (store ? ", true" : ", false") << ", true },\n";
-+		}
-+	}
-+	std::cout << "};\n";
++
++	bool diet = cs_support(CS_SUPPORT_DIET);
++	if (strcmp(insn->mnemonic, diet ? "" : "add") ||
++	    strcmp(insn->op_str, diet ? "" : text))
++		return false;
++
++	static const ppc_reg regs[] = { PPC_REG_R2, PPC_REG_R3, PPC_REG_R4 };
++	const cs_ppc *detail = &insn->detail->ppc;
++	if (detail->op_count != sizeof(regs) / sizeof(regs[0]))
++		return false;
++	for (size_t i = 0; i < detail->op_count; ++i)
++		if (detail->operands[i].type != PPC_OP_REG ||
++		    detail->operands[i].reg != regs[i])
++			return false;
++	return true;
 +}
 +
- void emit_sse64_registers(Decoder &decoder)
- {
- 	X86SimpleRegister regs[16]{};
-@@ -1279,6 +1300,11 @@ int main(int argc, char **argv)
- 		emit_packed_memory(decoder, true);
- 		return 0;
- 	}
-+	if (argc == 2 && std::strcmp(argv[1], "--sse32-memory-moves") == 0) {
-+		Decoder decoder(CS_MODE_32);
-+		emit_sse32_memory_moves(decoder);
-+		return 0;
++int main(void)
++{
++	csh handle;
++	if (cs_open(CS_ARCH_PPC, CS_MODE_32 | CS_MODE_BIG_ENDIAN, &handle) !=
++	    CS_ERR_OK)
++		return 1;
++	if (cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) != CS_ERR_OK) {
++		cs_close(&handle);
++		return 1;
 +	}
- 	if (argc == 2 && std::strcmp(argv[1], "--sse64-registers") == 0) {
- 		Decoder decoder(CS_MODE_64);
- 		emit_sse64_registers(decoder);
-@@ -1299,7 +1325,7 @@ int main(int argc, char **argv)
- 	const bool group3 = argc == 2 && std::strcmp(argv[1], "--group3-registers32") == 0;
- 	if (argc != 1 && !indirect && !extend && !test32 && !group3)
- 		throw std::runtime_error(
--			"expected no arguments, --sse64-registers, --vex64-packed-memory, --legacy-packed-memory, --indirect-memory, --indirect64, --extend32, --extend64, --test32-registers or --group3-registers32");
-+			"expected no arguments, --sse32-memory-moves, --sse64-registers, --vex64-packed-memory, --legacy-packed-memory, --indirect-memory, --indirect64, --extend32, --extend64, --test32-registers or --group3-registers32");
- 	Decoder x86(CS_MODE_32), x64(CS_MODE_64);
- 	RegisterTable regs{};
- 	describe_registers(x64, regs);
++	cs_insn *insn = cs_malloc(handle);
++	bool ok = insn &&
++		  check(handle, insn, CS_OPT_SYNTAX_DEFAULT, "r2, r3, r4") &&
++		  check(handle, insn, CS_OPT_SYNTAX_PERCENT, "%r2, %r3, %r4") &&
++		  check(handle, insn, CS_OPT_SYNTAX_NOREGNAME, "2, 3, 4") &&
++		  check(handle, insn,
++			CS_OPT_SYNTAX_PERCENT | CS_OPT_SYNTAX_NOREGNAME,
++			"2, 3, 4");
++	if (insn)
++		cs_free(insn, 1);
++	cs_close(&handle);
++	if (!ok)
++		fprintf(stderr,
++			"PowerPC register syntax or operand details differ\n");
++	return ok ? 0 : 1;
++}
