@@ -1,17 +1,4 @@
 {
-  "complete": true,
-  "rows": {
-    "decrement": {
-      "generated": "4250060090a998a3d134379fe3ffc8138d2ee48be444f0e1d4d4121c21fb9db8",
-      "new": 1
-    },
-    "both": {
-      "generated": "c007ff33e4559c811e3e953ad1361c1e18ae43dcc0e8090194daa12645a15d8c",
-      "new": 2
-    }
-  },
-  "cleanup": {
-    "bytes": 127835739,
-    "removed": true
-  }
+  "32": "08193986267bd6afe932fd98665457430bb1b380c053de31f7f040b92f9279de",
+  "64": "eaa4a7b8784e64b0e44455ad0e4768691e3724ffe9c61eb96308cdd01de35dd0"
 }

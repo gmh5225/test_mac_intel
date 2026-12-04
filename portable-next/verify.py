@@ -19,7 +19,7 @@ def measure(b,kind):
     result={}
     for private in ([False,True] if kind=='static' else [False]):
         name='fixed' if private else 'public';exe=compile_client(b,kind,r/'records.c',name,private)
-        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(21-row[3])*11*8*256*3 and 0<=row[1]<=row[0] and row[4]==21-row[3] and row[5]>0 and row[1]>0,(name,row)
+        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(21-row[3])*11*33*64*3 and 0<=row[1]<=row[0] and row[4]==21-row[3] and row[5]>0 and row[1]>0,(name,row)
         result[name]=row
     return result
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
@@ -54,7 +54,7 @@ try:
             if tag!='base':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
             import shlex
             signatures={}
-            for filename in ('X86MemoryFallback32.c','X86Vex32Output.c'):
+            for filename in ('X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c'):
                 found=[c for c in cmds if Path(c['file']).name==filename]
                 if not found or os.name=='nt':continue
                 assert len(found)==1
@@ -65,12 +65,15 @@ try:
                     run('objcopy','--strip-debug','--remove-section=.comment',obj,dest)
                     signatures[filename]=sha(dest.read_bytes())
                 elif config=='Release':signatures[filename]=sha(obj.read_bytes())
-            if shape=='mixed-static' and profile=='clang' and linux and host=='x86_64':
-                generator=w/'ff-generate';run('clang++','-std=c++17','-O2','-I',src,'-I',src/'include',src/'suite/synctools/x86_simple_output.cpp',b/'libcapstone.a','-o',generator)
-                table=sp.check_output([generator,'--indirect-memory'])
-                assert table==(src/'arch/X86/X86GenIndirectMemory.inc').read_bytes()
-                assert table.count(b'\\n\\t{ ')=={'base':2,'entry':3,'records':4}[tag]
-                save('generator-'+tag,dict(sha256=sha(table)))
+            if tag!='base' and shape=='mixed-static' and profile=='clang' and linux and host=='x86_64':
+                generator=w/'format-generator'
+                run('clang++','-std=c++17','-O2','-I',src,'-I',src/'include',src/'suite/synctools/x86_simple_output.cpp',b/'libcapstone.a','-o',generator)
+                hashes={}
+                for width in (('32',) if tag=='entry' else ('32','64')):
+                    table=sp.check_output([generator,'--escaped-gpr'+width])
+                    assert table==(src/('arch/X86/X86GenEscapedGpr'+width+'.inc')).read_bytes()
+                    hashes[width]=sha(table)
+                save('generator-'+tag,hashes)
             rows[shape]=dict(signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))

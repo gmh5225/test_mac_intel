@@ -11,9 +11,9 @@ for h in (p/'native').iterdir():
         assert all(v[0]>0 and v[4]>0 and (v[1]>0 or q['profile']=='reduced') for v in z['records'].values())
         configs+=1
     if q['profile']=='clang' and q['host']=='x86_64':
-        generated={tag:rd(h/('generator-'+tag+'.json'))['sha256'] for tag in by}
         expected=rd(p/'generator-reference.json')
-        assert generated['entry']==expected['rows']['decrement']['generated'] and generated['records']==expected['rows']['both']['generated']
+        generated={tag:rd(h/('generator-'+tag+'.json')) for tag in ('entry','records')}
+        assert generated['entry']=={'32':expected['32']} and generated['records']==expected
         q['generator']=generated
     hosts[h.name]=q
 assert sum("generator" in h for h in hosts.values())==1
