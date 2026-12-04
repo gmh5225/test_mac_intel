@@ -1,89 +1,23 @@
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 91e5d64b9bede02210563995508c244712375e71..1624bd0a7c2bf5a1274a2c9ce0b55bcc8967ff18 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -12014,6 +12014,21 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
- 	return insn_ops[i].access;
- }
- 
-+/* Segment registers are reported first, even when already implicit. */
-+static inline uint8_t appendMemoryRegisters(const x86_op_mem *mem,
-+					    cs_regs regs, uint8_t count)
-+{
-+	if (mem->segment != X86_REG_INVALID)
-+		regs[count++] = mem->segment;
-+	if (mem->base != X86_REG_INVALID &&
-+	    !arr_exist_inline(regs, count, mem->base))
-+		regs[count++] = mem->base;
-+	if (mem->index != X86_REG_INVALID &&
-+	    !arr_exist_inline(regs, count, mem->index))
-+		regs[count++] = mem->index;
-+	return count;
-+}
-+
- void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 		    uint8_t *regs_read_count, cs_regs regs_write,
- 		    uint8_t *regs_write_count)
-@@ -12025,6 +12040,29 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 	read_count = insn->detail->regs_read_count;
- 	write_count = insn->detail->regs_write_count;
- 
-+	/* A write-only destination followed by memory has no register-list
-+	 * search before its address. Preserve operand order if the caller's
-+	 * read and write arrays overlap. */
-+	if (!read_count && !write_count && x86->op_count == 2) {
-+		const cs_x86_op *first = &x86->operands[0];
-+		const cs_x86_op *second = &x86->operands[1];
-+		if (first->type == X86_OP_REG && first->access == CS_AC_WRITE &&
-+		    second->type == X86_OP_MEM) {
-+			regs_write[0] = first->reg;
-+			write_count = 1;
-+			read_count = appendMemoryRegisters(&second->mem,
-+							   regs_read, 0);
-+			goto done;
-+		}
-+		if (first->type == X86_OP_MEM && second->type == X86_OP_REG &&
-+		    second->access == CS_AC_READ) {
-+			read_count = appendMemoryRegisters(&first->mem, regs_read, 0);
-+			if (!arr_exist_inline(regs_read, read_count, second->reg))
-+				regs_read[read_count++] = second->reg;
-+			goto done;
-+		}
-+	}
-+
- 	// implicit registers
- 	if (read_count == 1)
- 		regs_read[0] = insn->detail->regs_read[0];
-@@ -12055,28 +12093,15 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 			}
- 			break;
- 		case X86_OP_MEM:
--			// registers appeared in memory references always being read
--			if ((op->mem.segment != X86_REG_INVALID)) {
--				regs_read[read_count] = op->mem.segment;
--				read_count++;
--			}
--			if ((op->mem.base != X86_REG_INVALID) &&
--			    !arr_exist_inline(regs_read, read_count,
--					      op->mem.base)) {
--				regs_read[read_count] = op->mem.base;
--				read_count++;
--			}
--			if ((op->mem.index != X86_REG_INVALID) &&
--			    !arr_exist_inline(regs_read, read_count,
--					      op->mem.index)) {
--				regs_read[read_count] = op->mem.index;
--				read_count++;
--			}
-+			read_count = appendMemoryRegisters(&op->mem, regs_read,
-+							   read_count);
-+			break;
- 		default:
- 			break;
- 		}
- 	}
- 
-+done:
- 	*regs_read_count = read_count;
- 	*regs_write_count = write_count;
- }
+diff --git a/arch/X86/X86VectorRegisterWriter.h b/arch/X86/X86VectorRegisterWriter.h
+index 3ea6b4e1fe4318499f537ec23e9668c97160d47e..ff103bad007150476aaa717f021a0c43f81abf2a 100644
+--- a/arch/X86/X86VectorRegisterWriter.h
++++ b/arch/X86/X86VectorRegisterWriter.h
+@@ -8,12 +8,14 @@ static char *writeVectorRegister(char *out, unsigned length_code,
+ 				 unsigned number)
+ {
+ #ifdef X86_VEX_MEMORY_REGISTER_NAMES
+-	/* VEX addresses registers 0 through 15. For 10 through 15 the
+-	 * first decimal digit is always one. Both stores stay in the name. */
++	/* Copy the last four bytes of the VEX register name. For a
++	 * single digit, the width letter replaces the leading space. */
++	static const char tails[] =
++		" mm0 mm1 mm2 mm3 mm4 mm5 mm6 mm7"
++		" mm8 mm9mm10mm11mm12mm13mm14mm15";
+ 	const unsigned two_digits = number >= 10;
+-	memcpy(out, "xmm1", 4);
++	memcpy(out + two_digits, tails + 4 * number, 4);
+ 	out[0] = "xy"[length_code];
+-	out[3 + two_digits] = (char)('0' + number - 10 * two_digits);
+ 	return out + 4 + two_digits;
+ #else
+ 	*out++ = "xyz"[length_code];
