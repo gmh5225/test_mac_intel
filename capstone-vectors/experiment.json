@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Measure expansion initialization and reuse of printed canonical operands in a mixed RISC-V backend, including explicit text and detail modes on three Debian programs. Repeat on the currently released VEX prefix parent and verify identical baseline images.",
+  "criteria": "Measure canonical one-digit ARM immediate emission with and without shared signed offset formatting on unchanged real programs.",
   "previous_tree": "fea6ebdfebeae4ebe5511a77aefe007e99811d79",
-  "base_commit": "190ad06625cf61ecfe65159ca78df3f9104f88da",
-  "source_patch_sha256": "8bf1fd6d76b494080b3f0c4388676f5e504444abf9ecee9d4d2fcc38d2637174"
+  "base_commit": "83dd0bea2392cb649aa26dda0fd2a97f3d384edc",
+  "source_patch_sha256": "50a3fc0872146c2c132af8f22363626cec3fbd29bfca938e711704efc45740ab"
 }

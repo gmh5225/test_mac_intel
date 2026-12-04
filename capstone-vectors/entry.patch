@@ -1,21 +1,40 @@
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index a9742659f22d8dc1d93e0b322e39dd5857fff94b..3229de51acc28d61bd2718d2eb74da066abc7a5a 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -457,8 +457,6 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- #else
- 	const bool can_expand = true;
- #endif
--	if (can_expand)
--		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
- 	MCInst *MIUncompressed = MI;
- 	bool is_uncompressed = false;
+diff --git a/arch/ARM/ARMInstPrinter.c b/arch/ARM/ARMInstPrinter.c
+index 61b4118c5ddb6e66f0f70bebaa82a4931f05b985..798c9d71eee692235e1b3a180a37f0609bb02764 100644
+--- a/arch/ARM/ARMInstPrinter.c
++++ b/arch/ARM/ARMInstPrinter.c
+@@ -1365,6 +1365,22 @@ static inline void printModImmOperand(MCInst *MI, unsigned OpNum, SStream *O)
+ 		return;
+ 	}
  
-@@ -470,6 +468,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 		// uncompressed instruction in case of returning true
- 		// False means no side effect happened
- 		// (LLVM doesn't have an API for doing a pure check)
-+		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
- 		if (uncompressInst(&Uncompressed, MI)) {
- 			MIUncompressed = &Uncompressed;
- 			Uncompressed.address = MI->address;
++#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++    !defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++    !defined(_WIN32_WCE) && HEX_THRESHOLD == 9
++	/* A one-digit encoding has zero rotation and its canonical spelling is #d. */
++	uint64_t encoded = MCOperand_getImm(Op);
++	if (encoded <= HEX_THRESHOLD && cs_vsnprintf == cs_default_vsnprintf &&
++	    !getUseMarkup() && !O->is_closed && !O->markup_stream &&
++	    !O->prefixed_by_markup && O->index < SSTREAM_BUF_LEN - 2) {
++		size_t pos = O->index;
++		O->buffer[pos] = '#';
++		O->buffer[pos + 1] = (char)('0' + encoded);
++		O->buffer[pos + 2] = '\0';
++		O->index = pos + 2;
++		return;
++	}
++#endif
+ 	unsigned Bits = MCOperand_getImm(Op) & 0xFF;
+ 	unsigned Rot = (MCOperand_getImm(Op) & 0xF00) >> 7;
+ 
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+index 69bb02f0d87366b73184a773466dcd66b2d9d6f0..a9d0797abb3aeada96e94abd2c32c669daea10d8 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
++++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+@@ -3212,7 +3212,7 @@
+     },
+     "printModImmOperand": {
+       "apply_type": "OLD",
+-      "old_hash": "2111a39b1d5e33ad19ed54323b079d56001b67aa30296616de545a3ad7ea9321",
++      "old_hash": "3f6538eacdba2948163a0f80d35e1963e9994c783cc8fcc677c8d5e082a5dcf0",
+       "new_hash": "6dd1d5554e2cd1199a3839253142ea274762dc8027acfaf290a9653362a1fbc9",
+       "edit": ""
+     },
