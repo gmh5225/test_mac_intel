@@ -1,0 +1,30 @@
+name: Build actual Embench DSP and matrix multiplication programs with and without CORE-V code generation
+on:
+  push:
+    branches: [codex/embench-corev-dsp]
+permissions:
+  contents: read
+jobs:
+  corpus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: corev-programs
+          persist-credentials: false
+      - name: Build and check every opcode in each function symbol
+        shell: bash
+        run: |
+          mkdir -p evidence
+          docker run --rm --platform linux/amd64 -v "$PWD/corev-programs:/task:ro" -v "$PWD/evidence:/out" debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d bash -ec '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get -qq update
+            apt-get install -y -qq --no-install-recommends ca-certificates curl gcc libc6-dev gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf picolibc-riscv64-unknown-elf python3 python3-pyelftools
+            python3 /task/fixtures.py /out'
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: embench-corev-functions
+          path: evidence/
+          retention-days: 7
