@@ -8,7 +8,7 @@ FILES={
     'bzip2-pe32':('_bz2.pyd','1526dafa789fb3217c964f26dc4bd6db58d3cbc9039943f8ce84f6a9e81a831c',51463,'a29d7b965a537faa1a1e97013dca91ddc469fcbe988bfcd72cccf56a23cfc95b'),
     'lzma-pe32':('_lzma.pyd','286baa9939bdd5b906c042fb1b3ff23f60b70f02c5c535de1714798291a4c614',90395,'76b39dff1f0f51c1976ebc81149ad6b2edf325559e119649ddc7d4cbcd06e2a2'),
 }
-def extend(w,cases,pair,get,expected):
+def extend(w,cases,pair,get,expected,comparison='score-records',baseline='score-base'):
     import json
     digest=lambda val:hashlib.sha256(val).hexdigest()
     pkg=sp.check_output(['curl','-fsSL','--retry','4','--retry-all-errors','--max-time','160',URL]);assert digest(pkg)==PACKAGE
@@ -27,7 +27,7 @@ def extend(w,cases,pair,get,expected):
                 data=list(map(int,get(w/'pe32-real-full',*pair,raw,ix,'32',str(style)).split()))
                 assert data==expected[label]['full_section_records'][str(style%4)] and data[2]==length
                 proof[str(style)]=data
-            a=get(w/'score-base','audit','0','1',raw,ix,'32');assert a==get(w/'score-records','audit','0','1',raw,ix,'32');r=list(map(int,a.split()));assert r[1]==r[5]==length and r[3]==r[4]
+            a=get(w/baseline,'audit','0','1',raw,ix,'32');assert a==get(w/comparison,'audit','0','1',raw,ix,'32');r=list(map(int,a.split()));assert r[1]==r[5]==length and r[3]==r[4]
             for mode in range(3):cases[label+'/'+str(mode)]=(mode,raw,ix,'32')
             rows[label]=dict(length=length,idx=digest(ix.read_bytes()),audit=r,proof=proof)
     return rows
