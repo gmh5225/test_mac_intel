@@ -28,7 +28,7 @@ def check_public(r,w,base,cases,save,host):
     assert len(files)==13 and len(checks)==9
     save('public-records',checks);save('public-inputs',rows)
     exe=w/'riscv-domain';run('clang++','-std=c++17','-O2','-I',base/'include',r/'riscv-domain.cpp','-ldl','-o',exe);domain={}
-    for tag,prior,new in [('entry','base','entry'),('records','base','records'),('unchanged','entry','records')]:
+    for tag,prior,new in [('entry','oracle','entry'),('records','oracle','records'),('unchanged','entry','records')]:
         values=list(map(int,sp.check_output([exe,w/(prior+'.so'),w/(new+'.so'),files['riscv64-ls'][1],'riscv64'],env=dict(os.environ,COREV_ENABLED='1')).split()))
         assert len(values)==4 and values[0]>8000000 and min(values[:3])>0
         assert values[3]==0,(tag,values)
@@ -36,7 +36,7 @@ def check_public(r,w,base,cases,save,host):
     assert domain['entry']==domain['records'] and domain['entry'][:3]==domain['unchanged'][:3];save('riscv-domain',domain)
     disabled={}
     for label,env in [('plain',dict(os.environ)),('overlap',dict(os.environ,COREV_OVERLAP='1'))]:
-        vals=list(map(int,sp.check_output([exe,w/'entry.so',w/'records.so',files['riscv64-ls'][1],'riscv64'],env=env).split()))
+        vals=list(map(int,sp.check_output([exe,w/'oracle.so',w/'records.so',files['riscv64-ls'][1],'riscv64'],env=env).split()))
         assert len(vals)==4 and vals[0]>11000000 and vals[3]==0,(label,vals)
         disabled[label]=vals
     save('disabled-domain',disabled)

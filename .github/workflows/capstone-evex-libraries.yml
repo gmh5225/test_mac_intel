@@ -1,7 +1,7 @@
-name: Compare CORE-V terminal mode checks and unchanged public and private workloads on real programs
+name: Measure CORE-V fixes and isolate extension dispatch on unchanged real RISC-V, ELF, PE32 and firmware workloads
 on:
   push:
-    branches: [codex/corev-terminal-programs]
+    branches: [codex/corev-extension-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: corev-terminal-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: corev-extension-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

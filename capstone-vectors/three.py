@@ -12,6 +12,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     control=json.loads((r/'base-images.json').read_bytes())[isa]
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     solo_images={}
+    oracle=json.loads((r/'oracle.json').read_bytes());assert sha(r/'oracle.patch')==oracle['sha256']
+    get('git','-C',base,'apply','--index',r/'oracle.patch');assert get('git','-C',base,'write-tree')==oracle['tree']
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/'oracle.so')
+    get('git','-C',base,'apply','-R','--index',r/'oracle.patch');assert get('git','-C',base,'write-tree')==src['base']['tree']
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     for tag in stages:
         if tag!='base':
             f=r/(tag+'.patch');assert sha(f)==src[tag]['sha256'];get('git','-C',base,'apply','--index',f)
@@ -41,7 +47,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         immediate=w/('immediates-'+tag)
         run('clang','-std=c11','-O2','-I',base/'include',r/'reserved-control.c',lib,'-lm','-o',immediate)
         bad=sp.run([immediate],capture_output=True,text=True)
-        assert bad.returncode==1 and 'Unexpected decode for 404372fb, immediate 8' in bad.stderr,(tag,bad.stderr)
+        if tag=='base':assert bad.returncode==1 and '404372fb, immediate 8' in bad.stderr
+        else:assert bad.returncode==0,(tag,bad.stderr)
         save('reserved-'+tag,dict(status=bad.returncode,first_difference=bad.stderr.strip()))
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
