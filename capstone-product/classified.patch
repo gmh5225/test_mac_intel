@@ -1,62 +1,160 @@
-diff --git a/arch/PowerPC/PPCInstPrinter.c b/arch/PowerPC/PPCInstPrinter.c
-index 1ddd1dafd57bd0c3dc5d30b849f607bcf084f380..465c651b4ef2f37311d454b28800f3ff0dce231c 100644
---- a/arch/PowerPC/PPCInstPrinter.c
-+++ b/arch/PowerPC/PPCInstPrinter.c
-@@ -123,11 +123,7 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- #endif
- 		unsigned Reg = MCOperand_getReg(Op);
- 		if (!MI->csh->ShowVSRNumsAsVR)
--			Reg = PPCInstrInfo_getRegNumForOperand(
--				MCInstrDesc_get(MCInst_getOpcode(MI),
--						PPCDescs.Insts,
--						ARR_SIZE(PPCDescs.Insts)),
--				Reg, OpNo);
-+			Reg = PPCInstrInfo_getRegNumForOperand(MI, Reg, OpNo);
+diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
+index ace4663fcc096884caee361e4d5d13d3f752aae7..298141566d04b79348e766702166f08306849d1a 100644
+--- a/arch/AArch64/AArch64InstPrinter.c
++++ b/arch/AArch64/AArch64InstPrinter.c
+@@ -971,6 +971,36 @@ DEFINE_printMatrix(32);
+ DEFINE_printMatrix(16);
+ DEFINE_printMatrix(0);
  
- 		const char *RegName;
- 		RegName = getVerboseConditionRegName(
-diff --git a/arch/PowerPC/PPCInstrInfo.h b/arch/PowerPC/PPCInstrInfo.h
-index 3a61f5a6f8147dee2eb83532e23ed136134fe55c..6cf8bd9ed9a689aaf3e69ddf4fe3aaa53c3513be 100644
---- a/arch/PowerPC/PPCInstrInfo.h
-+++ b/arch/PowerPC/PPCInstrInfo.h
-@@ -23,27 +23,22 @@ static bool isVRRegister(unsigned Reg)
- /// The operand number argument will be useful when we need to extend this
- /// to instructions that use both Altivec and VSX numbering (for different
- /// operands).
--static unsigned PPCInstrInfo_getRegNumForOperand(const MCInstrDesc *Desc,
-+static unsigned PPCInstrInfo_getRegNumForOperand(const MCInst *MI,
- 						 unsigned Reg, unsigned OpNo)
- {
--	int16_t regClass = Desc->OpInfo[OpNo].RegClass;
--	switch (regClass) {
--	// We store F0-F31, VF0-VF31 in MCOperand and it should be F0-F31,
--	// VSX32-VSX63 during encoding/disassembling
--	case PPC_VSSRCRegClassID:
--	case PPC_VSFRCRegClassID:
--		if (isVFRegister(Reg))
-+	/* Other registers keep their numbering for every operand class. */
-+	const bool vf = isVFRegister(Reg);
-+	if (!vf && !isVRRegister(Reg))
-+		return Reg;
-+	const MCInstrDesc *Desc = MCInstrDesc_get(MCInst_getOpcode(MI),
-+						  PPCDescs.Insts,
-+						  ARR_SIZE(PPCDescs.Insts));
-+	const int16_t regClass = Desc->OpInfo[OpNo].RegClass;
-+	if (vf) {
-+		if (regClass == PPC_VSSRCRegClassID || regClass == PPC_VSFRCRegClassID)
- 			return PPC_VSX32 + (Reg - PPC_VF0);
--		break;
--	// We store VSL0-VSL31, V0-V31 in MCOperand and it should be VSL0-VSL31,
--	// VSX32-VSX63 during encoding/disassembling
--	case PPC_VSRCRegClassID:
--		if (isVRRegister(Reg))
--			return PPC_VSX32 + (Reg - PPC_V0);
--		break;
--	// Other RegClass doesn't need mapping
--	default:
--		break;
-+	} else if (regClass == PPC_VSRCRegClassID) {
-+		return PPC_VSX32 + (Reg - PPC_V0);
- 	}
- 	return Reg;
- }
++#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE)
++static bool tryPrintMatrixTileVectorName(SStream *O, const char *name,
++					 bool vertical)
++{
++	if (cs_mem_calloc != calloc || cs_mem_free != free ||
++	    cs_vsnprintf != cs_default_vsnprintf)
++		return false;
++	if (O->is_closed || (O->markup_stream && O->prefixed_by_markup) ||
++	    O->index > SSTREAM_BUF_LEN - sizeof("za15h.q"))
++		return false;
++	const char *dot = strchr(name, '.');
++	if (!dot || (dot - name != 3 && dot - name != 4) || !dot[1] || dot[2])
++		return false;
++	/* Generated tile names run from za0.b to za15.q. */
++	const size_t prefix = (size_t)(dot - name);
++	char spelling[sizeof("za15h.q")];
++	memcpy(spelling, name, prefix);
++	spelling[prefix] = vertical ? 'v' : 'h';
++	spelling[prefix + 1] = '.';
++	spelling[prefix + 2] = dot[1];
++	spelling[prefix + 3] = '\0';
++	SStream_concat0_n(O, spelling, prefix + 3);
++	return true;
++}
++#else
++#define tryPrintMatrixTileVectorName(O, name, vertical) false
++#endif
++
+ #define DEFINE_printMatrixTileVector(IsVertical) \
+ 	void CONCAT(printMatrixTileVector, \
+ 		    IsVertical)(MCInst * MI, unsigned OpNum, SStream *O) \
+@@ -988,12 +1018,25 @@ DEFINE_printMatrix(0);
+ 		if (!RegName) \
+ 			return; \
+ \
++		if (tryPrintMatrixTileVectorName(O, RegName, IsVertical)) \
++			return; \
+ 		unsigned buf_len = strlen(RegName) + 1; \
+ 		char *Base = cs_mem_calloc(1, buf_len); \
++		if (!Base) { \
++			const char *Sep = strchr(RegName, '.'); \
++			if (Sep) \
++				SStream_concat(O, "%.*s%s%s", \
++					       (int)(Sep - RegName), RegName, \
++					       IsVertical ? "v" : "h", Sep); \
++			else \
++				SStream_concat0(O, RegName); \
++			return; \
++		} \
+ 		memcpy(Base, RegName, buf_len); \
+ 		char *Dot = strchr(Base, '.'); \
+ 		if (!Dot) { \
+ 			SStream_concat0(O, RegName); \
++			cs_mem_free(Base); \
+ 			return; \
+ 		} \
+ 		*Dot = '\0'; /* Split string */ \
+diff --git a/suite/auto-sync/README.md b/suite/auto-sync/README.md
+index 1c132ab8e973bce1f226077db91b38d4639ef4d1..ae6d35232fd85a856c8f6bd5b2072bb9ff92e763 100644
+--- a/suite/auto-sync/README.md
++++ b/suite/auto-sync/README.md
+@@ -124,6 +124,8 @@ that guard around the short-width admission during the Differ step.
+ After regenerating the AArch64 assembly writer or translating its printer,
+ run `python3 suite/synctools/aarch64_register_names.py`. Run it again with
+ `--check` to verify short register spellings against the default name pool.
++Retain the allocation-failure spelling in `DEFINE_printMatrixTileVector` and run
++`unit_aarch64_postprocess` after updating SME printer operands.
+ 
+ When translating the PowerPC printer, retain the DIET return in the register
+ branch of `printOperand` after `PPC_add_cs_detail_0`. Run `unit_ppc_register_syntax`
+diff --git a/tests/unit/aarch64_postprocess.c b/tests/unit/aarch64_postprocess.c
+index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..8a87a65fe83bab651bc945fefefa8bf3c177a76c 100644
+--- a/tests/unit/aarch64_postprocess.c
++++ b/tests/unit/aarch64_postprocess.c
+@@ -239,6 +239,7 @@ static bool check_matrix_details(void)
+ 	/* Encodings from tests/MC/AArch64/SME/{ld1b,ld1h,ld1w,ld1d,ld1q,fmopa}.s.yaml. */
+ 	static const struct {
+ 		const char *name;
++		const char *tile_spelling;
+ 		uint8_t bytes[4];
+ 		unsigned id, count;
+ 		aarch64_reg tile, slice_reg;
+@@ -246,7 +247,7 @@ static bool check_matrix_details(void)
+ 		uint16_t slice_offset;
+ 		bool vertical;
+ 	} cases[] = {
+-		{ "ld1b {za0h.b[w12, 0]}, p0/z, [x0, x0]",
++		{ "ld1b {za0h.b[w12, 0]}, p0/z, [x0, x0]", "za0h.b",
+ 		  { 0x00, 0x00, 0x00, 0xe0 },
+ 		  AARCH64_INS_LD1B,
+ 		  3,
+@@ -255,7 +256,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_B,
+ 		  0,
+ 		  false },
+-		{ "ld1h {za1v.h[w15, 7]}, p7/z, [sp]",
++		{ "ld1h {za1v.h[w15, 7]}, p7/z, [sp]", "za1v.h",
+ 		  { 0xef, 0xff, 0x5f, 0xe0 },
+ 		  AARCH64_INS_LD1H,
+ 		  3,
+@@ -264,7 +265,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_H,
+ 		  7,
+ 		  true },
+-		{ "ld1w {za3v.s[w15, 3]}, p7/z, [sp]",
++		{ "ld1w {za3v.s[w15, 3]}, p7/z, [sp]", "za3v.s",
+ 		  { 0xef, 0xff, 0x9f, 0xe0 },
+ 		  AARCH64_INS_LD1W,
+ 		  3,
+@@ -273,7 +274,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_S,
+ 		  3,
+ 		  true },
+-		{ "ld1d {za7h.d[w15, 1]}, p7/z, [sp]",
++		{ "ld1d {za7h.d[w15, 1]}, p7/z, [sp]", "za7h.d",
+ 		  { 0xef, 0x7f, 0xdf, 0xe0 },
+ 		  AARCH64_INS_LD1D,
+ 		  3,
+@@ -282,7 +283,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_D,
+ 		  1,
+ 		  false },
+-		{ "ld1q {za15v.q[w15, 0]}, p7/z, [sp]",
++		{ "ld1q {za15v.q[w15, 0]}, p7/z, [sp]", "za15v.q",
+ 		  { 0xef, 0xff, 0xdf, 0xe1 },
+ 		  AARCH64_INS_LD1Q,
+ 		  3,
+@@ -291,7 +292,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_Q,
+ 		  0,
+ 		  true },
+-		{ "fmopa za0.s, p0/m, p0/m, z0.h, z0.h",
++		{ "fmopa za0.s, p0/m, p0/m, z0.h, z0.h", "za0.s",
+ 		  { 0x00, 0x00, 0xa0, 0x81 },
+ 		  AARCH64_INS_FMOPA,
+ 		  5,
+@@ -323,6 +324,13 @@ static bool check_matrix_details(void)
+ 			fprintf(stderr, "%s: decoding failed\n", cases[i].name);
+ 			goto done;
+ 		}
++#ifndef CAPSTONE_DIET
++		if (!strstr(insn->op_str, cases[i].tile_spelling)) {
++			fprintf(stderr, "missing SME tile %s in %s\n",
++				cases[i].tile_spelling, insn->op_str);
++			goto done;
++		}
++#endif
+ 		const cs_aarch64 *detail = &insn->detail->aarch64;
+ 		const cs_aarch64_op *op = &detail->operands[0];
+ 		aarch64_sme_op_type type = cases[i].slice_reg ==

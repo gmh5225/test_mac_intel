@@ -1,113 +1,119 @@
-diff --git a/arch/PowerPC/PPCInstPrinter.c b/arch/PowerPC/PPCInstPrinter.c
-index 0071d98f0d000edde22422e83914149af050adc3..1ddd1dafd57bd0c3dc5d30b849f607bcf084f380 100644
---- a/arch/PowerPC/PPCInstPrinter.c
-+++ b/arch/PowerPC/PPCInstPrinter.c
-@@ -117,6 +117,10 @@ static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 	PPC_add_cs_detail_0(MI, PPC_OP_GROUP_Operand, OpNo);
- 	MCOperand *Op = MCInst_getOperand(MI, (OpNo));
- 	if (MCOperand_isReg(Op)) {
-+#ifdef CAPSTONE_DIET
-+		/* The operand detail is complete and DIET omits register names. */
-+		return;
-+#endif
- 		unsigned Reg = MCOperand_getReg(Op);
- 		if (!MI->csh->ShowVSRNumsAsVR)
- 			Reg = PPCInstrInfo_getRegNumForOperand(
+diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
+index ace4663fcc096884caee361e4d5d13d3f752aae7..b5ff504d7101b66f3ad235409e7ec284e2bcf77b 100644
+--- a/arch/AArch64/AArch64InstPrinter.c
++++ b/arch/AArch64/AArch64InstPrinter.c
+@@ -990,10 +990,21 @@ DEFINE_printMatrix(0);
+ \
+ 		unsigned buf_len = strlen(RegName) + 1; \
+ 		char *Base = cs_mem_calloc(1, buf_len); \
++		if (!Base) { \
++			const char *Sep = strchr(RegName, '.'); \
++			if (Sep) \
++				SStream_concat(O, "%.*s%s%s", \
++					       (int)(Sep - RegName), RegName, \
++					       IsVertical ? "v" : "h", Sep); \
++			else \
++				SStream_concat0(O, RegName); \
++			return; \
++		} \
+ 		memcpy(Base, RegName, buf_len); \
+ 		char *Dot = strchr(Base, '.'); \
+ 		if (!Dot) { \
+ 			SStream_concat0(O, RegName); \
++			cs_mem_free(Base); \
+ 			return; \
+ 		} \
+ 		*Dot = '\0'; /* Split string */ \
 diff --git a/suite/auto-sync/README.md b/suite/auto-sync/README.md
-index c04d3abd9c3f1f7feedaa5b2e9b12228e2f1df55..1c132ab8e973bce1f226077db91b38d4639ef4d1 100644
+index 1c132ab8e973bce1f226077db91b38d4639ef4d1..ae6d35232fd85a856c8f6bd5b2072bb9ff92e763 100644
 --- a/suite/auto-sync/README.md
 +++ b/suite/auto-sync/README.md
-@@ -125,6 +125,10 @@ After regenerating the AArch64 assembly writer or translating its printer,
+@@ -124,6 +124,8 @@ that guard around the short-width admission during the Differ step.
+ After regenerating the AArch64 assembly writer or translating its printer,
  run `python3 suite/synctools/aarch64_register_names.py`. Run it again with
  `--check` to verify short register spellings against the default name pool.
++Retain the allocation-failure spelling in `DEFINE_printMatrixTileVector` and run
++`unit_aarch64_postprocess` after updating SME printer operands.
  
-+When translating the PowerPC printer, retain the DIET return in the register
-+branch of `printOperand` after `PPC_add_cs_detail_0`. Run `unit_ppc_register_syntax`
-+in both full and DIET builds to verify register spelling and operand details.
-+
- After regenerating the MIPS assembly writer or translating its printer,
- run `python3 suite/synctools/mips_register_names.py`. Use `--check` to
- verify the short spellings, ABI aliases and combined dollar-prefix append.
-diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
-index 594f03c2752bf810713b6e5ff11b8043eb40aa8b..c94329c3cd012e7d5f11afefbc381b2e02c96a3e 100644
---- a/tests/unit/CMakeLists.txt
-+++ b/tests/unit/CMakeLists.txt
-@@ -31,6 +31,9 @@ endif()
- if(CAPSTONE_LOONGARCH_SUPPORT AND NOT CAPSTONE_BUILD_DIET)
-     list(APPEND UNIT_TEST_SOURCES loongarch_register_detail.c)
- endif()
-+if(CAPSTONE_PPC_SUPPORT)
-+    list(APPEND UNIT_TEST_SOURCES ppc_register_syntax.c)
-+endif()
- if(CAPSTONE_HPPA_SUPPORT)
-     list(APPEND UNIT_TEST_SOURCES hppa_register_detail.c)
- endif()
-diff --git a/tests/unit/ppc_register_syntax.c b/tests/unit/ppc_register_syntax.c
-new file mode 100644
-index 0000000000000000000000000000000000000000..488c31c09fe6cf4fae83db00f472d0c8c9ceaa46
---- /dev/null
-+++ b/tests/unit/ppc_register_syntax.c
-@@ -0,0 +1,63 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#include <capstone/capstone.h>
-+#include <stdio.h>
-+#include <string.h>
-+
-+static bool check(csh handle, cs_insn *insn, size_t syntax, const char *text)
-+{
-+	/* add r2, r3, r4 */
-+	static const uint8_t bytes[] = { 0x7c, 0x43, 0x22, 0x14 };
-+	const uint8_t *code = bytes;
-+	size_t size = sizeof(bytes);
-+	uint64_t address = 0x1000;
-+	insn->mnemonic[0] = insn->op_str[0] = '\0';
-+	if (cs_option(handle, CS_OPT_SYNTAX, syntax) != CS_ERR_OK ||
-+	    !cs_disasm_iter(handle, &code, &size, &address, insn) ||
-+	    code != bytes + sizeof(bytes) || size || address != 0x1004 ||
-+	    insn->id != PPC_INS_ADD || insn->size != sizeof(bytes))
-+		return false;
-+
-+	bool diet = cs_support(CS_SUPPORT_DIET);
-+	if (strcmp(insn->mnemonic, diet ? "" : "add") ||
-+	    strcmp(insn->op_str, diet ? "" : text))
-+		return false;
-+
-+	static const ppc_reg regs[] = { PPC_REG_R2, PPC_REG_R3, PPC_REG_R4 };
-+	const cs_ppc *detail = &insn->detail->ppc;
-+	if (detail->op_count != sizeof(regs) / sizeof(regs[0]))
-+		return false;
-+	for (size_t i = 0; i < detail->op_count; ++i)
-+		if (detail->operands[i].type != PPC_OP_REG ||
-+		    detail->operands[i].reg != regs[i])
-+			return false;
-+	return true;
-+}
-+
-+int main(void)
-+{
-+	csh handle;
-+	if (cs_open(CS_ARCH_PPC, CS_MODE_32 | CS_MODE_BIG_ENDIAN, &handle) !=
-+	    CS_ERR_OK)
-+		return 1;
-+	if (cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) != CS_ERR_OK) {
-+		cs_close(&handle);
-+		return 1;
-+	}
-+	cs_insn *insn = cs_malloc(handle);
-+	bool ok = insn &&
-+		  check(handle, insn, CS_OPT_SYNTAX_DEFAULT, "r2, r3, r4") &&
-+		  check(handle, insn, CS_OPT_SYNTAX_PERCENT, "%r2, %r3, %r4") &&
-+		  check(handle, insn, CS_OPT_SYNTAX_NOREGNAME, "2, 3, 4") &&
-+		  check(handle, insn,
-+			CS_OPT_SYNTAX_PERCENT | CS_OPT_SYNTAX_NOREGNAME,
-+			"2, 3, 4");
-+	if (insn)
-+		cs_free(insn, 1);
-+	cs_close(&handle);
-+	if (!ok)
-+		fprintf(stderr,
-+			"PowerPC register syntax or operand details differ\n");
-+	return ok ? 0 : 1;
-+}
+ When translating the PowerPC printer, retain the DIET return in the register
+ branch of `printOperand` after `PPC_add_cs_detail_0`. Run `unit_ppc_register_syntax`
+diff --git a/tests/unit/aarch64_postprocess.c b/tests/unit/aarch64_postprocess.c
+index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..8a87a65fe83bab651bc945fefefa8bf3c177a76c 100644
+--- a/tests/unit/aarch64_postprocess.c
++++ b/tests/unit/aarch64_postprocess.c
+@@ -239,6 +239,7 @@ static bool check_matrix_details(void)
+ 	/* Encodings from tests/MC/AArch64/SME/{ld1b,ld1h,ld1w,ld1d,ld1q,fmopa}.s.yaml. */
+ 	static const struct {
+ 		const char *name;
++		const char *tile_spelling;
+ 		uint8_t bytes[4];
+ 		unsigned id, count;
+ 		aarch64_reg tile, slice_reg;
+@@ -246,7 +247,7 @@ static bool check_matrix_details(void)
+ 		uint16_t slice_offset;
+ 		bool vertical;
+ 	} cases[] = {
+-		{ "ld1b {za0h.b[w12, 0]}, p0/z, [x0, x0]",
++		{ "ld1b {za0h.b[w12, 0]}, p0/z, [x0, x0]", "za0h.b",
+ 		  { 0x00, 0x00, 0x00, 0xe0 },
+ 		  AARCH64_INS_LD1B,
+ 		  3,
+@@ -255,7 +256,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_B,
+ 		  0,
+ 		  false },
+-		{ "ld1h {za1v.h[w15, 7]}, p7/z, [sp]",
++		{ "ld1h {za1v.h[w15, 7]}, p7/z, [sp]", "za1v.h",
+ 		  { 0xef, 0xff, 0x5f, 0xe0 },
+ 		  AARCH64_INS_LD1H,
+ 		  3,
+@@ -264,7 +265,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_H,
+ 		  7,
+ 		  true },
+-		{ "ld1w {za3v.s[w15, 3]}, p7/z, [sp]",
++		{ "ld1w {za3v.s[w15, 3]}, p7/z, [sp]", "za3v.s",
+ 		  { 0xef, 0xff, 0x9f, 0xe0 },
+ 		  AARCH64_INS_LD1W,
+ 		  3,
+@@ -273,7 +274,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_S,
+ 		  3,
+ 		  true },
+-		{ "ld1d {za7h.d[w15, 1]}, p7/z, [sp]",
++		{ "ld1d {za7h.d[w15, 1]}, p7/z, [sp]", "za7h.d",
+ 		  { 0xef, 0x7f, 0xdf, 0xe0 },
+ 		  AARCH64_INS_LD1D,
+ 		  3,
+@@ -282,7 +283,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_D,
+ 		  1,
+ 		  false },
+-		{ "ld1q {za15v.q[w15, 0]}, p7/z, [sp]",
++		{ "ld1q {za15v.q[w15, 0]}, p7/z, [sp]", "za15v.q",
+ 		  { 0xef, 0xff, 0xdf, 0xe1 },
+ 		  AARCH64_INS_LD1Q,
+ 		  3,
+@@ -291,7 +292,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_Q,
+ 		  0,
+ 		  true },
+-		{ "fmopa za0.s, p0/m, p0/m, z0.h, z0.h",
++		{ "fmopa za0.s, p0/m, p0/m, z0.h, z0.h", "za0.s",
+ 		  { 0x00, 0x00, 0xa0, 0x81 },
+ 		  AARCH64_INS_FMOPA,
+ 		  5,
+@@ -323,6 +324,13 @@ static bool check_matrix_details(void)
+ 			fprintf(stderr, "%s: decoding failed\n", cases[i].name);
+ 			goto done;
+ 		}
++#ifndef CAPSTONE_DIET
++		if (!strstr(insn->op_str, cases[i].tile_spelling)) {
++			fprintf(stderr, "missing SME tile %s in %s\n",
++				cases[i].tile_spelling, insn->op_str);
++			goto done;
++		}
++#endif
+ 		const cs_aarch64 *detail = &insn->detail->aarch64;
+ 		const cs_aarch64_op *op = &detail->operands[0];
+ 		aarch64_sme_op_type type = cases[i].slice_reg ==

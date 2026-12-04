@@ -1,0 +1,74 @@
+{
+  "complete": true,
+  "upstream": "ARM-software/kleidiai",
+  "revision": "3447dc43ebad998cdee3ccd511d7a783a62c4446",
+  "compiler": "Homebrew clang version 18.1.8",
+  "kernels": {
+    "fp16-imatmul": {
+      "path": "kai/ukernels/matmul/imatmul_clamp_f16_f16p_f16p/kai_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa_asm.S",
+      "blob": "d6bae7c79e5e85e680c893271b4375b2655c6aa5",
+      "source_sha256": "9fac2966ed3947ce511119cee781e99ad1ea3ec2114dd1c1737e4fbfccad1ca5",
+      "text_sha256": "e38fd2892104076393b2c272fad234cb2ca87f2a088f608f748cadccce56c359",
+      "size": 568,
+      "functions": [
+        "kai_f16_from_float_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa",
+        "kai_kernel_imatmul_clamp_f16_f16p2vlx2_f16p2vlx2_2vlx2vl_sme2_mopa"
+      ]
+    },
+    "fp32-imatmul": {
+      "path": "kai/ukernels/matmul/imatmul_clamp_f32_f32p_f32p/kai_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme2_mopa_asm.S",
+      "blob": "71bcc59df4d8d21f293a5b27c21c7df752f53b91",
+      "source_sha256": "025ef1f68a50fe0d23cc77f02cdab8a49b9478e9b91e73b7fb51389b13325b62",
+      "text_sha256": "74d4c5c78c67be5f3b73f26968ee272cf70869050bb0cdc61b9b94db81c99d74",
+      "size": 764,
+      "functions": [
+        "kai_kernel_imatmul_clamp_f32_f32p2vlx1_f32p2vlx1b_2vlx2vl_sme2_mopa"
+      ]
+    },
+    "fp32-gemm": {
+      "path": "kai/ukernels/matmul/matmul_clamp_f32_f32p_f32p/kai_matmul_clamp_f32_f32p4vsx1_f32p4vsx1bf32_8vsx8vs_sme2_mopa_asm.S",
+      "blob": "ee55d2975f439d612e4965590aec2b09c6fd01da",
+      "source_sha256": "053679a10655b4f63b66f7baadfcc5c5b40752d25c71bd88d246f57576efcc1f",
+      "text_sha256": "7041d9ffe0240c88a656fb9d3b907b9a656df82a6814308ab00d34df1c022375",
+      "size": 1164,
+      "functions": [
+        "kai_kernel_matmul_clamp_f32_f32p4vsx1_f32p4vsx1bf32_8vsx8vs_sme2_mopa"
+      ]
+    },
+    "int8-gemm": {
+      "path": "kai/ukernels/matmul/matmul_clamp_qai8_qai8p_qsi8cxp/kai_matmul_clamp_qai8_qai8p4vsx4_qsi8cxp4vsx4bi32sf32_8vsx8vs_sme2_mopa_asm.S",
+      "blob": "88fc757c039ee971de708075ce0aa629ca9a4264",
+      "source_sha256": "24fe625a0a7a7c518bd23f06b213f0fcf997eaaa3c6bac92de9de4d3b1460f42",
+      "text_sha256": "c47f0924c97f59d66e9fd7b69c43c586cb7131aa0799ac780faaaeac867f0602",
+      "size": 1776,
+      "functions": [
+        "kai_kernel_matmul_clamp_qai8_qai8p4vsx4_qsi8cxp4vsx4bi32sf32_8vsx8vs_sme2_mopa"
+      ]
+    },
+    "fp16-depthwise": {
+      "path": "kai/ukernels/dwconv/dwconv_f16_f16_f16p/kai_dwconv_clamp_f16_f16_f16p1vlx1b_3x3_s1_4x4_sme2_mla_asm.S",
+      "blob": "379ec0e3ad6828c54882f5cd77e7aa54b1489539",
+      "source_sha256": "cae723f630558d058f51e52032af20a0287c4c76ec681f1bfc0432df54cd1b27",
+      "text_sha256": "87e2607c70e81fc109f313dcc2cf1c27b4680b9cc4c9044bf205cabc91531f13",
+      "size": 2380,
+      "functions": [
+        "kai_f16_from_float_dwconv_clamp_f16_f16_f16p1vlx1b_3x3_s1_4x4_sme2_mla",
+        "kai_kernel_dwconv_clamp_f16_f16_f16p1vlx1b_3x3_s1_4x4_sme2_mla"
+      ]
+    },
+    "fp32-softmax": {
+      "path": "kai/ukernels/softmax/softmax_f32_f32/kai_softmax_f32_f32_1d_sme2_asm.S",
+      "blob": "07243b7776500665007277fab3ce45a97b3ca507",
+      "source_sha256": "6bd991bfa4da25d1805ebd1b5dc85f9790ac7c38cf0c5599a1e9a6be7b35b864",
+      "text_sha256": "f0868269405a88b512123528b6d9adaa53ae522d61fdc9180fab353bf082ea64",
+      "size": 1412,
+      "functions": [
+        "kai_kernel_softmax_f32_f32_1d_sme2"
+      ]
+    }
+  },
+  "cleanup": {
+    "bytes": 522118,
+    "removed": true
+  }
+}

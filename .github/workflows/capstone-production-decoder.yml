@@ -1,7 +1,7 @@
-name: Verify PowerPC formatting on seven production GNU programs through NeverD
+name: Verify SME tile text and details through NeverD on six source-built Arm computing kernels
 on:
   push:
-    branches: [codex/ppc-product-coreutils]
+    branches: [codex/sme-neverd-kernels]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-product-coreutils-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: sme-neverd-kernels-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
