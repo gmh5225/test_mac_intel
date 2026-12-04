@@ -37,7 +37,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         images[stage]=dict(archive=sha(lib),api=sha(w/('api-'+stage)),att=sha(att),objects=objs)
         prior=images['base']['objects'];delta={n for n in objs.keys()|prior.keys() if objs.get(n)!=prior.get(n)}
-        expected={'X86Mapping.c.o','X86Module.c.o'} if stage=='correct' else {'X86Mapping.c.o'} if stage=='reference' else set()
+        expected={'X86Mapping.c.o'} if stage!='base' else set()
         assert delta==expected,(stage,delta,expected)
         if stage=='base':
             baseline_members=list(objs)

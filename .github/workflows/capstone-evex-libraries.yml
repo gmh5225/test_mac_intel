@@ -1,7 +1,7 @@
-name: Check legacy VZERO write counts on four native hosts against a corrected reference and the released PE32 decoder on complete PE and ELF programs
+name: Measure legacy vector-clear register semantics and throughput with the released Intel and AT&T executable digests
 on:
   push:
-    branches: [codex/vector-clear-release-panels]
+    branches: [codex/vector-clear-corrected-panels]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vector-clear-release-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vector-clear-corrected-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
