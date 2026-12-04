@@ -19,8 +19,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else (['RISCVInstPrinter.c.o'] if tag=='records' else [])+['X86MemoryFallback32.c.o']),(tag,delta)
+        added={'MCInstStorage.c.o'} if tag=='records' else set()
+        assert set(objs)==set(ref)|added
+        delta=sorted(k for k,v in objs.items() if ref.get(k)!=v)
+        expected={'RISCVInstPrinter.c.o'} if tag!='base' else set()
+        if tag=='records':expected.update(('cs.c.o','MCInstStorage.c.o'))
+        assert delta==sorted(expected),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)

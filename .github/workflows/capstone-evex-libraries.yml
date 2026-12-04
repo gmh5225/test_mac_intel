@@ -1,7 +1,7 @@
-name: Compare the exact combined PE32 and RISC-V release to both predecessors on real x86 and six public architectures and the iced fork
+name: Confirm mixed operand initialization gains independently of public x86 dispatch against the released RISC-V and PE32 trees across whole programs
 on:
   push:
-    branches: [codex/riscv-pe32-full-panels]
+    branches: [codex/storage-and-iced-panels]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-pe32-full-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: storage-and-iced-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
