@@ -1,62 +1,101 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 5d6ce894314158dfe6b419d86181d83b44efdb32..e59e07853a5dffc83f5552c0fee36649419c352f 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1204,6 +1204,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set(capstone_vex3_memory_output ON)
-+        set_property(SOURCE arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_SIB_TRANSFERS>")
-         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
-         if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
-index e934518c0624f24aac472f2ae1edb5f365b8a466..14899280a041703084cab01f9b142d5edeefc67b 100644
---- a/arch/X86/X86Vex3MemoryOutput.c
-+++ b/arch/X86/X86Vex3MemoryOutput.c
-@@ -10,6 +10,9 @@
- #include "X86OutputOptions.h"
- #include "X86SimpleOutput.h"
- #include "X86VexBaseMemory.h"
-+#ifdef X86_MIXED_SIB_TRANSFERS
-+#include "X86VexSibTransfer.h"
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..5567e4c9988d455229814b929908818c62d44058 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -89,6 +89,13 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
+ 		      bool wide);
+ 
++/* The long-mode reader has already classified a 2- or 3-byte VEX prefix,
++ * or a 4-byte EVEX prefix. Each writer checks its own remaining extent. */
++CAPSTONE_INTERNAL bool
++X86_writeEncodedVector64(const uint8_t *code, size_t size, cs_insn *insn,
++			 uint16_t *length, const struct X86SimpleRegister *regs,
++			 unsigned prefix);
++
+ /* The caller has identified a VEX prefix in the fixed-mode iterator. */
+ CAPSTONE_INTERNAL bool
+ X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 643d6ae35fcf03d84a41b60b3b5615303f737c78..0b9558ed553fa58f80b28553d157485d50c4c429 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -146,6 +146,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			if (code[0] == 0x62 && size >= 6 && code[5] >= 0xc0 &&
+ 			    (code[3] & 0x10))
+ 				return X86_FIXED_ROUNDED(code, insn, insn_size);
 +#endif
- #ifndef CAPSTONE_SHARED_X86_READERS
- #define X86_VEX3_ALIGNED_INDEXED_LOADS
- #include "X86VexIndexedMemory.h"
-@@ -22,9 +25,21 @@ static inline bool writeVex2MemoryMiss(cs_struct *handle, const uint8_t *code,
- 				       uint16_t *insn_size,
- 				       const struct X86SimpleRegister *regs)
- {
-+#ifdef X86_MIXED_SIB_TRANSFERS
-+	/* Both callers already checked a complete memory ModR/M. The base
-+	 * reader declines SIB addresses, so these records are disjoint. */
-+	if (X86_OUTPUT_UNSUPPORTED(handle, false))
-+		return false;
-+	if ((code[3] & 7) == 4)
-+		return size >= 5 && writeVexSibTransfer(code, size, 2, insn,
-+						       insn_size, regs);
-+	return (code[1] & 3) == 1 &&
-+	       writeVexBaseMemory(code, size, 2, insn, insn_size, regs);
-+#else
- 	return size >= 4 && code[3] < 0xc0 &&
- 	       (code[1] & 3) == 1 && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
- 	       writeVexBaseMemory(code, size, 2, insn, insn_size, regs);
-+#endif
++#ifdef X86_FIXED_VEX2
++			if (code[0] == 0xc4 || code[0] == 0x62)
++				return X86_writeEncodedVector64(
++					code, size, insn, insn_size,
++					x86_simple_registers[3],
++					code[0] == 0x62 ? 4 : 3);
+ #endif
+ 			return X86_writeVectorOutput(code, size, insn,
+ 						     insn_size,
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..45c8a88e3dd58c333645fd73253149238a1cb815 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -133,8 +133,8 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
+ 					      size, true))
+ 			return true;
+ 	}
+-	return X86_writeVectorOutput(code, size, insn, insn_size,
+-				     x86_simple_registers[3], true);
++	return X86_writeEncodedVector64(code, size, insn, insn_size,
++					x86_simple_registers[3], 2);
  }
  
- CAPSTONE_INTERNAL bool
-@@ -49,6 +64,12 @@ X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
- 		if ((code[1] & 31) == 1 && code[3] == 0x28)
- 			return writeVexIndexedOutput(code, size, insn, insn_size,
- 						     regs[3]);
-+#endif
-+#ifdef X86_MIXED_SIB_TRANSFERS
-+		if ((code[4] & 7) == 4)
-+			return (code[1] & 31) == 1 && size >= 6 &&
-+			       writeVexSibTransfer(code, size, 3, insn,
-+						   insn_size, regs[3]);
- #endif
- 		return writeVexBaseMemory(code, size, 3, insn, insn_size, regs[3]);
- 	}
+ /* The scalar plans have already declined this instruction. A single opcode
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index 89667293193c969d262c3d2af667faec2aeabe41..7f50b32c11d6c86afde69cb849f994bb18631165 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -323,6 +323,29 @@ static bool writeVexRegisterOutput(const uint8_t *code, size_t size,
+ 				    0x40 | (w << 3) | rxb, ll, regs, 3);
+ }
+ 
++static inline bool writeVexOutput(const uint8_t *code, size_t size,
++				  cs_insn *insn, uint16_t *insn_size,
++				  const struct X86SimpleRegister *regs,
++				  unsigned prefix)
++{
++	if (prefix == 2 && size >= 4 && (code[3] & 0xc7) == 5)
++		return writeVexRipLoad(code, size, insn, insn_size);
++	if (size >= prefix + 2 && code[prefix + 1] >= 0xc0)
++		return writeVexRegisterOutput(code, size, insn, insn_size,
++					      prefix);
++	return writeVexIndexedOutput(code, size, insn, insn_size, regs);
++}
++
++bool X86_writeEncodedVector64(const uint8_t *code, size_t size, cs_insn *insn,
++			      uint16_t *insn_size,
++			      const struct X86SimpleRegister *regs,
++			      unsigned prefix)
++{
++	if (prefix == 4)
++		return writeEvexOutput(code, size, insn, insn_size, regs);
++	return writeVexOutput(code, size, insn, insn_size, regs, prefix);
++}
++
+ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 			   uint16_t *insn_size,
+ 			   const struct X86SimpleRegister *regs, bool wide)
+@@ -337,13 +360,8 @@ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 						 wide);
+ 	if (code[0] == 0x62)
+ 		return writeEvexOutput(code, size, insn, insn_size, regs);
+-	if (code[0] == 0xc5 && size >= 4 && (code[3] & 0xc7) == 5)
+-		return writeVexRipLoad(code, size, insn, insn_size);
+-	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
+-	if (size >= prefix + 2 && code[prefix + 1] >= 0xc0)
+-		return writeVexRegisterOutput(code, size, insn, insn_size,
+-					      prefix);
+-	return writeVexIndexedOutput(code, size, insn, insn_size, regs);
++	return writeVexOutput(code, size, insn, insn_size, regs,
++			      code[0] == 0xc5 ? 2 : 3);
+ }
+ /* A regular base, an unmasked destination and a full 128-bit memory tuple.
+  * Indexed, absolute and RIP-relative addresses go through the ordinary reader. */

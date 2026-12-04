@@ -1,7 +1,7 @@
-name: Check VEX scalar and mask transfers at the indexed-memory fallback against full records and real PE32 and SIMD programs
+name: Compare real end-to-end effects of vector width reuse and direct register-list construction on top of indexed VEX transfers
 on:
   push:
-    branches: [codex/indexed-vex-programs]
+    branches: [codex/vector-and-access-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: indexed-vex-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vector-and-access-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
