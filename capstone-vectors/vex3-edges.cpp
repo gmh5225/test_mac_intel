@@ -40,6 +40,8 @@ int main(int argc, char **argv) {
                         cs_detail dx,dy;
                         memset(&x,0xa5,sizeof(x)); memset(&y,0xa5,sizeof(y));
                         memset(&dx,0x95,sizeof(dx)); memset(&dy,0x95,sizeof(dy));
+                        x.illegal=x.is_alias=x.usesAliasDetails=false;
+                        y.illegal=y.is_alias=y.usesAliasDetails=false;
                         x.detail=opt?&dx:nullptr; y.detail=opt?&dy:nullptr;
                         const bool ox=old.next(a.h,&pa,&la,&ia,&x);
                         const bool oy=candidate.next(b.h,&pb,&lb,&ib,&y);

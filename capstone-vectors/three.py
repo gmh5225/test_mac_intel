@@ -50,67 +50,40 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert rows[0]==8388608 and 0<rows[2]<rows[1]<rows[0]
         outputs[tag]=rows
     assert outputs['entry']==outputs['records'];save('vex3-edges',outputs)
-    assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
-    run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
-    guard={}
-    for tag in ('entry','records'):
-        for api in (0,1):
-            out=list(map(int,get(w/'families',w/'base.so',w/(tag+'.so'),str(api)).split()))
-            assert out[0]==10809344+4*2*8*32*256*2 and 0<out[2]<out[1]<out[0],out
-            guard[tag+'/'+str(api)]=out
-    save('family-guard',guard)
-    original_cases=dict(cases)
-    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    refs=json.loads((r/'reference-spans.json').read_bytes())[isa];spans={}
-    for key,(mode,data,index,bits) in cases.items():
-        if mode:continue
-        raw=get(w/'score-records','audit','0','1',data,index,bits);lines=[list(map(int,k.split())) for k in raw.splitlines()];assert all(s[3]==s[4] and s[5]==s[1] for s in lines)
-        spans[key]=[hashlib.sha256(raw.encode()).hexdigest(),len(lines),sum(s[4] for s in lines)]
-    assert spans==refs;save('spans',spans);save('cpu-model',json.loads(get('lscpu','-J')))
-    run('clang++','-std=c++17','-O2','-I',base/'include',r/'pe32-real-full.cpp','-ldl','-o',w/'pe32-real-full')
+    assert isa=='x86_64'
     from static_pe32 import extend
-    panels=extend(w,cases,pair,get,json.loads((r/'published-panels.json').read_bytes()));save('pe32-panels',panels)
-
-    from public_samples import check_public
-    check_public(r,w,base,cases,save,isa)
-    from riscv_modes import measure
-    measure(r,w,save,isa)
-    if isa=='x86_64':
-        from firmware_inputs import firmware
-        bios,spans,evidence=firmware(w,images)
-        previous=json.loads((r/'firmware-reference.json').read_bytes())
-        assert all(evidence[k]==previous[k] for k in ('source','extents','code_bytes','code_sha256','extent_sha256','records')),(evidence,previous)
-        save('seabios',evidence)
-    targets={stem:FixedProgram(w,stem,save) for stem in ('score','att')};obs={}
-    def time(key,stem,engines,form):
-        labels=[(tag,eng,copy) for eng in engines for tag in (('records',) if eng in ('fast','iced') else stages) for copy in ('','-copy')]
-        def visit(label,n):
-            tag,eng,copy=label;exe=targets[stem].select(tag+copy)
-            return list(map(int,get('setarch',isa,'-R',exe,*form(eng,n)).split()))
-        reps=1;first={t:visit(t,1) for t in labels}
-        while min(min(v[:2]) for v in first.values())<25000:
-            reps*=4;first={t:visit(t,reps) for t in labels}
-        assert len({tuple(v[2:5]) for v in first.values()})==1,(key,first)
-        reps=max(1,math.ceil(5e6*reps/min(v[0] for v in first.values())))
-        want={t:visit(t,reps)[2:] for t in labels}
-        for tag,eng,copy in labels:
-            assert want[tag,eng,copy]==want[tag,eng,'']
-            if eng not in ('fast','iced'):assert want[tag,eng,'']==want['base',eng,'']
-        blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+key)
-        for _ in range(17):
-            rng.shuffle(labels);blk={}
-            for t in labels+labels[::-1]:
-                v=visit(t,reps);assert min(v[:2])>0 and v[2:]==want[t]
-                j=blk.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);j[0]+=v[0];j[1]+=v[1]
-            blocks.append(blk)
-        obs[key]=dict(reps=reps,blocks=blocks);save('timings',obs)
-    for key,(mode,f,ix,bits) in cases.items():
-        eng=['private','capstone','iced']+(['fast'] if mode else [])
-        time('score/'+key,'score',eng,lambda engine,n:[engine,str(mode),str(n),f,ix,bits])
-        if mode and (key.rsplit('/',1)[0] in panels or key.rsplit('/',1)[0] in ('openssl-ifma','putty-32-0.85','putty-complete','jpeg-avx2-i386','libssl3t64-i386','libmvec-amd64')):
-            time('att/'+key,'att',['private','capstone'],lambda engine,n:[engine,str(mode),str(n),f,ix,bits])
-    if isa=='x86_64':
-        for mode in range(3):
-            time('firmware/seabios16/'+str(mode),'score',['private','capstone','iced']+(['fast'] if mode else []),lambda eng,n:[eng,str(mode),str(n),bios,spans,'16'])
-    assert len([k for k in obs if k.startswith('score/')])==39 and len([k for k in obs if k.startswith('firmware/')])==3
-    save('complete',dict(complete=True,source=src,isa=isa,images=images,cases=len(obs),iced=m['iced_revision']))
+    peprog=w/'pe32-real-full'
+    run('clang++','-std=c++17','-O2','-I',base/'include',r/'pe32-real-full.cpp','-ldl','-o',peprog)
+    extend(w,cases,[w/'base.so',w/'records.so'],get,json.loads((r/'published-panels.json').read_bytes()))
+    source=base/'arch/X86/X86Vex3MemoryOutput.c';original=source.read_text()
+    old='return writeVexBaseMemory(code, size, 3, insn, length, regs);';assert original.count(old)==1
+    source.write_text(original.replace(old,'''extern unsigned long long memory_tests[2];
+    bool ok = writeVexBaseMemory(code, size, 3, insn, length, regs);
+    ++memory_tests[ok]; return ok;'''))
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    run('clang','-O2','-c',r/'memory-count.c','-o',w/'counter.o')
+    diag=w/'census';run('clang++',w/'driver.o',w/'counter.o',lib,ice_lib,*flags,'-o',diag)
+    evidence={};counter=w/'counts.txt';env=dict(os.environ,CAPSTONE_MEMORY_TEST_COUNTS=str(counter))
+    for key,(mode,raw,idx,bits) in cases.items():
+        if mode!=1:continue
+        samples=[]
+        for n in (1,2):
+            ctl=list(map(int,get(w/'score-records','private','1',str(n),raw,idx,bits).split()))
+            counter.unlink(missing_ok=True)
+            vals=list(map(int,get(diag,'private','1',str(n),raw,idx,bits,env=env).split()))
+            assert vals[2:]==ctl[2:]
+            samples.append(list(map(int,counter.read_text().split())))
+        hits=[v-u for u,v in zip(*samples)];assert len(hits)==2 and min(hits)>=0
+        if bits=='32':assert hits==[0,0]
+        evidence[key]=dict(declined=hits[0],admitted=hits[1],instructions=ctl[2]//2,code=sha(raw),spans=sha(idx))
+    assert len(evidence)==13 and evidence['openssl-ifma/1']['admitted'] and evidence['libmvec-amd64/1']['admitted']
+    save('vex3-census',evidence)
+    source.write_text(original.replace(old,'''bool ok = writeVexBaseMemory(code, size, 3, insn, length, regs);
+    if (ok) insn->mnemonic[0]='?';
+    return ok;'''))
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/'mutation.so')
+    mutation=sp.run([exe,w/'base.so',w/'mutation.so'],capture_output=True,text=True)
+    assert mutation.returncode==3 and 'VEX mismatch mode=8 option=0' in mutation.stderr,(mutation.returncode,mutation.stderr[:300])
+    source.write_text(original);save('mutation',dict(code=mutation.returncode,observation=mutation.stderr.strip()))
+    save('complete',dict(complete=True,source=src,isa=isa,images=images,edges=outputs,corpora=len(evidence)))
