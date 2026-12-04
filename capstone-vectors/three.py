@@ -6,24 +6,27 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
     def get(*a):return sp.check_output(a,text=True).strip()
     rd=lambda f:json.loads(f.read_bytes());sha=lambda raw:hashlib.sha256(raw).hexdigest()
     src=rd(r/'source.json');control=rd(r/'base-images.json')['x86_64'];images={};evidence={};assert platform.machine()=='x86_64'
-    for stage in ('base','records'):
-        if stage=='records':
-            raw=(r/'records.patch').read_bytes();assert sha(raw)==src[stage]['sha256'];run('git','-C',base,'apply','--index',r/'records.patch');run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    for stage in ('base','control','records'):
+        if stage!='base':
+            if stage=='records':run('git','-C',base,'apply','--index','--reverse',r/'control.patch')
+            raw=(r/(stage+'.patch')).read_bytes();assert sha(raw)==src[stage]['sha256'];run('git','-C',base,'apply','--index',r/(stage+'.patch'));run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         assert get('git','-C',base,'write-tree')==src[stage]['tree']
         objs={name:sha(sp.check_output(['ar','p',lib,name])) for name in get('ar','t',lib).splitlines()}
         if stage=='base':old=objs
         changed=sorted(k for k in objs if objs[k]!=old[k]);assert objs.keys()==old.keys()
-        assert changed==(['X86Sse64Output.c.o'] if stage=='records' else []),changed
+        assert changed==(['X86Sse64Output.c.o'] if stage!='base' else []),changed
         obj=w/(stage+'.o');obj.write_bytes(sp.check_output(['ar','p',lib,'X86Sse64Output.c.o']));facts=dict(table=[l.strip() for l in get('nm','-aS',obj).splitlines() if 'x86_memory_immediate_rows' in l])
-        assert len(facts['table'])==int(stage=='records'),facts;save('object-'+stage,facts)
+        assert len(facts['table'])==int(stage!='base'),facts;save('object-'+stage,facts)
         exe=w/('score-'+stage);run('clang++',w/'driver.o',lib,ice,*flags,'-o',exe);shutil.copy2(exe,w/(exe.name+'-copy'))
         images[stage]=dict(archive=sha(lib.read_bytes()),score=sha(exe.read_bytes()),changed=changed,object=sha(obj.read_bytes()));save('images',images)
         if stage=='base':assert images[stage]['archive']==control['archive'] and images[stage]['score']==control['score']
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'.so'))
         from census import count
         _,section,index,_=cases['libmvec-amd64/1'];count(r,w,base,build,lib,stage,images[stage],save,(section,index))
+    from elf_control import matched
+    matched(w,save)
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'real-full.cpp','-ldl','-o',w/'real-check')
-    samples=('openssl-ifma','openssl-expanded','libmvec-amd64','jpeg-avx2-i386','libssl3t64-i386','putty-32-0.85','putty-64-0.85')
+    samples=('openssl-ifma','libmvec-amd64','jpeg-avx2-i386','putty-32-0.85','putty-64-0.85')
     for k in samples:
         _,f,ix,bits=cases[k+'/0'];evidence[k]=dict(text=sha(f.read_bytes()),spans=sha(ix.read_bytes()),compare=[])
         for mode in range(8):
@@ -32,7 +35,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
     for k in samples:
         for mode in range(3):
             _,f,ix,bits=cases[k+'/'+str(mode)];peer='fast' if mode else 'iced'
-            tags=[(t,s,'private') for t in ('base','records') for s in ('','-copy')]+[('records',s,peer) for s in ('','-copy')]
+            tags=[(t,s,'private') for t in ('base','control','records') for s in ('','-copy')]
             def visit(item,n):
                 t,s,eng=item;v=list(map(int,get('setarch','x86_64','-R',fp.select(t+s),eng,str(mode),str(n),f,ix,bits).split()));assert len(v)>=3 and min(v[:3])>0;return v
             first=[visit(t,1) for t in tags];n=max(1,math.ceil(8e6/min(v[0] for v in first)));expected={tag:visit(tag,n)[2:] for tag in tags}

@@ -11,5 +11,11 @@
     "commit": "5cbfa585d2ef3d0269f653b2e91799eea24fcd98",
     "tree": "15d767e8e9d30d59cfc8fcfbc5522090934dd226",
     "sha256": "3d4fd78caabdf68d082f28563bdbc90e272e9d59b13b4f0203db18bc82c28742"
+  },
+  "control": {
+    "parent": "ea4b7ce4cebd3fc3453c47dc5456dd117fa581fc",
+    "commit": "ada54b97f12df5db06de93c1fb44010d933a5aa9",
+    "tree": "d1b2f2bd4ea78e386db501da9dbb2d3d5fba25b4",
+    "sha256": "01bbfde13d50f4fc644a1f7e5bf59cf5e9d1c2197a687b3069f8db27ff59814e"
   }
 }

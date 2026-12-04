@@ -1,7 +1,7 @@
-name: Measure opcode-indexed AMD64 memory immediates and verify the full-decoder work removed in actual libmvec
+name: Isolate three AMD64 formatter table bytes from executable layout and measure native scan and complete records on real programs
 on:
   push:
-    branches: [codex/libmvec-memory-dispatch]
+    branches: [codex/libmvec-dispatch-cause]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: libmvec-memory-dispatch-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: libmvec-dispatch-cause-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
