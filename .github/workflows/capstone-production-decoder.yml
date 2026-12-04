@@ -1,7 +1,7 @@
-name: Verify real NeverD output and throughput with the updated RISC-V baseline, the host-specific operand initializer and AMD64 prefix dispatch
+name: Run the exact four-way NeverD build from source for CORE-V reserved operands and mixed operand initialization, with native output and register checks
 on:
   push:
-    branches: [codex/neverd-output-and-storage]
+    branches: [codex/neverd-corev-and-initialization]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 1172ce62fea1937c9a212310b4e8adcf72296f08
+          ref: 8c81b7b95289ddb7cd840d8bd80053ef5348079b
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-output-and-storage-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-corev-and-initialization-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
