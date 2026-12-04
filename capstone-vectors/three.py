@@ -65,7 +65,13 @@ def group(r,w,base,build,lib,rust_lib,flags,save,manifest,cases):
     cexe=w/'train-capstone';capi=w/'train-public'
     link(cexe,c_inst,rust_lib,['-fprofile-generate='+str(c_raw)])
     link_api(capi,c_inst,['-fprofile-generate='+str(c_raw)])
-    rexe=w/'train-iced';link(rexe,ref,build_rust('-Cprofile-generate='+str(r_raw)))
+    rust_intr=build_rust('-Cprofile-generate='+str(r_raw))
+    profiler,=Path(get('rustc','--print','target-libdir')).glob('libprofiler_builtins-*.rlib')
+    rexe=w/'train-iced'
+    # The C++ driver provides main. Link the runtime shipped with this rustc,
+    # selecting its initialization hook even on a purely counter-based profile.
+    link(rexe,ref,rust_intr,['-Wl,-u,__llvm_profile_runtime',profiler])
+    save('profile-runtime',dict(rust_archive=profiler.name,sha256=sha(profiler)))
     traces={}
     for row in train:
         name=row['name'];bits=32 if row['arch']=='i386' else 64
@@ -73,7 +79,7 @@ def group(r,w,base,build,lib,rust_lib,flags,save,manifest,cases):
             for engine in (('capstone','private','iced','fast') if mode else ('capstone','private','iced')):
                 args=[engine,mode,2,w/(name+'.text'),w/(name+'.ranges'),bits]
                 selected=cexe if engine in ('private','capstone') else rexe
-                val=visit(selected,args)[2:];assert val==visit(original,args)[2:]
+                val=list(map(int,get('setarch',platform.machine(),'-R',selected,*map(str,args),env=dict(os.environ,LLVM_PROFILE_FILE=str((c_raw if selected==cexe else r_raw)/'%m.profraw'))).split()))[2:];assert val==visit(original,args)[2:]
                 traces[name+'/'+engine+'/'+str(mode)]=val
     for row in public:
         if row['command']!='sort':continue

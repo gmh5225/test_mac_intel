@@ -1,7 +1,7 @@
-name: Train Capstone and iced separately on identical independent x86 programs and test both optimized engines plus five non-x86 backends
+name: Train Capstone and iced with their matching profile runtimes and compare independent held-out program throughput
 on:
   push:
-    branches: [codex/independent-profile-guided-compiler]
+    branches: [codex/matched-compiler-profiles]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: independent-profile-guided-compiler-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: matched-compiler-profiles-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
