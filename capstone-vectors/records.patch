@@ -1,38 +1,42 @@
-diff --git a/cs.c b/cs.c
-index 8d88feab0761dff4904e7a932c8c1fa0d3cee3f8..e059ddd8f9535823d531aab8632cf05cfcd1848d 100644
---- a/cs.c
-+++ b/cs.c
-@@ -1047,25 +1047,23 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
- 		insn->mnemonic[off] = c == '|' ? ' ' : c;
- 		off++;
- 	}
-+	const char *operands = CS_SPLIT_TEXT + off;
- 	/* Generated printers commonly separate the first operand with one tab. */
--	if (CS_SPLIT_TEXT[off] == '\t' &&
--	    (unsigned char)CS_SPLIT_TEXT[off + 1] > ' ') {
--		off++;
-+	if (*operands == '\t' && (unsigned char)operands[1] > ' ') {
-+		operands++;
- 	} else {
--		while (CS_SPLIT_TEXT[off] && CS_SPLIT_TEXT[off] != ' ' &&
--		       CS_SPLIT_TEXT[off] != '\t')
--			off++;
--		while (CS_SPLIT_TEXT[off] == ' ' || CS_SPLIT_TEXT[off] == '\t')
--			off++;
-+		while (*operands && *operands != ' ' && *operands != '\t')
-+			operands++;
-+		while (*operands == ' ' || *operands == '\t')
-+			operands++;
- 	}
--	const char *operands = CS_SPLIT_TEXT + off;
- 	if (stream_length_valid) {
- #ifdef CS_MIPS_VISIBLE_OPERANDS
- 		/* MIPS can remove the MIPS16 comment or a '$' after printing.
- 		 * Both edits shorten the visible string without moving the cursor. */
- 		const size_t extent = strlen(operands);
- #else
--		const size_t extent = OS->index - off;
-+		const size_t extent = OS->index - (size_t)(operands - CS_SPLIT_TEXT);
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index f511941df1b2498a1ff1897fff2815ed9ccea840..9478f787e9eb7a2864d8534e49e25b556f722853 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -60,14 +60,33 @@ static inline bool X86_customRecordCallbacks(const cs_struct *handle)
+ 	 (handle)->printer != X86_Intel_printInst || \
+ 	 (handle)->post_printer != X86_postprinter)
  #endif
- 		const size_t length = MIN(extent, sizeof(insn->op_str) - 1);
- 		if (length > 32) {
++#ifdef X86_COMPARE_OUTPUT_FIELDS
++/* A single load covers the adjacent immediate policy and syntax on little-endian x86. */
++static inline bool X86_customNumberOrSyntax(const cs_struct *handle)
++{
++	uint64_t options;
++	_Static_assert(sizeof(handle->imm_unsigned) == 4 && sizeof(handle->syntax) == 4 &&
++			       offsetof(cs_struct, syntax) == offsetof(cs_struct, imm_unsigned) + 4,
++		       "x86 syntax option layout");
++	__builtin_memcpy(&options, (const char *)handle + offsetof(cs_struct, imm_unsigned),
++			 sizeof(options));
++	return options != ((uint64_t)CS_OPT_SYNTAX_INTEL << 32) &&
++	       options != ((uint64_t)CS_OPT_SYNTAX_DEFAULT << 32);
++}
++#define X86_CUSTOM_FORMAT_OPTIONS(handle) \
++	(X86_customNumberOrSyntax(handle) || (handle)->mnem_list || (handle)->doing_mem)
++#else
++#define X86_CUSTOM_FORMAT_OPTIONS(handle) \
++	((handle)->imm_unsigned || \
++	 (handle)->mnem_list || (handle)->doing_mem || \
++	 ((handle)->syntax != CS_OPT_SYNTAX_INTEL && \
++	  (handle)->syntax != CS_OPT_SYNTAX_DEFAULT))
++#endif
+ 
+ /* Keep the mode, option and callback checks in a single short-circuit chain
+  * in both instantiations of the scalar writer. */
+ #define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
+-	((mode_mismatch) || (handle)->no_text || (handle)->imm_unsigned || \
+-	 (handle)->mnem_list || (handle)->doing_mem || \
+-	 ((handle)->syntax != CS_OPT_SYNTAX_INTEL && \
+-	  (handle)->syntax != CS_OPT_SYNTAX_DEFAULT) || \
++	((mode_mismatch) || (handle)->no_text || X86_CUSTOM_FORMAT_OPTIONS(handle) || \
+ 	 (handle)->disasm != X86_getInstruction || \
+ 	 X86_CUSTOM_RECORD_CALLBACKS(handle) || \
+ 	 cs_vsnprintf != cs_default_vsnprintf)

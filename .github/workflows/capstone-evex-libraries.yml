@@ -1,7 +1,7 @@
-name: Test public single-tab splitting against the exact RISC-V release-candidate baseline on real binaries
+name: Test paired live callbacks and immediate policy in x86 fixed text and detail on complete real programs
 on:
   push:
-    branches: [codex/single-tab-real-programs]
+    branches: [codex/x86-live-field-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: single-tab-real-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: x86-live-field-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
