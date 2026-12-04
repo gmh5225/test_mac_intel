@@ -1,7 +1,7 @@
-name: Measure selected absolute-offset and opcode-register readers on complete PE32, firmware and SIMD programs
+name: Count actual selected operand reader costs on CPython PE32, SeaBIOS and AT&T IFMA with the exact timed executables
 on:
   push:
-    branches: [codex/selected-operand-programs]
+    branches: [codex/selected-operand-executed-cost]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: selected-operand-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: selected-operand-executed-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
