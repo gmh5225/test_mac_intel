@@ -58,6 +58,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':assert img['att']==control['att'] and img['api']==control['api']
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     assert isa=='x86_64'
-    from phase import measure
-    measure(r,w,save,cases,images)
+    from placement import test
+    test(r,w,base,lib,ice_lib,flags,save,cases,images)
     save('complete',dict(complete=True,source=src,images=images))
