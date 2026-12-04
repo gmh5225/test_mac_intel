@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        required={'base': [], 'entry': ['X86Sse64Output.c.o', 'X86Vex3MemoryOutput.c.o'], 'records': ['X86Sse64Output.c.o', 'X86VectorFallback64.c.o', 'X86Vex3MemoryOutput.c.o']}
+        required={'base':[], 'entry':['X86MemoryFallback32.c.o'], 'records':['X86MemoryFallback32.c.o']}
         assert set(ref)==set(objs)
         delta=sorted(n for n in objs if objs[n]!=ref[n]);assert delta==required[tag],(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
@@ -42,14 +42,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                         symbols[sym.name]=[sym['st_value'],sym['st_size']]
                 layout[stem]=dict(sections=sections,symbols=symbols)
         save('loaded-'+tag,layout)
+        exe=w/('sse32-edges-'+tag);run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'sse32-edges.c',lib,'-lm','-o',exe)
+        count=int(get(exe));assert count==4839840;save('sse32-'+tag,dict(comparisons=count))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-    exe=w/'vex3-edges';run('clang++','-std=c++17','-O2','-I',base/'include',r/'vex3-edges.cpp','-ldl','-o',exe)
-    outputs={}
-    for tag in ('entry','records'):
-        rows=list(map(int,get(exe,w/'base.so',w/(tag+'.so')).split()))
-        assert rows[0]==8388608 and 0<rows[2]<rows[1]<rows[0]
-        outputs[tag]=rows
-    assert outputs['entry']==outputs['records'];save('vex3-edges',outputs)
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}
