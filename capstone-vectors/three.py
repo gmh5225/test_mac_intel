@@ -20,12 +20,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['ARMFormattedChar.c.o','ARMInstPrinter.c.o'] if tag=='records' and isa=='x86_64' else []),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert ({'cs.c.o','X86DisassemblerDecoder.c.o'}<=set(delta) if tag=='records' else not delta),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
+        if tag=='base':assert img['api']==control['api']
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     original_cases=dict(cases)
@@ -39,6 +40,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'pe32-real-full.cpp','-ldl','-o',w/'pe32-real-full')
     from static_pe32 import extend
     panels=extend(w,cases,pair,get,json.loads((r/'published-panels.json').read_bytes()));save('pe32-panels',panels)
+    run('clang++','-std=c++17','-O2','-I',base/'include',r/'compare.cpp','-ldl','-o',w/'option-compare')
+    options=json.loads(get(w/'option-compare',*pair,'options'));assert options['records']==28375 and options['callback_events']==6
+    save('options',options)
+    from public_samples import check_public
+    check_public(r,w,base,cases,save,isa)
+
 
     if isa=='x86_64':
         from firmware_inputs import firmware

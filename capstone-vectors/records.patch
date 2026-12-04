@@ -1,156 +1,130 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f86fd189ebc7af59a2b3d17696f264899c3ae16a..b1aaa5addaa401788665af441ce2624e0a9d171b 100644
+index b1aaa5addaa401788665af441ce2624e0a9d171b..c36b6d95c4381d4d650f6a63c8a3a9c4cd4d4419 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -183,6 +183,11 @@ elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV")
-        AND NOT CAPSTONE_BUILD_DIET)
-         add_compile_definitions(CAPSTONE_ARM_FORMAT_PUNCTUATION_X64)
-         set(capstone_arm_char_source arch/ARM/ARMFormattedChar.c)
-+        if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
-+           AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19)
-+            set_property(SOURCE arch/ARM/ARMInstPrinter.c arch/ARM/ARMFormattedChar.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_NUMBER>")
+@@ -1202,6 +1202,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
++        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_X86_ATT_DISABLE AND
++           NOT CAPSTONE_OSXKERNEL_SUPPORT AND CMAKE_BUILD_TYPE STREQUAL "Release")
++            set(capstone_mixed_static_iterator ON)
 +        endif()
+         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
+         if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+@@ -1304,7 +1308,7 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
      endif()
-     # Linux x86-64 retains its inlined initialization for MIPS text throughput.
-     if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_SIZEOF_VOID_P EQUAL 8
-@@ -205,6 +210,10 @@ if(capstone_enabled_architectures STREQUAL "ARM")
-        AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-         set_property(SOURCE arch/ARM/ARMInstPrinter.c arch/ARM/ARMMapping.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_INLINE_ALIAS_DETAILS>")
-+        if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS)
-+            set_property(SOURCE arch/ARM/ARMInstPrinter.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_SUFFIX>")
-+        endif()
-         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
-             set_property(SOURCE arch/ARM/ARMInstPrinter.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_CONDITION_WIDTH>")
-diff --git a/arch/ARM/ARMFormattedChar.c b/arch/ARM/ARMFormattedChar.c
-index 588a22f20aab09a5a4ffeadd9da8484a017b4d11..3e70bc52bdfe9d0966cf339f51005f48b91e5894 100644
---- a/arch/ARM/ARMFormattedChar.c
-+++ b/arch/ARM/ARMFormattedChar.c
-@@ -19,3 +19,22 @@ void ARM_formatChar(SStream *O, const char *fmt, ...)
- 		SStream_concat(O, fmt, literal);
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+-    if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
++    if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR capstone_mixed_static_iterator OR
+        (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_C_COMPILER_ID MATCHES "Clang"
+         AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
+@@ -1314,7 +1318,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         elseif(capstone_mixed_shared_readers)
+             set_target_properties(capstone_x86_iter32 capstone_x86_iter64 capstone_x86_native
+                 PROPERTIES C_VISIBILITY_PRESET hidden)
+-            target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_SHARED_X86_READERS)
++            target_compile_definitions(capstone_build_settings INTERFACE
++                CAPSTONE_SHARED_X86_READERS CAPSTONE_X86_ITERATOR_SELECTION)
++        elseif(capstone_mixed_static_iterator)
++            # The public iterator can use the same option-selected records as the shared library.
++            target_compile_definitions(capstone_build_settings INTERFACE
++                CAPSTONE_STATIC_X86_READERS CAPSTONE_X86_ITERATOR_SELECTION)
+         else()
+             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
+         endif()
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..d9e35210132c457ac7c1cacfca4fd9e9557453cd 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3755,7 +3755,7 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+ #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
+-#elif defined(CS_X86_SHARED_ITERATOR)
++#elif defined(CS_X86_SELECTED_ITERATOR)
+ #define CS_PUBLIC_ITER_SELECT
+ #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+ #define CS_PUBLIC_FIXED_RECORD
+diff --git a/cs.c b/cs.c
+index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..193be0b01abcc671a2a7ef8fab0b017eb8d0f2a8 100644
+--- a/cs.c
++++ b/cs.c
+@@ -856,7 +856,7 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
+ 	}
  }
+ 
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_SELECTED_ITERATOR
+ static void select_iter_record(cs_struct *handle);
+ #else
+ #define select_iter_record(handle) ((void)0)
+@@ -984,7 +984,7 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
+ 
+ #include "cs_disasm_internal.h"
+ 
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_SELECTED_ITERATOR
+ /* The public iterator uses the same output route until an option changes.
+  * The record reader owns operand checks and the iterator owns cursor updates. */
+ static void select_iter_record(cs_struct *handle)
+@@ -1154,7 +1154,7 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 	MCInst mci;
+ #ifdef CAPSTONE_HAS_X86
+ 	if (handle->arch == CS_ARCH_X86) {
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SELECTED_ITERATOR)
+ 		if (request == CS_RECORD_PUBLIC_ITER && !handle->no_text) {
+ 			if (handle->mode == CS_MODE_32)
+ 				return X86_decodeFixedRecord32(handle, code, size,
+@@ -1574,7 +1574,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
+ 		return CS_ERR_ARCH;
+ 
+ 	const cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_SELECTED_ITERATOR
+ 	if (result == CS_ERR_OK && (type == CS_OPT_MODE || type == CS_OPT_SYNTAX))
+ 		select_iter_record(handle);
  #endif
-+
-+#ifdef ARM_FORMATTED_IMM12_CALL
-+__attribute__((section(".cs_arm_offset_number")))
-+void ARM_printImm12OffsetNumber(SStream *O, int32_t offset)
-+{
-+	if (offset < 0 || offset > 0xfff || O->is_closed || O->markup_stream ||
-+	    O->index > sizeof(O->buffer) - sizeof("#0xfff") ||
-+	    cs_vsnprintf != cs_default_vsnprintf) {
-+		printInt32Bang(O, offset);
-+		return;
-+	}
-+
-+	char *out = O->buffer + O->index;
-+	*out++ = '#';
-+	out = ARM_writeImm12Digits(out, offset);
-+	*out = '\0';
-+	O->index = (size_t)(out - O->buffer);
-+}
-+#endif
-diff --git a/arch/ARM/ARMInstPrinter.c b/arch/ARM/ARMInstPrinter.c
-index 8fb721877db2db9798f9030791b18782a2caf5a8..61b4118c5ddb6e66f0f70bebaa82a4931f05b985 100644
---- a/arch/ARM/ARMInstPrinter.c
-+++ b/arch/ARM/ARMInstPrinter.c
-@@ -1128,17 +1128,19 @@ static inline void printT2SOOperand(MCInst *MI, unsigned OpNum, SStream *O)
- 		printRegName(O, MCOperand_getReg(MO1)); \
- \
- 		int32_t OffImm = (int32_t)MCOperand_getImm(MO2); \
-+		if (ARM_printPositiveImm12End(O, OffImm)) \
-+			return; \
- 		bool isSub = OffImm < 0; \
- \
- 		if (OffImm == INT32_MIN) \
- 			OffImm = 0; \
- 		if (isSub) { \
- 			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
--			printInt32Bang(O, OffImm); \
-+			ARM_printImm12OffsetNumber(O, OffImm); \
- 			SStream_concat0(O, markup(">")); \
- 		} else if (AlwaysPrintImm0 || OffImm > 0) { \
- 			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
--			printInt32Bang(O, OffImm); \
-+			ARM_printImm12OffsetNumber(O, OffImm); \
- 			SStream_concat0(O, markup(">")); \
- 		} \
- 		ARM_printFormattedChar(O, "]"); \
-diff --git a/arch/ARM/ARMMapping.h b/arch/ARM/ARMMapping.h
-index 66d2fa9c9bafc09fa14db51dc5f7a1e4c8aa0f70..29f6303d402069d43097cb4a513529a1ff7067af 100644
---- a/arch/ARM/ARMMapping.h
-+++ b/arch/ARM/ARMMapping.h
-@@ -47,6 +47,58 @@ CAPSTONE_INTERNAL void ARM_formatChar(SStream *O, const char *fmt, ...);
- #define ARM_printFormattedChar(O, literal) SStream_concat((O), "%s", (literal))
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index c06da70532ece0bfcd20d9dee53b8e35431445a3..c41f3fb90f348b6c4a5ffdded909af9ab5cc22f3 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -29,7 +29,7 @@ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
+ #endif
+ /* The public iterator can enter a fixed x86 reader once. Misses from that
+  * reader call the same full decoder with the ordinary iterator request. */
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SELECTED_ITERATOR)
+ typedef uint8_t cs_record_request;
+ enum { CS_RECORD_PUBLIC_ITER = 2 };
+ #else
+diff --git a/cs_priv.h b/cs_priv.h
+index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..a57ac541bde35cbab01e6f89fa1604ecccc34b86 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -108,10 +108,10 @@ typedef struct insn_map {
+ #endif
+ } insn_map;
+ 
+-#if defined(CAPSTONE_SHARED_X86_READERS) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++#if defined(CAPSTONE_X86_ITERATOR_SELECTION) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+-#define CS_X86_SHARED_ITERATOR
++#define CS_X86_SELECTED_ITERATOR
+ enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
  #endif
  
-+#if (defined(CAPSTONE_ARM_IMM12_SUFFIX) || defined(CAPSTONE_ARM_IMM12_NUMBER)) && \
-+	defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_DIET) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-+	!defined(_WIN32_WCE) && HEX_THRESHOLD == 9
-+/* The caller has reserved five bytes for the digits of an unsigned imm12. */
-+static inline char *ARM_writeImm12Digits(char *out, int32_t value)
-+{
-+	static const char digits[] = "0123456789abcdef";
-+	if (value <= HEX_THRESHOLD) {
-+		*out++ = (char)('0' + value);
-+	} else {
-+		*out++ = '0';
-+		*out++ = 'x';
-+		if (value >= 0x100)
-+			*out++ = digits[value >> 8];
-+		if (value >= 0x10)
-+			*out++ = digits[(value >> 4) & 15];
-+		*out++ = digits[value & 15];
-+	}
-+	return out;
-+}
-+#define ARM_HAS_IMM12_DIGITS
-+#endif
-+
-+#if defined(CAPSTONE_ARM_IMM12_SUFFIX) && defined(ARM_HAS_IMM12_DIGITS)
-+static inline bool ARM_printPositiveImm12End(SStream *O, int32_t offset)
-+{
-+	if (offset <= 0 || offset > 0xfff || O->is_closed || O->markup_stream ||
-+	    O->index > sizeof(O->buffer) - sizeof(", #0xfff]") ||
-+	    cs_vsnprintf != cs_default_vsnprintf || getUseMarkup())
-+		return false;
-+
-+	char *out = O->buffer + O->index;
-+	memcpy(out, ", #", 3);
-+	out = ARM_writeImm12Digits(out + 3, offset);
-+	*out++ = ']';
-+	*out = '\0';
-+	O->index = (size_t)(out - O->buffer);
-+	return true;
-+}
-+#else
-+#define ARM_printPositiveImm12End(O, offset) false
-+#endif
-+
-+#if defined(CAPSTONE_ARM_IMM12_NUMBER) && defined(ARM_FORMATTED_CHAR_CALL) && \
-+	defined(ARM_HAS_IMM12_DIGITS)
-+#define ARM_FORMATTED_IMM12_CALL
-+CAPSTONE_INTERNAL void ARM_printImm12OffsetNumber(SStream *O, int32_t offset);
-+#else
-+#define ARM_printImm12OffsetNumber printInt32Bang
-+#endif
-+
- /* A disabled markup tag contributes no text. A callback can observe
-  * even an empty argument, and a markup stream can close a pending tag. */
- #if defined(CAPSTONE_ARM_AARCH64_MIPS_X86) && defined(__linux__) && \
-diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-index 544adc974779e44f1b1eb591c96ceb9fbbeda03c..69bb02f0d87366b73184a773466dcd66b2d9d6f0 100644
---- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-+++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-@@ -2984,7 +2984,7 @@
-     },
-     "DEFINE_printAddrModeImm12Operand": {
-       "apply_type": "OLD",
--      "old_hash": "d65168522e78b52c4939bf8ef9542d945a74c196ac05c6a635cfa69f7f598b0d",
-+      "old_hash": "0ff8f0d313429b64b0e43b44dc2d10dd5e546e477a7ca2047da493a2874192eb",
-       "new_hash": "bb85af44108007e3ef0cb1d8d420db0cb89424682cfdfd197f2c9114e0da2698",
-       "edit": ""
-     },
+@@ -149,7 +149,7 @@ struct cs_struct {
+ 	bool no_text; // CS_OPT_TEXT is off: instructions are not printed
+ 	bool skipdata; // set this to True if we skip data when disassembling
+ 	uint8_t skipdata_size; // how many bytes to skip
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_SELECTED_ITERATOR
+ 	uint8_t iter_record;
+ #endif
+ 	cs_opt_skipdata skipdata_setup; // user-defined skipdata setup
