@@ -1,7 +1,7 @@
-name: Retest native x86 and AArch64 formatters directly on the published Capstone next and NeverD dev revisions
+name: Compare complete text sections of seven real i386 PE extensions and seven AArch64 programs on the published parent
 on:
   push:
-    branches: [codex/release-real-formatter-panel]
+    branches: [codex/release-pe32-and-aarch64-holdout]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: release-real-formatter-panel-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: release-pe32-and-aarch64-holdout-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
