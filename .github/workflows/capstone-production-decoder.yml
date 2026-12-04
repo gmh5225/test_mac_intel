@@ -1,7 +1,7 @@
-name: Verify RISC-V printer initialization on NeverD dev with identical controls and from-source LLVM on x86-64 and ARM64
+name: Verify full-width prefixed number formatting in production NeverD builds with current LLVM source on x86 and ARM64
 on:
   push:
-    branches: [codex/neverd-riscv-printer]
+    branches: [codex/neverd-prefixed-number]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 0fffe91a927863ad9acb337aa0f20db82d1b4ed1
+          ref: bd7776b1e928019d55e7981044a4e9c4328f7634
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-riscv-printer-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-prefixed-number-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
