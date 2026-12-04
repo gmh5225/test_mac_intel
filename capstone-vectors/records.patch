@@ -1,47 +1,26 @@
-diff --git a/SStream.c b/SStream.c
-index cca4075a242256bf233279179a24fd826718e376..c4e90348673621993ce25abf08be96b9836609cc 100644
---- a/SStream.c
-+++ b/SStream.c
-@@ -643,26 +643,25 @@ void printUInt32Bang(SStream *ss, uint32_t val)
- #if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
- 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
- 	!defined(_WIN32_WCE) && HEX_THRESHOLD == 9
--	/* The default formatter spells a 12-bit immediate in at most six bytes. */
--	if (val <= 0xfff && cs_vsnprintf == cs_default_vsnprintf &&
--	    ss->index <= sizeof(ss->buffer) - sizeof("#0xfff") &&
--	    !(ss->markup_stream && ss->prefixed_by_markup)) {
--		char *out = ss->buffer + ss->index;
--		*out++ = '#';
-+	/* Without operand markup the prefix and magnitude form one string. */
-+	if (cs_vsnprintf == cs_default_vsnprintf &&
-+	    !(ss->markup_stream && ss->prefixed_by_markup) &&
-+	    ss->index < sizeof(ss->buffer) - 1) {
-+		char number[sizeof("#0xffffffff") - 1];
-+		char *end = number + sizeof(number);
-+		char *out = end;
- 		if (val <= HEX_THRESHOLD) {
--			*out++ = (char)('0' + val);
-+			*--out = (char)('0' + val);
- 		} else {
--			static const char hex[] = "0123456789abcdef";
--			*out++ = '0';
--			*out++ = 'x';
--			if (val >= 0x100)
--				*out++ = hex[val >> 8];
--			if (val >= 0x10)
--				*out++ = hex[(val >> 4) & 15];
--			*out++ = hex[val & 15];
-+			do {
-+				*--out = "0123456789abcdef"[val & 15];
-+				val >>= 4;
-+			} while (val);
-+			*--out = 'x';
-+			*--out = '0';
- 		}
--		*out = '\0';
--		ss->index = (size_t)(out - ss->buffer);
-+		*--out = '#';
-+		SStream_concat_raw(ss, out, (size_t)(end - out));
- 		return;
- 	}
- #endif
+diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
+index b6b3a1479ce63fde5187891a743812166b319bd0..ace4663fcc096884caee361e4d5d13d3f752aae7 100644
+--- a/arch/AArch64/AArch64InstPrinter.c
++++ b/arch/AArch64/AArch64InstPrinter.c
+@@ -1134,7 +1134,7 @@ void printAddSubImm(MCInst *MI, unsigned OpNum, SStream *O)
+ 		unsigned Shift = AArch64_AM_getShiftValue(
+ 			MCOperand_getImm(MCInst_getOperand(MI, (OpNum + 1))));
+ 		SStream_concat(O, "%s", markup("<imm:"));
+-		printUInt32Bang(O, (Val));
++		SStream_concatUImm32(O, (Val));
+ 		SStream_concat0(O, markup(">"));
+ 		if (Shift != 0) {
+ 			printShifter(MI, OpNum + 1, O);
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+index f2b609fc592d58c7732ee1658a39e50ad62980f7..37fa007f3b6218ae2f13806966a49fecc6de1d23 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
++++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+@@ -316,7 +316,7 @@
+     },
+     "printAddSubImm": {
+       "apply_type": "OLD",
+-      "old_hash": "0ec508ed20c61a37c2f9a990c3b74675cc523450ca27a353106fd0531a56979e",
++      "old_hash": "d79446ef3bdfbde66be3961a1a40f0760e5a386e92bd31219ed4df0bbe9fd69d",
+       "new_hash": "a9326a2ac2a9fb289a45aac83efdb3869581da304f08c1e99706b5ce23a7ec33",
+       "edit": ""
+     },
