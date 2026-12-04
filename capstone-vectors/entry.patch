@@ -1,68 +1,82 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index b1aaa5addaa401788665af441ce2624e0a9d171b..0373b4fd496ac9f2169737dca8d64da7e3f8adb8 100644
+index 5d6ce894314158dfe6b419d86181d83b44efdb32..f766d74c2a14f5a90667f335b2a6b64f27a4e8f8 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1202,6 +1202,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+@@ -1204,6 +1204,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
          set(capstone_vex3_memory_output ON)
 +        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FULL_REAL_MODE_READER>")
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FULL_SIZED_TERMINAL16>")
          set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
          if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..871d268277bedf2eb330ebf1900a733d16933ebb 100644
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..dfcd0a7e0df40c57372566553c403ca99c16437a 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3043,7 +3043,8 @@ enum { X86_SCAN_UID_READY = 2 };
- X86_DECODE_INLINE int
- decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
- 		      size_t codeSize, cs_mode mode, MCInst *mcInst,
--		      uint16_t *size, bool directTerminal, MCInst *fullMCInst)
-+		      uint16_t *size, bool directTerminal, MCInst *fullMCInst,
-+		      bool realModeSizes)
- {
- 	const PrefixReadStatus prefixResult =
- 		readInstructionHeader(insn, code, codeSize, mode);
-@@ -3054,10 +3055,17 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
- 	const bool inheritedMoffsSize = insn->opcodeType == ONEBYTE &&
- 					(insn->opcode & 0xfc) == 0xa0 &&
- 					(insn->hasOpSize || insn->hasAdSize);
--	if (prefixResult == PREFIX_READ_SIMPLE_LEGACY && !inheritedMoffsSize &&
-+	/* A size-qualified row is valid after exactly one address or operand
-+	 * override, or one of each. Keep the original absolute-move repair. */
-+	const bool sizeOverrides = realModeSizes &&
-+		prefixResult != PREFIX_READ_SIMPLE_LEGACY && insn->opcodeType == ONEBYTE &&
-+		((insn->readerCursor == 2 && (code[0] == 0x66 || code[0] == 0x67)) ||
-+		 (insn->readerCursor == 3 && ((code[0] == 0x66 && code[1] == 0x67) ||
-+					     (code[0] == 0x67 && code[1] == 0x66))));
-+	if ((prefixResult == PREFIX_READ_SIMPLE_LEGACY || sizeOverrides) && !inheritedMoffsSize &&
- 	    (insn->opcodeType == ONEBYTE || insn->opcodeType == TWOBYTE)) {
- 		const uint64_t decision =
--			legacyTerminalDecision(insn, false, false);
-+			legacyTerminalDecision(insn, sizeOverrides, false);
- 		if (decision) {
- 			int result = decodeLegacyTerminal(
- 				insn,
-@@ -3084,15 +3092,32 @@ int decodeInstructionScan(struct InternalInstruction *insn, const uint8_t *code,
- 			  uint16_t *size)
- {
- 	return decodeInstructionImpl(insn, code, codeSize, mode, mcInst, size,
--				     false, NULL);
-+				     false, NULL, false);
+@@ -2980,6 +2980,12 @@ static int readOperandsScan(struct InternalInstruction *insn, MCInst *mcInst,
+ 	return X86_SCAN_RAW_READY;
  }
  
-+#ifdef X86_FULL_REAL_MODE_READER
-+#if defined(__ELF__) && defined(__clang__)
-+__attribute__((section(".cs_x86_real_mode_text")))
-+#endif
-+static int decodeInstructionFull16(struct InternalInstruction *insn, const uint8_t *code,
-+			  size_t codeSize, cs_mode mode, MCInst *mcInst,
-+			  uint16_t *size)
++X86_DECODE_INLINE unsigned legacy16Row(bool operandSize, bool addressSize)
 +{
-+	return decodeInstructionImpl(insn, code, codeSize, mode, NULL, size,
-+				     false, mcInst, true);
++	return (addressSize ? X86_TERMINAL_16_ADSIZE : X86_TERMINAL_16) +
++	       operandSize;
++}
++
+ X86_DECODE_INLINE uint64_t
+ legacyTerminalDecision(const struct InternalInstruction *insn,
+ 		       bool sizePrefixes, bool publicID)
+@@ -3023,9 +3029,8 @@ legacyTerminalDecision(const struct InternalInstruction *insn,
+ 	} else if (insn->mode == MODE_64BIT)
+ 		row = X86_TERMINAL_64 + wFromREX(insn->rexPrefix);
+ 	else if (insn->mode == MODE_16BIT)
+-		row = (sizePrefixes && insn->hasAdSize ? X86_TERMINAL_16_ADSIZE :
+-					 X86_TERMINAL_16) +
+-		      (sizePrefixes && insn->hasOpSize);
++		row = legacy16Row(sizePrefixes && insn->hasOpSize,
++				  sizePrefixes && insn->hasAdSize);
+ 	else
+ 		row = X86_TERMINAL_32;
+ 	return publicID ? x86LegacyPublicDecisions[row][insn->opcodeType ==
+@@ -3087,15 +3092,59 @@ int decodeInstructionScan(struct InternalInstruction *insn, const uint8_t *code,
+ 				     false, NULL);
+ }
+ 
++enum { X86_SCAN_NOT_HANDLED = 3 };
++
++#ifdef X86_FULL_SIZED_TERMINAL16
++/* Try one address/operand override or a pair in either order. The table
++ * identifies the instruction before the decoder state is touched on a miss. */
++static int trySizedTerminal16(struct InternalInstruction *insn, const uint8_t *code,
++			      size_t codeSize, cs_mode mode, MCInst *mcInst,
++			      uint16_t *size)
++{
++	const unsigned n = codeSize > 2 && code[1] == (code[0] ^ 1) ? 2 : 1;
++	const uint8_t opcode = code[n];
++	if (opcode == 0x0f || (opcode & 0xfc) == 0xa0 ||
++	    (feature_prefix_flags[opcode] &
++	     (FEATURE_LEGACY_PREFIX | FEATURE_ESCAPE | FEATURE_VEX2_XOP)))
++		return X86_SCAN_NOT_HANDLED;
++	const bool operandSize = code[0] == 0x66 || n == 2;
++	const bool addressSize = code[0] == 0x67 || n == 2;
++	const unsigned row = legacy16Row(operandSize, addressSize);
++	const uint64_t decision = x86LegacyDecisions[row][0][opcode];
++	if (!decision)
++		return X86_SCAN_NOT_HANDLED;
++
++	initializeInstructionHeader(insn, code, codeSize, mode);
++	if (operandSize)
++		setOperandSizePrefix(insn);
++	if (addressSize)
++		setAddressSizePrefix(insn);
++	setInstructionSizes(insn, operandSize, addressSize);
++	insn->vectorExtensionType = TYPE_NO_VEX_XOP;
++	insn->readerCursor = n;
++	if (readOpcode(insn, true, true))
++		return X86_SCAN_INVALID;
++	return decodeLegacyTerminal(insn, mcInst, size, decision, false, NULL, false);
 +}
 +#endif
 +
@@ -70,22 +84,20 @@ index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..871d268277bedf2eb330ebf1900a733d
  			  size_t codeSize, cs_mode mode, MCInst *mcInst,
  			  uint16_t *size)
  {
-+#ifdef X86_FULL_REAL_MODE_READER
-+	if (x86_get_bit_mode(mode) == CS_MODE_16)
-+		return decodeInstructionFull16(insn, code, codeSize, mode, mcInst, size);
++#ifdef X86_FULL_SIZED_TERMINAL16
++	if (x86_has_feature(mode, CS_MODE_16) && codeSize >= 2 &&
++	    (code[0] & 0xfe) == 0x66) {
++		const int result = trySizedTerminal16(insn, code, codeSize, mode,
++						      mcInst, size);
++		if (result != X86_SCAN_NOT_HANDLED)
++			return result;
++	}
 +#endif
  	return decodeInstructionImpl(insn, code, codeSize, mode, NULL, size,
--				     false, mcInst);
-+				     false, mcInst, false);
+ 				     false, mcInst);
  }
  
- enum { X86_SCAN_NOT_HANDLED = 3 };
-@@ -3144,7 +3169,7 @@ static bool decodeGenericScan(const uint8_t *code, size_t code_len,
- {
- 	InternalInstruction insn = { 0 };
- 	int ret = decodeInstructionImpl(&insn, code, code_len, mode, instr,
--					size, true, NULL);
-+					size, true, NULL, false);
- 	if (ret == X86_SCAN_UID_READY) {
- 		MCInst_clear(instr);
- 		MCInst_setOpcode(instr, insn.instructionID);
+-enum { X86_SCAN_NOT_HANDLED = 3 };
+ 
+ /* Only the compact readers see this state. Generic/raw decoding starts its
+  * own state if the generated table has no terminal for this header. */

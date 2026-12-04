@@ -18,7 +18,7 @@ index 77e2395c3e6232b209d87b5b9e1d3aaa5a911740..79631131ad464646263d9d55655d66c1
  				       size_t trie_size) ALIAS_LOOKUP_CODE
  	__attribute__((minsize));
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..b1aaa5addaa401788665af441ce2624e0a9d171b 100644
+index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..5d6ce894314158dfe6b419d86181d83b44efdb32 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -164,6 +164,14 @@ if(capstone_enabled_architectures STREQUAL "X86")
@@ -113,8 +113,12 @@ index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..b1aaa5addaa401788665af441ce2624e
      endif()
      set(SOURCES_X86
          arch/X86/X86Disassembler.c
-@@ -1159,14 +1202,19 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1157,16 +1200,23 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
+     endif()
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
++    set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
++        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
          set(capstone_vex3_memory_output ON)
 +        set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
@@ -136,7 +140,7 @@ index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..b1aaa5addaa401788665af441ce2624e
          set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD>")
          set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-@@ -1193,7 +1241,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1193,7 +1243,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
      endif()
  endif()
@@ -145,7 +149,7 @@ index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..b1aaa5addaa401788665af441ce2624e
  target_link_libraries(capstone PUBLIC capstone_build_settings)
  set_property(TARGET capstone PROPERTY C_STANDARD 99)
  target_include_directories(capstone_build_settings INTERFACE
-@@ -1201,8 +1249,22 @@ target_include_directories(capstone_build_settings INTERFACE
+@@ -1201,8 +1251,22 @@ target_include_directories(capstone_build_settings INTERFACE
  )
  set_property(TARGET capstone PROPERTY POSITION_INDEPENDENT_CODE ON)
  
@@ -169,7 +173,7 @@ index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..b1aaa5addaa401788665af441ce2624e
      add_library(capstone_x86_iter32 OBJECT arch/X86/X86Vex32Output.c)
      target_link_libraries(capstone_x86_iter32 PRIVATE capstone_build_settings)
      set_target_properties(capstone_x86_iter32 PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
-@@ -1214,7 +1276,14 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+@@ -1214,7 +1278,14 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
      set_target_properties(capstone_x86_iter64 PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
      set(capstone_x86_memory32 arch/X86/X86MemoryFallback32.c)
      set(capstone_x86_scan arch/X86/X86BatchScan.c)
@@ -185,7 +189,7 @@ index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..b1aaa5addaa401788665af441ce2624e
          # Keep the batch scanner before the variable-size operand formatter.
          set(capstone_x86_readers
              "$<$<CONFIG:Release>:${capstone_x86_scan}>"
-@@ -1225,18 +1294,27 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+@@ -1225,18 +1296,27 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
      endif()
      add_library(capstone_x86_native OBJECT ${capstone_x86_readers} arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
      if(capstone_vex3_memory_output)
@@ -214,7 +218,7 @@ index 7978ff91eef10ce22b6a79bccf102dd5c11773b3..b1aaa5addaa401788665af441ce2624e
          else()
              target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
          endif()
-@@ -1258,9 +1336,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+@@ -1258,9 +1338,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
              # Keep alias rows and the mixed operand initializer after the native readers.
              set(capstone_static_tail
                  "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/(AliasPatternLookup|MCInstStorage)[.]c[.]o$>"
@@ -8326,6 +8330,28 @@ index a49228cc2cf1ad92cc74d26afd1ffc5360f7947a..1d8bc84dec60124c738c29ac104e6bf9
  
  #ifdef RISCV_USE_STACK_OPERAND_POSITIONS
  static const uint8_t RISCVStackOperandPositions[] = {
+diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
+index 6d55574b293f5d65cd0fb922275ff664168e3c86..a9742659f22d8dc1d93e0b322e39dd5857fff94b 100644
+--- a/arch/RISCV/RISCVInstPrinter.c
++++ b/arch/RISCV/RISCVInstPrinter.c
+@@ -451,7 +451,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
+ 	MI->flat_insn->usesAliasDetails = usesAliasDetails;
+ 
+ 	MCInst Uncompressed;
+-#ifdef CAPSTONE_RISCV_ONLY
++#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_ALIAS_PRINT)
+ 	/* Only the 16-bit decoder can produce an opcode with an expansion. */
+ 	const bool can_expand = MI->flat_insn->size == 2;
+ #else
+@@ -508,7 +508,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
+ 		}
+ 	}
+ 
+-#ifdef CAPSTONE_RISCV_ONLY
++#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_ALIAS_PRINT)
+ 	/* Group construction and operand compaction only consume detail. */
+ 	if (!detail_is_set(MI)) {
+ 		RISCV_set_alias_id(MI, O);
 diff --git a/arch/RISCV/RISCVWriteback.h b/arch/RISCV/RISCVWriteback.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..ea387938be10e852c126efa097a77f72cf81756d
