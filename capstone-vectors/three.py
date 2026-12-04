@@ -3,7 +3,7 @@ import hashlib, io, json, subprocess as sp
 from elftools.elf.elffile import ELFFile
 from public_clients import link
 from profile_corpus import deb_binary
-from foreign_cost import collect
+from format_probe import collect
 
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     reference=json.loads((r/'matched.json').read_bytes())
