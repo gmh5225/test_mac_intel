@@ -1,8 +1,28 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 3edb49aecb27f5e95ef95bff32eda088789dd572..c13a646d2809dcda0ce97267d20f2893789db5d7 100644
+index a1984c13091a1019aa19e0a9fcaad8e75ac30dae..80839517259d96b8b4b643d03379d46174e10a42 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1319,6 +1319,10 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+@@ -1209,6 +1209,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             set_property(SOURCE arch/X86/X86BatchScan.c arch/X86/X86DisassemblerDecoder.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_PACKED_SCAN>")
+         endif()
++        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_X86_ATT_DISABLE AND
++           NOT CAPSTONE_OSXKERNEL_SUPPORT AND CMAKE_BUILD_TYPE STREQUAL "Release")
++            set(capstone_mixed_static_readers ON)
++        endif()
+         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
+         if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+@@ -1311,7 +1315,7 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+     endif()
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+-    if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR capstone_mixed_static_scan OR
++    if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR capstone_mixed_static_scan OR capstone_mixed_static_readers OR
+        (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_C_COMPILER_ID MATCHES "Clang"
+         AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
+@@ -1322,6 +1326,10 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
              set_target_properties(capstone_x86_iter32 capstone_x86_iter64 capstone_x86_native
                  PROPERTIES C_VISIBILITY_PRESET hidden)
              target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_SHARED_X86_READERS)
@@ -10,11 +30,11 @@ index 3edb49aecb27f5e95ef95bff32eda088789dd572..c13a646d2809dcda0ce97267d20f2893
 +            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c
 +                arch/X86/X86Vex32Output.c arch/X86/X86Sse64Output.c
 +                APPEND PROPERTY COMPILE_DEFINITIONS X86_MIXED_PUBLIC_WIDTH)
-         else()
+         elseif(NOT capstone_mixed_static_scan)
              target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
          endif()
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..65174712d64ffff0c89bd5eeb9a2384bc763495a 100644
+index f1592446d095546ba56759554e597d4cf8483190..4ed77b3138afb949f5716b350bb2aa0a78a26a31 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
 @@ -3755,6 +3755,8 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
@@ -55,7 +75,7 @@ index 175b7dd01c5355f183c4b58c3330f124b7dcb767..91c77bcf7a485d66940ce8f61d448204
  			     cs_insn *insn, uint16_t *length)
  {
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index c06da70532ece0bfcd20d9dee53b8e35431445a3..ed1a7926a48a1aacd08b92171d18316f95f9a293 100644
+index 0e585a9b7a5930ecce553acaa9f0062c88d0a0f6..67b3f07400f9219c41cfa97779d0eb54da2a0689 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
 @@ -35,7 +35,8 @@ enum { CS_RECORD_PUBLIC_ITER = 2 };

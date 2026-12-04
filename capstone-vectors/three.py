@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86DisassemblerDecoder.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o']+(['cs.c.o'] if tag=='entry' else [])),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86BatchScan.c.o','X86DisassemblerDecoder.c.o']+(['X86Sse64Output.c.o','X86Vex32Output.c.o'] if tag=='records' else [])),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -51,6 +51,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         opts[tag]=json.loads(get(w/'option-compare',w/'base.so',w/(tag+'.so'),'options'))
         assert opts[tag]['records']==28375 and opts[tag]['callback_events']==6
     save('options',opts)
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'scan-all-ops.cpp','-ldl','-o',w/'scan-all-ops')
+    guarded={}
+    for tag in ('entry','records'):
+        guarded[tag]=int(get(w/'scan-all-ops',w/'base.so',w/(tag+'.so')))
+        assert guarded[tag]==33030144
+    save('guarded-scan',guarded)
+
     from public_samples import check_public
     check_public(r,w,base,cases,save,isa)
     if isa=='x86_64':

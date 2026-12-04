@@ -1,7 +1,7 @@
-name: Preserve original full and scan selection while exposing the existing 32/64 public readers and compare actual archive extraction and six real architectures
+name: Compare the public static packed scanner alone and alongside direct formatting across real 16/32/64-bit and five foreign backends with protected input bounds
 on:
   push:
-    branches: [codex/public-width-panels]
+    branches: [codex/public-packed-panels]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-width-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-packed-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

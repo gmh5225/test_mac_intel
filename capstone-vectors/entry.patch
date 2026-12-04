@@ -1,24 +1,84 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index b1aaa5addaa401788665af441ce2624e0a9d171b..3edb49aecb27f5e95ef95bff32eda088789dd572 100644
+index b1aaa5addaa401788665af441ce2624e0a9d171b..a1984c13091a1019aa19e0a9fcaad8e75ac30dae 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1202,6 +1202,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1202,6 +1202,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
          set(capstone_vex3_memory_output ON)
-+        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_X86_ATT_DISABLE AND
-+           NOT CAPSTONE_OSXKERNEL_SUPPORT AND CMAKE_BUILD_TYPE STREQUAL "Release")
-+            set(capstone_mixed_static_readers ON)
++        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_X86_SCAN_ADAPTER AND
++           NOT CAPSTONE_X86_ATT_DISABLE AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND
++           CMAKE_BUILD_TYPE STREQUAL "Release")
++            set(capstone_mixed_static_scan ON)
++            set_property(SOURCE arch/X86/X86BatchScan.c arch/X86/X86DisassemblerDecoder.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_PACKED_SCAN>")
 +        endif()
          set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
          if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-@@ -1304,7 +1308,7 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+@@ -1281,7 +1288,7 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         if(NOT CAPSTONE_X86_SCAN_ADAPTER)
+             list(APPEND capstone_x86_readers ${capstone_x86_scan})
+             set_property(SOURCE ${capstone_x86_scan} arch/X86/X86DisassemblerDecoder.c
+-                APPEND PROPERTY COMPILE_DEFINITIONS X86_SHARED_PACKED_SCAN)
++                APPEND PROPERTY COMPILE_DEFINITIONS X86_PUBLIC_PACKED_SCAN)
+         endif()
+     elseif(capstone_vex3_memory_output)
+         # Keep the batch scanner before the variable-size operand formatter.
+@@ -1304,7 +1311,7 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
      endif()
      target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
      set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
 -    if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
-+    if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR capstone_mixed_static_readers OR
++    if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR capstone_mixed_static_scan OR
         (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_C_COMPILER_ID MATCHES "Clang"
          AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
+@@ -1315,7 +1322,7 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+             set_target_properties(capstone_x86_iter32 capstone_x86_iter64 capstone_x86_native
+                 PROPERTIES C_VISIBILITY_PRESET hidden)
+             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_SHARED_X86_READERS)
+-        else()
++        elseif(NOT capstone_mixed_static_scan)
+             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
+         endif()
+         set(capstone_x86_objects
+diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
+index c96a6e94d0f399e7553229ff8a48042f9762a2aa..126ecd8ac86fb6dd68f5482de71f12c23782abe9 100644
+--- a/arch/X86/X86BatchScan.c
++++ b/arch/X86/X86BatchScan.c
+@@ -267,7 +267,7 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
+ 	return 0;
+ }
+ 
+-#ifdef X86_SHARED_PACKED_SCAN
++#ifdef X86_PUBLIC_PACKED_SCAN
+ /* Return the same public opcode and extent that the native batch loop uses. */
+ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
+ {
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..f1592446d095546ba56759554e597d4cf8483190 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3777,7 +3777,7 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ {
+ 	unsigned instructionID = 0;
+ 	uint16_t length;
+-#ifdef X86_SHARED_PACKED_SCAN
++#ifdef X86_PUBLIC_PACKED_SCAN
+ 	/* The public iterator owns cursor changes, retained detail and skipdata.
+ 	 * A packed miss falls through to the ordinary scan, including extensions. */
+ 	if (!batch && code && size && handle->insn_id == X86_get_insn_id &&
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index c06da70532ece0bfcd20d9dee53b8e35431445a3..0e585a9b7a5930ecce553acaa9f0062c88d0a0f6 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -18,7 +18,7 @@
+  * the compiler can combine scan and output state without an extra boundary.
+  * Otherwise cs.c instantiates the same iterator. Input validation, option
+  * selection and callbacks keep their original order. */
+-#ifdef X86_SHARED_PACKED_SCAN
++#ifdef X86_PUBLIC_PACKED_SCAN
+ CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
+ 	const uint8_t *code, size_t size);
+ #endif
