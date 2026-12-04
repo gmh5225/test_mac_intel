@@ -1,7 +1,7 @@
-name: Verify near-register and packed relative target improvements in the real NeverD decoder with fresh LLVM main source
+name: Measure ARM address formatting and compact x86 immediate rows in the actual NeverD decoder built against current LLVM main source
 on:
   push:
-    branches: [codex/neverd-indirect-and-target]
+    branches: [codex/neverd-arm-and-compact]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 1a7cd04993ea39f9a0a65979f3b17319d9523c00
+          ref: 13d143c94f9d30f2f9edefcd34bbe1cc94ce538f
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-indirect-and-target-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-arm-and-compact-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

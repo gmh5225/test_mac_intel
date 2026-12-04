@@ -48,10 +48,10 @@ try:
     def args(c,mode,reps):
         sel=c['selector'];arch=str(sel) if sel in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[sel]
         return [c['path'],arch,str(mode),str(reps)]+([c['intervals']] if 'intervals' in c else [])
-    scores={};images={};counts={};tests_by_stage={};stages=tuple(m['variants']);assert stages==('base','indirect','word')
+    scores={};images={};counts={};tests_by_stage={};stages=tuple(m['variants']);assert stages==('base','arm','compact')
     for stage,spec in m['variants'].items():
         git(cs,'read-tree','--reset','-u',m['checkout'])
-        if stage!='base':
+        if spec['sha256'] != sha(b''):
             patch=r/(stage+'.patch');assert sha(patch.read_bytes())==spec['sha256']
             command(['git','apply','--index',patch],'apply-'+stage,cs)
         assert git(cs,'write-tree')==spec['tree'] and not git(cs,'diff','--name-only')
@@ -91,7 +91,7 @@ try:
             val=list(map(int,get('setarch',isa,'-R',fixed.select(tag),*args(c,mode,reps),env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
             assert len(val)==6 and min(val[0],val[-1])>0
             return val
-        views={'putty-32-0.85':(1,2,3,4,5),'putty-64-0.85':(1,2,3,4,5),'cpython-pe32':(1,2,4,5),'sqlite-pe32':(1,2),'bzip2-pe32':(1,2),'lzma-pe32':(1,2),'jpeg-avx2-i386':(1,2,4,5),'openssl-ifma':(1,2,4,5),'libmvec-amd64':(1,2,4,5),'arm64-ls':(2,),'riscv64-ls':(2,)}
+        views={'putty-32-0.85':(1,2,3,4,5),'putty-64-0.85':(1,2,3,4,5),'cpython-pe32':(1,2,4,5),'sqlite-pe32':(1,2),'bzip2-pe32':(1,2),'lzma-pe32':(1,2),'jpeg-avx2-i386':(1,2,4,5),'openssl-ifma':(1,2,4,5),'libmvec-amd64':(1,2,4,5),'arm64-ls':(2,),'arm-ls':(1,2),'riscv64-ls':(2,)}
         assert set(views)<={c['name'] for c in cases}
         for c in cases:
             for mode in views.get(c['name'],()):
@@ -105,6 +105,7 @@ try:
                         pair=block.setdefault(tag,[0,0]);pair[0]+=v[0];pair[1]+=v[-1]
                     blocks.append(block)
                 scores[key]=dict(reps=reps,checksum=want,blocks=blocks);save('timings',scores)
+                print('completed workload',key,len(scores),flush=True)
     else:
         assert isa=='aarch64' and len({v['archive'] for v in images.values()})==1 and all(not v['changed'] for v in images.values())
     save('complete',dict(complete=True,source=m,llvm=llvm,isa=isa,records=len(rows),samples=len(cases),tests=43,skipped=tests_by_stage,images=images,timed=len(scores)))
