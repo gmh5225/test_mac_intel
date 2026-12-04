@@ -1,7 +1,7 @@
-name: Check real programs and CORE-V mode families while independently recording the existing reserved-immediate behavior
+name: Compare CORE-V terminal mode checks and unchanged public and private workloads on real programs
 on:
   push:
-    branches: [codex/corev-families-programs]
+    branches: [codex/corev-terminal-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: corev-families-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: corev-terminal-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

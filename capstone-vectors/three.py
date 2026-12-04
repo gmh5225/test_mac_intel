@@ -25,6 +25,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':assert not delta
         else:assert 'RISCVDisassembler.c.o' in delta
         if tag=='records':assert 'RISCVDisassemblerExtension.c.o' in delta
+        risc={}
+        for name in ('RISCVDisassembler.c.o','RISCVDisassemblerExtension.c.o'):
+            f=w/name;f.write_bytes(sp.check_output(['ar','p',lib,name]))
+            output=get('size','-A',f).splitlines()
+            secs={fields[0]:int(fields[1]) for line in output if len(fields:=line.split())==3 and fields[0].startswith('.') and fields[1].isdigit()}
+            funcs={a[-1]:int(a[1],16) for line in get('nm','-S','--defined-only',f).splitlines() if len(a:=line.split())==4 and a[2] in ('T','t')}
+            risc[name]=dict(sections=secs,functions=funcs,text=sum(n for sec,n in secs.items() if sec.startswith('.text')))
+        save('risc-object-'+tag,risc)
         client=w/('mode-'+tag)
         run('clang','-std=c11','-O2','-I',base/'include',r/'mode-only.c',lib,'-lm','-o',client)
         outcome=sp.run([client],capture_output=True,text=True)
@@ -40,6 +48,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
+        if tag=='base':assert img['att']==control['att'] and img['api']==control['api']
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
 
