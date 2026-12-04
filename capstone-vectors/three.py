@@ -20,45 +20,40 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        extra={'X86AbsoluteRead32.c.o'} if tag=='records' else set()
-        assert set(objs)==set(ref)|extra
-        delta=sorted(extra|{n for n in ref if objs[n]!=ref[n]})
-        required={'base':[], 'entry':['X86MemoryFallback32.c.o'], 'records':['X86AbsoluteRead32.c.o','X86MemoryFallback32.c.o','X86RegisterFallback32.c.o']}
-        assert delta==required[tag],(tag,delta)
+        assert set(objs)==set(ref)
+        delta=sorted(n for n in ref if ref[n]!=objs[n])
+        if tag=='base':assert not delta
+        required={'cs.c.o','X86DisassemblerDecoder.c.o','X86Sse64Output.c.o'}
+        if tag!='base':required.add('X86Vex32Output.c.o')
+        if tag!='base':assert set(delta)==required,delta
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
-        if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
-        known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
-        if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
-        exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
-        layout={}
-        for stem in ('score','att','api'):
-            with (w/(stem+'-'+tag)).open('rb') as fd:
-                elf=ELFFile(fd);sections={sec.name:[sec['sh_addr'],sec['sh_size']] for sec in elf.iter_sections() if sec['sh_flags']&2}
-                symbols={}
-                for sym in elf.get_section_by_name('.symtab').iter_symbols():
-                    if sym.name in ('tryOutput32','tryOutput64','X86_disasmIterText','SStream_concatUImm32','X86_ATT_appendRegister','ARM_formatChar','cs_disasm_iter','X86_getInstruction','RISCV_getInstruction','AArch64_LLVM_printInstruction'):
-                        symbols[sym.name]=[sym['st_value'],sym['st_size']]
-                layout[stem]=dict(sections=sections,symbols=symbols)
-        save('loaded-'+tag,layout)
-        exe=w/('sse32-edges-'+tag);run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'sse32-edges.c',lib,'-lm','-o',exe)
-        count=int(get(exe));assert count==4839840;save('sse32-'+tag,dict(comparisons=count))
-        exe=w/('absolute32-edges-'+tag);run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'absolute32-edges.c',lib,'-lm','-o',exe)
-        count=int(get(exe));assert count==8198400,(tag,count);save('absolute32-'+tag,dict(comparisons=count))
+        bindings={}
+        for name in ('api','score','att'):
+            with (w/(name+'-'+tag)).open('rb') as fd:
+                elf=ELFFile(fd);sym=elf.get_section_by_name('.symtab')
+                def address(n):
+                    rows=[v['st_value'] for v in sym.get_symbol_by_name(n) or [] if v['st_info']['type']=='STT_FUNC']
+                    assert len(rows)<=1,(name,n,rows)
+                    return rows[0] if rows else None
+                generic=address('cs_decode_full_insn');optional=address('X86_decodeLinkedRecord');private=address('X86_disasmIterText')
+                assert generic and bool(private)==(name!='api'),(name,tag,generic,private)
+                if tag=='base':assert optional is None
+                else:assert optional and (optional==generic)==(name=='api'),(name,tag,optional,generic)
+                sections={s.name:[s['sh_addr'],s['sh_size'],hashlib.sha256(s.data()).hexdigest()] for s in elf.iter_sections() if s['sh_flags']&4 and s['sh_type']=='SHT_PROGBITS'}
+                bindings[name]=dict(generic=generic,optional=optional,reader=private,sections=sections)
+        save('linked-'+tag,bindings)
+        exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-    path=base/'arch/X86/X86AbsoluteRead32.c';original=path.read_text();mark='memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));'
-    assert original.count(mark)==1
-    path.write_text(original.replace(mark,mark+" insn->mnemonic[0]='?';"))
-    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-    bad=w/'absolute-mutant';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'absolute32-edges.c',lib,'-lm','-o',bad)
-    err=sp.run([bad],capture_output=True,text=True)
-    assert err.returncode==3 and 'absolute read mode=4 opt=0 opcode=a1' in err.stderr,(err.returncode,err.stderr)
-    save('absolute-mutation',dict(code=err.returncode,observation=err.stderr.strip()))
-    path.write_text(original);run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-    assert sha(lib)==images['records']['archive']
+    verified={}
+    exe=w/'split-options';run('clang++','-std=c++17','-O2','-I',base/'include',r/'split-options.cpp','-ldl','-o',exe)
+    for tag in ('entry','records'):
+        row=json.loads(get(exe,w/'base.so',w/(tag+'.so'),'options'));assert row['records']==28375 and row['callback_events']==6 and row['reentrant_details']
+        verified[tag]=row
+    save('split-validation',verified)
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}

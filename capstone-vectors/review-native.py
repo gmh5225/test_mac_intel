@@ -14,11 +14,16 @@ def compare(blocks,left,right,expected=17):
 for h in (p/'native').iterdir():
     q=rd(h/'complete.json');cl=rd(h/'cleanup.json');obs=rd(h/'timings.json')
     assert q['complete'] and q['isa']=='x86_64' and q['source']==s and q['iced']=='8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31' and q['cases']==len(obs)==62 and cl['removed']
-    assert {t:v['changed'] for t,v in q['images'].items()}=={'base':[], 'entry':['X86MemoryFallback32.c.o'],'records':['X86AbsoluteRead32.c.o','X86MemoryFallback32.c.o','X86RegisterFallback32.c.o']}
-    assert all(rd(h/('sse32-'+tag+'.json'))['comparisons']==4839840 for tag in s)
-    assert all(rd(h/('absolute32-'+tag+'.json'))['comparisons']==8198400 for tag in s)
-    assert rd(h/'absolute-mutation.json')['code']==3
-    q['edges']={'sse':4839840,'absolute':8198400}
+    assert not q['images']['base']['changed'] and 'cs.c.o' in q['images']['records']['changed']
+    members=[rd(h/('api-members-'+tag+'.json'))['members'] for tag in ('base','entry','records')]
+    assert members[0]==members[1]==members[2]
+    assert all(q['images'][tag]['changed']==['X86DisassemblerDecoder.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o','cs.c.o'] for tag in ('entry','records'))
+    layouts={t:rd(h/('linked-'+t+'.json')) for t in ('base','entry','records')}
+    for t in ('entry','records'):
+        for name,z in layouts[t].items():
+            assert bool(z['reader'])==(name!='api') and (z['optional']==z['generic'])==(name=='api')
+    q['link_layouts']=layouts
+    opt=rd(h/'split-validation.json');assert opt['entry']==opt['records'] and opt['entry']['records']==28375 and opt['entry']['reentrant_details']
     guard=rd(h/'family-guard.json');assert len(guard)==4 and all(v[0]==10809344+4*2*8*32*256*2 for v in guard.values())
     for stem in ('score','att'):
         f=rd(h/('fixed-path-'+stem+'.json'))['verified'];assert len(f)==6 and all(f[t]==f[t+'-copy'] for t in ('base','entry','records'))
