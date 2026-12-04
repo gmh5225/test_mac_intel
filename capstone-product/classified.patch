@@ -1,12 +1,14 @@
 diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
-index ace4663fcc096884caee361e4d5d13d3f752aae7..298141566d04b79348e766702166f08306849d1a 100644
+index ace4663fcc096884caee361e4d5d13d3f752aae7..e3256f1028c9f46d37499c8c73bb27d61b801883 100644
 --- a/arch/AArch64/AArch64InstPrinter.c
 +++ b/arch/AArch64/AArch64InstPrinter.c
-@@ -971,6 +971,36 @@ DEFINE_printMatrix(32);
+@@ -971,6 +971,38 @@ DEFINE_printMatrix(32);
  DEFINE_printMatrix(16);
  DEFINE_printMatrix(0);
  
-+#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++/* The stack-built spelling is beneficial on Linux AArch64 Clang. */
++#if defined(__linux__) && defined(__aarch64__) && defined(__clang__) && \
++    !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
 +	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
 +	!defined(_WIN32_WCE)
 +static bool tryPrintMatrixTileVectorName(SStream *O, const char *name,
@@ -39,7 +41,7 @@ index ace4663fcc096884caee361e4d5d13d3f752aae7..298141566d04b79348e766702166f083
  #define DEFINE_printMatrixTileVector(IsVertical) \
  	void CONCAT(printMatrixTileVector, \
  		    IsVertical)(MCInst * MI, unsigned OpNum, SStream *O) \
-@@ -988,12 +1018,25 @@ DEFINE_printMatrix(0);
+@@ -988,12 +1020,25 @@ DEFINE_printMatrix(0);
  		if (!RegName) \
  			return; \
  \
@@ -79,10 +81,34 @@ index 1c132ab8e973bce1f226077db91b38d4639ef4d1..ae6d35232fd85a856c8f6bd5b2072bb9
  When translating the PowerPC printer, retain the DIET return in the register
  branch of `printOperand` after `PPC_add_cs_detail_0`. Run `unit_ppc_register_syntax`
 diff --git a/tests/unit/aarch64_postprocess.c b/tests/unit/aarch64_postprocess.c
-index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..8a87a65fe83bab651bc945fefefa8bf3c177a76c 100644
+index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..51e7ebb210391aaf35316cb6093d9ce2b1160dd9 100644
 --- a/tests/unit/aarch64_postprocess.c
 +++ b/tests/unit/aarch64_postprocess.c
-@@ -239,6 +239,7 @@ static bool check_matrix_details(void)
+@@ -2,6 +2,7 @@
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ #include "../../MCInstrDesc.h"
+ #include "../../utils.h"
+@@ -234,11 +235,22 @@ done:
+ 	return result;
+ }
+ 
+-static bool check_matrix_details(void)
++/* The tile printer requests a temporary copy of "za0.b" through "za15.q". */
++static bool omit_tile_name_storage;
++static void *tile_test_calloc(size_t count, size_t size)
++{
++	if (omit_tile_name_storage && count == 1 &&
++	    (size == sizeof("za0.b") || size == sizeof("za15.q")))
++		return NULL;
++	return calloc(count, size);
++}
++
++static bool check_matrix_details(bool omit_storage)
+ {
  	/* Encodings from tests/MC/AArch64/SME/{ld1b,ld1h,ld1w,ld1d,ld1q,fmopa}.s.yaml. */
  	static const struct {
  		const char *name;
@@ -90,7 +116,7 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..8a87a65fe83bab651bc945fefefa8bf3
  		uint8_t bytes[4];
  		unsigned id, count;
  		aarch64_reg tile, slice_reg;
-@@ -246,7 +247,7 @@ static bool check_matrix_details(void)
+@@ -246,7 +258,7 @@ static bool check_matrix_details(void)
  		uint16_t slice_offset;
  		bool vertical;
  	} cases[] = {
@@ -99,7 +125,7 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..8a87a65fe83bab651bc945fefefa8bf3
  		  { 0x00, 0x00, 0x00, 0xe0 },
  		  AARCH64_INS_LD1B,
  		  3,
-@@ -255,7 +256,7 @@ static bool check_matrix_details(void)
+@@ -255,7 +267,7 @@ static bool check_matrix_details(void)
  		  AARCH64LAYOUT_VL_B,
  		  0,
  		  false },
@@ -108,7 +134,7 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..8a87a65fe83bab651bc945fefefa8bf3
  		  { 0xef, 0xff, 0x5f, 0xe0 },
  		  AARCH64_INS_LD1H,
  		  3,
-@@ -264,7 +265,7 @@ static bool check_matrix_details(void)
+@@ -264,7 +276,7 @@ static bool check_matrix_details(void)
  		  AARCH64LAYOUT_VL_H,
  		  7,
  		  true },
@@ -117,7 +143,7 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..8a87a65fe83bab651bc945fefefa8bf3
  		  { 0xef, 0xff, 0x9f, 0xe0 },
  		  AARCH64_INS_LD1W,
  		  3,
-@@ -273,7 +274,7 @@ static bool check_matrix_details(void)
+@@ -273,7 +285,7 @@ static bool check_matrix_details(void)
  		  AARCH64LAYOUT_VL_S,
  		  3,
  		  true },
@@ -126,7 +152,7 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..8a87a65fe83bab651bc945fefefa8bf3
  		  { 0xef, 0x7f, 0xdf, 0xe0 },
  		  AARCH64_INS_LD1D,
  		  3,
-@@ -282,7 +283,7 @@ static bool check_matrix_details(void)
+@@ -282,7 +294,7 @@ static bool check_matrix_details(void)
  		  AARCH64LAYOUT_VL_D,
  		  1,
  		  false },
@@ -135,7 +161,7 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..8a87a65fe83bab651bc945fefefa8bf3
  		  { 0xef, 0xff, 0xdf, 0xe1 },
  		  AARCH64_INS_LD1Q,
  		  3,
-@@ -291,7 +292,7 @@ static bool check_matrix_details(void)
+@@ -291,7 +303,7 @@ static bool check_matrix_details(void)
  		  AARCH64LAYOUT_VL_Q,
  		  0,
  		  true },
@@ -144,7 +170,18 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..8a87a65fe83bab651bc945fefefa8bf3
  		  { 0x00, 0x00, 0xa0, 0x81 },
  		  AARCH64_INS_FMOPA,
  		  5,
-@@ -323,6 +324,13 @@ static bool check_matrix_details(void)
+@@ -317,12 +329,23 @@ static bool check_matrix_details(void)
+ 		const uint8_t *cursor = cases[i].bytes;
+ 		size_t left = sizeof(cases[i].bytes);
+ 		uint64_t address = 0x1000;
+-		if (!cs_disasm_iter(handle, &cursor, &left, &address, insn) ||
++		omit_tile_name_storage = omit_storage;
++		const bool decoded =
++			cs_disasm_iter(handle, &cursor, &left, &address, insn);
++		omit_tile_name_storage = false;
++		if (!decoded ||
+ 		    insn->id != cases[i].id || insn->size != 4 || left != 0 ||
+ 		    cursor != cases[i].bytes + 4 || address != 0x1004) {
  			fprintf(stderr, "%s: decoding failed\n", cases[i].name);
  			goto done;
  		}
@@ -158,3 +195,17 @@ index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..8a87a65fe83bab651bc945fefefa8bf3
  		const cs_aarch64 *detail = &insn->detail->aarch64;
  		const cs_aarch64_op *op = &detail->operands[0];
  		aarch64_sme_op_type type = cases[i].slice_reg ==
+@@ -386,5 +409,12 @@ int main(void)
+ 	}
+ 	printf("%zu descriptors equal: %u implicit, %u tied\n",
+ 	       ARR_SIZE(AArch64Descs.Insts), implicit, tied);
+-	return check_addressing_details() && check_matrix_details() ? 0 : 1;
++	if (!check_addressing_details() || !check_matrix_details(false))
++		return 1;
++	if (cs_support(CS_SUPPORT_DIET))
++		return 0;
++	cs_opt_mem hooks = { malloc, tile_test_calloc, realloc, free, vsnprintf };
++	if (cs_option(0, CS_OPT_MEM, (size_t)&hooks) != CS_ERR_OK)
++		return 1;
++	return check_matrix_details(true) ? 0 : 1;
+ }

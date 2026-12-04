@@ -93,6 +93,8 @@ try:
         assert len(rows)==87
         if stage!='base':assert rows==counts['base']
         counts[stage]=rows;save('records',counts)
+    if platform.machine()=='x86_64':
+        assert images['miss']==images['classified'],images
     isa=platform.machine()
     if isa in ('x86_64','aarch64'):
         os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})

@@ -1,7 +1,7 @@
-name: Verify SME tile text and details through NeverD on six source-built Arm computing kernels
+name: Test SME allocation failure recovery independently and isolate tile formatting to the measured Arm host
 on:
   push:
-    branches: [codex/sme-neverd-kernels]
+    branches: [codex/sme-arm-formatter]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: f3d07b2e8cbaf98c915ba89c5208be71eef9f54b
+          ref: b1cbd65983468bb26b75bc59061f6dae008d3d74
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sme-neverd-kernels-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: sme-arm-formatter-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
