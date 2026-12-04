@@ -1,6 +1,6 @@
 """Measure authentic public binaries against the released tree and a mode-aware reference."""
 from pathlib import Path
-import hashlib,io,json,math,os,platform,random,shutil,subprocess as sp
+import hashlib,io,json,math,os,platform,random,shutil,subprocess as sp,sys
 from elftools.elf.elffile import ELFFile
 from fixed_program import FixedProgram
 from profile_corpus import deb_binary
@@ -45,6 +45,10 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         else:assert list(objs)==baseline_members
         run('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include',base/'tests/unit/x86_mapping_counts.c',lib,'-o',w/'count-check')
         run(w/'count-check')
+        run(sys.executable,'-B',base/'suite/synctools/x86_mapping_counts.py','--check')
+        if stage!='base':
+            run('clang','-std=c11','-O2','-I',base/'include',base/'tests/unit/x86_reg_access.c',lib,'-lm','-o',w/'clear-tests');run(w/'clear-tests')
+
         if stage=='base':run('clang++','-O2','-std=c++17','-I',base/'include',r/'probe.cpp','-ldl','-o',w/'probe')
         module=w/(stage+'.so')
         run('clang','-O2','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',module)

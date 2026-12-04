@@ -34,12 +34,12 @@ index 91e5d64b9bede02210563995508c244712375e71..4d6dec0798518e3635e8a082fd7019a1
  				insn->detail->regs_write[0] = X86_REG_EFLAGS;
  				insn->detail->regs_write_count = 1;
 diff --git a/tests/unit/x86_reg_access.c b/tests/unit/x86_reg_access.c
-index d9dd18e2ced246b25960a494f2bd325e01a6eba8..4dd99d85e97a95528841e75a2e88a1237b603baa 100644
+index fa000858257c9bf3ec3277c1a1e60f9d00ad70a7..70b782fe3db6a29b028377d9b9b1efd197057435 100644
 --- a/tests/unit/x86_reg_access.c
 +++ b/tests/unit/x86_reg_access.c
-@@ -772,6 +772,48 @@ static bool check_scalar_segment_reads(void)
- 	return true;
+@@ -809,6 +809,48 @@ static bool check_near_indirect_access(csh handle)
  }
+ 
  
 +static bool check_vector_clear_writes(csh handle)
 +{
@@ -86,12 +86,12 @@ index d9dd18e2ced246b25960a494f2bd325e01a6eba8..4dd99d85e97a95528841e75a2e88a123
  int main(void)
  {
  	if (cs_support(CS_SUPPORT_DIET))
-@@ -786,7 +828,8 @@ int main(void)
+@@ -823,7 +865,8 @@ int main(void)
  	bool success = check_implicit_copies(handle) && check_test_operands() &&
  		       check_scalar_move_flags() &&
  		       check_scalar_segment_reads() &&
--		       check_vector_compare_flags();
-+		       check_vector_compare_flags() &&
+-		       check_vector_compare_flags() && check_near_indirect_access(handle);
++		       check_vector_compare_flags() && check_near_indirect_access(handle) &&
 +		       check_vector_clear_writes(handle);
  	cs_close(&handle);
  	return success ? 0 : 1;
