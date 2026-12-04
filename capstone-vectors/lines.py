@@ -109,5 +109,5 @@ def map_lines(work, build, lib, executable, assembly, source, symbol_name):
 def category(frames):
     if frames:
         func, path, line = frames[0]
-        return path + '/' + func
+        return path + '/' + func + ':' + str(line)
     return 'machine only'

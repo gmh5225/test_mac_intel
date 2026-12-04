@@ -23,7 +23,7 @@ def group(r, w, base, build, lib, ice_lib, flags, save, manifest, cases):
     info = describe(exe)
     asm = info[0]
     evidence, lines = {}, {}
-    for source, name in [('X86Sse64Output.c','X86_disasmIterText'),('X86Vex32Output.c','X86_disasmIter32')]:
+    for source, name in [('X86Sse64Output.c','tryOutput64'),('X86Vex32Output.c','tryOutput32')]:
         proof, mapping = map_lines(w,build,lib,exe,asm,source,name)
         assert set(proof)=={name} and not (set(mapping)&set(lines))
         evidence.update(proof)
@@ -64,7 +64,7 @@ def group(r, w, base, build, lib, ice_lib, flags, save, manifest, cases):
                 own = {f: {k: fb[f][k] - fa[f][k] for k in fields} for f in fa.keys() | fb.keys()}
                 assert sum(z['Ir'] for z in own.values()) == total['Ir']
                 edges = {k: eb[k]-ea[k] for k in ea.keys() | eb.keys()
-                         if eb[k] > ea[k] and any(s in k for s in ('cs_decode_full_insn','SStream_', 'printOperand', 'RegAccess'))}
+                         if eb[k] > ea[k] and any(s in k for s in ('cs_decode_full_insn','tryOutput64', 'tryOutput32', 'X86_decodeOutputMiss', 'writeVex2Output64'))}
                 by_category = defaultdict(Counter)
                 pc_rows = []
                 for pc in sorted(xa.keys() | xb.keys()):

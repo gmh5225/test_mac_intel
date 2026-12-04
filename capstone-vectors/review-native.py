@@ -13,7 +13,7 @@ for h in (p/'native').iterdir():
     assert end['complete'] and end['source'] == source and clean['removed']
     assert end['archive'] == expected['archive'] and end['executable'] == expected['score_program']
     rows = rd(h/'output-cost.json')
-    assert len(rows) == 20 and set(proof)=={'X86_disasmIterText','X86_disasmIter32'}
+    assert len(rows) == 20 and set(proof)=={'tryOutput64','tryOutput32'}
     for key, row in rows.items():
         case, mode, api = key.split('/')
         others = rows['/'.join((case, mode, 'capstone' if api == 'private' else 'private'))]

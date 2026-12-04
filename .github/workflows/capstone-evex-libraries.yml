@@ -1,7 +1,7 @@
-name: Measure the two released fixed x86 iterator bodies on real PuTTY, JPEG, IFMA and libmvec inputs
+name: Measure source-matched branch paths, option admission and record writes in the two hottest fixed x86 decoders
 on:
   push:
-    branches: [codex/fixed-reader-lines]
+    branches: [codex/scalar-routing-sites]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fixed-reader-lines-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: scalar-routing-sites-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
