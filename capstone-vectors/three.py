@@ -13,10 +13,18 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
     run=lambda *a:sp.run(a,check=True)
     source=read(r/'source.json')
     machine=platform.machine();control=read(r/'base-images.json')[machine]
-    assert control['archive']==sha(lib) and get('git','-C',base,'write-tree')==source['base']['tree']
+    assert control['archive']==sha(lib) and get('git','-C',base,'write-tree')==read(r/'tree.json')['tree']
     images={}
     for name in ('att','att-oracle'):
         run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/('att-driver.cpp' if name=='att' else 'att-oracle.cpp'),'-o',w/(name+'.o'))
+    att_boot=w/'att-bootstrap'
+    run('clang++',w/'att.o',lib,ice,*flags,'-o',att_boot)
+    assert sha(att_boot)==control['att'] and sha(w/'runner')==control['score_program']
+    patch=r/'release.patch';assert sha(patch)==source['base']['sha256']
+    get('git','-C',base,'apply','--index',patch)
+    assert get('git','-C',base,'write-tree')==source['base']['tree']
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    control=read(r/'release-images.json')[machine];assert sha(lib)==control['archive']
     for stage in stages:
         if stage!='base':
             info=source[stage];patch=r/(stage+'.patch')
@@ -27,7 +35,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         score=w/('score-'+stage);run('clang++',w/'driver.o',lib,ice,*flags,'-o',score);shutil.copyfile(score,w/(score.name+'-copy'))
         if stage=='base':
-            assert sha(score)==control['score_program']
+            if 'score' in control:assert sha(score)==control['score']
             run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include',r/'score-oracle.cpp',lib,ice,*flags,'-o',w/'score-oracle')
         link(r,w,base,lib,flags,stage,save)
         att=w/('att-'+stage);run('clang++',w/'att.o',lib,ice,*flags,'-o',att);shutil.copyfile(att,w/(att.name+'-copy'))
@@ -41,7 +49,8 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         assert delta==expected,(stage,delta,expected)
         if stage=='base':
             baseline_members=list(objs)
-            assert images[stage]['api']==control['api'] and images[stage]['att']==control['att']
+            assert images[stage]['api']==control['api']
+            if 'att' in control:assert images[stage]['att']==control['att']
         else:assert list(objs)==baseline_members
         run('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include',base/'tests/unit/x86_mapping_counts.c',lib,'-o',w/'count-check')
         run(w/'count-check')

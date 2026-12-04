@@ -267,7 +267,7 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Measure the public option-selected cursors with packed x86 scanning, aligned full-decoder storage and the existing constructed-operand initializer.",
+  "criteria": "Bootstrap with previously linked release binaries, switch to the published RISC-V release, then compare branch/IP and vector-clear mapping on whole programs.",
   "previous_tree": "131d4c2708623a96ea91b2c66845070a409d7969",
   "base_commit": "4d4592b04abfa27c14acb773292eb8055fb1974c",
   "source_patch_sha256": "ace28ffdcffbd904e701e8987a6ddaac70c4e9640d000787969546bc0098b758"

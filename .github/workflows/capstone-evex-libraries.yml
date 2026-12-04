@@ -1,7 +1,7 @@
-name: Measure legacy vector-clear register semantics and throughput with the released Intel and AT&T executable digests
+name: Compare a single mode-IP branch repair and corrected legacy vector writes against the released decoder on four native hosts
 on:
   push:
-    branches: [codex/vector-clear-corrected-panels]
+    branches: [codex/branch-detail-and-vector-clears]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vector-clear-corrected-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: branch-detail-and-vector-clears-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
