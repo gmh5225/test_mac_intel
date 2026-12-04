@@ -1,7 +1,7 @@
-name: Test i386 syntax dispatch, near transfers and AMD64 compact rows independently in the shipping NeverD decoder with source-built LLVM
+name: Validate mixed RISC-V printing independently and on both PE32 release candidates in real NeverD builds for x86-64 and AArch64
 on:
   push:
-    branches: [codex/neverd-i386-entry]
+    branches: [codex/neverd-riscv-mixed]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 6d5e3a582391ad37b3836b92351505bdc3d9b458
+          ref: e0cd030a8e7a3666a8528a928fa9690e6ad7e5b3
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-i386-entry-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-riscv-mixed-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
