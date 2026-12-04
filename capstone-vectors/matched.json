@@ -1,0 +1,108 @@
+{
+  "images": {
+    "base": {
+      "archive": "97c6b93eac0184436ef86512408a527326dea976d391a2cf807f34f4760189e6",
+      "tree": "2dce60cc38903ffe5c70bf2d988dc1e39c4b6614",
+      "changed": [],
+      "score": "5a0febb74b25208d3814a3a12ac8f01f67a368f89f7f69c5b753869f5d200e6b",
+      "att": "3f6e02925c49ca01f83f6afd9a7f71b07077252676591ac686ac2258d51ccd77",
+      "api": "1ea765ebacd373937b89a7e7b00089fad9b9dacb9678774ba174953cf2e52be6"
+    },
+    "entry": {
+      "archive": "f07288558b70714c3f104a6cf57117668964f6a3fe4f54135e22cc4432fcce87",
+      "tree": "82cfd7fb55610af6af75f215f90b9d86990f5888",
+      "changed": [
+        "RISCVInstPrinter.c.o"
+      ],
+      "score": "b48a7e4f78bffd02e92d61b7c33b3395d2eb2b7cf523f4435bcec06d619b4787",
+      "att": "cabe3e1cd797953d863470d3a85c69460ad4dae571e0bfc12fb97b3badfed3bf",
+      "api": "39f4cfb94aa87317f32c112e0d1aa324fa5daf629af49c28217aa6dfc8f8a208"
+    },
+    "records": {
+      "archive": "56f7062218f062b7e25833c97bb9594188ee857b1b4569132aeb009a51f483e6",
+      "tree": "7c66b800ae6124ad0d214f1042421a8fcf3a5df7",
+      "changed": [
+        "RISCVInstPrinter.c.o"
+      ],
+      "score": "4958e275a422018e026171714828c9093929b09874ac39a1bea7fc780a7ffd65",
+      "att": "dabc1f0883c7e9134d9dbc642ab7372ffdd187b35416969f1c2792471661b5c5",
+      "api": "879b82323ec47211c0d6933d652251c065f9f2f25ecca67ba6b4dab7873efb07"
+    }
+  },
+  "inputs": {
+    "arm64-ls": {
+      "text": "1c1aa3b8788108c32a6303fd28eb49cc665b635cfd1512aaddab1bb2c01e6e59",
+      "binary": "0c062cc32ec13a8b0542c25659bd52faec0659f49b9efdd45eb383b26f1e10f5",
+      "bytes": 95892,
+      "address": 17536
+    },
+    "arm-ls": {
+      "text": "c3ab7564ed458e2e97012a6436b80685573452630c13a2f5366bba908253c29e",
+      "binary": "09683345b519feeb7e9bdf78da3d25b9d0d2a47f0edeb324b52048b9a13e72ff",
+      "bytes": 103848,
+      "address": 9024
+    },
+    "arm-cat": {
+      "text": "55bac13d8ef28e44d79d0a53fba886b4996e4aa2cd59b91c1ab1878e9553e3ba",
+      "binary": "b8a530da6c603cb9e799d60990b9fe88ca0af6e907fb0b0b5fad199b0fc4e66d",
+      "bytes": 25820,
+      "address": 4800
+    },
+    "arm-cp": {
+      "text": "82569bcb320c864a08cf37798b610396d1e1066f68758826e3294e561987d393",
+      "binary": "06061199ab9f68eaf3478a0ccb51c974f27e9d2b60b39cbe74b2307793282829",
+      "bytes": 101940,
+      "address": 10048
+    },
+    "mips64el-ls": {
+      "text": "3b48cf397f99bbee260ba1c12f976a9b790cc44b120f8ae0dfad89384ca6a2fa",
+      "binary": "c5eb3d1473dbfb54f39e4f09e16cb3baf0c8f77a41db7e557377641a0f6fe529",
+      "bytes": 116016,
+      "address": 31184
+    },
+    "ppc64el-ls": {
+      "text": "4c2fa536d2ee462f5a1841fb9754bea4d191029ff900907595da95fca16cb5e4",
+      "binary": "06dfde4dd819e77111e7402332bab5300b03b95373efc085f176cd01f598fae5",
+      "bytes": 145872,
+      "address": 14592
+    },
+    "riscv64-ls": {
+      "text": "59520508376e30943d11d74866cd5b57c323aa8161f665b61862c19d32e1f487",
+      "binary": "990b7de7d64a76d007f1fbb4ea9165590334e98c5be84f588d6637f4ed3a21b8",
+      "bytes": 72566,
+      "address": 17088
+    },
+    "riscv64-cat": {
+      "text": "52cbe7898e718dbeba718093bd129817eb8e150b07e584675386b2705c2a54fc",
+      "binary": "c30da41db42a4287e26d7f32c4f9751dff386eeb2e3faf22a7a3026c02b18a62",
+      "bytes": 16896,
+      "address": 7952
+    },
+    "riscv64-cp": {
+      "text": "96f9c1f6b78863061c7d2a62b1c18da5b872d3115bb37cdbed72357bc17cee80",
+      "binary": "a92f8df1d034d8ef395ed114e6cff5979db95637c70ca4bc3481fde7720d9316",
+      "bytes": 66532,
+      "address": 17024
+    },
+    "putty-32-0.85": {
+      "text": "f9269b449a06aac5daf0082b2fd07fbb6bfad5d99a6864b6a584e3b71c010953",
+      "bytes": 824794,
+      "address": 4198400
+    },
+    "putty-64-0.85": {
+      "text": "c000443a8b8924ed28e75eec48a68f7a77dbb09b41244c60313d4c84237d32ab",
+      "bytes": 971334,
+      "address": 5368713216
+    },
+    "jpeg-avx2-i386": {
+      "text": "4d879d6881a2ee0c2e1b48456ef0153149f788674220dfd89ec0da7c60064a1d",
+      "bytes": 30496,
+      "address": 1048576
+    },
+    "libmvec-amd64": {
+      "text": "f09973df8e1b3d5c6b650f2b9af977a635eeb0f9621bcc45b4c38cb8686a1cc1",
+      "bytes": 133596,
+      "address": 26608
+    }
+  }
+}
