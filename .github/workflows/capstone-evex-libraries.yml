@@ -1,7 +1,7 @@
-name: Regenerate the mixed AMD64 output plan and validate three prefix descriptors against raw public records, SIMD, PE32 and firmware
+name: Measure instruction and branch costs in the exact fused-width programs on held-out SIMD and PE32 code
 on:
   push:
-    branches: [codex/vector-plan-generation-programs]
+    branches: [codex/vector-plan-costs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vector-plan-generation-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vector-plan-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
