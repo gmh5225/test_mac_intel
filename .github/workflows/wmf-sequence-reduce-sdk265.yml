@@ -1,0 +1,26 @@
+name: WMF collection reduce compiler evidence
+"on":
+  push:
+    branches: [codex/wmf-sequence-reduce-sdk265-static]
+    paths:
+      - .github/workflows/wmf-sequence-reduce-sdk265.yml
+      - collect.py
+permissions:
+  contents: read
+jobs:
+  compile:
+    name: Compile the pinned WMF collection source on Xcode 26.5
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -B collect.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: wmf-sequence-reduce-xcode265
+          path: compiler-evidence/
+          if-no-files-found: error
+          retention-days: 7
