@@ -21,9 +21,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         extra='SStreamPrefixedImmediate.c.o'
-        assert set(objs)==(set(ref) if tag=='base' else set(ref)|{extra})
-        delta=sorted(n for n in objs if objs[n]!=ref.get(n));assert delta==([] if tag=='base' else ['AArch64InstPrinter.c.o',extra]),(tag,delta)
-        if tag!='base':
+        required={'base':[],'entry':['X86Sse64Output.c.o','X86Vex32Output.c.o'],'records':['AArch64InstPrinter.c.o',extra]}
+        assert set(objs)==(set(ref)|{extra} if tag=='records' else set(ref))
+        delta=sorted(n for n in objs if objs[n]!=ref.get(n));assert delta==required[tag],(tag,delta)
+        if tag=='records':
             members=get('ar','t',lib).splitlines();assert members.index(extra)>members.index('X86ATTRegisterOutput.c.o')
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
@@ -34,11 +35,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
-        obj=w/'stream-writer.o';member='SStream.c.o' if tag=='base' else extra
+        obj=w/'stream-writer.o';member=extra if tag=='records' else 'SStream.c.o'
         obj.write_bytes(sp.check_output(['ar','p',lib,member]))
-        f='printUInt32Bang' if tag=='base' else 'SStream_concatUImm32'
+        f='SStream_concatUImm32' if tag=='records' else 'printUInt32Bang'
         asm=get('objdump','-dwr','--disassemble='+f,obj);assert '<'+f+'>:' in asm
         save('code-'+tag+'-'+f,dict(sha=sha(obj),lines=asm.splitlines()));obj.unlink()
+        run('clang','-std=c11','-O2','-I',base,'-I',base/'include',r/'memory-test.c',lib,'-lm','-o',w/'memory-edges')
+        count=int(get(w/'memory-edges'));assert count==221788
+        save('memory-edges-'+tag,dict(comparisons=count))
         layout={}
         for stem in ('score','att','api'):
             with (w/(stem+'-'+tag)).open('rb') as fd:

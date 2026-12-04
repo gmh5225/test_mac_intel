@@ -1,7 +1,7 @@
-name: Measure the separated prefixed-immediate writer and inspect linked x86 function addresses on real ARM64, PE32, SIMD, and firmware inputs
+name: Retest native x86 and AArch64 formatters directly on the published Capstone next and NeverD dev revisions
 on:
   push:
-    branches: [codex/trailing-formatter-programs]
+    branches: [codex/release-real-formatter-panel]
 permissions:
   contents: read
 jobs:
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: b378d8727272aaf4b886c90410e43d9b053dae9a
+          ref: 717c5d8a5cd9165c9f5ff479d054e12de494cef4
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 60dcc06ad336db7588f8ba9d6dde49d0dc076a8e
+          ref: b835ae06ad90069d7b531dcf482941dbe87dc55d
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: trailing-formatter-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: release-real-formatter-panel-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
