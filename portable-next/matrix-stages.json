@@ -1,0 +1,20 @@
+{
+  "base": {
+    "commit": "646e21e80553a6be4ff617d8d3ea20b769fc96b0",
+    "parent": "268c0afa9f88a865a0d30b78ebe40029436f5b79",
+    "tree": "36b29ab3a4cc182cfc19cff862074881bb99ad7f",
+    "sha256": "6f60b94cad8be29305567f65500ed26abda470a018aaf5ec9542985e5d95905d"
+  },
+  "stack": {
+    "commit": "7974e2da5dd16bc955c1758189038e768555f995",
+    "parent": "646e21e80553a6be4ff617d8d3ea20b769fc96b0",
+    "tree": "c6bf7b8a8762099946f467c7094f9abedff92b94",
+    "sha256": "d26f9591fd4250f6dbec4f3f609aaf8e0cab18b87b135aa6527dfb4bf3b4e272"
+  },
+  "token": {
+    "commit": "f96f7a3576361b6611d10a5237416c0074e2f98a",
+    "parent": "646e21e80553a6be4ff617d8d3ea20b769fc96b0",
+    "tree": "78c83ad09ed903576f960a46a85f49ecadba4f92",
+    "sha256": "59c0256c64a0cbb1819802969c52e9d78283d011422d722ae35a4087ac26e982"
+  }
+}

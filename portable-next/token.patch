@@ -1,0 +1,50 @@
+diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
+index ace4663fcc096884caee361e4d5d13d3f752aae7..ac472c77b75095cd138cb8222df7edfdbc777a83 100644
+--- a/arch/AArch64/AArch64InstPrinter.c
++++ b/arch/AArch64/AArch64InstPrinter.c
+@@ -971,6 +971,36 @@ DEFINE_printMatrix(32);
+ DEFINE_printMatrix(16);
+ DEFINE_printMatrix(0);
+ 
++#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE)
++static bool tryPrintMatrixTileVectorName(SStream *O, const char *name,
++					 bool vertical)
++{
++	if (cs_mem_calloc != calloc || cs_mem_free != free ||
++	    cs_vsnprintf != cs_default_vsnprintf)
++		return false;
++	if (O->is_closed || (O->markup_stream && O->prefixed_by_markup) ||
++	    O->index > SSTREAM_BUF_LEN - sizeof("za15h.q"))
++		return false;
++	const char *dot = strchr(name, '.');
++	if (!dot || (dot - name != 3 && dot - name != 4) || !dot[1] || dot[2])
++		return false;
++	/* Generated tile names run from za0.b to za15.q. */
++	const size_t prefix = (size_t)(dot - name);
++	char spelling[sizeof("za15h.q")];
++	memcpy(spelling, name, prefix);
++	spelling[prefix] = vertical ? 'v' : 'h';
++	spelling[prefix + 1] = '.';
++	spelling[prefix + 2] = dot[1];
++	spelling[prefix + 3] = '\0';
++	SStream_concat0_n(O, spelling, prefix + 3);
++	return true;
++}
++#else
++#define tryPrintMatrixTileVectorName(O, name, vertical) false
++#endif
++
+ #define DEFINE_printMatrixTileVector(IsVertical) \
+ 	void CONCAT(printMatrixTileVector, \
+ 		    IsVertical)(MCInst * MI, unsigned OpNum, SStream *O) \
+@@ -988,6 +1018,8 @@ DEFINE_printMatrix(0);
+ 		if (!RegName) \
+ 			return; \
+ \
++		if (tryPrintMatrixTileVectorName(O, RegName, IsVertical)) \
++			return; \
+ 		unsigned buf_len = strlen(RegName) + 1; \
+ 		char *Base = cs_mem_calloc(1, buf_len); \
+ 		memcpy(Base, RegName, buf_len); \

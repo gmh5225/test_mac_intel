@@ -1,86 +1,61 @@
 from pathlib import Path
-import hashlib,io,json,os,platform,shutil,struct,subprocess as sp,sys,tarfile,tempfile,urllib.request,time
-r=Path(__file__).resolve().parent;src=r.parent/'source';ev=r.parent/'evidence';ev.mkdir(exist_ok=True)
-rd=lambda f:json.loads(f.read_bytes());manifest=rd(r/'source.json');profile=os.environ['SCAN_PROFILE'];host=platform.machine()
-sha=lambda b:hashlib.sha256(b).hexdigest()
-def run(*a):sp.run(a,check=True)
+import gzip,hashlib,json,math,os,platform,random,shutil,subprocess as sp,tempfile
+import corpus
+from fixed_program import FixedProgram
+r=Path(__file__).resolve().parent;src=r.parent/'source';out=r.parent/'evidence';out.mkdir(exist_ok=True)
+def save(n,v):(out/(n+'.json')).write_text(json.dumps(v,indent=2)+'\n')
+def sha(raw):return hashlib.sha256(raw).hexdigest()
 def get(*a):return sp.check_output(a,text=True).strip()
-def save(k,z):(ev/(k+'.json')).write_text(json.dumps(z,indent=2)+'\n')
-def compile_client(b,kind,file,stem,private=False):
-    if os.name=='nt':
-        exe=b/(stem+'-'+kind+'.exe');runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
-        run('cl','/nologo','/std:c11','/O2',*(['/DFIXED_ITER'] if private else []),runtime,'/I'+str(src/'include'),file,b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
-    else:
-        exe=b/(stem+'-'+kind)
-        lib=b/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
-        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2',*(['-DFIXED_ITER'] if private else []),'-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
-    return exe
-def measure(b,kind):
-    result={}
-    for private in ([False,True] if kind=='static' else [False]):
-        name='fixed' if private else 'public';exe=compile_client(b,kind,r/'records.c',name,private)
-        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(21-row[3])*11*8*256*3 and 0<=row[1]<=row[0] and row[4]==21-row[3] and row[5]>0 and row[1]>0,(name,row)
-        result[name]=row
-    return result
-assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
-w=Path(tempfile.mkdtemp());results={}
+def run(*a):sp.run(a,check=True)
+srcs=json.loads((r/'matrix-stages.json').read_bytes());entries=json.loads((r/'kernels.json').read_bytes())['kernels']
+arch=platform.machine();assert arch in ('aarch64','x86_64')
+w=Path(tempfile.mkdtemp(dir=os.environ['RUNNER_TEMP']));digest=None
 try:
-    cache=['-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
-    cache+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'])[profile]
-    linux=sys.platform.startswith('linux')
-    for tag,node in manifest['stages'].items():
-        patch=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+tag+'.patch'])
-        assert sha(patch)==node['sha256'] and get('git','-C',src,'write-tree')==node['from_tree']
-        if patch:
-            sp.run(['git','-C',src,'apply','--index','-'],input=patch,check=True)
+    b=w/'build';paths={}
+    for name,q in entries.items():
+        path=w/name;raw=gzip.decompress((r/(name+'.text.gz')).read_bytes());assert len(raw)==q['size'] and sha(raw)==q['text_sha256'];path.write_bytes(raw);paths[name]=path
+    gnu=json.loads((r/'gnu-input.json').read_bytes());package=w/'arm.deb'
+    run('curl','-fsSL','--retry','4','--retry-all-errors','--max-time','180',gnu['url'],'-o',package)
+    assert sha(package.read_bytes())==gnu['package_sha256']
+    raw=corpus.elf_text(corpus.deb_binary(package,'ls'));assert sha(raw)==gnu['text_sha256']
+    path=w/'arm64-ls';path.write_bytes(raw);paths['arm64-ls']=path
+    images={};records={};members={}
+    for stage,target in [('base','base'),('miss','stack'),('classified','token')]:
+        node=srcs[target];run('git','-C',src,'read-tree','--reset','-u',srcs['base']['commit'])
+        if stage!='base':
+            patch=r/(target+'.patch');assert sha(patch.read_bytes())==node['sha256'];run('git','-C',src,'apply','--index',patch)
         assert get('git','-C',src,'write-tree')==node['tree']
-        rows={}
-        shapes=(('solo-static','solo-shared','mixed-static','mixed-shared') if linux else ('solo-static','solo-shared','mixed-static'))
-        if linux and profile=='clang':shapes+=('mixed-static-debug','mixed-static-relwithdebinfo')
-        for shape in shapes:
-            config={'debug':'Debug','relwithdebinfo':'RelWithDebInfo'}.get(shape.split('-')[-1],'Release')
-            b=w/shape;kind=shape.split('-')[1];archs=['X86'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
-            run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCMAKE_BUILD_TYPE='+config,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if kind=='static' else 'OFF'),'-DCAPSTONE_BUILD_SHARED_LIBS='+('ON' if kind=='shared' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
-            cmds=rd(b/'compile_commands.json')
-            def carries(key):return sorted({Path(z['file']).name for z in cmds if key in z['command']})
-            flags=carries('CAPSTONE_MIXED_CONSTRUCTED_OPERANDS')
-            storage=any(Path(z['file']).name=='MCInstStorage.c' for z in cmds)
-            active=any(Path(z['file']).name=='X86MemoryFallback32.c' for z in cmds) and profile not in ('diet','reduced')
-            if tag!='base':
-                assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
-            abs_sources=carries('X86_I386_ABSOLUTE_READ')
-            selected=(tag!='base' and shape=='mixed-static' and profile=='clang' and linux and host=='x86_64' and config=='Release')
-            assert abs_sources==(['X86AbsoluteRead32.c','X86RegisterFallback32.c'] if selected else []),(host,profile,shape,config,tag,abs_sources)
-            limits=carries('X86_I386_SSE_MEMORY')
-            assert limits==(['X86MemoryFallback32.c'] if selected else []),(profile,shape,limits)
-            routes=carries('X86_I386_ATT_PUBLIC_ITERATOR')
-            assert routes==(['X86Vex32Output.c'] if selected and tag=='records' else []),(profile,shape,routes)
-            run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
-            z=measure(b,kind)
-            if tag!='base':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
-            import shlex
-            signatures={}
-            for filename in ('X86MemoryFallback32.c','X86Vex32Output.c'):
-                found=[c for c in cmds if Path(c['file']).name==filename]
-                if not found or os.name=='nt':continue
-                assert len(found)==1
-                command=shlex.split(found[0]['command'])
-                obj=Path(found[0]['directory'])/command[command.index('-o')+1]
-                if linux:
-                    dest=w/'sections.o'
-                    run('objcopy','--strip-debug','--remove-section=.comment',obj,dest)
-                    signatures[filename]=sha(dest.read_bytes())
-                elif config=='Release':signatures[filename]=sha(obj.read_bytes())
-            if tag!='base':
-                orig=results['base'][shape]['signatures']
-                assert set(orig)==set(signatures)
-                for filename,digest in signatures.items():
-                    changed=selected and (filename=='X86MemoryFallback32.c' or tag=='records')
-                    assert (digest!=orig[filename])==changed,(shape,tag,filename,changed)
-                if tag=='records' and 'X86MemoryFallback32.c' in signatures:
-                    assert signatures['X86MemoryFallback32.c']==results['entry'][shape]['signatures']['X86MemoryFallback32.c']
-            rows[shape]=dict(signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
-        results[tag]=rows;save('verified-'+tag,rows)
-    save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
+        run('cmake','-G','Ninja','-S',src,'-B',b,'-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_AARCH64_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF')
+        run('cmake','--build',b,'--parallel','4','--target','capstone_static','aarch64_postprocess','aarch64_scan')
+        tests=get('ctest','--test-dir',b,'--output-on-failure','-R','^unit_(aarch64_postprocess|aarch64_scan)$');assert '100% tests passed' in tests and 'out of 2' in tests
+        lib=b/'libcapstone.a';obj={n:sha(sp.check_output(['ar','p',lib,n])) for n in get('ar','t',lib).splitlines()};members[stage]=obj;delta=sorted(k for k in members['base'] if obj.get(k)!=members['base'][k]);assert obj.keys()==members['base'].keys() and delta==([] if stage=='base' else ['AArch64InstPrinter.c.o']),delta
+        prog=w/('kernels-'+stage);run('clang','-std=gnu11','-O3','-I',src/'include',r/'tile-records.c',lib,'-lm','-o',prog);shutil.copyfile(prog,w/(prog.name+'-copy'))
+        images[stage]={'changed_members':delta,'program':sha(prog.read_bytes()),'library':sha(lib.read_bytes()),'tests':tests}
+        rows=records[stage]={}
+        for name,path in paths.items():
+            for mode in (0,1,2):
+                if name=='arm64-ls':
+                    row=get(prog,'timed',str(mode),'0','1','0',path,'-').split()[2:]
+                else:
+                    rawfile=w/'check.raw';row=get(prog,'check',str(mode),'0','1','0',path,rawfile).split()[2:]+[sha(rawfile.read_bytes())];rawfile.unlink()
+                rows[name+'/'+str(mode)]=row
+        assert rows==records['base']
+    save('images',images);save('records',records)
+    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});fixed=FixedProgram(w,'kernels',save)
+    def visit(tag,path,mode,reps):
+        return list(map(int,get('setarch',arch,'-R',fixed.select(tag),'timed',str(mode),'0',str(reps),'0',path,'-').split()))
+    scores={}
+    for name,path in paths.items():
+        for mode in (0,1,2):
+            key=name+'/'+str(mode);one=visit('base',path,mode,1);assert one[2]+one[3]==path.stat().st_size//4 and len(one)==10
+            reps=max(1,math.ceil(8e6/min(one[:2])));truth=visit('base',path,mode,reps)[2:];tags=[tag+s for tag in images for s in ('','-copy')];rng=random.Random(key+os.environ['RUNNER_NAME']+os.environ['GITHUB_RUN_ID']);blocks=[]
+            for _ in range(19):
+                rng.shuffle(tags);blk={}
+                for tag in tags+tags[::-1]:
+                    row=visit(tag,path,mode,reps);assert row[2:]==truth and min(row[:2])>0;total=blk.setdefault(tag,[0,0]);total[0]+=row[0];total[1]+=row[1]
+                blocks.append(blk)
+            scores[key]=dict(blocks=blocks,reps=reps,output=one[2:]);save('timings',scores)
+    save('complete',dict(complete=True,host=arch,stages=srcs,inputs={name:sha(path.read_bytes()) for name,path in paths.items()},images=images,samples=len(paths),timed=len(scores)))
 finally:
-    count=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=count))
+    size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))
+
