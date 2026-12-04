@@ -6,19 +6,22 @@ sha=lambda b:hashlib.sha256(b).hexdigest()
 def run(*a):sp.run(a,check=True)
 def get(*a):return sp.check_output(a,text=True).strip()
 def save(k,z):(ev/(k+'.json')).write_text(json.dumps(z,indent=2)+'\n')
-def compile_client(b,kind,file,stem):
+def compile_client(b,kind,file,stem,private=False):
     if os.name=='nt':
         exe=b/(stem+'-'+kind+'.exe');runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
-        run('cl','/nologo','/std:c11','/O2',runtime,'/I'+str(src/'include'),file,b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
+        run('cl','/nologo','/std:c11','/O2',*(['/DFIXED_ITER'] if private else []),runtime,'/I'+str(src/'include'),file,b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
     else:
         exe=b/(stem+'-'+kind)
         lib=b/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
-        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
+        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2',*(['-DFIXED_ITER'] if private else []),'-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
     return exe
 def measure(b,kind):
-    exe=compile_client(b,kind,r/'prefixed.c','prefix')
-    z=list(map(int,get(exe).split()));assert len(z)==4 and z[0]==1572992 and z[1]==1572864 and z[2]>=z[1],z
-    return z
+    result={}
+    for private in ([False,True] if kind=='static' else [False]):
+        name='fixed' if private else 'public';exe=compile_client(b,kind,r/'records.c',name,private)
+        row=list(map(int,get(exe).split()));assert len(row)==5 and row[0]==(15-row[3])*6*4*256*3 and 0<row[1]<=row[0] and row[4]>0,(name,row)
+        result[name]=row
+    return result
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
 w=Path(tempfile.mkdtemp());results={}
 try:
@@ -36,16 +39,13 @@ try:
         if linux and profile=='clang':shapes+=('mixed-static-debug','mixed-static-relwithdebinfo')
         for shape in shapes:
             config={'debug':'Debug','relwithdebinfo':'RelWithDebInfo'}.get(shape.split('-')[-1],'Release')
-            b=w/shape;kind=shape.split('-')[1];archs=['AARCH64'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
+            b=w/shape;kind=shape.split('-')[1];archs=['X86'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
             run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCMAKE_BUILD_TYPE='+config,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if kind=='static' else 'OFF'),'-DCAPSTONE_BUILD_SHARED_LIBS='+('ON' if kind=='shared' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
             cmds=rd(b/'compile_commands.json')
             def carries(key):return sorted({Path(z['file']).name for z in cmds if key in z['command']})
             flags=carries('CAPSTONE_MIXED_CONSTRUCTED_OPERANDS')
             storage=any(Path(z['file']).name=='MCInstStorage.c' for z in cmds)
-            active=shape=='mixed-static' and linux and host=='x86_64' and profile=='clang'
-            scopes=carries('AARCH64_COMBINED_UIMM')
-            assert scopes==(['AArch64InstPrinter.c','SStreamPrefixedImmediate.c'] if active and tag!='base' else []),(tag,shape,scopes)
-            assert any(Path(z['file']).name=='SStreamPrefixedImmediate.c' for z in cmds)==(active and tag!='base')
+            active=any(Path(z['file']).name=='X86MemoryFallback32.c' for z in cmds) and profile not in ('diet','reduced')
             if tag!='base':
                 assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)

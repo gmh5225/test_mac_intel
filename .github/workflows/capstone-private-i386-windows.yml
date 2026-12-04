@@ -1,7 +1,7 @@
-name: Verify prefixed AArch64 operands across clang GCC and MSVC with the source tree from Capstone next
+name: Verify i386 SSE memory text, operands and cursor state across portable static and shared configurations
 on:
   push:
-    branches: [codex/trailing-formatter-configurations]
+    branches: [codex/sse32-portability]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: trailing-formatter-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: sse32-portability-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

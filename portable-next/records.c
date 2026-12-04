@@ -1,64 +1,96 @@
 #include <capstone/capstone.h>
 #include <inttypes.h>
+#include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
-static uint64_t feed(uint64_t h, const void *data, size_t n)
+#ifdef FIXED_ITER
+extern bool X86_disasmIterText(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
+#endif
+static uint64_t digest = UINT64_C(14695981039346656037);
+static void add(uint64_t value)
 {
-	const uint8_t *p = (const uint8_t *)data;
-	for (size_t i = 0; i < n; ++i)
-		h = (h ^ p[i]) * UINT64_C(1099511628211);
-	return h;
+	digest = (digest ^ value) * UINT64_C(1099511628211);
 }
-
-int main(int argc, char **argv)
+static void bytes(const void *start, size_t n)
 {
-	if (argc != 2) return 1;
-	FILE *f = fopen(argv[1], "rb");
-	if (!f || fseek(f, 0, SEEK_END)) return 2;
-	long size = ftell(f);
-	if (size <= 0 || fseek(f, 0, SEEK_SET)) return 2;
-	uint8_t *raw = (uint8_t *)malloc((size_t)size);
-	if (!raw || fread(raw, 1, (size_t)size, f) != (size_t)size) return 2;
-	fclose(f);
-	const unsigned modes[] = {CS_MODE_32, CS_MODE_64, CS_MODE_32 | CS_MODE_BOOKE};
-	uint64_t hash = UINT64_C(14695981039346656037), cases = 0, accepted = 0;
-	for (unsigned m = 0; m < 3; ++m)
-	for (unsigned be = 0; be < 2; ++be)
-	for (unsigned text = 0; text < 2; ++text)
-	for (unsigned detail = 0; detail < 2; ++detail) {
-		csh handle;
-		cs_mode mode = (cs_mode)(modes[m] | (be ? CS_MODE_BIG_ENDIAN : 0));
-		if (cs_open(CS_ARCH_PPC, mode, &handle) != CS_ERR_OK ||
-		    cs_option(handle, CS_OPT_TEXT, text ? CS_OPT_ON : CS_OPT_OFF) != CS_ERR_OK ||
-		    cs_option(handle, CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF) != CS_ERR_OK) return 3;
-		for (size_t off = 0; off < (size_t)size;) {
-			const uint8_t *p = raw + off;
-			size_t left = (size_t)size - off;
-			uint64_t ip = UINT64_C(0x100000) + off;
-			cs_insn insn;
-			cs_detail d;
-			memset(&insn, (int)(off & 255), sizeof(insn));
-			memset(&d, (int)(off & 255), sizeof(d));
-			insn.detail = &d;
-			bool ok = cs_disasm_iter(handle, &p, &left, &ip, &insn);
-			cs_err err = cs_errno(handle);
-			if (insn.detail != &d || p < raw + off || (ok && p == raw + off)) return 4;
-			insn.detail = NULL;
-			hash = feed(hash, &err, sizeof(err));
-			hash = feed(hash, &left, sizeof(left));
-			hash = feed(hash, &ip, sizeof(ip));
-			hash = feed(hash, &insn, sizeof(insn));
-			hash = feed(hash, &d, sizeof(d));
-			accepted += ok;
-			++cases;
-			off = ok ? (size_t)(p - raw) : off + 4;
+	const unsigned char *s = (const unsigned char *)start;
+	for (size_t i = 0; i < n; ++i) add(s[i]);
+}
+static void operands(const cs_detail *d)
+{
+	const cs_x86 *x = &d->x86;
+	add(d->regs_read_count); add(d->regs_write_count); add(d->groups_count);
+	for (unsigned i = 0; i < d->regs_read_count; ++i) add(d->regs_read[i]);
+	for (unsigned i = 0; i < d->regs_write_count; ++i) add(d->regs_write[i]);
+	bytes(d->groups, d->groups_count);
+	bytes(x->prefix, sizeof(x->prefix)); bytes(x->opcode, sizeof(x->opcode));
+	add(x->rex); add(x->addr_size); add(x->modrm); add(x->sib); add(x->disp);
+	add(x->sib_index); add(x->sib_scale); add(x->sib_base); add(x->eflags);
+	add(x->avx_cc); add(x->xop_cc); add(x->sse_cc); add(x->avx_sae); add(x->avx_rm);
+	bytes(&x->encoding, sizeof(x->encoding)); add(x->op_count);
+	for (unsigned i = 0; i < x->op_count; ++i) {
+		const cs_x86_op *op = &x->operands[i];
+		add(op->type); add(op->size); add(op->access);
+		add(op->avx_bcast); add(op->avx_zero_opmask);
+		switch (op->type) {
+		case X86_OP_MEM:
+			add(op->mem.segment); add(op->mem.base); add(op->mem.index);
+			add(op->mem.scale); add(op->mem.disp); break;
+		case X86_OP_REG: add(op->reg); break;
+		case X86_OP_IMM: add(op->imm); break;
+		default: break;
 		}
-		cs_close(&handle);
 	}
-	free(raw);
-	printf("%" PRIu64 " %" PRIu64 " %" PRIu64 "\n", cases, accepted, hash);
-	return 0;
 }
-
+int main(void)
+{
+	static const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
+	static const uint8_t prefixes[] = { 0, 0xf2, 0xf3, 0x66, 0x67, 0x64 };
+	static const uint8_t opcodes[] = { 0x10, 0x11, 0x28, 0x29 };
+	unsigned checked = 0, accepted = 0, memory = 0, skipped = 0;
+	for (unsigned m = 0; m < 3; ++m) for (unsigned option = 0; option < 5; ++option) {
+		csh h;
+		if (cs_open(CS_ARCH_X86, modes[m], &h) != CS_ERR_OK) return 2;
+		cs_err res = cs_option(h, CS_OPT_DETAIL, option ? CS_OPT_ON : CS_OPT_OFF);
+		if (res == CS_ERR_OK && option == 2) res = cs_option(h, CS_OPT_DETAIL, CS_OPT_ON | CS_OPT_DETAIL_REAL);
+		if (res == CS_ERR_OK && option == 3) res = cs_option(h, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
+		if (res == CS_ERR_OK && option == 4) res = cs_option(h, CS_OPT_TEXT, CS_OPT_OFF);
+		add(res);
+		if (res != CS_ERR_OK) { ++skipped; cs_close(&h); continue; }
+		for (unsigned pref = 0; pref < 6; ++pref) for (unsigned op = 0; op < 4; ++op)
+		for (unsigned mr = 0; mr < 256; ++mr) {
+			uint8_t raw[10]; unsigned n = 0;
+			if (pref) raw[n++] = prefixes[pref];
+			raw[n++] = 0x0f; raw[n++] = opcodes[op]; raw[n++] = (uint8_t)mr;
+			if (mr < 0xc0 && (mr & 7) == 4) raw[n++] = (mr & 8) ? 0x24 : (uint8_t)(mr ^ 0xa3);
+			raw[n++] = 0x80; raw[n++] = 0xff; raw[n++] = 0; raw[n++] = 0x80;
+			for (unsigned span = 0; span < 3; ++span) {
+				const uint8_t *cursor = raw;
+				size_t size = span == 0 ? n : span == 1 ? n - 3 : mr % n;
+				uint64_t address = UINT64_MAX - (m * 53u + mr);
+				cs_insn i; cs_detail detail;
+				memset(&i, 0, sizeof(i)); memset(&detail, 0, sizeof(detail));
+				i.detail = option ? &detail : NULL;
+#ifdef FIXED_ITER
+				bool ok = X86_disasmIterText(h, &cursor, &size, &address, &i);
+#else
+				bool ok = cs_disasm_iter(h, &cursor, &size, &address, &i);
+#endif
+				++checked; add(ok); add((uint64_t)(cursor - raw)); add(size); add(address); add(cs_errno(h));
+				if (!ok) continue;
+				++accepted; add(i.address); add(i.id); add(i.size); add(i.illegal);
+				add(i.alias_id); add(i.is_alias); add(i.usesAliasDetails);
+				bytes(i.bytes, i.size); bytes(i.mnemonic, sizeof(i.mnemonic)); bytes(i.op_str, sizeof(i.op_str));
+				if (i.detail) {
+					operands(i.detail);
+					for (unsigned j = 0; j < i.detail->x86.op_count; ++j)
+						memory += i.detail->x86.operands[j].type == X86_OP_MEM;
+				}
+			}
+		}
+		cs_close(&h);
+	}
+	printf("%u %u %u %u %" PRIu64 "\n", checked, accepted, memory, skipped, digest);
+	return checked && accepted ? 0 : 3;
+}

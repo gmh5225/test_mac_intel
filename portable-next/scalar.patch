@@ -1,71 +1,43 @@
-diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index 06cc61ae..6d3aa2c2 100644
---- a/arch/X86/X86Disassembler.h
-+++ b/arch/X86/X86Disassembler.h
-@@ -51,6 +51,13 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
- #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
- #endif
- 
-+#if !defined(CAPSTONE_X86_ONLY) && !defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && \
-+	!defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
-+	defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
-+	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
-+#define CAPSTONE_X86_MIXED_PUBLIC_OUTPUT
-+#endif
-+
- bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,
- 			MCInst *instr, uint16_t *size, uint64_t address,
- 			void *info);
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cb..ce512dca 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3757,6 +3757,8 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
- #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
- #define CS_PUBLIC_FIXED_RECORD
-+#elif defined(CAPSTONE_X86_MIXED_PUBLIC_OUTPUT)
-+#define CS_DECODE_OUTPUT_MISS X86_decodeMixedPublicRecord
- #endif
- #define CS_DECODE_SCAN_IMPL decodeIteratorScan
- #include "../../cs_disasm_internal.h"
-diff --git a/arch/X86/X86OutputIterator.c b/arch/X86/X86OutputIterator.c
-index 8c6444ab..919e86fb 100644
---- a/arch/X86/X86OutputIterator.c
-+++ b/arch/X86/X86OutputIterator.c
-@@ -30,6 +30,20 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
- #endif
- #include "../../cs_disasm_internal.h"
- 
-+#ifdef CAPSTONE_X86_MIXED_PUBLIC_OUTPUT
-+/* The public iterator has already tried the text-free scan and validated size.
-+ * Its cursor and skipdata handling also own failed record attempts. */
-+CS_PRESERVE_MOST bool X86_decodeMixedPublicRecord(
-+	cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
-+	uint16_t *length, bool batch)
-+{
-+	if (handle->arch == CS_ARCH_X86 && !batch && !handle->no_text &&
-+	    X86_trySimpleOutput(handle, code, size, insn, length))
-+		return true;
-+	return cs_decode_full_insn(handle, code, size, insn, length, batch);
-+}
-+#endif
-+
- CAPSTONE_INTERNAL bool X86_disasmIter(csh ud, const uint8_t **code,
- 				      size_t *size, uint64_t *address,
- 				      cs_insn *insn)
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 4c4c34f2..4f5d9c34 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -22,6 +22,10 @@
- CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *insn_size, bool batch);
-+#elif defined(CAPSTONE_X86_MIXED_PUBLIC_OUTPUT)
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+X86_decodeMixedPublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
-+			    cs_insn *insn, uint16_t *length, bool batch);
- #endif
- /* The public iterator can enter a fixed x86 reader once. Misses from that
-  * reader call the same full decoder with the ordinary iterator request. */
+diff --git a/arch/X86/X86GenSse32MemoryMoves.inc b/arch/X86/X86GenSse32MemoryMoves.inc
+index 31c886d15e1d0d1c0f9ae99962942ae877e9b1d5..9aa4bbb63967cbf02e6edb4e3cd04bc5139cb4ca 100644
+--- a/arch/X86/X86GenSse32MemoryMoves.inc
++++ b/arch/X86/X86GenSse32MemoryMoves.inc
+@@ -4,4 +4,6 @@ static const struct X86SseRegisterOutput x86_sse32_memory_moves[] = {
+ 	{ { 495, "movups", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 148, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 4, 2, 0, 0, { { 0, 16, 2 }, { 0, 16, 1 } } }, true, true },
+ 	{ { 463, "movaps", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 148, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 4, 2, 0, 0, { { 0, 16, 2 }, { 0, 16, 1 } } }, false, true },
+ 	{ { 463, "movaps", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 148, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 4, 2, 0, 0, { { 0, 16, 2 }, { 0, 16, 1 } } }, true, true },
++	{ { 486, "movsd", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 149, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 4, 2, 0, 0, { { 0, 16, 2 }, { 0, 8, 1 } } }, false, true },
++	{ { 486, "movsd", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 149, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 4, 2, 0, 0, { { 0, 8, 2 }, { 0, 16, 1 } } }, true, true },
+ };
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index db0a50428af095beedf878940dfcd5eb8188b3ae..eaef6ef2be3109887e8a2e6659b8573be90b2073 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -65,6 +65,14 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 				      0, 3, size, false))
+ 			return true;
+ 		break;
++	case 0xf2:
++		if (size >= 4 && code[1] == 0x0f && (code[2] | 1) == 0x11 &&
++		    code[3] < 0xc0 && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++		    writePackedMemory(code, insn, insn_size,
++				      &x86_sse32_memory_moves[4 + (code[2] & 1)],
++				      0, 4, size, false))
++			return true;
++		break;
+ 	case 0xc4:
+ 		if (X86_writeVexRegisterImmediate(handle, code, size, insn,
+ 						  insn_size, x86_simple_registers, false))
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 0a64bc396e4f8a878e06ad013e1a3c51a0ec6021..226b6ad1c1f4d5fa94ec1dca191cf52a02630cca 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -911,7 +911,7 @@ void emit_sse32_memory_moves(Decoder &decoder)
+ {
+ 	std::cout << "/* Generated by x86_simple_output.cpp --sse32-memory-moves. */\n"
+ 		     "static const struct X86SseRegisterOutput x86_sse32_memory_moves[] = {\n";
+-	for (unsigned prefix : { 0x0u }) {
++	for (unsigned prefix : { 0x0u, 0xf2u }) {
+ 		for (unsigned opcode : { 0x10u, 0x11u, 0x28u, 0x29u }) {
+ 			if (prefix && opcode >= 0x28)
+ 				continue;
