@@ -1,7 +1,7 @@
-name: Verify shared CORE-V feature checks against independent vendor fallback and measure multi-architecture output throughput
+name: Compare grouped CORE-V mode and major dispatch on current Capstone next with independent mode oracles and mixed architecture real programs
 on:
   push:
-    branches: [codex/corev-predicate-programs]
+    branches: [codex/corev-grouped-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: corev-predicate-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: corev-grouped-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

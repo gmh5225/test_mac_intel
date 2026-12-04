@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Check reserved CORE-V immediate encodings and initialization independently on the released tree and the verified current iced fork, over every public record and real program.",
-  "previous_tree": "44b48601170bac017a4f6363f6bbf0caa41a2bf7",
-  "base_commit": "a94bf7b5968367aad92d1a986fde2c30dad62e3a",
-  "source_patch_sha256": "57b9a4f54ad02aa1228d098d302215bcf653d6effb955cd795bebb0c14824b6b"
+  "criteria": "Verify mode gating against independent CORE-V oracle and evaluate a shared major and mode admission in real workloads on the published x86 baseline.",
+  "previous_tree": "fea6ebdfebeae4ebe5511a77aefe007e99811d79",
+  "base_commit": "6664644ab80c07807c2ea6ae737035cff7077e17",
+  "source_patch_sha256": "65ad09fc5e4249d3af1849ed64abc1cef302f72e97958d2e495260a23eb1953c"
 }

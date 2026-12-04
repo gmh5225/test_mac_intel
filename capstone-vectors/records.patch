@@ -1,8 +1,8 @@
 diff --git a/arch/RISCV/RISCVDisassembler.c b/arch/RISCV/RISCVDisassembler.c
-index 4098a49112cda62d32366b3844a951f0bc90d2e1..e0b8afcb602f09751f11c299d64aa5a8ea0b9c0d 100644
+index 4098a49112cda62d32366b3844a951f0bc90d2e1..12c2aa8bbca804d4a0f2a030288767f888f52e27 100644
 --- a/arch/RISCV/RISCVDisassembler.c
 +++ b/arch/RISCV/RISCVDisassembler.c
-@@ -735,30 +735,28 @@ DecodeStatus RISCV_getInstruction(MCInst *MI, uint16_t *Size,
+@@ -735,30 +735,25 @@ DecodeStatus RISCV_getInstruction(MCInst *MI, uint16_t *Size,
  			4, RISCV_FeatureVendorXSfvfnrclipxfqf,
  			DecoderTableXSfvfnrclipxfqf32,
  			"SiFive FP32-to-int8 Ranged Clip Instructions opcode table");
@@ -30,36 +30,45 @@ index 4098a49112cda62d32366b3844a951f0bc90d2e1..e0b8afcb602f09751f11c299d64aa5a8
 -				4, RISCV_FeatureVendorXCVbi, DecoderTableXCVbi32,
 -				"CORE-V Immediate Branching custom opcode table");
 -		}
-+		TRY_TO_DECODE_FEATURE(
-+			4, RISCV_FeatureVendorXCVbitmanip,
-+			DecoderTableXCVbitmanip32,
-+			"CORE-V Bit Manipulation custom opcode table");
-+		TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCVelw,
-+				      DecoderTableXCVelw32,
-+				      "CORE-V Event load custom opcode table");
-+		TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCVmac,
-+				      DecoderTableXCVmac32,
-+				      "CORE-V MAC custom opcode table");
-+		TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCVmem,
-+				      DecoderTableXCVmem32,
-+				      "CORE-V MEM custom opcode table");
-+		TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCValu,
-+				      DecoderTableXCValu32,
-+				      "CORE-V ALU custom opcode table");
-+		TRY_TO_DECODE_FEATURE(
-+			4, RISCV_FeatureVendorXCVsimd, DecoderTableXCVsimd32,
-+			"CORE-V SIMD extensions custom opcode table");
-+		TRY_TO_DECODE_FEATURE(
-+			4, RISCV_FeatureVendorXCVbi, DecoderTableXCVbi32,
-+			"CORE-V Immediate Branching custom opcode table");
++		/* All CORE-V tables share a mode bit. The generated mask
++		 * excludes majors with no path to an instruction in any of them. */
++		if (!RISCV_hasCoreV(MI->csh->mode) ||
++		    !(RISCV_COREV_MAJORS & (UINT32_C(1) << major)))
++			goto base32;
++		TRY_TO_DECODE(4, true, DecoderTableXCVbitmanip32,
++			      "CORE-V Bit Manipulation custom opcode table");
++		TRY_TO_DECODE(4, true, DecoderTableXCVelw32,
++			      "CORE-V Event load custom opcode table");
++		TRY_TO_DECODE(4, true, DecoderTableXCVmac32,
++			      "CORE-V MAC custom opcode table");
++		TRY_TO_DECODE(4, true, DecoderTableXCVmem32,
++			      "CORE-V MEM custom opcode table");
++		TRY_TO_DECODE(4, true, DecoderTableXCValu32,
++			      "CORE-V ALU custom opcode table");
++		TRY_TO_DECODE(4, true, DecoderTableXCVsimd32,
++			      "CORE-V SIMD extensions custom opcode table");
++		TRY_TO_DECODE(4, true, DecoderTableXCVbi32,
++			      "CORE-V Immediate Branching custom opcode table");
  	base32:
  		TRY_TO_DECODE(4, true, DecoderTable32, "RISCV32 table");
  
 diff --git a/arch/RISCV/RISCVDisassemblerExtension.h b/arch/RISCV/RISCVDisassemblerExtension.h
-index e45261e9e03d328ea8b3366c0d6bbb8a2d891364..bcb5c64ddfd47ed28a7fd383b96933c477101a02 100644
+index e45261e9e03d328ea8b3366c0d6bbb8a2d891364..7ef60a3defa5006744df27ca502d51b6a88a4291 100644
 --- a/arch/RISCV/RISCVDisassemblerExtension.h
 +++ b/arch/RISCV/RISCVDisassemblerExtension.h
-@@ -53,7 +53,13 @@ static inline
+@@ -6,6 +6,11 @@
+ #define GET_SUBTARGETINFO_ENUM
+ #include "RISCVGenSubtargetInfo.inc"
+ 
++static inline bool RISCV_hasCoreV(unsigned int mode)
++{
++	return mode & CS_MODE_RISCV_COREV;
++}
++
+ /* Keep one body for inline queries and the external definition. */
+ #ifndef CS_RISCV_DEFINE_FEATURE_BITS
+ static inline
+@@ -53,8 +58,14 @@ static inline
  	case RISCV_FeatureStdExtA:
  		return mode & CS_MODE_RISCV_A;
  
@@ -67,14 +76,16 @@ index e45261e9e03d328ea8b3366c0d6bbb8a2d891364..bcb5c64ddfd47ed28a7fd383b96933c4
 +	case RISCV_FeatureVendorXCVbi:
 +	case RISCV_FeatureVendorXCVbitmanip:
  	case RISCV_FeatureVendorXCVelw:
+-		return mode & CS_MODE_RISCV_COREV;
 +	case RISCV_FeatureVendorXCVmac:
 +	case RISCV_FeatureVendorXCVmem:
 +	case RISCV_FeatureVendorXCVsimd:
- 		return mode & CS_MODE_RISCV_COREV;
++		return RISCV_hasCoreV(mode);
  
  	case RISCV_FeatureVendorXSfvcp:
+ 	case RISCV_FeatureVendorXSfvfnrclipxfqf:
 diff --git a/arch/RISCV/RISCVGenDirectDecoder.inc b/arch/RISCV/RISCVGenDirectDecoder.inc
-index 20112e6e3128f015be81fc3846553221a442608d..738847ce158d565d458bdbd2b668d4449f233dd3 100644
+index 20112e6e3128f015be81fc3846553221a442608d..c6771edc7294539fe7e97d8976cecadd5fafb5a4 100644
 --- a/arch/RISCV/RISCVGenDirectDecoder.inc
 +++ b/arch/RISCV/RISCVGenDirectDecoder.inc
 @@ -11098,6 +11098,7 @@ static DecodeStatus direct_DecoderTableXCValu32(MCInst *MI, uint32_t insn, uint6
@@ -2590,8 +2601,17 @@ index 20112e6e3128f015be81fc3846553221a442608d..738847ce158d565d458bdbd2b668d444
  	goto L6085;
  L6085:;
  	if (fieldFromInstruction_4(insn, 12, 3) != UINT64_C(1)) goto L6103;
+@@ -17300,6 +16996,8 @@ static const uint16_t RISCVScanOpcodes[32][8] = {
+ 
+ #define RISCV_EXTENSION_MAJORS UINT32_C(0x405f0c04)
+ 
++#define RISCV_COREV_MAJORS UINT32_C(0x40400404)
++
+ static DecodeStatus directInstruction_2(const uint8_t *Table, MCInst *MI, uint16_t insn, uint64_t Address, const void *Decoder)
+ 
+ {
 diff --git a/suite/synctools/fixed_len_decoder.py b/suite/synctools/fixed_len_decoder.py
-index 3a72d6ce5481ee584f2b3534bc61f0d2a2ff4a70..b8f8ded79ce8f50f6815db5cb36c93a62f729bfd 100644
+index 3a72d6ce5481ee584f2b3534bc61f0d2a2ff4a70..0b597ee3c8ca5d71812fb199cedb8c0bd04d7947 100644
 --- a/suite/synctools/fixed_len_decoder.py
 +++ b/suite/synctools/fixed_len_decoder.py
 @@ -248,8 +248,8 @@ def riscv_compressed_entry(nodes, groups):
@@ -2665,6 +2685,34 @@ index 3a72d6ce5481ee584f2b3534bc61f0d2a2ff4a70..b8f8ded79ce8f50f6815db5cb36c93a6
          elif n.op == "Decode":
              line(f"Opc = {a[0]}; DecodeIdx = {a[1]}; goto Decode;")
              continue
+@@ -499,6 +523,7 @@ def main():
+         ]
+         counts = []
+         extension_majors = 0
++        corev_majors = 0
+         ppc_extension_majors = 0
+         for name, body in tables:
+             encoded_width = int(name[-2:])
+@@ -514,7 +539,10 @@ def main():
+                 riscv_base = nodes
+             if arch == "RISCV" and encoded_width == 32 and name != "DecoderTable32":
+                 for opcode_prefix in observable_field_values(nodes, 0, 7):
+-                    extension_majors |= 1 << (opcode_prefix >> 2)
++                    bit = 1 << (opcode_prefix >> 2)
++                    extension_majors |= bit
++                    if name.startswith("DecoderTableXCV"):
++                        corev_majors |= bit
+             if arch == "PowerPC" and name != "DecoderTable32":
+                 if encoded_width == 64:
+                     # The first word in memory occupies bits 63:32, for either endianness.
+@@ -536,6 +564,7 @@ def main():
+             output.append(
+                 f"#define RISCV_EXTENSION_MAJORS UINT32_C(0x{extension_majors:08x})"
+             )
++            output.append(f"#define RISCV_COREV_MAJORS UINT32_C(0x{corev_majors:08x})")
+         if arch == "PowerPC":
+             output.append(
+                 f"#define PPC_EXTENSION_MAJORS UINT64_C(0x{ppc_extension_majors:016x})"
 diff --git a/tests/unit/test_fixed_len_decoder.py b/tests/unit/test_fixed_len_decoder.py
 index cd4cabf30515d3db5c864067afbe8b20e98d1d04..85191ceaafb96de44fc60e9c7e082ee20c901a1f 100644
 --- a/tests/unit/test_fixed_len_decoder.py
