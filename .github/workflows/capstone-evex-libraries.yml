@@ -1,7 +1,7 @@
-name: Measure direct i386 AT&T routing against iced and check public records and option changes on real programs
+name: Verify PE32 Intel and AT&T routes on eleven complete application sections at current next
 on:
   push:
-    branches: [codex/pe32-att-real-panels]
+    branches: [codex/pe32-att-holdout-current]
 permissions:
   contents: read
 jobs:
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 268c0afa9f88a865a0d30b78ebe40029436f5b79
+          ref: 646e21e80553a6be4ff617d8d3ea20b769fc96b0
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: d0627d89d7b41d84c50d29c14e48200d49dfc633
+          ref: f3d07b2e8cbaf98c915ba89c5208be71eef9f54b
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-att-real-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-att-holdout-current-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
