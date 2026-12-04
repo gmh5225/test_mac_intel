@@ -1,5 +1,46 @@
+diff --git a/arch/ARM/ARMFormattedChar.c b/arch/ARM/ARMFormattedChar.c
+index 588a22f20aab09a5a4ffeadd9da8484a017b4d11..f0d1086c56755fe4c6f30969717b2fd34b7e0ff6 100644
+--- a/arch/ARM/ARMFormattedChar.c
++++ b/arch/ARM/ARMFormattedChar.c
+@@ -19,3 +19,36 @@ void ARM_formatChar(SStream *O, const char *fmt, ...)
+ 		SStream_concat(O, fmt, literal);
+ }
+ #endif
++
++#ifdef ARM_FORMATTED_CHAR_CALL
++#include "../../utils.h"
++
++/* Keep the caller's existing number-writing call and its callback fallback. */
++__attribute__((section(".cs_arm_offset_number")))
++void ARM_printImm12OffsetNumber(SStream *O, int32_t offset)
++{
++	if (offset < 0 || offset > 0xfff || O->is_closed || O->markup_stream ||
++	    O->index > sizeof(O->buffer) - sizeof("#0xfff") ||
++	    cs_vsnprintf != cs_default_vsnprintf || HEX_THRESHOLD != 9) {
++		printInt32Bang(O, offset);
++		return;
++	}
++
++	char *out = O->buffer + O->index;
++	*out++ = '#';
++	if (offset <= HEX_THRESHOLD) {
++		*out++ = (char)('0' + offset);
++	} else {
++		static const char digits[] = "0123456789abcdef";
++		*out++ = '0';
++		*out++ = 'x';
++		if (offset >= 0x100)
++			*out++ = digits[offset >> 8];
++		if (offset >= 0x10)
++			*out++ = digits[(offset >> 4) & 15];
++		*out++ = digits[offset & 15];
++	}
++	*out = '\0';
++	O->index = (size_t)(out - O->buffer);
++}
++#endif
 diff --git a/arch/ARM/ARMInstPrinter.c b/arch/ARM/ARMInstPrinter.c
-index 8fb721877db2db9798f9030791b18782a2caf5a8..85c520caa63207c22f7cd27b42594a1658449c78 100644
+index 8fb721877db2db9798f9030791b18782a2caf5a8..e41a92bee429295a03d53b0024949793ec30c027 100644
 --- a/arch/ARM/ARMInstPrinter.c
 +++ b/arch/ARM/ARMInstPrinter.c
 @@ -1107,6 +1107,44 @@ static inline void printT2SOOperand(MCInst *MI, unsigned OpNum, SStream *O)
@@ -9,7 +50,7 @@ index 8fb721877db2db9798f9030791b18782a2caf5a8..85c520caa63207c22f7cd27b42594a16
 +/* The ARM immediate-offset address operand ends with ", #imm]". */
 +static bool printPositiveImm12End(SStream *O, int32_t offset)
 +{
-+#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++#if defined(CAPSTONE_ARM_ONLY) && !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
 +	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
 +	!defined(_WIN32_WCE) && HEX_THRESHOLD == 9
 +	if (offset <= 0 || offset > 0xfff || O->is_closed || O->markup_stream ||
@@ -47,7 +88,7 @@ index 8fb721877db2db9798f9030791b18782a2caf5a8..85c520caa63207c22f7cd27b42594a16
  #define DEFINE_printAddrModeImm12Operand(AlwaysPrintImm0) \
  	static inline void CONCAT(printAddrModeImm12Operand, AlwaysPrintImm0)( \
  		MCInst * MI, unsigned OpNum, SStream *O) \
-@@ -1128,6 +1166,8 @@ static inline void printT2SOOperand(MCInst *MI, unsigned OpNum, SStream *O)
+@@ -1128,17 +1166,19 @@ static inline void printT2SOOperand(MCInst *MI, unsigned OpNum, SStream *O)
  		printRegName(O, MCOperand_getReg(MO1)); \
  \
  		int32_t OffImm = (int32_t)MCOperand_getImm(MO2); \
@@ -56,3 +97,33 @@ index 8fb721877db2db9798f9030791b18782a2caf5a8..85c520caa63207c22f7cd27b42594a16
  		bool isSub = OffImm < 0; \
  \
  		if (OffImm == INT32_MIN) \
+ 			OffImm = 0; \
+ 		if (isSub) { \
+ 			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
+-			printInt32Bang(O, OffImm); \
++			ARM_printImm12OffsetNumber(O, OffImm); \
+ 			SStream_concat0(O, markup(">")); \
+ 		} else if (AlwaysPrintImm0 || OffImm > 0) { \
+ 			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
+-			printInt32Bang(O, OffImm); \
++			ARM_printImm12OffsetNumber(O, OffImm); \
+ 			SStream_concat0(O, markup(">")); \
+ 		} \
+ 		ARM_printFormattedChar(O, "]"); \
+diff --git a/arch/ARM/ARMMapping.h b/arch/ARM/ARMMapping.h
+index 66d2fa9c9bafc09fa14db51dc5f7a1e4c8aa0f70..985cee60c6e8affe1123a2c64fbf6450fe50a268 100644
+--- a/arch/ARM/ARMMapping.h
++++ b/arch/ARM/ARMMapping.h
+@@ -47,6 +47,12 @@ CAPSTONE_INTERNAL void ARM_formatChar(SStream *O, const char *fmt, ...);
+ #define ARM_printFormattedChar(O, literal) SStream_concat((O), "%s", (literal))
+ #endif
+ 
++#ifdef ARM_FORMATTED_CHAR_CALL
++CAPSTONE_INTERNAL void ARM_printImm12OffsetNumber(SStream *O, int32_t offset);
++#else
++#define ARM_printImm12OffsetNumber printInt32Bang
++#endif
++
+ /* A disabled markup tag contributes no text. A callback can observe
+  * even an empty argument, and a markup stream can close a pending tag. */
+ #if defined(CAPSTONE_ARM_AARCH64_MIPS_X86) && defined(__linux__) && \

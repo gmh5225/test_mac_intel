@@ -1,7 +1,7 @@
-name: Measure one-pass ARM immediate-offset formatting on coreutils and four genuine x86 held-out binaries on four hosts
+name: Compare scoped ARM-only suffix formatting and a same-signature mixed number writer against 42 real workload panels on four hosts
 on:
   push:
-    branches: [codex/arm-address-programs]
+    branches: [codex/arm-offset-binaries]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-address-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: arm-offset-binaries-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
