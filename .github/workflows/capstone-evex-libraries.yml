@@ -1,7 +1,7 @@
-name: Retest combined PE32 operands on eleven complete executable sections with Intel and AT&T records
+name: Exercise permanent i386 address and SIMD regression cases against two deliberately incorrect record writers
 on:
   push:
-    branches: [codex/pe32-release-holdout]
+    branches: [codex/i386-unit-validation]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-release-holdout-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-unit-validation-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -1,0 +1,47 @@
+diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
+index f81cdc74c86bb8dfcbd3bd09b5b61dd11014e75d..db81859ca544f27ded78d325283aafb2a7e2bf54 100644
+--- a/tests/unit/x86_simple_output.c
++++ b/tests/unit/x86_simple_output.c
+@@ -1085,6 +1085,32 @@ static bool check_indirect_memory(csh handles[2], cs_mode mode)
+ 	return true;
+ }
+ 
++static bool check_i386_memory_records(csh handles[2])
++{
++	static const struct {
++		uint8_t length;
++		uint8_t bytes[8];
++	} cases[] = {
++		/* Compare the XMM width, memory width and addressing registers. */
++		{ 3, { 0x0f, 0x10, 0x00 } },
++		{ 8, { 0x0f, 0x11, 0xbc, 0x24, 0, 0, 0, 0x80 } },
++		{ 4, { 0x0f, 0x28, 0x7a, 0x80 } },
++		{ 5, { 0x0f, 0x29, 0x4c, 0x8d, 1 } },
++		{ 5, { 0xf2, 0x0f, 0x10, 0x45, 0x80 } },
++		{ 6, { 0xf2, 0x0f, 0x11, 0x4c, 0x24, 8 } },
++		/* moffs32 and ModR/M disp32 have different detail signedness. */
++		{ 5, { 0xa1, 0xff, 0xff, 0xff, 0xff } },
++		{ 6, { 0x64, 0xa1, 0, 0, 0, 0x80 } },
++		{ 7, { 0x65, 0x8b, 0x0d, 0, 0, 0, 0x80 } },
++		{ 7, { 0x36, 0x2b, 0x35, 0xff, 0xff, 0xff, 0xff } },
++	};
++	for (unsigned i = 0; i < ARR_SIZE(cases); ++i)
++		for (size_t n = 0; n <= cases[i].length; ++n)
++			if (!compare(handles, cases[i].bytes, n, 0xa5 ^ i))
++				return false;
++	return true;
++}
++
+ static bool check_absolute_addresses32(csh handles[2])
+ {
+ 	static const uint32_t addresses[] = {
+@@ -1744,7 +1770,8 @@ static bool check_mode(cs_mode mode)
+ 		    !check_alu_memory(handles, mode) ||
+ 		    !check_vex_register_immediates(handles, mode) ||
+ 		    (mode == CS_MODE_32 && private_iter != X86_disasmIter &&
+-		     (!check_absolute_addresses32(handles) ||
++		     (!check_i386_memory_records(handles) ||
++		      !check_absolute_addresses32(handles) ||
+ 		      !check_extend32(handles) || !check_group3_registers32(handles))) ||
+ 		    (mode == CS_MODE_64 && private_iter != X86_disasmIter &&
+ 		     !check_extend64(handles)) ||

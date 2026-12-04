@@ -32,33 +32,34 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
-        exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-        if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
-        layout={}
-        for stem in ('score','att','api'):
-            with (w/(stem+'-'+tag)).open('rb') as fd:
-                elf=ELFFile(fd);sections={sec.name:[sec['sh_addr'],sec['sh_size']] for sec in elf.iter_sections() if sec['sh_flags']&2}
-                symbols={}
-                for sym in elf.get_section_by_name('.symtab').iter_symbols():
-                    if sym.name in ('tryOutput32','tryOutput64','X86_disasmIterText','SStream_concatUImm32','X86_ATT_appendRegister','ARM_formatChar','cs_disasm_iter','X86_getInstruction','RISCV_getInstruction','AArch64_LLVM_printInstruction'):
-                        symbols[sym.name]=[sym['st_value'],sym['st_size']]
-                layout[stem]=dict(sections=sections,symbols=symbols)
-        save('loaded-'+tag,layout)
-        exe=w/('sse32-edges-'+tag);run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'sse32-edges.c',lib,'-lm','-o',exe)
-        count=int(get(exe));assert count==4839840;save('sse32-'+tag,dict(comparisons=count))
-        exe=w/('absolute32-edges-'+tag);run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'absolute32-edges.c',lib,'-lm','-o',exe)
-        count=int(get(exe));assert count==8198400,(tag,count);save('absolute32-'+tag,dict(comparisons=count))
-        run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-    path=base/'arch/X86/X86AbsoluteRead32.c';original=path.read_text();mark='memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));'
-    assert original.count(mark)==1
-    path.write_text(original.replace(mark,mark+" insn->mnemonic[0]='?';"))
-    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-    bad=w/'absolute-mutant';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'absolute32-edges.c',lib,'-lm','-o',bad)
-    err=sp.run([bad],capture_output=True,text=True)
-    assert err.returncode==3 and 'absolute read mode=4 opt=0 opcode=a1' in err.stderr,(err.returncode,err.stderr)
-    save('absolute-mutation',dict(code=err.returncode,observation=err.stderr.strip()))
-    path.write_text(original);run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-    assert sha(lib)==images['records']['archive']
-    from extensions import measure
-    measure(r,w,base,save,isa)
+        tests=json.loads((r/'test-revisions.json').read_bytes());unitpatch=r/'unit.patch';unit=base/'tests/unit/x86_simple_output.c'
+        assert sha(unitpatch)==tests[tag]['sha256'] and tests[tag]['parent']==src[tag]['commit']
+        run('git','-C',base,'apply','--index',unitpatch)
+        assert get('git','-C',base,'write-tree')==tests[tag]['tree']
+        def execute_unit(label,source,expected=0):
+            exe=w/label
+            run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',source,lib,'-lm','-o',exe)
+            proc=sp.run([exe],capture_output=True,text=True)
+            assert proc.returncode==expected,(label,proc.returncode,proc.stderr[-1200:])
+            return dict(status=proc.returncode,observation=proc.stderr.strip(),program=sha(exe))
+        checks={}
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        assert sha(lib)==img['archive']
+        checks['full']=execute_unit('full-'+tag,unit)
+        checks['focused']=execute_unit('focused-'+tag,r/'standalone.c')
+        for name,path,original,mutated,signature in [
+          ('bank','X86PackedMemoryOutput.h','&x86_simple_registers[2][rm];','&x86_simple_registers[3][rm];','0f 10 00'),
+          ('signed','X86AbsoluteRead32.c','moffs ? (int64_t)(uint32_t)disp : disp','(int64_t)disp','a1 ff ff ff ff')]:
+            if tag=='base' or (name=='signed' and tag!='records'):continue
+            path=base/'arch/X86'/path;code=path.read_text();assert code.count(original)==1
+            path.write_text(code.replace(original,mutated))
+            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+            checks[name]=execute_unit('mutant-'+tag+name,r/'standalone.c',3)
+            assert signature in checks[name]['observation'],checks[name]
+            path.write_text(code)
+            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+            assert sha(lib)==img['archive']
+        get('git','-C',base,'apply','-R','--index',unitpatch)
+        assert get('git','-C',base,'write-tree')==src[tag]['tree']
+        save('unit-'+tag,dict(checks=checks,tests=tests[tag],image=img))
     save('complete',dict(complete=True,source=src,isa=isa,images=images))
