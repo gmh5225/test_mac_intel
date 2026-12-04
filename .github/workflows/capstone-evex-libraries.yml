@@ -1,7 +1,7 @@
-name: Time ARM imm12 separators with identical caller bytes on full real programs across six architectures
+name: Measure the ARM32 immediate address separator in seven full Debian coreutils with the exact tested executable
 on:
   push:
-    branches: [codex/arm-prefix-programs]
+    branches: [codex/arm-address-coreutils]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-prefix-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: arm-address-coreutils-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
