@@ -20,7 +20,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86Sse64Output.c.o','X86VectorOutput.c.o'] if tag=='entry' else ['X86Mapping.c.o','X86Sse64Output.c.o','X86VectorOutput.c.o']),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86DisassemblerDecoder.c.o']),(tag,delta)
+        for contract in ('prefix-contract','option-contract'):
+            exe=w/contract
+            run('clang','-std=c11','-O2','-I',base/'include',r/(contract+'.c'),lib,'-lm','-o',exe)
+            run(exe)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)

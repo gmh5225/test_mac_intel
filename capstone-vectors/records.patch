@@ -1,89 +1,49 @@
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 91e5d64b9bede02210563995508c244712375e71..1624bd0a7c2bf5a1274a2c9ce0b55bcc8967ff18 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -12014,6 +12014,21 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
- 	return insn_ops[i].access;
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 583a8b3eb7370a808e1569689fe5c29e26078917..cfe92bd7ce3c870bbd5f038836ac3ffb0dc5d1db 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3811,14 +3811,21 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 	return true;
  }
  
-+/* Segment registers are reported first, even when already implicit. */
-+static inline uint8_t appendMemoryRegisters(const x86_op_mem *mem,
-+					    cs_regs regs, uint8_t count)
++#if defined(X86_MIXED_PUBLIC_INTEL_ITER) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
++static __attribute__((noinline)) X86_DECODE_ALIGN
++bool disasmGenericIter(csh ud, const uint8_t **code, size_t *size,
++				 uint64_t *address, cs_insn *insn)
 +{
-+	if (mem->segment != X86_REG_INVALID)
-+		regs[count++] = mem->segment;
-+	if (mem->base != X86_REG_INVALID &&
-+	    !arr_exist_inline(regs, count, mem->base))
-+		regs[count++] = mem->base;
-+	if (mem->index != X86_REG_INVALID &&
-+	    !arr_exist_inline(regs, count, mem->index))
-+		regs[count++] = mem->index;
-+	return count;
++	return cs_disasm_iter_core(ud, code, size, address, insn);
 +}
 +
- void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 		    uint8_t *regs_read_count, cs_regs regs_write,
- 		    uint8_t *regs_write_count)
-@@ -12025,6 +12040,29 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 	read_count = insn->detail->regs_read_count;
- 	write_count = insn->detail->regs_write_count;
- 
-+	/* A write-only destination followed by memory has no register-list
-+	 * search before its address. Preserve operand order if the caller's
-+	 * read and write arrays overlap. */
-+	if (!read_count && !write_count && x86->op_count == 2) {
-+		const cs_x86_op *first = &x86->operands[0];
-+		const cs_x86_op *second = &x86->operands[1];
-+		if (first->type == X86_OP_REG && first->access == CS_AC_WRITE &&
-+		    second->type == X86_OP_MEM) {
-+			regs_write[0] = first->reg;
-+			write_count = 1;
-+			read_count = appendMemoryRegisters(&second->mem,
-+							   regs_read, 0);
-+			goto done;
-+		}
-+		if (first->type == X86_OP_MEM && second->type == X86_OP_REG &&
-+		    second->access == CS_AC_READ) {
-+			read_count = appendMemoryRegisters(&first->mem, regs_read, 0);
-+			if (!arr_exist_inline(regs_read, read_count, second->reg))
-+				regs_read[read_count++] = second->reg;
-+			goto done;
-+		}
-+	}
-+
- 	// implicit registers
- 	if (read_count == 1)
- 		regs_read[0] = insn->detail->regs_read[0];
-@@ -12055,28 +12093,15 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 			}
- 			break;
- 		case X86_OP_MEM:
--			// registers appeared in memory references always being read
--			if ((op->mem.segment != X86_REG_INVALID)) {
--				regs_read[read_count] = op->mem.segment;
--				read_count++;
--			}
--			if ((op->mem.base != X86_REG_INVALID) &&
--			    !arr_exist_inline(regs_read, read_count,
--					      op->mem.base)) {
--				regs_read[read_count] = op->mem.base;
--				read_count++;
--			}
--			if ((op->mem.index != X86_REG_INVALID) &&
--			    !arr_exist_inline(regs_read, read_count,
--					      op->mem.index)) {
--				regs_read[read_count] = op->mem.index;
--				read_count++;
--			}
-+			read_count = appendMemoryRegisters(&op->mem, regs_read,
-+							   read_count);
-+			break;
- 		default:
- 			break;
+ CAPSTONE_EXPORT
+-X86_DECODE_ALIGN
++__attribute__((section(".cs_x86_public_iter")))
+ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ 				 uint64_t *address, cs_insn *insn)
+ {
+-#if defined(X86_MIXED_PUBLIC_INTEL_ITER) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+-	!defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+-	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
+ 	if (*size && ud && *code) {
+ 		const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
+ 		/* The fixed iterators own the same cursor and detail policy. Their
+@@ -3831,9 +3838,17 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ 				return X86_disasmIter32(ud, code, size, address, insn);
  		}
  	}
- 
-+done:
- 	*regs_read_count = read_count;
- 	*regs_write_count = write_count;
+-#endif
++	return disasmGenericIter(ud, code, size, address, insn);
++}
++#else
++CAPSTONE_EXPORT
++X86_DECODE_ALIGN
++bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
++				 uint64_t *address, cs_insn *insn)
++{
+ 	return cs_disasm_iter_core(ud, code, size, address, insn);
  }
++#endif
+ 
+ X86_DECODE_ALIGN
+ CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
