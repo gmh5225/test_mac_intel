@@ -20,8 +20,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['AArch64InstPrinter.c.o','SStream.c.o']),(tag,delta)
+        extra='SStreamPrefixedImmediate.c.o'
+        assert set(objs)==(set(ref) if tag=='base' else set(ref)|{extra})
+        delta=sorted(n for n in objs if objs[n]!=ref.get(n));assert delta==([] if tag=='base' else ['AArch64InstPrinter.c.o',extra]),(tag,delta)
+        if tag!='base':
+            members=get('ar','t',lib).splitlines();assert members.index(extra)>members.index('X86ATTRegisterOutput.c.o')
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -31,12 +34,21 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
-        obj=w/'stream-writer.o';obj.write_bytes(sp.check_output(['ar','p',lib,'SStream.c.o']))
-        for f in (('printUInt32Bang',) if tag=='base' else ('printUInt32Bang','SStream_concatUImm32')):
-            asm=get('objdump','-dwr','--disassemble='+f,obj)
-            assert '<'+f+'>:' in asm
-            save('code-'+tag+'-'+f,dict(sha=sha(obj),lines=asm.splitlines()))
-        obj.unlink()
+        obj=w/'stream-writer.o';member='SStream.c.o' if tag=='base' else extra
+        obj.write_bytes(sp.check_output(['ar','p',lib,member]))
+        f='printUInt32Bang' if tag=='base' else 'SStream_concatUImm32'
+        asm=get('objdump','-dwr','--disassemble='+f,obj);assert '<'+f+'>:' in asm
+        save('code-'+tag+'-'+f,dict(sha=sha(obj),lines=asm.splitlines()));obj.unlink()
+        layout={}
+        for stem in ('score','att','api'):
+            with (w/(stem+'-'+tag)).open('rb') as fd:
+                elf=ELFFile(fd);sections={sec.name:[sec['sh_addr'],sec['sh_size']] for sec in elf.iter_sections() if sec['sh_flags']&2}
+                symbols={}
+                for sym in elf.get_section_by_name('.symtab').iter_symbols():
+                    if sym.name in ('tryOutput32','tryOutput64','X86_disasmIterText','SStream_concatUImm32','X86_ATT_appendRegister','ARM_formatChar','cs_disasm_iter','X86_getInstruction','RISCV_getInstruction','AArch64_LLVM_printInstruction'):
+                        symbols[sym.name]=[sym['st_value'],sym['st_size']]
+                layout[stem]=dict(sections=sections,symbols=symbols)
+        save('loaded-'+tag,layout)
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     exe=w/'aarch64-operands';run('clang','-std=c11','-O2','-Werror','-I',base/'include',r/'aarch64-operands.c','-ldl','-o',exe)
     expected=json.loads((r/'aarch64-expected.json').read_bytes());verified={}

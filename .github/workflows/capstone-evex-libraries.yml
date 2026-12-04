@@ -1,7 +1,7 @@
-name: Measure AArch64-only unsigned offsets and add/sub operand formatting on complete binaries across architectures
+name: Measure the separated prefixed-immediate writer and inspect linked x86 function addresses on real ARM64, PE32, SIMD, and firmware inputs
 on:
   push:
-    branches: [codex/scoped-u32-programs]
+    branches: [codex/trailing-formatter-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scoped-u32-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: trailing-formatter-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
