@@ -1,0 +1,64 @@
+{
+  "arm64-ls": {
+    "text": "1c1aa3b8788108c32a6303fd28eb49cc665b635cfd1512aaddab1bb2c01e6e59",
+    "binary": "0c062cc32ec13a8b0542c25659bd52faec0659f49b9efdd45eb383b26f1e10f5",
+    "bytes": 95892,
+    "address": 17536
+  },
+  "arm-ls": {
+    "text": "c3ab7564ed458e2e97012a6436b80685573452630c13a2f5366bba908253c29e",
+    "binary": "09683345b519feeb7e9bdf78da3d25b9d0d2a47f0edeb324b52048b9a13e72ff",
+    "bytes": 103848,
+    "address": 9024
+  },
+  "arm-cat": {
+    "text": "55bac13d8ef28e44d79d0a53fba886b4996e4aa2cd59b91c1ab1878e9553e3ba",
+    "binary": "b8a530da6c603cb9e799d60990b9fe88ca0af6e907fb0b0b5fad199b0fc4e66d",
+    "bytes": 25820,
+    "address": 4800
+  },
+  "arm-cp": {
+    "text": "82569bcb320c864a08cf37798b610396d1e1066f68758826e3294e561987d393",
+    "binary": "06061199ab9f68eaf3478a0ccb51c974f27e9d2b60b39cbe74b2307793282829",
+    "bytes": 101940,
+    "address": 10048
+  },
+  "mips64el-ls": {
+    "text": "3b48cf397f99bbee260ba1c12f976a9b790cc44b120f8ae0dfad89384ca6a2fa",
+    "binary": "c5eb3d1473dbfb54f39e4f09e16cb3baf0c8f77a41db7e557377641a0f6fe529",
+    "bytes": 116016,
+    "address": 31184
+  },
+  "ppc64el-ls": {
+    "text": "4c2fa536d2ee462f5a1841fb9754bea4d191029ff900907595da95fca16cb5e4",
+    "binary": "06dfde4dd819e77111e7402332bab5300b03b95373efc085f176cd01f598fae5",
+    "bytes": 145872,
+    "address": 14592
+  },
+  "riscv64-ls": {
+    "text": "59520508376e30943d11d74866cd5b57c323aa8161f665b61862c19d32e1f487",
+    "binary": "990b7de7d64a76d007f1fbb4ea9165590334e98c5be84f588d6637f4ed3a21b8",
+    "bytes": 72566,
+    "address": 17088
+  },
+  "putty-32-0.85": {
+    "text": "f9269b449a06aac5daf0082b2fd07fbb6bfad5d99a6864b6a584e3b71c010953",
+    "bytes": 824794,
+    "address": 4198400
+  },
+  "putty-64-0.85": {
+    "text": "c000443a8b8924ed28e75eec48a68f7a77dbb09b41244c60313d4c84237d32ab",
+    "bytes": 971334,
+    "address": 5368713216
+  },
+  "jpeg-avx2-i386": {
+    "text": "4d879d6881a2ee0c2e1b48456ef0153149f788674220dfd89ec0da7c60064a1d",
+    "bytes": 30496,
+    "address": 1048576
+  },
+  "libmvec-amd64": {
+    "text": "f09973df8e1b3d5c6b650f2b9af977a635eeb0f9621bcc45b4c38cb8686a1cc1",
+    "bytes": 133596,
+    "address": 26608
+  }
+}

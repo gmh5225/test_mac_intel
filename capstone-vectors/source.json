@@ -6,11 +6,18 @@
     "patch_base": "b378d8727272aaf4b886c90410e43d9b053dae9a",
     "sha256": "6d75dc5cb98c7f47205e999d7fe0022732bc46957d6459bcd9caa30a30256a49"
   },
-  "records": {
+  "selected": {
     "parent": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
     "commit": "e9ee97379635826c7258fa88407eb43e2a8315b3",
     "tree": "9f18f914641a3caf15005fd27af3baf67c26ac83",
     "sha256": "0f1232b5d094fab6f4b318f025defcce0d7bb3cb6b1633ee15400c22ed4fc3b0",
+    "patch_base": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13"
+  },
+  "width": {
+    "parent": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
+    "commit": "d6626269de3747557b48117640779c0e7cf9b82b",
+    "tree": "bd8d80c65cbc24e845a49c8c4191a9d3feaaf2c5",
+    "sha256": "ebeeee35aaa20c525bacf48472c8ff20e6f75827576e21593f13e944c4a2f79f",
     "patch_base": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13"
   }
 }
