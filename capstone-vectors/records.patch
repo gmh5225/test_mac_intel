@@ -1,26 +1,16 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 4a1cedbd7809696351c3fd5f89cf5b08537472fc..f952f7d98f39387dc4457c43df22b8568994013b 100644
+index 5d6ce894314158dfe6b419d86181d83b44efdb32..0e8c6368e7581bdfd1e0538709bda39e84344da6 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1201,7 +1201,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
--        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_PRINT_KNOWN_LENGTH>")
-+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_PRINT_KNOWN_LENGTH;RISCV_SKIP_EMPTY_GROUPS>")
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set(capstone_vex3_memory_output ON)
-         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index 0edfb1c8a7b5850f251ddea695522e92b901a16c..7867e2f063bea357aa176f9ec6009d54f9cb0526 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -508,7 +508,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 		}
- 	}
- 
--#ifdef CAPSTONE_RISCV_ONLY
-+#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_SKIP_EMPTY_GROUPS)
- 	/* Group construction and operand compaction only consume detail. */
- 	if (!detail_is_set(MI)) {
- 		RISCV_set_alias_id(MI, O);
+@@ -1195,6 +1195,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+    AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
+     target_compile_definitions(capstone_build_settings INTERFACE
+         "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
++    # ARM, AArch64, PowerPC and RISC-V construct each active MCOperand.
++    # The x86 and MIPS paths already select their own initialization.
++    set(capstone_storage_source "$<$<CONFIG:Release>:${CMAKE_CURRENT_SOURCE_DIR}/MCInstStorage.c>")
++    set_property(SOURCE cs.c MCInstStorage.c APPEND PROPERTY
++        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_MIXED_CONSTRUCTED_OPERANDS>")
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")

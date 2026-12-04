@@ -21,6 +21,12 @@ def check_public(r,w,base,cases,save,host):
                 values=list(map(int,get(test,w/'base.so',w/(t+'.so'),path,arch).split()));assert len(values)==3 and min(values)>0
                 checks[key][t]=values
             assert checks[key]['entry']==checks[key]['records']
+            poisoned={}
+            for v in (0xa5,0x5a):
+                values=list(map(int,get(test,w/'base.so',w/('poison-'+str(v)+'.so'),path,arch).split()))
+                assert values==checks[key]['records'],(key,v,values)
+                poisoned[str(v)]=values
+            save('poison-'+key,poisoned)
         deb.unlink()
     for name in ('putty-32-0.85','putty-64-0.85','jpeg-avx2-i386','libmvec-amd64'):
         _,f,index,bits=cases[name+'/0'];addr,={int(line.split()[2])-int(line.split()[0]) for line in index.read_text().splitlines()};files[name]=('i386' if bits=='32' else 'amd64',f,addr)

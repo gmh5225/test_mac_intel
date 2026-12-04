@@ -14,10 +14,24 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={s:sha(sp.check_output(['ar','p',lib,s])) for s in get('ar','t',lib).splitlines()}
         if tag=='base':original=objs
-        diff=sorted(s for s,h in objs.items() if original[s]!=h);assert objs.keys()==original.keys() and diff==(['RISCVInstPrinter.c.o'] if tag!='base' else []),(tag,diff)
+        diff=sorted(s for s,h in objs.items() if original.get(s)!=h)
+        added={'MCInstStorage.c.o'} if tag=='records' else set()
+        assert objs.keys()==original.keys()|added
+        expected=(['RISCVInstPrinter.c.o'] if tag!='base' else [])+(['cs.c.o'] if tag=='records' else [])
+        assert diff==sorted(expected+list(added)),(tag,diff)
         link(r,w,base,lib,flags,tag,save);images[tag]=dict(archive=sha(lib.read_bytes()),api=sha((w/('api-'+tag)).read_bytes()),changed=diff)
         if tag=='base':assert all(images[tag][k]==control[k] for k in ('archive','api'))
         run('clang','-shared','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+    # The existing binaries and public modules above are the unmodified timing images.
+    # Poison only the otherwise uninitialized operand slots in two separate diagnostic modules.
+    storage=base/'MCInstStorage.c';original=storage.read_text()
+    needle='MCInst_InitStorage(inst, arch, false);'
+    assert original.count(needle)==1
+    for value in (0xa5,0x5a):
+        storage.write_text(original.replace(needle,needle+'\n\tmemset(&inst->Operands[1], '+str(value)+', sizeof(inst->Operands) - sizeof(inst->Operands[0]));'))
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        run('clang','-shared','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/('poison-'+str(value)+'.so'))
+    storage.write_text(original)
     from public_samples import check_public
     check_public(r,w,base,cases,save,host)
     save('complete',dict(complete=True,isa=host,source=src,images=images))
