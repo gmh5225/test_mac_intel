@@ -20,9 +20,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        required={'base': [], 'entry': ['X86Sse64Output.c.o', 'X86Vex3MemoryOutput.c.o'], 'records': ['X86Sse64Output.c.o', 'X86VectorFallback64.c.o', 'X86Vex3MemoryOutput.c.o']}
-        assert set(ref)==set(objs)
-        delta=sorted(n for n in objs if objs[n]!=ref[n]);assert delta==required[tag],(tag,delta)
+        extra={'X86AbsoluteRead32.c.o'} if tag!='base' else set()
+        assert set(objs)==set(ref)|extra
+        delta=sorted(extra|{n for n in ref if objs[n]!=ref[n]})
+        assert delta==([] if tag=='base' else ['X86AbsoluteRead32.c.o','X86RegisterFallback32.c.o'])
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -42,14 +43,19 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                         symbols[sym.name]=[sym['st_value'],sym['st_size']]
                 layout[stem]=dict(sections=sections,symbols=symbols)
         save('loaded-'+tag,layout)
+        exe=w/('absolute32-edges-'+tag);run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'absolute32-edges.c',lib,'-lm','-o',exe)
+        count=int(get(exe));assert count==8198400,(tag,count);save('absolute32-'+tag,dict(comparisons=count))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-    exe=w/'vex3-edges';run('clang++','-std=c++17','-O2','-I',base/'include',r/'vex3-edges.cpp','-ldl','-o',exe)
-    outputs={}
-    for tag in ('entry','records'):
-        rows=list(map(int,get(exe,w/'base.so',w/(tag+'.so')).split()))
-        assert rows[0]==8388608 and 0<rows[2]<rows[1]<rows[0]
-        outputs[tag]=rows
-    assert outputs['entry']==outputs['records'];save('vex3-edges',outputs)
+    path=base/'arch/X86/X86AbsoluteRead32.c';original=path.read_text();mark='memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));'
+    assert original.count(mark)==1
+    path.write_text(original.replace(mark,mark+" insn->mnemonic[0]='?';"))
+    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    bad=w/'absolute-mutant';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'absolute32-edges.c',lib,'-lm','-o',bad)
+    err=sp.run([bad],capture_output=True,text=True)
+    assert err.returncode==3 and 'absolute read mode=4 opt=0 opcode=a1' in err.stderr,(err.returncode,err.stderr)
+    save('absolute-mutation',dict(code=err.returncode,observation=err.stderr.strip()))
+    path.write_text(original);run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    assert sha(lib)==images['records']['archive']
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}

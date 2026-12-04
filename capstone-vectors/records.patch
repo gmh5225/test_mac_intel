@@ -1,31 +1,45 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7c2a1a728954c86ec8c2ab843ed62a4f80ce766d..cb510e58ea879c926a896d590523aab8fc44a1a0 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1204,7 +1204,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set(capstone_vex3_memory_output ON)
--        set_property(SOURCE arch/X86/X86Sse64Output.c arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
-+        set_property(SOURCE arch/X86/X86Sse64Output.c arch/X86/X86Vex3MemoryOutput.c arch/X86/X86VectorFallback64.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ADMITTED_VEX3_BASE>")
-         set_property(SOURCE arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_SIB_TRANSFERS>")
-diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 683192191a1a9c203946de50cbcc4f8342365eda..5c4bbc44b03d4080968ba306d680187539d72e69 100644
---- a/arch/X86/X86VectorFallback64.c
-+++ b/arch/X86/X86VectorFallback64.c
-@@ -227,6 +227,13 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 		return true;
- #endif
- #ifdef X86_VEX3_MEMORY_RECORD
-+#ifdef X86_ADMITTED_VEX3_BASE
-+	/* Non-SIB VEX3 memory went through the same writer in the primary
-+	 * reader, or its output options already required the full decoder. */
-+	if (code[0] == 0xc4 && size >= 5 && code[4] < 0xc0 &&
-+	    (code[4] & 7) != 4)
-+		goto fallback;
-+#endif
- 	if ((code[0] & 0xfe) == 0xc4 &&
- 	    X86_writeVexOutputMiss(handle, code, size, insn, insn_size,
- 				   x86_simple_registers, true))
+diff --git a/arch/X86/X86AbsoluteRead32.c b/arch/X86/X86AbsoluteRead32.c
+index a259e0367f04916ef634d8e789dc9b7bca6ed4b6..4b9a5d31ef90ccd5bfb1695ee91b3b2cb9b30d48 100644
+--- a/arch/X86/X86AbsoluteRead32.c
++++ b/arch/X86/X86AbsoluteRead32.c
+@@ -17,12 +17,14 @@ static void writeAbsoluteRead32(const uint8_t *code, cs_insn *insn,
+ 				uint16_t *size, unsigned lead, uint8_t mr,
+ 				const struct X86SimpleRegister *segment)
+ {
+-	const uint8_t opcode = 0xa1;
+-	const unsigned offset = lead + 1;
++	const uint8_t opcode = code[lead];
++	const bool moffs = opcode == 0xa1;
++	const unsigned offset = lead + 1 + !moffs;
+ 	const int32_t disp = X86_readDisp32(code + offset);
+-	const struct X86SimpleOutput *row =
++	const struct X86SimpleOutput *row = opcode == 0x2b ?
++		&x86_simple_outputs[x86_simple_plans[0][0][0x2b] >> 2] :
+ 		&x86_simple_outputs[x86_simple_plans[0][0][0x8b] >> 2];
+-	const struct X86SimpleRegister *reg = &x86_simple_registers[2][0];
++	const struct X86SimpleRegister *reg = &x86_simple_registers[2][(mr >> 3) & 7];
+ 	insn->id = row->id;
+ 	insn->size = *size = (uint16_t)(offset + 4);
+ 	memcpy(insn->bytes, code, insn->size);
+@@ -48,8 +50,8 @@ static void writeAbsoluteRead32(const uint8_t *code, cs_insn *insn,
+ 		cs_x86_op *mem = &x->operands[1];
+ 		mem->type = X86_OP_MEM;
+ 		mem->mem.scale = 1;
+-		mem->mem.disp = x->disp = (uint32_t)disp;
+-		x->encoding.modrm_offset = 0;
++		mem->mem.disp = x->disp = moffs ? (int64_t)(uint32_t)disp : disp;
++		x->encoding.modrm_offset = moffs ? 0 : (uint8_t)(lead + 1);
+ 		x->encoding.disp_offset = (uint8_t)offset;
+ 		x->encoding.disp_size = 4;
+ 		if (segment) {
+@@ -80,6 +82,10 @@ X86_decodeAbsoluteRead32(cs_struct *handle, const uint8_t *code, size_t size,
+ 		const uint8_t opcode = code[lead];
+ 		uint8_t mr = 0;
+ 		bool admitted = opcode == 0xa1;
++		if (segment && size >= lead + 6 && (opcode == 0x8b || opcode == 0x2b)) {
++			mr = code[lead + 1];
++			admitted = (mr & 0xc7) == 5;
++		}
+ 		if (admitted && !X86_OUTPUT_UNSUPPORTED(handle, false)) {
+ 			writeAbsoluteRead32(code, insn, insn_size, lead, mr, segment);
+ 			return true;

@@ -267,7 +267,7 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Check admitted VEX3 base-memory output against the published Capstone release on guarded complete records and natural linked PE32, SIMD, firmware and multi-architecture executables.",
+  "criteria": "Measure complete absolute memory records reached solely by the i386 final Intel fallback, preserving the original fixed-reader executable sections and checking unrelated PE, ELF, firmware and multiarch cases.",
   "previous_tree": "82cfd7fb55610af6af75f215f90b9d86990f5888",
   "base_commit": "717c5d8a5cd9165c9f5ff479d054e12de494cef4",
   "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

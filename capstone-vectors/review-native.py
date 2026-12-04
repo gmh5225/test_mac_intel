@@ -14,9 +14,10 @@ def compare(blocks,left,right,expected=17):
 for h in (p/'native').iterdir():
     q=rd(h/'complete.json');cl=rd(h/'cleanup.json');obs=rd(h/'timings.json')
     assert q['complete'] and q['isa']=='x86_64' and q['source']==s and q['iced']=='8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31' and q['cases']==len(obs)==62 and cl['removed']
-    assert {t:v['changed'] for t,v in q['images'].items()}=={'base': [], 'entry': ['X86Sse64Output.c.o', 'X86Vex3MemoryOutput.c.o'], 'records': ['X86Sse64Output.c.o', 'X86VectorFallback64.c.o', 'X86Vex3MemoryOutput.c.o']}
-    edges=rd(h/'vex3-edges.json');assert edges['entry']==edges['records'] and edges['entry'][0]==8388608
-    q['edges']=edges
+    assert {t:v['changed'] for t,v in q['images'].items()}=={'base':[], 'entry':['X86AbsoluteRead32.c.o','X86RegisterFallback32.c.o'],'records':['X86AbsoluteRead32.c.o','X86RegisterFallback32.c.o']}
+    assert all(rd(h/('absolute32-'+tag+'.json'))['comparisons']==8198400 for tag in s)
+    mutation=rd(h/'absolute-mutation.json');assert mutation['code']==3
+    q['edges']=8198400;q['mutation']=mutation
     guard=rd(h/'family-guard.json');assert len(guard)==4 and all(v[0]==10809344+4*2*8*32*256*2 for v in guard.values())
     for stem in ('score','att'):
         f=rd(h/('fixed-path-'+stem+'.json'))['verified'];assert len(f)==6 and all(f[t]==f[t+'-copy'] for t in ('base','entry','records'))
