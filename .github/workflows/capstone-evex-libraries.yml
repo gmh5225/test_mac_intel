@@ -1,7 +1,7 @@
-name: Compare lazy PowerPC VSX register mapping on seven real ELF programs and four register syntax settings
+name: Screen PowerPC VSX register mapping across the complete x86, PE32, firmware and foreign architecture panel
 on:
   push:
-    branches: [codex/powerpc-whole-program-registers]
+    branches: [codex/powerpc-cross-target-panel]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: powerpc-whole-program-registers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: powerpc-cross-target-panel-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
