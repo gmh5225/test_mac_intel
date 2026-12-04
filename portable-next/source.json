@@ -1,27 +1,41 @@
 {
-  "complete": true,
-  "base": "6df388a5c7c913585d710482afd1cf4f3f6662bc",
-  "commit": "2000a8df5736493243fcd92f2f13cffe0317df28",
-  "tree": "516b02670d81ee49e7981dbfac0a6b2bef949d66",
-  "files": [
-    "arch/X86/X86GenDisassemblerTables.inc",
-    "tests/unit/x86_encoding_accuracy.c"
-  ],
-  "changed_slots": {
-    "759": "0x2d4, /* COM_FST0r */",
-    "760": "0x2d1, /* COMP_FST0r */",
-    "805": "0x2d1, /* COMP_FST0r */",
-    "806": "0x2d1, /* COMP_FST0r */",
-    "807": "0x2d1, /* COMP_FST0r */",
-    "808": "0x2d1, /* COMP_FST0r */",
-    "809": "0x2d1, /* COMP_FST0r */",
-    "810": "0x2d1, /* COMP_FST0r */",
-    "811": "0x2d1, /* COMP_FST0r */",
-    "812": "0x2d1, /* COMP_FST0r */"
-  },
-  "generated": {
-    "x86_disassembler_tables": "X86GenDisassemblerTablesPacked.inc: 390 -> 341 rows; 96,993,280 context/opcode/ModR/M comparisons\nX86GenDisassemblerTablesPacked_reduce.inc: 70 -> 52 rows; 48,496,640 context/opcode/ModR/M comparisons\n",
-    "x86_operand_specializations": ""
-  },
-  "patch_sha256": "e5677e759eb07dfb749b44e80ea6145ffa7edd4366e775c5303684f2a3cbd01d"
+  "checkout": "e6e92d142bb81fd809f7047a9503438584397aec",
+  "stages": {
+    "old-format": {
+      "commit": "b6002768c12112507001ddf6f2647437a29c55e2",
+      "tree": "365b39e449e5e9072fbf1e80be14f318d5df176d",
+      "sha256": "ae4a2d0087378920ee37783667b6402393082a9048209f4151c7731e057bdae3",
+      "files": [
+        "arch/AArch64/AArch64InstPrinter.c",
+        "arch/X86/X86GenDisassemblerTables.inc",
+        "suite/auto-sync/README.md",
+        "tests/unit/aarch64_postprocess.c",
+        "tests/unit/x86_encoding_accuracy.c"
+      ]
+    },
+    "shared": {
+      "commit": "308f45b6bdebeadd8869df204a402163d792dbd8",
+      "tree": "5105dadd2f23e3601dff7f0166c2ece81bd5d21a",
+      "sha256": "976f9ef86947d7ec032438da5ec4f6c12f6e571fbd9ffcf2c4ff9e48bd079a86",
+      "files": [
+        "arch/AArch64/AArch64InstPrinter.c",
+        "arch/X86/X86GenDisassemblerTables.inc",
+        "suite/auto-sync/README.md",
+        "tests/unit/aarch64_postprocess.c",
+        "tests/unit/x86_encoding_accuracy.c"
+      ]
+    },
+    "local": {
+      "commit": "2da570f27bc54c080f189dda6c01e0630281585b",
+      "tree": "d30555531ad5cb1a8a42624d54a593057d760a42",
+      "sha256": "42211d82e24d8e666b4aadd105b8dd48b892883e58338534929dedf765fb7a92",
+      "files": [
+        "arch/AArch64/AArch64InstPrinter.c",
+        "arch/X86/X86GenDisassemblerTables.inc",
+        "suite/auto-sync/README.md",
+        "tests/unit/aarch64_postprocess.c",
+        "tests/unit/x86_encoding_accuracy.c"
+      ]
+    }
+  }
 }

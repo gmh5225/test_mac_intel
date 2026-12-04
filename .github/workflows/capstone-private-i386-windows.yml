@@ -1,7 +1,7 @@
-name: Verify the exact x87 candidate tree with native Win32 full, reduced and DIET libraries
+name: Exercise SME custom output and allocation failure on native Windows, Intel Mac, GCC and Arm Clang
 on:
   push:
-    branches: [codex/x87-windows-checkout]
+    branches: [codex/sme-native-formatters]
 permissions:
   contents: read
 jobs:
@@ -10,7 +10,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: windows-2022, arch: amd64_x86, profile: static, cc: cl }
+          - { host: ubuntu-22.04, arch: x86_64, profile: linux, cc: gcc }
+          - { host: ubuntu-24.04-arm, arch: arm64, profile: sanitizer, cc: clang }
+          - { host: macos-15-intel, arch: x86_64, profile: mac, cc: clang }
+          - { host: windows-2022, arch: amd64, profile: windows, cc: cl }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 175
     steps:
@@ -21,7 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 6df388a5c7c913585d710482afd1cf4f3f6662bc
+          ref: e6e92d142bb81fd809f7047a9503438584397aec
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -36,6 +39,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: x87-windows-checkout-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: sme-native-formatters-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

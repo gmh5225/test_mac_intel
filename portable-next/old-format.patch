@@ -1,0 +1,289 @@
+diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
+index ace4663fcc096884caee361e4d5d13d3f752aae7..b5ff504d7101b66f3ad235409e7ec284e2bcf77b 100644
+--- a/arch/AArch64/AArch64InstPrinter.c
++++ b/arch/AArch64/AArch64InstPrinter.c
+@@ -990,10 +990,21 @@ DEFINE_printMatrix(0);
+ \
+ 		unsigned buf_len = strlen(RegName) + 1; \
+ 		char *Base = cs_mem_calloc(1, buf_len); \
++		if (!Base) { \
++			const char *Sep = strchr(RegName, '.'); \
++			if (Sep) \
++				SStream_concat(O, "%.*s%s%s", \
++					       (int)(Sep - RegName), RegName, \
++					       IsVertical ? "v" : "h", Sep); \
++			else \
++				SStream_concat0(O, RegName); \
++			return; \
++		} \
+ 		memcpy(Base, RegName, buf_len); \
+ 		char *Dot = strchr(Base, '.'); \
+ 		if (!Dot) { \
+ 			SStream_concat0(O, RegName); \
++			cs_mem_free(Base); \
+ 			return; \
+ 		} \
+ 		*Dot = '\0'; /* Split string */ \
+diff --git a/arch/X86/X86GenDisassemblerTables.inc b/arch/X86/X86GenDisassemblerTables.inc
+index 81c92f5888682be26482e89034140ef86f8d2aa2..88dabbe54f5f8a8eb76d773bed84cac49addd62b 100644
+--- a/arch/X86/X86GenDisassemblerTables.inc
++++ b/arch/X86/X86GenDisassemblerTables.inc
+@@ -85903,8 +85903,8 @@ static const InstrUID modRMTable[] = {
+   0x341, /* DIVR_F64m */
+   0x10a, /* ADD_FrST0 */
+   0x6f9, /* MUL_FrST0 */
+-  0x0, /*  */
+-  0x0, /*  */
++  0x2d4, /* COM_FST0r */
++  0x2d1, /* COMP_FST0r */
+   0xad6, /* SUBR_FrST0 */
+   0xaf3, /* SUB_FrST0 */
+   0x351, /* DIVR_FrST0 */
+@@ -85951,14 +85951,14 @@ static const InstrUID modRMTable[] = {
+   0x6e9, /* MUL_FPrST0 */
+   0x6e9, /* MUL_FPrST0 */
+   0x6e9, /* MUL_FPrST0 */
+-  0x0, /*  */
+-  0x0, /*  */
+-  0x0, /*  */
+-  0x0, /*  */
+-  0x0, /*  */
+-  0x0, /*  */
+-  0x0, /*  */
+-  0x0, /*  */
++  0x2d1, /* COMP_FST0r */
++  0x2d1, /* COMP_FST0r */
++  0x2d1, /* COMP_FST0r */
++  0x2d1, /* COMP_FST0r */
++  0x2d1, /* COMP_FST0r */
++  0x2d1, /* COMP_FST0r */
++  0x2d1, /* COMP_FST0r */
++  0x2d1, /* COMP_FST0r */
+   0x0, /*  */
+   0x38e, /* FCOMPP */
+   0x0, /*  */
+diff --git a/suite/auto-sync/README.md b/suite/auto-sync/README.md
+index 1c132ab8e973bce1f226077db91b38d4639ef4d1..ae6d35232fd85a856c8f6bd5b2072bb9ff92e763 100644
+--- a/suite/auto-sync/README.md
++++ b/suite/auto-sync/README.md
+@@ -124,6 +124,8 @@ that guard around the short-width admission during the Differ step.
+ After regenerating the AArch64 assembly writer or translating its printer,
+ run `python3 suite/synctools/aarch64_register_names.py`. Run it again with
+ `--check` to verify short register spellings against the default name pool.
++Retain the allocation-failure spelling in `DEFINE_printMatrixTileVector` and run
++`unit_aarch64_postprocess` after updating SME printer operands.
+ 
+ When translating the PowerPC printer, retain the DIET return in the register
+ branch of `printOperand` after `PPC_add_cs_detail_0`. Run `unit_ppc_register_syntax`
+diff --git a/tests/unit/aarch64_postprocess.c b/tests/unit/aarch64_postprocess.c
+index d1d295bb639fcef6fee8cb5baf3d6566faf045a2..c8bc71fe77756c5499b4844e983226ce1f127dca 100644
+--- a/tests/unit/aarch64_postprocess.c
++++ b/tests/unit/aarch64_postprocess.c
+@@ -1,7 +1,9 @@
+ /* Capstone Disassembly Engine */
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
++#include <stdarg.h>
+ #include <stdio.h>
++#include <stdlib.h>
+ #include <string.h>
+ #include "../../MCInstrDesc.h"
+ #include "../../utils.h"
+@@ -234,11 +236,33 @@ done:
+ 	return result;
+ }
+ 
+-static bool check_matrix_details(void)
++/* The tile printer requests a temporary copy of "za0.b" through "za15.q". */
++static bool omit_tile_name_storage;
++static void *tile_test_calloc(size_t count, size_t size)
++{
++	if (omit_tile_name_storage && count == 1 &&
++	    (size == sizeof("za0.b") || size == sizeof("za15.q")))
++		return NULL;
++	return calloc(count, size);
++}
++
++static int tile_test_format(char *buffer, size_t size, const char *format,
++			    va_list args)
++{
++	int count = vsnprintf(buffer, size, format, args);
++	if (count >= 2 && size > 2 && strcmp(format, "%s%s") == 0 &&
++	    (size_t)count < size && buffer[0] == 'z' && buffer[1] == 'a' &&
++	    (buffer[count - 1] == 'h' || buffer[count - 1] == 'v'))
++		buffer[0] = 'Z';
++	return count;
++}
++
++static bool check_matrix_details(bool omit_storage, bool custom_format)
+ {
+ 	/* Encodings from tests/MC/AArch64/SME/{ld1b,ld1h,ld1w,ld1d,ld1q,fmopa}.s.yaml. */
+ 	static const struct {
+ 		const char *name;
++		char tile_spelling[sizeof("za15v.q")];
+ 		uint8_t bytes[4];
+ 		unsigned id, count;
+ 		aarch64_reg tile, slice_reg;
+@@ -246,7 +270,7 @@ static bool check_matrix_details(void)
+ 		uint16_t slice_offset;
+ 		bool vertical;
+ 	} cases[] = {
+-		{ "ld1b {za0h.b[w12, 0]}, p0/z, [x0, x0]",
++		{ "ld1b {za0h.b[w12, 0]}, p0/z, [x0, x0]", "za0h.b",
+ 		  { 0x00, 0x00, 0x00, 0xe0 },
+ 		  AARCH64_INS_LD1B,
+ 		  3,
+@@ -255,7 +279,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_B,
+ 		  0,
+ 		  false },
+-		{ "ld1h {za1v.h[w15, 7]}, p7/z, [sp]",
++		{ "ld1h {za1v.h[w15, 7]}, p7/z, [sp]", "za1v.h",
+ 		  { 0xef, 0xff, 0x5f, 0xe0 },
+ 		  AARCH64_INS_LD1H,
+ 		  3,
+@@ -264,7 +288,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_H,
+ 		  7,
+ 		  true },
+-		{ "ld1w {za3v.s[w15, 3]}, p7/z, [sp]",
++		{ "ld1w {za3v.s[w15, 3]}, p7/z, [sp]", "za3v.s",
+ 		  { 0xef, 0xff, 0x9f, 0xe0 },
+ 		  AARCH64_INS_LD1W,
+ 		  3,
+@@ -273,7 +297,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_S,
+ 		  3,
+ 		  true },
+-		{ "ld1d {za7h.d[w15, 1]}, p7/z, [sp]",
++		{ "ld1d {za7h.d[w15, 1]}, p7/z, [sp]", "za7h.d",
+ 		  { 0xef, 0x7f, 0xdf, 0xe0 },
+ 		  AARCH64_INS_LD1D,
+ 		  3,
+@@ -282,7 +306,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_D,
+ 		  1,
+ 		  false },
+-		{ "ld1q {za15v.q[w15, 0]}, p7/z, [sp]",
++		{ "ld1q {za15v.q[w15, 0]}, p7/z, [sp]", "za15v.q",
+ 		  { 0xef, 0xff, 0xdf, 0xe1 },
+ 		  AARCH64_INS_LD1Q,
+ 		  3,
+@@ -291,7 +315,7 @@ static bool check_matrix_details(void)
+ 		  AARCH64LAYOUT_VL_Q,
+ 		  0,
+ 		  true },
+-		{ "fmopa za0.s, p0/m, p0/m, z0.h, z0.h",
++		{ "fmopa za0.s, p0/m, p0/m, z0.h, z0.h", "za0.s",
+ 		  { 0x00, 0x00, 0xa0, 0x81 },
+ 		  AARCH64_INS_FMOPA,
+ 		  5,
+@@ -317,12 +341,27 @@ static bool check_matrix_details(void)
+ 		const uint8_t *cursor = cases[i].bytes;
+ 		size_t left = sizeof(cases[i].bytes);
+ 		uint64_t address = 0x1000;
+-		if (!cs_disasm_iter(handle, &cursor, &left, &address, insn) ||
++		omit_tile_name_storage = omit_storage;
++		const bool decoded =
++			cs_disasm_iter(handle, &cursor, &left, &address, insn);
++		omit_tile_name_storage = false;
++		if (!decoded ||
+ 		    insn->id != cases[i].id || insn->size != 4 || left != 0 ||
+ 		    cursor != cases[i].bytes + 4 || address != 0x1004) {
+ 			fprintf(stderr, "%s: decoding failed\n", cases[i].name);
+ 			goto done;
+ 		}
++#ifndef CAPSTONE_DIET
++		char expected[sizeof(cases[i].tile_spelling)];
++		memcpy(expected, cases[i].tile_spelling, sizeof(expected));
++		if (custom_format && cases[i].slice_reg != AARCH64_REG_INVALID)
++			expected[0] = 'Z';
++		if (!strstr(insn->op_str, expected)) {
++			fprintf(stderr, "missing SME tile %s in %s\n",
++				expected, insn->op_str);
++			goto done;
++		}
++#endif
+ 		const cs_aarch64 *detail = &insn->detail->aarch64;
+ 		const cs_aarch64_op *op = &detail->operands[0];
+ 		aarch64_sme_op_type type = cases[i].slice_reg ==
+@@ -386,5 +425,12 @@ int main(void)
+ 	}
+ 	printf("%zu descriptors equal: %u implicit, %u tied\n",
+ 	       ARR_SIZE(AArch64Descs.Insts), implicit, tied);
+-	return check_addressing_details() && check_matrix_details() ? 0 : 1;
++	if (!check_addressing_details() || !check_matrix_details(false, false))
++		return 1;
++	if (cs_support(CS_SUPPORT_DIET))
++		return 0;
++	cs_opt_mem hooks = { malloc, tile_test_calloc, realloc, free, tile_test_format };
++	if (cs_option(0, CS_OPT_MEM, (size_t)&hooks) != CS_ERR_OK)
++		return 1;
++	return check_matrix_details(false, true) && check_matrix_details(true, true) ? 0 : 1;
+ }
+diff --git a/tests/unit/x86_encoding_accuracy.c b/tests/unit/x86_encoding_accuracy.c
+index fe50e9e9ef142e7b75b10c8a64f85be0bc9050f5..fb2466a0682d0640ee1bcd985d5b511573e3db88 100644
+--- a/tests/unit/x86_encoding_accuracy.c
++++ b/tests/unit/x86_encoding_accuracy.c
+@@ -314,6 +314,53 @@ static bool decode(csh handle, const uint8_t *bytes, size_t size, unsigned id,
+ 	return decode_reference(handle, bytes, size, id, length, NULL);
+ }
+ 
++/* Intel SDM, "Obsolete Instructions and Undefined Opcodes". These aliases
++ * compare ST(0) with ST(i) and retain the
++ * original opcode and ModR/M in the public encoding metadata. */
++static bool check_x87_compare_aliases(csh handle)
++{
++	static const struct {
++		uint8_t opcode, modrm, canonical_modrm;
++	} forms[] = {
++		{ 0xdc, 0xd0, 0xd0 }, { 0xdc, 0xd8, 0xd8 }, { 0xde, 0xd0, 0xd8 },
++	};
++	for (size_t i = 0; i < sizeof(forms) / sizeof(forms[0]); ++i) {
++		for (unsigned reg = 0; reg < 8; ++reg) {
++			uint8_t bytes[] = { forms[i].opcode,
++					    (uint8_t)(forms[i].modrm + reg) };
++#ifdef CAPSTONE_X86_REDUCE
++			if (!decode(handle, bytes, sizeof(bytes), X86_INS_INVALID, 0))
++				return false;
++#else
++			uint8_t canonical[] = {
++				0xd8, (uint8_t)(forms[i].canonical_modrm + reg)
++			};
++			cs_insn *ref = NULL;
++			if (cs_disasm(handle, canonical, sizeof(canonical),
++				      0x1000, 1, &ref) != 1)
++				return false;
++			unsigned id = forms[i].canonical_modrm == 0xd0 ?
++					      X86_INS_FCOM : X86_INS_FCOMP;
++			bool ok = ref->id == id;
++			memcpy(ref->bytes, bytes, sizeof(bytes));
++			if (ref->detail) {
++				cs_x86 *x86 = &ref->detail->x86;
++				ok &= x86->opcode[0] == canonical[0] &&
++				      x86->modrm == canonical[1];
++				x86->opcode[0] = bytes[0];
++				x86->modrm = bytes[1];
++			}
++			ok &= decode_reference(handle, bytes, sizeof(bytes),
++					       id, sizeof(bytes), ref);
++			cs_free(ref, 1);
++			if (!ok)
++				return false;
++#endif
++		}
++	}
++	return true;
++}
++
+ static bool check_x87_stack_registers(csh handle, bool detail, bool text)
+ {
+ 	static const struct {
+@@ -1767,6 +1814,7 @@ int main(void)
+ 							text) == CS_ERR_OK;
+ 					if (detail)
+ 						ok &= check_legacy_opcode_bytes(handle);
++					ok &= check_x87_compare_aliases(handle);
+ 					ok &= check_x87_stack_registers(handle, detail, text);
+ 					ok &= check_public_id_cache(handle,
+ 								    modes[m]);
