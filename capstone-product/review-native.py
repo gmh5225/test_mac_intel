@@ -17,9 +17,13 @@ for h in sorted((p/'native').iterdir()):
     assert q['samples']==len(inputs)==14 and q['records']==len(records['base'])==69 and q['tests']>=43 and all(records[k]==records['base'] for k in stages)
     assert q['isa'] in ('aarch64','x86_64') and all(len(t)==int(q['isa']=='aarch64') for t in q['skipped'].values())
     im=q['images'];assert im['base']['changed']==[]
-    for tag in stages:
-        if tag!='base':assert im[tag]['changed']==['AArch64InstPrinter.c.o','SStream.c.o']
-        if q['isa']=='x86_64':assert set(rd(h/('disassembly-'+tag+'.json')))==({'printUInt32Bang'} if tag=='base' else {'printUInt32Bang','SStream_concatUImm32'})
+    assert im['base']==im['miss']
+    if q['isa']=='x86_64':
+        assert im['classified']['changed']==['AArch64InstPrinter.c.o','SStreamPrefixedImmediate.c.o']
+        for tag in stages:
+            assert set(rd(h/('disassembly-'+tag+'.json')))==({'printUInt32Bang','SStream_concatUImm32'} if tag=='classified' else {'printUInt32Bang'})
+    else:
+        assert im['classified']==im['base']
     fast={tag:rd(h/('riscv-tests-'+tag+'.json')) for tag in stages}
     assert all(t==fast['base'] for t in fast.values()) and len(fast['base'])>=15
     q['riscv_tests']=fast['base']
