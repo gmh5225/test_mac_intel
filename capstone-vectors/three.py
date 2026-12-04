@@ -25,6 +25,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':assert not delta
         else:assert 'RISCVDisassembler.c.o' in delta
         if tag=='records':assert 'RISCVDisassemblerExtension.c.o' in delta
+        client=w/('mode-'+tag)
+        run('clang','-std=c11','-O2','-I',base/'include',r/'mode-only.c',lib,'-lm','-o',client)
+        outcome=sp.run([client],capture_output=True,text=True)
+        if tag=='base':assert outcome.returncode==1 and 'CORE-V mode 0' in outcome.stderr
+        else:assert outcome.returncode==0,(tag,outcome.stderr)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)

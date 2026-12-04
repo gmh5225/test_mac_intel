@@ -31,7 +31,7 @@ def check_public(r,w,base,cases,save,host):
     for tag,prior,new in [('entry','base','entry'),('records','base','records'),('unchanged','entry','records')]:
         values=list(map(int,sp.check_output([exe,w/(prior+'.so'),w/(new+'.so'),files['riscv64-ls'][1],'riscv64'],env=dict(os.environ,COREV_ENABLED='1')).split()))
         assert len(values)==4 and values[0]>8000000 and min(values[:3])>0
-        assert (values[3]>0) == (tag!='unchanged'),(tag,values)
+        assert values[3]==0,(tag,values)
         domain[tag]=values
     assert domain['entry']==domain['records'] and domain['entry'][:3]==domain['unchanged'][:3];save('riscv-domain',domain)
     disabled={}
