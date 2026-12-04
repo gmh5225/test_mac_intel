@@ -1,7 +1,7 @@
-name: Validate the i386 packed and scalar SSE candidates on the complete release workload panel
+name: Compare isolated and combined PE32 memory decoding on the current published Capstone release
 on:
   push:
-    branches: [codex/sse32-release-panel]
+    branches: [codex/release-pe32-combined-panel]
 permissions:
   contents: read
 jobs:
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 717c5d8a5cd9165c9f5ff479d054e12de494cef4
+          ref: 268c0afa9f88a865a0d30b78ebe40029436f5b79
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: b835ae06ad90069d7b531dcf482941dbe87dc55d
+          ref: d0627d89d7b41d84c50d29c14e48200d49dfc633
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sse32-release-panel-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: release-pe32-combined-panel-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

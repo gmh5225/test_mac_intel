@@ -1,6 +1,6 @@
 {
-  "checkout_commit": "717c5d8a5cd9165c9f5ff479d054e12de494cef4",
-  "checkout_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
+  "checkout_commit": "268c0afa9f88a865a0d30b78ebe40029436f5b79",
+  "checkout_tree": "9c13f2796e205f360114daa9ca02d48af65c3e33",
   "iced_revision": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
   "samples": {
     "putty-32-0.85": "whole-text",
@@ -261,14 +261,14 @@
       "excluded_incompatible_extents": []
     }
   },
-  "neverd": "b835ae06ad90069d7b531dcf482941dbe87dc55d",
+  "neverd": "d0627d89d7b41d84c50d29c14e48200d49dfc633",
   "drivers": {
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Both PE32 SSE candidates passed the eleven-file i386 holdout. Compare them across the full PE, SIMD, ELF, firmware and architecture panel under fixed and public entry points.",
-  "previous_tree": "82cfd7fb55610af6af75f215f90b9d86990f5888",
-  "base_commit": "717c5d8a5cd9165c9f5ff479d054e12de494cef4",
+  "criteria": "Evaluate the i386 SSE records alone and with segmented/absolute reads on the published AArch64 release using the full real-program matrix.",
+  "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
+  "base_commit": "268c0afa9f88a865a0d30b78ebe40029436f5b79",
   "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
