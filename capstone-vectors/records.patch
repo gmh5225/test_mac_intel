@@ -1,17 +1,170 @@
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index 300c140533be669fd9f8ceb99b33f847282cd0a8..da47b3aa22d9891c3e5d6055a90e24af1fead070 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -26,7 +26,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 	const unsigned length = prefix + 2 + disp_size;
- 	insn->id = row->id;
- 	*insn_size = insn->size = (uint16_t)length;
--	memcpy(insn->bytes, code, length);
-+	/* The first and last four bytes cover these 4-9 byte forms.
-+	 * Only a nine-byte form has a gap, at its ModR/M byte. */
-+	memcpy(insn->bytes, code, 4);
-+	insn->bytes[prefix + 1] = code[prefix + 1];
-+	memcpy(insn->bytes + length - 4, code + length - 4, 4);
- 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index e16deb86b68670ed9160e3f1ea107ea2fae978fa..0905889ff957451a941cb5724e9e7e39e322b7c0 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12215,54 +12215,43 @@ static bool is_vector_register(x86_reg reg)
+ 	       (reg >= X86_REG_ZMM0 && reg <= X86_REG_ZMM31);
+ }
+ 
+-static bool mnemonic_has_suffix(const char *mnemonic, const char *suffix)
++/* Retain the mnemonic bound used by SStream_extract_mnem_opstr,
++ * including for text emitted by a custom formatter. */
++static size_t printed_mnemonic_length(const char *mnemonic)
+ {
+-	size_t mnemonic_length = strlen(mnemonic);
+-	size_t suffix_length = strlen(suffix);
+-
+-	return mnemonic_length >= suffix_length &&
+-	       strcmp(mnemonic + mnemonic_length - suffix_length, suffix) == 0;
++	size_t length = 0;
++	while (length < CS_MNEMONIC_SIZE - 1 && mnemonic[length] &&
++	       mnemonic[length] != ' ' && mnemonic[length] != '\t')
++		++length;
++	return length;
+ }
+ 
+ static uint8_t vector_element_size(const char *mnemonic, bool *is_scalar)
+ {
+-	size_t length = strlen(mnemonic);
+-	char suffix;
+-
++	const size_t length = printed_mnemonic_length(mnemonic);
+ 	*is_scalar = false;
+-	if (mnemonic_has_suffix(mnemonic, "64"))
+-		return 8;
+-	if (mnemonic_has_suffix(mnemonic, "32"))
+-		return 4;
+-	if (mnemonic_has_suffix(mnemonic, "16"))
+-		return 2;
+-	if (mnemonic_has_suffix(mnemonic, "8"))
++	if (!length)
++		return 0;
++
++	char suffix = mnemonic[length - 1];
++	const char previous = length > 1 ? mnemonic[length - 2] : '\0';
++	if (suffix == '8')
+ 		return 1;
+-	if (mnemonic_has_suffix(mnemonic, "ss")) {
+-		*is_scalar = true;
+-		return 4;
+-	}
+-	if (mnemonic_has_suffix(mnemonic, "sd")) {
+-		*is_scalar = true;
++	if (previous == '6' && suffix == '4')
+ 		return 8;
+-	}
+-	if (mnemonic_has_suffix(mnemonic, "sh")) {
+-		*is_scalar = true;
+-		return 2;
+-	}
+-	if (mnemonic_has_suffix(mnemonic, "ps"))
++	if (previous == '3' && suffix == '2')
+ 		return 4;
+-	if (mnemonic_has_suffix(mnemonic, "pd"))
+-		return 8;
+-	if (mnemonic_has_suffix(mnemonic, "ph"))
++	if (previous == '1' && suffix == '6')
+ 		return 2;
+-	if (length >= 3 && mnemonic[length - 2] == '2' &&
+-	    mnemonic[length - 1] == 'm')
++	if ((previous == 's' || previous == 'p') &&
++	    (suffix == 's' || suffix == 'd' || suffix == 'h')) {
++		*is_scalar = previous == 's';
++		if (suffix == 'd')
++			return 8;
++		return suffix == 's' ? 4 : 2;
++	}
++	if (length >= 3 && previous == '2' && suffix == 'm')
+ 		suffix = mnemonic[length - 3];
+-	else if (length != 0)
+-		suffix = mnemonic[length - 1];
+-	else
+-		return 0;
+ 
+ 	switch (suffix) {
+ 	case 'b':
+@@ -12506,13 +12495,8 @@ static void repair_vector_mask_sizes(cs_x86 *x86, const SStream *assembly,
+ 		break;
+ 	}
+ #endif
+-	if (element_size == 0) {
+-		char mnemonic[CS_MNEMONIC_SIZE] = { 0 };
+-		char operands[2] = { 0 };
+-		SStream_extract_mnem_opstr(assembly, mnemonic, sizeof(mnemonic),
+-					  operands, sizeof(operands));
+-		element_size = vector_element_size(mnemonic, &scalar);
+-	}
++	if (element_size == 0)
++		element_size = vector_element_size(assembly->buffer, &scalar);
+ 	if (element_size == 0)
+ 		return;
+ 	for (i = 0; i < x86->op_count; ++i) {
+@@ -12625,48 +12609,29 @@ static void repair_vpcmp_id(cs_insn *insn, const SStream *assembly, MCInst *mci)
+ 	insn->id = insns[index + 1].mapid;
+ 	mci->popcode_adjust = 0;
+ #else
+-	char mnemonic[CS_MNEMONIC_SIZE] = { 0 };
+-	char operands[2] = { 0 };
+-	size_t length;
+-
+-	if (insn->id != X86_INS_VPCMP)
+-		return;
+-	SStream_extract_mnem_opstr(assembly, mnemonic, sizeof(mnemonic),
+-				   operands, sizeof(operands));
+-	if (strncmp(mnemonic, "vpcmp", 5) != 0)
++	const char *mnemonic = assembly->buffer;
++	if (insn->id != X86_INS_VPCMP || strncmp(mnemonic, "vpcmp", 5) != 0)
+ 		return;
+ 
+-	// The condition printer's pseudo-ID adjustment assumes that every
+-	// predicate spelling has a contiguous public ID. Integer compares expose
+-	// element-family IDs instead, so applying that adjustment can collide with
+-	// an unrelated instruction. Normalize aliases to their family ID here.
++	/* Predicate aliases expose the signed or unsigned element-family ID. */
+ 	mci->popcode_adjust = 0;
+-	length = strlen(mnemonic);
+-	if (mnemonic_has_suffix(mnemonic, "ub"))
+-		insn->id = X86_INS_VPCMPUB;
+-	else if (mnemonic_has_suffix(mnemonic, "uw"))
+-		insn->id = X86_INS_VPCMPUW;
+-	else if (mnemonic_has_suffix(mnemonic, "ud"))
+-		insn->id = X86_INS_VPCMPUD;
+-	else if (mnemonic_has_suffix(mnemonic, "uq"))
+-		insn->id = X86_INS_VPCMPUQ;
+-	else if (length != 0) {
+-		switch (mnemonic[length - 1]) {
+-		case 'b':
+-			insn->id = X86_INS_VPCMPB;
+-			break;
+-		case 'w':
+-			insn->id = X86_INS_VPCMPW;
+-			break;
+-		case 'd':
+-			insn->id = X86_INS_VPCMPD;
+-			break;
+-		case 'q':
+-			insn->id = X86_INS_VPCMPQ;
+-			break;
+-		default:
+-			break;
+-		}
++	const size_t length = printed_mnemonic_length(mnemonic);
++	const bool unsigned_element = mnemonic[length - 2] == 'u';
++	switch (mnemonic[length - 1]) {
++	case 'b':
++		insn->id = unsigned_element ? X86_INS_VPCMPUB : X86_INS_VPCMPB;
++		break;
++	case 'w':
++		insn->id = unsigned_element ? X86_INS_VPCMPUW : X86_INS_VPCMPW;
++		break;
++	case 'd':
++		insn->id = unsigned_element ? X86_INS_VPCMPUD : X86_INS_VPCMPD;
++		break;
++	case 'q':
++		insn->id = unsigned_element ? X86_INS_VPCMPUQ : X86_INS_VPCMPQ;
++		break;
++	default:
++		break;
+ 	}
+ #endif
+ }

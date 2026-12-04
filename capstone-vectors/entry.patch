@@ -1,15 +1,37 @@
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index f339e92c0bb15f84d1f49e74d2f388561c0588dc..300c140533be669fd9f8ceb99b33f847282cd0a8 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -44,7 +44,9 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 		d->groups_count = row->group_count;
- 		memcpy(d->groups, row->groups, sizeof(row->groups));
- 		cs_x86 *x = &d->x86;
--		memcpy(x->opcode, code, prefix);
-+		/* VEX has two or three prefix bytes. */
-+		memcpy(x->opcode, code, 2);
-+		x->opcode[prefix - 1] = code[prefix - 1];
- 		x->rex = (uint8_t)rex;
- 		x->addr_size = 8;
- 		x->modrm = code[prefix + 1];
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 91e5d64b9bede02210563995508c244712375e71..e16deb86b68670ed9160e3f1ea107ea2fae978fa 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12432,8 +12432,6 @@ static bool is_vfpclass(unsigned int id)
+ static void repair_vector_mask_sizes(cs_x86 *x86, const SStream *assembly,
+ 				     unsigned int instruction_id)
+ {
+-	char mnemonic[CS_MNEMONIC_SIZE] = { 0 };
+-	char operands[2] = { 0 };
+ 	uint8_t written_vector_size = 0;
+ 	uint8_t vector_size = 0;
+ 	uint8_t element_size;
+@@ -12476,8 +12474,6 @@ static void repair_vector_mask_sizes(cs_x86 *x86, const SStream *assembly,
+ 		return;
+ 	}
+ 
+-	SStream_extract_mnem_opstr(assembly, mnemonic, sizeof(mnemonic),
+-				   operands, sizeof(operands));
+ 	element_size = vector_compare_element_size(instruction_id);
+ 	if (element_size == 0)
+ 		element_size = vector_unpack_element_size(instruction_id);
+@@ -12510,8 +12506,13 @@ static void repair_vector_mask_sizes(cs_x86 *x86, const SStream *assembly,
+ 		break;
+ 	}
+ #endif
+-	if (element_size == 0)
++	if (element_size == 0) {
++		char mnemonic[CS_MNEMONIC_SIZE] = { 0 };
++		char operands[2] = { 0 };
++		SStream_extract_mnem_opstr(assembly, mnemonic, sizeof(mnemonic),
++					  operands, sizeof(operands));
+ 		element_size = vector_element_size(mnemonic, &scalar);
++	}
+ 	if (element_size == 0)
+ 		return;
+ 	for (i = 0; i < x86->op_count; ++i) {
