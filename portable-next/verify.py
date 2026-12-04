@@ -72,11 +72,11 @@ try:
             flags=carries('CAPSTONE_MIXED_CONSTRUCTED_OPERANDS')
             storage=any(Path(z['file']).name=='MCInstStorage.c' for z in cmds)
             active=shape=='mixed-static' and linux and host=='x86_64' and profile=='clang'
-            if tag=='candidate':
-                assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
+            if tag!='oracle':
+                assert (flags,storage)==(results['oracle'][shape]['flags'],results['oracle'][shape]['storage'])
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
-            if tag=='candidate':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
+            if tag!='oracle':assert z==results['oracle'][shape]['records'],(shape,z,results['oracle'][shape]['records'])
             rows[shape]=dict(records=z,flags=flags,storage=storage,active=active,corev=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))

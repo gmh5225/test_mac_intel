@@ -1,145 +1,252 @@
-diff --git a/MCInst.h b/MCInst.h
-index e0409109..e28eb1d6 100644
---- a/MCInst.h
-+++ b/MCInst.h
-@@ -154,6 +154,7 @@ struct MCInst {
- 	uint64_t address; // address of this insn
- 	cs_struct *csh; // save the main csh
- 	uint8_t x86opsize; // opsize for [mem] operand
-+	uint8_t x86_addr_size; // decoded address size in bytes
- 
- 	// These flags could be used to pass some info from one target subcomponent
- 	// to another, for example, from disassembler to asm printer. The values of
-diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index 1cc3d3a9..34666027 100644
---- a/arch/X86/X86ATTInstPrinter.c
-+++ b/arch/X86/X86ATTInstPrinter.c
-@@ -937,9 +937,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- 				// only immediate as address of memory
- 				if (DispVal < 0) {
- 					SStream_concat(O, "0x%" PRIx64,
--						       x86_get_address_mask(
--							       MI->csh->mode) &
--							       DispVal);
-+						       x86_absolute_address(MI, DispVal));
- 				} else {
- 					if (DispVal > HEX_THRESHOLD)
- 						SStream_concat(O, "0x%" PRIx64,
-diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
-index b88dfbc7..a45802f5 100644
---- a/arch/X86/X86Disassembler.c
-+++ b/arch/X86/X86Disassembler.c
-@@ -674,6 +674,7 @@ getInstructionAfterExtensions(csh ud, const uint8_t *code, size_t code_len,
- 				insn.vectorExtensionPrefix[3] =
- 					original_scalar_compare_p2;
- 			instr->imm_size = insn.immSize;
-+			instr->x86_addr_size = insn.addressSize;
- 
- 			// copy all prefixes
- 			instr->x86_prefix[0] = insn.prefix0;
-diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
-index 457485ab..e63f5fa3 100644
---- a/arch/X86/X86IntelInstPrinter.c
-+++ b/arch/X86/X86IntelInstPrinter.c
-@@ -1235,11 +1235,12 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- 				if (x86_has_feature(MI->csh->mode, CS_MODE_64))
- 					MI->op1_size = 8;
- 				if (DispVal < 0) {
-+					const uint8_t original_size = MI->op1_size;
-+					MI->op1_size = 8;
- 					printImm(MI, O,
--						 x86_get_address_mask(
--							 MI->csh->mode) &
--							 DispVal,
-+						 x86_absolute_address(MI, DispVal),
- 						 true);
-+					MI->op1_size = original_size;
- 				} else {
- 					printImm(MI, O, DispVal, true);
- 				}
-diff --git a/arch/X86/X86Mapping.h b/arch/X86/X86Mapping.h
-index 380faa79..aa5d1111 100644
---- a/arch/X86/X86Mapping.h
-+++ b/arch/X86/X86Mapping.h
-@@ -154,13 +154,14 @@ static inline uint8_t x86_x87_environment_size(cs_mode mode,
- 	return (short_environment ? 14 : 28) + (registers ? 80 : 0);
+diff --git a/arch/RISCV/RISCVDisassembler.c b/arch/RISCV/RISCVDisassembler.c
+index e0b8afcb602f09751f11c299d64aa5a8ea0b9c0d..d865bed2f653347e7e5a202f9b1b9275c0a72d11 100644
+--- a/arch/RISCV/RISCVDisassembler.c
++++ b/arch/RISCV/RISCVDisassembler.c
+@@ -270,12 +270,14 @@ static DecodeStatus decodeVMaskReg(MCInst *Inst, uint64_t RegNo,
+ 	return MCDisassembler_Success;
  }
  
--static inline uint64_t x86_get_address_mask(cs_mode mode)
-+/* Truncate an absolute offset to the address width chosen by the decoder. */
-+static inline uint64_t x86_absolute_address(const MCInst *mi, int64_t disp)
- {
--	if (x86_has_feature(mode, CS_MODE_16))
--		return UINT16_MAX;
--	if (x86_has_feature(mode, CS_MODE_32))
--		return UINT32_MAX;
--	return UINT64_MAX;
-+	if (mi->x86_addr_size == 2)
-+		return (uint16_t)disp;
-+	if (mi->x86_addr_size == 4)
-+		return (uint32_t)disp;
-+	return (uint64_t)disp;
- }
- 
- #endif
-diff --git a/tests/unit/x86_legacy_address_size.c b/tests/unit/x86_legacy_address_size.c
-index cfd13cba..3b436991 100644
---- a/tests/unit/x86_legacy_address_size.c
-+++ b/tests/unit/x86_legacy_address_size.c
-@@ -279,9 +279,56 @@ static bool check_other_opcodes(void)
- 	return ok;
- }
- 
-+static bool check_absolute_offsets(void)
-+{
-+	static const struct {
-+		cs_mode mode;
-+		uint8_t code[8];
-+		uint8_t size;
-+		const char *intel, *att;
-+	} cases[] = {
-+		{ CS_MODE_16, { 0x67, 0x8b, 0x05, 0x34, 0x12, 0x00, 0x80 },
-+		  7, "ax, word ptr [0x80001234]", "0x80001234, %ax" },
-+		{ CS_MODE_32, { 0x67, 0x8b, 0x06, 0x34, 0x82 },
-+		  5, "eax, dword ptr [0x8234]", "0x8234, %eax" },
-+		{ CS_MODE_64, { 0x67, 0x8b, 0x04, 0x25, 0x34, 0x12, 0x00, 0x80 },
-+		  8, "eax, dword ptr [0x80001234]", "0x80001234, %eax" },
-+		{ CS_MODE_64, { 0x8b, 0x04, 0x25, 0x34, 0x12, 0x00, 0x80 },
-+		  7, "eax, dword ptr [0xffffffff80001234]", "0xffffffff80001234, %eax" },
-+	};
-+	bool ok = true;
-+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
-+		csh handle;
-+		if (cs_open(CS_ARCH_X86, cases[i].mode, &handle) != CS_ERR_OK)
-+			return false;
-+		for (unsigned att = 0; att < 2; ++att) {
-+			cs_err err = cs_option(handle, CS_OPT_SYNTAX,
-+					       att ? CS_OPT_SYNTAX_ATT : CS_OPT_SYNTAX_INTEL);
-+			if (att && err == CS_ERR_X86_ATT)
-+				continue;
-+			cs_insn *insn = NULL;
-+			size_t count = cs_disasm(handle, cases[i].code, cases[i].size,
-+						 0x1000, 1, &insn);
-+			const char *expected = att ? cases[i].att : cases[i].intel;
-+			if (err != CS_ERR_OK || count != 1 ||
-+			    insn->size != cases[i].size ||
-+			    strcmp(insn->op_str, expected) != 0) {
-+				fprintf(stderr, "absolute offset mode %u: expected %s, got %s\n",
-+					(unsigned)cases[i].mode, expected,
-+					count == 1 ? insn->op_str : "(invalid)");
-+				ok = false;
-+			}
-+			cs_free(insn, count);
++/* CORE-V encodings can supply more bits than the declared operand width. */
+ #define DEFINE_decodeUImmOperand(N) \
+ 	static DecodeStatus CONCAT(decodeUImmOperand, \
+ 				   N)(MCInst * Inst, uint32_t Imm, \
+ 				      int64_t Address, const void *Decoder) \
+ 	{ \
+-		CS_ASSERT(isUIntN(N, Imm) && "Invalid immediate"); \
++		if (!isUIntN(N, Imm)) \
++			return MCDisassembler_Fail; \
+ 		MCOperand_CreateImm0(Inst, (Imm)); \
+ 		return MCDisassembler_Success; \
+ 	}
+@@ -735,28 +737,30 @@ DecodeStatus RISCV_getInstruction(MCInst *MI, uint16_t *Size,
+ 			4, RISCV_FeatureVendorXSfvfnrclipxfqf,
+ 			DecoderTableXSfvfnrclipxfqf32,
+ 			"SiFive FP32-to-int8 Ranged Clip Instructions opcode table");
+-		TRY_TO_DECODE_FEATURE(
+-			4, RISCV_FeatureVendorXCVbitmanip,
+-			DecoderTableXCVbitmanip32,
+-			"CORE-V Bit Manipulation custom opcode table");
+-		TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCVelw,
+-				      DecoderTableXCVelw32,
+-				      "CORE-V Event load custom opcode table");
+-		TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCVmac,
+-				      DecoderTableXCVmac32,
+-				      "CORE-V MAC custom opcode table");
+-		TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCVmem,
+-				      DecoderTableXCVmem32,
+-				      "CORE-V MEM custom opcode table");
+-		TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCValu,
+-				      DecoderTableXCValu32,
+-				      "CORE-V ALU custom opcode table");
+-		TRY_TO_DECODE_FEATURE(
+-			4, RISCV_FeatureVendorXCVsimd, DecoderTableXCVsimd32,
+-			"CORE-V SIMD extensions custom opcode table");
+-		TRY_TO_DECODE_FEATURE(
+-			4, RISCV_FeatureVendorXCVbi, DecoderTableXCVbi32,
+-			"CORE-V Immediate Branching custom opcode table");
++		if (MI->csh->mode & CS_MODE_RISCV_COREV) {
++			TRY_TO_DECODE_FEATURE(
++				4, RISCV_FeatureVendorXCVbitmanip,
++				DecoderTableXCVbitmanip32,
++				"CORE-V Bit Manipulation custom opcode table");
++			TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCVelw,
++					      DecoderTableXCVelw32,
++					      "CORE-V Event load custom opcode table");
++			TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCVmac,
++					      DecoderTableXCVmac32,
++					      "CORE-V MAC custom opcode table");
++			TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCVmem,
++					      DecoderTableXCVmem32,
++					      "CORE-V MEM custom opcode table");
++			TRY_TO_DECODE_FEATURE(4, RISCV_FeatureVendorXCValu,
++					      DecoderTableXCValu32,
++					      "CORE-V ALU custom opcode table");
++			TRY_TO_DECODE_FEATURE(
++				4, RISCV_FeatureVendorXCVsimd, DecoderTableXCVsimd32,
++				"CORE-V SIMD extensions custom opcode table");
++			TRY_TO_DECODE_FEATURE(
++				4, RISCV_FeatureVendorXCVbi, DecoderTableXCVbi32,
++				"CORE-V Immediate Branching custom opcode table");
 +		}
-+		cs_close(&handle);
+ 	base32:
+ 		TRY_TO_DECODE(4, true, DecoderTable32, "RISCV32 table");
+ 
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index f339e92c0bb15f84d1f49e74d2f388561c0588dc..300c140533be669fd9f8ceb99b33f847282cd0a8 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -44,7 +44,9 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 		d->groups_count = row->group_count;
+ 		memcpy(d->groups, row->groups, sizeof(row->groups));
+ 		cs_x86 *x = &d->x86;
+-		memcpy(x->opcode, code, prefix);
++		/* VEX has two or three prefix bytes. */
++		memcpy(x->opcode, code, 2);
++		x->opcode[prefix - 1] = code[prefix - 1];
+ 		x->rex = (uint8_t)rex;
+ 		x->addr_size = 8;
+ 		x->modrm = code[prefix + 1];
+diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
+index 594f03c2752bf810713b6e5ff11b8043eb40aa8b..3afaf2e88ba5b1dc9b3b9f5c24d10c449ef399eb 100644
+--- a/tests/unit/CMakeLists.txt
++++ b/tests/unit/CMakeLists.txt
+@@ -220,7 +220,7 @@ if(CAPSTONE_XCORE_SUPPORT)
+ endif()
+ 
+ if(CAPSTONE_RISCV_SUPPORT)
+-    list(APPEND UNIT_TEST_SOURCES riscv_mapping_index.c riscv_scan_options.c)
++    list(APPEND UNIT_TEST_SOURCES riscv_mapping_index.c riscv_scan_options.c riscv_corev_mode.c riscv_corev_immediates.c)
+     list(APPEND UNIT_TEST_SOURCES riscv_instruction_groups.c)
+     list(APPEND UNIT_TEST_SOURCES riscv_op_count_iter.c riscv_sysreg.c riscv_reg_access.c riscv_insn_name_segv.c)
+ endif()
+diff --git a/tests/unit/riscv_corev_immediates.c b/tests/unit/riscv_corev_immediates.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..e0a85683ce891348e4f4a266d464009aa39a4aa3
+--- /dev/null
++++ b/tests/unit/riscv_corev_immediates.c
+@@ -0,0 +1,78 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++#include <capstone/capstone.h>
++#include <stdio.h>
++
++static bool check_immediates(csh handle, cs_insn *insn, bool detail)
++{
++	/* Encodings for rd=t0 and rs1=t1. The last immediate of BITREV is 1. */
++	static const struct {
++		unsigned id;
++		uint32_t word;
++		unsigned bits;
++	} cases[] = {
++		{ RISCV_INS_CV_SRL_SCI_B, 0x400372fb, 3 },
++		{ RISCV_INS_CV_SRL_SCI_H, 0x400362fb, 4 },
++		{ RISCV_INS_CV_SRA_SCI_B, 0x480372fb, 3 },
++		{ RISCV_INS_CV_SRA_SCI_H, 0x480362fb, 4 },
++		{ RISCV_INS_CV_SLL_SCI_B, 0x500372fb, 3 },
++		{ RISCV_INS_CV_SLL_SCI_H, 0x500362fb, 4 },
++		{ RISCV_INS_CV_BITREV, 0xc01312db, 2 },
++	};
++
++	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
++		bool bitrev = cases[i].id == RISCV_INS_CV_BITREV;
++		for (unsigned imm = 0; imm < (bitrev ? 32u : 64u); ++imm) {
++			/* The shifts encode bit zero above bits five to one. */
++			uint32_t field = bitrev ? imm << 25 :
++						  (imm & 1) << 25 |
++							  (imm >> 1) << 20;
++			uint32_t word = cases[i].word | field;
++			uint8_t bytes[] = { (uint8_t)word, (uint8_t)(word >> 8),
++					    (uint8_t)(word >> 16),
++					    (uint8_t)(word >> 24) };
++			const uint8_t *cursor = bytes;
++			size_t size = sizeof(bytes);
++			uint64_t address = 0x1000;
++			bool valid = imm < (1u << cases[i].bits);
++			bool decoded = cs_disasm_iter(handle, &cursor, &size,
++						      &address, insn);
++			if (decoded != valid ||
++			    (valid && insn->id != cases[i].id) ||
++			    cursor != bytes + (valid ? 4 : 0) ||
++			    size != (valid ? 0 : 4) ||
++			    address != (valid ? 0x1004u : 0x1000u)) {
++				fprintf(stderr,
++					"Unexpected decode for %08x, immediate %u\n",
++					word, imm);
++				return false;
++			}
++			if (valid && detail) {
++				const cs_riscv *rv = &insn->detail->riscv;
++				if (rv->op_count != (bitrev ? 4 : 3) ||
++				    rv->operands[2].type != RISCV_OP_IMM ||
++				    rv->operands[2].imm != imm ||
++				    (bitrev &&
++				     (rv->operands[3].type != RISCV_OP_IMM ||
++				      rv->operands[3].imm != 1)))
++					return false;
++			}
++		}
 +	}
-+	return ok;
++	return true;
 +}
 +
- int main(void)
- {
- 	bool ok = check_conversions();
- 	ok &= check_other_opcodes();
-+	ok &= check_absolute_offsets();
- 	return ok ? 0 : 1;
- }
++int main(void)
++{
++	csh handle;
++	if (cs_open(CS_ARCH_RISCV, (cs_mode)(CS_MODE_RISCV32 | CS_MODE_RISCV_COREV), &handle) != CS_ERR_OK)
++		return 1;
++	bool detail = !cs_support(CS_SUPPORT_DIET);
++	cs_option(handle, CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF);
++	cs_insn *insn = cs_malloc(handle);
++	bool ok = insn && check_immediates(handle, insn, detail);
++	if (insn)
++		cs_free(insn, 1);
++	cs_close(&handle);
++	return ok ? 0 : 1;
++}
+diff --git a/tests/unit/riscv_corev_mode.c b/tests/unit/riscv_corev_mode.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..9b5276bfc3490862550a0db3320242cebb7aeca0
+--- /dev/null
++++ b/tests/unit/riscv_corev_mode.c
+@@ -0,0 +1,61 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++#include <capstone/capstone.h>
++#include <stdio.h>
++
++static bool check_mode(csh handle, cs_insn *insn, bool corev)
++{
++	/* One instruction from each of the seven LLVM CORE-V MC fixtures. */
++	static const struct {
++		uint8_t bytes[4];
++		unsigned id;
++	} cases[] = {
++		{ { 0xab, 0x32, 0x73, 0x86 }, RISCV_INS_CV_ADDURNR },
++		{ { 0x0b, 0xe0, 0x02, 0x00 }, RISCV_INS_CV_BEQIMM },
++		{ { 0xdb, 0x02, 0x13, 0x00 }, RISCV_INS_CV_EXTRACT },
++		{ { 0x0b, 0x35, 0x05, 0x40 }, RISCV_INS_CV_ELW },
++		{ { 0xab, 0x32, 0x73, 0x90 }, RISCV_INS_CV_MAC },
++		{ { 0x8b, 0x02, 0x03, 0x00 }, RISCV_INS_CV_LB },
++		{ { 0xfb, 0x02, 0x73, 0x00 }, RISCV_INS_CV_ADD_H },
++	};
++	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
++		const uint8_t *cursor = cases[i].bytes;
++		size_t size = sizeof(cases[i].bytes);
++		uint64_t address = 0x1000;
++		bool decoded = cs_disasm_iter(handle, &cursor, &size, &address,
++					     insn);
++		if ((decoded && insn->id == cases[i].id) != corev ||
++		    cursor != cases[i].bytes + (decoded ? 4 : 0) ||
++		    size != (decoded ? 0 : 4) ||
++		    address != (decoded ? 0x1004u : 0x1000u)) {
++			fprintf(stderr, "CORE-V mode %u, instruction ID %u, observed %u\n",
++				(unsigned)corev, cases[i].id,
++				decoded ? insn->id : 0);
++			return false;
++		}
++	}
++	return true;
++}
++
++int main(void)
++{
++	const cs_mode enabled = (cs_mode)(CS_MODE_RISCV32 | CS_MODE_RISCV_COREV);
++	csh handle;
++	if (cs_open(CS_ARCH_RISCV, CS_MODE_RISCV32, &handle) != CS_ERR_OK)
++		return 1;
++	cs_insn *insn = cs_malloc(handle);
++	bool ok = insn != NULL;
++	for (unsigned text = 0; ok && text <= 1; ++text) {
++		ok = cs_option(handle, CS_OPT_TEXT, text ? CS_OPT_ON : CS_OPT_OFF) ==
++			     CS_ERR_OK &&
++		     check_mode(handle, insn, false) &&
++		     cs_option(handle, CS_OPT_MODE, enabled) == CS_ERR_OK &&
++		     check_mode(handle, insn, true) &&
++		     cs_option(handle, CS_OPT_MODE, CS_MODE_RISCV32) == CS_ERR_OK &&
++		     check_mode(handle, insn, false);
++	}
++	if (insn)
++		cs_free(insn, 1);
++	cs_close(&handle);
++	return ok ? 0 : 1;
++}
