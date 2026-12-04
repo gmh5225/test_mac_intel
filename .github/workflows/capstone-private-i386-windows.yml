@@ -1,7 +1,7 @@
-name: Compare final ARM output bit for bit across eight Release configurations and forty-eight instruction views
+name: Build and check the exact independent ARM release on current next across eight real toolchain configurations
 on:
   push:
-    branches: [codex/arm-offset-configurations]
+    branches: [codex/arm-next-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: arm-offset-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: arm-next-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
