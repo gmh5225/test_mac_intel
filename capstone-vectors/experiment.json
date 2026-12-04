@@ -269,6 +269,6 @@
   },
   "criteria": "Count true i386 register-call and jump fallbacks on CPython. Check complete records, x86 and foreign real programs and the inactive AArch64-host images.",
   "previous_tree": "857192299e2e7bb6c350493ae8d538b40dcfe117",
-  "base_commit": "ea4b7ce4cebd3fc3453c47dc5456dd117fa581fc",
-  "source_patch_sha256": "1d416ea1aa047f769296b33a789271e0bfe992ab9ed9392b864cf9f223d808cf"
+  "base_commit": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
+  "source_patch_sha256": "6d75dc5cb98c7f47205e999d7fe0022732bc46957d6459bcd9caa30a30256a49"
 }

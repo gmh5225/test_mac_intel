@@ -1,156 +1,36 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f86fd189ebc7af59a2b3d17696f264899c3ae16a..b1aaa5addaa401788665af441ce2624e0a9d171b 100644
+index b1aaa5addaa401788665af441ce2624e0a9d171b..a55e8784b1d4b6adcaf22c3f4d789662d2055e4a 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -183,6 +183,11 @@ elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV")
-        AND NOT CAPSTONE_BUILD_DIET)
-         add_compile_definitions(CAPSTONE_ARM_FORMAT_PUNCTUATION_X64)
-         set(capstone_arm_char_source arch/ARM/ARMFormattedChar.c)
-+        if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
-+           AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19)
-+            set_property(SOURCE arch/ARM/ARMInstPrinter.c arch/ARM/ARMFormattedChar.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_NUMBER>")
-+        endif()
-     endif()
-     # Linux x86-64 retains its inlined initialization for MIPS text throughput.
-     if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_SIZEOF_VOID_P EQUAL 8
-@@ -205,6 +210,10 @@ if(capstone_enabled_architectures STREQUAL "ARM")
-        AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-         set_property(SOURCE arch/ARM/ARMInstPrinter.c arch/ARM/ARMMapping.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_INLINE_ALIAS_DETAILS>")
-+        if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS)
-+            set_property(SOURCE arch/ARM/ARMInstPrinter.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_SUFFIX>")
-+        endif()
-         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
-             set_property(SOURCE arch/ARM/ARMInstPrinter.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_CONDITION_WIDTH>")
-diff --git a/arch/ARM/ARMFormattedChar.c b/arch/ARM/ARMFormattedChar.c
-index 588a22f20aab09a5a4ffeadd9da8484a017b4d11..3e70bc52bdfe9d0966cf339f51005f48b91e5894 100644
---- a/arch/ARM/ARMFormattedChar.c
-+++ b/arch/ARM/ARMFormattedChar.c
-@@ -19,3 +19,22 @@ void ARM_formatChar(SStream *O, const char *fmt, ...)
- 		SStream_concat(O, fmt, literal);
- }
- #endif
-+
-+#ifdef ARM_FORMATTED_IMM12_CALL
-+__attribute__((section(".cs_arm_offset_number")))
-+void ARM_printImm12OffsetNumber(SStream *O, int32_t offset)
-+{
-+	if (offset < 0 || offset > 0xfff || O->is_closed || O->markup_stream ||
-+	    O->index > sizeof(O->buffer) - sizeof("#0xfff") ||
-+	    cs_vsnprintf != cs_default_vsnprintf) {
-+		printInt32Bang(O, offset);
-+		return;
+@@ -1202,6 +1202,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
++        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FULL_16_OPSIZE>")
+         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
+         if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..70a2eed1a3836248c4861695d178cfc4a4f79b15 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3070,6 +3070,18 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
+ 				       result;
+ 		}
+ 	}
++#ifdef X86_FULL_16_OPSIZE
++	/* The header has consumed exactly one 66 and a one-byte opcode.
++	 * The generated 16-bit operand-size row owns both ID and operand decoding. */
++	if (fullMCInst && insn->mode == MODE_16BIT && code[0] == 0x66 &&
++	    insn->readerCursor == 2 && insn->opcodeType == ONEBYTE &&
++	    !inheritedMoffsSize) {
++		const uint64_t sized = legacyTerminalDecision(insn, true, false);
++		if (sized)
++			return decodeLegacyTerminal(insn, fullMCInst, size, sized,
++						    false, NULL, false);
 +	}
-+
-+	char *out = O->buffer + O->index;
-+	*out++ = '#';
-+	out = ARM_writeImm12Digits(out, offset);
-+	*out = '\0';
-+	O->index = (size_t)(out - O->buffer);
-+}
 +#endif
-diff --git a/arch/ARM/ARMInstPrinter.c b/arch/ARM/ARMInstPrinter.c
-index 8fb721877db2db9798f9030791b18782a2caf5a8..61b4118c5ddb6e66f0f70bebaa82a4931f05b985 100644
---- a/arch/ARM/ARMInstPrinter.c
-+++ b/arch/ARM/ARMInstPrinter.c
-@@ -1128,17 +1128,19 @@ static inline void printT2SOOperand(MCInst *MI, unsigned OpNum, SStream *O)
- 		printRegName(O, MCOperand_getReg(MO1)); \
- \
- 		int32_t OffImm = (int32_t)MCOperand_getImm(MO2); \
-+		if (ARM_printPositiveImm12End(O, OffImm)) \
-+			return; \
- 		bool isSub = OffImm < 0; \
- \
- 		if (OffImm == INT32_MIN) \
- 			OffImm = 0; \
- 		if (isSub) { \
- 			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
--			printInt32Bang(O, OffImm); \
-+			ARM_printImm12OffsetNumber(O, OffImm); \
- 			SStream_concat0(O, markup(">")); \
- 		} else if (AlwaysPrintImm0 || OffImm > 0) { \
- 			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
--			printInt32Bang(O, OffImm); \
-+			ARM_printImm12OffsetNumber(O, OffImm); \
- 			SStream_concat0(O, markup(">")); \
- 		} \
- 		ARM_printFormattedChar(O, "]"); \
-diff --git a/arch/ARM/ARMMapping.h b/arch/ARM/ARMMapping.h
-index 66d2fa9c9bafc09fa14db51dc5f7a1e4c8aa0f70..29f6303d402069d43097cb4a513529a1ff7067af 100644
---- a/arch/ARM/ARMMapping.h
-+++ b/arch/ARM/ARMMapping.h
-@@ -47,6 +47,58 @@ CAPSTONE_INTERNAL void ARM_formatChar(SStream *O, const char *fmt, ...);
- #define ARM_printFormattedChar(O, literal) SStream_concat((O), "%s", (literal))
- #endif
- 
-+#if (defined(CAPSTONE_ARM_IMM12_SUFFIX) || defined(CAPSTONE_ARM_IMM12_NUMBER)) && \
-+	defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_DIET) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-+	!defined(_WIN32_WCE) && HEX_THRESHOLD == 9
-+/* The caller has reserved five bytes for the digits of an unsigned imm12. */
-+static inline char *ARM_writeImm12Digits(char *out, int32_t value)
-+{
-+	static const char digits[] = "0123456789abcdef";
-+	if (value <= HEX_THRESHOLD) {
-+		*out++ = (char)('0' + value);
-+	} else {
-+		*out++ = '0';
-+		*out++ = 'x';
-+		if (value >= 0x100)
-+			*out++ = digits[value >> 8];
-+		if (value >= 0x10)
-+			*out++ = digits[(value >> 4) & 15];
-+		*out++ = digits[value & 15];
-+	}
-+	return out;
-+}
-+#define ARM_HAS_IMM12_DIGITS
-+#endif
-+
-+#if defined(CAPSTONE_ARM_IMM12_SUFFIX) && defined(ARM_HAS_IMM12_DIGITS)
-+static inline bool ARM_printPositiveImm12End(SStream *O, int32_t offset)
-+{
-+	if (offset <= 0 || offset > 0xfff || O->is_closed || O->markup_stream ||
-+	    O->index > sizeof(O->buffer) - sizeof(", #0xfff]") ||
-+	    cs_vsnprintf != cs_default_vsnprintf || getUseMarkup())
-+		return false;
-+
-+	char *out = O->buffer + O->index;
-+	memcpy(out, ", #", 3);
-+	out = ARM_writeImm12Digits(out + 3, offset);
-+	*out++ = ']';
-+	*out = '\0';
-+	O->index = (size_t)(out - O->buffer);
-+	return true;
-+}
-+#else
-+#define ARM_printPositiveImm12End(O, offset) false
-+#endif
-+
-+#if defined(CAPSTONE_ARM_IMM12_NUMBER) && defined(ARM_FORMATTED_CHAR_CALL) && \
-+	defined(ARM_HAS_IMM12_DIGITS)
-+#define ARM_FORMATTED_IMM12_CALL
-+CAPSTONE_INTERNAL void ARM_printImm12OffsetNumber(SStream *O, int32_t offset);
-+#else
-+#define ARM_printImm12OffsetNumber printInt32Bang
-+#endif
-+
- /* A disabled markup tag contributes no text. A callback can observe
-  * even an empty argument, and a markup stream can close a pending tag. */
- #if defined(CAPSTONE_ARM_AARCH64_MIPS_X86) && defined(__linux__) && \
-diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-index 544adc974779e44f1b1eb591c96ceb9fbbeda03c..69bb02f0d87366b73184a773466dcd66b2d9d6f0 100644
---- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-+++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-@@ -2984,7 +2984,7 @@
-     },
-     "DEFINE_printAddrModeImm12Operand": {
-       "apply_type": "OLD",
--      "old_hash": "d65168522e78b52c4939bf8ef9542d945a74c196ac05c6a635cfa69f7f598b0d",
-+      "old_hash": "0ff8f0d313429b64b0e43b44dc2d10dd5e546e477a7ca2047da493a2874192eb",
-       "new_hash": "bb85af44108007e3ef0cb1d8d420db0cb89424682cfdfd197f2c9114e0da2698",
-       "edit": ""
-     },
+ 	if (getID(insn, mode) || insn->instructionID == 0 || checkPrefix(insn))
+ 		return X86_SCAN_INVALID;
+ 	if (mcInst)
