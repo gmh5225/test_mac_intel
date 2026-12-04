@@ -48,14 +48,14 @@ try:
             b=w/shape;kind=shape.split('-')[1];archs=['X86'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
             run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCMAKE_BUILD_TYPE='+config,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if kind=='static' else 'OFF'),'-DCAPSTONE_BUILD_SHARED_LIBS='+('ON' if kind=='shared' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
             cmds=rd(b/'compile_commands.json')
-            def carries(key):return sorted({Path(z['file']).name for z in cmds if key in z['command']})
-            flags=carries('X86_MIXED_SIB_TRANSFERS')
-            active=shape=='mixed-static' and linux and host=='x86_64' and profile=='clang'
-            assert flags==(['X86Vex3MemoryOutput.c'] if active else []),(tag,shape,flags)
+            owners=sorted({Path(row['file']).name for row in cmds if Path(row['file']).name in ('X86VectorFallback64.c','X86Vex3MemoryOutput.c')})
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
             if tag=='candidate':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
-            rows[shape]=dict(records=z,flags=flags,active=active);save("partial-"+tag,rows)
+            vector=list(map(int,get(compile_client(b,kind,r/'vector-contract.c','vector')).split()))
+            assert len(vector)==3 and vector[0]>400 and 0<=vector[1]<=vector[0] and vector[2]
+            if tag=='candidate':assert vector==results['base'][shape]['vector']
+            rows[shape]=dict(records=z,source_units=owners,vector=vector);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:

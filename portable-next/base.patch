@@ -1414,11 +1414,47 @@ index dceebc421e0616a735a0fd01ec6765f33f7f530e..89667293193c969d262c3d2af667faec
  
  static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
  				      cs_insn *insn, uint16_t *insn_size,
+diff --git a/arch/X86/X86VectorRegisterWriter.h b/arch/X86/X86VectorRegisterWriter.h
+index 9c434eac622b458599125b50be19936fd4f3c8c9..ff103bad007150476aaa717f021a0c43f81abf2a 100644
+--- a/arch/X86/X86VectorRegisterWriter.h
++++ b/arch/X86/X86VectorRegisterWriter.h
+@@ -7,6 +7,17 @@
+ static char *writeVectorRegister(char *out, unsigned length_code,
+ 				 unsigned number)
+ {
++#ifdef X86_VEX_MEMORY_REGISTER_NAMES
++	/* Copy the last four bytes of the VEX register name. For a
++	 * single digit, the width letter replaces the leading space. */
++	static const char tails[] =
++		" mm0 mm1 mm2 mm3 mm4 mm5 mm6 mm7"
++		" mm8 mm9mm10mm11mm12mm13mm14mm15";
++	const unsigned two_digits = number >= 10;
++	memcpy(out + two_digits, tails + 4 * number, 4);
++	out[0] = "xy"[length_code];
++	return out + 4 + two_digits;
++#else
+ 	*out++ = "xyz"[length_code];
+ 	*out++ = 'm';
+ 	*out++ = 'm';
+@@ -14,6 +25,7 @@ static char *writeVectorRegister(char *out, unsigned length_code,
+ 		*out++ = (char)('0' + number / 10);
+ 	*out++ = (char)('0' + number % 10);
+ 	return out;
++#endif
+ }
+ 
+ #endif
 diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
-index 56954ac53493977a2f4dec425b907625ccddb426..14899280a041703084cab01f9b142d5edeefc67b 100644
+index 56954ac53493977a2f4dec425b907625ccddb426..24140e39f9a70b8c6c1fc30c892ed85d85c137fd 100644
 --- a/arch/X86/X86Vex3MemoryOutput.c
 +++ b/arch/X86/X86Vex3MemoryOutput.c
-@@ -10,6 +10,13 @@
+@@ -7,9 +7,19 @@
+ 	".cs_x86_vex3_memory_rodata"
+ #endif
+ #define X86_VEX_HEX_BYTE_PAIRS
++#ifdef X86_MIXED_SIB_TRANSFERS
++#define X86_VEX_MEMORY_REGISTER_NAMES
++#endif
  #include "X86OutputOptions.h"
  #include "X86SimpleOutput.h"
  #include "X86VexBaseMemory.h"
@@ -1432,7 +1468,7 @@ index 56954ac53493977a2f4dec425b907625ccddb426..14899280a041703084cab01f9b142d5e
  
  /* The fixed AMD64 iterator has already declined this two-byte VEX prefix.
   * Reuse the generated arithmetic records and the same address reader as VEX3. */
-@@ -18,9 +25,21 @@ static inline bool writeVex2MemoryMiss(cs_struct *handle, const uint8_t *code,
+@@ -18,9 +28,21 @@ static inline bool writeVex2MemoryMiss(cs_struct *handle, const uint8_t *code,
  				       uint16_t *insn_size,
  				       const struct X86SimpleRegister *regs)
  {
@@ -1454,7 +1490,7 @@ index 56954ac53493977a2f4dec425b907625ccddb426..14899280a041703084cab01f9b142d5e
  }
  
  CAPSTONE_INTERNAL bool
-@@ -38,8 +57,21 @@ X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -38,8 +60,21 @@ X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
  					   insn_size, regs[3]);
  	}
  	if (wide && size >= 5 && code[4] < 0xc0) {
