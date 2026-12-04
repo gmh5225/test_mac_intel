@@ -8,7 +8,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     def get(*a,env=None):return sp.check_output(a,text=True,env=env).strip()
     def run(*a):sp.run(a,check=True)
-    src=json.loads((r/'source.json').read_bytes());stages=('base','records');selected='records';images={};isa=platform.machine()
+    src=json.loads((r/'source.json').read_bytes());stages=('base','entry','records');selected='records';images={};isa=platform.machine()
     control=json.loads((r/'base-images.json').read_bytes())[isa]
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     solo_images={}
@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['X86DisassemblerDecoder.c.o'] if tag=='records' and isa=='x86_64' else []),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['X86DisassemblerDecoder.c.o'] if tag!='base' and isa=='x86_64' else []),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -28,6 +28,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
+    run('clang++','-std=c++17','-O2','-I',base/'include',r/'guard16.cpp','-ldl','-o',w/'guard16')
+    run('clang++','-std=c++17','-O2','-I',base/'include',r/'compare.cpp','-ldl','-o',w/'opts')
+    all_guards={}
+    for label in ('entry','records'):
+        pair16=[w/'base.so',w/(label+'.so')]
+        result=list(map(int,get(w/'guard16',*pair16).split()));opts=json.loads(get(w/'opts',*pair16,'options'));assert result==[31457280,19951668] and opts['records']==28375 and opts['callback_events']==6
+        all_guards[label]=dict(guard=result,options=opts)
+    save('guards',all_guards)
     original_cases=dict(cases)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     refs=json.loads((r/'reference-spans.json').read_bytes())[isa];spans={}

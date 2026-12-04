@@ -1,362 +1,60 @@
-diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
-index 639b47450a6ed78259937da85e2bbb524e0503e1..12a453c9c127cf4e1c199b7720aa4c1742b5de68 100644
---- a/arch/X86/X86Disassembler.c
-+++ b/arch/X86/X86Disassembler.c
-@@ -730,34 +730,18 @@ getInstructionAfterExtensions(csh ud, const uint8_t *code, size_t code_len,
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b1aaa5addaa401788665af441ce2624e0a9d171b..a55e8784b1d4b6adcaf22c3f4d789662d2055e4a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1202,6 +1202,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
++        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FULL_16_OPSIZE>")
+         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
+         if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..a7ff21064f6c8ea353d405568d865271e92bfa52 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3054,21 +3054,29 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
+ 	const bool inheritedMoffsSize = insn->opcodeType == ONEBYTE &&
+ 					(insn->opcode & 0xfc) == 0xa0 &&
+ 					(insn->hasOpSize || insn->hasAdSize);
++	uint64_t decision = 0;
+ 	if (prefixResult == PREFIX_READ_SIMPLE_LEGACY && !inheritedMoffsSize &&
+ 	    (insn->opcodeType == ONEBYTE || insn->opcodeType == TWOBYTE)) {
+-		const uint64_t decision =
+-			legacyTerminalDecision(insn, false, false);
+-		if (decision) {
+-			int result = decodeLegacyTerminal(
+-				insn,
+-				directTerminal ? NULL :
+-						 (mcInst ? mcInst : fullMCInst),
+-				size, decision,
+-				directTerminal || mcInst != NULL, NULL, false);
+-			return directTerminal && result == X86_SCAN_COMPLETE ?
+-				       X86_SCAN_UID_READY :
+-				       result;
+-		}
++		decision = legacyTerminalDecision(insn, false, false);
++	}
++#ifdef X86_FULL_16_OPSIZE
++	else if (fullMCInst && insn->mode == MODE_16BIT &&
++		 insn->opcodeType == ONEBYTE && !inheritedMoffsSize &&
++		 insn->readerCursor == 2 && code[0] == 0x66) {
++		/* The validated header contains one operand-size override. */
++		decision = legacyTerminalDecision(insn, true, false);
++	}
++#endif
++	if (decision) {
++		int result = decodeLegacyTerminal(
++			insn,
++			directTerminal ? NULL :
++					 (mcInst ? mcInst : fullMCInst),
++			size, decision,
++			directTerminal || mcInst != NULL, NULL, false);
++		return directTerminal && result == X86_SCAN_COMPLETE ?
++			       X86_SCAN_UID_READY :
++			       result;
  	}
- }
- 
--// Public interface for the disassembler
--bool X86_getInstruction(csh ud, const uint8_t *code, size_t code_len,
--			MCInst *instr, uint16_t *size, uint64_t address,
--			void *_info)
-+#if defined(_MSC_VER)
-+__declspec(noinline)
-+#elif defined(__GNUC__)
-+__attribute__((noinline))
-+#endif
-+static bool decodeFullRecord(csh ud, const uint8_t *code, size_t code_len,
-+			     MCInst *instr, uint16_t *size)
- {
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
- 	uint8_t extension_opcode;
- 	x86_feature_decode_result extension_result;
- 
--	if (instr->flat_insn->detail) {
--		// instr->flat_insn->detail initialization: 3 alternatives
--
--		// 1. The whole structure, this is how it's done in other arch disassemblers
--		// Probably overkill since cs_detail is huge because of the 36 operands of ARM
--
--		//memset(instr->flat_insn->detail, 0, sizeof(cs_detail));
--
--		// 2. Only the part relevant to x86
--		memset(instr->flat_insn->detail, 0,
--		       offsetof(cs_detail, x86) + sizeof(cs_x86));
--
--		// 3. The relevant part except for x86.operands
--		// sizeof(cs_x86) is 0x1c0, sizeof(x86.operands) is 0x180
--		// marginally faster, should be okay since x86.op_count is set to 0
--
--		//memset(instr->flat_insn->detail, 0, offsetof(cs_detail, x86)+offsetof(cs_x86, operands));
--	}
--
- 	extension_result = X86_FEATURE_NOT_HANDLED;
- 	if (X86_mayDecodeFeatureExtension(code, code_len,
- 					  (handle->mode & CS_MODE_64) != 0,
-@@ -782,6 +766,73 @@ bool X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
- 					     extension_opcode, true);
- }
- 
-+#include "X86GenFixedPrimary.inc"
-+
-+/* The primary map proves the complete operand shape and encoded extent.
-+ * Mapping, branch target calculation and implicit operands use the ordinary printer. */
-+X86_BACKEND_INLINE bool tryFixedPrimary(cs_struct *handle,
-+					      const uint8_t *code,
-+					      size_t code_len, MCInst *instr,
-+					      uint16_t *size)
-+{
-+	if (!code_len || (handle->mode != CS_MODE_32 && handle->mode != CS_MODE_64) ||
-+	    (handle->no_text && !handle->detail_opt))
-+		return false;
-+	const bool wide = handle->mode == CS_MODE_64;
-+	const unsigned record = x86FixedPrimary[wide][code[0]];
-+	if (!record)
-+		return false;
-+	const uint8_t address_size = wide ? 8 : 4;
-+	const unsigned shape = record & ~X86_PRIMARY_UID_MASK;
-+	const uint8_t offset_size = shape == X86_PRIMARY_REL32 ? 4 :
-+				    shape == X86_PRIMARY_REL8 ? 1 : 0;
-+	if (code_len <= offset_size)
-+		return false;
-+	MCInst_clear(instr);
-+	MCInst_setOpcode(instr, record & X86_PRIMARY_UID_MASK);
-+	if (offset_size) {
-+		/* These rows all use the ordinary signed relative translation. */
-+		const int64_t offset = offset_size == 1 ? (int8_t)code[1] :
-+			(int32_t)readBytes32(instr, code + 1);
-+		MCOperand_CreateImm0(instr, offset);
-+	} else if (shape == X86_PRIMARY_OPCODE_REG) {
-+		const unsigned first = wide ? MODRM_REG_RAX : MODRM_REG_EAX;
-+		translateRegister(instr, (Reg)(first + (code[0] & 7)), true);
-+	}
-+	instr->imm_size = address_size;
-+	instr->flags = X86_IP_NO_PREFIX;
-+	memset(instr->x86_prefix, 0, sizeof(instr->x86_prefix));
-+	instr->xAcquireRelease = 0;
-+	instr->x86Lock = 0;
-+	if (handle->detail_opt) {
-+		cs_x86 *x86 = &instr->flat_insn->detail->x86;
-+		x86->opcode[0] = code[0];
-+		x86->addr_size = address_size;
-+		if (offset_size) {
-+			x86->encoding.imm_offset = 1;
-+			x86->encoding.imm_size = offset_size;
-+		}
-+	}
-+	*size = (uint16_t)(1 + offset_size);
-+	return true;
-+}
-+
-+bool X86_getInstruction(csh ud, const uint8_t *code, size_t code_len,
-+			MCInst *instr, uint16_t *size, uint64_t address,
-+			void *_info)
-+{
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	if (instr->flat_insn->detail)
-+		memset(instr->flat_insn->detail, 0,
-+		       offsetof(cs_detail, x86) + sizeof(cs_x86));
-+
-+	/* The generator excludes every feature prefix and escape before selecting
-+	 * these rows. All other bytes retain the full feature decoder. */
-+	if (tryFixedPrimary(handle, code, code_len, instr, size))
-+		return true;
-+	return decodeFullRecord(ud, code, code_len, instr, size);
-+}
-+
- #undef X86_BACKEND_INLINE
- 
- #endif
-diff --git a/arch/X86/X86GenFixedPrimary.inc b/arch/X86/X86GenFixedPrimary.inc
-new file mode 100644
-index 0000000000000000000000000000000000000000..7cf2581350cd7295a6a7fcef6f6ac7010943fa91
---- /dev/null
-+++ b/arch/X86/X86GenFixedPrimary.inc
-@@ -0,0 +1,153 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+/* Generated by suite/synctools/x86_operand_specializations.py; do not edit. */
-+
-+#ifdef CAPSTONE_X86_REDUCE
-+enum { X86_PRIMARY_UID_MASK = 16383,
-+       X86_PRIMARY_REL8 = 16384, X86_PRIMARY_REL32 = 32768,
-+       X86_PRIMARY_OPCODE_REG = 49152 };
-+static const uint16_t x86FixedPrimary[2][256] = {
-+	{
-+		0, 0, 0, 0, 0, 0, 1078, 1042,
-+		0, 0, 0, 0, 0, 0, 1074, 0,
-+		0, 0, 0, 0, 0, 0, 1089, 1053,
-+		0, 0, 0, 0, 0, 0, 1076, 1040,
-+		0, 0, 0, 0, 0, 0, 0, 549,
-+		0, 0, 0, 0, 0, 0, 0, 550,
-+		0, 0, 0, 0, 0, 0, 0, 126,
-+		0, 0, 0, 0, 0, 0, 0, 129,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		50215, 50215, 50215, 50215, 50215, 50215, 50215, 50215,
-+		50183, 50183, 50183, 50183, 50183, 50183, 50183, 50183,
-+		1072, 1038, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		17098, 17089, 17051, 17042, 17056, 17086, 17048, 17045,
-+		17105, 17095, 17101, 17092, 17068, 17059, 17065, 17062,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		935, 0, 0, 0, 0, 0, 0, 0,
-+		548, 385, 0, 0, 1080, 1044, 1222, 724,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 1164, 0, 0, 0, 0,
-+		0, 737, 0, 770, 643, 0, 644, 656,
-+		0, 0, 0, 0, 0, 0, 1247, 1618,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		17150, 17149, 17148, 17055, 0, 0, 0, 0,
-+		33151, 33469, 0, 17083, 625, 623, 1015, 1013,
-+		0, 642, 0, 0, 585, 398, 0, 0,
-+		388, 1448, 393, 1451, 389, 1449, 0, 0,
-+	},
-+	{
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		50220, 50220, 50220, 50220, 50220, 50220, 50220, 50220,
-+		50186, 50186, 50186, 50186, 50186, 50186, 50186, 50186,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		17098, 17089, 17051, 17042, 17056, 17086, 17048, 17045,
-+		17105, 17095, 17101, 17092, 17068, 17059, 17065, 17062,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		935, 0, 0, 0, 0, 0, 0, 0,
-+		548, 385, 0, 0, 1081, 1045, 1222, 724,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 1165, 0, 0, 0, 0,
-+		0, 738, 0, 770, 643, 0, 0, 656,
-+		0, 0, 0, 0, 0, 0, 0, 1618,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		17150, 17149, 17148, 17104, 0, 0, 0, 0,
-+		33147, 33469, 0, 17083, 625, 623, 1015, 1013,
-+		0, 642, 0, 0, 585, 398, 0, 0,
-+		388, 1448, 393, 1451, 389, 1449, 0, 0,
-+	},
-+};
-+#else
-+enum { X86_PRIMARY_UID_MASK = 16383,
-+       X86_PRIMARY_REL8 = 16384, X86_PRIMARY_REL32 = 32768,
-+       X86_PRIMARY_OPCODE_REG = 49152 };
-+static const uint16_t x86FixedPrimary[2][256] = {
-+	{
-+		0, 0, 0, 0, 0, 0, 2251, 2128,
-+		0, 0, 0, 0, 0, 0, 2247, 0,
-+		0, 0, 0, 0, 0, 0, 2262, 2139,
-+		0, 0, 0, 0, 0, 0, 2249, 2126,
-+		0, 0, 0, 0, 0, 0, 0, 807,
-+		0, 0, 0, 0, 0, 0, 0, 808,
-+		0, 0, 0, 0, 0, 0, 0, 146,
-+		0, 0, 0, 0, 0, 0, 0, 149,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		51388, 51388, 51388, 51388, 51388, 51388, 51388, 51388,
-+		51263, 51263, 51263, 51263, 51263, 51263, 51263, 51263,
-+		2245, 2118, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		17525, 17516, 17478, 17469, 17483, 17513, 17475, 17472,
-+		17532, 17522, 17528, 17519, 17495, 17486, 17492, 17489,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		1796, 0, 0, 0, 0, 0, 0, 0,
-+		806, 496, 0, 0, 2253, 2130, 2421, 1218,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 2345, 0, 0, 0, 0,
-+		0, 1251, 0, 1285, 1044, 0, 1045, 1057,
-+		0, 0, 0, 0, 0, 0, 2446, 15226,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		17665, 17664, 17663, 17482, 0, 0, 0, 0,
-+		33262, 33896, 0, 17510, 1022, 1020, 1880, 1878,
-+		0, 1043, 0, 0, 966, 514, 0, 0,
-+		503, 2686, 509, 2689, 504, 2687, 0, 0,
-+	},
-+	{
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		51393, 51393, 51393, 51393, 51393, 51393, 51393, 51393,
-+		51266, 51266, 51266, 51266, 51266, 51266, 51266, 51266,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		17525, 17516, 17478, 17469, 17483, 17513, 17475, 17472,
-+		17532, 17522, 17528, 17519, 17495, 17486, 17492, 17489,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		1796, 0, 0, 0, 0, 0, 0, 0,
-+		806, 496, 0, 0, 2254, 2131, 2421, 1218,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 2346, 0, 0, 0, 0,
-+		0, 1252, 0, 1285, 1044, 0, 0, 1057,
-+		0, 0, 0, 0, 0, 0, 0, 15226,
-+		0, 0, 0, 0, 0, 0, 0, 0,
-+		17665, 17664, 17663, 17531, 0, 0, 0, 0,
-+		33258, 33896, 0, 17510, 1022, 1020, 1880, 1878,
-+		0, 1043, 0, 0, 966, 514, 0, 0,
-+		503, 2686, 509, 2689, 504, 2687, 0, 0,
-+	},
-+};
-+#endif
-diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
-index 529fb90a0bf7b5dde0265479107f8ef97b9d8a38..e1894bfe2a155bd5f1b213e213a2b0a97cc8ec79 100644
---- a/suite/synctools/x86_operand_specializations.py
-+++ b/suite/synctools/x86_operand_specializations.py
-@@ -921,6 +921,57 @@ def terminal_immediate_bytes(tail, size, address_size):
-     return total
- 
- 
-+def primary_prefix_flags():
-+    header = tables.uncomment((X86 / "X86FeatureExtension.h").read_text())
-+    flags = header.split("feature_prefix_flags[256]", 1)[1].split("{", 1)[1].split("}", 1)[0]
-+    flags = [int(v.strip(), 0) for v in flags.split(",") if v.strip()]
-+    rex = int(re.search(r"\bFEATURE_REX_PREFIX\s*=\s*(\d+)", header)[1])
-+    tables.require(len(flags) == 256 and flags[0x0F] != 0, "Invalid primary opcode classes")
-+    return flags, rex
-+
-+
-+def emit_fixed_primary(suffix):
-+    """Project prefixless primary opcodes with no operand, a relative displacement, or a register in the opcode."""
-+    contexts = TERMINAL_ROWS[:2]
-+    tables.require([row[1] for row in contexts] == [0, 1], "Unexpected default x86 contexts")
-+    groups, terminals, rows, _, _, _ = legacy_terminal_model(
-+        suffix, contexts_to_project=contexts
-+    )
-+    # All stored UIDs fit below the two operand-shape bits.
-+    tables.require(TERMINAL_UID_BITS == 14, "Primary decoder ID width changed")
-+    shapes = {groups[((), ())]: 0}
-+    for (reads, translations), handler in groups.items():
-+        if reads == translations and len(reads) == 1:
-+            encoding, operand_type = reads[0]
-+            if operand_type == "TYPE_REL" and encoding in ("ENCODING_IB", "ENCODING_Iv", "ENCODING_ID"):
-+                shapes[handler] = 1 if encoding == "ENCODING_IB" else 2
-+    # The prefixless opcode register must have the native GPR width.
-+    # Both the reader and the translator must consume exactly this operand.
-+    register_shapes = (("ENCODING_Rv", "TYPE_Rv"), ("ENCODING_RO", "TYPE_R64"))
-+    flags, _ = primary_prefix_flags()
-+    lines = [
-+        f"enum {{ X86_PRIMARY_UID_MASK = {(1 << TERMINAL_UID_BITS) - 1},",
-+        f"       X86_PRIMARY_REL8 = {1 << TERMINAL_UID_BITS}, X86_PRIMARY_REL32 = {2 << TERMINAL_UID_BITS},",
-+        f"       X86_PRIMARY_OPCODE_REG = {3 << TERMINAL_UID_BITS} }};",
-+        "static const uint16_t x86FixedPrimary[2][256] = {",
-+    ]
-+    for maps, register in zip(rows, register_shapes):
-+        selected = dict(shapes)
-+        selected[groups[((register,), (register,))]] = 3
-+        values = []
-+        for opcode, (first, kind) in enumerate(maps[0]):
-+            uid, _, handler = terminals[first]
-+            # Leave FWAIT and primary bytes that start a prefix or an escape
-+            # to the ordinary header reader.
-+            direct = not flags[opcode] and opcode != 0x9B and kind == "MODRM_ONEENTRY"
-+            values.append((uid | (selected[handler] << TERMINAL_UID_BITS)) if direct and handler in selected else 0)
-+        lines.append("\t{")
-+        lines.extend("\t\t" + ", ".join(map(str, values[i:i + 8])) + ","
-+                     for i in range(0, 256, 8))
-+        lines.append("\t},")
-+    return "\n".join(lines + ["};"])
-+
-+
- def emit_batch_primary(suffix):
-     if suffix:
-         return "/* The private batch entries use the full decoder. */"
-@@ -947,11 +998,7 @@ def emit_batch_primary(suffix):
- 
-     # Leave every prefix or escape with the existing classifier. REX bytes
-     # encode INC/DEC in i386 mode and use ordinary primary descriptors.
--    header = tables.uncomment((X86 / "X86FeatureExtension.h").read_text())
--    flags = header.split("feature_prefix_flags[256]", 1)[1].split("{", 1)[1].split("}", 1)[0]
--    flags = [int(v.strip(), 0) for v in flags.split(",") if v.strip()]
--    rex = int(re.search(r"\bFEATURE_REX_PREFIX\s*=\s*(\d+)", header)[1])
--    tables.require(len(flags) == 256 and flags[0x0F] != 0, "Invalid primary opcode classes")
-+    flags, rex = primary_prefix_flags()
- 
-     indexed = []
-     group_bit = 1 << 31
-@@ -1677,6 +1724,7 @@ def main():
-         (TRANSLATE_OUTPUT, emit_translation),
-         (SCAN_OUTPUT, emit_scan),
-         (TERMINAL_OUTPUT, emit_terminal),
-+        (X86 / "X86GenFixedPrimary.inc", emit_fixed_primary),
-         (X86 / "X86GenBatchPrimary.inc", emit_batch_primary),
-         (X86 / "X86GenVexScan.inc", emit_vex_scan),
-         (X86 / "X86GenVexPublicPlans.inc", lambda suffix: emit_vex_scan(suffix, True)),
+ 	if (getID(insn, mode) || insn->instructionID == 0 || checkPrefix(insn))
+ 		return X86_SCAN_INVALID;

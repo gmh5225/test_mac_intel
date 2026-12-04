@@ -1,36 +1,19 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index b1aaa5addaa401788665af441ce2624e0a9d171b..a55e8784b1d4b6adcaf22c3f4d789662d2055e4a 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1202,6 +1202,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set(capstone_vex3_memory_output ON)
-+        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FULL_16_OPSIZE>")
-         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
-         if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..70a2eed1a3836248c4861695d178cfc4a4f79b15 100644
+index a7ff21064f6c8ea353d405568d865271e92bfa52..22996707c01deea0cb9c5cc84ec542adfd55efb8 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3070,6 +3070,18 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
- 				       result;
- 		}
+@@ -3062,8 +3062,12 @@ decodeInstructionImpl(struct InternalInstruction *insn, const uint8_t *code,
+ #ifdef X86_FULL_16_OPSIZE
+ 	else if (fullMCInst && insn->mode == MODE_16BIT &&
+ 		 insn->opcodeType == ONEBYTE && !inheritedMoffsSize &&
+-		 insn->readerCursor == 2 && code[0] == 0x66) {
+-		/* The validated header contains one operand-size override. */
++		 ((insn->readerCursor == 2 &&
++		   (code[0] == 0x66 || code[0] == 0x67)) ||
++		  (insn->readerCursor == 3 &&
++		   ((code[0] == 0x66 && code[1] == 0x67) ||
++		    (code[0] == 0x67 && code[1] == 0x66))))) {
++		/* The validated header contains only address and operand size overrides. */
+ 		decision = legacyTerminalDecision(insn, true, false);
  	}
-+#ifdef X86_FULL_16_OPSIZE
-+	/* The header has consumed exactly one 66 and a one-byte opcode.
-+	 * The generated 16-bit operand-size row owns both ID and operand decoding. */
-+	if (fullMCInst && insn->mode == MODE_16BIT && code[0] == 0x66 &&
-+	    insn->readerCursor == 2 && insn->opcodeType == ONEBYTE &&
-+	    !inheritedMoffsSize) {
-+		const uint64_t sized = legacyTerminalDecision(insn, true, false);
-+		if (sized)
-+			return decodeLegacyTerminal(insn, fullMCInst, size, sized,
-+						    false, NULL, false);
-+	}
-+#endif
- 	if (getID(insn, mode) || insn->instructionID == 0 || checkPrefix(insn))
- 		return X86_SCAN_INVALID;
- 	if (mcInst)
+ #endif

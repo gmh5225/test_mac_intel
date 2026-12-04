@@ -1,7 +1,7 @@
-name: Count qualified 16-bit operand readers and measure their complete firmware, DOS, PE32 and SIMD records against iced
+name: Compare single-dispatch 16-bit size overrides and address prefixes against complete PE32, SIMD and exact SeaBIOS records
 on:
   push:
-    branches: [codex/firmware-operand-counters]
+    branches: [codex/firmware-single-panels]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: firmware-operand-counters-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: firmware-single-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
