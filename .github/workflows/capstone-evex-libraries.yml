@@ -1,7 +1,7 @@
-name: Time matched contiguous native instruction windows by observed full-decoder frequency on the untouched release versus iced
+name: Attribute loads, stores, branches and instructions to actual functions in matched low and high fallback windows
 on:
   push:
-    branches: [codex/windowed-format-costs]
+    branches: [codex/windowed-format-profiles]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: windowed-format-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: windowed-format-profiles-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
