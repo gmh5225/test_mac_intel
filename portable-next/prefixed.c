@@ -57,10 +57,19 @@ int main(void) {
 				if (result) return result;
 			}
 		}
+		static const unsigned loads[] = {
+			AARCH64_INS_LDRB, AARCH64_INS_LDRH, AARCH64_INS_LDR, AARCH64_INS_LDR
+		};
+		for (unsigned scale = 0; scale < 4; ++scale)
+			for (unsigned imm = 0; imm < 4096; ++imm) {
+				uint32_t word = UINT32_C(0x39400020) | ((uint32_t)scale << 30) | (imm << 10);
+				int result = verify(h, be, flags, word, 4, loads[scale]);
+				if (result) return result;
+			}
 		for (unsigned length=0; length<4; ++length)
 			if (verify(h, be, flags, UINT32_C(0x11000021), length, 0)) return 5;
 		cs_close(&h);
 	}
 	printf("%u %u %u %" PRIu64 "\n",checked,selected,accepted,digest);
-	return selected!=1048576 || checked!=1048704;
+	return selected!=1572864 || checked!=1572992;
 }

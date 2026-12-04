@@ -17,7 +17,7 @@ def compile_client(b,kind,file,stem):
     return exe
 def measure(b,kind):
     exe=compile_client(b,kind,r/'prefixed.c','prefix')
-    z=list(map(int,get(exe).split()));assert len(z)==4 and z[0]==1048704 and z[1]==1048576 and z[2]>=z[1],z
+    z=list(map(int,get(exe).split()));assert len(z)==4 and z[0]==1572992 and z[1]==1572864 and z[2]>=z[1],z
     return z
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
 w=Path(tempfile.mkdtemp());results={}
@@ -42,11 +42,11 @@ try:
             flags=carries('CAPSTONE_MIXED_CONSTRUCTED_OPERANDS')
             storage=any(Path(z['file']).name=='MCInstStorage.c' for z in cmds)
             active=shape=='mixed-static' and linux and host=='x86_64' and profile=='clang'
-            if tag=='candidate':
+            if tag!='base':
                 assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
-            if tag=='candidate':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
+            if tag!='base':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
             rows[shape]=dict(records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))

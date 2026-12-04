@@ -1,84 +1,84 @@
-diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
-index 457485abe138702aac0131face715a10aaf15142..58648fa9186a540413dc749425bc931871d61aa5 100644
---- a/arch/X86/X86IntelInstPrinter.c
-+++ b/arch/X86/X86IntelInstPrinter.c
-@@ -60,6 +60,14 @@
- 
- #include "X86BaseInfo.h"
- 
+diff --git a/SStream.c b/SStream.c
+index 5d387fb08210463904962d68e2030c236cd868e6..fc00d6ed8a7ecff845477d72bad423a4b9a152ca 100644
+--- a/SStream.c
++++ b/SStream.c
+@@ -734,3 +734,40 @@ void SStream_concat2(SStream *ss, const char *first, const char *second)
+ #endif
+ 	SStream_concat(ss, "%s%s", first, second);
+ }
++
++#ifdef CAPSTONE_HAS_AARCH64
++#if defined(__ELF__) && defined(__GNUC__)
++__attribute__((section(".cs_aarch64_prefixed_u32")))
++#endif
++void SStream_concatUImm32(SStream *ss, uint32_t val)
++{
++	assert(ss);
++	SSTREAM_RETURN_IF_CLOSED(ss);
 +#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
 +	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-+	!defined(_WIN32_WCE)
-+#define X86_INTEL_BASE_DISPLACEMENT
-+#include "X86SimpleOutput.h"
-+#endif
-+
-+
- #if defined(CAPSTONE_SSTREAM_PRECHECKED) && defined(__GNUC__)
- #define X86_OPTIONAL_PRINTER __attribute__((unused))
- #else
-@@ -1144,6 +1152,30 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 	}
- }
- 
-+#ifdef X86_INTEL_BASE_DISPLACEMENT
-+/* A table register is at most seven bytes. The longest displacement is
-+ * " - 0x80000000". Reserve both brackets and the terminator up front. */
-+static bool printBaseDisplacement(SStream *stream, unsigned base, int64_t disp)
-+{
-+	if (!base || base >= X86_NUM_TARGET_REGS || disp < INT32_MIN ||
-+	    disp > INT32_MAX || stream->is_closed ||
-+	    (stream->markup_stream && stream->prefixed_by_markup) ||
-+	    stream->index > sizeof(stream->buffer) - (2 + 7 + 13 + 1) ||
-+	    cs_vsnprintf != cs_default_vsnprintf)
-+		return false;
-+
-+	char *out = stream->buffer + stream->index;
-+	*out++ = '[';
-+	const unsigned length = getRegisterNameLength(base);
-+	memcpy(out, getRegisterName(base), length);
-+	out = X86_writeDisplacement(out + length, (int32_t)disp);
-+	*out++ = ']';
-+	*out = '\0';
-+	stream->index = (size_t)(out - stream->buffer);
-+	return true;
-+}
-+#endif
-+
- static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- {
- 	bool NeedPlus = false;
-@@ -1198,6 +1230,23 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- 		SStream_concat0(O, ":");
- 	}
- 
-+#ifdef X86_INTEL_BASE_DISPLACEMENT
-+	/* Segment handling precedes the brackets for both paths. EIZ contributes
-+	 * no index to Intel text. Other address forms use the general writer. */
-+	if (MI->csh->syntax != CS_OPT_SYNTAX_MASM && MCOperand_isReg(BaseReg) &&
-+	    (!MCOperand_getReg(IndexReg) || MCOperand_getReg(IndexReg) == X86_EIZ) &&
-+	    MCOperand_isImm(DispSpec) &&
-+	    printBaseDisplacement(O, MCOperand_getReg(BaseReg),
-+				  MCOperand_getImm(DispSpec))) {
-+		if (MI->csh->detail_opt) {
-+			cs_x86 *x86 = &MI->flat_insn->detail->x86;
-+			x86->operands[x86->op_count].mem.disp =
-+				MCOperand_getImm(DispSpec);
++	!defined(_WIN32_WCE) && HEX_THRESHOLD == 9
++	/* Without operand markup the prefix and magnitude form one string. */
++	if (cs_vsnprintf == cs_default_vsnprintf &&
++	    !(ss->markup_stream && ss->prefixed_by_markup) &&
++	    ss->index < sizeof(ss->buffer) - 1) {
++		char number[sizeof("#0xffffffff") - 1];
++		char *end = number + sizeof(number);
++		char *out = end;
++		if (val <= HEX_THRESHOLD) {
++			*--out = (char)('0' + val);
++		} else {
++			do {
++				*--out = "0123456789abcdef"[val & 15];
++				val >>= 4;
++			} while (val);
++			*--out = 'x';
++			*--out = '0';
 +		}
-+		goto memory_printed;
++		*--out = '#';
++		SStream_concat_raw(ss, out, (size_t)(end - out));
++		return;
 +	}
 +#endif
-+
- 	SStream_concat0(O, "[");
- 
- 	if (MCOperand_getReg(BaseReg)) {
-@@ -1253,6 +1302,9 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- 	}
- 
- 	SStream_concat0(O, "]");
-+#ifdef X86_INTEL_BASE_DISPLACEMENT
-+memory_printed:
++	printUInt32Bang(ss, val);
++}
 +#endif
+diff --git a/SStream.h b/SStream.h
+index 2c9bc2c3a888f67ff3e31c37cd603478f59bec6b..979cbcaad6d101b4f4da4fdb3faefe982cceb076 100644
+--- a/SStream.h
++++ b/SStream.h
+@@ -181,6 +181,8 @@ void printInt32Hex(SStream *ss, int32_t val);
+ void printInt32HexOffset(SStream *ss, int32_t val);
  
- 	if (MI->csh->detail_opt)
- 		MI->flat_insn->detail->x86.op_count++;
+ void printUInt32Bang(SStream *O, uint32_t val);
++/* Combined prefix and magnitude for AArch64 unsigned immediate operands. */
++void SStream_concatUImm32(SStream *ss, uint32_t val);
+ 
+ void printUInt8(SStream *ss, uint8_t val);
+ void printUInt16(SStream *ss, uint16_t val);
+diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
+index 940902b476f16d855864f29677308b473044292a..b6b3a1479ce63fde5187891a743812166b319bd0 100644
+--- a/arch/AArch64/AArch64InstPrinter.c
++++ b/arch/AArch64/AArch64InstPrinter.c
+@@ -1431,7 +1431,7 @@ void printUImm12Offset(MCInst *MI, unsigned OpNum, unsigned Scale, SStream *O)
+ 	MCOperand *MO = MCInst_getOperand(MI, (OpNum));
+ 	if (MCOperand_isImm(MO)) {
+ 		SStream_concat(O, "%s", markup("<imm:"));
+-		printUInt32Bang(O, (MCOperand_getImm(MO) * Scale));
++		SStream_concatUImm32(O, (MCOperand_getImm(MO) * Scale));
+ 		SStream_concat0(O, markup(">"));
+ 	} else {
+ 		printUInt64Bang(O, MCOperand_getImm(MO));
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+index 69bb02f0d87366b73184a773466dcd66b2d9d6f0..f2b609fc592d58c7732ee1658a39e50ad62980f7 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
++++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+@@ -526,7 +526,7 @@
+     },
+     "printUImm12Offset": {
+       "apply_type": "OLD",
+-      "old_hash": "83a656ad8e9b9f949d4ce486839d75bd6beef10308737c49d89230ae117a1184",
++      "old_hash": "ddf89bd64ebcf222a2720f5e2b553b9cefe71d837ea0528561ad5174cde2643e",
+       "new_hash": "47363cd6a2686d6a9e73271238c087d86d9d6ecf32757caf60004151785270f1",
+       "edit": ""
+     },
