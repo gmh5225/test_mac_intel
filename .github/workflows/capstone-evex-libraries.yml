@@ -1,7 +1,7 @@
-name: Isolate the six missing CORE-V mode predicates with unchanged decoder tables and real program comparisons
+name: Check real programs and CORE-V mode families while independently recording the existing reserved-immediate behavior
 on:
   push:
-    branches: [codex/mode-only-programs]
+    branches: [codex/corev-families-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: mode-only-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: corev-families-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

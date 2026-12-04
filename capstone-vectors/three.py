@@ -30,6 +30,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         outcome=sp.run([client],capture_output=True,text=True)
         if tag=='base':assert outcome.returncode==1 and 'CORE-V mode 0' in outcome.stderr
         else:assert outcome.returncode==0,(tag,outcome.stderr)
+        immediate=w/('immediates-'+tag)
+        run('clang','-std=c11','-O2','-I',base/'include',r/'reserved-control.c',lib,'-lm','-o',immediate)
+        bad=sp.run([immediate],capture_output=True,text=True)
+        assert bad.returncode==1 and 'Unexpected decode for 404372fb, immediate 8' in bad.stderr,(tag,bad.stderr)
+        save('reserved-'+tag,dict(status=bad.returncode,first_difference=bad.stderr.strip()))
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -37,7 +42,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
-    run('clang','-O2','-std=c11','-I',base/'include',base/'tests/unit/riscv_corev_immediates.c',lib,'-lm','-o',w/'corev');run(w/'corev')
+
     original_cases=dict(cases)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     refs=json.loads((r/'reference-spans.json').read_bytes())[isa];spans={}
