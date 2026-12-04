@@ -1,7 +1,7 @@
-name: Locate live detail initialization writes in the released executable on six x86 files and four output modes
+name: Measure fixed-prefix and segmented scalar detail construction with captured real x86 register and operand inputs
 on:
   push:
-    branches: [codex/x86-detail-zero-sites]
+    branches: [codex/scalar-detail-segments]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: x86-detail-zero-sites-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: scalar-detail-segments-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
