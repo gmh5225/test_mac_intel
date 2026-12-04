@@ -1,7 +1,7 @@
-name: Test pointer traversal and implicit-register call-frame separation on six real x86 register-detail corpora
+name: Verify the exact released archive before timing register traversal on native PE32 and SIMD instruction details
 on:
   push:
-    branches: [codex/register-access-replay]
+    branches: [codex/measured-access-replay]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: register-access-replay-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: measured-access-replay-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
