@@ -1,7 +1,7 @@
-name: Measure register numbering on real PowerPC code through NeverD with an identical full-build DIET fix control
+name: Verify PowerPC formatting on seven production GNU programs through NeverD
 on:
   push:
-    branches: [codex/powerpc-product]
+    branches: [codex/ppc-product-coreutils]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 4cc27cd42500754e89862193565b64f37f5b3c48
+          ref: f3d07b2e8cbaf98c915ba89c5208be71eef9f54b
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: powerpc-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: ppc-product-coreutils-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

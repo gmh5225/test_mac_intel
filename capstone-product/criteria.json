@@ -1,0 +1,11 @@
+{
+  "required": [
+    "first focused Capstone panel replicated gains on all 7 text and detail samples",
+    "expanded Capstone panel zero replicated losses",
+    "31 build configurations and identical semantic records",
+    "new product base and miss archives and executables byte-identical",
+    "zero concordant replicated losses in the two x86 product hosts and across the two independent Arm product runs",
+    "all targeted PPC text/detail modes with replicated gains have favorable point estimates against both controls"
+  ],
+  "target": "at least two real PPC product programs with gains on both x86 hosts OR independent Arm replication on ls plus gains on two more PPC programs on the new Arm host"
+}
