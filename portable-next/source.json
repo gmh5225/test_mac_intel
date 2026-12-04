@@ -2,18 +2,28 @@
   "checkout": "8f46858a5d4abcdd1f7a924baad1d0896a14401a",
   "stages": {
     "base": {
-      "parent": "68e53016c4019df8961bd33d199023ee00a5a738",
-      "commit": "ea4b7ce4cebd3fc3453c47dc5456dd117fa581fc",
+      "commit": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
+      "tree": "6cd0f314d2fc6e2d8487920c28326274a6a5eb96",
       "from_tree": "173f600e140638a92ce5b631d6b8555e1bfc6bb3",
-      "tree": "266959b6aa2c08d88e2aac3fd1125264719c4778",
-      "sha256": "a2ecf70e7afdcc812a8beb0dfff79bff8fe6e36ac075844d3e33bb1e98cd6f2f"
+      "sha256": "0def56efef0cdc59169db2539afa677aa243fff5baafd649147966d76179d5b0"
     },
-    "candidate": {
-      "parent": "ea4b7ce4cebd3fc3453c47dc5456dd117fa581fc",
-      "commit": "1f616b050fe35253d7d43e9ba0d3865f102dc261",
-      "from_tree": "266959b6aa2c08d88e2aac3fd1125264719c4778",
-      "tree": "fffe6eb14db34c17b6d8a0960c44b0c6767cd21b",
-      "sha256": "53ed7e191b2efd17c9ae6f199cfc64b5dc90f2c94b145c7921404735ac1d4afc"
+    "entry": {
+      "commit": "097b6ffbc85f3199a46a58131317488a5d98ab73",
+      "tree": "7f5ff93741d7fcc13564c92b89aac6a8d2601ff0",
+      "from_tree": "6cd0f314d2fc6e2d8487920c28326274a6a5eb96",
+      "sha256": "17af501d1ce852248a53912d9f2ad97e8bf2668a54ada2b110f1aaefc210b774"
+    },
+    "transfers": {
+      "commit": "4d4592b04abfa27c14acb773292eb8055fb1974c",
+      "tree": "131d4c2708623a96ea91b2c66845070a409d7969",
+      "from_tree": "7f5ff93741d7fcc13564c92b89aac6a8d2601ff0",
+      "sha256": "a92a0e7d6be07f38e4776a53b8681d76c46da6c46421dc6c58c12dabf7b412d2"
+    },
+    "combo": {
+      "commit": "c239483483bf07b5251618851ca6d0be19b4045d",
+      "tree": "2c9b97a8849d10f7b9ad822646e184d3b97d1bad",
+      "from_tree": "131d4c2708623a96ea91b2c66845070a409d7969",
+      "sha256": "8204e0b2dc5435a5d4a95897abdfc04973676b7e286e38f7681087884c96d40f"
     }
   }
 }

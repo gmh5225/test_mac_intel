@@ -9,9 +9,9 @@ int main(int argc,char **argv) {
     auto *buf=static_cast<uint8_t *>(mmap(nullptr,2*page,PROT_READ|PROT_WRITE,MAP_ANON|MAP_PRIVATE,-1,0));
     check(buf!=MAP_FAILED && !mprotect(buf+page,page,PROT_NONE),"protect");
     uint64_t cases=0,valid=0;
-    for(auto bits:{CS_MODE_64})for(unsigned custom=0;custom<2;++custom) {
+    for(auto bits:{CS_MODE_16,CS_MODE_32,CS_MODE_64})for(unsigned custom=0;custom<2;++custom) {
         Session a(ref,CS_ARCH_X86,bits),b(trial,CS_ARCH_X86,bits);
-        cs_opt_mnem m{X86_INS_TEST,"overridden.test"};
+        cs_opt_mnem m{X86_INS_CALL,"near.call.override"};
         if(custom){a.set(CS_OPT_MNEMONIC,reinterpret_cast<uintptr_t>(&m));b.set(CS_OPT_MNEMONIC,reinterpret_cast<uintptr_t>(&m));}
         for(unsigned cfg=0;cfg<16;++cfg){
             for(auto h:{&a,&b}){
@@ -21,10 +21,10 @@ int main(int argc,char **argv) {
             for(unsigned pub=0;pub<2;++pub){
                 auto left=pub?ref.sym<decltype(ref.next)>("cs_disasm_iter"):ref.next;
                 auto right=pub?trial.sym<decltype(trial.next)>("cs_disasm_iter"):trial.next;
-                for(unsigned op:{0xf6,0xc6,0xc7,0xf7,0xd6,0xe6,0x86})
-                for(unsigned prefix:{0,0x40,0x41,0x44,0x47,0x48,0x49,0x4c,0x4f,0x66,0x67,0xf0,0xf2,0xf3})
+                for(unsigned op:{0xf5,0xf6,0xf7,0xfd,0xfe,0xff})
+                for(unsigned prefix:{0,0x66,0x67,0x2e,0x40,0x48,0xf0,0xf2,0xf3})
                 for(uint32_t value=0;value<256;++value) {
-                    uint8_t raw[12]={uint8_t(prefix),uint8_t(op),uint8_t(value),uint8_t(value*37),0x80,0x01,0x7f,0xff,0x80,0x7f,0xff,0x00};
+                    uint8_t raw[7]={uint8_t(prefix),uint8_t(op),uint8_t(value),uint8_t(value>>8),uint8_t(value>>16),uint8_t(value>>24),0x90};
                     for(unsigned len=0;len<=sizeof(raw)-!prefix;++len){
                         uint8_t *start=buf+page-len;std::memcpy(start,raw+!prefix,len);
                         const uint8_t *p[2]={start,start};size_t rem[2]={len,len};uint64_t ip[2]={UINT64_MAX-2,UINT64_MAX-2};

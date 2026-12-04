@@ -28,8 +28,8 @@ packed = blob('x86-text.zlib')
 assert digest(packed) == fixtures['packed_sha256']
 results = {}
 temporary = Path(tempfile.mkdtemp())
-guards = None
-generator = None
+guards = {}
+generator = {}
 try:
     sample = temporary / 'functions'
     sample.write_bytes(zlib.decompress(packed))
@@ -58,9 +58,9 @@ try:
             kind = 'static' if static else 'shared'
             run('cmake','--build',build,'--parallel','4','--target','capstone_' + kind)
             commands = read(build / 'compile_commands.json')
-            units = sorted(Path(c['file']).name for c in commands if 'X86_AMD64_MODRM_PLANS' in c['command'])
+            units = sorted(Path(c['file']).name for c in commands if 'X86_I386_SHARED_IMMEDIATE' in c['command'])
             active = linux and host == 'x86_64' and profile == 'clang' and shape == 'mixed-static'
-            assert units == (['X86Sse64Output.c'] if active else []), (profile, shape, units)
+            assert units == (['X86MemoryFallback32.c','X86RegisterFallback32.c'] if active else []), (profile, shape, units)
             if os.name == 'nt':
                 path = build / ('records-' + kind + '.exe')
                 lib = build / 'capstone.lib'
@@ -74,22 +74,30 @@ try:
                     lib,'-lm','-Wl,-rpath,' + str(build),'-o',path)
             totals = list(map(int,get(path,sample).split()))
             assert len(totals) == 4 and totals[0] > 70000 and min(totals[:3]) > 0
-            if tag == 'candidate':
+            if tag != 'base':
                 assert totals == results['base'][shape]['records']
             if active:
                 output = temporary / (tag + '.so')
                 run('clang','-shared','-fPIC','-O2','-I',source / 'include',r / 'export.c',
                     '-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',output)
-                if tag == 'candidate':
+                if tag != 'base':
                     test = temporary / 'guard'
                     run('clang++','-std=c++17','-O2','-I',source / 'include',r / 'guard.cpp','-ldl','-o',test)
-                    guards = list(map(int,get(test,temporary / 'base.so',output).split()))
-                    assert guards == [20758528,7809216], guards
+                    guards[tag] = list(map(int,get(test,temporary / 'base.so',output).split()))
+                    assert guards[tag] == [20938752,10219264], guards
+                    if tag == 'combo':
+                        run('clang++','-std=c++17','-O2','-I',source / 'include',r / 'amd64-guard.cpp','-ldl','-o',test)
+                        guards['amd64'] = list(map(int,get(test,temporary / 'base.so',output).split()))
+                        assert guards['amd64'] == [20758528,7809216]
                     exe = temporary / 'generate'
                     run('clang++','-std=c++17','-O2','-I',source / 'include',source / 'suite/synctools/x86_simple_output.cpp',lib,'-lm','-o',exe)
                     generated = sp.check_output([exe])
                     assert generated == (source / 'arch/X86/X86GenSimpleOutput.inc').read_bytes()
-                    generator = digest(generated)
+                    generator[tag] = {'plans':digest(generated)}
+                    for flag,file in [('indirect-memory','X86GenIndirectMemory.inc'),('indirect64','X86GenIndirect64Output.inc')]:
+                        generated = sp.check_output([exe,'--'+flag])
+                        assert generated == (source/'arch/X86'/file).read_bytes()
+                        generator[tag][flag] = digest(generated)
             results[tag][shape] = dict(records=totals,units=units)
         save('verified-' + tag, results[tag])
     save('complete',dict(complete=True,source=manifest,host=host,profile=profile,results=results,guard=guards,generator=generator))

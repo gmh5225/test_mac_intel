@@ -1,7 +1,7 @@
-name: Check AMD64 compact plan rows in eight actual Release profiles, exhaustive active guard, real x86 symbols and regenerated output tables
+name: Build all i386 entry variants across eight genuine static and shared configurations, guard active reads and regenerate instruction records
 on:
   push:
-    branches: [codex/compact-configurations]
+    branches: [codex/i386-entry-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: compact-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: i386-entry-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
