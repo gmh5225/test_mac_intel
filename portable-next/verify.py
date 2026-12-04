@@ -50,7 +50,7 @@ try:
             cmds=rd(b/'compile_commands.json')
             def carries(key):return sorted({Path(z['file']).name for z in cmds if key in z['command']})
             flags=carries('X86_MIXED_SIB_TRANSFERS')
-            active=tag=='candidate' and shape=='mixed-static' and linux and host=='x86_64' and profile=='clang'
+            active=shape=='mixed-static' and linux and host=='x86_64' and profile=='clang'
             assert flags==(['X86Vex3MemoryOutput.c'] if active else []),(tag,shape,flags)
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
