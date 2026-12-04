@@ -1,0 +1,38 @@
+{
+  "ls": {
+    "binary": "09683345b519feeb7e9bdf78da3d25b9d0d2a47f0edeb324b52048b9a13e72ff",
+    "text": "c3ab7564ed458e2e97012a6436b80685573452630c13a2f5366bba908253c29e",
+    "bytes": 103848,
+    "address": 9024,
+    "comparison": "1500056 337772 581142",
+    "hits": [
+      0,
+      4405,
+      4405
+    ]
+  },
+  "cat": {
+    "binary": "b8a530da6c603cb9e799d60990b9fe88ca0af6e907fb0b0b5fad199b0fc4e66d",
+    "text": "55bac13d8ef28e44d79d0a53fba886b4996e4aa2cd59b91c1ab1878e9553e3ba",
+    "bytes": 25820,
+    "address": 4800,
+    "comparison": "741892 297440 222226",
+    "hits": [
+      0,
+      1281,
+      1281
+    ]
+  },
+  "cp": {
+    "binary": "06061199ab9f68eaf3478a0ccb51c974f27e9d2b60b39cbe74b2307793282829",
+    "text": "82569bcb320c864a08cf37798b610396d1e1066f68758826e3294e561987d393",
+    "bytes": 101940,
+    "address": 10048,
+    "comparison": "1480256 341028 569614",
+    "hits": [
+      0,
+      3995,
+      3995
+    ]
+  }
+}

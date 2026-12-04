@@ -1,236 +1,58 @@
-diff --git a/arch/X86/X86MappingInsnOp_reduce.inc b/arch/X86/X86MappingInsnOp_reduce.inc
-index 901ecd853d2646f7736993b7e2869342f360e447..16d137c85608f675596276d60f7a32257fb480b1 100644
---- a/arch/X86/X86MappingInsnOp_reduce.inc
-+++ b/arch/X86/X86MappingInsnOp_reduce.inc
-@@ -1250,7 +1250,7 @@
- 
- {	/* X86_CALL32r, X86_INS_CALL: call */
- 	0,
--	{ CS_AC_IGNORE, 0 }
-+	{ CS_AC_READ, 0 }
- },
- 
- {	/* X86_CALL32r_NT, X86_INS_CALL: call */
-@@ -1260,7 +1260,7 @@
- 
- {	/* X86_CALL64m, X86_INS_CALL: call */
- 	0,
--	{ CS_AC_IGNORE, 0 }
-+	{ CS_AC_READ, 0 }
- },
- 
- {	/* X86_CALL64m_NT, X86_INS_CALL: call */
-@@ -1275,7 +1275,7 @@
- 
- {	/* X86_CALL64r, X86_INS_CALL: call */
- 	0,
--	{ CS_AC_IGNORE, 0 }
-+	{ CS_AC_READ, 0 }
- },
- 
- {	/* X86_CALL64r_NT, X86_INS_CALL: call */
-@@ -2820,7 +2820,7 @@
- 
- {	/* X86_JMP16r, X86_INS_JMP: jmp */
- 	0,
--	{ CS_AC_IGNORE, 0 }
-+	{ CS_AC_READ, 0 }
- },
- 
- {	/* X86_JMP16r_NT, X86_INS_JMP: jmp */
-@@ -2840,7 +2840,7 @@
- 
- {	/* X86_JMP32r, X86_INS_JMP: jmp */
- 	0,
--	{ CS_AC_IGNORE, 0 }
-+	{ CS_AC_READ, 0 }
- },
- 
- {	/* X86_JMP32r_NT, X86_INS_JMP: jmp */
-@@ -2860,7 +2860,7 @@
- 
- {	/* X86_JMP64r, X86_INS_JMP: jmp */
- 	0,
--	{ CS_AC_IGNORE, 0 }
-+	{ CS_AC_READ, 0 }
- },
- 
- {	/* X86_JMP64r_NT, X86_INS_JMP: jmp */
-diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
-index fe1fc8d6f9ad12c25bafc7993d9c80efe0a5ce50..e74e87bb43a3e44e1d189246e5bf4751e98cd8de 100644
---- a/arch/X86/X86MemoryFallback32.c
-+++ b/arch/X86/X86MemoryFallback32.c
-@@ -15,6 +15,7 @@
- #include "X86SimpleOutput.h"
- #ifdef X86_I386_SHARED_IMMEDIATE
- #include "X86RegisterImmediateOutput.h"
-+#include "X86GenIndirectMemory.inc"
- #endif
- #include "X86VectorRegisterOutput.h"
- #define X86_VEX32_REGISTER_MOVES
-@@ -113,6 +114,32 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- 		}
- 		break;
- #ifdef X86_I386_SHARED_IMMEDIATE
-+	case 0xff: {
-+		if (size < 2)
-+			break;
-+		const uint8_t modrm = code[1];
-+		const unsigned group = modrm & 0xf8;
-+		if ((group != 0xd0 && group != 0xe0) ||
-+		    X86_OUTPUT_UNSUPPORTED(handle, false))
-+			break;
-+		/* Near CALL and JMP use the same implicit effects for every
-+		 * register target as for the corresponding memory target. */
-+		const struct X86SimpleOutput *row =
-+			&x86_indirect_memory[group == 0xe0];
-+		const struct X86SimpleRegister *reg =
-+			&x86_simple_registers[2][modrm & 7];
-+		insn->id = row->id;
-+		*insn_size = insn->size = 2;
-+		memcpy(insn->bytes, code, 2);
-+		memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-+		memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-+		memset(insn->op_str, 0, sizeof(insn->op_str));
-+		memcpy(insn->op_str, reg->name, sizeof(reg->name));
-+		if (insn->detail)
-+			X86_writeSimpleDetail(insn->detail, row, opcode, 0,
-+					      modrm, reg->reg, 0);
-+		return true;
-+	}
- 	default:
- 		/* Each accumulator ALU opcode uses the access and flags of its
- 		 * register pair. Bit zero selects AL/imm8 or EAX/imm32. */
-diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
-index 04b107534d6cc72d10093c41b41997ace617d4a2..9dbe1f78335df9296ac342b713cb7a3e8fba156f 100644
---- a/suite/synctools/x86_simple_output.cpp
-+++ b/suite/synctools/x86_simple_output.cpp
-@@ -1117,6 +1117,25 @@ void emit_extend32(Decoder &decoder, const RegisterTable &regs)
- 	std::cout << "};\n";
+diff --git a/arch/ARM/ARMInstPrinter.c b/arch/ARM/ARMInstPrinter.c
+index 8fb721877db2db9798f9030791b18782a2caf5a8..85c520caa63207c22f7cd27b42594a1658449c78 100644
+--- a/arch/ARM/ARMInstPrinter.c
++++ b/arch/ARM/ARMInstPrinter.c
+@@ -1107,6 +1107,44 @@ static inline void printT2SOOperand(MCInst *MI, unsigned OpNum, SStream *O)
+ 			 getUseMarkup());
  }
  
-+// The operand register varies while the rest of the public row must agree
-+// with the memory target for the same mode and group.
-+void check_indirect_register(Decoder &decoder, CheckedRow &row, unsigned id,
-+			     uint8_t rex, uint8_t mr, const X86SimpleRegister &reg)
++/* The ARM immediate-offset address operand ends with ", #imm]". */
++static bool printPositiveImm12End(SStream *O, int32_t offset)
 +{
-+	decode_pair(decoder, rex, 0xff, mr);
-+	cs_insn projected = *decoder.insn;
-+	cs_detail detail = *projected.detail;
-+	projected.detail = &detail;
-+	auto &op = detail.x86.operands[0];
-+	if (projected.id != id || detail.x86.op_count != 1 ||
-+	    op.type != X86_OP_REG || unsigned(op.reg) != reg.reg ||
-+	    std::strcmp(projected.op_str, reg.name))
-+		throw std::runtime_error("unexpected near indirect register target");
-+	op.reg = X86_REG_INVALID;
-+	projected.op_str[0] = 0;
-+	row.observe(describe(projected, 0xff, rex, mr, nullptr, nullptr));
-+}
++#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE) && HEX_THRESHOLD == 9
++	if (offset <= 0 || offset > 0xfff || O->is_closed || O->markup_stream ||
++	    O->index > sizeof(O->buffer) - sizeof(", #0xfff]") ||
++	    cs_vsnprintf != cs_default_vsnprintf || getUseMarkup())
++		return false;
 +
- void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
- {
- 	std::cout
-@@ -1124,11 +1143,15 @@ void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
- 		   "static const struct X86SimpleOutput x86_indirect_memory[2] = {\n";
- 	for (unsigned group : { 2u, 4u }) {
- 		const auto id = group == 2 ? X86_INS_CALL : X86_INS_JMP;
--		const auto row =
-+		auto row =
- 			check_ff_memory(decoder, 0, regs, false, group, id);
- 		if (!row.encodings)
- 			throw std::runtime_error(
- 				"missing i386 indirect branch operands");
-+		for (unsigned rm = 0; rm < 8; ++rm)
-+			check_indirect_register(decoder, row, id, 0,
-+						uint8_t(0xc0 | group << 3 | rm),
-+						regs[2][rm]);
- 		std::cout << "\t" << row.fields << ",\n";
- 	}
- 	std::cout << "};\n";
-@@ -1159,26 +1182,8 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
- 				for (unsigned rm = 0; rm < 8; ++rm) {
- 					const uint8_t mr =
- 						uint8_t(0xc0 | group << 3 | rm);
--					decode_pair(decoder, rex, 0xff, mr);
--					cs_insn projected = *decoder.insn;
--					cs_detail detail = *projected.detail;
--					projected.detail = &detail;
--					auto &op = detail.x86.operands[0];
--					const auto &reg =
--						regs[3][(rex & 1) << 3 | rm];
--					if (projected.id != id ||
--					    detail.x86.op_count != 1 ||
--					    op.type != X86_OP_REG ||
--					    unsigned(op.reg) != reg.reg ||
--					    std::strcmp(projected.op_str,
--							reg.name))
--						throw std::runtime_error(
--							"unexpected near indirect register target");
--					op.reg = X86_REG_INVALID;
--					projected.op_str[0] = 0;
--					row.observe(describe(projected, 0xff,
--							     uint8_t(rex), mr,
--							     nullptr, nullptr));
-+					check_indirect_register(decoder, row, id, rex, mr,
-+								regs[3][(rex & 1) << 3 | rm]);
- 				}
- 			}
- 			std::cout << "\t\t" << row.fields << ",\n";
-diff --git a/tests/unit/x86_reg_access.c b/tests/unit/x86_reg_access.c
-index d9dd18e2ced246b25960a494f2bd325e01a6eba8..fa000858257c9bf3ec3277c1a1e60f9d00ad70a7 100644
---- a/tests/unit/x86_reg_access.c
-+++ b/tests/unit/x86_reg_access.c
-@@ -772,6 +772,43 @@ static bool check_scalar_segment_reads(void)
- 	return true;
- }
- 
-+static bool check_near_indirect_access(csh handle)
-+{
-+	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
-+	for (unsigned mode = 0; mode < 3; ++mode) {
-+		if (cs_option(handle, CS_OPT_MODE, modes[mode]) != CS_ERR_OK)
-+			return false;
-+		for (unsigned jump = 0; jump < 2; ++jump) {
-+			for (unsigned reg = 0; reg < 2; ++reg) {
-+				const uint8_t code[] = {
-+					0xff, (uint8_t)((jump ? 0x20 : 0x10) |
-+							(reg ? 0xc0 : 0))
-+				};
-+				cs_insn *insn = NULL;
-+				if (cs_disasm(handle, code, sizeof(code), 0, 1,
-+					      &insn) != 1)
-+					return false;
-+				const cs_x86 *x = &insn->detail->x86;
-+				bool ok = insn->id ==
-+						  (jump ? X86_INS_JMP : X86_INS_CALL) &&
-+					  x->op_count == 1 &&
-+					  x->operands[0].type ==
-+						  (reg ? X86_OP_REG : X86_OP_MEM) &&
-+					  x->operands[0].access == CS_AC_READ;
-+				cs_free(insn, 1);
-+				if (!ok) {
-+					fprintf(stderr,
-+						"Indirect target access: mode=%u ModR/M=%02x\n",
-+						(unsigned)modes[mode], code[1]);
-+					return false;
-+				}
-+			}
-+		}
++	char *end = O->buffer + O->index;
++	memcpy(end, ", #", 3);
++	end += 3;
++	if (offset <= HEX_THRESHOLD) {
++		*end++ = (char)('0' + offset);
++	} else {
++		static const char digits[] = "0123456789abcdef";
++		*end++ = '0';
++		*end++ = 'x';
++		if (offset >= 0x100)
++			*end++ = digits[offset >> 8];
++		if (offset >= 0x10)
++			*end++ = digits[(offset >> 4) & 15];
++		*end++ = digits[offset & 15];
 +	}
++	*end++ = ']';
++	*end = '\0';
++	O->index = (size_t)(end - O->buffer);
 +	return true;
++#else
++	(void)O;
++	(void)offset;
++	return false;
++#endif
 +}
 +
 +
- int main(void)
- {
- 	if (cs_support(CS_SUPPORT_DIET))
-@@ -786,7 +823,7 @@ int main(void)
- 	bool success = check_implicit_copies(handle) && check_test_operands() &&
- 		       check_scalar_move_flags() &&
- 		       check_scalar_segment_reads() &&
--		       check_vector_compare_flags();
-+		       check_vector_compare_flags() && check_near_indirect_access(handle);
- 	cs_close(&handle);
- 	return success ? 0 : 1;
- }
+ #define DEFINE_printAddrModeImm12Operand(AlwaysPrintImm0) \
+ 	static inline void CONCAT(printAddrModeImm12Operand, AlwaysPrintImm0)( \
+ 		MCInst * MI, unsigned OpNum, SStream *O) \
+@@ -1128,6 +1166,8 @@ static inline void printT2SOOperand(MCInst *MI, unsigned OpNum, SStream *O)
+ 		printRegName(O, MCOperand_getReg(MO1)); \
+ \
+ 		int32_t OffImm = (int32_t)MCOperand_getImm(MO2); \
++		if (printPositiveImm12End(O, OffImm)) \
++			return; \
+ 		bool isSub = OffImm < 0; \
+ \
+ 		if (OffImm == INT32_MIN) \
