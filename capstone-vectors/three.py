@@ -8,7 +8,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     def get(*a,env=None):return sp.check_output(a,text=True,env=env).strip()
     def run(*a):sp.run(a,check=True)
-    src=json.loads((r/'source.json').read_bytes());stages=('base','records');selected='records';images={};isa=platform.machine()
+    src=json.loads((r/'source.json').read_bytes());stages=('base','arm','records');selected='records';images={};isa=platform.machine()
     control=json.loads((r/'base-images.json').read_bytes())[isa]
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     solo_images={}
@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==(['ARMFormattedChar.c.o','ARMInstPrinter.c.o'] if tag=='records' and isa=='x86_64' else []),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['ARMFormattedChar.c.o','ARMInstPrinter.c.o']+(['X86Sse64Output.c.o'] if tag=='records' else [])),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)

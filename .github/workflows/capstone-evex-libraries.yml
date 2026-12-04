@@ -1,7 +1,7 @@
-name: Compare the final ARM integration with iced and its parent across native x86 all three modes including firmware and four complete PE32 sections
+name: Compare current next, independent ARM release, and compact AMD64 memory formatting against iced on all complete PE32 and firmware panels
 on:
   push:
-    branches: [codex/arm-and-x86-full-comparison]
+    branches: [codex/current-arm-compact-peers]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-and-x86-full-comparison-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: current-arm-compact-peers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
