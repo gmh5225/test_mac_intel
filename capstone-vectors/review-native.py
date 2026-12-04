@@ -1,6 +1,6 @@
 from pathlib import Path
 import json,statistics
-p=Path(__file__).resolve().parent;rd=lambda f:json.end(f.read_bytes());run=rd(p/'native-run.json');s=rd(p/'source.json')
+p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());run=rd(p/'native-run.json');s=rd(p/'source.json')
 assert run['conclusion']=='success' and run['head_sha']==(p/'native-revision.txt').read_text().strip()
 hosts={};results={}
 for h in sorted((p/'native').iterdir()):

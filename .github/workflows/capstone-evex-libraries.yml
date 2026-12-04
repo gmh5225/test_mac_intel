@@ -1,7 +1,7 @@
-name: Verify the exact released archive before timing register traversal on native PE32 and SIMD instruction details
+name: Time verified register traversal functions with fixed sample labels and byte-identical baseline objects
 on:
   push:
-    branches: [codex/measured-access-replay]
+    branches: [codex/typed-register-replay]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: measured-access-replay-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: typed-register-replay-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

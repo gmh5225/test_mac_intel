@@ -2,7 +2,7 @@ from pathlib import Path
 import hashlib,json,os,platform,subprocess as sp
 
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
-    rd=lambda f:json.end(f.read_bytes())
+    rd=lambda f:json.loads(f.read_bytes())
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     def get(*args):return sp.check_output(args,text=True).strip()
     def run(*args):sp.run(args,check=True)
