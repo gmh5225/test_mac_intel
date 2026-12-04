@@ -1,7 +1,7 @@
-name: Test two CORE-V fixes against independent semantic and real performance controls on six architectures
+name: Measure real RV32 Embench DSP and matrix instructions on compact and direct corrected vendor decoders
 on:
   push:
-    branches: [codex/corev-vendor-programs]
+    branches: [codex/embench-corev-throughput]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: corev-vendor-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: embench-corev-throughput-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

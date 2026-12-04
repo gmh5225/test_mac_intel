@@ -21,6 +21,10 @@ int main(int argc, char **argv) {
   else if (target == "mips64el") { arch = CS_ARCH_MIPS; mode = CS_MODE_MIPS64R2; }
   else if (target == "ppc64el") { arch = CS_ARCH_PPC; mode = CS_MODE_64; }
   else if (target == "riscv64") { arch = CS_ARCH_RISCV; mode = cs_mode(CS_MODE_RISCV64 | CS_MODE_RISCV_C | CS_MODE_RISCV_A); }
+  else if (target == "rv32" || target == "rv32-corev") {
+    arch=CS_ARCH_RISCV;
+    mode=cs_mode(CS_MODE_RISCV32 | CS_MODE_RISCV_C | (target == "rv32-corev" ? CS_MODE_RISCV_COREV : 0));
+  }
   else return 2;
 
   std::ifstream input(argv[2], std::ios::binary);
