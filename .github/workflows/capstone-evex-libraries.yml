@@ -1,7 +1,7 @@
-name: Compare real end-to-end effects of vector width reuse and direct register-list construction on top of indexed VEX transfers
+name: Isolate register-list construction on real instruction details in the same executable and two link orders
 on:
   push:
-    branches: [codex/vector-and-access-programs]
+    branches: [codex/real-register-access-replay]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vector-and-access-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: real-register-access-replay-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

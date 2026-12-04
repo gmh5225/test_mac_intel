@@ -6,18 +6,26 @@
     "sha256": "65ad09fc5e4249d3af1849ed64abc1cef302f72e97958d2e495260a23eb1953c",
     "patch_base": "b378d8727272aaf4b886c90410e43d9b053dae9a"
   },
-  "entry": {
-    "commit": "dc462f0fa8b9eba1c65f3e6801d365c68ab938b7",
-    "tree": "a4f3e12b17c605a1159b506aa83716d2b5c1c288",
-    "parent": "6664644ab80c07807c2ea6ae737035cff7077e17",
-    "patch_base": "6664644ab80c07807c2ea6ae737035cff7077e17",
-    "sha256": "3c8f08be73dfd7e66b28cc3084b40fdca825f693ef3e2be40628364c6021eb11"
-  },
-  "records": {
-    "commit": "737ac8852e1fca5d6c9ef33800daef02f61955e7",
-    "tree": "23136bdcb3fa4ec0aae0dd361eb287be0a99b845",
-    "parent": "dc462f0fa8b9eba1c65f3e6801d365c68ab938b7",
-    "patch_base": "dc462f0fa8b9eba1c65f3e6801d365c68ab938b7",
-    "sha256": "6a285ec72b48295093137494d14181a255ebd65671825c4493602d5780c8aed3"
+  "fragments": {
+    "base": {
+      "commit": "6664644ab80c07807c2ea6ae737035cff7077e17",
+      "sha256": "82d09f2298926fb45580a3452ff565c4c36df2ba70443d5ce80b72f5c5fe2c9d"
+    },
+    "loads": {
+      "commit": "3a8d6ac54182ef8e63f770d46798a10fa872711a",
+      "sha256": "e079f72eca802fa3ee690d82afc4118c15bfd08a90ead91d3179d107b13bab2c"
+    },
+    "transfers": {
+      "commit": "ac65405e55c2741cef8fdd83cfb51041887314db",
+      "sha256": "d2249d60a91abf01f735ded1f7943eb32e3556285a670252e3df0cfe6633e495"
+    },
+    "empty": {
+      "commit": "7c4dfe076eef264c747deab6cf4a6c8a36a2675e",
+      "sha256": "debe7e577d96110bcc49c8e0d2ac2eb430da5d85a70bcd7531c5dbaee2aaa202"
+    },
+    "single": {
+      "commit": "c2c9fac7f65e088d5eca9f52607503f31a4c1fc0",
+      "sha256": "5752557d3078902e5cf26ab8db68d19303e86ba3d63bbade4dfbd99d022e90cd"
+    }
   }
 }

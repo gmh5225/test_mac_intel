@@ -1,0 +1,75 @@
+#include "utils.h"
+#include <capstone/capstone.h>
+#include <string.h>
+static inline bool accessListContains(uint16_t *regs, uint8_t count,
+				      unsigned int reg)
+{
+	return count && arr_exist(regs, count, reg);
+}
+
+void empty_access(const cs_insn *insn, cs_regs regs_read,
+		    uint8_t *regs_read_count, cs_regs regs_write,
+		    uint8_t *regs_write_count)
+{
+	uint8_t i;
+	uint8_t read_count, write_count;
+	cs_x86 *x86 = &(insn->detail->x86);
+
+	read_count = insn->detail->regs_read_count;
+	write_count = insn->detail->regs_write_count;
+
+	// implicit registers
+	if (read_count == 1)
+		regs_read[0] = insn->detail->regs_read[0];
+	else if (read_count != 0)
+		memcpy(regs_read, insn->detail->regs_read,
+		       read_count * sizeof(insn->detail->regs_read[0]));
+	if (write_count == 1)
+		regs_write[0] = insn->detail->regs_write[0];
+	else if (write_count != 0)
+		memcpy(regs_write, insn->detail->regs_write,
+		       write_count * sizeof(insn->detail->regs_write[0]));
+
+	// explicit registers
+	for (i = 0; i < x86->op_count; i++) {
+		cs_x86_op *op = &(x86->operands[i]);
+		switch ((int)op->type) {
+		case X86_OP_REG:
+			if ((op->access & CS_AC_READ) &&
+			    !accessListContains(regs_read, read_count, op->reg)) {
+				regs_read[read_count] = op->reg;
+				read_count++;
+			}
+			if ((op->access & CS_AC_WRITE) &&
+			    !accessListContains(regs_write, write_count,
+					      op->reg)) {
+				regs_write[write_count] = op->reg;
+				write_count++;
+			}
+			break;
+		case X86_OP_MEM:
+			// registers appeared in memory references always being read
+			if ((op->mem.segment != X86_REG_INVALID)) {
+				regs_read[read_count] = op->mem.segment;
+				read_count++;
+			}
+			if ((op->mem.base != X86_REG_INVALID) &&
+			    !accessListContains(regs_read, read_count,
+					      op->mem.base)) {
+				regs_read[read_count] = op->mem.base;
+				read_count++;
+			}
+			if ((op->mem.index != X86_REG_INVALID) &&
+			    !accessListContains(regs_read, read_count,
+					      op->mem.index)) {
+				regs_read[read_count] = op->mem.index;
+				read_count++;
+			}
+		default:
+			break;
+		}
+	}
+
+	*regs_read_count = read_count;
+	*regs_write_count = write_count;
+}
