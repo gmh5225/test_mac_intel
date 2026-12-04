@@ -1,28 +1,15 @@
-diff --git a/arch/X86/X86OutputIterator.c b/arch/X86/X86OutputIterator.c
-index 8c6444ab6c85406ad96887fc87424c586e766cb6..3daf6a2c2195e241966fa579bf4a238676ee3edd 100644
---- a/arch/X86/X86OutputIterator.c
-+++ b/arch/X86/X86OutputIterator.c
-@@ -36,7 +36,8 @@ CAPSTONE_INTERNAL bool X86_disasmIter(csh ud, const uint8_t **code,
- {
- #ifdef CS_DECODE_TRY_OUTPUT
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
--	if (handle && handle->arch == CS_ARCH_X86 && !handle->no_text)
-+	if (handle && handle->arch == CS_ARCH_X86 && !handle->no_text &&
-+	    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64))
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index ebd143494dd145d6508ef50f1c3f4856088b3fdd..6844c653fa8f4d44c0bf72d2244ce6e58635e205 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -244,8 +244,8 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
+ 	if (handle && handle->arch == CS_ARCH_X86 &&
+ 	    handle->mode == CS_MODE_32 && !handle->no_text)
  		return cs_disasm_iter_core(ud, code, size, address, insn);
+-	/* The generic writer has no real-mode records. */
+-	if (handle && handle->mode == CS_MODE_16)
++	/* After exact 32-bit text has returned, only 64-bit text can use the generic writer. */
++	if (handle && handle->mode != CS_MODE_64)
+ 		return cs_disasm_iter(ud, code, size, address, insn);
  #endif
- 	return cs_disasm_iter(ud, code, size, address, insn);
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 6493b69c49e9857c3c07d3717faf1e2b1e10bcae..643d6ae35fcf03d84a41b60b3b5615303f737c78 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -53,9 +53,6 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 	const bool wide = X86_FIXED_WIDE;
- #else
- 	const bool wide = handle->mode == CS_MODE_64;
--	/* The generic writer has records only for the exact 32- and 64-bit modes. */
--	if (!wide && handle->mode != CS_MODE_32)
--		return false;
- #endif
- 	const bool has_rex = wide && (code[0] & 0xf0) == 0x40;
- 	const uint8_t rex = has_rex ? code[0] : 0;
+ 	return X86_disasmIter(ud, code, size, address, insn);

@@ -1,14 +1,14 @@
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 643d6ae35fcf03d84a41b60b3b5615303f737c78..6493b69c49e9857c3c07d3717faf1e2b1e10bcae 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -53,6 +53,9 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 	const bool wide = X86_FIXED_WIDE;
- #else
- 	const bool wide = handle->mode == CS_MODE_64;
-+	/* The generic writer has records only for the exact 32- and 64-bit modes. */
-+	if (!wide && handle->mode != CS_MODE_32)
-+		return false;
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 175b7dd01c5355f183c4b58c3330f124b7dcb767..ebd143494dd145d6508ef50f1c3f4856088b3fdd 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -244,6 +244,9 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
+ 	if (handle && handle->arch == CS_ARCH_X86 &&
+ 	    handle->mode == CS_MODE_32 && !handle->no_text)
+ 		return cs_disasm_iter_core(ud, code, size, address, insn);
++	/* The generic writer has no real-mode records. */
++	if (handle && handle->mode == CS_MODE_16)
++		return cs_disasm_iter(ud, code, size, address, insn);
  #endif
- 	const bool has_rex = wide && (code[0] & 0xf0) == 0x40;
- 	const uint8_t rex = has_rex ? code[0] : 0;
+ 	return X86_disasmIter(ud, code, size, address, insn);
+ }
