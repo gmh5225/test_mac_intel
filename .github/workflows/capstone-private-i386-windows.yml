@@ -1,7 +1,7 @@
-name: Verify host-scoped AArch64 immediate output, operand details and source flags in 31 builds
+name: Verify prefixed AArch64 operands across clang GCC and MSVC with the source tree from Capstone next
 on:
   push:
-    branches: [codex/aarch64-host-configurations]
+    branches: [codex/trailing-formatter-configurations]
 permissions:
   contents: read
 jobs:
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 190ad06625cf61ecfe65159ca78df3f9104f88da
+          ref: 717c5d8a5cd9165c9f5ff479d054e12de494cef4
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: aarch64-host-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: trailing-formatter-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

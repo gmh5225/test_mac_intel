@@ -28,7 +28,8 @@ try:
     for tag,node in manifest['stages'].items():
         patch=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+tag+'.patch'])
         assert sha(patch)==node['sha256'] and get('git','-C',src,'write-tree')==node['from_tree']
-        sp.run(['git','-C',src,'apply','--index','-'],input=patch,check=True)
+        if patch:
+            sp.run(['git','-C',src,'apply','--index','-'],input=patch,check=True)
         assert get('git','-C',src,'write-tree')==node['tree']
         rows={}
         shapes=(('solo-static','solo-shared','mixed-static','mixed-shared') if linux else ('solo-static','solo-shared','mixed-static'))
@@ -43,7 +44,8 @@ try:
             storage=any(Path(z['file']).name=='MCInstStorage.c' for z in cmds)
             active=shape=='mixed-static' and linux and host=='x86_64' and profile=='clang'
             scopes=carries('AARCH64_COMBINED_UIMM')
-            assert scopes==(['AArch64InstPrinter.c','SStream.c'] if active and tag!='base' else []),(tag,shape,scopes)
+            assert scopes==(['AArch64InstPrinter.c','SStreamPrefixedImmediate.c'] if active and tag!='base' else []),(tag,shape,scopes)
+            assert any(Path(z['file']).name=='SStreamPrefixedImmediate.c' for z in cmds)==(active and tag!='base')
             if tag!='base':
                 assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)

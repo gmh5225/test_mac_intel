@@ -5,9 +5,10 @@ assert run["conclusion"]=="success" and run["head_sha"]==(p/"native-revision.txt
 hosts={};active=0;debug=0
 for h in sorted((p/"native").iterdir()):
     q=rd(h/"complete.json");cl=rd(h/"cleanup.json");assert q["complete"] and q["source"]==s and cl["removed"]
-    before=q["results"]["base"];after=q["results"]["candidate"];assert set(before)==set(after)
+    before=q["results"]["base"];after=q["results"]["both"];assert set(before)==set(after)
+    assert set(q['results'])=={'base','both'}
     for name,z in after.items():
-        old=before[name];assert old["printer_modes"] and z["printer_modes"] and old["records"]==z["records"] and z["records"][0]==1048704 and z["records"][1]==1048576
+        old=before[name];assert old["printer_modes"] and z["printer_modes"] and old["records"]==z["records"] and z["records"][0]==1572992 and z["records"][1]==1572864
         assert (z["flags"],z["storage"])==(old["flags"],old["storage"])
         if z["active"]: active+=1
         if name.endswith(("-debug","-relwithdebinfo")):debug+=1
