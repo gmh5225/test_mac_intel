@@ -44,6 +44,7 @@ def compile_client(b,kind,file,stem):
 def measure(b,kind):
     unit=compile_client(b,kind,src/'tests/unit/riscv_corev_immediates.c','corev')
     run(unit)
+    run(compile_client(b,kind,src/'tests/unit/riscv_corev_mode.c','mode'))
     exe=compile_client(b,kind,r/'riscv-records.c','offset')
     z=list(map(int,get(exe,w/'cat.text').split()));assert len(z)==5 and z[0]>z[3] and z[1]>z[2]>0 and z[3]==82240
     return z
