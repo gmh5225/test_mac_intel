@@ -1,7 +1,7 @@
-name: Measure the existing 32-bit iterator fallback on PE32, real-mode firmware and SIMD with exact VEX release binaries
+name: Measure changed fallback targets with the identical i386 hot machine code on real PE32 and firmware
 on:
   push:
-    branches: [codex/i386-width-fallback]
+    branches: [codex/i386-tail-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-width-fallback-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-tail-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

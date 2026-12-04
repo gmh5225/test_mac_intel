@@ -1,15 +1,48 @@
+diff --git a/arch/X86/X86OutputIterator.c b/arch/X86/X86OutputIterator.c
+index 8c6444ab6c85406ad96887fc87424c586e766cb6..11d7d0a169c6de637275f9d29231e6464a7138aa 100644
+--- a/arch/X86/X86OutputIterator.c
++++ b/arch/X86/X86OutputIterator.c
+@@ -41,4 +41,16 @@ CAPSTONE_INTERNAL bool X86_disasmIter(csh ud, const uint8_t **code,
+ #endif
+ 	return cs_disasm_iter(ud, code, size, address, insn);
+ }
++
++/* The fixed 32-bit iterator handles 32-bit text before reaching this
++ * fallback. Only 64-bit text can still use the generic scalar writer. */
++CAPSTONE_INTERNAL bool X86_disasmIter32Miss(csh ud, const uint8_t **code, size_t *size,
++			  uint64_t *address, cs_insn *insn)
++{
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	if (handle && handle->mode == CS_MODE_64)
++		return X86_disasmIter(ud, code, size, address, insn);
++	return cs_disasm_iter(ud, code, size, address, insn);
++}
++
+ #endif
+diff --git a/arch/X86/X86ScanAdapter.h b/arch/X86/X86ScanAdapter.h
+index 246ee26c5e59641cbc24258ca5783fb559bf1d4d..cd940a60f12ea44a12d8b3aa813b0c77783035d5 100644
+--- a/arch/X86/X86ScanAdapter.h
++++ b/arch/X86/X86ScanAdapter.h
+@@ -43,6 +43,9 @@ uint16_t X86_scanCallTarget(csh handle, const uint8_t *code, size_t size,
+ /* Private static-link iterator for x86 consumers that request text. Uses the
+  * same options, cursor, errors, callbacks and public records as cs_disasm_iter.
+  * Other architectures and text-free scans use cs_disasm_iter directly. */
++bool X86_disasmIter32Miss(csh ud, const uint8_t **code, size_t *size,
++			  uint64_t *address, cs_insn *insn);
++
+ bool X86_disasmIter(csh handle, const uint8_t **code, size_t *size,
+ 		    uint64_t *address, cs_insn *insn);
+ 
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index ebd143494dd145d6508ef50f1c3f4856088b3fdd..6844c653fa8f4d44c0bf72d2244ce6e58635e205 100644
+index 5cab68bcfa8f5551d603323dbb215536241b6ee3..9b0958a0b89fddf676e14e79d3067e820d3b37b2 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
-@@ -244,8 +244,8 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
+@@ -244,7 +244,7 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
  	if (handle && handle->arch == CS_ARCH_X86 &&
  	    handle->mode == CS_MODE_32 && !handle->no_text)
  		return cs_disasm_iter_core(ud, code, size, address, insn);
--	/* The generic writer has no real-mode records. */
--	if (handle && handle->mode == CS_MODE_16)
-+	/* After exact 32-bit text has returned, only 64-bit text can use the generic writer. */
-+	if (handle && handle->mode != CS_MODE_64)
- 		return cs_disasm_iter(ud, code, size, address, insn);
- #endif
+-	return cs_disasm_iter(ud, code, size, address, insn);
++	return X86_disasmIter32Miss(ud, code, size, address, insn);
+ #else
  	return X86_disasmIter(ud, code, size, address, insn);
+ #endif

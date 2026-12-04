@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86Vex32Output.c.o']),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==dict(base=[],entry=['X86Vex32Output.c.o'],records=['X86OutputIterator.c.o','X86Vex32Output.c.o'])[tag],(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -33,6 +33,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         asm=get('objdump','-dwr','--disassemble=X86_disasmIter32',obj).splitlines()
         assert any('<X86_disasmIter32>:' in line for line in asm)
         save('width-object-'+tag,dict(sha=sha(obj),function=asm))
+        segment=w/'i386.section';run('objcopy','--dump-section','.cs_x86_i386_text='+str(segment),obj)
+        code_hash=sha(segment);segment.unlink()
+        if tag=='base':baseline_code_hash=code_hash
+        assert code_hash==baseline_code_hash
+        save('hot-bytes-'+tag,dict(sha=code_hash,section='.cs_x86_i386_text'))
         obj.unlink()
 
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'width-export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))

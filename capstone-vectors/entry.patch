@@ -1,14 +1,15 @@
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 175b7dd01c5355f183c4b58c3330f124b7dcb767..ebd143494dd145d6508ef50f1c3f4856088b3fdd 100644
+index 175b7dd01c5355f183c4b58c3330f124b7dcb767..5cab68bcfa8f5551d603323dbb215536241b6ee3 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
-@@ -244,6 +244,9 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
+@@ -244,7 +244,9 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
  	if (handle && handle->arch == CS_ARCH_X86 &&
  	    handle->mode == CS_MODE_32 && !handle->no_text)
  		return cs_disasm_iter_core(ud, code, size, address, insn);
-+	/* The generic writer has no real-mode records. */
-+	if (handle && handle->mode == CS_MODE_16)
-+		return cs_disasm_iter(ud, code, size, address, insn);
- #endif
+-#endif
++	return cs_disasm_iter(ud, code, size, address, insn);
++#else
  	return X86_disasmIter(ud, code, size, address, insn);
++#endif
  }
+ #endif
