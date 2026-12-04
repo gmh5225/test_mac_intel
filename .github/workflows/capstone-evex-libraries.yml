@@ -1,7 +1,7 @@
-name: Verify full-text consumption for both engines with executable controls and symmetrically trained libraries and callers
+name: Attribute live-buffer and fully consumed decode and detail costs in the exact timed executables
 on:
   push:
-    branches: [codex/complete-text-consumers]
+    branches: [codex/observed-formatter-costs]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,6 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -57,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: complete-text-consumers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: observed-formatter-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

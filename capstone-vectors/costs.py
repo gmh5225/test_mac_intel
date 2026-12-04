@@ -36,16 +36,22 @@ def parse(path,exe):
 
 def collect(r,w,save,cases):
     hashes={st:hashlib.sha256((w/('score-'+st)).read_bytes()).hexdigest() for st in ('base','profile')}
-    assert hashes['base']==json.loads((r/'base-images.json').read_bytes())['x86_64']['score_program'] and hashes['profile']!=hashes['base']
+    measured=json.loads((r/'measured.json').read_bytes())
+    assert all(hashes[k]==measured['programs'][k] for k in hashes)
     so=w/'epoch.so';sp.run(['clang','-std=c11','-O2','-fPIC','-shared',r/'epoch.c','-ldl','-o',so],check=True)
     runs={}
-    subjects=[(name+'/'+str(mode),api) for name in ('libmvec-amd64','libssl3t64-amd64','sqlite-pe32','openssl-ifma') for mode in (1,2) for api in ('private','capstone','fast')]
     for stage in ('base','profile'):
-        exe=w/('score-'+stage);assert hashlib.sha256(exe.read_bytes()).hexdigest()==hashes[stage]
-        for case,api in subjects:
-            mode,raw,index,bits=cases[case];epochs=[];results=[]
+        exe=w/('score-'+stage)
+        plan=[(sample,str(mode),api,kind) for sample in ('libmvec-amd64','libssl3t64-amd64','sqlite-pe32','openssl-ifma','seabios16')
+              for mode in (1,2) for api in ('private','fast') for kind in (('buffer','digest') if stage=='profile' else ('buffer',))
+              if stage=='profile' or sample in ('libmvec-amd64','sqlite-pe32','openssl-ifma')]
+        if stage=='profile':
+            plan.extend((sample,str(mode),api,'null') for sample in ('libmvec-amd64','sqlite-pe32') for mode in (1,2) for api in ('private','fast'))
+        for sample,mode,api,kind in plan:
+            _,raw,index,bits=cases[sample+'/0'];epochs=[];results=[]
+            case=sample+'/'+mode+'/'+kind
             for n in (1, 2):
-                args=[exe,api,str(mode),str(n),raw,index,bits]
+                args=[exe,api,str(mode),str(n),raw,index,bits,str({"null":1,"buffer":2,"digest":3}[kind])]
                 oracle=list(map(int,sp.check_output(args,text=True).split()))[2:]
                 pf=w/'counter.profile'
                 q=sp.run(['valgrind','--tool=callgrind','--instr-atstart=no','--dump-instr=yes','--dump-line=no','--compress-strings=no','--compress-pos=no','--cache-sim=yes','--branch-sim=yes','--callgrind-out-file='+str(pf),*args],
@@ -61,5 +67,5 @@ def collect(r,w,save,cases):
             edges=dict(sorted(((name,eb[name]-ea[name]) for name in eb.keys()|ea.keys() if eb[name]>ea[name]),key=lambda item:-item[1]))
             runs['/'.join((stage,api,case))]=dict(records=results[0][0],oracle=results[0],totals={k:tb[k]-ta[k] for k in events},functions=functions,calls=edges)
             save('costs',runs)
-    assert len(runs)==48
+    assert len(runs)==60
     return runs
