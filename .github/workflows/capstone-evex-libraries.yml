@@ -1,7 +1,7 @@
-name: Check direct size-qualified real-mode operand reads on whole SeaBIOS functions and peers after verifying every public field
+name: Measure real-mode operand handling behind independent decoder entries on firmware and PE32
 on:
   push:
-    branches: [codex/firmware-terminal-programs]
+    branches: [codex/mode-selected-firmware-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: firmware-terminal-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mode-selected-firmware-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

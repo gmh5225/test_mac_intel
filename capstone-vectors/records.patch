@@ -1,16 +1,298 @@
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index dfcd0a7e0df40c57372566553c403ca99c16437a..41ef0fe1884de7296cabae20a00181c3402b099c 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3097,6 +3097,11 @@ enum { X86_SCAN_NOT_HANDLED = 3 };
- #ifdef X86_FULL_SIZED_TERMINAL16
- /* Try one address/operand override or a pair in either order. The table
-  * identifies the instruction before the decoder state is touched on a miss. */
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 01260d67534dfcd92d8fe09bb791757ef40f1587..a5c64304d68933311c51db033c03178108aa9486 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1204,8 +1204,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
+-        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86Disassembler.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FULL_SIZED_TERMINAL16>")
++        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86Disassembler.c arch/X86/X86Module.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_FULL_SIZED_TERMINAL16;X86_SELECT_REAL_MODE_READER>")
+         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
+         if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
+index b6958e6c63e2ecbec31aaf34fa487a81f3bde0a3..46c6d6fa9e7ca282b916613ca345fab9190c18cd 100644
+--- a/arch/X86/X86Disassembler.c
++++ b/arch/X86/X86Disassembler.c
+@@ -644,26 +644,62 @@ X86_BACKEND_INLINE bool hasDecodedWritemask(const InternalInstruction *insn)
+ #endif
+ }
+ 
+-#ifdef X86_FULL_SIZED_TERMINAL16
+-#if defined(__ELF__) && defined(__clang__)
+-__attribute__((section(".cs_x86_real_mode_text")))
+-#endif
+-static __attribute__((noinline)) int decodeFullForMode(struct InternalInstruction *insn, const uint8_t *code,
+-			  size_t codeSize, cs_mode mode, MCInst *mcInst,
+-			  uint16_t *size)
++X86_BACKEND_INLINE bool finishInstruction(cs_struct *handle, MCInst *instr,
++					  InternalInstruction *insn, uint16_t *size,
++					  bool scanOnly, bool operands_ready,
++					  bool scalar_compare_p2_normalized,
++					  uint8_t original_scalar_compare_p2)
+ {
+-	if (x86_has_feature(mode, CS_MODE_16) && codeSize >= 2 &&
+-	    (code[0] & 0xfe) == 0x66) {
+-		const int result = X86_decodeSizedTerminal16(insn, code, codeSize,
+-							     mode, mcInst, size);
+-		if (result != X86_SCAN_NOT_HANDLED)
+-			return result;
++	bool result;
++	*size = (uint16_t)insn->length;
++
++	prepareTranslation(insn);
++	if (scanOnly || (handle->no_text && !handle->detail_opt))
++		return !translateInstruction(instr, insn, false);
++	result = operands_ready ||
++		 !translateInstruction(instr, insn, true);
++	if (result) {
++		unsigned Flags = X86_IP_NO_PREFIX;
++		if (scalar_compare_p2_normalized)
++			insn->vectorExtensionPrefix[3] =
++				original_scalar_compare_p2;
++		instr->imm_size = insn->immSize;
++
++		// copy all prefixes
++		instr->x86_prefix[0] = insn->prefix0;
++		instr->x86_prefix[1] = insn->prefix1;
++		instr->x86_prefix[2] = insn->prefix2;
++		instr->x86_prefix[3] = insn->prefix3;
++		instr->xAcquireRelease = insn->xAcquireRelease;
++		instr->x86Lock = insn->hasLockPrefix;
++
++		if (handle->detail_opt) {
++			update_pub_insn(instr->flat_insn, insn);
++		}
++
++		if (insn->hasAdSize)
++			Flags |= X86_IP_HAS_AD_SIZE;
++
++		if (insn->hasOpSize)
++			Flags |= X86_IP_HAS_OP_SIZE;
++
++		if (insn->repeatPrefix == 0xf2)
++			Flags |= X86_IP_HAS_REPEAT_NE;
++		else if (insn->repeatPrefix == 0xf3 &&
++			 // It should not be 'pause' f3 90
++			 insn->opcode != 0x90)
++			Flags |= X86_IP_HAS_REPEAT;
++		if (insn->hasLockPrefix)
++			Flags |= X86_IP_HAS_LOCK;
++
++		if (hasDecodedWritemask(insn))
++			Flags |= X86_IP_HAS_EVEX_OPMASK;
++
++		instr->flags = Flags;
+ 	}
+-	return decodeInstructionFull(insn, code, codeSize, mode, mcInst, size);
++
++	return result;
+ }
+-#else
+-#define decodeFullForMode decodeInstructionFull
+-#endif
+ 
+ X86_BACKEND_INLINE bool
+ getInstructionAfterExtensions(csh ud, const uint8_t *code, size_t code_len,
+@@ -675,7 +711,6 @@ getInstructionAfterExtensions(csh ud, const uint8_t *code, size_t code_len,
+ 	bool operands_ready = false;
+ 	uint8_t original_scalar_compare_p2 = 0;
+ 	int ret;
+-	bool result;
+ 
+ 	InternalInstruction insn = { 0 };
+ 	if (extension_opcode == 0x62)
+@@ -689,7 +724,7 @@ getInstructionAfterExtensions(csh ud, const uint8_t *code, size_t code_len,
+ 			return ret == X86_SCAN_COMPLETE;
+ 		ret = 0;
+ 	} else {
+-		ret = decodeFullForMode(&insn, code, code_len, handle->mode,
++		ret = decodeInstructionFull(&insn, code, code_len, handle->mode,
+ 					    instr, size);
+ 		if (ret == X86_DECODE_OPERANDS_READY) {
+ 			operands_ready = true;
+@@ -697,58 +732,17 @@ getInstructionAfterExtensions(csh ud, const uint8_t *code, size_t code_len,
+ 		}
+ 	}
+ 
+-	if (ret) {
++	if (ret)
+ 		return false;
+-	} else {
+-		*size = (uint16_t)insn.length;
+-
+-		prepareTranslation(&insn);
+-		if (scanOnly || (handle->no_text && !handle->detail_opt))
+-			return !translateInstruction(instr, &insn, false);
+-		result = operands_ready ||
+-			 !translateInstruction(instr, &insn, true);
+-		if (result) {
+-			unsigned Flags = X86_IP_NO_PREFIX;
+-			if (scalar_compare_p2_normalized)
+-				insn.vectorExtensionPrefix[3] =
+-					original_scalar_compare_p2;
+-			instr->imm_size = insn.immSize;
+-
+-			// copy all prefixes
+-			instr->x86_prefix[0] = insn.prefix0;
+-			instr->x86_prefix[1] = insn.prefix1;
+-			instr->x86_prefix[2] = insn.prefix2;
+-			instr->x86_prefix[3] = insn.prefix3;
+-			instr->xAcquireRelease = insn.xAcquireRelease;
+-			instr->x86Lock = insn.hasLockPrefix;
+-
+-			if (handle->detail_opt) {
+-				update_pub_insn(instr->flat_insn, &insn);
+-			}
+-
+-			if (insn.hasAdSize)
+-				Flags |= X86_IP_HAS_AD_SIZE;
+-
+-			if (insn.hasOpSize)
+-				Flags |= X86_IP_HAS_OP_SIZE;
+-
+-			if (insn.repeatPrefix == 0xf2)
+-				Flags |= X86_IP_HAS_REPEAT_NE;
+-			else if (insn.repeatPrefix == 0xf3 &&
+-				 // It should not be 'pause' f3 90
+-				 insn.opcode != 0x90)
+-				Flags |= X86_IP_HAS_REPEAT;
+-			if (insn.hasLockPrefix)
+-				Flags |= X86_IP_HAS_LOCK;
+-
+-			if (hasDecodedWritemask(&insn))
+-				Flags |= X86_IP_HAS_EVEX_OPMASK;
+-
+-			instr->flags = Flags;
+-		}
++	return finishInstruction(handle, instr, &insn, size, scanOnly, operands_ready,
++				 scalar_compare_p2_normalized, original_scalar_compare_p2);
++}
+ 
+-		return result;
+-	}
++X86_BACKEND_INLINE void clearInstructionDetail(MCInst *instr)
++{
++	if (instr->flat_insn->detail)
++		memset(instr->flat_insn->detail, 0,
++		       offsetof(cs_detail, x86) + sizeof(cs_x86));
+ }
+ 
+ // Public interface for the disassembler
+@@ -760,24 +754,7 @@ bool X86_getInstruction(csh ud, const uint8_t *code, size_t code_len,
+ 	uint8_t extension_opcode;
+ 	x86_feature_decode_result extension_result;
+ 
+-	if (instr->flat_insn->detail) {
+-		// instr->flat_insn->detail initialization: 3 alternatives
+-
+-		// 1. The whole structure, this is how it's done in other arch disassemblers
+-		// Probably overkill since cs_detail is huge because of the 36 operands of ARM
+-
+-		//memset(instr->flat_insn->detail, 0, sizeof(cs_detail));
+-
+-		// 2. Only the part relevant to x86
+-		memset(instr->flat_insn->detail, 0,
+-		       offsetof(cs_detail, x86) + sizeof(cs_x86));
+-
+-		// 3. The relevant part except for x86.operands
+-		// sizeof(cs_x86) is 0x1c0, sizeof(x86.operands) is 0x180
+-		// marginally faster, should be okay since x86.op_count is set to 0
+-
+-		//memset(instr->flat_insn->detail, 0, offsetof(cs_detail, x86)+offsetof(cs_x86, operands));
+-	}
++	clearInstructionDetail(instr);
+ 
+ 	extension_result = X86_FEATURE_NOT_HANDLED;
+ 	if (X86_mayDecodeFeatureExtension(code, code_len,
+@@ -803,6 +780,30 @@ bool X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
+ 					     extension_opcode, true);
+ }
+ 
++#ifdef X86_SELECT_REAL_MODE_READER
 +#if defined(__ELF__) && defined(__clang__)
-+__attribute__((noinline, section(".cs_x86_real_mode_text")))
-+#elif defined(__GNUC__)
-+__attribute__((noinline))
++__attribute__((section(".cs_x86_real_mode_text")))
 +#endif
- static int trySizedTerminal16(struct InternalInstruction *insn, const uint8_t *code,
- 			      size_t codeSize, cs_mode mode, MCInst *mcInst,
- 			      uint16_t *size)
++bool X86_getInstruction16(csh ud, const uint8_t *code, size_t code_len,
++			  MCInst *instr, uint16_t *size, uint64_t address,
++			  void *info)
++{
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	if (code_len >= 2 && (code[0] & 0xfe) == 0x66 &&
++	    !(handle->no_text && !handle->detail_opt)) {
++		InternalInstruction insn = { 0 };
++		clearInstructionDetail(instr);
++		int status = X86_decodeSizedTerminal16(&insn, code, code_len,
++						      handle->mode, instr, size);
++		if (status != X86_SCAN_NOT_HANDLED)
++			return status != X86_SCAN_INVALID &&
++			       finishInstruction(handle, instr, &insn, size, false,
++					 status == X86_DECODE_OPERANDS_READY, false, 0);
++	}
++	return X86_getInstruction(ud, code, code_len, instr, size, address, info);
++}
++#endif
++
+ #undef X86_BACKEND_INLINE
+ 
+ #endif
+diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
+index 4a7b8218ae016f601a0aab679d23a8ed7598caef..a60b1bc6c1f13f76bef950da2d1a99eb95e648cc 100644
+--- a/arch/X86/X86Disassembler.h
++++ b/arch/X86/X86Disassembler.h
+@@ -63,6 +63,11 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+ bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,
+ 			MCInst *instr, uint16_t *size, uint64_t address,
+ 			void *info);
++#ifdef X86_SELECT_REAL_MODE_READER
++bool X86_getInstruction16(csh handle, const uint8_t *code, size_t code_len,
++			MCInst *instr, uint16_t *size, uint64_t address,
++			void *info);
++#endif
+ 
+ /* The caller selects this entry only with text and detail disabled. */
+ bool X86_getInstructionScan(csh handle, const uint8_t *code, size_t code_len,
+diff --git a/arch/X86/X86Module.c b/arch/X86/X86Module.c
+index 6fcbe3f4925620ed76c9cd1633eb0d4dd4c3b403..7a30f78d24a4b4c9cd4d05f63fff0fb5db99198f 100644
+--- a/arch/X86/X86Module.c
++++ b/arch/X86/X86Module.c
+@@ -10,6 +10,13 @@
+ #include "X86Mapping.h"
+ #include "X86Module.h"
+ 
++#ifdef X86_SELECT_REAL_MODE_READER
++static Disasm_t decoderForMode(cs_mode mode)
++{
++	return x86_get_bit_mode(mode) == CS_MODE_16 ? X86_getInstruction16 : X86_getInstruction;
++}
++#endif
++
+ cs_err X86_global_init(cs_struct *ud)
+ {
+ 	MCRegisterInfo *mri;
+@@ -27,7 +34,11 @@ cs_err X86_global_init(cs_struct *ud)
+ 	ud->printer = X86_Intel_printInst;
+ 	ud->syntax = CS_OPT_SYNTAX_INTEL;
+ 	ud->printer_info = mri;
++#ifdef X86_SELECT_REAL_MODE_READER
++	ud->disasm = decoderForMode(ud->mode);
++#else
+ 	ud->disasm = X86_getInstruction;
++#endif
+ 	ud->reg_name = X86_reg_name;
+ 	ud->insn_id = X86_get_insn_id;
+ 	ud->insn_name = X86_insn_name;
+@@ -65,6 +76,10 @@ cs_err X86_option(cs_struct *handle, cs_opt_type type, size_t value)
+ 		handle->mode = (cs_mode)(value &
+ 					 (CS_MODE_16 | CS_MODE_32 | CS_MODE_64 |
+ 					  CS_MODE_X86_INTEL | CS_MODE_X86_AMD));
++#ifdef X86_SELECT_REAL_MODE_READER
++		if (handle->disasm == X86_getInstruction || handle->disasm == X86_getInstruction16)
++			handle->disasm = decoderForMode(handle->mode);
++#endif
+ 		break;
+ 	case CS_OPT_SYNTAX:
+ 		switch (value) {

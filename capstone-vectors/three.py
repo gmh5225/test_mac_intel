@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86DisassemblerDecoder.c.o']),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else sorted(['X86DisassemblerDecoder.c.o','X86Disassembler.c.o']+(['X86Module.c.o'] if tag=='records' else []))),(tag,delta)
         normal={}
         for sym in ('X86_getInstruction','X86_getInstructionAfterExtensions','decodeInstructionFull','decodeInstructionScan','X86_getInstructionScanResult','cs_disasm_iter'):
             obj='X86DisassemblerDecoder.c.o' if sym not in ('X86_getInstruction','X86_getInstructionAfterExtensions') else 'X86Disassembler.c.o'
