@@ -1,160 +1,48 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..7a2d88447f0bf3615864eccb755385488e5710a8 100644
+index 7a2d88447f0bf3615864eccb755385488e5710a8..b2a2bbd6ea6fe0e04145a16b8f43a57468c437e2 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1204,6 +1204,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
+@@ -1205,6 +1205,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
          set(capstone_vex3_memory_output ON)
-+        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+            set(capstone_i386_absolute_source "$<$<CONFIG:Release>:arch/X86/X86AbsoluteRead32.c>")
-+            set_property(SOURCE arch/X86/X86RegisterFallback32.c arch/X86/X86AbsoluteRead32.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ABSOLUTE_READ>")
-+        endif()
-         set(capstone_prefixed_uimm_source "$<$<CONFIG:Release>:SStreamPrefixedImmediate.c>")
-         set_property(SOURCE SStreamPrefixedImmediate.c arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_COMBINED_UIMM>")
-@@ -1248,7 +1253,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
-     endif()
- endif()
--add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${capstone_att_register_source} ${capstone_prefixed_uimm_source} ${ALL_HEADERS})
-+add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${capstone_att_register_source} ${capstone_prefixed_uimm_source} ${capstone_i386_absolute_source} ${ALL_HEADERS})
- target_link_libraries(capstone PUBLIC capstone_build_settings)
- set_property(TARGET capstone PROPERTY C_STANDARD 99)
- target_include_directories(capstone_build_settings INTERFACE
-diff --git a/arch/X86/X86AbsoluteRead32.c b/arch/X86/X86AbsoluteRead32.c
-new file mode 100644
-index 0000000000000000000000000000000000000000..4b9a5d31ef90ccd5bfb1695ee91b3b2cb9b30d48
---- /dev/null
-+++ b/arch/X86/X86AbsoluteRead32.c
-@@ -0,0 +1,96 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#ifdef X86_I386_ABSOLUTE_READ
-+#if defined(__ELF__) && defined(__clang__)
-+#pragma clang section text = ".cs_x86_absolute_read32" rodata = ".cs_x86_absolute_read32_rodata"
+         if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
++            set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SSE_MEMORY>")
+             set(capstone_i386_absolute_source "$<$<CONFIG:Release>:arch/X86/X86AbsoluteRead32.c>")
+             set_property(SOURCE arch/X86/X86RegisterFallback32.c arch/X86/X86AbsoluteRead32.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ABSOLUTE_READ>")
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index eaef6ef2be3109887e8a2e6659b8573be90b2073..2a45632576eea26c742f0ad8a3790b89b3a771e2 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -22,12 +22,14 @@
+ #include "X86GenVex32MemoryOutput.inc"
+ #undef X86_VEX32_REGISTER_MOVES
+ #include "X86GenSimpleOutput.inc"
++#ifdef X86_I386_SSE_MEMORY
+ #define X86_PACKED_MEMORY32
+ #define X86_LEGACY_PACKED_MEMORY
+ #include "X86PackedMemoryOutput.h"
+ #undef X86_LEGACY_PACKED_MEMORY
+ #undef X86_PACKED_MEMORY32
+ #include "X86GenSse32MemoryMoves.inc"
 +#endif
-+#include "../../cs_disasm_internal.h"
-+#include "X86OutputOptions.h"
-+#include "X86SimpleOutput.h"
-+#include "X86GenSimpleOutput.inc"
-+#include "X86UnsignedImmediate.h"
-+
-+/* A1 uses an unsigned moffs32. An absolute ModR/M operand spells the
-+ * same address in Intel syntax, but exposes a signed disp32 in detail. */
-+static void writeAbsoluteRead32(const uint8_t *code, cs_insn *insn,
-+				uint16_t *size, unsigned lead, uint8_t mr,
-+				const struct X86SimpleRegister *segment)
-+{
-+	const uint8_t opcode = code[lead];
-+	const bool moffs = opcode == 0xa1;
-+	const unsigned offset = lead + 1 + !moffs;
-+	const int32_t disp = X86_readDisp32(code + offset);
-+	const struct X86SimpleOutput *row = opcode == 0x2b ?
-+		&x86_simple_outputs[x86_simple_plans[0][0][0x2b] >> 2] :
-+		&x86_simple_outputs[x86_simple_plans[0][0][0x8b] >> 2];
-+	const struct X86SimpleRegister *reg = &x86_simple_registers[2][(mr >> 3) & 7];
-+	insn->id = row->id;
-+	insn->size = *size = (uint16_t)(offset + 4);
-+	memcpy(insn->bytes, code, insn->size);
-+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
-+	char *out = insn->op_str;
-+	memcpy(out, reg->name, reg->length);
-+	out += reg->length;
-+	memcpy(out, ", dword ptr ", 12);
-+	out += 12;
-+	if (segment) {
-+		memcpy(out, segment->name, 2);
-+		out[2] = ':';
-+		out += 3;
-+	}
-+	*out++ = '[';
-+	out = writeUnsignedImmediate(out, (uint32_t)disp);
-+	*out = ']';
-+	if (insn->detail) {
-+		X86_writeSimpleDetail(insn->detail, row, opcode, 0, mr, reg->reg, 0);
-+		cs_x86 *x = &insn->detail->x86;
-+		cs_x86_op *mem = &x->operands[1];
-+		mem->type = X86_OP_MEM;
-+		mem->mem.scale = 1;
-+		mem->mem.disp = x->disp = moffs ? (int64_t)(uint32_t)disp : disp;
-+		x->encoding.modrm_offset = moffs ? 0 : (uint8_t)(lead + 1);
-+		x->encoding.disp_offset = (uint8_t)offset;
-+		x->encoding.disp_size = 4;
-+		if (segment) {
-+			x->prefix[1] = code[0];
-+			mem->mem.segment = (x86_reg)segment->reg;
-+		}
-+	}
-+}
-+
-+/* The preceding i386 readers have declined this encoding. */
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+X86_decodeAbsoluteRead32(cs_struct *handle, const uint8_t *code, size_t size,
-+			 cs_insn *insn, uint16_t *insn_size, bool batch)
-+{
-+	static const struct X86SimpleRegister segments[] = {
-+		{ X86_REG_ES, 2, "es" }, { X86_REG_CS, 2, "cs" },
-+		{ X86_REG_SS, 2, "ss" }, { X86_REG_DS, 2, "ds" },
-+		{ X86_REG_FS, 2, "fs" }, { X86_REG_GS, 2, "gs" },
-+	};
-+	const struct X86SimpleRegister *segment = NULL;
-+	const uint8_t first = code[0];
-+	unsigned lead = 0;
-+	if (first == 0x64 || first == 0x65 || (first & 0xe7) == 0x26) {
-+		lead = 1;
-+		segment = &segments[first >= 0x64 ? 4 + (first & 1) : (first >> 3) & 3];
-+	}
-+	if (size >= lead + 5) {
-+		const uint8_t opcode = code[lead];
-+		uint8_t mr = 0;
-+		bool admitted = opcode == 0xa1;
-+		if (segment && size >= lead + 6 && (opcode == 0x8b || opcode == 0x2b)) {
-+			mr = code[lead + 1];
-+			admitted = (mr & 0xc7) == 5;
-+		}
-+		if (admitted && !X86_OUTPUT_UNSUPPORTED(handle, false)) {
-+			writeAbsoluteRead32(code, insn, insn_size, lead, mr, segment);
-+			return true;
-+		}
-+	}
-+	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
-+}
+ #include "../../cs_disasm_internal.h"
+ #define X86_MEMORY32_OUTPUT
+ #define X86_MEMORY_IMMEDIATE writeGroup1Memory32
+@@ -56,6 +58,7 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ {
+ 	const unsigned opcode = code[0];
+ 	switch (opcode) {
++#ifdef X86_I386_SSE_MEMORY
+ 	case 0x0f:
+ 		if (size >= 3 && ((code[1] | 1) == 0x11 || (code[1] | 1) == 0x29) && code[2] < 0xc0 &&
+ 		    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+@@ -73,6 +76,7 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 				      0, 4, size, false))
+ 			return true;
+ 		break;
 +#endif
-diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
-index 49bcf5797872ceebe1f70408312a1ff445e9b35d..f5045ebf0877fbcfb6a7fece44d987eef0c35bd2 100644
---- a/arch/X86/X86OutputOptions.h
-+++ b/arch/X86/X86OutputOptions.h
-@@ -24,6 +24,12 @@ CAPSTONE_INTERNAL void X86_writeRegisterImmediate32(
- 	unsigned width, uint16_t *insn_size);
- #endif
- 
-+#ifdef X86_I386_ABSOLUTE_READ
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+X86_decodeAbsoluteRead32(cs_struct *handle, const uint8_t *code, size_t size,
-+			cs_insn *insn, uint16_t *insn_size, bool batch);
-+#endif
-+
- /* Called after the static i386 memory writer declines the encoding. */
- CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
-diff --git a/arch/X86/X86RegisterFallback32.c b/arch/X86/X86RegisterFallback32.c
-index 06b4e1d85739375ed4bc76d82453c70b863476a0..1ba9c9e9ba3e990a59127ab4183c0e4e4740d0a8 100644
---- a/arch/X86/X86RegisterFallback32.c
-+++ b/arch/X86/X86RegisterFallback32.c
-@@ -78,7 +78,11 @@ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
- 		}
- #endif
- 	}
-+#ifdef X86_I386_ABSOLUTE_READ
-+	return X86_decodeAbsoluteRead32(handle, code, size, insn, insn_size, batch);
-+#else
- 	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
-+#endif
- }
- #endif
- #endif
+ 	case 0xc4:
+ 		if (X86_writeVexRegisterImmediate(handle, code, size, insn,
+ 						  insn_size, x86_simple_registers, false))

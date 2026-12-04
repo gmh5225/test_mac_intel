@@ -4,7 +4,7 @@ p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());m=rd(p/
 hosts={};configs=0;fixed=0
 for h in (p/'native').iterdir():
     q=rd(h/'complete.json');assert q['complete'] and q['source']==m and rd(h/'cleanup.json')['removed']
-    by=q['results'];assert by['base']==by['entry']==by['records']
+    by=q['results'];assert by.keys()=={'base','entry','records'} and all({k:v['records'] for k,v in z.items()}=={k:v['records'] for k,v in by['base'].items()} for z in by.values())
     for name,z in by['base'].items():
         assert set(z['records'])==({'public','fixed'} if '-static' in name else {'public'})
         if '-static' in name:fixed+=1

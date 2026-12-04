@@ -49,12 +49,32 @@ try:
             if tag!='base':
                 assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
             abs_sources=carries('X86_I386_ABSOLUTE_READ')
-            selected=(tag=='records' and shape=='mixed-static' and profile=='clang' and linux and host=='x86_64' and config=='Release')
+            selected=(tag!='base' and shape=='mixed-static' and profile=='clang' and linux and host=='x86_64' and config=='Release')
             assert abs_sources==(['X86AbsoluteRead32.c','X86RegisterFallback32.c'] if selected else []),(host,profile,shape,config,tag,abs_sources)
+            limits=carries('X86_I386_SSE_MEMORY')
+            assert limits==(['X86MemoryFallback32.c'] if selected and tag=='records' else []),(profile,shape,limits)
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
             if tag!='base':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
-            rows[shape]=dict(records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+            # Hash every allocatable ELF/Mach-O section of the affected production object.
+            # On Windows the same compiler command is also checked by preprocessing below.
+            obj=[q for q in cmds if Path(q['file']).name=='X86MemoryFallback32.c']
+            signature=None
+            if obj and os.name!='nt':
+                assert len(obj)==1
+                import shlex
+                cmd=shlex.split(obj[0]['command']);src_obj=Path(obj[0]['directory'])/cmd[cmd.index('-o')+1]
+                # Debug path and line tables change independently of executable sections.
+                if linux:
+                    tool='objcopy';dest=w/'fallback.bin'
+                    run(tool,'--strip-debug','--remove-section=.comment',str(src_obj),str(dest))
+                    signature=sha(dest.read_bytes())
+                elif config=='Release':
+                    signature=sha(src_obj.read_bytes())
+            if tag=='records' and signature is not None:
+                reference='entry' if selected else 'base'
+                assert signature==results[reference][shape]['signature'],(tag,profile,shape,reference)
+            rows[shape]=dict(signature=signature,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:

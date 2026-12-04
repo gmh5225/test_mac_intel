@@ -1,7 +1,7 @@
-name: Cross-check PE32 absolute and SIMD typed operands across static, shared, reduced and DIET builds
+name: Verify the scoped PE32 record writer and production object selection across 31 build configurations
 on:
   push:
-    branches: [codex/release-pe32-configurations]
+    branches: [codex/i386-selected-objects]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: release-pe32-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: i386-selected-objects-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
