@@ -1,7 +1,7 @@
-name: Isolate code and table placement from the AMD64 register writer on i386 and SIMD controls
+name: Verify and measure all five independently placed code and table layouts
 on:
   push:
-    branches: [codex/escaped-placement-controls]
+    branches: [codex/escaped-matched-addresses]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: escaped-placement-controls-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: escaped-matched-addresses-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
