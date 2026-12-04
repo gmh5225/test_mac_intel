@@ -1,70 +1,83 @@
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 643d6ae35fcf03d84a41b60b3b5615303f737c78..00df01c58348259889e9a0282d1662aa0b0b656e 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -137,16 +137,6 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..5567e4c9988d455229814b929908818c62d44058 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -89,6 +89,13 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
+ 		      bool wide);
  
- 	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
- 		if (plan == X86_PLAN_VECTOR) {
--#ifdef X86_FIXED_VEX2
--			if (code[0] == 0xc5)
--				return X86_FIXED_VEX2(handle, code, size, insn,
--						      insn_size);
--#endif
--#ifdef X86_FIXED_ROUNDED
--			if (code[0] == 0x62 && size >= 6 && code[5] >= 0xc0 &&
--			    (code[3] & 0x10))
--				return X86_FIXED_ROUNDED(code, insn, insn_size);
--#endif
- 			return X86_writeVectorOutput(code, size, insn,
- 						     insn_size,
- 						     x86_simple_registers[3],
++/* The long-mode reader has already classified a 2- or 3-byte VEX prefix,
++ * or a 4-byte EVEX prefix. Each writer checks its own remaining extent. */
++CAPSTONE_INTERNAL bool
++X86_writeEncodedVector64(const uint8_t *code, size_t size, cs_insn *insn,
++			 uint16_t *length, const struct X86SimpleRegister *regs,
++			 unsigned prefix);
++
+ /* The caller has identified a VEX prefix in the fixed-mode iterator. */
+ CAPSTONE_INTERNAL bool
+ X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
 diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..ffd2998561d28108f172b247b47150289dc7774a 100644
+index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..45c8a88e3dd58c333645fd73253149238a1cb815 100644
 --- a/arch/X86/X86Sse64Output.c
 +++ b/arch/X86/X86Sse64Output.c
-@@ -16,7 +16,6 @@
- #include "X86OutputOptions.h"
- #define GET_INSTRINFO_ENUM
- #include "X86GenInstrInfo.inc"
--#define X86_FIXED_VEX2 writeVex2Output64
- #include "X86SimpleOutput.h"
- #include "X86GenSimpleOutput.inc"
- #include "X86VectorRegisterOutput.h"
-@@ -254,14 +253,34 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
- 	return true;
+@@ -133,8 +133,8 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
+ 					      size, true))
+ 			return true;
+ 	}
+-	return X86_writeVectorOutput(code, size, insn, insn_size,
+-				     x86_simple_registers[3], true);
++	return X86_writeEncodedVector64(code, size, insn, insn_size,
++					x86_simple_registers[3], 2);
  }
  
--#define X86_FIXED_ROUNDED writeRoundedRegisters
--#define X86_FIXED_OUTPUT tryOutput64
-+#define X86_FIXED_OUTPUT tryScalarOutput64
- #define X86_FIXED_WIDE true
- #define X86_OUTPUT_MISS writeExtraOutput64
- #include "X86SimpleOutputImpl.h"
- #undef X86_OUTPUT_MISS
- #undef X86_FIXED_WIDE
- #undef X86_FIXED_OUTPUT
-+/* A bare VEX or EVEX byte cannot also be a scalar opcode in long mode.
-+ * Handle these families before looking up the scalar prefix and ModR/M plan. */
-+static bool tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
-+			cs_insn *insn, uint16_t *length)
+ /* The scalar plans have already declined this instruction. A single opcode
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index 89667293193c969d262c3d2af667faec2aeabe41..7f50b32c11d6c86afde69cb849f994bb18631165 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -323,6 +323,29 @@ static bool writeVexRegisterOutput(const uint8_t *code, size_t size,
+ 				    0x40 | (w << 3) | rxb, ll, regs, 3);
+ }
+ 
++static inline bool writeVexOutput(const uint8_t *code, size_t size,
++				  cs_insn *insn, uint16_t *insn_size,
++				  const struct X86SimpleRegister *regs,
++				  unsigned prefix)
 +{
-+	if (!size)
-+		return false;
-+	const uint8_t first = code[0];
-+	if ((first & 0xfe) != 0xc4 && first != 0x62)
-+		return tryScalarOutput64(handle, code, size, insn, length);
-+
-+	if (X86_OUTPUT_UNSUPPORTED(handle, false))
-+		return false;
-+	if (first == 0xc5)
-+		return writeVex2Output64(handle, code, size, insn, length);
-+	if (first == 0x62 && size >= 6 && code[5] >= 0xc0 && (code[3] & 0x10))
-+		return writeRoundedRegisters(code, insn, length);
-+	return X86_writeVectorOutput(code, size, insn, length,
-+				     x86_simple_registers[3], true);
++	if (prefix == 2 && size >= 4 && (code[3] & 0xc7) == 5)
++		return writeVexRipLoad(code, size, insn, insn_size);
++	if (size >= prefix + 2 && code[prefix + 1] >= 0xc0)
++		return writeVexRegisterOutput(code, size, insn, insn_size,
++					      prefix);
++	return writeVexIndexedOutput(code, size, insn, insn_size, regs);
 +}
 +
- #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss64
- #define CS_DECODE_TRY_OUTPUT tryOutput64
- #include "../../cs_disasm_internal.h"
++bool X86_writeEncodedVector64(const uint8_t *code, size_t size, cs_insn *insn,
++			      uint16_t *insn_size,
++			      const struct X86SimpleRegister *regs,
++			      unsigned prefix)
++{
++	if (prefix == 4)
++		return writeEvexOutput(code, size, insn, insn_size, regs);
++	return writeVexOutput(code, size, insn, insn_size, regs, prefix);
++}
++
+ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 			   uint16_t *insn_size,
+ 			   const struct X86SimpleRegister *regs, bool wide)
+@@ -337,13 +360,8 @@ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 						 wide);
+ 	if (code[0] == 0x62)
+ 		return writeEvexOutput(code, size, insn, insn_size, regs);
+-	if (code[0] == 0xc5 && size >= 4 && (code[3] & 0xc7) == 5)
+-		return writeVexRipLoad(code, size, insn, insn_size);
+-	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
+-	if (size >= prefix + 2 && code[prefix + 1] >= 0xc0)
+-		return writeVexRegisterOutput(code, size, insn, insn_size,
+-					      prefix);
+-	return writeVexIndexedOutput(code, size, insn, insn_size, regs);
++	return writeVexOutput(code, size, insn, insn_size, regs,
++			      code[0] == 0xc5 ? 2 : 3);
+ }
+ /* A regular base, an unmasked destination and a full 128-bit memory tuple.
+  * Indexed, absolute and RIP-relative addresses go through the ordinary reader. */

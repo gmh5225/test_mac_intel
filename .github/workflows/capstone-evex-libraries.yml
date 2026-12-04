@@ -1,7 +1,7 @@
-name: Compare single-pass AMD64 vector-prefix admission with iced on real programs, exact public records and genuine 16-bit and PE32 controls
+name: Preserve the scalar plan and compare known VEX2 and VEX3/EVEX widths on PE32, SIMD, firmware and cross-architecture programs
 on:
   push:
-    branches: [codex/vector-entry-real-programs]
+    branches: [codex/existing-vector-plan-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vector-entry-real-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: existing-vector-plan-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
