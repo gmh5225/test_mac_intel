@@ -1,5 +1,5 @@
 {
-  "checkout": "8791a05a773cf8247ccd315b769b90b877aff925",
+  "checkout": "83dd0bea2392cb649aa26dda0fd2a97f3d384edc",
   "input": {
     "text": "52cbe7898e718dbeba718093bd129817eb8e150b07e584675386b2705c2a54fc",
     "binary": "c30da41db42a4287e26d7f32c4f9751dff386eeb2e3faf22a7a3026c02b18a62",
@@ -10,22 +10,22 @@
   },
   "stages": {
     "oracle": {
-      "commit": "93a420d7eb754373150b3e9d1cbd65b2bd61c034",
-      "tree": "980dacdf06e2929a684430cb099f4fcca3ccd811",
-      "from_tree": "a20c7ac0a7ea736f21de5a9eea25f01b084382ab",
-      "sha256": "32dad7e5249a6400ee31eeca52f389e726e3ce7650d0ba804d608b29b5ed3200"
+      "commit": "f5d0421ef1271213c609bc1ca34ebd46ef4a7b35",
+      "tree": "d1361e045d1f416c14fad5fd8776e9e1eda2199b",
+      "from_tree": "82cfd7fb55610af6af75f215f90b9d86990f5888",
+      "sha256": "6c9dd4ef62fc1d9fade87eed70febaaf8b93dd2aafe6412b79747b813a5cd1ca"
     },
-    "inplace": {
-      "commit": "471d24a7be3220ed5f1609568a72735284d98f6f",
-      "tree": "ca8981eb1f2bbdaa6c1c81e2e5ffa476ebc51968",
-      "from_tree": "980dacdf06e2929a684430cb099f4fcca3ccd811",
-      "sha256": "ba0872244e86db9403cd5d2b1e3987b5f65b58985bbd307eaa5f853c22a74b6a"
+    "compact": {
+      "commit": "8d217b299ca34f59630aba92e379f734bd01ac1a",
+      "tree": "139083b7457b6e0c9d50bcfcdc5211a043f4e665",
+      "from_tree": "d1361e045d1f416c14fad5fd8776e9e1eda2199b",
+      "sha256": "5d0463e3330ec7b23a29b7ef2429c9e02e7dd1bd284e4b445aec56ccec1be9d2"
     },
-    "outlined": {
-      "commit": "2b2fe557b4ea2de27ffefd86872645d68533b0fa",
-      "tree": "4d51c2327816798cb8264cc4521184eae9d9fc05",
-      "from_tree": "ca8981eb1f2bbdaa6c1c81e2e5ffa476ebc51968",
-      "sha256": "73f90718ee1b8394af19b035f8a2f0fde1c4eee9bf125a0e6aa7220dfaa0eb4c"
+    "separate": {
+      "commit": "9949a3399d8a3e79c515e3de7d0c12d0783cf0e0",
+      "tree": "00aa4544ea7c6a3f2fc1c8c3d1d61203274a90db",
+      "from_tree": "139083b7457b6e0c9d50bcfcdc5211a043f4e665",
+      "sha256": "3d1bae49a5941c290d435f27ad9881a955ba5929e9a32035668a04eefa998e24"
     }
   }
 }

@@ -1,7 +1,7 @@
-name: Verify reserved CORE-V operands against the independent mode gate in Linux, macOS and Windows configurations
+name: Verify generic and direct vendor decoders against the corrected oracle and both reserved-field tests in 31 builds
 on:
   push:
-    branches: [codex/corev-reserved-configurations]
+    branches: [codex/corev-reader-configs]
 permissions:
   contents: read
 jobs:
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 8791a05a773cf8247ccd315b769b90b877aff925
+          ref: 83dd0bea2392cb649aa26dda0fd2a97f3d384edc
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: corev-reserved-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: corev-reader-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

@@ -71,21 +71,6 @@ index e0b8afcb602f09751f11c299d64aa5a8ea0b9c0d..d865bed2f653347e7e5a202f9b1b9275
  	base32:
  		TRY_TO_DECODE(4, true, DecoderTable32, "RISCV32 table");
  
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index f339e92c0bb15f84d1f49e74d2f388561c0588dc..300c140533be669fd9f8ceb99b33f847282cd0a8 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -44,7 +44,9 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 		d->groups_count = row->group_count;
- 		memcpy(d->groups, row->groups, sizeof(row->groups));
- 		cs_x86 *x = &d->x86;
--		memcpy(x->opcode, code, prefix);
-+		/* VEX has two or three prefix bytes. */
-+		memcpy(x->opcode, code, 2);
-+		x->opcode[prefix - 1] = code[prefix - 1];
- 		x->rex = (uint8_t)rex;
- 		x->addr_size = 8;
- 		x->modrm = code[prefix + 1];
 diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
 index 594f03c2752bf810713b6e5ff11b8043eb40aa8b..3afaf2e88ba5b1dc9b3b9f5c24d10c449ef399eb 100644
 --- a/tests/unit/CMakeLists.txt

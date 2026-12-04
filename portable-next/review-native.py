@@ -6,8 +6,8 @@ hosts={};active=0;debug=0
 for h in sorted((p/"native").iterdir()):
     q=rd(h/"complete.json");cl=rd(h/"cleanup.json");assert q["complete"] and q["source"]==s and cl["removed"]
     before=q['results']['oracle']
-    assert len(before)>0 and set(q['results'])=={'oracle','inplace','outlined'}
-    for tag in ('inplace','outlined'):
+    assert len(before)>0 and set(q['results'])=={'oracle','compact','separate'}
+    for tag in ('compact','separate'):
         assert set(q['results'][tag])==set(before)
         for name,z in q['results'][tag].items():
             assert z==before[name] and z['corev'] and z['records'][3]==82240
