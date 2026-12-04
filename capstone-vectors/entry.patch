@@ -1,70 +1,96 @@
+diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
+index e8148a0c0d6f5fbe0db99aa7b12e44367e14d735..6f8dc39e04fca31b19693c1c1863582deb81174c 100644
+--- a/arch/X86/X86GenSimpleOutput.inc
++++ b/arch/X86/X86GenSimpleOutput.inc
+@@ -670,7 +670,7 @@ static const uint16_t x86_amd64_modrm_plans[4][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		560, 564, 568, 572, 576, 580, 584, 588,
+ 		592, 596, 600, 604, 608, 612, 616, 620,
+-		0, 0, 2047, 0, 0, 0, 2047, 0,
++		0, 0, 18431, 0, 0, 0, 2047, 0,
+ 		2040, 0, 2040, 0, 0, 0, 0, 0,
+ 		627, 631, 635, 639, 643, 647, 651, 655,
+ 		659, 663, 667, 671, 675, 679, 683, 687,
+@@ -682,7 +682,7 @@ static const uint16_t x86_amd64_modrm_plans[4][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		2044, 2044, 2044, 2044, 2044, 2044, 2044, 2044,
+-		0, 34813, 0, 772, 2047, 2047, 0, 0,
++		0, 34813, 0, 772, 14335, 10239, 0, 0,
+ 		0, 776, 0, 780, 784, 0, 0, 788,
+ 		0, 0, 0, 0, 0, 0, 0, 792,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..960378435bc889c870348480a6f737698603c603 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -72,6 +72,8 @@ enum X86SimpleForm {
+ /* The vector escape uses the next reserved plan and has no register-pair ModR/M. */
+ #define X86_PLAN_PUSH_IMMEDIATE ((X86_SCALAR_PLAN_MASK & ~7u) | X86_SIMPLE_FIXED)
+ #define X86_PLAN_VECTOR X86_SCALAR_PLAN_MASK
++/* The upper bits of an AMD64 vector plan encode its bare prefix width. */
++#define X86_VECTOR_PREFIX_SHIFT 12
+ #define X86_PLAN_SHIFT_IMM8 ((X86_SCALAR_PLAN_MASK & ~3u) | X86_SIMPLE_RM_REG)
+ #define X86_PLAN_MOV_REG_IMM32 ((X86_SCALAR_PLAN_MASK & ~3u) | X86_SIMPLE_FIXED)
+ 
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 643d6ae35fcf03d84a41b60b3b5615303f737c78..00df01c58348259889e9a0282d1662aa0b0b656e 100644
+index 643d6ae35fcf03d84a41b60b3b5615303f737c78..18f2e2de7c07c7d4b5db689a231d4eb3d3e8f467 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -137,16 +137,6 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 
+@@ -138,12 +138,16 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
  	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
  		if (plan == X86_PLAN_VECTOR) {
--#ifdef X86_FIXED_VEX2
+ #ifdef X86_FIXED_VEX2
 -			if (code[0] == 0xc5)
--				return X86_FIXED_VEX2(handle, code, size, insn,
--						      insn_size);
++#ifdef X86_AMD64_MODRM_PLANS
++			const unsigned width = descriptor >> X86_VECTOR_PREFIX_SHIFT;
++			const bool vex2 = width == 2, evex = width == 4;
++#else
++			const bool vex2 = code[0] == 0xc5, evex = code[0] == 0x62;
++#endif
++			if (vex2)
+ 				return X86_FIXED_VEX2(handle, code, size, insn,
+ 						      insn_size);
 -#endif
 -#ifdef X86_FIXED_ROUNDED
 -			if (code[0] == 0x62 && size >= 6 && code[5] >= 0xc0 &&
--			    (code[3] & 0x10))
--				return X86_FIXED_ROUNDED(code, insn, insn_size);
--#endif
- 			return X86_writeVectorOutput(code, size, insn,
- 						     insn_size,
- 						     x86_simple_registers[3],
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..ffd2998561d28108f172b247b47150289dc7774a 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -16,7 +16,6 @@
- #include "X86OutputOptions.h"
- #define GET_INSTRINFO_ENUM
- #include "X86GenInstrInfo.inc"
--#define X86_FIXED_VEX2 writeVex2Output64
- #include "X86SimpleOutput.h"
- #include "X86GenSimpleOutput.inc"
- #include "X86VectorRegisterOutput.h"
-@@ -254,14 +253,34 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
- 	return true;
- }
- 
--#define X86_FIXED_ROUNDED writeRoundedRegisters
--#define X86_FIXED_OUTPUT tryOutput64
-+#define X86_FIXED_OUTPUT tryScalarOutput64
- #define X86_FIXED_WIDE true
- #define X86_OUTPUT_MISS writeExtraOutput64
- #include "X86SimpleOutputImpl.h"
- #undef X86_OUTPUT_MISS
- #undef X86_FIXED_WIDE
- #undef X86_FIXED_OUTPUT
-+/* A bare VEX or EVEX byte cannot also be a scalar opcode in long mode.
-+ * Handle these families before looking up the scalar prefix and ModR/M plan. */
-+static bool tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
-+			cs_insn *insn, uint16_t *length)
-+{
-+	if (!size)
-+		return false;
-+	const uint8_t first = code[0];
-+	if ((first & 0xfe) != 0xc4 && first != 0x62)
-+		return tryScalarOutput64(handle, code, size, insn, length);
-+
-+	if (X86_OUTPUT_UNSUPPORTED(handle, false))
-+		return false;
-+	if (first == 0xc5)
-+		return writeVex2Output64(handle, code, size, insn, length);
-+	if (first == 0x62 && size >= 6 && code[5] >= 0xc0 && (code[3] & 0x10))
-+		return writeRoundedRegisters(code, insn, length);
-+	return X86_writeVectorOutput(code, size, insn, length,
-+				     x86_simple_registers[3], true);
-+}
-+
- #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss64
- #define CS_DECODE_TRY_OUTPUT tryOutput64
- #include "../../cs_disasm_internal.h"
++			if (evex && size >= 6 && code[5] >= 0xc0 &&
+ 			    (code[3] & 0x10))
+ 				return X86_FIXED_ROUNDED(code, insn, insn_size);
+ #endif
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 9dbe1f78335df9296ac342b713cb7a3e8fba156f..46b43ef3f895923b6b2c535194b517c817b5ed60 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -11,6 +11,7 @@
+ #include "../../arch/X86/X86SimpleOutput.h"
+ #include <algorithm>
+ #include <cstdio>
++#include <iterator>
+ #include <cstdlib>
+ #include <cstring>
+ #include <iostream>
+@@ -1233,13 +1234,22 @@ static void emit_amd64_modrm_plans(const PlanTable &plans)
+ {
+ 	std::cout << "\n#ifdef X86_AMD64_MODRM_PLANS\n"
+ 		     "static const uint16_t x86_amd64_modrm_plans[4][256] = {\n";
+-	for (const auto &prefix : plans[1]) {
++	for (size_t cls = 0; cls < std::size(plans[1]); ++cls) {
++		const auto &prefix = plans[1][cls];
+ 		std::cout << "\t{\n";
+ 		for (unsigned opcode = 0; opcode < 256; ++opcode) {
+ 			const unsigned plan = prefix[opcode];
+ 			if (plan >= 0x7f8 && plan < X86_PLAN_PUSH_IMMEDIATE)
+ 				throw std::runtime_error("x86-64 output plan exceeds 11 bits");
+ 			unsigned record = plan & 0x7ff;
++			/* A vector row has no scalar ModR/M mask. Carry its
++			 * bare VEX or EVEX prefix width in those same bits. */
++			if (cls == 0 && plan == X86_PLAN_VECTOR) {
++				const unsigned width = opcode == 0xc5 ? 2 :
++						       opcode == 0xc4 ? 3 :
++						       opcode == 0x62 ? 4 : 0;
++				record |= width << X86_VECTOR_PREFIX_SHIFT;
++			}
+ 			const unsigned form = plan & 3;
+ 			if (form == X86_SIMPLE_REG_RM || form == X86_SIMPLE_RM_REG) {
+ 				const bool pair_memory = pair_opcode(opcode) &&

@@ -21,6 +21,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
         delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86Sse64Output.c.o'] if tag=='entry' else ['X86Sse64Output.c.o','X86VectorOutput.c.o']),(tag,delta)
+        if tag in ('base','entry'):
+            g=w/'simple-output-generator'
+            run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools/x86_simple_output.cpp',lib,'-o',g)
+            result=sp.check_output([g])
+            checked=(base/'arch/X86/X86GenSimpleOutput.inc').read_bytes()
+            save('regenerated-'+tag,dict(sha256=hashlib.sha256(result).hexdigest(),checked=hashlib.sha256(checked).hexdigest(),bytes=len(result),exact=(result==checked)))
+            assert result==checked,(tag,len(result),len(checked))
+            g.unlink()
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
