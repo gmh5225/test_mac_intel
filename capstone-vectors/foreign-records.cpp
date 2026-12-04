@@ -51,6 +51,7 @@ int main(int argc,char **argv) {
 	std::vector<uint8_t> raw{std::istreambuf_iterator<char>(input),{}};
 	if(raw.empty())return 3;
 	unsigned long records=0,invalid=0,reads=0;
+	for (unsigned syntax : {0u,unsigned(CS_OPT_SYNTAX_NOREGNAME),unsigned(CS_OPT_SYNTAX_PERCENT),unsigned(CS_OPT_SYNTAX_NOREGNAME|CS_OPT_SYNTAX_PERCENT)})
 	for (unsigned width : modes)
 	for (unsigned endian : endians)
 	for (unsigned detail : details)
@@ -58,7 +59,7 @@ int main(int argc,char **argv) {
 		cs_mode mode=cs_mode(width|endian);csh handles[2]={};
 		for (unsigned i=0;i<2;i++) {
 			Api &api=i?b:a;
-			if(api.open(arch,mode,&handles[i])!=CS_ERR_OK || api.opt(handles[i],CS_OPT_DETAIL,detail)!=CS_ERR_OK || api.opt(handles[i],CS_OPT_TEXT,output)!=CS_ERR_OK)return 4;
+			if(api.open(arch,mode,&handles[i])!=CS_ERR_OK || api.opt(handles[i],CS_OPT_SYNTAX,syntax)!=CS_ERR_OK || api.opt(handles[i],CS_OPT_DETAIL,detail)!=CS_ERR_OK || api.opt(handles[i],CS_OPT_TEXT,output)!=CS_ERR_OK)return 4;
 		}
 		auto check=[&](const uint8_t *start,size_t n,uint64_t addr,unsigned poison) {
 			cs_insn insns[2];cs_detail details[2];size_t sizes[2]={n,n};const uint8_t *p[2]={start,start};uint64_t ip[2]={addr,addr};bool ok[2];cs_err errors[2];
