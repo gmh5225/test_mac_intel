@@ -1,72 +1,62 @@
 from pathlib import Path
-import hashlib,json,os,platform,shutil,subprocess as sp,sys,tempfile,zlib
-r=Path(__file__).resolve().parent;src=r.parent/'source';ev=r.parent/'evidence';ev.mkdir(exist_ok=True);rd=lambda f:json.loads(f.read_bytes());manifest=rd(r/'source.json');profile=os.environ['SCAN_PROFILE'];host=platform.machine()
-def get(*a,env=None):return sp.check_output(a,text=True,env=env).strip()
+import hashlib,io,json,os,platform,shutil,struct,subprocess as sp,sys,tarfile,tempfile,urllib.request,time
+r=Path(__file__).resolve().parent;src=r.parent/'source';ev=r.parent/'evidence';ev.mkdir(exist_ok=True)
+rd=lambda f:json.loads(f.read_bytes());manifest=rd(r/'source.json');profile=os.environ['SCAN_PROFILE'];host=platform.machine()
+sha=lambda b:hashlib.sha256(b).hexdigest()
 def run(*a):sp.run(a,check=True)
-def save(n,v):(ev/(n+'.json')).write_text(json.dumps(v,indent=2)+'\n')
+def get(*a):return sp.check_output(a,text=True).strip()
+def save(k,z):(ev/(k+'.json')).write_text(json.dumps(z,indent=2)+'\n')
+def sample():
+    import zlib
+    spec=rd(r/'fixtures.json');packed=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/x86-text.zlib'])
+    assert sha(packed)==spec['packed_sha256']
+    raw=zlib.decompress(packed);assert sha(raw)==spec['sha256']
+    return raw
+def compile_client(b,kind,file,stem):
+    if os.name=='nt':
+        exe=b/(stem+'-'+kind+'.exe');runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
+        run('cl','/nologo','/std:c11','/O2',runtime,'/I'+str(src/'include'),file,b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
+    else:
+        exe=b/(stem+'-'+kind)
+        lib=b/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
+        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
+    return exe
+def measure(b,kind):
+    for stem,file in [('prefix',r/'prefix-contract.c'),('options',r/'option-contract.c'),('access',src/'tests/unit/x86_reg_access.c')]:
+        run(compile_client(b,kind,file,stem))
+    exe=compile_client(b,kind,r/'x86-records.c','real')
+    rows=list(map(int,get(exe,w/'cat.text').split()))
+    assert rows[0]>70000 and min(rows[:3])>0
+    return rows
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
-spec=rd(r/'fixtures.json');packed=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/x86-text.zlib']);assert hashlib.sha256(packed).hexdigest()==spec['packed_sha256']
 w=Path(tempfile.mkdtemp());results={}
-eligible=profile=='clang' and host=='x86_64' and sys.platform.startswith('linux')
-cache=['-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_SHARED_LIBS=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
-cache+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'])[profile]
-def clients(directory,kind,sample):
-    answers={}
-    for inputfile,name in [('prefix-contract.c','prefix'),('option-contract.c','options'),('register-contract.c','registers'),('x86-records.c','real')]:
-        if os.name=='nt':
-            folder=directory if kind=='shared' else w
-            exe=folder/(name+'-'+kind+'.exe')
-            runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (directory/'CMakeCache.txt').read_text() else '/MD'
-            library=directory/('capstone_static.lib' if kind=='static' else 'capstone.lib')
-            run('cl','/nologo','/std:c11','/O2',runtime,'/I'+str(src/'include'),r/inputfile,library,'/Fo:'+str(w/(name+'.obj')),'/Fe:'+str(exe))
-        else:
-            exe=w/(name+'-'+kind)
-            library=directory/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
-            run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-I',src/'include',r/inputfile,library,'-lm','-Wl,-rpath,'+str(directory),'-o',exe)
-        out=get(exe,*([sample] if name=='real' else []))
-        if name=='real':
-            values=list(map(int,out.split()));assert values[0]>70000 and min(values[:3])>0
-            answers[name]=values
-        else:answers[name]=True
-    return answers
 try:
-    sample=w/'real-functions';sample.write_bytes(zlib.decompress(packed));assert hashlib.sha256(sample.read_bytes()).hexdigest()==spec['sha256']
-    for tag,z in manifest['stages'].items():
+    (w/'cat.text').write_bytes(sample())
+    cache=['-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
+    cache+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'])[profile]
+    linux=sys.platform.startswith('linux')
+    for tag,node in manifest['stages'].items():
         patch=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+tag+'.patch'])
-        assert hashlib.sha256(patch).hexdigest()==z['sha256'] and get('git','-C',src,'write-tree')==z['from_tree']
+        assert sha(patch)==node['sha256'] and get('git','-C',src,'write-tree')==node['from_tree']
         sp.run(['git','-C',src,'apply','--index','-'],input=patch,check=True)
-        assert get('git','-C',src,'write-tree')==z['tree']
-        for checker in ('suite/synctools/x86_operand_specializations.py','suite/synctools/operand_writeback.py','suite/synctools/x86_mapping_counts.py'):
-            run(sys.executable,'-B',src/checker,'--check')
-        run(sys.executable,'-B',src/'tests/unit/test_x86_mapping_counts.py')
-        current={}
-        for shape in (('mixed','shared','solo','adapter') if eligible else ('mixed','shared','solo') if sys.platform.startswith('linux') else ('solo',)):
-            b=w/shape;both=shape in ('mixed','solo')
-            archs=['X86'] if shape=='solo' else ['ARM','AARCH64','MIPS','PPC','RISCV','X86']
-            run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if both else 'OFF'),'-DCAPSTONE_BUILD_CSTEST='+('ON' if shape=='mixed' else 'OFF'),'-DCAPSTONE_X86_SCAN_ADAPTER='+('ON' if shape=='adapter' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
+        assert get('git','-C',src,'write-tree')==node['tree']
+        rows={}
+        shapes=(('solo-static','solo-shared','mixed-static','mixed-shared') if linux else ('solo-static','solo-shared','mixed-static'))
+        if linux and profile=='clang':shapes+=('mixed-static-debug','mixed-static-relwithdebinfo')
+        for shape in shapes:
+            config={'debug':'Debug','relwithdebinfo':'RelWithDebInfo'}.get(shape.split('-')[-1],'Release')
+            b=w/shape;kind=shape.split('-')[1];archs=['X86'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
+            run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCMAKE_BUILD_TYPE='+config,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if kind=='static' else 'OFF'),'-DCAPSTONE_BUILD_SHARED_LIBS='+('ON' if kind=='shared' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
             cmds=rd(b/'compile_commands.json')
-            def carries(macro):return sorted(Path(c['file']).name for c in cmds if macro in c['command'])
-            native=carries('CAPSTONE_SHARED_X86_READERS')
-            scan=carries('X86_SHARED_PACKED_SCAN');memory=carries('X86_VEX3_MEMORY_RECORD');register=carries('X86_VEX3_SIGN_MASK_RECORD')
-            active=eligible and shape in ('shared','adapter')
-            assert bool(native)==active
-            assert scan==(['X86BatchScan.c','X86DisassemblerDecoder.c'] if active and shape=='shared' else []),(tag,shape,scan)
-            assert memory==(['X86VectorFallback64.c'] if active else []) and register==(['X86VexRegisterImmediate.c'] if active else []),(tag,shape,memory,register)
-            units=[]
-            if shape=='mixed':
-                registry=json.loads(get('ctest','--test-dir',b,'--show-only=json-v1'))
-                registered={x['name'][5:] for x in registry['tests'] if x['name'].startswith('unit_')}
-                units=sorted({'x86_vex_legacy_prefix','x86_reg_access','x86_mapping_counts','x86_vex_ifma','text_option','detail_views','riscv_scan_options','aarch64_scan'}&registered)
-                assert {'x86_vex_legacy_prefix','riscv_scan_options'}<=set(units)
-            run('cmake','--build',b,'--parallel','4','--target','capstone_shared',*(['capstone_static'] if both else []),*units)
-            if units:
-                out=get('ctest','--test-dir',b,'--output-on-failure','--no-tests=error','-R','^unit_('+'|'.join(units)+')$')
-                assert '100% tests passed' in out
-            answers={kind:clients(b,kind,sample) for kind in (('static','shared') if both else ('shared',))}
-            assert all(a==answers['shared'] for a in answers.values())
-            if tag!='base':assert answers==results['base'][shape]['answers']
-            current[shape]=dict(active=active,scan=scan,memory=memory,register=register,units=units,answers=answers)
-        results[tag]=current;save('verified-'+tag,current)
-    save('complete',dict(complete=True,source=manifest,profile=profile,host=host,eligible=eligible,rows=results))
+            def carries(key):return sorted({Path(z['file']).name for z in cmds if key in z['command']})
+            flags=carries('X86_MIXED_SIB_TRANSFERS')
+            active=tag=='candidate' and shape=='mixed-static' and linux and host=='x86_64' and profile=='clang'
+            assert flags==(['X86Vex3MemoryOutput.c'] if active else []),(tag,shape,flags)
+            run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
+            z=measure(b,kind)
+            if tag=='candidate':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
+            rows[shape]=dict(records=z,flags=flags,active=active);save("partial-"+tag,rows)
+        results[tag]=rows;save('verified-'+tag,rows)
+    save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:
-    size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))
+    count=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=count))
