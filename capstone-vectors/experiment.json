@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Count true i386 register-call and jump fallbacks on CPython. Check complete records, x86 and foreign real programs and the inactive AArch64-host images.",
-  "previous_tree": "857192299e2e7bb6c350493ae8d538b40dcfe117",
-  "base_commit": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
-  "source_patch_sha256": "6d75dc5cb98c7f47205e999d7fe0022732bc46957d6459bcd9caa30a30256a49"
+  "criteria": "Test disjoint prefix dispatch on real linked programs, all record fields and guarded truncated VEX, EVEX and legacy inputs.",
+  "previous_tree": "44b48601170bac017a4f6363f6bbf0caa41a2bf7",
+  "base_commit": "a94bf7b5968367aad92d1a986fde2c30dad62e3a",
+  "source_patch_sha256": "57b9a4f54ad02aa1228d098d302215bcf653d6effb955cd795bebb0c14824b6b"
 }

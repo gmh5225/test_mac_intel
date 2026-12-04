@@ -1,7 +1,7 @@
-name: Compare the exact combined PE32 and RISC-V release to both predecessors on real x86 and six public architectures and the iced fork
+name: Measure disjoint AMD64 output prefix families on real PE32, SIMD, firmware, and six architectures with guarded full-record checks
 on:
   push:
-    branches: [codex/riscv-pe32-full-panels]
+    branches: [codex/amd64-family-complete-domain]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-pe32-full-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: amd64-family-complete-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
