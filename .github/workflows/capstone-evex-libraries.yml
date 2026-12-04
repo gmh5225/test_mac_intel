@@ -1,7 +1,7 @@
-name: Compare cursor and name-table output for EVEX rounding on real scalar, vector, i386 and PE32 inputs
+name: Measure hexadecimal pairs and compressed EVEX displacement spelling on real code with native path counters
 on:
   push:
-    branches: [codex/rounded-real-formatters]
+    branches: [codex/evex-displacement-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: rounded-real-formatters-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: evex-displacement-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

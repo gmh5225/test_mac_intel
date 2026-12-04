@@ -1,46 +1,42 @@
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index fc001f5e8a3dd70a1f999f81e0083f906f0a4e3e..036febb6e128c8f2c61ece4ec07d0ad13c7ffc7f 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -19,7 +19,9 @@
- #define X86_FIXED_VEX2 writeVex2Output64
- #include "X86SimpleOutput.h"
- #include "X86GenSimpleOutput.inc"
-+#define X86_AMD64_VECTOR_NAMES
- #include "X86VectorRegisterOutput.h"
-+#undef X86_AMD64_VECTOR_NAMES
- #define X86_MEMORY_IMMEDIATE writeMemoryImmediate64
- #define X86_IMMEDIATE_WIDE 1
- #include "X86MemoryOutputImpl.h"
-diff --git a/arch/X86/X86VectorRegisterWriter.h b/arch/X86/X86VectorRegisterWriter.h
-index ff103bad007150476aaa717f021a0c43f81abf2a..6cb8259de3ebf1d25fc0c6f6f675c2a4dbfd5b41 100644
---- a/arch/X86/X86VectorRegisterWriter.h
-+++ b/arch/X86/X86VectorRegisterWriter.h
-@@ -7,15 +7,24 @@
- static char *writeVectorRegister(char *out, unsigned length_code,
- 				 unsigned number)
- {
--#ifdef X86_VEX_MEMORY_REGISTER_NAMES
--	/* Copy the last four bytes of the VEX register name. For a
-+#if defined(X86_VEX_MEMORY_REGISTER_NAMES) || defined(X86_AMD64_VECTOR_NAMES)
-+	/* Copy the last four bytes of the vector register name. For a
- 	 * single digit, the width letter replaces the leading space. */
- 	static const char tails[] =
- 		" mm0 mm1 mm2 mm3 mm4 mm5 mm6 mm7"
--		" mm8 mm9mm10mm11mm12mm13mm14mm15";
-+		" mm8 mm9mm10mm11mm12mm13mm14mm15"
-+#ifdef X86_AMD64_VECTOR_NAMES
-+		"mm16mm17mm18mm19mm20mm21mm22mm23"
-+		"mm24mm25mm26mm27mm28mm29mm30mm31"
-+#endif
-+		;
- 	const unsigned two_digits = number >= 10;
- 	memcpy(out + two_digits, tails + 4 * number, 4);
-+#ifdef X86_AMD64_VECTOR_NAMES
-+	out[0] = "xyz"[length_code];
-+#else
- 	out[0] = "xy"[length_code];
-+#endif
- 	return out + 4 + two_digits;
- #else
- 	*out++ = "xyz"[length_code];
+diff --git a/arch/X86/X86EvexMemoryRecord.h b/arch/X86/X86EvexMemoryRecord.h
+index 8ce472446c495845c534a71afd207bdad73d6789..67780e9aee38a03d8716506691d0a6df3099e696 100644
+--- a/arch/X86/X86EvexMemoryRecord.h
++++ b/arch/X86/X86EvexMemoryRecord.h
+@@ -9,6 +9,25 @@
+ 
+ #include "X86EvexMemoryTables.h"
+ 
++/* A compressed displacement in these vector moves is a multiple of 16
++ * in [-8192, 8128]. Its low hexadecimal digit is always zero. */
++static inline char *writeEvexCompressedDisp(char *out, int32_t disp)
++{
++	if (!disp)
++		return out;
++	static const char digits[] = "0123456789abcdef";
++	const unsigned upper = (unsigned)(disp < 0 ? -disp : disp) >> 4;
++	memcpy(out, disp < 0 ? " - 0x" : " + 0x", 5);
++	out += 5;
++	if (upper >= 0x100)
++		*out++ = digits[upper >> 8];
++	if (upper >= 0x10)
++		*out++ = digits[(upper >> 4) & 15];
++	*out++ = digits[upper & 15];
++	*out++ = '0';
++	return out;
++}
++
+ /* Both paths use the same record and full-vector disp8 tuple. The fallback
+  * additionally admits SIB encodings with a real index and a base register. */
+ #ifdef X86_EVEX_INDEXED_SIB
+@@ -95,7 +114,10 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 	}
+ 	if (index)
+ 		out = X86_writeScaledIndex(out, index, scale_bits);
+-	out = X86_writeDisplacement(out, displacement);
++	if (disp_size == 1)
++		out = writeEvexCompressedDisp(out, displacement);
++	else if (disp_size)
++		out = X86_writeDisplacement(out, displacement);
+ 	*out++ = ']';
+ 	if (store) {
+ 		memcpy(out, ", ", 2);

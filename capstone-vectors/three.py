@@ -20,7 +20,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':ref=objs
         assert set(ref)==set(objs)
         delta=sorted(n for n in objs if objs[n]!=ref[n])
-        assert all(n.startswith('X86') for n in delta) and ((not delta) if tag=='base' else 'X86Sse64Output.c.o' in delta),(tag,delta)
+        expect={'base':[],'entry':['X86EvexMemoryOutput.c.o'],'records':['X86EvexMemoryOutput.c.o','X86VectorFallback64.c.o']}
+        assert delta==expect[tag],(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -38,8 +39,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('loaded-'+tag,layout)
         exe=w/'escaped-domain'
         run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include','-I',base/'tests/unit',r/'edges.c',lib,'-lm','-o',exe)
-        count=int(get(exe));assert count==2719920;save('domain-'+tag,dict(comparisons=count))
+        count=int(get(exe));assert count==3294720;save('domain-'+tag,dict(comparisons=count))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+        if tag=='base':
+            from admissions import measure as verify_admission
+            verify_admission(r,w,base,build,lib,flags,save,cases)
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     original_cases=dict(cases)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
@@ -76,10 +80,16 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 j=blk.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);j[0]+=v[0];j[1]+=v[1]
             blocks.append(blk)
         obs[key]=dict(reps=reps,blocks=blocks);save('timings',obs)
+    for mode in (1,2):
+        _,raw,_,bits=cases['libmvec-amd64/'+str(mode)]
+        for label in ('low','high'):
+            ix=w/('evex-'+label+'-'+str(mode)+'.tsv')
+            assert ix.is_file()
+            cases['libmvec-evex-'+label+'/'+str(mode)]=(mode,raw,ix,bits)
     for key,(mode,f,ix,bits) in cases.items():
         if not mode:continue
         time('score/'+key,'score',['private','fast','capstone'],lambda engine,n:[engine,str(mode),str(n),f,ix,bits])
         if key.rsplit('/',1)[0] in ('libmvec-amd64','putty-32-0.85','jpeg-avx2-i386'):
             time('att/'+key,'att',['private','capstone'],lambda engine,n:[engine,str(mode),str(n),f,ix,bits])
-    assert len(obs)==32 and len(panels)==4
+    assert len(obs)==36 and len(panels)==4
     save('complete',dict(complete=True,source=src,isa=isa,images=images,cases=len(obs),iced=m['iced_revision']))

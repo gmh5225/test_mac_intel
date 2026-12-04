@@ -1,78 +1,12 @@
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..fc001f5e8a3dd70a1f999f81e0083f906f0a4e3e 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -234,15 +234,12 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
- 				  ((~flags >> 3) & 15) |
- 					  ((~(unsigned)code[3] & 8) << 1),
- 				  (code[5] & 7) | ((rxb & 3) << 3) };
--	writeVectorRegisters(code, insn, insn_size, &evex_rounded_rows[index],
--			     4, 2, 0x40 | (w << 3) | rxb, 2, regs, 3);
-+	char *end = writeVectorRegisterRecord(code, insn, insn_size,
-+					     &evex_rounded_rows[index], 4, 2,
-+					     0x40 | (w << 3) | rxb, 2, regs, 3);
- 	static const char suffix[][11] = { ", {rn-sae}", ", {rd-sae}",
- 					   ", {ru-sae}", ", {rz-sae}" };
--	/* Three ZMM names and two separators take 16 bytes plus a digit
--	 * for each two-digit register number. */
--	const unsigned end =
--		16 + (regs[0] >= 10) + (regs[1] >= 10) + (regs[2] >= 10);
--	memcpy(insn->op_str + end, suffix[rc], sizeof(suffix[rc]));
-+	memcpy(end, suffix[rc], sizeof(suffix[rc]));
- 	if (insn->detail) {
- 		static const x86_avx_rm modes[] = { X86_AVX_RM_RN,
- 						    X86_AVX_RM_RD,
-diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
-index 78aa02ca7b367f619329547aec6bfe2b768c3a0b..1387db80dbfb126c407671ffc1f8574eb6ff75ba 100644
---- a/arch/X86/X86VectorRegisterOutput.h
-+++ b/arch/X86/X86VectorRegisterOutput.h
-@@ -33,7 +33,8 @@ static inline void setVectorRegisterOperand(cs_x86_op *op,
- }
- #endif
- 
--static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
-+/* Return the first free byte so a caller can append a decorator. */
-+static char *writeVectorRegisterRecord(const uint8_t *code, cs_insn *insn,
- 				 uint16_t *insn_size,
- 				 const struct VectorOutputRow *row,
- 				 unsigned prefix, unsigned ll, unsigned rex,
-@@ -71,14 +72,14 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
- 		memcpy(out, ", ", 2);
- 		out += 2;
- 		if (value <= HEX_THRESHOLD) {
--			*out = (char)('0' + value);
-+			*out++ = (char)('0' + value);
- 		} else {
- 			static const char digits[] = "0123456789abcdef";
- 			memcpy(out, "0x", 2);
- 			out += 2;
- 			if (value >= 16)
- 				*out++ = digits[value >> 4];
--			*out = digits[value & 15];
-+			*out++ = digits[value & 15];
- 		}
- 	}
- #endif
-@@ -124,9 +125,21 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
- #ifdef X86_VECTOR_REGISTER_TOKENS
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, code[prefix + 2]);
-+		out = writeUnsignedImmediate(out + 2, code[prefix + 2]);
- 	}
- #endif
-+	return out;
-+}
-+
-+static inline bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
-+				 uint16_t *insn_size,
-+				 const struct VectorOutputRow *row,
-+				 unsigned prefix, unsigned ll, unsigned rex,
-+				 unsigned first_ll, const unsigned *regs,
-+				 unsigned reg_count)
-+{
-+	writeVectorRegisterRecord(code, insn, insn_size, row, prefix, ll, rex,
-+				  first_ll, regs, reg_count);
- 	return true;
- }
- 
+diff --git a/arch/X86/X86EvexMemoryOutput.c b/arch/X86/X86EvexMemoryOutput.c
+index a1f7b2e8381bd3f9babb6cf11f5dfed6c2048f7c..87e055120c8b30c25225f1f4c4a3fd1e78ccb014 100644
+--- a/arch/X86/X86EvexMemoryOutput.c
++++ b/arch/X86/X86EvexMemoryOutput.c
+@@ -21,6 +21,7 @@
+  * the writer's section before including its canonical definition. */
+ static inline char *
+ X86_writeDisplacement(char *out, int32_t displacement) X86_EVEX_MEMORY_CODE;
++#define X86_VEX_HEX_BYTE_PAIRS
+ #include "X86SimpleOutput.h"
+ #ifdef CAPSTONE_X86_EVEX_MEMORY_OUTPUT
+ #include "X86EvexMemoryTables.h"
