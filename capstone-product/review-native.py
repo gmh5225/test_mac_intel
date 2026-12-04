@@ -17,10 +17,9 @@ for h in sorted((p/'native').iterdir()):
     assert q['samples']==len(inputs)==14 and q['records']==len(records['base'])==69 and q['tests']>=43 and all(records[k]==records['base'] for k in stages)
     assert q['isa'] in ('aarch64','x86_64') and all(len(t)==int(q['isa']=='aarch64') for t in q['skipped'].values())
     im=q['images'];assert im['base']['changed']==[]
-    assert im['base']==im['miss']
-    assert im['classified']['changed']==['SStream.c.o']
     for tag in stages:
-        if q['isa']=='x86_64':assert list(rd(h/('disassembly-'+tag+'.json')))==['printUInt32Bang']
+        if tag!='base':assert im[tag]['changed']==['X86Mapping.c.o']
+        if q['isa']=='x86_64':assert set(rd(h/('disassembly-'+tag+'.json')))=={'X86_reg_access'}
     fast={tag:rd(h/('riscv-tests-'+tag+'.json')) for tag in stages}
     assert all(t==fast['base'] for t in fast.values()) and len(fast['base'])>=15
     q['riscv_tests']=fast['base']

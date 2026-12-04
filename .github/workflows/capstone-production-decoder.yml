@@ -1,7 +1,7 @@
-name: Verify full-width prefixed number formatting in production NeverD builds with current LLVM source on x86 and ARM64
+name: Verify leading register access in production NeverD on real ELF and PE binaries with current source for LLVM
 on:
   push:
-    branches: [codex/neverd-prefixed-number]
+    branches: [codex/neverd-register-prefix]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-prefixed-number-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-register-prefix-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

@@ -1,36 +1,55 @@
-diff --git a/SStream.c b/SStream.c
-index 5d387fb08210463904962d68e2030c236cd868e6..c4e90348673621993ce25abf08be96b9836609cc 100644
---- a/SStream.c
-+++ b/SStream.c
-@@ -640,6 +640,31 @@ void printUInt32Bang(SStream *ss, uint32_t val)
- {
- 	assert(ss);
- 	SSTREAM_RETURN_IF_CLOSED(ss);
-+#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-+	!defined(_WIN32_WCE) && HEX_THRESHOLD == 9
-+	/* Without operand markup the prefix and magnitude form one string. */
-+	if (cs_vsnprintf == cs_default_vsnprintf &&
-+	    !(ss->markup_stream && ss->prefixed_by_markup) &&
-+	    ss->index < sizeof(ss->buffer) - 1) {
-+		char number[sizeof("#0xffffffff") - 1];
-+		char *end = number + sizeof(number);
-+		char *out = end;
-+		if (val <= HEX_THRESHOLD) {
-+			*--out = (char)('0' + val);
-+		} else {
-+			do {
-+				*--out = "0123456789abcdef"[val & 15];
-+				val >>= 4;
-+			} while (val);
-+			*--out = 'x';
-+			*--out = '0';
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 91e5d64b9bede02210563995508c244712375e71..7a4890d1b29d7de66fb8814bc79cf46d89325ec8 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12025,20 +12025,38 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 	read_count = insn->detail->regs_read_count;
+ 	write_count = insn->detail->regs_write_count;
+ 
+-	// implicit registers
+-	if (read_count == 1)
+-		regs_read[0] = insn->detail->regs_read[0];
+-	else if (read_count != 0)
+-		memcpy(regs_read, insn->detail->regs_read,
+-		       read_count * sizeof(insn->detail->regs_read[0]));
+-	if (write_count == 1)
+-		regs_write[0] = insn->detail->regs_write[0];
+-	else if (write_count != 0)
+-		memcpy(regs_write, insn->detail->regs_write,
+-		       write_count * sizeof(insn->detail->regs_write[0]));
++	/* The first explicit register cannot duplicate an empty implicit list. */
++	const cs_x86_op *first = x86->operands;
++	i = 0;
++	if (!read_count && !write_count && x86->op_count &&
++	    first->type == X86_OP_REG) {
++		if (first->access & CS_AC_READ)
++			regs_read[read_count++] = first->reg;
++		if (first->access & CS_AC_WRITE)
++			regs_write[write_count++] = first->reg;
++		i = 1;
++		if (x86->op_count > 1 && first[1].type == X86_OP_REG &&
++		    first[1].access == CS_AC_READ) {
++			if (!read_count || regs_read[0] != first[1].reg)
++				regs_read[read_count++] = first[1].reg;
++			i = 2;
 +		}
-+		*--out = '#';
-+		SStream_concat_raw(ss, out, (size_t)(end - out));
-+		return;
++	} else {
++		// implicit registers
++		if (read_count == 1)
++			regs_read[0] = insn->detail->regs_read[0];
++		else if (read_count != 0)
++			memcpy(regs_read, insn->detail->regs_read,
++			       read_count * sizeof(insn->detail->regs_read[0]));
++		if (write_count == 1)
++			regs_write[0] = insn->detail->regs_write[0];
++		else if (write_count != 0)
++			memcpy(regs_write, insn->detail->regs_write,
++			       write_count * sizeof(insn->detail->regs_write[0]));
 +	}
-+#endif
- 	SStream_concat1(ss, '#');
- 	printUInt32(ss, val);
- }
+ 
+ 	// explicit registers
+-	for (i = 0; i < x86->op_count; i++) {
++	for (; i < x86->op_count; i++) {
+ 		cs_x86_op *op = &(x86->operands[i]);
+ 		switch ((int)op->type) {
+ 		case X86_OP_REG:
