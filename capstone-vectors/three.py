@@ -20,12 +20,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        extra='SStreamPrefixedImmediate.c.o'
-        required={'base':[],'entry':['X86Sse64Output.c.o','X86Vex32Output.c.o'],'records':['AArch64InstPrinter.c.o',extra]}
-        assert set(objs)==(set(ref)|{extra} if tag=='records' else set(ref))
-        delta=sorted(n for n in objs if objs[n]!=ref.get(n));assert delta==required[tag],(tag,delta)
-        if tag=='records':
-            members=get('ar','t',lib).splitlines();assert members.index(extra)>members.index('X86ATTRegisterOutput.c.o')
+        required={'base': [], 'entry': ['X86Sse64Output.c.o', 'X86Vex3MemoryOutput.c.o'], 'records': ['X86Sse64Output.c.o', 'X86VectorFallback64.c.o', 'X86Vex3MemoryOutput.c.o']}
+        assert set(ref)==set(objs)
+        delta=sorted(n for n in objs if objs[n]!=ref[n]);assert delta==required[tag],(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -35,14 +32,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
-        obj=w/'stream-writer.o';member=extra if tag=='records' else 'SStream.c.o'
-        obj.write_bytes(sp.check_output(['ar','p',lib,member]))
-        f='SStream_concatUImm32' if tag=='records' else 'printUInt32Bang'
-        asm=get('objdump','-dwr','--disassemble='+f,obj);assert '<'+f+'>:' in asm
-        save('code-'+tag+'-'+f,dict(sha=sha(obj),lines=asm.splitlines()));obj.unlink()
-        run('clang','-std=c11','-O2','-I',base,'-I',base/'include',r/'memory-test.c',lib,'-lm','-o',w/'memory-edges')
-        count=int(get(w/'memory-edges'));assert count==221788
-        save('memory-edges-'+tag,dict(comparisons=count))
         layout={}
         for stem in ('score','att','api'):
             with (w/(stem+'-'+tag)).open('rb') as fd:
@@ -54,13 +43,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 layout[stem]=dict(sections=sections,symbols=symbols)
         save('loaded-'+tag,layout)
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-    exe=w/'aarch64-operands';run('clang','-std=c11','-O2','-Werror','-I',base/'include',r/'aarch64-operands.c','-ldl','-o',exe)
-    expected=json.loads((r/'aarch64-expected.json').read_bytes());verified={}
+    exe=w/'vex3-edges';run('clang++','-std=c++17','-O2','-I',base/'include',r/'vex3-edges.cpp','-ldl','-o',exe)
+    outputs={}
     for tag in ('entry','records'):
         rows=list(map(int,get(exe,w/'base.so',w/(tag+'.so')).split()))
-        assert len(rows)==5 and rows[0]==expected[tag][0] and rows[1:3]==expected[tag][1:3] and rows[3]>rows[4]>0,(tag,rows)
-        verified[tag]=rows
-    save('aarch64-validation',verified)
+        assert rows[0]==8388608 and 0<rows[2]<rows[1]<rows[0]
+        outputs[tag]=rows
+    assert outputs['entry']==outputs['records'];save('vex3-edges',outputs)
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}

@@ -1,57 +1,74 @@
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..5b6c11946fd04b120983e4a87c6b771a67856217 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -159,19 +159,23 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
- 	}
- 	if (primary != 0x0f) {
- 		const uint8_t mr = code[has_rex + 1];
--		if ((primary & 0xfe) != 0xc6 || mr >= 0xc0 || (mr & 0x38) ||
-+		const bool test = primary == 0xf6;
-+		if ((!test && (primary & 0xfe) != 0xc6) || mr >= 0xc0 ||
-+		    (mr & 0x38) ||
- 		    X86_OUTPUT_UNSUPPORTED(handle, false))
- 			return false;
- 		const unsigned prefix_class =
- 			has_rex ? ((code[0] & 8) ? 2 : 1) : 0;
--		/* The MOV store row carries its operand width and access. */
-+		/* The register TEST or MOV row supplies flags, access and width.
-+		 * The memory writer supplies the address and encoded immediate. */
-+		const unsigned register_opcode = test ? 0x84 : 0x88 | (primary & 1);
- #ifdef X86_AMD64_MODRM_PLANS
- 		const unsigned row =
--			(x86_amd64_modrm_plans[prefix_class][0x88 | (primary & 1)] &
-+			(x86_amd64_modrm_plans[prefix_class][register_opcode] &
- 			 X86_SCALAR_PLAN_MASK) >> 2;
- #else
- 		const unsigned row = x86_simple_plans[1][prefix_class]
--						     [0x88 | (primary & 1)] >>
-+						     [register_opcode] >>
- 				     2;
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index e59e07853a5dffc83f5552c0fee36649419c352f..7c2a1a728954c86ec8c2ab843ed62a4f80ce766d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1204,6 +1204,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
++        set_property(SOURCE arch/X86/X86Sse64Output.c arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ADMITTED_VEX3_BASE>")
+         set_property(SOURCE arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_SIB_TRANSFERS>")
+         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..1896eaca4ed37840f24fa9275bc3b8da360d17a1 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -89,6 +89,14 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
+ 		      bool wide);
+ 
++#ifdef X86_ADMITTED_VEX3_BASE
++/* The fixed AMD64 reader has checked Intel output options, the complete
++ * VEX3 memory ModR/M and the absence of a SIB. */
++CAPSTONE_INTERNAL bool X86_writeVex3Base64(
++	const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length,
++	const struct X86SimpleRegister *regs);
++#endif
++
+ /* The caller has identified a VEX prefix in the fixed-mode iterator. */
+ CAPSTONE_INTERNAL bool
+ X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 643d6ae35fcf03d84a41b60b3b5615303f737c78..46cbafcca01acf1e3a8033956212a07129e8070a 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -137,6 +137,15 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 
+ 	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
+ 		if (plan == X86_PLAN_VECTOR) {
++#ifdef X86_ADMITTED_VEX3_BASE
++			/* The primary VEX3 memory writer accepts indexed addresses.
++			 * A non-SIB address belongs to the base-memory writer. */
++			if (code[0] == 0xc4 && size >= 5 && code[4] < 0xc0 &&
++			    (code[4] & 7) != 4)
++				return X86_writeVex3Base64(code, size, insn,
++							   insn_size,
++							   x86_simple_registers[3]);
++#endif
+ #ifdef X86_FIXED_VEX2
+ 			if (code[0] == 0xc5)
+ 				return X86_FIXED_VEX2(handle, code, size, insn,
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+index 24140e39f9a70b8c6c1fc30c892ed85d85c137fd..c2889f60867ee0f3341f66581bc1cd16220eefb8 100644
+--- a/arch/X86/X86Vex3MemoryOutput.c
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -21,6 +21,17 @@
+ #include "X86VexIndexedMemory.h"
  #endif
- 		return writeMemoryImmediate64(code, size, insn, insn_size,
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 175b7dd01c5355f183c4b58c3330f124b7dcb767..596d623cdebec5ac68b28e6093c014a60895c7bb 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -172,8 +172,9 @@ static bool writeExtend32(const uint8_t *code, size_t size, cs_insn *insn,
- static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- 			       size_t size, cs_insn *insn, uint16_t *insn_size)
- {
--	/* C4/C5 introduce VEX. The /0 forms of C6/C7 encode MOV r/m, immediate. */
--	if ((code[0] & 0xfc) != 0xc4)
-+	/* C4/C5 introduce VEX. The /0 forms below encode MOV or TEST. */
-+	const bool test = code[0] == 0xf6;
-+	if (!test && (code[0] & 0xfc) != 0xc4)
- 		return code[0] == 0x0f && size >= 3 &&
- 		       (code[1] & 0xf6) == 0xb6 &&
- 		       !X86_OUTPUT_UNSUPPORTED(handle, false) &&
-@@ -183,7 +184,7 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- 	if (code[0] & 2) {
- 		if (size < 2 || code[1] >= 0xc0 || (code[1] & 0x38))
- 			return false;
--		const unsigned opcode = 0x88 | (code[0] & 1);
-+		const unsigned opcode = test ? 0x84 : 0x88 | (code[0] & 1);
- #ifdef X86_I386_MODRM_PLANS
- 		const unsigned row = (x86_i386_modrm_plans[0][opcode] &
- 				      X86_SCALAR_PLAN_MASK) >> 2;
+ 
++#ifdef X86_ADMITTED_VEX3_BASE
++bool X86_writeVex3Base64(const uint8_t *code, size_t size, cs_insn *insn,
++			 uint16_t *length, const struct X86SimpleRegister *regs)
++{
++	/* The aligned indexed-load row requires a SIB. */
++	if ((code[1] & 31) == 1 && code[3] == 0x28)
++		return false;
++	return writeVexBaseMemory(code, size, 3, insn, length, regs);
++}
++#endif
++
+ /* The fixed AMD64 iterator has already declined this two-byte VEX prefix.
+  * Reuse the generated arithmetic records and the same address reader as VEX3. */
+ static inline bool writeVex2MemoryMiss(cs_struct *handle, const uint8_t *code,
