@@ -95,8 +95,7 @@ try:
         objects={k:sha(sp.check_output(['ar','p',lib,k])) for k in members}
         if stage=='base':base_objects=objects
         changed=sorted(k for k in objects if objects[k]!=base_objects.get(k))
-        extra={'X86EscapedGpr64.c.o'} if stage=='gpr-both' else set()
-        assert objects.keys()==base_objects.keys()|extra
+        assert objects.keys()==base_objects.keys()
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
         assert changed==expected[stage],(stage,images[stage])
@@ -115,7 +114,7 @@ try:
     isa=platform.machine()
     if isa in ('x86_64','aarch64'):
         os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-        fixed=FixedProgram(w,'product',save)
+        fixed=FixedProgram(w,'product',save,stages)
         def timed(tag,c,mode,reps):
             val=list(map(int,get('setarch',isa,'-R',fixed.select(tag),*args(c,mode,reps),env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
             assert len(val)==6 and min(val[0],val[-1])>0

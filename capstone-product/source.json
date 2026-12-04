@@ -22,11 +22,6 @@
       "commit": "137fd8e9ca3741a581fa0faa7383cffc749bb1ec",
       "tree": "d80d79295b1835d40891bbaf31d4ad26bd6e5d82",
       "sha256": "098b0eb405a0986b08f0c3f9642fab9593ffa38c07e55d3b4915f2968d47b50d"
-    },
-    "gpr-both": {
-      "commit": "420e6ba5a358a81113a4bc7d86c5402575a563ca",
-      "tree": "872b082090e941e4d0ecfe75393522a47791de97",
-      "sha256": "233c2e3aaaf091a369f541bcf748a38d2efbe6d9ab33db4aef4dafac9709fab7"
     }
   }
 }

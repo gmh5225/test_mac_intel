@@ -8,10 +8,5 @@
   ],
   "gpr-i386": [
     "X86MemoryFallback32.c.o"
-  ],
-  "gpr-both": [
-    "X86EscapedGpr64.c.o",
-    "X86MemoryFallback32.c.o",
-    "X86VectorFallback64.c.o"
   ]
 }

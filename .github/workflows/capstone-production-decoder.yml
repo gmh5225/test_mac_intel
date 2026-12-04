@@ -1,7 +1,7 @@
-name: Measure SME spelling and x86 register output on 28 real programs in source-built NeverD
+name: Validate register writers and SME spelling in NeverD after exercising the exact timing selector
 on:
   push:
-    branches: [codex/product-spelling-and-registers]
+    branches: [codex/source-product-controls]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -52,6 +52,7 @@ jobs:
         run: |
           cd capstone-product
           "$RUNNER_TEMP/capstone-product-venv/bin/python" -c "import corpus, avx_corpus, load_ssl, frozen_ssl64, fixed_program, writer_layout"
+          "$RUNNER_TEMP/capstone-product-venv/bin/python" -B preflight.py
       - name: Initialize source dependencies
         working-directory: neverd
         run: |
@@ -77,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: product-spelling-and-registers-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: source-product-controls-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

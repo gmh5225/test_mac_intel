@@ -2,7 +2,7 @@ from pathlib import Path
 import json,statistics
 p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());r=rd(p/'native-run.json');s=rd(p/'source.json')
 assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};cmp={};stages=list(s['variants']);groups=[('base','sme-shared'),('base','sme-local'),('sme-shared','sme-local'),('base','gpr-i386'),('base','gpr-both'),('gpr-i386','gpr-both')]
+hosts={};cmp={};stages=list(s['variants']);groups=[('base','sme-shared'),('base','sme-local'),('sme-shared','sme-local'),('base','gpr-i386')]
 def compare(blocks,old,new):
     vals=[];sign=[]
     for i in (0,1):
