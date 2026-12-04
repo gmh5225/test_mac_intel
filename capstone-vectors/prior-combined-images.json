@@ -1,12 +1,13 @@
 {
-  "archive": "4a04bb978252bda15b78e87a322bc6f4ac25a970a396eaa89eb257dca51eb71f",
-  "tree": "4ef25ffbdaf00c9d40ebe7c60a60f2d04c54df07",
+  "archive": "f48831be89cf50f93b7204241d3dce485ce508c8bf0505f162da2799993c640e",
+  "tree": "3bceb04f379b099febfb4e49792a899069a3513c",
   "changed": [
     "X86AbsoluteRead32.c.o",
     "X86MemoryFallback32.c.o",
-    "X86RegisterFallback32.c.o"
+    "X86RegisterFallback32.c.o",
+    "X86Vex32Output.c.o"
   ],
-  "score": "bd112f19a0f7dc6586eed5c31688a27fdd4af164f0bd16cc7ed018be552e8786",
-  "att": "97a91eb1e7397a33661b99d2885d5b97f2839015647a45c7dc602dbdf8f18c05",
+  "score": "b249ae47de756fdd530005fa9c204bc9a94a95dfdcc8d6e5863d50635247eaee",
+  "att": "a960544735eaed7c3b0bfe070b9785594e05aad1a3253b05e4f6a1329d31a867",
   "api": "2366c360e7cc62b3a63d5aab729fe7ae3856b55adc0f1e7fdfcfd90ffeedba82"
 }

@@ -2,7 +2,7 @@ from pathlib import Path
 from collections import Counter,defaultdict
 import json,statistics
 p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());run=rd(p/'native-run.json');s=rd(p/'source.json');assert run['conclusion']=='success' and run['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};paired={phase:{} for phase in ("base/entry","base/records")}
+hosts={};paired={phase:{} for phase in ("base/entry","base/records","entry/records")}
 def compare(blocks,left,right,expected=17):
     bands=[]
     for a in ('','-copy'):
@@ -23,12 +23,14 @@ for h in (p/'native').iterdir():
     assert rd(h/'absolute-mutation.json')['code']==3
     opts=rd(h/'split-validation.json');assert all(z['records']==28375 and z['callback_events']==6 and z['reentrant_details'] for z in opts.values())
     prior=rd(p/'measured-stages.json')
-    assert all(all(q['images'][tag][k]==prior[tag][k] for k in ('archive','score','att','api','changed')) for tag in s)
+    assert all(all(q['images'][tag][k]==prior[tag][k] for k in ('archive','score','att','api','changed')) for tag in prior)
+    transitions={tag:rd(h/('transitions-'+tag+'.json'))['records'] for tag in s}
+    assert all(v==transitions['base'] for v in transitions.values()) and len(transitions['base'])==2
     tt=pe
     for phase,results in paired.items():
         for k,row in tt.items():
             results.setdefault(k,{})[h.name]=compare(row['blocks'],*phase.split('/'),19)
-    hosts[h.name]=dict(extension_records=ext,images=q["images"],cleanup=clean)
+    hosts[h.name]=dict(live_option_changes=transitions,extension_records=ext,images=q["images"],cleanup=clean)
 assert len({json.dumps(h['images'],sort_keys=True) for h in hosts.values()})==1
 assert len(hosts)==2 and len({json.dumps(h['extension_records'],sort_keys=True) for h in hosts.values()})==1
 out={phase:{label:[k for k,row in rows.items() if all(v['direction']==sign for v in row.values())] for label,sign in (('gains',1),('losses',-1))} for phase,rows in paired.items()}

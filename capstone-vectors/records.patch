@@ -1,33 +1,120 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index b2a2bbd6ea6fe0e04145a16b8f43a57468c437e2..44e89c0644401267d3acacb9829c9e15e128135c 100644
+index 44e89c0644401267d3acacb9829c9e15e128135c..839cf9c435fd557e0af20e95050892d84df80210 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1207,6 +1207,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1207,8 +1207,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
              set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
                  COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SSE_MEMORY>")
-+            set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ATT_PUBLIC_ITERATOR>")
+-            set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
+-                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ATT_PUBLIC_ITERATOR>")
++            add_compile_definitions("$<$<CONFIG:Release>:X86_SELECT_I386_TEXT>")
              set(capstone_i386_absolute_source "$<$<CONFIG:Release>:arch/X86/X86AbsoluteRead32.c>")
              set_property(SOURCE arch/X86/X86RegisterFallback32.c arch/X86/X86AbsoluteRead32.c APPEND PROPERTY
                  COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ABSOLUTE_READ>")
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 175b7dd01c5355f183c4b58c3330f124b7dcb767..0956d9b097e3bef44aa28ce63271152129169b15 100644
+index 0956d9b097e3bef44aa28ce63271152129169b15..cb7c882762388fefce7dfc774f8712b8cd553869 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
-@@ -242,8 +242,14 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
+@@ -241,15 +241,16 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
+ {
  #ifdef CS_DECODE_TRY_OUTPUT
  	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++#ifdef X86_SELECT_I386_TEXT
++	if (handle && handle->i386_text_route == CS_I386_FIXED_TEXT)
++		return cs_disasm_iter_core(ud, code, size, address, insn);
++	if (handle && handle->i386_text_route == CS_I386_ATT_TEXT)
++		return cs_disasm_iter(ud, code, size, address, insn);
++#else
  	if (handle && handle->arch == CS_ARCH_X86 &&
--	    handle->mode == CS_MODE_32 && !handle->no_text)
-+	    handle->mode == CS_MODE_32 && !handle->no_text) {
-+#ifdef X86_I386_ATT_PUBLIC_ITERATOR
-+		/* The fixed output writers use Intel operand order. */
-+		if (handle->syntax == CS_OPT_SYNTAX_ATT)
-+			return cs_disasm_iter(ud, code, size, address, insn);
-+#endif
+-	    handle->mode == CS_MODE_32 && !handle->no_text) {
+-#ifdef X86_I386_ATT_PUBLIC_ITERATOR
+-		/* The fixed output writers use Intel operand order. */
+-		if (handle->syntax == CS_OPT_SYNTAX_ATT)
+-			return cs_disasm_iter(ud, code, size, address, insn);
+-#endif
++	    handle->mode == CS_MODE_32 && !handle->no_text)
  		return cs_disasm_iter_core(ud, code, size, address, insn);
-+	}
+-	}
++#endif
  #endif
  	return X86_disasmIter(ud, code, size, address, insn);
  }
+diff --git a/cs.c b/cs.c
+index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..4439e12a94d839574650473f5ab5178de86c4779 100644
+--- a/cs.c
++++ b/cs.c
+@@ -856,7 +856,7 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
+ 	}
+ }
+ 
+-#ifdef CS_X86_SHARED_ITERATOR
++#if defined(CS_X86_SHARED_ITERATOR) || defined(X86_SELECT_I386_TEXT)
+ static void select_iter_record(cs_struct *handle);
+ #else
+ #define select_iter_record(handle) ((void)0)
+@@ -984,11 +984,20 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
+ 
+ #include "cs_disasm_internal.h"
+ 
+-#ifdef CS_X86_SHARED_ITERATOR
+-/* The public iterator uses the same output route until an option changes.
++#if defined(CS_X86_SHARED_ITERATOR) || defined(X86_SELECT_I386_TEXT)
++/* The iterator uses the same output route until an option changes.
+  * The record reader owns operand checks and the iterator owns cursor updates. */
+ static void select_iter_record(cs_struct *handle)
+ {
++#ifdef X86_SELECT_I386_TEXT
++	handle->i386_text_route = CS_I386_OTHER;
++	if (handle->arch == CS_ARCH_X86 && handle->mode == CS_MODE_32 &&
++	    !handle->no_text)
++		handle->i386_text_route = handle->syntax == CS_OPT_SYNTAX_ATT ?
++						  CS_I386_ATT_TEXT :
++						  CS_I386_FIXED_TEXT;
++#endif
++#ifdef CS_X86_SHARED_ITERATOR
+ 	handle->iter_record = CS_ITER_FULL;
+ 	if (use_x86_scan(handle)) {
+ 		handle->iter_record = CS_ITER_SCAN;
+@@ -999,6 +1008,7 @@ static void select_iter_record(cs_struct *handle)
+ 		else if (handle->mode == CS_MODE_64)
+ 			handle->iter_record = CS_ITER_INTEL64;
+ 	}
++#endif
+ }
+ #endif
+ 
+@@ -1574,7 +1584,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
+ 		return CS_ERR_ARCH;
+ 
+ 	const cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
+-#ifdef CS_X86_SHARED_ITERATOR
++#if defined(CS_X86_SHARED_ITERATOR) || defined(X86_SELECT_I386_TEXT)
+ 	if (result == CS_ERR_OK && (type == CS_OPT_MODE || type == CS_OPT_SYNTAX))
+ 		select_iter_record(handle);
+ #endif
+diff --git a/cs_priv.h b/cs_priv.h
+index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..341a514a208163870080353c482ddad2726d2749 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -115,6 +115,10 @@ typedef struct insn_map {
+ enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
+ #endif
+ 
++#ifdef X86_SELECT_I386_TEXT
++enum { CS_I386_OTHER, CS_I386_FIXED_TEXT, CS_I386_ATT_TEXT };
++#endif
++
+ struct cs_struct {
+ 	cs_arch arch;
+ 	cs_mode mode;
+@@ -149,6 +153,9 @@ struct cs_struct {
+ 	bool no_text; // CS_OPT_TEXT is off: instructions are not printed
+ 	bool skipdata; // set this to True if we skip data when disassembling
+ 	uint8_t skipdata_size; // how many bytes to skip
++#ifdef X86_SELECT_I386_TEXT
++	uint8_t i386_text_route;
++#endif
+ #ifdef CS_X86_SHARED_ITERATOR
+ 	uint8_t iter_record;
+ #endif

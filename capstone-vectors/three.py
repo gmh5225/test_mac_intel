@@ -23,7 +23,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         extra={'X86AbsoluteRead32.c.o'} if tag!='base' else set()
         assert set(objs)==set(ref)|extra
         delta=sorted(extra|{n for n in ref if objs[n]!=ref[n]})
-        required={'base': [], 'entry': ['X86AbsoluteRead32.c.o', 'X86MemoryFallback32.c.o', 'X86RegisterFallback32.c.o'], 'records': ['X86AbsoluteRead32.c.o', 'X86MemoryFallback32.c.o', 'X86RegisterFallback32.c.o', 'X86Vex32Output.c.o']}
+        required={'base': [], 'entry': ['X86AbsoluteRead32.c.o', 'X86MemoryFallback32.c.o', 'X86RegisterFallback32.c.o', 'X86Vex32Output.c.o'], 'records': ['X86AbsoluteRead32.c.o', 'X86MemoryFallback32.c.o', 'X86RegisterFallback32.c.o', 'X86Vex32Output.c.o', 'cs.c.o']}
         assert delta==required[tag],(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
@@ -36,9 +36,16 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-        prev=json.loads((r/'measured-stages.json').read_bytes())[tag]
-        assert all(img[k]==prev[k] for k in ('archive','score','att','api','changed')),(tag,img,prev)
+        prev=json.loads((r/'measured-stages.json').read_bytes()).get(tag)
+        if prev:assert all(img[k]==prev[k] for k in ('archive','score','att','api','changed')),(tag,img,prev)
         if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
+        trans=w/('transitions-'+tag)
+        run('clang','-std=c11','-O2','-I',base/'include',r/'transitions.c',lib,'-lm','-o',trans)
+        fingerprints=[list(map(int,line.split())) for line in get(trans).splitlines()]
+        assert len(fingerprints)==2 and all(row[0]==slot and row[1]==1734 and row[2]>0 and row[3]==18207 for slot,row in enumerate(fingerprints)),(tag,fingerprints)
+        if tag=='base':option_truth=fingerprints
+        else:assert fingerprints==option_truth,(tag,fingerprints,option_truth)
+        save('transitions-'+tag,dict(records=fingerprints))
         layout={}
         for stem in ('score','att','api'):
             with (w/(stem+'-'+tag)).open('rb') as fd:

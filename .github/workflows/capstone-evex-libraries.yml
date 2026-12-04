@@ -1,7 +1,7 @@
-name: Verify PE32 Intel and AT&T routes on eleven complete application sections at current next
+name: Compare option-selected i386 printing against the previous dispatcher on complete PE32 modules
 on:
   push:
-    branches: [codex/pe32-att-holdout-current]
+    branches: [codex/pe32-cached-route-holdout]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-att-holdout-current-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-cached-route-holdout-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
