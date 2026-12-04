@@ -15,7 +15,7 @@ hosts={};rows={}
 for h in (p/'native').iterdir():
     q=rd(h/'complete.json');cl=rd(h/'cleanup.json');loc=rd(h/'placement.json');obs=rd(h/'native-placement.json')
     assert q['complete'] and q['source']==src and q['images']==ref['images'] and cl['removed'] and set(obs)==set(ref['cases'])
-    assert loc['padding']==1024 and all(loc['matching_addresses'].values()) and loc['changed_members']==['RISCVDisassembler.c.o']
+    assert loc['relocations']>0 and loc['padding']==1024 and all(loc['matching_addresses'].values()) and loc['changed_members']==['RISCVDisassembler.c.o']
     fixed=rd(h/'fixed-path-att.json')['verified']
     assert all(fixed[t]==fixed[t+'-copy'] for t in ('base','entry','records'))
     hosts[h.name]=dict(cleanup=cl,placement=loc)

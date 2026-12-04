@@ -39,10 +39,9 @@ def test(r,w,base,lib,ice,flags,save,cases,images):
     raw=w/'raw-object.o';name='RISCVDisassembler.c.o';patched=w/name
     raw.write_bytes(sp.check_output(['ar','p',lib,name]))
     with raw.open('rb') as stream:text=ELFFile(stream).get_section_by_name('.text').data()
-    data=w/'diagnostic-text';data.write_bytes(text+bytes([0x90])*delta)
-    sp.run(['objcopy','--update-section','.text='+str(data),raw,patched],check=True)
+    from extend import extend_text
+    relocations=extend_text(raw,patched,bytes([0x90])*delta)
     assert object_functions(raw)==object_functions(patched)
-    with patched.open('rb') as st:assert ELFFile(st).get_section_by_name('.text').data()==data.read_bytes()
     archive=w/'position-control.a';shutil.copyfile(lib,archive)
     sp.run(['ar','rD',archive,patched],check=True)
     names=sp.check_output(['ar','t',lib],text=True).splitlines()
@@ -55,9 +54,10 @@ def test(r,w,base,lib,ice,flags,save,cases,images):
     matched={k:layouts['base']['functions'][k][0]==v[0] for k,v in layouts['restored']['functions'].items()}
     sections={s:(v[0],layouts['raw']['sections'][s][0],layouts['restored']['sections'][s][0]) for s,v in layouts['base']['sections'].items() if s.startswith('.cs_x86') or s in ('.rodata','.text')}
     assert all(matched.values()) and all(a==c for a,b,c in sections.values()),(matched,sections)
+    save('layout-before-validation',dict(relocations=relocations,matched=matched,sections=sections))
     verify=w/'verified-reserved';sp.run(['clang','-O2','-I',base/'include',r/'reserved-control.c',archive,'-lm','-o',verify],check=True)
     sp.run([verify],check=True)
-    save('placement',dict(padding=delta,member=name,original_functions=len(object_functions(raw)),changed_members=same,layouts=layouts,matching_addresses=matched,section_addresses=sections))
+    save('placement',dict(relocations=relocations,padding=delta,member=name,original_functions=len(object_functions(raw)),changed_members=same,layouts=layouts,matching_addresses=matched,section_addresses=sections))
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     program=FixedProgram(w,'att',save);observations={}
     names=['base','base-copy','entry','entry-copy','records','records-copy']
