@@ -1,0 +1,38 @@
+{
+  "base": {
+    "archive": "7b13c49f42178b6ac92a70da5c97965b17962102821ef74b3102f4b36cd11ff0",
+    "tree": "36b29ab3a4cc182cfc19cff862074881bb99ad7f",
+    "changed": [],
+    "score": "e8df94b198dc102b69b3d27215754defc41df06b07746b6a9da969219b092757",
+    "att": "b6d77f7da9bfd6bb21bcf20f1814a4e8e9d3bc65a7a961c20a1f5a71dbca9453",
+    "api": "2366c360e7cc62b3a63d5aab729fe7ae3856b55adc0f1e7fdfcfd90ffeedba82"
+  },
+  "entry": {
+    "archive": "183443dd418796a49e2a03c7687fa03b2cd44928134c1ad80f44d29daf6319ab",
+    "tree": "4a02bed5dc7a27f54981290f3ae85531e49de214",
+    "changed": [
+      "X86ImmediateOutput.c.o",
+      "X86MemoryFallback32.c.o",
+      "X86MemoryOutput.c.o",
+      "X86OutputIterator.c.o",
+      "X86RegisterFallback32.c.o",
+      "X86Sse64Output.c.o",
+      "X86VectorFallback64.c.o",
+      "X86Vex32Output.c.o"
+    ],
+    "score": "4daab85b9fbc22528254c59a231de5a472b68b3a9cbe52968b4e5ef967673ef4",
+    "att": "4d508eb438bfcda91db9d2606e468a1cf4c42d8a67981d85d4f6219ff2b25560",
+    "api": "2366c360e7cc62b3a63d5aab729fe7ae3856b55adc0f1e7fdfcfd90ffeedba82"
+  },
+  "records": {
+    "archive": "26ee7d4b40a352cc90a6e0f926db45d3edd8a3e6615143971a02c3b1ea5a5ff2",
+    "tree": "7b18818223f0a22eb6cf7fce78be6b98936328e4",
+    "changed": [
+      "X86Sse64Output.c.o",
+      "X86VectorFallback64.c.o"
+    ],
+    "score": "30b85a1d7a1ce13e93fa2232abb46f984577093ed8cdcd94dde450d592e22263",
+    "att": "91dc8d5c9fa1dd2aaf876fc23f51f8de3e006fbb0b3f38f4ff2d623296ff0515",
+    "api": "2366c360e7cc62b3a63d5aab729fe7ae3856b55adc0f1e7fdfcfd90ffeedba82"
+  }
+}

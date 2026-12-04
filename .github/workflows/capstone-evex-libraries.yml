@@ -1,7 +1,7 @@
-name: Measure packed SIMD memory detail construction against iced on two hosts and count accepted forms on real programs
+name: Isolate AMD64 detail construction from i386 text placement in matched production libraries
 on:
   push:
-    branches: [codex/packed-detail-programs]
+    branches: [codex/packed-detail-placement]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: packed-detail-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: packed-detail-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
