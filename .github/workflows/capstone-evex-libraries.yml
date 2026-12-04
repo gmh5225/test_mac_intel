@@ -1,7 +1,7 @@
-name: Validate final ARM offset formatting against the integrated PE32 base on four independent real-program panels
+name: Verify final ARM formatting with authenticated mixed and standalone baseline executables on four hosts
 on:
   push:
-    branches: [codex/arm-format-final-programs]
+    branches: [codex/arm-offset-release-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-format-final-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: arm-offset-release-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
