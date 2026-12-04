@@ -1,7 +1,7 @@
-name: Test i386 SIMD and absolute reads through the current NeverD decoder with LLVM main built from source
+name: Test the early AT&T route against the measured PE32 implementation in neverd on actual JPEG and CPython code
 on:
   push:
-    branches: [codex/pe32-release-product]
+    branches: [codex/pe32-att-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: d0627d89d7b41d84c50d29c14e48200d49dfc633
+          ref: 4cc27cd42500754e89862193565b64f37f5b3c48
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-release-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: pe32-att-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

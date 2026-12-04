@@ -74,17 +74,19 @@ try:
         objects={k:sha(sp.check_output(['ar','p',lib,k])) for k in members}
         if stage=='base':base_objects=objects
         changed=sorted(k for k in objects if objects[k]!=base_objects.get(k))
-        extra={'X86AbsoluteRead32.c.o'} if stage=='classified' and platform.machine()=='x86_64' else set()
+        extra={'X86AbsoluteRead32.c.o'} if stage!='base' and platform.machine()=='x86_64' else set()
         assert objects.keys()==base_objects.keys()|extra
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
         if platform.machine()=='x86_64':
             shapes={}
-            for symbol in (('X86_decodeOutputMiss32',) if stage!='classified' else ('X86_decodeOutputMiss32','X86_decodeAbsoluteRead32')):
+            for symbol in (('X86_disasmIter32','X86_decodeOutputMiss32') if stage=='base' else ('X86_disasmIter32','X86_decodeOutputMiss32','X86_decodeAbsoluteRead32')):
                 asm=get('objdump','-d','-M','intel','--disassemble='+symbol,prod)
                 body=asm.partition('<'+symbol+'>:')
                 assert body[1] and body[2].strip(),(stage,symbol)
                 shapes[symbol]=body[2].strip().splitlines()
+            public_edge=any('<cs_disasm_iter>' in line for line in shapes['X86_disasmIter32'])
+            assert public_edge==(stage=='classified'),(stage,public_edge)
             save('disassembly-'+stage,shapes)
 
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
