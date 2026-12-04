@@ -1,7 +1,7 @@
-name: Verify VEX prefix detail construction in NeverD against current LLVM source on real PE32 and SIMD programs
+name: Verify CORE-V reserved operands in real NeverD images and compare ordinary x86, RISC-V and other architecture costs
 on:
   push:
-    branches: [codex/neverd-vex-prefix]
+    branches: [codex/neverd-corev-reserved]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-vex-prefix-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-corev-reserved-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

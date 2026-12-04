@@ -17,13 +17,13 @@ for h in sorted((p/'native').iterdir()):
     assert q['samples']==len(inputs)==14 and q['records']==len(records['base'])==69 and q['tests']>=43 and all(records[k]==records['base'] for k in stages)
     assert q['isa'] in ('aarch64','x86_64') and all(len(t)==int(q['isa']=='aarch64') for t in q['skipped'].values())
     im=q['images'];assert im['base']['changed']==[]
-    owners={'X86Vex3MemoryOutput.c.o','X86VectorFallback64.c.o'}
     for tag in ('miss','classified'):
-        assert set(im[tag]['changed']) <= owners
-        if q['isa']=='x86_64':assert 'X86Vex3MemoryOutput.c.o' in im[tag]['changed']
-        if not im[tag]['changed']:assert im[tag]['program']==im['base']['program']
-    if q['isa']=='x86_64':
-        for label in im:assert len(rd(h/('disassembly-'+label+'.json')))==5
+        assert {'RISCVDisassembler.c.o','RISCVDisassemblerExtension.c.o'}<=set(im[tag]['changed'])<=set(['RISCVDisassembler.c.o','RISCVDisassemblerExtension.c.o','RISCVInstPrinter.c.o']), (tag,im[tag]['changed'])
+    for tag in stages:
+        if q['isa']=='x86_64':assert list(rd(h/('disassembly-'+tag+'.json')))==['RISCV_getInstruction']
+    fast={tag:rd(h/('riscv-tests-'+tag+'.json')) for tag in stages}
+    assert all(t==fast['base'] for t in fast.values()) and len(fast['base'])>=15
+    q['riscv_tests']=fast['base']
     hosts[h.name]=dict(q,inputs=inputs,records_checked=records['base'],cleanup=clean)
     if q['isa'] in ('x86_64','aarch64'):
         tt=rd(h/'timings.json');assert len(tt)==q['timed']==31

@@ -55,13 +55,18 @@ try:
             patch=r/(stage+'.patch');assert sha(patch.read_bytes())==spec['sha256']
             command(['git','apply','--index',patch],'apply-'+stage,cs)
         assert git(cs,'write-tree')==spec['tree'] and not git(cs,'diff','--name-only')
-        command([sys.executable,nd/'scripts/build.py',b,'--target','LLVMSwiftDemangle','capstone-product','capstone-reference',*targets,'--parallel','4'],'build-'+stage,nd)
+        command([sys.executable,nd/'scripts/build.py',b,'--target','LLVMSwiftDemangle','capstone-product','capstone-reference','NeverDFastDecompileTests',*targets,'--parallel','4'],'build-'+stage,nd)
         assert git(cs,'write-tree')==spec['tree'] and not git(cs,'diff','--name-only') and git(ll,'rev-parse','HEAD')==llvm
         xml=out/(stage+'.xml')
         command(['ctest','--test-dir',b,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',xml,'-L','^('+'|'.join(targets)+')$'],'tests-'+stage,nd)
         tests=ET.parse(xml).findall('.//testcase')
         assert len(tests)>=43 and not any(t.find('failure') is not None or t.find('error') is not None for t in tests)
         tests_by_stage[stage]=[t.get('name') for t in tests if t.find('skipped') is not None]
+        rv=out/('fast-riscv-'+stage+'.xml')
+        command(['ctest','--test-dir',b,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',rv,'-R','^FastRISCV[.]'],'riscv-tests-'+stage,nd)
+        rvtests=ET.parse(rv).findall('.//testcase')
+        assert len(rvtests)>=15 and all(t.find('failure') is None and t.find('error') is None and t.find('skipped') is None for t in rvtests)
+        save('riscv-tests-'+stage,[t.attrib['name'] for t in rvtests])
         prod,=b.rglob('capstone-product');ref,=b.rglob('capstone-reference');lib,=b.rglob('libcapstone.a')
         syms=get('nm','--defined-only',prod);assert all(' '+k in syms for k in ('X86_scanNativeBatch','X86_disasmIterText','cs_disasm_iter'))
         members=get('ar','t',lib).splitlines();assert len(members)==len(set(members))
@@ -75,7 +80,7 @@ try:
         save('images',images)
         if platform.machine()=='x86_64':
             shapes={}
-            for symbol in ('X86_decodeOutputMiss64','X86_disasmIterText','X86_disasmIter32','cs_decode_full_insn','X86_ATT_printInst'):
+            for symbol in ('RISCV_getInstruction',):
                 asm=get('objdump','-d','-M','intel','--disassemble='+symbol,prod)
                 body=asm.partition('<'+symbol+'>:')
                 assert body[1] and body[2].strip(),(stage,symbol)
