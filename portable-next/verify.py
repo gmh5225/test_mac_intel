@@ -71,10 +71,8 @@ try:
             flags=carries('CAPSTONE_MIXED_CONSTRUCTED_OPERANDS')
             storage=any(Path(z['file']).name=='MCInstStorage.c' for z in cmds)
             active=shape=='mixed-static' and linux and host=='x86_64' and profile=='clang'
-            if active:
-                assert flags==(['MCInstStorage.c','cs.c'] if tag=='candidate' else []) and storage==(tag=='candidate')
-            elif tag=='candidate':
-                assert flags==results['base'][shape]['flags'] and storage==results['base'][shape]['storage'],(host,shape)
+            if tag=='candidate':
+                assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
             if tag=='candidate':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])

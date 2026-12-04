@@ -16,10 +16,10 @@
       "sha256": "e0e1d137270903b9b21c455bd41e7fcf472f9dd9ff1492e50643b887951eb504"
     },
     "candidate": {
-      "commit": "4942f5b9caec5dc046a6e50c777431483027bd1f",
-      "tree": "42844b228abb8e40d19c9715ac35182f576304c2",
+      "commit": "8bfa4e3b0aa9cc708bb1c503c01c351a2bc864f6",
+      "tree": "e3024ae1d403bc9c7862f529d958adbe151607fd",
       "from_tree": "d12f14ee9df18fc9a224bfefb03ba3280b95c461",
-      "sha256": "bde1bb57d6d2e5a0d909a471bd5da63fbdbbeedc33f7ffd51b70c98bb70227b2"
+      "sha256": "dadd90db0ec928d20fcfddafece0ce130db413c596bb5663f2dce9d7850ae5a0"
     }
   }
 }

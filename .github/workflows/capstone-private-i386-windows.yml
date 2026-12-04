@@ -1,7 +1,7 @@
-name: Verify CORE-V valid and reserved packed shift/BITREV operands and mixed initialization in Debug, RelWithDebInfo, Release, DIET, shared and static builds
+name: Validate both generated CORE-V decoders and all reserved fields across release, debug, DIET and shared-library configurations
 on:
   push:
-    branches: [codex/corev-storage-configurations]
+    branches: [codex/generated-corev-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: corev-storage-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: generated-corev-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
