@@ -1,7 +1,7 @@
-name: Measure PE32 and vector writers at verified matching i386 addresses
+name: Audit the exact original and relinked programs before timing their real PE32 and SIMD sections
 on:
   push:
-    branches: [codex/pe32-vector-section-attribution]
+    branches: [codex/pe32-matched-vector-addresses]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-vector-section-attribution-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-matched-vector-addresses-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

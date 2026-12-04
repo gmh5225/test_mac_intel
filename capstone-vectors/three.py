@@ -75,7 +75,7 @@ def group(r,w,base,build,lib,ice,flags,save,manifest,cases):
         for stem in opts:(w/(stem+'-'+tag)).unlink()
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'pe32-real-full.cpp','-ldl','-o',w/'pe32-real-full')
     from static_pe32 import extend
-    panels=extend(w,cases,[w/'base.so',w/'entry.so'],get,json.loads((r/'published-panels.json').read_bytes()),'natural-entry');save('panels',panels)
+    panels=extend(w,cases,[w/'base.so',w/'entry.so'],get,json.loads((r/'published-panels.json').read_bytes()),'natural-entry','natural-base');save('panels',panels)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});save('cpu',json.loads(get('lscpu','-J')))
     drivers={k:FixedProgram(w,k,save) for k in ('natural','placed')}
     results={}
