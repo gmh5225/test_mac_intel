@@ -1,7 +1,7 @@
-name: Measure bounded VEX prefix and instruction copies on real SIMD, PE32, firmware and foreign programs
+name: Bypass unsupported scalar output plans in SeaBIOS and vendor modes and verify actual PE32 and SIMD regressions
 on:
   push:
-    branches: [codex/vex-memory-copy-programs]
+    branches: [codex/x86-unsupported-output-widths]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-memory-copy-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: x86-unsupported-output-widths-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

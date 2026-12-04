@@ -1,17 +1,28 @@
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index 300c140533be669fd9f8ceb99b33f847282cd0a8..da47b3aa22d9891c3e5d6055a90e24af1fead070 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -26,7 +26,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 	const unsigned length = prefix + 2 + disp_size;
- 	insn->id = row->id;
- 	*insn_size = insn->size = (uint16_t)length;
--	memcpy(insn->bytes, code, length);
-+	/* The first and last four bytes cover these 4-9 byte forms.
-+	 * Only a nine-byte form has a gap, at its ModR/M byte. */
-+	memcpy(insn->bytes, code, 4);
-+	insn->bytes[prefix + 1] = code[prefix + 1];
-+	memcpy(insn->bytes + length - 4, code + length - 4, 4);
- 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
+diff --git a/arch/X86/X86OutputIterator.c b/arch/X86/X86OutputIterator.c
+index 8c6444ab6c85406ad96887fc87424c586e766cb6..3daf6a2c2195e241966fa579bf4a238676ee3edd 100644
+--- a/arch/X86/X86OutputIterator.c
++++ b/arch/X86/X86OutputIterator.c
+@@ -36,7 +36,8 @@ CAPSTONE_INTERNAL bool X86_disasmIter(csh ud, const uint8_t **code,
+ {
+ #ifdef CS_DECODE_TRY_OUTPUT
+ 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+-	if (handle && handle->arch == CS_ARCH_X86 && !handle->no_text)
++	if (handle && handle->arch == CS_ARCH_X86 && !handle->no_text &&
++	    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64))
+ 		return cs_disasm_iter_core(ud, code, size, address, insn);
+ #endif
+ 	return cs_disasm_iter(ud, code, size, address, insn);
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 6493b69c49e9857c3c07d3717faf1e2b1e10bcae..643d6ae35fcf03d84a41b60b3b5615303f737c78 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -53,9 +53,6 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 	const bool wide = X86_FIXED_WIDE;
+ #else
+ 	const bool wide = handle->mode == CS_MODE_64;
+-	/* The generic writer has records only for the exact 32- and 64-bit modes. */
+-	if (!wide && handle->mode != CS_MODE_32)
+-		return false;
+ #endif
+ 	const bool has_rex = wide && (code[0] & 0xf0) == 0x40;
+ 	const uint8_t rex = has_rex ? code[0] : 0;

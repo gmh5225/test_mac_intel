@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86Vex3MemoryOutput.c.o']),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86OutputIterator.c.o']),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -28,12 +28,18 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
-        member='X86Vex3MemoryOutput.c.o'
+        member='X86OutputIterator.c.o'
         obj=w/'measured-vector.o';obj.write_bytes(sp.check_output(['ar','p',lib,member]))
         save('vex-object-'+tag,dict(sha=sha(obj),symbols=get('nm','-an',obj).splitlines(),disassembly=get('objdump','-dwr',obj).splitlines()))
         obj.unlink()
 
-        run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+        run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'width-export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+    test=w/'width';run('clang++','-std=c++17','-O2','-I',base/'include',r/'width.cpp','-ldl','-o',test)
+    widths={}
+    for tag in ('entry','records'):
+        for symbol in ('measure_generic','measure_fixed_iterator','cs_disasm_iter'):
+            values=list(map(int,get(test,w/'base.so',w/(tag+'.so'),symbol).split()));assert values[0]==3*3*2*65536 and 0<values[2]<values[1]<values[0];widths[tag+'/'+symbol]=values
+    save('mode-widths',widths)
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}
