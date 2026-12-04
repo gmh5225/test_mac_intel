@@ -1,7 +1,7 @@
-name: Measure register-access prefixes in the full Capstone archive and verify complete PE32, SIMD and cross-architecture programs
+name: Measure the shared register suffix on actual SIMD and PE32 files and check unrelated decoder placement
 on:
   push:
-    branches: [codex/leading-register-programs]
+    branches: [codex/register-tail-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: leading-register-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: register-tail-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

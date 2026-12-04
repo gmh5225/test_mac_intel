@@ -23,19 +23,30 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert set(objs)==set(ref)
         delta=sorted(n for n in ref if ref[n]!=objs[n])
         if tag=='base':assert not delta
-        if tag!='base':assert delta==['X86Mapping.c.o'],delta
+        if tag!='base':assert delta==['X86Mapping.c.o','X86Module.c.o'],delta
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-        run('clang','-std=c11','-O3','-I',base,'-I',base/'include',r/'access-baseline.c',r/'access-contract.c',lib,'-lm','-o',w/'register-contract')
+        walker='X86_reg_access' if tag=='base' else 'X86_reg_access_prefix'
+        run('clang','-std=c11','-O3','-DCONTRACT_WALKER='+walker,'-I',base,'-I',base/'include',r/'access-baseline.c',r/'access-contract.c',lib,'-lm','-o',w/'register-contract')
         count=int(get(w/'register-contract'));assert count==800000
-        save('contract-'+tag,dict(verified=count))
+        save('contract-'+tag,dict(verified=count,walker=walker))
         obj=w/'access.o';obj.write_bytes(sp.check_output(['ar','p',lib,'X86Mapping.c.o']))
-        asm=get('objdump','-dwr','--disassemble=X86_reg_access',obj);assert '<X86_reg_access>:' in asm
-        save('code-'+tag,dict(rows=asm.splitlines()));obj.unlink()
+        asm=get('objdump','-dwr','--disassemble='+walker,obj);assert '<'+walker+'>:' in asm
+        with obj.open('rb') as f:
+            from elftools.elf.elffile import ELFFile
+            elf=ELFFile(f);sec=elf.get_section_by_name('.text')
+            body=bytearray(sec.data());symbols={}
+            for sym in elf.get_section_by_name('.symtab').iter_symbols():
+                if sym['st_info']['type']=='STT_FUNC' and isinstance(sym['st_shndx'],int) and elf.get_section(sym['st_shndx']).name=='.text' and sym['st_size']:
+                    at=sym['st_value'];n=sym['st_size']
+                    symbols[sym.name]=[at,n,hashlib.sha256(body[at:at+n]).hexdigest()]
+            if tag=='base':original_symbols=symbols
+        changed={k:[original_symbols.get(k),symbols.get(k)] for k in original_symbols.keys()|symbols.keys() if original_symbols.get(k)!=symbols.get(k)}
+        save('code-'+tag,dict(rows=asm.splitlines(),changes=changed,text_bytes=len(body)));obj.unlink()
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     verified={}
     exe=w/'split-options';run('clang++','-std=c++17','-O2','-I',base/'include',r/'split-options.cpp','-ldl','-o',exe)

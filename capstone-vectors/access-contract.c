@@ -4,8 +4,8 @@
 #include <string.h>
 
 typedef void Access(const cs_insn *, cs_regs, uint8_t *, cs_regs, uint8_t *);
-Access baseline_access, X86_reg_access;
-static Access *variants[]={X86_reg_access};
+Access baseline_access, CONTRACT_WALKER;
+static Access *variants[]={CONTRACT_WALKER};
 
 struct Result {
 	uint16_t registers[129];

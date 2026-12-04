@@ -16,8 +16,8 @@ for h in (p/'native').iterdir():
     assert q['complete'] and q['isa']=='x86_64' and q['source']==s and q['iced']=='8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31' and q['cases']==len(obs)==62 and cl['removed']
     assert not q['images']['base']['changed']
     for tag in ('base','entry','records'):
-        assert rd(h/('contract-'+tag+'.json'))['verified']==800000
-        if tag!='base':assert q['images'][tag]['changed']==['X86Mapping.c.o']
+        contract=rd(h/('contract-'+tag+'.json'));assert contract==dict(verified=800000,walker='X86_reg_access' if tag=='base' else 'X86_reg_access_prefix')
+        if tag!='base':assert q['images'][tag]['changed']==['X86Mapping.c.o','X86Module.c.o']
     opt=rd(h/'split-validation.json');assert opt['entry']==opt['records'] and opt['entry']['records']==28375 and opt['entry']['reentrant_details']
     guard=rd(h/'family-guard.json');assert len(guard)==4 and all(v[0]==10809344+4*2*8*32*256*2 for v in guard.values())
     for stem in ('score','att'):
