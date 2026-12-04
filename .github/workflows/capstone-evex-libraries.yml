@@ -1,7 +1,7 @@
-name: Test a fully initialized three-operand VEX memory detail on real IFMA vector scalar and PE inputs against iced on two independent processors
+name: Measure opcode-indexed AMD64 memory immediates and verify the full-decoder work removed in actual libmvec
 on:
   push:
-    branches: [codex/vex-shape-real-panels]
+    branches: [codex/libmvec-memory-dispatch]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-shape-real-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: libmvec-memory-dispatch-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

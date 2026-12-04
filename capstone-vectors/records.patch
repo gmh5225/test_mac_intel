@@ -1,88 +1,72 @@
-diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
-index e934518c0624f24aac472f2ae1edb5f365b8a466..11ab69d154734324961c9db41a49210e5a956849 100644
---- a/arch/X86/X86Vex3MemoryOutput.c
-+++ b/arch/X86/X86Vex3MemoryOutput.c
-@@ -9,6 +9,10 @@
- #define X86_VEX_HEX_BYTE_PAIRS
- #include "X86OutputOptions.h"
- #include "X86SimpleOutput.h"
-+#if defined(__linux__) && defined(__x86_64__) && \
-+	defined(__clang__) && __clang_major__ == 18 && !defined(CAPSTONE_SHARED_X86_READERS)
-+#define X86_VEX_MEMORY_DETAIL_SHAPE
-+#endif
- #include "X86VexBaseMemory.h"
- #ifndef CAPSTONE_SHARED_X86_READERS
- #define X86_VEX3_ALIGNED_INDEXED_LOADS
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index f339e92c0bb15f84d1f49e74d2f388561c0588dc..80d0d64a9b6a2d5df8ed0c419da335ec124d0287 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -13,6 +13,32 @@
- 
- static const struct X86SimpleRegister vector_rip = { X86_REG_RIP, 3, "rip" };
- 
-+static inline void initVectorMemoryDetail(cs_detail *d)
-+{
-+#ifdef X86_VEX_MEMORY_DETAIL_SHAPE
-+	/* The public detail prefix includes the unused operand slots and padding.
-+	 * Keep the caller's storage beyond the x86 detail untouched. */
-+	static const cs_detail initial = { .x86 = {
-+		.addr_size = 8,
-+		.op_count = 3,
-+		.operands = {
-+			{ .type = X86_OP_REG },
-+			{ .type = X86_OP_REG },
-+			{ .type = X86_OP_MEM, .mem = { .scale = 1 } },
-+		},
-+	} };
-+	memcpy(d, &initial, offsetof(cs_detail, x86) + sizeof(cs_x86));
-+#else
-+	memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-+	d->x86.addr_size = 8;
-+	d->x86.op_count = 3;
-+	d->x86.operands[0].type = X86_OP_REG;
-+	d->x86.operands[1].type = X86_OP_REG;
-+	d->x86.operands[2].type = X86_OP_MEM;
-+	d->x86.operands[2].mem.scale = 1;
-+#endif
-+}
+diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
+index e8148a0c0d6f5fbe0db99aa7b12e44367e14d735..4a60f5a3d75109ca383e6acd8fa9ce78d7a4fc50 100644
+--- a/arch/X86/X86GenSimpleOutput.inc
++++ b/arch/X86/X86GenSimpleOutput.inc
+@@ -794,4 +794,10 @@ static const uint16_t x86_amd64_modrm_plans[4][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 	},
+ };
 +
- /* Two vector registers followed by a full-width memory source.
-  * The encoding reader has checked the full extent and the semantic row. */
- static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
-@@ -40,13 +66,12 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 	*X86_writeDisplacement(out + base->length, displacement) = ']';
- 	if (insn->detail) {
- 		cs_detail *d = insn->detail;
--		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-+		initVectorMemoryDetail(d);
- 		d->groups_count = row->group_count;
- 		memcpy(d->groups, row->groups, sizeof(row->groups));
- 		cs_x86 *x = &d->x86;
- 		memcpy(x->opcode, code, prefix);
- 		x->rex = (uint8_t)rex;
--		x->addr_size = 8;
- 		x->modrm = code[prefix + 1];
- 		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
- 		if (disp_size) {
-@@ -54,20 +79,16 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 			x->encoding.disp_size = (uint8_t)disp_size;
++static const uint8_t x86_memory_immediate_rows[256][3] = {
++	[0xc6] = { 176, 235, 235 },
++	[0xc7] = { 177, 236, 249 },
++	[0xf6] = { 172, 231, 231 },
++};
+ #endif
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..4f66d980e06b5b61ef978a85aee975e962dc8c75 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -159,20 +159,18 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 	}
+ 	if (primary != 0x0f) {
+ 		const uint8_t mr = code[has_rex + 1];
+-		if ((primary & 0xfe) != 0xc6 || mr >= 0xc0 || (mr & 0x38) ||
++		const unsigned prefix_class = has_rex ? ((rex_byte & 8) ? 2 : 1) : 0;
++#ifdef X86_AMD64_MODRM_PLANS
++		const unsigned row = x86_memory_immediate_rows[primary][prefix_class];
++		if (!row || mr >= 0xc0 || (mr & 0x38) ||
+ 		    X86_OUTPUT_UNSUPPORTED(handle, false))
+ 			return false;
+-		const unsigned prefix_class =
+-			has_rex ? ((code[0] & 8) ? 2 : 1) : 0;
+-		/* The MOV store row carries its operand width and access. */
+-#ifdef X86_AMD64_MODRM_PLANS
+-		const unsigned row =
+-			(x86_amd64_modrm_plans[prefix_class][0x88 | (primary & 1)] &
+-			 X86_SCALAR_PLAN_MASK) >> 2;
+ #else
++		if ((primary & 0xfe) != 0xc6 || mr >= 0xc0 || (mr & 0x38) ||
++		    X86_OUTPUT_UNSUPPORTED(handle, false))
++			return false;
+ 		const unsigned row = x86_simple_plans[1][prefix_class]
+-						     [0x88 | (primary & 1)] >>
+-				     2;
++						     [0x88 | (primary & 1)] >> 2;
+ #endif
+ 		return writeMemoryImmediate64(code, size, insn, insn_size,
+ 					      &x86_simple_outputs[row],
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 9dbe1f78335df9296ac342b713cb7a3e8fba156f..50db27362d418df23119b577c060e87d0407999d 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -1257,6 +1257,19 @@ static void emit_amd64_modrm_plans(const PlanTable &plans)
  		}
- 		x->disp = displacement;
--		x->op_count = 3;
- 		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
- 						 X86_REG_ZMM0 };
- 		for (unsigned i = 0; i < 2; ++i) {
- 			cs_x86_op *op = &x->operands[i];
--			op->type = X86_OP_REG;
- 			op->reg = (x86_reg)(bases[ll] + (i ? src : dst));
- 			op->size = (uint8_t)(16 << ll);
- 			op->access = (cs_ac_type)row->access[i];
- 		}
- 		cs_x86_op *mem = &x->operands[2];
--		mem->type = X86_OP_MEM;
- 		mem->mem.base = (x86_reg)base->reg;
--		mem->mem.scale = 1;
- 		mem->mem.disp = displacement;
- 		mem->size = (uint8_t)(16 << ll);
- 		mem->access = (cs_ac_type)row->access[2];
+ 		std::cout << "\t},\n";
+ 	}
++	std::cout << "};\n\nstatic const uint8_t x86_memory_immediate_rows[256][3] = {\n";
++	// These /0 memory-immediate encodings share their access and width
++	// with the corresponding register pair. Zero denotes an unsupported opcode.
++	for (unsigned opcode : { 0xc6u, 0xc7u, 0xf6u }) {
++		const unsigned pair = opcode == 0xf6 ? 0x84 : 0x88 | (opcode & 1);
++		std::cout << "\t[0x" << std::hex << opcode << std::dec << "] = {";
++		for (unsigned cls = 0; cls < 3; ++cls) {
++			const unsigned row = plans[1][cls][pair] >> 2;
++			if (!row || row > UINT8_MAX)
++				throw std::runtime_error("invalid memory-immediate output row");
++			std::cout << ' ' << row << (cls == 2 ? " },\n" : ",");
++		}
++	}
+ 	std::cout << "};\n#endif\n";
+ }
+ 

@@ -23,8 +23,8 @@ def count(r,w,base,build,archive,tag,img,save,corpus):
     finally:
         unit.write_text(before);run('cmake','--build',build,'--parallel','4','--target','capstone_static');assert sha(archive)==img['archive']
     exe=w/'acc-census';run('clang++','-O2','-std=c++17','-I',base/'include',r/'fallback-census.cpp','-ldl','-o',exe)
-    f,idx=corpus;first,*rest=get(exe,w/(tag+'.so'),counted,f,idx,'32','1','private').splitlines()
-    label,*n=first.split('\t');v=list(map(int,n));assert label=='TOTAL' and v[:2]==[972169,451]
+    f,idx=corpus;first,*rest=get(exe,w/(tag+'.so'),counted,f,idx,'64','1','private').splitlines()
+    label,*n=first.split('\t');v=list(map(int,n));assert label=='TOTAL' and v[:2]==[25021,0]
     form={}
     for line in rest:
         k,n,miss,example=line.split('\t');form[k]=[int(n),int(miss),example]

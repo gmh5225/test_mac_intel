@@ -13,16 +13,15 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         objs={name:sha(sp.check_output(['ar','p',lib,name])) for name in get('ar','t',lib).splitlines()}
         if stage=='base':old=objs
         changed=sorted(k for k in objs if objs[k]!=old[k]);assert objs.keys()==old.keys()
-        if stage=='records':assert 'X86Vex3MemoryOutput.c.o' in changed and set(changed)<={'X86Vex3MemoryOutput.c.o','X86VectorFallback64.c.o'},changed
-        ep,=[z for z in rd(build/'compile_commands.json') if Path(z['file']).name=='X86Vex3MemoryOutput.c']
-        cmd=shlex.split(ep['command']);i=cmd.index('-o');del cmd[i:i+2];cmd.remove('-c');macro=sp.check_output(cmd+['-dM','-E'],cwd=ep['directory'],text=True)
-        assert ('#define X86_VEX_MEMORY_DETAIL_SHAPE' in macro)==(stage=='records'),(stage,[l for l in macro.splitlines() if any(k in l for k in ('CAPSTONE_X86','SHARED_X86','VEX_MEMORY_DETAIL','__clang_major__'))])
-        obj=w/(stage+'.o');obj.write_bytes(sp.check_output(['ar','p',lib,'X86Vex3MemoryOutput.c.o']));listing=get('objdump','-drw',obj);facts={k:[l.strip() for l in listing.splitlines() if k in l and 'R_X86_64_' in l] for k in ('memset','memcpy','initial')}
-        facts['symbols']=[l.strip() for l in get('nm','-aS',obj).splitlines() if 'initial' in l];save('object-'+stage,facts)
+        assert changed==(['X86Sse64Output.c.o'] if stage=='records' else []),changed
+        obj=w/(stage+'.o');obj.write_bytes(sp.check_output(['ar','p',lib,'X86Sse64Output.c.o']));facts=dict(table=[l.strip() for l in get('nm','-aS',obj).splitlines() if 'x86_memory_immediate_rows' in l])
+        assert len(facts['table'])==int(stage=='records'),facts;save('object-'+stage,facts)
         exe=w/('score-'+stage);run('clang++',w/'driver.o',lib,ice,*flags,'-o',exe);shutil.copy2(exe,w/(exe.name+'-copy'))
         images[stage]=dict(archive=sha(lib.read_bytes()),score=sha(exe.read_bytes()),changed=changed,object=sha(obj.read_bytes()));save('images',images)
         if stage=='base':assert images[stage]['archive']==control['archive'] and images[stage]['score']==control['score']
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(stage+'.so'))
+        from census import count
+        _,section,index,_=cases['libmvec-amd64/1'];count(r,w,base,build,lib,stage,images[stage],save,(section,index))
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'real-full.cpp','-ldl','-o',w/'real-check')
     samples=('openssl-ifma','openssl-expanded','libmvec-amd64','jpeg-avx2-i386','libssl3t64-i386','putty-32-0.85','putty-64-0.85')
     for k in samples:
