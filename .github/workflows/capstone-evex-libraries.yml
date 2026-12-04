@@ -1,7 +1,7 @@
-name: Measure architecture-owned i386 syntax selection with a live text gate on whole PE32 libraries
+name: Measure width-selected scalar register spelling in 11 PE32 modules with Intel and AT&T controls
 on:
   push:
-    branches: [codex/i386-live-route-holdout]
+    branches: [codex/pe32-register-width-measure]
 permissions:
   contents: read
 jobs:
@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 646e21e80553a6be4ff617d8d3ea20b769fc96b0
+          ref: 6df388a5c7c913585d710482afd1cf4f3f6662bc
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: f3d07b2e8cbaf98c915ba89c5208be71eef9f54b
+          ref: b1cbd65983468bb26b75bc59061f6dae008d3d74
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-live-route-holdout-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-register-width-measure-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

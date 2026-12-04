@@ -1,122 +1,27 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 44e89c0644401267d3acacb9829c9e15e128135c..839cf9c435fd557e0af20e95050892d84df80210 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1207,8 +1207,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-             set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SSE_MEMORY>")
--            set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
--                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ATT_PUBLIC_ITERATOR>")
-+            add_compile_definitions("$<$<CONFIG:Release>:X86_SELECT_I386_TEXT>")
-             set(capstone_i386_absolute_source "$<$<CONFIG:Release>:arch/X86/X86AbsoluteRead32.c>")
-             set_property(SOURCE arch/X86/X86RegisterFallback32.c arch/X86/X86AbsoluteRead32.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ABSOLUTE_READ>")
-diff --git a/arch/X86/X86Module.c b/arch/X86/X86Module.c
-index 6fcbe3f4925620ed76c9cd1633eb0d4dd4c3b403..441494f10a91452517c0cbf1f765df3dcd56c0d4 100644
---- a/arch/X86/X86Module.c
-+++ b/arch/X86/X86Module.c
-@@ -10,6 +10,18 @@
- #include "X86Mapping.h"
- #include "X86Module.h"
- 
-+#ifdef X86_SELECT_I386_TEXT
-+/* Mode and syntax are owned here. CS_OPT_TEXT remains a live option. */
-+static void selectI386TextRoute(cs_struct *handle)
-+{
-+	handle->i386_text_route = CS_I386_OTHER;
-+	if (handle->mode == CS_MODE_32)
-+		handle->i386_text_route = handle->syntax == CS_OPT_SYNTAX_ATT ?
-+						  CS_I386_ATT_TEXT :
-+						  CS_I386_FIXED_TEXT;
-+}
-+#endif
-+
- cs_err X86_global_init(cs_struct *ud)
- {
- 	MCRegisterInfo *mri;
-@@ -26,6 +38,9 @@ cs_err X86_global_init(cs_struct *ud)
- 	// by default, we use Intel syntax
- 	ud->printer = X86_Intel_printInst;
- 	ud->syntax = CS_OPT_SYNTAX_INTEL;
-+#ifdef X86_SELECT_I386_TEXT
-+	selectI386TextRoute(ud);
-+#endif
- 	ud->printer_info = mri;
- 	ud->disasm = X86_getInstruction;
- 	ud->reg_name = X86_reg_name;
-@@ -65,6 +80,9 @@ cs_err X86_option(cs_struct *handle, cs_opt_type type, size_t value)
- 		handle->mode = (cs_mode)(value &
- 					 (CS_MODE_16 | CS_MODE_32 | CS_MODE_64 |
- 					  CS_MODE_X86_INTEL | CS_MODE_X86_AMD));
-+#ifdef X86_SELECT_I386_TEXT
-+		selectI386TextRoute(handle);
-+#endif
- 		break;
- 	case CS_OPT_SYNTAX:
- 		switch (value) {
-@@ -99,6 +117,9 @@ cs_err X86_option(cs_struct *handle, cs_opt_type type, size_t value)
- 			return CS_ERR_DIET;
- #endif
- 		}
-+#ifdef X86_SELECT_I386_TEXT
-+		selectI386TextRoute(handle);
-+#endif
- 		break;
- 	}
- 
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 0956d9b097e3bef44aa28ce63271152129169b15..4e2066a87b3db66cd14ff0998016ef4a2fc6de59 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -241,15 +241,18 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
- {
- #ifdef CS_DECODE_TRY_OUTPUT
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
--	if (handle && handle->arch == CS_ARCH_X86 &&
--	    handle->mode == CS_MODE_32 && !handle->no_text) {
--#ifdef X86_I386_ATT_PUBLIC_ITERATOR
--		/* The fixed output writers use Intel operand order. */
--		if (handle->syntax == CS_OPT_SYNTAX_ATT)
-+#ifdef X86_SELECT_I386_TEXT
-+	if (handle && !handle->no_text) {
-+		if (handle->i386_text_route == CS_I386_FIXED_TEXT)
-+			return cs_disasm_iter_core(ud, code, size, address, insn);
-+		if (handle->i386_text_route == CS_I386_ATT_TEXT)
- 			return cs_disasm_iter(ud, code, size, address, insn);
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index aabf5a0aadf68b3ee244c0d2c3362e8c1f476be4..efe442192e010af713a9326c1ed5bad5e3b5a473 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -271,15 +271,20 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			&regs[form == X86_SIMPLE_REG_RM ? reg : rm];
+ 		const struct X86SimpleRegister *b =
+ 			&regs[form == X86_SIMPLE_REG_RM ? rm : reg];
+-		memcpy(insn->op_str, a->name, sizeof(a->name));
+ #ifdef X86_I386_FIXED_REGISTER_NAMES
++		/* The destination is already cleared. Four bytes cover either
++		 * name and its terminator, including all byte registers. */
++		memcpy(insn->op_str, a->name, 4);
+ 		char *separator = insn->op_str + 2 + (opcode & 1);
++		memcpy(separator, ", ", 2);
++		memcpy(separator + 2, b->name, 4);
+ #else
++		memcpy(insn->op_str, a->name, sizeof(a->name));
+ 		char *separator = insn->op_str + a->length;
 -#endif
--		return cs_disasm_iter_core(ud, code, size, address, insn);
- 	}
-+#else
-+	if (handle && handle->arch == CS_ARCH_X86 &&
-+	    handle->mode == CS_MODE_32 && !handle->no_text)
-+		return cs_disasm_iter_core(ud, code, size, address, insn);
+ 		separator[0] = ',';
+ 		separator[1] = ' ';
+ 		memcpy(separator + 2, b->name, sizeof(b->name));
 +#endif
- #endif
- 	return X86_disasmIter(ud, code, size, address, insn);
- }
-diff --git a/cs_priv.h b/cs_priv.h
-index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..341a514a208163870080353c482ddad2726d2749 100644
---- a/cs_priv.h
-+++ b/cs_priv.h
-@@ -115,6 +115,10 @@ typedef struct insn_map {
- enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
- #endif
- 
-+#ifdef X86_SELECT_I386_TEXT
-+enum { CS_I386_OTHER, CS_I386_FIXED_TEXT, CS_I386_ATT_TEXT };
-+#endif
-+
- struct cs_struct {
- 	cs_arch arch;
- 	cs_mode mode;
-@@ -149,6 +153,9 @@ struct cs_struct {
- 	bool no_text; // CS_OPT_TEXT is off: instructions are not printed
- 	bool skipdata; // set this to True if we skip data when disassembling
- 	uint8_t skipdata_size; // how many bytes to skip
-+#ifdef X86_SELECT_I386_TEXT
-+	uint8_t i386_text_route;
-+#endif
- #ifdef CS_X86_SHARED_ITERATOR
- 	uint8_t iter_record;
- #endif
+ 		first = a->reg;
+ 		second = b->reg;
+ 		insn->bytes[1] = code[1];

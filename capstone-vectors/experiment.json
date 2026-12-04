@@ -1,6 +1,6 @@
 {
-  "checkout_commit": "646e21e80553a6be4ff617d8d3ea20b769fc96b0",
-  "checkout_tree": "36b29ab3a4cc182cfc19cff862074881bb99ad7f",
+  "checkout_commit": "6df388a5c7c913585d710482afd1cf4f3f6662bc",
+  "checkout_tree": "de0496a0335fe448a7cbdebce2f482c07217334c",
   "iced_revision": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
   "samples": {
     "putty-32-0.85": "whole-text",
@@ -261,7 +261,7 @@
       "excluded_incompatible_extents": []
     }
   },
-  "neverd": "f3d07b2e8cbaf98c915ba89c5208be71eef9f54b",
+  "neverd": "b1cbd65983468bb26b75bc59061f6dae008d3d74",
   "drivers": {
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
@@ -269,6 +269,6 @@
   },
   "criteria": "Isolate the live-text route on the exact linked baseline and direct dispatcher that exposed the PE32 holdout loss. Compare 11 complete modules in private/public Intel and AT&T, text and details.",
   "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
-  "base_commit": "646e21e80553a6be4ff617d8d3ea20b769fc96b0",
+  "base_commit": "6df388a5c7c913585d710482afd1cf4f3f6662bc",
   "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
