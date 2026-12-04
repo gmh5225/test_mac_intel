@@ -24,31 +24,9 @@ def measure(r,w,save,cases,images):
             return ['setarch','x86_64','-R',program.select(tag),'private',str(mode),str(n),data,index,bits]
         def timed(tag,n,off):
             return list(map(int,sp.check_output(command(tag,n),env=env[off],text=True).split()))
+        from block import read_initial_stack
         def stack(tag,n,off):
-            # This observer runs only outside the timed blocks.
-            args=command(tag,n);path=str(Path(args[3]).resolve())
-            with sp.Popen(args,env=env[off],stdout=sp.PIPE,text=True) as child:
-                proc=Path('/proc')/str(child.pid)
-                deadline=time.monotonic()+4
-                pos=None
-                while child.poll() is None and time.monotonic()<deadline:
-                    try:
-                        # The kernel sets the executable and a provisional start_stack
-                        # before it has installed argc/argv. Wait for the dynamic
-                        # loader to map libc in the new process image.
-                        if os.readlink(proc/'exe')==path and 'libc.so.' in (proc/'maps').read_text():
-                            argv=(proc/'cmdline').read_bytes().split(b'\\0')[:-1]
-                            fields=(proc/'stat').read_text().rsplit(') ',1)[1].split()
-                            value=int(fields[25]);arg_start,arg_end=map(int,fields[45:47])
-                            if argv==list(map(os.fsencode,args[3:])) and value and value%16==0 and value<arg_start<arg_end:
-                                pos=value
-                                break
-                    except FileNotFoundError:
-                        pass
-                    time.sleep(0.0002)
-                raw=child.communicate(timeout=20)[0]
-                assert child.returncode==0 and pos,(tag,key,off)
-                return pos,list(map(int,raw.split()))[2:]
+            return read_initial_stack(command(tag,n),env[off],w)
         n=1
         while True:
             ns=timed('base',n,0)[0]
