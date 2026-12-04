@@ -1,7 +1,7 @@
-name: Measure width-selected scalar register spelling in 11 PE32 modules with Intel and AT&T controls
+name: Score all PE32 bytes with the verified x87 aliases and compare the shared original instruction boundaries
 on:
   push:
-    branches: [codex/pe32-register-width-measure]
+    branches: [codex/x87-real-score]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-register-width-measure-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: x87-real-score-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

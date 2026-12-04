@@ -1,0 +1,420 @@
+{
+  "_asyncio.pyd": {
+    "base/public": {
+      "equal_bytes": 25343,
+      "capstone": 9964,
+      "accepted": 9964,
+      "rejected": 0,
+      "trace": "b07de14bf5a4315a697f0fe7140929526a89f8738659516f79d4822743ad1071",
+      "iced_trace": "b07de14bf5a4315a697f0fe7140929526a89f8738659516f79d4822743ad1071",
+      "settings": 5
+    },
+    "base/private": {
+      "equal_bytes": 25343,
+      "capstone": 9964,
+      "accepted": 9964,
+      "rejected": 0,
+      "trace": "b07de14bf5a4315a697f0fe7140929526a89f8738659516f79d4822743ad1071",
+      "iced_trace": "b07de14bf5a4315a697f0fe7140929526a89f8738659516f79d4822743ad1071",
+      "settings": 5
+    },
+    "fixed/public": {
+      "equal_bytes": 25343,
+      "capstone": 9964,
+      "accepted": 9964,
+      "rejected": 0,
+      "trace": "b07de14bf5a4315a697f0fe7140929526a89f8738659516f79d4822743ad1071",
+      "iced_trace": "b07de14bf5a4315a697f0fe7140929526a89f8738659516f79d4822743ad1071",
+      "settings": 5
+    },
+    "fixed/private": {
+      "equal_bytes": 25343,
+      "capstone": 9964,
+      "accepted": 9964,
+      "rejected": 0,
+      "trace": "b07de14bf5a4315a697f0fe7140929526a89f8738659516f79d4822743ad1071",
+      "iced_trace": "b07de14bf5a4315a697f0fe7140929526a89f8738659516f79d4822743ad1071",
+      "settings": 5
+    }
+  },
+  "_ctypes.pyd": {
+    "base/public": {
+      "equal_bytes": 64897,
+      "capstone": 24749,
+      "accepted": 24749,
+      "rejected": 0,
+      "trace": "15ea3b3dbc0f2c216da775228dc9bc1a099baa75d66be9f2b22091b86b2f7a9f",
+      "iced_trace": "15ea3b3dbc0f2c216da775228dc9bc1a099baa75d66be9f2b22091b86b2f7a9f",
+      "settings": 5
+    },
+    "base/private": {
+      "equal_bytes": 64897,
+      "capstone": 24749,
+      "accepted": 24749,
+      "rejected": 0,
+      "trace": "15ea3b3dbc0f2c216da775228dc9bc1a099baa75d66be9f2b22091b86b2f7a9f",
+      "iced_trace": "15ea3b3dbc0f2c216da775228dc9bc1a099baa75d66be9f2b22091b86b2f7a9f",
+      "settings": 5
+    },
+    "fixed/public": {
+      "equal_bytes": 64897,
+      "capstone": 24749,
+      "accepted": 24749,
+      "rejected": 0,
+      "trace": "15ea3b3dbc0f2c216da775228dc9bc1a099baa75d66be9f2b22091b86b2f7a9f",
+      "iced_trace": "15ea3b3dbc0f2c216da775228dc9bc1a099baa75d66be9f2b22091b86b2f7a9f",
+      "settings": 5
+    },
+    "fixed/private": {
+      "equal_bytes": 64897,
+      "capstone": 24749,
+      "accepted": 24749,
+      "rejected": 0,
+      "trace": "15ea3b3dbc0f2c216da775228dc9bc1a099baa75d66be9f2b22091b86b2f7a9f",
+      "iced_trace": "15ea3b3dbc0f2c216da775228dc9bc1a099baa75d66be9f2b22091b86b2f7a9f",
+      "settings": 5
+    }
+  },
+  "_decimal.pyd": {
+    "base/public": {
+      "equal_bytes": 137805,
+      "capstone": 49656,
+      "accepted": 49653,
+      "rejected": 3,
+      "trace": "b4f869102cf966bc02a091e4fe2bc5e92b2b5c80416e6458951c27178233ccc4",
+      "iced_trace": "b4f869102cf966bc02a091e4fe2bc5e92b2b5c80416e6458951c27178233ccc4",
+      "settings": 5
+    },
+    "base/private": {
+      "equal_bytes": 137805,
+      "capstone": 49656,
+      "accepted": 49653,
+      "rejected": 3,
+      "trace": "b4f869102cf966bc02a091e4fe2bc5e92b2b5c80416e6458951c27178233ccc4",
+      "iced_trace": "b4f869102cf966bc02a091e4fe2bc5e92b2b5c80416e6458951c27178233ccc4",
+      "settings": 5
+    },
+    "fixed/public": {
+      "equal_bytes": 137805,
+      "capstone": 49656,
+      "accepted": 49653,
+      "rejected": 3,
+      "trace": "b4f869102cf966bc02a091e4fe2bc5e92b2b5c80416e6458951c27178233ccc4",
+      "iced_trace": "b4f869102cf966bc02a091e4fe2bc5e92b2b5c80416e6458951c27178233ccc4",
+      "settings": 5
+    },
+    "fixed/private": {
+      "equal_bytes": 137805,
+      "capstone": 49656,
+      "accepted": 49653,
+      "rejected": 3,
+      "trace": "b4f869102cf966bc02a091e4fe2bc5e92b2b5c80416e6458951c27178233ccc4",
+      "iced_trace": "b4f869102cf966bc02a091e4fe2bc5e92b2b5c80416e6458951c27178233ccc4",
+      "settings": 5
+    }
+  },
+  "_elementtree.pyd": {
+    "base/public": {
+      "equal_bytes": 78741,
+      "capstone": 30860,
+      "accepted": 30844,
+      "rejected": 16,
+      "trace": "0328ea490e8f1c67f280ca190f4b37dcecbc008137d3149a7fb88e228155ea73",
+      "iced_trace": "e6e630efd7c33518f80d1c357d109b384ea294ff4699a8a44d086483b43502c7",
+      "settings": 5
+    },
+    "base/private": {
+      "equal_bytes": 78741,
+      "capstone": 30860,
+      "accepted": 30844,
+      "rejected": 16,
+      "trace": "0328ea490e8f1c67f280ca190f4b37dcecbc008137d3149a7fb88e228155ea73",
+      "iced_trace": "e6e630efd7c33518f80d1c357d109b384ea294ff4699a8a44d086483b43502c7",
+      "settings": 5
+    },
+    "fixed/public": {
+      "equal_bytes": 78748,
+      "capstone": 30859,
+      "accepted": 30844,
+      "rejected": 15,
+      "trace": "e6e630efd7c33518f80d1c357d109b384ea294ff4699a8a44d086483b43502c7",
+      "iced_trace": "e6e630efd7c33518f80d1c357d109b384ea294ff4699a8a44d086483b43502c7",
+      "settings": 5
+    },
+    "fixed/private": {
+      "equal_bytes": 78748,
+      "capstone": 30859,
+      "accepted": 30844,
+      "rejected": 15,
+      "trace": "e6e630efd7c33518f80d1c357d109b384ea294ff4699a8a44d086483b43502c7",
+      "iced_trace": "e6e630efd7c33518f80d1c357d109b384ea294ff4699a8a44d086483b43502c7",
+      "settings": 5
+    }
+  },
+  "_socket.pyd": {
+    "base/public": {
+      "equal_bytes": 28645,
+      "capstone": 10267,
+      "accepted": 10267,
+      "rejected": 0,
+      "trace": "3f5828e206e6bfa1aa4ec3998c6b00a5170068c44fa32cebe1d55fcf42f67701",
+      "iced_trace": "3f5828e206e6bfa1aa4ec3998c6b00a5170068c44fa32cebe1d55fcf42f67701",
+      "settings": 5
+    },
+    "base/private": {
+      "equal_bytes": 28645,
+      "capstone": 10267,
+      "accepted": 10267,
+      "rejected": 0,
+      "trace": "3f5828e206e6bfa1aa4ec3998c6b00a5170068c44fa32cebe1d55fcf42f67701",
+      "iced_trace": "3f5828e206e6bfa1aa4ec3998c6b00a5170068c44fa32cebe1d55fcf42f67701",
+      "settings": 5
+    },
+    "fixed/public": {
+      "equal_bytes": 28645,
+      "capstone": 10267,
+      "accepted": 10267,
+      "rejected": 0,
+      "trace": "3f5828e206e6bfa1aa4ec3998c6b00a5170068c44fa32cebe1d55fcf42f67701",
+      "iced_trace": "3f5828e206e6bfa1aa4ec3998c6b00a5170068c44fa32cebe1d55fcf42f67701",
+      "settings": 5
+    },
+    "fixed/private": {
+      "equal_bytes": 28645,
+      "capstone": 10267,
+      "accepted": 10267,
+      "rejected": 0,
+      "trace": "3f5828e206e6bfa1aa4ec3998c6b00a5170068c44fa32cebe1d55fcf42f67701",
+      "iced_trace": "3f5828e206e6bfa1aa4ec3998c6b00a5170068c44fa32cebe1d55fcf42f67701",
+      "settings": 5
+    }
+  },
+  "_ssl.pyd": {
+    "base/public": {
+      "equal_bytes": 47141,
+      "capstone": 17425,
+      "accepted": 17425,
+      "rejected": 0,
+      "trace": "469eb1e073f90ade0c8668c17c957e7b794ad907d99b6c6a6e3360ecfb0cfe22",
+      "iced_trace": "469eb1e073f90ade0c8668c17c957e7b794ad907d99b6c6a6e3360ecfb0cfe22",
+      "settings": 5
+    },
+    "base/private": {
+      "equal_bytes": 47141,
+      "capstone": 17425,
+      "accepted": 17425,
+      "rejected": 0,
+      "trace": "469eb1e073f90ade0c8668c17c957e7b794ad907d99b6c6a6e3360ecfb0cfe22",
+      "iced_trace": "469eb1e073f90ade0c8668c17c957e7b794ad907d99b6c6a6e3360ecfb0cfe22",
+      "settings": 5
+    },
+    "fixed/public": {
+      "equal_bytes": 47141,
+      "capstone": 17425,
+      "accepted": 17425,
+      "rejected": 0,
+      "trace": "469eb1e073f90ade0c8668c17c957e7b794ad907d99b6c6a6e3360ecfb0cfe22",
+      "iced_trace": "469eb1e073f90ade0c8668c17c957e7b794ad907d99b6c6a6e3360ecfb0cfe22",
+      "settings": 5
+    },
+    "fixed/private": {
+      "equal_bytes": 47141,
+      "capstone": 17425,
+      "accepted": 17425,
+      "rejected": 0,
+      "trace": "469eb1e073f90ade0c8668c17c957e7b794ad907d99b6c6a6e3360ecfb0cfe22",
+      "iced_trace": "469eb1e073f90ade0c8668c17c957e7b794ad907d99b6c6a6e3360ecfb0cfe22",
+      "settings": 5
+    }
+  },
+  "pyexpat.pyd": {
+    "base/public": {
+      "equal_bytes": 125008,
+      "capstone": 46803,
+      "accepted": 46789,
+      "rejected": 14,
+      "trace": "40dd183fd5c172147a8f929a53cad58ba184b15e2283bb3b33e30df2836b26e1",
+      "iced_trace": "c885f44073ec5f64c244bd165bd3268cd0e1b49a2d2ed47ba1750a6d131006d2",
+      "settings": 5
+    },
+    "base/private": {
+      "equal_bytes": 125008,
+      "capstone": 46803,
+      "accepted": 46789,
+      "rejected": 14,
+      "trace": "40dd183fd5c172147a8f929a53cad58ba184b15e2283bb3b33e30df2836b26e1",
+      "iced_trace": "c885f44073ec5f64c244bd165bd3268cd0e1b49a2d2ed47ba1750a6d131006d2",
+      "settings": 5
+    },
+    "fixed/public": {
+      "equal_bytes": 125010,
+      "capstone": 46802,
+      "accepted": 46789,
+      "rejected": 13,
+      "trace": "c885f44073ec5f64c244bd165bd3268cd0e1b49a2d2ed47ba1750a6d131006d2",
+      "iced_trace": "c885f44073ec5f64c244bd165bd3268cd0e1b49a2d2ed47ba1750a6d131006d2",
+      "settings": 5
+    },
+    "fixed/private": {
+      "equal_bytes": 125010,
+      "capstone": 46802,
+      "accepted": 46789,
+      "rejected": 13,
+      "trace": "c885f44073ec5f64c244bd165bd3268cd0e1b49a2d2ed47ba1750a6d131006d2",
+      "iced_trace": "c885f44073ec5f64c244bd165bd3268cd0e1b49a2d2ed47ba1750a6d131006d2",
+      "settings": 5
+    }
+  },
+  "python312.dll": {
+    "base/public": {
+      "equal_bytes": 2722896,
+      "capstone": 972620,
+      "accepted": 972169,
+      "rejected": 451,
+      "trace": "b785076cf8f995aae11515dc61298677afb0ba39d54f5a2a807ce3f83e1439e3",
+      "iced_trace": "b785076cf8f995aae11515dc61298677afb0ba39d54f5a2a807ce3f83e1439e3",
+      "settings": 5
+    },
+    "base/private": {
+      "equal_bytes": 2722896,
+      "capstone": 972620,
+      "accepted": 972169,
+      "rejected": 451,
+      "trace": "b785076cf8f995aae11515dc61298677afb0ba39d54f5a2a807ce3f83e1439e3",
+      "iced_trace": "b785076cf8f995aae11515dc61298677afb0ba39d54f5a2a807ce3f83e1439e3",
+      "settings": 5
+    },
+    "fixed/public": {
+      "equal_bytes": 2722896,
+      "capstone": 972620,
+      "accepted": 972169,
+      "rejected": 451,
+      "trace": "b785076cf8f995aae11515dc61298677afb0ba39d54f5a2a807ce3f83e1439e3",
+      "iced_trace": "b785076cf8f995aae11515dc61298677afb0ba39d54f5a2a807ce3f83e1439e3",
+      "settings": 5
+    },
+    "fixed/private": {
+      "equal_bytes": 2722896,
+      "capstone": 972620,
+      "accepted": 972169,
+      "rejected": 451,
+      "trace": "b785076cf8f995aae11515dc61298677afb0ba39d54f5a2a807ce3f83e1439e3",
+      "iced_trace": "b785076cf8f995aae11515dc61298677afb0ba39d54f5a2a807ce3f83e1439e3",
+      "settings": 5
+    }
+  },
+  "sqlite3.dll": {
+    "base/public": {
+      "equal_bytes": 1107980,
+      "capstone": 383113,
+      "accepted": 383103,
+      "rejected": 10,
+      "trace": "999635873918d8fe611ed14347b19582f06a37c2ef72691f2c21c58f8fce3139",
+      "iced_trace": "999635873918d8fe611ed14347b19582f06a37c2ef72691f2c21c58f8fce3139",
+      "settings": 5
+    },
+    "base/private": {
+      "equal_bytes": 1107980,
+      "capstone": 383113,
+      "accepted": 383103,
+      "rejected": 10,
+      "trace": "999635873918d8fe611ed14347b19582f06a37c2ef72691f2c21c58f8fce3139",
+      "iced_trace": "999635873918d8fe611ed14347b19582f06a37c2ef72691f2c21c58f8fce3139",
+      "settings": 5
+    },
+    "fixed/public": {
+      "equal_bytes": 1107980,
+      "capstone": 383113,
+      "accepted": 383103,
+      "rejected": 10,
+      "trace": "999635873918d8fe611ed14347b19582f06a37c2ef72691f2c21c58f8fce3139",
+      "iced_trace": "999635873918d8fe611ed14347b19582f06a37c2ef72691f2c21c58f8fce3139",
+      "settings": 5
+    },
+    "fixed/private": {
+      "equal_bytes": 1107980,
+      "capstone": 383113,
+      "accepted": 383103,
+      "rejected": 10,
+      "trace": "999635873918d8fe611ed14347b19582f06a37c2ef72691f2c21c58f8fce3139",
+      "iced_trace": "999635873918d8fe611ed14347b19582f06a37c2ef72691f2c21c58f8fce3139",
+      "settings": 5
+    }
+  },
+  "_bz2.pyd": {
+    "base/public": {
+      "equal_bytes": 51463,
+      "capstone": 15143,
+      "accepted": 15143,
+      "rejected": 0,
+      "trace": "de6069fce2ac9412b6788b502bda5042c5ea197962b69e9887760c43fde989a3",
+      "iced_trace": "de6069fce2ac9412b6788b502bda5042c5ea197962b69e9887760c43fde989a3",
+      "settings": 5
+    },
+    "base/private": {
+      "equal_bytes": 51463,
+      "capstone": 15143,
+      "accepted": 15143,
+      "rejected": 0,
+      "trace": "de6069fce2ac9412b6788b502bda5042c5ea197962b69e9887760c43fde989a3",
+      "iced_trace": "de6069fce2ac9412b6788b502bda5042c5ea197962b69e9887760c43fde989a3",
+      "settings": 5
+    },
+    "fixed/public": {
+      "equal_bytes": 51463,
+      "capstone": 15143,
+      "accepted": 15143,
+      "rejected": 0,
+      "trace": "de6069fce2ac9412b6788b502bda5042c5ea197962b69e9887760c43fde989a3",
+      "iced_trace": "de6069fce2ac9412b6788b502bda5042c5ea197962b69e9887760c43fde989a3",
+      "settings": 5
+    },
+    "fixed/private": {
+      "equal_bytes": 51463,
+      "capstone": 15143,
+      "accepted": 15143,
+      "rejected": 0,
+      "trace": "de6069fce2ac9412b6788b502bda5042c5ea197962b69e9887760c43fde989a3",
+      "iced_trace": "de6069fce2ac9412b6788b502bda5042c5ea197962b69e9887760c43fde989a3",
+      "settings": 5
+    }
+  },
+  "_lzma.pyd": {
+    "base/public": {
+      "equal_bytes": 90395,
+      "capstone": 30976,
+      "accepted": 30975,
+      "rejected": 1,
+      "trace": "1527e40efbecbf6ea8738550f4a79c96f35647c9f7a6cadb897328ff768dd255",
+      "iced_trace": "1527e40efbecbf6ea8738550f4a79c96f35647c9f7a6cadb897328ff768dd255",
+      "settings": 5
+    },
+    "base/private": {
+      "equal_bytes": 90395,
+      "capstone": 30976,
+      "accepted": 30975,
+      "rejected": 1,
+      "trace": "1527e40efbecbf6ea8738550f4a79c96f35647c9f7a6cadb897328ff768dd255",
+      "iced_trace": "1527e40efbecbf6ea8738550f4a79c96f35647c9f7a6cadb897328ff768dd255",
+      "settings": 5
+    },
+    "fixed/public": {
+      "equal_bytes": 90395,
+      "capstone": 30976,
+      "accepted": 30975,
+      "rejected": 1,
+      "trace": "1527e40efbecbf6ea8738550f4a79c96f35647c9f7a6cadb897328ff768dd255",
+      "iced_trace": "1527e40efbecbf6ea8738550f4a79c96f35647c9f7a6cadb897328ff768dd255",
+      "settings": 5
+    },
+    "fixed/private": {
+      "equal_bytes": 90395,
+      "capstone": 30976,
+      "accepted": 30975,
+      "rejected": 1,
+      "trace": "1527e40efbecbf6ea8738550f4a79c96f35647c9f7a6cadb897328ff768dd255",
+      "iced_trace": "1527e40efbecbf6ea8738550f4a79c96f35647c9f7a6cadb897328ff768dd255",
+      "settings": 5
+    }
+  }
+}
