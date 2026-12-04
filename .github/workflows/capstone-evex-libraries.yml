@@ -1,7 +1,7 @@
-name: Measure disjoint AMD64 output prefix families on real PE32, SIMD, firmware, and six architectures with guarded full-record checks
+name: Compare single-pass AMD64 vector-prefix admission with iced on real programs, exact public records and genuine 16-bit and PE32 controls
 on:
   push:
-    branches: [codex/amd64-family-complete-domain]
+    branches: [codex/vector-entry-real-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: amd64-family-complete-domain-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vector-entry-real-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
