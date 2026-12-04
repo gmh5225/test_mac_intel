@@ -1,38 +1,31 @@
-diff --git a/cs.c b/cs.c
-index 8d88feab0761dff4904e7a932c8c1fa0d3cee3f8..e059ddd8f9535823d531aab8632cf05cfcd1848d 100644
---- a/cs.c
-+++ b/cs.c
-@@ -1047,25 +1047,23 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
- 		insn->mnemonic[off] = c == '|' ? ' ' : c;
- 		off++;
- 	}
-+	const char *operands = CS_SPLIT_TEXT + off;
- 	/* Generated printers commonly separate the first operand with one tab. */
--	if (CS_SPLIT_TEXT[off] == '\t' &&
--	    (unsigned char)CS_SPLIT_TEXT[off + 1] > ' ') {
--		off++;
-+	if (*operands == '\t' && (unsigned char)operands[1] > ' ') {
-+		operands++;
- 	} else {
--		while (CS_SPLIT_TEXT[off] && CS_SPLIT_TEXT[off] != ' ' &&
--		       CS_SPLIT_TEXT[off] != '\t')
--			off++;
--		while (CS_SPLIT_TEXT[off] == ' ' || CS_SPLIT_TEXT[off] == '\t')
--			off++;
-+		while (*operands && *operands != ' ' && *operands != '\t')
-+			operands++;
-+		while (*operands == ' ' || *operands == '\t')
-+			operands++;
- 	}
--	const char *operands = CS_SPLIT_TEXT + off;
- 	if (stream_length_valid) {
- #ifdef CS_MIPS_VISIBLE_OPERANDS
- 		/* MIPS can remove the MIPS16 comment or a '$' after printing.
- 		 * Both edits shorten the visible string without moving the cursor. */
- 		const size_t extent = strlen(operands);
- #else
--		const size_t extent = OS->index - off;
-+		const size_t extent = OS->index - (size_t)(operands - CS_SPLIT_TEXT);
- #endif
- 		const size_t length = MIN(extent, sizeof(insn->op_str) - 1);
- 		if (length > 32) {
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 911d64669a50d95595dc52edf0279ffb90393f1e..c231941f863937e5297366950fdf0f3f495a23c9 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1206,6 +1206,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set(capstone_vex3_memory_output ON)
+         if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_X86_ATT_DISABLE AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+             set(capstone_mixed_iter_records ON)
++            # Keep the optional x86 output routines and their constants together.
++            set_property(SOURCE
++                arch/X86/X86EvexMemoryOutput.c arch/X86/X86ImmediateOutput.c
++                arch/X86/X86MemoryOutput.c arch/X86/X86OutputIterator.c arch/X86/X86VectorOutput.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_GROUP_OUTPUT_SECTIONS>")
+             target_compile_definitions(capstone_build_settings INTERFACE
+                 "$<$<CONFIG:Release>:CAPSTONE_X86_MIXED_ITER_RECORD>")
+         endif()
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..033e2169605a1576d423a1ab2da83e6662b17b56 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -4,6 +4,10 @@
+ #ifndef CS_X86_SIMPLE_OUTPUT_H
+ #define CS_X86_SIMPLE_OUTPUT_H
+ 
++#ifdef X86_GROUP_OUTPUT_SECTIONS
++#pragma clang section text = ".cs_x86_output_text" rodata = ".cs_x86_output_rodata"
++#endif
++
+ #include <stddef.h>
+ #include <string.h>
+ #include <capstone/capstone.h>

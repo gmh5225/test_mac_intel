@@ -11,7 +11,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     src=json.loads((r/'source.json').read_bytes());stages=('base','entry','records');selected='records';images={};isa=platform.machine()
     control=json.loads((r/'base-images.json').read_bytes())[isa]
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
-    split_sources=[]
+    solo_images={}
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base/'include','-c',r/'riscv-options.cpp','-o',w/'riscv-options.o')
     for tag in stages:
         if tag!='base':
@@ -21,29 +21,28 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['cs.c.o']),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n])
+        if tag=='base':assert not delta
+        affected={'cs.c.o','X86DisassemblerDecoder.c.o'}
+        if tag=='entry':assert affected<=set(delta),delta
+        if tag=='records':assert affected|{'X86MemoryOutput.c.o','X86ImmediateOutput.c.o','X86OutputIterator.c.o','X86VectorOutput.c.o'}<=set(delta),delta
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
-        if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
-        known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
-        if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
-        exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
-        body=(base/'cs.c').read_text()
-        a=body.index('\tmemset(insn->mnemonic',body.index('static inline void fill_insn'))
-        b=body.index('\n\t// we might have customized mnemonic',a)
-        fn={'base':'base','entry':'tab','records':'cursor'}[tag]
-        split_sources.append('static void '+fn+'(const char *text,const struct cursor *OS,bool stream_length_valid,cs_insn *insn) {\n'+body[a:b]+'\n}\n')
-
+        with (w/('api-'+tag)).open('rb') as stream:
+            elf=ELFFile(stream)
+            name_symbols={'cs_disasm_iter','cs_decode_full_insn','X86_disasmIterText','RISCV_LLVM_printInstruction','ARM_LLVM_printInstruction','AArch64_LLVM_printInstruction'}
+            tab=elf.get_section_by_name('.symtab')
+            sec={t.name:[t['sh_addr'],t['sh_size']] for t in elf.iter_sections() if t['sh_flags']&2}
+            syms={t.name:[t['st_value'],t['st_size']] for t in tab.iter_symbols() if t.name in name_symbols and t['st_shndx']!='SHN_UNDEF'}
+            assert ('X86_disasmIterText' in syms)==(tag!='base')
+            assert ('.cs_x86_output_text' in sec)==(tag=='records')
+            save('grouped-api-'+tag,dict(symbols=syms,sections=sec))
+        exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-    (w/'splits.inc').write_text('\n'.join(split_sources))
-    shutil.copyfile(r/'split-boundary.c',w/'split-boundary.c')
     verified={}
-    for name,mode in [('cursor',[]),('visible',['-DCS_MIPS_VISIBLE_OPERANDS'])]:
-        exe=w/'bounds';run('clang','-std=c11','-D_GNU_SOURCE','-Werror','-O2','-I',base/'include',*mode,w/'split-boundary.c','-o',exe)
-        verified[name]=int(get(exe));assert verified[name]==2457600
     exe=w/'split-options';run('clang++','-std=c++17','-O2','-I',base/'include',r/'split-options.cpp','-ldl','-o',exe)
     for tag in ('entry','records'):
         row=json.loads(get(exe,w/'base.so',w/(tag+'.so'),'options'));assert row['records']==28375 and row['callback_events']==6 and row['reentrant_details']

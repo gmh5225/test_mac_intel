@@ -14,8 +14,13 @@ def compare(blocks,left,right,expected=17):
 for h in (p/'native').iterdir():
     q=rd(h/'complete.json');cl=rd(h/'cleanup.json');obs=rd(h/'timings.json')
     assert q['complete'] and q['isa']=='x86_64' and q['source']==s and q['iced']=='8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31' and q['cases']==len(obs)==62 and cl['removed']
-    assert q['images']['base']['changed']==[] and q['images']['entry']['changed']==q['images']['records']['changed']==['cs.c.o']
-    verified=rd(h/'split-validation.json');assert verified['cursor']==verified['visible']==2457600 and verified['entry']==verified['records'] and verified['entry']['records']==28375
+    assert not q['images']['base']['changed']
+    members=[set(rd(h/('api-members-'+tag+'.json'))['members']) for tag in ('base','entry','records')]
+    assert members[1]==members[2] and len(members[1]-members[0])==13 and members[0]<members[1]
+    assert 'X86Sse64Output.c.o' in members[1]-members[0]
+    layouts=[rd(h/('grouped-api-'+tag+'.json')) for tag in ('base','entry','records')]
+    assert layouts[2]['sections']['.cs_x86_output_text'][1]>0 and layouts[2]['sections']['.cs_x86_output_rodata'][1]>0
+    opt=rd(h/'split-validation.json');assert opt['entry']==opt['records'] and opt['entry']['records']==28375 and opt['entry']['reentrant_details']
     guard=rd(h/'family-guard.json');assert len(guard)==4 and all(v[0]==10809344+4*2*8*32*256*2 for v in guard.values())
     for stem in ('score','att'):
         f=rd(h/('fixed-path-'+stem+'.json'))['verified'];assert len(f)==6 and all(f[t]==f[t+'-copy'] for t in ('base','entry','records'))
