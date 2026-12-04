@@ -1,7 +1,7 @@
-name: Verify regeneration and x86 memory records on the six Linux Clang build profiles
+name: Check x87 register compare aliases against processor flags, TOP and remaining stack
 on:
   push:
-    branches: [codex/unary-generator-linux]
+    branches: [codex/x87-compare-hardware]
 permissions:
   contents: read
 jobs:
@@ -10,31 +10,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, arch: x86_64, profile: clang }
+          - { host: ubuntu-24.04, bits: 64 }
+          - { host: ubuntu-24.04, bits: 32 }
+          - { host: macos-15-intel, bits: 64 }
     runs-on: ${{ matrix.host }}
-    timeout-minutes: 175
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           sparse-checkout: portable-next
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: NeverSight/capstone
-          ref: 646e21e80553a6be4ff617d8d3ea20b769fc96b0
-          path: source
-          persist-credentials: false
-      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
-        if: runner.os == 'Windows'
-        with:
-          arch: ${{ matrix.arch }}
-      - name: Compare original and candidate bytes and native tests
+      - name: Install the 32-bit system C runtime
+        if: matrix.bits == 32
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-multilib
+      - name: Compare alias and canonical x87 status and live stack values
         env:
-          SCAN_PROFILE: ${{ matrix.profile }}
-        run: python -B portable-next/verify.py
+          PROBE_BITS: ${{ matrix.bits }}
+        run: python3 portable-next/probe.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: unary-generator-linux-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: x87-compare-hardware-${{ matrix.host }}-${{ matrix.bits }}
           path: evidence
           retention-days: 7
