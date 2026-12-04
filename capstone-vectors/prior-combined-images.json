@@ -1,0 +1,12 @@
+{
+  "archive": "4a04bb978252bda15b78e87a322bc6f4ac25a970a396eaa89eb257dca51eb71f",
+  "tree": "4ef25ffbdaf00c9d40ebe7c60a60f2d04c54df07",
+  "changed": [
+    "X86AbsoluteRead32.c.o",
+    "X86MemoryFallback32.c.o",
+    "X86RegisterFallback32.c.o"
+  ],
+  "score": "bd112f19a0f7dc6586eed5c31688a27fdd4af164f0bd16cc7ed018be552e8786",
+  "att": "97a91eb1e7397a33661b99d2885d5b97f2839015647a45c7dc602dbdf8f18c05",
+  "api": "2366c360e7cc62b3a63d5aab729fe7ae3856b55adc0f1e7fdfcfd90ffeedba82"
+}

@@ -267,7 +267,7 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Evaluate the i386 SSE records alone and with segmented/absolute reads on the published AArch64 release using the full real-program matrix.",
+  "criteria": "Compare direct AT&T admission with the same PE32 Intel record writers, using full-record option controls and independent real-program timings.",
   "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
   "base_commit": "268c0afa9f88a865a0d30b78ebe40029436f5b79",
   "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

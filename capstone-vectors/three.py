@@ -20,16 +20,19 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        extra={'X86AbsoluteRead32.c.o'} if tag=='records' else set()
+        extra={'X86AbsoluteRead32.c.o'} if tag!='base' else set()
         assert set(objs)==set(ref)|extra
         delta=sorted(extra|{n for n in ref if objs[n]!=ref[n]})
-        required={'base':[], 'entry':['X86MemoryFallback32.c.o'], 'records':['X86AbsoluteRead32.c.o','X86MemoryFallback32.c.o','X86RegisterFallback32.c.o']}
+        required={'base': [], 'entry': ['X86AbsoluteRead32.c.o', 'X86MemoryFallback32.c.o', 'X86RegisterFallback32.c.o'], 'records': ['X86AbsoluteRead32.c.o', 'X86MemoryFallback32.c.o', 'X86RegisterFallback32.c.o', 'X86Vex32Output.c.o']}
         assert delta==required[tag],(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
+        if tag=='entry':
+            prior=json.loads((r/'prior-combined-images.json').read_bytes())
+            assert all(img[k]==prior[k] for k in ('archive','score','att','api'))
         known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
@@ -59,6 +62,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     save('absolute-mutation',dict(code=err.returncode,observation=err.stderr.strip()))
     path.write_text(original);run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     assert sha(lib)==images['records']['archive']
+    verified={}
+    exe=w/'split-options';run('clang++','-std=c++17','-O2','-I',base/'include',r/'split-options.cpp','-ldl','-o',exe)
+    for tag in ('entry','records'):
+        row=json.loads(get(exe,w/'base.so',w/(tag+'.so'),'options'));assert row['records']==28375 and row['callback_events']==6 and row['reentrant_details']
+        verified[tag]=row
+    save('split-validation',verified)
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}
