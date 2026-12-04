@@ -9,14 +9,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*a):sp.run(a,check=True)
     def get(*a):return sp.check_output(a,text=True).strip()
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest();rd=lambda f:json.loads(f.read_bytes());s=rd(r/'source.json');prior=rd(r/'reference-public.json');isa=platform.machine();assert isa=='x86_64'
-    stages=('base','pulled','selected','width');images={};sets={};tree=s['base']['tree']
+    stages=('base', 'inline', 'selected', 'selected_inline', 'selected_aligned');images={};sets={};tree=s['base']['tree']
     for tag in stages:
-        if tag not in ('base','pulled'):
+        if tag!='base':
             get('git','-C',base,'read-tree','--reset','-u',tree);p=r/(tag+'.patch');assert sha(p)==s[tag]['sha256'];get('git','-C',base,'apply','--index',p)
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        assert get('git','-C',base,'write-tree')==s['base' if tag=='pulled' else tag]['tree']
+        assert get('git','-C',base,'write-tree')==s[tag]['tree']
         if tag in prior:assert sha(lib)==prior[tag]['archive'],tag
-        extra=['-Wl,-u,X86_disasmIter32','-Wl,-u,X86_disasmIterText'] if tag=='pulled' else []
+        extra=[]
         meta={}
         def capture(k,v):meta[k]=v;save(k,v)
         link(r,w,base,lib,[*flags,*extra],tag,capture);exe=w/('api-'+tag)
@@ -30,7 +30,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 if data:syms[name]=[data[0]['st_value'],data[0]['st_size']]
         assert 'cs_disasm_iter' in syms and 'cs_decode_full_insn' in syms
         images[tag]=dict(api=sha(exe),archive=sha(lib),symbols=syms,members=members)
-    assert images['base']['archive']==images['pulled']['archive'] and sets['base']<sets['pulled'];save('images',images)
+        guard=w/'init-contract';run('clang','-O2','-std=gnu11','-I',base,'-I',base/'include',r/'check.c',lib,*flags,'-o',guard)
+        obs=list(map(int,get(guard).split()));assert obs==[98304,1024,8];save('init-'+tag,obs)
+    assert sets['base']==sets['inline'] and sets['selected']==sets['selected_inline']==sets['selected_aligned']
+    save('images',images)
     inputs={};paths={}
     for spec in rd(r/'training.json'):
         arch=spec['arch']

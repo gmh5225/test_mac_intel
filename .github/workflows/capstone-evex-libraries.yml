@@ -1,7 +1,7 @@
-name: Isolate the cost of public dispatch from static archive extraction with identical library controls and instruction/branch traces on real ARM, RISC-V, AArch64 and PE32 JPEG
+name: Measure complete 1024-byte decoder initialization in controlled public clients and distinguish stack alignment from the cost of an inline clear
 on:
   push:
-    branches: [codex/public-archive-counters]
+    branches: [codex/public-init-counters]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-archive-counters-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-init-counters-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -1,0 +1,29 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b1aaa5addaa401788665af441ce2624e0a9d171b..a5de349ce126b68b5b226af0a4a7a647b7f356e4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1202,6 +1202,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
++        set_property(SOURCE MCInst.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CS_INLINE_FULL_STORAGE_CLEAR>")
+         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
+         if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+diff --git a/MCInst.h b/MCInst.h
+index 53f53effe1add560ca2e9af5d177bd3ef201c3ba..c55599d6e78c62167806f3a87e8332717163c573 100644
+--- a/MCInst.h
++++ b/MCInst.h
+@@ -221,7 +221,11 @@ static inline void MCInst_InitStorage(MCInst *inst, cs_arch arch,
+ 				      bool clear_operands)
+ {
+ 	if (clear_operands) {
++#ifdef CS_INLINE_FULL_STORAGE_CLEAR
++		__builtin_memset_inline(inst, 0, sizeof(*inst));
++#else
+ 		memset(inst, 0, sizeof(*inst));
++#endif
+ 	} else {
+ 		const size_t operands_end =
+ 			offsetof(MCInst, Operands) + sizeof(inst->Operands);

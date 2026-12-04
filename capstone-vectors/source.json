@@ -13,11 +13,25 @@
     "sha256": "0f1232b5d094fab6f4b318f025defcce0d7bb3cb6b1633ee15400c22ed4fc3b0",
     "patch_base": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13"
   },
-  "width": {
+  "inline": {
+    "commit": "26f77e081c80afc61d8373a845719aa813027db5",
     "parent": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13",
-    "commit": "d6626269de3747557b48117640779c0e7cf9b82b",
-    "tree": "bd8d80c65cbc24e845a49c8c4191a9d3feaaf2c5",
-    "sha256": "ebeeee35aaa20c525bacf48472c8ff20e6f75827576e21593f13e944c4a2f79f",
+    "tree": "36b7fe0500d101584d3d1d4c8494f9310d659e9e",
+    "sha256": "ec253331f535e712e5b9cdd43ec46dd15cdb7d6629dcea67cee8acd2a3ab628a",
+    "patch_base": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13"
+  },
+  "selected_inline": {
+    "commit": "a8a9b61fe1ef95dd44bbe2ea53a21d573dc5f74f",
+    "parent": "e9ee97379635826c7258fa88407eb43e2a8315b3",
+    "tree": "49e7aba5f6f2dcfdbb354049503d1059346c07af",
+    "sha256": "27e6957282510844100760218c9261e20acc2bc3aaf80d6591e25a0efaf3f5ef",
+    "patch_base": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13"
+  },
+  "selected_aligned": {
+    "commit": "2ec2f1252cc4fdfc2457e2fb2b5c7a75cfa94095",
+    "parent": "e9ee97379635826c7258fa88407eb43e2a8315b3",
+    "tree": "743561b05fc768ab2400b14e0732460ed11c978e",
+    "sha256": "5711a745d9d456b8770351615c0b1b70d410d4b364bd389f5bebcb4ee624adc4",
     "patch_base": "1d84aa582abc2c5ab5a70a958da2ba2459db2d13"
   }
 }
