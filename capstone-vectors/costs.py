@@ -35,15 +35,18 @@ def parse(path,exe):
     return total,byfunc,edges
 
 def collect(r,w,save,cases):
-    host=platform.machine();hashes={st:hashlib.sha256((w/('score-'+st)).read_bytes()).hexdigest() for st in ('combined',)};assert all(hashes[k]==json.loads((r/'qualified-images.json').read_bytes())[host][k]['score'] for k in hashes)
+    host=platform.machine();hashes={st:hashlib.sha256((w/('score-'+st)).read_bytes()).hexdigest() for st in ('base',)};assert all(hashes[k]==json.loads((r/'qualified-images.json').read_bytes())[host][k]['score'] for k in hashes)
     so=w/'epoch.so';sp.run(['clang','-std=c11','-O2','-fPIC','-shared',r/'epoch.c','-ldl','-o',so],check=True)
     runs={}
-    subjects=[(name+'/'+str(mode),api) for name in ('putty-dos-stub','mbr','gptmbr','seabios16') for mode in (1,2) for api in ('capstone','private','iced','fast')]
-    for stage in ('combined',):
+    subjects = [(name + '/' + str(mode), api)
+                for name in ('libmvec-amd64', 'openssl-ifma', 'jpeg-avx2-i386', 'putty-32-0.85')
+                for mode in (0, 1, 2)
+                for api in (('private','iced') if mode == 0 else ('capstone','private','iced','fast'))]
+    for stage in ('base',):
         exe=w/('score-'+stage);assert hashlib.sha256(exe.read_bytes()).hexdigest()==hashes[stage]
         for case,api in subjects:
             mode,raw,index,bits=cases[case];epochs=[];results=[]
-            for n in ((1,2) if case.startswith('seabios16/') else (16,32)):
+            for n in (1, 2):
                 args=[exe,api,str(mode),str(n),raw,index,bits]
                 oracle=list(map(int,sp.check_output(args,text=True).split()))[2:]
                 pf=w/'counter.profile'
@@ -60,5 +63,5 @@ def collect(r,w,save,cases):
             edges=dict(sorted(((name,eb[name]-ea[name]) for name in eb.keys()|ea.keys() if eb[name]>ea[name]),key=lambda item:-item[1]))
             runs['/'.join((stage,api,case))]=dict(records=results[0][0],oracle=results[0],totals={k:tb[k]-ta[k] for k in events},functions=functions,calls=edges)
             save('costs',runs)
-    assert len(runs)==32
+    assert len(runs)==40
     return runs
