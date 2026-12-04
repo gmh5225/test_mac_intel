@@ -1,21 +1,37 @@
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index a9742659f22d8dc1d93e0b322e39dd5857fff94b..3229de51acc28d61bd2718d2eb74da066abc7a5a 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -457,8 +457,6 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- #else
- 	const bool can_expand = true;
- #endif
--	if (can_expand)
--		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
- 	MCInst *MIUncompressed = MI;
- 	bool is_uncompressed = false;
- 
-@@ -470,6 +468,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 		// uncompressed instruction in case of returning true
- 		// False means no side effect happened
- 		// (LLVM doesn't have an API for doing a pure check)
-+		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
- 		if (uncompressInst(&Uncompressed, MI)) {
- 			MIUncompressed = &Uncompressed;
- 			Uncompressed.address = MI->address;
+diff --git a/SStream.c b/SStream.c
+index 5d387fb08210463904962d68e2030c236cd868e6..cca4075a242256bf233279179a24fd826718e376 100644
+--- a/SStream.c
++++ b/SStream.c
+@@ -640,6 +640,32 @@ void printUInt32Bang(SStream *ss, uint32_t val)
+ {
+ 	assert(ss);
+ 	SSTREAM_RETURN_IF_CLOSED(ss);
++#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE) && HEX_THRESHOLD == 9
++	/* The default formatter spells a 12-bit immediate in at most six bytes. */
++	if (val <= 0xfff && cs_vsnprintf == cs_default_vsnprintf &&
++	    ss->index <= sizeof(ss->buffer) - sizeof("#0xfff") &&
++	    !(ss->markup_stream && ss->prefixed_by_markup)) {
++		char *out = ss->buffer + ss->index;
++		*out++ = '#';
++		if (val <= HEX_THRESHOLD) {
++			*out++ = (char)('0' + val);
++		} else {
++			static const char hex[] = "0123456789abcdef";
++			*out++ = '0';
++			*out++ = 'x';
++			if (val >= 0x100)
++				*out++ = hex[val >> 8];
++			if (val >= 0x10)
++				*out++ = hex[(val >> 4) & 15];
++			*out++ = hex[val & 15];
++		}
++		*out = '\0';
++		ss->index = (size_t)(out - ss->buffer);
++		return;
++	}
++#endif
+ 	SStream_concat1(ss, '#');
+ 	printUInt32(ss, val);
+ }
