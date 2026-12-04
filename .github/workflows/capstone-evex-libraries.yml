@@ -1,7 +1,7 @@
-name: Isolate the i386 Intel fallback frame from AT&T and compare it with identical CPython and JPEG programs on two native hosts
+name: Measure the four i386 syntax paths on native PE32 and count JPEG and CPython generic calls independently
 on:
   push:
-    branches: [codex/i386-syntax-programs]
+    branches: [codex/i386-entry-and-fallback-counts]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-syntax-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-entry-and-fallback-counts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

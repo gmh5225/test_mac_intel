@@ -27,10 +27,15 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         sym='X86_decodeOutputMiss32';raw=get('objdump','-M','intel','-d','--disassemble='+sym,w/('score-'+tag));head=raw.partition('<'+sym+'>:');assert head[1]
         assembly[tag]=head[2].strip().splitlines()
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+        if tag=='base':
+            from entry_counts import instrument
+            instrument(r,w,base,build,lib)
     save('images',images);save('miss-entry-assembly',assembly)
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'pe32-real-full.cpp','-ldl','-o',w/'pe32-real-full')
     from static_pe32 import extend
-    panels=extend(w,cases,[w/'base.so',w/'transfers.so'],get,read(r/'published-panels.json'));save('pe32-panels',panels)
+    panels=extend(w,cases,[w/'base.so',w/'transfers.so'],get,read(r/'published-panels.json'),'score-transfers');save('pe32-panels',panels)
+    from entry_counts import measure
+    measure(r,w,base,cases,save)
     inputs=['cpython-pe32','jpeg-avx2-i386','putty-32-0.85','lzma-pe32','libssl3t64-i386']
     # Compare records through public and fixed iterators before using a timing.
     records={}
