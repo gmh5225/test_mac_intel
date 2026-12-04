@@ -20,24 +20,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        extra={'X86AbsoluteRead32.c.o'} if tag!='base' else set()
-        assert set(objs)==set(ref)|extra
-        delta=sorted(extra|{n for n in ref if objs[n]!=ref[n]})
-        required={'base': [], 'entry': ['X86AbsoluteRead32.c.o', 'X86MemoryFallback32.c.o', 'X86RegisterFallback32.c.o'], 'records': ['X86AbsoluteRead32.c.o', 'X86MemoryFallback32.c.o', 'X86RegisterFallback32.c.o', 'X86Vex32Output.c.o']}
-        assert delta==required[tag],(tag,delta)
+        required={'base':[], 'entry':['X86Vex32Output.c.o'], 'records':['X86MemoryFallback32.c.o']}
+        assert set(ref)==set(objs)
+        delta=sorted(n for n in objs if objs[n]!=ref[n]);assert delta==required[tag],(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
-        if tag=='entry':
-            prior=json.loads((r/'prior-combined-images.json').read_bytes())
-            assert all(img[k]==prior[k] for k in ('archive','score','att','api'))
         known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-        prev=json.loads((r/'measured-stages.json').read_bytes())[tag]
-        assert all(img[k]==prev[k] for k in ('archive','score','att','api','changed')),(tag,img,prev)
         if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
         layout={}
         for stem in ('score','att','api'):
@@ -49,27 +42,19 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                         symbols[sym.name]=[sym['st_value'],sym['st_size']]
                 layout[stem]=dict(sections=sections,symbols=symbols)
         save('loaded-'+tag,layout)
-        exe=w/('sse32-edges-'+tag);run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'sse32-edges.c',lib,'-lm','-o',exe)
-        count=int(get(exe));assert count==4839840;save('sse32-'+tag,dict(comparisons=count))
-        exe=w/('absolute32-edges-'+tag);run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'absolute32-edges.c',lib,'-lm','-o',exe)
-        count=int(get(exe));assert count==8198400,(tag,count);save('absolute32-'+tag,dict(comparisons=count))
+        exe=w/('test-edges-'+tag);run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'test-edges.c',lib,'-lm','-o',exe)
+        count=int(get(exe));assert count==685138;save('test-'+tag,dict(comparisons=count))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-    path=base/'arch/X86/X86AbsoluteRead32.c';original=path.read_text();mark='memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));'
-    assert original.count(mark)==1
-    path.write_text(original.replace(mark,mark+" insn->mnemonic[0]='?';"))
-    run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-    bad=w/'absolute-mutant';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'absolute32-edges.c',lib,'-lm','-o',bad)
-    err=sp.run([bad],capture_output=True,text=True)
-    assert err.returncode==3 and 'absolute read mode=4 opt=0 opcode=a1' in err.stderr,(err.returncode,err.stderr)
-    save('absolute-mutation',dict(code=err.returncode,observation=err.stderr.strip()))
-    path.write_text(original);run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-    assert sha(lib)==images['records']['archive']
-    verified={}
-    exe=w/'split-options';run('clang++','-std=c++17','-O2','-I',base/'include',r/'split-options.cpp','-ldl','-o',exe)
-    for tag in ('entry','records'):
-        row=json.loads(get(exe,w/'base.so',w/(tag+'.so'),'options'));assert row['records']==28375 and row['callback_events']==6 and row['reentrant_details']
-        verified[tag]=row
-    save('split-validation',verified)
+    path=base/'arch/X86/X86MemoryFallback32.c';orig=path.read_text();mark='opcode == 0xf7 ? 0x85';assert orig.count(mark)==1
+    path.write_text(orig.replace(mark,mark.replace('0x85','0x89')));run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+    exe=w/'test-mutation';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'test-edges.c',lib,'-lm','-o',exe)
+    bad=sp.run([exe],text=True,capture_output=True);assert bad.returncode==3 and 'f7 ' in bad.stderr and 'x86 output mismatch' in bad.stderr
+    save('test-mutation',dict(exit=bad.returncode,observation=bad.stderr.strip()))
+    path.write_text(orig);run('cmake','--build',build,'--target','capstone_static','--parallel','4');assert sha(lib)==images['records']['archive']
     from extensions import measure
     measure(r,w,base,save,isa)
-    save('complete',dict(complete=True,source=src,isa=isa,images=images))
+    import peers
+    peers.measure(r,w,base,lib,ice_lib,flags,save,isa)
+    import reach
+    reach.measure(r,w,base,build,lib,save,images,sha)
+    save('complete',dict(complete=True,source=src,isa=isa,images=images,iced=m['iced_revision']))

@@ -1,33 +1,64 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index b2a2bbd6ea6fe0e04145a16b8f43a57468c437e2..44e89c0644401267d3acacb9829c9e15e128135c 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1207,6 +1207,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-             set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SSE_MEMORY>")
-+            set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ATT_PUBLIC_ITERATOR>")
-             set(capstone_i386_absolute_source "$<$<CONFIG:Release>:arch/X86/X86AbsoluteRead32.c>")
-             set_property(SOURCE arch/X86/X86RegisterFallback32.c arch/X86/X86AbsoluteRead32.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ABSOLUTE_READ>")
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index b6989cf357275fea183e2fce65c22f596fcec291..f5362b2c002d84a947a6b617e4ea94182c22204a 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -75,6 +75,11 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 			return true;
+ 		}
+ 		break;
++	case 0xf7:
++		if (size < 2 || (code[1] & 0x38))
++			break;
++		/* Only TEST /0 has a memory operand followed by an immediate. */
++		/* fall through */
+ 	case 0x80:
+ 	case 0x81:
+ 	case 0x83:
+@@ -82,7 +87,8 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
+ 			/* The ModRM group selects the corresponding register ALU
+ 			 * opcode; its row owns operand access and flag effects. */
+-			const unsigned reg_opcode = (code[1] & 0x38) | (opcode & 1);
++			const unsigned reg_opcode = opcode == 0xf7 ? 0x85 :
++				(code[1] & 0x38) | (opcode & 1);
+ 			const unsigned row = x86_simple_plans[0][0][reg_opcode] >> 2;
+ 			if (writeGroup1Memory32(code, size, insn, insn_size,
+ 					   &x86_simple_outputs[row],
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index a3b62859564b894f96f1c2aec7366ea99a36f4b8..710b10ef0cd9084b81212a0a26e5d383653dc56f 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -46,7 +46,7 @@ bool X86_writeMemoryOutput(
+ 	const unsigned disp_size = mod == 2 || disp32_only ? 4 : mod;
+ #ifdef X86_MEMORY_IMMEDIATE
+ #ifdef X86_GROUP1_IMMEDIATE
+-	const unsigned imm_size = opcode == 0x81 ? 4 : 1;
++	const unsigned imm_size = opcode == 0x81 || opcode == 0xf7 ? 4 : 1;
+ #else
+ 	const unsigned imm_size = (opcode & 1) ? 4 : 1;
+ #endif
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 175b7dd01c5355f183c4b58c3330f124b7dcb767..0956d9b097e3bef44aa28ce63271152129169b15 100644
+index a9aeb95754a80685ac862252d757a5867fd9cd66..175b7dd01c5355f183c4b58c3330f124b7dcb767 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
-@@ -242,8 +242,14 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
- #ifdef CS_DECODE_TRY_OUTPUT
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
- 	if (handle && handle->arch == CS_ARCH_X86 &&
--	    handle->mode == CS_MODE_32 && !handle->no_text)
-+	    handle->mode == CS_MODE_32 && !handle->no_text) {
-+#ifdef X86_I386_ATT_PUBLIC_ITERATOR
-+		/* The fixed output writers use Intel operand order. */
-+		if (handle->syntax == CS_OPT_SYNTAX_ATT)
-+			return cs_disasm_iter(ud, code, size, address, insn);
-+#endif
- 		return cs_disasm_iter_core(ud, code, size, address, insn);
-+	}
- #endif
- 	return X86_disasmIter(ud, code, size, address, insn);
- }
+@@ -172,9 +172,8 @@ static bool writeExtend32(const uint8_t *code, size_t size, cs_insn *insn,
+ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ 			       size_t size, cs_insn *insn, uint16_t *insn_size)
+ {
+-	/* C4/C5 introduce VEX. The /0 forms below store or test an immediate. */
+-	const bool test_dword = code[0] == 0xf7;
+-	if (!test_dword && (code[0] & 0xfc) != 0xc4)
++	/* C4/C5 introduce VEX. The /0 forms of C6/C7 encode MOV r/m, immediate. */
++	if ((code[0] & 0xfc) != 0xc4)
+ 		return code[0] == 0x0f && size >= 3 &&
+ 		       (code[1] & 0xf6) == 0xb6 &&
+ 		       !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+@@ -184,7 +183,7 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ 	if (code[0] & 2) {
+ 		if (size < 2 || code[1] >= 0xc0 || (code[1] & 0x38))
+ 			return false;
+-		const unsigned opcode = test_dword ? 0x85 : 0x88 | (code[0] & 1);
++		const unsigned opcode = 0x88 | (code[0] & 1);
+ #ifdef X86_I386_MODRM_PLANS
+ 		const unsigned row = (x86_i386_modrm_plans[0][opcode] &
+ 				      X86_SCALAR_PLAN_MASK) >> 2;

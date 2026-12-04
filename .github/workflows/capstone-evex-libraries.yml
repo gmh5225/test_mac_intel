@@ -1,7 +1,7 @@
-name: Verify PE32 Intel and AT&T routes on eleven complete application sections at current next
+name: Compare i386 TEST address writers and both iced formatters on complete application modules and matched instruction ranges
 on:
   push:
-    branches: [codex/pe32-att-holdout-current]
+    branches: [codex/dword-pe32-and-iced]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-att-holdout-current-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: dword-pe32-and-iced-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
