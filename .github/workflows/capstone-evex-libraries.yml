@@ -1,7 +1,7 @@
-name: Identify the source-to-source SIMD recheck chains and full-decoder instruction families on verified real files
+name: Time matched contiguous native instruction windows by observed full-decoder frequency on the untouched release versus iced
 on:
   push:
-    branches: [codex/x86-format-call-chains]
+    branches: [codex/windowed-format-costs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: x86-format-call-chains-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: windowed-format-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
