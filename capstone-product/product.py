@@ -74,13 +74,13 @@ try:
         objects={k:sha(sp.check_output(['ar','p',lib,k])) for k in members}
         if stage=='base':base_objects=objects
         changed=sorted(k for k in objects if objects[k]!=base_objects.get(k))
-        extra=set()
+        extra={'SStreamPrefixedImmediate.c.o'} if stage=='classified' and platform.machine()=='x86_64' else set()
         assert objects.keys()==base_objects.keys()|extra
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
         if platform.machine()=='x86_64':
             shapes={}
-            for symbol in (('printUInt32Bang',) if stage=='base' else ('printUInt32Bang','SStream_concatUImm32')):
+            for symbol in (('printUInt32Bang',) if stage!='classified' else ('printUInt32Bang','SStream_concatUImm32')):
                 asm=get('objdump','-d','-M','intel','--disassemble='+symbol,prod)
                 body=asm.partition('<'+symbol+'>:')
                 assert body[1] and body[2].strip(),(stage,symbol)

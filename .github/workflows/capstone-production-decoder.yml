@@ -1,7 +1,7 @@
-name: Verify AArch64-only prefixed operands against exact real NeverD records and throughput using the current LLVM fork from source
+name: Validate the AArch64 formatter with the production NeverD decoder and LLVM main built from source
 on:
   push:
-    branches: [codex/neverd-scoped-u32]
+    branches: [codex/neverd-trailing-aarch64]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: bd7776b1e928019d55e7981044a4e9c4328f7634
+          ref: b835ae06ad90069d7b531dcf482941dbe87dc55d
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-scoped-u32-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-trailing-aarch64-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

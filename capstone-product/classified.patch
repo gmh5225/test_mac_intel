@@ -1,14 +1,69 @@
-diff --git a/SStream.c b/SStream.c
-index 5d387fb08210463904962d68e2030c236cd868e6..fc00d6ed8a7ecff845477d72bad423a4b9a152ca 100644
---- a/SStream.c
-+++ b/SStream.c
-@@ -734,3 +734,40 @@ void SStream_concat2(SStream *ss, const char *first, const char *second)
- #endif
- 	SStream_concat(ss, "%s%s", first, second);
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index e59e07853a5dffc83f5552c0fee36649419c352f..4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1204,6 +1204,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
++        set(capstone_prefixed_uimm_source "$<$<CONFIG:Release>:SStreamPrefixedImmediate.c>")
++        set_property(SOURCE SStreamPrefixedImmediate.c arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_COMBINED_UIMM>")
+         set_property(SOURCE arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_SIB_TRANSFERS>")
+         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
+@@ -1245,7 +1248,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
+     endif()
+ endif()
+-add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${capstone_att_register_source} ${ALL_HEADERS})
++add_library(capstone OBJECT ${ALL_SOURCES} ${capstone_storage_source} ${capstone_arm_char_source} ${capstone_att_register_source} ${capstone_prefixed_uimm_source} ${ALL_HEADERS})
+ target_link_libraries(capstone PUBLIC capstone_build_settings)
+ set_property(TARGET capstone PROPERTY C_STANDARD 99)
+ target_include_directories(capstone_build_settings INTERFACE
+@@ -1341,9 +1344,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+             set(capstone_static_tail
+                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/(AliasPatternLookup|MCInstStorage)[.]c[.]o$>"
+                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/ARMFormattedChar[.]c[.]o$>"
+-                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/X86ATTRegisterOutput[.]c[.]o$>")
++                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/X86ATTRegisterOutput[.]c[.]o$>"
++                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/SStreamPrefixedImmediate[.]c[.]o$>")
+             set(capstone_static_objects
+-                "$<FILTER:$<TARGET_OBJECTS:capstone>,EXCLUDE,/(AliasMapping|AliasPatternLookup|MCInstStorage|ARMFormattedChar|X86ATTRegisterOutput)[.]c[.]o$>"
++                "$<FILTER:$<TARGET_OBJECTS:capstone>,EXCLUDE,/(AliasMapping|AliasPatternLookup|MCInstStorage|ARMFormattedChar|X86ATTRegisterOutput|SStreamPrefixedImmediate)[.]c[.]o$>"
+                 $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
+                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/AliasMapping[.]c[.]o$>")
+         else()
+diff --git a/SStream.h b/SStream.h
+index 2c9bc2c3a888f67ff3e31c37cd603478f59bec6b..4165af40def38ad86502ce6be0aef2978ba947b6 100644
+--- a/SStream.h
++++ b/SStream.h
+@@ -243,4 +243,10 @@ static inline void SStream_concat0_small(SStream *ss, const char *s, size_t len)
+ 	SStream_concat0(ss, s);
  }
+ 
++#ifdef AARCH64_COMBINED_UIMM
++void SStream_concatUImm32(SStream *ss, uint32_t val);
++#else
++#define SStream_concatUImm32 printUInt32Bang
++#endif
 +
-+#ifdef CAPSTONE_HAS_AARCH64
-+#if defined(__ELF__) && defined(__GNUC__)
+ #endif
+diff --git a/SStreamPrefixedImmediate.c b/SStreamPrefixedImmediate.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..41bc210e9e734f9a35d7808df75e9c31e07bbfd0
+--- /dev/null
++++ b/SStreamPrefixedImmediate.c
+@@ -0,0 +1,44 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#include "SStream.h"
++#include "cs_priv.h"
++#include "utils.h"
++
++#ifdef AARCH64_COMBINED_UIMM
++#if defined(__ELF__)
 +__attribute__((section(".cs_aarch64_prefixed_u32")))
 +#endif
 +void SStream_concatUImm32(SStream *ss, uint32_t val)
@@ -21,9 +76,10 @@ index 5d387fb08210463904962d68e2030c236cd868e6..fc00d6ed8a7ecff845477d72bad423a4
 +	/* Without operand markup the prefix and magnitude form one string. */
 +	if (cs_vsnprintf == cs_default_vsnprintf &&
 +	    !(ss->markup_stream && ss->prefixed_by_markup) &&
-+	    ss->index < sizeof(ss->buffer) - 1) {
-+		char number[sizeof("#0xffffffff") - 1];
-+		char *end = number + sizeof(number);
++	    ss->index <= sizeof(ss->buffer) - sizeof("#0xffffffff")) {
++		char number[sizeof("#0xffffffff")];
++		char *end = number + sizeof(number) - 1;
++		*end = '\0';
 +		char *out = end;
 +		if (val <= HEX_THRESHOLD) {
 +			*--out = (char)('0' + val);
@@ -36,26 +92,13 @@ index 5d387fb08210463904962d68e2030c236cd868e6..fc00d6ed8a7ecff845477d72bad423a4
 +			*--out = '0';
 +		}
 +		*--out = '#';
-+		SStream_concat_raw(ss, out, (size_t)(end - out));
++		SStream_concat0_n(ss, out, (size_t)(end - out));
 +		return;
 +	}
 +#endif
 +	printUInt32Bang(ss, val);
 +}
 +#endif
-diff --git a/SStream.h b/SStream.h
-index 2c9bc2c3a888f67ff3e31c37cd603478f59bec6b..979cbcaad6d101b4f4da4fdb3faefe982cceb076 100644
---- a/SStream.h
-+++ b/SStream.h
-@@ -181,6 +181,8 @@ void printInt32Hex(SStream *ss, int32_t val);
- void printInt32HexOffset(SStream *ss, int32_t val);
- 
- void printUInt32Bang(SStream *O, uint32_t val);
-+/* Combined prefix and magnitude for AArch64 unsigned immediate operands. */
-+void SStream_concatUImm32(SStream *ss, uint32_t val);
- 
- void printUInt8(SStream *ss, uint8_t val);
- void printUInt16(SStream *ss, uint16_t val);
 diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
 index 940902b476f16d855864f29677308b473044292a..ace4663fcc096884caee361e4d5d13d3f752aae7 100644
 --- a/arch/AArch64/AArch64InstPrinter.c
@@ -79,7 +122,7 @@ index 940902b476f16d855864f29677308b473044292a..ace4663fcc096884caee361e4d5d13d3
  	} else {
  		printUInt64Bang(O, MCOperand_getImm(MO));
 diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-index 69bb02f0d87366b73184a773466dcd66b2d9d6f0..37fa007f3b6218ae2f13806966a49fecc6de1d23 100644
+index 28b1646c82a7939f2b608900a4245759e529c837..edb8894997144a96a571ebfc12d6cd9b10709db7 100644
 --- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
 +++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
 @@ -316,7 +316,7 @@
