@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86Vex3MemoryOutput.c.o']),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['SStream.c.o']),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -28,9 +28,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
-        member='X86Vex3MemoryOutput.c.o'
+        member='SStream.c.o'
         obj=w/'measured-vector.o';obj.write_bytes(sp.check_output(['ar','p',lib,member]))
-        save('vex-object-'+tag,dict(sha=sha(obj),symbols=get('nm','-an',obj).splitlines(),disassembly=get('objdump','-dwr',obj).splitlines()))
+        digit_asm=get('objdump','-dwr','--disassemble=SStream_concat_hex64',obj).splitlines()
+        assert any('<SStream_concat_hex64>:' in line for line in digit_asm)
+        save('hex-object-'+tag,dict(sha=sha(obj),disassembly=digit_asm))
+        guard=w/'hex-contract'
+        run('clang','-O2','-std=c11','-DCAPSTONE_USE_SYS_DYN_MEM','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',r/'stream-contract.c',lib,'-lm','-o',guard)
+        proof=int(get(guard));assert proof==4531072
+        save('hex-contract-'+tag,dict(records=proof))
         obj.unlink()
 
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))

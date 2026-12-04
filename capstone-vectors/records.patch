@@ -1,17 +1,24 @@
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index 300c140533be669fd9f8ceb99b33f847282cd0a8..da47b3aa22d9891c3e5d6055a90e24af1fead070 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -26,7 +26,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 	const unsigned length = prefix + 2 + disp_size;
- 	insn->id = row->id;
- 	*insn_size = insn->size = (uint16_t)length;
--	memcpy(insn->bytes, code, length);
-+	/* The first and last four bytes cover these 4-9 byte forms.
-+	 * Only a nine-byte form has a gap, at its ModR/M byte. */
-+	memcpy(insn->bytes, code, 4);
-+	insn->bytes[prefix + 1] = code[prefix + 1];
-+	memcpy(insn->bytes + length - 4, code + length - 4, 4);
- 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
+diff --git a/SStream.c b/SStream.c
+index 66baa079976a90f4439db4c18017ee0a9449b79f..732b8ad668c6804ee9e22bb4cdf7194835ed8a1f 100644
+--- a/SStream.c
++++ b/SStream.c
+@@ -361,10 +361,15 @@ void SStream_concat_hex64(SStream *ss, uint64_t value, bool negative)
+ 		char *end = fits ? ss->buffer + ss->index + length :
+ 				   buffer + sizeof(buffer);
+ 		char *p = end;
+-		do {
+-			*--p = "0123456789abcdef"[value & 15];
+-			value >>= 4;
+-		} while (value);
++		static const char hex[] = "0123456789abcdef";
++		while (value >= 0x100) {
++			*--p = hex[value & 15];
++			*--p = hex[(value >> 4) & 15];
++			value >>= 8;
++		}
++		*--p = hex[value & 15];
++		if (value >= 0x10)
++			*--p = hex[value >> 4];
+ 		*--p = 'x';
+ 		*--p = '0';
+ 		if (negative)

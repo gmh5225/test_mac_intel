@@ -1,15 +1,39 @@
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index f339e92c0bb15f84d1f49e74d2f388561c0588dc..300c140533be669fd9f8ceb99b33f847282cd0a8 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -44,7 +44,9 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
- 		d->groups_count = row->group_count;
- 		memcpy(d->groups, row->groups, sizeof(row->groups));
- 		cs_x86 *x = &d->x86;
--		memcpy(x->opcode, code, prefix);
-+		/* VEX has two or three prefix bytes. */
-+		memcpy(x->opcode, code, 2);
-+		x->opcode[prefix - 1] = code[prefix - 1];
- 		x->rex = (uint8_t)rex;
- 		x->addr_size = 8;
- 		x->modrm = code[prefix + 1];
+diff --git a/SStream.c b/SStream.c
+index 5d387fb08210463904962d68e2030c236cd868e6..66baa079976a90f4439db4c18017ee0a9449b79f 100644
+--- a/SStream.c
++++ b/SStream.c
+@@ -14,6 +14,7 @@
+ 
+ #include <capstone/platform.h>
+ 
++#include "MathExtras.h"
+ #include "SStream.h"
+ #include "cs_priv.h"
+ #include "utils.h"
+@@ -354,7 +355,11 @@ void SStream_concat_hex64(SStream *ss, uint64_t value, bool negative)
+ 		assert(ss);
+ 		SSTREAM_RETURN_IF_CLOSED(ss);
+ 		char buffer[19]; // sign, 0x, and up to 16 hexadecimal digits
+-		char *end = buffer + sizeof(buffer);
++		const unsigned digits = 16 - CountLeadingZeros_64(value | 1) / 4;
++		const unsigned length = digits + (negative ? 3 : 2);
++		const bool fits = ss->index < SSTREAM_BUF_LEN - length;
++		char *end = fits ? ss->buffer + ss->index + length :
++				   buffer + sizeof(buffer);
+ 		char *p = end;
+ 		do {
+ 			*--p = "0123456789abcdef"[value & 15];
+@@ -364,7 +369,12 @@ void SStream_concat_hex64(SStream *ss, uint64_t value, bool negative)
+ 		*--p = '0';
+ 		if (negative)
+ 			*--p = '-';
+-		SStream_concat_raw(ss, p, (size_t)(end - p));
++		if (fits) {
++			ss->index += length;
++			*end = '\0';
++		} else {
++			SStream_concat_raw(ss, p, length);
++		}
+ 		SStream_close_markup(ss);
+ 		return;
+ 	}

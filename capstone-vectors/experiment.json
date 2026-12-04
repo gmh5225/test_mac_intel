@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Measure exact-width copies for the VEX2/VEX3 instruction extent and recorded prefix after checking every legal extent and guarded page endings.",
+  "criteria": "Time direct emission of complete hexadecimal tokens into SStream on real cross-architecture programs; check byte-for-byte partial output, markup and custom formatter callbacks.",
   "previous_tree": "fea6ebdfebeae4ebe5511a77aefe007e99811d79",
-  "base_commit": "8791a05a773cf8247ccd315b769b90b877aff925",
-  "source_patch_sha256": "b35148e3c106d04ebd8f73bf3053537640c1432c56afd3207d2f4778c8844701"
+  "base_commit": "190ad06625cf61ecfe65159ca78df3f9104f88da",
+  "source_patch_sha256": "8bf1fd6d76b494080b3f0c4388676f5e504444abf9ecee9d4d2fcc38d2637174"
 }
