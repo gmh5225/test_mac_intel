@@ -1,7 +1,7 @@
-name: Compare generated reserved-field decoding to the corrected reference and released PE32, ELF and SIMD workloads
+name: Check CORE-V option semantics, ordered vendor fallback and native timing across x86, firmware and other targets
 on:
   push:
-    branches: [codex/generated-corev-programs]
+    branches: [codex/corev-mode-real-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: generated-corev-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: corev-mode-real-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

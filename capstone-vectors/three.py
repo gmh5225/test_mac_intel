@@ -21,7 +21,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
         delta=sorted(k for k,v in objs.items() if ref[k]!=v)
-        assert delta==(['RISCVDisassembler.c.o'] if tag!='base' else []),(tag,delta)
+        assert set(delta)<=set(['RISCVDisassembler.c.o','RISCVDisassemblerExtension.c.o','RISCVInstPrinter.c.o']),(tag,delta)
+        if tag=='base':assert not delta
+        else:assert 'RISCVDisassembler.c.o' in delta
+        if tag=='records':assert 'RISCVDisassemblerExtension.c.o' in delta
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)

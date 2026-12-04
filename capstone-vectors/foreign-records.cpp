@@ -54,7 +54,7 @@ int main(int argc,char **argv) {
 		arch=CS_ARCH_AARCH64; modes={0};
 	} else if (!strcmp(name,"riscv64")) {
 		arch=CS_ARCH_RISCV; endians={0};
-		unsigned base=CS_MODE_RISCV_C|CS_MODE_RISCV_FD|CS_MODE_RISCV_A;
+		unsigned base=CS_MODE_RISCV_C|CS_MODE_RISCV_FD|CS_MODE_RISCV_A|CS_MODE_RISCV_COREV;
 		modes={CS_MODE_RISCV32|base,CS_MODE_RISCV64|base};
 		details.push_back(CS_OPT_ON|CS_OPT_DETAIL_REAL);
 		details.push_back(CS_OPT_ON|CS_OPT_DETAIL_UNCOMPRESSED_REAL);

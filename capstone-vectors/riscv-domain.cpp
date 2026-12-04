@@ -55,6 +55,8 @@ int main(int argc,char **argv) {
 	} else if (!strcmp(name,"riscv64")) {
 		arch=CS_ARCH_RISCV; endians={0};
 		unsigned base=CS_MODE_RISCV_C|CS_MODE_RISCV_FD|CS_MODE_RISCV_A;
+		if (std::getenv("COREV_ENABLED")) base |= CS_MODE_RISCV_COREV;
+		if (std::getenv("COREV_OVERLAP")) base |= CS_MODE_RISCV_THEAD | CS_MODE_RISCV_SIFIVE | CS_MODE_RISCV_VENTANA;
 		modes={CS_MODE_RISCV32|base,CS_MODE_RISCV64|base};
 		details.push_back(CS_OPT_ON|CS_OPT_DETAIL_REAL);
 		details.push_back(CS_OPT_ON|CS_OPT_DETAIL_UNCOMPRESSED_REAL);
