@@ -1,7 +1,7 @@
-name: Time three PE32 initializer controls at verified fixed addresses
+name: Measure PE32 and vector writers at verified matching i386 addresses
 on:
   push:
-    branches: [codex/pe32-layout-timing]
+    branches: [codex/pe32-vector-section-attribution]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-layout-timing-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-vector-section-attribution-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
