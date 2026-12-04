@@ -1,7 +1,7 @@
-name: Check that only reserved CORE-V encodings change and isolate mixed initialization on whole binary, firmware and iced panels
+name: Separate PE32 detail code placement from operand initialization using identical executable code addresses and complete real programs
 on:
   push:
-    branches: [codex/corev-and-initialization-panels]
+    branches: [codex/pe32-initializer-placement]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: corev-and-initialization-panels-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-initializer-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
