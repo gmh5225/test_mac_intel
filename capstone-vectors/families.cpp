@@ -62,6 +62,28 @@ int main(int argc,char **argv){
             std::memcpy(end, bytes, length);
             observe(a, b, end, length, detail, counts);
         };
+        for (unsigned prefix : {2u,3u})
+            for (unsigned op : {0x10u,0x11u,0x6eu,0x7eu,0x90u,0x91u,0x92u,0x28u})
+                for (unsigned mr=0;mr<32;++mr) for (unsigned pattern=0;pattern<256;++pattern) {
+                    const unsigned mod=mr>>3, reg=mr&7;
+                    uint8_t bytes[10]={};
+                    bytes[0]=prefix==2?0xc5:0xc4;
+                    unsigned pp=op==0x10 || op==0x11 ? 2+(pattern&1) : (op==0x6e || op==0x7e ? 1 : pattern&1);
+                    unsigned flags=0x78|pp;
+                    if ((pattern&31)==7) flags^=4;
+                    if ((pattern&31)==9) flags^=8;
+                    if(prefix==2) bytes[1]=uint8_t(flags|((pattern&64)?0:0x80));
+                    else {
+                        bytes[1]=uint8_t((((pattern+mr)&7)<<5)|((pattern&31)==3?2:1));
+                        bytes[2]=uint8_t(flags|((pattern&64)?0x80:0));
+                    }
+                    bytes[prefix]=uint8_t(op);
+                    bytes[prefix+1]=uint8_t((mod<<6)|(reg<<3)|4);
+                    bytes[prefix+2]=uint8_t(pattern);
+                    const uint32_t disp[]={0,9,10,127,0xffffffe0u,0x80000000u,0x12345678u,0xffffffffu};
+                    for (unsigned i=0;i<4;++i) bytes[prefix+3+i]=uint8_t(disp[(mr+pattern)&7]>>(8*i));
+                    guard(bytes,prefix+7);guard(bytes,(mr+pattern)%(prefix+7));
+                }
         for (unsigned op=0;op<256;++op) for (unsigned shape=0;shape<16;++shape) {
             const unsigned rm=(shape&3)*64+((op+shape)&7)+((shape*9)&0x38);
             for (unsigned lead : {0x62u,0xc5u,0x66u,0xf2u,0xf3u,0x48u}) {

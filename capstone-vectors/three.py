@@ -20,7 +20,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86Sse64Output.c.o'] if tag=='entry' else ['X86Sse64Output.c.o','X86VectorOutput.c.o']),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86Vex3MemoryOutput.c.o']),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -33,7 +33,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for tag in ('entry','records'):
         for api in (0,1):
             out=list(map(int,get(w/'families',w/'base.so',w/(tag+'.so'),str(api)).split()))
-            assert out[0]==9531392+4*256*16*6*13 and 0<out[2]<out[1]<out[0],out
+            assert out[0]==10809344+4*2*8*32*256*2 and 0<out[2]<out[1]<out[0],out
             guard[tag+'/'+str(api)]=out
     save('family-guard',guard)
     original_cases=dict(cases)
