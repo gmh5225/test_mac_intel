@@ -1,12 +1,7 @@
 #include <capstone/capstone.h>
-#ifdef _WIN32
-#define NOMINMAX
-#include <windows.h>
-#else
 #include <dlfcn.h>
 #include <sys/mman.h>
 #include <unistd.h>
-#endif
 #include <algorithm>
 #include <array>
 #include <cinttypes>
@@ -14,8 +9,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
-#include <chrono>
-#include <utility>
 #include <fstream>
 #include <iterator>
 #include <random>
@@ -27,16 +20,9 @@
   std::exit(1);
 }
 static void check(bool condition, const char *why) { if (!condition) fail(why); }
-#ifdef _WIN32
-static void *load_library(const char *f) { return reinterpret_cast<void *>(LoadLibraryA(f)); }
-static void *symbol(void *h,const char *n) { return reinterpret_cast<void *>(GetProcAddress(static_cast<HMODULE>(h),n)); }
-#else
-static void *load_library(const char *f) { return dlopen(f, RTLD_NOW | RTLD_LOCAL); }
-static void *symbol(void *h,const char *n) { return dlsym(h,n); }
-#endif
 struct Api {
   void *so;
-  template<class T> T sym(const char *n) { void *fp = symbol(so, n); check(fp, n); return reinterpret_cast<T>(fp); }
+  template<class T> T sym(const char *n) { void *fp = dlsym(so, n); check(fp, n); return reinterpret_cast<T>(fp); }
   decltype(&cs_open) open;
   decltype(&cs_close) close;
   decltype(&cs_option) option;
@@ -46,10 +32,10 @@ struct Api {
   decltype(&cs_free) free;
   decltype(&cs_errno) error;
   decltype(&cs_regs_access) regs;
-  explicit Api(const char *file) : so(load_library(file)),
+  explicit Api(const char *file) : so(dlopen(file, RTLD_NOW | RTLD_LOCAL)),
       open(sym<decltype(open)>("cs_open")), close(sym<decltype(close)>("cs_close")),
       option(sym<decltype(option)>("cs_option")),disasm(sym<decltype(disasm)>("cs_disasm")),
-      next(sym<decltype(next)>("cs_disasm_iter")),alloc(sym<decltype(alloc)>("cs_malloc")),
+      next(sym<decltype(next)>("measure_fixed_iterator")),alloc(sym<decltype(alloc)>("cs_malloc")),
       free(sym<decltype(free)>("cs_free")),error(sym<decltype(error)>("cs_errno")),
       regs(sym<decltype(regs)>("cs_regs_access")) { check(so, file); }
 };
@@ -111,29 +97,16 @@ static void *changing_calloc(size_t n,size_t z) {
   return std::calloc(n,z);
 }
 static void options(Api &a,Api &b) {
-#ifdef _WIN32
-  SYSTEM_INFO si;GetSystemInfo(&si);size_t ps=si.dwPageSize;DWORD old_prot;
-  auto *page=static_cast<uint8_t *>(VirtualAlloc(nullptr,2*ps,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
-  check(page&&VirtualProtect(page+ps,ps,PAGE_NOACCESS,&old_prot),"guard");
-#else
   long ps=sysconf(_SC_PAGESIZE);check(ps>256,"page");
   auto *page=static_cast<uint8_t *>(mmap(nullptr,size_t(ps)*2,PROT_READ|PROT_WRITE,MAP_ANON|MAP_PRIVATE,-1,0));
   check(page!=MAP_FAILED&&!mprotect(page+ps,ps,PROT_NONE),"guard");
-#endif
   std::vector<std::vector<uint8_t>> forms={{0xc5,0xf8,0xc2,0xc1,2},{0xc5,0xf8,0x77},{0xc4,0xe1,0x78,0x77},{0x66,0x48,0xd9,0x30},{0x9b,0xd9,0x30},{0x48,0x8b,0x84,0x24,4,0,0,0},{0x0f,0x84,1,0,0,0},{0xe8,0xff,0xff,0xff,0xff},{0x0f,0x0b},{0x90},{0x62,0xf1,0x7d,0x48,0xfe,0xd9},std::vector<uint8_t>(17,0x66)};
   for(auto mode:{CS_MODE_16,CS_MODE_32,CS_MODE_64})for(int opt=0;opt<9;++opt) {
     Session left(a,CS_ARCH_X86,mode),right(b,CS_ARCH_X86,mode);
     cs_opt_mnem custom{X86_INS_MOV,"move"};
     for(auto *s:{&left,&right}) {
       if(opt) s->set(CS_OPT_DETAIL,opt==2?(CS_OPT_ON|CS_OPT_DETAIL_REAL):CS_OPT_ON);
-      if(opt==3){
-        auto rc=s->api.option(s->h,CS_OPT_SYNTAX,CS_OPT_SYNTAX_ATT);
-#ifdef VERIFY_NO_ATT
-        check(rc==CS_ERR_X86_ATT,"no AT&T");
-#else
-        check(rc==CS_ERR_OK||rc==CS_ERR_DIET,"AT&T");
-#endif
-      }
+      if(opt==3)s->set(CS_OPT_SYNTAX,CS_OPT_SYNTAX_ATT);
       if(opt==4)s->set(CS_OPT_UNSIGNED,CS_OPT_ON);
       if(opt==5)s->set(CS_OPT_MNEMONIC,reinterpret_cast<size_t>(&custom));
       if(opt==6)s->set(CS_OPT_TEXT,CS_OPT_OFF);
@@ -148,11 +121,7 @@ static void options(Api &a,Api &b) {
     std::vector<uint8_t> many(260,0x50);many[56]=0x58;
     for(size_t count:{0u,1u,31u,32u,33u,63u,64u,65u,128u,260u})compare(left,right,many.data(),many.size(),0x401000,count);
   }
-#ifdef _WIN32
-  VirtualFree(page,0,MEM_RELEASE);
-#else
   munmap(page,ps*2);
-#endif
   size_t callbacks=0;
   for(size_t step:{0u,1u,70000u,80000u}) {
     std::vector<uint8_t> bytes(70002,0x90);std::fill_n(bytes.data()+1,17,0x66);
@@ -180,6 +149,31 @@ static void options(Api &a,Api &b) {
   check(!std::memcmp(flat,flat+1,sizeof(cs_insn))&&!std::memcmp(details,details+1,sizeof(cs_detail)),"reentrant result");
   std::printf("{\"batches\":%" PRIu64 ",\"records\":%" PRIu64 ",\"callback_events\":%zu,\"reentrant_details\":true}\n",total_batches,total_records,callbacks);
 }
+static uint64_t clk(clockid_t type) { timespec t{};check(!clock_gettime(type,&t),"clock");return uint64_t(t.tv_sec)*1000000000+t.tv_nsec; }
+static uint64_t visit(Session &s,const std::vector<uint8_t> &bytes,uint64_t ip,int mode,size_t stride,size_t &accepted) {
+  uint64_t res=0;accepted=0;
+  for(size_t off=0;off<bytes.size();) {
+    Result a(s,bytes.data()+off,bytes.size()-off,ip+off,64);
+    if(!a.n){off+=std::min(stride,bytes.size()-off);continue;}
+    accepted+=a.n;
+    for(size_t i=0;i<a.n;++i) {
+      auto &x=a.a[i];off+=x.size;res+=x.id+x.size;
+      if(mode) res+=std::strlen(x.mnemonic)+std::strlen(x.op_str);
+      if(mode==2) {cs_regs rr,rw;uint8_t nr=0,nw=0;check(!s.api.regs(s.h,&x,rr,&nr,rw,&nw),"regs");res+=nr+nw;}
+    }
+  }
+  return res;
+}
+static uint64_t iter_work(Session &s,const std::vector<uint8_t> &bytes,uint64_t ip,int mode,size_t stride,size_t &seen) {
+  cs_insn *record=s.api.alloc(s.h);check(record,"alloc");const uint8_t *p=bytes.data();size_t n=bytes.size();seen=0;uint64_t sum=0;
+  while(n) {
+    if(!s.api.next(s.h,&p,&n,&ip,record)){size_t skip=std::min(stride,n);p+=skip;ip+=skip;n-=skip;continue;}
+    ++seen;sum+=record->id+record->size;
+    if(mode)sum+=std::strlen(record->mnemonic)+std::strlen(record->op_str);
+    if(mode==2){cs_regs rr,rw;uint8_t nr=0,nw=0;check(!s.api.regs(s.h,record,rr,&nr,rw,&nw),"iter regs");sum+=nr+nw;}
+  }
+  s.api.free(record,1);return sum;
+}
 static void verify_iter(Session &a,Session &b,const std::vector<uint8_t> &bytes,uint64_t ip,int mode,size_t stride) {
   const uint8_t *left=bytes.data(),*right=left;size_t n=bytes.size(),m=n;uint64_t pc=ip,other=ip;
   cs_detail dx,dy;cs_insn x{},y{};
@@ -199,111 +193,104 @@ static void verify_iter(Session &a,Session &b,const std::vector<uint8_t> &bytes,
 }
 
 static void configure(Session &s,int m) {s.set(CS_OPT_TEXT,m?CS_OPT_ON:CS_OPT_OFF);s.set(CS_OPT_DETAIL,m==2?CS_OPT_ON:CS_OPT_OFF);}
-static uint64_t cpu_ticks() {
-#ifdef _WIN32
-  ULONG64 ticks;
-  check(QueryThreadCycleTime(GetCurrentThread(), &ticks), "thread cycles");
-  return ticks;
-#else
-  struct timespec ts{};
-  check(clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts)==0,"thread CPU");
-  return uint64_t(ts.tv_sec)*1000000000+ts.tv_nsec;
-#endif
-}
-static uint64_t visit_record(Session &s, const cs_insn &i, unsigned m) {
-  uint64_t sum=i.id+i.size+i.address+i.bytes[0];
-  if(m) sum+=std::strlen(i.mnemonic)+std::strlen(i.op_str);
-  if(m==2 && i.detail) {
-    cs_regs rr,ww;uint8_t nr=0,nw=0;
-    if(s.api.regs(s.h,&i,rr,&nr,ww,&nw)==CS_ERR_OK) {
-      for(unsigned j=0;j<nr;++j)sum+=rr[j];
-      for(unsigned j=0;j<nw;++j)sum+=ww[j];
-    }
-    auto &x=i.detail->x86;
-    sum+=x.eflags+x.op_count;
-    for(unsigned j=0;j<x.op_count;++j)sum+=x.operands[j].type+x.operands[j].size+x.operands[j].access;
+static uint64_t exact_extents(Session &session, const std::vector<uint8_t> &bytes,
+                              uint64_t start, int mode, const std::vector<uint8_t> &extents,
+                              size_t &seen) {
+  cs_insn *insn=session.api.alloc(session.h);
+  check(insn,"record");
+  size_t offset=0; uint64_t sum=0; seen=0;
+  for(uint8_t extent:extents) {
+    if (!extent) {++offset; continue;}
+    const uint8_t *pc=bytes.data()+offset;
+    uint64_t ip=start+offset; size_t left=extent;
+    check(session.api.next(session.h,&pc,&left,&ip,insn)&&left==0&&insn->size==extent,
+          "complete isolated instruction");
+    ++seen; offset+=extent;
+    sum+=insn->id+extent;
+    if(mode) sum+=std::strlen(insn->mnemonic)+std::strlen(insn->op_str);
+    if(mode==2) {cs_regs rr,rw;uint8_t nr=0,nw=0;
+      check(!session.api.regs(session.h,insn,rr,&nr,rw,&nw),"registers");sum+=nr+nw;}
   }
+  check(offset==bytes.size(),"extents");
+  session.api.free(insn,1);
   return sum;
 }
-static std::pair<size_t,uint64_t> sweep(Session &s,const std::vector<uint8_t>& bytes,
-                                        uint64_t ip,unsigned mode,bool iter) {
-  uint64_t sum=0;size_t records=0;
-  if(iter) {
-    cs_insn *record=s.api.alloc(s.h);check(record!=nullptr,"record");
-    const uint8_t *p=bytes.data();size_t remaining=bytes.size();
+
+static int single(char **argv) {
+  Api api(argv[1]);
+  std::ifstream stream(argv[3],std::ios::binary);
+  std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(stream),{}};
+  check(!bytes.empty(),"input");
+  std::string target=argv[4],op=argv[6];
+  uint64_t ip=std::strtoull(argv[5],nullptr,10);
+  cs_arch arch=target=="arm64"?CS_ARCH_AARCH64:target=="mips64el"?CS_ARCH_MIPS:CS_ARCH_X86;
+  cs_mode width=arch==CS_ARCH_AARCH64?CS_MODE_LITTLE_ENDIAN:arch==CS_ARCH_MIPS?CS_MODE_MIPS64:target=="64"?CS_MODE_64:CS_MODE_32;
+  Session session(api,arch,width);int mode=std::atoi(argv[7]);configure(session,mode);
+  unsigned reps=unsigned(std::strtoul(argv[8],nullptr,10));check(reps,"reps");
+  size_t stride=arch==CS_ARCH_X86?1:4,records=0,seen=0;
+  std::vector<uint8_t> extents;
+  if(op=="short") {
+    cs_insn *insn=api.alloc(session.h);check(insn,"extent record");
+    size_t remaining=bytes.size();const uint8_t *p=bytes.data();auto pc=ip;
     while(remaining) {
-      if(s.api.next(s.h,&p,&remaining,&ip,record)) {
-        sum+=visit_record(s,*record,mode);++records;
-      } else {
-        ++p;--remaining;++ip;
-      }
+      auto pos=p;size_t available=remaining;
+      bool valid=api.next(session.h,&p,&remaining,&pc,insn);
+      if(!valid){++p;--remaining;++pc;}
+      check(valid?(p-pos==insn->size && insn->size<=15):(p-pos==1),"extent length");
+      extents.push_back(valid?insn->size:0);
+      check(remaining+size_t(p-pos)==available,"remaining");
     }
-    s.api.free(record,1);
-  } else {
-    for(size_t off=0;off<bytes.size();) {
-      Result batch(s,bytes.data()+off,bytes.size()-off,ip+off,64);
-      if(!batch.n) { ++off; continue; }
-      for(size_t i=0;i<batch.n;++i) {
-        sum+=visit_record(s,batch.a[i],mode);
-        off+=batch.a[i].size;
-      }
-      records+=batch.n;
-    }
+    api.free(insn,1);
   }
-  return {records,sum};
-}
-static int timing(int argc,char**argv) {
-  check(argc==8,"timing arguments");
-#ifdef _WIN32
-  DWORD_PTR available,system;
-  check(GetProcessAffinityMask(GetCurrentProcess(),&available,&system)&&available&&
-        SetThreadAffinityMask(GetCurrentThread(),available&(~available+1)),"affinity");
-#endif
-  const unsigned seed=static_cast<unsigned>(std::strtoul(argv[7],nullptr,10));
-  std::array<unsigned,3> order{0,1,2};
-  for(unsigned i=0;i<seed%6;++i)std::next_permutation(order.begin(),order.end());
-  Api first(argv[1+order[0]]),second(argv[1+order[1]]),third(argv[1+order[2]]);
-  std::array<Api*,3> images{};
-  images[order[0]]=&first;images[order[1]]=&second;images[order[2]]=&third;
-  check(first.next!=second.next && first.next!=third.next && second.next!=third.next,"three distinct loaded iterators");
-  std::ifstream input(argv[4],std::ios::binary);std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(input),{}};
-  const int bits=std::atoi(argv[5]);const uint64_t ip=std::strtoull(argv[6],nullptr,10);
-  const auto width=bits==32?CS_MODE_32:CS_MODE_64;std::mt19937 rng(seed);
-  for(unsigned mode=0;mode<3;++mode) for(bool iter:{false,true}) {
-    if(iter ? mode!=(bits==32?0u:2u) : mode==0)continue;
-    std::pair<size_t,uint64_t> want{};
-    std::array<unsigned,3> order{0,1,2};std::shuffle(order.begin(),order.end(),rng);
-    for(unsigned which:order) {
-      Session session(*images[which],CS_ARCH_X86,width);
-      configure(session,mode);
-      const auto warm=sweep(session,bytes,ip,mode,iter);
-      if(!want.first)want=warm;check(want==warm,"native digest");
-      auto start=std::chrono::steady_clock::now();uint64_t cpu=cpu_ticks();
-      auto result=sweep(session,bytes,ip,mode,iter);
-      uint64_t ticks=cpu_ticks()-cpu;
-      auto elapsed=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-start).count();
-      check(result==want && ticks>0 && elapsed>0,"timed digest");
-      std::printf("%u %u %u %" PRIu64 " %" PRIu64 " %zu %" PRIu64 "\n",mode,iter?1:0,which,ticks,static_cast<uint64_t>(elapsed),result.first,result.second);
-    }
-  }
+  auto work=[&](Session &s,const std::vector<uint8_t> &bytes,uint64_t ip,int mode,size_t stride,size_t &seen){
+    return op=="short"?exact_extents(s,bytes,ip,mode,extents,seen):iter_work(s,bytes,ip,mode,stride,seen);
+  };
+  auto want=work(session,bytes,ip,mode,stride,records);
+  uint64_t sum=0,wall=clk(CLOCK_MONOTONIC),cpu=clk(CLOCK_PROCESS_CPUTIME_ID);
+  for(unsigned i=0;i<reps;++i) sum+=work(session,bytes,ip,mode,stride,seen);
+  auto took=clk(CLOCK_PROCESS_CPUTIME_ID)-cpu, elapsed=clk(CLOCK_MONOTONIC)-wall;
+  check(seen==records&&sum==want*reps,"result");Dl_info loc{};
+  check(dladdr(reinterpret_cast<const void *>(api.next),&loc)&&loc.dli_fbase,"mapping");
+  std::printf("%" PRIu64 " %" PRIu64 " %zu %" PRIu64 " %" PRIuPTR " %" PRIuPTR "\n",took,elapsed,seen,want,reinterpret_cast<uintptr_t>(loc.dli_fbase),reinterpret_cast<uintptr_t>(api.next)-reinterpret_cast<uintptr_t>(loc.dli_fbase));
   return 0;
 }
 
 int main(int argc,char **argv) {
-  if (argc==8) return timing(argc,argv);
-  if(argc!=6)return 2;
-  Api a(argv[1]),b(argv[2]);check(a.disasm!=b.disasm,"distinct libraries");
-  std::ifstream f(argv[3],std::ios::binary);std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(f),{}};check(!bytes.empty(),"input");
-  int bits=std::atoi(argv[4]);cs_mode width=bits==16?CS_MODE_16:bits==32?CS_MODE_32:CS_MODE_64;
-  uint64_t ip=std::strtoull(argv[5],nullptr,10);
-  Session left(a,CS_ARCH_X86,width),right(b,CS_ARCH_X86,width);
-  for(int m=0;m<3;++m){
-    configure(left,m);configure(right,m);verify_iter(left,right,bytes,ip,m,1);
-    for(size_t off=0;off<bytes.size();){
-      size_t used=compare(left,right,bytes.data()+off,bytes.size()-off,ip+off,64);
-      off+=used?used:1;
+  if(argc==9 && std::string(argv[2])=="single")return single(argv);
+  if(argc<4)return 2;
+  Api a(argv[1]),b(argv[2]);check(a.disasm!=b.disasm,"distinct array decoders");
+  std::string op=argv[3];if(op=="options"){options(a,b);return 0;}
+  if(argc<7)return 2;
+  std::ifstream f(argv[4],std::ios::binary);std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(f),{}};check(!bytes.empty(),"input");
+  std::string target=argv[5];uint64_t ip=std::strtoull(argv[6],nullptr,10);
+  cs_arch arch=target=="arm64"?CS_ARCH_AARCH64:target=="mips64el"?CS_ARCH_MIPS:CS_ARCH_X86;
+  cs_mode width=arch==CS_ARCH_AARCH64?CS_MODE_LITTLE_ENDIAN:arch==CS_ARCH_MIPS?CS_MODE_MIPS64:target=="64"?CS_MODE_64:CS_MODE_32;
+  Session left(a,arch,width),right(b,arch,width);const size_t stride=(arch==CS_ARCH_X86)?1:4;
+  if(op=="verify"){
+    for(int m=0;m<3;++m) {
+      configure(left,m);configure(right,m);
+      verify_iter(left,right,bytes,ip,m,stride);
+      for(size_t off=0;off<bytes.size();){
+        size_t consumed=compare(left,right,bytes.data()+off,bytes.size()-off,ip+off,64);
+        off+=consumed?consumed:std::min(stride,bytes.size()-off);
+      }
     }
+    std::printf("{\"batches\":%" PRIu64 ",\"records\":%" PRIu64 "}\n",total_batches,total_records);return 0;
   }
-  std::printf("{\"batches\":%" PRIu64 ",\"records\":%" PRIu64 ",\"width\":%d}",total_batches,total_records,bits); std::putchar(10);
-  options(a,b);
+  check((op=="time"||op=="iter")&&argc==8,"args");
+  auto measure=op=="iter"?iter_work:visit;int mode=std::atoi(argv[7]);configure(left,mode);configure(right,mode);
+  size_t records=0,seen;auto t=clk(CLOCK_PROCESS_CPUTIME_ID);auto want=measure(left,bytes,ip,mode,stride,records);
+  uint64_t reps=std::clamp<uint64_t>(20000000/std::max<uint64_t>(1,clk(CLOCK_PROCESS_CPUTIME_ID)-t),1,128);
+  check(measure(right,bytes,ip,mode,stride,seen)==want&&seen==records,"timing records");
+  std::array<Session *,3> sessions{&left,&right,&left};std::array<unsigned,3> order{0,1,2};std::mt19937 rng(2315);
+  std::printf("{\"records\":%zu,\"value\":%" PRIu64 ",\"reps\":%" PRIu64 ",\"cycles\":[",records,want,reps);
+  for(int i=0;i<21;++i){
+    std::shuffle(order.begin(),order.end(),rng);uint64_t cp[3]{},wall[3]{};
+    for(unsigned j=0;j<6;++j){unsigned k=order[j<3?j:5-j];auto w=clk(CLOCK_MONOTONIC),c=clk(CLOCK_PROCESS_CPUTIME_ID);
+      uint64_t value=0;for(unsigned rep=0;rep<reps;++rep)value+=measure(*sessions[k],bytes,ip,mode,stride,seen);
+      cp[k]+=clk(CLOCK_PROCESS_CPUTIME_ID)-c;wall[k]+=clk(CLOCK_MONOTONIC)-w;
+      check(value==want*reps&&seen==records,"changed timing result");}
+    std::printf("%s[[%" PRIu64 ",%" PRIu64 "],[%" PRIu64 ",%" PRIu64 "],[%" PRIu64 ",%" PRIu64 "]]",i?",":"",cp[0],wall[0],cp[1],wall[1],cp[2],wall[2]);
+  }
+  std::puts("]}");
 }
