@@ -19,7 +19,7 @@ def measure(b,kind):
     result={}
     for private in ([False,True] if kind=='static' else [False]):
         name='fixed' if private else 'public';exe=compile_client(b,kind,r/'records.c',name,private)
-        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(15-row[3])*11*8*256*3 and 0<=row[1]<=row[0] and row[4]==15-row[3] and row[5]>0 and row[1]>0,(name,row)
+        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(21-row[3])*11*8*256*3 and 0<=row[1]<=row[0] and row[4]==21-row[3] and row[5]>0 and row[1]>0,(name,row)
         result[name]=row
     return result
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
@@ -52,29 +52,34 @@ try:
             selected=(tag!='base' and shape=='mixed-static' and profile=='clang' and linux and host=='x86_64' and config=='Release')
             assert abs_sources==(['X86AbsoluteRead32.c','X86RegisterFallback32.c'] if selected else []),(host,profile,shape,config,tag,abs_sources)
             limits=carries('X86_I386_SSE_MEMORY')
-            assert limits==(['X86MemoryFallback32.c'] if selected and tag=='records' else []),(profile,shape,limits)
+            assert limits==(['X86MemoryFallback32.c'] if selected else []),(profile,shape,limits)
+            routes=carries('X86_I386_ATT_PUBLIC_ITERATOR')
+            assert routes==(['X86Vex32Output.c'] if selected and tag=='records' else []),(profile,shape,routes)
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
             if tag!='base':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
-            # Hash every allocatable ELF/Mach-O section of the affected production object.
-            # On Windows the same compiler command is also checked by preprocessing below.
-            obj=[q for q in cmds if Path(q['file']).name=='X86MemoryFallback32.c']
-            signature=None
-            if obj and os.name!='nt':
-                assert len(obj)==1
-                import shlex
-                cmd=shlex.split(obj[0]['command']);src_obj=Path(obj[0]['directory'])/cmd[cmd.index('-o')+1]
-                # Debug path and line tables change independently of executable sections.
+            import shlex
+            signatures={}
+            for filename in ('X86MemoryFallback32.c','X86Vex32Output.c'):
+                found=[c for c in cmds if Path(c['file']).name==filename]
+                if not found or os.name=='nt':continue
+                assert len(found)==1
+                command=shlex.split(found[0]['command'])
+                obj=Path(found[0]['directory'])/command[command.index('-o')+1]
                 if linux:
-                    tool='objcopy';dest=w/'fallback.bin'
-                    run(tool,'--strip-debug','--remove-section=.comment',str(src_obj),str(dest))
-                    signature=sha(dest.read_bytes())
-                elif config=='Release':
-                    signature=sha(src_obj.read_bytes())
-            if tag=='records' and signature is not None:
-                reference='entry' if selected else 'base'
-                assert signature==results[reference][shape]['signature'],(tag,profile,shape,reference)
-            rows[shape]=dict(signature=signature,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+                    dest=w/'sections.o'
+                    run('objcopy','--strip-debug','--remove-section=.comment',obj,dest)
+                    signatures[filename]=sha(dest.read_bytes())
+                elif config=='Release':signatures[filename]=sha(obj.read_bytes())
+            if tag!='base':
+                orig=results['base'][shape]['signatures']
+                assert set(orig)==set(signatures)
+                for filename,digest in signatures.items():
+                    changed=selected and (filename=='X86MemoryFallback32.c' or tag=='records')
+                    assert (digest!=orig[filename])==changed,(shape,tag,filename,changed)
+                if tag=='records' and 'X86MemoryFallback32.c' in signatures:
+                    assert signatures['X86MemoryFallback32.c']==results['entry'][shape]['signatures']['X86MemoryFallback32.c']
+            rows[shape]=dict(signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:

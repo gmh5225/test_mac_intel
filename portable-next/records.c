@@ -49,12 +49,13 @@ int main(void)
 	static const uint8_t prefixes[] = { 0, 0xf2, 0xf3, 0x66, 0x67, 0x64, 0x65, 0x26, 0x2e, 0x36, 0x3e };
 	static const uint8_t opcodes[] = { 0x10, 0x11, 0x28, 0x29, 0xa1, 0x8b, 0x2b, 0xa3 };
 	unsigned checked = 0, accepted = 0, memory = 0, skipped = 0, controls = 0;
-	for (unsigned m = 0; m < 3; ++m) for (unsigned option = 0; option < 5; ++option) {
+	for (unsigned m = 0; m < 3; ++m) for (unsigned option = 0; option < 7; ++option) {
 		csh h;
 		if (cs_open(CS_ARCH_X86, modes[m], &h) != CS_ERR_OK) return 2;
-		cs_err res = cs_option(h, CS_OPT_DETAIL, option ? CS_OPT_ON : CS_OPT_OFF);
-		if (res == CS_ERR_OK && option == 2) res = cs_option(h, CS_OPT_DETAIL, CS_OPT_ON | CS_OPT_DETAIL_REAL);
-		if (res == CS_ERR_OK && option == 3) res = cs_option(h, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
+		bool detail_on = option != 0 && option != 5;
+		cs_err res = cs_option(h, CS_OPT_DETAIL, detail_on ? CS_OPT_ON : CS_OPT_OFF);
+		if (res == CS_ERR_OK && (option == 2 || option == 6)) res = cs_option(h, CS_OPT_DETAIL, CS_OPT_ON | CS_OPT_DETAIL_REAL);
+		if (res == CS_ERR_OK && (option == 3 || option >= 5)) res = cs_option(h, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
 		if (res == CS_ERR_OK && option == 4) res = cs_option(h, CS_OPT_TEXT, CS_OPT_OFF);
 		add(res);
 		if (res != CS_ERR_OK) { ++skipped; cs_close(&h); continue; }
@@ -64,7 +65,7 @@ int main(void)
 		uint64_t pc = 0x2000;
 		cs_insn control = { 0 };
 		cs_detail control_detail = { 0 };
-		control.detail = option ? &control_detail : NULL;
+		control.detail = detail_on ? &control_detail : NULL;
 #ifdef FIXED_ITER
 		bool valid = X86_disasmIterText(h, &cur, &left, &pc, &control);
 #else
@@ -90,7 +91,7 @@ int main(void)
 				uint64_t address = UINT64_MAX - (m * 53u + mr);
 				cs_insn i; cs_detail detail;
 				memset(&i, 0, sizeof(i)); memset(&detail, 0, sizeof(detail));
-				i.detail = option ? &detail : NULL;
+				i.detail = detail_on ? &detail : NULL;
 #ifdef FIXED_ITER
 				bool ok = X86_disasmIterText(h, &cursor, &size, &address, &i);
 #else

@@ -1,48 +1,33 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7a2d88447f0bf3615864eccb755385488e5710a8..b2a2bbd6ea6fe0e04145a16b8f43a57468c437e2 100644
+index b2a2bbd6ea6fe0e04145a16b8f43a57468c437e2..44e89c0644401267d3acacb9829c9e15e128135c 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1205,6 +1205,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set(capstone_vex3_memory_output ON)
+@@ -1207,6 +1207,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+            set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SSE_MEMORY>")
+             set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SSE_MEMORY>")
++            set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ATT_PUBLIC_ITERATOR>")
              set(capstone_i386_absolute_source "$<$<CONFIG:Release>:arch/X86/X86AbsoluteRead32.c>")
              set_property(SOURCE arch/X86/X86RegisterFallback32.c arch/X86/X86AbsoluteRead32.c APPEND PROPERTY
                  COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ABSOLUTE_READ>")
-diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
-index eaef6ef2be3109887e8a2e6659b8573be90b2073..2a45632576eea26c742f0ad8a3790b89b3a771e2 100644
---- a/arch/X86/X86MemoryFallback32.c
-+++ b/arch/X86/X86MemoryFallback32.c
-@@ -22,12 +22,14 @@
- #include "X86GenVex32MemoryOutput.inc"
- #undef X86_VEX32_REGISTER_MOVES
- #include "X86GenSimpleOutput.inc"
-+#ifdef X86_I386_SSE_MEMORY
- #define X86_PACKED_MEMORY32
- #define X86_LEGACY_PACKED_MEMORY
- #include "X86PackedMemoryOutput.h"
- #undef X86_LEGACY_PACKED_MEMORY
- #undef X86_PACKED_MEMORY32
- #include "X86GenSse32MemoryMoves.inc"
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 175b7dd01c5355f183c4b58c3330f124b7dcb767..0956d9b097e3bef44aa28ce63271152129169b15 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -242,8 +242,14 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
+ #ifdef CS_DECODE_TRY_OUTPUT
+ 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+ 	if (handle && handle->arch == CS_ARCH_X86 &&
+-	    handle->mode == CS_MODE_32 && !handle->no_text)
++	    handle->mode == CS_MODE_32 && !handle->no_text) {
++#ifdef X86_I386_ATT_PUBLIC_ITERATOR
++		/* The fixed output writers use Intel operand order. */
++		if (handle->syntax == CS_OPT_SYNTAX_ATT)
++			return cs_disasm_iter(ud, code, size, address, insn);
 +#endif
- #include "../../cs_disasm_internal.h"
- #define X86_MEMORY32_OUTPUT
- #define X86_MEMORY_IMMEDIATE writeGroup1Memory32
-@@ -56,6 +58,7 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- {
- 	const unsigned opcode = code[0];
- 	switch (opcode) {
-+#ifdef X86_I386_SSE_MEMORY
- 	case 0x0f:
- 		if (size >= 3 && ((code[1] | 1) == 0x11 || (code[1] | 1) == 0x29) && code[2] < 0xc0 &&
- 		    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
-@@ -73,6 +76,7 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- 				      0, 4, size, false))
- 			return true;
- 		break;
-+#endif
- 	case 0xc4:
- 		if (X86_writeVexRegisterImmediate(handle, code, size, insn,
- 						  insn_size, x86_simple_registers, false))
+ 		return cs_disasm_iter_core(ud, code, size, address, insn);
++	}
+ #endif
+ 	return X86_disasmIter(ud, code, size, address, insn);
+ }
