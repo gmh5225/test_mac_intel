@@ -1,11 +1,20 @@
 diff --git a/SStream.c b/SStream.c
-index 5d387fb08210463904962d68e2030c236cd868e6..c4e90348673621993ce25abf08be96b9836609cc 100644
+index 5d387fb08210463904962d68e2030c236cd868e6..fc00d6ed8a7ecff845477d72bad423a4b9a152ca 100644
 --- a/SStream.c
 +++ b/SStream.c
-@@ -640,6 +640,31 @@ void printUInt32Bang(SStream *ss, uint32_t val)
- {
- 	assert(ss);
- 	SSTREAM_RETURN_IF_CLOSED(ss);
+@@ -734,3 +734,40 @@ void SStream_concat2(SStream *ss, const char *first, const char *second)
+ #endif
+ 	SStream_concat(ss, "%s%s", first, second);
+ }
++
++#ifdef CAPSTONE_HAS_AARCH64
++#if defined(__ELF__) && defined(__GNUC__)
++__attribute__((section(".cs_aarch64_prefixed_u32")))
++#endif
++void SStream_concatUImm32(SStream *ss, uint32_t val)
++{
++	assert(ss);
++	SSTREAM_RETURN_IF_CLOSED(ss);
 +#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
 +	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
 +	!defined(_WIN32_WCE) && HEX_THRESHOLD == 9
@@ -31,6 +40,63 @@ index 5d387fb08210463904962d68e2030c236cd868e6..c4e90348673621993ce25abf08be96b9
 +		return;
 +	}
 +#endif
- 	SStream_concat1(ss, '#');
- 	printUInt32(ss, val);
- }
++	printUInt32Bang(ss, val);
++}
++#endif
+diff --git a/SStream.h b/SStream.h
+index 2c9bc2c3a888f67ff3e31c37cd603478f59bec6b..979cbcaad6d101b4f4da4fdb3faefe982cceb076 100644
+--- a/SStream.h
++++ b/SStream.h
+@@ -181,6 +181,8 @@ void printInt32Hex(SStream *ss, int32_t val);
+ void printInt32HexOffset(SStream *ss, int32_t val);
+ 
+ void printUInt32Bang(SStream *O, uint32_t val);
++/* Combined prefix and magnitude for AArch64 unsigned immediate operands. */
++void SStream_concatUImm32(SStream *ss, uint32_t val);
+ 
+ void printUInt8(SStream *ss, uint8_t val);
+ void printUInt16(SStream *ss, uint16_t val);
+diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
+index 940902b476f16d855864f29677308b473044292a..ace4663fcc096884caee361e4d5d13d3f752aae7 100644
+--- a/arch/AArch64/AArch64InstPrinter.c
++++ b/arch/AArch64/AArch64InstPrinter.c
+@@ -1134,7 +1134,7 @@ void printAddSubImm(MCInst *MI, unsigned OpNum, SStream *O)
+ 		unsigned Shift = AArch64_AM_getShiftValue(
+ 			MCOperand_getImm(MCInst_getOperand(MI, (OpNum + 1))));
+ 		SStream_concat(O, "%s", markup("<imm:"));
+-		printUInt32Bang(O, (Val));
++		SStream_concatUImm32(O, (Val));
+ 		SStream_concat0(O, markup(">"));
+ 		if (Shift != 0) {
+ 			printShifter(MI, OpNum + 1, O);
+@@ -1431,7 +1431,7 @@ void printUImm12Offset(MCInst *MI, unsigned OpNum, unsigned Scale, SStream *O)
+ 	MCOperand *MO = MCInst_getOperand(MI, (OpNum));
+ 	if (MCOperand_isImm(MO)) {
+ 		SStream_concat(O, "%s", markup("<imm:"));
+-		printUInt32Bang(O, (MCOperand_getImm(MO) * Scale));
++		SStream_concatUImm32(O, (MCOperand_getImm(MO) * Scale));
+ 		SStream_concat0(O, markup(">"));
+ 	} else {
+ 		printUInt64Bang(O, MCOperand_getImm(MO));
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+index 69bb02f0d87366b73184a773466dcd66b2d9d6f0..37fa007f3b6218ae2f13806966a49fecc6de1d23 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
++++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+@@ -316,7 +316,7 @@
+     },
+     "printAddSubImm": {
+       "apply_type": "OLD",
+-      "old_hash": "0ec508ed20c61a37c2f9a990c3b74675cc523450ca27a353106fd0531a56979e",
++      "old_hash": "d79446ef3bdfbde66be3961a1a40f0760e5a386e92bd31219ed4df0bbe9fd69d",
+       "new_hash": "a9326a2ac2a9fb289a45aac83efdb3869581da304f08c1e99706b5ce23a7ec33",
+       "edit": ""
+     },
+@@ -526,7 +526,7 @@
+     },
+     "printUImm12Offset": {
+       "apply_type": "OLD",
+-      "old_hash": "83a656ad8e9b9f949d4ce486839d75bd6beef10308737c49d89230ae117a1184",
++      "old_hash": "ddf89bd64ebcf222a2720f5e2b553b9cefe71d837ea0528561ad5174cde2643e",
+       "new_hash": "47363cd6a2686d6a9e73271238c087d86d9d6ecf32757caf60004151785270f1",
+       "edit": ""
+     },

@@ -1,7 +1,7 @@
-name: Verify full-width prefixed number formatting in production NeverD builds with current LLVM source on x86 and ARM64
+name: Verify AArch64-only prefixed operands against exact real NeverD records and throughput using the current LLVM fork from source
 on:
   push:
-    branches: [codex/neverd-prefixed-number]
+    branches: [codex/neverd-scoped-u32]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-prefixed-number-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-scoped-u32-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
