@@ -22,8 +22,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         added=sorted(set(objs)-set(ref))
         assert not set(ref)-set(objs)
         delta=sorted(n for n in ref if ref[n]!=objs[n])
-        assert added==([] if tag=='base' else ['X86PublicOutput.c.o']),(tag,added)
-        assert delta==([] if tag=='base' else ['X86DisassemblerDecoder.c.o']),(tag,delta)
+        assert not added and all(k.startswith('X86') or k=='cs.c.o' for k in delta),(tag,delta,added)
+        required={'cs.c.o','X86DisassemblerDecoder.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'}
+        assert (not delta) if tag=='base' else required.issubset(delta),(tag,delta)
         if tag!='base':
             if tag=='entry':
                 with (w/'project/CMakeLists.txt').open('a') as project:
@@ -54,6 +55,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             assert out[0]==10809344+4*2*8*32*256*2 and 0<out[2]<out[1]<out[0],out
             guard[tag+'/'+str(api)]=out
     save('family-guard',guard)
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'switches.cpp','-ldl','-o',w/'switches')
+    switches={}
+    for tag in ('entry','records'):
+        switches[tag]=list(map(int,get(w/'switches',w/'base.so',w/(tag+'.so')).split()))
+        assert switches[tag][0]>10000
+    assert switches['entry']==switches['records'];save('switching',switches)
     original_cases=dict(cases)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     refs=json.loads((r/'reference-spans.json').read_bytes())[isa];spans={}

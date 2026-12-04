@@ -1,7 +1,7 @@
-name: Keep public scan ahead of Intel record dispatch and compare archive and object clients with native real-world timings
+name: Enter fixed public Intel records at the existing architecture check and retain the ordinary scan and foreign decoder paths
 on:
   push:
-    branches: [codex/public-after-scan-programs]
+    branches: [codex/public-fixed-at-architecture]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-after-scan-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-fixed-at-architecture-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
