@@ -1,7 +1,7 @@
-name: Measure escaped GPR formatting through the uncommon Intel paths on the original 13 program panel
+name: Measure AMD64 register output behind the existing decoder tail and verify i386 section placement
 on:
   push:
-    branches: [codex/escaped-fallback-programs]
+    branches: [codex/escaped-register-tail]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: escaped-fallback-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: escaped-register-tail-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
