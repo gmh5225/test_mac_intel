@@ -12,6 +12,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     control=json.loads((r/'base-images.json').read_bytes())[isa]
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     solo_images={}
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base/'include','-c',r/'riscv-options.cpp','-o',w/'riscv-options.o')
     for tag in stages:
         if tag!='base':
             f=r/(tag+'.patch');assert sha(f)==src[tag]['sha256'];get('git','-C',base,'apply','--index',f)
@@ -20,7 +21,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86Vex3MemoryOutput.c.o']),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['RISCVInstPrinter.c.o']),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -28,9 +29,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
-        member='X86Vex3MemoryOutput.c.o'
+        exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
+        member='RISCVInstPrinter.c.o'
         obj=w/'measured-vector.o';obj.write_bytes(sp.check_output(['ar','p',lib,member]))
-        save('vex-object-'+tag,dict(sha=sha(obj),symbols=get('nm','-an',obj).splitlines(),disassembly=get('objdump','-dwr',obj).splitlines()))
+        save('riscv-object-'+tag,dict(sha=sha(obj),symbols=get('nm','-an',obj).splitlines(),disassembly=get('objdump','-dwr','--disassemble=RISCV_LLVM_printInstruction',obj).splitlines()))
         obj.unlink()
 
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
@@ -57,6 +59,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
 
     from public_samples import check_public
     check_public(r,w,base,cases,save,isa)
+    from riscv_modes import measure
+    measure(r,w,save,isa)
     if isa=='x86_64':
         from firmware_inputs import firmware
         bios,spans,evidence=firmware(w,images)

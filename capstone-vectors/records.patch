@@ -1,19 +1,36 @@
-diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
-index f339e92c0bb15f84d1f49e74d2f388561c0588dc..aed5faedea2e08061800cfebfa3f581b9e160260 100644
---- a/arch/X86/X86VexBaseMemory.h
-+++ b/arch/X86/X86VexBaseMemory.h
-@@ -55,12 +55,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
+index 3229de51acc28d61bd2718d2eb74da066abc7a5a..6d68000454bfc8887777f7c84450697d167e4bbc 100644
+--- a/arch/RISCV/RISCVInstPrinter.c
++++ b/arch/RISCV/RISCVInstPrinter.c
+@@ -479,6 +479,11 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
  		}
- 		x->disp = displacement;
- 		x->op_count = 3;
--		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
--						 X86_REG_ZMM0 };
-+		const x86_reg first = ll ? X86_REG_YMM0 : X86_REG_XMM0;
- 		for (unsigned i = 0; i < 2; ++i) {
- 			cs_x86_op *op = &x->operands[i];
- 			op->type = X86_OP_REG;
--			op->reg = (x86_reg)(bases[ll] + (i ? src : dst));
-+			op->reg = (x86_reg)(first + (i ? src : dst));
- 			op->size = (uint8_t)(16 << ll);
- 			op->access = (cs_ac_type)row->access[i];
- 		}
+ 	}
+ 
++#if defined(RISCV_MIXED_ALIAS_PRINT) && defined(CAPSTONE_USE_SYS_DYN_MEM)
++	/* Output callbacks can change options while the text is being produced. */
++	const bool builtin_output = cs_vsnprintf == cs_default_vsnprintf &&
++		cs_mem_malloc == malloc && cs_mem_free == free;
++#endif
+ 	if (isRealSyntax(MI)) {
+ 		printInstruction(MI, MI->address, O);
+ 	} else {
+@@ -520,6 +525,19 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
+ 					isUncompressedRealDetail(MI)) ||
+ 				       (isAliasSyntax(MI) && isAliasDetail(MI));
+ 
++#if defined(RISCV_MIXED_ALIAS_PRINT) && defined(CAPSTONE_USE_SYS_DYN_MEM)
++	if (!textAndDetailModesMatch && builtin_output && !O->is_closed &&
++	    !MCInst_isAlias(MI)) {
++		/* A failed alias lookup printed the canonical expansion. When both
++		 * passes select the same MCInst, its operands already contain the
++		 * requested detail. A real-detail request takes precedence. */
++		const MCInst *printed = textReal ? MI : MIUncompressed;
++		if (isRealDetail(MI))
++			textAndDetailModesMatch = printed == MI;
++		else if (isUncompressedRealDetail(MI))
++			textAndDetailModesMatch = printed == MIUncompressed;
++	}
++#endif
+ 	if (detail_is_set(MI) && !textAndDetailModesMatch
+ #ifdef CAPSTONE_RISCV_ONLY
+ 	    /* Both passes select the same canonical instruction when neither

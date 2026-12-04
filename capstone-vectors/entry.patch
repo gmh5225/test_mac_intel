@@ -1,44 +1,21 @@
-diff --git a/arch/X86/X86VectorRegisterWriter.h b/arch/X86/X86VectorRegisterWriter.h
-index 9c434eac622b458599125b50be19936fd4f3c8c9..ff103bad007150476aaa717f021a0c43f81abf2a 100644
---- a/arch/X86/X86VectorRegisterWriter.h
-+++ b/arch/X86/X86VectorRegisterWriter.h
-@@ -7,6 +7,17 @@
- static char *writeVectorRegister(char *out, unsigned length_code,
- 				 unsigned number)
- {
-+#ifdef X86_VEX_MEMORY_REGISTER_NAMES
-+	/* Copy the last four bytes of the VEX register name. For a
-+	 * single digit, the width letter replaces the leading space. */
-+	static const char tails[] =
-+		" mm0 mm1 mm2 mm3 mm4 mm5 mm6 mm7"
-+		" mm8 mm9mm10mm11mm12mm13mm14mm15";
-+	const unsigned two_digits = number >= 10;
-+	memcpy(out + two_digits, tails + 4 * number, 4);
-+	out[0] = "xy"[length_code];
-+	return out + 4 + two_digits;
-+#else
- 	*out++ = "xyz"[length_code];
- 	*out++ = 'm';
- 	*out++ = 'm';
-@@ -14,6 +25,7 @@ static char *writeVectorRegister(char *out, unsigned length_code,
- 		*out++ = (char)('0' + number / 10);
- 	*out++ = (char)('0' + number % 10);
- 	return out;
-+#endif
- }
+diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
+index a9742659f22d8dc1d93e0b322e39dd5857fff94b..3229de51acc28d61bd2718d2eb74da066abc7a5a 100644
+--- a/arch/RISCV/RISCVInstPrinter.c
++++ b/arch/RISCV/RISCVInstPrinter.c
+@@ -457,8 +457,6 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
+ #else
+ 	const bool can_expand = true;
+ #endif
+-	if (can_expand)
+-		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
+ 	MCInst *MIUncompressed = MI;
+ 	bool is_uncompressed = false;
  
- #endif
-diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
-index 14899280a041703084cab01f9b142d5edeefc67b..24140e39f9a70b8c6c1fc30c892ed85d85c137fd 100644
---- a/arch/X86/X86Vex3MemoryOutput.c
-+++ b/arch/X86/X86Vex3MemoryOutput.c
-@@ -7,6 +7,9 @@
- 	".cs_x86_vex3_memory_rodata"
- #endif
- #define X86_VEX_HEX_BYTE_PAIRS
-+#ifdef X86_MIXED_SIB_TRANSFERS
-+#define X86_VEX_MEMORY_REGISTER_NAMES
-+#endif
- #include "X86OutputOptions.h"
- #include "X86SimpleOutput.h"
- #include "X86VexBaseMemory.h"
+@@ -470,6 +468,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
+ 		// uncompressed instruction in case of returning true
+ 		// False means no side effect happened
+ 		// (LLVM doesn't have an API for doing a pure check)
++		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
+ 		if (uncompressInst(&Uncompressed, MI)) {
+ 			MIUncompressed = &Uncompressed;
+ 			Uncompressed.address = MI->address;
