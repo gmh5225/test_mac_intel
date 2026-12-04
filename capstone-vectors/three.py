@@ -19,13 +19,27 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['X86DisassemblerDecoder.c.o']),(tag,delta)
+        added=sorted(set(objs)-set(ref))
+        assert not set(ref)-set(objs)
+        delta=sorted(n for n in ref if ref[n]!=objs[n])
+        assert added==([] if tag=='base' else ['X86PublicOutput.c.o']),(tag,added)
+        assert delta==([] if tag=='base' else ['X86DisassemblerDecoder.c.o']),(tag,delta)
+        if tag!='base':
+            if tag=='entry':
+                with (w/'project/CMakeLists.txt').open('a') as project:
+                    for contract in ('prefix-contract','option-contract'):
+                        target=contract+'-objects'
+                        print(f'\nadd_executable({target} "{r}/{contract}.c")',file=project)
+                        print(f'target_include_directories({target} PRIVATE "{base}/include")',file=project)
+                        print(f'target_link_libraries({target} PRIVATE capstone m)',file=project)
+            run('cmake','--build',build,'--parallel','4','--target','prefix-contract-objects','option-contract-objects')
+            for contract in ('prefix-contract','option-contract'):
+                run(build/(contract+'-objects'))
         for contract in ('prefix-contract','option-contract'):
             exe=w/contract
             run('clang','-std=c11','-O2','-I',base/'include',r/(contract+'.c'),lib,'-lm','-o',exe)
             run(exe)
-        img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
+        img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta,added=added,object_contracts=0 if tag=='base' else 2)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']

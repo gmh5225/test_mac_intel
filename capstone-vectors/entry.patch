@@ -1,42 +1,48 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e59e07853a5dffc83f5552c0fee36649419c352f..a6ac11012d2ebc9ef01267261eb50b9e85686b0d 100644
+index e59e07853a5dffc83f5552c0fee36649419c352f..98123ec006e11135acb4260e1a8eb121058fa3ac 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1204,6 +1204,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1204,6 +1204,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
          set(capstone_vex3_memory_output ON)
-+        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND NOT CAPSTONE_X86_ATT_DISABLE)
-+            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_INTEL_ITER>")
++        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_X86_ATT_DISABLE AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
++            set(capstone_mixed_public_output ON)
++            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_OUTPUT;X86_MIXED_PUBLIC_OUTPUT>")
 +        endif()
          set_property(SOURCE arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_SIB_TRANSFERS>")
          set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..583a8b3eb7370a808e1569689fe5c29e26078917 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3816,6 +3816,22 @@ X86_DECODE_ALIGN
- bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
- 				 uint64_t *address, cs_insn *insn)
+@@ -1306,6 +1311,15 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         target_sources(capstone_x86_native PRIVATE
+             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
+     endif()
++    if(capstone_mixed_public_output)
++        # Public static clients need the same private readers as object-library clients.
++        target_sources(capstone_x86_native PRIVATE
++            "$<$<CONFIG:Release>:arch/X86/X86PublicOutput.c>")
++        target_sources(capstone INTERFACE
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
++    endif()
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+     if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index 82f7e7c835e197c240adc58a776543f810f1a803..ed2a845bd22eb9e7b4145caa4358fa7b55321dcb 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -13,6 +13,11 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ 					    cs_insn *insn, uint16_t *length,
+ 					    bool batch)
  {
-+#if defined(X86_MIXED_PUBLIC_INTEL_ITER) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
-+	if (*size && ud && *code) {
-+		const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
-+		/* The fixed iterators own the same cursor and detail policy. Their
-+		 * operand readers check formatter options before writing a record. */
-+		if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
-+		    handle->syntax == CS_OPT_SYNTAX_INTEL) {
-+			if (handle->mode == CS_MODE_64)
-+				return X86_disasmIterText(ud, code, size, address, insn);
-+			if (handle->mode == CS_MODE_32)
-+				return X86_disasmIter32(ud, code, size, address, insn);
-+		}
-+	}
++#ifdef X86_MIXED_PUBLIC_OUTPUT
++	if (handle->arch != CS_ARCH_X86 || !code ||
++	    handle->syntax != CS_OPT_SYNTAX_INTEL)
++		return cs_decode_full_insn(handle, code, size, insn, length, batch);
 +#endif
- 	return cs_disasm_iter_core(ud, code, size, address, insn);
- }
- 
+ #ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
+ 	/* The outer iterator owns detail visibility, skipdata and cursor updates.
+ 	 * Its fixed text path only needs the decoded record and its length. */

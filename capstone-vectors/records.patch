@@ -1,49 +1,43 @@
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 583a8b3eb7370a808e1569689fe5c29e26078917..cfe92bd7ce3c870bbd5f038836ac3ffb0dc5d1db 100644
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..fcc434c58381f4d565bd09c611d70da50804083c 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3811,14 +3811,21 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- 	return true;
- }
+@@ -3755,6 +3755,9 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
  
-+#if defined(X86_MIXED_PUBLIC_INTEL_ITER) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
-+static __attribute__((noinline)) X86_DECODE_ALIGN
-+bool disasmGenericIter(csh ud, const uint8_t **code, size_t *size,
-+				 uint64_t *address, cs_insn *insn)
-+{
-+	return cs_disasm_iter_core(ud, code, size, address, insn);
-+}
-+
- CAPSTONE_EXPORT
--X86_DECODE_ALIGN
-+__attribute__((section(".cs_x86_public_iter")))
- bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
- 				 uint64_t *address, cs_insn *insn)
- {
--#if defined(X86_MIXED_PUBLIC_INTEL_ITER) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
--	!defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
--	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
- 	if (*size && ud && *code) {
- 		const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
- 		/* The fixed iterators own the same cursor and detail policy. Their
-@@ -3831,9 +3838,17 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
- 				return X86_disasmIter32(ud, code, size, address, insn);
- 		}
- 	}
--#endif
-+	return disasmGenericIter(ud, code, size, address, insn);
-+}
-+#else
-+CAPSTONE_EXPORT
-+X86_DECODE_ALIGN
-+bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
-+				 uint64_t *address, cs_insn *insn)
-+{
- 	return cs_disasm_iter_core(ud, code, size, address, insn);
- }
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+ #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
++#ifdef X86_MIXED_PUBLIC_OUTPUT
++#define CS_PUBLIC_X86_OUTPUT_ONLY
 +#endif
- 
- X86_DECODE_ALIGN
- CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
+ #elif defined(CS_X86_SHARED_ITERATOR)
+ #define CS_PUBLIC_ITER_SELECT
+ #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index ed2a845bd22eb9e7b4145caa4358fa7b55321dcb..7efa3ed4072534f077011c0350b3a2e1d0fee32e 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -14,8 +14,7 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ 					    bool batch)
+ {
+ #ifdef X86_MIXED_PUBLIC_OUTPUT
+-	if (handle->arch != CS_ARCH_X86 || !code ||
+-	    handle->syntax != CS_OPT_SYNTAX_INTEL)
++	if (!code || handle->syntax != CS_OPT_SYNTAX_INTEL)
+ 		return cs_decode_full_insn(handle, code, size, insn, length, batch);
+ #endif
+ #ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index c06da70532ece0bfcd20d9dee53b8e35431445a3..c0a102805efc6a14cff6d24095e3b69f74a2163d 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -200,6 +200,10 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ 		return true;
+ #endif
+ #ifdef CS_DECODE_OUTPUT_MISS
++#ifdef CS_PUBLIC_X86_OUTPUT_ONLY
++	if (handle->arch != CS_ARCH_X86)
++		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++#endif
+ 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
+ #elif defined(CS_PUBLIC_FIXED_RECORD)
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size,
