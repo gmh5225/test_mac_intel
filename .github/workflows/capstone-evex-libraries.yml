@@ -1,22 +1,13 @@
-name: Separate PE32 detail code placement from operand initialization using identical executable code addresses and complete real programs
+name: Regenerate CORE-V fixed fields from the NeverSight TableGen fork
 on:
   push:
-    branches: [codex/pe32-initializer-placement]
+    branches: [codex/corev-tablegen-constraints]
 permissions:
   contents: read
 jobs:
-  measure:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-    runs-on: ${{ matrix.host }}
-    timeout-minutes: 105
-    env:
-      RUSTUP_TOOLCHAIN: 1.100.0
-      CC: ${{ matrix.cc }}
+  generate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -24,39 +15,25 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          repository: NeverSight/llvm-project
+          ref: 737a8c7075de38d5252de65ba07f43344539f8be
+          path: generator
+          sparse-checkout: |
+            cmake
+            llvm
+            third-party
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
           repository: NeverSight/capstone
-          ref: b378d8727272aaf4b886c90410e43d9b053dae9a
+          ref: a94bf7b5968367aad92d1a986fde2c30dad62e3a
           path: source
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: NeverSight/NeverD
-          ref: 60dcc06ad336db7588f8ba9d6dde49d0dc076a8e
-          path: neverd-config
-          sparse-checkout: |
-            CMakeLists.txt
-            cmake/NeverDCapstoneCompilerOptions.inc
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: NeverSight/iced
-          ref: 8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31
-          path: iced-source
-          sparse-checkout: src/rust/iced-x86
-          persist-credentials: false
-      - name: Build from source and time only verified common function boundaries
-        run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
-          python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
-          "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
-          "$RUNNER_TEMP/capstone-elf-venv/bin/python" capstone-vectors/measure.py
-      - if: always()
-        run: rm -rf -- "$RUNNER_TEMP/capstone-elf-venv" "$GITHUB_WORKSPACE/source" "$GITHUB_WORKSPACE/neverd-config" "$GITHUB_WORKSPACE/iced-source"
+      - name: Generate both decoders from source and exercise public API in Debug and Release
+        run: python3 -B capstone-vectors/measure.py
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-initializer-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: corev-tablegen-linux
           path: evidence/
           retention-days: 14
