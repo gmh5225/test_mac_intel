@@ -11,7 +11,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     src=json.loads((r/'source.json').read_bytes());stages=('base','entry','records');selected='records';images={};isa=platform.machine()
     control=json.loads((r/'base-images.json').read_bytes())[isa]
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
-    solo_images={}
+    split_sources=[]
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base/'include','-c',r/'riscv-options.cpp','-o',w/'riscv-options.o')
     for tag in stages:
         if tag!='base':
@@ -21,7 +21,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
         assert set(objs)==set(ref)
-        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['RISCVInstPrinter.c.o']),(tag,delta)
+        delta=sorted(n for n in ref if ref[n]!=objs[n]);assert delta==([] if tag=='base' else ['cs.c.o']),(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -30,12 +30,25 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         known=json.loads((r/'release-images.json').read_bytes()).get(src[tag]['commit'])
         if known:assert all(img[key]==known[key] for key in ('tree','archive','score','att','api')),(tag,img,known)
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-        member='RISCVInstPrinter.c.o'
-        obj=w/'measured-vector.o';obj.write_bytes(sp.check_output(['ar','p',lib,member]))
-        save('riscv-object-'+tag,dict(sha=sha(obj),symbols=get('nm','-an',obj).splitlines(),disassembly=get('objdump','-dwr','--disassemble=RISCV_LLVM_printInstruction',obj).splitlines()))
-        obj.unlink()
+        if tag=='base':assert img==json.loads((r/'measured-base.json').read_bytes())
+        body=(base/'cs.c').read_text()
+        a=body.index('\tmemset(insn->mnemonic',body.index('static inline void fill_insn'))
+        b=body.index('\n\t// we might have customized mnemonic',a)
+        fn={'base':'base','entry':'tab','records':'cursor'}[tag]
+        split_sources.append('static void '+fn+'(const char *text,const struct cursor *OS,bool stream_length_valid,cs_insn *insn) {\n'+body[a:b]+'\n}\n')
 
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+    (w/'splits.inc').write_text('\n'.join(split_sources))
+    shutil.copyfile(r/'split-boundary.c',w/'split-boundary.c')
+    verified={}
+    for name,mode in [('cursor',[]),('visible',['-DCS_MIPS_VISIBLE_OPERANDS'])]:
+        exe=w/'bounds';run('clang','-std=c11','-D_GNU_SOURCE','-Werror','-O2','-I',base/'include',*mode,w/'split-boundary.c','-o',exe)
+        verified[name]=int(get(exe));assert verified[name]==2457600
+    exe=w/'split-options';run('clang++','-std=c++17','-O2','-I',base/'include',r/'split-options.cpp','-ldl','-o',exe)
+    for tag in ('entry','records'):
+        row=json.loads(get(exe,w/'base.so',w/(tag+'.so'),'options'));assert row['records']==28375 and row['callback_events']==6 and row['reentrant_details']
+        verified[tag]=row
+    save('split-validation',verified)
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}

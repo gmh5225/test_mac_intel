@@ -1,21 +1,26 @@
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index a9742659f22d8dc1d93e0b322e39dd5857fff94b..3229de51acc28d61bd2718d2eb74da066abc7a5a 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -457,8 +457,6 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- #else
- 	const bool can_expand = true;
- #endif
--	if (can_expand)
--		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
- 	MCInst *MIUncompressed = MI;
- 	bool is_uncompressed = false;
- 
-@@ -470,6 +468,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 		// uncompressed instruction in case of returning true
- 		// False means no side effect happened
- 		// (LLVM doesn't have an API for doing a pure check)
-+		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
- 		if (uncompressInst(&Uncompressed, MI)) {
- 			MIUncompressed = &Uncompressed;
- 			Uncompressed.address = MI->address;
+diff --git a/cs.c b/cs.c
+index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..8d88feab0761dff4904e7a932c8c1fa0d3cee3f8 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1047,11 +1047,17 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
+ 		insn->mnemonic[off] = c == '|' ? ' ' : c;
+ 		off++;
+ 	}
+-	while (CS_SPLIT_TEXT[off] && CS_SPLIT_TEXT[off] != ' ' &&
+-	       CS_SPLIT_TEXT[off] != '\t')
+-		off++;
+-	while (CS_SPLIT_TEXT[off] == ' ' || CS_SPLIT_TEXT[off] == '\t')
++	/* Generated printers commonly separate the first operand with one tab. */
++	if (CS_SPLIT_TEXT[off] == '\t' &&
++	    (unsigned char)CS_SPLIT_TEXT[off + 1] > ' ') {
+ 		off++;
++	} else {
++		while (CS_SPLIT_TEXT[off] && CS_SPLIT_TEXT[off] != ' ' &&
++		       CS_SPLIT_TEXT[off] != '\t')
++			off++;
++		while (CS_SPLIT_TEXT[off] == ' ' || CS_SPLIT_TEXT[off] == '\t')
++			off++;
++	}
+ 	const char *operands = CS_SPLIT_TEXT + off;
+ 	if (stream_length_valid) {
+ #ifdef CS_MIPS_VISIBLE_OPERANDS
