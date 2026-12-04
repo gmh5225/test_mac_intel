@@ -1,36 +1,26 @@
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index 3229de51acc28d61bd2718d2eb74da066abc7a5a..6d68000454bfc8887777f7c84450697d167e4bbc 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -479,6 +479,11 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 		}
- 	}
- 
-+#if defined(RISCV_MIXED_ALIAS_PRINT) && defined(CAPSTONE_USE_SYS_DYN_MEM)
-+	/* Output callbacks can change options while the text is being produced. */
-+	const bool builtin_output = cs_vsnprintf == cs_default_vsnprintf &&
-+		cs_mem_malloc == malloc && cs_mem_free == free;
-+#endif
- 	if (isRealSyntax(MI)) {
- 		printInstruction(MI, MI->address, O);
- 	} else {
-@@ -520,6 +525,19 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 					isUncompressedRealDetail(MI)) ||
- 				       (isAliasSyntax(MI) && isAliasDetail(MI));
- 
-+#if defined(RISCV_MIXED_ALIAS_PRINT) && defined(CAPSTONE_USE_SYS_DYN_MEM)
-+	if (!textAndDetailModesMatch && builtin_output && !O->is_closed &&
-+	    !MCInst_isAlias(MI)) {
-+		/* A failed alias lookup printed the canonical expansion. When both
-+		 * passes select the same MCInst, its operands already contain the
-+		 * requested detail. A real-detail request takes precedence. */
-+		const MCInst *printed = textReal ? MI : MIUncompressed;
-+		if (isRealDetail(MI))
-+			textAndDetailModesMatch = printed == MI;
-+		else if (isUncompressedRealDetail(MI))
-+			textAndDetailModesMatch = printed == MIUncompressed;
-+	}
-+#endif
- 	if (detail_is_set(MI) && !textAndDetailModesMatch
- #ifdef CAPSTONE_RISCV_ONLY
- 	    /* Both passes select the same canonical instruction when neither
+diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
+index b6b3a1479ce63fde5187891a743812166b319bd0..ace4663fcc096884caee361e4d5d13d3f752aae7 100644
+--- a/arch/AArch64/AArch64InstPrinter.c
++++ b/arch/AArch64/AArch64InstPrinter.c
+@@ -1134,7 +1134,7 @@ void printAddSubImm(MCInst *MI, unsigned OpNum, SStream *O)
+ 		unsigned Shift = AArch64_AM_getShiftValue(
+ 			MCOperand_getImm(MCInst_getOperand(MI, (OpNum + 1))));
+ 		SStream_concat(O, "%s", markup("<imm:"));
+-		printUInt32Bang(O, (Val));
++		SStream_concatUImm32(O, (Val));
+ 		SStream_concat0(O, markup(">"));
+ 		if (Shift != 0) {
+ 			printShifter(MI, OpNum + 1, O);
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+index f2b609fc592d58c7732ee1658a39e50ad62980f7..37fa007f3b6218ae2f13806966a49fecc6de1d23 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
++++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+@@ -316,7 +316,7 @@
+     },
+     "printAddSubImm": {
+       "apply_type": "OLD",
+-      "old_hash": "0ec508ed20c61a37c2f9a990c3b74675cc523450ca27a353106fd0531a56979e",
++      "old_hash": "d79446ef3bdfbde66be3961a1a40f0760e5a386e92bd31219ed4df0bbe9fd69d",
+       "new_hash": "a9326a2ac2a9fb289a45aac83efdb3869581da304f08c1e99706b5ce23a7ec33",
+       "edit": ""
+     },

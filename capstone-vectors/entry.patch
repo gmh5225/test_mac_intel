@@ -1,21 +1,84 @@
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index a9742659f22d8dc1d93e0b322e39dd5857fff94b..3229de51acc28d61bd2718d2eb74da066abc7a5a 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -457,8 +457,6 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- #else
- 	const bool can_expand = true;
+diff --git a/SStream.c b/SStream.c
+index 5d387fb08210463904962d68e2030c236cd868e6..fc00d6ed8a7ecff845477d72bad423a4b9a152ca 100644
+--- a/SStream.c
++++ b/SStream.c
+@@ -734,3 +734,40 @@ void SStream_concat2(SStream *ss, const char *first, const char *second)
  #endif
--	if (can_expand)
--		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
- 	MCInst *MIUncompressed = MI;
- 	bool is_uncompressed = false;
+ 	SStream_concat(ss, "%s%s", first, second);
+ }
++
++#ifdef CAPSTONE_HAS_AARCH64
++#if defined(__ELF__) && defined(__GNUC__)
++__attribute__((section(".cs_aarch64_prefixed_u32")))
++#endif
++void SStream_concatUImm32(SStream *ss, uint32_t val)
++{
++	assert(ss);
++	SSTREAM_RETURN_IF_CLOSED(ss);
++#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE) && HEX_THRESHOLD == 9
++	/* Without operand markup the prefix and magnitude form one string. */
++	if (cs_vsnprintf == cs_default_vsnprintf &&
++	    !(ss->markup_stream && ss->prefixed_by_markup) &&
++	    ss->index < sizeof(ss->buffer) - 1) {
++		char number[sizeof("#0xffffffff") - 1];
++		char *end = number + sizeof(number);
++		char *out = end;
++		if (val <= HEX_THRESHOLD) {
++			*--out = (char)('0' + val);
++		} else {
++			do {
++				*--out = "0123456789abcdef"[val & 15];
++				val >>= 4;
++			} while (val);
++			*--out = 'x';
++			*--out = '0';
++		}
++		*--out = '#';
++		SStream_concat_raw(ss, out, (size_t)(end - out));
++		return;
++	}
++#endif
++	printUInt32Bang(ss, val);
++}
++#endif
+diff --git a/SStream.h b/SStream.h
+index 2c9bc2c3a888f67ff3e31c37cd603478f59bec6b..979cbcaad6d101b4f4da4fdb3faefe982cceb076 100644
+--- a/SStream.h
++++ b/SStream.h
+@@ -181,6 +181,8 @@ void printInt32Hex(SStream *ss, int32_t val);
+ void printInt32HexOffset(SStream *ss, int32_t val);
  
-@@ -470,6 +468,7 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
- 		// uncompressed instruction in case of returning true
- 		// False means no side effect happened
- 		// (LLVM doesn't have an API for doing a pure check)
-+		MCInst_InitStorage(&Uncompressed, MI->csh->arch, false);
- 		if (uncompressInst(&Uncompressed, MI)) {
- 			MIUncompressed = &Uncompressed;
- 			Uncompressed.address = MI->address;
+ void printUInt32Bang(SStream *O, uint32_t val);
++/* Combined prefix and magnitude for AArch64 unsigned immediate operands. */
++void SStream_concatUImm32(SStream *ss, uint32_t val);
+ 
+ void printUInt8(SStream *ss, uint8_t val);
+ void printUInt16(SStream *ss, uint16_t val);
+diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
+index 940902b476f16d855864f29677308b473044292a..b6b3a1479ce63fde5187891a743812166b319bd0 100644
+--- a/arch/AArch64/AArch64InstPrinter.c
++++ b/arch/AArch64/AArch64InstPrinter.c
+@@ -1431,7 +1431,7 @@ void printUImm12Offset(MCInst *MI, unsigned OpNum, unsigned Scale, SStream *O)
+ 	MCOperand *MO = MCInst_getOperand(MI, (OpNum));
+ 	if (MCOperand_isImm(MO)) {
+ 		SStream_concat(O, "%s", markup("<imm:"));
+-		printUInt32Bang(O, (MCOperand_getImm(MO) * Scale));
++		SStream_concatUImm32(O, (MCOperand_getImm(MO) * Scale));
+ 		SStream_concat0(O, markup(">"));
+ 	} else {
+ 		printUInt64Bang(O, MCOperand_getImm(MO));
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+index 69bb02f0d87366b73184a773466dcd66b2d9d6f0..f2b609fc592d58c7732ee1658a39e50ad62980f7 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
++++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+@@ -526,7 +526,7 @@
+     },
+     "printUImm12Offset": {
+       "apply_type": "OLD",
+-      "old_hash": "83a656ad8e9b9f949d4ce486839d75bd6beef10308737c49d89230ae117a1184",
++      "old_hash": "ddf89bd64ebcf222a2720f5e2b553b9cefe71d837ea0528561ad5174cde2643e",
+       "new_hash": "47363cd6a2686d6a9e73271238c087d86d9d6ecf32757caf60004151785270f1",
+       "edit": ""
+     },
