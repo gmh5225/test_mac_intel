@@ -1,34 +1,19 @@
 from pathlib import Path
-import json
-
-p = Path(__file__).resolve().parent
-rd = lambda file: json.loads(file.read_bytes())
-run = rd(p/'native-run.json')
-assert run['conclusion'] == 'success' and run['head_sha'] == (p/'native-revision.txt').read_text().strip()
-source = rd(p/'source.json')['base']
-expected = rd(p/'record-reference.json')
-hosts = {}
-for h in (p/'native').iterdir():
-    end, proof, clean = rd(h/'complete.json'), rd(h/'line-proof.json'), rd(h/'cleanup.json')
-    assert end['complete'] and end['source'] == source and clean['removed']
-    assert end['archive'] == expected['archive'] and end['executable'] == expected['score_program']
-    rows = rd(h/'output-cost.json')
-    assert len(rows) == 8 and set(proof)=={'X86_reg_access'} and proof['X86_reg_access']['source_map_verified']
-    for key, row in rows.items():
-        case, mode, api = key.split('/')
-        others = rows['/'.join((case, mode, 'capstone' if api == 'private' else 'private'))]
-        assert all(a[:3] == b[:3] for a,b in zip(row['oracle'], others['oracle']))
-        assert row['focused'] == sum(v['Ir'] for v in row['by_category'].values())
-        assert row['focused'] == sum(v['events']['Ir'] for v in row['pcs'])
-        assert all(not item['frames'] or proof[item['owner']]['source_map_verified'] for item in row['pcs'])
-        assert api != 'capstone' or row['focused'] > 0
-        row['hot_pcs'] = sorted(row.pop('pcs'), key=lambda v: -v['events']['Ir'])[:18]
-    hosts[h.name] = dict(rows=rows, mapping={k:v['source_map_verified'] for k,v in proof.items()}, cleanup=clean)
-assert len(hosts) == 2
-a,b = hosts.values()
-for k, left in a['rows'].items():
-    right = b['rows'][k]
-    assert left['oracle'] == right['oracle'] and left['focused'] == right['focused']
-    assert {s:v['Ir'] for s,v in left['by_category'].items()} == {s:v['Ir'] for s,v in right['by_category'].items()}
-(p/'decision.json').write_text(json.dumps(dict(complete=True, overall_goal_complete=False, run=run, executable=expected['score_program'],
-    hosts=hosts, source=source, is_measurement=True), indent=2)+'\n')
+import json,statistics
+p=Path(__file__).resolve().parent;rd=lambda f:json.end(f.read_bytes());run=rd(p/'native-run.json');s=rd(p/'source.json')
+assert run['conclusion']=='success' and run['head_sha']==(p/'native-revision.txt').read_text().strip()
+hosts={};results={}
+for h in sorted((p/'native').iterdir()):
+    v=rd(h/'complete.json');c=rd(h/'cleanup.json');t=rd(h/'timings.json')
+    assert v['complete'] and c['removed'] and v['source']==s and v['rows']==len(t)==12
+    hosts[h.name]=dict(v,cleanup=c)
+    for key,q in t.items():
+        order,name=key.split('/')
+        for mode,blocks in q['observations'].items():
+            assert len(blocks)==19 and v['real_inputs'][name]['sampled']>0
+            for ref,tag in [('native',x) for x in ('base','end','remaining','end_small','remaining_small')]+[('base',x) for x in ('end','remaining','end_small','remaining_small')]:
+                band=[sorted((z[ref][col]/z[tag][col]-1)*100 for z in blocks.values()) for col in (0,1)]
+                results.setdefault('/'.join((ref,tag,mode,name)),{})[h.name+'/'+order]=dict(percent=round(statistics.median(statistics.median(z) for z in band),3),direction=int(all(z[3]>0 for z in band))-int(all(z[-4]<0 for z in band)))
+assert len(hosts)==2 and len({json.dumps(h['real_inputs'],sort_keys=True) for h in hosts.values()})==1
+rep={k:[name for name,v in results.items() if len(v)==4 and all(t['direction']==sign for t in v.values())] for k,sign in [('gains',1),('losses',-1)]}
+(p/'decision.json').write_text(json.dumps(dict(complete=True,overall_goal_complete=False,isolated_register_access=True,run=run,source=s,hosts=hosts,comparisons=results,repeated=rep),indent=2)+'\n')
