@@ -34,6 +34,84 @@ static const char *short_name(const char *path) {
     auto p = std::strrchr(path, '/');
     return p ? p + 1 : path;
 }
+struct SeenForm {
+    uint64_t count = 0;
+    uint64_t first_offset = 0;
+    uint64_t first_ip = 0;
+    std::string bytes;
+};
+static std::map<std::string, SeenForm> forms;
+static void note_form(csh handle, unsigned bits, const cs_insn *insn,
+                      bool valid, const uint8_t *start, uint64_t file_offset, uint64_t ip) {
+    char key[192];
+    unsigned size = 1;
+    if (!valid) {
+        std::snprintf(key, sizeof(key), "INVALID/%02x", *start);
+    } else {
+        size = insn->size;
+        const cs_x86 &x = insn->detail->x86;
+        unsigned i = 0, legacy = 0, rexw = 0;
+        while (i < size) {
+            const auto b = start[i];
+            if (b == 0x66) legacy |= 1;
+            else if (b == 0x67) legacy |= 2;
+            else if (b == 0xf2) legacy |= 4;
+            else if (b == 0xf3) legacy |= 8;
+            else if (b == 0xf0) legacy |= 16;
+            else if (b == 0x26 || b == 0x2e || b == 0x36 || b == 0x3e || b == 0x64 || b == 0x65) legacy |= 32;
+            else if (bits == 64 && (b & 0xf0) == 0x40) rexw = (b >> 3) & 1;
+            else break;
+            ++i;
+        }
+        char opcode[44] = {};
+        const unsigned a = i < size ? start[i] : 0;
+        if ((a == 0xc4 || a == 0xc5 || a == 0x62) && i + 1 < size &&
+            (bits == 64 || (start[i+1] & 0xc0) == 0xc0)) {
+            const unsigned n = a == 0xc5 ? 2 : a == 0xc4 ? 3 : 4;
+            if (i + n < size) {
+                const unsigned map = n == 2 ? 1 : start[i+1] & (n == 3 ? 31 : 7);
+                std::snprintf(opcode, sizeof(opcode), "%02x.%x.%02x", a, map, start[i+n]);
+            }
+        }
+        if (!opcode[0] && a == 0x0f && i + 1 < size) {
+            const unsigned b = start[i+1];
+            if ((b == 0x38 || b == 0x3a) && i + 2 < size)
+                std::snprintf(opcode, sizeof(opcode), "0f.%02x.%02x", b, start[i+2]);
+            else std::snprintf(opcode, sizeof(opcode), "0f.%02x", b);
+        }
+        if (!opcode[0]) std::snprintf(opcode, sizeof(opcode), "%02x", a);
+        std::string operands;
+        for (unsigned k = 0; k < x.op_count; ++k) {
+            const auto &op = x.operands[k];
+            operands += op.type == X86_OP_REG ? "r" : op.type == X86_OP_MEM ? "m" : op.type == X86_OP_IMM ? "i" : "o";
+            operands += std::to_string(op.size);
+        }
+        const char *address = "none";
+        for (unsigned k = 0; k < x.op_count; ++k) {
+            const auto &op = x.operands[k];
+            if (op.type != X86_OP_MEM) continue;
+            address = op.mem.base == X86_REG_RIP || op.mem.base == X86_REG_EIP ? "ip" :
+                      op.mem.index ? "index" : !op.mem.base ? "absolute" :
+                      x.encoding.modrm_offset && x.addr_size != 2 && (x.modrm & 7) == 4 ? "sib-base" : "base";
+            break;
+        }
+        std::snprintf(key, sizeof(key), "%s/%02x.w%u/%s/%s/%s/d%u.i%u",
+                      cs_insn_name(handle, insn->id), legacy, rexw, opcode, operands.c_str(), address,
+                      x.encoding.disp_size, x.encoding.imm_size);
+    }
+    auto &group = forms[key];
+    if (group.count++ == 0) {
+        group.first_offset = file_offset;
+        group.first_ip = ip;
+        for (unsigned i=0; i<size; ++i) {
+            char hex[3];
+            std::snprintf(hex, sizeof(hex), "%02x", start[i]);
+            group.bytes += hex;
+        }
+    }
+}
+
+
 int main(int argc, char **argv)
 {
     if (argc != 6) return 2;
@@ -98,6 +176,7 @@ int main(int argc, char **argv)
             if (visits > 1 || path_count[2]) {
                 ++counts[{sequence, static_cast<unsigned>(path_count[2]), decoded ? s->id : 0u}];
             }
+            if (path_count[2]) note_form(h, unsigned(std::atoi(argv[3])), s, decoded, start, start-bytes.data(), addr);
             ++distribution[{visits, rejected, static_cast<unsigned>(path_count[2]), decoded}];
         }
     }
@@ -106,6 +185,9 @@ int main(int argc, char **argv)
         std::printf("hist %u %u %u %u %llu\n", k[0],k[1],k[2],k[3],(unsigned long long)v);
     for (const auto &[k,v] : sites)
         std::printf("site %s/%s:%u %llu %llu\n",short_name(std::get<0>(k)),short_name(std::get<1>(k)),std::get<2>(k),(unsigned long long)v[0],(unsigned long long)v[1]);
+    for (const auto &[k,v] : forms)
+        std::printf("form %s %llu %llu %llu %s\n", k.c_str(), (unsigned long long)v.count,
+                    (unsigned long long)v.first_offset, (unsigned long long)v.first_ip, v.bytes.c_str());
     for (const auto &[k,v] : counts) {
         const auto &[chain,full,id] = k;
         const char *name = id ? cs_insn_name(h,id) : "INVALID";

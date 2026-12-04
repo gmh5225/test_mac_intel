@@ -1,36 +1,26 @@
-from collections import Counter
 from pathlib import Path
+from collections import Counter
 import json
-
-p = Path(__file__).resolve().parent
-rd = lambda path: json.loads(path.read_bytes())
-control = rd(next(p.parent.glob("round6818-*/decision.json")))["observations"]
-run = rd(p/"native-run.json")
-assert run["conclusion"]=="success" and run["head_sha"]==(p/"native-revision.txt").read_text().strip()
-same = None
-summaries = {}
-hosts = {}
-for h in (p/"native").iterdir():
-    evidence = rd(h/"counts.json")
-    complete = rd(h/"complete.json")
-    assert complete["complete"] and complete["keys"] == len(evidence) == 14 and rd(h/"cleanup.json")["removed"]
-    assert same is None or evidence==same
-    same=evidence
-    for key,v in evidence.items():
-        before=control[key]
-        assert v["sites"]==before["sites"]
-        by_pair, by_full, full_names = Counter(), Counter(), Counter()
-        for line,n in v["chains"].items():
-            full,name,chain=line.split()
-            sites=chain.split(",") if chain!="-" else []
-            if len(sites)>1:
-                by_pair[chain]+=n
-                if full=="1": by_full[chain]+=n
-            if full=="1": full_names[name]+=n
-        assert sum(full_names.values())==before["full_decode"]
-        assert sum(by_pair.values())==before["repeated_records"]
-        summaries[key]=dict(repeated=dict(by_pair.most_common()),repeated_then_full=dict(by_full.most_common()),full_mnemonics=dict(full_names.most_common()))
-    hosts[h.name]=complete["archives"]
+p=Path(__file__).resolve().parent;d=lambda n:next(p.parent.glob(f'round{n}-*'));rd=lambda f:json.loads(f.read_bytes())
+r=rd(p/'native-run.json');assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
+ref=rd(d(6818)/'decision.json')['observations'];prev=rd(d(6819)/'decision.json')['summaries']
+hosts={};reference=None
+for h in (p/'native').iterdir():
+    q=rd(h/'complete.json');cols=rd(h/'counts.json')
+    assert q['complete'] and q['keys']==len(cols)==14 and rd(h/'cleanup.json')['removed']
+    for name,row in cols.items():
+        forms=row['forms'];control=ref[name]
+        assert row['summary'][:2]==[control['accepted'],control['invalid']]
+        assert sum(v[0] for v in forms.values())==control['full_decode']
+        byname=Counter()
+        for key,(n,offset,ip,raw) in forms.items():
+            assert int(raw,16)>=0 and n>0 and offset>=0 and ip>=0
+            byname[key.split('/')[0]]+=n
+        earlier=prev[name[:-1]+'0']['full_mnemonics']
+        assert dict(byname)==earlier,(name,byname,earlier)
+    assert reference is None or reference==cols
+    reference=cols;hosts[h.name]=q['archives']
 assert len(hosts)==2
-(p/"decision.json").write_text(json.dumps(dict(complete=True,overall_goal_complete=False,run=run,source=rd(p/"source.json")["base"],summaries=summaries,hosts=hosts),indent=2)+"\n")
+rows={k:dict(sorted(v['forms'].items(),key=lambda it:-it[1][0])) for k,v in reference.items()}
+(p/'decision.json').write_text(json.dumps(dict(complete=True,overall_goal_complete=False,run=r,source=rd(p/'source.json')['base'],hosts=hosts,shapes=rows),indent=2)+'\n')
 

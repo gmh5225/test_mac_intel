@@ -29,14 +29,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     archives={}
     for traced in (False,True):
         if traced:
-            f=base/'arch/X86/X86OutputOptions.h';text=f.read_text();marker='#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch)'
-            assert text.count(marker)==1
-            text=text.replace(marker,'#define X86_UNTRACED_OPTIONS(handle, mode_mismatch)')
-            index=text.rindex('#endif');text=text[:index]+"""extern bool record_output_check(const char *, const char *, unsigned, bool);
-#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \\
-    record_output_check(__BASE_FILE__, __FILE__, __LINE__, X86_UNTRACED_OPTIONS(handle, mode_mismatch))
-"""+text[index:]
-            f.write_text(text);f=base/'cs.c';text=f.read_text();mark='MCInst_InitX86(&mci);';assert text.count(mark)==1
+            f=base/'cs.c';text=f.read_text();mark='MCInst_InitX86(&mci);';assert text.count(mark)==1
             f.write_text(text.replace(mark,'extern unsigned long long path_count[5]; ++path_count[2]; '+mark))
             sp.run(['cmake','--build',build,'--target','capstone_static','--parallel','4'],check=True)
         archives[str(int(traced))]=sha(lib)
@@ -47,13 +40,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             if mode!=0:continue
             name=name_mode.rsplit('/',1)[0]
             for route in (1,):
-                for detail in (0,):
+                for detail in (1,):
                     key='/'.join([name,str(route),str(detail)])
                     lines=get(exe,raw,idx,bits,str(detail),str(route)).splitlines()
-                    record=list(map(int,lines[0].split()));hist={};sites={};chains={}
+                    record=list(map(int,lines[0].split()));hist={};sites={};chains={};forms={}
                     for line in lines[1:]:
                         parts=line.split()
                         if parts[0]=='hist':hist['/'.join(parts[1:5])]=int(parts[5])
+                        elif parts[0]=='form':
+                            _,keyform,num,offset,ip,rawhex=parts
+                            assert keyform not in forms
+                            forms[keyform]=[int(num),int(offset),int(ip),rawhex]
                         elif parts[0]=='path':
                             chain=' '.join(parts[1:4]);assert chain not in chains
                             chains[chain]=int(parts[4])
@@ -62,7 +59,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     assert sum(hist.values())==sum(record[:2])
                     if traced:
                         assert control[key]==record and sum(sum(v) for v in sites.values())==sum(int(k.split('/')[0])*n for k,n in hist.items())
-                        outputs[key]=dict(summary=record,hist=hist,sites=sites,chains=chains)
+                        outputs[key]=dict(summary=record,forms=forms)
                     else:
                         assert not sites and all(k.startswith('0/0/0/') for k in hist);control[key]=record
         save('partial-'+str(int(traced)),dict(keys=len(control),observed=len(outputs)))
