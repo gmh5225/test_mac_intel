@@ -267,8 +267,8 @@
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
   },
-  "criteria": "Keep scan ahead of the record dispatch and compare the original inline scan with two public record fallbacks. Check object and archive clients independently.",
+  "criteria": "Reuse the compiled x86 Intel iterator after the public full decoder has already selected x86; preserve scan paths, records and option transitions.",
   "previous_tree": "fea6ebdfebeae4ebe5511a77aefe007e99811d79",
-  "base_commit": "6664644ab80c07807c2ea6ae737035cff7077e17",
-  "source_patch_sha256": "65ad09fc5e4249d3af1849ed64abc1cef302f72e97958d2e495260a23eb1953c"
+  "base_commit": "8791a05a773cf8247ccd315b769b90b877aff925",
+  "source_patch_sha256": "b35148e3c106d04ebd8f73bf3053537640c1432c56afd3207d2f4778c8844701"
 }

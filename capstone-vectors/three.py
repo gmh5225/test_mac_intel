@@ -23,7 +23,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert not set(ref)-set(objs)
         delta=sorted(n for n in ref if ref[n]!=objs[n])
         assert not added and all(k.startswith('X86') or k=='cs.c.o' for k in delta),(tag,delta,added)
-        required={'cs.c.o','X86DisassemblerDecoder.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'}
+        required={'cs.c.o','X86DisassemblerDecoder.c.o'}
         assert (not delta) if tag=='base' else required.issubset(delta),(tag,delta)
         if tag!='base':
             if tag=='entry':
@@ -45,6 +45,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score_program']
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
+        if tag=='base':assert img['api']==control['api'] and img['att']==control['att']
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')

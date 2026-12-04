@@ -1,28 +1,80 @@
 diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..e541e6be6225cecd7acb32f4731ec2fd60b1fb3a 100644
+index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..13415f3bae76a7b9364b198c24d18301e259e062 100644
 --- a/arch/X86/X86Sse64Output.c
 +++ b/arch/X86/X86Sse64Output.c
-@@ -268,6 +268,9 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+@@ -267,6 +267,17 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+ #include "../../cs_disasm_internal.h"
  #undef CS_DECODE_OUTPUT_MISS
  
- #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
-+#if defined(CAPSTONE_X86_MIXED_FIXED_RECORD) && defined(__ELF__) && defined(__clang__)
-+__attribute__((section(".cs_x86_public_fixed_text")))
++#ifdef CAPSTONE_X86_MIXED_ITER_RECORD
++/* The public caller selected an Intel record with either 32- or 64-bit mode. */
++bool X86_decodeMixedIntelRecord(cs_struct *handle, const uint8_t *code,
++				size_t size, cs_insn *insn, uint16_t *length)
++{
++	if (handle->mode == CS_MODE_64)
++		return decode_insn(handle, code, size, insn, length, false, false);
++	return X86_decodeFixedRecord32(handle, code, size, insn, length);
++}
 +#endif
++
+ #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
  X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
  			     cs_insn *insn, uint16_t *length)
- {
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 175b7dd01c5355f183c4b58c3330f124b7dcb767..74695f85e62847cbdd93bac1633fb5f879c5b6d8 100644
+index 175b7dd01c5355f183c4b58c3330f124b7dcb767..d42b6c68edb0216990da243e9a930aa464a089fe 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
-@@ -227,6 +227,9 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+@@ -226,7 +226,7 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ #include "../../cs_disasm_internal.h"
  #undef CS_DECODE_OUTPUT_MISS
  
- #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
-+#if defined(CAPSTONE_X86_MIXED_FIXED_RECORD) && defined(__ELF__) && defined(__clang__)
-+__attribute__((section(".cs_x86_public_fixed_text")))
-+#endif
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || defined(CAPSTONE_X86_MIXED_ITER_RECORD)
  bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
  			     cs_insn *insn, uint16_t *length)
  {
+diff --git a/cs.c b/cs.c
+index 9870e613abe2dbbaa21e81c8c182d1cb8558894b..edd7a5ede9c71b613f1084bb950c8cad50c143e4 100644
+--- a/cs.c
++++ b/cs.c
+@@ -120,9 +120,6 @@
+ #ifdef CAPSTONE_HAS_X86
+ #include "arch/X86/X86Mapping.h"
+ #include "arch/X86/X86Disassembler.h"
+-#ifdef CAPSTONE_X86_MIXED_ITER_RECORD
+-#include "arch/X86/X86ScanAdapter.h"
+-#endif
+ #endif
+ #include "arch/X86/X86Module.h"
+ #include "arch/XCore/XCoreModule.h"
+@@ -1161,12 +1158,7 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 		if (request == CS_RECORD_PUBLIC_ITER && code && !handle->no_text &&
+ 		    !handle->skipdata && handle->syntax == CS_OPT_SYNTAX_INTEL &&
+ 		    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64)) {
+-			uint64_t address = insn->address;
+-			bool ok = X86_disasmIterText((csh)(uintptr_t)handle,
+-						    &code, &size, &address, insn);
+-			if (ok)
+-				*insn_size = insn->size;
+-			return ok;
++			return X86_decodeMixedIntelRecord(handle, code, size, insn, insn_size);
+ 		}
+ #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
+ 		if (request == CS_RECORD_PUBLIC_ITER && !handle->no_text) {
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 6d148ef06a8aaff148b761c58dbc88834093a090..20d883fb30306895d34feac71faf0885831b1a87 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -36,6 +36,12 @@ enum { CS_RECORD_PUBLIC_ITER = 2 };
+ #else
+ typedef bool cs_record_request;
+ #endif
++#ifdef CAPSTONE_X86_MIXED_ITER_RECORD
++CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
++		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
++CAPSTONE_INTERNAL bool X86_decodeMixedIntelRecord(cs_struct *handle,
++		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
++#endif
+ #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
+ CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
+ 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
