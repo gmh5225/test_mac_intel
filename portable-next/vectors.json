@@ -1,0 +1,102 @@
+{
+  "fixtures": 1159,
+  "architectures": [
+    "AARCH64",
+    "ALPHA",
+    "ARC",
+    "ARM",
+    "BPF",
+    "EVM",
+    "HPPA",
+    "LOONGARCH",
+    "M680X",
+    "M68K",
+    "MIPS",
+    "MOS65XX",
+    "PPC",
+    "RISCV",
+    "SH",
+    "SPARC",
+    "SYSTEMZ",
+    "TMS320C64X",
+    "TRICORE",
+    "WASM",
+    "X86",
+    "XCORE",
+    "XTENSA"
+  ],
+  "files": {
+    "tests/details/aarch64.yaml": "7e7c0c93b4981d5b90f690210e88168f9bddfee048f95a0477361180f7210969",
+    "tests/details/alpha.yaml": "dcab8bbe36698836621efa7c1ab3dc47c5b93d78648b65d9f90068b56b07e588",
+    "tests/details/arc.yaml": "055cb809350154af58a778b0af7fbfb8d38172d4a233b8f92fa66e00fdd01f51",
+    "tests/details/arm.yaml": "342eeff91d67e69e6a077e3e242fe39c2157e2b491c81266f92ac526412fb309",
+    "tests/details/bpf.yaml": "fe99b2954de4f12dfe19fb1b4d4a4d24551ad520cfb29fa4c4cbeb8f45d294a9",
+    "tests/details/cs_common_details.yaml": "070a56b8221e53bb836af09591dc3a2cd4c181c0f467abe96f491fae8fb7d201",
+    "tests/details/evm.yaml": "9f7ce0bface3ce3393c0ffc008735d77c38855ce2a17af583935e1b4a83d22d7",
+    "tests/details/hppa.yaml": "64edaa9f3bcc80821c2b6542ceffcfab945b957603f10ddf5a1552698c2015d7",
+    "tests/details/loongarch.yaml": "bcef18beeddb54e54fe0b918377009e6007853183680fe7e23c594edb5a9a12a",
+    "tests/details/m680x.yaml": "00de75ea2d26738ac489456e6d76277e97f8fdafcbf55e28e9da62d709e72de4",
+    "tests/details/m68k.yaml": "52d4b02562eee6ee49b2b3dda1a08c43959e61bed5a7a7b73f455ea7fa9d1704",
+    "tests/details/mips.yaml": "44d6cd12df17ee37ce8cd7b2579b16f485dc1fbcc6be341444eade42b5b8f4cc",
+    "tests/details/mos65xx.yaml": "99c8ec50a91b0df16327f2b9e5be918e03b278b2b7a81120b960cf6f29c94af5",
+    "tests/details/ppc.yaml": "44d22ca7170a42e0a9f0ef64200aa2326533a05323c4d239dc399958c4ad3ab2",
+    "tests/details/riscv.yaml": "04a580d9d1f822d2fb396733ef227fae7a218d22a27982de4ca6e8cdae243ee9",
+    "tests/details/sh.yaml": "037365d3a5a5b7e8d7b8d93c9ec0f0d803ddc8e3859d8254dc5aca2e3edef4b6",
+    "tests/details/sparc.yaml": "c2358d87c15da19a2fdec5e169fc4d7c10a3cfb437e48f7b92d6e17c4db1faf5",
+    "tests/details/systemz.yaml": "4d42060dd9c99bc4db2256ad52297fbab7e28c3cb5f6934082e0ea188e4d11e4",
+    "tests/details/tms320c64x.yaml": "20321d42c592224619fbab061512d7a14c53be54c4159fcda070edfd504f2bde",
+    "tests/details/tricore.yaml": "a50b2c4c54cd2646aa69f072730838ca45b4022629ce7872e1fa2389b038e4c2",
+    "tests/details/wasm.yaml": "ef4ca536ddab8067495c592bc59975048780eef32865faab5ee039e485b384c5",
+    "tests/details/x86.yaml": "dc41197e07ced9e64659daf7caa7ad9a70bcc456ba74c4ff44c04c90aa02127e",
+    "tests/details/xcore.yaml": "c664868190559ea5298f3c68a9b2c935a39582c9f11895b0d04b7e21d28fdb72",
+    "tests/details/xtensa.yaml": "b9f5262cb2106f198856618261f560285bb229e1bd51d4520ad1b908a2503fcb"
+  },
+  "unmapped_in_cstest": [
+    [
+      "tests/details/riscv.yaml",
+      171,
+      "zihintntl"
+    ],
+    [
+      "tests/details/riscv.yaml",
+      195,
+      "zihintntl"
+    ],
+    [
+      "tests/details/riscv.yaml",
+      201,
+      "zihintntl"
+    ],
+    [
+      "tests/details/riscv.yaml",
+      208,
+      "zihintntl"
+    ],
+    [
+      "tests/details/riscv.yaml",
+      230,
+      "zihintntl"
+    ],
+    [
+      "tests/details/riscv.yaml",
+      237,
+      "zihintntl"
+    ],
+    [
+      "tests/details/riscv.yaml",
+      244,
+      "zihintntl"
+    ],
+    [
+      "tests/details/riscv.yaml",
+      258,
+      "zihintntl"
+    ],
+    [
+      "tests/details/riscv.yaml",
+      266,
+      "zihintntl"
+    ]
+  ],
+  "inputs_sha256": "c3e1512b33441570e783dc6b9b4bdf0b3e57794287796475abb7c1e44ff0ac2c"
+}
