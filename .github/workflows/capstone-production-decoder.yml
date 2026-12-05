@@ -1,7 +1,7 @@
-name: Measure PPC alias dispatch and isolated indexed i386 decoding in the full source-built NeverD pipeline
+name: Verify compact canonical x86 permissions in production NeverD and public callers on PE32, SIMD and foreign ISAs
 on:
   push:
-    branches: [codex/neverd-ppc-i386]
+    branches: [codex/neverd-canonical-access]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: d8af95d54fc5bb8b80ef98612d00c59d3d7f70a9
+          ref: 3b9ccd0403df3b248bed73bbaca72e9ed677ec5e
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -83,6 +83,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-ppc-i386-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-canonical-access-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

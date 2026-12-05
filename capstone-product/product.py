@@ -114,7 +114,7 @@ try:
         if stage=='memory':context_objects=objects
         if stage=='shift':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
-            assert incremental==(['X86I386PackedMemory.c.o','X86MemoryFallback32.c.o'] if platform.machine()=='x86_64' else []),incremental
+            assert incremental==(['X86ATTInstPrinter.c.o', 'X86Mapping.c.o'] if platform.machine()=='x86_64' else []),incremental
             save('dispatch-objects',incremental)
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         for suffix in ('','-copy'):shutil.copy2(ref,w/('reference-'+stage+suffix))

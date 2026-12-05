@@ -2,14 +2,11 @@
   "x86_64": {
     "base": [],
     "memory": [
-      "PPCInstPrinter.c.o",
-      "PPCMapping.c.o"
+      "X86ATTInstPrinter.c.o",
+      "X86Mapping.c.o"
     ],
     "shift": [
-      "PPCInstPrinter.c.o",
-      "PPCMapping.c.o",
-      "X86MemoryFallback32.c.o",
-      "X86I386PackedMemory.c.o"
+      "X86Mapping.c.o"
     ]
   },
   "aarch64": {
