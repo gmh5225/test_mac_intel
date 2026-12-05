@@ -29,7 +29,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='entry':context=objs
         if tag=='records':
             delta=sorted(n for n in set(objs)|set(context) if objs.get(n)!=context.get(n))
-            assert delta==['X86BatchScan.c.o','X86DisassemblerDecoder.c.o'],delta
+            assert delta==['X86ATTInstPrinter.c.o','X86ImmediateOutput.c.o','X86VexRegisterImmediate.c.o'],delta
             save('dispatch-objects',delta)
         import io
         from elftools.elf.elffile import ELFFile

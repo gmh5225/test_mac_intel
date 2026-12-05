@@ -1,95 +1,57 @@
-diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
-index aa625f0b6738009d99d84b9b26f193436e3715f2..706f214861afeb5769c9b4b953a53c8ab9ce3528 100644
---- a/arch/X86/X86BatchScan.c
-+++ b/arch/X86/X86BatchScan.c
-@@ -133,7 +133,14 @@ static uint32_t readVex2Plan(const uint8_t *code, size_t size)
- 	return finishVexPlan(code, size, 3, payload, plan);
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0ad724fce5efbbbeaef4e72755049a5e52fa1d18..b81ceb3a1aa15a0dc646140bbeb20ec65e47e90d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1222,6 +1222,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
+         if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND NOT CAPSTONE_X86_ATT_DISABLE)
+             set(capstone_public_native_output ON)
++            set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ImmediateOutput.c
++                arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_DIRECT_IMMEDIATE_DIGITS>")
+             set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_MIXED_OUTPUT>")
+             set_property(SOURCE arch/X86/X86PublicOutput.c arch/X86/X86Sse64Output.c
+diff --git a/arch/X86/X86UnsignedImmediate.h b/arch/X86/X86UnsignedImmediate.h
+index 6f3953cc6cf22be377c2430004ce9802bbcf74b8..3535cd1ed5c7b4191bb885d92365cdac1cbfaad7 100644
+--- a/arch/X86/X86UnsignedImmediate.h
++++ b/arch/X86/X86UnsignedImmediate.h
+@@ -4,6 +4,10 @@
+ #ifndef CS_X86_UNSIGNED_IMMEDIATE_H
+ #define CS_X86_UNSIGNED_IMMEDIATE_H
+ 
++#ifdef X86_DIRECT_IMMEDIATE_DIGITS
++#include "../../MathExtras.h"
++#endif
++
+ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ {
+ 	if (value <= HEX_THRESHOLD) {
+@@ -11,15 +15,26 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ 		return out + 1;
+ 	} else {
+ 		static const char digits[] = "0123456789abcdef";
+-		char temp[16], *end = temp + sizeof(temp), *start = end;
++#ifdef X86_DIRECT_IMMEDIATE_DIGITS
++		/* The magnitude is nonzero. Its first significant nibble fixes
++		 * the exact output extent before individual digits are written. */
++		char *end = out + 2 + (16 - CountLeadingZeros_64(value) / 4);
++#else
++		char temp[16], *end = temp + sizeof(temp);
++#endif
++		char *start = end;
+ 		uint64_t n = value;
+ 		do {
+ 			*--start = digits[n & 15];
+ 			n >>= 4;
+ 		} while (n);
+ 		memcpy(out, "0x", 2);
++#ifdef X86_DIRECT_IMMEDIATE_DIGITS
++		return end;
++#else
+ 		memcpy(out + 2, start, end - start);
+ 		return out + 2 + (end - start);
++#endif
+ 	}
  }
  
--static uint32_t readVex3Plan(const uint8_t *code, size_t size)
-+/* Both entries share these plans; keep the batch loop's per-instruction
-+ * dispatch inline when the public reader is also present. */
-+#ifdef X86_PUBLIC_VECTOR_SCAN
-+CS_DECODE_INLINE
-+#else
-+static
-+#endif
-+uint32_t readVex3Plan(const uint8_t *code, size_t size)
- {
- 	if (size < 4)
- 		return 0;
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 701ae4a48c47da464a36d98b29826cabe23e6691..280e3e51fd4f9dd5dfc82c0943e21cdcddbb5cc9 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3361,6 +3361,26 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
- 			 bool tryExtension)
- {
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+#ifdef X86_PUBLIC_VECTOR_SCAN
-+	/* Ordinary scalar hits finish before this fallback. A miss here
-+	 * still takes the canonical extension or generic decoder. */
-+	if (code && code_len &&
-+	    ((code[0] == 0xc5 && handle->mode == CS_MODE_32) ||
-+	     ((code[0] == 0xc4 || code[0] == 0x62) &&
-+	      handle->mode == CS_MODE_64)) &&
-+	    handle->insn_id == X86_get_insn_id &&
-+	    handle->disasm == X86_getInstruction) {
-+		const uint32_t word =
-+			X86_readVectorScanRecord(handle->mode, code, code_len);
-+		if (word) {
-+			result->opcode = 0;
-+			result->opcode_pub = word >> 8;
-+			result->length = (uint8_t)word;
-+			result->popcode_adjust = 0;
-+			return true;
-+		}
-+	}
-+#endif
- #ifdef CAPSTONE_X86_SCAN_ADAPTER
- 	/* Keep the compact scalar and VEX readers free of adapter overhead. */
- 	if (code_len && ((code[0] & 0xfe) == 0xc4 || code[0] == 0x62) &&
-@@ -3679,25 +3699,6 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
- 				     X86ScanResult *result, bool readerFlags)
- {
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
--#ifdef X86_PUBLIC_VECTOR_SCAN
--	/* Batch scans already tried these plans before entering their fallback. */
--	if (readerFlags && code && code_len &&
--	    ((code[0] == 0xc5 && handle->mode == CS_MODE_32) ||
--	     ((code[0] == 0xc4 || code[0] == 0x62) &&
--	      handle->mode == CS_MODE_64)) &&
--	    handle->insn_id == X86_get_insn_id &&
--	    handle->disasm == X86_getInstruction) {
--		const uint32_t word =
--			X86_readVectorScanRecord(handle->mode, code, code_len);
--		if (word) {
--			result->opcode = 0;
--			result->opcode_pub = word >> 8;
--			result->length = (uint8_t)word;
--			result->popcode_adjust = 0;
--			return true;
--		}
--	}
--#endif
- 	uint8_t opcode;
- 	size_t opcodeOffset;
- 	bool extension = X86_mayDecodeFeatureExtensionImpl(
-diff --git a/arch/X86/X86EvexScanPlan.h b/arch/X86/X86EvexScanPlan.h
-index a60fc08943443229c74837038a2bc3ae2c5a1582..0ea6defd2d705a8ade120f577d4bc5b66ca70744 100644
---- a/arch/X86/X86EvexScanPlan.h
-+++ b/arch/X86/X86EvexScanPlan.h
-@@ -24,7 +24,12 @@
- 
- /* Callers provide six bytes of bare EVEX in 64-bit mode. Return the same
-  * generated public ID and extent to the ordinary and batch scan entries. */
--static inline bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
-+#if defined(X86_EVEX_BATCH_PACKED) && defined(X86_PUBLIC_VECTOR_SCAN)
-+CS_DECODE_INLINE
-+#else
-+static inline
-+#endif
-+bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
- 					unsigned *instruction_id,
- 					unsigned *instruction_length)
- {
