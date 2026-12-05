@@ -1,11 +1,17 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 24d75fb80256e23b127816d06881c453cbc34953..93ae85d58f7f9252ed7030a008cd13a6a4ba8a6c 100644
+index f7692ce4f74392da1fc3e5bfc9a7e930cc06dbd4..93ae85d58f7f9252ed7030a008cd13a6a4ba8a6c 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1277,6 +1277,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1277,12 +1277,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
          if(capstone_mixed_record_iterator)
+-            # The portable batch reader returns IDs and lengths for these
+-            # same x86-32 and x86-64 scan requests on AArch64 hosts.
+-            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86BatchScan.c
+-                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHARED_PACKED_SCAN>")
+-            set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
+-                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_INLINE_PACKED_READERS>")
 +            # Select the formatted reader only after a public scan has missed.
 +            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86OutputIterator.c
 +                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SELECT_FORMATTED_AFTER_SCAN>")
@@ -61,7 +67,7 @@ index 448c0d5f2d61645c17139bab96edc58486956f74..81d94dcdc2fdcde9799a6a6906cc40ea
  				      size_t *size, uint64_t *address,
  				      cs_insn *insn)
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 8f2debdb4b9ce8b5f66e891fc11b9ca800692438..0d7600a15d0924b6fe339e4c811be132ee7a82cf 100644
+index 8f2debdb4b9ce8b5f66e891fc11b9ca800692438..51e0bdc475e0da16e0e9f7669143b020bea8e37e 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
 @@ -27,6 +27,11 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
@@ -76,7 +82,20 @@ index 8f2debdb4b9ce8b5f66e891fc11b9ca800692438..0d7600a15d0924b6fe339e4c811be132
  /* The public iterator can enter a fixed x86 reader once. Misses from that
   * reader call the same full decoder with the ordinary iterator request. */
  #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SELECTED_ITERATOR)
-@@ -210,6 +215,17 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+@@ -200,6 +205,12 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ 		return true;
+ #endif
+ #ifdef CS_DECODE_OUTPUT_MISS
++#ifdef X86_SELECT_FORMATTED_AFTER_SCAN
++	/* use_x86_scan already identifies the architecture. Foreign decoders
++	 * have no x86 formatter and can call the ordinary full decoder here. */
++	if (handle->arch != CS_ARCH_X86)
++		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++#endif
+ 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
+ #elif defined(CS_PUBLIC_FIXED_RECORD)
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size,
+@@ -210,6 +221,17 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
  }
  #undef CS_DECODE_SCAN
  
@@ -94,7 +113,7 @@ index 8f2debdb4b9ce8b5f66e891fc11b9ca800692438..0d7600a15d0924b6fe339e4c811be132
  CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
  					  const uint8_t **code, size_t *size,
  					  uint64_t *address, cs_insn *insn)
-@@ -244,10 +260,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+@@ -244,10 +266,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
  		break;
  #ifdef CAPSTONE_X86_MIXED_ITERATOR
  	case CS_ITER_ATT:

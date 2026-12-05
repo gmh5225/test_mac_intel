@@ -1,17 +1,97 @@
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 0d7600a15d0924b6fe339e4c811be132ee7a82cf..51e0bdc475e0da16e0e9f7669143b020bea8e37e 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -205,6 +205,12 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
- 		return true;
- #endif
- #ifdef CS_DECODE_OUTPUT_MISS
-+#ifdef X86_SELECT_FORMATTED_AFTER_SCAN
-+	/* use_x86_scan already identifies the architecture. Foreign decoders
-+	 * have no x86 formatter and can call the ordinary full decoder here. */
-+	if (handle->arch != CS_ARCH_X86)
-+		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 93ae85d58f7f9252ed7030a008cd13a6a4ba8a6c..39e283348dc324c3604d025a712aa36e0bdb3dae 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1277,6 +1277,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
+         if(capstone_mixed_record_iterator)
++            if(NOT CAPSTONE_X86_SCAN_ADAPTER)
++                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86BatchScan.c
++                    APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_PUBLIC_VEX2_SCAN>")
++            endif()
+             # Select the formatted reader only after a public scan has missed.
+             set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86OutputIterator.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SELECT_FORMATTED_AFTER_SCAN>")
+diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
+index a810106bce8e9b2b2611423f927dd0f3974e1283..f668ebd1e256a3c61b7ce48a864f61e55a2264d5 100644
+--- a/arch/X86/X86BatchScan.c
++++ b/arch/X86/X86BatchScan.c
+@@ -165,13 +165,28 @@ X86_BATCH_READER uint32_t readVex3Plan(const uint8_t *code, size_t size)
+ 	return finishVexPlan(code, size, 4, payload, plan);
+ }
+ 
++static inline uint32_t readVex2Plan32(const uint8_t *code, size_t size)
++{
++	/* In 32-bit mode C5 also encodes LDS with a memory ModR/M. */
++	if (size < 3 || (code[1] & 0xc0) != 0xc0)
++		return 0;
++	return readVex2Plan(code, size);
++}
++
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++uint32_t X86_readVex2Scan32(const uint8_t *code, size_t size)
++{
++	return readVex2Plan32(code, size);
++}
 +#endif
- 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
- #elif defined(CS_PUBLIC_FIXED_RECORD)
- 	return cs_decode_full_insn(handle, code, size, insn, insn_size,
++
+ X86_BATCH_READER uint32_t readFirst32(const uint8_t *code, size_t size)
+ {
+ 	const unsigned plan = x86Batch32Primary[code[0]];
+ 	if (plan)
+ 		return readPrimary(code, size, plan);
+-	if (code[0] == 0xc5 && size >= 3 && (code[1] & 0xc0) == 0xc0)
+-		return readVex2Plan(code, size);
++	if (code[0] == 0xc5)
++		return readVex2Plan32(code, size);
+ 	return 0;
+ }
+ 
+diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
+index 6c5544722b20a46f75c2d3dc243815abc1f5a3d4..8d6399b57a5c7e2baf7e31d9e34aef3c073c4918 100644
+--- a/arch/X86/X86Disassembler.h
++++ b/arch/X86/X86Disassembler.h
+@@ -68,6 +68,11 @@ CAPSTONE_INTERNAL bool X86_tryAttScalarOutput(cs_struct *handle,
+ 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
+ #endif
+ 
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++/* The public iterator has identified an unprefixed C5 in 32-bit mode. */
++CAPSTONE_INTERNAL uint32_t X86_readVex2Scan32(const uint8_t *code, size_t size);
++#endif
++
+ bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,
+ 			MCInst *instr, uint16_t *size, uint64_t address,
+ 			void *info);
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index c72823f0b2903f18dba50793a6e7d4feb89c15a4..91b7f84a7ba2313f75486c099f53d77fc4c442f3 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3687,10 +3687,22 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 	if (extension || opcode == 0x62)
+ 		return decodeScanResultFallback(ud, code, code_len, insn,
+ 						result, opcode, extension);
+-	if (readerFlags && opcode == 0xc5 && opcodeOffset == 0 &&
+-	    !(handle->mode & (CS_MODE_16 | CS_MODE_32)))
+-		return decodeVexTerminalResultInline(ud, code, code_len, insn,
+-						     result, 0xc5);
++	if (readerFlags && opcode == 0xc5 && opcodeOffset == 0) {
++		if (!(handle->mode & (CS_MODE_16 | CS_MODE_32)))
++			return decodeVexTerminalResultInline(ud, code, code_len, insn,
++							     result, 0xc5);
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++		if (handle->mode == CS_MODE_32 && handle->insn_id == X86_get_insn_id &&
++		    handle->disasm == X86_getInstruction) {
++			const uint32_t word = X86_readVex2Scan32(code, code_len);
++			if (word) {
++				result->length = (uint8_t)word;
++				return completeTerminalScanResult(result, word >> 8,
++								  X86_SCAN_COMPLETE);
++			}
++		}
++#endif
++	}
+ 
+ 	unsigned instructionID = 0;
+ 	/* Constant bitness folds the terminal readers' mode and size tests.
