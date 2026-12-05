@@ -8,15 +8,10 @@
       "tree": "4b51bf82c4d28ca126afcd8456ab43c5ddd50d74",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "fixed": {
-      "commit": "148cf54287c05625a88c60de6965c6c17f7a99b9",
-      "tree": "ae27c62629ef5a2e70d3a22353c8c557762b0a02",
-      "sha256": "dd5021795c7bbe4286c6d0d633c7c18651162a81fb7fb42fc3a4d231182f2445"
-    },
     "selected": {
-      "tree": "195d919fc92de251aa111db7d7543d6c4cf95909",
-      "commit": "661913efd9c180f5667cc157d9c76d7954476c2f",
-      "sha256": "fc1135f7aaf4c2b85ff0faf8c0faf0a90820738fc17e95793d79096f87992ee8"
+      "tree": "95bbed8b0dd1647cfa79e8eebf94e6c473945769",
+      "commit": "3748fab23b15a371de7f95594a952b8f010ab9a3",
+      "sha256": "e3fb5a1140a3b21d18ba97bf0dd84c6a640b786025c40b2df6713ccda9d833b9"
     }
   }
 }

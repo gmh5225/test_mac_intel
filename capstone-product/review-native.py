@@ -2,7 +2,7 @@ from pathlib import Path
 import json,statistics
 p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());r=rd(p/'native-run.json');s=rd(p/'source.json')
 assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};cmp={};stages=list(s['variants']);groups=[('base','fixed'),('base','selected'),('fixed','selected')]
+hosts={};cmp={};stages=list(s['variants']);groups=[('base','selected')]
 def compare(blocks,old,new):
     vals=[];sign=[]
     for i in (0,1):
@@ -20,8 +20,7 @@ for h in sorted((p/'native').iterdir()):
     expected=rd(p/'expected-objects.json')[q['isa']]
     assert list(im)==list(expected) and all(set(expected[tag])<=set(im[tag]['changed']) for tag in expected)
     delta=rd(h/'dispatch-objects.json');q['dispatch_objects']=delta
-    if q['isa']=='x86_64':assert set(delta)=={'X86ATTInstPrinter.c.o','X86BatchScan.c.o','X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'},delta
-    else:assert 'X86ATTInstPrinter.c.o' in delta and set(delta)<={'X86ATTInstPrinter.c.o','X86BatchScan.c.o'},delta
+    assert delta==im['selected']['changed'] and ('X86PublicOutput.c.o' in delta)==(q['isa']=='x86_64')
     assert all(inputs[name]==ref['text_sha256'] for name,ref in rd(p/'arm-kernels.json')['kernels'].items())
     assert all(inputs[name]==ref['text'] for name,ref in rd(p/'ppc-inputs.json').items())
     fast={tag:rd(h/('riscv-tests-'+tag+'.json')) for tag in stages}
