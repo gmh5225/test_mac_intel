@@ -47,6 +47,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         shutil.copy2(target,w/(target.name+'-copy'))
         link(r,w,base,lib,flags,tag,save)
         images[tag]=dict(archive=sha(lib.read_bytes()),api=sha((w/('api-'+tag)).read_bytes()),objects_changed=delta)
+        if tag in ('entry','records'):
+            if platform.machine()=='x86_64':
+                assert all(images[tag][k]==images['packed'][k] for k in ('archive','api')),images
+            numeric=tag=='records' and platform.machine()=='aarch64'
+            symbols={line.split()[-1] for line in get('nm','--defined-only',lib).splitlines() if line.split()}
+            assert 'X86_ATT_appendRegister' in symbols and ('X86_ATT_appendUnsigned' in symbols)==numeric
+            defs=['-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-DX86_ATT_REGISTER_OUTPUT']
+            if numeric:defs.append('-DX86_ATT_UNSIGNED_OUTPUT')
+            run('clang','-O2',*defs,'-I',base,'-I',base/'include',r/'stream.c',lib,'-lm','-o',w/'stream')
+            count=int(get(w/'stream'));assert count==229376,count
+            save('streams-'+tag,dict(count=count,numeric=numeric))
         if tag in known and platform.machine()=='x86_64':assert all(images[tag][k]==v for k,v in known[tag].items()),(tag,images[tag],known[tag])
         run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
         if tag!='base':
