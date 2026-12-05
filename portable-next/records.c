@@ -46,8 +46,7 @@ static void operands(const cs_detail *d)
 int main(void)
 {
 	static const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
-	static const uint8_t prefixes[] = { 0, 0xf2, 0xf3, 0x66, 0x67, 0x40, 0x41, 0xf0, 0x2e, 0x48, 0x4d };
-	static const uint8_t opcodes[] = { 0x2, 0x3, 0x19, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x78, 0x79, 0xa3, 0xab, 0xaf, 0xb1, 0xb3, 0xb9, 0xbb, 0xbc, 0xbd, 0xc1, 0xb, 0xfe };
+	static const uint8_t disp[] = {0, 1, 9, 0x7f, 0x80, 0xf0, 0xff};
 	unsigned checked = 0, accepted = 0, memory = 0, skipped = 0, controls = 0;
 	for (unsigned m = 0; m < 3; ++m) for (unsigned option = 0; option < 7; ++option) {
 		csh h;
@@ -73,20 +72,20 @@ int main(void)
 #endif
 		if (!valid || left || pc != 0x2001 || cur != &nop + 1 || control.id != X86_INS_NOP || control.size != 1) return 4;
 		++controls;
-		for (unsigned pref = 0; pref < sizeof(prefixes); ++pref) for (unsigned op = 0; op < sizeof(opcodes); ++op)
-		for (unsigned mr = 0; mr < 256; mr += 4) {
-			const uint8_t modrm = (uint8_t)(mr + (op & 3));
-			uint8_t raw[10]; unsigned n = 0;
-			if (pref) raw[n++] = prefixes[pref];
-            raw[n++] = 0x0f;
-            raw[n++] = opcodes[op];
-            raw[n++] = modrm;
-            if (modrm < 0xc0 && (modrm & 7) == 4) raw[n++] = 0x24;
-            raw[n++] = (uint8_t)(modrm ^ 0x80); raw[n++] = 0xff;
-            raw[n++] = 0; raw[n++] = (uint8_t)(modrm ^ 0x80);
-			for (unsigned span = 0; span < 3; ++span) {
-				const uint8_t *cursor = raw;
-				size_t size = span == 0 ? n : span == 1 ? (pref ? 4u : 3u) : modrm % n;
+		for (unsigned ll=0; ll<3; ++ll) for (unsigned rm=0; rm<8; ++rm)
+		for (unsigned mod=0; mod<4; ++mod) for (unsigned field=0; field<8; ++field)
+		for (unsigned w=0; w<2; ++w) for (unsigned d=0; d<sizeof(disp); ++d) {
+			const unsigned mr=(mod<<6)|(field<<3)|rm;
+			uint8_t raw[15]={0x62,(uint8_t)(0xf2 ^ (field<<5)),(uint8_t)(0x7d|(w<<7)),
+					 (uint8_t)(8|(ll<<5)),0xa8,(uint8_t)mr};
+			const unsigned sib=rm==4 && mod!=3;
+			if (sib) raw[6]=0x24;
+			const unsigned off=6+sib;
+			raw[off]=disp[d];raw[off+1]=raw[off+2]=raw[off+3]=disp[d];
+			const unsigned n=off+(mod==3 ? 0 : mod==2 || (!mod && rm==5) ? 4 : mod);
+			for (unsigned span=0; span<3; ++span) {
+				const uint8_t *cursor=raw;
+				size_t size=span==0 ? n : span==1 ? n-1 : sizeof(raw);
 				uint64_t address = UINT64_MAX - (m * 53u + mr);
 				cs_insn i; cs_detail detail;
 				memset(&i, 0, sizeof(i)); memset(&detail, 0, sizeof(detail));

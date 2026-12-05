@@ -1,10 +1,4 @@
 {
-  "entry": {
-    "sse64-registers": "5e0c8a2426397bf0122967be553299c249aea5ee62c15a0d0aaf60d74db1aee2",
-    "escaped-gpr32": "08193986267bd6afe932fd98665457430bb1b380c053de31f7f040b92f9279de"
-  },
-  "records": {
-    "sse64-registers": "5e0c8a2426397bf0122967be553299c249aea5ee62c15a0d0aaf60d74db1aee2",
-    "escaped-gpr32": "fb79064a2afc8ccdb2dc9bed1a3db61b28ec2c6844623e4c0019dab2d9cf74db"
-  }
+  "base": "2a6a04f4f497796ce9704754051a6bfe02fa739b4a201474056cd6bb632a8c76",
+  "records": "2a6a04f4f497796ce9704754051a6bfe02fa739b4a201474056cd6bb632a8c76"
 }

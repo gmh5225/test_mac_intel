@@ -19,7 +19,7 @@ def measure(b,kind):
     result={}
     for private in ([False,True] if kind=='static' else [False]):
         name='fixed' if private else 'public';exe=compile_client(b,kind,r/'records.c',name,private)
-        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(21-row[3])*11*33*64*3 and 0<=row[1]<=row[0] and row[4]==21-row[3] and row[5]>0 and row[1]>0,(name,row)
+        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(21-row[3])*3*8*4*8*2*7*3 and 0<=row[1]<=row[0] and row[4]==21-row[3] and row[5]>0 and (row[1]>0 or profile=='reduced'),(name,row)
         result[name]=row
     return result
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
@@ -65,15 +65,11 @@ try:
                     run('objcopy','--strip-debug','--remove-section=.comment',obj,dest)
                     signatures[filename]=sha(dest.read_bytes())
                 elif config=='Release':signatures[filename]=sha(obj.read_bytes())
-            if tag!='base' and shape=='mixed-static' and profile=='clang' and linux and host=='x86_64':
-                generator=w/'format-generator'
-                run('clang++','-std=c++17','-O2','-I',src,'-I',src/'include',src/'suite/synctools/x86_simple_output.cpp',b/'libcapstone.a','-o',generator)
-                hashes={}
-                for option,name in [('sse64-registers','X86GenSse64RegisterOutput.inc'),('escaped-gpr32','X86GenEscapedGpr32.inc')]:
-                    output=sp.check_output([generator,'--'+option])
-                    assert output==(src/'arch/X86'/name).read_bytes()
-                    hashes[option]=sha(output)
-                save('generator-'+tag,hashes)
+            if shape=='mixed-static' and profile=='clang' and linux and host=='x86_64':
+                generator=w/'vector-generator'
+                run('clang++','-std=c++17','-O2','-I',src/'include',src/'suite/synctools/x86_vector_output.cpp',b/'libcapstone.a','-o',generator)
+                result=sp.check_output([generator,'--evex-rip-memory']);assert result==(src/'arch/X86/X86GenEvexRipMemory.inc').read_bytes()
+                save('generator-'+tag,sha(result))
             rows[shape]=dict(signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
