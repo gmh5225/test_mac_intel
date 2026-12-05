@@ -1,7 +1,7 @@
-name: Confirm complete native Capstone suites and x87 CPU memory widths for canonical and printed operand permissions
+name: Verify all enabled backends in partial builds, compare original library bytes and execute x87 hardware tests
 on:
   push:
-    branches: [codex/native-access-suite]
+    branches: [codex/native-configured-suite]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,7 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, arch: x86_64, profile: full-a }
-          - { host: ubuntu-24.04, arch: x86_64, profile: full-b }
+          - { host: ubuntu-24.04-arm, arch: arm64, profile: full-arm }
           - { host: macos-15-intel, arch: x86_64, profile: full-mac }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 175
@@ -38,6 +38,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: native-access-suite-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: native-configured-suite-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7

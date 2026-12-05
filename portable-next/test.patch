@@ -1,45 +1,263 @@
-diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
-index e5cd938e540485b186a95762d4d4d1b5dd6d47da..47c4d813daaddc6f7c1df44df16307ae774a628c 100644
---- a/tests/unit/x86_simple_output.c
-+++ b/tests/unit/x86_simple_output.c
-@@ -1085,6 +1085,31 @@ static bool check_indirect_memory(csh handles[2], cs_mode mode)
- 	return true;
+diff --git a/suite/cstest/CMakeLists.txt b/suite/cstest/CMakeLists.txt
+index 1b1b026cd482a88cdcbbab3a0cb0b4bf389540d4..330201ce742201b2d7995d8f7934f86f602bff2e 100644
+--- a/suite/cstest/CMakeLists.txt
++++ b/suite/cstest/CMakeLists.txt
+@@ -216,40 +216,47 @@ target_include_directories(libcstest PRIVATE
+ set(CSTEST_TEST_DIR ${CSTEST_DIR}/test/)
+ add_subdirectory(${CSTEST_TEST_DIR})
+ 
++# A partial build exercises the enabled backends across the same fixtures.
++if(NOT capstone_enabled_architectures STREQUAL SUPPORTED_ARCHITECTURES)
++    set(cstest_arch_filter --enabled-archs-only)
++endif()
++
+ # Test targets
+ add_test(NAME MCTests
+-    COMMAND cstest ${PROJECT_SOURCE_DIR}/tests/MC
++    COMMAND cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/MC
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
+ add_test(NAME DetailTests
+-    COMMAND cstest ${PROJECT_SOURCE_DIR}/tests/details
++    COMMAND cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/details
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
+ add_test(NAME IssueTests
+-    COMMAND cstest ${PROJECT_SOURCE_DIR}/tests/issues
++    COMMAND cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/issues
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
+ add_test(NAME FeaturesTests
+-    COMMAND cstest ${PROJECT_SOURCE_DIR}/tests/features
++    COMMAND cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/features
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
++set_tests_properties(MCTests DetailTests IssueTests FeaturesTests PROPERTIES SKIP_RETURN_CODE 77)
+ if (VALGRIND_BIN)
+ add_test(NAME valgrind_MCTests
+-    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${PROJECT_SOURCE_DIR}/tests/MC
++    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/MC
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
+ add_test(NAME valgrind_DetailTests
+-    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${PROJECT_SOURCE_DIR}/tests/details
++    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/details
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
+ add_test(NAME valgrind_IssueTests
+-    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${PROJECT_SOURCE_DIR}/tests/issues
++    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/issues
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
+ add_test(NAME valgrind_FeaturesTests
+-    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${PROJECT_SOURCE_DIR}/tests/features
++    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/features
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
++set_tests_properties(valgrind_MCTests valgrind_DetailTests valgrind_IssueTests valgrind_FeaturesTests PROPERTIES SKIP_RETURN_CODE 77)
+ endif()
+ 
+ 
+diff --git a/suite/cstest/README.md b/suite/cstest/README.md
+index a893189d9cf11e09cc1852c36fe6edf3f1fdb1f2..e7e8760fe0c84bc1a69f458cfb27e54a5cc73095 100644
+--- a/suite/cstest/README.md
++++ b/suite/cstest/README.md
+@@ -6,3 +6,8 @@ SPDX-License-Identifier: BSD-3
+ ## Testing cstest
+ 
+ Files to test `cstest` itself are located in `suite/cstest/test`.
++
++CTest runs the YAML suites with `--enabled-archs-only` in partial builds.
++The runner counts cases for disabled architectures as skipped. Unknown architecture
++names and failing cases for enabled backends still fail the run. An explicit
++file or directory passed to `cstest` uses strict mode by default.
+diff --git a/suite/cstest/include/test_run.h b/suite/cstest/include/test_run.h
+index adbe82fac9d725a44fa39d4bfacb62cf6d6d14b5..c2b566db86799f3601150871438eceb8fb0ca79f 100644
+--- a/suite/cstest/include/test_run.h
++++ b/suite/cstest/include/test_run.h
+@@ -46,4 +46,8 @@ typedef struct {
+ TestRunResult cstest_run_tests(char **test_file_paths, uint32_t path_count,
+ 			       TestRunStats *stats);
+ 
++TestRunResult cstest_run_tests_for_archs(char **test_file_paths,
++					 uint32_t path_count, TestRunStats *stats,
++					 bool enabled_archs_only);
++
+ #endif // TESTRUN_H
+diff --git a/suite/cstest/src/cstest.c b/suite/cstest/src/cstest.c
+index f933d194575c6b978dc012dac3496866b80b1596..217c64fd795d5cfb99be44f10361dd45cf106a55 100644
+--- a/suite/cstest/src/cstest.c
++++ b/suite/cstest/src/cstest.c
+@@ -27,7 +27,7 @@
+ 
+ static void help(const char *self)
+ {
+-	fprintf(stderr, "%s <test-file-dir>/<test-file.yml> ...\n", self);
++	fprintf(stderr, "%s [--enabled-archs-only] <test-file-dir>/<test-file.yml> ...\n", self);
  }
  
-+static bool check_pe32_simd(csh handles[2])
+ static bool ends_in_suffix(const char *path, const char *file_suffix)
+@@ -264,7 +264,8 @@ int main(int argc, const char **argv)
+ 	*test_files = NULL;
+ 	size_t file_count = 0;
+ 
+-	for (size_t i = 1; i < argc; ++i) {
++	const bool enabled_archs_only = strcmp(argv[1], "--enabled-archs-only") == 0;
++	for (size_t i = enabled_archs_only ? 2 : 1; i < argc; ++i) {
+ 		if (!collect_yaml_tests(argv[i], &test_files, &file_count)) {
+ 			cleanup_test_files(test_files, file_count);
+ 			fprintf(stderr,
+@@ -280,7 +281,8 @@ int main(int argc, const char **argv)
+ 
+ 	printf("Test files found: %zu\n", file_count);
+ 	TestRunStats stats = { 0 };
+-	TestRunResult res = cstest_run_tests(test_files, file_count, &stats);
++	TestRunResult res = cstest_run_tests_for_archs(test_files, file_count,
++						      &stats, enabled_archs_only);
+ 
+ 	print_test_run_stats(&stats);
+ 	cleanup_test_files(test_files, file_count);
+@@ -288,6 +290,9 @@ int main(int argc, const char **argv)
+ 		fprintf(stderr, "[!] An error occurred.\n");
+ 		exit(EXIT_FAILURE);
+ 	} else if (res == TEST_RUN_SUCCESS) {
++		if (enabled_archs_only && stats.tc_total &&
++		    stats.tc_total == stats.skipped)
++			return 77;
+ 		printf("[o] All tests succeeded.\n");
+ 		exit(EXIT_SUCCESS);
+ 	} else if (res == TEST_RUN_FAILURE) {
+diff --git a/suite/cstest/src/test_run.c b/suite/cstest/src/test_run.c
+index facd55d2f174ce8475a1046d8731e727284c2adc..a63e6f72d7322f515de255fc0cfd2dea65e5404a 100644
+--- a/suite/cstest/src/test_run.c
++++ b/suite/cstest/src/test_run.c
+@@ -81,20 +81,22 @@ static TestFile **parse_test_files(char **tf_paths, uint32_t path_count,
+ 	return files;
+ }
+ 
++static bool test_arch_by_name(const char *name, cs_arch *arch)
 +{
-+	/* Absolute, stack and indexed operands occur in i386 libjpeg-turbo.
-+	 * Compare the entire record and cursor at each truncation boundary. */
-+	static const struct {
-+		uint8_t size;
-+		uint8_t bytes[8];
-+	} forms[] = {
-+		{ 8, { 0x66, 0x0f, 0xf5, 0x05, 0xfe, 0xff, 0xff, 0xff } },
-+		{ 6, { 0x66, 0x0f, 0x7f, 0x44, 0x24, 0x80 } },
-+		{ 8, { 0xf3, 0x0f, 0x6f, 0x85, 0x80, 0xff, 0xff, 0xff } },
-+		{ 6, { 0x66, 0x0f, 0xf5, 0x44, 0x58, 0x7f } },
-+		{ 5, { 0x66, 0x0f, 0x70, 0xc8, 0xff } },
-+		{ 5, { 0x66, 0x0f, 0x71, 0xf0, 0x10 } },
-+		{ 5, { 0x66, 0x0f, 0x73, 0xfb, 0x04 } },
-+		{ 5, { 0x66, 0x0f, 0x71, 0xc0, 0x02 } }, /* Reserved /0 */
-+	};
-+	for (size_t i = 0; i < ARR_SIZE(forms); ++i)
-+		for (size_t n = 0; n <= forms[i].size; ++n)
-+			if (!compare_at(handles, forms[i].bytes, n, 0xa5 + (unsigned)i,
-+					UINT64_C(0xfffffffe)))
-+				return false;
-+	return true;
++	bool found;
++	*arch = (cs_arch)enum_map_bin_search(test_arch_map,
++					    ARR_SIZE(test_arch_map), name,
++					    &found);
++	return found;
 +}
 +
- static bool check_absolute_addresses32(csh handles[2])
+ /// Parses the @input and saves the results in the other arguments.
+ static bool parse_input_options(const TestInput *input, cs_arch *arch,
+ 				cs_mode *mode, cs_opt *opt_arr,
+ 				size_t opt_arr_size, size_t *opt_set)
  {
- 	static const uint32_t addresses[] = {
-@@ -1765,7 +1790,7 @@ static bool check_mode(cs_mode mode)
- 		    !check_alu_memory(handles, mode) ||
- 		    !check_vex_register_immediates(handles, mode) ||
- 		    (mode == CS_MODE_32 && private_iter != X86_disasmIter &&
--		     (!check_absolute_addresses32(handles) ||
-+		     (!check_pe32_simd(handles) || !check_absolute_addresses32(handles) ||
- 		      !check_extend32(handles) || !check_escaped_gpr32(handles) ||
- 	      !check_group3_registers32(handles))) ||
- 		    (mode == CS_MODE_64 && private_iter != X86_disasmIter &&
+ 	assert(input && arch && mode && opt_arr);
+-	bool arch_found = false;
+-	const char *opt_str = input->arch;
+-
+-	int val = enum_map_bin_search(test_arch_map, ARR_SIZE(test_arch_map),
+-				      opt_str, &arch_found);
+-	if (arch_found) {
+-		*arch = val;
+-	} else {
++	if (!test_arch_by_name(input->arch, arch)) {
+ 		fprintf(stderr,
+ 			"[!] '%s' is not mapped to a capstone architecture.\n",
+ 			input->arch);
+@@ -106,8 +108,8 @@ static bool parse_input_options(const TestInput *input, cs_arch *arch,
+ 	char **options = input->options;
+ 	for (size_t i = 0; i < input->options_count; ++i) {
+ 		bool opt_found = false;
+-		opt_str = options[i];
+-		val = enum_map_bin_search(test_mode_map,
++		const char *opt_str = options[i];
++		int val = enum_map_bin_search(test_mode_map,
+ 					  ARR_SIZE(test_mode_map), opt_str,
+ 					  &opt_found);
+ 
+@@ -245,7 +247,8 @@ static void cstest_unit_test(void **state)
+ 	cs_free(insns, insns_count);
+ }
+ 
+-static void eval_test_cases(TestFile **test_files, TestRunStats *stats)
++static void eval_test_cases(TestFile **test_files, TestRunStats *stats,
++			    bool enabled_archs_only)
+ {
+ 	assert(test_files && stats);
+ 	// CMocka's API doesn't allow to init a CMUnitTest with a partially initialized state
+@@ -268,11 +271,17 @@ static void eval_test_cases(TestFile **test_files, TestRunStats *stats)
+ 		     ++k, ++tci) {
+ 			cs_snprintf(utest_id, sizeof(utest_id),
+ 				    "%s - TC #%" PRIx32 ": ", filename, k);
+-			if (test_cases[k]->skip) {
++			cs_arch arch;
++			const bool disabled =
++				enabled_archs_only && !test_cases[k]->skip &&
++				test_arch_by_name(test_cases[k]->input->arch, &arch) &&
++				!cs_support(arch);
++			if (test_cases[k]->skip || disabled) {
+ 				char *tc_name = test_input_stringify(
+ 					test_cases[k]->input, utest_id);
+ 				fprintf(stderr, "SKIP: %s\nReason: %s\n",
+-					tc_name, test_cases[k]->skip_reason);
++					tc_name, disabled ? "Architecture disabled in this build" :
++							    test_cases[k]->skip_reason);
+ 				cs_mem_free(tc_name);
+ 				stats->skipped++;
+ 				continue;
+@@ -313,14 +322,15 @@ static void eval_test_cases(TestFile **test_files, TestRunStats *stats)
+ 
+ /// Runs runs all valid tests in the given @test_files
+ /// and returns the result as well as statistics in @stats.
+-TestRunResult cstest_run_tests(char **test_file_paths, uint32_t path_count,
+-			       TestRunStats *stats)
++TestRunResult cstest_run_tests_for_archs(char **test_file_paths,
++					 uint32_t path_count, TestRunStats *stats,
++					 bool enabled_archs_only)
+ {
+ 	TestFile **files = parse_test_files(test_file_paths, path_count, stats);
+ 	if (!files) {
+ 		return get_test_run_result(stats);
+ 	}
+-	eval_test_cases(files, stats);
++	eval_test_cases(files, stats, enabled_archs_only);
+ 	for (size_t i = 0; i < stats->valid_test_files; ++i) {
+ 		test_file_free(files[i]);
+ 	}
+@@ -328,3 +338,10 @@ TestRunResult cstest_run_tests(char **test_file_paths, uint32_t path_count,
+ 
+ 	return get_test_run_result(stats);
+ }
++
++TestRunResult cstest_run_tests(char **test_file_paths, uint32_t path_count,
++			       TestRunStats *stats)
++{
++	return cstest_run_tests_for_archs(test_file_paths, path_count, stats,
++					  false);
++}
+diff --git a/tests/integration/compat_header/src/main.c b/tests/integration/compat_header/src/main.c
+index 8fd4bee025631f352e7beab4d97ef8ec32fa95ab..54ef1a3b564175fc56eef3bf35882d006838d6d6 100644
+--- a/tests/integration/compat_header/src/main.c
++++ b/tests/integration/compat_header/src/main.c
+@@ -2,19 +2,20 @@
+ // SPDX-License-Identifier: BSD-3.0-Clause
+ 
+ #include "compat.h"
++#include <capstone/capstone.h>
+ #include <stdio.h>
+ 
+ int main()
+ {
+-	if (arm64() != 0) {
++	if (cs_support(CS_ARCH_AARCH64) && arm64() != 0) {
+ 		printf("Failed the arm64 compatibility header test.\n");
+ 		return -1;
+ 	}
+-	if (sysz() != 0) {
++	if (cs_support(CS_ARCH_SYSTEMZ) && sysz() != 0) {
+ 		printf("Failed the sysz compatibility header test.\n");
+ 		return -1;
+ 	}
+-	if (riscv() != 0) {
++	if (cs_support(CS_ARCH_RISCV) && riscv() != 0) {
+ 		printf("Failed the riscv compatibility header test.\n");
+ 		return -1;
+ 	}
