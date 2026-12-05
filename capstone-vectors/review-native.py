@@ -18,9 +18,14 @@ for h in (p/'native').iterdir():
     cb=rd(h/'callbacks.json');guards=rd(h/'guard-domain.json')
     assert all(v['callbacks']==542 for v in cb.values()) and guards['entry']==guards['records'] and guards['entry'][0]>guards['entry'][1]>0
     prior=rd(p/'expected-images.json')[q['isa']]
+    q['cpu']=rd(h/'cpu.json')
     for tag in s:
-        assert ar[tag]==prior[tag]['ar']
-        assert all(rd(h/('layout-'+a+'-'+tag+'.json'))['file']==digest for a,digest in prior[tag]['programs'].items())
+        if tag in prior:
+            assert ar[tag]==prior[tag]['ar']
+            assert all(rd(h/('layout-'+a+'-'+tag+'.json'))['file']==digest for a,digest in prior[tag]['programs'].items())
+        else:
+            assert tag=='records' and q['isa']=='x86_64'
+            assert sorted(k for k,v in ar[tag]['objects'].items() if v!=ar['base']['objects'][k])==['X86ATTInstPrinter.c.o','X86IntelInstPrinter.c.o','X86Mapping.c.o']
         assert rd(h/('opcode-access-'+tag+'.json'))==rd(h/'opcode-access-base.json')
     q['access']=rd(h/'opcode-access-base.json');assert q['access']['records']==122400
     fees=rd(h/'att-costs.json');assert len(fees)==4
@@ -45,7 +50,7 @@ for h in (p/'native').iterdir():
         for a,b in [('base','entry'),('entry','records'),('base','records')]:add(a+'/'+b+'/control',k,h.name,t['blocks'],a,b)
 out={}
 for isa in ('x86_64','aarch64'):
-    hh=[n for n,v in hosts.items() if v['isa']==isa];assert len(hh)==2
+    hh=[n for n,v in hosts.items() if v['isa']==isa];assert len(hh)==(4 if isa=='x86_64' else 2)
     for pair,rows in data.items():
         rr={}
         for key,vs in rows.items():

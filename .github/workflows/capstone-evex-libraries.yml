@@ -1,7 +1,7 @@
-name: Retest PE32 SIMD against iced with independently sourced operand rows and byte-identified x86-64 and ARM64 executables
+name: Identify CPU-specific RISC-V costs while preserving canonical layout and timing shared x86 printer lookups
 on:
   push:
-    branches: [codex/canonical-access-host-retest]
+    branches: [codex/preserved-access-programs]
 permissions:
   contents: read
 jobs:
@@ -12,6 +12,8 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04, cc: clang, replica: 3 }
+          - { host: ubuntu-24.04, cc: clang, replica: 4 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
@@ -60,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: canonical-access-host-retest-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: preserved-access-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -7,6 +7,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     def get(*a):return sp.check_output(a,text=True).strip()
     def run(*a,**kw):sp.run(a,check=True,**kw)
+    save('cpu',json.loads(get('lscpu','--json')))
     spec=rd(r/'source.json')
     meta=prepare(w,rd(r/'pe-inputs.json'));save('inputs',meta)
     bins={'intel':ice_lib}
@@ -41,8 +42,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('archive-'+tag,dict(archive=sha(lib),objects=objects))
         if tag=='base':base_objects=objects
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
-        assert dict(archive=sha(lib),objects=objects)==rd(r/'expected-images.json')[platform.machine()][tag]['ar'],(tag,members[tag])
-        route=w/'query';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86',*(['-DCHECK_ATT_QUERY'] if tag=='entry' and platform.machine()=='x86_64' else []),'-I',base,'-I',base/'include',r/'probe.c',lib,'-lm','-o',route)
+        expected=rd(r/'expected-images.json')[platform.machine()]
+        if tag in expected:
+            assert dict(archive=sha(lib),objects=objects)==expected[tag]['ar'],(tag,members[tag])
+        else:
+            assert platform.machine()=='x86_64' and tag=='records' and members[tag]==['X86ATTInstPrinter.c.o','X86IntelInstPrinter.c.o','X86Mapping.c.o']
+            cmp=w/'printer-access';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCHECK_ATT_QUERY','-DX86_PRINTER_OPCODE_ACCESS','-I',base,'-I',base/'include',r/'printer-probe.c',lib,'-lm','-o',cmp)
+            assert sp.check_output([cmp])==canonical
+            hw=w/'x87-hardware';run('clang','-std=gnu11','-O2','-I',base/'include',base/'tests/unit/x86_x87_environment_hardware.c',lib,'-lm','-o',hw)
+            log=get(hw);assert 'translated=0' in log and '608 x87 CPU memory-boundary/access observations' in log
+            save('x87-hardware-'+tag,dict(output=log))
+        route=w/'query';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',r/'probe.c',lib,'-lm','-o',route)
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw
         assert raw==canonical,tag
