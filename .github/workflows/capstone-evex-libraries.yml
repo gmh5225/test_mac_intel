@@ -1,7 +1,7 @@
-name: Compare the cache fix plus AT&T numeric writing, with and without native public records, in 178 real binary and architecture modes
+name: Count instructions inside the exact public iterator and register-access entry points on five real non-x86 programs, before and after cache and scan dispatch changes
 on:
   push:
-    branches: [codex/att-number-wide]
+    branches: [codex/foreign-executed-cost]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,6 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -47,6 +46,7 @@ jobs:
           persist-credentials: false
       - name: Build from source and time only verified common function boundaries
         run: |
+          if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
           rustup toolchain install 1.100.0 --profile minimal
           if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-number-wide-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: foreign-executed-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
