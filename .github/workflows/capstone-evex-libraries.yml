@@ -1,7 +1,7 @@
-name: Differentially verify combined AT&T VEX and scalar fixed records on real executables and identify remaining fallback operand forms against iced GAS
+name: Validate generated AT&T VEX memory suffixes, loads, stores and operand details on real PE32 and SIMD against iced GAS
 on:
   push:
-    branches: [codex/combined-att-programs]
+    branches: [codex/canonical-att-memory-programs]
 permissions:
   contents: read
 jobs:
@@ -12,6 +12,8 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -57,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: combined-att-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: canonical-att-memory-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

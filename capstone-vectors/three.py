@@ -33,7 +33,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         img[tag]=dict(source=node['tree'],exe=sha(target),archive=sha(lib))
         if tag!='base':
             unit=w/'live-cache';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/x86_encoding_accuracy.c',lib,'-lm','-o',unit);run(unit)
-        if tag!='base':
+        if tag in ('entry','records'):
             wrap=[r/'att-counter.c','-Wl,--wrap=X86_tryAttScalarOutput','-Wl,--wrap=X86_tryAttVexOutput'] if tag=='records' else []
             run('clang','-shared','-fPIC','-O2','-I',base/'include',*wrap,'-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
         if tag=='records':
