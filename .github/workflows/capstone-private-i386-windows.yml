@@ -1,7 +1,7 @@
-name: Verify i386 mode-selected scan and public Intel records independently across 31 compiler and platform configurations
+name: Verify existing-iterator dispatch and both AT&T address writer signatures across 31 release, debug, reduced, DIET, static and shared configurations
 on:
   push:
-    branches: [codex/public-reader-configurations]
+    branches: [codex/cursor-address-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: public-reader-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: cursor-address-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

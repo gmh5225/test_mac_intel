@@ -70,10 +70,9 @@ try:
             numeric=carries('-DX86_ATT_REGISTER_OUTPUT')
             assert numeric==(['X86ATTInstPrinter.c','X86ATTRegisterOutput.c'] if shape=='mixed-static' and profile=='clang' and linux else []),(shape,tag,numeric)
             scope=linux and profile=='clang' and shape=='mixed-static'
-            direct=bool(carries('-DCAPSTONE_MIXED_INTEL_READERS'))
-            assert direct==(scope and tag=='records'),(tag,shape,host,profile,direct)
-            scan=carries('-DX86_I386_PUBLIC_VEX2_SCAN')
-            assert scan==(['X86DisassemblerDecoder.c'] if scope and tag=='fixed' else []),(tag,shape,scan)
+            direct=carries('-DX86_MIXED_PUBLIC_CURSOR')
+            assert direct==(['X86DisassemblerDecoder.c'] if scope and tag=='fixed' else []),(tag,shape,direct)
+            scan=carries('-DX86_I386_PUBLIC_VEX2_SCAN');assert not scan
             mixed=bool(carries('-DCAPSTONE_X86_MIXED_ITERATOR'))
             assert not mixed or (linux and profile=='clang' and shape=='mixed-static'),(tag,shape,mixed,numeric)
             rows[shape]=dict(scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
