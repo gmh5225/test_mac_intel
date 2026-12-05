@@ -7,14 +7,14 @@ def run(*a):sp.run(a,check=True)
 def get(*a):return sp.check_output(a,text=True).strip()
 def save(k,z):(ev/(k+'.json')).write_text(json.dumps(z,indent=2)+'\n')
 def ar_identity(path):
-    data=bytearray(path.read_bytes());assert data[:8]==b'!<arch>\\n'
+    data=bytearray(path.read_bytes());assert data[:8]==b'!<arch>\n'
     pos=8;members=[]
     while pos<len(data):
-        head=data[pos:pos+60];assert len(head)==60 and head[58:60]==b'`\\n'
+        head=data[pos:pos+60];assert len(head)==60 and head[58:60]==b'`\n'
         name=bytes(head[:16]).decode().rstrip();size=int(head[48:58].strip());mtime=bytes(head[16:28]).decode().strip()
         body=data[pos+60:pos+60+size];assert len(body)==size
         if name.startswith('#1/'):
-            n=int(name[3:]);name=body[:n].rstrip(b'\\0').decode();body=body[n:]
+            n=int(name[3:]);name=body[:n].rstrip(b'\0').decode();body=body[n:]
         members.append([name,len(body),sha(body),mtime]);data[pos+16:pos+28]=b' '*12;pos+=60+size+(size&1)
     assert pos==len(data) and len(members)>10
     return dict(sha_without_member_times=sha(data),members=members)
