@@ -15,29 +15,22 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         with zipfile.ZipFile(io.BytesIO(raw)) as zp:member=zp.read('python312.dll')
         assert hashlib.sha256(member).hexdigest()==q['file_sha256'];pe=struct.unpack_from('<I',member,60)[0];n=struct.unpack_from('<H',member,pe+6)[0];beg=pe+24+struct.unpack_from('<H',member,pe+20)[0];ent,=[k for k in range(beg,beg+n*40,40) if member[k:k+8].rstrip(bytes(1))==b'.text'];size,_,_,at=struct.unpack_from('<IIII',member,ent+8);f=w/'whole-python312.text';f.write_bytes(member[at:at+size]);assert sha(f)==q['text_sha256'] and size==q['bytes'];ix=w/'whole-python312.tsv';ix.write_text('0 %d %d'%(size,q['base'])+chr(10));assert ix.read_bytes().splitlines()==[b'0 %d %d'%(size,q['base'])];data['cpython-pe32']=(0,f,ix,'32')
     assert set(data)==set(names),data.keys()
-    adapter=w/'gas-adapter';adapter.mkdir();iced_src=r.parent/'iced-source'
-    assert get('git','-C',iced_src,'rev-parse','HEAD')==m['iced_revision']
-    cargo=(r/'Cargo.toml').read_text().replace('ICED_ROOT',str(iced_src));assert cargo.count('"intel"')==1;cargo=cargo.replace('"intel"','"gas"')
-    source=(r/'iced.rs').read_text();assert source.count('IntelFormatter')==3;source=source.replace('IntelFormatter','GasFormatter')
-    source+=(r/'gas-smoke.rs').read_text();(adapter/'Cargo.toml').write_text(cargo);(adapter/'iced.rs').write_text(source);shutil.copyfile(r/'Cargo.lock',adapter/'Cargo.lock')
-    smoke=sp.check_output(['cargo','test','--release','--locked','--lib','--','--nocapture'],cwd=adapter,text=True)
-    assert 'gas_example=add' in smoke and '1 passed' in smoke,smoke
-    run('cargo','build','--locked','--release',cwd=adapter);gas=adapter/'target/release/libiced_compare.a'
-    save('gas',dict(iced=m['iced_revision'],rust=get('rustc','--version'),adapter=sha(adapter/'iced.rs'),features=cargo.split('features=[')[-1].split(']')[0],sample=[s for s in smoke.splitlines() if 'gas_example=' in s],library=sha(gas)))
+    assert get('git','-C',r.parent/'iced-source','rev-parse','HEAD')==m['iced_revision']
     def instrument(name):
         s=(r/name).read_text();line='    Result timed=run(reps);';assert s.count(line)==1
         s='#include <valgrind/callgrind.h>'+chr(10)+s.replace(line,'    CALLGRIND_ZERO_STATS;'+chr(10)+line+chr(10)+'    CALLGRIND_DUMP_STATS_AT("measured decode");')
         src=w/name;src.write_text(s);return src
-    frozen=w/'iced-only';run('clang++','-O3','-DNDEBUG','-std=c++17',instrument('gas-only.cpp'),gas,*flags,'-o',frozen)
+    frozen=w/'iced-only';run('clang++','-O3','-DNDEBUG','-std=c++17',instrument('intel-only.cpp'),ice_lib,*flags,'-o',frozen)
     frozen.chmod(0o555);before=sha(frozen)
     assert 'cs_disasm_iter' not in get('nm','--defined-only',frozen)
-    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',instrument('att-driver.cpp'),'-o',w/'driver.o')
-    programs={'iced':(frozen,'iced')}
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',instrument('intel-driver.cpp'),'-o',w/'driver.o')
+    programs={'iced':(frozen,'iced'),'fast':(frozen,'fast')}
     for tag,node in spec.items():
         raw=r/(tag+'.patch');assert sha(raw)==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
         run('git','-C',base,'apply','--index',raw);assert get('git','-C',base,'write-tree')==node['tree']
         run('cmake','--build',build,'--parallel','4','--target','capstone_static')
-        target=w/('cap-'+tag);run('clang++',w/'driver.o',lib,gas,*flags,'-o',target);programs[tag]=(target,'capstone')
+        target=w/('cap-'+tag);run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',target);programs[tag]=(target,'capstone')
+        if tag=='entry':programs['private']=(target,'private')
     from collections import defaultdict
     import re
     stats={};domains={};engine_values={}
@@ -45,6 +38,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         for key in ('putty-32-0.85','jpeg-avx2-i386','libmvec-amd64'):
             _,buf,index,bits=data[key]
             for mode in ('0','1','2'):
+                if tag=='fast' and mode=='0':continue
                 dump=w/'callgrind';log=w/'valgrind.log';exe=[target,engine,mode,'1',buf,index,bits]
                 native=list(map(int,get(*exe).split()))
                 val=list(map(int,get('valgrind','--quiet','--tool=callgrind','--instr-atstart=yes','--callgrind-out-file='+str(dump),'--log-file='+str(log),*exe).split()))
@@ -78,4 +72,4 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                         (r.parent/'evidence'/'profile-example.gz').write_bytes(gzip.compress(profile.read_bytes()))
                 stats[key+'/'+mode+'/'+tag]=dict(guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions);save('profile',stats);dump.unlink();profile.unlink()
     assert sha(frozen)==before
-    save('complete',dict(complete=True,source=spec,profiles=len(stats),domains=domains,immutable_iced=before,iced_library=sha(gas),isa=platform.machine()))
+    save('complete',dict(complete=True,source=spec,profiles=len(stats),domains=domains,immutable_iced=before,iced_library=sha(ice_lib),isa=platform.machine()))
