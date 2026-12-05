@@ -20,25 +20,30 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for tag,node in spec.items():
         raw=r/(tag+'.patch');assert sha(raw)==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree'];run('git','-C',base,'apply','--index',raw);assert get('git','-C',base,'write-tree')==node['tree']
         run('cmake','--build',build,'--parallel','4','--target','capstone_static')
-        z=(r/'att-driver.cpp').read_text().replace('#include <cstring>','#include <cstring>\n#include <valgrind/callgrind.h>')
+        z=(r/'controlled-driver.cpp').read_text().replace('#include <cstring>','#include <cstring>\n#include <valgrind/callgrind.h>')
         mark='    Result timed=run(reps);';assert z.count(mark)==1;z=z.replace(mark,'    CALLGRIND_ZERO_STATS;\n'+mark+'\n    CALLGRIND_DUMP_STATS_AT("measured decode");')
         (w/'driver.cpp').write_text(z);(w/'control.c').write_text('int measured_route(unsigned long h, int force) { (void)h; (void)force; return 0; }\n')
         run('clang','-O2','-c',w/'control.c','-o',w/'control.o');run('clang++','-std=c++17','-O3','-DNDEBUG','-I',base,'-I',base/'include',w/'driver.cpp',w/'control.o',lib,ice_lib,*flags,'-o',w/'profile')
-        so=w/(tag+'.so')
-        run('clang','-shared','-Wl,-Bsymbolic','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',so)
-        if tag=='base':
-            for stem in ('callback','probe'):run('clang++','-std=c++17','-O2','-I',base/'include',r/(stem+'.cpp'),'-ldl','-o',w/stem)
-        else:
-            traces=json.loads(get(w/'callback',w/'base.so',so));events=[get(w/'probe',so,k) for k in ('0','1')]
-            assert traces['cases']==396 and traces['callbacks']==542 and events==['72 16912957999018613280','72 17942047521018991392'],(traces,events)
-            save('callbacks-'+tag,dict(traces=traces,events=events))
+        from elftools.elf.elffile import ELFFile
+        loops={}
+        with (w/'profile').open('rb') as ef:
+            elf=ELFFile(ef);tab=elf.get_section_by_name('.symtab')
+            for fn in ('scanBatch32','scanBatch64','readFirst32','readFirst64','X86_readPackedScanRecord','X86_readVectorScanRecord'):
+                hits=tab.get_symbol_by_name(fn)
+                if not hits:continue
+                sym,=hits;body=get('objdump','-d','--disassemble='+fn,'--no-show-raw-insn',w/'profile')
+                calls=re.findall(r'\bcallq?\s+[0-9a-f]+ <([^>]+)>',body)
+                loops[fn]=dict(size=sym['st_size'],address=sym['st_value'],calls=calls)
+        assert 'scanBatch32' in loops and 'scanBatch64' in loops
+        save('loops-'+tag,loops)
         for key,(_,buf,index,bits) in data.items():
-            for mode in ('1','2'):
+            mode='0'
+            for api in ('capstone','private'):
                 dump=w/'callgrind';log=w/'valgrind.log';exe=[w/'profile',api,mode,'1',buf,index,bits]
                 native=list(map(int,get(*exe).split()))
                 val=list(map(int,get('valgrind','--quiet','--tool=callgrind','--instr-atstart=yes','--callgrind-out-file='+str(dump),'--log-file='+str(log),*exe).split()))
                 assert len(val)==len(native)==6 and val[2:]==native[2:]
-                key_mode=key+'/'+mode
+                key_mode=key+'/'+api
                 if key_mode not in domains:domains[key_mode]=val[2:]
                 assert domains[key_mode]==val[2:]
                 profile,=[f for f in w.glob('callgrind.*') if f.is_file() and 'measured decode' in f.read_text()[:4000]]
@@ -66,5 +71,5 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     import gzip
                     if not (r.parent/'evidence'/'profile-example.gz').exists():
                         (r.parent/'evidence'/'profile-example.gz').write_bytes(gzip.compress(profile.read_bytes()))
-                stats[key+'/'+mode+'/'+tag]=dict(guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
+                stats[key+'/'+api+'/'+tag]=dict(guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
     save('complete',dict(complete=True,source=spec,profiles=len(stats),domains=domains))

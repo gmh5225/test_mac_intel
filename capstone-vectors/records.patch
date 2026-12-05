@@ -1,3 +1,16 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3e5eee2c580a7cb4c8755dd04aadf4bc8de3ced7..beb6953b3b03c5924a119090e0e06bb033c7c24b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1222,7 +1222,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             set(capstone_public_native_output ON)
+             if(NOT CAPSTONE_X86_SCAN_ADAPTER)
+                 set_property(SOURCE arch/X86/X86BatchScan.c arch/X86/X86DisassemblerDecoder.c
+-                    APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PACKED_VECTOR_FALLBACK>")
++                    APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_VECTOR_SCAN>")
+             endif()
+             set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_MIXED_OUTPUT>")
 diff --git a/MCInst.h b/MCInst.h
 index ff57c64b768a6d041bb27874626c0648543fc677..1e63e928b0de3542a82b2fee31e020f5fef56a68 100644
 --- a/MCInst.h
@@ -15,7 +28,7 @@ index ff57c64b768a6d041bb27874626c0648543fc677..1e63e928b0de3542a82b2fee31e020f5
  	uint8_t xAcquireRelease; // X86 xacquire/xrelease
  	uint8_t x86Lock; // Set when the X86 LOCK prefix is present
 diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index 18ba01aa12c655c3619b66ae7041f3141e1533ea..7463c059987cb1170377acb109bf5f08691a3679 100644
+index 808f3764d0bb712dbf0dc7c203ecf124fa4880a2..7463c059987cb1170377acb109bf5f08691a3679 100644
 --- a/arch/X86/X86ATTInstPrinter.c
 +++ b/arch/X86/X86ATTInstPrinter.c
 @@ -285,47 +285,48 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
@@ -98,51 +111,247 @@ index 18ba01aa12c655c3619b66ae7041f3141e1533ea..7463c059987cb1170377acb109bf5f08
  	if (!arr)
  		return;
  	for (count = 0; count < CS_X86_MAXIMUM_OPERAND_SIZE; ++count) {
-@@ -360,9 +361,7 @@ static void beginImplicitMemoryOperand(MCInst *MI)
- 	operand->mem.index = X86_REG_INVALID;
- 	operand->mem.scale = 1;
- 	operand->mem.disp = 0;
--	uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
--	get_op_access(MI->csh, MCInst_getOpcode(MI), access, &x86->eflags);
--	operand->access = access[x86->op_count];
-+	operand->access = getOperandAccess(MI)->printed[x86->op_count];
+@@ -345,42 +346,30 @@ static void fixup_evex_opmask_access(MCInst *MI)
+ 	x86->operands[access_index].access = arr[1];
  }
  
++/* The caller can change the live record in a formatting callback. Finish
++ * this operand update before the next call to the stream. */
++static void beginImplicitMemoryOperand(MCInst *MI)
++{
++	if (!detail_is_set(MI))
++		return;
++	cs_x86 *x86 = &MI->flat_insn->detail->x86;
++	cs_x86_op *operand = &x86->operands[x86->op_count];
++	operand->type = X86_OP_MEM;
++	operand->size = MI->x86opsize;
++	operand->mem.segment = X86_REG_INVALID;
++	operand->mem.base = X86_REG_INVALID;
++	operand->mem.index = X86_REG_INVALID;
++	operand->mem.scale = 1;
++	operand->mem.disp = 0;
++	operand->access = getOperandAccess(MI)->printed[x86->op_count];
++}
++
  static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
-@@ -603,13 +602,10 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ {
+ 	MCOperand *SegReg;
+ 	int reg;
+ 
+-	if (detail_is_set(MI)) {
+-		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+-
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.type = X86_OP_MEM;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.size = MI->x86opsize;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.segment = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.base = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.index = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.scale = 1;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.disp = 0;
+-
+-		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
+-			      &MI->flat_insn->detail->x86.eflags);
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.access = access[MI->flat_insn->detail->x86.op_count];
+-	}
++	beginImplicitMemoryOperand(MI);
+ 
+ 	SegReg = MCInst_getOperand(MI, Op + 1);
+ 	reg = MCOperand_getReg(SegReg);
+@@ -407,37 +396,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
+ 
+ static void printDstIdx(MCInst *MI, unsigned Op, SStream *O)
+ {
+-	if (detail_is_set(MI)) {
+-		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+-
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.type = X86_OP_MEM;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.size = MI->x86opsize;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.segment = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.base = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.index = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.scale = 1;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.disp = 0;
+-
+-		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
+-			      &MI->flat_insn->detail->x86.eflags);
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.access = access[MI->flat_insn->detail->x86.op_count];
+-	}
++	beginImplicitMemoryOperand(MI);
+ 
+ 	// DI accesses are always ES-based on non-64bit mode
+ 	if (!(x86_has_feature(MI->csh->mode, CS_MODE_64))) {
+@@ -512,37 +471,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 	MCOperand *SegReg = MCInst_getOperand(MI, Op + 1);
+ 	int reg;
+ 
+-	if (detail_is_set(MI)) {
+-		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+-
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.type = X86_OP_MEM;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.size = MI->x86opsize;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.segment = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.base = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.index = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.scale = 1;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.disp = 0;
+-
+-		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
+-			      &MI->flat_insn->detail->x86.eflags);
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.access = access[MI->flat_insn->detail->x86.op_count];
+-	}
++	beginImplicitMemoryOperand(MI);
+ 
+ 	// If this has a segment register, print it.
+ 	reg = MCOperand_getReg(SegReg);
+@@ -667,40 +596,17 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 		unsigned int reg = MCOperand_getReg(Op);
+ 		printRegName(O, reg);
+ 		if (detail_is_set(MI)) {
++			cs_x86 *x86 = &MI->flat_insn->detail->x86;
++			cs_x86_op *operand = &x86->operands[x86->op_count];
++			const unsigned id = X86_register_map(reg);
  			if (MI->csh->doing_mem) {
- 				operand->mem.base = id;
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.mem.base = X86_register_map(reg);
++				operand->mem.base = id;
  			} else {
 -				uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
- 				operand->type = X86_OP_REG;
- 				operand->reg = id;
- 				operand->size = MI->csh->regsize_map[id];
--				get_op_access(MI->csh, MCInst_getOpcode(MI),
--					      access, &x86->eflags);
--				operand->access = access[x86->op_count];
+-
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.type = X86_OP_REG;
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.reg = X86_register_map(reg);
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.size =
+-					MI->csh->regsize_map[X86_register_map(
+-						reg)];
+-
+-				get_op_access(
+-					MI->csh, MCInst_getOpcode(MI), access,
+-					&MI->flat_insn->detail->x86.eflags);
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.access =
+-					access[MI->flat_insn->detail->x86
+-						       .op_count];
+-
+-				MI->flat_insn->detail->x86.op_count++;
++				operand->type = X86_OP_REG;
++				operand->reg = id;
++				operand->size = MI->csh->regsize_map[id];
 +				operand->access = getOperandAccess(MI)->printed[x86->op_count];
- 				x86->op_count++;
++				x86->op_count++;
  			}
  		}
-@@ -789,7 +785,6 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 	} else if (MCOperand_isImm(Op)) {
+@@ -877,38 +783,17 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 	int64_t DispVal = 1;
+ 
  	if (detail_is_set(MI)) {
- 		cs_x86 *x86 = &MI->flat_insn->detail->x86;
- 		cs_x86_op *operand = &x86->operands[x86->op_count];
 -		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
- 		operand->type = X86_OP_MEM;
- 		operand->size = MI->x86opsize;
- 		operand->mem.segment = X86_REG_INVALID;
-@@ -798,8 +793,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- 			operand->mem.index = X86_register_map(MCOperand_getReg(IndexReg));
- 		operand->mem.scale = 1;
- 		operand->mem.disp = 0;
--		get_op_access(MI->csh, MCInst_getOpcode(MI), access, &x86->eflags);
--		operand->access = access[x86->op_count];
+-
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.type = X86_OP_MEM;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.size = MI->x86opsize;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.segment = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.base = X86_register_map(MCOperand_getReg(BaseReg));
+-		if (MCOperand_getReg(IndexReg) != X86_EIZ) {
+-			MI->flat_insn->detail->x86
+-				.operands[MI->flat_insn->detail->x86.op_count]
+-				.mem.index =
+-				X86_register_map(MCOperand_getReg(IndexReg));
+-		}
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.scale = 1;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.disp = 0;
+-
+-		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
+-			      &MI->flat_insn->detail->x86.eflags);
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.access = access[MI->flat_insn->detail->x86.op_count];
++		cs_x86 *x86 = &MI->flat_insn->detail->x86;
++		cs_x86_op *operand = &x86->operands[x86->op_count];
++		operand->type = X86_OP_MEM;
++		operand->size = MI->x86opsize;
++		operand->mem.segment = X86_REG_INVALID;
++		operand->mem.base = X86_register_map(MCOperand_getReg(BaseReg));
++		if (MCOperand_getReg(IndexReg) != X86_EIZ)
++			operand->mem.index = X86_register_map(MCOperand_getReg(IndexReg));
++		operand->mem.scale = 1;
++		operand->mem.disp = 0;
 +		operand->access = getOperandAccess(MI)->printed[x86->op_count];
  	}
  
  	// If this has a segment register, print it.
-@@ -983,6 +977,9 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+@@ -1092,6 +977,9 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
  	}
  
  	X86_printPrefixes(MI, OS);
@@ -152,7 +361,7 @@ index 18ba01aa12c655c3619b66ae7041f3141e1533ea..7463c059987cb1170377acb109bf5f08
  	if (MCInst_getOpcode(MI) == X86_UD1) {
  		SStream_concat0(OS, "ud1\t");
  		if (MCInst_getNumOperands(MI) == 2)
-@@ -1031,7 +1028,6 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+@@ -1140,7 +1028,6 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
  	}
  
  	if (detail_is_set(MI)) {
@@ -160,7 +369,7 @@ index 18ba01aa12c655c3619b66ae7041f3141e1533ea..7463c059987cb1170377acb109bf5f08
  
  		// some instructions need to supply immediate 1 in the first op
  		switch (MCInst_getOpcode(MI)) {
-@@ -1167,17 +1163,17 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+@@ -1276,17 +1163,17 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
  		}
  
  #ifndef CAPSTONE_DIET
@@ -183,3 +392,208 @@ index 18ba01aa12c655c3619b66ae7041f3141e1533ea..7463c059987cb1170377acb109bf5f08
  }
  
  #endif
+diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
+index 9b08904f085aee18015e63ad679f075376935395..aa625f0b6738009d99d84b9b26f193436e3715f2 100644
+--- a/arch/X86/X86BatchScan.c
++++ b/arch/X86/X86BatchScan.c
+@@ -189,6 +189,34 @@ static uint32_t readSecondary64(const uint8_t *code, size_t size,
+ 	return word ? word + offset : 0;
+ }
+ 
++#ifdef X86_BATCH_EVEX_PLANS
++CS_DECODE_INLINE uint32_t readEvexPlan(const uint8_t *code, size_t size)
++{
++	if (size < 6)
++		return 0;
++	if ((code[3] & 0x10) && code[5] >= 0xc0) {
++		const unsigned row = X86_roundedRegisterRow(code);
++		return row ? ((uint32_t)evex_rounded_ids[row] << 8) | 6 : 0;
++	}
++	/* Register/immediate group opcodes use the ModR/M reg field as
++	 * the operation selector. All 32 source and destination registers
++	 * have been checked by the canonical output generator. */
++	if (code[4] >= 0x71 && code[4] <= 0x73 && size >= 7 &&
++	    code[5] >= 0xc0 && (code[1] & 0x9f) == 0x91 &&
++	    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size)) {
++		const unsigned row =
++			evex_shift_plans[code[4] - 0x71][(code[5] >> 3) & 7]
++				       [(code[2] >> 7) * 3 + (code[3] >> 5)];
++		if (row)
++			return ((uint32_t)evex_shift_ids[row] << 8) | 7;
++	}
++	unsigned id, length;
++	if (X86_readEvexScanPlan(code, size, &id, &length))
++		return (id << 8) | length;
++	return 0;
++}
++#endif
++
+ static uint32_t readFirst64(const uint8_t *code, size_t size)
+ {
+ 	const unsigned byte = code[0];
+@@ -223,27 +251,8 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
+ 	if (byte == 0xc4)
+ 		return readVex3Plan(code, size);
+ #ifdef X86_BATCH_EVEX_PLANS
+-	if (byte == 0x62 && size >= 6) {
+-		if ((code[3] & 0x10) && code[5] >= 0xc0) {
+-			const unsigned row = X86_roundedRegisterRow(code);
+-			return row ? ((uint32_t)evex_rounded_ids[row] << 8) | 6 : 0;
+-		}
+-		/* Register/immediate group opcodes use the ModR/M reg field as
+-		 * the operation selector. All 32 source and destination registers
+-		 * have been checked by the canonical output generator. */
+-		if (code[4] >= 0x71 && code[4] <= 0x73 && size >= 7 &&
+-		    code[5] >= 0xc0 && (code[1] & 0x9f) == 0x91 &&
+-		    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size)) {
+-			const unsigned row =
+-				evex_shift_plans[code[4] - 0x71][(code[5] >> 3) & 7]
+-					       [(code[2] >> 7) * 3 + (code[3] >> 5)];
+-			if (row)
+-				return ((uint32_t)evex_shift_ids[row] << 8) | 7;
+-		}
+-		unsigned id, length;
+-		if (X86_readEvexScanPlan(code, size, &id, &length))
+-			return (id << 8) | length;
+-	}
++	if (byte == 0x62)
++		return readEvexPlan(code, size);
+ #endif
+ 	if ((byte & 0xfe) == 0xf2 && size >= 3) {
+ 		const bool rex = (code[1] & 0xf0) == 0x40;
+@@ -267,7 +276,25 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
+ 	return 0;
+ }
+ 
+-#if defined(X86_SHARED_PACKED_SCAN) || defined(X86_PACKED_VECTOR_FALLBACK)
++#ifdef X86_PUBLIC_VECTOR_SCAN
++/* The scalar and prefixed primary readers remain local to the batch loops. */
++__attribute__((section(".cs_x86_public_vector_text")))
++uint32_t X86_readVectorScanRecord(cs_mode mode, const uint8_t *code, size_t size)
++{
++	if (mode == CS_MODE_32)
++		return size >= 3 && (code[1] & 0xc0) == 0xc0 ?
++			       readVex2Plan(code, size) : 0;
++	if (code[0] == 0xc4)
++		return readVex3Plan(code, size);
++#ifdef X86_BATCH_EVEX_PLANS
++	return readEvexPlan(code, size);
++#else
++	return 0;
++#endif
++}
++#endif
++
++#ifdef X86_SHARED_PACKED_SCAN
+ /* Return the same public opcode and extent that the native batch loop uses. */
+ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
+ {
+diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
+index 90297ca01aca8d91446f4db7e1d5f7101127f996..fd015c7a1ad56fc6e49343761261fc813390f6d7 100644
+--- a/arch/X86/X86Disassembler.h
++++ b/arch/X86/X86Disassembler.h
+@@ -68,9 +68,11 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+ #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
+ #endif
+ 
+-#ifdef X86_PACKED_VECTOR_FALLBACK
+-CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
+-	const uint8_t *code, size_t size);
++#ifdef X86_PUBLIC_VECTOR_SCAN
++/* The caller supplies a nonempty buffer and a vector lead byte for the mode. */
++CAPSTONE_INTERNAL uint32_t X86_readVectorScanRecord(cs_mode mode,
++						    const uint8_t *code,
++						    size_t size);
+ #endif
+ 
+ bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 7b76a425575a6faec31da560b4cf73510650c9f4..701ae4a48c47da464a36d98b29826cabe23e6691 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3361,26 +3361,6 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
+ 			 bool tryExtension)
+ {
+ 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+-#ifdef X86_PACKED_VECTOR_FALLBACK
+-	/* Reuse the native vector plans only after the public scalar scan misses.
+-	 * A zero result leaves extension validation to the ordinary decoder. */
+-	if (code_len && code &&
+-	    ((handle->mode == CS_MODE_32 && code[0] == 0xc5) ||
+-	     (handle->mode == CS_MODE_64 &&
+-	      (code[0] == 0xc4 || code[0] == 0x62))) &&
+-	    handle->insn_id == X86_get_insn_id &&
+-	    handle->disasm == X86_getInstruction) {
+-		const uint32_t word = X86_readPackedScanRecord(handle->mode, code,
+-							       code_len);
+-		if (word) {
+-			result->opcode = 0;
+-			result->opcode_pub = word >> 8;
+-			result->length = (uint8_t)word;
+-			result->popcode_adjust = 0;
+-			return true;
+-		}
+-	}
+-#endif
+ #ifdef CAPSTONE_X86_SCAN_ADAPTER
+ 	/* Keep the compact scalar and VEX readers free of adapter overhead. */
+ 	if (code_len && ((code[0] & 0xfe) == 0xc4 || code[0] == 0x62) &&
+@@ -3699,6 +3679,25 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 				     X86ScanResult *result, bool readerFlags)
+ {
+ 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++#ifdef X86_PUBLIC_VECTOR_SCAN
++	/* Batch scans already tried these plans before entering their fallback. */
++	if (readerFlags && code && code_len &&
++	    ((code[0] == 0xc5 && handle->mode == CS_MODE_32) ||
++	     ((code[0] == 0xc4 || code[0] == 0x62) &&
++	      handle->mode == CS_MODE_64)) &&
++	    handle->insn_id == X86_get_insn_id &&
++	    handle->disasm == X86_getInstruction) {
++		const uint32_t word =
++			X86_readVectorScanRecord(handle->mode, code, code_len);
++		if (word) {
++			result->opcode = 0;
++			result->opcode_pub = word >> 8;
++			result->length = (uint8_t)word;
++			result->popcode_adjust = 0;
++			return true;
++		}
++	}
++#endif
+ 	uint8_t opcode;
+ 	size_t opcodeOffset;
+ 	bool extension = X86_mayDecodeFeatureExtensionImpl(
+@@ -3773,7 +3772,15 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 					  cs_insn *insn, uint16_t *insn_size,
+ 					  bool batch);
+ 
+-#ifdef CAPSTONE_X86_PUBLIC_OUTPUT
++#ifdef X86_PUBLIC_MIXED_OUTPUT
++/* The scalar scan has already returned. Only Intel output needs to select
++ * a fixed record writer; all other printers keep their full-decoder edge. */
++#define CS_DECODE_OUTPUT_MISS(h, c, n, i, s, b)                                \
++	(((h)->arch == CS_ARCH_X86 &&                                          \
++	  ((h)->syntax == CS_OPT_SYNTAX_DEFAULT || (h)->syntax == CS_OPT_SYNTAX_INTEL)) ? \
++		 X86_decodePublicRecord((h), (c), (n), (i), (s), (b)) :          \
++		 cs_decode_full_insn((h), (c), (n), (i), (s), (b)))
++#elif defined(CAPSTONE_X86_PUBLIC_OUTPUT)
+ #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
+ #elif defined(CS_X86_SHARED_ITERATOR)
+ #define CS_PUBLIC_ITER_SELECT
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index 0ed4588a9004ad9ed3eff8910767edc7e8efe722..d1cb89bef60b9c175fc8ce67549adfb468915f95 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -16,10 +16,7 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ #ifdef X86_PUBLIC_MIXED_OUTPUT
+ 	/* The public iterator owns cursor updates and hides disabled detail.
+ 	 * Each fixed reader fills one record or calls its full decoder. */
+-	if (handle->arch != CS_ARCH_X86 || !code ||
+-	    (handle->detail_opt && !insn->detail) ||
+-	    (handle->syntax != CS_OPT_SYNTAX_INTEL &&
+-	     handle->syntax != CS_OPT_SYNTAX_DEFAULT))
++	if (!code || (handle->detail_opt && !insn->detail))
+ 		return cs_decode_full_insn(handle, code, size, insn, length, batch);
+ #endif
+ #ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
