@@ -6,7 +6,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*a,**kw):sp.run(a,check=True,**kw)
     def get(*a):return sp.check_output(a,text=True).strip()
     spec=rd(r/'source.json');known=rd(r/'known-images.json');img={};counts={};verified={}
-    names=('cpython-pe32','libssl3t64-i386','libmvec-amd64','putty-64-0.85')
+    names=('cpython-pe32','libssl3t64-i386','jpeg-avx2-i386','libmvec-amd64','putty-64-0.85')
     data={k:cases[k+'/0'] for k in names if k+'/0' in cases}
     if 'cpython-pe32' not in data:
         import io,struct,zipfile
@@ -24,12 +24,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         original=sha(lib);cmd,=[q for q in rd(build/'compile_commands.json') if Path(q['file']).name=='cs.c'];args=shlex.split(cmd['command'])
         settings=rd(build/'compile_commands.json')
         active=sorted(Path(v['file']).name for v in settings if '-DX86_PUBLIC_MIXED_OUTPUT' in v['command'])
-        assert active==(['X86DisassemblerDecoder.c','X86PublicOutput.c'] if tag=='records' else []),active
+        assert active==(['X86DisassemblerDecoder.c','X86PublicOutput.c'] if tag!='base' else []),active
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='entry':context=objs
         if tag=='records':
             delta=sorted(n for n in set(objs)|set(context) if objs.get(n)!=context.get(n))
-            assert delta==['X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'],delta
+            assert delta==['X86BatchScan.c.o','X86DisassemblerDecoder.c.o'],delta
             save('dispatch-objects',delta)
         import io
         from elftools.elf.elffile import ELFFile
@@ -60,6 +60,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='records':
             run('c++','-O2','-std=c++17','-I',base/'include',r/'transitions.cpp','-ldl','-o',w/'transitions')
             verified[tag]=int(get(w/'transitions',w/'entry.so',so));assert verified[tag]>0
+            run('clang++','-O2','-std=c++17','-I',base/'include',r/'scan-vectors.cpp','-ldl','-o',w/'scan-vectors')
+            save('vector-guard',int(get(w/'scan-vectors',w/'entry.so',so)))
         # Count only the tested API's call. The semantic reference follows it.
         core=base/'cs.c';old=core.read_bytes();mark=b'MCInst_InitX86(&mci);';assert old.count(mark)==1
         try:

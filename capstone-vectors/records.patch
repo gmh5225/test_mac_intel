@@ -1,72 +1,75 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 724cfb882cba1228c99f0835db15f8ca52edd2c7..2634ccebf8571fa034052be174e48d1d7c300cb7 100644
+index 2634ccebf8571fa034052be174e48d1d7c300cb7..3e5eee2c580a7cb4c8755dd04aadf4bc8de3ced7 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1218,6 +1218,14 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         endif()
-         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
+@@ -1220,6 +1220,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
-+        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND NOT CAPSTONE_X86_ATT_DISABLE)
-+            set(capstone_public_native_output ON)
-+            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
-+                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_MIXED_OUTPUT>")
-+            set_property(SOURCE arch/X86/X86PublicOutput.c arch/X86/X86Sse64Output.c
-+                arch/X86/X86Vex32Output.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_FIXED_OUTPUT>")
-+        endif()
-         # Two-register 0F output improves PE32 on the mixed Linux x86-64 build.
-         set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ESCAPED_GPR_OUTPUT>")
-@@ -1313,6 +1321,13 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
-     endif()
-     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
-+    if(capstone_public_native_output)
-+        target_sources(capstone_x86_native PRIVATE "$<$<CONFIG:Release>:arch/X86/X86PublicOutput.c>")
-+        target_sources(capstone INTERFACE
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
-+    endif()
-     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
-     if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
-        (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND NOT CAPSTONE_X86_ATT_DISABLE)
+             set(capstone_public_native_output ON)
++            if(NOT CAPSTONE_X86_SCAN_ADAPTER)
++                set_property(SOURCE arch/X86/X86BatchScan.c arch/X86/X86DisassemblerDecoder.c
++                    APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PACKED_VECTOR_FALLBACK>")
++            endif()
+             set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_MIXED_OUTPUT>")
+             set_property(SOURCE arch/X86/X86PublicOutput.c arch/X86/X86Sse64Output.c
+diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
+index c96a6e94d0f399e7553229ff8a48042f9762a2aa..9b08904f085aee18015e63ad679f075376935395 100644
+--- a/arch/X86/X86BatchScan.c
++++ b/arch/X86/X86BatchScan.c
+@@ -267,7 +267,7 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
+ 	return 0;
+ }
+ 
+-#ifdef X86_SHARED_PACKED_SCAN
++#if defined(X86_SHARED_PACKED_SCAN) || defined(X86_PACKED_VECTOR_FALLBACK)
+ /* Return the same public opcode and extent that the native batch loop uses. */
+ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
+ {
 diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index 4a7b8218ae016f601a0aab679d23a8ed7598caef..87a6578c3f3fb29e6f0188710b5e4b9dec083316 100644
+index 87a6578c3f3fb29e6f0188710b5e4b9dec083316..90297ca01aca8d91446f4db7e1d5f7101127f996 100644
 --- a/arch/X86/X86Disassembler.h
 +++ b/arch/X86/X86Disassembler.h
-@@ -53,6 +53,14 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
- #endif
+@@ -68,6 +68,11 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+ #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
  #endif
  
-+/* The mixed static build links the 32- and 64-bit output readers. */
-+#ifdef X86_PUBLIC_MIXED_OUTPUT
-+#define CAPSTONE_X86_PUBLIC_OUTPUT
-+#endif
-+#ifdef X86_PUBLIC_FIXED_OUTPUT
-+#define CAPSTONE_X86_DIRECT_PUBLIC_RECORD
++#ifdef X86_PACKED_VECTOR_FALLBACK
++CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
++	const uint8_t *code, size_t size);
 +#endif
 +
- #if (defined(CAPSTONE_STATIC_X86_READERS) || defined(CAPSTONE_SHARED_X86_READERS)) && \
-     defined(CAPSTONE_USE_SYS_DYN_MEM) && \
- 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
-index 82f7e7c835e197c240adc58a776543f810f1a803..0ed4588a9004ad9ed3eff8910767edc7e8efe722 100644
---- a/arch/X86/X86PublicOutput.c
-+++ b/arch/X86/X86PublicOutput.c
-@@ -13,6 +13,15 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
- 					    cs_insn *insn, uint16_t *length,
- 					    bool batch)
+ bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,
+ 			MCInst *instr, uint16_t *size, uint64_t address,
+ 			void *info);
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..7b76a425575a6faec31da560b4cf73510650c9f4 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3361,6 +3361,26 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
+ 			 bool tryExtension)
  {
-+#ifdef X86_PUBLIC_MIXED_OUTPUT
-+	/* The public iterator owns cursor updates and hides disabled detail.
-+	 * Each fixed reader fills one record or calls its full decoder. */
-+	if (handle->arch != CS_ARCH_X86 || !code ||
-+	    (handle->detail_opt && !insn->detail) ||
-+	    (handle->syntax != CS_OPT_SYNTAX_INTEL &&
-+	     handle->syntax != CS_OPT_SYNTAX_DEFAULT))
-+		return cs_decode_full_insn(handle, code, size, insn, length, batch);
+ 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++#ifdef X86_PACKED_VECTOR_FALLBACK
++	/* Reuse the native vector plans only after the public scalar scan misses.
++	 * A zero result leaves extension validation to the ordinary decoder. */
++	if (code_len && code &&
++	    ((handle->mode == CS_MODE_32 && code[0] == 0xc5) ||
++	     (handle->mode == CS_MODE_64 &&
++	      (code[0] == 0xc4 || code[0] == 0x62))) &&
++	    handle->insn_id == X86_get_insn_id &&
++	    handle->disasm == X86_getInstruction) {
++		const uint32_t word = X86_readPackedScanRecord(handle->mode, code,
++							       code_len);
++		if (word) {
++			result->opcode = 0;
++			result->opcode_pub = word >> 8;
++			result->length = (uint8_t)word;
++			result->popcode_adjust = 0;
++			return true;
++		}
++	}
 +#endif
- #ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
- 	/* The outer iterator owns detail visibility, skipdata and cursor updates.
- 	 * Its fixed text path only needs the decoded record and its length. */
+ #ifdef CAPSTONE_X86_SCAN_ADAPTER
+ 	/* Keep the compact scalar and VEX readers free of adapter overhead. */
+ 	if (code_len && ((code[0] & 0xfe) == 0xc4 || code[0] == 0x62) &&

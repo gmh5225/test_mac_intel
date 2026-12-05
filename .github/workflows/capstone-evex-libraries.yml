@@ -1,7 +1,7 @@
-name: Measure public fixed-width record dispatch with the backend-owned reused-cache fix on verified PE32 and SIMD output
+name: Compare vector-only scan fallback with canonical and fixed-record decoders on protected-page inputs and full real SIMD and PE32 programs
 on:
   push:
-    branches: [codex/fixed-output-programs]
+    branches: [codex/vector-program-dispatch]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fixed-output-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vector-program-dispatch-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
