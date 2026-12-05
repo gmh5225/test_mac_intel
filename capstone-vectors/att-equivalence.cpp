@@ -174,6 +174,24 @@ int main(int argc,char **argv) {
                         }
                     }
                 }
+                if(width==64)for(unsigned ext=0;ext<16;++ext) {
+                    for(unsigned prefix:{0x7cu,0xfdu,0x7du,0x7eu,0x7fu,0xffu})for(unsigned ll=0;ll<4;++ll)
+                        for(unsigned op:{0x10u,0x11u,0x28u,0x29u,0x6fu,0x7fu}){
+                            bytes[0]=0x62;bytes[1]=0xf1^(ext<<4);bytes[2]=prefix;bytes[3]=8|(ll<<5);bytes[4]=op;
+                            for(unsigned mr=0;mr<256;++mr){
+                                unsigned mod=mr>>6,rm=mr&7;bool sib=mod!=3&&rm==4;
+                                for(unsigned ix:{0u,0x24u,0x58u,0x7du,0xffu}){
+                                    if(!sib && ix)continue;
+                                    unsigned at=6;bytes[5]=mr;if(sib)bytes[at++]=ix;
+                                    unsigned disp=mod==1?1:mod==2||(!mod&&(rm==5||(sib&&(ix&7)==5)))?4:0;
+                                    uint32_t v=ix==0?0x80u:0x9e3779b9u*(ix+mr+1);
+                                    for(unsigned j=0;j<disp;++j)bytes[at+j]=v>>(8*j);
+                                    guarded(at+disp);
+                                    if(!ext&&!ll)for(unsigned n=0;n<at+disp;++n)guarded(n);
+                                }
+                            }
+                        }
+                }
                 if(munmap(mem,2*page))throw std::runtime_error("guard cleanup");
 
                 for(unsigned op=0;op<256;++op){

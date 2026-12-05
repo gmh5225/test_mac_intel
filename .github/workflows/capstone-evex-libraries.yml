@@ -1,7 +1,7 @@
-name: Measure generated immediate AT&T rows on real PE32 and SIMD with four native hosts and the iced GasFormatter
+name: Verify shared EVEX packed move records on real libmvec and PE32 with exact public AT&T output and four GasFormatter comparisons
 on:
   push:
-    branches: [codex/att-immediate-programs]
+    branches: [codex/evex-memory-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-immediate-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: evex-memory-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
