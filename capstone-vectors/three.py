@@ -9,6 +9,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*a,**kw):sp.run(a,check=True,**kw)
     spec=rd(r/'source.json')
     meta=prepare(w,rd(r/'pe-inputs.json'));save('inputs',meta)
+    if 'cpython-pe32/0' not in cases:
+        import io,struct,zipfile
+        ref=rd(r/'extensions.json');raw=sp.check_output(['curl','-fsSL','--retry','4','--retry-all-errors','--max-time','160',ref['url']]);assert hashlib.sha256(raw).hexdigest()==ref['package']
+        q=ref['modules']['python312.dll']
+        with zipfile.ZipFile(io.BytesIO(raw)) as zp:member=zp.read('python312.dll')
+        assert hashlib.sha256(member).hexdigest()==q['file_sha256'];pe=struct.unpack_from('<I',member,60)[0];n=struct.unpack_from('<H',member,pe+6)[0];beg=pe+24+struct.unpack_from('<H',member,pe+20)[0];ent,=[k for k in range(beg,beg+n*40,40) if member[k:k+8].rstrip(bytes(1))==b'.text'];size,_,_,at=struct.unpack_from('<IIII',member,ent+8);f=w/'whole-python312.text';f.write_bytes(member[at:at+size]);assert sha(f)==q['text_sha256'] and size==q['bytes'];ix=w/'whole-python312.tsv';ix.write_text('0 %d %d'%(size,q['base'])+chr(10));assert ix.read_bytes().splitlines()==[b'0 %d %d'%(size,q['base'])];cases['cpython-pe32/0']=(0,f,ix,'32')
+    assert all(k+'/0' in cases for k in ('putty-32-0.85','cpython-pe32','libmvec-amd64'))
     bins={'intel':ice_lib}
     adapter=w/'held-out-gas';adapter.mkdir();iced_src=r.parent/'iced-source'
     assert get('git','-C',iced_src,'rev-parse','HEAD')==m['iced_revision']
