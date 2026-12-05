@@ -143,6 +143,19 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for k in ('.text','.rodata','.cs_x86_att_register_text'):
         assert left['sections'][k][:2]==right['sections'][k][:2],(k,left['sections'][k],right['sections'][k])
     hot=['cs_disasm_iter','cs_decode_full_insn','X86_getInstruction','decodeInstructionFull','X86_ATT_printInst','X86_ATT_appendRegister','SStream_concat','printRegName','X86_disasmIterText']
+    # Several architectures compile local functions named printRegName. Identify
+    # the AT&T one by its displacement from a global in the same input section.
+    elf=ELFFile(io.BytesIO(sp.check_output(['ar','p',orig['base'],'X86ATTInstPrinter.c.o'])))
+    sym=elf.get_section_by_name('.symtab')
+    reg,=sym.get_symbol_by_name('printRegName');printer,=sym.get_symbol_by_name('X86_ATT_printInst')
+    assert reg['st_shndx']==printer['st_shndx'] and reg['st_info']['bind']=='STB_LOCAL'
+    for v in programs.values():
+        anchor,=v['functions']['X86_ATT_printInst']
+        address=anchor[1]+reg['st_value']-printer['st_value']
+        match,=[s for s in v['functions']['printRegName'] if s[1:3]==[address,reg['st_size']]]
+        v['functions']['printRegName']=[match]
+    saved=rd(r/'matched-images.json')
+    assert all(v['file']==saved[t] for t,v in programs.items())
     for k in hot:
         assert [x[:2] for x in left['functions'][k]]==[x[:2] for x in right['functions'][k]],k
         if k!='cs_disasm_iter':assert [x[2] for x in left['functions'][k]]==[x[2] for x in right['functions'][k]],k

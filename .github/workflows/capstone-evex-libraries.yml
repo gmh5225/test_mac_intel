@@ -1,7 +1,7 @@
-name: Isolate x86-64 reader placement and match hot functions and executable sections on PE32 AT&T workloads
+name: Measure x86-64 PE32 AT&T placement after identifying register formatting by its owning object
 on:
   push:
-    branches: [codex/x64-reader-text-placement]
+    branches: [codex/x64-reader-placement-timing]
 permissions:
   contents: read
 jobs:
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: x64-reader-text-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: x64-reader-placement-timing-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
