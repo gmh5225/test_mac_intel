@@ -730,7 +730,7 @@ index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..c630f33721008d88d9b3447dfc1071e9
  		uint16_t length;
  		if (!handle->detail_opt)
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index c06da70532ece0bfcd20d9dee53b8e35431445a3..e3ad3646d5b26c1a1c51632028252e4b2ca1b86a 100644
+index c06da70532ece0bfcd20d9dee53b8e35431445a3..b022edd2f759f1a7fef677eb6efa60f58bc5bece 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
 @@ -49,6 +49,9 @@ CAPSTONE_INTERNAL X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *
@@ -743,18 +743,21 @@ index c06da70532ece0bfcd20d9dee53b8e35431445a3..e3ad3646d5b26c1a1c51632028252e4b
  cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
  		    cs_insn *insn, uint16_t *insn_size, cs_record_request request);
  #if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && \
-@@ -229,6 +232,10 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+@@ -229,6 +232,13 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
  	insn->op_str[0] = '\0';
  #endif
  
-+	if (CS_DECODE_UNLIKELY(handle->detail_opt && !insn->detail)) {
++	/* The x86 decoder accepts an unbacked record and a live option. Its
++	 * formatter callbacks can inspect the public record during printing. */
++	if (CS_DECODE_UNLIKELY(handle->detail_opt && !insn->detail) &&
++	    handle->arch != CS_ARCH_X86) {
 +		r = cs_decode_with_local_detail(handle, *code, *size, insn,
 +						&insn_size);
 +	} else {
  #ifdef CS_PUBLIC_ITER_SELECT
  	switch (handle->iter_record) {
  	case CS_ITER_SCAN:
-@@ -245,8 +252,9 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+@@ -245,8 +255,9 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
  		break;
  	}
  #else

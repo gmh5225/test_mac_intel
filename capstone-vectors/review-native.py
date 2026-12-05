@@ -13,6 +13,10 @@ hosts={};paired={}
 for h in sorted((p/'native').iterdir()):
     q=rd(h/'complete.json');assert q['complete'] and q['source']==s and rd(h/'cleanup.json')['removed'] and q['transitions']['records']>0
     tm=rd(h/'timings.json');assert len(tm)==q['workloads']==12;hs=rd(h/'counts.json');views=rd(h/'real-cache-views.json');assert len(views)==30;hosts[h.name]=dict(q,counts=hs,real_cache_views=views,cleanup=rd(h/'cleanup.json'))
+    hosts[h.name]['scan_code']={t:rd(h/('scan-code-'+t+'.json')) for t in s}
+    hosts[h.name]['callbacks']={t:rd(h/('callbacks-'+t+'.json')) for t in ('entry','records')}
+    assert len(set(json.dumps(t,sort_keys=True) for t in hosts[h.name]['callbacks'].values()))==1
+    hosts[h.name]['dispatch_objects']=rd(h/'dispatch-objects.json')
     for k,z in tm.items():
         pairs=[('base/capstone','entry/capstone'),('base/private','entry/private'),('base/capstone','records/capstone'),('entry/capstone','records/capstone'),('entry/private','records/private'),('records/iced','records/capstone')]
         if not k.endswith('/0'):pairs.append(('records/fast','records/capstone'))

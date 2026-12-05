@@ -1,7 +1,7 @@
-name: Test existing native iterators and AT&T bypass with verified cache lifetimes on complete SIMD and PE32 programs
+name: Measure public output selection on the existing non-scan edge with callback-observable storage on complete PE and SIMD programs
 on:
   push:
-    branches: [codex/native-output-programs]
+    branches: [codex/public-cold-edge-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-output-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-cold-edge-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

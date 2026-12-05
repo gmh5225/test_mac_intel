@@ -22,11 +22,22 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             f=r/(tag+'.patch');assert sha(f)==node['sha256'];run('git','-C',base,'apply','--index',f);run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         assert get('git','-C',base,'write-tree')==node['tree']
         original=sha(lib);cmd,=[q for q in rd(build/'compile_commands.json') if Path(q['file']).name=='cs.c'];args=shlex.split(cmd['command'])
-        settings=rd(build/'compile_commands.json');applied=[Path(v['file']).name for v in settings if '-DX86_PUBLIC_NATIVE_OUTPUT' in v['command']];assert applied==(['X86DisassemblerDecoder.c'] if tag=='records' else [])
+        settings=rd(build/'compile_commands.json')
+        active=sorted(Path(v['file']).name for v in settings if '-DX86_PUBLIC_MIXED_OUTPUT' in v['command'])
+        assert active==(['X86DisassemblerDecoder.c','X86PublicOutput.c'] if tag=='records' else []),active
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='entry':context=objs
         if tag=='records':
-            assert objs.keys()==context.keys();changed=sorted(n for n in objs if objs[n]!=context[n]);assert changed==['X86DisassemblerDecoder.c.o','X86Sse64Output.c.o'],changed;save('dispatch-objects',changed)
+            delta=sorted(n for n in set(objs)|set(context) if objs.get(n)!=context.get(n))
+            assert delta==['X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o'],delta
+            save('dispatch-objects',delta)
+        import io
+        from elftools.elf.elffile import ELFFile
+        obj=ELFFile(io.BytesIO(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o'])))
+        sym,=obj.get_section_by_name('.symtab').get_symbol_by_name('cs_disasm_iter')
+        raw=obj.get_section(sym['st_shndx']).data()[sym['st_value']:sym['st_value']+sym['st_size']]
+        assert len(raw)==sym['st_size']>0
+        save('scan-code-'+tag,dict(length=len(raw),sha256=hashlib.sha256(raw).hexdigest()))
         args[args.index('-o')+1]=str(w/'control.o');args[args.index(cmd['file'])]=str(r/'control.c');args+=['-I',str(base)]
         run(*args,cwd=cmd['directory'])
         exe=w/('score-'+tag)
@@ -40,6 +51,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             run(target)
 
         so=w/(tag+'.so');run('clang','-shared','-Wl,-Bsymbolic','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',so)
+        if tag=='entry':
+            run('clang++','-O2','-std=c++17','-I',base/'include',r/'probe.cpp','-ldl','-o',w/'probe')
+        if tag!='base':
+            event={k:get(w/'probe',so,k) for k in ('0','1')}
+            assert event=={'0':'72 16912957999018613280','1':'72 17942047521018991392'},event
+            save('callbacks-'+tag,event)
         if tag=='records':
             run('c++','-O2','-std=c++17','-I',base/'include',r/'transitions.cpp','-ldl','-o',w/'transitions')
             verified[tag]=int(get(w/'transitions',w/'entry.so',so));assert verified[tag]>0
