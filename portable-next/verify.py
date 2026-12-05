@@ -52,7 +52,7 @@ try:
     for tag,node in manifest['stages'].items():
         patch=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+tag+'.patch'])
         assert sha(patch)==node['sha256'] and get('git','-C',src,'write-tree')==node['from_tree']
-        sp.run(['git','-C',src,'apply','--index','-'],input=patch,check=True)
+        if patch:sp.run(['git','-C',src,'apply','--index','-'],input=patch,check=True)
         assert get('git','-C',src,'write-tree')==node['tree']
         rows={}
         for shape in (('solo-static','solo-shared','mixed-static','mixed-shared') if linux else ('solo-static','solo-shared','mixed-static')):
@@ -61,7 +61,7 @@ try:
             cmds=rd(b/'compile_commands.json')
             def carries(key):return sorted({Path(z['file']).name for z in cmds if key in z['command']})
             flags=carries('RISCV_MIXED_ALIAS_PRINT')
-            active=tag=='candidate' and shape=='mixed-static' and linux and profile=='clang'
+            active=shape=='mixed-static' and linux and profile=='clang'
             assert flags==(['RISCVInstPrinter.c'] if active else []),(tag,shape,flags)
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)

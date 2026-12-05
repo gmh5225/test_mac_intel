@@ -1,18 +1,15 @@
 from pathlib import Path
 import json
-r=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());q=rd(r/'source.json');run=rd(r/'native-run.json')
-assert run['conclusion']=='success' and run['head_sha']==(r/'native-revision.txt').read_text().strip()
-hosts={}
-for h in (r/'native').iterdir():
-    cl=rd(h/'cleanup.json');j=rd(h/'complete.json');proof=rd(h/'patch-input.json')
-    assert cl['removed'] and j['complete'] and j['source']==q and j['rows']['base']==j['rows']['fixed']==j['rows']['canonical']
-    assert proof['blob_sha256']==q['sha256'] and proof['parent']==q['parent']
-    assert all('100% tests passed' in (h/(t+'-ctest.txt')).read_text() for t in ('base','canonical','fixed'))
-    assert set(j['rows']['fixed'])=={t+'/'+driver for t in ('static','shared')for driver in ('branches','secondary')}
-    assert all('unit_x86_vex_ifma' in (h/(tag+'-ctest.txt')).read_text() for tag in ('canonical','fixed'))
-    if j['profile']=='clang':
-        assert set(j['active_rows']['base'])=={'branches','secondary'} and len(j['active_rows'])==3 and j['active_rows']['base']==j['active_rows']['fixed']==j['active_rows']['canonical'] and all('100% tests passed' in (h/(t+'-static-ctest.txt')).read_text() for t in ('base','canonical','fixed'))
-    hosts[h.name]=dict(profile=j['profile'],tests=j['units'],observations=j['rows']['fixed'],cleanup=cl,active=j['active_rows'])
-assert len(hosts)==19
-result=dict(complete=True,hosts=hosts,run=run,source=q)
-for f in ('decision','native-review','portability'):(r/(f+'.json')).write_text(json.dumps(result,indent=2)+'\n')
+p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());s=rd(p/'source.json');r=rd(p/'native-run.json')
+assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
+data={};counts={'flags':0}
+for h in (p/'native').iterdir():
+    q=rd(h/'complete.json');cl=rd(h/'cleanup.json');assert q['source']==s and q['complete'] and cl['removed']
+    rows=q['results'];assert set(rows)=={'base','candidate'}
+    assert set(rows['base'])==set(rows['candidate'])==({'solo-static','solo-shared','mixed-static','mixed-shared'} if 'ubuntu' in h.name else {'solo-static','solo-shared','mixed-static'})
+    for shape,out in rows['candidate'].items():
+        for key in counts:counts[key]+=bool(out[key]);assert out[key]==rows['base'][shape][key]
+        assert out['records']==rows['base'][shape]['records'] and out['records'][3]==82240 and min(out['records'])>0
+    data[h.name]=dict(q,cleanup=cl)
+assert len(data)==8 and counts=={'flags':2}
+(p/'decision.json').write_text(json.dumps(dict(complete=True,overall_goal_complete=False,run=r,source=s,hosts=data,active=counts),indent=2)+'\n')
