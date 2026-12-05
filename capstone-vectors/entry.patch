@@ -1,117 +1,20 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 724cfb882cba1228c99f0835db15f8ca52edd2c7..1f4a489c975d24ee8850ef1e26674f6eb984e1cd 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1199,6 +1199,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
-     endif()
-+    if(NOT CAPSTONE_X86_SCAN_ADAPTER)
-+        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_PUBLIC_VEX2_SCAN>")
-+    endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..cc8068cc7a720b3852c3a4833f500d2a81c007b1 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3292,6 +3292,13 @@ CAPSTONE_INTERNAL bool X86_setScanAdapter(csh ud, cs_mode mode,
- X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
- 					 uint8_t prefix, X86ScanResult *result);
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 569fdb1f7c5c50d7f120ee482512a7747a6c45d2..edca3a6cc87378f1b8e4bb1e7e04f25ec68625be 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -639,14 +639,7 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
+ 			MI->csh->mode, MI->address, MI->flat_insn->size,
+ 			MCOperand_getImm(Op), MI->imm_size);
  
-+#ifdef X86_I386_PUBLIC_VEX2_SCAN
-+static CS_PRESERVE_MOST bool
-+decodeI386OrGenericScan(csh ud, const uint8_t *code, size_t code_len,
-+			cs_insn *insn, X86ScanResult *result, uint8_t opcode,
-+			bool tryExtension);
-+#endif
-+
- /* Only generic and extension decoding need an MCInst in the core scan path. */
- #if defined(_MSC_VER)
- __declspec(noinline)
-@@ -3390,8 +3397,13 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
- 			return status == X86_SCAN_COMPLETE;
- 		tryExtension = false;
- 	}
-+#ifdef X86_I386_PUBLIC_VEX2_SCAN
-+	return decodeI386OrGenericScan(ud, code, code_len, insn, result, opcode,
-+				       tryExtension);
-+#else
- 	return decodeScanResultGeneric(ud, code, code_len, insn, result, opcode,
- 				       tryExtension);
-+#endif
- }
- 
- X86_DECODE_INLINE bool completeTerminalScanResult(X86ScanResult *result,
-@@ -3436,11 +3448,12 @@ decodeLegacyPrefixedResult(csh ud, const uint8_t *code, size_t code_len,
- 	return completeTerminalScanResult(result, instructionID, status);
- }
- 
--X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
--					 uint8_t prefix, X86ScanResult *result)
-+X86_DECODE_INLINE int tryVexTerminalScanMode(const uint8_t *code, size_t code_len,
-+					 uint8_t prefix, X86ScanResult *result,
-+					 cs_mode mode)
- {
- 	InternalInstruction insn = { 0 };
--	initializeInstructionHeader(&insn, code, code_len, CS_MODE_64);
-+	initializeInstructionHeader(&insn, code, code_len, mode);
- 	insn.readerCursor = 1;
- 	if (readVexPrefix(&insn, prefix))
- 		return X86_SCAN_INVALID;
-@@ -3501,6 +3514,12 @@ X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
- 	return X86_SCAN_COMPLETE;
- }
- 
-+X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
-+					 uint8_t prefix, X86ScanResult *result)
-+{
-+	return tryVexTerminalScanMode(code, code_len, prefix, result, CS_MODE_64);
-+}
-+
- /* Constant C5 admission folds the unused three-byte prefix handling. */
- X86_DECODE_INLINE bool
- decodeVexTerminalResultInline(csh ud, const uint8_t *code, size_t code_len,
-@@ -3890,6 +3909,40 @@ CAPSTONE_INTERNAL uint16_t X86_scanCallTarget(csh ud, const uint8_t *code,
- 	return (uint16_t)insn.length;
- }
- 
-+#ifdef X86_I386_PUBLIC_VEX2_SCAN
-+#if defined(__ELF__) && defined(__clang__)
-+#pragma clang section text = ".cs_x86_native_batch_text" rodata = ".cs_x86_native_batch_rodata"
-+#endif
-+/* Keep public and bulk scan dispatch unchanged until the generic tail.
-+ * C5 encodes LDS when the following byte has a memory ModR/M. The
-+ * comparison immediate uses the canonical predicate-dependent ID. */
-+#if defined(__GNUC__)
-+__attribute__((noinline))
-+#endif
-+static CS_PRESERVE_MOST bool
-+decodeI386OrGenericScan(csh ud, const uint8_t *code, size_t code_len,
-+			cs_insn *insn, X86ScanResult *result, uint8_t opcode,
-+			bool tryExtension)
-+{
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	if (!tryExtension && opcode == 0xc5 && code_len >= 3 &&
-+	    code[0] == 0xc5 && (code[1] & 0xc0) == 0xc0 &&
-+	    code[2] != 0xc2 && handle->mode == CS_MODE_32 &&
-+	    handle->disasm == X86_getInstruction &&
-+	    handle->insn_id == X86_get_insn_id) {
-+		const int status = tryVexTerminalScanMode(code, code_len, opcode,
-+							  result, CS_MODE_32);
-+		if (status == X86_SCAN_COMPLETE)
-+			return true;
-+	}
-+	return decodeScanResultGeneric(ud, code, code_len, insn, result, opcode,
-+				       tryExtension);
-+}
-+#if defined(__ELF__) && defined(__clang__)
-+#pragma clang section text = "" rodata = ""
-+#endif
-+#endif
-+
- #undef CS_DECODE_INLINE
- #undef CS_DECODE_LIKELY
- #undef CS_DECODE_UNLIKELY
+-		if (imm < 0) {
+-			SStream_concat(O, "0x%" PRIx64, imm);
+-		} else {
+-			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "0x%" PRIx64, imm);
+-			else
+-				SStream_concat(O, "%" PRIu64, imm);
+-		}
++		printUInt64(O, (uint64_t)imm);
+ 		if (detail_is_set(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]

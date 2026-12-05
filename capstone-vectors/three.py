@@ -64,6 +64,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for a,b in [('base','packed'),('entry','records')]:
         trace=json.loads(get(w/'callback',w/(a+'.so'),w/(b+'.so')));assert trace['cases']==396 and trace['callbacks']>0
         save('abi-hooks-'+b,trace)
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'address-compare.cpp','-ldl','-o',w/'address-compare')
+    same={}
+    for tag in ('entry','records'):
+        eq=w/'address-compare';left=w/'packed.so';right=w/(tag+'.so')
+        same[tag]={'guarded':list(map(int,get(eq,left,right).split()))}
+        assert same[tag]['guarded'][0]>30000000
+        for name in ('putty-32-0.85','putty-64-0.85','jpeg-avx2-i386','libmvec-amd64','libssl3t64-i386'):
+            _,f,ix,width=cases[name+'/0'];same[tag][name]=list(map(int,get(eq,left,right,f,ix,width).split()))
+            assert same[tag][name][1]>1000
+    assert same['entry']==same['records']
+    save('address-records',same)
     check_public(r,w,base,cases,save,platform.machine())
     from att_programs import check_att
     check_att(r,w,cases,spec,save)

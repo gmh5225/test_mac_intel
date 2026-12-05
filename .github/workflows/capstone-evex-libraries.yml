@@ -1,7 +1,7 @@
-name: Compare i386 VEX2 admission inside the mode-selected path against the full generic fallback on real x86 and cross-architecture controls
+name: Check AT&T relative and absolute addresses against canonical records and measure PE32, SIMD and cross-architecture controls
 on:
   push:
-    branches: [codex/i386-mode-selected-scan]
+    branches: [codex/att-address-format]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-mode-selected-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-address-format-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

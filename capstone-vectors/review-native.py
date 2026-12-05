@@ -16,6 +16,7 @@ for h in (p/'native').iterdir():
     hosts[h.name]=dict(q,record_comparisons=pcs,riscv_domain=domain,cleanup=rd(h/'cleanup.json'));tm=rd(h/'public-timings.json');assert len(tm)==39
     extra=rd(h/'qualified-att.json');assert len(extra)==16
     hooks={tag:rd(h/('abi-hooks-'+tag+'.json')) for tag in ('packed','records')};assert hooks['packed']==hooks['records'];hosts[h.name]['hooks']=hooks
+    hosts[h.name]['address_records']=rd(h/'address-records.json');assert len(hosts[h.name]['address_records']['records'])==6
     tm.update({'att/'+k:v for k,v in extra.items()})
     identities={tag:rd(h/('vex-domain-'+tag+'.json')) for tag in s}
     assert all(row==identities['base'] for row in identities.values())
