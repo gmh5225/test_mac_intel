@@ -63,8 +63,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     isa=platform.machine()
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     assert rd(r.parent/'evidence'/'archive-base.json')['archive']==rd(r/'expected-base.json')[isa]
-    assert members['entry']==['X86DisassemblerDecoder.c.o'],members
-    assert {'cs.c.o','X86DisassemblerDecoder.c.o'}<=set(members['records']),members
+    for tag in ('entry','records'):
+        assert set(members[tag])=={'X86DisassemblerDecoder.c.o','cs.c.o'},members
     spans={k:(data,w/(k+'.tsv'),'32') for k in meta['sets']}
     for k in ('putty-32-0.85','libmvec-amd64'):
         _,buf,ix,bits=cases[k+'/0']
