@@ -40,7 +40,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         link(r,w,base,lib,flags,tag,save)
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         save('archive-'+tag,dict(archive=sha(lib),objects=objects))
-        assert sha(lib)==rd(r/'expected-archives.json')[platform.machine()][tag]
+        if tag=='base':assert sha(lib)==rd(r/'expected-archives.json')[platform.machine()][tag]
         if tag=='base':base_objects=objects
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
         unit=w/'cache-unit';run('clang','-O2','-std=c11','-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',unit);run(unit)
@@ -49,8 +49,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag!='base':
             obj=w/'decoder.o';obj.write_bytes(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o']))
             refs={l.split()[-1] for l in get('nm','-u',obj).splitlines() if l.split()}
-            want={'X86_disasmIter32','X86_disasmIterText'} if tag=='entry' else {'X86_decodeFixedRecord32','X86_decodeFixedRecord64'}
-            assert want<=refs,(tag,want,refs)
+            fixed={'X86_decodeFixedRecord32','X86_decodeFixedRecord64'}
+            if tag=='entry':
+                assert fixed<=refs,(tag,refs)
+            else:
+                assert 'X86_intelRecordDecoders' in refs and not fixed.intersection(refs)
+                obj.write_bytes(sp.check_output(['ar','p',lib,'X86Module.c.o']))
+                module_refs={l.split()[-1] for l in get('nm','-u',obj).splitlines() if l.split()}
+                assert fixed<=module_refs,module_refs
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():
@@ -88,6 +94,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 z['top']=z.pop('functions')[:12];group[stage]=z
             assert len({tuple(v['domain']) for v in group.values()})==1
             profiles[sample+'/'+mode]=group
+    att_profiles={}
+    for api in ('capstone','private'):
+        for mode in ('1','2'):
+            abc={tag:cost(w,[w/('att-'+tag),api,mode,'1',data,w/'libjpeg-pe32-sse2.tsv','32']) for tag in spec}
+            assert len({(tuple(v['domain']),v['output']) for v in abc.values()})==1
+            att_profiles[api+'/'+mode]={tag:v['per_record'] for tag,v in abc.items()}
+    save('att-costs',att_profiles)
     save('profiles',profiles)
     for dialect in bins:
         fx=FixedProgram(w,dialect,save,tuple(spec))

@@ -16,10 +16,14 @@ for h in (p/'native').iterdir():
     assert all(v==rd(p/'guard-domain.json') for v in rd(h/'guards.json').values()) and all(v['callbacks']==542 for v in rd(h/'callbacks.json').values())
     assert rd(h/'riscv-domain.json')['records']==[11352864,2812704,6405120]
     ar={k:rd(h/('archive-'+k+'.json')) for k in s}
-    assert {k:v['archive'] for k,v in ar.items()}==rd(p/'expected-archives.json')[q['isa']]
+    oracle=rd(p/'expected-archives.json')[q['isa']]
+    assert all(ar[tag]['archive']==digest for tag,digest in oracle.items())
     objs={k:sorted(o for o,v in ar[k]['objects'].items() if ar['base']['objects'].get(o)!=v) for k in s}
-    assert objs['entry']==['X86DisassemblerDecoder.c.o','cs.c.o'],objs
-    assert objs['records']==sorted(objs['entry']+['X86Vex32Output.c.o','X86Sse64Output.c.o']),objs
+    expected=sorted(['X86Module.c.o','X86DisassemblerDecoder.c.o','X86Vex32Output.c.o','X86Sse64Output.c.o'])
+    assert objs['entry']==objs['records']==expected,(objs,expected)
+    known=rd(d(7320)/'decision.json')['hosts'][q['isa']]['stages']
+    assert ar['entry']['archive']==known['records']
+    q['att_costs']=rd(h/'att-costs.json')
     q['members']=objs;q['profiles']={k:{t:z['per_record'] for t,z in row.items()} for k,row in rd(h/'profiles.json').items()}
     records=rd(h/'records.json');boundary=rd(h/'boundaries.json');assert all(records[k]==records['base'] and boundary[k]==boundary['base'] for k in s)
     hosts[h.name]=dict(q,cleanup=rd(h/'cleanup.json'),archives={k:v['archive'] for k,v in ar.items()})
