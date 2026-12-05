@@ -34,27 +34,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         patch=r/(tag+'.patch');assert sha(patch)==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
         run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==node['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        run('clang','-shared','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+        run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
         from public_clients import link
         link(r,w,base,lib,flags,tag,save)
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
+        save('archive-'+tag,dict(archive=sha(lib),objects=objects))
         if tag=='base':base_objects=objects
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
-        if tag in ('memory','records'):
-            assert 'X86MemoryFallback32.c.o' in members[tag] and 'X86VectorFallback64.c.o' in members[tag]
-            counter=w/'hits'
-            run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'hits.cpp','-Wl,--wrap=X86_writeLegacyPacked32',lib,'-lm','-o',counter)
-            z={}
-            for sample in meta['sets']:
-                for detail in ('0','1'):
-                    row=list(map(int,get(counter,data,w/(sample+'.tsv'),detail).split()))
-                    assert row[0]==(11123 if sample.endswith('sse2') else 8113) and row[1]>=row[2]==row[3]+row[4]+row[5]
-                    if sample.endswith('sse2'):assert min(row[3],row[4])>0
-                    z[sample+'/'+detail]=row
-            if all_hits:assert z==all_hits
-            all_hits=z;hits[tag]=z;save('hits',hits)
-            gen=w/'generator';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools/x86_simple_output.cpp',lib,'-lm','-o',gen)
-            assert sp.check_output([gen,'--legacy-packed-memory'])==(base/'arch/X86/X86GenLegacyPackedMemory.inc').read_bytes()
+        if tag in ('entry','att'):
+            g=w/'generator';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools/x86_vector_output.cpp',lib,'-lm','-o',g)
+            opt,tbl=('--vex32-memory','X86GenVex32MemoryOutput.inc') if tag=='entry' else ('--att-vex-memory','X86GenAttVexMemory.inc')
+            assert sp.check_output([g,opt])==(base/'arch/X86'/tbl).read_bytes()
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():
@@ -66,9 +56,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
         for dialect in bins:
             exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-    run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/'packed32.cpp','-ldl','-o',w/'guard32')
-    domain=list(map(int,get(w/'guard32',w/'entry.so',w/'records.so').split()))
-    assert domain[0]>1000000;save('packed-domain',domain)
+    domains={}
+    for name,first,last in [('intel','base','entry'),('public','cursor','records'),('att','att_entry','att')]:
+        exe=w/('guard-'+name)
+        run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/('guard-'+name+'.cpp'),'-ldl','-o',exe)
+        domains[name]=list(map(int,get(exe,w/(first+'.so'),w/(last+'.so')).split()))
+        assert domains[name]==rd(r/'domains.json')[name],(name,domains[name])
+    save('domain-results',domains)
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     indices={k:w/(k+'.tsv') for k in meta['sets']};times={}
     spans={k:(data,ix,'32') for k,ix in indices.items()}
@@ -80,7 +74,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         for name,(buf,index,bits) in spans.items():
             for mode in ((0,1,2) if dialect=='intel' else (1,2)):
                 key=name+'/'+dialect+'/'+str(mode)
-                comps=[s+'/'+engine for s in spec for engine in ('capstone','private')]+['iced']
+                eligible=('base','entry','cursor','records') if dialect=='intel' else ('base','entry','att_entry','att')
+                comps=[s+'/'+engine for s in eligible for engine in ('capstone','private')]+['iced']
                 if dialect=='intel' and mode:comps.append('fast')
                 labels=[tag+c for tag in comps for c in ('','-copy')]
                 def one(tag,reps):
@@ -93,7 +88,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     return v
                 once={k:one(k,1) for k in labels};assert len({tuple(v[2:5]) for v in once.values()})==1
                 assert len({v[5] for k,v in once.items() if '/' in k})==1
-                n=max(1,math.ceil(10e6/min(v[0] for v in once.values())));truth={k:one(k,n)[2:] for k in labels};blocks=[]
+                n=max(1,math.ceil(7e6/min(v[0] for v in once.values())));truth={k:one(k,n)[2:] for k in labels};blocks=[]
                 rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
                 for _ in range(19):
                     rng.shuffle(labels);block={}

@@ -1,104 +1,64 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index bd916a104b7ec9c62f1bfd326514d0aba1e4bd63..5f07d5b43a685334fd22161fb5bfe7103b086aff 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1204,6 +1204,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
-             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
-     endif()
-+    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+        set(capstone_mixed_intel_readers ON)
-+        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_CURSOR>")
-+    endif()
-     if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86VectorFallback64.c
-             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_PACKED_MEMORY>")
-@@ -1316,6 +1321,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-         target_sources(capstone_x86_native PRIVATE
-             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
-     endif()
-+    if(capstone_mixed_intel_readers)
-+        target_sources(capstone INTERFACE
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
-+    endif()
-     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
-     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
-     if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..666d400d1c44ad3ef60a2181cf374ecad50f98e9 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3816,6 +3816,20 @@ X86_DECODE_ALIGN
- bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
- 				 uint64_t *address, cs_insn *insn)
- {
-+#if defined(X86_MIXED_PUBLIC_CURSOR) && defined(X86_HAS_NATIVE_TEXT_READERS)
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	/* The fixed iterator owns the caller's cursors, skipdata and detail
-+	 * lifetime. An older cache can still lack storage for live detail. */
-+	if (*size && handle && handle->arch == CS_ARCH_X86 && !handle->no_text &&
-+	    *code && (!handle->detail_opt || insn->detail) &&
-+	    (handle->syntax == CS_OPT_SYNTAX_INTEL ||
-+	     handle->syntax == CS_OPT_SYNTAX_DEFAULT)) {
-+		if (handle->mode == CS_MODE_32)
-+			return X86_disasmIter32(ud, code, size, address, insn);
-+		if (handle->mode == CS_MODE_64)
-+			return X86_disasmIterText(ud, code, size, address, insn);
-+	}
-+#endif
- 	return cs_disasm_iter_core(ud, code, size, address, insn);
- }
- 
-diff --git a/arch/X86/X86ScanAdapter.h b/arch/X86/X86ScanAdapter.h
-index 246ee26c5e59641cbc24258ca5783fb559bf1d4d..99078af85db7a3e80becf139010699fedc13a80d 100644
---- a/arch/X86/X86ScanAdapter.h
-+++ b/arch/X86/X86ScanAdapter.h
-@@ -40,6 +40,13 @@ X86ScanBatchResult X86_scanNativeBatch(csh handle, const uint8_t *code,
- uint16_t X86_scanCallTarget(csh handle, const uint8_t *code, size_t size,
- 			    uint64_t address, uint64_t *target);
- 
-+#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
-+	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-+	!defined(_WIN32_WCE)
-+#define X86_HAS_NATIVE_TEXT_READERS
-+#endif
-+
- /* Private static-link iterator for x86 consumers that request text. Uses the
-  * same options, cursor, errors, callbacks and public records as cs_disasm_iter.
-  * Other architectures and text-free scans use cs_disasm_iter directly. */
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 40633e464c6ad7989fabfbcdcb508adb8322cd8d..23a2e5e30ef808171b9080586b6f27d08429a923 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -9,10 +9,7 @@
- #endif
- #include "../../cs_priv.h"
- #include "X86ScanAdapter.h"
--#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
--	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
--	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
--	!defined(_WIN32_WCE)
-+#ifdef X86_HAS_NATIVE_TEXT_READERS
- #include "X86OutputOptions.h"
- #define GET_INSTRINFO_ENUM
- #include "X86GenInstrInfo.inc"
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 175b7dd01c5355f183c4b58c3330f124b7dcb767..c3e2f15b5c4adf5bd64546df812bb185b5f489c5 100644
+index c3e2f15b5c4adf5bd64546df812bb185b5f489c5..3dfbc0da91f14b4b0c45f310de92975aee7e78b5 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
-@@ -8,10 +8,7 @@
- #endif
- #include "../../cs_priv.h"
- #include "X86ScanAdapter.h"
--#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
--	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
--	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
--	!defined(_WIN32_WCE)
-+#ifdef X86_HAS_NATIVE_TEXT_READERS
- #include "X86OutputOptions.h"
- #include "X86SimpleOutput.h"
- #include "X86GenSimpleOutput.inc"
+@@ -50,13 +50,14 @@ static inline void copyMemory32Bytes(uint8_t *out, const uint8_t *code,
+ 
+ #include "X86GenVex32MemoryOutput.inc"
+ 
+-/* Bare VEX2, ordinary 32-bit base and a generated full-width memory record. */
++/* Bare VEX2, 32-bit base or absolute disp32 and a generated full-width memory record. */
+ static bool writeVex32Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 			     uint16_t *insn_size)
+ {
+ 	const unsigned flags = code[1], modrm = code[3];
+ 	const unsigned mod = modrm >> 6, rm = modrm & 7;
+-	if (rm == 4 || (!mod && rm == 5))
++	const bool absolute = !mod && rm == 5;
++	if (rm == 4)
+ 		return false;
+ 	const unsigned plan = vex32_memory_plans[flags & 7][code[2]];
+ 	if (!plan)
+@@ -65,12 +66,12 @@ static bool writeVex32Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 	const unsigned src = (~flags >> 3) & 7;
+ 	if (row->form && src)
+ 		return false;
+-	const unsigned disp_size = mod == 2 ? 4 : mod, length = 4 + disp_size;
++	const unsigned disp_size = mod == 2 || absolute ? 4 : mod;
++	const unsigned length = 4 + disp_size;
+ 	if (size < length)
+ 		return false;
+-	const int32_t disp = mod == 2 ? X86_readDisp32(code + 4) :
+-			     mod      ? (int8_t)code[4] :
+-					0;
++	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + 4) :
++			     disp_size == 1 ? (int8_t)code[4] : 0;
+ 	const unsigned ll = (flags >> 2) & 1, number = (modrm >> 3) & 7;
+ 	const bool store = row->form == 2;
+ 	const unsigned memory = row->form == 0 ? 2 : !store;
+@@ -99,9 +100,13 @@ static bool writeVex32Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 	memcpy(out, "xmmword ptr [", 13);
+ 	out[0] = ll ? 'y' : 'x';
+ 	out += 13;
+-	memcpy(out, base->name, sizeof(base->name));
+-	out += base->length;
+-	out = X86_writeDisplacement(out, disp);
++	if (absolute) {
++		out = writeUnsignedImmediate(out, (uint32_t)disp);
++	} else {
++		memcpy(out, base->name, sizeof(base->name));
++		out += base->length;
++		out = X86_writeDisplacement(out, disp);
++	}
+ 	*out++ = ']';
+ 	if (store) {
+ 		memcpy(out, ", ", 2);
+@@ -129,7 +134,7 @@ static bool writeVex32Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 			op->access = (cs_ac_type)row->access[i];
+ 			if (i == memory) {
+ 				op->type = X86_OP_MEM;
+-				op->mem.base = (x86_reg)base->reg;
++				op->mem.base = absolute ? X86_REG_INVALID : (x86_reg)base->reg;
+ 				op->mem.scale = 1;
+ 				op->mem.disp = disp;
+ 			} else {

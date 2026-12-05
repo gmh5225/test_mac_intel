@@ -1,7 +1,7 @@
-name: Measure verified shared i386 packed-memory records on real Windows SSE2, AVX2 and five foreign disassembly controls
+name: Check i386 absolute VEX memory on independent public and product readers, official SSE2 and AVX2 functions, iced and five foreign architectures
 on:
   push:
-    branches: [codex/packed-memory-programs]
+    branches: [codex/vex-memory-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: packed-memory-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-memory-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

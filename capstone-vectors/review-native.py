@@ -1,43 +1,44 @@
 from pathlib import Path
 import json,statistics
-p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());r=rd(p/'native-run.json');spec=rd(p/'source.json');official=rd(p/'pe-inputs.json')
-assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};rows={};local_domain=[11919360, 3768648]
-def compare(blocks,left,right):
-    rates=[];signs=[]
-    for suffix in ('','-copy'):
-        for other in ('','-copy'):
-            for col in (0,1):
-                v=sorted(100*(b[left+suffix][col]/b[right+other][col]-1) for b in blocks);assert len(v)==19
-                rates.append(statistics.median(v));signs.append(1 if v[4]>0 else -1 if v[-5]<0 else 0)
-    return dict(percent=round(statistics.median(rates),3),direction=signs[0] if len(set(signs))==1 else 0)
+p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());d=lambda n:next(p.parent.glob(f'round{n}-*'));run=rd(p/'native-run.json');s=rd(p/'source.json')
+assert run['conclusion']=='success' and run['head_sha']==(p/'native-revision.txt').read_text().strip()
+hosts={};data={};frozen=rd(p/'pe-inputs.json');ident=rd(d(7261)/'decision.json')
+def add(name,key,h,blocks,a,b):
+    signs=[];med=[]
+    for left in ('','-copy'):
+        for right in ('','-copy'):
+            for i in (0,1):
+                rates=sorted(100*(row[a+left][i]/row[b+right][i]-1) for row in blocks);assert len(rates)==19
+                signs.append(1 if rates[4]>0 else -1 if rates[-5]<0 else 0);med.append(statistics.median(rates))
+    data.setdefault(name,{}).setdefault(key,{})[h]=dict(sign=signs[0] if len(set(signs))==1 else 0,median=round(statistics.median(med),3))
 for h in (p/'native').iterdir():
-    q=rd(h/'complete.json');assert q['complete'] and q['source']==spec and q['inputs']==official and rd(h/'cleanup.json')['removed']
-    b=rd(h/'boundaries.json');rr=rd(h/'records.json');assert set(b)==set(rr)==set(spec)
-    assert all(b[t]==b['base'] and rr[t]==rr['base'] for t in spec) and sum(v[0] for v in b['base'].values())==100
-    tt=rd(h/'held-out-timings.json');assert len(tt)==q['rows']==25
-    hosts[h.name]=dict(q,cleanup=rd(h/'cleanup.json'))
-    for key,data in tt.items():
+    q=rd(h/'complete.json');assert q['complete'] and q['source']==s and q['inputs']==frozen and rd(h/'cleanup.json')['removed']
+    assert rd(h/'domain-results.json')==rd(p/'domains.json') and rd(h/'riscv-domain.json')['records']==[11352864,2812704,6405120]
+    ar={k:rd(h/('archive-'+k+'.json')) for k in s};assert ar['base']['archive']==ident['hosts'][q['isa']]['archives']['base']
+    for a,b,expected in [('base','entry','X86Vex32Output.c.o'),('cursor','records','X86Vex32Output.c.o'),('att_entry','att','X86Vex32Output.c.o')]:
+        diff=[k for k in ar[a]['objects'] if ar[a]['objects'][k]!=ar[b]['objects'][k]];assert ar[a]['objects'].keys()==ar[b]['objects'].keys() and len(diff)==1,(a,b,diff)
+        assert diff==[expected],(a,b,diff)
+    records=rd(h/'records.json');boundary=rd(h/'boundaries.json');assert all(records[k]==records['base'] and boundary[k]==boundary['base'] for k in s)
+    hosts[h.name]=dict(q,cleanup=rd(h/'cleanup.json'),archives={k:v['archive'] for k,v in ar.items()})
+    times=rd(h/'held-out-timings.json');assert len(times)==25
+    for key,row in times.items():
         _,syntax,mode=key.split('/')
-        refs=['iced']+(['fast'] if syntax=='intel' and mode!='0' else [])
-        pairs=[(ref,t+'/'+api) for ref in refs for t in spec for api in ('capstone','private')]+[(l+'/'+api,t+'/'+api) for l,t in (('base','memory'),('entry','records'),('base','records'),('memory','records')) for api in ('capstone','private')]
-        for a,b in pairs:rows.setdefault(a+' -> '+b,{}).setdefault(key,{})[h.name]=compare(data['blocks'],a,b)
-    hits=rd(h/'hits.json');assert hits['records']==hits['memory'] and hits['records']['libjpeg-pe32-sse2/1'][2]>0
-    domain=rd(h/'packed-domain.json');assert domain==local_domain
-    heads=rd(h/'public-records.json');assert len(heads)==9
-    assert rd(h/'riscv-domain.json')['records']==[11352864,2812704,6405120]
-    hosts[h.name].update(hits=hits,packed_domain=domain,objects=rd(h/'changed-members.json'))
-    for key,info in rd(h/'public-timings.json').items():
-        for a,b in (('base','memory'),('entry','records'),('base','records')):
-            rows.setdefault(a+' -> '+b,{}).setdefault('controls/'+key,{})[h.name]=compare(info['blocks'],a,b)
-assert len(hosts)==4
-ranges={}
+        pairs=[('base','entry'),('cursor','records')] if syntax=='intel' else [('base','entry'),('att_entry','att')]
+        for api in ('capstone','private'):
+            for a,b in pairs:add(a+'/'+b+'/'+api,key,h.name,row['blocks'],a+'/'+api,b+'/'+api)
+            for ref in (['iced','fast'] if syntax=='intel' and mode!='0' else ['iced']):
+                for stage in (['entry','records'] if syntax=='intel' else ['att']):
+                    add(ref+'/'+stage+'/'+api,key,h.name,row['blocks'],ref,stage+'/'+api)
+    tt=rd(h/'public-timings.json');assert len(tt)==39
+    for k,t in tt.items():
+        for a,b in [('base','entry'),('cursor','records'),('att_entry','att')]:add(a+'/'+b+'/control',k,h.name,t['blocks'],a,b)
+out={}
 for isa in ('x86_64','aarch64'):
-    selected=[h for h,q in hosts.items() if q['isa']==isa];assert len(selected)==2
-    ranges[isa]={}
-    for pair,rr in rows.items():
-        out={}
-        for k,times in rr.items():
-            signs=[times[h]['direction'] for h in selected];out[k]=dict(percent=sorted(times[h]['percent'] for h in selected),direction=signs[0] if len(set(signs))==1 else 0)
-        ranges[isa][pair]=out
-(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=spec,hosts=hosts,per_isa=ranges),indent=2)+'\n')
+    hh=[n for n,v in hosts.items() if v['isa']==isa];assert len(hh)==2
+    for pair,rows in data.items():
+        rr={}
+        for key,vs in rows.items():
+            values=[vs[n] for n in hh];dirs={v['sign'] for v in values};rr[key]=dict(direction=dirs.pop() if len(dirs)==1 else 0,percent=sorted(v['median'] for v in values))
+        out.setdefault(isa,{})[pair]=dict(rows=rr,gains=[k for k,v in rr.items() if v['direction']==1],losses={k:v['percent'] for k,v in rr.items() if v['direction']==-1})
+(p/'decision.json').write_text(json.dumps(dict(complete=True,run=run,source=s,hosts=hosts,results=out),indent=2)+'\n')
+
