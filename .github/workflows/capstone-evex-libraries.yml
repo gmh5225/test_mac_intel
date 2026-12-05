@@ -1,7 +1,7 @@
-name: Measure public output selection on the existing non-scan edge with callback-observable storage on complete PE and SIMD programs
+name: Measure full-decoder misses and retired virtual instructions by function on actual libmvec, JPEG and CPython inputs
 on:
   push:
-    branches: [codex/public-cold-edge-programs]
+    branches: [codex/real-simd-costs]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,6 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -57,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-cold-edge-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: real-simd-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
