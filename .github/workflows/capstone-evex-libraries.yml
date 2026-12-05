@@ -1,7 +1,7 @@
-name: Measure packed public scalar and vector scans without outlining the private batch reader on real binaries and 33 million guarded prefix and length cases
+name: Remeasure the identical packed reader after preserving the corpus mapping across the completed scalar and vector differential checks
 on:
   push:
-    branches: [codex/packed-inline-programs]
+    branches: [codex/packed-reader-throughput]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: packed-inline-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: packed-reader-throughput-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

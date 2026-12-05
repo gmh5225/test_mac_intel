@@ -91,9 +91,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             run('clang++','-O2','-std=c++17','-I',base/'include',r/'scan-vectors.cpp','-ldl','-o',w/'scan-vectors')
             save('vector-guard',int(get(w/'scan-vectors',w/'entry.so',so)))
             run('clang++','-O2','-std=c++17','-I',base/'include',r/'scan-all-ops.cpp','-ldl','-o',w/'scan-all-ops')
-            cases=int(get(w/'scan-all-ops',w/'entry.so',so))
-            assert cases==33030144
-            save('scan-guards',dict(cases=cases))
+            guard_count=int(get(w/'scan-all-ops',w/'entry.so',so))
+            assert guard_count==33030144
+            save('scan-guards',dict(cases=guard_count))
 
         # Count only the tested API's call. The semantic reference follows it.
         core=base/'cs.c';old=core.read_bytes();mark=b'MCInst_InitX86(&mci);';assert old.count(mark)==1
