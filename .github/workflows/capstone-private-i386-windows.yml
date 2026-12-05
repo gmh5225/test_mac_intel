@@ -1,7 +1,7 @@
-name: Verify absolute offset operands and their build gate across 31 native configurations
+name: Exercise matched semantic records for PE32 accumulator offsets on 31 native library configurations
 on:
   push:
-    branches: [codex/moffs-portable-builds]
+    branches: [codex/moffs-matrix-records]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: moffs-portable-builds-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: moffs-matrix-records-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

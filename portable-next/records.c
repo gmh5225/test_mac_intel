@@ -82,7 +82,7 @@ int main(void)
             for(unsigned byte=0;byte<8;++byte)raw[hlen+byte]=(uint8_t)((byte&4?~offset:offset) >> ((byte&3)*8));
             for(unsigned span=0;span<=9;++span){
                 const uint8_t *cursor=raw;size_t size=span==9?sizeof(raw):hlen+span;
-				uint64_t address = UINT64_MAX - (m * 53u + mr);
+				uint64_t address = UINT64_MAX - (m * 53u + op + j);
 				cs_insn i; cs_detail detail;
 				memset(&i, 0, sizeof(i)); memset(&detail, 0, sizeof(detail));
 				i.detail = detail_on ? &detail : NULL;
