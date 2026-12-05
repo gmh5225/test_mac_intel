@@ -1,7 +1,7 @@
-name: Check both AT&T address writer signatures against production on four source-built NeverD hosts
+name: Measure x86 SIMD records with the source-built NeverD decoder on held-out PE32 functions and all configured architectures
 on:
   push:
-    branches: [codex/product-att-address]
+    branches: [codex/product-pe32-simd]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: fa2b00a6c49d810a959ffba98e58e13a141f0103
+          ref: 26322de15a244edd17482f6c4c99e6e8b5c08b81
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -51,6 +51,8 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/capstone-product-venv"
           "$RUNNER_TEMP/capstone-product-venv/bin/python" -m pip install pyelftools==0.32 zstandard==0.23.0
+      - name: Locate the COFF package extractor
+        run: command -v 7zz || command -v 7z || (sudo apt-get update && sudo apt-get install -y 7zip)
       - name: Check timing modules before the LLVM build
         run: |
           cd capstone-product
@@ -81,6 +83,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: product-att-address-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: product-pe32-simd-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

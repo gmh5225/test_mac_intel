@@ -1,0 +1,115 @@
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 569fdb1f7c5c50d7f120ee482512a7747a6c45d2..77354bd85d82c172ec7bf22bd101839db46b1dc6 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -564,15 +564,15 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.disp = imm;
+ 		if (imm < 0) {
+-			SStream_concat(
++			X86_ATT_appendAddress(
+ 				O, "0x%" PRIx64,
+ 				arch_masks[x86_get_bit_mode(MI->csh->mode)] &
+-					imm);
++					(uint64_t)imm);
+ 		} else {
+ 			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "0x%" PRIx64, imm);
++				X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+ 			else
+-				SStream_concat(O, "%" PRIu64, imm);
++				X86_ATT_appendAddress(O, "%" PRIu64, (uint64_t)imm);
+ 		}
+ 	}
+ 
+@@ -640,12 +640,12 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
+ 			MCOperand_getImm(Op), MI->imm_size);
+ 
+ 		if (imm < 0) {
+-			SStream_concat(O, "0x%" PRIx64, imm);
++			X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+ 		} else {
+ 			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "0x%" PRIx64, imm);
++				X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+ 			else
+-				SStream_concat(O, "%" PRIu64, imm);
++				X86_ATT_appendAddress(O, "%" PRIu64, (uint64_t)imm);
+ 		}
+ 		if (detail_is_set(MI)) {
+ 			MI->flat_insn->detail->x86
+@@ -937,17 +937,17 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 			} else {
+ 				// only immediate as address of memory
+ 				if (DispVal < 0) {
+-					SStream_concat(O, "0x%" PRIx64,
++					X86_ATT_appendAddress(O, "0x%" PRIx64,
+ 						       x86_get_address_mask(
+ 							       MI->csh->mode) &
+-							       DispVal);
++							       (uint64_t)DispVal);
+ 				} else {
+ 					if (DispVal > HEX_THRESHOLD)
+-						SStream_concat(O, "0x%" PRIx64,
+-							       DispVal);
++						X86_ATT_appendAddress(O, "0x%" PRIx64,
++							       (uint64_t)DispVal);
+ 					else
+-						SStream_concat(O, "%" PRIu64,
+-							       DispVal);
++						X86_ATT_appendAddress(O, "%" PRIu64,
++							       (uint64_t)DispVal);
+ 				}
+ 			}
+ 		}
+diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
+index 2743b6f95259a81943191e6cc92b0cf510510cf2..a020e51eb47807ccbd05f1584a514b4fcbe4d539 100644
+--- a/arch/X86/X86ATTRegisterOutput.c
++++ b/arch/X86/X86ATTRegisterOutput.c
+@@ -1,6 +1,7 @@
+ /* Capstone Disassembly Engine */
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
++#include <stdarg.h>
+ #include "../../cs_priv.h"
+ #include "X86InstPrinterCommon.h"
+ 
+@@ -27,3 +28,22 @@ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *nam
+ 	}
+ 	SStream_concat(stream, format, name);
+ }
++
++#ifdef __ELF__
++__attribute__((section(".cs_x86_att_address_text")))
++#endif
++void X86_ATT_appendAddress(SStream *stream, const char *format, ...)
++{
++	va_list ap;
++	va_start(ap, format);
++	uint64_t value = va_arg(ap, uint64_t);
++	va_end(ap);
++	/* The caller supplies either the decimal or 0x-prefixed address
++	 * format. Custom formatters receive that original format and value. */
++	if (cs_vsnprintf != cs_default_vsnprintf)
++		SStream_concat(stream, format, value);
++	else if (format[0] == '0')
++		SStream_concat_hex64(stream, value, false);
++	else
++		SStream_concat_dec64(stream, value, false);
++}
+diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
+index 8906083978c8cca22640085568ac2fdb6a7b6b12..fdebb3a54b11141c6577e67e03d8219dedc9109a 100644
+--- a/arch/X86/X86InstPrinterCommon.h
++++ b/arch/X86/X86InstPrinterCommon.h
+@@ -13,8 +13,11 @@
+ CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
+ 					      const char *format,
+ 					      const char *name);
++CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format,
++					     ...);
+ #else
+ #define X86_ATT_appendRegister SStream_concat
++#define X86_ATT_appendAddress SStream_concat
+ #endif
+ 
+ static inline uint64_t X86_relativeBranchTarget(cs_mode mode, uint64_t address,

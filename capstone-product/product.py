@@ -56,7 +56,12 @@ try:
         cases.append(dict(name=label,selector=3,path=str(f),intervals=str(ix),text_sha256=record['text']))
     import kernel_inputs
     kernels=kernel_inputs.prepare(r,w,command);cases.extend(kernels)
-    assert len({c['name'] for c in cases})==len(cases)==28;save('inputs',{c['name']:c['text_sha256'] for c in cases})
+    from pe_vectors import prepare as jpeg_pe32
+    dll=jpeg_pe32(w,json.loads((r/'pe-inputs.json').read_bytes()))
+    save('windows-simd',dll)
+    for name in dll['sets']:
+        cases.append(dict(name=name,selector=32,path=str(w/'libjpeg-pe32.text'),intervals=str(w/(name+'.tsv')),text_sha256=dll['text']))
+    assert len({c['name'] for c in cases})==len(cases)==30;save('inputs',{c['name']:c['text_sha256'] for c in cases})
     shutil.copyfile(r/'product-records.cpp',nd/'capstone-product.cpp');shutil.copyfile(r/'public-route.cpp',nd/'capstone-public.cpp')
     with (nd/'CMakeLists.txt').open('a') as f:
         template=(r/'reference.cmake').read_text()
@@ -104,8 +109,8 @@ try:
         save('images',images)
         assert set(expected[stage])<=set(changed),(stage,changed)
         assert set(changed)==set(expected[stage]), (stage,changed)
-        if stage=='fixed':context_objects=objects
-        if stage=='selected':
+        if stage=='address':context_objects=objects
+        if stage=='combined':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
             save('dispatch-objects',incremental)
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
@@ -118,7 +123,7 @@ try:
                 v=list(map(int,get(prod,*arg).split()));q=list(map(int,get(ref,*arg,env=dict(os.environ,VERIFY_PUBLIC_TEXT=str(int(need)))).split()))
                 assert len(v)==len(q)==5 and v[1]>0 and v[1:]==q[1:],(stage,key,v,q)
                 rows[key]=v[1:]
-        assert len(rows)==117
+        assert len(rows)==129
         if stage!='base':assert rows==counts['base']
         counts[stage]=rows;save('records',counts)
     isa=platform.machine()
@@ -141,6 +146,9 @@ try:
         views['cpython-pe32']=(0,1,2,4,5)
         formatted={name:(1,2,4,5) for name in ('putty-32-0.85','cpython-pe32','jpeg-avx2-i386','libmvec-amd64')}
         formatted.update({name:(1,2) for name in ('arm-ls','arm64-ls','ppc64el-ls','mips64el-ls','riscv64-ls')})
+        for name in dll['sets']:
+            views[name]=(0,1,2,4,5)
+            formatted[name]=(1,2,4,5)
         for program,rows in [('product',views),('reference',formatted)]:
             fixed=FixedProgram(w,program,save,stages)
             for c in cases:
@@ -158,7 +166,7 @@ try:
                     print('completed workload',key,len(scores),flush=True)
     else:
         assert isa=='aarch64' and len({v['archive'] for v in images.values()})==1 and all(not v['changed'] for v in images.values())
-    save('complete',dict(complete=True,source=m,llvm=llvm,isa=isa,records=len(rows),samples=len(cases),tests=len(tests),skipped=tests_by_stage,images=images,timed=len(scores)))
+    save('complete',dict(complete=True,source=m,llvm=llvm,isa=isa,records=len(counts['base']),samples=len(cases),tests=len(tests),skipped=tests_by_stage,images=images,timed=len(scores)))
 finally:
     size=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=size))
 
