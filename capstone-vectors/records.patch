@@ -1,249 +1,149 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..396b0162187f5799caa200c2f9f08d0d7f5acf16 100644
+index 724cfb882cba1228c99f0835db15f8ca52edd2c7..5455ff6539234482553388038428a7075ccee3a6 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1299,7 +1299,7 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-     else()
-         set(capstone_x86_readers ${capstone_x86_memory32} ${capstone_x86_scan})
+@@ -1218,6 +1218,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         endif()
+         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
++        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND NOT CAPSTONE_X86_ATT_DISABLE)
++            set(capstone_selected_public_entry ON)
++            target_compile_definitions(capstone_build_settings INTERFACE
++                "$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_ITER_ENTRY>")
++        endif()
+         # Two-register 0F output improves PE32 on the mixed Linux x86-64 build.
+         set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ESCAPED_GPR_OUTPUT>")
+@@ -1313,6 +1318,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
      endif()
--    add_library(capstone_x86_native OBJECT ${capstone_x86_readers} arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
-+    add_library(capstone_x86_native OBJECT ${capstone_x86_readers} arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c arch/X86/X86EscapedGpr64.c)
-     if(capstone_vex3_memory_output)
-         # The memory fallback forwards both VEX2 and VEX3 register encodings.
-         set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
-diff --git a/Makefile b/Makefile
-index d239c83d56912b6b7ccf533cdca1180a8842eb97..8360fd63a787bed7004a88b1231d42286e66a9d0 100644
---- a/Makefile
-+++ b/Makefile
-@@ -314,7 +314,7 @@ endif
- 	LIBOBJ_X86 += $(OBJDIR)/arch/X86/X86VectorOutput.o
- 	LIBOBJ_X86 += $(OBJDIR)/arch/X86/X86EvexScan.o
- 	LIBOBJ_X86 += $(OBJDIR)/arch/X86/X86EvexMemoryOutput.o
--	LIBOBJ_X86_STATIC_OUTPUT = $(OBJDIR)/arch/X86/X86Vex32Output.o $(OBJDIR)/arch/X86/X86Sse64Output.o $(OBJDIR)/arch/X86/X86MemoryFallback32.o $(OBJDIR)/arch/X86/X86BatchScan.o $(OBJDIR)/arch/X86/X86VectorFallback64.o $(OBJDIR)/arch/X86/X86VexRegisterImmediate.o $(OBJDIR)/arch/X86/X86PlainEvexOutput.o $(OBJDIR)/arch/X86/X86RegisterFallback32.o
-+	LIBOBJ_X86_STATIC_OUTPUT = $(OBJDIR)/arch/X86/X86Vex32Output.o $(OBJDIR)/arch/X86/X86Sse64Output.o $(OBJDIR)/arch/X86/X86MemoryFallback32.o $(OBJDIR)/arch/X86/X86BatchScan.o $(OBJDIR)/arch/X86/X86VectorFallback64.o $(OBJDIR)/arch/X86/X86VexRegisterImmediate.o $(OBJDIR)/arch/X86/X86PlainEvexOutput.o $(OBJDIR)/arch/X86/X86RegisterFallback32.o $(OBJDIR)/arch/X86/X86EscapedGpr64.o
- ifeq ($(sort $(CAPSTONE_ARCHS)),x86)
- 	LIBOBJ_X86_STATIC_OUTPUT += $(OBJDIR)/arch/X86/X86PublicOutput.o
- else ifeq ($(MIXED_STORAGE_TARGET):$(CAPSTONE_STATIC):$(CAPSTONE_SHARED):$(CAPSTONE_DIET):$(CAPSTONE_X86_REDUCE),macos:yes:no:no:no)
-diff --git a/arch/X86/X86EscapedGpr64.c b/arch/X86/X86EscapedGpr64.c
-new file mode 100644
-index 0000000000000000000000000000000000000000..ca4d9db6b3d90c15138fe09d35b396431ed5b27b
---- /dev/null
-+++ b/arch/X86/X86EscapedGpr64.c
-@@ -0,0 +1,40 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#ifdef CAPSTONE_HAS_X86
-+/* Keep uncommon register output outside the fixed-width iterator sections. */
-+#if defined(__ELF__) && defined(__clang__)
-+#pragma clang section text = ".cs_x86_escaped_gpr64_text" rodata = \
-+	".cs_x86_escaped_gpr64_rodata"
-+#endif
-+#include "../../cs_priv.h"
-+#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
-+	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-+	!defined(_WIN32_WCE)
-+#include "X86OutputOptions.h"
-+#include "../../cs_disasm_internal.h"
-+#include "X86SimpleOutput.h"
-+#include "X86GenSimpleOutput.inc"
-+#include "X86ExtendRegisterOutput.h"
-+#include "X86GenEscapedGpr64.inc"
-+#include "X86EscapedRegisterOutput.h"
-+
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+X86_decodeEscapedGpr64(cs_struct *handle, const uint8_t *code, size_t size,
-+		       cs_insn *insn, uint16_t *insn_size, bool batch)
-+{
-+	const uint8_t rex = (code[0] & 0xf0) == 0x40 ? code[0] : 0;
-+	const unsigned length = 3 + (rex != 0);
-+	if (size >= length && code[length - 3] == 0x0f &&
-+	    writeEscapedGprPair(handle, code, length, rex, insn, insn_size))
-+		return true;
-+#if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && \
-+	defined(__x86_64__)
-+	return cs_decode_full_insn_body(handle, code, size, insn, insn_size, batch);
-+#else
-+	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
-+#endif
-+}
-+#endif
-+#endif
-diff --git a/arch/X86/X86GenEscapedGpr64.inc b/arch/X86/X86GenEscapedGpr64.inc
-new file mode 100644
-index 0000000000000000000000000000000000000000..05022f72fef68302e6f24ee404f697c6e4a5eaa6
---- /dev/null
-+++ b/arch/X86/X86GenEscapedGpr64.inc
-@@ -0,0 +1,99 @@
-+/* Generated by x86_simple_output.cpp --escaped-gpr64. */
-+static const struct X86SimpleOutput x86_escaped_gpr_rows[] = {
-+	{ 0 },
-+	{ 325, "lar", "", .flags = UINT64_C(8), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 353, "lsl", "", .flags = UINT64_C(8), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 510, "nop", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 8, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 1 } } },
-+	{ 101, "cmovo", "", .flags = UINT64_C(8589934592), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 96, "cmovno", "", .flags = UINT64_C(8589934592), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 82, "cmovb", "", .flags = UINT64_C(137438953472), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 81, "cmovae", "", .flags = UINT64_C(137438953472), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 86, "cmove", "", .flags = UINT64_C(34359738368), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 94, "cmovne", "", .flags = UINT64_C(34359738368), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 83, "cmovbe", "", .flags = UINT64_C(171798691840), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 80, "cmova", "", .flags = UINT64_C(171798691840), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 104, "cmovs", "", .flags = UINT64_C(17179869184), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 100, "cmovns", "", .flags = UINT64_C(17179869184), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 102, "cmovp", "", .flags = UINT64_C(68719476736), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 97, "cmovnp", "", .flags = UINT64_C(68719476736), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 90, "cmovl", "", .flags = UINT64_C(25769803776), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 89, "cmovge", "", .flags = UINT64_C(25769803776), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 91, "cmovle", "", .flags = UINT64_C(60129542144), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 88, "cmovg", "", .flags = UINT64_C(60129542144), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 57, "bt", "", .flags = UINT64_C(29686813949954), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 1 } } },
-+	{ 60, "bts", "", .flags = UINT64_C(29686813949954), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
-+	{ 228, "imul", "", .flags = UINT64_C(30786325577766), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
-+	{ 114, "cmpxchg", "", .flags = UINT64_C(63), .reads = { 19, 0, 0, 0 }, .writes = { 19, 25, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 2, 0, 2, 8, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
-+	{ 59, "btr", "", .flags = UINT64_C(29686813949954), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
-+	{ 747, "ud1", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 8, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 1 } } },
-+	{ 58, "btc", "", .flags = UINT64_C(29686813949954), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
-+	{ 54, "bsf", "", .flags = UINT64_C(64871186038792), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 55, "bsr", "", .flags = UINT64_C(64871186038792), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 1491, "xadd", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 3 } } },
-+	{ 510, "nop", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 8, 2, 0, 0, { { 0, 8, 1 }, { 0, 8, 1 } } },
-+	{ 101, "cmovo", "", .flags = UINT64_C(8589934592), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 96, "cmovno", "", .flags = UINT64_C(8589934592), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 82, "cmovb", "", .flags = UINT64_C(137438953472), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 81, "cmovae", "", .flags = UINT64_C(137438953472), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 86, "cmove", "", .flags = UINT64_C(34359738368), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 94, "cmovne", "", .flags = UINT64_C(34359738368), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 83, "cmovbe", "", .flags = UINT64_C(171798691840), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 80, "cmova", "", .flags = UINT64_C(171798691840), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 104, "cmovs", "", .flags = UINT64_C(17179869184), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 100, "cmovns", "", .flags = UINT64_C(17179869184), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 102, "cmovp", "", .flags = UINT64_C(68719476736), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 97, "cmovnp", "", .flags = UINT64_C(68719476736), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 90, "cmovl", "", .flags = UINT64_C(25769803776), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 89, "cmovge", "", .flags = UINT64_C(25769803776), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 91, "cmovle", "", .flags = UINT64_C(60129542144), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 88, "cmovg", "", .flags = UINT64_C(60129542144), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 1055, "vmread", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 6, 128, 145, 0 }, .read_count = 0, 0, 3, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 1063, "vmwrite", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 6, 128, 145, 0 }, .read_count = 0, 0, 3, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 57, "bt", "", .flags = UINT64_C(29686813949954), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 8, 1 }, { 0, 8, 1 } } },
-+	{ 60, "bts", "", .flags = UINT64_C(29686813949954), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 8, 3 }, { 0, 8, 1 } } },
-+	{ 228, "imul", "", .flags = UINT64_C(30786325577766), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 8, 3 }, { 0, 8, 1 } } },
-+	{ 114, "cmpxchg", "", .flags = UINT64_C(63), .reads = { 35, 0, 0, 0 }, .writes = { 35, 25, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 2, 0, 2, 8, 2, 0, 0, { { 0, 8, 3 }, { 0, 8, 1 } } },
-+	{ 59, "btr", "", .flags = UINT64_C(29686813949954), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 8, 3 }, { 0, 8, 1 } } },
-+	{ 58, "btc", "", .flags = UINT64_C(29686813949954), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 8, 3 }, { 0, 8, 1 } } },
-+	{ 54, "bsf", "", .flags = UINT64_C(64871186038792), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 55, "bsr", "", .flags = UINT64_C(64871186038792), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 8, 1 } } },
-+	{ 1491, "xadd", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 8, 2, 0, 0, { { 0, 8, 3 }, { 0, 8, 3 } } },
-+};
-+static const uint8_t x86_escaped_gpr_plans[2][256] = {
-+	{
-+		0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 131, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 148, 0, 0, 0, 0, 0, 0, 0, 149, 0, 0, 0, 22,
-+		0, 151, 0, 152, 0, 0, 0, 0, 0, 25, 0, 154, 27, 28, 0, 0,
-+		0, 157, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	},
-+	{
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 158, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 175, 48, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 177, 0, 0, 0, 0, 0, 0, 0, 178, 0, 0, 0, 51,
-+		0, 180, 0, 181, 0, 0, 0, 0, 0, 0, 0, 182, 55, 56, 0, 0,
-+		0, 185, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	},
-+};
-diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
-index 49bcf5797872ceebe1f70408312a1ff445e9b35d..79ae6a7b7b8e03c7b36d91a12406de9e7b594d6f 100644
---- a/arch/X86/X86OutputOptions.h
-+++ b/arch/X86/X86OutputOptions.h
-@@ -35,6 +35,11 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 			cs_insn *insn, uint16_t *insn_size, bool batch);
- 
-+/* Complete the remaining register-direct 0F forms or enter the full decoder. */
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+X86_decodeEscapedGpr64(cs_struct *handle, const uint8_t *code, size_t size,
-+		       cs_insn *insn, uint16_t *insn_size, bool batch);
-+
- /* Keep the mode, option and callback checks in a single short-circuit chain
-  * in both instantiations of the scalar writer. */
- #define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
-diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 683192191a1a9c203946de50cbcc4f8342365eda..f90d917a0b830eeae87fe4a512ecf95ee05d8a3b 100644
---- a/arch/X86/X86VectorFallback64.c
-+++ b/arch/X86/X86VectorFallback64.c
-@@ -285,10 +285,12 @@ fallback:
- 	 * EVEX register-rounding override can decline before that writer. */
- 	if (!(size >= 6 && code[0] == 0x62 && code[5] >= 0xc0 &&
- 	      (code[3] & 0x10)))
--		return cs_decode_full_insn_body(handle, code, size, insn,
--						insn_size, batch);
--#endif
-+		return X86_decodeEscapedGpr64(handle, code, size, insn,
-+					     insn_size, batch);
- 	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
-+#else
-+	return X86_decodeEscapedGpr64(handle, code, size, insn, insn_size, batch);
-+#endif
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
++    if(capstone_selected_public_entry)
++        target_sources(capstone INTERFACE
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
++    endif()
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+     if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
+        (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..5471197dfa77c9deee59ff7422ab3b8ce2520e2b 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3811,6 +3811,27 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 	return true;
  }
+ 
++#ifdef CAPSTONE_X86_PUBLIC_ITER_ENTRY
++CAPSTONE_INTERNAL X86_DECODE_ALIGN bool
++X86_disasmIterGeneric(csh ud, const uint8_t **code, size_t *size,
++		      uint64_t *address, cs_insn *insn)
++{
++	return cs_disasm_iter_core(ud, code, size, address, insn);
++}
++
++__attribute__((section(".cs_x86_public_iterator_entry")))
++CAPSTONE_EXPORT bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code,
++						 size_t *size, uint64_t *address,
++						 cs_insn *insn)
++{
++	if (!ud || !*size)
++		return false;
++	if (!*code)
++		return X86_disasmIterGeneric(ud, code, size, address, insn);
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	return handle->public_iterator(ud, code, size, address, insn);
++}
++#else
+ CAPSTONE_EXPORT
+ X86_DECODE_ALIGN
+ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+@@ -3818,6 +3839,7 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ {
+ 	return cs_disasm_iter_core(ud, code, size, address, insn);
+ }
++#endif
+ 
+ X86_DECODE_ALIGN
+ CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
+diff --git a/arch/X86/X86ScanAdapter.h b/arch/X86/X86ScanAdapter.h
+index 246ee26c5e59641cbc24258ca5783fb559bf1d4d..4ef3223efd38fc0a153e158b53d9efe0b992ced8 100644
+--- a/arch/X86/X86ScanAdapter.h
++++ b/arch/X86/X86ScanAdapter.h
+@@ -15,6 +15,11 @@ typedef struct X86ScanBatchResult {
+ 	size_t bytes;
+ } X86ScanBatchResult;
+ 
++#ifdef CAPSTONE_X86_PUBLIC_ITER_ENTRY
++bool X86_disasmIterGeneric(csh handle, const uint8_t **code, size_t *size,
++			   uint64_t *address, cs_insn *insn);
++#endif
++
+ /* Private static-link classification entry. Requires an x86 handle with text,
+  * detail and skip-data disabled. Writes (public_id << 8) | length for a
+  * contiguous validated prefix, stopping at invalid input or output capacity.
+diff --git a/cs.c b/cs.c
+index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..cae6a4bc8b010183b03f48c1ae57d6e4fd733266 100644
+--- a/cs.c
++++ b/cs.c
+@@ -856,7 +856,7 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
+ 	}
+ }
+ 
+-#ifdef CS_X86_SHARED_ITERATOR
++#if defined(CS_X86_SHARED_ITERATOR) || defined(CAPSTONE_X86_PUBLIC_ITER_ENTRY)
+ static void select_iter_record(cs_struct *handle);
+ #else
+ #define select_iter_record(handle) ((void)0)
+@@ -983,8 +983,26 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
  #endif
+ 
+ #include "cs_disasm_internal.h"
++#ifdef CAPSTONE_X86_PUBLIC_ITER_ENTRY
++#include "arch/X86/X86ScanAdapter.h"
++#endif
+ 
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CAPSTONE_X86_PUBLIC_ITER_ENTRY
++/* The selected iterator owns the complete public cursor and detail policy.
++ * Each record writer still checks the current callbacks and printer options. */
++static void select_iter_record(cs_struct *handle)
++{
++	handle->public_iterator = X86_disasmIterGeneric;
++	if (handle->arch != CS_ARCH_X86 || handle->no_text ||
++	    (handle->syntax != CS_OPT_SYNTAX_DEFAULT &&
++	     handle->syntax != CS_OPT_SYNTAX_INTEL))
++		return;
++	if (handle->mode == CS_MODE_32)
++		handle->public_iterator = X86_disasmIter32;
++	else if (handle->mode == CS_MODE_64)
++		handle->public_iterator = X86_disasmIterText;
++}
++#elif defined(CS_X86_SHARED_ITERATOR)
+ /* The public iterator uses the same output route until an option changes.
+  * The record reader owns operand checks and the iterator owns cursor updates. */
+ static void select_iter_record(cs_struct *handle)
+@@ -1574,7 +1592,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
+ 		return CS_ERR_ARCH;
+ 
+ 	const cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
+-#ifdef CS_X86_SHARED_ITERATOR
++#if defined(CS_X86_SHARED_ITERATOR) || defined(CAPSTONE_X86_PUBLIC_ITER_ENTRY)
+ 	if (result == CS_ERR_OK && (type == CS_OPT_MODE || type == CS_OPT_SYNTAX))
+ 		select_iter_record(handle);
  #endif
-diff --git a/xcode/Capstone.xcodeproj/project.pbxproj b/xcode/Capstone.xcodeproj/project.pbxproj
-index 6723d78856dfea092f0183f471a2f5135ea42768..c988ec620fc2958378f854672a9beddf3ec1daea 100644
---- a/xcode/Capstone.xcodeproj/project.pbxproj
-+++ b/xcode/Capstone.xcodeproj/project.pbxproj
-@@ -239,6 +239,7 @@
- 		5816C41E14374534B361EF32 /* X86VexRegisterImmediate.c in Sources */ = {isa = PBXBuildFile; fileRef = 029632200F114D2F98A08CA9 /* X86VexRegisterImmediate.c */; };
- 		A9B7FA0C9D8900A243394458 /* X86PlainEvexOutput.c in Sources */ = {isa = PBXBuildFile; fileRef = 98D1A958BA441848EAB1CA5B /* X86PlainEvexOutput.c */; };
- 		70ABBD7F903AC493B372F180 /* X86RegisterFallback32.c in Sources */ = {isa = PBXBuildFile; fileRef = 5F8735EB17DC98F7973339F7 /* X86RegisterFallback32.c */; };
-+		F1ED1640BCCF9B4D5AF3E33B /* X86EscapedGpr64.c in Sources */ = {isa = PBXBuildFile; fileRef = 915335530993A8382FD0602F /* X86EscapedGpr64.c */; };
- 		3A53497911EC12DEB29E66FC /* X86MemoryFallback32.c in Sources */ = {isa = PBXBuildFile; fileRef = BFEEA2C504515B50A3D06B29 /* X86MemoryFallback32.c */; };
- 		F74BC2F8F26F7C2681921DB9 /* X86ImmediateOutput.c in Sources */ = {isa = PBXBuildFile; fileRef = 526314BBC39C6A88358C1D66 /* X86ImmediateOutput.c */; };
- 		DFEE6EAA73DBA4D92B9766AB /* X86MemoryOutput.c in Sources */ = {isa = PBXBuildFile; fileRef = A6FC550DD32C687728F80D7F /* X86MemoryOutput.c */; };
-@@ -536,6 +537,7 @@
- 		029632200F114D2F98A08CA9 /* X86VexRegisterImmediate.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = X86VexRegisterImmediate.c; sourceTree = "<group>"; };
- 		98D1A958BA441848EAB1CA5B /* X86PlainEvexOutput.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = X86PlainEvexOutput.c; sourceTree = "<group>"; };
- 		5F8735EB17DC98F7973339F7 /* X86RegisterFallback32.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = X86RegisterFallback32.c; sourceTree = "<group>"; };
-+		915335530993A8382FD0602F /* X86EscapedGpr64.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = X86EscapedGpr64.c; sourceTree = "<group>"; };
- 		BFEEA2C504515B50A3D06B29 /* X86MemoryFallback32.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = X86MemoryFallback32.c; sourceTree = "<group>"; };
- 		526314BBC39C6A88358C1D66 /* X86ImmediateOutput.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = X86ImmediateOutput.c; sourceTree = "<group>"; };
- 		A6FC550DD32C687728F80D7F /* X86MemoryOutput.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = X86MemoryOutput.c; sourceTree = "<group>"; };
-@@ -1025,6 +1027,7 @@
- 				029632200F114D2F98A08CA9 /* X86VexRegisterImmediate.c */,
- 				98D1A958BA441848EAB1CA5B /* X86PlainEvexOutput.c */,
- 				5F8735EB17DC98F7973339F7 /* X86RegisterFallback32.c */,
-+				915335530993A8382FD0602F /* X86EscapedGpr64.c */,
- 				BFEEA2C504515B50A3D06B29 /* X86MemoryFallback32.c */,
- 				526314BBC39C6A88358C1D66 /* X86ImmediateOutput.c */,
- 				A6FC550DD32C687728F80D7F /* X86MemoryOutput.c */,
-@@ -1798,6 +1801,7 @@
- 				5816C41E14374534B361EF32 /* X86VexRegisterImmediate.c in Sources */,
- 				A9B7FA0C9D8900A243394458 /* X86PlainEvexOutput.c in Sources */,
- 				70ABBD7F903AC493B372F180 /* X86RegisterFallback32.c in Sources */,
-+				F1ED1640BCCF9B4D5AF3E33B /* X86EscapedGpr64.c in Sources */,
- 				3A53497911EC12DEB29E66FC /* X86MemoryFallback32.c in Sources */,
- 				F74BC2F8F26F7C2681921DB9 /* X86ImmediateOutput.c in Sources */,
- 				DFEE6EAA73DBA4D92B9766AB /* X86MemoryOutput.c in Sources */,
+diff --git a/cs_priv.h b/cs_priv.h
+index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..c711e78fc5c3c8cec2289957e0ec2a95ccceceae 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -165,6 +165,9 @@ struct cs_struct {
+ 	void *x86_scan_adapter_data;
+ 	cs_mode x86_scan_adapter_mode;
+ #endif
++#ifdef CAPSTONE_X86_PUBLIC_ITER_ENTRY
++	bool (*public_iterator)(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
++#endif
+ };
+ 
+ #define MAX_ARCH CS_ARCH_MAX

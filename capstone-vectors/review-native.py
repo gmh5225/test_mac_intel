@@ -1,21 +1,22 @@
 from pathlib import Path
-from collections import Counter
-import json
+import json,statistics
 p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());s=rd(p/'source.json');r=rd(p/'native-run.json');assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};previous=None
+def compare(b,a,c):
+    vals=[];sg=[]
+    for old in ('','-copy'):
+        for new in ('','-copy'):
+            for i in (0,1):
+                v=sorted(100*(x[a+old][i]/x[c+new][i]-1) for x in b);assert len(v)==15
+                vals.append(statistics.median(v));sg.append(1 if v[3]>0 else -1 if v[-4]<0 else 0)
+    return dict(percent=round(statistics.median(vals),3),direction=sg[0] if len(set(sg))==1 else 0)
+hosts={};paired={}
 for h in sorted((p/'native').iterdir()):
-    c=rd(h/'complete.json');assert c['complete'] and c['source']==s and c['modules']==11 and rd(h/'cleanup.json')['removed']
-    by={k:rd(h/('counts-'+k+'.json')) for k in s};assert previous is None or previous==by;previous=by;hosts[h.name]=dict(images=c['images'],cleanup=rd(h/'cleanup.json'))
-assert len(hosts)==2
-keys={k:set(v) for k,v in by.items()};assert all(x==keys['base'] and len(x)==22 for x in keys.values())
-totals={};classes={};modes={}
-for tag,rows in by.items():
-    hist=Counter();modes[tag]={}
-    for k,z in rows.items():
-        if not k.endswith('/1'):continue
-        both=rows[k[:-1]+'2'];assert z['histogram']==both['histogram'] and z['total']==both['total']
-        hist.update({key:rec[1] for key,rec in z['histogram'].items()});modes[tag][k[:-2]]=sum(rec[1] for rec in z['histogram'].values())
-    totals[tag]=sum(hist.values());classes[tag]=hist
-assert totals['entry']==56086 and totals['base']==59825
-deltas={right:dict(classes[left]-classes[right]) for left,right in [('entry','bare'),('bare','segment')]}
-(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,totals=totals,converted=deltas,modules=modes),indent=2)+'\n')
+    q=rd(h/'complete.json');assert q['complete'] and q['source']==s and rd(h/'cleanup.json')['removed'] and q['transitions']['records']>0
+    tm=rd(h/'timings.json');assert len(tm)==q['workloads']==12;hs=rd(h/'counts.json');hosts[h.name]=dict(q,counts=hs,cleanup=rd(h/'cleanup.json'))
+    for k,z in tm.items():
+        pairs=[('entry/capstone','records/capstone'),('records/generic','records/capstone'),('entry/private','records/private'),('entry/generic','records/generic'),('records/iced','records/capstone')]
+        if not k.endswith('/0'):pairs.append(('records/fast','records/capstone'))
+        for a,b in pairs:paired.setdefault(a+'->'+b,{}).setdefault(k,{})[h.name]=compare(z['blocks'],a,b)
+assert len(hosts)==2 and len({json.dumps(z['counts'],sort_keys=True) for z in hosts.values()})==1
+repeated={phase:{j:[k for k,rows in tabs.items() if all(t['direction']==v for t in rows.values())] for j,v in [('gains',1),('losses',-1)]} for phase,tabs in paired.items()}
+(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,comparisons=paired,repeated=repeated),indent=2)+'\n')

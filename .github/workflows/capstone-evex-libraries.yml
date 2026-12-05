@@ -1,7 +1,7 @@
-name: Count exact avoided full decodes and compare entire reused moffs32 records across 11 PE modules
+name: Compare option-selected public iterators with the original path in the same executable on real PE32 and AMD64 programs
 on:
   push:
-    branches: [codex/pe32-moffs-counts]
+    branches: [codex/public-entry-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-moffs-counts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-entry-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

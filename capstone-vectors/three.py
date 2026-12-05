@@ -1,61 +1,76 @@
 from pathlib import Path
-from collections import defaultdict
-import hashlib,io,json,math,os,platform,random,statistics,struct,subprocess as sp,zipfile
-
+import hashlib,json,math,os,platform,random,shlex,shutil,subprocess as sp
+from fixed_program import FixedProgram
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
-    digest=lambda raw:hashlib.sha256(raw).hexdigest()
-    rd=lambda path:json.loads(path.read_bytes())
-    def run(*a):sp.run(a,check=True)
+    rd=lambda f:json.loads(f.read_bytes());sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
+    def run(*a,**kw):sp.run(a,check=True,**kw)
     def get(*a):return sp.check_output(a,text=True).strip()
-    spec=rd(r/'source.json');known=rd(r/'known-images.json');ref=rd(r/'extensions.json');domain=rd(r/'verified-domains.json')
-    blob=sp.check_output(['curl','-fsSL','--retry','4','--retry-all-errors','--max-time','160',ref['url']]);assert digest(blob)==ref['package']
-    inputs={}
-    with zipfile.ZipFile(io.BytesIO(blob)) as f:
-        for name,s in ref['modules'].items():
-            raw=f.read(name);pe=struct.unpack_from('<I',raw,60)[0];n=struct.unpack_from('<H',raw,pe+6)[0];a=pe+24+struct.unpack_from('<H',raw,pe+20)[0]
-            sec,=[i for i in range(a,a+40*n,40) if raw[i:i+8].rstrip(b'\0')==b'.text']
-            size,rva,_,pos=struct.unpack_from('<IIII',raw,sec+8);body=raw[pos:pos+size]
-            assert digest(raw)==s['file_sha256'] and digest(body)==s['text_sha256'] and len(body)==s['bytes']
-            data=w/(name+'.bin');data.write_bytes(body);inputs[name]=(data,s['base'])
-    imgs={};rows={};windows={};isa=platform.machine()
-    for tag in spec:
+    spec=rd(r/'source.json');known=rd(r/'known-images.json');img={};counts={};verified={}
+    names=('cpython-pe32','libssl3t64-i386','libmvec-amd64','putty-64-0.85')
+    data={k:cases[k+'/0'] for k in names if k+'/0' in cases}
+    if 'cpython-pe32' not in data:
+        import io,struct,zipfile
+        ref=rd(r/'extensions.json');raw=sp.check_output(['curl','-fsSL','--retry','4','--retry-all-errors','--max-time','160',ref['url']]);assert hashlib.sha256(raw).hexdigest()==ref['package']
+        q=ref['modules']['python312.dll']
+        with zipfile.ZipFile(io.BytesIO(raw)) as zp:member=zp.read('python312.dll')
+        assert hashlib.sha256(member).hexdigest()==q['file_sha256'];pe=struct.unpack_from('<I',member,60)[0];n=struct.unpack_from('<H',member,pe+6)[0];beg=pe+24+struct.unpack_from('<H',member,pe+20)[0];ent,=[k for k in range(beg,beg+n*40,40) if member[k:k+8].rstrip(bytes(1))==b'.text'];size,_,_,at=struct.unpack_from('<IIII',member,ent+8);f=w/'whole-python312.text';f.write_bytes(member[at:at+size]);assert sha(f)==q['text_sha256'] and size==q['bytes'];ix=w/'whole-python312.tsv';ix.write_text('0 %d %d\\n'%(size,q['base']));data['cpython-pe32']=(0,f,ix,'32')
+    assert set(data)==set(names),data.keys()
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'controlled-driver.cpp','-o',w/'controlled-driver.o')
+    for tag,node in spec.items():
         if tag!='base':
-            f=r/(tag+'.patch');assert digest(f.read_bytes())==spec[tag]['sha256'];run('git','-C',base,'apply','--index',f);run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        assert get('git','-C',base,'write-tree')==spec[tag]['tree']
-        exe=w/('score-'+tag);run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',exe)
-        imgs[tag]=dict(archive=digest(lib.read_bytes()),score=digest(exe.read_bytes()))
-        if tag in known:assert all(v==known[tag][k] for k,v in imgs[tag].items())
-        save('images',imgs)
-        unmodified=imgs[tag]['archive'];source=base/'cs.c';old=source.read_bytes();anchor=b'MCInst_InitX86(&mci);';assert old.count(anchor)==1
+            f=r/(tag+'.patch');assert sha(f)==node['sha256'];run('git','-C',base,'apply','--index',f);run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        assert get('git','-C',base,'write-tree')==node['tree']
+        original=sha(lib);cmd,=[q for q in rd(build/'compile_commands.json') if Path(q['file']).name=='cs.c'];args=shlex.split(cmd['command'])
+        assert ('CAPSTONE_X86_PUBLIC_ITER_ENTRY' in cmd['command'])==(tag=='records')
+        args[args.index('-o')+1]=str(w/'control.o');args[args.index(cmd['file'])]=str(r/'control.c');args+=['-I',str(base)]
+        run(*args,cwd=cmd['directory'])
+        exe=w/('score-'+tag)
+        run('clang++',w/'controlled-driver.o',w/'control.o',lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
+        img[tag]=dict(archive=original,program=sha(exe));save('images',img)
+        if tag in known:assert original==known[tag]['archive']
+        so=w/(tag+'.so');run('clang','-shared','-Wl,-Bsymbolic','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',so)
+        if tag=='records':
+            run('c++','-O2','-std=c++17','-I',base/'include',r/'transitions.cpp','-ldl','-o',w/'transitions')
+            verified[tag]=int(get(w/'transitions',w/'entry.so',so));assert verified[tag]>0
+        # Count only the tested API's call. The semantic reference follows it.
+        core=base/'cs.c';old=core.read_bytes();mark=b'MCInst_InitX86(&mci);';assert old.count(mark)==1
         try:
-            source.write_bytes(old.replace(anchor,b'extern unsigned long long full_records; ++full_records; '+anchor))
+            core.write_bytes(old.replace(mark,b'extern unsigned long long full_records; ++full_records; '+mark))
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-            prog=w/'census';run('clang++','-std=c++17','-O2','-I',base/'include',r/'census.cpp',lib,'-lm','-o',prog)
-            for name,(data,addr) in inputs.items():
-                expected=domain[name]['fixed/public'];expected=[expected['equal_bytes'],expected['accepted'],expected['rejected']]
+            exe=w/'count';run('clang++','-std=c++17','-O2','-I',base/'include',r/'route-count.cpp',w/'control.o',lib,'-lm','-o',exe)
+            rows={}
+            for name in ('cpython-pe32','libssl3t64-i386'):
+                _,f,idx,bits=data[name];assert int(bits)==32
                 for mode in (1,2):
-                    key=name+'/'+str(mode);h={};ws=[];tot=None
-                    for line in get(prog,data,str(addr),str(mode)).splitlines():
-                        if line.startswith('T '):tot=list(map(int,line[2:].split()))
-                        elif line.startswith('W '):ws.append(tuple(map(int,line[2:].split())))
-                        else:
-                            kind,direct,full,word,bucket=line.split(' ',4);assert kind=='R';h[bucket]=[int(direct),int(full),word]
-                    assert tot==expected and sum(z[0]+z[1] for z in h.values())==tot[1]
-                    rows.setdefault(tag,{})[key]=dict(total=tot,histogram=h)
-                    if tag=='scoped' and mode==1:windows[name]=ws
-            save('counts-'+tag,rows[tag])
+                    for eng in ('public','generic','private'):
+                        vals=list(map(int,get(exe,f,idx,str(mode),eng).split()))
+                        assert len(vals)==7 and vals[0]>0 and vals[1]>0 and vals[-1]==(32 if tag=='records' and eng!='generic' else 0),(tag,name,mode,eng,vals)
+                        rows[name+'/'+str(mode)+'/'+eng]=vals
+                    z=[rows[name+'/'+str(mode)+'/'+e] for e in ('public','generic','private')]
+                    assert z[0][:4]==z[1][:4]==z[2][:4]
+                    if tag=='records':assert z[0][4]==z[2][4]<z[1][4]
+                    else:assert z[0][4]==z[1][4]
+            counts[tag]=rows;save('counts',counts)
         finally:
             run('git','-C',base,'checkout-index','--force','--index','--','cs.c')
-            assert source.read_bytes()==old
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-            assert digest(lib.read_bytes())==unmodified
-    for oldtag,newtag in [('base','entry'),('entry','bare'),('bare','segment')]:
-        for k,v in rows[oldtag].items():
-            old=v['histogram'];new=rows[newtag][k]['histogram'];assert old.keys()==new.keys()
-            for key,(direct,full,_) in old.items():
-                assert sum(new[key][:2])==direct+full and new[key][1]<=full,(newtag,k,key)
-                if new[key][1]<full:
-                    op=key.split('|')[1];assert op.startswith('0f') if newtag=='entry' else op[:2] in ('a0','a1','a2','a3'),(newtag,k,key)
-                    if newtag!='entry':assert ('p' in op.split('/')[0])==(newtag=='segment'),(newtag,k,key)
-    assert all(len(v)==22 for v in rows.values())
-    save('complete',dict(complete=True,source=spec,images=imgs,iced=m['iced_revision'],modules=len(inputs)))
+            assert sha(lib)==original
+    isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});fixed=FixedProgram(w,'score',save);timings={}
+    for key,(_,f,idx,bits) in data.items():
+        for mode in (0,1,2):
+            labels=[(tag,eng,copy) for tag in ('entry','records') for eng in ('capstone','generic','private','iced','fast') if eng!='fast' or mode for copy in ('','-copy')]
+            def pick(t,n):
+                tag,eng,copy=t;v=list(map(int,get('setarch',isa,'-R',fixed.select(tag+copy),eng,str(mode),str(n),f,idx,str(bits)).split()));assert len(v)==6 and min(v[:2])>0;return v
+            first={t:pick(t,1) for t in labels};domain=first[labels[0]][2:5];assert all(v[2:5]==domain for v in first.values()),(key,mode,domain)
+            reps=max(1,math.ceil(5e6/min(v[0] for v in first.values())));truth={t:pick(t,reps)[2:] for t in labels}
+            for t,q in truth.items():
+                assert q==truth[('entry',t[1],'')] and (t[1]!='generic' or q==truth[('entry','capstone','')])
+            blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+key+str(mode))
+            for _ in range(15):
+                rng.shuffle(labels);z={}
+                for t in labels+labels[::-1]:
+                    v=pick(t,reps);assert v[2:]==truth[t];slot=z.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);slot[0]+=v[0];slot[1]+=v[1]
+                blocks.append(z)
+            timings[key+'/'+str(mode)]=dict(reps=reps,blocks=blocks);save('timings',timings)
+    save('complete',dict(complete=True,source=spec,images=img,transitions=verified,workloads=len(timings),iced=m['iced_revision']))
+
