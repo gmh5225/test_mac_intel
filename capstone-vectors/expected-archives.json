@@ -1,0 +1,12 @@
+{
+  "x86_64": {
+    "base": "e16c3604523d467a41da25e0eed13780f6426032c539ddeea111581ca37bd30a",
+    "entry": "be808eb34edf9763ce76fc42ed4ea5f60fd3ba81c34033b1ec82c78eb3a4c074",
+    "records": "19fcb4fb17a629291bf3c3966df952fc896ab2c06a0bdae4034fafc94a8a12c8"
+  },
+  "aarch64": {
+    "base": "59803d3eb60e1bf4bbc4e3506355202a0df0ddf64921bd069a8b90aecb6f2140",
+    "entry": "acf26467aced603a41fec6c35c3283e7d8efd9a3c4dc1bcbc9ab46340ed29268",
+    "records": "8eaa392c5dd511b95537ca32afc25d1f883751ad3a7ca3e1f908092f22dcbfc9"
+  }
+}
