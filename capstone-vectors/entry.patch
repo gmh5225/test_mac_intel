@@ -103,7 +103,7 @@ index 26c4c5b937712cced728eb0cb231e458fa0f5d22..c41e54a5110bd7aa3eee7945abca6d5e
  			       sizeof(insns[id]));
  		}
 diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index 3229de51acc28d61bd2718d2eb74da066abc7a5a..1c4cf5ff630354dbec16a61d664dc894d361165f 100644
+index 4632fd7c636f1c8f7e40f3fc07a712f51779daa0..d7d23f3d229c455ed661fb725361e6302369e280 100644
 --- a/arch/RISCV/RISCVInstPrinter.c
 +++ b/arch/RISCV/RISCVInstPrinter.c
 @@ -446,9 +446,9 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
@@ -998,7 +998,7 @@ index 4a7b8218ae016f601a0aab679d23a8ed7598caef..87a6578c3f3fb29e6f0188710b5e4b9d
      defined(CAPSTONE_USE_SYS_DYN_MEM) && \
  	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..bd445c896f0b67e97506e07802e88f033b5270b7 100644
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..c5a50a6ffa9ada32159813433584c9eb144a7b1e 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
 @@ -3753,7 +3753,15 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
@@ -1018,6 +1018,72 @@ index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..bd445c896f0b67e97506e07802e88f03
  #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
  #elif defined(CS_X86_SHARED_ITERATOR)
  #define CS_PUBLIC_ITER_SELECT
+@@ -3770,27 +3778,20 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ /* Keep the admitted terminal's public ID and zero alias adjustment visible
+  * through output completion. Cold helpers can take the fallback result's
+  * address without forcing terminal output through that escaped object. */
+-X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
++#if defined(X86_SHARED_PACKED_SCAN) && defined(X86_PUBLIC_MIXED_OUTPUT)
++/* The packed scan handles ordinary records before the generic scalar decoder
++ * needs a stack frame. Other builds keep their inlined scalar reader. */
++static __attribute__((noinline)) bool
++#else
++X86_DECODE_INLINE bool
++#endif
++decodeUnpackedIteratorScan(cs_struct *handle,
+ 					  const uint8_t *code, size_t size,
+ 					  cs_insn *insn, uint16_t *insn_size,
+ 					  bool batch)
+ {
+ 	unsigned instructionID = 0;
+ 	uint16_t length;
+-#ifdef X86_SHARED_PACKED_SCAN
+-	/* The public iterator owns cursor changes, retained detail and skipdata.
+-	 * A packed miss falls through to the ordinary scan, including extensions. */
+-	if (!batch && code && size && handle->insn_id == X86_get_insn_id &&
+-	    handle->disasm == X86_getInstruction) {
+-		const uint32_t word = X86_readPackedScanRecord(handle->mode, code, size);
+-		if (word) {
+-			const X86ScanResult result = { 0, word >> 8, (uint8_t)word, 0 };
+-			*insn_size = result.length;
+-			finish_x86_scan(handle, insn, &result, code, false, true);
+-			return true;
+-		}
+-	}
+-#endif
+ 	int initial = tryInitialScanResult(handle, code, size, &instructionID,
+ 					   &length, true);
+ 	if (initial == X86_SCAN_NOT_HANDLED) {
+@@ -3811,6 +3812,29 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 	return true;
+ }
+ 
++X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
++					  const uint8_t *code, size_t size,
++					  cs_insn *insn, uint16_t *insn_size,
++					  bool batch)
++{
++#ifdef X86_SHARED_PACKED_SCAN
++	/* The public iterator owns cursor changes, retained detail and skipdata.
++	 * A packed miss falls through to the ordinary scan, including extensions. */
++	if (!batch && code && size && handle->insn_id == X86_get_insn_id &&
++	    handle->disasm == X86_getInstruction) {
++		const uint32_t word = X86_readPackedScanRecord(handle->mode, code, size);
++		if (word) {
++			const X86ScanResult result = { 0, word >> 8, (uint8_t)word, 0 };
++			*insn_size = result.length;
++			finish_x86_scan(handle, insn, &result, code, false, true);
++			return true;
++		}
++	}
++#endif
++	return decodeUnpackedIteratorScan(handle, code, size, insn, insn_size,
++					  batch);
++}
++
+ CAPSTONE_EXPORT
+ X86_DECODE_ALIGN
+ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
 diff --git a/arch/X86/X86EvexScanPlan.h b/arch/X86/X86EvexScanPlan.h
 index a60fc08943443229c74837038a2bc3ae2c5a1582..615cffb72b2ca0be391c4dfe4182ff7f2511db2a 100644
 --- a/arch/X86/X86EvexScanPlan.h

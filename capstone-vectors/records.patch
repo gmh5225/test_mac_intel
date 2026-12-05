@@ -1,70 +1,65 @@
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index bd445c896f0b67e97506e07802e88f033b5270b7..c5a50a6ffa9ada32159813433584c9eb144a7b1e 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3778,27 +3778,20 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- /* Keep the admitted terminal's public ID and zero alias adjustment visible
-  * through output completion. Cold helpers can take the fallback result's
-  * address without forcing terminal output through that escaped object. */
--X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
-+#if defined(X86_SHARED_PACKED_SCAN) && defined(X86_PUBLIC_MIXED_OUTPUT)
-+/* The packed scan handles ordinary records before the generic scalar decoder
-+ * needs a stack frame. Other builds keep their inlined scalar reader. */
-+static __attribute__((noinline)) bool
-+#else
-+X86_DECODE_INLINE bool
-+#endif
-+decodeUnpackedIteratorScan(cs_struct *handle,
- 					  const uint8_t *code, size_t size,
- 					  cs_insn *insn, uint16_t *insn_size,
- 					  bool batch)
+diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
+index 5ead0d05abe33cac1987fcb18a1dff7e25839c1a..25edac18cb2fd4741795b8a0d86a78b4de681bc4 100644
+--- a/arch/X86/X86BatchScan.c
++++ b/arch/X86/X86BatchScan.c
+@@ -283,8 +283,20 @@ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size
  {
- 	unsigned instructionID = 0;
- 	uint16_t length;
--#ifdef X86_SHARED_PACKED_SCAN
--	/* The public iterator owns cursor changes, retained detail and skipdata.
--	 * A packed miss falls through to the ordinary scan, including extensions. */
--	if (!batch && code && size && handle->insn_id == X86_get_insn_id &&
--	    handle->disasm == X86_getInstruction) {
--		const uint32_t word = X86_readPackedScanRecord(handle->mode, code, size);
--		if (word) {
--			const X86ScanResult result = { 0, word >> 8, (uint8_t)word, 0 };
--			*insn_size = result.length;
--			finish_x86_scan(handle, insn, &result, code, false, true);
--			return true;
--		}
--	}
--#endif
- 	int initial = tryInitialScanResult(handle, code, size, &instructionID,
- 					   &length, true);
- 	if (initial == X86_SCAN_NOT_HANDLED) {
-@@ -3819,6 +3812,29 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- 	return true;
- }
- 
-+X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
-+					  const uint8_t *code, size_t size,
-+					  cs_insn *insn, uint16_t *insn_size,
-+					  bool batch)
-+{
-+#ifdef X86_SHARED_PACKED_SCAN
-+	/* The public iterator owns cursor changes, retained detail and skipdata.
-+	 * A packed miss falls through to the ordinary scan, including extensions. */
-+	if (!batch && code && size && handle->insn_id == X86_get_insn_id &&
-+	    handle->disasm == X86_getInstruction) {
-+		const uint32_t word = X86_readPackedScanRecord(handle->mode, code, size);
-+		if (word) {
-+			const X86ScanResult result = { 0, word >> 8, (uint8_t)word, 0 };
-+			*insn_size = result.length;
-+			finish_x86_scan(handle, insn, &result, code, false, true);
-+			return true;
+ 	if (mode == CS_MODE_64)
+ 		return readFirst64(code, size);
+-	if (mode == CS_MODE_32)
++	if (mode == CS_MODE_32) {
++#ifdef X86_INLINE_PACKED_READERS
++		if (code[0] == 0x0f && size >= 2) {
++			const unsigned opcode = code[1];
++			if (!(x86Batch32SharedSecondary[opcode >> 5] &
++			      (UINT32_C(1) << (opcode & 31))))
++				return 0;
++			const uint32_t word = readPrimary(code + 1, size - 1,
++							  x86Batch64Secondary[opcode]);
++			return word ? word + 1 : 0;
 +		}
-+	}
 +#endif
-+	return decodeUnpackedIteratorScan(handle, code, size, insn, insn_size,
-+					  batch);
-+}
-+
- CAPSTONE_EXPORT
- X86_DECODE_ALIGN
- bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ 		return readFirst32(code, size);
++	}
+ 	return 0;
+ }
+ #endif
+diff --git a/arch/X86/X86GenBatchPrimary.inc b/arch/X86/X86GenBatchPrimary.inc
+index 2349b148602b211348137a301213ef66816be120..5ae866db52eb9241c0468ac24638ac7d3850cdd4 100644
+--- a/arch/X86/X86GenBatchPrimary.inc
++++ b/arch/X86/X86GenBatchPrimary.inc
+@@ -443,4 +443,9 @@ static const uint32_t x86BatchRegGroups[][16] = {
+ 	{ 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x00000000u, 0x00027412u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
+ 	{ 0x0000d512u, 0x0000d312u, 0x00014712u, 0x0002c312u, 0x00025e12u, 0x0005e312u, 0x00004b12u, 0x00004712u, 0x00026b12u, 0x00026c12u, 0x0005c912u, 0x0005ca12u, 0x00025e12u, 0x0000e812u, 0x0002ed12u, 0x00000000u },
+ };
++#ifdef X86_INLINE_PACKED_READERS
++static const uint32_t x86Batch32SharedSecondary[8] = {
++	0xf3ff6becu, 0x00bfff00u, 0xffffffffu, 0xc3ffcfffu, 0xffffffffu, 0xfcffef2fu, 0xffbeff78u, 0xfffeffbfu
++};
++#endif
+ #endif
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 85412678760b67527135477d685ff36d15aceb04..d1c7cf75bc8c3fdf7645e964ee48b5fccea0a26a 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -1038,7 +1038,19 @@ def emit_batch_primary(suffix):
+     lines.append("static const uint32_t x86BatchRegGroups[][16] = {")
+     for group in indexed or [[0] * 16]:
+         lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
+-    return "\n".join(lines + ["};"])
++    lines.append("};")
++    # A 32-bit public scan may borrow a 64-bit descriptor only when both
++    # source tables agree on its public ID, length and every ModR/M group.
++    wide = opcode_plans("X86_TERMINAL_64", True)
++    narrow = opcode_plans("X86_TERMINAL_32", True)
++    shared = [a != 0 and a == b for a, b in zip(narrow, wide)]
++    masks = [sum(int(shared[start + bit]) << bit for bit in range(32))
++             for start in range(0, 256, 32)]
++    lines.extend(["#ifdef X86_INLINE_PACKED_READERS",
++                  "static const uint32_t x86Batch32SharedSecondary[8] = {",
++                  "\t" + ", ".join(f"0x{mask:08x}u" for mask in masks),
++                  "};", "#endif"])
++    return "\n".join(lines)
+ 
+ 
+ def emit_terminal(suffix):

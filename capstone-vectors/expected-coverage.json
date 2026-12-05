@@ -1,0 +1,16 @@
+{
+  "libmvec-amd64": {
+    "packed_hits": 22960,
+    "boundaries": 3078101593487102317,
+    "valid": 25021,
+    "rejected": 0,
+    "misses": 2061
+  },
+  "cpython-pe32": {
+    "packed_hits": 920679,
+    "boundaries": 5484640104347885197,
+    "valid": 972169,
+    "rejected": 451,
+    "misses": 51941
+  }
+}

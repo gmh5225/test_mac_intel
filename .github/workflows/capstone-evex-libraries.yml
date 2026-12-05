@@ -1,7 +1,7 @@
-name: Measure the public packed scan and out-of-line unpacked scalar path on PE32 and SIMD with identical frontend policy and batch scanner
+name: Compare generated i386 0F sharing against current Capstone next, verify every boundary and count actual public scan hits on CPython and libmvec
 on:
   push:
-    branches: [codex/fallback-programs]
+    branches: [codex/secondary-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fallback-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: secondary-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

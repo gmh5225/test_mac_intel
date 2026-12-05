@@ -26,10 +26,22 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         active=sorted(Path(v['file']).name for v in settings if '-DX86_PUBLIC_MIXED_OUTPUT' in v['command'])
         assert active==(['X86DisassemblerDecoder.c','X86PublicOutput.c'] if tag!='base' else []),active
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
+        if tag!='base':
+            run('clang','-O2','-std=c11','-I',base/'include',r/'census.c',lib,'-lm','-o',w/'census')
+            counts={}
+            for name,expect in rd(r/'expected-coverage.json').items():
+                _,binary,index,bits=data[name];ranges=index.read_text().splitlines();assert len(ranges)==1;_,_,ip=ranges[0].split()
+                lines=get(w/'census',bits,binary,ip).splitlines();total,values=lines.pop().split('\t');assert total=='TOTAL'
+                good,bad,hits,domain=map(int,values.split());assert [good,bad,domain]==[expect[k] for k in ('valid','rejected','boundaries')]
+                if tag=='entry' or name=='libmvec-amd64':assert hits==expect['packed_hits'],(name,hits)
+                else:assert hits>expect['packed_hits']+11000,(name,hits)
+                assert good+bad-hits==len(lines)
+                counts[name]=dict(valid=good,rejected=bad,hits=hits,misses=len(lines),boundaries=domain)
+            save('packed-coverage-'+tag,counts)
         if tag=='entry':context=objs
         if tag=='records':
             delta=sorted(n for n in set(objs)|set(context) if objs.get(n)!=context.get(n))
-            assert delta==['X86DisassemblerDecoder.c.o'],delta
+            assert delta==['X86BatchScan.c.o'],delta
             save('dispatch-objects',delta)
         import io
         from elftools.elf.elffile import ELFFile
