@@ -1,7 +1,7 @@
-name: Compare native AT&T byte output and isolated i386 SIMD writers in the production NeverD decoder using source LLVM
+name: Measure PE32 absolute VEX memory and AT&T byte output in the current NeverD decoder, with LLVM built from the fork source
 on:
   push:
-    branches: [codex/product-packed-format]
+    branches: [codex/product-vex-memory]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 2b19ae42deeb50732c33539e047382119e90670c
+          ref: 9adaa175d44b56b54c8f7bb837076514b9576c29
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -83,6 +83,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: product-packed-format-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: product-vex-memory-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

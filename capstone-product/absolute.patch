@@ -1,0 +1,64 @@
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 175b7dd01c5355f183c4b58c3330f124b7dcb767..971477b85d48490c91b1fcf5f0e17d328db26d59 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -53,13 +53,14 @@ static inline void copyMemory32Bytes(uint8_t *out, const uint8_t *code,
+ 
+ #include "X86GenVex32MemoryOutput.inc"
+ 
+-/* Bare VEX2, ordinary 32-bit base and a generated full-width memory record. */
++/* Bare VEX2, 32-bit base or absolute disp32 and a generated full-width memory record. */
+ static bool writeVex32Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 			     uint16_t *insn_size)
+ {
+ 	const unsigned flags = code[1], modrm = code[3];
+ 	const unsigned mod = modrm >> 6, rm = modrm & 7;
+-	if (rm == 4 || (!mod && rm == 5))
++	const bool absolute = !mod && rm == 5;
++	if (rm == 4)
+ 		return false;
+ 	const unsigned plan = vex32_memory_plans[flags & 7][code[2]];
+ 	if (!plan)
+@@ -68,12 +69,12 @@ static bool writeVex32Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 	const unsigned src = (~flags >> 3) & 7;
+ 	if (row->form && src)
+ 		return false;
+-	const unsigned disp_size = mod == 2 ? 4 : mod, length = 4 + disp_size;
++	const unsigned disp_size = mod == 2 || absolute ? 4 : mod;
++	const unsigned length = 4 + disp_size;
+ 	if (size < length)
+ 		return false;
+-	const int32_t disp = mod == 2 ? X86_readDisp32(code + 4) :
+-			     mod      ? (int8_t)code[4] :
+-					0;
++	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + 4) :
++			     disp_size == 1 ? (int8_t)code[4] : 0;
+ 	const unsigned ll = (flags >> 2) & 1, number = (modrm >> 3) & 7;
+ 	const bool store = row->form == 2;
+ 	const unsigned memory = row->form == 0 ? 2 : !store;
+@@ -102,9 +103,13 @@ static bool writeVex32Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 	memcpy(out, "xmmword ptr [", 13);
+ 	out[0] = ll ? 'y' : 'x';
+ 	out += 13;
+-	memcpy(out, base->name, sizeof(base->name));
+-	out += base->length;
+-	out = X86_writeDisplacement(out, disp);
++	if (absolute) {
++		out = writeUnsignedImmediate(out, (uint32_t)disp);
++	} else {
++		memcpy(out, base->name, sizeof(base->name));
++		out += base->length;
++		out = X86_writeDisplacement(out, disp);
++	}
+ 	*out++ = ']';
+ 	if (store) {
+ 		memcpy(out, ", ", 2);
+@@ -132,7 +137,7 @@ static bool writeVex32Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 			op->access = (cs_ac_type)row->access[i];
+ 			if (i == memory) {
+ 				op->type = X86_OP_MEM;
+-				op->mem.base = (x86_reg)base->reg;
++				op->mem.base = absolute ? X86_REG_INVALID : (x86_reg)base->reg;
+ 				op->mem.scale = 1;
+ 				op->mem.disp = disp;
+ 			} else {

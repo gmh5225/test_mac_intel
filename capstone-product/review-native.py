@@ -2,7 +2,7 @@ from pathlib import Path
 import json,statistics
 p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());r=rd(p/'native-run.json');s=rd(p/'source.json')
 assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};cmp={};stages=list(s['variants']);groups=[('base','byte'),('base','memory'),('base','both'),('base','all'),('byte','both'),('memory','both'),('both','all')]
+hosts={};cmp={};stages=list(s['variants']);groups=[('base','absolute'),('byte','both'),('base','both'),('absolute','both'),('base','byte')]
 def compare(blocks,old,new):
     vals=[];sign=[]
     for i in (0,1):
@@ -21,9 +21,6 @@ for h in sorted((p/'native').iterdir()):
     im=q['images'];assert im['base']['changed']==[]
     expected=rd(p/'expected-objects.json')[q['isa']]
     assert list(im)==list(expected) and all(set(expected[tag])<=set(im[tag]['changed']) for tag in expected)
-    if q['isa']=='aarch64':
-        for first,second in [('base','memory'),('byte','both'),('both','all')]:
-            assert all(im[first][k]==im[second][k] for k in ('archive','program','oracle'))
     assert all(rd(h/('cache-'+t+'.json'))==rd(p/'transition-oracle.json') for t in stages)
     delta=rd(h/'dispatch-objects.json');q['dispatch_objects']=delta
     assert all(inputs[name]==ref['text_sha256'] for name,ref in rd(p/'arm-kernels.json')['kernels'].items())

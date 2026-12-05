@@ -5,21 +5,13 @@
       "X86ATTInstPrinter.c.o",
       "X86ATTRegisterOutput.c.o"
     ],
-    "memory": [
-      "X86MemoryFallback32.c.o",
-      "X86VectorFallback64.c.o"
+    "absolute": [
+      "X86Vex32Output.c.o"
     ],
     "both": [
       "X86ATTInstPrinter.c.o",
       "X86ATTRegisterOutput.c.o",
-      "X86MemoryFallback32.c.o",
-      "X86VectorFallback64.c.o"
-    ],
-    "all": [
-      "X86ATTInstPrinter.c.o",
-      "X86ATTRegisterOutput.c.o",
-      "X86MemoryFallback32.c.o",
-      "X86VectorFallback64.c.o"
+      "X86Vex32Output.c.o"
     ]
   },
   "aarch64": {
@@ -28,14 +20,13 @@
       "X86ATTInstPrinter.c.o",
       "X86ATTRegisterOutput.c.o"
     ],
-    "memory": [],
+    "absolute": [
+      "X86Vex32Output.c.o"
+    ],
     "both": [
       "X86ATTInstPrinter.c.o",
-      "X86ATTRegisterOutput.c.o"
-    ],
-    "all": [
-      "X86ATTInstPrinter.c.o",
-      "X86ATTRegisterOutput.c.o"
+      "X86ATTRegisterOutput.c.o",
+      "X86Vex32Output.c.o"
     ]
   }
 }
