@@ -70,7 +70,9 @@ try:
             applied=carries('-DX86_PUBLIC_MIXED_OUTPUT')
             expected=(tag=='records' and shape=='mixed-static' and profile=='clang' and linux and host=='x86_64')
             assert applied==(['X86DisassemblerDecoder.c','X86PublicOutput.c'] if expected else []) and carries('-DX86_PUBLIC_FIXED_OUTPUT')==(['X86PublicOutput.c','X86Sse64Output.c','X86Vex32Output.c'] if expected else []),(shape,tag,applied)
-            rows[shape]=dict(public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+            numeric=carries('-DX86_ATT_UNSIGNED_OUTPUT')
+            assert numeric==(['X86ATTInstPrinter.c'] if shape=='mixed-static' and profile=='clang' and linux and host=='x86_64' else []),(shape,tag,numeric)
+            rows[shape]=dict(numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:

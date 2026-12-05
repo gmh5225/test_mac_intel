@@ -1,7 +1,7 @@
-name: Verify all 31 AT&T candidate configurations against the saved build flags, storage selection and unchanged public record driver
+name: Verify the cache and numeric fix plus the independent public iterator on 31 target configurations
 on:
   push:
-    branches: [codex/att-config-baseline]
+    branches: [codex/number-pair-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: att-config-baseline-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: number-pair-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
