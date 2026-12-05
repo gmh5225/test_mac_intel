@@ -2,9 +2,5 @@
   "base": {
     "api": "492e93104b63fe8c10aaece7be2ed8d8707edd420b8ec74d04b768e1ffefd0fd",
     "archive": "2c179875a45e9c06cdfad3e56e7ffd71b0665c3033513a5a6900bf5469177937"
-  },
-  "entry": {
-    "api": "3cfa02ed093486abf238eed4c394ca091f61a2216592b84de575c7c27f8b733e",
-    "archive": "bb4eda7fb49cedbd0dcd7c9596eba74b07a317ec6df9a60e8cd2df6e03068d99"
   }
 }

@@ -32,7 +32,9 @@ int main(void)
 			else SStream_concat(&a,dollar?"$%" PRIu64:"%" PRIu64,values[k]);
 			unsigned expected=calls;uint64_t args=trace;calls=0;trace=0;
 #if DOLLAR
-			printUnsignedNumber(&b,values[k],dollar);
+			X86_ATT_appendUnsigned(&b,values[k]>HEX_THRESHOLD ?
+				(dollar ? "$0x%" PRIx64 : "0x%" PRIx64) :
+				(dollar ? "$%" PRIu64 : "%" PRIu64), values[k]);
 #else
 			printUnsignedNumber(&b,values[k]);
 #endif

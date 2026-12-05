@@ -18,6 +18,7 @@ for h in (p/'native').iterdir():
     hosts[h.name]['numbers']={tag:rd(h/('number-'+tag+'.json')) for tag in ('packed','records')}
     assert hosts[h.name]['numbers']['packed']==hosts[h.name]['numbers']['records']
     tm.update({'att/'+k:v for k,v in extra.items()})
+    hosts[h.name]['original_map_objects']={t:rd(h/('release-map-objects-'+t+'.json')) for t in s}
     for key,z in tm.items():
         for a,b in [('base','packed'),('packed','records'),('packed','entry'),('entry','records'),('base','entry'),('base','records')]:
             comp.setdefault(a+'/'+b,{}).setdefault(key,{})[h.name]=compare(z['blocks'],a,b)
