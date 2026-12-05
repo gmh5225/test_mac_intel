@@ -1,7 +1,7 @@
-name: Compare i386 and isolated AMD64 register output across every byte of 11 PE32 modules in both syntaxes
+name: Identify remaining full-decoder calls across 11 complete PE32 modules and time paired real windows
 on:
   push:
-    branches: [codex/whole-pe32-register-output]
+    branches: [codex/pe32-decoder-census]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: whole-pe32-register-output-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-decoder-census-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

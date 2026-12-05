@@ -1,29 +1,26 @@
 from pathlib import Path
+from collections import Counter
 import json,statistics
-p=Path(__file__).resolve().parent;d=lambda n:next(p.parent.glob(f'round{n}-*'));rd=lambda f:json.loads(f.read_bytes());s=rd(p/'source.json');r=rd(p/'native-run.json');assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
-def compare(blocks,left,right):
-    med=[];directions=[]
-    for a in ('','-copy'):
-        for b in ('','-copy'):
-            for clock in (0,1):
-                z=sorted(100*(v[left+a][clock]/v[right+b][clock]-1) for v in blocks);assert len(z)==15
-                med.append(statistics.median(z));directions.append(1 if z[3]>0 else -1 if z[-4]<0 else 0)
-    return dict(percent=round(statistics.median(med),3),direction=directions[0] if len(set(directions))==1 else 0)
-hosts={};rows={}
+p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());s=rd(p/'source.json');r=rd(p/'native-run.json');assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
+hosts={};ref=None;windows=None
 for h in sorted((p/'native').iterdir()):
- q=rd(h/'complete.json');m=rd(h/'matched.json');assert q['complete'] and q['source']==s and rd(h/'cleanup.json')['removed'] and q['modules']==len(m)==11
- assert sum(v['entry'][1] for v in m.values())==sum(v['entry'][0] for v in m.values())==4480323
- assert all(len({tuple(v0) for v0 in v.values()})==1 for v in m.values())
- j=rd(h/'timings.json');assert len(j)==44 and q['timed']==44
- for key,row in j.items():
-    co,name,mode=key.split('/')
-    pairs=[(co+'/'+a+'/'+b+'/'+eng,a+'/'+eng,b+'/'+eng) for a,b in (('base','entry'),('entry','records'),('base','records')) for eng in ('private','capstone')]
-    if co=='score':
-        pairs.extend([(tag+'/'+eng+'/'+peer,tag+'/'+peer,tag+'/'+eng) for tag in s for eng in ('private','capstone') for peer in ('iced','fast')])
-    for phase,left,right in pairs:
-        rows.setdefault(phase,{}).setdefault(name+'/'+mode,{})[h.name]=compare(row['blocks'],left,right)
- hosts[h.name]=dict(images=q['images'],matched=m)
-assert len(hosts)==2 and len({json.dumps(v,sort_keys=True) for v in hosts.values()})==1
-repeat={pair:{label:[k for k,hs in rr.items() if all(v['direction']==sign for v in hs.values())] for label,sign in [('gains',1),('losses',-1)]} for pair,rr in rows.items()}
-(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,comparisons=rows,repeated=repeat),indent=2)+'\n')
-
+    q=rd(h/'complete.json');clean=rd(h/'cleanup.json');rows={t:rd(h/('counts-'+t+'.json')) for t in s};w=rd(h/'windows.json');tm=rd(h/'timings.json')
+    assert q['complete'] and q['source']==s and q['modules']==11 and clean['removed'] and len(tm)==12
+    assert ref is None or rows==ref;assert windows is None or w==windows;ref=rows;windows=w
+    rates={};cpu=next(v['data'] for v in rd(h/'cpu-model.json')['lscpu'] if v['field']=='Model name:')
+    for k,rec in tm.items():
+        n=rec['instructions']*rec['reps']*2
+        clocks={key:[statistics.median(b[key][i]/n for b in rec['blocks']) for i in (0,1)] for key in ('private','fast')}
+        rates[k]=dict(ns_per_instruction=clocks,capstone_minus_iced=[round(clocks['private'][i]-clocks['fast'][i],3) for i in (0,1)])
+    hosts[h.name]=dict(cpu=cpu,images=q['images'],cleanup=clean,rates=rates)
+assert len(hosts)==2
+summary={};globalrows={}
+for st,vs in ref.items():
+    totals=Counter()
+    for k,v in vs.items():
+        hs=v['histogram'];direct=sum(z[0] for z in hs.values());full=sum(z[1] for z in hs.values());assert direct+full==v['total'][1]
+        if k.endswith('/1'):totals.update({key:z[1] for key,z in hs.items()})
+        summary.setdefault(k,{})[st]=dict(accepted=direct+full,full=full,direct=direct,frequent=sorted(((key,z[1],z[2]) for key,z in hs.items() if z[1]),key=lambda x:-x[1])[:20])
+    globalrows[st]=dict(total=totals.total(),top=totals.most_common(40))
+out=dict(complete=True,overall_goal_complete=False,run=r,source=s,hosts=hosts,modules=summary,overall=globalrows,matched_windows=windows)
+(p/'decision.json').write_text(json.dumps(out,indent=2)+'\n')
