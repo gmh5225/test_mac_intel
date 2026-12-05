@@ -1,48 +1,26 @@
-diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index ac695c796ed212f62887da94989bb5f7208d0f40..569fdb1f7c5c50d7f120ee482512a7747a6c45d2 100644
---- a/arch/X86/X86ATTInstPrinter.c
-+++ b/arch/X86/X86ATTInstPrinter.c
-@@ -778,7 +778,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 			if (imm >= 0 && imm <= HEX_THRESHOLD)
- 				SStream_concat(O, "$%" PRIu64, imm);
- 			else {
--				SStream_concat(O, "$0x%x", imm);
-+				SStream_concat(O, "$0x%x", (unsigned int)imm);
- 			}
- 			break;
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index cdbb865d6f11975499c593e3eddcbed6b2835e2b..5bc94b8ac54ac4bc640ca0e517715eb3badb2863 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -189,12 +189,20 @@ elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV")
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_NUMBER>")
+         endif()
+     endif()
+-    # Linux x86-64 retains its inlined initialization for MIPS text throughput.
+     if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_SIZEOF_VOID_P EQUAL 8
+        AND (CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR
+             (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")))
+         add_compile_definitions(CAPSTONE_MIXED_CONSTRUCTED_OPERANDS)
+         set(capstone_storage_source MCInstStorage.c)
++    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
++           AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
++           AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$"
++           AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
++           AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE)
++        # The mixed decoders construct every active operand. Keep the existing
++        # short initializer outside the full decoder on this static build.
++        add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_MIXED_CONSTRUCTED_OPERANDS>")
++        set(capstone_storage_source "$<$<CONFIG:Release>:MCInstStorage.c>")
+     endif()
+ endif()
  
-@@ -814,7 +814,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 				SStream_concat(O, "$%" PRIu64, imm);
- 			else {
- 				imm = 0xffff & imm;
--				SStream_concat(O, "$0x%x", imm);
-+				SStream_concat(O, "$0x%x", (unsigned int)imm);
- 			}
- 			break;
- 		}
-diff --git a/tests/MC/X86/x86_64-imm-widths.s.yaml b/tests/MC/X86/x86_64-imm-widths.s.yaml
-index d88cee52cb8a6fef8bd00af77c96c6937830f5c6..7876f776277813bf9a4f4dfc2e0c9d27ec9e5371 100644
---- a/tests/MC/X86/x86_64-imm-widths.s.yaml
-+++ b/tests/MC/X86/x86_64-imm-widths.s.yaml
-@@ -233,3 +233,21 @@ test_cases:
-       insns:
-         -
-           asm_text: "addq $0xFFFFFFFFFFFFFF00, %rax"
-+  -
-+    input:
-+      bytes: [ 0xe4, 0xab ]
-+      arch: "CS_ARCH_X86"
-+      options: [ "CS_OPT_SYNTAX_ATT", "CS_MODE_64" ]
-+    expected:
-+      insns:
-+        -
-+          asm_text: "inb $0xab, %al"
-+  -
-+    input:
-+      bytes: [ 0xc2, 0xcd, 0xab ]
-+      arch: "CS_ARCH_X86"
-+      options: [ "CS_OPT_SYNTAX_ATT", "CS_MODE_64" ]
-+    expected:
-+      insns:
-+        -
-+          asm_text: "retq $0xabcd"

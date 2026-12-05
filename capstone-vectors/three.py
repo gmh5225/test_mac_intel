@@ -18,7 +18,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         delta=sorted(n for n in set(previous)|set(o) if o.get(n)!=previous.get(n));previous=o
         if tag=='base':release_objs=o
         if tag in ('packed','records'):
-            assert delta==['X86ATTInstPrinter.c.o'],delta
+            assert (set(delta)=={'MCInstStorage.c.o','cs.c.o'} if platform.machine()=='x86_64' else not delta),delta
+            if platform.machine()=='x86_64':assert 'MCInst_InitConstructedOperands' in get('nm',lib)
         save('release-map-objects-'+tag,{s:o[s]==release_objs[s] for s in ('ARMMapping.c.o','PPCMapping.c.o','X86Mapping.c.o')})
         target=w/('att-'+tag);run('clang++',w/'att.o',lib,ice_lib,*flags,'-o',target)
         import shutil,shlex

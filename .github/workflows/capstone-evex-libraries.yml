@@ -1,7 +1,7 @@
-name: Time verified portable AT&T return and port argument widths on release and cache-correct libraries, on four hosts with PE32, SIMD and other architectures
+name: Replace the 1024-byte public record clear on six-backend Linux with the existing constructed-operand initializer and test RV64, ARM, PowerPC, PE32 and SIMD
 on:
   push:
-    branches: [codex/att-abi-programs]
+    branches: [codex/constructed-public-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-abi-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: constructed-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
