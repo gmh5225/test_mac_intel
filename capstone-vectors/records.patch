@@ -1,15 +1,194 @@
+diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
+index a810106bce8e9b2b2611423f927dd0f3974e1283..181740d0f630ec8fad63ed12818235a03b7a1171 100644
+--- a/arch/X86/X86BatchScan.c
++++ b/arch/X86/X86BatchScan.c
+@@ -275,11 +275,8 @@ X86_BATCH_READER uint32_t readFirst64(const uint8_t *code, size_t size)
+ }
+ 
+ #ifdef X86_SHARED_PACKED_SCAN
+-/* Return the same public opcode and extent that the native batch loop uses. */
+-#ifdef X86_INLINE_PACKED_READERS
+-__attribute__((section(".cs_x86_public_packed_text")))
+-#endif
+-uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
++/* The same bounded tables serve public and batch scans. */
++CS_DECODE_INLINE uint32_t readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
+ {
+ 	if (mode == CS_MODE_64)
+ 		return readFirst64(code, size);
+@@ -300,6 +297,47 @@ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size
+ 	}
+ 	return 0;
+ }
++
++#ifdef X86_INLINE_PACKED_READERS
++__attribute__((section(".cs_x86_public_packed_text")))
++#endif
++uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
++{
++	return readPackedScanRecord(mode, code, size);
++}
++#endif
++
++/* A successful scan with no retained detail has no callback and needs only
++ * the public fields and cursor. The full iterator owns every other outcome. */
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++CAPSTONE_EXPORT
++__attribute__((section(".cs_x86_public_packed_text")))
++bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
++				 uint64_t *address, cs_insn *insn)
++{
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	if (*size && handle &&
++	    (handle->iter_record == CS_ITER_PACKED32 ||
++	     handle->iter_record == CS_ITER_PACKED64) && !insn->detail &&
++	    handle->disasm == X86_getInstruction &&
++	    handle->insn_id == X86_get_insn_id && *code) {
++		const cs_mode mode = handle->iter_record == CS_ITER_PACKED64 ?
++			CS_MODE_64 : CS_MODE_32;
++		const uint32_t word = readPackedScanRecord(mode, *code, *size);
++		if (word) {
++			/* Every admitted table record carries a public ID and length. */
++			const uint16_t length = (uint8_t)word;
++			handle->errnum = CS_ERR_OK;
++			insn->address = *address;
++			insn->id = word >> 8;
++			insn->size = length;
++			fill_insn_without_text(insn, 0, *code, true);
++			cs_disasm_iter_advance(code, size, address, length);
++			return true;
++		}
++	}
++	return X86_disasmIterUnpacked(ud, code, size, address, insn);
++}
+ #endif
+ 
+ CS_DECODE_INLINE X86ScanBatchResult scanBatch(csh ud, const uint8_t *code,
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index d9e35210132c457ac7c1cacfca4fd9e9557453cd..b526439e0a1d0c2589a7c4dc53b0ccdb479c672c 100644
+index d9e35210132c457ac7c1cacfca4fd9e9557453cd..9dc1a884ef6d5ddd5a9d9e292200c43b19fb92ac 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3780,7 +3780,9 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- #ifdef X86_SHARED_PACKED_SCAN
+@@ -3777,7 +3777,7 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ {
+ 	unsigned instructionID = 0;
+ 	uint16_t length;
+-#ifdef X86_SHARED_PACKED_SCAN
++#if defined(X86_SHARED_PACKED_SCAN) && !defined(CAPSTONE_X86_MIXED_ITERATOR)
  	/* The public iterator owns cursor changes, retained detail and skipdata.
  	 * A packed miss falls through to the ordinary scan, including extensions. */
--	if (!batch && code && size && handle->insn_id == X86_get_insn_id &&
-+	/* The packed tables only describe exact 32- and 64-bit modes. */
-+	if ((handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64) &&
-+	    !batch && code && size && handle->insn_id == X86_get_insn_id &&
- 	    handle->disasm == X86_getInstruction) {
- 		const uint32_t word = X86_readPackedScanRecord(handle->mode, code, size);
- 		if (word) {
+ 	if (!batch && code && size && handle->insn_id == X86_get_insn_id &&
+@@ -3811,6 +3811,13 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 	return true;
+ }
+ 
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++bool X86_disasmIterUnpacked(csh ud, const uint8_t **code, size_t *size,
++			    uint64_t *address, cs_insn *insn)
++{
++	return cs_disasm_iter_core(ud, code, size, address, insn);
++}
++#else
+ CAPSTONE_EXPORT
+ X86_DECODE_ALIGN
+ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+@@ -3818,6 +3825,7 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ {
+ 	return cs_disasm_iter_core(ud, code, size, address, insn);
+ }
++#endif
+ 
+ X86_DECODE_ALIGN
+ CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
+diff --git a/cs.c b/cs.c
+index 5ac0a4c94011986a27b2aebb2e489a3e7df67991..1359e5a202d4d72af9fadcdcf039e0ee6892333b 100644
+--- a/cs.c
++++ b/cs.c
+@@ -992,6 +992,12 @@ static void select_iter_record(cs_struct *handle)
+ 	handle->iter_record = CS_ITER_FULL;
+ 	if (use_x86_scan(handle)) {
+ 		handle->iter_record = CS_ITER_SCAN;
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++		if (handle->mode == CS_MODE_32)
++			handle->iter_record = CS_ITER_PACKED32;
++		else if (handle->mode == CS_MODE_64)
++			handle->iter_record = CS_ITER_PACKED64;
++#endif
+ 	} else if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
+ 		   handle->syntax == CS_OPT_SYNTAX_INTEL) {
+ #ifdef CAPSTONE_X86_MIXED_ITERATOR
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index c379ad22b82e190122c473ddae400713efbfe6c6..66de73af95406837ae53b4149bbc5e5486a62c9c 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -18,6 +18,10 @@
+  * the compiler can combine scan and output state without an extra boundary.
+  * Otherwise cs.c instantiates the same iterator. Input validation, option
+  * selection and callbacks keep their original order. */
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++CAPSTONE_INTERNAL bool X86_disasmIterUnpacked(csh ud, const uint8_t **code,
++		size_t *size, uint64_t *address, cs_insn *insn);
++#endif
+ #ifdef X86_SHARED_PACKED_SCAN
+ CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
+ 	const uint8_t *code, size_t size);
+@@ -210,6 +214,14 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ }
+ #undef CS_DECODE_SCAN
+ 
++CS_DECODE_INLINE void cs_disasm_iter_advance(const uint8_t **code, size_t *size,
++					     uint64_t *address, uint16_t length)
++{
++	*code += length;
++	*size -= length;
++	*address += length;
++}
++
+ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 					  const uint8_t **code, size_t *size,
+ 					  uint64_t *address, cs_insn *insn)
+@@ -234,11 +246,15 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ #ifdef CAPSTONE_X86_MIXED_ITERATOR
+ 	/* A cache allocated before detail was enabled still needs the full
+ 	 * writer, where a formatter can supply storage between operands. */
+-	if (route >= CS_ITER_INTEL32 &&
++	if ((route == CS_ITER_INTEL32 || route == CS_ITER_INTEL64) &&
+ 	    (!*code || (handle->detail_opt && !insn->detail)))
+ 		route = CS_ITER_FULL;
+ #endif
+ 	switch (route) {
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++	case CS_ITER_PACKED32:
++	case CS_ITER_PACKED64:
++#endif
+ 	case CS_ITER_SCAN:
+ 		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
+ 		break;
+@@ -256,9 +272,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 	r = decode_insn(handle, *code, *size, insn, &insn_size, scan, false);
+ #endif
+ 	if (CS_DECODE_LIKELY(r)) {
+-		*code += insn_size;
+-		*size -= insn_size;
+-		*address += insn_size;
++		cs_disasm_iter_advance(code, size, address, insn_size);
+ 	} else {
+ 		return cs_disasm_iter_skipdata(handle, code, size, address,
+ 					       insn);
+diff --git a/cs_priv.h b/cs_priv.h
+index f9846957afe9cff77698ac38980bd6dfe3208091..c94c76507e6c0ef7f9f7be34c8f999203c884925 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -113,7 +113,12 @@ typedef struct insn_map {
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+ #define CS_X86_SELECTED_ITERATOR
+-enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
++enum {
++	CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64,
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++	CS_ITER_PACKED32, CS_ITER_PACKED64,
++#endif
++};
+ #endif
+ 
+ struct cs_struct {

@@ -26,34 +26,24 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='entry':reference=objs
         if tag=='records':
             changed=sorted(s for s in objs if objs[s]!=reference.get(s))
-            assert changed==['X86DisassemblerDecoder.c.o'],changed
+            assert {'X86BatchScan.c.o','cs.c.o','X86DisassemblerDecoder.c.o'}<=set(changed),changed
         target=w/('score-'+tag);run('clang++',w/'controlled-driver.o',w/'control.o',lib,ice_lib,*flags,'-o',target);shutil.copyfile(target,w/(target.name+'-copy'))
         if tag!='base':
-            run('clang','-O2','-I',base/'include','-c',r/'count-packed.c','-o',w/'count.o')
-            run('clang++',w/'controlled-driver.o',w/'control.o',w/'count.o',lib,ice_lib,*flags,'-Wl,--wrap,X86_readPackedScanRecord','-o',w/('count-'+tag))
+            run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+            for n in ('detail_option','x86_encoding_accuracy'):
+                tool=w/n;run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit'/(n+'.c'),lib,'-lm','-o',tool);run(tool)
+    checked={}
+    for n,expected in [('scan-vectors',1572864),('scan-all-ops',33030144),('transitions',124416)]:
+        tool=w/n;run('clang++','-O2','-std=c++17','-I',base/'include',r/(n+'.cpp'),'-ldl','-o',tool);checked[n]=int(get(tool,w/'entry.so',w/'records.so'));assert checked[n]==expected
+    save('checks',checked)
     from firmware_inputs import firmware
     bios,spans,report=firmware(w,spec)
     ref=rd(r/'firmware-reference.json')
     assert all(report[k]==ref[k] for k in ('source','extents','code_bytes','code_sha256','extent_sha256','records')),(report,ref)
     data['seabios16']=(0,bios,spans,'16');save('firmware',report)
-    trace={}
-    for key,(_,f,idx,bits) in data.items():
-        detail={}
-        for tag in ('entry','records'):
-            result=sp.run([w/('count-'+tag),'capstone','0','1',f,idx,str(bits)],check=True,text=True,capture_output=True)
-            v=list(map(int,result.stdout.split()));assert len(v)==6
-            detail[tag]=dict(calls=int(result.stderr.strip()),rows=v[2:])
-        assert detail['entry']['rows']==detail['records']['rows']
-        assert detail['entry']['calls']>0
-        if bits=='16':
-            assert detail['records']['calls']==0 and detail['entry']['calls']==2*sum(detail['entry']['rows'][:2]),(key,detail)
-        else:
-            assert detail['entry']['calls']==detail['records']['calls']
-        trace[key]=detail
-    save('packed-reader-edges',trace)
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});fixed=FixedProgram(w,'score',save);timings={}
     for key,(_,f,idx,bits) in data.items():
-        for mode in (0,):
+        for mode in (0,1,2):
             labels=[(tag,eng,copy) for tag in ('base','entry','records') for eng in ('capstone','private','iced','fast') if eng!='fast' or mode for copy in ('','-copy')]
             def pick(t,n):
                 tag,eng,copy=t;v=list(map(int,get('setarch',isa,'-R',fixed.select(tag+copy),eng,str(mode),str(n),f,idx,str(bits)).split()));assert len(v)==6 and min(v[:2])>0;return v
@@ -68,4 +58,4 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     v=pick(t,reps);assert v[2:]==truth[t];slot=z.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);slot[0]+=v[0];slot[1]+=v[1]
                 blocks.append(z)
             timings[key+'/'+str(mode)]=dict(reps=reps,blocks=blocks);save('timings',timings)
-    save('complete',dict(complete=True,source=spec,changed=changed,workloads=len(timings),iced=m['iced_revision']))
+    save('complete',dict(complete=True,source=spec,checked=checked,changed=changed,workloads=len(timings),iced=m['iced_revision']))
