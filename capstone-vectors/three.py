@@ -6,7 +6,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def run(*a,**kw):sp.run(a,check=True,**kw)
     def get(*a):return sp.check_output(a,text=True).strip()
     spec=rd(r/'source.json');known=rd(r/'known-images.json');img={};counts={};verified={}
-    names=('cpython-pe32','libssl3t64-i386','jpeg-avx2-i386','libmvec-amd64','putty-64-0.85')
+    names=('putty-32-0.85','cpython-pe32','libssl3t64-i386','jpeg-avx2-i386','libmvec-amd64','putty-64-0.85')
     data={k:cases[k+'/0'] for k in names if k+'/0' in cases}
     if 'cpython-pe32' not in data:
         import io,struct,zipfile
@@ -15,32 +15,28 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         with zipfile.ZipFile(io.BytesIO(raw)) as zp:member=zp.read('python312.dll')
         assert hashlib.sha256(member).hexdigest()==q['file_sha256'];pe=struct.unpack_from('<I',member,60)[0];n=struct.unpack_from('<H',member,pe+6)[0];beg=pe+24+struct.unpack_from('<H',member,pe+20)[0];ent,=[k for k in range(beg,beg+n*40,40) if member[k:k+8].rstrip(bytes(1))==b'.text'];size,_,_,at=struct.unpack_from('<IIII',member,ent+8);f=w/'whole-python312.text';f.write_bytes(member[at:at+size]);assert sha(f)==q['text_sha256'] and size==q['bytes'];ix=w/'whole-python312.tsv';ix.write_text('0 %d %d'%(size,q['base'])+chr(10));assert ix.read_bytes().splitlines()==[b'0 %d %d'%(size,q['base'])];data['cpython-pe32']=(0,f,ix,'32')
     assert set(data)==set(names),data.keys()
-    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'controlled-driver.cpp','-o',w/'controlled-driver.o')
-    control=w/'measured.c';control.write_text('int measured_route(unsigned long h,int force){(void)h;(void)force;return 0;}')
-    run('clang','-O2','-c',control,'-o',w/'control.o')
+    adapter=w/'gas-adapter';adapter.mkdir();iced_src=r.parent/'iced-source'
+    assert get('git','-C',iced_src,'rev-parse','HEAD')==m['iced_revision']
+    cargo=(r/'Cargo.toml').read_text().replace('ICED_ROOT',str(iced_src));assert cargo.count('"intel"')==1;cargo=cargo.replace('"intel"','"gas"')
+    source=(r/'iced.rs').read_text();assert source.count('IntelFormatter')==3;source=source.replace('IntelFormatter','GasFormatter')
+    source+=(r/'gas-smoke.rs').read_text();(adapter/'Cargo.toml').write_text(cargo);(adapter/'iced.rs').write_text(source);shutil.copyfile(r/'Cargo.lock',adapter/'Cargo.lock')
+    smoke=sp.check_output(['cargo','test','--release','--locked','--lib','--','--nocapture'],cwd=adapter,text=True)
+    assert 'gas_example=add' in smoke and '1 passed' in smoke,smoke
+    run('cargo','build','--locked','--release',cwd=adapter);gas=adapter/'target/release/libiced_compare.a'
+    save('gas',dict(iced=m['iced_revision'],rust=get('rustc','--version'),adapter=sha(adapter/'iced.rs'),features=cargo.split('features=[')[-1].split(']')[0],sample=[s for s in smoke.splitlines() if 'gas_example=' in s],library=sha(gas)))
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     for tag,node in spec.items():
         patch=r/(tag+'.patch');assert sha(patch)==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
         run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==node['tree']
         run('cmake','--build',build,'--parallel','4','--target','capstone_static')
-        objs={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
-        if tag=='entry':reference=objs
-        if tag=='records':
-            changed=sorted(s for s in objs if objs[s]!=reference.get(s))
-            assert changed==['X86BatchScan.c.o'],changed
-        target=w/('score-'+tag);run('clang++',w/'controlled-driver.o',w/'control.o',lib,ice_lib,*flags,'-o',target);shutil.copyfile(target,w/(target.name+'-copy'))
+        target=w/('score-'+tag);run('clang++',w/'att.o',lib,gas,*flags,'-o',target);shutil.copyfile(target,w/(target.name+'-copy'))
+        img[tag]=dict(source=node['tree'],exe=sha(target),archive=sha(lib))
         if tag!='base':
-            so=w/(tag+'.so');run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',so)
-            run('clang++','-std=c++17','-O2','-I',base/'include',r/'mask-census.cpp',lib,'-lm','-o',w/'census')
-            counts[tag]={k:list(map(int,get(w/'census',str(bits),f,idx).split())) for k,(_,f,idx,bits) in data.items()}
-    run('clang++','-std=c++17','-O2','-I',base/'include',r/'mask-domain.cpp','-ldl','-o',w/'guard')
-    checked=int(get(w/'guard',w/'entry.so',w/'records.so'));assert checked==13*256*256*16*2,checked
-    assert all(counts['entry'][k][:3]==v[:3] for k,v in counts['records'].items())
-    assert counts['records']['libmvec-amd64'][3]>counts['entry']['libmvec-amd64'][3]
-    save('census',counts)
+            unit=w/'live-cache';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/x86_encoding_accuracy.c',lib,'-lm','-o',unit);run(unit)
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});fixed=FixedProgram(w,'score',save);timings={}
     for key,(_,f,idx,bits) in data.items():
-        for mode in (0,):
-            labels=[(tag,eng,copy) for tag in ('base','entry','records') for eng in ('capstone','private','iced','fast') if eng!='fast' or mode for copy in ('','-copy')]
+        for mode in (1,2):
+            labels=[(tag,eng,copy) for tag in ('base','entry','records') for eng in ('capstone','iced') for copy in ('','-copy')]
             def pick(t,n):
                 tag,eng,copy=t;v=list(map(int,get('setarch',isa,'-R',fixed.select(tag+copy),eng,str(mode),str(n),f,idx,str(bits)).split()));assert len(v)==6 and min(v[:2])>0;return v
             first={t:pick(t,1) for t in labels};domain=first[labels[0]][2:5];assert all(v[2:5]==domain for v in first.values()),(key,mode,domain)
@@ -54,4 +50,4 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     v=pick(t,reps);assert v[2:]==truth[t];slot=z.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);slot[0]+=v[0];slot[1]+=v[1]
                 blocks.append(z)
             timings[key+'/'+str(mode)]=dict(reps=reps,blocks=blocks);save('timings',timings)
-    save('complete',dict(complete=True,source=spec,checked=checked,changed=changed,workloads=len(timings),iced=m['iced_revision']))
+    save('complete',dict(complete=True,source=spec,images=img,workloads=len(timings),iced=m['iced_revision']))

@@ -11,11 +11,12 @@ def compare(b,a,c):
     return dict(percent=round(statistics.median(vals),3),direction=sg[0] if len(set(sg))==1 else 0)
 hosts={};cmp={}
 for h in (p/'native').iterdir():
-    q=rd(h/'complete.json');assert q['complete'] and q['source']==s and q['workloads']==5 and q['checked']==13*256*256*16*2 and rd(h/'cleanup.json')['removed']
-    hosts[h.name]=dict(q,counts=rd(h/'census.json'),cleanup=rd(h/'cleanup.json'))
+    q=rd(h/'complete.json');assert q['complete'] and q['source']==s and q['workloads']==12 and rd(h/'cleanup.json')['removed']
+    gas=rd(h/'gas.json');assert gas['iced']==q['iced'] and gas['sample']
+    hosts[h.name]=dict(q,gas=gas,cleanup=rd(h/'cleanup.json'))
     for key,row in rd(h/'timings.json').items():
-        for a,b in [('entry/capstone','records/capstone'),('entry/private','records/private'),('base/capstone','records/capstone'),('records/iced','records/capstone')]:
+        for a,b in [('entry/capstone','records/capstone'),('base/capstone','entry/capstone'),('base/capstone','records/capstone'),('base/iced','base/capstone'),('entry/iced','entry/capstone'),('records/iced','records/capstone')]:
             cmp.setdefault(a+'->'+b,{}).setdefault(key,{})[h.name]=compare(row['blocks'],a,b)
-assert len(hosts)==2 and len({json.dumps(v['counts'],sort_keys=True) for v in hosts.values()})==1
+assert len(hosts)==2 and len({v['gas']['adapter'] for v in hosts.values()})==1
 repeated={k:{lab:[n for n,v in rows.items() if all(z['direction']==sign for z in v.values())] for lab,sign in [('gains',1),('losses',-1)]} for k,rows in cmp.items()}
 (p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,comparisons=cmp,repeated=repeated),indent=2)+chr(10))

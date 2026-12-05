@@ -1,221 +1,450 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 724cfb882cba1228c99f0835db15f8ca52edd2c7..cdbb865d6f11975499c593e3eddcbed6b2835e2b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1215,6 +1215,16 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
+             set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
++            if(NOT CAPSTONE_X86_SCAN_ADAPTER)
++                set(capstone_mixed_record_iterator ON)
++                target_compile_definitions(capstone_build_settings INTERFACE
++                    "$<$<CONFIG:Release>:CAPSTONE_X86_MIXED_ITERATOR>")
++                # Use the existing packed reader only on the public no-text scan route.
++                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86BatchScan.c
++                    APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHARED_PACKED_SCAN>")
++                set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
++                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_INLINE_PACKED_READERS>")
++            endif()
+         endif()
+         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
+@@ -1313,6 +1323,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
+     endif()
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
++    if(capstone_mixed_record_iterator)
++        target_sources(capstone INTERFACE
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
++    endif()
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+     if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
+        (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index ac695c796ed212f62887da94989bb5f7208d0f40..456a13b434d56bb23b19de5de4ac5b4a08f9e5cf 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -278,9 +278,9 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 			}
+ 		} else {
+ 			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "$0x%" PRIx64, imm);
++				X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
+ 			else
+-				SStream_concat(O, "$%" PRIu64, imm);
++				X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
+ 		}
+ 	}
+ }
+@@ -570,9 +570,9 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 					imm);
+ 		} else {
+ 			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "0x%" PRIx64, imm);
++				X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
+ 			else
+-				SStream_concat(O, "%" PRIu64, imm);
++				X86_ATT_appendUnsigned(O, "%" PRIu64, imm);
+ 		}
+ 	}
+ 
+@@ -640,12 +640,12 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
+ 			MCOperand_getImm(Op), MI->imm_size);
+ 
+ 		if (imm < 0) {
+-			SStream_concat(O, "0x%" PRIx64, imm);
++			X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
+ 		} else {
+ 			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "0x%" PRIx64, imm);
++				X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
+ 			else
+-				SStream_concat(O, "%" PRIu64, imm);
++				X86_ATT_appendUnsigned(O, "%" PRIu64, imm);
+ 		}
+ 		if (detail_is_set(MI)) {
+ 			MI->flat_insn->detail->x86
+@@ -718,9 +718,9 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 		default:
+ 			if (imm >= 0) {
+ 				if (imm > HEX_THRESHOLD)
+-					SStream_concat(O, "$0x%" PRIx64, imm);
++					X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
+ 				else
+-					SStream_concat(O, "$%" PRIu64, imm);
++					X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
+ 			} else {
+ 				if (MI->csh->imm_unsigned) {
+ 					// the mask is for display only: the value
+@@ -765,9 +765,9 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 			// do not print number in negative form
+ 			// Use unsigned comparison to handle values >= 2^63 correctly
+ 			if ((uint64_t)imm > HEX_THRESHOLD)
+-				SStream_concat(O, "$0x%" PRIx64, imm);
++				X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
+ 			else
+-				SStream_concat(O, "$%" PRIu64, imm);
++				X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
+ 			break;
+ 
+ 		case X86_INS_IN:
+@@ -943,10 +943,10 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 							       DispVal);
+ 				} else {
+ 					if (DispVal > HEX_THRESHOLD)
+-						SStream_concat(O, "0x%" PRIx64,
++						X86_ATT_appendUnsigned(O, "0x%" PRIx64,
+ 							       DispVal);
+ 					else
+-						SStream_concat(O, "%" PRIu64,
++						X86_ATT_appendUnsigned(O, "%" PRIu64,
+ 							       DispVal);
+ 				}
+ 			}
+diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
+index 2743b6f95259a81943191e6cc92b0cf510510cf2..e5ebaecf735609cd6f12c90b05041255ab9ce050 100644
+--- a/arch/X86/X86ATTRegisterOutput.c
++++ b/arch/X86/X86ATTRegisterOutput.c
+@@ -3,6 +3,8 @@
+ 
+ #include "../../cs_priv.h"
+ #include "X86InstPrinterCommon.h"
++#include "../../utils.h"
++#include "X86UnsignedImmediate.h"
+ 
+ #ifdef __ELF__
+ __attribute__((section(".cs_x86_att_register_text")))
+@@ -27,3 +29,26 @@ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *nam
+ 	}
+ 	SStream_concat(stream, format, name);
+ }
++
++#ifdef __ELF__
++__attribute__((section(".cs_x86_att_number_text")))
++#endif
++void X86_ATT_appendUnsigned(SStream *stream, const char *format, uint64_t value)
++{
++#if HEX_THRESHOLD == 9
++	/* Callers select the same decimal or hex spelling used by the custom
++	 * formatter. Leave partial writes and markup boundaries to the stream. */
++	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
++	    !(stream->markup_stream && stream->prefixed_by_markup) &&
++	    stream->index <= sizeof(stream->buffer) - sizeof("$0xffffffffffffffff")) {
++		char *out = stream->buffer + stream->index;
++		if (format[0] == '$')
++			*out++ = '$';
++		out = writeUnsignedImmediate(out, value);
++		*out = '\0';
++		stream->index = (size_t)(out - stream->buffer);
++		return;
++	}
++#endif
++	SStream_concat(stream, format, value);
++}
 diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
-index a810106bce8e9b2b2611423f927dd0f3974e1283..1bf144f3d3cc7f8a06d9c445def8e3110512dfc4 100644
+index c96a6e94d0f399e7553229ff8a48042f9762a2aa..a810106bce8e9b2b2611423f927dd0f3974e1283 100644
 --- a/arch/X86/X86BatchScan.c
 +++ b/arch/X86/X86BatchScan.c
-@@ -281,8 +281,23 @@ __attribute__((section(".cs_x86_public_packed_text")))
- #endif
+@@ -12,6 +12,13 @@
+ 
+ #if !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_X86_SCAN_ADAPTER)
+ #include "../../cs_disasm_internal.h"
++/* When both entries read the same tables, retain the dispatch inside the
++ * batch loop and keep the single-record entry in its own text section. */
++#ifdef X86_INLINE_PACKED_READERS
++#define X86_BATCH_READER CS_DECODE_INLINE
++#else
++#define X86_BATCH_READER static
++#endif
+ #define X86_DEFINE_VEX3_PUBLIC_PLANS
+ #define X86_DEFINE_VEX2_PUBLIC_PLANS
+ #include "X86GenVexPublicPlans.inc"
+@@ -133,7 +140,7 @@ static uint32_t readVex2Plan(const uint8_t *code, size_t size)
+ 	return finishVexPlan(code, size, 3, payload, plan);
+ }
+ 
+-static uint32_t readVex3Plan(const uint8_t *code, size_t size)
++X86_BATCH_READER uint32_t readVex3Plan(const uint8_t *code, size_t size)
+ {
+ 	if (size < 4)
+ 		return 0;
+@@ -158,7 +165,7 @@ static uint32_t readVex3Plan(const uint8_t *code, size_t size)
+ 	return finishVexPlan(code, size, 4, payload, plan);
+ }
+ 
+-static uint32_t readFirst32(const uint8_t *code, size_t size)
++X86_BATCH_READER uint32_t readFirst32(const uint8_t *code, size_t size)
+ {
+ 	const unsigned plan = x86Batch32Primary[code[0]];
+ 	if (plan)
+@@ -189,7 +196,7 @@ static uint32_t readSecondary64(const uint8_t *code, size_t size,
+ 	return word ? word + offset : 0;
+ }
+ 
+-static uint32_t readFirst64(const uint8_t *code, size_t size)
++X86_BATCH_READER uint32_t readFirst64(const uint8_t *code, size_t size)
+ {
+ 	const unsigned byte = code[0];
+ 	if ((byte & 0xf0) == 0x40) {
+@@ -269,12 +276,28 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
+ 
+ #ifdef X86_SHARED_PACKED_SCAN
+ /* Return the same public opcode and extent that the native batch loop uses. */
++#ifdef X86_INLINE_PACKED_READERS
++__attribute__((section(".cs_x86_public_packed_text")))
++#endif
  uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
  {
--	if (mode == CS_MODE_64)
--		return readFirst64(code, size);
-+	if (mode == CS_MODE_64) {
-+		const uint32_t word = readFirst64(code, size);
-+#ifdef X86_HAS_VEX2_MASK_PLANS
-+		/* R and vvvv cannot extend a mask register beyond K7. Existing
-+		 * public plans still own every form they can already decode. */
-+		if (!word && size >= 4 && code[0] == 0xc5 &&
-+		    (code[1] & 0xc0) == 0xc0) {
-+			const unsigned row = x86Vex2MaskIndex[code[2]];
-+			if (row) {
-+				const unsigned plan = x86Vex2MaskPlans[row]
-+					[code[1] & 7][code[3] >= 0xc0];
-+				return finishVexPlan(code, size, 3, code[1], plan);
+ 	if (mode == CS_MODE_64)
+ 		return readFirst64(code, size);
+-	if (mode == CS_MODE_32)
+-		return readFirst32(code, size);
++	if (mode == CS_MODE_32) {
++		const uint32_t primary = readFirst32(code, size);
++#ifdef X86_INLINE_PACKED_READERS
++		if (!primary && code[0] == 0x0f && size >= 2) {
++			const unsigned opcode = code[1];
++			if (x86Batch32SharedSecondary[opcode >> 5] &
++			    (UINT32_C(1) << (opcode & 31))) {
++				const uint32_t word = readPrimary(code + 1, size - 1,
++								  x86Batch64Secondary[opcode]);
++				return word ? word + 1 : 0;
 +			}
 +		}
 +#endif
-+		return word;
++		return primary;
 +	}
- 	if (mode == CS_MODE_32) {
- 		const uint32_t primary = readFirst32(code, size);
- #ifdef X86_INLINE_PACKED_READERS
-diff --git a/arch/X86/X86GenVexPublicPlans.inc b/arch/X86/X86GenVexPublicPlans.inc
-index 12297c22420b9e9bc3ed2ba3ecba82f64beb6ade..c1c47a8bb0a0ca16bdb8961440723fc3ce42da82 100644
---- a/arch/X86/X86GenVexPublicPlans.inc
-+++ b/arch/X86/X86GenVexPublicPlans.inc
-@@ -136,6 +136,43 @@ static const uint16_t x86Vex2PublicGroups[25][16] = {
- 	{ 0, 0, 0, 0, 0, 0, 0, 0, 2294, 2294, 2294, 2294, 2294, 2294, 2294, 2294 },
- 	{ 8022, 8022, 8022, 8022, 8022, 8022, 8022, 8022, 0, 0, 0, 0, 0, 0, 0, 0 },
+ 	return 0;
+ }
+ #endif
+diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
+index 4a7b8218ae016f601a0aab679d23a8ed7598caef..78ddf018ac9ff75f6fcf7a1ee894e01b90f91919 100644
+--- a/arch/X86/X86Disassembler.h
++++ b/arch/X86/X86Disassembler.h
+@@ -58,6 +58,8 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+ #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
++#elif defined(CAPSTONE_X86_MIXED_ITERATOR)
++#define CAPSTONE_X86_DIRECT_PUBLIC_RECORD
+ #endif
+ 
+ bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..d9e35210132c457ac7c1cacfca4fd9e9557453cd 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3755,7 +3755,7 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+ #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
+-#elif defined(CS_X86_SHARED_ITERATOR)
++#elif defined(CS_X86_SELECTED_ITERATOR)
+ #define CS_PUBLIC_ITER_SELECT
+ #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+ #define CS_PUBLIC_FIXED_RECORD
+diff --git a/arch/X86/X86EvexScanPlan.h b/arch/X86/X86EvexScanPlan.h
+index a60fc08943443229c74837038a2bc3ae2c5a1582..615cffb72b2ca0be391c4dfe4182ff7f2511db2a 100644
+--- a/arch/X86/X86EvexScanPlan.h
++++ b/arch/X86/X86EvexScanPlan.h
+@@ -24,7 +24,12 @@
+ 
+ /* Callers provide six bytes of bare EVEX in 64-bit mode. Return the same
+  * generated public ID and extent to the ordinary and batch scan entries. */
+-static inline bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
++#ifdef X86_INLINE_PACKED_READERS
++CS_DECODE_INLINE
++#else
++static inline
++#endif
++bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
+ 					unsigned *instruction_id,
+ 					unsigned *instruction_length)
+ {
+diff --git a/arch/X86/X86GenBatchPrimary.inc b/arch/X86/X86GenBatchPrimary.inc
+index 2349b148602b211348137a301213ef66816be120..5ae866db52eb9241c0468ac24638ac7d3850cdd4 100644
+--- a/arch/X86/X86GenBatchPrimary.inc
++++ b/arch/X86/X86GenBatchPrimary.inc
+@@ -443,4 +443,9 @@ static const uint32_t x86BatchRegGroups[][16] = {
+ 	{ 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x00000000u, 0x00027412u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
+ 	{ 0x0000d512u, 0x0000d312u, 0x00014712u, 0x0002c312u, 0x00025e12u, 0x0005e312u, 0x00004b12u, 0x00004712u, 0x00026b12u, 0x00026c12u, 0x0005c912u, 0x0005ca12u, 0x00025e12u, 0x0000e812u, 0x0002ed12u, 0x00000000u },
  };
 +#ifdef X86_INLINE_PACKED_READERS
-+#define X86_HAS_VEX2_MASK_PLANS 1
-+static const uint8_t x86Vex2MaskIndex[256] = {
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 1, 2, 0, 3, 4, 5, 6, 0, 0, 7, 8, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	9, 10, 11, 0, 0, 0, 0, 0, 12, 13, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+};
-+static const uint16_t x86Vex2MaskPlans[14][8][2] = {
-+	{ { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
-+	{ { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 2276 }, { 0, 2220 }, { 0, 0 }, { 0, 0 } },
-+	{ { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 2260 }, { 0, 2236 }, { 0, 0 }, { 0, 0 } },
-+	{ { 0, 2342 }, { 0, 2318 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
-+	{ { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 2404 }, { 0, 2348 }, { 0, 0 }, { 0, 0 } },
-+	{ { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 2556 }, { 0, 2532 }, { 0, 0 }, { 0, 0 } },
-+	{ { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 2588 }, { 0, 2564 }, { 0, 0 }, { 0, 0 } },
-+	{ { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 2212 }, { 0, 2188 }, { 0, 0 }, { 0, 0 } },
-+	{ { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 2524 }, { 0, 2508 }, { 0, 0 }, { 0, 0 } },
-+	{ { 2310, 2310 }, { 2286, 2286 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
-+	{ { 2310, 0 }, { 2286, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
-+	{ { 0, 2310 }, { 0, 2286 }, { 0, 0 }, { 0, 2294 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
-+	{ { 0, 2398 }, { 0, 2374 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
-+	{ { 0, 2502 }, { 0, 2478 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
++static const uint32_t x86Batch32SharedSecondary[8] = {
++	0xf3ff6becu, 0x00bfff00u, 0xffffffffu, 0xc3ffcfffu, 0xffffffffu, 0xfcffef2fu, 0xffbeff78u, 0xfffeffbfu
 +};
 +#endif
  #endif
+diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
+index 8906083978c8cca22640085568ac2fdb6a7b6b12..c5be616f9ef69d59e709e3c357c4bfabb5bd8178 100644
+--- a/arch/X86/X86InstPrinterCommon.h
++++ b/arch/X86/X86InstPrinterCommon.h
+@@ -13,8 +13,12 @@
+ CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
+ 					      const char *format,
+ 					      const char *name);
++CAPSTONE_INTERNAL void X86_ATT_appendUnsigned(SStream *stream,
++					      const char *format,
++					      uint64_t value);
+ #else
+ #define X86_ATT_appendRegister SStream_concat
++#define X86_ATT_appendUnsigned SStream_concat
+ #endif
  
- #ifdef X86_DEFINE_VEX3_PUBLIC_PLANS
+ static inline uint64_t X86_relativeBranchTarget(cs_mode mode, uint64_t address,
+diff --git a/cs.c b/cs.c
+index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..5ac0a4c94011986a27b2aebb2e489a3e7df67991 100644
+--- a/cs.c
++++ b/cs.c
+@@ -856,7 +856,7 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
+ 	}
+ }
+ 
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_SELECTED_ITERATOR
+ static void select_iter_record(cs_struct *handle);
+ #else
+ #define select_iter_record(handle) ((void)0)
+@@ -984,7 +984,7 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
+ 
+ #include "cs_disasm_internal.h"
+ 
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_SELECTED_ITERATOR
+ /* The public iterator uses the same output route until an option changes.
+  * The record reader owns operand checks and the iterator owns cursor updates. */
+ static void select_iter_record(cs_struct *handle)
+@@ -994,6 +994,11 @@ static void select_iter_record(cs_struct *handle)
+ 		handle->iter_record = CS_ITER_SCAN;
+ 	} else if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
+ 		   handle->syntax == CS_OPT_SYNTAX_INTEL) {
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++		/* The full iterator owns skipdata callbacks and observes all their edits. */
++		if (handle->skipdata)
++			return;
++#endif
+ 		if (handle->mode == CS_MODE_32)
+ 			handle->iter_record = CS_ITER_INTEL32;
+ 		else if (handle->mode == CS_MODE_64)
+@@ -1154,7 +1159,7 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 	MCInst mci;
+ #ifdef CAPSTONE_HAS_X86
+ 	if (handle->arch == CS_ARCH_X86) {
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SELECTED_ITERATOR)
+ 		if (request == CS_RECORD_PUBLIC_ITER && !handle->no_text) {
+ 			if (handle->mode == CS_MODE_32)
+ 				return X86_decodeFixedRecord32(handle, code, size,
+@@ -1467,6 +1472,9 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
+ 
+ 	case CS_OPT_SKIPDATA:
+ 		handle->skipdata = (value == CS_OPT_ON);
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++		select_iter_record(handle);
++#endif
+ 		if (handle->skipdata) {
+ 			if (handle->skipdata_size == 0) {
+ 				// set the default skipdata size
+@@ -1574,7 +1582,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
+ 		return CS_ERR_ARCH;
+ 
+ 	const cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_SELECTED_ITERATOR
+ 	if (result == CS_ERR_OK && (type == CS_OPT_MODE || type == CS_OPT_SYNTAX))
+ 		select_iter_record(handle);
+ #endif
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index c06da70532ece0bfcd20d9dee53b8e35431445a3..c379ad22b82e190122c473ddae400713efbfe6c6 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -29,7 +29,7 @@ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
+ #endif
+ /* The public iterator can enter a fixed x86 reader once. Misses from that
+  * reader call the same full decoder with the ordinary iterator request. */
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SELECTED_ITERATOR)
+ typedef uint8_t cs_record_request;
+ enum { CS_RECORD_PUBLIC_ITER = 2 };
+ #else
+@@ -230,7 +230,15 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ #endif
+ 
+ #ifdef CS_PUBLIC_ITER_SELECT
+-	switch (handle->iter_record) {
++	uint8_t route = handle->iter_record;
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++	/* A cache allocated before detail was enabled still needs the full
++	 * writer, where a formatter can supply storage between operands. */
++	if (route >= CS_ITER_INTEL32 &&
++	    (!*code || (handle->detail_opt && !insn->detail)))
++		route = CS_ITER_FULL;
++#endif
++	switch (route) {
+ 	case CS_ITER_SCAN:
+ 		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
+ 		break;
+diff --git a/cs_priv.h b/cs_priv.h
+index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..f9846957afe9cff77698ac38980bd6dfe3208091 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -108,10 +108,11 @@ typedef struct insn_map {
+ #endif
+ } insn_map;
+ 
+-#if defined(CAPSTONE_SHARED_X86_READERS) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++#if (defined(CAPSTONE_SHARED_X86_READERS) || defined(CAPSTONE_X86_MIXED_ITERATOR)) && \
++    defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+-#define CS_X86_SHARED_ITERATOR
++#define CS_X86_SELECTED_ITERATOR
+ enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
+ #endif
+ 
+@@ -149,7 +150,7 @@ struct cs_struct {
+ 	bool no_text; // CS_OPT_TEXT is off: instructions are not printed
+ 	bool skipdata; // set this to True if we skip data when disassembling
+ 	uint8_t skipdata_size; // how many bytes to skip
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_SELECTED_ITERATOR
+ 	uint8_t iter_record;
+ #endif
+ 	cs_opt_skipdata skipdata_setup; // user-defined skipdata setup
 diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
-index d1c7cf75bc8c3fdf7645e964ee48b5fccea0a26a..25995ee893207db74e45a431e7f126a794705beb 100644
+index 85412678760b67527135477d685ff36d15aceb04..d1c7cf75bc8c3fdf7645e964ee48b5fccea0a26a 100644
 --- a/suite/synctools/x86_operand_specializations.py
 +++ b/suite/synctools/x86_operand_specializations.py
-@@ -1269,7 +1269,7 @@ def emit_terminal(suffix):
-     )
+@@ -1038,7 +1038,19 @@ def emit_batch_primary(suffix):
+     lines.append("static const uint32_t x86BatchRegGroups[][16] = {")
+     for group in indexed or [[0] * 16]:
+         lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
+-    return "\n".join(lines + ["};"])
++    lines.append("};")
++    # A 32-bit public scan may borrow a 64-bit descriptor only when both
++    # source tables agree on its public ID, length and every ModR/M group.
++    wide = opcode_plans("X86_TERMINAL_64", True)
++    narrow = opcode_plans("X86_TERMINAL_32", True)
++    shared = [a != 0 and a == b for a, b in zip(narrow, wide)]
++    masks = [sum(int(shared[start + bit]) << bit for bit in range(32))
++             for start in range(0, 256, 32)]
++    lines.extend(["#ifdef X86_INLINE_PACKED_READERS",
++                  "static const uint32_t x86Batch32SharedSecondary[8] = {",
++                  "\t" + ", ".join(f"0x{mask:08x}u" for mask in masks),
++                  "};", "#endif"])
++    return "\n".join(lines)
  
  
--def vex_scan_form(operands, register_form):
-+def vex_scan_form(operands, register_form, low_mask_registers=False):
-     registers = {
-         "TYPE_R8",
-         "TYPE_R16",
-@@ -1291,6 +1291,8 @@ def vex_scan_form(operands, register_form):
-             if (operand_type == "TYPE_M") == register_form:
-                 return False
-         elif encoding in {"ENCODING_REG", "ENCODING_VVVV"}:
-+            if low_mask_registers and operand_type == "TYPE_VK":
-+                continue
-             if operand_type not in registers:
-                 return False
-         elif encoding in REGISTERS:
-@@ -1389,7 +1391,7 @@ def emit_vex3_plans(ids, maps, contexts, context_values, attrs, pp, metadata, ta
- 
- 
- def emit_vex2_plans(suffix, source, contexts, names, context_values, attrs, pp,
--                    metadata, patterns):
-+                    metadata, patterns, mask_metadata):
-     """Collapse identical ModR/M outcomes into one public ID and operand extent."""
-     ids = tables.parse_ids(source, contexts)
-     maps = tables.parse_maps(
-@@ -1399,7 +1401,7 @@ def emit_vex2_plans(suffix, source, contexts, names, context_values, attrs, pp,
-     _, indices, rows = maps[1]
-     tails = {number: len(lengths) for lengths, number in patterns.items()
-              if not lengths or lengths == ("1",)}
--    out, groups = [], []
-+    out, groups, mask_rows = [], [], {}
-     for selector in range(8):
-         attributes = attrs["ATTR_VEX"] | pp[selector & 3]
-         if selector & 4:
-@@ -1433,6 +1435,13 @@ def emit_vex2_plans(suffix, source, contexts, names, context_values, attrs, pp,
-                                   and ((mr >> 3) & 7) == reg]
-                         group.append(values[0] if len(set(values)) == 1 else 0)
-                 if not any(group):
-+                    if not suffix:
-+                        restricted = [public_vex_plan(ids, kind, offset, mr,
-+                                      mask_metadata, {0: 0}) for mr in range(256)]
-+                        pair = tuple(values[0] if len(set(values)) == 1 else 0
-+                                     for values in (restricted[:192], restricted[192:]))
-+                        if any(pair):
-+                            mask_rows.setdefault(opcode, [(0, 0)] * 8)[selector] = pair
-                     plans.append(0)
-                     continue
-                 tables.require(all(not word or word & 4 for word in group),
-@@ -1495,13 +1504,30 @@ def emit_vex2_plans(suffix, source, contexts, names, context_values, attrs, pp,
-         for group in groups:
-             lines.append("\t{ " + ", ".join(map(str, group)) + " },")
-         lines += ["};"]
-+    if mask_rows:
-+        rows = [tuple([(0, 0)] * 8)]
-+        indices = [0] * 256
-+        for opcode, pairs in sorted(mask_rows.items()):
-+            row = tuple(pairs)
-+            if row not in rows:
-+                rows.append(row)
-+            indices[opcode] = rows.index(row)
-+        tables.require(len(rows) <= 256, "Too many VEX2 opmask rows")
-+        lines += ["#ifdef X86_INLINE_PACKED_READERS", "#define X86_HAS_VEX2_MASK_PLANS 1",
-+                  "static const uint8_t x86Vex2MaskIndex[256] = {"]
-+        for offset in range(0, 256, 16):
-+            lines.append("\t" + ", ".join(map(str, indices[offset:offset + 16])) + ",")
-+        lines += ["};", f"static const uint16_t x86Vex2MaskPlans[{len(rows)}][8][2] = {{"]
-+        for row in rows:
-+            lines.append("\t{ " + ", ".join(f"{{ {mem}, {reg} }}" for mem, reg in row) + " },")
-+        lines += ["};", "#endif"]
-     lines += ["#endif", ""]
-     if not suffix:
-         lines += emit_vex3_plans(ids, maps, contexts, context_values, attrs, pp, metadata, tails)
-     return lines
- 
- 
--def emit_vex_scan_rows(suffix, metadata, patterns, public_plans=False):
-+def emit_vex_scan_rows(suffix, metadata, patterns, public_plans=False, mask_metadata=None):
-     common = (X86 / "X86DisassemblerDecoderCommon.h").read_text()
-     contexts, kinds, names = tables.parse_common(common)
-     source = (X86 / f"X86GenDisassemblerTables{suffix}.inc").read_text()
-@@ -1559,7 +1585,7 @@ def emit_vex_scan_rows(suffix, metadata, patterns, public_plans=False):
-     lines += ["};", ""]
-     if public_plans:
-         return emit_vex2_plans(suffix, source, contexts, names, context_values,
--                              attrs, pp, metadata, patterns)
-+                              attrs, pp, metadata, patterns, mask_metadata)
-     return lines
- 
- 
-@@ -1574,7 +1600,8 @@ def emit_vex_scan(suffix, public_plans=False):
-     specifiers = instruction_specifiers(source)
-     patterns = {(): 0}
-     flags = []
--    for operands in specifiers:
-+    mask_metadata = [0] * len(specifiers)
-+    for uid, operands in enumerate(specifiers):
-         if operands not in reads or operands not in translations:
-             flags.append(0)
-             continue
-@@ -1583,6 +1610,18 @@ def emit_vex_scan(suffix, public_plans=False):
-             int(vex_scan_form(read_ops + translate_ops, True)) << 1
-         )
-         if not forms:
-+            if public_plans and any(e in {"ENCODING_REG", "ENCODING_VVVV"} and
-+                                    t == "TYPE_VK" for e, t in read_ops + translate_ops):
-+                # Restricted rows are used only when VEX.R and the top bit
-+                # of vvvv both decode to zero. Only ModR/M forms without
-+                # immediate tails qualify for this second lookup.
-+                if any(e in {"ENCODING_REG", "ENCODING_RM"} for e, _ in read_ops) and not any(
-+                        e in IMMEDIATES for e, _ in read_ops):
-+                    mask_forms = int(vex_scan_form(read_ops + translate_ops, False, True)) | (
-+                        int(vex_scan_form(read_ops + translate_ops, True, True)) << 1)
-+                    has_vvvv = any(e == "ENCODING_VVVV" for e, _ in read_ops)
-+                    if mask_forms:
-+                        mask_metadata[uid] = mask_forms | 4 | (int(has_vvvv) << 3)
-             flags.append(0)
-             continue
-         immediates = tuple(IMMEDIATES[e] for e, _ in read_ops if e in IMMEDIATES)
-@@ -1601,6 +1640,9 @@ def emit_vex_scan(suffix, public_plans=False):
-     flags[ud1] = 0
-     tables.require(all(0 <= f <= 255 for f in flags), "VEX scan flags exceed a byte")
-     mapping = public_instruction_ids(suffix)
-+    for uid, value in enumerate(mask_metadata):
-+        if value:
-+            mask_metadata[uid] |= mapping.get(uid, 0) << 8
-     metadata = [
-         f | (mapping.get(uid, 0) << 8) if f else 0 for uid, f in enumerate(flags)
-     ]
-@@ -1632,7 +1674,7 @@ def emit_vex_scan(suffix, public_plans=False):
-             ]
-         lines.append("\t\treturn X86_SCAN_COMPLETE;")
-     lines += ["\tdefault:", "\t\treturn X86_SCAN_INVALID;", "\t}", "}"]
--    return "\n".join(emit_vex_scan_rows(suffix, metadata, patterns, public_plans) + ([] if public_plans else lines))
-+    return "\n".join(emit_vex_scan_rows(suffix, metadata, patterns, public_plans, mask_metadata) + ([] if public_plans else lines))
- 
- 
- def emit_writemask_opcodes(suffix):
+ def emit_terminal(suffix):

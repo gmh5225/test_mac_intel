@@ -1,7 +1,7 @@
-name: Validate bounded VEX2 opmask plans across both x86 modes, every truncation, all ModR/M and payloads, then time real PE32, PE64 and SIMD next to iced
+name: Measure public AT&T text and instruction detail against the iced GasFormatter on unchanged real PuTTY, CPython PE32, libssl and SIMD inputs
 on:
   push:
-    branches: [codex/mask-guarded-programs]
+    branches: [codex/iced-gas-public-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: mask-guarded-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: iced-gas-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
