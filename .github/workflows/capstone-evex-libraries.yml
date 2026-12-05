@@ -1,7 +1,7 @@
-name: Compare option-selected public iterators with the original path in the same executable on real PE32 and AMD64 programs
+name: Measure mixed public entry selection with allocated and retained caches and a forced generic control in the same executable
 on:
   push:
-    branches: [codex/public-entry-records]
+    branches: [codex/public-allocated-records]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-entry-records-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-allocated-records-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
