@@ -1,73 +1,393 @@
-diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..e8cf5db3064ff2753e93c2e44fdc198d078fb80f 100644
---- a/arch/X86/X86ATTInstPrinter.c
-+++ b/arch/X86/X86ATTInstPrinter.c
-@@ -769,18 +769,6 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 				SStream_concat(O, "$%" PRIu64, imm);
- 			break;
+diff --git a/MCInst.h b/MCInst.h
+index 53f53effe1add560ca2e9af5d177bd3ef201c3ba..ff57c64b768a6d041bb27874626c0648543fc677 100644
+--- a/MCInst.h
++++ b/MCInst.h
+@@ -172,7 +172,13 @@ struct MCInst {
+ 	uint8_t ac_idx;
+ 	uint8_t popcode_adjust; // Pseudo X86 instruction adjust
+ 	char assembly[8]; // for special instruction, so that we don't need printer
+-	unsigned char evm_data[32]; // for EVM PUSH operand
++	union {
++		unsigned char evm_data[32]; // for EVM PUSH operand
++		struct {
++			uint8_t reg, zero, side, crosspath, parallel;
++			bool valid;
++		} tms320c64x_print;
++	};
+ 	cs_wasm_op wasm_data; // for WASM operand
+ 	MCRegisterInfo *MRI;
+ 	uint8_t xAcquireRelease; // X86 xacquire/xrelease
+diff --git a/Mapping.h b/Mapping.h
+index f683d4f59e3a151b61f2dd3a4bf1c4fa28f0e76c..3107dc4d9d5ee5276a4304774272efa72c82d4d7 100644
+--- a/Mapping.h
++++ b/Mapping.h
+@@ -305,10 +305,15 @@ DEFINE_check_safe_inc(BPF, BPF);
+ DEFINE_check_safe_inc(ARC, ARC);
+ DEFINE_check_safe_inc(Sparc, SPARC);
  
--		case X86_INS_IN:
--		case X86_INS_OUT:
--		case X86_INS_INT:
--			// do not print number in negative form
--			imm = imm & 0xff;
--			if (imm >= 0 && imm <= HEX_THRESHOLD)
--				SStream_concat(O, "$%" PRIu64, imm);
--			else {
--				SStream_concat(O, "$0x%x", imm);
--			}
--			break;
--
- 		case X86_INS_LCALL:
- 		case X86_INS_LJMP:
- 		case X86_INS_JMP:
-@@ -806,14 +794,19 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 			}
- 			break;
++/* A cache can outlive the option setting that allocated it. The option
++ * remains live even while a formatter callback is running. */
++#define RECORD_HAS_DETAIL(handle, insn) \
++	((insn)->detail != NULL && ((handle)->detail_opt & CS_OPT_ON))
++
+ static inline bool detail_is_set(const MCInst *MI)
+ {
+ 	assert(MI && MI->flat_insn);
+-	return MI->flat_insn->detail != NULL && MI->csh->detail_opt & CS_OPT_ON;
++	return RECORD_HAS_DETAIL(MI->csh, MI->flat_insn);
+ }
  
-+		case X86_INS_IN:
-+		case X86_INS_OUT:
-+		case X86_INS_INT:
-+			imm &= UINT8_MAX;
-+			// fall through
- 		case X86_INS_RET:
- 		case X86_INS_RETF:
--			// RET imm16
-+			// Port and interrupt immediates are imm8, returns take imm16.
- 			if (imm >= 0 && imm <= HEX_THRESHOLD)
--				SStream_concat(O, "$%" PRIu64, imm);
-+				SStream_concat(O, "$%" PRIu64, (uint64_t)imm);
- 			else {
--				imm = 0xffff & imm;
--				SStream_concat(O, "$0x%x", imm);
-+				imm &= UINT16_MAX;
-+				SStream_concat(O, "$0x%x", (unsigned int)imm);
- 			}
- 			break;
+ static inline cs_detail *get_detail(const MCInst *MI)
+diff --git a/arch/EVM/EVMMapping.c b/arch/EVM/EVMMapping.c
+index 26c4c5b937712cced728eb0cb231e458fa0f5d22..530fd5c076d7394e280ebc84bf792f388c469026 100644
+--- a/arch/EVM/EVMMapping.c
++++ b/arch/EVM/EVMMapping.c
+@@ -38,7 +38,7 @@ void EVM_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+ 	insn->id = id;
+ #ifndef CAPSTONE_DIET
+ 	if (evm_insn_find(insns, ARR_SIZE(insns), id) > 0) {
+-		if (h->detail_opt) {
++		if (RECORD_HAS_DETAIL(h, insn)) {
+ 			memcpy(&insn->detail->evm, &insns[id],
+ 			       sizeof(insns[id]));
  		}
-diff --git a/tests/MC/X86/x86_64-imm-widths.s.yaml b/tests/MC/X86/x86_64-imm-widths.s.yaml
-index d88cee52cb8a6fef8bd00af77c96c6937830f5c6..7876f776277813bf9a4f4dfc2e0c9d27ec9e5371 100644
---- a/tests/MC/X86/x86_64-imm-widths.s.yaml
-+++ b/tests/MC/X86/x86_64-imm-widths.s.yaml
-@@ -233,3 +233,21 @@ test_cases:
-       insns:
-         -
-           asm_text: "addq $0xFFFFFFFFFFFFFF00, %rax"
-+  -
-+    input:
-+      bytes: [ 0xe4, 0xab ]
-+      arch: "CS_ARCH_X86"
-+      options: [ "CS_OPT_SYNTAX_ATT", "CS_MODE_64" ]
-+    expected:
-+      insns:
-+        -
-+          asm_text: "inb $0xab, %al"
-+  -
-+    input:
-+      bytes: [ 0xc2, 0xcd, 0xab ]
-+      arch: "CS_ARCH_X86"
-+      options: [ "CS_OPT_SYNTAX_ATT", "CS_MODE_64" ]
-+    expected:
-+      insns:
-+        -
-+          asm_text: "retq $0xabcd"
+diff --git a/arch/TMS320C64x/TMS320C64xDisassembler.c b/arch/TMS320C64x/TMS320C64xDisassembler.c
+index f991e2698a8dcebf8322149327800fc018a9158a..86a4177ba46299c1ee1d0f9fd10750475b2c8f37 100644
+--- a/arch/TMS320C64x/TMS320C64xDisassembler.c
++++ b/arch/TMS320C64x/TMS320C64xDisassembler.c
+@@ -641,6 +641,32 @@ static DecodeStatus DecodeNop(MCInst *Inst, unsigned Val, uint64_t Address,
+ #define GET_INSTRINFO_ENUM
+ #include "TMS320C64xGenInstrInfo.inc"
+ 
++/* The requested text includes the condition, unit and cross-path register
++ * even when the caller allocated the iterator before enabling detail. The
++ * decoder has no user callbacks. Restore the public record before printing. */
++static DecodeStatus decodeForText(MCInst *MI, uint32_t insn, uint64_t address,
++				  void *info)
++{
++	cs_detail detail = { 0 };
++	cs_insn record = { 0 };
++	cs_insn *original = MI->flat_insn;
++	record.detail = &detail;
++	MI->flat_insn = &record;
++	DecodeStatus result = decodeInstruction_4(DecoderTable32, MI, insn,
++						  address, info, 0);
++	MI->flat_insn = original;
++	if (result == MCDisassembler_Success) {
++		const cs_tms320c64x *d = &detail.tms320c64x;
++		MI->tms320c64x_print.reg = (uint8_t)d->condition.reg;
++		MI->tms320c64x_print.zero = (uint8_t)d->condition.zero;
++		MI->tms320c64x_print.side = (uint8_t)d->funit.side;
++		MI->tms320c64x_print.crosspath = (uint8_t)d->funit.crosspath;
++		MI->tms320c64x_print.parallel = (uint8_t)d->parallel;
++		MI->tms320c64x_print.valid = true;
++	}
++	return result;
++}
++
+ bool TMS320C64x_getInstruction(csh ud, const uint8_t *code, size_t code_len,
+ 			       MCInst *MI, uint16_t *size, uint64_t address,
+ 			       void *info)
+@@ -658,8 +684,11 @@ bool TMS320C64x_getInstruction(csh ud, const uint8_t *code, size_t code_len,
+ 		       offsetof(cs_detail, tms320c64x) + sizeof(cs_tms320c64x));
+ 
+ 	insn = readBytes32(MI, code);
+-	result =
+-		decodeInstruction_4(DecoderTable32, MI, insn, address, info, 0);
++	if (!MI->flat_insn->detail && (MI->csh->detail_opt & CS_OPT_ON))
++		result = decodeForText(MI, insn, address, info);
++	else
++		result = decodeInstruction_4(DecoderTable32, MI, insn, address,
++					     info, 0);
+ 
+ 	if (result == MCDisassembler_Success) {
+ 		*size = 4;
+diff --git a/arch/TMS320C64x/TMS320C64xInstPrinter.c b/arch/TMS320C64x/TMS320C64xInstPrinter.c
+index 11544002f0ce11db216d69e06dcc4339504d604b..0f0b89b36425920d5e585672514ae2fc0283dc01 100644
+--- a/arch/TMS320C64x/TMS320C64xInstPrinter.c
++++ b/arch/TMS320C64x/TMS320C64xInstPrinter.c
+@@ -12,6 +12,7 @@
+ #include "../../SStream.h"
+ #include "../../MCRegisterInfo.h"
+ #include "../../MathExtras.h"
++#include "../../Mapping.h"
+ #include "TMS320C64xMapping.h"
+ 
+ #include "capstone/tms320c64x.h"
+@@ -22,8 +23,7 @@ static void printMemOperand(MCInst *MI, unsigned OpNo, SStream *O);
+ static void printMemOperand2(MCInst *MI, unsigned OpNo, SStream *O);
+ static void printRegPair(MCInst *MI, unsigned OpNo, SStream *O);
+ 
+-void TMS320C64x_post_printer(csh ud, cs_insn *insn, SStream *insn_asm,
+-			     MCInst *mci)
++static void printModifiers(csh ud, cs_detail *detail, SStream *insn_asm)
+ {
+ 	SStream ss;
+ 	const char *op_str_ptr, *p2;
+@@ -32,11 +32,11 @@ void TMS320C64x_post_printer(csh ud, cs_insn *insn, SStream *insn_asm,
+ 	int i;
+ 	cs_tms320c64x *tms320c64x;
+ 
+-	if (mci->csh->detail_opt) {
+-		tms320c64x = &mci->flat_insn->detail->tms320c64x;
++	if (detail) {
++		tms320c64x = &detail->tms320c64x;
+ 
+-		for (i = 0; i < insn->detail->groups_count; i++) {
+-			switch (insn->detail->groups[i]) {
++		for (i = 0; i < detail->groups_count; i++) {
++			switch (detail->groups[i]) {
+ 			case TMS320C64X_GRP_FUNIT_D:
+ 				unit = TMS320C64X_FUNIT_D;
+ 				break;
+@@ -126,6 +126,31 @@ void TMS320C64x_post_printer(csh ud, cs_insn *insn, SStream *insn_asm,
+ 	}
+ }
+ 
++/* Reuse the instruction map for functional-unit groups with either cache. */
++static void printUnbackedModifiers(csh ud, SStream *insn_asm, MCInst *mci)
++{
++	cs_detail detail = { 0 };
++	cs_insn record = { 0 };
++	record.detail = &detail;
++	TMS320C64x_get_insn_id(mci->csh, &record, MCInst_getOpcode(mci));
++	cs_tms320c64x *d = &detail.tms320c64x;
++	d->condition.reg = mci->tms320c64x_print.reg;
++	d->condition.zero = mci->tms320c64x_print.zero;
++	d->funit.side = mci->tms320c64x_print.side;
++	d->funit.crosspath = mci->tms320c64x_print.crosspath;
++	d->parallel = mci->tms320c64x_print.parallel;
++	printModifiers(ud, &detail, insn_asm);
++}
++
++void TMS320C64x_post_printer(csh ud, cs_insn *insn, SStream *insn_asm,
++			     MCInst *mci)
++{
++	if (detail_is_set(mci))
++		printModifiers(ud, insn->detail, insn_asm);
++	else if ((mci->csh->detail_opt & CS_OPT_ON) && mci->tms320c64x_print.valid)
++		printUnbackedModifiers(ud, insn_asm, mci);
++}
++
+ #define PRINT_ALIAS_INSTR
+ #include "TMS320C64xGenAsmWriter.inc"
+ 
+@@ -156,7 +181,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 			SStream_concat0(O, getRegisterName(reg));
+ 		}
+ 
+-		if (MI->csh->detail_opt) {
++		if (detail_is_set(MI)) {
+ 			MI->flat_insn->detail->tms320c64x
+ 				.operands[MI->flat_insn->detail->tms320c64x
+ 						  .op_count]
+@@ -182,7 +207,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 				SStream_concat(O, "-%" PRIu64, -Imm);
+ 		}
+ 
+-		if (MI->csh->detail_opt) {
++		if (detail_is_set(MI)) {
+ 			MI->flat_insn->detail->tms320c64x
+ 				.operands[MI->flat_insn->detail->tms320c64x
+ 						  .op_count]
+@@ -269,7 +294,7 @@ static void printMemOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 		break;
+ 	}
+ 
+-	if (MI->csh->detail_opt) {
++	if (detail_is_set(MI)) {
+ 		tms320c64x = &MI->flat_insn->detail->tms320c64x;
+ 
+ 		tms320c64x->operands[tms320c64x->op_count].type =
+@@ -392,7 +417,7 @@ static void printMemOperand2(MCInst *MI, unsigned OpNo, SStream *O)
+ 	offset = (Val >> 7) & 0x7fff;
+ 	SStream_concat(O, "*+%s[0x%x]", getRegisterName(basereg), offset);
+ 
+-	if (MI->csh->detail_opt) {
++	if (detail_is_set(MI)) {
+ 		tms320c64x = &MI->flat_insn->detail->tms320c64x;
+ 
+ 		tms320c64x->operands[tms320c64x->op_count].type =
+@@ -419,7 +444,7 @@ static void printRegPair(MCInst *MI, unsigned OpNo, SStream *O)
+ 	SStream_concat(O, "%s:%s", getRegisterName(reg + 1),
+ 		       getRegisterName(reg));
+ 
+-	if (MI->csh->detail_opt) {
++	if (detail_is_set(MI)) {
+ 		tms320c64x = &MI->flat_insn->detail->tms320c64x;
+ 
+ 		tms320c64x->operands[tms320c64x->op_count].type =
+diff --git a/arch/TMS320C64x/TMS320C64xMapping.c b/arch/TMS320C64x/TMS320C64xMapping.c
+index 59a0f4293a239309e9e77a4f61b488a9a9311b43..e900f7ed42a3814b38265801d99cf7270fb53c39 100644
+--- a/arch/TMS320C64x/TMS320C64xMapping.c
++++ b/arch/TMS320C64x/TMS320C64xMapping.c
+@@ -2692,7 +2692,7 @@ void TMS320C64x_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+ 	if ((insn_map = lookup_insn_map(h, id))) {
+ 		insn->id = insn_map->mapid;
+ 
+-		if (h->detail_opt) {
++		if (RECORD_HAS_DETAIL(h, insn)) {
+ #ifndef CAPSTONE_DIET
+ 			memcpy(insn->detail->regs_read, insn_map->regs_use,
+ 			       sizeof(insn_map->regs_use));
+diff --git a/arch/XCore/XCoreGenAsmWriter.inc b/arch/XCore/XCoreGenAsmWriter.inc
+index 6115eb7c482dbe42fda6eb0d5a62039970700006..a76d7e6c2b4ca172fea4057899e31b3d22429884 100644
+--- a/arch/XCore/XCoreGenAsmWriter.inc
++++ b/arch/XCore/XCoreGenAsmWriter.inc
+@@ -427,7 +427,7 @@ static void printInstruction(MCInst *MI, SStream *O, MCRegisterInfo *MRI)
+   SStream_concat0(O, AsmStrs+(Bits & 2047)-1);
+ #endif
+ 
+-  if (MI->csh->detail_opt)
++  if (detail_is_set(MI))
+     add_literal_operands(MI, opcode);
+ 
+   // Fragment 0 encoded into 2 bits for 4 unique commands.
+@@ -561,7 +561,7 @@ static void printInstruction(MCInst *MI, SStream *O, MCRegisterInfo *MRI)
+     // SETEV_1r, SETV_1r
+     SStream_concat0(O, "], r11"); 
+     set_mem_access(MI, false, 0);
+-    if (MI->csh->detail_opt)
++    if (detail_is_set(MI))
+       add_literal_register(MI, XCORE_REG_R11);
+     return;
+     break;
+diff --git a/arch/XCore/XCoreInstPrinter.c b/arch/XCore/XCoreInstPrinter.c
+index 30f60aff06cdadb7728d844ead9fbbb79f1dc6ef..71c71a2bafcc01dad05c7a5011ae83b1f43acdbf 100644
+--- a/arch/XCore/XCoreInstPrinter.c
++++ b/arch/XCore/XCoreInstPrinter.c
+@@ -26,6 +26,7 @@
+ #include "../../SStream.h"
+ #include "../../MCRegisterInfo.h"
+ #include "../../MathExtras.h"
++#include "../../Mapping.h"
+ #include "XCoreMapping.h"
+ 
+ #define GET_INSTRINFO_ENUM
+@@ -35,7 +36,7 @@ static const char *getRegisterName(unsigned RegNo);
+ 
+ static void set_mem_access(MCInst *MI, bool status, int reg)
+ {
+-	if (!MI->csh->detail_opt)
++	if (!detail_is_set(MI))
+ 		return;
+ 
+ 	cs_xcore *detail = &MI->flat_insn->detail->xcore;
+@@ -119,7 +120,7 @@ static void _printOperand(MCInst *MI, MCOperand *MO, SStream *O)
+ 		reg = MCOperand_getReg(MO);
+ 		SStream_concat0(O, getRegisterName(reg));
+ 
+-		if (MI->csh->detail_opt) {
++		if (detail_is_set(MI)) {
+ 			if (MI->csh->doing_mem) {
+ 				if (MI->flat_insn->detail->xcore
+ 					    .operands[MI->flat_insn->detail
+@@ -171,7 +172,7 @@ static void _printOperand(MCInst *MI, MCOperand *MO, SStream *O)
+ 				printInt32(O, Imm);
+ 		}
+ 
+-		if (MI->csh->detail_opt) {
++		if (detail_is_set(MI)) {
+ 			if (MI->csh->doing_mem) {
+ 				MI->flat_insn->detail->xcore
+ 					.operands[MI->flat_insn->detail->xcore
+diff --git a/arch/XCore/XCoreMapping.c b/arch/XCore/XCoreMapping.c
+index 013222d7f702dc4317111f2ff1818956fbd42512..dfe7bc34651eba4a2071aeffeb599f48a3b11e46 100644
+--- a/arch/XCore/XCoreMapping.c
++++ b/arch/XCore/XCoreMapping.c
+@@ -91,7 +91,7 @@ void XCore_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
+ 		const insn_map *row = &insns[h->insn_cache[opcode]];
+ 		insn->id = row->mapid;
+ 
+-		if (h->detail_opt) {
++		if (RECORD_HAS_DETAIL(h, insn)) {
+ #ifndef CAPSTONE_DIET
+ 			memcpy(insn->detail->regs_read, row->regs_use,
+ 			       sizeof(row->regs_use));
+diff --git a/include/capstone/capstone.h b/include/capstone/capstone.h
+index 80f8ce9e9bfa8f81c09d2f4b2885124753ddf016..23d3d58b2093a59f2fef48b0fde6a4cbd1d12392 100644
+--- a/include/capstone/capstone.h
++++ b/include/capstone/capstone.h
+@@ -898,6 +898,7 @@ void CAPSTONE_API cs_free(cs_insn *insn, size_t count);
+ 
+ /**
+  Allocate memory for 1 instruction to be used by cs_disasm_iter().
++ Enable CS_OPT_DETAIL before this call to allocate storage for operand details.
+ 
+  @handle: handle returned by cs_open()
+ 
+diff --git a/tests/unit/detail_option.c b/tests/unit/detail_option.c
+index 35c125d6dfe04059b787471ae2a2b25487f67aa8..6c4e953057f10a072bd03077d5b76bfd0838a714 100644
+--- a/tests/unit/detail_option.c
++++ b/tests/unit/detail_option.c
+@@ -80,6 +80,54 @@ static bool test_iter(cs_arch arch, cs_mode mode, const uint8_t *insn_code,
+ 	return success;
+ }
+ 
++/* Enabling detail after allocation leaves a text-only cache owned by the
++ * caller. It can still receive each decoded instruction and advance normally. */
++static bool test_cache_allocated_without_detail(cs_arch arch, cs_mode mode,
++						const uint8_t *input,
++						size_t size)
++{
++	csh handle = 0;
++	if (!cs_support(arch))
++		return true;
++	if (cs_open(arch, mode, &handle) != CS_ERR_OK)
++		return false;
++	cs_insn *plain = cs_malloc(handle);
++	cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON);
++	cs_insn *full = cs_malloc(handle);
++	bool ok = check(plain && !plain->detail && full && full->detail,
++			"allocate both iterator views");
++	const uint8_t *a = input, *b = input;
++	size_t na = size, nb = na;
++	uint64_t ia = 0x1000, ib = ia;
++	while (ok && nb) {
++		ok = check(cs_disasm_iter(handle, &b, &nb, &ib, full) &&
++				   cs_disasm_iter(handle, &a, &na, &ia,
++						  plain) &&
++				   a == b && na == nb && ia == ib &&
++				   !plain->detail &&
++				   plain->address == full->address &&
++				   plain->id == full->id &&
++				   plain->size == full->size &&
++				   plain->is_alias == full->is_alias &&
++				   plain->alias_id == full->alias_id &&
++				   plain->usesAliasDetails == full->usesAliasDetails &&
++				   !memcmp(plain->bytes, full->bytes,
++					   plain->size) &&
++				   !strcmp(plain->mnemonic, full->mnemonic) &&
++				   !strcmp(plain->op_str, full->op_str),
++			   "detail option with a text-only iterator cache");
++	}
++	if (!ok)
++		fprintf(stderr, "cache mismatch for arch %u, mode %u at byte %zu\n",
++			(unsigned)arch, (unsigned)mode, size - nb);
++	if (full)
++		cs_free(full, 1);
++	if (plain)
++		cs_free(plain, 1);
++	cs_close(&handle);
++	return ok;
++}
++
+ typedef struct {
+ 	cs_insn *insn;
+ 	cs_detail *expected, *alternate;
+@@ -335,6 +383,15 @@ int main(void)
+ 	cs_close(&handle);
+ 
+ 	success &= test_iter(CS_ARCH_X86, CS_MODE_64, code, sizeof(code));
++	static const uint8_t evm_add[] = { 0x01 };
++	static const uint8_t xcore_get[] = { 0xfe, 0x0f };
++	static const uint8_t tms_add[] = { 0x01, 0xac, 0x88, 0x40 };
++	success &= test_cache_allocated_without_detail(CS_ARCH_EVM, 0,
++						       evm_add, sizeof(evm_add));
++	success &= test_cache_allocated_without_detail(CS_ARCH_XCORE, 0,
++						       xcore_get, sizeof(xcore_get));
++	success &= test_cache_allocated_without_detail(
++		CS_ARCH_TMS320C64X, CS_MODE_BIG_ENDIAN, tms_add, sizeof(tms_add));
+ 	success &= test_iter(CS_ARCH_AARCH64, CS_MODE_ARM, aarch64_code,
+ 			     sizeof(aarch64_code));
+ 	const uint8_t truncated[] = { 0x0f, 0xc4, 0xc5 };

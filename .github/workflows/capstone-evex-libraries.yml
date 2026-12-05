@@ -1,7 +1,7 @@
-name: Exhaust every AT&T return, port and interrupt immediate across guest widths on big-endian PowerPC and native ARM64 and x86 hosts
+name: Qualify the independent EVM, XCore and TMS320C64x iterator-cache fix and compare every optimized mixed-library object under GCC and Clang
 on:
   push:
-    branches: [codex/att-exhaustive-abi]
+    branches: [codex/secondary-cache-qualification]
 permissions:
   contents: read
 jobs:
@@ -30,17 +30,13 @@ jobs:
           ref: 996ff73c8ac631bf0485918c62706d34312b703b
           path: source
           persist-credentials: false
-      - if: matrix.host == 'ubuntu-24.04' && matrix.cc == 'clang'
-        run: |
-          sudo apt-get -qq update
-          sudo apt-get -qq install -y gcc-powerpc-linux-gnu qemu-user
-      - name: Compare x86 AT&T output and cross-target objects
+      - name: Verify plain iterator storage and unaffected mixed binaries
         run: python3 -B capstone-vectors/abi-verify.py
       - if: always()
         run: rm -rf -- "$GITHUB_WORKSPACE/source"
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-exhaustive-abi-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: secondary-cache-qualification-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
