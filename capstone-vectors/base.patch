@@ -996,7 +996,7 @@ index 91e5d64b9bede02210563995508c244712375e71..d53d267a6d1cdb55b23fb08103672b60
  		MI->flat_insn->detail->x86
  			.operands[MI->flat_insn->detail->x86.op_count - 1]
 diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
-index b6989cf357275fea183e2fce65c22f596fcec291..fb2bda03bb2e55c45d41adc6a80ee53759336c74 100644
+index b6989cf357275fea183e2fce65c22f596fcec291..d7ee985b9be7a89a8cb369bd3d3ea4ccf20b2bb0 100644
 --- a/arch/X86/X86MemoryFallback32.c
 +++ b/arch/X86/X86MemoryFallback32.c
 @@ -22,6 +22,17 @@
@@ -1047,7 +1047,7 @@ index b6989cf357275fea183e2fce65c22f596fcec291..fb2bda03bb2e55c45d41adc6a80ee537
  /* The fixed-width iterator delegates uncommon encodings here. */
  #ifdef X86_I386_SHARED_IMMEDIATE
  static __attribute__((noinline)) CS_PRESERVE_MOST bool
-@@ -50,6 +84,30 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -50,6 +84,40 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
  {
  	const unsigned opcode = code[0];
  	switch (opcode) {
@@ -1055,10 +1055,20 @@ index b6989cf357275fea183e2fce65c22f596fcec291..fb2bda03bb2e55c45d41adc6a80ee537
 +	case 0x66:
 +	case 0xf2:
 +	case 0xf3: {
-+		if (size < 4 || code[1] != 0x0f || code[3] >= 0xc0 ||
-+		    X86_OUTPUT_UNSUPPORTED(handle, false) ||
++		if (size < 4 || code[1] != 0x0f)
++			break;
++		const bool reg = code[3] >= 0xc0;
++		if (reg && (opcode != 0x66 || (code[2] & 0xfc) != 0x70 ||
++			    size < 5))
++			break;
++		if (X86_OUTPUT_UNSUPPORTED(handle, false) ||
 +		    (handle->detail_opt && !insn->detail))
 +			break;
++		if (reg) {
++			if (X86_writeLegacyImmediate32(code, insn, insn_size))
++				return true;
++			break;
++		}
 +		const unsigned bank = opcode == 0x66 ? 0 : 1 + (opcode & 1);
 +		const struct X86SseRegisterOutput *row =
 +			X86_legacyPackedMemoryRow(bank, code[2]);
@@ -1078,6 +1088,24 @@ index b6989cf357275fea183e2fce65c22f596fcec291..fb2bda03bb2e55c45d41adc6a80ee537
  	case 0xc4:
  		if (X86_writeVexRegisterImmediate(handle, code, size, insn,
  						  insn_size, x86_simple_registers, false))
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 49bcf5797872ceebe1f70408312a1ff445e9b35d..901a14e8a708888fbf47a94de98f521682ba6f23 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -16,6 +16,13 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 			cs_insn *insn, uint16_t *insn_size, bool batch);
+ 
++#ifdef X86_I386_PACKED_MEMORY
++/* The i386 caller checked the output options and complete register form. */
++CAPSTONE_INTERNAL bool X86_writeLegacyImmediate32(const uint8_t *code,
++						 cs_insn *insn,
++						 uint16_t *insn_size);
++#endif
++
+ #ifdef X86_I386_SHARED_IMMEDIATE
+ struct X86SimpleOutput;
+ /* The caller checked a register-direct ModR/M and the imm8 or imm32 extent. */
 diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
 index 688c2b2799cca6edc1cd1782d9f664275fe794ad..23b3b4748e76a63623601bfef252fb54cbc850e7 100644
 --- a/arch/X86/X86PackedMemoryOutput.h
@@ -1170,7 +1198,7 @@ index 688c2b2799cca6edc1cd1782d9f664275fe794ad..23b3b4748e76a63623601bfef252fb54
  		op->mem.disp = disp;
  	}
 diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 683192191a1a9c203946de50cbcc4f8342365eda..ebba3588cbe225a9f4f5b501dfdc971f27d0bb69 100644
+index 683192191a1a9c203946de50cbcc4f8342365eda..27cea7f934ef1edfeed23c91213a0187755b2ec0 100644
 --- a/arch/X86/X86VectorFallback64.c
 +++ b/arch/X86/X86VectorFallback64.c
 @@ -35,6 +35,16 @@
@@ -1190,6 +1218,25 @@ index 683192191a1a9c203946de50cbcc4f8342365eda..ebba3588cbe225a9f4f5b501dfdc971f
  #include "X86GenLegacyRegisterImmediates.inc"
  #include "X86GenLegacyMap38Registers.inc"
  
+@@ -89,6 +99,18 @@ static bool writeLegacyRegisterImmediate(const uint8_t *code, cs_insn *insn,
+ 	return true;
+ }
+ 
++#ifdef X86_I386_PACKED_MEMORY
++bool X86_writeLegacyImmediate32(const uint8_t *code, cs_insn *insn,
++				uint16_t *insn_size)
++{
++	if (!writeLegacyRegisterImmediate(code, insn, insn_size, 4, 0))
++		return false;
++	if (insn->detail)
++		insn->detail->x86.addr_size = 4;
++	return true;
++}
++#endif
++
+ /* This writer belongs to the private mixed-library reader. In dedicated
+  * builds the public iterator shares the same fallback object. */
+ #ifndef CAPSTONE_X86_PUBLIC_OUTPUT
 diff --git a/arch/XCore/XCoreGenAsmWriter.inc b/arch/XCore/XCoreGenAsmWriter.inc
 index 6115eb7c482dbe42fda6eb0d5a62039970700006..a76d7e6c2b4ca172fea4057899e31b3d22429884 100644
 --- a/arch/XCore/XCoreGenAsmWriter.inc
@@ -1484,6 +1531,34 @@ index 23b42184dd3bd41a4a4de1d8d882e8efe7037274..be40d6aafd2b9c48380f7350687c6c36
  	Decoder x86(CS_MODE_32), x64(CS_MODE_64);
  	RegisterTable regs{};
  	describe_registers(x64, regs);
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index e306553bdf448f4f008fd746fdae142660c16c01..6cb84498ff0bad1e719c8726954c26f174ed1942 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -380,6 +380,7 @@ std::string legacy_register_row(Decoder &decoder, bool wide, unsigned rex,
+ 
+ void emit_legacy_immediates(Decoder &decoder)
+ {
++	Decoder narrow(CS_MODE_32);
+ 	std::vector<std::string> rows;
+ 	std::array<std::array<unsigned, 8>, 4> plans{};
+ 	for (unsigned opcode = 0x70; opcode <= 0x73; ++opcode) {
+@@ -392,11 +393,12 @@ void emit_legacy_immediates(Decoder &decoder)
+ 				decoder, true, 0, opcode, mr, group_opcode, 0);
+ 			if (row.empty())
+ 				continue;
+-			for (unsigned p = 0; p <= 16; ++p) {
+-				const unsigned rex = p ? 0x3f + p : 0;
++			for (unsigned p = 0; p < 18; ++p) {
++				const bool wide = p != 0;
++				const unsigned rex = p >= 2 ? 0x40 + p - 2 : 0;
+ 				for (unsigned value = 0; value <= 255; ++value)
+ 					if (legacy_register_row(
+-						    decoder, true, rex, opcode,
++						    wide ? decoder : narrow, wide, rex, opcode,
+ 						    mr | (value & 7),
+ 						    group_opcode, value) != row)
+ 						throw std::runtime_error(
 diff --git a/tests/MC/X86/x86_64-imm-widths.s.yaml b/tests/MC/X86/x86_64-imm-widths.s.yaml
 index d88cee52cb8a6fef8bd00af77c96c6937830f5c6..7876f776277813bf9a4f4dfc2e0c9d27ec9e5371 100644
 --- a/tests/MC/X86/x86_64-imm-widths.s.yaml

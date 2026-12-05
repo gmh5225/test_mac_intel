@@ -8,7 +8,7 @@ from elftools.elf.elffile import ELFFile
 def collect(stage, base, build, lib, r, w, data, meta):
     digest=lambda b:sha256(b).hexdigest()
     info={}
-    for obj in ('X86VectorFallback64.c.o','X86MemoryFallback32.c.o'):
+    for obj in ('X86Sse64Output.c.o','X86VectorFallback64.c.o','X86MemoryFallback32.c.o'):
         elf=ELFFile(BytesIO(sp.check_output(['ar','p',lib,obj])))
         tab=elf.get_section_by_name('.symtab')
         by_name={}
