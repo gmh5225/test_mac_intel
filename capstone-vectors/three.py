@@ -34,27 +34,28 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         patch=r/(tag+'.patch');assert sha(patch)==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
         run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==node['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        run('clang','-shared','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+        run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
         from public_clients import link
         link(r,w,base,lib,flags,tag,save)
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
+        save('archive-'+tag,dict(archive=sha(lib),objects=objects))
         if tag=='base':base_objects=objects
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
-        if tag in ('memory','records'):
+        if tag=='records':
             assert 'X86MemoryFallback32.c.o' in members[tag] and 'X86VectorFallback64.c.o' in members[tag]
             counter=w/'hits'
-            run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'hits.cpp','-Wl,--wrap=X86_writeLegacyPacked32',lib,'-lm','-o',counter)
+            run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'hits.cpp','-Wl,--wrap=X86_writeLegacyImmediate32',lib,'-lm','-o',counter)
             z={}
             for sample in meta['sets']:
                 for detail in ('0','1'):
                     row=list(map(int,get(counter,data,w/(sample+'.tsv'),detail).split()))
                     assert row[0]==(11123 if sample.endswith('sse2') else 8113) and row[1]>=row[2]==row[3]+row[4]+row[5]
-                    if sample.endswith('sse2'):assert min(row[3],row[4])>0
+                    assert row[2]==(752 if sample.endswith('sse2') else 0)
                     z[sample+'/'+detail]=row
             if all_hits:assert z==all_hits
             all_hits=z;hits[tag]=z;save('hits',hits)
-            gen=w/'generator';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools/x86_simple_output.cpp',lib,'-lm','-o',gen)
-            assert sp.check_output([gen,'--legacy-packed-memory'])==(base/'arch/X86/X86GenLegacyPackedMemory.inc').read_bytes()
+            gen=w/'generator';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools/x86_vector_output.cpp',lib,'-lm','-o',gen)
+            assert sp.check_output([gen,'--legacy-register-immediates'])==(base/'arch/X86/X86GenLegacyRegisterImmediates.inc').read_bytes()
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():

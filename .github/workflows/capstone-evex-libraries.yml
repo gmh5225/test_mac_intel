@@ -1,7 +1,7 @@
-name: Measure verified shared i386 packed-memory records on real Windows SSE2, AVX2 and five foreign disassembly controls
+name: Time i386 register shifts and shuffles against frozen iced, with real PE32, SIMD, public, private and foreign controls
 on:
   push:
-    branches: [codex/packed-memory-programs]
+    branches: [codex/shift-programs]
 permissions:
   contents: read
 jobs:
@@ -12,8 +12,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -59,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: packed-memory-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shift-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

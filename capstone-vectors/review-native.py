@@ -1,43 +1,41 @@
 from pathlib import Path
 import json,statistics
-p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());r=rd(p/'native-run.json');spec=rd(p/'source.json');official=rd(p/'pe-inputs.json')
+p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());d=lambda n:next(p.parent.glob(f'round{n}-*'));r=rd(p/'native-run.json');s=rd(p/'source.json');m=rd(p/'pe-inputs.json');j=rd(d(7255)/'decision.json');small=rd(d(7257)/'verification.json')
 assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};rows={};local_domain=[11919360, 3768648]
-def compare(blocks,left,right):
-    rates=[];signs=[]
-    for suffix in ('','-copy'):
-        for other in ('','-copy'):
-            for col in (0,1):
-                v=sorted(100*(b[left+suffix][col]/b[right+other][col]-1) for b in blocks);assert len(v)==19
-                rates.append(statistics.median(v));signs.append(1 if v[4]>0 else -1 if v[-5]<0 else 0)
-    return dict(percent=round(statistics.median(rates),3),direction=signs[0] if len(set(signs))==1 else 0)
+hosts={};results={}
+def compare(blocks,first,last):
+    med=[];sense=[]
+    for a in ('','-copy'):
+        for b in ('','-copy'):
+            for i in (0,1):
+                rates=sorted(100*(block[first+a][i]/block[last+b][i]-1) for block in blocks);assert len(rates)==19
+                med.append(statistics.median(rates));sense.append(1 if rates[4]>0 else -1 if rates[-5]<0 else 0)
+    return dict(sign=sense[0] if len(set(sense))==1 else 0,median=round(statistics.median(med),3))
 for h in (p/'native').iterdir():
-    q=rd(h/'complete.json');assert q['complete'] and q['source']==spec and q['inputs']==official and rd(h/'cleanup.json')['removed']
-    b=rd(h/'boundaries.json');rr=rd(h/'records.json');assert set(b)==set(rr)==set(spec)
-    assert all(b[t]==b['base'] and rr[t]==rr['base'] for t in spec) and sum(v[0] for v in b['base'].values())==100
-    tt=rd(h/'held-out-timings.json');assert len(tt)==q['rows']==25
-    hosts[h.name]=dict(q,cleanup=rd(h/'cleanup.json'))
-    for key,data in tt.items():
-        _,syntax,mode=key.split('/')
-        refs=['iced']+(['fast'] if syntax=='intel' and mode!='0' else [])
-        pairs=[(ref,t+'/'+api) for ref in refs for t in spec for api in ('capstone','private')]+[(l+'/'+api,t+'/'+api) for l,t in (('base','memory'),('entry','records'),('base','records'),('memory','records')) for api in ('capstone','private')]
-        for a,b in pairs:rows.setdefault(a+' -> '+b,{}).setdefault(key,{})[h.name]=compare(data['blocks'],a,b)
-    hits=rd(h/'hits.json');assert hits['records']==hits['memory'] and hits['records']['libjpeg-pe32-sse2/1'][2]>0
-    domain=rd(h/'packed-domain.json');assert domain==local_domain
-    heads=rd(h/'public-records.json');assert len(heads)==9
-    assert rd(h/'riscv-domain.json')['records']==[11352864,2812704,6405120]
-    hosts[h.name].update(hits=hits,packed_domain=domain,objects=rd(h/'changed-members.json'))
-    for key,info in rd(h/'public-timings.json').items():
-        for a,b in (('base','memory'),('entry','records'),('base','records')):
-            rows.setdefault(a+' -> '+b,{}).setdefault('controls/'+key,{})[h.name]=compare(info['blocks'],a,b)
-assert len(hosts)==4
-ranges={}
-for isa in ('x86_64','aarch64'):
-    selected=[h for h,q in hosts.items() if q['isa']==isa];assert len(selected)==2
-    ranges[isa]={}
-    for pair,rr in rows.items():
-        out={}
-        for k,times in rr.items():
-            signs=[times[h]['direction'] for h in selected];out[k]=dict(percent=sorted(times[h]['percent'] for h in selected),direction=signs[0] if len(set(signs))==1 else 0)
-        ranges[isa][pair]=out
-(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=spec,hosts=hosts,per_isa=ranges),indent=2)+'\n')
+    q=rd(h/'complete.json');assert q['complete'] and q['source']==s and q['isa']=='x86_64' and q['inputs']==m and rd(h/'cleanup.json')['removed']
+    images={t:rd(h/('archive-'+t+'.json')) for t in s}
+    assert {v['archive'] for v in j['hosts'].values() if v['isa']=='x86_64'}=={images['base']['archive']}
+    assert {v['simd_archive'] for v in j['hosts'].values() if v['isa']=='x86_64'}=={images['entry']['archive']}
+    changed=[n for n in images['entry']['objects'] if images['records']['objects'][n]!=images['entry']['objects'][n]]
+    assert sorted(changed)==['X86MemoryFallback32.c.o','X86VectorFallback64.c.o']
+    rr=rd(h/'records.json');bd=rd(h/'boundaries.json');assert all(rr[t]==rr['base'] and bd[t]==bd['base'] for t in s)
+    assert rd(h/'packed-domain.json')==small['packed_domain'] and rd(h/'riscv-domain.json')['records']==[11352864,2812704,6405120]
+    hits=rd(h/'hits.json')['records'];assert all(z[2]==small['activity'][k.split('/')[0]][1] for k,z in hits.items())
+    hosts[h.name]=dict(q,archive={t:v['archive'] for t,v in images.items()},hits=hits,changed=changed,cleanup=rd(h/'cleanup.json'))
+    tt=rd(h/'held-out-timings.json');assert len(tt)==25
+    for k,t in tt.items():
+        _,syntax,mode=k.split('/');pairs=[(a+'/'+e,b+'/'+e) for a,b in [('base','entry'),('entry','records'),('base','records')] for e in ('capstone','private')]
+        pairs +=[(ref,'records/'+e) for ref in (['iced','fast'] if syntax=='intel' and mode!='0' else ['iced']) for e in ('capstone','private')]
+        for a,b in pairs:results.setdefault(a+' -> '+b,{}).setdefault(k,{})[h.name]=compare(t['blocks'],a,b)
+    controls=rd(h/'public-timings.json');assert len(controls)==39
+    for k,t in controls.items():
+        for a,b in [('base','entry'),('entry','records'),('base','records')]:results.setdefault(a+' -> '+b,{}).setdefault(k,{})[h.name]=compare(t['blocks'],a,b)
+assert len(hosts)==2
+summary={}
+for pair,rows in results.items():
+    rr={}
+    for key,v in rows.items():
+        assert v.keys()==hosts.keys()
+        signs={x['sign'] for x in v.values()};rr[key]=dict(direction=next(iter(signs)) if len(signs)==1 else 0,percent=sorted(x['median'] for x in v.values()))
+    summary[pair]=dict(gains=[k for k,v in rr.items() if v['direction']==1],losses={k:v['percent'] for k,v in rr.items() if v['direction']==-1},rows=rr)
+(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,results=summary),indent=2)+'\n')

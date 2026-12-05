@@ -7,16 +7,15 @@
 #include <vector>
 
 struct cs_struct;
-extern "C" bool __real_X86_writeLegacyPacked32(cs_struct *,const uint8_t *,size_t,cs_insn *,uint16_t *);
+extern "C" bool __real_X86_writeLegacyImmediate32(cs_struct *,const uint8_t *,cs_insn *,uint16_t *);
 static uint64_t calls, hits, absolute, base_only, stack;
-extern "C" bool __wrap_X86_writeLegacyPacked32(cs_struct *handle,const uint8_t *code,size_t size,cs_insn *insn,uint16_t *length) {
+extern "C" bool __wrap_X86_writeLegacyImmediate32(cs_struct *handle,const uint8_t *code,cs_insn *insn,uint16_t *length) {
     ++calls;
-    if (!__real_X86_writeLegacyPacked32(handle,code,size,insn,length)) return false;
+    if (!__real_X86_writeLegacyImmediate32(handle,code,insn,length)) return false;
     ++hits;
-    unsigned mr = code[3];
-    if ((mr & 0xc7) == 5) ++absolute;
-    else if ((mr & 7) == 4) ++stack;
-    else ++base_only;
+    if (code[2]==0x70) ++absolute;
+    else if (code[2]==0x71) ++base_only;
+    else ++stack;
     return true;
 }
 int main(int argc,char **argv) {
