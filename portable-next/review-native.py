@@ -11,8 +11,9 @@ for h in (p/'native').iterdir():
             assert all(v[c]==refs[ident][k][c] for c in ('records',))
             assert v['numeric']==rows[k]['numeric']
             assert v['mixed']==rows[k]['mixed'] and v['flags']==rows[k]['flags'] and v['storage']==rows[k]['storage']
-            assert v['scan']==rows[k]['scan'] and (tag=='records' or not v['direct'])
-    for v in rows.values():
+            assert not (v['scan'] and v['direct']) and (tag=='records' or not v['direct'])
+    for k,v in rows.items():
+        assert bool(v['direct'])==bool(q['results']['fixed'][k]['scan'])
         direct+=int(v['direct']);fixed+=int('fixed' in v['records']);active+=int(bool(v['numeric']));configs+=1
     hosts[ident]=q['results']
 assert len(hosts)==8 and configs==31 and active==2 and fixed>15 and direct==2

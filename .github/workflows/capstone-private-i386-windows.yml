@@ -1,7 +1,7 @@
-name: Verify the generic i386 iterator tail and AT&T records in public and fixed clients on 31 platform and build configurations
+name: Verify i386 mode-selected scan and public Intel records independently across 31 compiler and platform configurations
 on:
   push:
-    branches: [codex/tail-record-configurations]
+    branches: [codex/public-reader-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: tail-record-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: public-reader-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
