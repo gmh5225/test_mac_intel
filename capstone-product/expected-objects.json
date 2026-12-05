@@ -4,23 +4,26 @@
     "i386": [
       "X86MemoryFallback32.c.o"
     ],
-    "cold": [
-      "AArch64InstPrinter.c.o",
-      "X86MemoryFallback32.c.o"
+    "evex": [
+      "X86PlainEvexOutput.c.o",
+      "X86VectorFallback64.c.o"
     ],
-    "names": [
-      "AArch64InstPrinter.c.o",
-      "X86MemoryFallback32.c.o"
+    "combined": [
+      "X86MemoryFallback32.c.o",
+      "X86PlainEvexOutput.c.o",
+      "X86VectorFallback64.c.o"
     ]
   },
   "aarch64": {
     "base": [],
     "i386": [],
-    "cold": [
-      "AArch64InstPrinter.c.o"
+    "evex": [
+      "X86PlainEvexOutput.c.o",
+      "X86VectorFallback64.c.o"
     ],
-    "names": [
-      "AArch64InstPrinter.c.o"
+    "combined": [
+      "X86PlainEvexOutput.c.o",
+      "X86VectorFallback64.c.o"
     ]
   }
 }

@@ -1,7 +1,7 @@
-name: Compare cold recovery and generated AArch64 SME tile names in 28 real NeverD binaries and kernels
+name: Validate the combined EVEX full-vector and PE32 writer on actual NeverD x86-64 and ARM64 products
 on:
   push:
-    branches: [codex/sme-name-programs]
+    branches: [codex/evex-product-build]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sme-name-programs-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: evex-product-build-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
