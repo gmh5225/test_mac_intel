@@ -37,13 +37,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert 'scanBatch32' in loops and 'scanBatch64' in loops
         save('loops-'+tag,loops)
         for key,(_,buf,index,bits) in data.items():
-            mode='0'
-            for api in ('capstone','private'):
+            api='private'
+            for mode in ('0','1','2'):
                 dump=w/'callgrind';log=w/'valgrind.log';exe=[w/'profile',api,mode,'1',buf,index,bits]
                 native=list(map(int,get(*exe).split()))
                 val=list(map(int,get('valgrind','--quiet','--tool=callgrind','--instr-atstart=yes','--callgrind-out-file='+str(dump),'--log-file='+str(log),*exe).split()))
                 assert len(val)==len(native)==6 and val[2:]==native[2:]
-                key_mode=key+'/'+api
+                key_mode=key+'/'+mode
                 if key_mode not in domains:domains[key_mode]=val[2:]
                 assert domains[key_mode]==val[2:]
                 profile,=[f for f in w.glob('callgrind.*') if f.is_file() and 'measured decode' in f.read_text()[:4000]]
@@ -71,5 +71,5 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     import gzip
                     if not (r.parent/'evidence'/'profile-example.gz').exists():
                         (r.parent/'evidence'/'profile-example.gz').write_bytes(gzip.compress(profile.read_bytes()))
-                stats[key+'/'+api+'/'+tag]=dict(guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
+                stats[key+'/'+mode+'/'+tag]=dict(guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
     save('complete',dict(complete=True,source=spec,profiles=len(stats),domains=domains))

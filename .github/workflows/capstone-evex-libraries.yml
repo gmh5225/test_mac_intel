@@ -1,7 +1,7 @@
-name: Attribute public and private scan costs and inspect linked batch loop calls before and after sharing vector plans
+name: Distinguish added execution from link placement on the released private PE32 and SIMD scan text and detail paths
 on:
   push:
-    branches: [codex/native-loop-cost]
+    branches: [codex/private-instruction-cost]
 permissions:
   contents: read
 jobs:
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-loop-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: private-instruction-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
