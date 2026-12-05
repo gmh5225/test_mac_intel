@@ -1,0 +1,114 @@
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index cc8068cc7a720b3852c3a4833f500d2a81c007b1..0668b7c56fe315c22c888b2192198ca3ebdb6adb 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3292,13 +3292,6 @@ CAPSTONE_INTERNAL bool X86_setScanAdapter(csh ud, cs_mode mode,
+ X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
+ 					 uint8_t prefix, X86ScanResult *result);
+ 
+-#ifdef X86_I386_PUBLIC_VEX2_SCAN
+-static CS_PRESERVE_MOST bool
+-decodeI386OrGenericScan(csh ud, const uint8_t *code, size_t code_len,
+-			cs_insn *insn, X86ScanResult *result, uint8_t opcode,
+-			bool tryExtension);
+-#endif
+-
+ /* Only generic and extension decoding need an MCInst in the core scan path. */
+ #if defined(_MSC_VER)
+ __declspec(noinline)
+@@ -3397,13 +3390,8 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
+ 			return status == X86_SCAN_COMPLETE;
+ 		tryExtension = false;
+ 	}
+-#ifdef X86_I386_PUBLIC_VEX2_SCAN
+-	return decodeI386OrGenericScan(ud, code, code_len, insn, result, opcode,
+-				       tryExtension);
+-#else
+ 	return decodeScanResultGeneric(ud, code, code_len, insn, result, opcode,
+ 				       tryExtension);
+-#endif
+ }
+ 
+ X86_DECODE_INLINE bool completeTerminalScanResult(X86ScanResult *result,
+@@ -3692,6 +3680,12 @@ X86_DECODE_INLINE int tryInitialScanResult(cs_struct *handle,
+ 	return initial;
+ }
+ 
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++static CS_PRESERVE_MOST bool tryI386Vex2Scan(const cs_struct *handle,
++				const uint8_t *code, size_t size,
++				X86ScanResult *result);
++#endif
++
+ X86_DECODE_INLINE bool
+ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 				     size_t code_len, cs_insn *insn,
+@@ -3725,11 +3719,17 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 					     opcodeOffset, &instructionID,
+ 					     &result->length, true,
+ 					     readerFlags);
+-	else
++	else {
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++		if (readerFlags && opcode == 0xc5 && opcodeOffset == 0 &&
++		    tryI386Vex2Scan(handle, code, code_len, result))
++			return true;
++#endif
+ 		status = trySimpleLegacyScan(code, code_len, CS_MODE_32, opcode,
+ 					     opcodeOffset, &instructionID,
+ 					     &result->length, true,
+ 					     readerFlags);
++	}
+ 	if (status != X86_SCAN_NOT_HANDLED)
+ 		return completeTerminalScanResult(result, instructionID,
+ 						  status);
+@@ -3910,37 +3910,22 @@ CAPSTONE_INTERNAL uint16_t X86_scanCallTarget(csh ud, const uint8_t *code,
+ }
+ 
+ #ifdef X86_I386_PUBLIC_VEX2_SCAN
++/* The caller selected the 32-bit legacy reader after feature decoding.
++ * A memory ModR/M on C5 is LDS. Comparison predicates select distinct IDs. */
+ #if defined(__ELF__) && defined(__clang__)
+-#pragma clang section text = ".cs_x86_native_batch_text" rodata = ".cs_x86_native_batch_rodata"
+-#endif
+-/* Keep public and bulk scan dispatch unchanged until the generic tail.
+- * C5 encodes LDS when the following byte has a memory ModR/M. The
+- * comparison immediate uses the canonical predicate-dependent ID. */
+-#if defined(__GNUC__)
+-__attribute__((noinline))
++__attribute__((section(".cs_x86_native_batch_text"), noinline))
+ #endif
+-static CS_PRESERVE_MOST bool
+-decodeI386OrGenericScan(csh ud, const uint8_t *code, size_t code_len,
+-			cs_insn *insn, X86ScanResult *result, uint8_t opcode,
+-			bool tryExtension)
++static CS_PRESERVE_MOST bool tryI386Vex2Scan(const cs_struct *handle,
++				const uint8_t *code, size_t size,
++				X86ScanResult *result)
+ {
+-	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+-	if (!tryExtension && opcode == 0xc5 && code_len >= 3 &&
+-	    code[0] == 0xc5 && (code[1] & 0xc0) == 0xc0 &&
+-	    code[2] != 0xc2 && handle->mode == CS_MODE_32 &&
+-	    handle->disasm == X86_getInstruction &&
+-	    handle->insn_id == X86_get_insn_id) {
+-		const int status = tryVexTerminalScanMode(code, code_len, opcode,
+-							  result, CS_MODE_32);
+-		if (status == X86_SCAN_COMPLETE)
+-			return true;
+-	}
+-	return decodeScanResultGeneric(ud, code, code_len, insn, result, opcode,
+-				       tryExtension);
++	if (size < 3 || (code[1] & 0xc0) != 0xc0 || code[2] == 0xc2 ||
++	    handle->mode != CS_MODE_32 || handle->disasm != X86_getInstruction ||
++	    handle->insn_id != X86_get_insn_id)
++		return false;
++	return tryVexTerminalScanMode(code, size, 0xc5, result, CS_MODE_32) ==
++	       X86_SCAN_COMPLETE;
+ }
+-#if defined(__ELF__) && defined(__clang__)
+-#pragma clang section text = "" rodata = ""
+-#endif
+ #endif
+ 
+ #undef CS_DECODE_INLINE

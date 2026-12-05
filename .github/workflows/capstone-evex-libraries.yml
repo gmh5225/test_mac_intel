@@ -1,7 +1,7 @@
-name: Attribute native instruction counts and linked code placement across PowerPC, RISC-V, ARM, PE32 and vector scans and details
+name: Measure real i386 and AMD64 vector scan fallback calls and instruction costs alongside unchanged PowerPC, RISC-V and ARM controls
 on:
   push:
-    branches: [codex/cross-architecture-cost]
+    branches: [codex/i386-mode-profile]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: cross-architecture-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-mode-profile-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

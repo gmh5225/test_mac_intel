@@ -5,7 +5,7 @@ assert run['conclusion']=='success' and run['head_sha']==(p/'native-revision.txt
 hosts={}
 for h in (p/'native').iterdir():
     s=rd(h/'complete.json');v=rd(h/'profile.json');cl=rd(h/'cleanup.json')
-    assert s['complete'] and s['source']==spec and len(s['domains'])==21 and len(v)==105 and cl['removed']
+    assert s['complete'] and s['source']==spec and len(s['domains'])==10 and len(v)==30 and cl['removed']
     rows={}
     for k,q in v.items():
         name,mode,tag=k.split('/');rows.setdefault(name+'/'+mode,{})[tag]=q['per_record']

@@ -1,32 +1,20 @@
 {
-  "prior": {
-    "tree": "bbff600d7a57e73115e66dee5983a4a9873d8e13",
-    "commit": "7d8d487f931c830c3d65ab6fa076609e676d3507",
-    "from_tree": "49eb36e773f38048721267452fd094df56539aa3",
-    "sha256": "353fb027c4746cddea1e6eceba7d518010a2ffb5ee0aafbaf8e72945d29eaa41"
-  },
-  "corrected": {
+  "released": {
     "tree": "f3effde01662d43998414a99d07754cbaba79bd7",
     "commit": "66855f1b04fc5869f6e0fff11d0d713852b32fa1",
-    "from_tree": "bbff600d7a57e73115e66dee5983a4a9873d8e13",
-    "sha256": "ee4ebf8b2dcdd812543b3cf66e6e00fa20a48391d91d11e9628ce5b553a5de6d"
+    "from_tree": "49eb36e773f38048721267452fd094df56539aa3",
+    "sha256": "86532d17abbdb4d85a21505a28c1c0490c03226991841b697a519e22f661f6c4"
   },
-  "batch": {
-    "tree": "ef3392e7b82b95a6eda5e49ab307cf37de1a30be",
-    "commit": "17172deef80404c06d1dac78f7c29cffff691702",
+  "tail": {
+    "tree": "75b53150b091ed5122f78a33c725fc7eca425f01",
+    "commit": "d919f72d135c99e6e6ebffa8391dc8f6e6550de5",
     "from_tree": "f3effde01662d43998414a99d07754cbaba79bd7",
-    "sha256": "0c3a6c0e33d0366709dae6805ff0b5b2f8430f5abd710df379cc77cefdaea1fe"
+    "sha256": "f1c50983a17f701768bc93408bf8d09880d7b8ff395f24e6e46e3afdde2246d1"
   },
-  "narrow": {
-    "tree": "4e734fb25645797d579f2cc4caf685aa50e13ef2",
-    "commit": "a3446265f173c2d54cc6ef93d12789e2733e63b4",
-    "from_tree": "ef3392e7b82b95a6eda5e49ab307cf37de1a30be",
-    "sha256": "87ea95b6f3fbb295905a5b847835e6a5138a24ec9b27b10a25ff328e80e2d52b"
-  },
-  "dialect": {
-    "tree": "c17261c24de0679beee883464e880eacd92c566d",
-    "commit": "42449a6e1f78947071bc5bf1fca735345a282c9d",
-    "from_tree": "4e734fb25645797d579f2cc4caf685aa50e13ef2",
-    "sha256": "3174ebce9711424f66380b416969339fada96268cc35f59e497e7f7137b2fbec"
+  "mode": {
+    "tree": "d4ffdfdd06e647990f0078cecdf6544446ba8bdf",
+    "commit": "2b46fa29aff29bc95142bf8c6fd3f310b362745f",
+    "from_tree": "75b53150b091ed5122f78a33c725fc7eca425f01",
+    "sha256": "3837e20acf5abf51572d6d678f8cc1c644b466a1b9a1e0d1bb25568096debeaa"
   }
 }
