@@ -15,10 +15,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==node['tree']
         o={n:sha(sp.check_output(['ar','p',lib,n])) for n in get('ar','t',lib).splitlines()}
         delta=sorted(n for n in set(previous)|set(o) if o.get(n)!=previous.get(n));previous=o
-        if tag in ('entry','records'):assert delta==(['cs.c.o'] if tag=='entry' else ['RISCVInstPrinter.c.o']),delta
+        if tag in ('packed','records'):assert delta==['RISCVInstPrinter.c.o'],delta
         link(r,w,base,lib,flags,tag,save)
         images[tag]=dict(archive=sha(lib.read_bytes()),api=sha((w/('api-'+tag)).read_bytes()),objects_changed=delta)
-        if tag in known:assert all(images[tag][k]==v for k,v in known[tag].items()),(tag,images[tag],known[tag])
+        if tag in known and platform.machine()=='x86_64':assert all(images[tag][k]==v for k,v in known[tag].items()),(tag,images[tag],known[tag])
         run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
         if tag!='base':
             run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_HAS_RISCV','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',w/'cache-views')

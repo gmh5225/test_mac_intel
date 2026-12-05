@@ -1,7 +1,7 @@
-name: Independently isolate the visible alias split and compressed RISC-V alias eligibility in real public ARM, RISC-V, MIPS, PowerPC, AArch64, PE32 and SIMD clients
+name: Qualify the isolated RISC-V alias filter on released next, with and without the iterator-storage fix, on four native machines and all RV16 encodings
 on:
   push:
-    branches: [codex/alias-output-programs]
+    branches: [codex/baseline-alias-programs]
 permissions:
   contents: read
 jobs:
@@ -12,6 +12,8 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -57,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: alias-output-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: baseline-alias-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
