@@ -69,7 +69,7 @@ try:
     def args(c,mode,reps):
         sel=c['selector'];arch=str(sel) if sel in (32,64) else {0:'arm64',1:'arm',2:'riscv64',3:'ppc64el',4:'mips64el'}[sel]
         return [c['path'],arch,str(mode),str(reps)]+([c['intervals']] if 'intervals' in c else [])
-    scores={};images={};counts={};tests_by_stage={};stages=tuple(m['variants']);expected=json.loads((r/'expected-objects.json').read_bytes());assert stages==tuple(expected)
+    scores={};images={};counts={};tests_by_stage={};stages=tuple(m['variants']);expected=json.loads((r/'expected-objects.json').read_bytes())[platform.machine()];assert stages==tuple(expected)
     for stage,spec in m['variants'].items():
         git(cs,'read-tree','--reset','-u',m['checkout'])
         if spec['sha256'] != sha(b''):

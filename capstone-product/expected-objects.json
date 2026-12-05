@@ -1,12 +1,26 @@
 {
-  "base": [],
-  "sme-shared": [
-    "AArch64InstPrinter.c.o"
-  ],
-  "sme-local": [
-    "AArch64InstPrinter.c.o"
-  ],
-  "gpr-i386": [
-    "X86MemoryFallback32.c.o"
-  ]
+  "x86_64": {
+    "base": [],
+    "i386": [
+      "X86MemoryFallback32.c.o"
+    ],
+    "cold": [
+      "AArch64InstPrinter.c.o",
+      "X86MemoryFallback32.c.o"
+    ],
+    "names": [
+      "AArch64InstPrinter.c.o",
+      "X86MemoryFallback32.c.o"
+    ]
+  },
+  "aarch64": {
+    "base": [],
+    "i386": [],
+    "cold": [
+      "AArch64InstPrinter.c.o"
+    ],
+    "names": [
+      "AArch64InstPrinter.c.o"
+    ]
+  }
 }

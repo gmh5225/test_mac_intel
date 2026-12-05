@@ -2,7 +2,7 @@ from pathlib import Path
 import json,statistics
 p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());r=rd(p/'native-run.json');s=rd(p/'source.json')
 assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};cmp={};stages=list(s['variants']);groups=[('base','sme-shared'),('base','sme-local'),('sme-shared','sme-local'),('base','gpr-i386')]
+hosts={};cmp={};stages=list(s['variants']);groups=[('base','i386'),('i386','cold'),('i386','names'),('cold','names')]
 def compare(blocks,old,new):
     vals=[];sign=[]
     for i in (0,1):
@@ -17,7 +17,7 @@ for h in sorted((p/'native').iterdir()):
     assert q['samples']==len(inputs)==28 and q['records']==len(records['base'])==117 and q['tests']>=43 and all(records[k]==records['base'] for k in stages)
     assert q['isa'] in ('aarch64','x86_64') and all(len(t)==int(q['isa']=='aarch64') for t in q['skipped'].values())
     im=q['images'];assert im['base']['changed']==[]
-    expected=rd(p/'expected-objects.json')
+    expected=rd(p/'expected-objects.json')[q['isa']]
     assert list(im)==list(expected) and all(im[tag]['changed']==expected[tag] for tag in expected)
     assert all(inputs[name]==ref['text_sha256'] for name,ref in rd(p/'arm-kernels.json')['kernels'].items())
     assert all(inputs[name]==ref['text'] for name,ref in rd(p/'ppc-inputs.json').items())
