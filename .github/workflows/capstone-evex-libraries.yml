@@ -1,7 +1,7 @@
-name: Time both preselected public iterator branches with real Intel, AT&T, scan, SIMD and foreign control workloads
+name: Time the public record iterator with one cursor update across PE32 SIMD and six native architectures
 on:
   push:
-    branches: [codex/option-public-programs]
+    branches: [codex/public-record-hosts]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: option-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-record-hosts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

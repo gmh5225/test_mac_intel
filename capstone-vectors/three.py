@@ -49,7 +49,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag!='base':
             obj=w/'decoder.o';obj.write_bytes(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o']))
             refs={l.split()[-1] for l in get('nm','-u',obj).splitlines() if l.split()}
-            assert {'X86_disasmIter32','X86_disasmIterText'}<=refs
+            want={'X86_disasmIter32','X86_disasmIterText'} if tag=='entry' else {'X86_decodeFixedRecord32','X86_decodeFixedRecord64'}
+            assert want<=refs,(tag,want,refs)
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():
