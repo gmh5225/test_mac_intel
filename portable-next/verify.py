@@ -71,7 +71,7 @@ try:
             assert z==frozen[shape]['records'],(shape,z,frozen[shape]['records'])
             import shlex
             signatures={}
-            for filename in ('X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c'):
+            for filename in ('X86Mapping.c','X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c'):
                 found=[c for c in cmds if Path(c['file']).name==filename]
                 if not found or os.name=='nt':continue
                 assert len(found)==1
@@ -87,15 +87,20 @@ try:
             numeric=carries('-DX86_ATT_REGISTER_OUTPUT')
             assert numeric==(['X86ATTInstPrinter.c','X86ATTRegisterOutput.c'] if shape=='mixed-static' and profile=='clang' and linux else []),(shape,tag,numeric)
             scope=linux and profile=='clang' and shape=='mixed-static'
-            direct=carries('-DX86_I386_PACKED_MEMORY')+carries('-DX86_I386_PACKED_OUTPUT')
+            direct=carries('X86_ATT_OPCODE_ACCESS')+carries('X86_SHARED_OPCODE_ACCESS')
             enabled=scope and host=='x86_64' and tag!='base'
-            assert set(direct)==({'X86MemoryFallback32.c','X86I386PackedMemory.c'} if enabled else set()),(shape,tag,direct)
+            expected={'memory':['X86ATTInstPrinter.c','X86Mapping.c'],'shift':['X86Mapping.c']}[tag] if enabled else []
+            assert direct==expected,(tag,shape,direct,expected)
             table_hash={}
-            if enabled:
-                for name,cpp,inc in [('legacy-packed-memory','x86_simple_output.cpp','X86GenLegacyPackedMemory.inc')]+([('i386-lane-memory','x86_simple_output.cpp','X86GenI386LaneMemory.inc')] if tag=='shift' else []):
-                    gen=w/'row-generator'
-                    run('clang++','-O2','-std=c++17','-I',src/'include',src/'suite/synctools'/cpp,b/'libcapstone.a','-lm','-o',gen)
-                    data=sp.check_output([gen,'--'+name]);assert data==(src/'arch/X86'/inc).read_bytes();table_hash[name]=sha(data)
+            if tag!='base' and kind=='static' and profile not in ('reduced','diet'):
+                driver=src/'suite/synctools/x86_access_rows.c';exe=w/('rows.exe' if os.name=='nt' else 'rows')
+                if os.name=='nt':
+                    runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
+                    run('cl','/nologo','/std:c11','/O2',runtime,'/DCAPSTONE_HAS_X86','/DX86_VERIFY_ACCESS_ROWS','/I'+str(src/'include'),driver,b/'capstone.lib','/Fo:'+str(w/'rows.obj'),'/Fe:'+str(exe))
+                else:
+                    run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DX86_VERIFY_ACCESS_ROWS','-I',src/'include',driver,b/'libcapstone.a','-lm','-o',exe)
+                assert list(map(int,get(exe).split()))==[15297,163]
+                table_hash['canonical']=sha((src/'arch/X86/X86GenOpcodeAccess.inc').read_bytes())
             scan=carries('-DX86_I386_PUBLIC_VEX2_SCAN');assert not scan
             mixed=bool(carries('-DCAPSTONE_X86_MIXED_ITERATOR'))
             assert not mixed or (linux and profile=='clang' and shape=='mixed-static'),(tag,shape,mixed,numeric)
