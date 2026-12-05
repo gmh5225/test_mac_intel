@@ -31,11 +31,17 @@ int main(int argc,char **argv)
 {
     if(argc!=3)return 3;
     const char *name=argv[1];bool x86=strncmp(name,"x86",3)==0;
-    bool be=strstr(name,"-be")!=NULL;cs_arch arch=x86?CS_ARCH_X86:CS_ARCH_RISCV;
+    bool be=strstr(name,"-be")!=NULL;bool compressed=strstr(name,"-noc")==NULL;cs_arch arch=x86?CS_ARCH_X86:CS_ARCH_RISCV;
     unsigned mode=x86?(strstr(name,"64")?CS_MODE_64:CS_MODE_32):
-        ((strstr(name,"64")?CS_MODE_RISCV64:CS_MODE_RISCV32)|CS_MODE_RISCV_C|(be?CS_MODE_BIG_ENDIAN:0));
-    csh h;if(cs_open(arch,(cs_mode)mode,&h))return 5;
-    if(x86 && cs_option(h,CS_OPT_SYNTAX,strstr(name,"att")?CS_OPT_SYNTAX_ATT:CS_OPT_SYNTAX_INTEL))return 5;
+        ((strstr(name,"64")?CS_MODE_RISCV64:CS_MODE_RISCV32)|(compressed?CS_MODE_RISCV_C:0)|(be?CS_MODE_BIG_ENDIAN:0));
+    csh h;cs_err open_err=cs_open(arch,(cs_mode)mode,&h);
+    if(be){if(open_err==CS_ERR_MODE){puts("unsupported-mode");return 0;}return 11;}
+    if(open_err)return 5;
+    if(x86){
+        cs_err e=cs_option(h,CS_OPT_SYNTAX,strstr(name,"att")?CS_OPT_SYNTAX_ATT:CS_OPT_SYNTAX_INTEL);
+        if(e==CS_ERR_DIET || e==CS_ERR_X86_ATT){cs_close(&h);puts("unsupported-syntax");return 0;}
+        if(e)return 5;
+    }
     cs_insn *old=cs_malloc(h);
     unsigned option=strstr(name,"-real")?CS_OPT_DETAIL_REAL:strstr(name,"-uncomp")?CS_OPT_DETAIL_UNCOMPRESSED_REAL:CS_OPT_ON;
     if(cs_option(h,CS_OPT_DETAIL,option))return 6;

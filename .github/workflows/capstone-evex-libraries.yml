@@ -1,7 +1,7 @@
-name: Isolate the RISC-V cache fix and measure public x86 formatted dispatch separately from packed scanning across real architectures
+name: Qualify the isolated x86 and RISC-V old-cache fixes and the independent formatted iterator on 55 real workloads
 on:
   push:
-    branches: [codex/release-cache-verification]
+    branches: [codex/supported-old-cache]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: release-cache-verification-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: supported-old-cache-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
