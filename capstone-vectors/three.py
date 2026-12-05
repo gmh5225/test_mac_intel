@@ -17,6 +17,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         o={n:sha(sp.check_output(['ar','p',lib,n])) for n in get('ar','t',lib).splitlines()}
         delta=sorted(n for n in set(previous)|set(o) if o.get(n)!=previous.get(n));previous=o
         if tag=='base':release_objs=o
+        if tag=='packed':anchor=o
+        if tag in ('entry','records'):
+            changed=sorted(name for name in o if o[name]!=anchor[name])
+            assert changed==['X86ATTInstPrinter.c.o','X86ATTRegisterOutput.c.o'],changed
+
         save('changed-objects-'+tag,delta)
         program=w/('cache-'+tag);run('clang','-O2','-I',base/'include',r/'cache.c',lib,'-lm','-o',program)
         import resource
