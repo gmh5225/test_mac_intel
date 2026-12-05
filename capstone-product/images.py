@@ -26,6 +26,22 @@ try:
         objs={n:sha(sp.check_output(['ar','p',lib,n])) for n in names};rows[tag]=objs;imgs[tag]=sha(lib.read_bytes());save('archives',imgs);save('objects',rows)
     assert all(v.keys()==rows['base'].keys() for v in rows.values())
     assert sorted(n for n in rows['scoped'] if rows['scoped'][n]!=rows['base'][n])==['X86MemoryFallback32.c.o']
-    save('complete',dict(complete=True,source=m,llvm=remote,prebuilt=False,isa=platform.machine(),compiler=get('clang','--version'),archives=imgs,prototype_and_scoped_identical=imgs['prototype']==imgs['scoped'],different_objects=sorted(n for n in rows['scoped'] if rows['scoped'][n]!=rows['prototype'][n])))
+    isa=platform.machine();chosen='scoped' if isa=='x86_64' else 'base'
+    assert isa in ('x86_64','aarch64') and imgs['shipping']==imgs[chosen] and rows['shipping']==rows[chosen]
+    def edges():
+        exe=w/'edges';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',cs/'include','-I',cs/'tests/unit',r/'edges.c',lib,'-lm','-o',exe)
+        return sp.run([exe],capture_output=True,text=True)
+    chk=edges();assert chk.returncode==0 and int(chk.stdout)==2379264
+    negative=None
+    if isa=='x86_64':
+        f=cs/'arch/X86/X86MemoryFallback32.c';z=f.read_text();mark='(plan & 0x80) != 0';assert z.count(mark)==1
+        try:
+            f.write_text(z.replace(mark,'(plan & 0x80) == 0'))
+            run('cmake','--build',b,'--target','capstone_static','--parallel','4')
+            bad=edges();assert bad.returncode==3 and '0f 02 c1' in bad.stderr,bad.stderr;negative=bad.stderr.strip()
+        finally:
+            run('git','-C',cs,'checkout-index','--force','--index','--',f.relative_to(cs))
+            run('cmake','--build',b,'--target','capstone_static','--parallel','4');assert sha(lib.read_bytes())==imgs['shipping']
+    save('complete',dict(complete=True,source=m,llvm=remote,prebuilt=False,isa=isa,archives=imgs,shipping_equals=chosen,domain=int(chk.stdout),negative=negative,members=len(rows['shipping'])))
 finally:
     usage=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=usage,removed=not w.exists()))

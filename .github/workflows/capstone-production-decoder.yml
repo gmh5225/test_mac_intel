@@ -1,7 +1,7 @@
-name: Identify exact i386 Release archives in the full NeverD build on AMD64 and AArch64
+name: Verify gated i386 Release archives against timed x86 and original ARM machine code
 on:
   push:
-    branches: [codex/i386-production-images]
+    branches: [codex/i386-host-images]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -66,6 +66,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-production-images-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: i386-host-images-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

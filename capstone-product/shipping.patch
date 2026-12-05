@@ -1,0 +1,59 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..724cfb882cba1228c99f0835db15f8ca52edd2c7 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1218,6 +1218,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         endif()
+         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
++        # Two-register 0F output improves PE32 on the mixed Linux x86-64 build.
++        set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ESCAPED_GPR_OUTPUT>")
+         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
+             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index 48febb90c188057bb4308858b294e91723afb474..e4fc08eaa2a0deadc731bfc24835e861c071d8ef 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -22,8 +22,10 @@
+ #include "X86GenVex32MemoryOutput.inc"
+ #undef X86_VEX32_REGISTER_MOVES
+ #include "X86GenSimpleOutput.inc"
++#ifdef X86_I386_ESCAPED_GPR_OUTPUT
+ #include "X86ExtendRegisterOutput.h"
+ #include "X86GenEscapedGpr32.inc"
++#endif
+ #include "../../cs_disasm_internal.h"
+ #define X86_MEMORY32_OUTPUT
+ #define X86_MEMORY_IMMEDIATE writeGroup1Memory32
+@@ -39,6 +41,7 @@
+ #undef X86_SEGMENT_LEA32
+ #undef X86_MEMORY32_OUTPUT
+ 
++#ifdef X86_I386_ESCAPED_GPR_OUTPUT
+ /* An admitted row describes both dword operands across the entire register bank. */
+ static bool writeEscapedGpr32(cs_struct *handle, const uint8_t *code,
+ 			     cs_insn *insn, uint16_t *insn_size)
+@@ -59,6 +62,7 @@ static bool writeEscapedGpr32(cs_struct *handle, const uint8_t *code,
+ 			     0, opcode, mr, true);
+ 	return true;
+ }
++#endif
+ 
+ /* The fixed-width iterator delegates uncommon encodings here. */
+ #ifdef X86_I386_SHARED_IMMEDIATE
+@@ -73,11 +77,13 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ {
+ 	const unsigned opcode = code[0];
+ 	switch (opcode) {
++#ifdef X86_I386_ESCAPED_GPR_OUTPUT
+ 	case 0x0f:
+ 		if (size >= 3 &&
+ 		    writeEscapedGpr32(handle, code, insn, insn_size))
+ 			return true;
+ 		break;
++#endif
+ 	case 0xc4:
+ 		if (X86_writeVexRegisterImmediate(handle, code, size, insn,
+ 						  insn_size, x86_simple_registers, false))
