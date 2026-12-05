@@ -1,7 +1,7 @@
-name: Verify final i386 absolute VEX addresses, access records and cache transitions in 31 configurations
+name: Verify synchronized PE32 SSE2 rows, old caches and truncation under 31 Capstone build configurations
 on:
   push:
-    branches: [codex/vex-absolute-configs]
+    branches: [codex/pe32-packed-configs]
 permissions:
   contents: read
 jobs:
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vex-absolute-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: pe32-packed-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7

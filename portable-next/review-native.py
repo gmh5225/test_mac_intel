@@ -1,23 +1,31 @@
 from pathlib import Path
 import json
-p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());s=rd(p/'source.json');r=rd(p/'native-run.json');ref=rd(p/'reference-records.json');hosts={};fixed=0
+p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());s=rd(p/'source.json');r=rd(p/'native-run.json');ref=rd(p/'reference-records.json')
 assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
+hosts={};fixed=0;inactive={};enabled=[];tables={}
 for h in (p/'native').iterdir():
     q=rd(h/'complete.json');assert q['complete'] and q['source']==s and rd(h/'cleanup.json')['removed'];ident=q['host']+'/'+q['profile'];out=hosts.setdefault(ident,{})
-    t=q['results'];assert list(t)==['base','byte','absolute','both']
-    for shape,x in t['base'].items():
-        assert shape not in out and x['records']==ref[ident][shape]['records']
-        fixed+=int('fixed' in x['vex'])
-        assert all(row[shape]['vex']==x['vex'] and row[shape]['records']==x['records'] for row in t.values())
-        assert all(z[0]==18432 for z in x['vex'].values())
-        if q['profile'] not in ('diet','reduced'):
-            assert all(z[1]==2048 and z[2]==512 for z in x['vex'].values()),(ident,shape,x['vex'])
+    stages=q['results'];assert list(stages)==['base','memory','shift']
+    for shape,base in stages['base'].items():
+        assert shape not in out and ref[ident][shape]['records']==base['records']
+        fixed+=int('fixed' in base['vex']);key=ident+'/'+shape;n=key=='x86_64/clang/mixed-static'
+        if n:enabled.append(key)
         deltas={}
-        for a,b in [('base','absolute'),('byte','both')]:
-            u,v=t[a][shape]['signatures'],t[b][shape]['signatures'];deltas[a+'/'+b]=[k for k in u if u[k]!=v[k]]
-            assert set(deltas[a+'/'+b])<={'X86Vex32Output.c'},(ident,shape,deltas)
-        out[shape]=dict(vex=x['vex'],deltas=deltas,archives={k:row[shape]['archive'] for k,row in t.items()})
-assert hosts.keys()==ref.keys() and all(z.keys()==ref[k].keys() for k,z in hosts.items())
-assert sum(map(len,hosts.values()))==31 and fixed==20
-(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,configs=31,fixed=fixed,hosts=hosts),indent=2)+'\n')
-
+        for tag,rows in stages.items():
+            b=rows[shape]
+            assert b['vex']==base['vex'] and b['records']==base['records']
+            assert bool(b['direct'])==(n and tag!='base')
+            if b['direct']:
+                tables[tag]=b['table_hash']
+                assert 'legacy-packed-memory' in tables[tag] and ('legacy-register-immediates' in tables[tag])==(tag=='shift')
+            ar=b['darwin'] or b['archive'];old=base['darwin'] or base['archive']
+            dif=[k for k in base['signatures'] if b['signatures'][k]!=base['signatures'][k]]
+            if b['direct']:
+                assert set(dif)=={'X86MemoryFallback32.c','X86VectorFallback64.c'},(key,dif)
+            elif dif or (ar and old!=ar):
+                inactive[key+'/'+tag]=dict(objects=dif,archive_changed=old!=ar)
+            deltas[tag]=dif
+        out[shape]=dict(packed=base['vex'],deltas=deltas,records=base['records'])
+assert hosts.keys()==ref.keys() and all(v.keys()==ref[k].keys() for k,v in hosts.items())
+assert sum(map(len,hosts.values()))==31 and fixed==20 and enabled==['x86_64/clang/mixed-static']
+(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,configs=31,fixed=fixed,active=enabled,generators=tables,inactive_differences=inactive,hosts=hosts),indent=2)+'\n')

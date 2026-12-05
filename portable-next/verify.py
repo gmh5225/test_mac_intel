@@ -88,22 +88,26 @@ try:
             assert numeric==(['X86ATTInstPrinter.c','X86ATTRegisterOutput.c'] if shape=='mixed-static' and profile=='clang' and linux else []),(shape,tag,numeric)
             scope=linux and profile=='clang' and shape=='mixed-static'
             direct=carries('-DX86_I386_PACKED_MEMORY')+carries('-DX86_I386_PACKED_OUTPUT')
-            assert not direct;table_hash=None
+            enabled=scope and host=='x86_64' and tag!='base'
+            assert set(direct)==({'X86MemoryFallback32.c','X86VectorFallback64.c'} if enabled else set()),(shape,tag,direct)
+            table_hash={}
+            if enabled:
+                for name,cpp,inc in [('legacy-packed-memory','x86_simple_output.cpp','X86GenLegacyPackedMemory.inc')]+([('legacy-register-immediates','x86_vector_output.cpp','X86GenLegacyRegisterImmediates.inc')] if tag=='shift' else []):
+                    gen=w/'row-generator'
+                    run('clang++','-O2','-std=c++17','-I',src/'include',src/'suite/synctools'/cpp,b/'libcapstone.a','-lm','-o',gen)
+                    data=sp.check_output([gen,'--'+name]);assert data==(src/'arch/X86'/inc).read_bytes();table_hash[name]=sha(data)
             scan=carries('-DX86_I386_PUBLIC_VEX2_SCAN');assert not scan
             mixed=bool(carries('-DCAPSTONE_X86_MIXED_ITERATOR'))
             assert not mixed or (linux and profile=='clang' and shape=='mixed-static'),(tag,shape,mixed,numeric)
             image=sha((b/'libcapstone.a').read_bytes()) if kind=='static' and os.name!='nt' and config=='Release' else None
-            native_byte=tag in ('byte','both') and scope
+            native_byte=scope and host=='x86_64'
             states=0
-            if native_byte:
-                exe=w/'stream-check'
-                run('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DX86_ATT_REGISTER_OUTPUT','-DCAPSTONE_USE_SYS_DYN_MEM','-I',src,'-I',src/'include',r/'stream.c',b/'libcapstone.a','-lm','-o',exe)
-                states=int(get(exe));assert states==3158016
             darwin=ar_identity(b/'libcapstone.a')['sha_without_member_times'] if image and sys.platform=='darwin' else None
             vex={}
             for priv in ([False,True] if kind=='static' else [False]):
-                exe=compile_client(b,kind,r/'vex.c','vex-'+str(priv),priv)
-                diag=list(map(int,get(exe).split()));assert len(diag)==4 and diag[0]==18432,(shape,diag)
+                exe=compile_client(b,kind,r/'packed.c','packed-'+str(priv),priv)
+                diag=list(map(int,get(exe).split()))
+                assert len(diag)==4 and diag[2] in (1,2) and diag[0]==316*diag[2],(shape,diag)
                 vex['fixed' if priv else 'public']=diag
             rows[shape]=dict(vex=vex,byte=native_byte,states=states,darwin=darwin,archive=image,table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
