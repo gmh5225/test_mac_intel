@@ -1,7 +1,7 @@
-name: Compare i386 VEX2 admission inside the mode-selected path against the full generic fallback on real x86 and cross-architecture controls
+name: Compare 32-bit VEX2 selection inside the generic opcode decision with the mode-local branch on PE32, SIMD, and non-x86 public iterators
 on:
   push:
-    branches: [codex/i386-mode-selected-scan]
+    branches: [codex/i386-generic-opcode]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-mode-selected-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-generic-opcode-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
