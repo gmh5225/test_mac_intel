@@ -71,7 +71,7 @@ try:
             assert z==frozen[shape]['records'],(shape,z,frozen[shape]['records'])
             import shlex
             signatures={}
-            for filename in ('X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c'):
+            for filename in ('PPCInstPrinter.c','PPCMapping.c','X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c'):
                 found=[c for c in cmds if Path(c['file']).name==filename]
                 if not found or os.name=='nt':continue
                 assert len(found)==1
@@ -82,13 +82,23 @@ try:
                     run('objcopy','--strip-debug','--remove-section=.comment',obj,dest)
                     signatures[filename]=sha(dest.read_bytes())
                 elif config=='Release':signatures[filename]=sha(obj.read_bytes())
+            ppc_commands=[c['command'] for c in cmds if Path(c['file']).name=='PPCMapping.c']
+            indexed=bool(ppc_commands and host=='x86_64' and linux and
+                'CAPSTONE_ISOLATED_ALIAS_LOOKUP' in ppc_commands[0] and
+                not any(k in ppc_commands[0] for k in ('CAPSTONE_DIET','CAPSTONE_USE_ALIAS_TRIE')))
+            if ppc_commands and linux:
+                from shlex import split
+                obj=next(c for c in cmds if Path(c['file']).name=='PPCMapping.c')
+                argv=split(obj['command']);binary=Path(obj['directory'])/argv[argv.index('-o')+1]
+                names={line.split()[-1] for line in get('nm',binary).splitlines() if line.strip()}
+                assert ('PPC_setPrintedAliasId' in names)==(indexed and tag!='base'),(tag,shape,indexed)
             applied=carries('-DX86_PUBLIC_MIXED_OUTPUT')
             assert not applied and not carries('-DX86_PUBLIC_FIXED_OUTPUT'),(tag,shape,applied)
             numeric=carries('-DX86_ATT_REGISTER_OUTPUT')
             assert numeric==(['X86ATTInstPrinter.c','X86ATTRegisterOutput.c'] if shape=='mixed-static' and profile=='clang' and linux else []),(shape,tag,numeric)
             scope=linux and profile=='clang' and shape=='mixed-static'
             direct=carries('-DX86_I386_PACKED_MEMORY')+carries('-DX86_I386_PACKED_OUTPUT')
-            enabled=scope and host=='x86_64' and tag!='base'
+            enabled=scope and host=='x86_64' and tag=='shift'
             assert set(direct)==({'X86MemoryFallback32.c','X86I386PackedMemory.c'} if enabled else set()),(shape,tag,direct)
             table_hash={}
             if enabled:
@@ -109,7 +119,7 @@ try:
                 diag=list(map(int,get(exe).split()))
                 assert len(diag)==4 and diag[2] in (1,2) and diag[0]==316*diag[2],(shape,diag)
                 vex['fixed' if priv else 'public']=diag
-            rows[shape]=dict(vex=vex,byte=native_byte,states=states,darwin=darwin,archive=image,table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+            rows[shape]=dict(indexed=indexed,vex=vex,byte=native_byte,states=states,darwin=darwin,archive=image,table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:

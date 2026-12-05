@@ -1,7 +1,7 @@
-name: Verify indexed i386 addressing, both generated tables and public cache behavior in 31 configurations
+name: Verify PowerPC alias guards, i386 generated readers and public cache semantics in 31 configurations
 on:
   push:
-    branches: [codex/indexed-memory-configurations]
+    branches: [codex/combined-portability]
 permissions:
   contents: read
 jobs:
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: indexed-memory-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: combined-portability-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
