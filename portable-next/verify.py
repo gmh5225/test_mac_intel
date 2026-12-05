@@ -6,6 +6,19 @@ sha=lambda b:hashlib.sha256(b).hexdigest()
 def run(*a):sp.run(a,check=True)
 def get(*a):return sp.check_output(a,text=True).strip()
 def save(k,z):(ev/(k+'.json')).write_text(json.dumps(z,indent=2)+'\n')
+def ar_identity(path):
+    data=bytearray(path.read_bytes());assert data[:8]==b'!<arch>\\n'
+    pos=8;members=[]
+    while pos<len(data):
+        head=data[pos:pos+60];assert len(head)==60 and head[58:60]==b'`\\n'
+        name=bytes(head[:16]).decode().rstrip();size=int(head[48:58].strip());mtime=bytes(head[16:28]).decode().strip()
+        body=data[pos+60:pos+60+size];assert len(body)==size
+        if name.startswith('#1/'):
+            n=int(name[3:]);name=body[:n].rstrip(b'\\0').decode();body=body[n:]
+        members.append([name,len(body),sha(body),mtime]);data[pos+16:pos+28]=b' '*12;pos+=60+size+(size&1)
+    assert pos==len(data) and len(members)>10
+    return dict(sha_without_member_times=sha(data),members=members)
+
 def compile_client(b,kind,file,stem,private=False):
     if os.name=='nt':
         exe=b/(stem+'-'+kind+'.exe');runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
@@ -43,6 +56,7 @@ try:
         if subset:
             assert subset in shapes and os.name=='nt'
             shapes=(subset,)
+        assert sys.platform=='darwin';shapes=('solo-static','mixed-static')
         for shape in shapes:
             config={'debug':'Debug','relwithdebinfo':'RelWithDebInfo'}.get(shape.split('-')[-1],'Release')
             b=w/shape;kind=shape.split('-')[1];archs=['X86'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
@@ -93,7 +107,7 @@ try:
             mixed=bool(carries('-DCAPSTONE_X86_MIXED_ITERATOR'))
             assert not mixed or (linux and profile=='clang' and shape=='mixed-static'),(tag,shape,mixed,numeric)
             image=sha((b/'libcapstone.a').read_bytes()) if kind=='static' and os.name!='nt' and config=='Release' else None
-            rows[shape]=dict(archive=image,table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+            rows[shape]=dict(ar=ar_identity(b/"libcapstone.a"),archive=image,table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:

@@ -1,7 +1,7 @@
-name: Verify isolated scalar and SIMD code generation, record semantics, regenerated tables and build scope on 31 configurations
+name: Compare Darwin static archives member by member, including their symbol tables and timestamp fields
 on:
   push:
-    branches: [codex/packed-width-configurations]
+    branches: [codex/macos-archive-members]
 permissions:
   contents: read
 jobs:
@@ -10,18 +10,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-22.04, arch: x86_64, profile: gcc }
-          - { host: ubuntu-24.04, arch: x86_64, profile: clang }
-          - { host: ubuntu-24.04-arm, arch: arm64, profile: clang }
-          - { host: windows-2022, arch: amd64, profile: noatt, subset: solo-static }
-          - { host: windows-2022, arch: amd64, profile: noatt, subset: solo-shared }
-          - { host: windows-2022, arch: amd64, profile: noatt, subset: mixed-static }
-          - { host: windows-2022, arch: amd64_x86, profile: full, subset: solo-static }
-          - { host: windows-2022, arch: amd64_x86, profile: full, subset: solo-shared }
-          - { host: windows-2022, arch: amd64_x86, profile: full, subset: mixed-static }
-          - { host: windows-2022, arch: amd64_x86, profile: diet, subset: solo-static }
-          - { host: windows-2022, arch: amd64_x86, profile: diet, subset: solo-shared }
-          - { host: windows-2022, arch: amd64_x86, profile: diet, subset: mixed-static }
           - { host: macos-15, arch: arm64, profile: reduced }
           - { host: macos-15-intel, arch: x86_64, profile: full }
     runs-on: ${{ matrix.host }}
@@ -49,6 +37,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: packed-width-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: macos-archive-members-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
