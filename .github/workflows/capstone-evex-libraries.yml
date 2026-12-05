@@ -1,7 +1,7 @@
-name: Remeasure the identical packed reader after preserving the corpus mapping across the completed scalar and vector differential checks
+name: Test one detail-storage eligibility check in the bounded Intel printer across callback transitions, PE32, SIMD, public output and private detail building
 on:
   push:
-    branches: [codex/packed-reader-throughput]
+    branches: [codex/operand-storage-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: packed-reader-throughput-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: operand-storage-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

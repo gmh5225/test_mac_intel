@@ -1,90 +1,178 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 0ad724fce5efbbbeaef4e72755049a5e52fa1d18..3f7f0de40e05f757bddf7b4f5aa8cad66f0c4d9e 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1222,6 +1222,12 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
-         if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND NOT CAPSTONE_X86_ATT_DISABLE)
-             set(capstone_public_native_output ON)
-+            if(NOT CAPSTONE_X86_SCAN_ADAPTER)
-+                set_property(SOURCE arch/X86/X86BatchScan.c arch/X86/X86DisassemblerDecoder.c
-+                    APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHARED_PACKED_SCAN>")
-+                set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
-+                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_INLINE_PACKED_READERS>")
-+            endif()
-             set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
-                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_MIXED_OUTPUT>")
-             set_property(SOURCE arch/X86/X86PublicOutput.c arch/X86/X86Sse64Output.c
-diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
-index c96a6e94d0f399e7553229ff8a48042f9762a2aa..5ead0d05abe33cac1987fcb18a1dff7e25839c1a 100644
---- a/arch/X86/X86BatchScan.c
-+++ b/arch/X86/X86BatchScan.c
-@@ -12,6 +12,13 @@
+diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
+index cd6956705a1ba3d51949db09dfdc8974dac2ba69..3eddf51afc381e00304e377cc328c497aa300b6b 100644
+--- a/arch/X86/X86IntelInstPrinter.c
++++ b/arch/X86/X86IntelInstPrinter.c
+@@ -70,9 +70,20 @@
+ static void printMemReference(MCInst *MI, unsigned Op, SStream *O);
+ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O);
  
- #if !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_X86_SCAN_ADAPTER)
- #include "../../cs_disasm_internal.h"
-+/* When both entries read the same tables, retain the dispatch inside the
-+ * batch loop and keep the single-record entry in its own text section. */
-+#ifdef X86_INLINE_PACKED_READERS
-+#define X86_BATCH_READER CS_DECODE_INLINE
++static inline bool has_operand_detail(const MCInst *MI)
++{
++#ifdef CAPSTONE_SSTREAM_PRECHECKED
++	/* The caller checked the formatter and the visibility of this record's
++	 * storage before entering the built-in operand writer. */
++	return MI->flat_insn->detail != NULL;
 +#else
-+#define X86_BATCH_READER static
++	return detail_is_set(MI);
 +#endif
- #define X86_DEFINE_VEX3_PUBLIC_PLANS
- #define X86_DEFINE_VEX2_PUBLIC_PLANS
- #include "X86GenVexPublicPlans.inc"
-@@ -133,7 +140,7 @@ static uint32_t readVex2Plan(const uint8_t *code, size_t size)
- 	return finishVexPlan(code, size, 3, payload, plan);
- }
- 
--static uint32_t readVex3Plan(const uint8_t *code, size_t size)
-+X86_BATCH_READER uint32_t readVex3Plan(const uint8_t *code, size_t size)
++}
++
+ static void set_mem_access(MCInst *MI, bool status)
  {
- 	if (size < 4)
- 		return 0;
-@@ -158,7 +165,7 @@ static uint32_t readVex3Plan(const uint8_t *code, size_t size)
- 	return finishVexPlan(code, size, 4, payload, plan);
- }
+-	if (!detail_is_set(MI))
++	if (!has_operand_detail(MI))
+ 		return;
  
--static uint32_t readFirst32(const uint8_t *code, size_t size)
-+X86_BATCH_READER uint32_t readFirst32(const uint8_t *code, size_t size)
- {
- 	const unsigned plan = x86Batch32Primary[code[0]];
- 	if (plan)
-@@ -189,7 +196,7 @@ static uint32_t readSecondary64(const uint8_t *code, size_t size,
- 	return word ? word + offset : 0;
- }
+ 	MI->csh->doing_mem = status;
+@@ -507,7 +518,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
+ 	MCOperand *SegReg;
+ 	int reg;
  
--static uint32_t readFirst64(const uint8_t *code, size_t size)
-+X86_BATCH_READER uint32_t readFirst64(const uint8_t *code, size_t size)
- {
- 	const unsigned byte = code[0];
- 	if ((byte & 0xf0) == 0x40) {
-@@ -269,6 +276,9 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
+-	if (detail_is_set(MI)) {
++	if (has_operand_detail(MI)) {
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+ 			.type = X86_OP_MEM;
+@@ -541,7 +552,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
+ 	// If this has a segment register, print it.
+ 	if (reg) {
+ 		_printOperand(MI, Op + 1, O);
+-		if (detail_is_set(MI)) {
++		if (has_operand_detail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.segment = X86_register_map(reg);
+@@ -558,7 +569,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
  
- #ifdef X86_SHARED_PACKED_SCAN
- /* Return the same public opcode and extent that the native batch loop uses. */
-+#ifdef X86_INLINE_PACKED_READERS
-+__attribute__((section(".cs_x86_public_packed_text")))
-+#endif
- uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
+ static void printDstIdx(MCInst *MI, unsigned Op, SStream *O)
  {
- 	if (mode == CS_MODE_64)
-diff --git a/arch/X86/X86EvexScanPlan.h b/arch/X86/X86EvexScanPlan.h
-index a60fc08943443229c74837038a2bc3ae2c5a1582..615cffb72b2ca0be391c4dfe4182ff7f2511db2a 100644
---- a/arch/X86/X86EvexScanPlan.h
-+++ b/arch/X86/X86EvexScanPlan.h
-@@ -24,7 +24,12 @@
+-	if (detail_is_set(MI)) {
++	if (has_operand_detail(MI)) {
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+ 			.type = X86_OP_MEM;
+@@ -589,7 +600,7 @@ static void printDstIdx(MCInst *MI, unsigned Op, SStream *O)
+ 	// DI accesses are always ES-based on non-64bit mode
+ 	if (!(x86_has_feature(MI->csh->mode, CS_MODE_64))) {
+ 		SStream_concat0(O, "es:[");
+-		if (detail_is_set(MI)) {
++		if (has_operand_detail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.segment = X86_REG_ES;
+@@ -673,7 +684,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 	MCOperand *SegReg = MCInst_getOperand(MI, Op + 1);
+ 	int reg;
  
- /* Callers provide six bytes of bare EVEX in 64-bit mode. Return the same
-  * generated public ID and extent to the ordinary and batch scan entries. */
--static inline bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
-+#ifdef X86_INLINE_PACKED_READERS
-+CS_DECODE_INLINE
-+#else
-+static inline
-+#endif
-+bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
- 					unsigned *instruction_id,
- 					unsigned *instruction_length)
- {
+-	if (detail_is_set(MI)) {
++	if (has_operand_detail(MI)) {
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+ 			.type = X86_OP_MEM;
+@@ -706,7 +717,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 	if (reg) {
+ 		_printOperand(MI, Op + 1, O);
+ 		SStream_concat0(O, ":");
+-		if (detail_is_set(MI)) {
++		if (has_operand_detail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.segment = X86_register_map(reg);
+@@ -717,7 +728,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 
+ 	if (MCOperand_isImm(DispSpec)) {
+ 		int64_t imm = MCOperand_getImm(DispSpec);
+-		if (detail_is_set(MI))
++		if (has_operand_detail(MI))
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.disp = imm;
+@@ -733,7 +744,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 
+ 	SStream_concat0(O, "]");
+ 
+-	if (detail_is_set(MI))
++	if (has_operand_detail(MI))
+ 		MI->flat_insn->detail->x86.op_count++;
+ 
+ 	if (MI->op1_size == 0)
+@@ -746,7 +757,7 @@ static void printU8Imm(MCInst *MI, unsigned Op, SStream *O)
+ 
+ 	printImm(MI, O, val, true);
+ 
+-	if (detail_is_set(MI)) {
++	if (has_operand_detail(MI)) {
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+ 			.type = X86_OP_IMM;
+@@ -849,6 +860,7 @@ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
+ 		// Prefixes have already been printed. These fixed generated paths
+ 		// neither call a custom formatter nor change the stream flags.
+ 		if (cs_vsnprintf == cs_default_vsnprintf && !O->is_closed &&
++		    (!MI->flat_insn->detail || (MI->csh->detail_opt & CS_OPT_ON)) &&
+ 		    !O->markup_stream && !O->prefixed_by_markup &&
+ 		    O->index <= SSTREAM_BUF_LEN - 1 - X86_PRINTER_MAX_LENGTH)
+ 			X86_Intel_printInstructionPrechecked(MI, O);
+@@ -938,7 +950,7 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
+ 
+ 		printImm(MI, O, imm, true);
+ 
+-		if (detail_is_set(MI)) {
++		if (has_operand_detail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.type = X86_OP_IMM;
+@@ -984,7 +996,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 		unsigned int reg = MCOperand_getReg(Op);
+ 
+ 		printRegName(O, reg);
+-		if (detail_is_set(MI)) {
++		if (has_operand_detail(MI)) {
+ 			if (MI->csh->doing_mem) {
+ 				MI->flat_insn->detail->x86
+ 					.operands[MI->flat_insn->detail->x86
+@@ -1083,7 +1095,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 			break;
+ 		}
+ 
+-		if (detail_is_set(MI)) {
++		if (has_operand_detail(MI)) {
+ 			if (MI->csh->doing_mem) {
+ 				MI->flat_insn->detail->x86
+ 					.operands[MI->flat_insn->detail->x86
+@@ -1156,7 +1168,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 	MCOperand *SegReg = MCInst_getOperand(MI, Op + X86_AddrSegmentReg);
+ 	int reg;
+ 
+-	if (detail_is_set(MI)) {
++	if (has_operand_detail(MI)) {
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+ 			.type = X86_OP_MEM;
+@@ -1191,7 +1203,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 	reg = MCOperand_getReg(SegReg);
+ 	if (reg) {
+ 		_printOperand(MI, Op + X86_AddrSegmentReg, O);
+-		if (detail_is_set(MI)) {
++		if (has_operand_detail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.segment = X86_register_map(reg);
+@@ -1218,7 +1230,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 
+ 	if (MCOperand_isImm(DispSpec)) {
+ 		int64_t DispVal = MCOperand_getImm(DispSpec);
+-		if (detail_is_set(MI))
++		if (has_operand_detail(MI))
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.disp = DispVal;
+@@ -1255,7 +1267,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 
+ 	SStream_concat0(O, "]");
+ 
+-	if (detail_is_set(MI))
++	if (has_operand_detail(MI))
+ 		MI->flat_insn->detail->x86.op_count++;
+ 
+ 	if (MI->op1_size == 0)
