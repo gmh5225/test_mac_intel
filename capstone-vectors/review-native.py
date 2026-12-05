@@ -13,25 +13,18 @@ def add(name,key,h,blocks,a,b):
     data.setdefault(name,{}).setdefault(key,{})[h]=dict(sign=signs[0] if len(set(signs))==1 else 0,median=round(statistics.median(med),3))
 for h in (p/'native').iterdir():
     q=rd(h/'complete.json');assert q['complete'] and q['source']==s and q['inputs']==frozen and rd(h/'cleanup.json')['removed']
-    assert rd(h/'domain-results.json')==rd(p/'domains.json') and rd(h/'riscv-domain.json')['records']==[11352864,2812704,6405120]
-    ar={k:rd(h/('archive-'+k+'.json')) for k in s};assert all(ar[k]['archive']==digest for k,digest in rd(p/'expected-archives.json')[q['isa']].items())
-    counts={k:rd(h/('probe-'+k+'.json')) for k in s}
-    for a,b in [('base','entry'),('entry','records')]:
-        before,after=ar[a]['objects'],ar[b]['objects']
-        assert before.keys()<=after.keys()
-        diff={k for k in after if before.get(k)!=after[k]}
-        want={'X86I386PackedMemory.c.o'} if q['isa']=='x86_64' else set()
-        if want and a=='base':want.add('X86MemoryFallback32.c.o')
-        assert diff==want,(q['isa'],a,b,diff,want)
-        if not want:assert ar[a]==ar[b]
-        first,last=counts[a]['census'],counts[b]['census'];assert len(first)==len(last)==16
-        for k,v in first.items():
-            small=k.startswith('libjpeg-pe32-sse2/')
-            assert v['signature']==last[k]['signature'] and v['total']==last[k]['total']
-            eligible=q['isa']=='x86_64' and '/intel/private/' in k
-            expected=((1546 if small else 3) if a=='base' else (215 if small else 16)) if eligible else 0
-            assert v['full']-last[k]['full']==expected,(k,a,b,v['full'],last[k]['full'],expected)
-    q['public_generic']={k:{row:t['full'] for row,t in v['census'].items() if '/capstone/' in row and row.endswith('/1')} for k,v in counts.items()}
+    ar={k:rd(h/('archive-'+k+'.json')) for k in s}
+    assert ar['base']['archive']==rd(p/'expected-archives.json')[q['isa']]['base']
+    cb=rd(h/'callbacks.json');guards=rd(h/'guard-domain.json')
+    assert all(v['callbacks']==542 for v in cb.values()) and guards['entry']==guards['records'] and guards['entry'][0]>guards['entry'][1]>0
+    for t in ('entry','records'):
+        assert [k for k,x in ar[t]['objects'].items() if x!=ar['base']['objects'][k]]==['X86ATTInstPrinter.c.o']
+    fees=rd(h/'att-costs.json');assert len(fees)==4
+    q['costs']={}
+    for k,group in fees.items():
+        assert len({(tuple(x['domain']),x['output']) for x in group.values()})==1
+        q['costs'][k]={t:x['per_record'] for t,x in group.items()}
+    q['guards']=guards;q['callbacks']=cb
     records=rd(h/'records.json');boundary=rd(h/'boundaries.json');assert all(records[k]==records['base'] and boundary[k]==boundary['base'] for k in s)
     hosts[h.name]=dict(q,cleanup=rd(h/'cleanup.json'),archives={k:v['archive'] for k,v in ar.items()})
     times=rd(h/'held-out-timings.json');assert len(times)==25

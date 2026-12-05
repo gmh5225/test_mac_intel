@@ -1,7 +1,7 @@
-name: Measure isolated i386 SIMD addressing on real PE32 inputs with unchanged wide and public archive members
+name: Validate and time AT&T terminal operand dispatch derived from all formatter opcode rows on real PE32 SIMD
 on:
   push:
-    branches: [codex/isolated-indexed-hosts]
+    branches: [codex/att-terminal-operands]
 permissions:
   contents: read
 jobs:
@@ -49,6 +49,7 @@ jobs:
           persist-credentials: false
       - name: Build from source and time only verified common function boundaries
         run: |
+          if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
           rustup toolchain install 1.100.0 --profile minimal
           if ! command -v 7zz >/dev/null && ! command -v 7z >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y 7zip; fi
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
@@ -59,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: isolated-indexed-hosts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-terminal-operands-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

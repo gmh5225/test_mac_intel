@@ -41,20 +41,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('archive-'+tag,dict(archive=sha(lib),objects=objects))
         if tag=='base':base_objects=objects
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
-        if tag=='base':shutil.copyfile(lib,w/'canonical.a')
-        if tag!='base':
-            source='x86_simple_output.cpp'
-            option='--legacy-packed-memory'
-            table='X86GenLegacyPackedMemory.inc'
-            g=w/'gen';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools'/source,w/'canonical.a','-lm','-o',g)
-            assert sp.check_output([g,option])==(base/'arch/X86'/table).read_bytes()
-            if tag=='records':
-                assert sp.check_output([g,'--i386-lane-memory'])==(base/'arch/X86/X86GenI386LaneMemory.inc').read_bytes()
-        unit=w/'simple-output-test'
-        run('clang','-std=c11','-O2','-I',base,'-I',base/'include',base/'tests/unit/x86_simple_output.c',lib,'-lm','-o',unit)
-        run(unit)
-        from group_probe import collect
-        save('probe-'+tag,collect(tag,base,build,lib,r,w,data,meta))
+        assert members[tag]==([] if tag=='base' else ['X86ATTInstPrinter.c.o'])
+        unit=w/'cache-unit';run('clang','-std=c11','-O2','-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',unit);run(unit)
+        seq=w/'transitions';run('clang','-O2','-std=c11','-I',base/'include',r/'transitions.c',lib,'-lm','-o',seq)
+        assert [list(map(int,v.split())) for v in get(seq).splitlines()]==rd(r/'transition-oracle.json')
+        from call_cost import cost,measured_source
+        if tag=='base':run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',measured_source(r,w,'att-driver.cpp'),'-o',w/'profile.o')
+        run('clang++',w/'profile.o',lib,bins['att'],*flags,'-o',w/('profile-'+tag))
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():
@@ -66,13 +59,22 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
         for dialect in bins:
             exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-    domains={}
-    for name,first,last in [('memory','base','entry'),('shift','entry','records')]:
-        exe=w/('guard-'+name)
-        run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/('guard-'+name+'.cpp'),'-ldl','-o',exe)
-        domains[name]=list(map(int,get(exe,w/(first+'.so'),w/(last+'.so')).split()))
-        assert domains[name]==rd(r/'domains.json')[name],(name,domains[name])
-    save('domain-results',domains)
+    domains={};callbacks={};fees={}
+    guard=w/'guard-att';run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/'guard-att.cpp','-ldl','-o',guard)
+    cb=w/'callbacks';run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/'callback.cpp','-ldl','-o',cb)
+    for k in spec:
+        callbacks[k]=json.loads(get(cb,w/'base.so',w/(k+'.so')))
+        assert callbacks[k]['callbacks']==542
+        if k!='base':
+            domains[k]=list(map(int,get(guard,w/'base.so',w/(k+'.so')).split()))
+            assert domains[k][0]>domains[k][1]>0
+        for name in meta['sets']:
+            for mode in (1,2):
+                v=cost(w,[w/('profile-'+k),'capstone',str(mode),'1',data,w/(name+'.tsv'),'32'])
+                assert v['domain'][0]==(11123 if name.endswith('sse2') else 8113)
+                fees.setdefault(name+'/'+str(mode),{})[k]=v
+    assert domains['entry']==domains['records']
+    save('att-costs',fees);save('callbacks',callbacks);save('guard-domain',domains)
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     indices={k:w/(k+'.tsv') for k in meta['sets']};times={}
     spans={k:(data,ix,'32') for k,ix in indices.items()}
