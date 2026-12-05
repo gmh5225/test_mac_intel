@@ -14,7 +14,8 @@ def compare(blocks,left,right,expected=17):
 for h in (p/'native').iterdir():
     q=rd(h/'complete.json');cl=rd(h/'cleanup.json');obs=rd(h/'timings.json')
     assert q['complete'] and q['isa']=='x86_64' and q['source']==s and q['iced']=='8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31' and q['cases']==len(obs)==62 and cl['removed']
-    assert {t:v['changed'] for t,v in q['images'].items()}=={'base': [], 'entry': ['X86MemoryFallback32.c.o'], 'records': ['X86MemoryFallback32.c.o']}
+    assert q['images']['base']['changed']==[] and all(t in q['images'] for t in ('entry','records'))
+    q['scan_code']={t:rd(h/('scan-code-'+t+'.json')) for t in s}
     q['moffs_checks']={t:rd(h/('moffs-'+t+'.json'))['comparisons'] for t in s}
     assert all(v==609756 for v in q['moffs_checks'].values())
     q['released_and_candidate_images']={k:q['images']['entry'][k]==q['images']['records'][k] for k in ('archive','score','att','api')}

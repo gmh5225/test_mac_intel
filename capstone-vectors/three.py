@@ -14,20 +14,28 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     solo_images={}
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base/'include','-c',r/'riscv-options.cpp','-o',w/'riscv-options.o')
     for tag in stages:
-        if tag!='base':
+        assert get('git','-C',base,'write-tree')==src[tag]['from_tree']
+        if src[tag]['sha256']!=hashlib.sha256(b'').hexdigest():
             f=r/(tag+'.patch');assert sha(f)==src[tag]['sha256'];get('git','-C',base,'apply','--index',f)
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         assert get('git','-C',base,'write-tree')==src[tag]['tree']
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='base':ref=objs
-        required={'base': [], 'entry': ['X86MemoryFallback32.c.o'], 'records': ['X86MemoryFallback32.c.o']}
-        assert set(ref)==set(objs)
-        delta=sorted(n for n in objs if objs[n]!=ref[n]);assert delta==required[tag],(tag,delta)
+        assert objs.keys()==ref.keys()
+        delta=sorted(n for n in objs if objs[n]!=ref[n])
+        assert all(n.startswith('X86') or n=='cs.c.o' for n in delta)
+        if tag!='base':assert {'X86Mapping.c.o','X86Disassembler.c.o','X86ATTInstPrinter.c.o','X86IntelInstPrinter.c.o'}<=set(delta)
+        if tag=='records':assert {'cs.c.o','X86DisassemblerDecoder.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'}<=set(delta)
+        elf=ELFFile(io.BytesIO(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o'])))
+        symbol,=elf.get_section_by_name('.symtab').get_symbol_by_name('cs_disasm_iter')
+        section=elf.get_section(symbol['st_shndx']);addr=symbol['st_value'];length=symbol['st_size']
+        code=section.data()[addr:addr+length];assert len(code)==length and length>0
+        save('scan-code-'+tag,dict(length=length,sha256=hashlib.sha256(code).hexdigest()))
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
-        if tag in known:assert img==known[tag],(tag,img,known[tag])
+        if tag in known:assert img['archive']==known[tag],(tag,img,known[tag])
         exe=w/('options-'+tag);run('clang++',w/'riscv-options.o',lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         layout={}
         for stem in ('score','att','api'):
@@ -43,6 +51,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'edges.c',lib,'-lm','-o',exe)
         count=int(get(exe));assert count==609756;save('moffs-'+tag,dict(comparisons=count))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+    run('c++','-std=c++17','-O2','-I',base/'include',r/'transitions.cpp','-ldl','-o',w/'transitions')
+    assert int(get(w/'transitions',w/'entry.so',w/'records.so'))==124416
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}

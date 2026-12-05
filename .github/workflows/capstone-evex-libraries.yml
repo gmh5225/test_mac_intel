@@ -1,7 +1,7 @@
-name: Compare the PE32 absolute-offset reader across 178 real workloads and six public architectures
+name: Compare released Capstone, live-detail repair and public output tail dispatch across real scalar, SIMD, firmware and non-x86 programs
 on:
   push:
-    branches: [codex/moffs-all-programs]
+    branches: [codex/public-tail-all-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: moffs-all-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-tail-all-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
