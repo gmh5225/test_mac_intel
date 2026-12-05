@@ -45,7 +45,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 lines=profile.read_text().splitlines();counts={a.split(':')[0]:int(a.split()[1]) for a in lines if a.startswith(('summary:','totals:'))};summary=counts.get('totals',0);assert summary>0,(counts,lines[:20])
                 # A calls= directive attributes the next cost line to a callee.
                 # Count only self costs. Compressed names are shared by fn/cfn.
-                names={};costs=defaultdict(int);current='';arc=False
+                names={};costs=defaultdict(int);edges=defaultdict(int);callee='';current='';arc=False
                 positions=1
                 for line in lines:
                     if line.startswith('positions:'):positions=len(line.split())-1
@@ -56,6 +56,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                             name=match[1]
                             if match[2]:names[name]=match[2]
                         if line.startswith('fn='):current=name
+                        else:callee=name
+                    elif line.startswith('calls='):
+                        edges[callee]+=int(line.split('=',1)[1].split()[0]);arc=True
                     elif line.startswith(('calls=','jump=','jcnd=')):arc=True
                     elif re.match(r'^[0-9*+-]',line):
                         parts=line.split()
@@ -66,5 +69,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     import gzip
                     if not (r.parent/'evidence'/'profile-example.gz').exists():
                         (r.parent/'evidence'/'profile-example.gz').write_bytes(gzip.compress(profile.read_bytes()))
-                stats[key+'/'+mode+'/'+tag]=dict(guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
+                calls=defaultdict(int)
+                watch={'SStream_concat','vsnprintf','__vsnprintf_internal','__printf_buffer','_itoa_word','printUnsignedNumber','X86_get_op_access','X86_ATT_appendRegister'}
+                for f,n in edges.items():
+                    name=names.get(f,f)
+                    if name in watch:calls[name]+=n
+                assert calls['SStream_concat']>0 and (tag!='records' or calls['printUnsignedNumber']>0),(tag,key,mode,calls)
+                stats[key+'/'+mode+'/'+tag]=dict(calls=dict(calls),guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
     save('complete',dict(complete=True,source=spec,profiles=len(stats),domains=domains))
