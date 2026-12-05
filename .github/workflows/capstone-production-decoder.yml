@@ -1,7 +1,7 @@
-name: Compare the revised public vector and AT&T decoder against released NeverD on 28 real programs with the LLVM fork from source
+name: Compare the independent numeric and public iterator candidates against released NeverD on 28 programs using fork LLVM built from source
 on:
   push:
-    branches: [codex/vector-att-neverd]
+    branches: [codex/number-pair-neverd]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vector-att-neverd-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: number-pair-neverd-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

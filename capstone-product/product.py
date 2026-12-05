@@ -104,9 +104,9 @@ try:
         if stage=='fixed':context_objects=objects
         if stage=='selected':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
-            true_x86={'X86ATTInstPrinter.c.o','X86BatchScan.c.o','X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'}
+            true_x86={'X86ATTInstPrinter.c.o','X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'}
             if platform.machine()=='x86_64':assert set(incremental)==true_x86,incremental
-            else:assert 'X86ATTInstPrinter.c.o' in incremental and set(incremental)<={'X86ATTInstPrinter.c.o','X86BatchScan.c.o'},incremental
+            else:assert 'X86ATTInstPrinter.c.o' in incremental and set(incremental)=={'X86ATTInstPrinter.c.o'},incremental
             save('dispatch-objects',incremental)
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         rows={}

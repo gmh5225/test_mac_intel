@@ -20,8 +20,8 @@ for h in sorted((p/'native').iterdir()):
     expected=rd(p/'expected-objects.json')[q['isa']]
     assert list(im)==list(expected) and all(set(expected[tag])<=set(im[tag]['changed']) for tag in expected)
     delta=rd(h/'dispatch-objects.json');q['dispatch_objects']=delta
-    if q['isa']=='x86_64':assert set(delta)=={'X86ATTInstPrinter.c.o','X86BatchScan.c.o','X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'},delta
-    else:assert 'X86ATTInstPrinter.c.o' in delta and set(delta)<={'X86ATTInstPrinter.c.o','X86BatchScan.c.o'},delta
+    if q['isa']=='x86_64':assert set(delta)=={'X86ATTInstPrinter.c.o','X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'},delta
+    else:assert 'X86ATTInstPrinter.c.o' in delta and set(delta)=={'X86ATTInstPrinter.c.o'},delta
     assert all(inputs[name]==ref['text_sha256'] for name,ref in rd(p/'arm-kernels.json')['kernels'].items())
     assert all(inputs[name]==ref['text'] for name,ref in rd(p/'ppc-inputs.json').items())
     fast={tag:rd(h/('riscv-tests-'+tag+'.json')) for tag in stages}
