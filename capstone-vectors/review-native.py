@@ -16,6 +16,9 @@ for h in (p/'native').iterdir():
     assert j['complete'] and j['source']==s and clean['removed'] and j['rows']==len(times)==18;j['cleanup']=clean;hosts[h.name]=j
     checks=rd(h/'intel-equivalence.json');assert len(checks)==7 and rd(h/'abi-hooks.json')['cases']==396
     j['semantic_comparisons']=checks
+    options=[rd(h/('transitions-'+tag+'.json')) for tag in s]
+    assert all(q==options[0] and [row[3] for row in q]==[25200,25200] for q in options)
+    j['option_transitions']=options[0]
     pairs=[(ref,tag+'/'+engine) for ref in ('iced','fast') for tag in s for engine in ('capstone','private')]+[(t+'/'+eng,'records/'+eng) for t in ('base','entry') for eng in ('capstone','private')]
     for key,info in times.items():
         assert len({tuple(row[2:5]) for row in info['inputs'].values()})==1

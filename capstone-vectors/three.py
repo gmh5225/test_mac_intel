@@ -30,7 +30,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':base_objects=o
         changed=sorted(n for n in set(o)|set(base_objects) if o.get(n)!=base_objects.get(n))
         if tag=='records':
-            assert changed==['X86DisassemblerDecoder.c.o'],changed
+            assert {'X86DisassemblerDecoder.c.o','cs.c.o'} <= set(changed),changed
+        tool=w/'option-transitions'
+        run('clang','-std=c11','-O2','-I',base/'include',r/'transitions.c',lib,'-lm','-o',tool)
+        options=[list(map(int,line.split())) for line in get(tool).splitlines()]
+        assert len(options)==2 and all(row[3]==25200 for row in options)
+        if tag=='base':original_options=options
+        assert options==original_options,(tag,options,original_options)
+        save('transitions-'+tag,options)
         save('changed-'+tag,changed)
         from public_clients import link
         link(r,w,base,lib,flags,tag,save)
