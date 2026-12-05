@@ -1,257 +1,114 @@
-diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
-index c96a6e94d0f399e7553229ff8a48042f9762a2aa..36c785f39db85ab52e05a6b032c2626fd6273c7b 100644
---- a/arch/X86/X86BatchScan.c
-+++ b/arch/X86/X86BatchScan.c
-@@ -13,9 +13,7 @@
- #if !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_X86_SCAN_ADAPTER)
- #include "../../cs_disasm_internal.h"
- #define X86_DEFINE_VEX3_PUBLIC_PLANS
--#define X86_DEFINE_VEX2_PUBLIC_PLANS
--#include "X86GenVexPublicPlans.inc"
--#undef X86_DEFINE_VEX2_PUBLIC_PLANS
-+#include "X86Vex2ScanPlan.h"
- #undef X86_DEFINE_VEX3_PUBLIC_PLANS
- #include "X86GenBatchPrimary.inc"
- #include "X86FeatureExtension.h"
-@@ -36,31 +34,6 @@
- #undef X86_SHIFT_SCAN_IDS
- #endif
- 
--/* Number of bytes following the ModR/M byte in 32- and 64-bit addressing. */
--static bool addressBytes(const uint8_t *code, size_t size, unsigned offset,
--			 unsigned *tail)
--{
--	if (size <= offset)
--		return false;
--	const uint8_t modrm = code[offset];
--	if (modrm >= 0xc0) {
--		*tail = 0;
--		return true;
--	}
--	static const uint8_t lengths[3][8] = { { 0, 0, 0, 0, 1, 4, 0, 0 },
--					       { 1, 1, 1, 1, 2, 1, 1, 1 },
--					       { 4, 4, 4, 4, 5, 4, 4, 4 } };
--	unsigned length = lengths[modrm >> 6][modrm & 7];
--	if ((modrm & 0xc7) == 4) {
--		if (size <= offset + 1)
--			return false;
--		if ((code[offset + 1] & 7) == 5)
--			length += 4;
--	}
--	*tail = length;
--	return true;
--}
--
- static uint32_t readPrimary(const uint8_t *code, size_t size, unsigned plan)
- {
- 	if (plan & X86_BATCH_REG_GROUP) {
-@@ -82,57 +55,6 @@ static uint32_t readPrimary(const uint8_t *code, size_t size, unsigned plan)
- 	return length <= size ? (plan & ~0xffu) | length : 0;
- }
- 
--CS_DECODE_INLINE uint32_t finishVexPlan(const uint8_t *code, size_t size,
--					unsigned modrm_offset, unsigned payload,
--					unsigned plan)
--{
--	if (!plan)
--		return 0;
--	if ((plan & 2) && (payload & 0x78) != 0x78)
--		return 0;
--	unsigned end = modrm_offset;
--	if (plan & 4) {
--		unsigned tail;
--		if (!addressBytes(code, size, modrm_offset, &tail))
--			return 0;
--		end = modrm_offset + 1 + tail;
--	}
--	end += plan & 1;
--	if (end > size)
--		return 0;
--	return ((plan >> 3) << 8) | end;
--}
--
--/* Every admitted plan has the same public ID, reserved-vvvv rule and
-- * immediate extent as all of its canonical ModR/M outcomes. */
--static uint32_t readVex2Plan(const uint8_t *code, size_t size)
--{
--	if (size < 3)
--		return 0;
--	const unsigned payload = code[1];
--	unsigned plan = x86Vex2PublicPlans[payload & 3][code[2]];
--	if (plan & (X86_VEX2_PUBLIC_LENGTH | X86_VEX2_PUBLIC_GROUP)) {
--#if X86_HAS_VEX2_LENGTH_PLANS
--		if (plan & X86_VEX2_PUBLIC_LENGTH)
--			plan = x86Vex2LengthPlans[plan &
--						  (X86_VEX2_PUBLIC_LENGTH - 1)]
--						 [(payload >> 2) & 1];
--#endif
--#if X86_HAS_VEX2_PUBLIC_GROUPS
--		if (plan & X86_VEX2_PUBLIC_GROUP) {
--			if (size < 4)
--				return 0;
--			const unsigned modrm = code[3];
--			plan = x86Vex2PublicGroups[plan &
--						   (X86_VEX2_PUBLIC_GROUP - 1)]
--						  [((modrm >> 3) & 7) +
--						   (modrm >= 0xc0 ? 8 : 0)];
--		}
--#endif
--	}
--	return finishVexPlan(code, size, 3, payload, plan);
--}
--
- static uint32_t readVex3Plan(const uint8_t *code, size_t size)
- {
- 	if (size < 4)
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index cc8068cc7a720b3852c3a4833f500d2a81c007b1..fdfc50383251f8605ac0289c7bc645eee005f9c2 100644
+index cc8068cc7a720b3852c3a4833f500d2a81c007b1..0668b7c56fe315c22c888b2192198ca3ebdb6adb 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3448,12 +3448,11 @@ decodeLegacyPrefixedResult(csh ud, const uint8_t *code, size_t code_len,
- 	return completeTerminalScanResult(result, instructionID, status);
- }
+@@ -3292,13 +3292,6 @@ CAPSTONE_INTERNAL bool X86_setScanAdapter(csh ud, cs_mode mode,
+ X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
+ 					 uint8_t prefix, X86ScanResult *result);
  
--X86_DECODE_INLINE int tryVexTerminalScanMode(const uint8_t *code, size_t code_len,
--					 uint8_t prefix, X86ScanResult *result,
--					 cs_mode mode)
-+X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
-+					 uint8_t prefix, X86ScanResult *result)
- {
- 	InternalInstruction insn = { 0 };
--	initializeInstructionHeader(&insn, code, code_len, mode);
-+	initializeInstructionHeader(&insn, code, code_len, CS_MODE_64);
- 	insn.readerCursor = 1;
- 	if (readVexPrefix(&insn, prefix))
- 		return X86_SCAN_INVALID;
-@@ -3514,12 +3513,6 @@ X86_DECODE_INLINE int tryVexTerminalScanMode(const uint8_t *code, size_t code_le
- 	return X86_SCAN_COMPLETE;
- }
- 
--X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
--					 uint8_t prefix, X86ScanResult *result)
--{
--	return tryVexTerminalScanMode(code, code_len, prefix, result, CS_MODE_64);
--}
+-#ifdef X86_I386_PUBLIC_VEX2_SCAN
+-static CS_PRESERVE_MOST bool
+-decodeI386OrGenericScan(csh ud, const uint8_t *code, size_t code_len,
+-			cs_insn *insn, X86ScanResult *result, uint8_t opcode,
+-			bool tryExtension);
+-#endif
 -
- /* Constant C5 admission folds the unused three-byte prefix handling. */
+ /* Only generic and extension decoding need an MCInst in the core scan path. */
+ #if defined(_MSC_VER)
+ __declspec(noinline)
+@@ -3397,13 +3390,8 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
+ 			return status == X86_SCAN_COMPLETE;
+ 		tryExtension = false;
+ 	}
+-#ifdef X86_I386_PUBLIC_VEX2_SCAN
+-	return decodeI386OrGenericScan(ud, code, code_len, insn, result, opcode,
+-				       tryExtension);
+-#else
+ 	return decodeScanResultGeneric(ud, code, code_len, insn, result, opcode,
+ 				       tryExtension);
+-#endif
+ }
+ 
+ X86_DECODE_INLINE bool completeTerminalScanResult(X86ScanResult *result,
+@@ -3692,6 +3680,12 @@ X86_DECODE_INLINE int tryInitialScanResult(cs_struct *handle,
+ 	return initial;
+ }
+ 
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++static CS_PRESERVE_MOST bool tryI386Vex2Scan(const cs_struct *handle,
++				const uint8_t *code, size_t size,
++				X86ScanResult *result);
++#endif
++
  X86_DECODE_INLINE bool
- decodeVexTerminalResultInline(csh ud, const uint8_t *code, size_t code_len,
-@@ -3913,6 +3906,7 @@ CAPSTONE_INTERNAL uint16_t X86_scanCallTarget(csh ud, const uint8_t *code,
+ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 				     size_t code_len, cs_insn *insn,
+@@ -3725,11 +3719,17 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 					     opcodeOffset, &instructionID,
+ 					     &result->length, true,
+ 					     readerFlags);
+-	else
++	else {
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++		if (readerFlags && opcode == 0xc5 && opcodeOffset == 0 &&
++		    tryI386Vex2Scan(handle, code, code_len, result))
++			return true;
++#endif
+ 		status = trySimpleLegacyScan(code, code_len, CS_MODE_32, opcode,
+ 					     opcodeOffset, &instructionID,
+ 					     &result->length, true,
+ 					     readerFlags);
++	}
+ 	if (status != X86_SCAN_NOT_HANDLED)
+ 		return completeTerminalScanResult(result, instructionID,
+ 						  status);
+@@ -3910,37 +3910,22 @@ CAPSTONE_INTERNAL uint16_t X86_scanCallTarget(csh ud, const uint8_t *code,
+ }
+ 
+ #ifdef X86_I386_PUBLIC_VEX2_SCAN
++/* The caller selected the 32-bit legacy reader after feature decoding.
++ * A memory ModR/M on C5 is LDS. Comparison predicates select distinct IDs. */
  #if defined(__ELF__) && defined(__clang__)
- #pragma clang section text = ".cs_x86_native_batch_text" rodata = ".cs_x86_native_batch_rodata"
+-#pragma clang section text = ".cs_x86_native_batch_text" rodata = ".cs_x86_native_batch_rodata"
+-#endif
+-/* Keep public and bulk scan dispatch unchanged until the generic tail.
+- * C5 encodes LDS when the following byte has a memory ModR/M. The
+- * comparison immediate uses the canonical predicate-dependent ID. */
+-#if defined(__GNUC__)
+-__attribute__((noinline))
++__attribute__((section(".cs_x86_native_batch_text"), noinline))
  #endif
-+#include "X86Vex2ScanPlan.h"
- /* Keep public and bulk scan dispatch unchanged until the generic tail.
-  * C5 encodes LDS when the following byte has a memory ModR/M. The
-  * comparison immediate uses the canonical predicate-dependent ID. */
-@@ -3930,10 +3924,14 @@ decodeI386OrGenericScan(csh ud, const uint8_t *code, size_t code_len,
- 	    code[2] != 0xc2 && handle->mode == CS_MODE_32 &&
- 	    handle->disasm == X86_getInstruction &&
- 	    handle->insn_id == X86_get_insn_id) {
+-static CS_PRESERVE_MOST bool
+-decodeI386OrGenericScan(csh ud, const uint8_t *code, size_t code_len,
+-			cs_insn *insn, X86ScanResult *result, uint8_t opcode,
+-			bool tryExtension)
++static CS_PRESERVE_MOST bool tryI386Vex2Scan(const cs_struct *handle,
++				const uint8_t *code, size_t size,
++				X86ScanResult *result)
+ {
+-	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+-	if (!tryExtension && opcode == 0xc5 && code_len >= 3 &&
+-	    code[0] == 0xc5 && (code[1] & 0xc0) == 0xc0 &&
+-	    code[2] != 0xc2 && handle->mode == CS_MODE_32 &&
+-	    handle->disasm == X86_getInstruction &&
+-	    handle->insn_id == X86_get_insn_id) {
 -		const int status = tryVexTerminalScanMode(code, code_len, opcode,
 -							  result, CS_MODE_32);
 -		if (status == X86_SCAN_COMPLETE)
-+		const uint32_t word = readVex2Plan(code, code_len);
-+		if (word) {
-+			result->opcode = 0;
-+			result->opcode_pub = word >> 8;
-+			result->length = (uint8_t)word;
-+			result->popcode_adjust = 0;
- 			return true;
-+		}
- 	}
- 	return decodeScanResultGeneric(ud, code, code_len, insn, result, opcode,
- 				       tryExtension);
-diff --git a/arch/X86/X86Vex2ScanPlan.h b/arch/X86/X86Vex2ScanPlan.h
-new file mode 100644
-index 0000000000000000000000000000000000000000..fc60247cef965e6157ddef6aa9828cb2c78f78f0
---- /dev/null
-+++ b/arch/X86/X86Vex2ScanPlan.h
-@@ -0,0 +1,87 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#ifndef CS_X86_VEX2_SCAN_PLAN_H
-+#define CS_X86_VEX2_SCAN_PLAN_H
-+
-+#define X86_DEFINE_VEX2_PUBLIC_PLANS
-+#include "X86GenVexPublicPlans.inc"
-+#undef X86_DEFINE_VEX2_PUBLIC_PLANS
-+
-+/* Number of bytes following the ModR/M byte in 32- and 64-bit addressing. */
-+static bool addressBytes(const uint8_t *code, size_t size, unsigned offset,
-+			 unsigned *tail)
-+{
-+	if (size <= offset)
+-			return true;
+-	}
+-	return decodeScanResultGeneric(ud, code, code_len, insn, result, opcode,
+-				       tryExtension);
++	if (size < 3 || (code[1] & 0xc0) != 0xc0 || code[2] == 0xc2 ||
++	    handle->mode != CS_MODE_32 || handle->disasm != X86_getInstruction ||
++	    handle->insn_id != X86_get_insn_id)
 +		return false;
-+	const uint8_t modrm = code[offset];
-+	if (modrm >= 0xc0) {
-+		*tail = 0;
-+		return true;
-+	}
-+	static const uint8_t lengths[3][8] = { { 0, 0, 0, 0, 1, 4, 0, 0 },
-+					       { 1, 1, 1, 1, 2, 1, 1, 1 },
-+					       { 4, 4, 4, 4, 5, 4, 4, 4 } };
-+	unsigned length = lengths[modrm >> 6][modrm & 7];
-+	if ((modrm & 0xc7) == 4) {
-+		if (size <= offset + 1)
-+			return false;
-+		if ((code[offset + 1] & 7) == 5)
-+			length += 4;
-+	}
-+	*tail = length;
-+	return true;
-+}
-+
-+CS_DECODE_INLINE uint32_t finishVexPlan(const uint8_t *code, size_t size,
-+					unsigned modrm_offset, unsigned payload,
-+					unsigned plan)
-+{
-+	if (!plan)
-+		return 0;
-+	if ((plan & 2) && (payload & 0x78) != 0x78)
-+		return 0;
-+	unsigned end = modrm_offset;
-+	if (plan & 4) {
-+		unsigned tail;
-+		if (!addressBytes(code, size, modrm_offset, &tail))
-+			return 0;
-+		end = modrm_offset + 1 + tail;
-+	}
-+	end += plan & 1;
-+	if (end > size)
-+		return 0;
-+	return ((plan >> 3) << 8) | end;
-+}
-+
-+/* Every admitted plan has the same public ID, reserved-vvvv rule and
-+ * immediate extent as all of its canonical ModR/M outcomes. */
-+static uint32_t readVex2Plan(const uint8_t *code, size_t size)
-+{
-+	if (size < 3)
-+		return 0;
-+	const unsigned payload = code[1];
-+	unsigned plan = x86Vex2PublicPlans[payload & 3][code[2]];
-+	if (plan & (X86_VEX2_PUBLIC_LENGTH | X86_VEX2_PUBLIC_GROUP)) {
-+#if X86_HAS_VEX2_LENGTH_PLANS
-+		if (plan & X86_VEX2_PUBLIC_LENGTH)
-+			plan = x86Vex2LengthPlans[plan &
-+						  (X86_VEX2_PUBLIC_LENGTH - 1)]
-+						 [(payload >> 2) & 1];
-+#endif
-+#if X86_HAS_VEX2_PUBLIC_GROUPS
-+		if (plan & X86_VEX2_PUBLIC_GROUP) {
-+			if (size < 4)
-+				return 0;
-+			const unsigned modrm = code[3];
-+			plan = x86Vex2PublicGroups[plan &
-+						   (X86_VEX2_PUBLIC_GROUP - 1)]
-+						  [((modrm >> 3) & 7) +
-+						   (modrm >= 0xc0 ? 8 : 0)];
-+		}
-+#endif
-+	}
-+	return finishVexPlan(code, size, 3, payload, plan);
-+}
-+
-+#endif
++	return tryVexTerminalScanMode(code, size, 0xc5, result, CS_MODE_32) ==
++	       X86_SCAN_COMPLETE;
+ }
+-#if defined(__ELF__) && defined(__clang__)
+-#pragma clang section text = "" rodata = ""
+-#endif
+ #endif
+ 
+ #undef CS_DECODE_INLINE
