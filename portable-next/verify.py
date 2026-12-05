@@ -1,21 +1,47 @@
 from pathlib import Path
-import collections,hashlib,json,os,platform,shutil,subprocess as sp,tempfile
-r=Path(__file__).resolve().parent;src=r.parent/'source';out=r.parent/'evidence';out.mkdir(exist_ok=True);manifest=json.loads((r/'source.json').read_bytes())
-def run(*args):sp.run(args,check=True)
-def save(k,x):(out/(k+'.json')).write_text(json.dumps(x,indent=2)+'\n')
-assert sp.check_output(['git','-C',src,'rev-parse','HEAD'],text=True).strip()==manifest['rev']
-assert all(hashlib.sha256((src/name).read_bytes()).hexdigest()==value for name,value in manifest['files'].items())
-w=Path(tempfile.mkdtemp());profile=os.environ['SCAN_PROFILE'];assert profile in ('full','diet')
+import hashlib,json,os,platform,shutil,subprocess as sp,tempfile
+r=Path(__file__).resolve().parent;src=r.parent/'source';ev=r.parent/'evidence';ev.mkdir(exist_ok=True)
+v=json.loads((r/'variants.json').read_bytes());h=platform.machine();profile=os.environ['SCAN_PROFILE'];assert profile in ('full','diet')
+def git(*a):return sp.check_output(['git','-C',src,*a],text=True).strip()
+def save(k,z):(ev/(k+'.json')).write_text(json.dumps(z,indent=2)+'\n')
+def run(*a):
+    result=sp.run(a,capture_output=True,text=True)
+    if result.returncode:raise RuntimeError(str(a[:4])+' '+(result.stdout+result.stderr)[-2400:])
+    return result.stdout
+assert git('rev-parse','HEAD')==v['base']
+w=Path(tempfile.mkdtemp())
 try:
-    b=w/'build';run('cmake','-G','Ninja','-S',src,'-B',b,'-DCMAKE_C_COMPILER=clang','-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_DIET='+('ON' if profile=='diet' else 'OFF'))
-    run('cmake','--build',b,'--target','capstone_static','--parallel','4')
-    exe=w/'check';run('clang','-std=c11','-O2','-I',src/'include',r/'check.c',b/'libcapstone.a','-lm','-o',exe)
-    outcomes={}
-    for tag in ('prior-test','shared-handle-control','detail_option'):
-        unit=w/tag;run('clang','-std=c11','-O2','-I',src/'include',r/(tag+'.c'),b/'libcapstone.a','-lm','-o',unit)
-        z=sp.run([unit],capture_output=True,text=True,timeout=180);outcomes[tag]=dict(code=z.returncode,stdout=z.stdout[-900:],stderr=z.stderr[-2000:])
-    print(outcomes,flush=True)
-    save('complete',dict(complete=True,source=json.loads((r/'variants.json').read_bytes()),host=platform.machine(),profile=profile,archive=hashlib.sha256((b/'libcapstone.a').read_bytes()).hexdigest(),units=outcomes))
+    b=w/'build';test=src/'tests/unit/x86_simple_output.c'
+    run('cmake','-S',src,'-B',b,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_X86_SUPPORT=ON','-DCAPSTONE_ARM_SUPPORT=ON','-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=ON','-DCAPSTONE_BUILD_DIET='+('ON' if profile=='diet' else 'OFF'))
+    run('cmake','--build',b,'--parallel','4','--target','capstone_static')
+    lib,=b.rglob('libcapstone.a');digest=lambda:hashlib.sha256(lib.read_bytes()).hexdigest()
+    before=digest()
+    run('git','-C',src,'apply','--index',r/'test.patch');assert git('write-tree')==v['candidate']['tree']
+    assert git('diff','--cached','--name-only','HEAD')=='tests/unit/x86_simple_output.c'
+    targets=['detail_option']+(['x86_simple_output'] if profile=='full' else ['x86_diet_feature_details'])
+    run('cmake','--build',b,'--parallel','4','--target',*targets)
+    tests='^unit_('+'|'.join(targets)+')$'
+    log=run('ctest','--test-dir',b,'--no-tests=error','--output-on-failure','-R',tests)
+    assert '100% tests passed' in log and '2 tests' in log and digest()==before,log
+    assert all('unit_'+t in log for t in targets)
+    negative=None
+    if profile=='full':
+        f=src/'arch/X86/X86Vex32Output.c';z=f.read_text()
+        a='\t    handle->mode == CS_MODE_32 && !handle->no_text)\n\t\treturn cs_disasm_iter_core(ud, code, size, address, insn);'
+        assert z.count(a)==1
+        f.write_text(z.replace(a,'''	    handle->mode == CS_MODE_32 && !handle->no_text) {
+		bool ok = cs_disasm_iter_core(ud, code, size, address, insn);
+		if (ok && insn->detail && insn->id == X86_INS_PMADDWD)
+			insn->detail->x86.addr_size = 8;
+		return ok;
+	}'''))
+        code=test.read_text();assert code.count('int main(void)')==1
+        test.write_text(code.replace('int main(void)','static int full_suite(void)')+(r/'negative-main.c').read_text())
+        run('cmake','--build',b,'--parallel','4','--target','x86_simple_output')
+        exe,=[f for f in b.rglob('x86_simple_output') if f.is_file()]
+        bad=sp.run([exe],capture_output=True,text=True);negative=dict(code=bad.returncode,stderr=bad.stderr.strip())
+        assert bad.returncode==1 and 'mismatch at length 8 bytes 66 0f f5 05' in bad.stderr,negative
+    save('complete',dict(complete=True,source=v,host=h,profile=profile,baseline_archive=before,test_archive=before,units=targets,log=log,negative=negative))
 finally:
     n=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(bytes=n,removed=not w.exists()))
 

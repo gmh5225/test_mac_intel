@@ -1,7 +1,7 @@
-name: Run the public cache regression unit for Thumb IT and stock PE32 instructions with independent decoder state and shared-state control
+name: Run PE32 SIMD truncation and retained-cache tests from the released library on AMD64 and ARM64 with a wrong-width control
 on:
   push:
-    branches: [codex/stateful-cache-regression]
+    branches: [codex/pe32-unit-configurations]
 permissions:
   contents: read
 jobs:
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: d5f438b3ea0b313ead2b339bacf0ee22dea8d8b4
+          ref: 9d802f72734d6d9ce5a81143111cd85c0dd5d43e
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -39,6 +39,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: stateful-cache-regression-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: pe32-unit-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
