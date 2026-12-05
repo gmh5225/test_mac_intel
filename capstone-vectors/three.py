@@ -17,138 +17,53 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     assert set(data)==set(names),data.keys()
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'controlled-driver.cpp','-o',w/'controlled-driver.o')
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
+    from elftools.elf.elffile import ELFFile
+    target='.cs_x86_native_batch_text';layouts={};images={};reference=rd(r/'linked-reference.json')
+    def layout(exe):
+        with exe.open('rb') as f:
+            elf=ELFFile(f)
+            sections={x.name:[x['sh_addr'],x['sh_size'],x['sh_flags']] for x in elf.iter_sections() if x['sh_flags']&2}
+            loops={sym.name:[sym['st_value'],sym['st_size']] for sym in elf.get_section_by_name('.symtab').iter_symbols() if sym.name in ('scanBatch32','scanBatch64','cs_disasm_iter','tryOutput32','tryOutput64')}
+            assert len(loops)==5
+            return dict(sections=sections,symbols=loops)
+    def link(tag,extra=()):
+        exe=w/('score-'+tag);run('clang++',w/'controlled-driver.o',w/'control.o',lib,ice_lib,*flags,*extra,'-o',exe)
+        shutil.copyfile(exe,w/(exe.name+'-copy'));images[tag]=sha(exe);layouts[tag]=layout(exe)
     for tag,node in spec.items():
-        if node['sha256']!=hashlib.sha256(b'').hexdigest():
-            f=r/(tag+'.patch');assert sha(f)==node['sha256'];run('git','-C',base,'apply','--index',f);run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        assert get('git','-C',base,'write-tree')==node['tree']
-        original=sha(lib);cmd,=[q for q in rd(build/'compile_commands.json') if Path(q['file']).name=='cs.c'];args=shlex.split(cmd['command'])
-        settings=rd(build/'compile_commands.json')
-        active=sorted(Path(v['file']).name for v in settings if '-DX86_PUBLIC_MIXED_OUTPUT' in v['command'])
-        assert active==(['X86DisassemblerDecoder.c','X86PublicOutput.c'] if tag=='records' else []),active
-        objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
-        if tag=='entry':context=objs
-        if tag=='records':
-            delta=sorted(n for n in set(objs)|set(context) if objs.get(n)!=context.get(n))
-            assert delta==['X86ATTInstPrinter.c.o','X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'],delta
-            save('dispatch-objects',delta)
-        import io
-        from elftools.elf.elffile import ELFFile
-        obj=ELFFile(io.BytesIO(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o'])))
-        sym,=obj.get_section_by_name('.symtab').get_symbol_by_name('cs_disasm_iter')
-        raw=obj.get_section(sym['st_shndx']).data()[sym['st_value']:sym['st_value']+sym['st_size']]
-        assert len(raw)==sym['st_size']>0
-        save('scan-code-'+tag,dict(length=len(raw),sha256=hashlib.sha256(raw).hexdigest()))
-        args[args.index('-o')+1]=str(w/'control.o');args[args.index(cmd['file'])]=str(r/'control.c');args+=['-I',str(base)]
-        run(*args,cwd=cmd['directory'])
-        exe=w/('score-'+tag)
-        run('clang++',w/'controlled-driver.o',w/'control.o',lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-        from elftools.elf.elffile import ELFFile
-        import re
-        funcs={}
-        with exe.open('rb') as bf:
-            ef=ELFFile(bf);syms=ef.get_section_by_name('.symtab')
-            for fn in ('scanBatch32','scanBatch64','X86_readVectorScanRecord'):
-                hits=syms.get_symbol_by_name(fn)
-                if not hits:continue
-                sym,=hits
-                dis=get('objdump','--disassemble='+fn,'--no-show-raw-insn',exe)
-                calls=re.findall(r'\bcallq?\s+[0-9a-f]+ <([^>]+)>',dis)
-                funcs[fn]=dict(size=sym['st_size'],address=sym['st_value'],calls=calls)
-        assert {'scanBatch32','scanBatch64'}<=funcs.keys()
-        save('native-loops-'+tag,funcs)
-        att=w/('att-'+tag);run('clang++',w/'att.o',lib,ice_lib,*flags,'-o',att);shutil.copyfile(att,w/(att.name+'-copy'))
-        img[tag]=dict(archive=original,program=sha(exe),att=sha(att));save('images',img)
-        if tag in known:assert original==known[tag]['archive']
-        for unit in ('detail_option','x86_encoding_accuracy','text_option'):
-            target=w/(unit+'-'+tag)
-            run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit'/(unit+'.c'),lib,'-lm','-o',target)
-            run(target)
-
-        so=w/(tag+'.so');run('clang','-shared','-Wl,-Bsymbolic','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',so)
-        if tag=='records':
-            att_unit,=[q for q in settings if Path(q['file']).name=='X86ATTInstPrinter.c']
-            cc=shlex.split(att_unit['command']);assert '-DX86_ATT_UNSIGNED_OUTPUT' in cc
-            target=w/'number-stream';run(*cc[:cc.index('-o')],'-I',base,'-DDOLLAR=1',r/'number-stream.c',lib,'-lm','-o',target,cwd=att_unit['directory'])
-            probe=json.loads(get(target));assert probe['states']>1000000 and probe['callbacks']>100000,probe
-            save('number-stream',probe)
-            run('clang++','-std=c++17','-O2','-I',base/'include',r/'callback.cpp','-ldl','-o',w/'observe')
-            events=json.loads(get(w/'observe',w/'base.so',so));assert events['cases']==396 and events['callbacks']==542
-            save('number-callbacks',events)
-        if tag=='entry':
-            run('clang++','-O2','-std=c++17','-I',base/'include',r/'probe.cpp','-ldl','-o',w/'probe')
-        if tag!='base':
-            event={k:get(w/'probe',so,k) for k in ('0','1')}
-            assert event=={'0':'72 16912957999018613280','1':'72 17942047521018991392'},event
-            save('callbacks-'+tag,event)
-        if tag=='records':
-            run('c++','-O2','-std=c++17','-I',base/'include',r/'transitions.cpp','-ldl','-o',w/'transitions')
-            verified[tag]=int(get(w/'transitions',w/'entry.so',so));assert verified[tag]>0
-            run('clang++','-O2','-std=c++17','-I',base/'include',r/'scan-vectors.cpp','-ldl','-o',w/'scan-vectors')
-            save('vector-guard',int(get(w/'scan-vectors',w/'entry.so',so)))
-        # Count only the tested API's call. The semantic reference follows it.
-        core=base/'cs.c';old=core.read_bytes();mark=b'MCInst_InitX86(&mci);';assert old.count(mark)==1
-        try:
-            core.write_bytes(old.replace(mark,b'extern unsigned long long full_records; ++full_records; '+mark))
-            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-            exe=w/'count';run('clang++','-std=c++17','-O2','-I',base/'include',r/'route-count.cpp',w/'control.o',lib,'-lm','-o',exe)
-            rows={}
-            for name in ('cpython-pe32','libssl3t64-i386'):
-                _,f,idx,bits=data[name];assert int(bits)==32
-                for mode in (1,2):
-                    for eng in ('public','private'):
-                        vals=list(map(int,get(exe,f,idx,str(mode),eng).split()))
-                        assert len(vals)==7 and vals[0]>0 and vals[1]>0 and vals[-1]==0,(tag,name,mode,eng,vals)
-                        rows[name+'/'+str(mode)+'/'+eng]=vals
-                    a,b=[rows[name+'/'+str(mode)+'/'+e] for e in ('public','private')]
-                    assert a[:4]==b[:4]
-                    if tag=='records':assert a[4]==b[4]<counts['base'][name+'/'+str(mode)+'/public'][4]
-            counts[tag]=rows;save('counts',counts)
-        finally:
-            run('git','-C',base,'checkout-index','--force','--index','--','cs.c')
-            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-            assert sha(lib)==original
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'compare.cpp','-ldl','-o',w/'cache-views')
-    comparisons={}
-    for name,row in [('putty-32-0.85',cases['putty-32-0.85/0']),('cpython-pe32',data['cpython-pe32']),('libmvec-amd64',data['libmvec-amd64'])]:
-        _,blob,index,bits=row
-        lines=index.read_text().splitlines();assert len(lines)==1;start,length,ip=map(int,lines[0].split())
-        assert start==0 and length==blob.stat().st_size
-        for tag in ('entry','records'):
-            for opt in (0,1,2,4,5):
-                val=list(map(int,get(w/'cache-views',w/'base.so',w/(tag+'.so'),blob,bits,str(opt),str(ip)).split()))
-                assert val[0]==length and val[1]>0
-                comparisons[f'{name}/{tag}/{opt}']=val;save('real-cache-views',comparisons)
-    isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});fixed=FixedProgram(w,'score',save);timings={}
-    for key,(_,f,idx,bits) in data.items():
-        for mode in (0,1,2):
-            labels=[(tag,eng,copy) for tag in ('base','entry','records') for eng in ('capstone','private','iced','fast') if eng!='fast' or mode for copy in ('','-copy')]
-            def pick(t,n):
-                tag,eng,copy=t;v=list(map(int,get('setarch',isa,'-R',fixed.select(tag+copy),eng,str(mode),str(n),f,idx,str(bits)).split()));assert len(v)==6 and min(v[:2])>0;return v
-            first={t:pick(t,1) for t in labels};domain=first[labels[0]][2:5];assert all(v[2:5]==domain for v in first.values()),(key,mode,domain)
-            reps=max(1,math.ceil(5e6/min(v[0] for v in first.values())));truth={t:pick(t,reps)[2:] for t in labels}
-            for t,q in truth.items():
-                assert q==truth[('entry',t[1],'')] and (t[1]!='generic' or q==truth[('entry','capstone','')])
-            blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+key+str(mode))
-            for _ in range(15):
-                rng.shuffle(labels);z={}
-                for t in labels+labels[::-1]:
-                    v=pick(t,reps);assert v[2:]==truth[t];slot=z.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);slot[0]+=v[0];slot[1]+=v[1]
-                blocks.append(z)
-            timings[key+'/'+str(mode)]=dict(reps=reps,blocks=blocks);save('timings',timings)
-    fixed=FixedProgram(w,'att',save);att_times={}
-    for name,row in [('putty-32-0.85',cases['putty-32-0.85/0']),('jpeg-avx2-i386',cases['jpeg-avx2-i386/0']),('cpython-pe32',data['cpython-pe32']),('libmvec-amd64',data['libmvec-amd64'])]:
-        _,f,idx,bits=row
-        for mode in (1,2):
-            labels=[(tag,eng,copy) for tag in spec for eng in ('private','capstone') for copy in ('','-copy')]
-            def pick(t,n):
-                tag,eng,copy=t;return list(map(int,get('setarch',isa,'-R',fixed.select(tag+copy),eng,str(mode),str(n),f,idx,str(bits)).split()))
-            first={t:pick(t,1) for t in labels};assert len({tuple(x[2:]) for x in first.values()})==1
-            reps=max(1,math.ceil(6e6/min(x[0] for x in first.values())));want=pick(labels[0],reps)[2:];blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+name+str(mode))
-            for _ in range(15):
-                rng.shuffle(labels);block={}
-                for t in labels+labels[::-1]:
-                    x=pick(t,reps);assert x[2:]==want;k=block.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);k[0]+=x[0];k[1]+=x[1]
-                blocks.append(block)
-            att_times[name+'/'+str(mode)]=dict(blocks=blocks,reps=reps);save('att-timings',att_times)
-    save('complete',dict(complete=True,source=spec,images=img,transitions=verified,workloads=len(timings),iced=m['iced_revision']))
-
+        patch=r/(tag+'.patch');assert sha(patch)==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
+        run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==node['tree']
+        if tag=='entry':continue
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        assert sha(lib)==reference[tag]['archive']
+        cmd,=[q for q in rd(build/'compile_commands.json') if Path(q['file']).name=='cs.c'];args=shlex.split(cmd['command'])
+        args[args.index('-o')+1]=str(w/'control.o');args[args.index(cmd['file'])]=str(r/'control.c');args+=['-I',str(base)];run(*args,cwd=cmd['directory'])
+        link(tag);assert images[tag]==reference[tag]['program'],(tag,images[tag])
+    baseline=layouts['base']['symbols'];candidate=layouts['records']['symbols'];sec=layouts['records']['sections'];address=sec[target][0]
+    before=max((v[0],s) for s,v in sec.items() if v[0]<address and v[2]&4 and v[1])[1]
+    assert before.startswith('.cs_') and sec[before][0]+sec[before][1]<=address,(before,target)
+    staged=['base','records']
+    for name,mod in [('line',64),('page',4096)]:
+        size=(baseline['scanBatch32'][0]-candidate['scanBatch32'][0])%mod
+        assert size and size%16==0 and (candidate['scanBatch64'][0]+size-baseline['scanBatch64'][0])%mod==0
+        for prefix,sect in [('before',before),('after',target)]:
+            tag=name+'_'+prefix;asm=w/(tag+'.S');obj=w/(tag+'.o');asm.write_text(f'.section {sect},"ax",@progbits\n.zero {size}\n.section .note.GNU-stack,"",@progbits\n');run('clang','-c',asm,'-o',obj);link(tag,[obj]);staged.append(tag)
+        a,b=(layouts[name+'_'+key] for key in ('before','after'))
+        changed={k for k,v in a['sections'].items() if v[0]!=b['sections'][k][0]}
+        assert changed=={target} and a['sections'][target][0]-b['sections'][target][0]==size,(name,changed)
+        assert {k for k,v in a['symbols'].items() if v!=b['symbols'][k]}=={'scanBatch32','scanBatch64'}
+    save('layout',layouts);save('images',images)
+    fixed=FixedProgram(w,'score',save,staged);os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});isa=platform.machine();out={}
+    for sample,mode in [('jpeg-avx2-i386',0),('libmvec-amd64',0),('cpython-pe32',0),('putty-64-0.85',2),('libmvec-amd64',2)]:
+        _,f,ix,bits=data[sample];tags=[t+c for t in staged for c in ('','-copy')]
+        def visit(t,n):return list(map(int,get('setarch',isa,'-R',fixed.select(t),'private',str(mode),str(n),f,ix,str(bits)).split()))
+        first={t:visit(t,1) for t in tags};assert len(set(tuple(a[2:]) for a in first.values()))==1
+        reps=max(1,math.ceil(9e6/min(z[0] for z in first.values())));want=visit(tags[0],reps)[2:]
+        key=sample+'/'+str(mode);rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+key);blocks=[]
+        for _ in range(15):
+            rng.shuffle(tags);z={}
+            for t in tags+tags[::-1]:
+                v=visit(t,reps);assert v[2:]==want and min(v[:2])>0
+                slots=z.setdefault(t,[0,0]);slots[0]+=v[0];slots[1]+=v[1]
+            blocks.append(z)
+        out[key]=dict(blocks=blocks,domain=want,reps=reps);save('timings',out)
+    save('complete',dict(source=spec,complete=True,workloads=len(out),images=images))
