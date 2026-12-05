@@ -1,68 +1,90 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 5d30a39dab25f1699d4f5abaf92bde2db9348d86..424515cabba551b03ca98500b3d8006d4f8ba5f9 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1200,6 +1200,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
-     endif()
-     if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+        set_property(SOURCE arch/X86/X86ATTInstPrinter.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_SHORT_TAILS>")
-         set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
-         set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
-             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
-diff --git a/arch/X86/X86GenAsmWriter.inc b/arch/X86/X86GenAsmWriter.inc
-index 8106704a5509b2d1025ef00b2d42da81126f0201..0f2be89277d546904bfec2dd9f551e8abb20ff73 100644
---- a/arch/X86/X86GenAsmWriter.inc
-+++ b/arch/X86/X86GenAsmWriter.inc
-@@ -47620,6 +47620,17 @@ static void printInstruction(MCInst *MI, SStream *O)
-   SStream_concat0_n(O, AsmStrs+(Bits & 16383)-1, (size_t)((Bits >> 50) & 31));
- 
- 
-+#ifdef X86_ATT_SHORT_TAILS
-+#define X86_ATT_FINISH_IF(bit, target) \
-+    do { \
-+      if ((Bits >> (bit)) & 1) \
-+        goto target; \
-+      return; \
-+    } while (0)
-+#else
-+#define X86_ATT_FINISH_IF(bit, target) break
-+#endif
-+
-   // Fragment 0 encoded into 7 bits for 103 unique commands.
-   // printf("Fragment 0: %"PRIu64"\n", ((Bits >> 14) & 127));
-   switch ((uint32_t)((Bits >> 14) & 127)) {
-@@ -48191,7 +48202,7 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 3:
-     // ADC16ri, ADC16ri8, ADC16rm, ADC16rr, ADC32ri, ADC32ri8, ADC32rr, ADC64...
-     printOperand(MI, 1, O);
--    break;
-+    X86_ATT_FINISH_IF(28, print_final_operand);
-   case 4:
-     // ADC16rr_REV, ADC32rr_REV, ADC64rr_REV, ADC8rr_REV, ADCX32rr, ADCX64rr,...
-     printOperand(MI, 0, O);
-@@ -48684,7 +48695,7 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 1:
-     // ADC32rm, ADC64rm, ADD32rm, ADD64rm, AESKEYGENASSIST128rr, AND32rm, AND...
-     printOperand(MI, 1, O);
--    break;
-+    X86_ATT_FINISH_IF(35, print_final_operand);
-   case 2:
-     // ADCX32rm, ADCX64rm, ADDSDrm, ADDSDrm_Int, ADDSSrm, ADDSSrm_Int, ADOX32...
-     printOperand(MI, 0, O);
-@@ -49230,6 +49241,14 @@ static void printInstruction(MCInst *MI, SStream *O)
-     return;
-   }
- 
-+#undef X86_ATT_FINISH_IF
-+#ifdef X86_ATT_SHORT_TAILS
-+print_final_operand:
-+    SStream_concat0(O, ", ");
-+    printOperand(MI, 0, O);
-+    return;
-+#endif
-+
+diff --git a/arch/PowerPC/PPCAliasNameLookup.h b/arch/PowerPC/PPCAliasNameLookup.h
+index 31734b53822bd896c6504b504d990f9fb60b1108..c2911bfe46bf360171679dadf6601290b49754d7 100644
+--- a/arch/PowerPC/PPCAliasNameLookup.h
++++ b/arch/PowerPC/PPCAliasNameLookup.h
+@@ -9,32 +9,30 @@
+ /* This lookup uses the PowerPC name map only. Keep its loop out of the
+  * shared ELF instruction decoder and alias lookup sections. */
+ __attribute__((noinline, minsize, section(".cs_ppc_alias_text")))
+-void PPC_setAliasId(MCInst *MI, const SStream *O,
+-		    const ppc_alias_name *names, unsigned mask)
++void PPC_setPrintedAliasId(MCInst *MI, const SStream *O,
++			   const ppc_alias_name *names, unsigned mask)
+ {
+ 	unsigned id = 0;
+-	if (MCInst_isAlias(MI)) {
+-		const char *name = O->buffer;
+-		while (is_blank_char(*name))
+-			++name;
+-		size_t length = 0;
+-		unsigned hash = 0;
+-		while (length < 15 && !char_ends_mnem(name[length], CS_ARCH_PPC)) {
+-			hash = hash * 33 + (unsigned char)name[length];
+-			++length;
+-		}
+-		for (unsigned index = names[hash & mask].first; index;) {
+-			const ppc_alias_name *entry = &names[index - 1];
+-			size_t matched = 0;
+-			while (matched < length &&
+-			       entry->name[matched] == name[matched])
+-				++matched;
+-			if (matched == length && !entry->name[matched]) {
+-				id = entry->id;
+-				break;
+-			}
+-			index = entry->next;
++	const char *name = O->buffer;
++	while (is_blank_char(*name))
++		++name;
++	size_t length = 0;
++	unsigned hash = 0;
++	while (length < 15 && !char_ends_mnem(name[length], CS_ARCH_PPC)) {
++		hash = hash * 33 + (unsigned char)name[length];
++		++length;
++	}
++	for (unsigned index = names[hash & mask].first; index;) {
++		const ppc_alias_name *entry = &names[index - 1];
++		size_t matched = 0;
++		while (matched < length &&
++		       entry->name[matched] == name[matched])
++			++matched;
++		if (matched == length && !entry->name[matched]) {
++			id = entry->id;
++			break;
+ 		}
++		index = entry->next;
+ 	}
+ 	MI->flat_insn->alias_id = id;
  }
+diff --git a/arch/PowerPC/PPCMapping.h b/arch/PowerPC/PPCMapping.h
+index c99abd275262375a126a938ea96693269cbed6fc..b4123558e0ff17c0c45ef9342675b5b0d7eb6e8d 100644
+--- a/arch/PowerPC/PPCMapping.h
++++ b/arch/PowerPC/PPCMapping.h
+@@ -17,6 +17,7 @@ typedef enum {
+ 	!defined(CAPSTONE_DIET) && UINTPTR_MAX == UINT64_MAX && \
+ 	(defined(CAPSTONE_HAS_AARCH64) || defined(CAPSTONE_HAS_MIPS))
+ #define PPC_INDEXED_ALIAS_NAMES
++#include "../../MCInst.h"
+ /* The two chain links fit between the ID and pointer of the 64-bit name map. */
+ typedef struct {
+ 	unsigned int id;
+@@ -25,8 +26,17 @@ typedef struct {
+ 	const char *name;
+ } ppc_alias_name;
  
+-CAPSTONE_INTERNAL void PPC_setAliasId(MCInst *MI, const SStream *O,
+-				     const ppc_alias_name *names, unsigned mask);
++CAPSTONE_INTERNAL void PPC_setPrintedAliasId(MCInst *MI, const SStream *O,
++			   const ppc_alias_name *names, unsigned mask);
++
++static inline void PPC_setAliasId(MCInst *MI, const SStream *O,
++				  const ppc_alias_name *names, unsigned mask)
++{
++	if (MCInst_isAlias(MI))
++		PPC_setPrintedAliasId(MI, O, names, mask);
++	else
++		MI->flat_insn->alias_id = 0;
++}
+ #endif
  
+ void PPC_init_mri(MCRegisterInfo *MRI);

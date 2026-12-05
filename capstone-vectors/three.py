@@ -41,7 +41,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('archive-'+tag,dict(archive=sha(lib),objects=objects))
         if tag=='base':base_objects=objects
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
-        assert members[tag]==([] if tag=='base' else ['X86ATTInstPrinter.c.o'])
+        assert objects==rd(r/'expected-members.json')[platform.machine()][tag],(tag,members[tag])
         unit=w/'cache-unit';run('clang','-std=c11','-O2','-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',unit);run(unit)
         seq=w/'transitions';run('clang','-O2','-std=c11','-I',base/'include',r/'transitions.c',lib,'-lm','-o',seq)
         transition_rows=[list(map(int,v.split())) for v in get(seq).splitlines()]

@@ -1,128 +1,449 @@
-diff --git a/arch/X86/X86GenAsmWriter.inc b/arch/X86/X86GenAsmWriter.inc
-index 0f2be89277d546904bfec2dd9f551e8abb20ff73..28dff1aebeeb5de6b04428e2c85e7eb747058006 100644
---- a/arch/X86/X86GenAsmWriter.inc
-+++ b/arch/X86/X86GenAsmWriter.inc
-@@ -48198,7 +48198,7 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 2:
-     // ADC16mi, ADC16mi8, ADC16mr, ADD16mi, ADD16mi8, ADD16mr, AND16mi, AND16...
-     printi16mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 3:
-     // ADC16ri, ADC16ri8, ADC16rm, ADC16rr, ADC32ri, ADC32ri8, ADC32rr, ADC64...
-     printOperand(MI, 1, O);
-@@ -48216,7 +48216,7 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 6:
-     // ADC32mi, ADC32mi8, ADC32mr, ADD32mi, ADD32mi8, ADD32mr, AND32mi, AND32...
-     printi32mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 7:
-     // ADC32rm, ADC64rm, ADCX32rm, ADCX64rm, ADD32rm, ADD64rm, ADDSDrm, ADDSD...
-     SStream_concat0(O, ", ");
-@@ -48230,7 +48230,7 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 9:
-     // ADC64mi32, ADC64mi8, ADC64mr, ADD64mi32, ADD64mi8, ADD64mr, AND64mi32,...
-     printi64mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 10:
-     // ADC8i8, ADD8i8, AND8i8, CMP8i8, IN8ri, LODSB, MOV8ao16, MOV8ao32, MOV8...
-     SStream_concat0(O, ", %al");
-@@ -48262,7 +48262,7 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 16:
-     // BNDMOV64mr, MOVDQAmr, MOVDQUmr, VMOVDQA32Z128mr, VMOVDQA32Z128mrk, VMO...
-     printi128mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 17:
-     // BNDSTXmr
-     printanymem(MI, 0, O);
-@@ -48333,15 +48333,15 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 31:
-     // MOVAPDmr, MOVAPSmr, MOVNTDQmr, MOVNTPDmr, MOVNTPSmr, MOVUPDmr, MOVUPSm...
-     printf128mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 32:
-     // MOVHPDmr, MOVHPSmr, MOVLPDmr, MOVLPSmr, MOVNTSD, MOVSDmr, VMOVHPDZ128m...
-     printf64mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 33:
-     // MOVNTSS, MOVSSmr, VMOVSSZmr, VMOVSSZmrk, VMOVSSmr
-     printf32mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 34:
-     // OUTSB, OUTSL, OUTSW
-     SStream_concat0(O, ", %dx");
-@@ -48538,11 +48538,11 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 71:
-     // VCOMPRESSPDZ256mr, VCOMPRESSPDZ256mrk, VCOMPRESSPSZ256mr, VCOMPRESSPSZ...
-     printf256mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 72:
-     // VCOMPRESSPDZmr, VCOMPRESSPDZmrk, VCOMPRESSPSZmr, VCOMPRESSPSZmrk, VMOV...
-     printf512mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 73:
-     // VCVTPS2PHZ128mrk, VCVTPS2PHZ256mrk, VCVTPS2PHZmrk, VEXTRACTF32x4Z256mr...
-     printOperand(MI, 6, O);
-@@ -48631,11 +48631,11 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 86:
-     // VMOVDQA32Z256mr, VMOVDQA32Z256mrk, VMOVDQA64Z256mr, VMOVDQA64Z256mrk, ...
-     printi256mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 87:
-     // VMOVDQA32Zmr, VMOVDQA32Zmrk, VMOVDQA64Zmr, VMOVDQA64Zmrk, VMOVDQU16Zmr...
-     printi512mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 88:
-     // VPCMPBZ128rmi, VPCMPBZ128rmik, VPCMPBZ128rri, VPCMPBZ128rrik, VPCMPBZ2...
-     SStream_concat0(O, "b\t");
-@@ -48902,23 +48902,23 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 36:
-     // VCVTPS2PHYmr, VCVTPS2PHZ256mr, VCVTPS2PHZ256mrk, VEXTRACTF128mr, VEXTR...
-     printf128mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(34, print_memory_mask);
-   case 37:
-     // VCVTPS2PHZ128mr, VCVTPS2PHZ128mrk, VCVTPS2PHmr
-     printf64mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(34, print_memory_mask);
-   case 38:
-     // VCVTPS2PHZmr, VCVTPS2PHZmrk, VEXTRACTF32x8Zmr, VEXTRACTF32x8Zmrk, VEXT...
-     printf256mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(34, print_memory_mask);
-   case 39:
-     // VEXTRACTI128mr, VEXTRACTI32x4Z256mr, VEXTRACTI32x4Z256mrk, VEXTRACTI32...
-     printi128mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(34, print_memory_mask);
-   case 40:
-     // VEXTRACTI32x8Zmr, VEXTRACTI32x8Zmrk, VEXTRACTI64x4Zmr, VEXTRACTI64x4Zm...
-     printi256mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(34, print_memory_mask);
-   case 41:
-     // VFIXUPIMMPDZ128rmikz, VFIXUPIMMPDZ256rmikz, VFIXUPIMMPDZrmikz, VFIXUPI...
-     SStream_concat0(O, "} {z}");
-@@ -49247,6 +49247,11 @@ print_final_operand:
-     SStream_concat0(O, ", ");
-     printOperand(MI, 0, O);
-     return;
-+print_memory_mask:
-+    SStream_concat0(O, " {");
-+    printOperand(MI, 5, O);
-+    SStream_concat0(O, "}");
-+    return;
- #endif
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5d30a39dab25f1699d4f5abaf92bde2db9348d86..8ed02b058b4bbfa1fa322f602afa2c0538b3c6d8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1209,6 +1209,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set(capstone_vex3_memory_output ON)
++        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
++            set(capstone_i386_packed_output ON)
++            set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86I386PackedMemory.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_PACKED_MEMORY>")
++        endif()
+         set(capstone_prefixed_uimm_source "$<$<CONFIG:Release>:SStreamPrefixedImmediate.c>")
+         set_property(SOURCE SStreamPrefixedImmediate.c arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_COMBINED_UIMM>")
+@@ -1312,6 +1317,10 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         target_sources(capstone_x86_native PRIVATE
+             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
+     endif()
++    if(capstone_i386_packed_output)
++        target_sources(capstone_x86_native PRIVATE
++            "$<$<CONFIG:Release>:arch/X86/X86I386PackedMemory.c>")
++    endif()
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+     if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
+diff --git a/arch/X86/X86GenI386LaneMemory.inc b/arch/X86/X86GenI386LaneMemory.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..1e97d28575d0a6395c4a480e74f087f2cb082a35
+--- /dev/null
++++ b/arch/X86/X86GenI386LaneMemory.inc
+@@ -0,0 +1,5 @@
++/* Generated by x86_simple_output.cpp --i386-lane-memory. */
++static const struct X86SseRegisterOutput i386_lane_memory[] = {
++	{ { 414, "pinsrw", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 4, 3, 0, 0, { { 0, 16, 3 }, { 0, 2, 1 } } }, false, true },
++	{ { 479, "movntdq", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 149, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 4, 3, 0, 0, { { 0, 16, 2 }, { 0, 16, 1 } } }, true, true },
++};
+diff --git a/arch/X86/X86I386PackedMemory.c b/arch/X86/X86I386PackedMemory.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..ccb9e818a9cf646dbc7726d4b1d7098b08b608dd
+--- /dev/null
++++ b/arch/X86/X86I386PackedMemory.c
+@@ -0,0 +1,43 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#if defined(CAPSTONE_HAS_X86) && defined(X86_I386_PACKED_MEMORY)
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section text = ".cs_x86_i386_packed_text"
++#pragma clang section rodata = ".cs_x86_i386_packed_rodata"
++#endif
++#include "../../cs_priv.h"
++#include "X86OutputOptions.h"
++#include "X86SimpleOutput.h"
++#include "X86VectorRegisterWriter.h"
++#include "X86GenSimpleOutput.inc"
++#define X86_PACKED_ADDRESS32
++#define X86_LEGACY_PACKED_MEMORY
++#include "X86PackedMemoryOutput.h"
++#include "X86GenLegacyPackedMemory.inc"
++#include "X86GenI386LaneMemory.inc"
++#undef X86_LEGACY_PACKED_MEMORY
++#undef X86_PACKED_ADDRESS32
++
++bool X86_writeI386PackedMemory(cs_struct *handle, const uint8_t *code,
++			       size_t size, cs_insn *insn, uint16_t *insn_size)
++{
++	const unsigned opcode = code[0];
++	if (size < 4 || code[1] != 0x0f || code[3] >= 0xc0 ||
++	    X86_OUTPUT_UNSUPPORTED(handle, false) ||
++	    (handle->detail_opt && !insn->detail))
++		return false;
++	const unsigned bank = opcode == 0x66 ? 0 : 1 + (opcode & 1);
++	const unsigned index = legacy_packed_plans[bank][code[2]];
++	if (index)
++		return writePackedMemory32(code, insn, insn_size,
++					   &legacy_packed_rows[index], 0, 4,
++					   size, false, false);
++	if (opcode != 0x66 || (code[2] != 0xc4 && code[2] != 0xe7))
++		return false;
++	const bool insert = code[2] == 0xc4;
++	return writePackedMemory32(code, insn, insn_size,
++				   &i386_lane_memory[!insert], 0, 4,
++				   size, false, insert);
++}
++#endif
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index e4fc08eaa2a0deadc731bfc24835e861c071d8ef..2cbddeacd841b6661b2864fa5573924ee359378b 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -77,6 +77,15 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ {
+ 	const unsigned opcode = code[0];
+ 	switch (opcode) {
++#ifdef X86_I386_PACKED_MEMORY
++	case 0x66:
++	case 0xf2:
++	case 0xf3:
++		if (X86_writeI386PackedMemory(handle, code, size, insn,
++					      insn_size))
++			return true;
++		break;
++#endif
+ #ifdef X86_I386_ESCAPED_GPR_OUTPUT
+ 	case 0x0f:
+ 		if (size >= 3 &&
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 49bcf5797872ceebe1f70408312a1ff445e9b35d..4d52564791edc8595d292a89fa9c5c71473984c8 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -11,6 +11,12 @@
+ #include "X86InstPrinterCommon.h"
+ #include "X86Mapping.h"
  
++#ifdef X86_I386_PACKED_MEMORY
++CAPSTONE_INTERNAL bool
++X86_writeI386PackedMemory(cs_struct *handle, const uint8_t *code,
++			       size_t size, cs_insn *insn, uint16_t *insn_size);
++#endif
++
+ /* Called by the static i386 iterator with at least one input byte. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index 688c2b2799cca6edc1cd1782d9f664275fe794ad..fcae92d236bf5e3eba4277435a95d71f87e6d30a 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -9,27 +9,69 @@ struct X86SseRegisterOutput {
+ 	bool reverse;
+ 	bool base_memory;
+ };
++#ifdef X86_PACKED_ADDRESS32
++#include "X86UnsignedImmediate.h"
++#endif
++
++#ifdef X86_PACKED_ADDRESS32
++static bool writePackedMemory32(const uint8_t *code, cs_insn *insn,
++			      uint16_t *insn_size,
++			      const struct X86SseRegisterOutput *entry,
++			      uint8_t rex, unsigned offset, size_t size,
++			      bool vex, bool insert)
++#else
+ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 			      uint16_t *insn_size,
+ 			      const struct X86SseRegisterOutput *entry,
+ 			      uint8_t rex, unsigned offset, size_t size,
+ 			      bool vex)
++#endif
+ {
++#ifdef X86_PACKED_ADDRESS32
++	enum { wide = false };
++#else
++	enum { wide = true };
++#endif
+ 	const uint8_t mr = code[offset - 1], opcode = code[offset - 2];
+ 	const unsigned number = ((mr >> 3) & 7) | ((rex & 4) << 1);
+ 	const unsigned mod = mr >> 6, rm = mr & 7;
+-	const bool rip = !mod && rm == 5, sib = rm == 4;
+-	const unsigned disp_size = mod == 2 || rip ? 4 : mod;
++	const bool disp_only = !mod && rm == 5, sib = rm == 4;
++	const unsigned disp_size = mod == 2 || disp_only ? 4 : mod;
++#ifdef X86_PACKED_ADDRESS32
++	const unsigned disp_offset = offset + sib;
++	const unsigned length = disp_offset + disp_size + insert;
++	if (size < length)
++		return false;
++	unsigned base_number = rm, scale_bits = 0;
++	const struct X86SimpleRegister *index = NULL;
++	if (sib) {
++		const uint8_t s = code[offset];
++		const unsigned i = (s >> 3) & 7;
++		base_number = s & 7;
++		if ((!mod && base_number == 5) ||
++		    (i == 4 && s != 0x24))
++			return false;
++		if (i != 4) {
++			index = &x86_simple_registers[2][i];
++			scale_bits = s >> 6;
++		}
++	}
++#else
+ 	const unsigned disp_offset = offset + sib,
+ 		       length = disp_offset + disp_size;
+ 	if (size < length || (sib && ((rex & 2) || code[offset] != 0x24)))
+ 		return false;
++#endif
+ 	const int32_t disp = disp_size == 4 ?
+ 				     X86_readDisp32(code + disp_offset) :
+ 			     disp_size == 1 ? (int8_t)code[disp_offset] :
+ 					      0;
+ 	const struct X86SimpleRegister *base =
+-		&x86_simple_registers[3][((rex & 1) << 3) | rm];
++#ifdef X86_PACKED_ADDRESS32
++		&x86_simple_registers[2][base_number];
++#else
++		&x86_simple_registers[wide ? 3 : 2][((rex & 1) << 3) | rm];
++#endif
+ 	const struct X86SimpleOutput *row = &entry->output;
+ 	insn->size = *insn_size = (uint16_t)length;
+ 	insn->id = row->id;
+@@ -46,6 +88,12 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 	}
+ #ifdef X86_LEGACY_PACKED_MEMORY
+ 	const unsigned width = row->ops[entry->reverse ? 0 : 1].size;
++#ifdef X86_PACKED_ADDRESS32
++	if (width == 2) {
++		memcpy(out, "word ptr [", 10);
++		out += 10;
++	} else
++#endif
+ 	if (width < 16) {
+ 		memcpy(out, "dword ptr [", 11);
+ 		if (width == 8)
+@@ -61,19 +109,36 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 		*out = 'y';
+ 	out += 13;
+ #endif
+-	if (rip) {
++	if (disp_only) {
++#ifdef X86_PACKED_ADDRESS32
++		/* The text uses the unsigned address and the public operand
++		 * retains the signed encoded displacement. */
++		out = writeUnsignedImmediate(out, (uint32_t)disp);
++#else
+ 		memcpy(out, "rip", 3);
+ 		out += 3;
++#endif
+ 	} else {
+ 		memcpy(out, base->name, base->length);
+ 		out += base->length;
+ 	}
+-	out = X86_writeDisplacement(out, disp);
++#ifdef X86_PACKED_ADDRESS32
++	if (index)
++		out = X86_writeScaledIndex(out, index, scale_bits);
++#endif
++	if (wide || !disp_only)
++		out = X86_writeDisplacement(out, disp);
+ 	*out++ = ']';
+ 	if (entry->reverse) {
+ 		memcpy(out, ", ", 2);
+ 		writeVectorRegister(out + 2, ll, number);
+ 	}
++#ifdef X86_PACKED_ADDRESS32
++	if (insert) {
++		memcpy(out, ", ", 2);
++		writeUnsignedImmediate(out + 2, code[length - 1]);
++	}
++#endif
+ 	if (insn->detail) {
+ 		const uint16_t reg =
+ 			(uint16_t)((ll ? X86_REG_YMM0 : X86_REG_XMM0) + number);
+@@ -81,6 +146,8 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 				      entry->reverse ? 0 : reg,
+ 				      entry->reverse ? reg : 0);
+ 		cs_x86 *x = &insn->detail->x86;
++		if (!wide)
++			x->addr_size = 4;
+ 		if (vex) {
+ 			memcpy(x->opcode, code, 2);
+ 		} else {
+@@ -96,15 +163,42 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 			x->encoding.disp_size = (uint8_t)disp_size;
+ 		}
+ 		if (sib) {
++#ifdef X86_PACKED_ADDRESS32
++			x->sib = code[offset];
++#else
+ 			x->sib = 0x24;
++#endif
+ 			x->sib_base = (x86_reg)base->reg;
++#ifdef X86_PACKED_ADDRESS32
++			x->sib_scale = 1 << scale_bits;
++			if (index)
++				x->sib_index = (x86_reg)index->reg;
++#else
+ 			x->sib_scale = 1;
++#endif
+ 		}
+ 		x->disp = disp;
+ 		cs_x86_op *op = &x->operands[entry->reverse ? 0 : 1];
+ 		op->type = X86_OP_MEM;
+-		op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
++		op->mem.base = disp_only ?
++				       (wide ? X86_REG_RIP : X86_REG_INVALID) :
++				       (x86_reg)base->reg;
++#ifdef X86_PACKED_ADDRESS32
++		op->mem.scale = 1 << scale_bits;
++		if (index)
++			op->mem.index = (x86_reg)index->reg;
++		if (insert) {
++			x->op_count = 3;
++			x->operands[2].type = X86_OP_IMM;
++			x->operands[2].imm = code[length - 1];
++			x->operands[2].size = 1;
++			x->operands[2].access = CS_AC_READ;
++			x->encoding.imm_size = 1;
++			x->encoding.imm_offset = (uint8_t)(length - 1);
++		}
++#else
+ 		op->mem.scale = 1;
++#endif
+ 		op->mem.disp = disp;
+ 	}
+ 	return true;
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index f5245d4a2ced48fc6d9521da8f9528e434386bc8..706e542990779df7373aaefbc200cc6636f499bc 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -668,11 +668,11 @@ std::string describe_escaped_pair(Decoder &decoder, const X86SimpleRegister *reg
+ bool supports_packed_memory(Decoder &decoder, unsigned opcode, bool reverse,
+ 			    int selector = -1,
+ 			    std::string *memory_row = nullptr,
+-			    uint8_t mandatory = 0)
++			    uint8_t mandatory = 0, bool i386 = false)
+ {
+ 	const bool vex = selector >= 0;
+ 	const unsigned width_bytes = vex && (selector & 4) ? 32 : 16;
+-	for (unsigned prefix = 0; prefix <= (vex ? 1u : 16u); ++prefix) {
++	for (unsigned prefix = 0; prefix <= (vex ? 1u : i386 ? 0u : 16u); ++prefix) {
+ 		const auto rex = uint8_t(vex ? (0x40 | (prefix << 2)) :
+ 					       (prefix ? 0x3f + prefix : 0));
+ 		for (unsigned field = 0; field < 8; ++field) {
+@@ -810,7 +810,14 @@ bool supports_packed_memory(Decoder &decoder, unsigned opcode, bool reverse,
+ 									reg));
+ 						}
+ 						cs_insn normalized = reg_insn;
+-						normalized.detail = &expected;
++						cs_detail fields_detail = expected;
++						if (i386) {
++							if (fields_detail.x86.addr_size != 4)
++								return false;
++							// Compare the shared row at its stored address size.
++							fields_detail.x86.addr_size = 8;
++						}
++						normalized.detail = &fields_detail;
+ 						const auto fields = describe(
+ 							normalized,
+ 							uint8_t(opcode), rex,
+@@ -853,7 +860,67 @@ bool supports_packed_memory(Decoder &decoder, unsigned opcode, bool reverse,
+ 	return true;
  }
+ 
+-void emit_packed_memory(Decoder &decoder, bool legacy)
++void emit_i386_lane_memory(Decoder &decoder)
++{
++	std::cout << "/* Generated by x86_simple_output.cpp --i386-lane-memory. */\n"
++		     "static const struct X86SseRegisterOutput i386_lane_memory[] = {\n";
++	for (unsigned opcode : { 0xc4u, 0xe7u }) {
++		const bool lane = opcode == 0xc4;
++		std::string previous;
++		for (unsigned field = 0; field < 8; ++field) {
++			const uint8_t code[] = { 0x66, 0x0f, uint8_t(opcode),
++						 uint8_t(field << 3), 0x81 };
++			if (!decode_sse(decoder, code, lane ? 5 : 4))
++				throw std::runtime_error("missing i386 SIMD memory form");
++			const cs_insn &i = *decoder.insn;
++			const cs_detail &d = *i.detail;
++			const cs_x86 &x = d.x86;
++			const unsigned m = lane ? 1 : 0;
++			if (i.id != (lane ? X86_INS_PINSRW : X86_INS_MOVNTDQ) ||
++			    x.addr_size != 4 || x.op_count != (lane ? 3 : 2) ||
++			    x.operands[m].type != X86_OP_MEM ||
++			    x.operands[m].size != (lane ? 2 : 16) ||
++			    x.operands[1-m].type != X86_OP_REG ||
++			    x.operands[1-m].reg != X86_REG_XMM0 + field ||
++			    d.regs_read_count > 4 || d.regs_write_count > 4 ||
++			    d.groups_count > 4 ||
++			    (lane && (x.operands[2].type != X86_OP_IMM ||
++				      x.operands[2].size != 1 ||
++				      x.operands[2].access != CS_AC_READ ||
++				      x.operands[2].imm != 0x81 ||
++				      x.encoding.imm_size != 1)))
++				throw std::runtime_error("unsupported i386 SIMD memory layout");
++			X86SimpleOutput row{};
++			row.id = i.id;
++			if (std::strlen(i.mnemonic) >= sizeof(row.mnemonic))
++				throw std::runtime_error("SIMD mnemonic does not fit");
++			std::strcpy(row.mnemonic, i.mnemonic);
++			row.flags = x.eflags;
++			row.read_count = d.regs_read_count;
++			row.write_count = d.regs_write_count;
++			row.group_count = d.groups_count;
++			std::copy_n(d.regs_read, row.read_count, row.reads);
++			std::copy_n(d.regs_write, row.write_count, row.writes);
++			std::copy_n(d.groups, row.group_count, row.groups);
++			row.address_size = x.addr_size;
++			row.modrm_offset = x.encoding.modrm_offset;
++			row.operand_count = 2;
++			for (unsigned n = 0; n < 2; ++n) {
++				row.ops[n].size = x.operands[n].size;
++				row.ops[n].access = uint8_t(x.operands[n].access);
++			}
++			const std::string value = initializer(row);
++			if (field && previous != value)
++				throw std::runtime_error("nonuniform i386 SIMD memory row");
++			previous = value;
++		}
++		std::cout << "\t{ " << previous
++			  << (lane ? ", false, true },\n" : ", true, true },\n");
++	}
++	std::cout << "};\n";
++}
++
++void emit_packed_memory(Decoder &decoder, bool legacy, Decoder *i386 = nullptr)
+ {
+ 	std::vector<std::string> rows{ "{ { 0 }, false, false }" };
+ 	unsigned plans[8][256]{};
+@@ -867,6 +934,14 @@ void emit_packed_memory(Decoder &decoder, bool legacy)
+ 					    decoder, opcode, reverse,
+ 					    legacy ? -1 : int(flags), &row, legacy ? prefixes[flags] : 0))
+ 					continue;
++				if (i386) {
++					std::string narrow;
++					if (!supports_packed_memory(*i386, opcode, reverse, -1,
++								    &narrow, prefixes[flags], true) ||
++					    narrow != row)
++						throw std::runtime_error("packed memory row differs between address sizes: " +
++									 std::to_string(prefixes[flags]) + "/" + std::to_string(opcode));
++				}
+ 				row = "{ " + row +
+ 				      (reverse ? ", true, true }" :
+ 						 ", false, true }");
+@@ -1328,8 +1403,13 @@ int main(int argc, char **argv)
+ 		return 0;
+ 	}
+ 	if (argc == 2 && std::strcmp(argv[1], "--legacy-packed-memory") == 0) {
+-		Decoder decoder(CS_MODE_64);
+-		emit_packed_memory(decoder, true);
++		Decoder decoder(CS_MODE_64), i386(CS_MODE_32);
++		emit_packed_memory(decoder, true, &i386);
++		return 0;
++	}
++	if (argc == 2 && std::strcmp(argv[1], "--i386-lane-memory") == 0) {
++		Decoder narrow(CS_MODE_32);
++		emit_i386_lane_memory(narrow);
+ 		return 0;
+ 	}
+ 	if (argc == 2 && std::strcmp(argv[1], "--sse64-registers") == 0) {
+@@ -1359,7 +1439,7 @@ int main(int argc, char **argv)
+ 	const bool group3 = argc == 2 && std::strcmp(argv[1], "--group3-registers32") == 0;
+ 	if (argc != 1 && !indirect && !extend && !test32 && !group3)
+ 		throw std::runtime_error(
+-			"expected no arguments, --sse64-registers, --vex64-packed-memory, --legacy-packed-memory, --indirect-memory, --indirect64, --extend32, --extend64, --test32-registers, --group3-registers32 or --escaped-gpr32");
++			"expected no arguments, --i386-lane-memory, --sse64-registers, --vex64-packed-memory, --legacy-packed-memory, --indirect-memory, --indirect64, --extend32, --extend64, --test32-registers, --group3-registers32 or --escaped-gpr32");
+ 	Decoder x86(CS_MODE_32), x64(CS_MODE_64);
+ 	RegisterTable regs{};
+ 	describe_registers(x64, regs);

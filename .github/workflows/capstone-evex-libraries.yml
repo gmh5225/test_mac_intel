@@ -1,7 +1,7 @@
-name: Verify AT&T terminal operand dispatch with the matching public cache transitions on real SIMD
+name: Compare public and fixed-width PE32 with exact combined PowerPC and i386 objects against iced
 on:
   push:
-    branches: [codex/att-terminal-cache-coverage]
+    branches: [codex/ppc-i386-library-hosts]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-terminal-cache-coverage-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ppc-i386-library-hosts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
