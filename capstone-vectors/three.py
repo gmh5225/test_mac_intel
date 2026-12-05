@@ -54,6 +54,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert changed=={target,last} and a['sections'][target][0]-b['sections'][target][0]==size,(name,changed)
         assert {k for k,v in a['symbols'].items() if v!=b['symbols'][k]}=={'scanBatch32','scanBatch64'}
     save('layout',layouts);save('images',images)
+    assert images==rd(r/'offset-images.json'),images
     fixed=FixedProgram(w,'score',save,staged);os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});isa=platform.machine();out={}
     for sample,mode in [('jpeg-avx2-i386',0),('libmvec-amd64',0),('cpython-pe32',0),('putty-64-0.85',2),('libmvec-amd64',2)]:
         _,f,ix,bits=data[sample];tags=[t+c for t in staged for c in ('','-copy')]

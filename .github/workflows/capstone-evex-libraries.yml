@@ -1,7 +1,7 @@
-name: Compare the identical private scanner at the released cache-line and page offsets while moving both named batch loops and holding the other executable sections fixed on real PE and SIMD programs
+name: Measure the exactly reproduced cache-line and page placements of both private scan loops with paired controls
 on:
   push:
-    branches: [codex/private-scan-offsets]
+    branches: [codex/scan-offset-timings]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: private-scan-offsets-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: scan-offset-timings-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
