@@ -1,7 +1,7 @@
-name: Check callback-visible instruction state and backing replacement for a reused x86 iterator
+name: Compare AT&T per-operand callback traces, live record replacements and Capstone unit tests on both native ISAs
 on:
   push:
-    branches: [codex/observable-detail-callbacks]
+    branches: [codex/att-callback-semantics]
 permissions:
   contents: read
 jobs:
@@ -36,6 +36,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: observable-detail-callbacks-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: att-callback-semantics-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
