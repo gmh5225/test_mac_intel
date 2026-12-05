@@ -9,11 +9,11 @@ def save(k,z):(ev/(k+'.json')).write_text(json.dumps(z,indent=2)+'\n')
 def compile_client(b,kind,file,stem,private=False):
     if os.name=='nt':
         exe=b/(stem+'-'+kind+'.exe');runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
-        run('cl','/nologo','/std:c11','/O2',*(['/DRELEASE_REFERENCE'] if tag=='base' else []),*(['/DFIXED_ITER'] if private else []),runtime,'/I'+str(src/'include'),file,b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
+        run('cl','/nologo','/std:c11','/O2',*(['/DRELEASE_REFERENCE'] if tag=='entry' else []),*(['/DFIXED_ITER'] if private else []),runtime,'/I'+str(src/'include'),file,b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
     else:
         exe=b/(stem+'-'+kind)
         lib=b/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
-        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2',*(['-DRELEASE_REFERENCE'] if tag=='base' else []),*(['-DFIXED_ITER'] if private else []),'-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
+        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2',*(['-DRELEASE_REFERENCE'] if tag=='entry' else []),*(['-DFIXED_ITER'] if private else []),'-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
     return exe
 def measure(b,kind):
     result={}
@@ -68,8 +68,7 @@ try:
                     signatures[filename]=sha(dest.read_bytes())
                 elif config=='Release':signatures[filename]=sha(obj.read_bytes())
             applied=carries('-DX86_PUBLIC_MIXED_OUTPUT')
-            expected=(tag=='records' and shape=='mixed-static' and profile=='clang' and linux and host=='x86_64')
-            assert applied==(['X86DisassemblerDecoder.c','X86PublicOutput.c'] if expected else []) and carries('-DX86_PUBLIC_FIXED_OUTPUT')==(['X86PublicOutput.c','X86Sse64Output.c','X86Vex32Output.c'] if expected else []),(shape,tag,applied)
+            assert not applied and not carries('-DX86_PUBLIC_FIXED_OUTPUT'),(tag,shape,applied)
             numeric=carries('-DX86_ATT_UNSIGNED_OUTPUT')
             assert numeric==(['X86ATTInstPrinter.c'] if shape=='mixed-static' and profile=='clang' and linux and host=='x86_64' else []),(shape,tag,numeric)
             rows[shape]=dict(numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)

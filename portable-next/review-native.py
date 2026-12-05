@@ -1,16 +1,19 @@
 from pathlib import Path
 import json
-p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());m=rd(p/'source.json');r=rd(p/'native-run.json');assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};configs=0;fixed=0
+p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());m=rd(p/'source.json');r=rd(p/'native-run.json');refs=rd(p/'reference-records.json')
+assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
+hosts={};configs=fixed=active=0
 for h in (p/'native').iterdir():
-    q=rd(h/'complete.json');assert q['complete'] and q['source']==m and rd(h/'cleanup.json')['removed']
-    by=q['results'];assert by.keys()=={'base','entry','records'} and all({k:v['records'] for k,v in z.items()}=={k:v['records'] for k,v in by['base'].items()} for z in by.values())
-    for name,z in by['base'].items():
-        assert set(z['records'])==({'public','fixed'} if '-static' in name else {'public'})
-        if '-static' in name:fixed+=1
-        assert all(v[0]>0 and v[4]>0 and (v[1]>0 or q['profile']=='reduced') for v in z['records'].values())
-        configs+=1
-    hosts[h.name]=q
-assert sum(bool(row['public_record']) for h in hosts.values() for row in h['results']['records'].values())==1
-assert len(hosts)==8 and configs==31 and fixed>15
-(p/'decision.json').write_text(json.dumps(dict(complete=True,source=m,run=r,hosts=hosts,configurations=configs,fixed_configurations=fixed),indent=2)+'\n')
+    q=rd(h/'complete.json');assert q['complete'] and q['source']==m and rd(h/'cleanup.json')['removed'];ident=q['host']+'/'+q['profile'];rows=q['results']['records'];assert set(q['results'])=={'entry','records'}
+    for tag,table in q['results'].items():
+        assert table.keys()==refs[ident].keys()
+        for k,v in table.items():
+            assert all(v[c]==refs[ident][k][c] for c in ('flags','storage','records'))
+            assert v['numeric']==rows[k]['numeric']
+            if tag=='entry':assert not v['public_record']
+    for v in rows.values():
+        fixed+=int('fixed' in v['records']);active+=int(bool(v['numeric']));configs+=1
+    hosts[ident]=q['results']
+assert len(hosts)==8 and configs==31 and active==1 and fixed>15
+(p/'decision.json').write_text(json.dumps(dict(complete=True,source=m,run=r,configurations=configs,fixed_configurations=fixed,hosts=hosts),indent=2)+'\n')
+
