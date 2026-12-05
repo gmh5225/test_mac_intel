@@ -39,6 +39,10 @@ try:
         rows={}
         shapes=(('solo-static','solo-shared','mixed-static','mixed-shared') if linux else ('solo-static','solo-shared','mixed-static'))
         if linux and profile=='clang':shapes+=('mixed-static-debug','mixed-static-relwithdebinfo')
+        subset=os.environ.get('PORTABLE_SHAPE','')
+        if subset:
+            assert subset in shapes and os.name=='nt'
+            shapes=(subset,)
         for shape in shapes:
             config={'debug':'Debug','relwithdebinfo':'RelWithDebInfo'}.get(shape.split('-')[-1],'Release')
             b=w/shape;kind=shape.split('-')[1];archs=['X86'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
@@ -70,12 +74,20 @@ try:
             numeric=carries('-DX86_ATT_REGISTER_OUTPUT')
             assert numeric==(['X86ATTInstPrinter.c','X86ATTRegisterOutput.c'] if shape=='mixed-static' and profile=='clang' and linux else []),(shape,tag,numeric)
             scope=linux and profile=='clang' and shape=='mixed-static'
-            direct=carries('-DX86_MIXED_PUBLIC_CURSOR')
-            assert direct==(['X86DisassemblerDecoder.c'] if scope and tag=='fixed' else []),(tag,shape,direct)
+            direct=carries('-DX86_I386_PACKED_MEMORY')
+            expected=scope and host=='x86_64' and tag=='combined'
+            assert direct==(['X86MemoryFallback32.c','X86VectorFallback64.c'] if expected else []),(tag,shape,direct)
+            table_hash=None
+            if expected:
+                gen=w/'verify-table'
+                run('clang++','-O2','-std=c++17','-I',src/'include',src/'suite/synctools/x86_simple_output.cpp',b/'libcapstone.a','-lm','-o',gen)
+                data=sp.check_output([gen,'--legacy-packed-memory'])
+                assert data==(src/'arch/X86/X86GenLegacyPackedMemory.inc').read_bytes()
+                table_hash=sha(data)
             scan=carries('-DX86_I386_PUBLIC_VEX2_SCAN');assert not scan
             mixed=bool(carries('-DCAPSTONE_X86_MIXED_ITERATOR'))
             assert not mixed or (linux and profile=='clang' and shape=='mixed-static'),(tag,shape,mixed,numeric)
-            rows[shape]=dict(scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+            rows[shape]=dict(table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:
