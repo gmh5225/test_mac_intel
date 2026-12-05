@@ -1,7 +1,7 @@
-name: Verify AT&T VEX register and immediate operand order through the public iterator on actual libmvec and JPEG AVX2 and compare to iced GAS
+name: Validate portable AT&T and Intel iterator selection on two native AArch64 hosts and compare to iced GasFormatter
 on:
   push:
-    branches: [codex/att-vex-public-programs]
+    branches: [codex/aarch64-att-programs]
 permissions:
   contents: read
 jobs:
@@ -10,8 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-vex-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: aarch64-att-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
