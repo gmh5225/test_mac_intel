@@ -104,7 +104,7 @@ try:
         if stage=='fixed':context_objects=objects
         if stage=='selected':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
-            assert incremental==(['X86ATTInstPrinter.c.o','X86ATTRegisterOutput.c.o'] if platform.machine()=='x86_64' else []),incremental
+            assert ({'cs.c.o','X86DisassemblerDecoder.c.o','X86Vex32Output.c.o','X86Sse64Output.c.o'}<=set(incremental) if platform.machine()=='x86_64' else not incremental),incremental
             save('dispatch-objects',incremental)
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         rows={}

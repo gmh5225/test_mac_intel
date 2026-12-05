@@ -1,7 +1,7 @@
-name: Check restored iterator detail and scoped AT&T writes on 28 NeverD programs using source-built fork LLVM and the current dev baseline
+name: Check option-selected record writers and public scan on the latest NeverD dev with current fork LLVM source and 28 real programs
 on:
   push:
-    branches: [codex/live-detail-neverd]
+    branches: [codex/selected-record-neverd]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 0fac21932b6238fe2c3ca4a4ea7bab3bcc5d9655
+          ref: 05363daf80c796277e0decc1ac0212c18658423d
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: live-detail-neverd-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: selected-record-neverd-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
