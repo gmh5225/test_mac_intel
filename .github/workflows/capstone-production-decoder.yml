@@ -1,7 +1,7 @@
-name: Verify expanded RISC-V alias printing and old-cache compatibility in NeverD with the fork LLVM built from source
+name: Check restored iterator detail and scoped AT&T writes on 28 NeverD programs using source-built fork LLVM and the current dev baseline
 on:
   push:
-    branches: [codex/expanded-alias-neverd]
+    branches: [codex/live-detail-neverd]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: bc39214100ee085fb0192b973e367d5e35dd129c
+          ref: 0fac21932b6238fe2c3ca4a4ea7bab3bcc5d9655
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: expanded-alias-neverd-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: live-detail-neverd-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
