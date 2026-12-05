@@ -7,6 +7,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def get(*a):return sp.check_output(a,text=True).strip()
     def run(*a):sp.run(a,check=True)
     spec=rd(r/'source.json');images={};previous={};known=rd(r/'known-images.json')
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     for tag,node in spec.items():
         assert get('git','-C',base,'write-tree')==node['from_tree']
         if node['sha256']!=sha(b''):
@@ -15,11 +16,24 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==node['tree']
         o={n:sha(sp.check_output(['ar','p',lib,n])) for n in get('ar','t',lib).splitlines()}
         delta=sorted(n for n in set(previous)|set(o) if o.get(n)!=previous.get(n));previous=o
-        if tag in ('packed','records'):assert delta==['RISCVInstPrinter.c.o'],delta
+        if tag in ('packed','records'):
+            assert set(delta)<={'X86ATTInstPrinter.c.o'} and (platform.machine()!='x86_64' or delta),delta
+        target=w/('att-'+tag);run('clang++',w/'att.o',lib,ice_lib,*flags,'-o',target)
+        import shutil,shlex
+        shutil.copy2(target,w/(target.name+'-copy'))
         link(r,w,base,lib,flags,tag,save)
         images[tag]=dict(archive=sha(lib.read_bytes()),api=sha((w/('api-'+tag)).read_bytes()),objects_changed=delta)
         if tag in known and platform.machine()=='x86_64':assert all(images[tag][k]==v for k,v in known[tag].items()),(tag,images[tag],known[tag])
         run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+        if tag in ('packed','records'):
+            cc=next(shlex.split(q['command']) for q in rd(build/'compile_commands.json') if Path(q['file']).name=='X86ATTInstPrinter.c')
+            active='-DX86_ATT_UNSIGNED_OUTPUT' in cc;assert active==(platform.machine()=='x86_64')
+            run(*cc[:cc.index('-o')],'-I',base,'-DDOLLAR=1',r/'number-stream.c',lib,'-lm','-o',w/'number-stream')
+            result=json.loads(get(w/'number-stream'));assert result['states']==1384320 and result['callbacks']==515088
+            run('clang++','-std=c++17','-O2','-I',base/'include',r/'callback.cpp','-ldl','-o',w/'callback')
+            anchor=w/('base.so' if tag=='packed' else 'entry.so');trace=json.loads(get(w/'callback',anchor,w/(tag+'.so')))
+            assert trace['cases']==396 and trace['callbacks']>0 and (not active or trace['callbacks']==542)
+            save('number-'+tag,dict(stream=result,trace=trace,active=active))
         if tag!='base':
             run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_HAS_RISCV','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',w/'cache-views')
             run(w/'cache-views')
@@ -28,5 +42,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             src=base/'arch/RISCV';generate=runpy.run_path(str(base/'suite/synctools/alias_pattern_rows.py'))['expanded_riscv_aliases']
             assert generate(src)==(src/'RISCVGenExpandedAlias.inc').read_text()
     check_public(r,w,base,cases,save,platform.machine())
+    from att_programs import check_att
+    check_att(r,w,cases,spec,save)
     save('complete',dict(complete=True,source=spec,images=images))
 

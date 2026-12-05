@@ -1,7 +1,7 @@
-name: Qualify the isolated RISC-V alias filter on released next, with and without the iterator-storage fix, on four native machines and all RV16 encodings
+name: Qualify isolated AT&T unsigned formatting on current next and with the cache fix, on real PE32, SIMD and cross-architecture controls
 on:
   push:
-    branches: [codex/baseline-alias-programs]
+    branches: [codex/release-att-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: baseline-alias-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: release-att-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
