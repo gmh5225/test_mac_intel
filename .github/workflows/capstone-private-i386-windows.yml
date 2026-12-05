@@ -1,7 +1,7 @@
-name: Verify PowerPC alias guards, i386 generated readers and public cache semantics in 31 configurations
+name: Inspect preprocessed PowerPC alias selection and verify public cache and packed SIMD in 31 configurations
 on:
   push:
-    branches: [codex/combined-portability]
+    branches: [codex/ppc-i386-configurations]
 permissions:
   contents: read
 jobs:
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: combined-portability-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: ppc-i386-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7

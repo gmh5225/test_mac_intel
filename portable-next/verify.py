@@ -83,13 +83,14 @@ try:
                     signatures[filename]=sha(dest.read_bytes())
                 elif config=='Release':signatures[filename]=sha(obj.read_bytes())
             ppc_commands=[c['command'] for c in cmds if Path(c['file']).name=='PPCMapping.c']
-            indexed=bool(ppc_commands and host=='x86_64' and linux and
-                'CAPSTONE_ISOLATED_ALIAS_LOOKUP' in ppc_commands[0] and
-                not any(k in ppc_commands[0] for k in ('CAPSTONE_DIET','CAPSTONE_USE_ALIAS_TRIE')))
+            indexed=False
             if ppc_commands and linux:
                 from shlex import split
                 obj=next(c for c in cmds if Path(c['file']).name=='PPCMapping.c')
                 argv=split(obj['command']);binary=Path(obj['directory'])/argv[argv.index('-o')+1]
+                output=argv.index('-o');del argv[output:output+2];argv.remove('-c')
+                macros=sp.check_output([*argv,'-dM','-E'],cwd=obj['directory']).decode().splitlines()
+                indexed=any(v.split()[:2]==['#define','PPC_INDEXED_ALIAS_NAMES'] for v in macros)
                 names={line.split()[-1] for line in get('nm',binary).splitlines() if line.strip()}
                 assert ('PPC_setPrintedAliasId' in names)==(indexed and tag!='base'),(tag,shape,indexed)
             applied=carries('-DX86_PUBLIC_MIXED_OUTPUT')
