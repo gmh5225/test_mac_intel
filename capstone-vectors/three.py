@@ -30,8 +30,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':base_objects=o
         changed=sorted(n for n in set(o)|set(base_objects) if o.get(n)!=base_objects.get(n))
         if tag=='records':
-            assert 'cs.c.o' not in changed and 'X86BatchScan.c.o' not in changed and 'X86PublicOutput.c.o' in changed,changed
-            assert all(n.startswith('X86') for n in changed),changed
+            assert changed==['X86DisassemblerDecoder.c.o'],changed
         save('changed-'+tag,changed)
         from public_clients import link
         link(r,w,base,lib,flags,tag,save)

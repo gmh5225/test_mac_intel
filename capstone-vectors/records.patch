@@ -1,66 +1,107 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e0d477de0da8e0f4ebaab5a05f6a504ee5fe913d..92cefab5f7356c653ec4f050b10b6e46fc476566 100644
+index e0d477de0da8e0f4ebaab5a05f6a504ee5fe913d..64e69869ca58ff8412704443a55d5eacdfaca968 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1206,8 +1206,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1206,8 +1206,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
      endif()
      if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
          set(capstone_mixed_intel_readers ON)
 -        target_compile_definitions(capstone_build_settings INTERFACE
 -            "$<$<CONFIG:Release>:CAPSTONE_MIXED_INTEL_READERS>")
-+        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
-+            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_INTEL>")
-+        set_property(SOURCE arch/X86/X86PublicOutput.c arch/X86/X86Vex32Output.c arch/X86/X86Sse64Output.c
-+            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_DIRECT_PUBLIC_RECORD>")
++        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_CURSOR>")
      endif()
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-@@ -1318,6 +1320,7 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
-     endif()
-     if(capstone_mixed_intel_readers)
-+        target_sources(capstone_x86_native PRIVATE "$<$<CONFIG:Release>:arch/X86/X86PublicOutput.c>")
-         target_sources(capstone INTERFACE
-             "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
-             "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
 diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index ddbb741442adbedf19aca6bce4919b76782ced3a..739dd37785934b87aaf8f1c0ec87d52c62691f87 100644
+index ddbb741442adbedf19aca6bce4919b76782ced3a..4a7b8218ae016f601a0aab679d23a8ed7598caef 100644
 --- a/arch/X86/X86Disassembler.h
 +++ b/arch/X86/X86Disassembler.h
-@@ -53,8 +53,11 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+@@ -53,8 +53,7 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
  #endif
  #endif
  
 -#if (defined(CAPSTONE_STATIC_X86_READERS) || defined(CAPSTONE_SHARED_X86_READERS) || \
 -     defined(CAPSTONE_MIXED_INTEL_READERS)) && \
-+#ifdef X86_MIXED_PUBLIC_INTEL
-+#define CAPSTONE_X86_PUBLIC_OUTPUT
-+#endif
-+
 +#if (defined(CAPSTONE_STATIC_X86_READERS) || defined(CAPSTONE_SHARED_X86_READERS)) && \
      defined(CAPSTONE_USE_SYS_DYN_MEM) && \
  	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
  	!defined(_WIN32_WCE)
-diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
-index 82f7e7c835e197c240adc58a776543f810f1a803..da1c235be2f386868500f76d828f773b4d7290dc 100644
---- a/arch/X86/X86PublicOutput.c
-+++ b/arch/X86/X86PublicOutput.c
-@@ -13,6 +13,15 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
- 					    cs_insn *insn, uint16_t *length,
- 					    bool batch)
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..666d400d1c44ad3ef60a2181cf374ecad50f98e9 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3816,6 +3816,20 @@ X86_DECODE_ALIGN
+ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ 				 uint64_t *address, cs_insn *insn)
  {
-+#ifdef X86_MIXED_PUBLIC_INTEL
-+	/* The mixed iterator also handles other architectures and can retain a
-+	 * text-only cache after enabling detail. Both need the normal decoder. */
-+	if (handle->arch != CS_ARCH_X86 || !code ||
-+	    (handle->detail_opt && !insn->detail) ||
-+	    (handle->syntax != CS_OPT_SYNTAX_INTEL &&
-+	     handle->syntax != CS_OPT_SYNTAX_DEFAULT))
-+		return cs_decode_full_insn(handle, code, size, insn, length, batch);
++#if defined(X86_MIXED_PUBLIC_CURSOR) && defined(X86_HAS_NATIVE_TEXT_READERS)
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	/* The fixed iterator owns the caller's cursors, skipdata and detail
++	 * lifetime. An older cache can still lack storage for live detail. */
++	if (*size && handle && handle->arch == CS_ARCH_X86 && !handle->no_text &&
++	    *code && (!handle->detail_opt || insn->detail) &&
++	    (handle->syntax == CS_OPT_SYNTAX_INTEL ||
++	     handle->syntax == CS_OPT_SYNTAX_DEFAULT)) {
++		if (handle->mode == CS_MODE_32)
++			return X86_disasmIter32(ud, code, size, address, insn);
++		if (handle->mode == CS_MODE_64)
++			return X86_disasmIterText(ud, code, size, address, insn);
++	}
 +#endif
- #ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
- 	/* The outer iterator owns detail visibility, skipdata and cursor updates.
- 	 * Its fixed text path only needs the decoded record and its length. */
+ 	return cs_disasm_iter_core(ud, code, size, address, insn);
+ }
+ 
+diff --git a/arch/X86/X86ScanAdapter.h b/arch/X86/X86ScanAdapter.h
+index 246ee26c5e59641cbc24258ca5783fb559bf1d4d..99078af85db7a3e80becf139010699fedc13a80d 100644
+--- a/arch/X86/X86ScanAdapter.h
++++ b/arch/X86/X86ScanAdapter.h
+@@ -40,6 +40,13 @@ X86ScanBatchResult X86_scanNativeBatch(csh handle, const uint8_t *code,
+ uint16_t X86_scanCallTarget(csh handle, const uint8_t *code, size_t size,
+ 			    uint64_t address, uint64_t *target);
+ 
++#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
++	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE)
++#define X86_HAS_NATIVE_TEXT_READERS
++#endif
++
+ /* Private static-link iterator for x86 consumers that request text. Uses the
+  * same options, cursor, errors, callbacks and public records as cs_disasm_iter.
+  * Other architectures and text-free scans use cs_disasm_iter directly. */
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..87668521b2f988bc4827c72ddef1d80c0d92a37e 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -9,10 +9,7 @@
+ #endif
+ #include "../../cs_priv.h"
+ #include "X86ScanAdapter.h"
+-#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+-	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+-	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+-	!defined(_WIN32_WCE)
++#ifdef X86_HAS_NATIVE_TEXT_READERS
+ #include "X86OutputOptions.h"
+ #define GET_INSTRINFO_ENUM
+ #include "X86GenInstrInfo.inc"
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 175b7dd01c5355f183c4b58c3330f124b7dcb767..c3e2f15b5c4adf5bd64546df812bb185b5f489c5 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -8,10 +8,7 @@
+ #endif
+ #include "../../cs_priv.h"
+ #include "X86ScanAdapter.h"
+-#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+-	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+-	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+-	!defined(_WIN32_WCE)
++#ifdef X86_HAS_NATIVE_TEXT_READERS
+ #include "X86OutputOptions.h"
+ #include "X86SimpleOutput.h"
+ #include "X86GenSimpleOutput.inc"
 diff --git a/cs.c b/cs.c
 index 64024bfac880a8bc0a03a3ed455ce9d4cf021045..0d2f0b161d30a9d800e1fe046b540c6cc3e6739e 100644
 --- a/cs.c

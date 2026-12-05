@@ -1,7 +1,7 @@
-name: Compare public-only and full-decoder Intel dispatch against immutable iced and validate six architecture families on real programs
+name: Test direct reuse of the fixed Intel iterator with the original public cursors and unchanged private reader objects on four hosts
 on:
   push:
-    branches: [codex/public-intel-edge]
+    branches: [codex/public-existing-iterator]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-intel-edge-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-existing-iterator-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
