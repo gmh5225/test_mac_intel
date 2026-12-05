@@ -41,7 +41,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('loaded-'+tag,layout)
         exe=w/('gpr-check-'+tag)
         run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'edges.c',lib,'-lm','-o',exe)
-        count=int(get(exe));assert count==2379264;save('gpr-'+tag,dict(comparisons=count))
+        count=int(get(exe));assert count==609756;save('moffs-'+tag,dict(comparisons=count))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')

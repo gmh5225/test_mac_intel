@@ -15,9 +15,9 @@ for h in (p/'native').iterdir():
     q=rd(h/'complete.json');cl=rd(h/'cleanup.json');obs=rd(h/'timings.json')
     assert q['complete'] and q['isa']=='x86_64' and q['source']==s and q['iced']=='8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31' and q['cases']==len(obs)==62 and cl['removed']
     assert {t:v['changed'] for t,v in q['images'].items()}=={'base': [], 'entry': ['X86MemoryFallback32.c.o'], 'records': ['X86MemoryFallback32.c.o']}
-    q['gpr_checks']={t:rd(h/('gpr-'+t+'.json'))['comparisons'] for t in s}
-    assert all(v==2379264 for v in q['gpr_checks'].values())
-    q['prototype_and_scoped_images']={k:q['images']['entry'][k]==q['images']['records'][k] for k in ('archive','score','att','api')}
+    q['moffs_checks']={t:rd(h/('moffs-'+t+'.json'))['comparisons'] for t in s}
+    assert all(v==609756 for v in q['moffs_checks'].values())
+    q['released_and_candidate_images']={k:q['images']['entry'][k]==q['images']['records'][k] for k in ('archive','score','att','api')}
     guard=rd(h/'family-guard.json');assert len(guard)==4 and all(v[0]==10809344+4*2*8*32*256*2 for v in guard.values())
     for stem in ('score','att'):
         f=rd(h/('fixed-path-'+stem+'.json'))['verified'];assert len(f)==6 and all(f[t]==f[t+'-copy'] for t in ('base','entry','records'))

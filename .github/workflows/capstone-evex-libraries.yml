@@ -1,7 +1,7 @@
-name: Measure i386 register records across 178 public, firmware and private workload comparisons against iced
+name: Compare the PE32 absolute-offset reader across 178 real workloads and six public architectures
 on:
   push:
-    branches: [codex/i386-public-and-private]
+    branches: [codex/moffs-all-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-public-and-private-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: moffs-all-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
