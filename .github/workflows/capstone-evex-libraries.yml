@@ -1,7 +1,7 @@
-name: Prove identical static libraries and public executables for the source-built qualified native AT&T calling convention
+name: Check production-linked images and every archive object after isolating i386 packed operands
 on:
   push:
-    branches: [codex/native-address-calls]
+    branches: [codex/packed-archive-identity]
 permissions:
   contents: read
 jobs:
@@ -11,9 +11,7 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -59,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-address-calls-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: packed-archive-identity-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

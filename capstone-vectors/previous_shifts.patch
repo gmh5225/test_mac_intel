@@ -1,0 +1,123 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b5fcba24e65ed6ea5273a386acfe464c5fd63bce..c9bd9ac3486f59db42b9f7ef513ca4d9bd41b398 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1207,7 +1207,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT
+        AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86VectorFallback64.c
+-            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_PACKED_MEMORY>")
++            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_PACKED_OUTPUT>")
+     endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index 0886f63cd62b0d5062802a14139b2c23deb7afc2..944dbfd1c89ab464c975e083855961e3968e751e 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -77,13 +77,22 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ {
+ 	const unsigned opcode = code[0];
+ 	switch (opcode) {
+-#ifdef X86_I386_PACKED_MEMORY
++#ifdef X86_I386_PACKED_OUTPUT
+ 	case 0x66:
+ 	case 0xf2:
+ 	case 0xf3:
+-		if (size >= 4 && code[1] == 0x0f && code[3] < 0xc0 &&
+-		    X86_writeLegacyPacked32(handle, code, size, insn, insn_size))
+-			return true;
++		if (size >= 4 && code[1] == 0x0f) {
++			if (code[3] < 0xc0) {
++				if (X86_writeLegacyPacked32(handle, code, size,
++							    insn, insn_size))
++					return true;
++			} else if (opcode == 0x66 && (code[2] & 0xfc) == 0x70 &&
++				   size >= 5 &&
++				   X86_writeLegacyImmediate32(handle, code, insn,
++							      insn_size)) {
++				return true;
++			}
++		}
+ 		break;
+ #endif
+ #ifdef X86_I386_ESCAPED_GPR_OUTPUT
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 5c1c67177a215f498e9d1ce016e12f589203adc3..a65fd850d6e66500e04830dc9311fc4aba1b27fe 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -24,7 +24,11 @@ CAPSTONE_INTERNAL void X86_writeRegisterImmediate32(
+ 	unsigned width, uint16_t *insn_size);
+ #endif
+ 
+-#ifdef X86_I386_PACKED_MEMORY
++#ifdef X86_I386_PACKED_OUTPUT
++/* The caller checked a complete 66 0F 70..73 register + imm8 form. */
++CAPSTONE_INTERNAL bool X86_writeLegacyImmediate32(cs_struct *handle,
++						 const uint8_t *code,
++						 cs_insn *insn, uint16_t *insn_size);
+ CAPSTONE_INTERNAL bool X86_writeLegacyPacked32(cs_struct *handle,
+ 					    const uint8_t *code, size_t size,
+ 					    cs_insn *insn, uint16_t *insn_size);
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index a161ed3c2ea941efcfd086c7fea2380cf1eb6b47..8bc4d2e0388142ecda58fb5882aee032c94d0bba 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -35,7 +35,7 @@
+ #undef X86_LEGACY_PACKED_MEMORY
+ #include "X86GenLegacyPackedMemory.inc"
+ 
+-#ifdef X86_I386_PACKED_MEMORY
++#ifdef X86_I386_PACKED_OUTPUT
+ /* Both widths share the generated operand records. The caller supplies one
+  * mandatory prefix, the 0F escape, and a memory ModR/M byte. */
+ bool X86_writeLegacyPacked32(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -104,6 +104,20 @@ static bool writeLegacyRegisterImmediate(const uint8_t *code, cs_insn *insn,
+ 	return true;
+ }
+ 
++#ifdef X86_I386_PACKED_OUTPUT
++bool X86_writeLegacyImmediate32(cs_struct *handle, const uint8_t *code,
++				cs_insn *insn, uint16_t *insn_size)
++{
++	if (X86_OUTPUT_UNSUPPORTED(handle, false) ||
++	    (handle->detail_opt && !insn->detail) ||
++	    !writeLegacyRegisterImmediate(code, insn, insn_size, 4, 0))
++		return false;
++	if (insn->detail)
++		insn->detail->x86.addr_size = 4;
++	return true;
++}
++#endif
++
+ /* This writer belongs to the private mixed-library reader. In dedicated
+  * builds the public iterator shares the same fallback object. */
+ #ifndef CAPSTONE_X86_PUBLIC_OUTPUT
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index e306553bdf448f4f008fd746fdae142660c16c01..6cb84498ff0bad1e719c8726954c26f174ed1942 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -380,6 +380,7 @@ std::string legacy_register_row(Decoder &decoder, bool wide, unsigned rex,
+ 
+ void emit_legacy_immediates(Decoder &decoder)
+ {
++	Decoder narrow(CS_MODE_32);
+ 	std::vector<std::string> rows;
+ 	std::array<std::array<unsigned, 8>, 4> plans{};
+ 	for (unsigned opcode = 0x70; opcode <= 0x73; ++opcode) {
+@@ -392,11 +393,12 @@ void emit_legacy_immediates(Decoder &decoder)
+ 				decoder, true, 0, opcode, mr, group_opcode, 0);
+ 			if (row.empty())
+ 				continue;
+-			for (unsigned p = 0; p <= 16; ++p) {
+-				const unsigned rex = p ? 0x3f + p : 0;
++			for (unsigned p = 0; p < 18; ++p) {
++				const bool wide = p != 0;
++				const unsigned rex = p >= 2 ? 0x40 + p - 2 : 0;
+ 				for (unsigned value = 0; value <= 255; ++value)
+ 					if (legacy_register_row(
+-						    decoder, true, rex, opcode,
++						    wide ? decoder : narrow, wide, rex, opcode,
+ 						    mr | (value & 7),
+ 						    group_opcode, value) != row)
+ 						throw std::runtime_error(
