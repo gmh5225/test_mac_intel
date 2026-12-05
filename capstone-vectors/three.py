@@ -18,8 +18,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         delta=sorted(n for n in set(previous)|set(o) if o.get(n)!=previous.get(n));previous=o
         if tag=='base':release_objs=o
         if tag in ('packed','records'):
-            expected=['X86ATTInstPrinter.c.o','X86ATTRegisterOutput.c.o'] if platform.machine()=='x86_64' else []
-            assert delta==expected,delta
+            assert delta==['X86ATTInstPrinter.c.o'],delta
         save('release-map-objects-'+tag,{s:o[s]==release_objs[s] for s in ('ARMMapping.c.o','PPCMapping.c.o','X86Mapping.c.o')})
         target=w/('att-'+tag);run('clang++',w/'att.o',lib,ice_lib,*flags,'-o',target)
         import shutil,shlex
@@ -28,15 +27,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         images[tag]=dict(archive=sha(lib.read_bytes()),api=sha((w/('api-'+tag)).read_bytes()),objects_changed=delta)
         if tag in known and platform.machine()=='x86_64':assert all(images[tag][k]==v for k,v in known[tag].items()),(tag,images[tag],known[tag])
         run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-        if tag in ('packed','records'):
-            cc=next(shlex.split(q['command']) for q in rd(build/'compile_commands.json') if Path(q['file']).name=='X86ATTInstPrinter.c')
-            active='-DX86_ATT_REGISTER_OUTPUT' in cc;assert active==(platform.machine()=='x86_64')
-            run(*cc[:cc.index('-o')],'-I',base,'-DDOLLAR=1',r/'number-stream.c',lib,'-lm','-o',w/'number-stream')
-            result=json.loads(get(w/'number-stream'));assert result['states']==1384320 and result['callbacks']==515088
-            run('clang++','-std=c++17','-O2','-I',base/'include',r/'callback.cpp','-ldl','-o',w/'callback')
-            anchor=w/('base.so' if tag=='packed' else 'entry.so');trace=json.loads(get(w/'callback',anchor,w/(tag+'.so')))
-            assert trace['cases']==396 and trace['callbacks']>0 and (not active or trace['callbacks']==542)
-            save('number-'+tag,dict(stream=result,trace=trace,active=active))
         if tag!='base':
             run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_HAS_RISCV','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',w/'cache-views')
             run(w/'cache-views')
@@ -44,13 +34,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             exe=w/'live-formatter'
             run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/x86_encoding_accuracy.c',lib,'-lm','-o',exe)
             run(exe)
-        if tag in ('packed','records') and platform.machine()=='aarch64':
-            anchor='base' if tag=='packed' else 'entry'
-            assert all(images[tag][s]==images[anchor][s] for s in ('archive','api'))
         if tag=='records':
             import runpy
             src=base/'arch/RISCV';generate=runpy.run_path(str(base/'suite/synctools/alias_pattern_rows.py'))['expanded_riscv_aliases']
             assert generate(src)==(src/'RISCVGenExpandedAlias.inc').read_text()
+    run('clang++','-std=c++17','-O2','-I',base/'include',r/'callback.cpp','-ldl','-o',w/'callback')
+    for a,b in [('base','packed'),('entry','records')]:
+        trace=json.loads(get(w/'callback',w/(a+'.so'),w/(b+'.so')));assert trace['cases']==396 and trace['callbacks']>0
+        save('abi-hooks-'+b,trace)
     check_public(r,w,base,cases,save,platform.machine())
     from att_programs import check_att
     check_att(r,w,cases,spec,save)

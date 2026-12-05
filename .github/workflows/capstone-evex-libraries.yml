@@ -1,7 +1,7 @@
-name: Test live detail restoration and isolated AT&T numeric call sites with byte-identical inactive archives and real PE32 SIMD timings
+name: Time verified portable AT&T return and port argument widths on release and cache-correct libraries, on four hosts with PE32, SIMD and other architectures
 on:
   push:
-    branches: [codex/live-detail-unsigned-programs]
+    branches: [codex/att-abi-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: live-detail-unsigned-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-abi-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
