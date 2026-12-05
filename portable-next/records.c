@@ -46,7 +46,8 @@ static void operands(const cs_detail *d)
 int main(void)
 {
 	static const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
-	static const uint8_t disp[] = {0, 1, 9, 0x7f, 0x80, 0xf0, 0xff};
+    static const uint8_t prefix[]={0,0x26,0x2e,0x36,0x3e,0x64,0x65,0x66,0x67,0xf0,0x48};
+    static const uint32_t offsets[]={0,1,9,0xff,0x8000,0x7fffffff,0x80000000u,0xffffffffu};
 	unsigned checked = 0, accepted = 0, memory = 0, skipped = 0, controls = 0;
 	for (unsigned m = 0; m < 3; ++m) for (unsigned option = 0; option < 7; ++option) {
 		csh h;
@@ -72,20 +73,15 @@ int main(void)
 #endif
 		if (!valid || left || pc != 0x2001 || cur != &nop + 1 || control.id != X86_INS_NOP || control.size != 1) return 4;
 		++controls;
-		for (unsigned ll=0; ll<3; ++ll) for (unsigned rm=0; rm<8; ++rm)
-		for (unsigned mod=0; mod<4; ++mod) for (unsigned field=0; field<8; ++field)
-		for (unsigned w=0; w<2; ++w) for (unsigned d=0; d<sizeof(disp); ++d) {
-			const unsigned mr=(mod<<6)|(field<<3)|rm;
-			uint8_t raw[15]={0x62,(uint8_t)(0xf2 ^ (field<<5)),(uint8_t)(0x7d|(w<<7)),
-					 (uint8_t)(8|(ll<<5)),0xa8,(uint8_t)mr};
-			const unsigned sib=rm==4 && mod!=3;
-			if (sib) raw[6]=0x24;
-			const unsigned off=6+sib;
-			raw[off]=disp[d];raw[off+1]=raw[off+2]=raw[off+3]=disp[d];
-			const unsigned n=off+(mod==3 ? 0 : mod==2 || (!mod && rm==5) ? 4 : mod);
-			for (unsigned span=0; span<3; ++span) {
-				const uint8_t *cursor=raw;
-				size_t size=span==0 ? n : span==1 ? n-1 : sizeof(raw);
+        for (unsigned i=0;i<sizeof(prefix);++i) for(unsigned op=0xa0;op<=0xa3;++op)
+        for(unsigned j=0;j<sizeof(offsets)/sizeof(offsets[0]);++j){
+            uint8_t raw[15]={0};unsigned hlen=0;
+            if(prefix[i])raw[hlen++]=prefix[i];
+            raw[hlen++]=(uint8_t)op;
+            const uint32_t offset=offsets[j];
+            for(unsigned byte=0;byte<8;++byte)raw[hlen+byte]=(uint8_t)((byte&4?~offset:offset) >> ((byte&3)*8));
+            for(unsigned span=0;span<=9;++span){
+                const uint8_t *cursor=raw;size_t size=span==9?sizeof(raw):hlen+span;
 				uint64_t address = UINT64_MAX - (m * 53u + mr);
 				cs_insn i; cs_detail detail;
 				memset(&i, 0, sizeof(i)); memset(&detail, 0, sizeof(detail));
