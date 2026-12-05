@@ -41,10 +41,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('archive-'+tag,dict(archive=sha(lib),objects=objects))
         if tag=='base':base_objects=objects
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
-        if tag in ('entry','att'):
-            g=w/'generator';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools/x86_vector_output.cpp',lib,'-lm','-o',g)
-            opt,tbl=('--vex32-memory','X86GenVex32MemoryOutput.inc') if tag=='entry' else ('--att-vex-memory','X86GenAttVexMemory.inc')
-            assert sp.check_output([g,opt])==(base/'arch/X86'/tbl).read_bytes()
+        if tag in ('entry','records'):
+            g=w/'generator';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools/x86_simple_output.cpp',lib,'-lm','-o',g)
+            assert sp.check_output([g,'--legacy-packed-memory'])==(base/'arch/X86/X86GenLegacyPackedMemory.inc').read_bytes()
+        from group_probe import collect
+        save('probe-'+tag,collect(tag,base,build,lib,r,w,data,meta))
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():
@@ -57,7 +58,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         for dialect in bins:
             exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
     domains={}
-    for name,first,last in [('intel','base','entry'),('public','cursor','records'),('att','att_entry','att')]:
+    for name,first,last in [('intel','base','entry'),('public','cursor','records')]:
         exe=w/('guard-'+name)
         run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/('guard-'+name+'.cpp'),'-ldl','-o',exe)
         domains[name]=list(map(int,get(exe,w/(first+'.so'),w/(last+'.so')).split()))
@@ -74,7 +75,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         for name,(buf,index,bits) in spans.items():
             for mode in ((0,1,2) if dialect=='intel' else (1,2)):
                 key=name+'/'+dialect+'/'+str(mode)
-                eligible=('base','entry','cursor','records') if dialect=='intel' else ('base','entry','att_entry','att')
+                eligible=tuple(spec)
                 comps=[s+'/'+engine for s in eligible for engine in ('capstone','private')]+['iced']
                 if dialect=='intel' and mode:comps.append('fast')
                 labels=[tag+c for tag in comps for c in ('','-copy')]
