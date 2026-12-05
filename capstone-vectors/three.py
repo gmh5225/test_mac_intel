@@ -16,6 +16,31 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==node['tree']
         o={n:sha(sp.check_output(['ar','p',lib,n])) for n in get('ar','t',lib).splitlines()}
         delta=sorted(n for n in set(previous)|set(o) if o.get(n)!=previous.get(n));previous=o
+        # Compare the code bytes and normalized ELF relocation targets independently.
+        import io
+        from elftools.elf.elffile import ELFFile
+        from elftools.elf.relocation import RelocationSection
+        obj=ELFFile(io.BytesIO(sp.check_output(['ar','p',lib,'X86ATTInstPrinter.c.o'])))
+        sections={s.name:sha(s.data()) for s in obj.iter_sections() if s['sh_flags'] & 4 and s['sh_size']}
+        targets={};switched=0
+        for rr in obj.iter_sections():
+            if not isinstance(rr,RelocationSection):continue
+            owner=obj.get_section(rr['sh_info']);symtab=obj.get_section(rr['sh_link'])
+            if not owner['sh_flags']&4:continue
+            rows=[]
+            for rel in rr.iter_relocations():
+                sym=symtab.get_symbol(rel['r_info_sym']);name=sym.name
+                if not name and isinstance(sym['st_shndx'],int):name=obj.get_section(sym['st_shndx']).name
+                if name=='X86_ATT_formatUnsigned':switched+=1;name='SStream_concat'
+                rows.append([rel['r_offset'],rel['r_info_type'],name,rel.entry.get('r_addend',0)])
+            targets[owner.name]=rows
+        current=(sections,targets)
+        if tag in ('base','entry'):anchor_fields=current
+        else:
+            source_equal=sections==anchor_fields[0];relocs_equal=targets==anchor_fields[1]
+            save('att-caller-'+tag,dict(code_sections=sections,source_equal=source_equal,relocations_equal=relocs_equal,redirected=switched,code_compared=len(sections),relocations_compared=sum(map(len,targets.values()))))
+            assert bool(switched)==(platform.machine()=='x86_64')
+            if platform.machine()=='aarch64':assert source_equal and relocs_equal
         if tag=='base':release_objs=o
         if tag in ('packed','records'):
             expected=['X86ATTInstPrinter.c.o','X86ATTRegisterOutput.c.o'] if platform.machine()=='x86_64' else []
