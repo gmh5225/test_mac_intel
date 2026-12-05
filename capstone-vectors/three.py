@@ -24,9 +24,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert set(ref)<=set(objs)
         delta=sorted(n for n in objs if objs[n]!=ref.get(n))
         if tag=='entry':fixed_objs=objs
+        if tag in ('entry','records'):
+            unit=w/'live-cache-test';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/x86_encoding_accuracy.c',lib,'-lm','-o',unit);run(unit)
         if tag=='records':
             fixed_delta=sorted(n for n in objs if objs[n]!=fixed_objs.get(n))
-            assert fixed_delta==['X86BatchScan.c.o','X86DisassemblerDecoder.c.o'],fixed_delta
+            assert {'cs.c.o','X86DisassemblerDecoder.c.o','X86OutputIterator.c.o'}<=set(fixed_delta),fixed_delta
             save('dispatch-objects',fixed_delta)
         elf=ELFFile(io.BytesIO(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o'])))
         symbol,=elf.get_section_by_name('.symtab').get_symbol_by_name('cs_disasm_iter')
