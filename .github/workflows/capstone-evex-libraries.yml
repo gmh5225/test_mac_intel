@@ -1,7 +1,7 @@
-name: Qualify two packed scan public iterators on real six-ISA executables, PE32, SIMD, firmware and formatter controls against released next
+name: Isolate AT&T number formatting and the iterator cache fix across 178 paired public and private modes, iced, FastFormatter and SeaBIOS
 on:
   push:
-    branches: [codex/packed-scan-wide]
+    branches: [codex/att-cache-wide]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: packed-scan-wide-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-cache-wide-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

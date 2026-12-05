@@ -23,10 +23,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':ref=objs
         assert set(ref)<=set(objs)
         delta=sorted(n for n in objs if objs[n]!=ref.get(n))
-        if tag=='entry':fixed_objs=objs
+        if tag=='entry':fixed_objs=objs;assert delta==['X86ATTInstPrinter.c.o'],delta
         if tag=='records':
             fixed_delta=sorted(n for n in objs if objs[n]!=fixed_objs.get(n))
-            assert fixed_delta==['X86DisassemblerDecoder.c.o'],fixed_delta
+            assert {'X86Mapping.c.o','X86IntelInstPrinter.c.o','X86ATTInstPrinter.c.o'}<=set(fixed_delta),fixed_delta
             save('dispatch-objects',fixed_delta)
         elf=ELFFile(io.BytesIO(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o'])))
         symbol,=elf.get_section_by_name('.symtab').get_symbol_by_name('cs_disasm_iter')
@@ -49,6 +49,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                         symbols[sym.name]=[sym['st_value'],sym['st_size']]
                 layout[stem]=dict(sections=sections,symbols=symbols)
         save('loaded-'+tag,layout)
+        if tag=='records':
+            for unit in ('detail_option','x86_encoding_accuracy'):
+                tool=w/(unit+'-'+tag)
+                run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit'/(unit+'.c'),lib,'-lm','-o',tool)
+                run(tool)
         exe=w/('gpr-check-'+tag)
         run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base/'include','-I',base/'tests/unit',r/'edges.c',lib,'-lm','-o',exe)
         count=int(get(exe));assert count==609756;save('moffs-'+tag,dict(comparisons=count))
