@@ -32,59 +32,6 @@ index 724cfb882cba1228c99f0835db15f8ca52edd2c7..cdbb865d6f11975499c593e3eddcbed6
      set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
      if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
         (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-diff --git a/MCInst.h b/MCInst.h
-index 53f53effe1add560ca2e9af5d177bd3ef201c3ba..ff57c64b768a6d041bb27874626c0648543fc677 100644
---- a/MCInst.h
-+++ b/MCInst.h
-@@ -172,7 +172,13 @@ struct MCInst {
- 	uint8_t ac_idx;
- 	uint8_t popcode_adjust; // Pseudo X86 instruction adjust
- 	char assembly[8]; // for special instruction, so that we don't need printer
--	unsigned char evm_data[32]; // for EVM PUSH operand
-+	union {
-+		unsigned char evm_data[32]; // for EVM PUSH operand
-+		struct {
-+			uint8_t reg, zero, side, crosspath, parallel;
-+			bool valid;
-+		} tms320c64x_print;
-+	};
- 	cs_wasm_op wasm_data; // for WASM operand
- 	MCRegisterInfo *MRI;
- 	uint8_t xAcquireRelease; // X86 xacquire/xrelease
-diff --git a/Mapping.h b/Mapping.h
-index f683d4f59e3a151b61f2dd3a4bf1c4fa28f0e76c..3107dc4d9d5ee5276a4304774272efa72c82d4d7 100644
---- a/Mapping.h
-+++ b/Mapping.h
-@@ -305,10 +305,15 @@ DEFINE_check_safe_inc(BPF, BPF);
- DEFINE_check_safe_inc(ARC, ARC);
- DEFINE_check_safe_inc(Sparc, SPARC);
- 
-+/* A cache can outlive the option setting that allocated it. The option
-+ * remains live even while a formatter callback is running. */
-+#define RECORD_HAS_DETAIL(handle, insn) \
-+	((insn)->detail != NULL && ((handle)->detail_opt & CS_OPT_ON))
-+
- static inline bool detail_is_set(const MCInst *MI)
- {
- 	assert(MI && MI->flat_insn);
--	return MI->flat_insn->detail != NULL && MI->csh->detail_opt & CS_OPT_ON;
-+	return RECORD_HAS_DETAIL(MI->csh, MI->flat_insn);
- }
- 
- static inline cs_detail *get_detail(const MCInst *MI)
-diff --git a/arch/EVM/EVMMapping.c b/arch/EVM/EVMMapping.c
-index 26c4c5b937712cced728eb0cb231e458fa0f5d22..530fd5c076d7394e280ebc84bf792f388c469026 100644
---- a/arch/EVM/EVMMapping.c
-+++ b/arch/EVM/EVMMapping.c
-@@ -38,7 +38,7 @@ void EVM_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- 	insn->id = id;
- #ifndef CAPSTONE_DIET
- 	if (evm_insn_find(insns, ARR_SIZE(insns), id) > 0) {
--		if (h->detail_opt) {
-+		if (RECORD_HAS_DETAIL(h, insn)) {
- 			memcpy(&insn->detail->evm, &insns[id],
- 			       sizeof(insns[id]));
- 		}
 diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
 index 4632fd7c636f1c8f7e40f3fc07a712f51779daa0..d7d23f3d229c455ed661fb725361e6302369e280 100644
 --- a/arch/RISCV/RISCVInstPrinter.c
@@ -115,187 +62,8 @@ index c47d0bb62bdd42733ba5fb7a6ab2c508f525b523..5dd2f883507135c8bb89ca94d436587d
  #ifndef CAPSTONE_DIET
  			memcpy(insn->detail->regs_read, insn_map->regs_use,
  			       sizeof(insn_map->regs_use));
-diff --git a/arch/TMS320C64x/TMS320C64xDisassembler.c b/arch/TMS320C64x/TMS320C64xDisassembler.c
-index f991e2698a8dcebf8322149327800fc018a9158a..86a4177ba46299c1ee1d0f9fd10750475b2c8f37 100644
---- a/arch/TMS320C64x/TMS320C64xDisassembler.c
-+++ b/arch/TMS320C64x/TMS320C64xDisassembler.c
-@@ -641,6 +641,32 @@ static DecodeStatus DecodeNop(MCInst *Inst, unsigned Val, uint64_t Address,
- #define GET_INSTRINFO_ENUM
- #include "TMS320C64xGenInstrInfo.inc"
- 
-+/* The requested text includes the condition, unit and cross-path register
-+ * even when the caller allocated the iterator before enabling detail. The
-+ * decoder has no user callbacks. Restore the public record before printing. */
-+static DecodeStatus decodeForText(MCInst *MI, uint32_t insn, uint64_t address,
-+				  void *info)
-+{
-+	cs_detail detail = { 0 };
-+	cs_insn record = { 0 };
-+	cs_insn *original = MI->flat_insn;
-+	record.detail = &detail;
-+	MI->flat_insn = &record;
-+	DecodeStatus result = decodeInstruction_4(DecoderTable32, MI, insn,
-+						  address, info, 0);
-+	MI->flat_insn = original;
-+	if (result == MCDisassembler_Success) {
-+		const cs_tms320c64x *d = &detail.tms320c64x;
-+		MI->tms320c64x_print.reg = (uint8_t)d->condition.reg;
-+		MI->tms320c64x_print.zero = (uint8_t)d->condition.zero;
-+		MI->tms320c64x_print.side = (uint8_t)d->funit.side;
-+		MI->tms320c64x_print.crosspath = (uint8_t)d->funit.crosspath;
-+		MI->tms320c64x_print.parallel = (uint8_t)d->parallel;
-+		MI->tms320c64x_print.valid = true;
-+	}
-+	return result;
-+}
-+
- bool TMS320C64x_getInstruction(csh ud, const uint8_t *code, size_t code_len,
- 			       MCInst *MI, uint16_t *size, uint64_t address,
- 			       void *info)
-@@ -658,8 +684,11 @@ bool TMS320C64x_getInstruction(csh ud, const uint8_t *code, size_t code_len,
- 		       offsetof(cs_detail, tms320c64x) + sizeof(cs_tms320c64x));
- 
- 	insn = readBytes32(MI, code);
--	result =
--		decodeInstruction_4(DecoderTable32, MI, insn, address, info, 0);
-+	if (!MI->flat_insn->detail && (MI->csh->detail_opt & CS_OPT_ON))
-+		result = decodeForText(MI, insn, address, info);
-+	else
-+		result = decodeInstruction_4(DecoderTable32, MI, insn, address,
-+					     info, 0);
- 
- 	if (result == MCDisassembler_Success) {
- 		*size = 4;
-diff --git a/arch/TMS320C64x/TMS320C64xInstPrinter.c b/arch/TMS320C64x/TMS320C64xInstPrinter.c
-index 11544002f0ce11db216d69e06dcc4339504d604b..0f0b89b36425920d5e585672514ae2fc0283dc01 100644
---- a/arch/TMS320C64x/TMS320C64xInstPrinter.c
-+++ b/arch/TMS320C64x/TMS320C64xInstPrinter.c
-@@ -12,6 +12,7 @@
- #include "../../SStream.h"
- #include "../../MCRegisterInfo.h"
- #include "../../MathExtras.h"
-+#include "../../Mapping.h"
- #include "TMS320C64xMapping.h"
- 
- #include "capstone/tms320c64x.h"
-@@ -22,8 +23,7 @@ static void printMemOperand(MCInst *MI, unsigned OpNo, SStream *O);
- static void printMemOperand2(MCInst *MI, unsigned OpNo, SStream *O);
- static void printRegPair(MCInst *MI, unsigned OpNo, SStream *O);
- 
--void TMS320C64x_post_printer(csh ud, cs_insn *insn, SStream *insn_asm,
--			     MCInst *mci)
-+static void printModifiers(csh ud, cs_detail *detail, SStream *insn_asm)
- {
- 	SStream ss;
- 	const char *op_str_ptr, *p2;
-@@ -32,11 +32,11 @@ void TMS320C64x_post_printer(csh ud, cs_insn *insn, SStream *insn_asm,
- 	int i;
- 	cs_tms320c64x *tms320c64x;
- 
--	if (mci->csh->detail_opt) {
--		tms320c64x = &mci->flat_insn->detail->tms320c64x;
-+	if (detail) {
-+		tms320c64x = &detail->tms320c64x;
- 
--		for (i = 0; i < insn->detail->groups_count; i++) {
--			switch (insn->detail->groups[i]) {
-+		for (i = 0; i < detail->groups_count; i++) {
-+			switch (detail->groups[i]) {
- 			case TMS320C64X_GRP_FUNIT_D:
- 				unit = TMS320C64X_FUNIT_D;
- 				break;
-@@ -126,6 +126,31 @@ void TMS320C64x_post_printer(csh ud, cs_insn *insn, SStream *insn_asm,
- 	}
- }
- 
-+/* Reuse the instruction map for functional-unit groups with either cache. */
-+static void printUnbackedModifiers(csh ud, SStream *insn_asm, MCInst *mci)
-+{
-+	cs_detail detail = { 0 };
-+	cs_insn record = { 0 };
-+	record.detail = &detail;
-+	TMS320C64x_get_insn_id(mci->csh, &record, MCInst_getOpcode(mci));
-+	cs_tms320c64x *d = &detail.tms320c64x;
-+	d->condition.reg = mci->tms320c64x_print.reg;
-+	d->condition.zero = mci->tms320c64x_print.zero;
-+	d->funit.side = mci->tms320c64x_print.side;
-+	d->funit.crosspath = mci->tms320c64x_print.crosspath;
-+	d->parallel = mci->tms320c64x_print.parallel;
-+	printModifiers(ud, &detail, insn_asm);
-+}
-+
-+void TMS320C64x_post_printer(csh ud, cs_insn *insn, SStream *insn_asm,
-+			     MCInst *mci)
-+{
-+	if (detail_is_set(mci))
-+		printModifiers(ud, insn->detail, insn_asm);
-+	else if ((mci->csh->detail_opt & CS_OPT_ON) && mci->tms320c64x_print.valid)
-+		printUnbackedModifiers(ud, insn_asm, mci);
-+}
-+
- #define PRINT_ALIAS_INSTR
- #include "TMS320C64xGenAsmWriter.inc"
- 
-@@ -156,7 +181,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 			SStream_concat0(O, getRegisterName(reg));
- 		}
- 
--		if (MI->csh->detail_opt) {
-+		if (detail_is_set(MI)) {
- 			MI->flat_insn->detail->tms320c64x
- 				.operands[MI->flat_insn->detail->tms320c64x
- 						  .op_count]
-@@ -182,7 +207,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 				SStream_concat(O, "-%" PRIu64, -Imm);
- 		}
- 
--		if (MI->csh->detail_opt) {
-+		if (detail_is_set(MI)) {
- 			MI->flat_insn->detail->tms320c64x
- 				.operands[MI->flat_insn->detail->tms320c64x
- 						  .op_count]
-@@ -269,7 +294,7 @@ static void printMemOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 		break;
- 	}
- 
--	if (MI->csh->detail_opt) {
-+	if (detail_is_set(MI)) {
- 		tms320c64x = &MI->flat_insn->detail->tms320c64x;
- 
- 		tms320c64x->operands[tms320c64x->op_count].type =
-@@ -392,7 +417,7 @@ static void printMemOperand2(MCInst *MI, unsigned OpNo, SStream *O)
- 	offset = (Val >> 7) & 0x7fff;
- 	SStream_concat(O, "*+%s[0x%x]", getRegisterName(basereg), offset);
- 
--	if (MI->csh->detail_opt) {
-+	if (detail_is_set(MI)) {
- 		tms320c64x = &MI->flat_insn->detail->tms320c64x;
- 
- 		tms320c64x->operands[tms320c64x->op_count].type =
-@@ -419,7 +444,7 @@ static void printRegPair(MCInst *MI, unsigned OpNo, SStream *O)
- 	SStream_concat(O, "%s:%s", getRegisterName(reg + 1),
- 		       getRegisterName(reg));
- 
--	if (MI->csh->detail_opt) {
-+	if (detail_is_set(MI)) {
- 		tms320c64x = &MI->flat_insn->detail->tms320c64x;
- 
- 		tms320c64x->operands[tms320c64x->op_count].type =
-diff --git a/arch/TMS320C64x/TMS320C64xMapping.c b/arch/TMS320C64x/TMS320C64xMapping.c
-index 59a0f4293a239309e9e77a4f61b488a9a9311b43..e900f7ed42a3814b38265801d99cf7270fb53c39 100644
---- a/arch/TMS320C64x/TMS320C64xMapping.c
-+++ b/arch/TMS320C64x/TMS320C64xMapping.c
-@@ -2692,7 +2692,7 @@ void TMS320C64x_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- 	if ((insn_map = lookup_insn_map(h, id))) {
- 		insn->id = insn_map->mapid;
- 
--		if (h->detail_opt) {
-+		if (RECORD_HAS_DETAIL(h, insn)) {
- #ifndef CAPSTONE_DIET
- 			memcpy(insn->detail->regs_read, insn_map->regs_use,
- 			       sizeof(insn_map->regs_use));
 diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..456a13b434d56bb23b19de5de4ac5b4a08f9e5cf 100644
+index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..dee43ccfe8b8846dd5fef444f3a5d52b4aefcb29 100644
 --- a/arch/X86/X86ATTInstPrinter.c
 +++ b/arch/X86/X86ATTInstPrinter.c
 @@ -46,6 +46,7 @@
@@ -468,7 +236,22 @@ index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..456a13b434d56bb23b19de5de4ac5b4a
  			break;
  
  		case X86_INS_IN:
-@@ -818,7 +819,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -777,7 +778,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 			if (imm >= 0 && imm <= HEX_THRESHOLD)
+ 				SStream_concat(O, "$%" PRIu64, imm);
+ 			else {
+-				SStream_concat(O, "$0x%x", imm);
++				SStream_concat(O, "$0x%x", (unsigned int)imm);
+ 			}
+ 			break;
+ 
+@@ -813,12 +814,12 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 				SStream_concat(O, "$%" PRIu64, imm);
+ 			else {
+ 				imm = 0xffff & imm;
+-				SStream_concat(O, "$0x%x", imm);
++				SStream_concat(O, "$0x%x", (unsigned int)imm);
+ 			}
  			break;
  		}
  
@@ -692,15 +475,19 @@ index 639b47450a6ed78259937da85e2bbb524e0503e1..919186f9e9d1660bc17dbe3f73459dbc
  			}
  
 diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index 4a7b8218ae016f601a0aab679d23a8ed7598caef..78ddf018ac9ff75f6fcf7a1ee894e01b90f91919 100644
+index 4a7b8218ae016f601a0aab679d23a8ed7598caef..750d3e70901010c885d3d003548ecd65e991bcd0 100644
 --- a/arch/X86/X86Disassembler.h
 +++ b/arch/X86/X86Disassembler.h
-@@ -58,6 +58,8 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+@@ -58,6 +58,12 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
  	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
  	!defined(_WIN32_WCE)
  #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
 +#elif defined(CAPSTONE_X86_MIXED_ITERATOR)
 +#define CAPSTONE_X86_DIRECT_PUBLIC_RECORD
++CAPSTONE_INTERNAL bool X86_tryAttVexOutput(cs_struct *handle,
++		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
++CAPSTONE_INTERNAL bool X86_tryAttScalarOutput(cs_struct *handle,
++		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
  #endif
  
  bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,
@@ -1048,82 +835,497 @@ index 91e5d64b9bede02210563995508c244712375e71..d53d267a6d1cdb55b23fb08103672b60
  		// link with the previous operand
  		MI->flat_insn->detail->x86
  			.operands[MI->flat_insn->detail->x86.op_count - 1]
-diff --git a/arch/XCore/XCoreGenAsmWriter.inc b/arch/XCore/XCoreGenAsmWriter.inc
-index 6115eb7c482dbe42fda6eb0d5a62039970700006..a76d7e6c2b4ca172fea4057899e31b3d22429884 100644
---- a/arch/XCore/XCoreGenAsmWriter.inc
-+++ b/arch/XCore/XCoreGenAsmWriter.inc
-@@ -427,7 +427,7 @@ static void printInstruction(MCInst *MI, SStream *O, MCRegisterInfo *MRI)
-   SStream_concat0(O, AsmStrs+(Bits & 2047)-1);
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index a3b62859564b894f96f1c2aec7366ea99a36f4b8..d123d1af46ffa9e1372e980619ac566023f278de 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -4,7 +4,18 @@
+ /* Instantiated for the ordinary address writer and the private mode-specific writers. */
+ 
+ /* No-base SIB and encodings exposing EIZ/RIZ retain the general printer. */
+-#ifdef X86_MEMORY_IMMEDIATE
++#ifdef X86_ATT_MEMORY
++#include "X86UnsignedImmediate.h"
++
++static char *writeATTMemoryRegister(char *out, const struct X86SimpleRegister *reg)
++{
++	*out++ = '%';
++	memcpy(out, reg->name, reg->length);
++	return out + reg->length;
++}
++
++static bool X86_ATT_MEMORY(
++#elif defined(X86_MEMORY_IMMEDIATE)
+ #include "X86UnsignedImmediate.h"
+ static bool X86_MEMORY_IMMEDIATE(
+ #elif defined(X86_SEGMENT_LEA32)
+@@ -124,6 +135,45 @@ bool X86_writeMemoryOutput(
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+ 	char *out = insn->op_str;
++#ifdef X86_ATT_MEMORY
++	insn->mnemonic[strlen(row->mnemonic)] =
++		(opcode & 1) ? (rex & 8 ? 'q' : 'l') : 'b';
++	if (!load) {
++		out = writeATTMemoryRegister(out, reg);
++		memcpy(out, ", ", 2);
++		out += 2;
++	}
++	if (displacement) {
++		int64_t value = displacement;
++		if (value < 0) {
++			*out++ = '-';
++			value = -value;
++		}
++		out = writeUnsignedImmediate(out, (uint64_t)value);
++	}
++	*out++ = '(';
++	if (disp32_only) {
++		memcpy(out, "%rip", 4);
++		out += 4;
++	} else {
++		out = writeATTMemoryRegister(out, base);
++	}
++	if (index) {
++		memcpy(out, ", ", 2);
++		out = writeATTMemoryRegister(out + 2, index);
++		if (scale_bits) {
++			memcpy(out, ", ", 2);
++			out += 2;
++			*out++ = (char)('0' + (1 << scale_bits));
++		}
++	}
++	*out++ = ')';
++	if (load) {
++		memcpy(out, ", ", 2);
++		out = writeATTMemoryRegister(out + 2, reg);
++	}
++	*out = '\0';
++#else
+ 	if (load) {
+ 		memcpy(out, reg->name, sizeof(reg->name));
+ 		out += reg->length;
+@@ -223,6 +273,7 @@ bool X86_writeMemoryOutput(
+ 		memcpy(out + 2, reg->name, sizeof(reg->name));
+ 	}
+ #endif
++#endif /* X86_ATT_MEMORY */
+ 	if (insn->detail) {
+ 		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
+ 				      load ? reg->reg : 0, load ? 0 : reg->reg);
+@@ -270,6 +321,11 @@ bool X86_writeMemoryOutput(
+ 			x->sib_scale = (int8_t)mem->mem.scale;
+ 			x->sib_index = mem->mem.index;
+ 		}
++#ifdef X86_ATT_MEMORY
++		cs_x86_op dest = x->operands[0];
++		x->operands[0] = x->operands[1];
++		x->operands[1] = dest;
++#endif
+ 	}
+ 	return true;
+ }
+diff --git a/arch/X86/X86OutputIterator.c b/arch/X86/X86OutputIterator.c
+index 8c6444ab6c85406ad96887fc87424c586e766cb6..448c0d5f2d61645c17139bab96edc58486956f74 100644
+--- a/arch/X86/X86OutputIterator.c
++++ b/arch/X86/X86OutputIterator.c
+@@ -14,6 +14,14 @@
+ #include "X86GenSimpleOutput.inc"
+ 
+ #include "X86SimpleOutputImpl.h"
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++#define X86_ATT_MEMORY X86_writeATTMemoryOutput
++#include "X86MemoryOutputImpl.h"
++#undef X86_ATT_MEMORY
++#define X86_ATT_SCALAR_IMPL
++#include "X86SimpleOutputImpl.h"
++#undef X86_ATT_SCALAR_IMPL
++#endif
+ 
+ #ifdef CAPSTONE_X86_BATCH_OUTPUT
+ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code,
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 49bcf5797872ceebe1f70408312a1ff445e9b35d..97c3bbf295fd51cba01369961a742cbb1d059d27 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -37,15 +37,19 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 
+ /* Keep the mode, option and callback checks in a single short-circuit chain
+  * in both instantiations of the scalar writer. */
+-#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
++#define X86_OUTPUT_UNSUPPORTED_FOR(handle, mode_mismatch, syntax_mismatch, expected_printer) \
+ 	((mode_mismatch) || (handle)->no_text || (handle)->imm_unsigned || \
+ 	 (handle)->mnem_list || (handle)->doing_mem || \
+-	 ((handle)->syntax != CS_OPT_SYNTAX_INTEL && \
+-	  (handle)->syntax != CS_OPT_SYNTAX_DEFAULT) || \
++	 (syntax_mismatch) || \
+ 	 (handle)->disasm != X86_getInstruction || \
+ 	 (handle)->insn_id != X86_get_insn_id || \
+-	 (handle)->printer != X86_Intel_printInst || \
++	 (handle)->printer != (expected_printer) || \
+ 	 (handle)->post_printer != X86_postprinter || \
+ 	 cs_vsnprintf != cs_default_vsnprintf)
+ 
++#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
++	X86_OUTPUT_UNSUPPORTED_FOR(handle, mode_mismatch, \
++		(handle)->syntax != CS_OPT_SYNTAX_INTEL && \
++		(handle)->syntax != CS_OPT_SYNTAX_DEFAULT, X86_Intel_printInst)
++
+ #endif
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 3e0a676fa7348cc71e3f4d9faad7d0782ec9e095..4f21c192d359fbb3f53434ec09522028b92b7d41 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -1,7 +1,7 @@
+ /* Capstone Disassembly Engine */
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+-#ifndef CS_X86_SIMPLE_OUTPUT_IMPL_H
++#if !defined(CS_X86_SIMPLE_OUTPUT_IMPL_H) || defined(X86_ATT_SCALAR_IMPL)
+ #define CS_X86_SIMPLE_OUTPUT_IMPL_H
+ 
+ /* The register rows distinguish AH..BH from SPL..DIL when a REX prefix is
+@@ -36,7 +36,10 @@ static void writeRelativeHex(char *out, uint64_t value)
+ #ifdef X86_MEMORY32_OUTPUT
+ #include "X86GenIndirectMemory.inc"
+ #endif
+-#ifdef X86_FIXED_OUTPUT
++#ifdef X86_ATT_SCALAR_IMPL
++CAPSTONE_INTERNAL bool X86_tryAttScalarOutput(cs_struct *handle, const uint8_t *code,
++		size_t size, cs_insn *insn, uint16_t *insn_size)
++#elif defined(X86_FIXED_OUTPUT)
+ static bool X86_FIXED_OUTPUT(cs_struct *handle, const uint8_t *code,
+ 			     size_t size, cs_insn *insn, uint16_t *insn_size)
+ #else
+@@ -132,8 +135,28 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		}
+ #endif
+ 	}
++#ifdef X86_ATT_SCALAR_IMPL
++	{
++		const bool branch = !has_rex && form == X86_SIMPLE_RELATIVE && opcode != 0xe8;
++		const bool pair = modrm >= 0xc0 &&
++			(form == X86_SIMPLE_RM_REG || form == X86_SIMPLE_REG_RM) &&
++			((opcode < 0x40 && (opcode & 7) < 4) ||
++			 (opcode & 0xfc) == 0x88 || (opcode & 0xfe) == 0x84);
++		const bool memory = base_memory && !escaped &&
++			((opcode < 0x40 && (opcode & 7) < 4) ||
++			 (opcode & 0xfc) == 0x88 || opcode == 0x8d ||
++			 (opcode & 0xfe) == 0x84);
++		if (plan >= X86_PLAN_PUSH_IMMEDIATE || !(branch || pair || memory) ||
++		    X86_OUTPUT_UNSUPPORTED_FOR(handle,
++				!wide && handle->mode != CS_MODE_32,
++				handle->syntax != CS_OPT_SYNTAX_ATT,
++				X86_ATT_printInst))
++			return false;
++	}
++#else
+ 	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
+ 		return false;
++#endif
+ 
+ 	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
+ 		if (plan == X86_PLAN_VECTOR) {
+@@ -188,7 +211,10 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 	}
+ 	const struct X86SimpleOutput *row = &x86_simple_outputs[plan >> 2];
+ 	if (base_memory) {
+-#ifdef X86_MEMORY32_OUTPUT
++#ifdef X86_ATT_SCALAR_IMPL
++		return X86_writeATTMemoryOutput(code, size, insn, insn_size, row,
++					       x86_simple_registers);
++#elif defined(X86_MEMORY32_OUTPUT)
+ 		if (opcode == 0xff && (modrm & 0x38) != 0x30) {
+ 			const unsigned group = (modrm >> 3) & 7;
+ 			if (group < 2)
+@@ -271,11 +297,21 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			&regs[form == X86_SIMPLE_REG_RM ? reg : rm];
+ 		const struct X86SimpleRegister *b =
+ 			&regs[form == X86_SIMPLE_REG_RM ? rm : reg];
++#ifdef X86_ATT_SCALAR_IMPL
++		insn->mnemonic[strlen(row->mnemonic)] =
++			(opcode & 1) ? (rex & 8 ? 'q' : 'l') : 'b';
++		insn->op_str[0] = '%';
++		memcpy(insn->op_str + 1, b->name, sizeof(b->name));
++		char *separator = insn->op_str + 1 + b->length;
++		memcpy(separator, ", %", 3);
++		memcpy(separator + 3, a->name, sizeof(a->name));
++#else
+ 		memcpy(insn->op_str, a->name, sizeof(a->name));
+ 		char *separator = insn->op_str + a->length;
+ 		separator[0] = ',';
+ 		separator[1] = ' ';
+ 		memcpy(separator + 2, b->name, sizeof(b->name));
++#endif
+ 		first = a->reg;
+ 		second = b->reg;
+ 		insn->bytes[1] = code[1];
+@@ -295,6 +331,14 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			x->operands[0].type = X86_OP_IMM;
+ 			x->operands[0].imm = (int64_t)target;
+ 		}
++#ifdef X86_ATT_SCALAR_IMPL
++		else {
++			cs_x86_op *ops = insn->detail->x86.operands;
++			const cs_x86_op dest = ops[0];
++			ops[0] = ops[1];
++			ops[1] = dest;
++		}
++#endif
+ 	}
+ 	return true;
+ }
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index 89667293193c969d262c3d2af667faec2aeabe41..569c0ed71b767e0cd6286355568e84d079b2e586 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -283,45 +283,88 @@ static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 	return true;
+ }
+ 
+-/* The VEX register plan supplies the public fields for vvvv register operands.
+- * Memory forms and unsupported vector widths fall back before any output. */
+-static bool writeVexRegisterOutput(const uint8_t *code, size_t size,
+-				   cs_insn *insn, uint16_t *insn_size,
+-				   unsigned prefix)
++#define X86_VEX_REGISTER_PLAN writeVexRegisterOutput
++#define X86_WRITE_VEX_REGISTERS writeVectorRegisters
++#include "X86VexRegisterPlanImpl.h"
++#undef X86_WRITE_VEX_REGISTERS
++#undef X86_VEX_REGISTER_PLAN
++
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++#include "X86OutputOptions.h"
++#include "X86UnsignedImmediate.h"
++
++static bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
++		uint16_t *insn_size, const struct VectorOutputRow *row,
++		unsigned prefix, unsigned ll, unsigned rex, unsigned first_ll,
++		const unsigned *regs, unsigned reg_count)
+ {
+-	const unsigned flags = code[prefix - 1];
+-	const unsigned map = prefix == 2 ? 1 : code[1] & 31;
+-	if ((flags & 3) != 1 || !map || map > 3)
+-		return false;
+-	const unsigned ll = (flags >> 2) & 1;
+-	const unsigned w = prefix == 3 && (flags & 0x80);
+-	const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 2 ? 4 : 7);
+-	const unsigned modrm = code[prefix + 1];
+-	const unsigned opcode = code[prefix];
+-	if (map == 1 && opcode >= 0x71 && opcode <= 0x73) {
+-		unsigned index = vex_shift_plans[opcode - 0x71]
+-						[(modrm >> 3) & 7][w * 2 + ll];
+-		if (!index || size < prefix + 3)
+-			return false;
+-		const unsigned regs[] = { (~flags >> 3) & 15,
+-					  (modrm & 7) | ((rxb & 1) << 3) };
+-		return writeVectorRegisters(code, insn, insn_size,
+-					    &vex_shift_rows[index], prefix, ll,
+-					    0x40 | (w << 3) | rxb, ll, regs, 2);
++	startVectorRegisters(code, insn, insn_size, row, prefix);
++	char *out = insn->op_str;
++	if (row->immediate) {
++		*out++ = '$';
++		out = writeUnsignedImmediate(out, code[prefix + 2]);
++		memcpy(out, ", ", 2);
++		out += 2;
++	}
++	for (unsigned n = reg_count; n; --n) {
++		*out++ = '%';
++		out = writeVectorRegister(out, n == 1 ? first_ll : ll, regs[n - 1]);
++		if (n > 1) {
++			memcpy(out, ", ", 2);
++			out += 2;
++		}
+ 	}
+-	const unsigned plan = vex_register_plans[map - 1][code[prefix]];
+-	const unsigned index = vex_register_widths[plan][w * 2 + ll];
+-	if (!index)
++	if (insn->detail) {
++		cs_x86 *x = startVectorRegisterDetail(code, insn, row, prefix, rex, reg_count);
++		for (unsigned i = 0; i < reg_count; ++i) {
++			const unsigned width = i ? ll : first_ll;
++			const struct X86SimpleRegister *reg = &vector_register_tokens[width][regs[i]];
++			setVectorRegisterOperand(&x->operands[x->op_count - 1 - i],
++						 reg, width, row->access[i]);
++		}
++		if (row->immediate) {
++			cs_x86_op *imm = &x->operands[0];
++			imm->type = X86_OP_IMM;
++			imm->imm = code[prefix + 2];
++			imm->access = (cs_ac_type)row->access[reg_count];
++			imm->size = 1;
++			x->encoding.imm_offset = (uint8_t)(prefix + 2);
++			x->encoding.imm_size = 1;
++		}
++	}
++	return true;
++}
++
++#define X86_VEX_REGISTER_PLAN writeAttVexRegisterOutput
++#define X86_WRITE_VEX_REGISTERS writeAttVectorRegisters
++#include "X86VexRegisterPlanImpl.h"
++#undef X86_WRITE_VEX_REGISTERS
++#undef X86_VEX_REGISTER_PLAN
++
++bool X86_tryAttVexOutput(cs_struct *handle, const uint8_t *code, size_t size,
++			 cs_insn *insn, uint16_t *insn_size)
++{
++	const bool wide = handle->mode == CS_MODE_64;
++	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
++	if (size < prefix + 2 || code[prefix + 1] < 0xc0)
+ 		return false;
+-	const struct VectorOutputRow *row = &vex_register_rows[index];
+-	if (size < prefix + 2 + row->immediate)
++	/* In 32-bit mode these rows use only low vector registers, with W clear. */
++	if (!wide && (prefix == 2 ? (code[1] & 0xc0) != 0xc0 :
++			(code[1] & 0xe0) != 0xe0 || (code[2] & 0xc0) != 0x40))
+ 		return false;
+-	const unsigned regs[] = { ((modrm >> 3) & 7) | ((rxb & 4) << 1),
+-				  (~flags >> 3) & 15,
+-				  (modrm & 7) | ((rxb & 1) << 3) };
+-	return writeVectorRegisters(code, insn, insn_size, row, prefix, ll,
+-				    0x40 | (w << 3) | rxb, ll, regs, 3);
++	if (X86_OUTPUT_UNSUPPORTED_FOR(handle, !wide && handle->mode != CS_MODE_32,
++				       handle->syntax != CS_OPT_SYNTAX_ATT,
++				       X86_ATT_printInst))
++		return false;
++	if (!writeAttVexRegisterOutput(code, size, insn, insn_size, prefix))
++		return false;
++	if (!wide && insn->detail) {
++		insn->detail->x86.rex = 0;
++		insn->detail->x86.addr_size = 4;
++	}
++	return true;
+ }
++#endif
+ 
+ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 			   uint16_t *insn_size,
+diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
+index 78aa02ca7b367f619329547aec6bfe2b768c3a0b..9bd3f688fe3535234125758565c2fc3de5007ca9 100644
+--- a/arch/X86/X86VectorRegisterOutput.h
++++ b/arch/X86/X86VectorRegisterOutput.h
+@@ -33,12 +33,9 @@ static inline void setVectorRegisterOperand(cs_x86_op *op,
+ }
  #endif
  
--  if (MI->csh->detail_opt)
-+  if (detail_is_set(MI))
-     add_literal_operands(MI, opcode);
- 
-   // Fragment 0 encoded into 2 bits for 4 unique commands.
-@@ -561,7 +561,7 @@ static void printInstruction(MCInst *MI, SStream *O, MCRegisterInfo *MRI)
-     // SETEV_1r, SETV_1r
-     SStream_concat0(O, "], r11"); 
-     set_mem_access(MI, false, 0);
--    if (MI->csh->detail_opt)
-+    if (detail_is_set(MI))
-       add_literal_register(MI, XCORE_REG_R11);
-     return;
-     break;
-diff --git a/arch/XCore/XCoreInstPrinter.c b/arch/XCore/XCoreInstPrinter.c
-index 30f60aff06cdadb7728d844ead9fbbb79f1dc6ef..71c71a2bafcc01dad05c7a5011ae83b1f43acdbf 100644
---- a/arch/XCore/XCoreInstPrinter.c
-+++ b/arch/XCore/XCoreInstPrinter.c
-@@ -26,6 +26,7 @@
- #include "../../SStream.h"
- #include "../../MCRegisterInfo.h"
- #include "../../MathExtras.h"
-+#include "../../Mapping.h"
- #include "XCoreMapping.h"
- 
- #define GET_INSTRINFO_ENUM
-@@ -35,7 +36,7 @@ static const char *getRegisterName(unsigned RegNo);
- 
- static void set_mem_access(MCInst *MI, bool status, int reg)
+-static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+-				 uint16_t *insn_size,
+-				 const struct VectorOutputRow *row,
+-				 unsigned prefix, unsigned ll, unsigned rex,
+-				 unsigned first_ll, const unsigned *regs,
+-				 unsigned reg_count)
++static inline void startVectorRegisters(const uint8_t *code, cs_insn *insn,
++		uint16_t *insn_size, const struct VectorOutputRow *row,
++		unsigned prefix)
  {
--	if (!MI->csh->detail_opt)
-+	if (!detail_is_set(MI))
- 		return;
- 
- 	cs_xcore *detail = &MI->flat_insn->detail->xcore;
-@@ -119,7 +120,7 @@ static void _printOperand(MCInst *MI, MCOperand *MO, SStream *O)
- 		reg = MCOperand_getReg(MO);
- 		SStream_concat0(O, getRegisterName(reg));
- 
--		if (MI->csh->detail_opt) {
-+		if (detail_is_set(MI)) {
- 			if (MI->csh->doing_mem) {
- 				if (MI->flat_insn->detail->xcore
- 					    .operands[MI->flat_insn->detail
-@@ -171,7 +172,7 @@ static void _printOperand(MCInst *MI, MCOperand *MO, SStream *O)
- 				printInt32(O, Imm);
- 		}
- 
--		if (MI->csh->detail_opt) {
-+		if (detail_is_set(MI)) {
- 			if (MI->csh->doing_mem) {
- 				MI->flat_insn->detail->xcore
- 					.operands[MI->flat_insn->detail->xcore
-diff --git a/arch/XCore/XCoreMapping.c b/arch/XCore/XCoreMapping.c
-index 013222d7f702dc4317111f2ff1818956fbd42512..dfe7bc34651eba4a2071aeffeb599f48a3b11e46 100644
---- a/arch/XCore/XCoreMapping.c
-+++ b/arch/XCore/XCoreMapping.c
-@@ -91,7 +91,7 @@ void XCore_get_insn_id(cs_struct *h, cs_insn *insn, unsigned int id)
- 		const insn_map *row = &insns[h->insn_cache[opcode]];
- 		insn->id = row->mapid;
- 
--		if (h->detail_opt) {
-+		if (RECORD_HAS_DETAIL(h, insn)) {
- #ifndef CAPSTONE_DIET
- 			memcpy(insn->detail->regs_read, row->regs_use,
- 			       sizeof(row->regs_use));
+ 	const unsigned len = prefix + 2 + row->immediate;
+ 	*insn_size = insn->size = (uint16_t)len;
+@@ -47,6 +44,34 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
++}
++
++static inline cs_x86 *startVectorRegisterDetail(const uint8_t *code, cs_insn *insn,
++		const struct VectorOutputRow *row, unsigned prefix, unsigned rex,
++		unsigned reg_count)
++{
++	cs_detail *d = insn->detail;
++	memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++	memcpy(d->groups, row->groups, sizeof(row->groups));
++	d->groups_count = row->group_count;
++	cs_x86 *x = &d->x86;
++	memcpy(x->opcode, code, prefix);
++	x->addr_size = 8;
++	x->rex = (uint8_t)rex;
++	x->modrm = code[prefix + 1];
++	x->encoding.modrm_offset = (uint8_t)(prefix + 1);
++	x->op_count = (uint8_t)(reg_count + row->immediate);
++	return x;
++}
++
++static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
++				 uint16_t *insn_size,
++				 const struct VectorOutputRow *row,
++				 unsigned prefix, unsigned ll, unsigned rex,
++				 unsigned first_ll, const unsigned *regs,
++				 unsigned reg_count)
++{
++	startVectorRegisters(code, insn, insn_size, row, prefix);
+ #ifdef X86_VECTOR_REGISTER_TOKENS
+ 	/* Every admitted row has two registers and may have a third. */
+ 	const struct X86SimpleRegister *bank = vector_register_tokens[ll];
+@@ -83,17 +108,7 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	}
+ #endif
+ 	if (insn->detail) {
+-		cs_detail *d = insn->detail;
+-		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+-		memcpy(d->groups, row->groups, sizeof(row->groups));
+-		d->groups_count = row->group_count;
+-		cs_x86 *x = &d->x86;
+-		memcpy(x->opcode, code, prefix);
+-		x->addr_size = 8;
+-		x->rex = (uint8_t)rex;
+-		x->modrm = code[prefix + 1];
+-		x->encoding.modrm_offset = (uint8_t)(prefix + 1);
+-		x->op_count = (uint8_t)(reg_count + row->immediate);
++		cs_x86 *x = startVectorRegisterDetail(code, insn, row, prefix, rex, reg_count);
+ #ifdef X86_VECTOR_REGISTER_TOKENS
+ 		setVectorRegisterOperand(&x->operands[0], first, first_ll, row->access[0]);
+ 		setVectorRegisterOperand(&x->operands[1], second, ll, row->access[1]);
+diff --git a/arch/X86/X86VexRegisterPlanImpl.h b/arch/X86/X86VexRegisterPlanImpl.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad22bd975897ec75c1cce9311ed7c56b0d002bf5
+--- /dev/null
++++ b/arch/X86/X86VexRegisterPlanImpl.h
+@@ -0,0 +1,42 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++/* The VEX register plan supplies the public fields for vvvv register operands.
++ * Memory forms and unsupported vector widths fall back before any output. */
++static bool X86_VEX_REGISTER_PLAN(const uint8_t *code, size_t size,
++				   cs_insn *insn, uint16_t *insn_size,
++				   unsigned prefix)
++{
++	const unsigned flags = code[prefix - 1];
++	const unsigned map = prefix == 2 ? 1 : code[1] & 31;
++	if ((flags & 3) != 1 || !map || map > 3)
++		return false;
++	const unsigned ll = (flags >> 2) & 1;
++	const unsigned w = prefix == 3 && (flags & 0x80);
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 2 ? 4 : 7);
++	const unsigned modrm = code[prefix + 1];
++	const unsigned opcode = code[prefix];
++	if (map == 1 && opcode >= 0x71 && opcode <= 0x73) {
++		unsigned index = vex_shift_plans[opcode - 0x71]
++						[(modrm >> 3) & 7][w * 2 + ll];
++		if (!index || size < prefix + 3)
++			return false;
++		const unsigned regs[] = { (~flags >> 3) & 15,
++					  (modrm & 7) | ((rxb & 1) << 3) };
++		return X86_WRITE_VEX_REGISTERS(code, insn, insn_size,
++					    &vex_shift_rows[index], prefix, ll,
++					    0x40 | (w << 3) | rxb, ll, regs, 2);
++	}
++	const unsigned plan = vex_register_plans[map - 1][code[prefix]];
++	const unsigned index = vex_register_widths[plan][w * 2 + ll];
++	if (!index)
++		return false;
++	const struct VectorOutputRow *row = &vex_register_rows[index];
++	if (size < prefix + 2 + row->immediate)
++		return false;
++	const unsigned regs[] = { ((modrm >> 3) & 7) | ((rxb & 4) << 1),
++				  (~flags >> 3) & 15,
++				  (modrm & 7) | ((rxb & 1) << 3) };
++	return X86_WRITE_VEX_REGISTERS(code, insn, insn_size, row, prefix, ll,
++				    0x40 | (w << 3) | rxb, ll, regs, 3);
++}
 diff --git a/cs.c b/cs.c
-index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..5ac0a4c94011986a27b2aebb2e489a3e7df67991 100644
+index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..7b92d2c3b3de33e3d965f9ef1e69a4983b126636 100644
 --- a/cs.c
 +++ b/cs.c
 @@ -856,7 +856,7 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
@@ -1144,7 +1346,7 @@ index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..5ac0a4c94011986a27b2aebb2e489a3e
  /* The public iterator uses the same output route until an option changes.
   * The record reader owns operand checks and the iterator owns cursor updates. */
  static void select_iter_record(cs_struct *handle)
-@@ -994,6 +994,11 @@ static void select_iter_record(cs_struct *handle)
+@@ -994,11 +994,23 @@ static void select_iter_record(cs_struct *handle)
  		handle->iter_record = CS_ITER_SCAN;
  	} else if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
  		   handle->syntax == CS_OPT_SYNTAX_INTEL) {
@@ -1156,7 +1358,19 @@ index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..5ac0a4c94011986a27b2aebb2e489a3e
  		if (handle->mode == CS_MODE_32)
  			handle->iter_record = CS_ITER_INTEL32;
  		else if (handle->mode == CS_MODE_64)
-@@ -1154,7 +1159,7 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 			handle->iter_record = CS_ITER_INTEL64;
+ 	}
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++	else if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
++		 !handle->skipdata && handle->syntax == CS_OPT_SYNTAX_ATT &&
++		 (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64)) {
++		handle->iter_record = CS_ITER_ATT;
++	}
++#endif
+ }
+ #endif
+ 
+@@ -1154,7 +1166,7 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
  	MCInst mci;
  #ifdef CAPSTONE_HAS_X86
  	if (handle->arch == CS_ARCH_X86) {
@@ -1165,7 +1379,7 @@ index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..5ac0a4c94011986a27b2aebb2e489a3e
  		if (request == CS_RECORD_PUBLIC_ITER && !handle->no_text) {
  			if (handle->mode == CS_MODE_32)
  				return X86_decodeFixedRecord32(handle, code, size,
-@@ -1467,6 +1472,9 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
+@@ -1467,6 +1479,9 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
  
  	case CS_OPT_SKIPDATA:
  		handle->skipdata = (value == CS_OPT_ON);
@@ -1175,7 +1389,7 @@ index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..5ac0a4c94011986a27b2aebb2e489a3e
  		if (handle->skipdata) {
  			if (handle->skipdata_size == 0) {
  				// set the default skipdata size
-@@ -1574,7 +1582,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
+@@ -1574,7 +1589,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
  		return CS_ERR_ARCH;
  
  	const cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
@@ -1185,7 +1399,7 @@ index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..5ac0a4c94011986a27b2aebb2e489a3e
  		select_iter_record(handle);
  #endif
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index c06da70532ece0bfcd20d9dee53b8e35431445a3..c379ad22b82e190122c473ddae400713efbfe6c6 100644
+index c06da70532ece0bfcd20d9dee53b8e35431445a3..2622e9409a8db14da7839492fa07118ea055fffb 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
 @@ -29,7 +29,7 @@ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
@@ -1197,7 +1411,7 @@ index c06da70532ece0bfcd20d9dee53b8e35431445a3..c379ad22b82e190122c473ddae400713
  typedef uint8_t cs_record_request;
  enum { CS_RECORD_PUBLIC_ITER = 2 };
  #else
-@@ -230,7 +230,15 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+@@ -230,10 +230,28 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
  #endif
  
  #ifdef CS_PUBLIC_ITER_SELECT
@@ -1214,11 +1428,24 @@ index c06da70532ece0bfcd20d9dee53b8e35431445a3..c379ad22b82e190122c473ddae400713
  	case CS_ITER_SCAN:
  		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
  		break;
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++	case CS_ITER_ATT:
++		if ((**code & 0xfe) == 0xc4)
++			r = X86_tryAttVexOutput(handle, *code, *size, insn, &insn_size);
++		else
++			r = X86_tryAttScalarOutput(handle, *code, *size, insn, &insn_size);
++		if (!r)
++			r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
++		break;
++#endif
+ 	case CS_ITER_INTEL32:
+ 		r = X86_decodeFixedRecord32(handle, *code, *size, insn, &insn_size);
+ 		break;
 diff --git a/cs_priv.h b/cs_priv.h
-index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..f9846957afe9cff77698ac38980bd6dfe3208091 100644
+index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..7337b810ff61239d0bafd6b29c7b560087fec840 100644
 --- a/cs_priv.h
 +++ b/cs_priv.h
-@@ -108,10 +108,11 @@ typedef struct insn_map {
+@@ -108,11 +108,17 @@ typedef struct insn_map {
  #endif
  } insn_map;
  
@@ -1228,11 +1455,18 @@ index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..f9846957afe9cff77698ac38980bd6df
  	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
  	!defined(_WIN32_WCE)
 -#define CS_X86_SHARED_ITERATOR
+-enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
 +#define CS_X86_SELECTED_ITERATOR
- enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
++enum {
++	CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64,
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++	CS_ITER_ATT,
++#endif
++};
  #endif
  
-@@ -149,7 +150,7 @@ struct cs_struct {
+ struct cs_struct {
+@@ -149,7 +155,7 @@ struct cs_struct {
  	bool no_text; // CS_OPT_TEXT is off: instructions are not printed
  	bool skipdata; // set this to True if we skip data when disassembling
  	uint8_t skipdata_size; // how many bytes to skip
@@ -1241,18 +1475,6 @@ index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..f9846957afe9cff77698ac38980bd6df
  	uint8_t iter_record;
  #endif
  	cs_opt_skipdata skipdata_setup; // user-defined skipdata setup
-diff --git a/include/capstone/capstone.h b/include/capstone/capstone.h
-index 80f8ce9e9bfa8f81c09d2f4b2885124753ddf016..23d3d58b2093a59f2fef48b0fde6a4cbd1d12392 100644
---- a/include/capstone/capstone.h
-+++ b/include/capstone/capstone.h
-@@ -898,6 +898,7 @@ void CAPSTONE_API cs_free(cs_insn *insn, size_t count);
- 
- /**
-  Allocate memory for 1 instruction to be used by cs_disasm_iter().
-+ Enable CS_OPT_DETAIL before this call to allocate storage for operand details.
- 
-  @handle: handle returned by cs_open()
- 
 diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
 index 85412678760b67527135477d685ff36d15aceb04..d1c7cf75bc8c3fdf7645e964ee48b5fccea0a26a 100644
 --- a/suite/synctools/x86_operand_specializations.py
@@ -1278,81 +1500,66 @@ index 85412678760b67527135477d685ff36d15aceb04..d1c7cf75bc8c3fdf7645e964ee48b5fc
  
  
  def emit_terminal(suffix):
+diff --git a/tests/MC/X86/x86_64-imm-widths.s.yaml b/tests/MC/X86/x86_64-imm-widths.s.yaml
+index d88cee52cb8a6fef8bd00af77c96c6937830f5c6..7876f776277813bf9a4f4dfc2e0c9d27ec9e5371 100644
+--- a/tests/MC/X86/x86_64-imm-widths.s.yaml
++++ b/tests/MC/X86/x86_64-imm-widths.s.yaml
+@@ -233,3 +233,21 @@ test_cases:
+       insns:
+         -
+           asm_text: "addq $0xFFFFFFFFFFFFFF00, %rax"
++  -
++    input:
++      bytes: [ 0xe4, 0xab ]
++      arch: "CS_ARCH_X86"
++      options: [ "CS_OPT_SYNTAX_ATT", "CS_MODE_64" ]
++    expected:
++      insns:
++        -
++          asm_text: "inb $0xab, %al"
++  -
++    input:
++      bytes: [ 0xc2, 0xcd, 0xab ]
++      arch: "CS_ARCH_X86"
++      options: [ "CS_OPT_SYNTAX_ATT", "CS_MODE_64" ]
++    expected:
++      insns:
++        -
++          asm_text: "retq $0xabcd"
 diff --git a/tests/unit/detail_option.c b/tests/unit/detail_option.c
-index 35c125d6dfe04059b787471ae2a2b25487f67aa8..e6dd23ffaf900a48b3f5deb3f6338f4ac0c76a44 100644
+index 6c4e953057f10a072bd03077d5b76bfd0838a714..e6dd23ffaf900a48b3f5deb3f6338f4ac0c76a44 100644
 --- a/tests/unit/detail_option.c
 +++ b/tests/unit/detail_option.c
-@@ -80,6 +80,60 @@ static bool test_iter(cs_arch arch, cs_mode mode, const uint8_t *insn_code,
- 	return success;
- }
- 
-+/* Enabling detail after allocation leaves a text-only cache owned by the
-+ * caller. It can still receive each decoded instruction and advance normally. */
-+static bool test_cache_allocated_without_detail(cs_arch arch, cs_mode mode,
+@@ -83,6 +83,7 @@ static bool test_iter(cs_arch arch, cs_mode mode, const uint8_t *insn_code,
+ /* Enabling detail after allocation leaves a text-only cache owned by the
+  * caller. It can still receive each decoded instruction and advance normally. */
+ static bool test_cache_allocated_without_detail(cs_arch arch, cs_mode mode,
 +						cs_opt_value syntax,
-+						const uint8_t *input,
-+						size_t size)
-+{
-+	csh handle = 0;
-+	if (!cs_support(arch))
-+		return true;
-+	if (cs_open(arch, mode, &handle) != CS_ERR_OK)
-+		return false;
+ 						const uint8_t *input,
+ 						size_t size)
+ {
+@@ -91,6 +92,11 @@ static bool test_cache_allocated_without_detail(cs_arch arch, cs_mode mode,
+ 		return true;
+ 	if (cs_open(arch, mode, &handle) != CS_ERR_OK)
+ 		return false;
 +	if (arch == CS_ARCH_X86 &&
 +	    cs_option(handle, CS_OPT_SYNTAX, syntax) != CS_ERR_OK) {
 +		cs_close(&handle);
 +		return syntax == CS_OPT_SYNTAX_ATT;
 +	}
-+	cs_insn *plain = cs_malloc(handle);
-+	cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON);
-+	cs_insn *full = cs_malloc(handle);
-+	bool ok = check(plain && !plain->detail && full && full->detail,
-+			"allocate both iterator views");
-+	const uint8_t *a = input, *b = input;
-+	size_t na = size, nb = na;
-+	uint64_t ia = 0x1000, ib = ia;
-+	while (ok && nb) {
-+		ok = check(cs_disasm_iter(handle, &b, &nb, &ib, full) &&
-+				   cs_disasm_iter(handle, &a, &na, &ia,
-+						  plain) &&
-+				   a == b && na == nb && ia == ib &&
-+				   !plain->detail &&
-+				   plain->address == full->address &&
-+				   plain->id == full->id &&
-+				   plain->size == full->size &&
-+				   plain->is_alias == full->is_alias &&
-+				   plain->alias_id == full->alias_id &&
-+				   plain->usesAliasDetails == full->usesAliasDetails &&
-+				   !memcmp(plain->bytes, full->bytes,
-+					   plain->size) &&
-+				   !strcmp(plain->mnemonic, full->mnemonic) &&
-+				   !strcmp(plain->op_str, full->op_str),
-+			   "detail option with a text-only iterator cache");
-+	}
-+	if (!ok)
-+		fprintf(stderr, "cache mismatch for arch %u, mode %u at byte %zu\n",
-+			(unsigned)arch, (unsigned)mode, size - nb);
-+	if (full)
-+		cs_free(full, 1);
-+	if (plain)
-+		cs_free(plain, 1);
-+	cs_close(&handle);
-+	return ok;
-+}
-+
- typedef struct {
- 	cs_insn *insn;
- 	cs_detail *expected, *alternate;
-@@ -335,6 +389,34 @@ int main(void)
+ 	cs_insn *plain = cs_malloc(handle);
+ 	cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON);
+ 	cs_insn *full = cs_malloc(handle);
+@@ -383,15 +389,34 @@ int main(void)
  	cs_close(&handle);
  
  	success &= test_iter(CS_ARCH_X86, CS_MODE_64, code, sizeof(code));
 +	static const uint8_t mov_add_ret[] = { 0x8b, 0x43, 0x10,
 +					       0x01, 0xd0, 0xc3 };
 +	static const uint8_t riscv_add[] = { 0x33, 0x85, 0xc5, 0x00 };
-+	static const uint8_t evm_add[] = { 0x01 };
-+	static const uint8_t xcore_get[] = { 0xfe, 0x0f };
-+	static const uint8_t tms_add[] = { 0x01, 0xac, 0x88, 0x40 };
+ 	static const uint8_t evm_add[] = { 0x01 };
+ 	static const uint8_t xcore_get[] = { 0xfe, 0x0f };
+ 	static const uint8_t tms_add[] = { 0x01, 0xac, 0x88, 0x40 };
 +	success &= test_cache_allocated_without_detail(CS_ARCH_X86, CS_MODE_32,
 +						       CS_OPT_SYNTAX_INTEL,
 +						       mov_add_ret,
@@ -1364,15 +1571,18 @@ index 35c125d6dfe04059b787471ae2a2b25487f67aa8..e6dd23ffaf900a48b3f5deb3f6338f4a
 +	success &= test_cache_allocated_without_detail(
 +		CS_ARCH_RISCV, CS_MODE_RISCV64, CS_OPT_SYNTAX_DEFAULT,
 +		riscv_add, sizeof(riscv_add));
-+	success &= test_cache_allocated_without_detail(CS_ARCH_EVM, 0,
+ 	success &= test_cache_allocated_without_detail(CS_ARCH_EVM, 0,
+-						       evm_add, sizeof(evm_add));
 +						       CS_OPT_SYNTAX_DEFAULT,
 +						       evm_add,
 +						       sizeof(evm_add));
-+	success &= test_cache_allocated_without_detail(CS_ARCH_XCORE, 0,
+ 	success &= test_cache_allocated_without_detail(CS_ARCH_XCORE, 0,
+-						       xcore_get, sizeof(xcore_get));
 +						       CS_OPT_SYNTAX_DEFAULT,
 +						       xcore_get,
 +						       sizeof(xcore_get));
-+	success &= test_cache_allocated_without_detail(
+ 	success &= test_cache_allocated_without_detail(
+-		CS_ARCH_TMS320C64X, CS_MODE_BIG_ENDIAN, tms_add, sizeof(tms_add));
 +		CS_ARCH_TMS320C64X, CS_MODE_BIG_ENDIAN, CS_OPT_SYNTAX_DEFAULT,
 +		tms_add, sizeof(tms_add));
  	success &= test_iter(CS_ARCH_AARCH64, CS_MODE_ARM, aarch64_code,
@@ -1489,3 +1699,67 @@ index fb2466a0682d0640ee1bcd985d5b511573e3db88..06a368b34a645ffcf990138411a8b9dc
  	for (size_t m = 0; m < sizeof(modes) / sizeof(modes[0]); ++m)
  		for (size_t s = 0; s < sizeof(syntaxes) / sizeof(syntaxes[0]);
  		     ++s)
+diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
+index e5cd938e540485b186a95762d4d4d1b5dd6d47da..4ad18f1d015e8a31e4be6a25ab04c1a9d0d281ca 100644
+--- a/tests/unit/x86_simple_output.c
++++ b/tests/unit/x86_simple_output.c
+@@ -1711,6 +1711,39 @@ static bool check_group1_memory_immediates(csh handles[2])
+ 	return true;
+ }
+ 
++/* The unrelated custom mnemonic on the reference handle keeps the full printer
++ * active. Both sides enter through the public iterator as options change. */
++static bool check_public_att(csh handles[2])
++{
++	static const struct {
++		uint8_t size, code[8];
++	} cases[] = {
++		{ 2, { 0x88, 0xe0 } }, { 3, { 0x40, 0x88, 0xe0 } },
++		{ 3, { 0x4d, 0x01, 0xe1 } }, { 4, { 0x8b, 0x44, 0x8b, 0xf8 } },
++		{ 7, { 0x48, 0x8d, 0x05, 0x00, 0x00, 0x00, 0x80 } },
++		{ 4, { 0xc5, 0xf1, 0xef, 0xc2 } },
++	};
++	const cs_opt_value syntax[] = { CS_OPT_SYNTAX_ATT, CS_OPT_SYNTAX_INTEL,
++					CS_OPT_SYNTAX_ATT };
++	for (size_t s = 0; s < sizeof(syntax) / sizeof(syntax[0]); ++s) {
++		for (unsigned i = 0; i < 2; ++i) {
++			cs_err error = cs_option(handles[i], CS_OPT_SYNTAX, syntax[s]);
++			if (s == 0 && error == CS_ERR_X86_ATT)
++				return true;
++			if (error || cs_option(handles[i], CS_OPT_DETAIL,
++					       s == 0 ? CS_OPT_OFF : CS_OPT_ON))
++				return false;
++		}
++		if (!check_branches(handles))
++			return false;
++		for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i)
++			for (size_t n = 1; n <= cases[i].size; ++n)
++				if (!compare_at(handles, cases[i].code, n, 0x5a, 0xfffffffe))
++					return false;
++	}
++	return true;
++}
++
+ static bool check_mode(cs_mode mode)
+ {
+ 	csh handles[2] = { 0 };
+@@ -1721,6 +1754,10 @@ static bool check_mode(cs_mode mode)
+ 	cs_opt_mnem ordinary = { X86_INS_UD2, "ud2" };
+ 	if (cs_option(handles[1], CS_OPT_MNEMONIC, (size_t)&ordinary))
+ 		goto done;
++	if (private_iter == cs_disasm_iter) {
++		ok = check_public_att(handles);
++		goto done;
++	}
+ 	for (unsigned detail = 0; detail < 2; ++detail) {
+ 		for (unsigned side = 0; side < 2; ++side)
+ 			if (cs_option(handles[side], CS_OPT_DETAIL,
+@@ -1822,5 +1859,8 @@ int main(void)
+ 	if (!check_mode(CS_MODE_32) || !check_mode(CS_MODE_64))
+ 		return 1;
+ 	private_iter = X86_disasmIter;
++	if (!check_mode(CS_MODE_32) || !check_mode(CS_MODE_64))
++		return 1;
++	private_iter = cs_disasm_iter;
+ 	return check_mode(CS_MODE_32) && check_mode(CS_MODE_64) ? 0 : 1;
+ }

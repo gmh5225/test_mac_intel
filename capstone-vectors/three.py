@@ -26,7 +26,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='entry':reference=objs
         if tag=='records':
             changed=sorted(s for s in objs if objs[s]!=reference.get(s))
-            assert {'X86BatchScan.c.o','cs.c.o','X86DisassemblerDecoder.c.o'}<=set(changed),changed
+            assert {'X86BatchScan.c.o','X86DisassemblerDecoder.c.o'}==set(changed),changed
         target=w/('score-'+tag);run('clang++',w/'controlled-driver.o',w/'control.o',lib,ice_lib,*flags,'-o',target);shutil.copyfile(target,w/(target.name+'-copy'))
         if tag!='base':
             run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))

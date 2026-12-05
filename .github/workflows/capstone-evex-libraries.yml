@@ -1,7 +1,7 @@
-name: Measure a single option-selected scan width with current iterator cache correctness, Intel fixed record output and real firmware, PE32 and SIMD inputs
+name: Measure one public options switch beside the scan tables with no second public entry for formatted instructions and full real PE32 and SIMD controls
 on:
   push:
-    branches: [codex/scan-width-and-records]
+    branches: [codex/unified-scan-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scan-width-and-records-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: unified-scan-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
