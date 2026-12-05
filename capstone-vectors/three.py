@@ -20,14 +20,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     assert 'gas_example=add' in smoke and '1 passed' in smoke
     run('cargo','build','--locked','--release',cwd=adapter);bins['att']=adapter/'target/release/libiced_compare.a'
     compare={'intel':r/'intel-equivalence.cpp','att':r/'address-compare.cpp'}
+    from call_cost import measured_source, cost
     frozen={};ids={}
     def identity(f):return [f.stat().st_ino,f.stat().st_size,sha(f)]
     for dialect,archive in bins.items():
-        only=r/('intel-only.cpp' if dialect=='intel' else 'gas-only.cpp')
+        only=measured_source(r,w,'intel-only.cpp' if dialect=='intel' else 'gas-only.cpp')
         f=w/('iced-'+dialect);run('clang++','-O3','-DNDEBUG','-std=c++17',only,archive,*flags,'-o',f);f.chmod(0o555)
         syms=get('nm','--defined-only',f);assert ' iced_run' in syms and ' cs_disasm_iter' not in syms and ' cs_open' not in syms
         frozen[dialect]=f;ids[dialect]=identity(f)
-        run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/(dialect+'-driver.cpp'),'-o',w/(dialect+'.o'))
+        run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',measured_source(r,w,dialect+'-driver.cpp'),'-o',w/(dialect+'.o'))
         run('clang++','-O2','-std=c++17','-I',base/'include',compare[dialect],'-ldl','-o',w/('compare-'+dialect))
     data=w/'libjpeg-pe32.text';boundary={};records={};hits={};members={};all_hits={}
     for tag,node in spec.items():
@@ -41,10 +42,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('archive-'+tag,dict(archive=sha(lib),objects=objects))
         if tag=='base':base_objects=objects
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
-        if tag in ('entry','att'):
-            g=w/'generator';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools/x86_vector_output.cpp',lib,'-lm','-o',g)
-            opt,tbl=('--vex32-memory','X86GenVex32MemoryOutput.inc') if tag=='entry' else ('--att-vex-memory','X86GenAttVexMemory.inc')
-            assert sp.check_output([g,opt])==(base/'arch/X86'/tbl).read_bytes()
+        unit=w/'cache-unit';run('clang','-O2','-std=c11','-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',unit);run(unit)
+        seq=w/'transitions';run('clang','-std=c11','-O2','-I',base/'include',r/'transitions.c',lib,'-lm','-o',seq)
+        assert [list(map(int,l.split())) for l in get(seq).splitlines()]==rd(r/'transition-oracle.json')
+        expected={'X86_readIntelRecord32','X86_readIntelRecord64'}
+        symbols={l.split()[-1] for l in get('nm','--defined-only',lib).splitlines() if len(l.split())==3}
+        assert expected.intersection(symbols)==(expected if tag=='records' else set()),(tag,expected.intersection(symbols))
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():
@@ -56,25 +59,39 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
         for dialect in bins:
             exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-    domains={}
-    for name,first,last in [('intel','base','entry'),('public','cursor','records'),('att','att_entry','att')]:
-        exe=w/('guard-'+name)
-        run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/('guard-'+name+'.cpp'),'-ldl','-o',exe)
-        domains[name]=list(map(int,get(exe,w/(first+'.so'),w/(last+'.so')).split()))
-        assert domains[name]==rd(r/'domains.json')[name],(name,domains[name])
-    save('domain-results',domains)
+    domains={};callbacks={};compare=w/'guard'
+    run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/'intel-equivalence.cpp','-ldl','-o',compare)
+    cb=w/'callbacks';run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/'callback.cpp','-ldl','-o',cb)
+    for k in ('entry','records'):
+        domains[k]=list(map(int,get(compare,w/'base.so',w/(k+'.so')).split()))
+        callbacks[k]=json.loads(get(cb,w/'base.so',w/(k+'.so')))
+        assert domains[k]==rd(r/'guard-domain.json') and callbacks[k]['cases']==396
+    save('guards',domains);save('callbacks',callbacks)
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     indices={k:w/(k+'.tsv') for k in meta['sets']};times={}
     spans={k:(data,ix,'32') for k,ix in indices.items()}
     for extra in ('putty-32-0.85','jpeg-avx2-i386','libmvec-amd64'):
         _,buf,ix,bits=cases[extra+'/0'];spans[extra]=(buf,ix,bits)
 
+    profiles={}
+    for sample in ('putty-32-0.85','libjpeg-pe32-sse2'):
+        data_,ix,bits=spans[sample]
+        # Profile identical function ranges on the frozen source corpus.
+        tmp=w/'profile-subset.tsv';tmp.write_text('\n'.join(ix.read_text().splitlines()[:12])+'\n')
+        for mode in ('0','2'):
+            group={}
+            for stage in spec:
+                z=cost(w,[w/('intel-'+stage),'capstone',mode,'1',data_,tmp,bits])
+                z['top']=z.pop('functions')[:12];group[stage]=z
+            assert len({tuple(v['domain']) for v in group.values()})==1
+            profiles[sample+'/'+mode]=group
+    save('profiles',profiles)
     for dialect in bins:
         fx=FixedProgram(w,dialect,save,tuple(spec))
         for name,(buf,index,bits) in spans.items():
             for mode in ((0,1,2) if dialect=='intel' else (1,2)):
                 key=name+'/'+dialect+'/'+str(mode)
-                eligible=('base','entry','cursor','records') if dialect=='intel' else ('base','entry','att_entry','att')
+                eligible=tuple(spec)
                 comps=[s+'/'+engine for s in eligible for engine in ('capstone','private')]+['iced']
                 if dialect=='intel' and mode:comps.append('fast')
                 labels=[tag+c for tag in comps for c in ('','-copy')]

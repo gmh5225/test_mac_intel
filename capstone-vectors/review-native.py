@@ -13,25 +13,27 @@ def add(name,key,h,blocks,a,b):
     data.setdefault(name,{}).setdefault(key,{})[h]=dict(sign=signs[0] if len(set(signs))==1 else 0,median=round(statistics.median(med),3))
 for h in (p/'native').iterdir():
     q=rd(h/'complete.json');assert q['complete'] and q['source']==s and q['inputs']==frozen and rd(h/'cleanup.json')['removed']
-    assert rd(h/'domain-results.json')==rd(p/'domains.json') and rd(h/'riscv-domain.json')['records']==[11352864,2812704,6405120]
-    ar={k:rd(h/('archive-'+k+'.json')) for k in s};assert ar['base']['archive']==ident['hosts'][q['isa']]['archives']['base']
-    for a,b,expected in [('base','entry','X86Vex32Output.c.o'),('cursor','records','X86Vex32Output.c.o'),('att_entry','att','X86Vex32Output.c.o')]:
-        diff=[k for k in ar[a]['objects'] if ar[a]['objects'][k]!=ar[b]['objects'][k]];assert ar[a]['objects'].keys()==ar[b]['objects'].keys() and len(diff)==1,(a,b,diff)
-        assert diff==[expected],(a,b,diff)
+    assert all(v==rd(p/'guard-domain.json') for v in rd(h/'guards.json').values()) and all(v['callbacks']==542 for v in rd(h/'callbacks.json').values())
+    assert rd(h/'riscv-domain.json')['records']==[11352864,2812704,6405120]
+    ar={k:rd(h/('archive-'+k+'.json')) for k in s}
+    assert ar['base']['archive']==ident['hosts'][q['isa']]['archives']['base']
+    objs={k:sorted(o for o,v in ar[k]['objects'].items() if ar['base']['objects'].get(o)!=v) for k in s}
+    assert objs['entry']==['X86DisassemblerDecoder.c.o'] and {'cs.c.o','X86DisassemblerDecoder.c.o','X86Vex32Output.c.o','X86Sse64Output.c.o'}<=set(objs['records']),objs
+    q['members']=objs;q['profiles']={k:{t:z['per_record'] for t,z in row.items()} for k,row in rd(h/'profiles.json').items()}
     records=rd(h/'records.json');boundary=rd(h/'boundaries.json');assert all(records[k]==records['base'] and boundary[k]==boundary['base'] for k in s)
     hosts[h.name]=dict(q,cleanup=rd(h/'cleanup.json'),archives={k:v['archive'] for k,v in ar.items()})
     times=rd(h/'held-out-timings.json');assert len(times)==25
     for key,row in times.items():
         _,syntax,mode=key.split('/')
-        pairs=[('base','entry'),('cursor','records')] if syntax=='intel' else [('base','entry'),('att_entry','att')]
+        pairs=[('base','entry'),('base','records'),('entry','records')]
         for api in ('capstone','private'):
             for a,b in pairs:add(a+'/'+b+'/'+api,key,h.name,row['blocks'],a+'/'+api,b+'/'+api)
             for ref in (['iced','fast'] if syntax=='intel' and mode!='0' else ['iced']):
-                for stage in (['entry','records'] if syntax=='intel' else ['att']):
+                for stage in ('entry','records'):
                     add(ref+'/'+stage+'/'+api,key,h.name,row['blocks'],ref,stage+'/'+api)
     tt=rd(h/'public-timings.json');assert len(tt)==39
     for k,t in tt.items():
-        for a,b in [('base','entry'),('cursor','records'),('att_entry','att')]:add(a+'/'+b+'/control',k,h.name,t['blocks'],a,b)
+        for a,b in [('base','entry'),('base','records'),('entry','records')]:add(a+'/'+b+'/control',k,h.name,t['blocks'],a,b)
 out={}
 for isa in ('x86_64','aarch64'):
     hh=[n for n,v in hosts.items() if v['isa']==isa];assert len(hh)==2
