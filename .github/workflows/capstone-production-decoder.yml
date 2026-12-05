@@ -1,7 +1,7 @@
-name: Test the isolated i386 fallback and AT&T dialect dispatch separately in the source-built NeverD decoder across 28 real programs
+name: Compare separate AT&T records for clear and indirect operands against the isolated register writer in source-built NeverD on 28 real programs
 on:
   push:
-    branches: [codex/production-isolated-routes]
+    branches: [codex/product-dialect-finalists]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: beaff5487f31ce59b32acedb74c19cf73d735332
+          ref: 6ebbe6d7a70d749243b0ecb171a43096e0bf96c5
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: production-isolated-routes-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: product-dialect-finalists-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
