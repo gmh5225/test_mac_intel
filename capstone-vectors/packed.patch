@@ -1,3 +1,18 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 724cfb882cba1228c99f0835db15f8ca52edd2c7..03ea3eda604256278c65c21b3b707e4a4bc175d8 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1198,6 +1198,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
++        # PowerPC mapping only needs the public ID when there is no backing
++        # for detail. Use the same generated mapping rows as the PPC-only library.
++        set_property(SOURCE arch/PowerPC/PPCMapping.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_PPC_DEDICATED_MAPPING>")
+     endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
 diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
 index 4632fd7c636f1c8f7e40f3fc07a712f51779daa0..d7d23f3d229c455ed661fb725361e6302369e280 100644
 --- a/arch/RISCV/RISCVInstPrinter.c
