@@ -109,10 +109,10 @@ try:
         save('images',images)
         assert set(expected[stage])<=set(changed),(stage,changed)
         assert set(changed)==set(expected[stage]), (stage,changed)
-        if stage=='byte':context_objects=objects
-        if stage=='both':
+        if stage=='typed':context_objects=objects
+        if stage=='compact':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
-            assert incremental==['X86Vex32Output.c.o'];save('dispatch-objects',incremental)
+            assert incremental==['X86ATTRegisterOutput.c.o'];save('dispatch-objects',incremental)
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         for suffix in ('','-copy'):shutil.copy2(ref,w/('reference-'+stage+suffix))
         test=w/'cache-transitions'

@@ -1,64 +1,78 @@
 diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index 4fda2efd9e33f78d0e619ff02345b5e79b09cd87..eac2dc308ccf776747ec0cb6021b4ebe1cef4576 100644
+index 77354bd85d82c172ec7bf22bd101839db46b1dc6..711cdee357aa28590dd77ea55d0e77c63d8baaa7 100644
 --- a/arch/X86/X86ATTInstPrinter.c
 +++ b/arch/X86/X86ATTInstPrinter.c
-@@ -1056,7 +1056,7 @@ static void printRegName(SStream *OS, unsigned RegNo)
- 		}
- 	}
- #endif
--	SStream_concat(OS, "%%%s",
-+	X86_ATT_appendRegister(OS, "%%%s",
- 		       extension_name ? extension_name :
- 					getRegisterName(RegNo));
+@@ -585,9 +585,9 @@ static void printU8Imm(MCInst *MI, unsigned Op, SStream *O)
+ 	uint8_t val = MCOperand_getImm(MCInst_getOperand(MI, Op)) & 0xff;
+ 
+ 	if (val > HEX_THRESHOLD)
+-		SStream_concat(O, "$0x%x", val);
++		X86_ATT_appendU8(O, "$0x%x", (unsigned)val);
+ 	else
+-		SStream_concat(O, "$%" PRIu8, val);
++		X86_ATT_appendU8(O, "$%" PRIu8, (unsigned)val);
+ 
+ 	if (detail_is_set(MI)) {
+ 		MI->flat_insn->detail->x86
+diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
+index ed49922a6ef6a386deea3e76fc390df823db5744..2ab67317b0c4ba4abfb03d492a3c100b274393c2 100644
+--- a/arch/X86/X86ATTRegisterOutput.c
++++ b/arch/X86/X86ATTRegisterOutput.c
+@@ -1,10 +1,9 @@
+ /* Capstone Disassembly Engine */
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+-#ifdef __x86_64__
+ #include <stdarg.h>
+-#endif
+ #include "../../cs_priv.h"
++#include "../../utils.h"
+ #include "X86InstPrinterCommon.h"
+ 
+ #ifdef __ELF__
+@@ -54,3 +53,30 @@ void X86_ATT_appendAddress(SStream *stream, const char *format, uint64_t value)
+ 	else
+ 		SStream_concat_dec64(stream, value, false);
  }
-diff --git a/arch/X86/X86InstPrinterCommon.c b/arch/X86/X86InstPrinterCommon.c
-index 47c14d853c29947a50e4394961326809833c1530..80427b4aa20941a2534fbc3b5bc1f8e970243e04 100644
---- a/arch/X86/X86InstPrinterCommon.c
-+++ b/arch/X86/X86InstPrinterCommon.c
-@@ -297,3 +297,27 @@ void printRoundingControl(MCInst *MI, unsigned Op, SStream *O)
- 	}
- }
- #endif
 +
-+#if defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
-+	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE) && \
-+	!defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_ATT_DISABLE)
-+#if defined(__ELF__) && (defined(__GNUC__) || defined(__clang__))
-+__attribute__((section(".cs_x86_att_register_text")))
++#ifdef __ELF__
++__attribute__((section(".cs_x86_att_u8_text")))
 +#endif
-+void X86_ATT_appendRegister(SStream *stream, const char *format, const char *name)
++void X86_ATT_appendU8(SStream *stream, const char *format, unsigned value)
 +{
++	/* printU8Imm supplies the promoted unsigned byte and its original
++	 * format. Keep truncation, markup and custom output in SStream. */
 +	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
-+	    !(stream->markup_stream && stream->prefixed_by_markup)) {
-+		const size_t length = strlen(name);
-+		if (length < sizeof(stream->buffer) - 1 &&
-+		    stream->index < sizeof(stream->buffer) - length - 1) {
-+			char *out = stream->buffer + stream->index;
-+			*out = '%';
-+			memcpy(out + 1, name, length + 1);
-+			stream->index += length + 1;
-+			return;
++	    !(stream->markup_stream && stream->prefixed_by_markup) &&
++	    stream->index <= sizeof(stream->buffer) - sizeof("$0xff")) {
++		static const char digits[] = "0123456789abcdef";
++		char *out = stream->buffer + stream->index;
++		*out++ = '$';
++		if (value > HEX_THRESHOLD) {
++			memcpy(out, "0x", 2);
++			out += 2;
++			if (value >= 16)
++				*out++ = digits[value >> 4];
 +		}
++		*out++ = digits[value & 15];
++		*out = '\0';
++		stream->index = (size_t)(out - stream->buffer);
++		return;
 +	}
-+	SStream_concat(stream, format, name);
++	SStream_concat(stream, format, value);
 +}
-+#endif
 diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
-index 37b029597c9abeeb6e9d0680c224ed7689fae51c..76d09e4b55395a0183ec0ec45f3c416b9891181a 100644
+index 01025bdd0b14d0218c81f83f437349753e9a84d6..82dc5e88d5ada2ceb6c6e98d236adbf001e3460f 100644
 --- a/arch/X86/X86InstPrinterCommon.h
 +++ b/arch/X86/X86InstPrinterCommon.h
-@@ -9,6 +9,14 @@
+@@ -22,8 +22,10 @@ CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format
+ CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format,
+ 					     uint64_t value);
+ #endif
++CAPSTONE_INTERNAL void X86_ATT_appendU8(SStream *stream, const char *format, unsigned value);
+ #else
+ #define X86_ATT_appendRegister SStream_concat
++#define X86_ATT_appendU8 SStream_concat
+ #define X86_ATT_appendAddress SStream_concat
+ #endif
  
- #define CS_X86_MAXIMUM_OPERAND_SIZE 6
- 
-+#if defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
-+	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE) && \
-+	!defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_ATT_DISABLE)
-+void X86_ATT_appendRegister(SStream *stream, const char *format, const char *name);
-+#else
-+#define X86_ATT_appendRegister SStream_concat
-+#endif
-+
- static inline uint64_t X86_relativeBranchTarget(cs_mode mode, uint64_t address,
- 						uint16_t length,
- 						uint64_t displacement,

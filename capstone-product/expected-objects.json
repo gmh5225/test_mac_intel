@@ -5,13 +5,13 @@
       "X86ATTInstPrinter.c.o",
       "X86ATTRegisterOutput.c.o"
     ],
-    "absolute": [
-      "X86Vex32Output.c.o"
-    ],
-    "both": [
+    "typed": [
       "X86ATTInstPrinter.c.o",
-      "X86ATTRegisterOutput.c.o",
-      "X86Vex32Output.c.o"
+      "X86ATTRegisterOutput.c.o"
+    ],
+    "compact": [
+      "X86ATTInstPrinter.c.o",
+      "X86ATTRegisterOutput.c.o"
     ]
   },
   "aarch64": {
@@ -20,13 +20,13 @@
       "X86ATTInstPrinter.c.o",
       "X86ATTRegisterOutput.c.o"
     ],
-    "absolute": [
-      "X86Vex32Output.c.o"
-    ],
-    "both": [
+    "typed": [
       "X86ATTInstPrinter.c.o",
-      "X86ATTRegisterOutput.c.o",
-      "X86Vex32Output.c.o"
+      "X86ATTRegisterOutput.c.o"
+    ],
+    "compact": [
+      "X86ATTInstPrinter.c.o",
+      "X86ATTRegisterOutput.c.o"
     ]
   }
 }
