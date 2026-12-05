@@ -1,7 +1,7 @@
-name: Validate every decoded boundary and compare Intel, GAS and FastFormatter on 100 shipped PE32 SSE2 and AVX2 functions
+name: Attribute PE32 SSE2 and AVX2 formatter costs and count fallback encodings on the shipped Windows DLL
 on:
   push:
-    branches: [codex/pe32-vector-dll]
+    branches: [codex/pe32-sse-fallback]
 permissions:
   contents: read
 jobs:
@@ -11,9 +11,7 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -51,6 +49,7 @@ jobs:
         run: |
           rustup toolchain install 1.100.0 --profile minimal
           if ! command -v 7zz >/dev/null && ! command -v 7z >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y 7zip; fi
+          if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
           "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
           "$RUNNER_TEMP/capstone-elf-venv/bin/python" capstone-vectors/measure.py
@@ -59,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-vector-dll-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-sse-fallback-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
