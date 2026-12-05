@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index c6adc30999ae0c29615ff2d0285816c9292bbdf5..8af2a4ececb582b22339cdc926ba169acc6a6ba8 100644
+index 724cfb882cba1228c99f0835db15f8ca52edd2c7..34af3c1b0683d64e6e83e56d225234be5d714557 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1199,6 +1199,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
