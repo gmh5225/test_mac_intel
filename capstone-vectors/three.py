@@ -23,7 +23,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     package.unlink();assert hashlib.sha256(member).hexdigest()==q['file_sha256']
     pe=struct.unpack_from('<I',member,60)[0];n=struct.unpack_from('<H',member,pe+6)[0];beg=pe+24+struct.unpack_from('<H',member,pe+20)[0]
     hdr,=[k for k in range(beg,beg+n*40,40) if member[k:k+8].rstrip(b'\0')==b'.text']
-    size,_,_,at=struct.unpack_from('<IIII',member,hdr);binary=w/'python.text';binary.write_bytes(member[at:at+size]);assert sha(binary)==q['text_sha256'] and size==q['bytes']
+    size,_,_,at=struct.unpack_from('<IIII',member,hdr+8);binary=w/'python.text';binary.write_bytes(member[at:at+size]);assert sha(binary)==q['text_sha256'] and size==q['bytes']
     ix=w/'python.tsv';ix.write_text(f"0 {size} {q['base']}\n");sources['cpython-pe32']=(binary,ix,'32')
     foreign={};known=rd(r/'previous-inputs.json')
     for q in rd(r/'training.json'):
