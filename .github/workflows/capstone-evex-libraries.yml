@@ -1,7 +1,7 @@
-name: Validate live old iterator caches and time one detail snapshot per built-in Intel print against peripheral and x86 workloads
+name: Verify public and bulk i386 LDS and VEX2 boundaries, then measure the existing fallback on real PE32, ELF, and SIMD
 on:
   push:
-    branches: [codex/prechecked-live-detail]
+    branches: [codex/i386-fallback-record]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: prechecked-live-detail-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-fallback-record-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

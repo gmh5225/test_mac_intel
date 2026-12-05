@@ -17,6 +17,9 @@ for h in (p/'native').iterdir():
     extra=rd(h/'qualified-att.json');assert len(extra)==16
     hooks={tag:rd(h/('abi-hooks-'+tag+'.json')) for tag in ('packed','records')};assert hooks['packed']==hooks['records'];hosts[h.name]['hooks']=hooks
     tm.update({'att/'+k:v for k,v in extra.items()})
+    identities={tag:rd(h/('vex-domain-'+tag+'.json')) for tag in s}
+    assert all(row==identities['base'] for row in identities.values())
+    hosts[h.name]['i386_boundary_domain']=identities['base']
     hosts[h.name]['cache']={t:rd(h/('old-cache-'+t+'.json')) for t in s};assert len(hosts[h.name]['cache']['records'])==16
     hosts[h.name]['original_map_objects']={t:rd(h/('release-map-objects-'+t+'.json')) for t in s}
     for key,z in tm.items():

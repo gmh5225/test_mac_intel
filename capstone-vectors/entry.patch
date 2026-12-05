@@ -1,199 +1,107 @@
-diff --git a/MCInst.h b/MCInst.h
-index ff57c64b768a6d041bb27874626c0648543fc677..9e07e555aff9add5504a90d3a7ebf5451b45f972 100644
---- a/MCInst.h
-+++ b/MCInst.h
-@@ -154,6 +154,7 @@ struct MCInst {
- 	uint64_t address; // address of this insn
- 	cs_struct *csh; // save the main csh
- 	uint8_t x86opsize; // opsize for [mem] operand
-+	bool x86_printer_detail; // live storage at entry to the callback-free Intel printer
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 724cfb882cba1228c99f0835db15f8ca52edd2c7..02ff86ca7b52d1f563603439feb86d6c999f2ece 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1199,6 +1199,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
+     endif()
++    if(NOT CAPSTONE_X86_SCAN_ADAPTER)
++        set(capstone_i386_vex2_scan ON)
++        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86BatchScan.c
++            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_PUBLIC_VEX2_SCAN>")
++    endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
+@@ -1312,6 +1317,11 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         target_sources(capstone_x86_native PRIVATE
+             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
+     endif()
++    if(capstone_i386_vex2_scan)
++        # Object-library consumers also need the scan object included in the static archive.
++        target_sources(capstone INTERFACE
++            "$<$<CONFIG:Release>:$<FILTER:$<TARGET_OBJECTS:capstone_x86_native>,INCLUDE,/X86BatchScan[.]c[.]o$>>")
++    endif()
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+     if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
+diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
+index c96a6e94d0f399e7553229ff8a48042f9762a2aa..276386de12beb73ed7061fa4fa679ebdf48935b5 100644
+--- a/arch/X86/X86BatchScan.c
++++ b/arch/X86/X86BatchScan.c
+@@ -158,13 +158,28 @@ static uint32_t readVex3Plan(const uint8_t *code, size_t size)
+ 	return finishVexPlan(code, size, 4, payload, plan);
+ }
  
- 	// These flags could be used to pass some info from one target subcomponent
- 	// to another, for example, from disassembler to asm printer. The values of
-diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
-index cd6956705a1ba3d51949db09dfdc8974dac2ba69..ec3303914b662caa7d0ca4df5e70650b4c4a1bc1 100644
---- a/arch/X86/X86IntelInstPrinter.c
-+++ b/arch/X86/X86IntelInstPrinter.c
-@@ -70,9 +70,18 @@
- static void printMemReference(MCInst *MI, unsigned Op, SStream *O);
- static void printOperand(MCInst *MI, unsigned OpNo, SStream *O);
- 
-+static inline bool hasPrinterDetail(const MCInst *MI)
++static inline uint32_t readVex2Plan32(const uint8_t *code, size_t size)
 +{
-+#ifdef CAPSTONE_SSTREAM_PRECHECKED
-+	return MI->x86_printer_detail;
-+#else
-+	return detail_is_set(MI);
-+#endif
++	/* In 32-bit mode C5 also encodes LDS with a memory ModR/M. */
++	if (size < 3 || (code[1] & 0xc0) != 0xc0)
++		return 0;
++	return readVex2Plan(code, size);
 +}
 +
- static void set_mem_access(MCInst *MI, bool status)
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++uint32_t X86_readVex2Scan32(const uint8_t *code, size_t size)
++{
++	return readVex2Plan32(code, size);
++}
++#endif
++
+ static uint32_t readFirst32(const uint8_t *code, size_t size)
  {
--	if (!detail_is_set(MI))
-+	if (!hasPrinterDetail(MI))
- 		return;
- 
- 	MI->csh->doing_mem = status;
-@@ -507,7 +516,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
- 	MCOperand *SegReg;
- 	int reg;
- 
--	if (detail_is_set(MI)) {
-+	if (hasPrinterDetail(MI)) {
- 		MI->flat_insn->detail->x86
- 			.operands[MI->flat_insn->detail->x86.op_count]
- 			.type = X86_OP_MEM;
-@@ -541,7 +550,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
- 	// If this has a segment register, print it.
- 	if (reg) {
- 		_printOperand(MI, Op + 1, O);
--		if (detail_is_set(MI)) {
-+		if (hasPrinterDetail(MI)) {
- 			MI->flat_insn->detail->x86
- 				.operands[MI->flat_insn->detail->x86.op_count]
- 				.mem.segment = X86_register_map(reg);
-@@ -558,7 +567,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
- 
- static void printDstIdx(MCInst *MI, unsigned Op, SStream *O)
- {
--	if (detail_is_set(MI)) {
-+	if (hasPrinterDetail(MI)) {
- 		MI->flat_insn->detail->x86
- 			.operands[MI->flat_insn->detail->x86.op_count]
- 			.type = X86_OP_MEM;
-@@ -589,7 +598,7 @@ static void printDstIdx(MCInst *MI, unsigned Op, SStream *O)
- 	// DI accesses are always ES-based on non-64bit mode
- 	if (!(x86_has_feature(MI->csh->mode, CS_MODE_64))) {
- 		SStream_concat0(O, "es:[");
--		if (detail_is_set(MI)) {
-+		if (hasPrinterDetail(MI)) {
- 			MI->flat_insn->detail->x86
- 				.operands[MI->flat_insn->detail->x86.op_count]
- 				.mem.segment = X86_REG_ES;
-@@ -673,7 +682,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
- 	MCOperand *SegReg = MCInst_getOperand(MI, Op + 1);
- 	int reg;
- 
--	if (detail_is_set(MI)) {
-+	if (hasPrinterDetail(MI)) {
- 		MI->flat_insn->detail->x86
- 			.operands[MI->flat_insn->detail->x86.op_count]
- 			.type = X86_OP_MEM;
-@@ -706,7 +715,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
- 	if (reg) {
- 		_printOperand(MI, Op + 1, O);
- 		SStream_concat0(O, ":");
--		if (detail_is_set(MI)) {
-+		if (hasPrinterDetail(MI)) {
- 			MI->flat_insn->detail->x86
- 				.operands[MI->flat_insn->detail->x86.op_count]
- 				.mem.segment = X86_register_map(reg);
-@@ -717,7 +726,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
- 
- 	if (MCOperand_isImm(DispSpec)) {
- 		int64_t imm = MCOperand_getImm(DispSpec);
--		if (detail_is_set(MI))
-+		if (hasPrinterDetail(MI))
- 			MI->flat_insn->detail->x86
- 				.operands[MI->flat_insn->detail->x86.op_count]
- 				.mem.disp = imm;
-@@ -733,7 +742,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
- 
- 	SStream_concat0(O, "]");
- 
--	if (detail_is_set(MI))
-+	if (hasPrinterDetail(MI))
- 		MI->flat_insn->detail->x86.op_count++;
- 
- 	if (MI->op1_size == 0)
-@@ -746,7 +755,7 @@ static void printU8Imm(MCInst *MI, unsigned Op, SStream *O)
- 
- 	printImm(MI, O, val, true);
- 
--	if (detail_is_set(MI)) {
-+	if (hasPrinterDetail(MI)) {
- 		MI->flat_insn->detail->x86
- 			.operands[MI->flat_insn->detail->x86.op_count]
- 			.type = X86_OP_IMM;
-@@ -808,6 +817,9 @@ static void printInstruction(MCInst *MI, SStream *O);
- #ifdef CAPSTONE_SSTREAM_PRECHECKED
- void X86_Intel_printInstructionPrechecked(MCInst *MI, SStream *O)
- {
-+	/* The caller has checked the formatter after printing prefixes. Only the
-+	 * built-in writer executes here. General fallback checks the live option. */
-+	MI->x86_printer_detail = detail_is_set(MI);
- 	printInstruction(MI, O);
+ 	const unsigned plan = x86Batch32Primary[code[0]];
+ 	if (plan)
+ 		return readPrimary(code, size, plan);
+-	if (code[0] == 0xc5 && size >= 3 && (code[1] & 0xc0) == 0xc0)
+-		return readVex2Plan(code, size);
++	if (code[0] == 0xc5)
++		return readVex2Plan32(code, size);
+ 	return 0;
  }
- #else
-@@ -857,7 +869,7 @@ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
- 			printInstruction(MI, O);
- 	}
  
--	if (detail_is_set(MI)) {
-+	if (hasPrinterDetail(MI)) {
- #ifndef CAPSTONE_DIET
- 		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE] = { 0 };
+diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
+index 4a7b8218ae016f601a0aab679d23a8ed7598caef..6a36d5ae600fecd808999e4b1c822354e18a55dc 100644
+--- a/arch/X86/X86Disassembler.h
++++ b/arch/X86/X86Disassembler.h
+@@ -60,6 +60,11 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+ #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
  #endif
-@@ -938,7 +950,7 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
  
- 		printImm(MI, O, imm, true);
- 
--		if (detail_is_set(MI)) {
-+		if (hasPrinterDetail(MI)) {
- 			MI->flat_insn->detail->x86
- 				.operands[MI->flat_insn->detail->x86.op_count]
- 				.type = X86_OP_IMM;
-@@ -984,7 +996,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 		unsigned int reg = MCOperand_getReg(Op);
- 
- 		printRegName(O, reg);
--		if (detail_is_set(MI)) {
-+		if (hasPrinterDetail(MI)) {
- 			if (MI->csh->doing_mem) {
- 				MI->flat_insn->detail->x86
- 					.operands[MI->flat_insn->detail->x86
-@@ -1083,7 +1095,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 			break;
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++/* The public iterator has identified an unprefixed C5 in 32-bit mode. */
++CAPSTONE_INTERNAL uint32_t X86_readVex2Scan32(const uint8_t *code, size_t size);
++#endif
++
+ bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,
+ 			MCInst *instr, uint16_t *size, uint64_t address,
+ 			void *info);
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..95f960ee7801323325a43fcf6f95c710e693d86e 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3379,6 +3379,23 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
+ 			return true;
  		}
- 
--		if (detail_is_set(MI)) {
-+		if (hasPrinterDetail(MI)) {
- 			if (MI->csh->doing_mem) {
- 				MI->flat_insn->detail->x86
- 					.operands[MI->flat_insn->detail->x86
-@@ -1156,7 +1168,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- 	MCOperand *SegReg = MCInst_getOperand(MI, Op + X86_AddrSegmentReg);
- 	int reg;
- 
--	if (detail_is_set(MI)) {
-+	if (hasPrinterDetail(MI)) {
- 		MI->flat_insn->detail->x86
- 			.operands[MI->flat_insn->detail->x86.op_count]
- 			.type = X86_OP_MEM;
-@@ -1191,7 +1203,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- 	reg = MCOperand_getReg(SegReg);
- 	if (reg) {
- 		_printOperand(MI, Op + X86_AddrSegmentReg, O);
--		if (detail_is_set(MI)) {
-+		if (hasPrinterDetail(MI)) {
- 			MI->flat_insn->detail->x86
- 				.operands[MI->flat_insn->detail->x86.op_count]
- 				.mem.segment = X86_register_map(reg);
-@@ -1218,7 +1230,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- 
- 	if (MCOperand_isImm(DispSpec)) {
- 		int64_t DispVal = MCOperand_getImm(DispSpec);
--		if (detail_is_set(MI))
-+		if (hasPrinterDetail(MI))
- 			MI->flat_insn->detail->x86
- 				.operands[MI->flat_insn->detail->x86.op_count]
- 				.mem.disp = DispVal;
-@@ -1255,7 +1267,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- 
- 	SStream_concat0(O, "]");
- 
--	if (detail_is_set(MI))
-+	if (hasPrinterDetail(MI))
- 		MI->flat_insn->detail->x86.op_count++;
- 
- 	if (MI->op1_size == 0)
+ 	}
++#endif
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++	/* C5 with a memory ModR/M is LDS. The packed reader proves the VEX
++	 * extent and public ID, while predicate-dependent IDs retain the
++	 * existing public iterator and batch behavior. */
++	if (!tryExtension && opcode == 0xc5 && code_len >= 3 &&
++	    code[0] == 0xc5 && code[2] != 0xc2 && handle->mode == CS_MODE_32 &&
++	    handle->disasm == X86_getInstruction && handle->insn_id == X86_get_insn_id) {
++		const uint32_t word = X86_readVex2Scan32(code, code_len);
++		if (word) {
++			result->opcode = 0;
++			result->opcode_pub = word >> 8;
++			result->length = (uint8_t)word;
++			result->popcode_adjust = 0;
++			return true;
++		}
++	}
+ #endif
+ 	if (tryExtension && (code_len >= 4 && code[0] == 0xc4 &&
+ 			     !(handle->mode & (CS_MODE_16 | CS_MODE_32)) &&

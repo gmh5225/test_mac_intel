@@ -35,6 +35,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         for width in ('32','64'):assert get(program,'rv'+width+'-be','domain')=='unsupported-mode'
         save('old-cache-'+tag,checks)
         save('release-map-objects-'+tag,{s:o[s]==release_objs[s] for s in ('ARMMapping.c.o','PPCMapping.c.o','X86Mapping.c.o')})
+        probe=w/'i386-domain'
+        run('clang','-std=gnu11','-O2','-I',base/'include',r/'domain.c',lib,'-lm','-o',probe)
+        row=get(probe).split()
+        assert len(row)==5 and int(row[0])>10000000 and row[3:]==['0','0'],row
+        if tag=='base':vex_oracle=row
+        assert row==vex_oracle,(tag,row,vex_oracle)
+        save('vex-domain-'+tag,row)
         target=w/('att-'+tag);run('clang++',w/'att.o',lib,ice_lib,*flags,'-o',target)
         import shutil,shlex
         shutil.copy2(target,w/(target.name+'-copy'))
