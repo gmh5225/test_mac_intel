@@ -12,6 +12,26 @@ index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..724cfb882cba1228c99f0835db15f8ca
          set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
              APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
+index 3229de51acc28d61bd2718d2eb74da066abc7a5a..4632fd7c636f1c8f7e40f3fc07a712f51779daa0 100644
+--- a/arch/RISCV/RISCVInstPrinter.c
++++ b/arch/RISCV/RISCVInstPrinter.c
+@@ -424,13 +424,13 @@ void printVMaskReg(MCInst *MI, unsigned OpNo, SStream *O)
+ 	SStream_concat0(O, ".t");
+ }
+ 
+-#ifdef CAPSTONE_RISCV_ONLY
++#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_ALIAS_PRINT)
+ #include "RISCVGenExpandedAlias.inc"
+ #endif
+ 
+ static inline bool printOriginalAlias(MCInst *MI, bool expanded, SStream *O)
+ {
+-#ifdef CAPSTONE_RISCV_ONLY
++#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_ALIAS_PRINT)
+ 	/* An expanded instruction can still have its own higher-priority alias. */
+ 	if (expanded && !expandedOpcodeHasOwnAlias(MCInst_getOpcode(MI)))
+ 		return false;
 diff --git a/arch/X86/X86GenEscapedGpr32.inc b/arch/X86/X86GenEscapedGpr32.inc
 new file mode 100644
 index 0000000000000000000000000000000000000000..dcdb08ecdfbc199ab991a6a5ceb50314940242fd

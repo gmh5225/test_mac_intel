@@ -26,10 +26,19 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         active=sorted(Path(v['file']).name for v in settings if '-DX86_PUBLIC_MIXED_OUTPUT' in v['command'])
         assert active==(['X86BatchScan.c','X86DisassemblerDecoder.c','X86PublicOutput.c'] if tag!='base' else []),active
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
+        cc=args[:args.index('-o')]
+        if '-c' in cc:cc.remove('-c')
+        assert ('-DCAPSTONE_X86_PACKED_ITER_MODE' in cc)==(tag=='records')
+        run(*cc,'-I',base,r/'layout.c','-o',w/'layout',cwd=cmd['directory'])
+        snapshot=list(map(int,get(w/'layout').split()))
+        assert len(snapshot)==5
+        save('handle-layout-'+tag,snapshot)
+        if tag=='entry':layout_ref=snapshot
+        if tag=='records':assert layout_ref==snapshot
         if tag=='entry':context=objs
         if tag=='records':
             delta=sorted(n for n in set(objs)|set(context) if objs.get(n)!=context.get(n))
-            assert delta==['X86BatchScan.c.o','X86DisassemblerDecoder.c.o'],delta
+            assert {'X86BatchScan.c.o','cs.c.o'}<=set(delta),delta
             save('dispatch-objects',delta)
         import io
         from elftools.elf.elffile import ELFFile

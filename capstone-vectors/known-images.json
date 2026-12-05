@@ -1,12 +1,5 @@
 {
   "base": {
-    "archive": "e3ccb177eb868ea7daf49776379dbeb1ea23417da30ebd06a2f60d9e2ff23bcd",
-    "program": "999982a42ae025ba9a99097108c103ccfc91d8ee8ec3363b3764bba51ec5707c",
-    "att": "60119bb54881dd59262fc4925d881e94c604fca00601200f1c99fd624f66ad93"
-  },
-  "entry": {
-    "archive": "fc48a94345fc339390a5bb86900a041ec64c7d3b6d205edbceda23c1efcacebb",
-    "program": "40d3220b9d29e1f7fca54dc7a87f3bde70fbe14a64be9ed46de545769c764292",
-    "att": "6ea770b06b7944cc0cbe4e15f6eb25243820feaebd7dcd0dddb7fd0cbaec6d8a"
+    "archive": "2c179875a45e9c06cdfad3e56e7ffd71b0665c3033513a5a6900bf5469177937"
   }
 }

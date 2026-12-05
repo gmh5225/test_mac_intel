@@ -103,7 +103,7 @@ index 26c4c5b937712cced728eb0cb231e458fa0f5d22..c41e54a5110bd7aa3eee7945abca6d5e
  			       sizeof(insns[id]));
  		}
 diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index 3229de51acc28d61bd2718d2eb74da066abc7a5a..1c4cf5ff630354dbec16a61d664dc894d361165f 100644
+index 4632fd7c636f1c8f7e40f3fc07a712f51779daa0..d7d23f3d229c455ed661fb725361e6302369e280 100644
 --- a/arch/RISCV/RISCVInstPrinter.c
 +++ b/arch/RISCV/RISCVInstPrinter.c
 @@ -446,9 +446,9 @@ void RISCV_LLVM_printInstruction(MCInst *MI, SStream *O,
@@ -903,22 +903,13 @@ index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..6305dc8baa03d1fbaed1377e34b3f719
  
  #endif
 diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
-index c96a6e94d0f399e7553229ff8a48042f9762a2aa..801094bac72c2cacef49020c11dbf49ca8ea3a26 100644
+index c96a6e94d0f399e7553229ff8a48042f9762a2aa..dd28000696813673d705f650b140aac328a97d40 100644
 --- a/arch/X86/X86BatchScan.c
 +++ b/arch/X86/X86BatchScan.c
-@@ -11,7 +11,22 @@
- #include "../../cs_priv.h"
+@@ -12,6 +12,13 @@
  
  #if !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_X86_SCAN_ADAPTER)
-+#ifdef X86_PACKED_PUBLIC_ITERATOR
-+static inline uint32_t readPackedScanRecord(cs_mode mode, const uint8_t *code,
-+					    size_t size);
-+#define CS_DECODE_PACKED_WORD readPackedScanRecord
-+#define CS_DECODE_SCAN_IMPL X86_decodeUnpackedScan
-+#endif
  #include "../../cs_disasm_internal.h"
-+#undef CS_DECODE_SCAN_IMPL
-+#undef CS_DECODE_PACKED_WORD
 +/* When both entries read the same tables, retain the dispatch inside the
 + * batch loop and keep the single-record entry in its own text section. */
 +#ifdef X86_INLINE_PACKED_READERS
@@ -929,7 +920,7 @@ index c96a6e94d0f399e7553229ff8a48042f9762a2aa..801094bac72c2cacef49020c11dbf49c
  #define X86_DEFINE_VEX3_PUBLIC_PLANS
  #define X86_DEFINE_VEX2_PUBLIC_PLANS
  #include "X86GenVexPublicPlans.inc"
-@@ -133,7 +148,7 @@ static uint32_t readVex2Plan(const uint8_t *code, size_t size)
+@@ -133,7 +140,7 @@ static uint32_t readVex2Plan(const uint8_t *code, size_t size)
  	return finishVexPlan(code, size, 3, payload, plan);
  }
  
@@ -938,7 +929,7 @@ index c96a6e94d0f399e7553229ff8a48042f9762a2aa..801094bac72c2cacef49020c11dbf49c
  {
  	if (size < 4)
  		return 0;
-@@ -158,7 +173,7 @@ static uint32_t readVex3Plan(const uint8_t *code, size_t size)
+@@ -158,7 +165,7 @@ static uint32_t readVex3Plan(const uint8_t *code, size_t size)
  	return finishVexPlan(code, size, 4, payload, plan);
  }
  
@@ -947,7 +938,7 @@ index c96a6e94d0f399e7553229ff8a48042f9762a2aa..801094bac72c2cacef49020c11dbf49c
  {
  	const unsigned plan = x86Batch32Primary[code[0]];
  	if (plan)
-@@ -189,7 +204,7 @@ static uint32_t readSecondary64(const uint8_t *code, size_t size,
+@@ -189,7 +196,7 @@ static uint32_t readSecondary64(const uint8_t *code, size_t size,
  	return word ? word + offset : 0;
  }
  
@@ -956,7 +947,7 @@ index c96a6e94d0f399e7553229ff8a48042f9762a2aa..801094bac72c2cacef49020c11dbf49c
  {
  	const unsigned byte = code[0];
  	if ((byte & 0xf0) == 0x40) {
-@@ -269,7 +284,11 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
+@@ -269,16 +276,61 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
  
  #ifdef X86_SHARED_PACKED_SCAN
  /* Return the same public opcode and extent that the native batch loop uses. */
@@ -968,19 +959,51 @@ index c96a6e94d0f399e7553229ff8a48042f9762a2aa..801094bac72c2cacef49020c11dbf49c
  {
  	if (mode == CS_MODE_64)
  		return readFirst64(code, size);
-@@ -279,6 +298,18 @@ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size
+-	if (mode == CS_MODE_32)
++	if (mode == CS_MODE_32) {
++#ifdef X86_INLINE_PACKED_READERS
++		if (code[0] == 0x0f && size >= 2) {
++			const unsigned opcode = code[1];
++			if (!(x86Batch32SharedSecondary[opcode >> 5] &
++			      (UINT32_C(1) << (opcode & 31))))
++				return 0;
++			const uint32_t word = readPrimary(code + 1, size - 1,
++							  x86Batch64Secondary[opcode]);
++			return word ? word + 1 : 0;
++		}
++#endif
+ 		return readFirst32(code, size);
++	}
+ 	return 0;
  }
  #endif
  
-+/* Instantiate the existing public cursor and callback policy beside the
-+ * packed tables. Only a table miss crosses into the scalar decoder. */
++/* A successful scan with no retained detail has no callback and needs only
++ * the public fields and cursor. The full iterator owns every other outcome. */
 +#ifdef X86_PACKED_PUBLIC_ITERATOR
 +CAPSTONE_EXPORT
 +__attribute__((section(".cs_x86_public_packed_text")))
 +bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
 +				 uint64_t *address, cs_insn *insn)
 +{
-+	return cs_disasm_iter_core(ud, code, size, address, insn);
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	if (*size && handle && use_x86_scan(handle) && !insn->detail &&
++	    handle->disasm == X86_getInstruction &&
++	    handle->insn_id == X86_get_insn_id && *code) {
++		handle->errnum = CS_ERR_OK;
++		insn->address = *address;
++		const uint32_t word = readPackedScanRecord(handle->mode, *code, *size);
++		if (word) {
++			/* Every admitted table record carries a public ID and length. */
++			const uint16_t length = (uint8_t)word;
++			insn->id = word >> 8;
++			insn->size = length;
++			fill_insn_without_text(insn, 0, *code, true);
++			cs_disasm_iter_advance(code, size, address, length);
++			return true;
++		}
++	}
++	return X86_disasmIterUnpacked(ud, code, size, address, insn);
 +}
 +#endif
 +
@@ -1028,7 +1051,7 @@ index 4a7b8218ae016f601a0aab679d23a8ed7598caef..87a6578c3f3fb29e6f0188710b5e4b9d
      defined(CAPSTONE_USE_SYS_DYN_MEM) && \
  	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..7c94920083bcf32516515748b1ef1739e0002670 100644
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..e6b44e19a54057fd82af63b8dff945d2b07b3f09 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
 @@ -3753,13 +3753,16 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
@@ -1075,10 +1098,10 @@ index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..7c94920083bcf32516515748b1ef1739
  }
  
 +#ifdef X86_PACKED_PUBLIC_ITERATOR
-+bool X86_decodeUnpackedScan(cs_struct *handle, const uint8_t *code, size_t size,
-+			    cs_insn *insn, uint16_t *length, bool batch)
++bool X86_disasmIterUnpacked(csh ud, const uint8_t **code, size_t *size,
++			    uint64_t *address, cs_insn *insn)
 +{
-+	return decodeIteratorScan(handle, code, size, insn, length, batch);
++	return cs_disasm_iter_core(ud, code, size, address, insn);
 +}
 +#else
  CAPSTONE_EXPORT
@@ -1110,6 +1133,20 @@ index a60fc08943443229c74837038a2bc3ae2c5a1582..615cffb72b2ca0be391c4dfe4182ff7f
  					unsigned *instruction_id,
  					unsigned *instruction_length)
  {
+diff --git a/arch/X86/X86GenBatchPrimary.inc b/arch/X86/X86GenBatchPrimary.inc
+index 2349b148602b211348137a301213ef66816be120..5ae866db52eb9241c0468ac24638ac7d3850cdd4 100644
+--- a/arch/X86/X86GenBatchPrimary.inc
++++ b/arch/X86/X86GenBatchPrimary.inc
+@@ -443,4 +443,9 @@ static const uint32_t x86BatchRegGroups[][16] = {
+ 	{ 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x00000000u, 0x00027412u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
+ 	{ 0x0000d512u, 0x0000d312u, 0x00014712u, 0x0002c312u, 0x00025e12u, 0x0005e312u, 0x00004b12u, 0x00004712u, 0x00026b12u, 0x00026c12u, 0x0005c912u, 0x0005ca12u, 0x00025e12u, 0x0000e812u, 0x0002ed12u, 0x00000000u },
+ };
++#ifdef X86_INLINE_PACKED_READERS
++static const uint32_t x86Batch32SharedSecondary[8] = {
++	0xf3ff6becu, 0x00bfff00u, 0xffffffffu, 0xc3ffcfffu, 0xffffffffu, 0xfcffef2fu, 0xffbeff78u, 0xfffeffbfu
++};
++#endif
+ #endif
 diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
 index 457485abe138702aac0131face715a10aaf15142..cd6956705a1ba3d51949db09dfdc8974dac2ba69 100644
 --- a/arch/X86/X86IntelInstPrinter.c
@@ -1484,7 +1521,7 @@ index 013222d7f702dc4317111f2ff1818956fbd42512..52a7aa2759068b6e6680615a416c4525
  			memcpy(insn->detail->regs_read, row->regs_use,
  			       sizeof(row->regs_use));
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index c06da70532ece0bfcd20d9dee53b8e35431445a3..12c490d99613188009db5a0a73f203c28d85bd92 100644
+index c06da70532ece0bfcd20d9dee53b8e35431445a3..4ad3a7d8094341c3f19944108fe54c6dbb35e98c 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
 @@ -18,7 +18,10 @@
@@ -1493,8 +1530,8 @@ index c06da70532ece0bfcd20d9dee53b8e35431445a3..12c490d99613188009db5a0a73f203c2
   * selection and callbacks keep their original order. */
 -#ifdef X86_SHARED_PACKED_SCAN
 +#ifdef X86_PACKED_PUBLIC_ITERATOR
-+CAPSTONE_INTERNAL bool X86_decodeUnpackedScan(cs_struct *handle,
-+	const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length, bool batch);
++CAPSTONE_INTERNAL bool X86_disasmIterUnpacked(csh ud, const uint8_t **code,
++		size_t *size, uint64_t *address, cs_insn *insn);
 +#elif defined(X86_SHARED_PACKED_SCAN)
  CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
  	const uint8_t *code, size_t size);
@@ -1534,6 +1571,32 @@ index c06da70532ece0bfcd20d9dee53b8e35431445a3..12c490d99613188009db5a0a73f203c2
  	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
  #elif defined(CS_PUBLIC_FIXED_RECORD)
  	return cs_decode_full_insn(handle, code, size, insn, insn_size,
+@@ -210,6 +232,14 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ }
+ #undef CS_DECODE_SCAN
+ 
++CS_DECODE_INLINE void cs_disasm_iter_advance(const uint8_t **code, size_t *size,
++					     uint64_t *address, uint16_t length)
++{
++	*code += length;
++	*size -= length;
++	*address += length;
++}
++
+ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 					  const uint8_t **code, size_t *size,
+ 					  uint64_t *address, cs_insn *insn)
+@@ -248,9 +278,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 	r = decode_insn(handle, *code, *size, insn, &insn_size, scan, false);
+ #endif
+ 	if (CS_DECODE_LIKELY(r)) {
+-		*code += insn_size;
+-		*size -= insn_size;
+-		*address += insn_size;
++		cs_disasm_iter_advance(code, size, address, insn_size);
+ 	} else {
+ 		return cs_disasm_iter_skipdata(handle, code, size, address,
+ 					       insn);
 diff --git a/include/capstone/capstone.h b/include/capstone/capstone.h
 index 80f8ce9e9bfa8f81c09d2f4b2885124753ddf016..23d3d58b2093a59f2fef48b0fde6a4cbd1d12392 100644
 --- a/include/capstone/capstone.h
@@ -1546,6 +1609,31 @@ index 80f8ce9e9bfa8f81c09d2f4b2885124753ddf016..23d3d58b2093a59f2fef48b0fde6a4cb
  
   @handle: handle returned by cs_open()
  
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 85412678760b67527135477d685ff36d15aceb04..d1c7cf75bc8c3fdf7645e964ee48b5fccea0a26a 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -1038,7 +1038,19 @@ def emit_batch_primary(suffix):
+     lines.append("static const uint32_t x86BatchRegGroups[][16] = {")
+     for group in indexed or [[0] * 16]:
+         lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
+-    return "\n".join(lines + ["};"])
++    lines.append("};")
++    # A 32-bit public scan may borrow a 64-bit descriptor only when both
++    # source tables agree on its public ID, length and every ModR/M group.
++    wide = opcode_plans("X86_TERMINAL_64", True)
++    narrow = opcode_plans("X86_TERMINAL_32", True)
++    shared = [a != 0 and a == b for a, b in zip(narrow, wide)]
++    masks = [sum(int(shared[start + bit]) << bit for bit in range(32))
++             for start in range(0, 256, 32)]
++    lines.extend(["#ifdef X86_INLINE_PACKED_READERS",
++                  "static const uint32_t x86Batch32SharedSecondary[8] = {",
++                  "\t" + ", ".join(f"0x{mask:08x}u" for mask in masks),
++                  "};", "#endif"])
++    return "\n".join(lines)
+ 
+ 
+ def emit_terminal(suffix):
 diff --git a/tests/unit/detail_option.c b/tests/unit/detail_option.c
 index 35c125d6dfe04059b787471ae2a2b25487f67aa8..e6dd23ffaf900a48b3f5deb3f6338f4ac0c76a44 100644
 --- a/tests/unit/detail_option.c

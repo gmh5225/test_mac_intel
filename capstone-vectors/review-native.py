@@ -17,6 +17,7 @@ for h in sorted((p/'native').iterdir()):
     hosts[h.name]['callbacks']={t:rd(h/('callbacks-'+t+'.json')) for t in ('entry','records')}
     assert len(set(json.dumps(t,sort_keys=True) for t in hosts[h.name]['callbacks'].values()))==1
     hosts[h.name]['dispatch_objects']=rd(h/'dispatch-objects.json')
+    hosts[h.name]['vector_guard_cases']=rd(h/'vector-guard.json');assert hosts[h.name]['vector_guard_cases']==1572864
     hosts[h.name]['scan_code']={t:rd(h/('scan-code-'+t+'.json')) for t in s}
     hosts[h.name]['callbacks']={t:rd(h/('callbacks-'+t+'.json')) for t in ('entry','records')}
     assert len(set(json.dumps(t,sort_keys=True) for t in hosts[h.name]['callbacks'].values()))==1
@@ -25,6 +26,10 @@ for h in sorted((p/'native').iterdir()):
     hosts[h.name]['callbacks']={t:rd(h/('callbacks-'+t+'.json')) for t in ('entry','records')}
     assert len(set(json.dumps(t,sort_keys=True) for t in hosts[h.name]['callbacks'].values()))==1
     hosts[h.name]['dispatch_objects']=rd(h/'dispatch-objects.json')
+    hosts[h.name]['scan_domain']=rd(h/'scan-guards.json');assert hosts[h.name]['scan_domain']['cases']==33030144
+    hosts[h.name]['batch_loops']={t:rd(h/('native-loops-'+t+'.json')) for t in s}
+    hosts[h.name]['number_stream']=rd(h/'number-stream.json');hosts[h.name]['number_callbacks']=rd(h/'number-callbacks.json')
+    hosts[h.name]['handle_layout']={tag:rd(h/('handle-layout-'+tag+'.json')) for tag in s}
     for k,z in tm.items():
         pairs=[('base/capstone','entry/capstone'),('base/private','entry/private'),('base/capstone','records/capstone'),('entry/capstone','records/capstone'),('entry/private','records/private'),('records/iced','records/capstone')]
         if not k.endswith('/0'):pairs.append(('records/fast','records/capstone'))
