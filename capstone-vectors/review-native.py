@@ -1,35 +1,19 @@
 from pathlib import Path
 import json,statistics
-p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());s=rd(p/'source.json');run=rd(p/'native-run.json');assert run['conclusion']=='success'
-def compare(rows,a,b):
-    rates=[];directions=[]
-    for old in ('','-copy'):
-        for new in ('','-copy'):
-            for col in (0,1):
-                values=sorted(100*(z[a+old][col]/z[b+new][col]-1) for z in rows);assert len(values)==19
-                rates.append(statistics.median(values));directions.append(1 if values[4]>0 else -1 if values[-5]<0 else 0)
-    return dict(percent=round(statistics.median(rates),3),direction=directions[0] if len(set(directions))==1 else 0)
-hosts={};comp={}
+p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());s=rd(p/'source.json');r=rd(p/'native-run.json');assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
+def compare(blocks,a,b):
+    med=[];sign=[]
+    for i in (0,1):
+        for l in ('','-copy'):
+            for h in ('','-copy'):
+                v=sorted(100*(q[a+l][i]/q[b+h][i]-1) for q in blocks);assert len(v)==19
+                med.append(statistics.median(v));sign.append(1 if v[4]>0 else -1 if v[-5]<0 else 0)
+    return {'percent':round(statistics.median(med),3),'direction':sign[0] if len(set(sign))==1 else 0}
+hosts={};cmp={}
 for h in (p/'native').iterdir():
-    q=rd(h/'complete.json');assert q['complete'] and q['source']==s and rd(h/'cleanup.json')['removed']
-    pcs=rd(h/'public-records.json');domain=rd(h/'riscv-domain.json');assert len(pcs)==9 and all(z['packed']==z['entry']==z['records'] for z in pcs.values()) and domain['packed']==domain['entry']==domain['records']==[11352864,2812704,6405120]
-    hosts[h.name]=dict(q,record_comparisons=pcs,riscv_domain=domain,cleanup=rd(h/'cleanup.json'));tm=rd(h/'public-timings.json');assert len(tm)==39
-    extra=rd(h/'qualified-att.json');assert len(extra)==16
-    hooks={tag:rd(h/('abi-hooks-'+tag+'.json')) for tag in ('packed','records')};assert hooks['packed']==hooks['records'];hosts[h.name]['hooks']=hooks
-    tm.update({'att/'+k:v for k,v in extra.items()})
-    identities={tag:rd(h/('vex-domain-'+tag+'.json')) for tag in s}
-    assert all(row==identities['base'] for row in identities.values())
-    hosts[h.name]['i386_boundary_domain']=identities['base']
-    hosts[h.name]['cache']={t:rd(h/('old-cache-'+t+'.json')) for t in s};assert len(hosts[h.name]['cache']['records'])==16
-    hosts[h.name]['original_map_objects']={t:rd(h/('release-map-objects-'+t+'.json')) for t in s}
-    for key,z in tm.items():
-        for a,b in [('base','packed'),('packed','records'),('packed','entry'),('entry','records'),('base','entry'),('base','records')]:
-            comp.setdefault(a+'/'+b,{}).setdefault(key,{})[h.name]=compare(z['blocks'],a,b)
-assert len(hosts)==4
-repeated={k:{key:[n for n,hs in v.items() if all(i['direction']==sg for i in hs.values())] for key,sg in [('gains',1),('losses',-1)]} for k,v in comp.items()}
-per_host={}
-for arch,hs in [('x86_64',[h for h in hosts if '24.04-clang' in h]),('aarch64',[h for h in hosts if '24.04-arm-clang' in h])]:
-    assert len(hs)==2
-    per_host[arch]={k:{lab:[n for n,t in rows.items() if all(t[h]['direction']==sg for h in hs)] for lab,sg in [('gains',1),('losses',-1)]} for k,rows in comp.items()}
-(p/'decision.json').write_text(json.dumps(dict(complete=True,run=run,hosts=hosts,comparisons=comp,repeated=repeated,per_isa=per_host,source=s),indent=2)+'\n')
-
+    v=rd(h/'complete.json');layout=rd(h/'layout.json');rows=rd(h/'timings.json');cleanup=rd(h/'cleanup.json');assert v['complete'] and v['source']==s and v['programs']==9 and v['rows']==len(rows) and cleanup['removed']
+    b,c=layout['dormant'],layout['active'];foreign={k:v==c['symbols'][k] for k,v in b['symbols'].items()};hosts[h.name]=dict(v,layout=layout,matched_sections={k:v==c['sections'][k] for k,v in b['sections'].items()},matched_symbols=foreign,cleanup=cleanup)
+    for k,z in rows.items():
+        for a,b in [('base','active'),('base','dormant'),('dormant','active')]:cmp.setdefault(a+'/'+b,{}).setdefault(k,{})[h.name]=compare(z['blocks'],a,b)
+assert len(hosts)==2
+(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,comparisons=cmp),indent=2)+'\n')
