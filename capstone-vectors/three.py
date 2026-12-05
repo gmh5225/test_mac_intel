@@ -20,83 +20,73 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     assert 'gas_example=add' in smoke and '1 passed' in smoke
     run('cargo','build','--locked','--release',cwd=adapter);bins['att']=adapter/'target/release/libiced_compare.a'
     compare={'intel':r/'intel-equivalence.cpp','att':r/'address-compare.cpp'}
+    from call_cost import measured_source
     frozen={};ids={}
     def identity(f):return [f.stat().st_ino,f.stat().st_size,sha(f)]
     for dialect,archive in bins.items():
-        only=r/('intel-only.cpp' if dialect=='intel' else 'gas-only.cpp')
+        only=measured_source(r,w,'intel-only.cpp' if dialect=='intel' else 'gas-only.cpp')
         f=w/('iced-'+dialect);run('clang++','-O3','-DNDEBUG','-std=c++17',only,archive,*flags,'-o',f);f.chmod(0o555)
         syms=get('nm','--defined-only',f);assert ' iced_run' in syms and ' cs_disasm_iter' not in syms and ' cs_open' not in syms
         frozen[dialect]=f;ids[dialect]=identity(f)
-        run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/(dialect+'-driver.cpp'),'-o',w/(dialect+'.o'))
+        run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',measured_source(r,w,dialect+'-driver.cpp'),'-o',w/(dialect+'.o'))
         run('clang++','-O2','-std=c++17','-I',base/'include',compare[dialect],'-ldl','-o',w/('compare-'+dialect))
-    data=w/'libjpeg-pe32.text';boundary={};records={};hits={};members={};all_hits={}
-    for tag,node in spec.items():
-        patch=r/(tag+'.patch');assert sha(patch)==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
-        run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==node['tree']
+    from collections import Counter
+    import collections
+    data=w/'libjpeg-pe32.text';binary=data.read_bytes();domains={};census={};programs={};archives={}
+    for stage,node in spec.items():
+        patch=(r/(stage+'.patch')).read_bytes();assert hashlib.sha256(patch).hexdigest()==node['sha256']
+        run('git','-C',base,'apply','--index','-',input=patch)
+        assert get('git','-C',base,'write-tree')==node['tree']
+        if stage=='entry':continue
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4');archives[stage]=sha(lib)
+        for dialect in (['intel','att'] if stage=='base' else ['intel'] if stage in ('cursor','records') else ['att']):
+            target=w/('normal-'+dialect+'-'+stage);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,'-o',target);programs[dialect+'/'+stage]=target
+        c=base/'cs.c';original=c.read_text();mark="/* Keep the full decoder's stack frame"
+        assert original.count(mark)==original.count('MCInst_InitX86(&mci);')==1
+        c.write_text(original.replace(mark,'static uint64_t generic_count;\nuint64_t cs_profile_generic_count(void) { return generic_count; }\n\n'+mark).replace('MCInst_InitX86(&mci);','++generic_count;\n\t\tMCInst_InitX86(&mci);'))
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-        from public_clients import link
-        link(r,w,base,lib,flags,tag,save)
-        objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
-        save('archive-'+tag,dict(archive=sha(lib),objects=objects))
-        if tag=='base':base_objects=objects
-        members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
-        if tag in ('entry','att'):
-            g=w/'generator';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools/x86_vector_output.cpp',lib,'-lm','-o',g)
-            opt,tbl=('--vex32-memory','X86GenVex32MemoryOutput.inc') if tag=='entry' else ('--att-vex-memory','X86GenAttVexMemory.inc')
-            assert sp.check_output([g,opt])==(base/'arch/X86'/tbl).read_bytes()
-        probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
-        boundary[tag]={};records[tag]={}
-        for key,info in meta['sets'].items():
-            ix=w/(key+'.tsv');v=list(map(int,get(probe,data,ix).split()))
-            assert len(v)==4 and v[0]==info['functions'] and v[1]>1000 and (key.endswith('sse2') or v[3]>1000);boundary[tag][key]=v
-            for dialect in bins:
-                eq=list(map(int,get(w/('compare-'+dialect),w/'base.so',w/(tag+'.so'),data,ix,'32').split()))
-                assert eq==[4*(v[1]+v[2]),4*v[1]],(tag,key,dialect,eq,v);records[tag][key+'/'+dialect]=eq
-        assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
-        for dialect in bins:
-            exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-    domains={}
-    for name,first,last in [('intel','base','entry'),('public','cursor','records'),('att','att_entry','att')]:
-        exe=w/('guard-'+name)
-        run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/('guard-'+name+'.cpp'),'-ldl','-o',exe)
-        domains[name]=list(map(int,get(exe,w/(first+'.so'),w/(last+'.so')).split()))
-        assert domains[name]==rd(r/'domains.json')[name],(name,domains[name])
-    save('domain-results',domains)
-    isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    indices={k:w/(k+'.tsv') for k in meta['sets']};times={}
-    spans={k:(data,ix,'32') for k,ix in indices.items()}
-    for extra in ('putty-32-0.85','jpeg-avx2-i386','libmvec-amd64'):
-        _,buf,ix,bits=cases[extra+'/0'];spans[extra]=(buf,ix,bits)
+        exe=w/'probe';run('clang++','-std=c++17','-O2','-I',base/'include',r/'probe.cpp',lib,'-lm','-o',exe)
+        for dialect in (['intel','att'] if stage=='base' else ['intel'] if stage in ('cursor','records') else ['att']):
+            for api in ('capstone','private'):
+                for name,collection in meta['sets'].items():
+                    symbols=collection['symbols'];key='/'.join((name,dialect,api,stage))
+                    for detail in (0,1):
+                        raw=get(exe,data,w/(name+'.tsv'),dialect,api,str(detail))
+                        bysym=[[0,0] for _ in symbols];mnem=Counter();shape=Counter();flat=[]
+                        for line in raw.splitlines():
+                            idx,off,n,ident,full,mn=line.split('\t');idx,off,n,ident,full=map(int,(idx,off,n,ident,full))
+                            begin,size,ip,sym=symbols[idx];assert begin<=off and off+n<=begin+size and full in (0,1)
+                            bysym[idx][0]+=1;bysym[idx][1]+=full;flat.append((idx,off,n,ident,mn))
+                            if full:
+                                mnem[mn]+=1;prefix=binary[off];shape[(hex(prefix),mn)]+=1
+                        assert len(flat)==(11123 if name.endswith('sse2') else 8113)
+                        origin=name+'/'+dialect
+                        if origin in domains:
+                            assert domains[origin]==flat,(key,detail,next(((a,b) for a,b in zip(domains[origin],flat) if a!=b),None))
+                        else:domains[origin]=flat
+                        summary=dict(total=len(flat),full=sum(mnem.values()),mnemonics=dict(mnem.most_common()),shapes=[[*t,n] for t,n in shape.most_common()],functions={v[-1]:counts for v,counts in zip(symbols,bysym)})
+                        census[key+'/'+str(detail)]=summary
+        run('git','-C',base,'restore','--worktree','cs.c')
+    save('census',census)
+    from call_cost import cost
+    profiles={}
+    for name,group in meta['sets'].items():
+        for dialect,stage in [('intel','records'),('att','att')]:
+            key=name+'/'+dialect
+            source=census['/'.join((name,dialect,'capstone',stage,'1'))]
+            choices=sorted(group['symbols'],key=lambda v:(-source['functions'][v[-1]][1],v[0]))
+            off,n,ip,sym=choices[0];path=w/'function.tsv';path.write_text(f'{off} {n} {ip}\n')
+            ref='cursor' if dialect=='intel' else 'att_entry'
+            engines={'base':(programs[dialect+'/base'],'capstone'),ref:(programs[dialect+'/'+ref],'capstone'),stage:(programs[dialect+'/'+stage],'capstone'),'iced':(frozen[dialect],'iced')}
+            if dialect=='intel':engines['fast']=(frozen[dialect],'fast')
+            z={}
+            for tag,(exe,engine) in engines.items():
+                for detail in (1,2):
+                    row=cost(w,[exe,engine,str(detail),'2',data,path,'32'])
+                    assert row['domain'][0]==source['functions'][sym][0]*2 and row['domain'][1]==0,(sym,tag,row['domain'],n)
+                    row['top']=row.pop('functions')[:14];z[tag+'/'+str(detail)]=row
+            profiles[key]=dict(symbol=sym,bytes=n,symbol_records=source['functions'][sym],engines=z)
+            save('profiles',profiles)
+    assert all(identity(frozen[k])==v for k,v in ids.items())
+    save('complete',dict(complete=True,source=spec,isa=platform.machine(),iced=m['iced_revision'],frozen=ids,archives=archives,streams=len(census),profiled=len(profiles),inputs=meta))
 
-    for dialect in bins:
-        fx=FixedProgram(w,dialect,save,tuple(spec))
-        for name,(buf,index,bits) in spans.items():
-            for mode in ((0,1,2) if dialect=='intel' else (1,2)):
-                key=name+'/'+dialect+'/'+str(mode)
-                eligible=('base','entry','cursor','records') if dialect=='intel' else ('base','entry','att_entry','att')
-                comps=[s+'/'+engine for s in eligible for engine in ('capstone','private')]+['iced']
-                if dialect=='intel' and mode:comps.append('fast')
-                labels=[tag+c for tag in comps for c in ('','-copy')]
-                def one(tag,reps):
-                    stem=tag.removesuffix('-copy');suffix=tag[len(stem):]
-                    if '/' in stem:
-                        t,engine=stem.split('/');exe=fx.select(t+suffix)
-                    else:engine=stem;exe=frozen[dialect]
-                    v=list(map(int,get('setarch',isa,'-R',exe,engine,str(mode),str(reps),buf,index,bits).split()))
-                    assert len(v)==6 and min(v[:2])>0
-                    return v
-                once={k:one(k,1) for k in labels};assert len({tuple(v[2:5]) for v in once.values()})==1
-                assert len({v[5] for k,v in once.items() if '/' in k})==1
-                n=max(1,math.ceil(7e6/min(v[0] for v in once.values())));truth={k:one(k,n)[2:] for k in labels};blocks=[]
-                rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
-                for _ in range(19):
-                    rng.shuffle(labels);block={}
-                    for label in labels+labels[::-1]:
-                        row=one(label,n);assert row[2:]==truth[label];slot=block.setdefault(label,[0,0]);slot[0]+=row[0];slot[1]+=row[1]
-                    blocks.append(block)
-                times[key]=dict(inputs=once,repetitions=n,blocks=blocks);save('held-out-timings',times)
-    assert len(times)==25 and all(identity(frozen[k])==ids[k] for k in bins)
-    from public_samples import check_public
-    check_public(r,w,base,cases,save,isa)
-    save('complete',dict(complete=True,isa=isa,source=spec,iced=m['iced_revision'],frozen=ids,rows=len(times),inputs=meta,per_function_boundaries=boundary['base']))

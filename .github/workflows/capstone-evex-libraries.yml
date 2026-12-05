@@ -1,7 +1,7 @@
-name: Check i386 absolute VEX memory on independent public and product readers, official SSE2 and AVX2 functions, iced and five foreign architectures
+name: Count actual generic-decoder entries by PE32 function and mnemonic and profile the remaining public Intel and AT&T work against iced
 on:
   push:
-    branches: [codex/vex-memory-programs]
+    branches: [codex/pe32-generic-fallback]
 permissions:
   contents: read
 jobs:
@@ -11,9 +11,7 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -49,6 +47,7 @@ jobs:
           persist-credentials: false
       - name: Build from source and time only verified common function boundaries
         run: |
+          if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
           rustup toolchain install 1.100.0 --profile minimal
           if ! command -v 7zz >/dev/null && ! command -v 7z >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y 7zip; fi
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
@@ -59,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vex-memory-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-generic-fallback-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
