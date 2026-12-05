@@ -1,108 +1,17 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 24d75fb80256e23b127816d06881c453cbc34953..93ae85d58f7f9252ed7030a008cd13a6a4ba8a6c 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1277,6 +1277,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
-         if(capstone_mixed_record_iterator)
-+            # Select the formatted reader only after a public scan has missed.
-+            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86OutputIterator.c
-+                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SELECT_FORMATTED_AFTER_SCAN>")
-             set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
-         endif()
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index f5270f266f55a1f5742f48e91ff61df99db0c425..c72823f0b2903f18dba50793a6e7d4feb89c15a4 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3755,6 +3755,8 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- 
- #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
- #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
-+#elif defined(X86_SELECT_FORMATTED_AFTER_SCAN)
-+#define CS_DECODE_OUTPUT_MISS X86_decodeSelectedFormat
- #elif defined(CS_X86_SELECTED_ITERATOR)
- #define CS_PUBLIC_ITER_SELECT
- #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
-diff --git a/arch/X86/X86OutputIterator.c b/arch/X86/X86OutputIterator.c
-index 448c0d5f2d61645c17139bab96edc58486956f74..81d94dcdc2fdcde9799a6a6906cc40ea2dbea761 100644
---- a/arch/X86/X86OutputIterator.c
-+++ b/arch/X86/X86OutputIterator.c
-@@ -38,6 +38,30 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
- #endif
- #include "../../cs_disasm_internal.h"
- 
-+#ifdef X86_SELECT_FORMATTED_AFTER_SCAN
-+/* Pure scans have already returned in the decoder translation unit. The
-+ * outer iterator still owns error state, cursor updates and skipdata. */
-+CS_PRESERVE_MOST bool X86_decodeSelectedFormat(cs_struct *handle,
-+		const uint8_t *code, size_t size, cs_insn *insn,
-+		uint16_t *length, bool batch)
-+{
-+	if (handle->iter_record >= CS_ITER_INTEL32 && !batch && code &&
-+	    (!handle->detail_opt || insn->detail)) {
-+		switch (handle->iter_record) {
-+		case CS_ITER_INTEL32:
-+			return X86_decodeFixedRecord32(handle, code, size, insn, length);
-+		case CS_ITER_INTEL64:
-+			return X86_decodeFixedRecord64(handle, code, size, insn, length);
-+		case CS_ITER_ATT:
-+			if (tryAttRecord(handle, code, size, insn, length))
-+				return true;
-+			break;
-+		}
-+	}
-+	return cs_decode_full_insn(handle, code, size, insn, length, batch);
-+}
-+#endif
-+
- CAPSTONE_INTERNAL bool X86_disasmIter(csh ud, const uint8_t **code,
- 				      size_t *size, uint64_t *address,
- 				      cs_insn *insn)
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 8f2debdb4b9ce8b5f66e891fc11b9ca800692438..0d7600a15d0924b6fe339e4c811be132ee7a82cf 100644
+index 0d7600a15d0924b6fe339e4c811be132ee7a82cf..51e0bdc475e0da16e0e9f7669143b020bea8e37e 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
-@@ -27,6 +27,11 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *insn_size, bool batch);
+@@ -205,6 +205,12 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ 		return true;
  #endif
+ #ifdef CS_DECODE_OUTPUT_MISS
 +#ifdef X86_SELECT_FORMATTED_AFTER_SCAN
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+X86_decodeSelectedFormat(cs_struct *handle, const uint8_t *code, size_t size,
-+			 cs_insn *insn, uint16_t *length, bool batch);
++	/* use_x86_scan already identifies the architecture. Foreign decoders
++	 * have no x86 formatter and can call the ordinary full decoder here. */
++	if (handle->arch != CS_ARCH_X86)
++		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
 +#endif
- /* The public iterator can enter a fixed x86 reader once. Misses from that
-  * reader call the same full decoder with the ordinary iterator request. */
- #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SELECTED_ITERATOR)
-@@ -210,6 +215,17 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
- }
- #undef CS_DECODE_SCAN
- 
-+#if defined(CAPSTONE_X86_MIXED_ITERATOR) && \
-+	(defined(CS_PUBLIC_ITER_SELECT) || defined(X86_SELECT_FORMATTED_AFTER_SCAN))
-+CS_DECODE_INLINE bool tryAttRecord(cs_struct *handle, const uint8_t *code, size_t size,
-+				   cs_insn *insn, uint16_t *length)
-+{
-+	if ((code[0] & 0xfe) == 0xc4)
-+		return X86_tryAttVexOutput(handle, code, size, insn, length);
-+	return X86_tryAttScalarOutput(handle, code, size, insn, length);
-+}
-+#endif
-+
- CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
- 					  const uint8_t **code, size_t *size,
- 					  uint64_t *address, cs_insn *insn)
-@@ -244,10 +260,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
- 		break;
- #ifdef CAPSTONE_X86_MIXED_ITERATOR
- 	case CS_ITER_ATT:
--		if ((**code & 0xfe) == 0xc4)
--			r = X86_tryAttVexOutput(handle, *code, *size, insn, &insn_size);
--		else
--			r = X86_tryAttScalarOutput(handle, *code, *size, insn, &insn_size);
-+		r = tryAttRecord(handle, *code, *size, insn, &insn_size);
- 		if (!r)
- 			r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
- 		break;
+ 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
+ #elif defined(CS_PUBLIC_FIXED_RECORD)
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size,

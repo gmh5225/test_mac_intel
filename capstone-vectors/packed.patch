@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 724cfb882cba1228c99f0835db15f8ca52edd2c7..f7692ce4f74392da1fc3e5bfc9a7e930cc06dbd4 100644
+index 724cfb882cba1228c99f0835db15f8ca52edd2c7..24d75fb80256e23b127816d06881c453cbc34953 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -189,12 +189,20 @@ elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV")
@@ -61,24 +61,18 @@ index 724cfb882cba1228c99f0835db15f8ca52edd2c7..f7692ce4f74392da1fc3e5bfc9a7e930
          endif()
          set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
-@@ -1246,6 +1276,16 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1246,6 +1276,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
      else()
          set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
 +        if(capstone_mixed_record_iterator)
-+            # The portable batch reader returns IDs and lengths for these
-+            # same x86-32 and x86-64 scan requests on AArch64 hosts.
-+            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86BatchScan.c
-+                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHARED_PACKED_SCAN>")
-+            set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_INLINE_PACKED_READERS>")
 +            set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
 +                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
 +        endif()
          # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
-@@ -1313,6 +1353,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+@@ -1313,6 +1347,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
              "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
      endif()
      target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)

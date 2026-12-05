@@ -1,7 +1,7 @@
-name: Compare AArch64 formatted selection at the scan miss with the packed and original scan paths across 55 real workloads
+name: Check the ordinary decoder for foreign guests alongside real PE32, SIMD, and x86 scan dispatch on four hosts
 on:
   push:
-    branches: [codex/arm-format-after-scan]
+    branches: [codex/foreign-direct-decoder]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-format-after-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: foreign-direct-decoder-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
