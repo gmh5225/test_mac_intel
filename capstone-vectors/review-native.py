@@ -13,9 +13,9 @@ hosts={};cmp={}
 for h in sorted((p/'native').iterdir()):
     q=rd(h/'complete.json');clean=rd(h/'cleanup.json');samples=rd(h/'timings.json')
     assert q['complete'] and q['source']==s and clean['removed'] and q['cases']==len(samples)==36 and len(rd(h/'pe32-panels.json'))==4
-    domains={t:rd(h/('domain-'+t+'.json')) for t in s};assert all(x['comparisons']==3294720 for x in domains.values())
+    domains={t:rd(h/('domain-'+t+'.json')) for t in s};assert all(x['comparisons']==6021125 for x in domains.values())
     hosts[h.name]=dict(images=q['images'],layouts={t:rd(h/('loaded-'+t+'.json')) for t in s},boundary_ranges=rd(h/'spans.json'),domains=domains,cleanup=clean)
-    admissions=rd(h/'admissions.json');assert len(admissions)==4
+    admissions={t:rd(h/('admissions-'+t+'.json')) for t in s};assert all(len(v)==4 for v in admissions.values())
     hosts[h.name]['displacement_counts']=admissions
     for case,row in samples.items():
         for engine in ('private','capstone'):

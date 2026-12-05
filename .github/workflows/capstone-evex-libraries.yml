@@ -1,7 +1,7 @@
-name: Compare EVEX displacement spelling after validating exact source and Git index restoration
+name: Measure generated EVEX base-memory output on matched libmvec and whole PE32 workloads
 on:
   push:
-    branches: [codex/evex-displacement-timings]
+    branches: [codex/evex-base-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: evex-displacement-timings-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: evex-base-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

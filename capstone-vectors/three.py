@@ -20,8 +20,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':ref=objs
         assert set(ref)==set(objs)
         delta=sorted(n for n in objs if objs[n]!=ref[n])
-        expect={'base':[],'entry':['X86EvexMemoryOutput.c.o'],'records':['X86EvexMemoryOutput.c.o','X86VectorFallback64.c.o']}
-        assert delta==expect[tag],(tag,delta)
+        expected=[] if tag=='base' else ['X86PlainEvexOutput.c.o','X86VectorFallback64.c.o']
+        assert delta==expected,(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
@@ -39,11 +39,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('loaded-'+tag,layout)
         exe=w/'escaped-domain'
         run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include','-I',base/'tests/unit',r/'edges.c',lib,'-lm','-o',exe)
-        count=int(get(exe));assert count==3294720;save('domain-'+tag,dict(comparisons=count))
+        count=int(get(exe));assert count==6021125;save('domain-'+tag,dict(comparisons=count))
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-        if tag=='base':
-            from admissions import measure as verify_admission
-            verify_admission(r,w,base,build,lib,flags,save,cases)
+        from admissions import measure as verify_admission
+        verify_admission(r,w,base,build,lib,flags,save,cases,tag)
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     original_cases=dict(cases)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})

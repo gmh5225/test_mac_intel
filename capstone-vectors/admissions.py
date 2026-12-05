@@ -1,6 +1,6 @@
 from pathlib import Path
 import hashlib,json,subprocess as sp
-def measure(r,w,base,build,lib,flags,save,cases):
+def measure(r,w,base,build,lib,flags,save,cases,tag):
     run=lambda *a:sp.run(a,check=True)
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
     ref=json.loads((r/'evex-ranges.json').read_bytes())
@@ -29,13 +29,20 @@ def measure(r,w,base,build,lib,flags,save,cases):
                 lines=sp.check_output([exe,raw,path,mode],text=True).splitlines();data=list(map(int,lines[0].split()))
                 misses={key:int(n) for n,key in (line.split() for line in lines[1:])}
                 want=control[key]['groups'][group]
-                assert data[-1]==want['full'] and sum(misses.values())==want['counts'][3],(key,group,data[-1],sum(misses.values()),want)
+                original=json.loads((r/'original-admissions.json').read_bytes())[key+'/'+group]['evex_fallbacks']
+                assert all(n<=original.get(k,0) for k,n in misses.items())
+                fallback_count=data[-1]
+                assert fallback_count-want['full']==sum(misses.values())-sum(original.values())
+                if tag=='base':assert misses==original and fallback_count==want['full']
+                expected={'base':(55,6),'entry':(38,6),'records':(0,0)}[tag][int(group=='low')]
+                remaining=sum(n for k,n in misses.items() if k.startswith(('vfmadd213pd/','vfmadd213ps/')) and '/mem1/' in k)
+                assert remaining==expected,(tag,key,group,remaining,expected)
                 data.pop()
                 assert len(data)==55 and data[0]==4096 and 0<sum(data[1:])<=proof['matched'][key][group]['evex-memory']
-                out[key+'/'+group]=dict(instructions=data[0],full=want['full'],evex_fallbacks=misses,counts=[[[data[1+a*27+b*9+c] for c in range(9)] for b in range(3)] for a in range(2)])
+                out[key+'/'+group]=dict(instructions=data[0],full=fallback_count,evex_fallbacks=misses,counts=[[[data[1+a*27+b*9+c] for c in range(9)] for b in range(3)] for a in range(2)])
     finally:
         run('git','-C',base,'checkout-index','--force','--index','--',source.relative_to(base),core.relative_to(base))
         assert source.read_bytes()==old and core.read_bytes()==oldcore
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
     assert sha(lib)==digest
-    save('admissions',out)
+    save('admissions-'+tag,out)
