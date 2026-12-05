@@ -1,241 +1,242 @@
-diff --git a/arch/X86/X86ImmediateOutput.c b/arch/X86/X86ImmediateOutput.c
-index 70b825e666e5569b02dc3ae6ccfd30b3b7b6e750..ec0bb2f14d7df1a907867cd5d1c8b5eb5e6faff1 100644
---- a/arch/X86/X86ImmediateOutput.c
-+++ b/arch/X86/X86ImmediateOutput.c
-@@ -104,22 +104,17 @@ static void writeRegisterImmediate(cs_insn *insn,
- 		memcpy(out + 3, reg->name, reg->length);
- 	}
- 	if (insn->detail) {
--		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
--				      reg->reg, 0);
-+		X86_writeOrderedSimpleDetail(insn->detail, row, opcode, rex, modrm,
-+				      reg->reg, 0, att);
- 		cs_x86 *x = &insn->detail->x86;
--		x->operands[1].type = X86_OP_IMM;
--		x->operands[1].imm = logical && !wide ?
-+		x->operands[!att].type = X86_OP_IMM;
-+		x->operands[!att].imm = logical && !wide ?
- 					     (int64_t)(uint32_t)immediate :
- 					     immediate;
- 		if (!shift)
--			x->operands[1].access = 0;
-+			x->operands[!att].access = 0;
- 		x->encoding.imm_offset = (uint8_t)offset;
- 		x->encoding.imm_size = (uint8_t)imm_size;
--		if (att) {
--			cs_x86_op dst = x->operands[0];
--			x->operands[0] = x->operands[1];
--			x->operands[1] = dst;
--		}
- 	}
- }
+diff --git a/arch/X86/X86PlainEvexOutput.c b/arch/X86/X86PlainEvexOutput.c
+index ea2ae0e899d0722478081d1d574f9a3667a60e68..c428cf67f390c4cd5227beb9505fefd0ef47708a 100644
+--- a/arch/X86/X86PlainEvexOutput.c
++++ b/arch/X86/X86PlainEvexOutput.c
+@@ -27,9 +27,9 @@ struct EvexRegisterOutput {
+ #include "X86GenPlainEvexRegisterOutput.inc"
  
-diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
-index 634c236548fb0f7d8aae6e6a8e35b053be90a549..5f367eff7c887da926fdc92534c8688d472ae495 100644
---- a/arch/X86/X86MemoryOutputImpl.h
-+++ b/arch/X86/X86MemoryOutputImpl.h
-@@ -245,8 +245,14 @@ bool X86_writeMemoryOutput(
- #endif
- #endif /* X86_ATT_MEMORY */
- 	if (insn->detail) {
--		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
--				      load ? reg->reg : 0, load ? 0 : reg->reg);
-+#ifdef X86_ATT_MEMORY
-+		const bool reverse_pair = true;
-+#else
-+		const bool reverse_pair = false;
+ /* The caller identified six bytes with an EVEX prefix and register ModR/M. */
+-bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
++static inline bool writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
+ 				 size_t size, cs_insn *insn,
+-				 uint16_t *insn_size)
++				 uint16_t *insn_size, bool att)
+ {
+ 	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
+ 	const unsigned ll = p2 >> 5;
+@@ -45,7 +45,7 @@ bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
+ 	const bool pair = record->order != EVEX_REGISTERS_THREE;
+ 	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
+ 	if ((record->instruction.immediate && size < 7) || (pair && src != 0) ||
+-	    X86_OUTPUT_UNSUPPORTED(handle, false))
++	    (!att && X86_OUTPUT_UNSUPPORTED(handle, false)))
+ 		return false;
+ 	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
+ 	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
+@@ -54,11 +54,33 @@ bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
+ 	const bool reversed = record->order == EVEX_REGISTERS_REVERSED;
+ 	const unsigned regs[] = { reversed ? rm : reg,
+ 				  reversed ? reg : (pair ? rm : src), rm };
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++	if (att)
++		return writeAttVectorRegisters(code, insn, insn_size, &record->instruction,
++					       4, ll, 0x40 | (w << 3) | rxb, ll, regs,
++					       pair ? 2 : 3);
 +#endif
-+		X86_writeOrderedSimpleDetail(insn->detail, row, opcode, rex, modrm,
-+					     load ? reg->reg : 0,
-+					     load ? 0 : reg->reg, reverse_pair);
- 		cs_x86 *x = &insn->detail->x86;
- #ifdef X86_EXTEND64_MEMORY
- 		if (opcode != 0x63) {
-@@ -269,7 +275,7 @@ bool X86_writeMemoryOutput(
- 		x->encoding.imm_offset = (uint8_t)imm_offset;
- 		x->encoding.imm_size = (uint8_t)imm_size;
- #endif
--		cs_x86_op *mem = &x->operands[load ? 1 : 0];
-+		cs_x86_op *mem = &x->operands[load != reverse_pair];
- 		mem->type = X86_OP_MEM;
- #ifdef X86_MEMORY32_OUTPUT
- 		mem->mem.base = disp32_only ? X86_REG_INVALID :
-@@ -291,11 +297,6 @@ bool X86_writeMemoryOutput(
- 			x->sib_scale = (int8_t)mem->mem.scale;
- 			x->sib_index = mem->mem.index;
- 		}
--#ifdef X86_ATT_MEMORY
--		cs_x86_op dest = x->operands[0];
--		x->operands[0] = x->operands[1];
--		x->operands[1] = dest;
--#endif
- 	}
- 	return true;
- }
-diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
-index b0e45ef2d1fb0fd2f2b626b41964af333962c60e..5eb8d1538152f75e87e1a8615fea764bb929562d 100644
---- a/arch/X86/X86PackedMemoryOutput.h
-+++ b/arch/X86/X86PackedMemoryOutput.h
-@@ -93,9 +93,9 @@ static inline bool writePackedMemoryRecord(const uint8_t *code, cs_insn *insn,
- 	if (insn->detail) {
- 		const uint16_t reg =
- 			(uint16_t)((ll ? X86_REG_YMM0 : X86_REG_XMM0) + number);
--		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
-+		X86_writeOrderedSimpleDetail(insn->detail, row, 0x0f, rex, mr,
- 				      entry->reverse ? 0 : reg,
--				      entry->reverse ? reg : 0);
-+				      entry->reverse ? reg : 0, att);
- 		cs_x86 *x = &insn->detail->x86;
- 		if (vex) {
- 			memcpy(x->opcode, code, 2);
-@@ -117,16 +117,11 @@ static inline bool writePackedMemoryRecord(const uint8_t *code, cs_insn *insn,
- 			x->sib_scale = 1;
- 		}
- 		x->disp = disp;
--		cs_x86_op *op = &x->operands[entry->reverse ? 0 : 1];
-+		cs_x86_op *op = &x->operands[entry->reverse == att];
- 		op->type = X86_OP_MEM;
- 		op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
- 		op->mem.scale = 1;
- 		op->mem.disp = disp;
--		if (att) {
--			cs_x86_op tmp = x->operands[0];
--			x->operands[0] = x->operands[1];
--			x->operands[1] = tmp;
--		}
- 	}
- 	return true;
- }
-diff --git a/arch/X86/X86RegisterImmediateOutput.h b/arch/X86/X86RegisterImmediateOutput.h
-index ec9d3f1457a0e9e715ebf876ebb3b4d4b031c58b..1ff5a2567571dda812a7a8ddfe51f4de7cb14bd8 100644
---- a/arch/X86/X86RegisterImmediateOutput.h
-+++ b/arch/X86/X86RegisterImmediateOutput.h
-@@ -41,20 +41,15 @@ static inline void writeUnsignedRegisterImmediateRecord(
- 		writeUnsignedImmediate(out + 2, value);
- 	}
- 	if (insn->detail) {
--		X86_writeSimpleDetail(insn->detail, row, code[rex != 0], rex,
--				      modrm, reg->reg, 0);
-+		X86_writeOrderedSimpleDetail(insn->detail, row, code[rex != 0], rex,
-+				      modrm, reg->reg, 0, att);
- 		cs_x86 *x = &insn->detail->x86;
- 		x->encoding.modrm_offset = modrm ? (uint8_t)(offset - 1) : 0;
- 		x->encoding.imm_offset = (uint8_t)offset;
- 		x->encoding.imm_size = (uint8_t)imm_size;
--		x->operands[1].type = X86_OP_IMM;
--		x->operands[1].imm = value;
--		x->operands[1].access = 0;
--		if (att) {
--			cs_x86_op dst = x->operands[0];
--			x->operands[0] = x->operands[1];
--			x->operands[1] = dst;
--		}
-+		x->operands[!att].type = X86_OP_IMM;
-+		x->operands[!att].imm = value;
-+		x->operands[!att].access = 0;
- 	}
+ 	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
+ 				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
+ 				    pair ? 2 : 3);
  }
  
++bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
++				 size_t size, cs_insn *insn,
++				 uint16_t *insn_size)
++{
++	return writePlainEvexRegisters(handle, code, size, insn, insn_size, false);
++}
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++/* The AT&T iterator has checked both the public options and register ModR/M. */
++bool X86_writeAttEvexRegisters(cs_struct *handle, const uint8_t *code,
++				 size_t size, cs_insn *insn,
++				 uint16_t *insn_size)
++{
++	return writePlainEvexRegisters(handle, code, size, insn, insn_size, true);
++}
++#endif
++
+ #include "X86GenEvexRipMemory.inc"
+ 
+ /* The caller supplies ten readable bytes with an EVEX RIP-relative ModR/M. */
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index 38b3af638c53417538445d7cd3e0c339baf148c7..cdcd93febff7ab6f8f29a88dc4332a1288819851 100644
+index cdcd93febff7ab6f8f29a88dc4332a1288819851..e494c7dc1ac1840647c1c8afb47660c9a60fb920 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
-@@ -240,11 +240,13 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
- #endif
- }
+@@ -81,6 +81,8 @@ X86_writeMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 		      const struct X86SimpleRegister regs[4][16]);
  
--static inline void X86_writeSimpleDetail(cs_detail *detail,
-+/* AT&T two-operand forms place the source first. Keep access and size
-+ * attached to the operand described by the generated row. */
-+static inline void X86_writeOrderedSimpleDetail(cs_detail *detail,
- 					 const struct X86SimpleOutput *row,
- 					 uint8_t opcode, uint8_t rex,
- 					 uint8_t modrm, uint16_t first,
--					 uint16_t second)
-+					 uint16_t second, bool reverse_pair)
- {
- 	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
- 	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
-@@ -264,7 +266,7 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
- 	x86->encoding.imm_size = row->imm_size;
- 	x86->op_count = row->operand_count;
- 	for (unsigned i = 0; i < x86->op_count; ++i) {
--		cs_x86_op *op = &x86->operands[i];
-+		cs_x86_op *op = &x86->operands[i ^ (unsigned)reverse_pair];
- 		op->type = X86_OP_REG;
- 		op->reg = (x86_reg)(i ? second : first);
- 		op->size = row->ops[i].size;
-@@ -272,4 +274,14 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
- 	}
- }
- 
-+static inline void X86_writeSimpleDetail(cs_detail *detail,
-+					 const struct X86SimpleOutput *row,
-+					 uint8_t opcode, uint8_t rex,
-+					 uint8_t modrm, uint16_t first,
-+					 uint16_t second)
-+{
-+	X86_writeOrderedSimpleDetail(detail, row, opcode, rex, modrm, first,
-+				     second, false);
-+}
-+
- #endif
+ #ifdef CAPSTONE_X86_MIXED_ITERATOR
++CAPSTONE_INTERNAL bool X86_writeAttEvexRegisters(cs_struct *handle, const uint8_t *code,
++		size_t size, cs_insn *insn, uint16_t *insn_size);
+ CAPSTONE_INTERNAL bool X86_writeAttLegacyRegisters(const uint8_t *code, size_t size,
+ 		cs_insn *insn, uint16_t *insn_size, bool wide);
+ CAPSTONE_INTERNAL void X86_writeAttImmediateOutput(const uint8_t *code,
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 647f92766e33a4898d775cfe52284a6b8d98c38b..f096f252614e2a697ea3ec4c979e08cd637f8807 100644
+index f096f252614e2a697ea3ec4c979e08cd637f8807..70aebf3a913d65fa1084740394b1a44aa4699b6f 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -359,8 +359,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 		*insn_size = insn->size = 2 + has_rex;
- 	}
- 	if (insn->detail) {
--		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
--				      first, second);
-+#ifdef X86_ATT_SCALAR_IMPL
-+		const bool reverse_pair = !relative && form != X86_SIMPLE_FIXED;
-+#else
-+		const bool reverse_pair = false;
-+#endif
-+		X86_writeOrderedSimpleDetail(insn->detail, row, opcode, rex, modrm,
-+					     first, second, reverse_pair);
- 		if (relative) {
- 			cs_x86 *x = &insn->detail->x86;
- 			if (escaped) {
-@@ -370,14 +375,6 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 			x->operands[0].type = X86_OP_IMM;
- 			x->operands[0].imm = (int64_t)target;
+@@ -168,9 +168,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			if (plan == X86_PLAN_VECTOR && code[0] == 0x66)
+ 				return X86_writeAttLegacyRegisters(code, size, insn,
+ 								 insn_size, wide);
+-			if (plan == X86_PLAN_VECTOR && wide && code[0] == 0x62)
++			if (plan == X86_PLAN_VECTOR && wide && code[0] == 0x62) {
++				if (size >= 6 && code[5] >= 0xc0)
++					return X86_writeAttEvexRegisters(handle, code, size,
++									insn, insn_size);
+ 				return X86_writeAttEvexMemory(code, size, insn, insn_size,
+ 							     x86_simple_registers[3]);
++			}
+ 			return false;
  		}
--#ifdef X86_ATT_SCALAR_IMPL
--		else if (form != X86_SIMPLE_FIXED) {
--			cs_x86_op *ops = insn->detail->x86.operands;
--			const cs_x86_op dest = ops[0];
--			ops[0] = ops[1];
--			ops[1] = dest;
--		}
--#endif
  	}
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index 8d141d33ea299c79b5af27ecea2ada0c72776d8e..6c77e02769ee9b4fd3c509bf54d04cd51bf703a5 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -305,48 +305,6 @@ static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ #include "X86OutputOptions.h"
+ #include "X86UnsignedImmediate.h"
+ 
+-static bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
+-		uint16_t *insn_size, const struct VectorOutputRow *row,
+-		unsigned prefix, unsigned ll, unsigned rex, unsigned first_ll,
+-		const unsigned *regs, unsigned reg_count)
+-{
+-	startVectorRegisters(code, insn, insn_size, row, prefix);
+-	char *out = insn->op_str;
+-	if (row->immediate) {
+-		*out++ = '$';
+-		out = writeUnsignedImmediate(out, code[prefix + 2]);
+-		memcpy(out, ", ", 2);
+-		out += 2;
+-	}
+-	for (unsigned n = reg_count; n; --n) {
+-		*out++ = '%';
+-		out = writeVectorRegister(out, n == 1 ? first_ll : ll, regs[n - 1]);
+-		if (n > 1) {
+-			memcpy(out, ", ", 2);
+-			out += 2;
+-		}
+-	}
+-	if (insn->detail) {
+-		cs_x86 *x = startVectorRegisterDetail(code, insn, row, prefix, rex, reg_count);
+-		for (unsigned i = 0; i < reg_count; ++i) {
+-			const unsigned width = i ? ll : first_ll;
+-			const struct X86SimpleRegister *reg = &vector_register_tokens[width][regs[i]];
+-			setVectorRegisterOperand(&x->operands[x->op_count - 1 - i],
+-						 reg, width, row->access[i]);
+-		}
+-		if (row->immediate) {
+-			cs_x86_op *imm = &x->operands[0];
+-			imm->type = X86_OP_IMM;
+-			imm->imm = code[prefix + 2];
+-			imm->access = (cs_ac_type)row->access[reg_count];
+-			imm->size = 1;
+-			x->encoding.imm_offset = (uint8_t)(prefix + 2);
+-			x->encoding.imm_size = 1;
+-		}
+-	}
+-	return true;
+-}
+-
+ #define X86_VEX_REGISTER_PLAN writeAttVexRegisterOutput
+ #define X86_WRITE_VEX_REGISTERS writeAttVectorRegisters
+ #include "X86VexRegisterPlanImpl.h"
+diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
+index 9bd3f688fe3535234125758565c2fc3de5007ca9..ba23fb45f87b3b603d53b395804e2db46d436a45 100644
+--- a/arch/X86/X86VectorRegisterOutput.h
++++ b/arch/X86/X86VectorRegisterOutput.h
+@@ -33,6 +33,16 @@ static inline void setVectorRegisterOperand(cs_x86_op *op,
+ }
+ #endif
+ 
++static inline void setNumberedVectorOperand(cs_x86_op *op, unsigned reg,
++					    unsigned width, uint8_t access)
++{
++	static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
++	op->type = X86_OP_REG;
++	op->reg = (x86_reg)(bases[width] + reg);
++	op->access = (cs_ac_type)access;
++	op->size = (uint8_t)(16 << width);
++}
++
+ static inline void startVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 		uint16_t *insn_size, const struct VectorOutputRow *row,
+ 		unsigned prefix)
+@@ -115,16 +125,9 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 		if (third)
+ 			setVectorRegisterOperand(&x->operands[2], third, ll, row->access[2]);
+ #else
+-		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
+-						 X86_REG_ZMM0 };
+-		for (unsigned n = 0; n != reg_count; ++n) {
+-			cs_x86_op *op = &x->operands[n];
+-			op->type = X86_OP_REG;
+-			const unsigned width = n == 0 ? first_ll : ll;
+-			op->reg = (x86_reg)(bases[width] + regs[n]);
+-			op->access = (cs_ac_type)row->access[n];
+-			op->size = (uint8_t)(16 << width);
+-		}
++		for (unsigned n = 0; n != reg_count; ++n)
++			setNumberedVectorOperand(&x->operands[n], regs[n],
++						n == 0 ? first_ll : ll, row->access[n]);
+ #endif
+ 		if (row->immediate) {
+ 			x->operands[reg_count].type = X86_OP_IMM;
+@@ -145,4 +148,56 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
  	return true;
  }
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 2cc196e3180aa1934727104a8f4f0819c0416541..641fe068d74306cb3489b189f92ac25bdbc7eb0c 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -184,17 +184,11 @@ static inline bool writeLegacySse(cs_struct *handle, const uint8_t *code, size_t
- 	memcpy(out, ", %", att ? 3 : 2);
- 	writeVectorRegister(out + (att ? 3 : 2), 0, att ? first : second);
- 	if (insn->detail) {
--		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
-+		X86_writeOrderedSimpleDetail(insn->detail, row, 0x0f, rex, mr,
- 				      (uint16_t)(X86_REG_XMM0 + first),
--				      (uint16_t)(X86_REG_XMM0 + second));
-+				      (uint16_t)(X86_REG_XMM0 + second), att);
- 		insn->detail->x86.opcode[1] = opcode;
- 		insn->detail->x86.encoding.modrm_offset = (uint8_t)(length - 1);
--		if (att) {
--			cs_x86 *x = &insn->detail->x86;
--			cs_x86_op tmp = x->operands[0];
--			x->operands[0] = x->operands[1];
--			x->operands[1] = tmp;
--		}
- 	}
- 	return true;
- }
+ 
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++#include "X86UnsignedImmediate.h"
++
++static inline bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
++		uint16_t *insn_size, const struct VectorOutputRow *row,
++		unsigned prefix, unsigned ll, unsigned rex, unsigned first_ll,
++		const unsigned *regs, unsigned reg_count)
++{
++	startVectorRegisters(code, insn, insn_size, row, prefix);
++	char *out = insn->op_str;
++	if (row->immediate) {
++		*out++ = '$';
++		out = writeUnsignedImmediate(out, code[prefix + 2]);
++		memcpy(out, ", ", 2);
++		out += 2;
++	}
++	for (unsigned n = reg_count; n; --n) {
++		*out++ = '%';
++		out = writeVectorRegister(out, n == 1 ? first_ll : ll, regs[n - 1]);
++		if (n > 1) {
++			memcpy(out, ", ", 2);
++			out += 2;
++		}
++	}
++	if (insn->detail) {
++		cs_x86 *x = startVectorRegisterDetail(code, insn, row, prefix, rex, reg_count);
++		for (unsigned i = 0; i < reg_count; ++i) {
++			const unsigned width = i ? ll : first_ll;
++#ifdef X86_VECTOR_REGISTER_TOKENS
++			const struct X86SimpleRegister *reg = &vector_register_tokens[width][regs[i]];
++			setVectorRegisterOperand(&x->operands[x->op_count - 1 - i],
++						 reg, width, row->access[i]);
++#else
++			setNumberedVectorOperand(&x->operands[x->op_count - 1 - i],
++						 regs[i], width, row->access[i]);
++#endif
++		}
++		if (row->immediate) {
++			cs_x86_op *imm = &x->operands[0];
++			imm->type = X86_OP_IMM;
++			imm->imm = code[prefix + 2];
++			imm->access = (cs_ac_type)row->access[reg_count];
++			imm->size = 1;
++			x->encoding.imm_offset = (uint8_t)(prefix + 2);
++			x->encoding.imm_size = 1;
++		}
++	}
++	return true;
++}
++
++#endif
++
+ #endif

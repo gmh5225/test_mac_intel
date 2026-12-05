@@ -1,7 +1,7 @@
-name: Compare direct AT&T operand slots and legacy 66-register records against the stable PE32/SIMD formatter and iced GasFormatter
+name: Verify unmasked EVEX AT&T records and measure their effect in the real libmvec and PE32 public iterator against iced GasFormatter
 on:
   push:
-    branches: [codex/att-detail-order]
+    branches: [codex/att-evex-registers]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-detail-order-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-evex-registers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -1,5 +1,143 @@
+diff --git a/arch/X86/X86ImmediateOutput.c b/arch/X86/X86ImmediateOutput.c
+index 70b825e666e5569b02dc3ae6ccfd30b3b7b6e750..ec0bb2f14d7df1a907867cd5d1c8b5eb5e6faff1 100644
+--- a/arch/X86/X86ImmediateOutput.c
++++ b/arch/X86/X86ImmediateOutput.c
+@@ -104,22 +104,17 @@ static void writeRegisterImmediate(cs_insn *insn,
+ 		memcpy(out + 3, reg->name, reg->length);
+ 	}
+ 	if (insn->detail) {
+-		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
+-				      reg->reg, 0);
++		X86_writeOrderedSimpleDetail(insn->detail, row, opcode, rex, modrm,
++				      reg->reg, 0, att);
+ 		cs_x86 *x = &insn->detail->x86;
+-		x->operands[1].type = X86_OP_IMM;
+-		x->operands[1].imm = logical && !wide ?
++		x->operands[!att].type = X86_OP_IMM;
++		x->operands[!att].imm = logical && !wide ?
+ 					     (int64_t)(uint32_t)immediate :
+ 					     immediate;
+ 		if (!shift)
+-			x->operands[1].access = 0;
++			x->operands[!att].access = 0;
+ 		x->encoding.imm_offset = (uint8_t)offset;
+ 		x->encoding.imm_size = (uint8_t)imm_size;
+-		if (att) {
+-			cs_x86_op dst = x->operands[0];
+-			x->operands[0] = x->operands[1];
+-			x->operands[1] = dst;
+-		}
+ 	}
+ }
+ 
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index 634c236548fb0f7d8aae6e6a8e35b053be90a549..5f367eff7c887da926fdc92534c8688d472ae495 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -245,8 +245,14 @@ bool X86_writeMemoryOutput(
+ #endif
+ #endif /* X86_ATT_MEMORY */
+ 	if (insn->detail) {
+-		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
+-				      load ? reg->reg : 0, load ? 0 : reg->reg);
++#ifdef X86_ATT_MEMORY
++		const bool reverse_pair = true;
++#else
++		const bool reverse_pair = false;
++#endif
++		X86_writeOrderedSimpleDetail(insn->detail, row, opcode, rex, modrm,
++					     load ? reg->reg : 0,
++					     load ? 0 : reg->reg, reverse_pair);
+ 		cs_x86 *x = &insn->detail->x86;
+ #ifdef X86_EXTEND64_MEMORY
+ 		if (opcode != 0x63) {
+@@ -269,7 +275,7 @@ bool X86_writeMemoryOutput(
+ 		x->encoding.imm_offset = (uint8_t)imm_offset;
+ 		x->encoding.imm_size = (uint8_t)imm_size;
+ #endif
+-		cs_x86_op *mem = &x->operands[load ? 1 : 0];
++		cs_x86_op *mem = &x->operands[load != reverse_pair];
+ 		mem->type = X86_OP_MEM;
+ #ifdef X86_MEMORY32_OUTPUT
+ 		mem->mem.base = disp32_only ? X86_REG_INVALID :
+@@ -291,11 +297,6 @@ bool X86_writeMemoryOutput(
+ 			x->sib_scale = (int8_t)mem->mem.scale;
+ 			x->sib_index = mem->mem.index;
+ 		}
+-#ifdef X86_ATT_MEMORY
+-		cs_x86_op dest = x->operands[0];
+-		x->operands[0] = x->operands[1];
+-		x->operands[1] = dest;
+-#endif
+ 	}
+ 	return true;
+ }
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index b0e45ef2d1fb0fd2f2b626b41964af333962c60e..5eb8d1538152f75e87e1a8615fea764bb929562d 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -93,9 +93,9 @@ static inline bool writePackedMemoryRecord(const uint8_t *code, cs_insn *insn,
+ 	if (insn->detail) {
+ 		const uint16_t reg =
+ 			(uint16_t)((ll ? X86_REG_YMM0 : X86_REG_XMM0) + number);
+-		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
++		X86_writeOrderedSimpleDetail(insn->detail, row, 0x0f, rex, mr,
+ 				      entry->reverse ? 0 : reg,
+-				      entry->reverse ? reg : 0);
++				      entry->reverse ? reg : 0, att);
+ 		cs_x86 *x = &insn->detail->x86;
+ 		if (vex) {
+ 			memcpy(x->opcode, code, 2);
+@@ -117,16 +117,11 @@ static inline bool writePackedMemoryRecord(const uint8_t *code, cs_insn *insn,
+ 			x->sib_scale = 1;
+ 		}
+ 		x->disp = disp;
+-		cs_x86_op *op = &x->operands[entry->reverse ? 0 : 1];
++		cs_x86_op *op = &x->operands[entry->reverse == att];
+ 		op->type = X86_OP_MEM;
+ 		op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
+ 		op->mem.scale = 1;
+ 		op->mem.disp = disp;
+-		if (att) {
+-			cs_x86_op tmp = x->operands[0];
+-			x->operands[0] = x->operands[1];
+-			x->operands[1] = tmp;
+-		}
+ 	}
+ 	return true;
+ }
+diff --git a/arch/X86/X86RegisterImmediateOutput.h b/arch/X86/X86RegisterImmediateOutput.h
+index ec9d3f1457a0e9e715ebf876ebb3b4d4b031c58b..1ff5a2567571dda812a7a8ddfe51f4de7cb14bd8 100644
+--- a/arch/X86/X86RegisterImmediateOutput.h
++++ b/arch/X86/X86RegisterImmediateOutput.h
+@@ -41,20 +41,15 @@ static inline void writeUnsignedRegisterImmediateRecord(
+ 		writeUnsignedImmediate(out + 2, value);
+ 	}
+ 	if (insn->detail) {
+-		X86_writeSimpleDetail(insn->detail, row, code[rex != 0], rex,
+-				      modrm, reg->reg, 0);
++		X86_writeOrderedSimpleDetail(insn->detail, row, code[rex != 0], rex,
++				      modrm, reg->reg, 0, att);
+ 		cs_x86 *x = &insn->detail->x86;
+ 		x->encoding.modrm_offset = modrm ? (uint8_t)(offset - 1) : 0;
+ 		x->encoding.imm_offset = (uint8_t)offset;
+ 		x->encoding.imm_size = (uint8_t)imm_size;
+-		x->operands[1].type = X86_OP_IMM;
+-		x->operands[1].imm = value;
+-		x->operands[1].access = 0;
+-		if (att) {
+-			cs_x86_op dst = x->operands[0];
+-			x->operands[0] = x->operands[1];
+-			x->operands[1] = dst;
+-		}
++		x->operands[!att].type = X86_OP_IMM;
++		x->operands[!att].imm = value;
++		x->operands[!att].access = 0;
+ 	}
+ }
+ 
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index 99595145f6a829dc67bffb6a4a14d2dac2b7f760..38b3af638c53417538445d7cd3e0c339baf148c7 100644
+index 99595145f6a829dc67bffb6a4a14d2dac2b7f760..cdcd93febff7ab6f8f29a88dc4332a1288819851 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
 @@ -81,6 +81,8 @@ X86_writeMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
@@ -11,8 +149,48 @@ index 99595145f6a829dc67bffb6a4a14d2dac2b7f760..38b3af638c53417538445d7cd3e0c339
  CAPSTONE_INTERNAL void X86_writeAttImmediateOutput(const uint8_t *code,
  		cs_insn *insn, uint16_t *length, uint8_t rex,
  		const struct X86SimpleOutput *row, const struct X86SimpleRegister *reg);
+@@ -238,11 +240,13 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
+ #endif
+ }
+ 
+-static inline void X86_writeSimpleDetail(cs_detail *detail,
++/* AT&T two-operand forms place the source first. Keep access and size
++ * attached to the operand described by the generated row. */
++static inline void X86_writeOrderedSimpleDetail(cs_detail *detail,
+ 					 const struct X86SimpleOutput *row,
+ 					 uint8_t opcode, uint8_t rex,
+ 					 uint8_t modrm, uint16_t first,
+-					 uint16_t second)
++					 uint16_t second, bool reverse_pair)
+ {
+ 	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+ 	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
+@@ -262,7 +266,7 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 	x86->encoding.imm_size = row->imm_size;
+ 	x86->op_count = row->operand_count;
+ 	for (unsigned i = 0; i < x86->op_count; ++i) {
+-		cs_x86_op *op = &x86->operands[i];
++		cs_x86_op *op = &x86->operands[i ^ (unsigned)reverse_pair];
+ 		op->type = X86_OP_REG;
+ 		op->reg = (x86_reg)(i ? second : first);
+ 		op->size = row->ops[i].size;
+@@ -270,4 +274,14 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 	}
+ }
+ 
++static inline void X86_writeSimpleDetail(cs_detail *detail,
++					 const struct X86SimpleOutput *row,
++					 uint8_t opcode, uint8_t rex,
++					 uint8_t modrm, uint16_t first,
++					 uint16_t second)
++{
++	X86_writeOrderedSimpleDetail(detail, row, opcode, rex, modrm, first,
++				     second, false);
++}
++
+ #endif
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index c2ddf919413fc01d5946c909e0ec84e1852fff4e..647f92766e33a4898d775cfe52284a6b8d98c38b 100644
+index c2ddf919413fc01d5946c909e0ec84e1852fff4e..f096f252614e2a697ea3ec4c979e08cd637f8807 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
 @@ -158,17 +158,21 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
@@ -44,6 +222,61 @@ index c2ddf919413fc01d5946c909e0ec84e1852fff4e..647f92766e33a4898d775cfe52284a6b
  	}
  #else
  	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
+@@ -355,8 +359,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		*insn_size = insn->size = 2 + has_rex;
+ 	}
+ 	if (insn->detail) {
+-		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
+-				      first, second);
++#ifdef X86_ATT_SCALAR_IMPL
++		const bool reverse_pair = !relative && form != X86_SIMPLE_FIXED;
++#else
++		const bool reverse_pair = false;
++#endif
++		X86_writeOrderedSimpleDetail(insn->detail, row, opcode, rex, modrm,
++					     first, second, reverse_pair);
+ 		if (relative) {
+ 			cs_x86 *x = &insn->detail->x86;
+ 			if (escaped) {
+@@ -366,14 +375,6 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			x->operands[0].type = X86_OP_IMM;
+ 			x->operands[0].imm = (int64_t)target;
+ 		}
+-#ifdef X86_ATT_SCALAR_IMPL
+-		else if (form != X86_SIMPLE_FIXED) {
+-			cs_x86_op *ops = insn->detail->x86.operands;
+-			const cs_x86_op dest = ops[0];
+-			ops[0] = ops[1];
+-			ops[1] = dest;
+-		}
+-#endif
+ 	}
+ 	return true;
+ }
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 2cc196e3180aa1934727104a8f4f0819c0416541..641fe068d74306cb3489b189f92ac25bdbc7eb0c 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -184,17 +184,11 @@ static inline bool writeLegacySse(cs_struct *handle, const uint8_t *code, size_t
+ 	memcpy(out, ", %", att ? 3 : 2);
+ 	writeVectorRegister(out + (att ? 3 : 2), 0, att ? first : second);
+ 	if (insn->detail) {
+-		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
++		X86_writeOrderedSimpleDetail(insn->detail, row, 0x0f, rex, mr,
+ 				      (uint16_t)(X86_REG_XMM0 + first),
+-				      (uint16_t)(X86_REG_XMM0 + second));
++				      (uint16_t)(X86_REG_XMM0 + second), att);
+ 		insn->detail->x86.opcode[1] = opcode;
+ 		insn->detail->x86.encoding.modrm_offset = (uint8_t)(length - 1);
+-		if (att) {
+-			cs_x86 *x = &insn->detail->x86;
+-			cs_x86_op tmp = x->operands[0];
+-			x->operands[0] = x->operands[1];
+-			x->operands[1] = tmp;
+-		}
+ 	}
+ 	return true;
+ }
 diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
 index ef5cb730fe95f1675ef82aa26213f1b59250b34b..8d141d33ea299c79b5af27ecea2ada0c72776d8e 100644
 --- a/arch/X86/X86VectorOutput.c
