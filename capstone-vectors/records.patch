@@ -1,75 +1,102 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 9a7209de4137f1b37c573b13774f9c01de7181c4..690c6c9a7cbd07b8a63a720b0256af4634538a38 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1210,6 +1210,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-             "$<$<CONFIG:Release>:CAPSTONE_X86_OPTION_CURSOR>")
-         set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_TEXT_CURSOR>")
-+        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86Vex32Output.c
-+            arch/X86/X86Sse64Output.c APPEND PROPERTY COMPILE_DEFINITIONS
-+            "$<$<CONFIG:Release>:X86_PUBLIC_RECORD_CURSOR>")
-     endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 87668521b2f988bc4827c72ddef1d80c0d92a37e..cb705b0a7ff3eee665cb5a371440c94c2e83714e 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -264,7 +264,8 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_OUTPUT_MISS
+diff --git a/arch/X86/X86Module.c b/arch/X86/X86Module.c
+index 6fcbe3f4925620ed76c9cd1633eb0d4dd4c3b403..915b302cdd538909b9a3e7f841ab7bdb4815b390 100644
+--- a/arch/X86/X86Module.c
++++ b/arch/X86/X86Module.c
+@@ -10,6 +10,23 @@
+ #include "X86Mapping.h"
+ #include "X86Module.h"
  
--#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
-+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
-+	defined(X86_PUBLIC_RECORD_CURSOR)
- X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
- 			     cs_insn *insn, uint16_t *length)
++#ifdef CAPSTONE_X86_OPTION_CURSOR
++/* Only mode and syntax select the native text reader. Text, detail and
++ * the caller's storage remain live for each public iterator call. */
++static void selectIntelTextRecord(cs_struct *handle)
++{
++	handle->iter_record = CS_ITER_FULL;
++	if (handle->syntax == CS_OPT_SYNTAX_INTEL) {
++		if (handle->mode == CS_MODE_32)
++			handle->iter_record = CS_ITER_INTEL32;
++		else if (handle->mode == CS_MODE_64)
++			handle->iter_record = CS_ITER_INTEL64;
++	}
++}
++#else
++#define selectIntelTextRecord(handle) ((void)0)
++#endif
++
+ cs_err X86_global_init(cs_struct *ud)
  {
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index c3e2f15b5c4adf5bd64546df812bb185b5f489c5..5048ac96d6124248b8f2a7aa8586bea49d4cf187 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -223,7 +223,8 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- #include "../../cs_disasm_internal.h"
- #undef CS_DECODE_OUTPUT_MISS
+ 	MCRegisterInfo *mri;
+@@ -42,6 +59,7 @@ cs_err X86_global_init(cs_struct *ud)
+ 	else
+ 		ud->regsize_map = regsize_map_32;
  
--#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
-+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
-+	defined(X86_PUBLIC_RECORD_CURSOR)
- bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
- 			     cs_insn *insn, uint16_t *length)
- {
++	selectIntelTextRecord(ud);
+ 	X86_build_lookup_tables(ud);
+ 
+ 	return CS_ERR_OK;
+@@ -65,6 +83,7 @@ cs_err X86_option(cs_struct *handle, cs_opt_type type, size_t value)
+ 		handle->mode = (cs_mode)(value &
+ 					 (CS_MODE_16 | CS_MODE_32 | CS_MODE_64 |
+ 					  CS_MODE_X86_INTEL | CS_MODE_X86_AMD));
++		selectIntelTextRecord(handle);
+ 		break;
+ 	case CS_OPT_SYNTAX:
+ 		switch (value) {
+@@ -99,6 +118,7 @@ cs_err X86_option(cs_struct *handle, cs_opt_type type, size_t value)
+ 			return CS_ERR_DIET;
+ #endif
+ 		}
++		selectIntelTextRecord(handle);
+ 		break;
+ 	}
+ 
+diff --git a/cs.c b/cs.c
+index 5fdd5d8e59a158af87bf434e2e2cef1212976a2b..0d2f0b161d30a9d800e1fe046b540c6cc3e6739e 100644
+--- a/cs.c
++++ b/cs.c
+@@ -856,7 +856,7 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
+ 	}
+ }
+ 
+-#ifdef CS_HAS_ITER_RECORD
++#ifdef CS_X86_SHARED_ITERATOR
+ static void select_iter_record(cs_struct *handle);
+ #else
+ #define select_iter_record(handle) ((void)0)
+@@ -984,7 +984,7 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
+ 
+ #include "cs_disasm_internal.h"
+ 
+-#ifdef CS_HAS_ITER_RECORD
++#ifdef CS_X86_SHARED_ITERATOR
+ /* The public iterator uses the same output route until an option changes.
+  * The record reader owns operand checks and the iterator owns cursor updates. */
+ static void select_iter_record(cs_struct *handle)
+@@ -1574,7 +1574,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
+ 		return CS_ERR_ARCH;
+ 
+ 	const cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
+-#ifdef CS_HAS_ITER_RECORD
++#ifdef CS_X86_SHARED_ITERATOR
+ 	if (result == CS_ERR_OK && (type == CS_OPT_MODE || type == CS_OPT_SYNTAX))
+ 		select_iter_record(handle);
+ #endif
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 1b366d0df8c6beddd8f51294faa570b6ffbcec6a..a55b321325759f650e21a7ac97312ba1c2a07438 100644
+index a55b321325759f650e21a7ac97312ba1c2a07438..3e1abb7d1c9b09c3db6e5307a976f1a1bd0dc617 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
-@@ -35,7 +35,8 @@ enum { CS_RECORD_PUBLIC_ITER = 2 };
- #else
- typedef bool cs_record_request;
- #endif
--#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
-+#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
-+	defined(X86_PUBLIC_RECORD_CURSOR)
- CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
- 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
- /* Keep live iterator state in registers across this fixed record so the
-@@ -237,11 +238,14 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+@@ -233,10 +233,11 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 
+ #if defined(X86_PUBLIC_TEXT_CURSOR) && defined(X86_HAS_NATIVE_TEXT_READERS)
+ 	const unsigned record = handle->iter_record;
+-	if (CS_DECODE_LIKELY(record == CS_ITER_SCAN)) {
+-		r = decode_insn(handle, *code, *size, insn, &insn_size, true,
++	if (handle->no_text) {
++		r = decode_insn(handle, *code, *size, insn, &insn_size,
++				handle->arch == CS_ARCH_X86 && !handle->detail_opt,
  				false);
- 	} else if (record != CS_ITER_FULL && *code &&
+-	} else if (record != CS_ITER_FULL && *code &&
++	} else if (record >= CS_ITER_INTEL32 && *code &&
  		   (!handle->detail_opt || insn->detail)) {
-+		/* The public iterator already owns the saved detail pointer,
-+		 * instruction address and cursor update. Only decode the record. */
- 		if (record == CS_ITER_INTEL32)
--			return X86_disasmIter32((csh)(uintptr_t)handle, code,
--						size, address, insn);
--		return X86_disasmIterText((csh)(uintptr_t)handle, code,
--					   size, address, insn);
-+			r = X86_decodeFixedRecord32(handle, *code, *size, insn,
-+						    &insn_size);
-+		else
-+			r = X86_decodeFixedRecord64(handle, *code, *size, insn,
-+						    &insn_size);
- 	} else {
- 		r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size,
- 					false);
+ 		/* The public iterator already owns the saved detail pointer,
+ 		 * instruction address and cursor update. Only decode the record. */

@@ -1,7 +1,7 @@
-name: Measure single-cursor record decoding with byte-for-byte AT&T and PE32 detail controls
+name: Measure x86-owned Intel text selection with the released common decoder object and real AT&T controls
 on:
   push:
-    branches: [codex/public-record-cursor]
+    branches: [codex/x86-owned-text-selection]
 permissions:
   contents: read
 jobs:
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-record-cursor-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: x86-owned-text-selection-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
