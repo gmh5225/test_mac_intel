@@ -1,15 +1,52 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 724cfb882cba1228c99f0835db15f8ca52edd2c7..cdbb865d6f11975499c593e3eddcbed6b2835e2b 100644
+index 724cfb882cba1228c99f0835db15f8ca52edd2c7..6548afe1c35db6721b975a093a32d30e157e4f40 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1215,6 +1215,16 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -189,12 +189,20 @@ elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV")
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_NUMBER>")
+         endif()
+     endif()
+-    # Linux x86-64 retains its inlined initialization for MIPS text throughput.
+     if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_SIZEOF_VOID_P EQUAL 8
+        AND (CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR
+             (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")))
+         add_compile_definitions(CAPSTONE_MIXED_CONSTRUCTED_OPERANDS)
+         set(capstone_storage_source MCInstStorage.c)
++    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
++           AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
++           AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$"
++           AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
++           AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE)
++        # The mixed decoders construct every active operand. Keep the existing
++        # short initializer outside the full decoder on this static build.
++        add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_MIXED_CONSTRUCTED_OPERANDS>")
++        set(capstone_storage_source "$<$<CONFIG:Release>:MCInstStorage.c>")
+     endif()
+ endif()
+ 
+@@ -1199,6 +1207,17 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
+     endif()
++    # Both 64-bit hosts build the fixed 32-bit and 64-bit operand readers.
++    # The public route can use them when the allocator and syntax allow it.
++    if(NOT CAPSTONE_X86_SCAN_ADAPTER AND NOT CAPSTONE_X86_ATT_DISABLE
++       AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
++        set(capstone_mixed_record_iterator ON)
++        target_compile_definitions(capstone_build_settings INTERFACE
++            "$<$<CONFIG:Release>:CAPSTONE_X86_MIXED_ITERATOR>")
++    endif()
++    # ARM details expose default values for every slot, including unused ones.
++    set_property(SOURCE arch/ARM/ARMMapping.c APPEND PROPERTY
++        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_COPY_OPERAND_DEFAULTS>")
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
+@@ -1215,6 +1234,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
              set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
              set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
                  APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
 +            if(NOT CAPSTONE_X86_SCAN_ADAPTER)
-+                set(capstone_mixed_record_iterator ON)
-+                target_compile_definitions(capstone_build_settings INTERFACE
-+                    "$<$<CONFIG:Release>:CAPSTONE_X86_MIXED_ITERATOR>")
 +                # Use the existing packed reader only on the public no-text scan route.
 +                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86BatchScan.c
 +                    APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHARED_PACKED_SCAN>")
@@ -19,7 +56,18 @@ index 724cfb882cba1228c99f0835db15f8ca52edd2c7..cdbb865d6f11975499c593e3eddcbed6
          endif()
          set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
-@@ -1313,6 +1323,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+@@ -1246,6 +1272,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     else()
+         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
++        if(capstone_mixed_record_iterator)
++            set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
++        endif()
+         # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
+@@ -1313,6 +1343,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
              "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
      endif()
      target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)

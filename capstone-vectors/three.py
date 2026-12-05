@@ -17,9 +17,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         o={n:sha(sp.check_output(['ar','p',lib,n])) for n in get('ar','t',lib).splitlines()}
         delta=sorted(n for n in set(previous)|set(o) if o.get(n)!=previous.get(n));previous=o
         if tag=='base':release_objs=o
+        if tag=='entry':
+            assert set(delta)<=({'PPCMapping.c.o'} if platform.machine()=='aarch64' else set()),delta
         if tag=='records':
-            if platform.machine()=='x86_64':assert not delta,delta
-            else:assert {'cs.c.o','X86DisassemblerDecoder.c.o','X86OutputIterator.c.o'}<=set(delta),delta
+            assert 'X86DisassemblerDecoder.c.o' in delta and set(delta)<=set(('X86DisassemblerDecoder.c.o','X86BatchScan.c.o')),delta
         save('release-map-objects-'+tag,{s:o[s]==release_objs[s] for s in ('ARMMapping.c.o','PPCMapping.c.o','X86Mapping.c.o')})
         target=w/('att-'+tag);run('clang++',w/'att.o',lib,ice_lib,*flags,'-o',target)
         import shutil,shlex

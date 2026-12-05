@@ -1,7 +1,7 @@
-name: Qualify public VEX and fixed AT&T operands with shared initialization on 55 real PE32, SIMD, ARM, PPC, MIPS and RISC-V workloads
+name: Measure the AArch64 host PowerPC mapping and public packed x86 scans on 55 real mixed-architecture workloads
 on:
   push:
-    branches: [codex/mixed-isa-record-programs]
+    branches: [codex/arm-host-scan-and-mapping]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: mixed-isa-record-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: arm-host-scan-and-mapping-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
