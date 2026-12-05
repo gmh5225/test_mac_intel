@@ -46,6 +46,11 @@ struct Pair {
                 *kind += t==X86_OP_MEM?'m':t==X86_OP_REG?'r':t==X86_OP_IMM?'i':'?';
             }
             *kind += code[0]==0xc4?"/vex3":code[0]==0xc5?"/vex2":code[0]==0x62?"/evex":"/legacy";
+            if(code[0]==0x62 && ins[0].size>=6) {
+                *kind+="/k"+std::to_string(code[3]&7);
+                *kind+="/z"+std::to_string(code[3]>>7);
+                *kind+="/ll"+std::to_string((code[3]>>5)&3);
+            }
         }
         ++tests;valid+=ok[0];
         if(ok[0] && (!ins[0].size || size-n[0]!=ins[0].size))throw std::runtime_error("length");
@@ -154,6 +159,18 @@ int main(int argc,char **argv) {
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+                for(unsigned re=0;re<=(width==64?16u:0u);++re) for(unsigned op:{0x81u,0x83u}) {
+                    unsigned at=0;if(re)bytes[at++]=0x3f+re;
+                    bytes[at++]=op;unsigned n=op==0x83?1:4;
+                    for(unsigned mr=0;mr<256;++mr){
+                        bytes[at]=mr;
+                        for(uint32_t val:{0u,1u,9u,10u,127u,128u,255u,0x7fffffffu,0x80000000u,0xffffffffu,0x852a24f4u}){
+                            for(unsigned i=0;i<n;++i)bytes[at+i+1]=val>>(8*i);
+                            guarded(at+n+1);
+                            if(val==0xffffffffu)for(unsigned i=0;i<at+n+1;++i)guarded(i);
                         }
                     }
                 }

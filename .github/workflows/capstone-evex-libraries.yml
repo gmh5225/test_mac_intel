@@ -1,7 +1,7 @@
-name: Validate generated AT&T VEX memory suffixes, loads, stores and operand details on real PE32 and SIMD against iced GAS
+name: Measure generated immediate AT&T rows on real PE32 and SIMD with four native hosts and the iced GasFormatter
 on:
   push:
-    branches: [codex/canonical-att-memory-programs]
+    branches: [codex/att-immediate-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: canonical-att-memory-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-immediate-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
