@@ -147,13 +147,27 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     # the AT&T one by its displacement from a global in the same input section.
     elf=ELFFile(io.BytesIO(sp.check_output(['ar','p',orig['base'],'X86ATTInstPrinter.c.o'])))
     sym=elf.get_section_by_name('.symtab')
-    reg,=sym.get_symbol_by_name('printRegName');printer,=sym.get_symbol_by_name('X86_ATT_printInst')
-    assert reg['st_shndx']==printer['st_shndx'] and reg['st_info']['bind']=='STB_LOCAL'
-    for v in programs.values():
-        anchor,=v['functions']['X86_ATT_printInst']
-        address=anchor[1]+reg['st_value']-printer['st_value']
-        match,=[s for s in v['functions']['printRegName'] if s[1:3]==[address,reg['st_size']]]
-        v['functions']['printRegName']=[match]
+    regs=sym.get_symbol_by_name('printRegName') or []
+    printer,=sym.get_symbol_by_name('X86_ATT_printInst')
+    aliases={};hot.remove('printRegName')
+    for tag,v in programs.items():
+        with (w/('att-'+tag)).open('rb') as f:
+            tab=ELFFile(f).get_section_by_name('.symtab')
+            owner='';local={}
+            for s in tab.iter_symbols():
+                if s['st_info']['type']=='STT_FILE':owner=s.name
+                if s.name=='printRegName' and s['st_info']['type']=='STT_FUNC':
+                    local[str(s['st_value'])]=owner
+            aliases[tag]=local
+    save('local-register-formatters',dict(input_symbols=len(regs),owners=aliases))
+    if regs:
+        reg,=regs;assert reg['st_shndx']==printer['st_shndx'] and reg['st_info']['bind']=='STB_LOCAL'
+        for v in programs.values():
+            anchor,=v['functions']['X86_ATT_printInst']
+            address=anchor[1]+reg['st_value']-printer['st_value']
+            match,=[s for s in v['functions']['printRegName'] if s[1:3]==[address,reg['st_size']]]
+            v['functions']['X86ATTInstPrinter.c/printRegName']=[match]
+        hot.append('X86ATTInstPrinter.c/printRegName')
     saved=rd(r/'matched-images.json')
     assert all(v['file']==saved[t] for t,v in programs.items())
     for k in hot:
