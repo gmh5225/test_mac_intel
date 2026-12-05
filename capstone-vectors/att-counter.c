@@ -22,3 +22,9 @@ uint64_t att_test_count(unsigned slot)
 {
     switch(slot){case 0:return calls+vector_calls;case 1:return hits+vector_hits;case 2:return vector_calls;default:return vector_hits;}
 }
+
+extern bool X86_disasmIterText(csh,const uint8_t **,size_t *,uint64_t *,cs_insn *);
+bool att_private_iter(csh h,const uint8_t **p,size_t *size,uint64_t *addr,cs_insn *out)
+{
+    return X86_disasmIterText(h,p,size,addr,out);
+}

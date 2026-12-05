@@ -12,6 +12,7 @@ struct Pair {
     uint64_t tests=0,valid=0;
     bool backed=false;
     Pair(const char *left,const char *right,cs_mode mode,unsigned state):a(left,mode),b(right,mode),backed(state==1 || state==3) {
+        b.iter=b.symbol<decltype(b.iter)>("att_private_iter");
         for (Api *s : {&a,&b}) {
             if (s->option(s->handle,CS_OPT_SYNTAX,CS_OPT_SYNTAX_ATT) ||
                 s->option(s->handle,CS_OPT_DETAIL,state==0 ? CS_OPT_OFF : state==3 ? CS_OPT_DETAIL_REAL : CS_OPT_ON))

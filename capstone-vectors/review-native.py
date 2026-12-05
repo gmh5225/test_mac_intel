@@ -18,7 +18,7 @@ for h in (p/'native').iterdir():
     hosts[h.name]['equivalence']=eq
     hosts[h.name]['misses']={f.stem[7:]:rd(f) for f in h.glob('misses-*.json')};assert len(hosts[h.name]['misses'])==6
     for key,row in rd(h/'timings.json').items():
-        for a,b in [('entry/capstone','records/capstone'),('base/capstone','entry/capstone'),('base/capstone','records/capstone'),('base/iced','base/capstone'),('entry/iced','entry/capstone'),('records/iced','records/capstone')]:
+        for a,b in [('entry/capstone','records/capstone'),('base/capstone','entry/capstone'),('base/capstone','records/capstone'),('base/iced','base/capstone'),('entry/iced','entry/capstone'),('records/iced','records/capstone'),('base/private','entry/private'),('base/private','records/private'),('entry/private','records/private'),('entry/iced','entry/private'),('records/iced','records/private')]:
             cmp.setdefault(a+'->'+b,{}).setdefault(key,{})[h.name]=compare(row['blocks'],a,b)
 assert len(hosts)==2 and len({v['gas']['adapter'] for v in hosts.values()})==1
 repeated={k:{lab:[n for n,v in rows.items() if all(z['direction']==sign for z in v.values())] for lab,sign in [('gains',1),('losses',-1)]} for k,rows in cmp.items()}

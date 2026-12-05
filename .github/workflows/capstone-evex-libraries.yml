@@ -1,7 +1,7 @@
-name: Differentially verify combined AT&T VEX and scalar fixed records on real executables and identify remaining fallback operand forms against iced GAS
+name: Verify the private text iterator against canonical public output and compare dialect selection against iced GAS on PE32 and SIMD
 on:
   push:
-    branches: [codex/combined-att-programs]
+    branches: [codex/private-dialect-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: combined-att-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: private-dialect-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
