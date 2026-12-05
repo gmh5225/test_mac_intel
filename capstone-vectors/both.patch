@@ -1,31 +1,112 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 6be861aa2df6be49153a483ff691570473793220..3b04df15d6da64bb31e0c79d8b8b67154da49cfd 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1157,7 +1157,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
-     endif()
-     # Register records use the same Capstone operand and text tables on both hosts.
--    set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
-+    set_property(SOURCE arch/X86/X86VexRegisterImmediate.c arch/X86/X86VectorFallback64.c APPEND PROPERTY
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_SIGN_MASK_RECORD>")
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 683192191a1a9c203946de50cbcc4f8342365eda..613705838a18968f29f19b13342e1f0b8750741b 100644
---- a/arch/X86/X86VectorFallback64.c
-+++ b/arch/X86/X86VectorFallback64.c
-@@ -232,7 +232,12 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 				   x86_simple_registers, true))
- 		return true;
- #else
--	if (code[0] == 0xc4 &&
-+#ifdef X86_VEX3_SIGN_MASK_RECORD
-+	const bool vex_register_prefix = (code[0] & 0xfe) == 0xc4;
-+#else
-+	const bool vex_register_prefix = code[0] == 0xc4;
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 2f731150855da89fdaeb35634dbac59cf0d36ffe..711cdee357aa28590dd77ea55d0e77c63d8baaa7 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -564,15 +564,15 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.disp = imm;
+ 		if (imm < 0) {
+-			SStream_concat(
++			X86_ATT_appendAddress(
+ 				O, "0x%" PRIx64,
+ 				arch_masks[x86_get_bit_mode(MI->csh->mode)] &
+-					imm);
++					(uint64_t)imm);
+ 		} else {
+ 			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "0x%" PRIx64, imm);
++				X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+ 			else
+-				SStream_concat(O, "%" PRIu64, imm);
++				X86_ATT_appendAddress(O, "%" PRIu64, (uint64_t)imm);
+ 		}
+ 	}
+ 
+@@ -640,12 +640,12 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
+ 			MCOperand_getImm(Op), MI->imm_size);
+ 
+ 		if (imm < 0) {
+-			SStream_concat(O, "0x%" PRIx64, imm);
++			X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+ 		} else {
+ 			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "0x%" PRIx64, imm);
++				X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+ 			else
+-				SStream_concat(O, "%" PRIu64, imm);
++				X86_ATT_appendAddress(O, "%" PRIu64, (uint64_t)imm);
+ 		}
+ 		if (detail_is_set(MI)) {
+ 			MI->flat_insn->detail->x86
+@@ -937,17 +937,17 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 			} else {
+ 				// only immediate as address of memory
+ 				if (DispVal < 0) {
+-					SStream_concat(O, "0x%" PRIx64,
++					X86_ATT_appendAddress(O, "0x%" PRIx64,
+ 						       x86_get_address_mask(
+ 							       MI->csh->mode) &
+-							       DispVal);
++							       (uint64_t)DispVal);
+ 				} else {
+ 					if (DispVal > HEX_THRESHOLD)
+-						SStream_concat(O, "0x%" PRIx64,
+-							       DispVal);
++						X86_ATT_appendAddress(O, "0x%" PRIx64,
++							       (uint64_t)DispVal);
+ 					else
+-						SStream_concat(O, "%" PRIu64,
+-							       DispVal);
++						X86_ATT_appendAddress(O, "%" PRIu64,
++							       (uint64_t)DispVal);
+ 				}
+ 			}
+ 		}
+diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
+index 02500b095a482b01bec0cddc8d4f4ecb1a841bd2..a65f64887641a045c68c9833bb1b24d67fced5e2 100644
+--- a/arch/X86/X86ATTRegisterOutput.c
++++ b/arch/X86/X86ATTRegisterOutput.c
+@@ -30,6 +30,25 @@ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *nam
+ 	SStream_concat(stream, format, name);
+ }
+ 
++#ifdef __ELF__
++__attribute__((section(".cs_x86_att_address_text")))
 +#endif
-+	if (vex_register_prefix &&
- 	    X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
- 					  x86_simple_registers, true))
- 		return true;
++void X86_ATT_appendAddress(SStream *stream, const char *format, ...)
++{
++	va_list ap;
++	va_start(ap, format);
++	uint64_t value = va_arg(ap, uint64_t);
++	va_end(ap);
++	/* The caller supplies either the decimal or 0x-prefixed address
++	 * format. Custom formatters receive that original format and value. */
++	if (cs_vsnprintf != cs_default_vsnprintf)
++		SStream_concat(stream, format, value);
++	else if (format[0] == '0')
++		SStream_concat_hex64(stream, value, false);
++	else
++		SStream_concat_dec64(stream, value, false);
++}
++
+ #ifdef __ELF__
+ __attribute__((section(".cs_x86_att_u8_text")))
+ #endif
+diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
+index 8aaf77db17082d469b6ac9e622641f973057ce29..08bbfa541647c300d7e7dd4f4e8519f97dc9a2ff 100644
+--- a/arch/X86/X86InstPrinterCommon.h
++++ b/arch/X86/X86InstPrinterCommon.h
+@@ -13,10 +13,13 @@
+ CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
+ 					      const char *format,
+ 					      const char *name);
++CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format,
++					     ...);
+ CAPSTONE_INTERNAL void X86_ATT_appendU8(SStream *stream, const char *format, ...);
+ #else
+ #define X86_ATT_appendRegister SStream_concat
+ #define X86_ATT_appendU8 SStream_concat
++#define X86_ATT_appendAddress SStream_concat
+ #endif
+ 
+ static inline uint64_t X86_relativeBranchTarget(cs_mode mode, uint64_t address,

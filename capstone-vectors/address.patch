@@ -1,109 +1,115 @@
-diff --git a/arch/X86/X86InstPrinter.h b/arch/X86/X86InstPrinter.h
-index 2d743f4f81c760a529502095e2aa7c059975e71e..6635fa6a01298b2ae9875c3d192099bd63020e96 100644
---- a/arch/X86/X86InstPrinter.h
-+++ b/arch/X86/X86InstPrinter.h
-@@ -20,6 +20,15 @@
- #include "../../MCInst.h"
- #include "../../SStream.h"
- 
-+#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-+	!defined(_WIN32_WCE)
-+#define X86_INTEL_BASE_DISPLACEMENT
-+#include "../../cs_priv.h"
-+CAPSTONE_INTERNAL bool X86_Intel_printBaseDisplacement(SStream *stream,
-+						      unsigned int base, int64_t disp);
-+#endif
-+
- void X86_Intel_printInst(MCInst *MI, SStream *OS, void *Info);
- #if (defined(__GNUC__) || defined(_MSC_VER)) && !defined(CAPSTONE_DIET) && \
- 	!defined(CAPSTONE_X86_REDUCE) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
-index 457485abe138702aac0131face715a10aaf15142..d0190cf6dce18575ee39a6855360cb3908a94425 100644
---- a/arch/X86/X86IntelInstPrinter.c
-+++ b/arch/X86/X86IntelInstPrinter.c
-@@ -60,6 +60,11 @@
- 
- #include "X86BaseInfo.h"
- 
-+#if defined(X86_INTEL_BASE_DISPLACEMENT) && !defined(CAPSTONE_SSTREAM_PRECHECKED)
-+#include "X86SimpleOutput.h"
-+#endif
-+
-+
- #if defined(CAPSTONE_SSTREAM_PRECHECKED) && defined(__GNUC__)
- #define X86_OPTIONAL_PRINTER __attribute__((unused))
- #else
-@@ -1144,6 +1149,38 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 569fdb1f7c5c50d7f120ee482512a7747a6c45d2..77354bd85d82c172ec7bf22bd101839db46b1dc6 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -564,15 +564,15 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.disp = imm;
+ 		if (imm < 0) {
+-			SStream_concat(
++			X86_ATT_appendAddress(
+ 				O, "0x%" PRIx64,
+ 				arch_masks[x86_get_bit_mode(MI->csh->mode)] &
+-					imm);
++					(uint64_t)imm);
+ 		} else {
+ 			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "0x%" PRIx64, imm);
++				X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+ 			else
+-				SStream_concat(O, "%" PRIu64, imm);
++				X86_ATT_appendAddress(O, "%" PRIu64, (uint64_t)imm);
+ 		}
  	}
+ 
+@@ -640,12 +640,12 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
+ 			MCOperand_getImm(Op), MI->imm_size);
+ 
+ 		if (imm < 0) {
+-			SStream_concat(O, "0x%" PRIx64, imm);
++			X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+ 		} else {
+ 			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "0x%" PRIx64, imm);
++				X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+ 			else
+-				SStream_concat(O, "%" PRIu64, imm);
++				X86_ATT_appendAddress(O, "%" PRIu64, (uint64_t)imm);
+ 		}
+ 		if (detail_is_set(MI)) {
+ 			MI->flat_insn->detail->x86
+@@ -937,17 +937,17 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 			} else {
+ 				// only immediate as address of memory
+ 				if (DispVal < 0) {
+-					SStream_concat(O, "0x%" PRIx64,
++					X86_ATT_appendAddress(O, "0x%" PRIx64,
+ 						       x86_get_address_mask(
+ 							       MI->csh->mode) &
+-							       DispVal);
++							       (uint64_t)DispVal);
+ 				} else {
+ 					if (DispVal > HEX_THRESHOLD)
+-						SStream_concat(O, "0x%" PRIx64,
+-							       DispVal);
++						X86_ATT_appendAddress(O, "0x%" PRIx64,
++							       (uint64_t)DispVal);
+ 					else
+-						SStream_concat(O, "%" PRIu64,
+-							       DispVal);
++						X86_ATT_appendAddress(O, "%" PRIu64,
++							       (uint64_t)DispVal);
+ 				}
+ 			}
+ 		}
+diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
+index 2743b6f95259a81943191e6cc92b0cf510510cf2..a020e51eb47807ccbd05f1584a514b4fcbe4d539 100644
+--- a/arch/X86/X86ATTRegisterOutput.c
++++ b/arch/X86/X86ATTRegisterOutput.c
+@@ -1,6 +1,7 @@
+ /* Capstone Disassembly Engine */
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
++#include <stdarg.h>
+ #include "../../cs_priv.h"
+ #include "X86InstPrinterCommon.h"
+ 
+@@ -27,3 +28,22 @@ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *nam
+ 	}
+ 	SStream_concat(stream, format, name);
  }
- 
-+#if defined(X86_INTEL_BASE_DISPLACEMENT) && !defined(CAPSTONE_SSTREAM_PRECHECKED)
-+/* A table register is at most seven bytes. The longest displacement is
-+ * " - 0x80000000". Reserve both brackets and the terminator up front. */
-+#if defined(__GNUC__) && defined(__ELF__)
-+__attribute__((noinline, section(".cs_x86_intel_address_text")))
-+#elif defined(_MSC_VER)
-+__declspec(noinline)
-+#elif defined(__GNUC__)
-+__attribute__((noinline))
++
++#ifdef __ELF__
++__attribute__((section(".cs_x86_att_address_text")))
 +#endif
-+bool X86_Intel_printBaseDisplacement(SStream *stream, unsigned int base,
-+				    int64_t disp)
++void X86_ATT_appendAddress(SStream *stream, const char *format, ...)
 +{
-+	if (!base || base >= X86_NUM_TARGET_REGS || disp < INT32_MIN ||
-+	    disp > INT32_MAX || stream->is_closed ||
-+	    (stream->markup_stream && stream->prefixed_by_markup) ||
-+	    stream->index > sizeof(stream->buffer) - (2 + 7 + 13 + 1) ||
-+	    cs_vsnprintf != cs_default_vsnprintf)
-+		return false;
-+
-+	stream->buffer[stream->index++] = '[';
-+	SStream_concat0_small(stream, getRegisterName(base),
-+			      getRegisterNameLength(base));
-+	char *out = X86_writeDisplacement(stream->buffer + stream->index,
-+					  (int32_t)disp);
-+	*out++ = ']';
-+	*out = '\0';
-+	stream->index = (size_t)(out - stream->buffer);
-+	return true;
++	va_list ap;
++	va_start(ap, format);
++	uint64_t value = va_arg(ap, uint64_t);
++	va_end(ap);
++	/* The caller supplies either the decimal or 0x-prefixed address
++	 * format. Custom formatters receive that original format and value. */
++	if (cs_vsnprintf != cs_default_vsnprintf)
++		SStream_concat(stream, format, value);
++	else if (format[0] == '0')
++		SStream_concat_hex64(stream, value, false);
++	else
++		SStream_concat_dec64(stream, value, false);
 +}
-+#endif
-+
- static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- {
- 	bool NeedPlus = false;
-@@ -1198,6 +1235,23 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- 		SStream_concat0(O, ":");
- 	}
+diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
+index 8906083978c8cca22640085568ac2fdb6a7b6b12..fdebb3a54b11141c6577e67e03d8219dedc9109a 100644
+--- a/arch/X86/X86InstPrinterCommon.h
++++ b/arch/X86/X86InstPrinterCommon.h
+@@ -13,8 +13,11 @@
+ CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
+ 					      const char *format,
+ 					      const char *name);
++CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format,
++					     ...);
+ #else
+ #define X86_ATT_appendRegister SStream_concat
++#define X86_ATT_appendAddress SStream_concat
+ #endif
  
-+#ifdef X86_INTEL_BASE_DISPLACEMENT
-+	/* Segment handling precedes the brackets for both paths. EIZ contributes
-+	 * no index to Intel text. Other address forms use the general writer. */
-+	if (MI->csh->syntax != CS_OPT_SYNTAX_MASM && MCOperand_isReg(BaseReg) &&
-+	    (!MCOperand_getReg(IndexReg) || MCOperand_getReg(IndexReg) == X86_EIZ) &&
-+	    MCOperand_isImm(DispSpec) &&
-+	    X86_Intel_printBaseDisplacement(O, MCOperand_getReg(BaseReg),
-+				  MCOperand_getImm(DispSpec))) {
-+		if (MI->csh->detail_opt) {
-+			cs_x86 *x86 = &MI->flat_insn->detail->x86;
-+			x86->operands[x86->op_count].mem.disp =
-+				MCOperand_getImm(DispSpec);
-+		}
-+		goto memory_printed;
-+	}
-+#endif
-+
- 	SStream_concat0(O, "[");
- 
- 	if (MCOperand_getReg(BaseReg)) {
-@@ -1253,6 +1307,9 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- 	}
- 
- 	SStream_concat0(O, "]");
-+#ifdef X86_INTEL_BASE_DISPLACEMENT
-+memory_printed:
-+#endif
- 
- 	if (MI->csh->detail_opt)
- 		MI->flat_insn->detail->x86.op_count++;
+ static inline uint64_t X86_relativeBranchTarget(cs_mode mode, uint64_t address,

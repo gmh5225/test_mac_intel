@@ -1,25 +1,48 @@
-from pathlib import Path
+from elftools.elf.elffile import ELFFile
+import hashlib,re,subprocess as sp
 
+def describe(path):
+    with path.open('rb') as f:
+        elf=ELFFile(f);sections={s.name:(s['sh_addr'],s['sh_size'],hashlib.sha256(s.data()).hexdigest()) for s in elf.iter_sections() if s['sh_flags']&2}
+        syms=elf.get_section_by_name('.symtab')
+        names=['SStream_concat','X86_ATT_appendAddress','X86_ATT_appendU8','cs_disasm_iter','X86_ATT_printInst','RISCV_getInstruction','PPC_LLVM_getInstruction','ARM_getInstruction']
+        points={n:[v['st_value'],v['st_size']] for n in names for v in (syms.get_symbol_by_name(n) or [])}
+    assert all(n in points for n in names)
+    return dict(sha256=hashlib.sha256(path.read_bytes()).hexdigest(),sections=sections,symbols=points)
 
-def linked_layout(before, after, label):
-    from collections import defaultdict
-    import re
-    assert label == 'memory'
+def branches(path,section,targets):
+    row=re.compile(r'^\s*([0-9a-f]+):\s+((?:(?:[0-9a-f]{2}|[0-9a-f]{8})\s+)+)(?:callq?|jmpq?|bl|b)\s+(?:0x)?([0-9a-f]+)\s+<')
+    out={}
+    text=sp.check_output(['objdump','-d','-w','-j',section,path],text=True)
+    for line in text.splitlines():
+        m=row.match(line)
+        if m and int(m[3],16) in targets:
+            pc=int(m[1],16);size=len(''.join(m[2].split()))//2
+            out[pc]=(pc+size,int(m[3],16))
+    return out
 
-    def symbols(path, kinds):
-        result = defaultdict(list)
-        for line in Path(path).read_text().splitlines():
-            match = re.match(r'([0-9a-fA-F]+) ([0-9a-fA-F]+) (\S) (.+)$', line)
-            if match and match[3] in kinds:
-                result[match[4]].append((match[3], int(match[1], 16), int(match[2], 16)))
-        return dict(result)
+def verify(routed_path,normal_path,info,normal,aliases):
+    assert info['symbols']==normal['symbols']
+    assert info['sections'].keys()==normal['sections'].keys()
+    affected=[]
+    dest=info['symbols']['SStream_concat'][0]
+    old_targets={info['symbols'][name][0]:name for name in aliases}
+    counts={name:0 for name in aliases};changed_bytes=0
+    with routed_path.open('rb') as af, normal_path.open('rb') as bf:
+        a,b=ELFFile(af),ELFFile(bf)
+        for n,(address,size,digest) in info['sections'].items():
+            assert (address,size)==normal['sections'][n][:2]
+            if digest==normal['sections'][n][2]:continue
+            sec=a.get_section_by_name(n);assert sec['sh_flags']&4,n
+            orig=b.get_section_by_name(n).data();alt=sec.data()
+            diff={address+i for i,(x,y) in enumerate(zip(orig,alt)) if x!=y};changed_bytes+=len(diff)
+            old=branches(normal_path,n,set(old_targets));new=branches(routed_path,n,{dest});allowed=set()
+            for pc,(end,to) in old.items():
+                if pc in new and new[pc][0]==end:
+                    counts[old_targets[to]]+=1
+                    allowed.update(range(pc,end))
+            assert diff and diff<=allowed,(n,len(diff),sorted(diff-allowed)[:3])
+            affected.append(n)
+    assert all(v>0 for v in counts.values()) and changed_bytes>0,(counts,affected)
+    return dict(changed_bytes=changed_bytes,redirected_calls=counts,sections=affected)
 
-    result = dict(captured=True, criterion='Report every linked symbol position independently of object identity; iterator code intentionally changes.')
-    for category, kinds in (('text', 'tTwW'), ('readonly', 'rR'), ('writable', 'bBdDgGsSvV')):
-        left, right = symbols(before, kinds), symbols(after, kinds)
-        common = left.keys() & right.keys()
-        result[category] = dict(original_symbols=len(left), unchanged=sum(left[k] == right[k] for k in common),
-            changed=[dict(symbol=k, before=left[k], after=right[k]) for k in sorted(common) if left[k] != right[k]],
-            added=[dict(symbol=k, positions=right[k]) for k in sorted(right.keys() - left.keys())],
-            removed=[dict(symbol=k, positions=left[k]) for k in sorted(left.keys() - right.keys())])
-    return result
