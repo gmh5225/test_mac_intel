@@ -95,14 +95,16 @@ try:
         objects={k:sha(sp.check_output(['ar','p',lib,k])) for k in members}
         if stage=='base':base_objects=objects
         changed=sorted(k for k in objects if objects[k]!=base_objects.get(k))
-        assert objects.keys()==base_objects.keys()
+        assert set(base_objects)<=set(objects)
+        added=sorted(set(objects)-set(base_objects))
+        assert added==(['X86PublicOutput.c.o'] if stage=='selected' and platform.machine()=='x86_64' and 'X86PublicOutput.c.o' not in base_objects else []),added
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
         assert set(expected[stage])<=set(changed),(stage,changed)
         if stage=='fixed':context_objects=objects
         if stage=='selected':
-            incremental=sorted(k for k in objects if objects[k]!=context_objects[k])
-            assert incremental==(['X86DisassemblerDecoder.c.o','X86Sse64Output.c.o'] if platform.machine()=='x86_64' else []),incremental
+            incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
+            assert incremental==(['X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'] if platform.machine()=='x86_64' else []),incremental
             save('dispatch-objects',incremental)
         if stage=='selected' and platform.machine()=='aarch64':
             assert images[stage]['archive']==images['fixed']['archive'] and images[stage]['program']==images['fixed']['program']

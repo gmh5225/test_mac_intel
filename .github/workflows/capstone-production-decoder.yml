@@ -1,7 +1,7 @@
-name: Run PE32 and SIMD plus 28 real NeverD inputs against the cache-context and direct-dispatch implementations using fork LLVM source
+name: Run exact cache and fixed-record candidates through NeverD using the LLVM fork built from source on three native hosts
 on:
   push:
-    branches: [codex/native-context-product]
+    branches: [codex/cache-record-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 5dcb49ceb6c12c45453b47b8da91e7f627aa7068
+          ref: 92befc97a3d9c86b5952f58e103cbc7dd1383197
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-context-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: cache-record-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

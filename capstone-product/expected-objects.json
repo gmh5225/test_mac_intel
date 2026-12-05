@@ -2,19 +2,19 @@
   "aarch64": {
     "base": [],
     "fixed": [
-      "cs.c.o"
+      "X86IntelInstPrinter.c.o"
     ],
     "selected": [
-      "cs.c.o"
+      "X86IntelInstPrinter.c.o"
     ]
   },
   "x86_64": {
     "base": [],
     "fixed": [
-      "cs.c.o"
+      "X86IntelInstPrinter.c.o"
     ],
     "selected": [
-      "cs.c.o"
+      "X86IntelInstPrinter.c.o"
     ]
   }
 }
