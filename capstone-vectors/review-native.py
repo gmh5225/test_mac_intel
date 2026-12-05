@@ -14,6 +14,8 @@ for h in (p/'native').iterdir():
     q=rd(h/'complete.json');assert q['complete'] and q['source']==s and q['workloads']==12 and rd(h/'cleanup.json')['removed']
     gas=rd(h/'gas.json');assert gas['iced']==q['iced'] and gas['sample']
     hosts[h.name]=dict(q,gas=gas,cleanup=rd(h/'cleanup.json'))
+    eq=rd(h/'records.json');assert len(eq)==7 and eq['domain']['attempts']>1000000 and all(q['hits']>0 for q in eq.values())
+    hosts[h.name]['equivalence']=eq
     for key,row in rd(h/'timings.json').items():
         for a,b in [('entry/capstone','records/capstone'),('base/capstone','entry/capstone'),('base/capstone','records/capstone'),('base/iced','base/capstone'),('entry/iced','entry/capstone'),('records/iced','records/capstone')]:
             cmp.setdefault(a+'->'+b,{}).setdefault(key,{})[h.name]=compare(row['blocks'],a,b)

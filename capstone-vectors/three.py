@@ -33,6 +33,16 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         img[tag]=dict(source=node['tree'],exe=sha(target),archive=sha(lib))
         if tag!='base':
             unit=w/'live-cache';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/x86_encoding_accuracy.c',lib,'-lm','-o',unit);run(unit)
+        if tag!='base':
+            wrap=[r/'att-counter.c','-Wl,--wrap=X86_tryAttScalarOutput','-Wl,--wrap=X86_tryAttVexOutput'] if tag=='records' else []
+            run('clang','-shared','-fPIC','-O2','-I',base/'include',*wrap,'-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+        if tag=='records':
+            unit=w/'public-output';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/x86_simple_output.c',lib,'-lm','-o',unit);run(unit)
+    eq=w/'equivalence';run('clang++','-std=c++17','-O2','-I',base/'include',r/'att-equivalence.cpp','-ldl','-o',eq)
+    evidence={}
+    for key,params in [('domain',[])]+[(key,[f,ix,bits]) for key,(_,f,ix,bits) in data.items()]:
+        v=list(map(int,get(eq,w/'entry.so',w/'records.so',*params).split()));assert len(v)==6 and v[0]>=v[1]>0 and v[2]>=v[3]>0 and v[4]>=v[5] and (key not in ('domain','libmvec-amd64','jpeg-avx2-i386') or v[5]>0)
+        evidence[key]=dict(zip(('attempts','valid','calls','hits','vex_calls','vex_hits'),v));save('records',evidence)
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});fixed=FixedProgram(w,'score',save);timings={}
     for key,(_,f,idx,bits) in data.items():
         for mode in (1,2):

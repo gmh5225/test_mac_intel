@@ -1,7 +1,7 @@
-name: Measure public AT&T text and instruction detail against the iced GasFormatter on unchanged real PuTTY, CPython PE32, libssl and SIMD inputs
+name: Verify AT&T VEX register and immediate operand order through the public iterator on actual libmvec and JPEG AVX2 and compare to iced GAS
 on:
   push:
-    branches: [codex/iced-gas-public-programs]
+    branches: [codex/att-vex-public-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: iced-gas-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-vex-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
