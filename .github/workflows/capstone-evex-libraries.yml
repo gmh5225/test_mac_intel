@@ -1,7 +1,7 @@
-name: Attribute AT&T instruction costs on PE32 and SIMD to the actual formatter, decoder and record dispatcher
+name: Measure instructions for live detail and variadic AT&T output separately against released Capstone across PE32 and SIMD
 on:
   push:
-    branches: [codex/att-instruction-costs]
+    branches: [codex/att-storage-cost]
 permissions:
   contents: read
 jobs:
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-instruction-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-storage-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
