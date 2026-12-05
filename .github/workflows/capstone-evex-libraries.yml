@@ -1,7 +1,7 @@
-name: Count packed reader entries for every real SeaBIOS16 instruction and time uninstrumented public PE32, SIMD and firmware decodes on two hosts
+name: Time packed-only output completion with the original public formatted entry on SeaBIOS, CPython PE32 and SIMD against iced
 on:
   push:
-    branches: [codex/firmware-packed-dispatch]
+    branches: [codex/scan-owned-record-completion]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: firmware-packed-dispatch-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: scan-owned-record-completion-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

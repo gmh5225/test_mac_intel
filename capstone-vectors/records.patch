@@ -1,8 +1,49 @@
+diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
+index a810106bce8e9b2b2611423f927dd0f3974e1283..14f58a39cb77d2da86503e30f04beb920e39c4a3 100644
+--- a/arch/X86/X86BatchScan.c
++++ b/arch/X86/X86BatchScan.c
+@@ -275,11 +275,7 @@ X86_BATCH_READER uint32_t readFirst64(const uint8_t *code, size_t size)
+ }
+ 
+ #ifdef X86_SHARED_PACKED_SCAN
+-/* Return the same public opcode and extent that the native batch loop uses. */
+-#ifdef X86_INLINE_PACKED_READERS
+-__attribute__((section(".cs_x86_public_packed_text")))
+-#endif
+-uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
++CS_DECODE_INLINE uint32_t readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
+ {
+ 	if (mode == CS_MODE_64)
+ 		return readFirst64(code, size);
+@@ -300,6 +296,23 @@ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size
+ 	}
+ 	return 0;
+ }
++
++/* The public iterator owns cursor updates. Complete a table hit while its
++ * extent and public ID are still available beside the reader. */
++#ifdef X86_INLINE_PACKED_READERS
++__attribute__((section(".cs_x86_public_packed_text")))
++#endif
++CS_PRESERVE_MOST bool X86_tryPackedScanRecord(cs_mode mode,
++		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *insn_size)
++{
++	const uint32_t word = readPackedScanRecord(mode, code, size);
++	if (!word)
++		return false;
++	*insn_size = insn->size = (uint8_t)word;
++	insn->id = word >> 8;
++	fill_insn_without_text(insn, 0, code, true);
++	return true;
++}
+ #endif
+ 
+ CS_DECODE_INLINE X86ScanBatchResult scanBatch(csh ud, const uint8_t *code,
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index d9e35210132c457ac7c1cacfca4fd9e9557453cd..b526439e0a1d0c2589a7c4dc53b0ccdb479c672c 100644
+index d9e35210132c457ac7c1cacfca4fd9e9557453cd..13112f0082ad0c6faeece1d07b8e33f0e153b535 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3780,7 +3780,9 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+@@ -3780,15 +3780,12 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
  #ifdef X86_SHARED_PACKED_SCAN
  	/* The public iterator owns cursor changes, retained detail and skipdata.
  	 * A packed miss falls through to the ordinary scan, including extensions. */
@@ -11,5 +52,30 @@ index d9e35210132c457ac7c1cacfca4fd9e9557453cd..b526439e0a1d0c2589a7c4dc53b0ccdb
 +	if ((handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64) &&
 +	    !batch && code && size && handle->insn_id == X86_get_insn_id &&
  	    handle->disasm == X86_getInstruction) {
- 		const uint32_t word = X86_readPackedScanRecord(handle->mode, code, size);
- 		if (word) {
+-		const uint32_t word = X86_readPackedScanRecord(handle->mode, code, size);
+-		if (word) {
+-			const X86ScanResult result = { 0, word >> 8, (uint8_t)word, 0 };
+-			*insn_size = result.length;
+-			finish_x86_scan(handle, insn, &result, code, false, true);
++		if (X86_tryPackedScanRecord(handle->mode, code, size, insn, insn_size))
+ 			return true;
+-		}
+ 	}
+ #endif
+ 	int initial = tryInitialScanResult(handle, code, size, &instructionID,
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index c379ad22b82e190122c473ddae400713efbfe6c6..5f66771be4dc03b77b166bbc140af2fece9880ff 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -19,8 +19,9 @@
+  * Otherwise cs.c instantiates the same iterator. Input validation, option
+  * selection and callbacks keep their original order. */
+ #ifdef X86_SHARED_PACKED_SCAN
+-CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
+-	const uint8_t *code, size_t size);
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool X86_tryPackedScanRecord(
++	cs_mode mode, const uint8_t *code, size_t size, cs_insn *insn,
++	uint16_t *insn_size);
+ #endif
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool

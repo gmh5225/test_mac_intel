@@ -11,11 +11,14 @@ def compare(b,a,c):
     return dict(percent=round(statistics.median(vals),3),direction=sg[0] if len(set(sg))==1 else 0)
 hosts={};cmp={}
 for h in (p/'native').iterdir():
-    q=rd(h/'complete.json');assert q['complete'] and q['source']==s and q['workloads']==6 and rd(h/'cleanup.json')['removed']
-    hosts[h.name]=dict(q,counts=rd(h/'packed-reader-edges.json'),firmware=rd(h/'firmware.json'),cleanup=rd(h/'cleanup.json'))
+    q=rd(h/'complete.json');assert q['complete'] and q['source']==s and q['workloads']==18 and rd(h/'cleanup.json')['removed']
+    hosts[h.name]=dict(q,counts=rd(h/'checks.json'),firmware=rd(h/'firmware.json'),cleanup=rd(h/'cleanup.json'))
     for key,row in rd(h/'timings.json').items():
         for a,b in [('entry/capstone','records/capstone'),('entry/private','records/private'),('base/capstone','records/capstone'),('records/iced','records/capstone')]:
             cmp.setdefault(a+'->'+b,{}).setdefault(key,{})[h.name]=compare(row['blocks'],a,b)
+    for key,row in rd(h/'timings.json').items():
+        if key.endswith('/0'):continue
+        cmp.setdefault('records/fast->records/capstone',{}).setdefault(key,{})[h.name]=compare(row['blocks'],'records/fast','records/capstone')
 assert len(hosts)==2 and len({json.dumps(v['counts'],sort_keys=True) for v in hosts.values()})==1
 repeated={k:{lab:[n for n,v in rows.items() if all(z['direction']==sign for z in v.values())] for lab,sign in [('gains',1),('losses',-1)]} for k,rows in cmp.items()}
 (p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,comparisons=cmp,repeated=repeated),indent=2)+chr(10))
