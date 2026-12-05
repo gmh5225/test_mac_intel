@@ -26,10 +26,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     deb.unlink()
     ar={};programs={};added='X86I386PackedMemory.c.o';order={}
     def image(exe):
+        from writer_layout import capture
+        detail=capture(exe)
         with exe.open('rb') as f:
             elf=ELFFile(f)
             sections={s.name:[s['sh_addr'],s['sh_size']] for s in elf.iter_sections() if s.name.startswith('.cs_') or s.name in ('.text','.rodata')}
-        return dict(sha=digest(exe.read_bytes()),sections=sections)
+        return dict(sha=digest(exe.read_bytes()),sections=sections,code={k:v for k,v in detail['sections'].items() if k.startswith('.cs_') or k in ('.text','.rodata')},functions=detail['functions'])
     for tag,node in source.items():
         patch=r/(tag+'.patch');assert digest(patch.read_bytes())==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
         run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==node['tree']
@@ -45,6 +47,30 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             run('clang','-O2','-std=c11','-DCAPSTONE_HAS_POWERPC','-DCAPSTONE_HAS_MIPS','-I',base,'-I',base/'include',r/'ppc-names.c',lib,'-lm','-o',w/'names')
             count=int(get(w/'names'));assert count==275204,count
             save('alias-names-'+tag,dict(comparisons=count))
+        run('clang++','-std=c++17','-O2','-I',base/'include',r/'hits.cpp',lib,'-lm','-o',w/'hits')
+        import re
+        value={'base':33,'entry':51,'records':83}[tag]
+        tab=(base/'arch/PowerPC/PPCGenAliasNameIndex.inc').read_text()
+        mask=int(re.search(r'PPC_ALIAS_BUCKET_MASK (\d+)',tab)[1])
+        rows=[(int(a),int(b),name) for a,b,name in re.findall(r'\{ PPC_INS_ALIAS_\w+, (\d+), (\d+), "([^"\n]+)"',tab)]
+        assert len(rows)==686
+        scores={};freqs={}
+        for name,info in expected.items():
+            pairs=dict(line.rsplit('\t',1) for line in get(w/'hits',w/(name+'.text'),str(info['address'])).splitlines())
+            counts={s:int(v) for s,v in pairs.items()};freqs[name]=counts
+            probes=0
+            for key,hits in counts.items():
+                h=0
+                for c in key.encode('ascii'):h=(h*value+c)&mask
+                index=rows[h][0]
+                while index:
+                    probes+=hits;_,following,other=rows[index-1]
+                    if other==key:break
+                    index=following
+                assert index,(tag,key)
+            assert sum(counts.values())>1500
+            scores[name]=dict(successful=sum(counts.values()),chain_probes=probes)
+        save('name-work-'+tag,scores);save('name-frequencies-'+tag,freqs)
         domain={}
         for name,info in expected.items():
             v=list(map(int,get(w/'ppc-compare',w/'base.so',so,w/(name+'.text'),str(info['address'])).split()))

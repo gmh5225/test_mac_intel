@@ -1,7 +1,7 @@
-name: Validate and time PowerPC alias dispatch on seven real coreutils programs plus i386 SIMD controls
+name: Measure PowerPC alias-chain work and immutable code layout across seven real programs and PE32 controls
 on:
   push:
-    branches: [codex/powerpc-alias-programs]
+    branches: [codex/powerpc-bucket-work]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: powerpc-alias-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: powerpc-bucket-work-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -15,6 +15,9 @@ for f in (p/'native').iterdir():
     assert order['base']==order['entry']==order['records']
     baseline=read(f/'semantic-base.json');assert set(baseline)==set(ppc)
     assert all(read(f/('semantic-'+tag+'.json'))==baseline for tag in src)
+    frequencies=read(f/'name-frequencies-base.json')
+    assert all(read(f/('name-frequencies-'+t+'.json'))==frequencies for t in src)
+    assert set(frequencies)==set(ppc)
     if isa=='x86_64':
         for tag in src:assert read(f/('alias-names-'+tag+'.json'))['comparisons']==275204
         for tag in ('entry','records'):

@@ -1,44 +1,48 @@
 #include <capstone/capstone.h>
-#include "arch/X86/X86ScanAdapter.h"
 #include <cstdint>
-#include <cstdio>
 #include <fstream>
+#include <iostream>
 #include <iterator>
+#include <map>
+#include <string>
 #include <vector>
 
-struct cs_struct;
-extern "C" bool __real_X86_writeLegacyPacked32(cs_struct *,const uint8_t *,size_t,cs_insn *,uint16_t *);
-static uint64_t calls, hits, absolute, base_only, stack;
-extern "C" bool __wrap_X86_writeLegacyPacked32(cs_struct *handle,const uint8_t *code,size_t size,cs_insn *insn,uint16_t *length) {
-    ++calls;
-    if (!__real_X86_writeLegacyPacked32(handle,code,size,insn,length)) return false;
-    ++hits;
-    unsigned mr = code[3];
-    if ((mr & 0xc7) == 5) ++absolute;
-    else if ((mr & 7) == 4) ++stack;
-    else ++base_only;
-    return true;
+int main(int argc, char **argv)
+{
+	if (argc != 3)
+		return 1;
+	std::ifstream input(argv[1], std::ios::binary);
+	std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(input)), {});
+	if (bytes.empty())
+		return 2;
+	csh handle;
+	if (cs_open(CS_ARCH_PPC, static_cast<cs_mode>(CS_MODE_64 | CS_MODE_LITTLE_ENDIAN), &handle))
+		return 3;
+	cs_insn *insn = cs_malloc(handle);
+	if (!insn)
+		return 4;
+	std::map<std::string, unsigned> hits;
+	const uint8_t *cursor = bytes.data();
+	size_t remaining = bytes.size();
+	uint64_t address = std::stoull(argv[2]);
+	while (remaining) {
+		if (!cs_disasm_iter(handle, &cursor, &remaining, &address, insn)) {
+			const size_t step = remaining < 4 ? remaining : 4;
+			cursor += step;
+			address += step;
+			remaining -= step;
+			continue;
+		}
+		if (insn->is_alias && insn->alias_id) {
+			const char *name = cs_insn_name(handle, static_cast<unsigned>(insn->alias_id));
+			if (!name)
+				return 5;
+			++hits[name];
+		}
+	}
+	for (const auto &hit : hits)
+		std::cout << hit.first << '\t' << hit.second << '\n';
+	cs_free(insn, 1);
+	return cs_close(&handle) != CS_ERR_OK;
 }
-int main(int argc,char **argv) {
-    if (argc!=4) return 2;
-    std::ifstream f(argv[1],std::ios::binary),idx(argv[2]);
-    std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(f),{}};
-    csh h=0;
-    if (cs_open(CS_ARCH_X86,CS_MODE_32,&h)!=CS_ERR_OK ||
-        cs_option(h,CS_OPT_DETAIL,argv[3][0]=='1'?CS_OPT_ON:CS_OPT_OFF)!=CS_ERR_OK) return 3;
-    auto *insn=cs_malloc(h);
-    if (!insn) return 3;
-    size_t from,n,count=0;uint64_t ip;
-    while (idx>>from>>n>>ip) {
-        if (from>bytes.size() || n>bytes.size()-from) return 4;
-        const auto *cursor=bytes.data()+from;
-        while (n) {
-            if (!X86_disasmIter32(h,&cursor,&n,&ip,insn)) return 4;
-            ++count;
-        }
-    }
-    if (!idx.eof()) return 5;
-    std::printf("%zu %llu %llu %llu %llu %llu\n",count,(unsigned long long)calls,(unsigned long long)hits,
-                (unsigned long long)absolute,(unsigned long long)base_only,(unsigned long long)stack);
-    cs_free(insn,1);cs_close(&h);
-}
+
