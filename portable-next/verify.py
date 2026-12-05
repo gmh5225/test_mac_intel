@@ -6,6 +6,19 @@ sha=lambda b:hashlib.sha256(b).hexdigest()
 def run(*a):sp.run(a,check=True)
 def get(*a):return sp.check_output(a,text=True).strip()
 def save(k,z):(ev/(k+'.json')).write_text(json.dumps(z,indent=2)+'\n')
+def ar_identity(path):
+    data=bytearray(path.read_bytes());assert data[:8]==b'!<arch>\n'
+    pos=8;members=[]
+    while pos<len(data):
+        head=data[pos:pos+60];assert len(head)==60 and head[58:60]==b'`\n'
+        name=bytes(head[:16]).decode().rstrip();size=int(head[48:58].strip());mtime=bytes(head[16:28]).decode().strip()
+        body=data[pos+60:pos+60+size];assert len(body)==size
+        if name.startswith('#1/'):
+            n=int(name[3:]);name=body[:n].rstrip(b'\0').decode();body=body[n:]
+        members.append([name,len(body),sha(body),mtime]);data[pos+16:pos+28]=b' '*12;pos+=60+size+(size&1)
+    assert pos==len(data) and len(members)>10
+    return dict(sha_without_member_times=sha(data),members=members)
+
 def compile_client(b,kind,file,stem,private=False):
     if os.name=='nt':
         exe=b/(stem+'-'+kind+'.exe');runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
@@ -58,7 +71,7 @@ try:
             assert z==frozen[shape]['records'],(shape,z,frozen[shape]['records'])
             import shlex
             signatures={}
-            for filename in ('X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c'):
+            for filename in ('X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c'):
                 found=[c for c in cmds if Path(c['file']).name==filename]
                 if not found or os.name=='nt':continue
                 assert len(found)==1
@@ -75,7 +88,7 @@ try:
             assert numeric==(['X86ATTInstPrinter.c','X86ATTRegisterOutput.c'] if shape=='mixed-static' and profile=='clang' and linux else []),(shape,tag,numeric)
             scope=linux and profile=='clang' and shape=='mixed-static'
             direct=carries('-DX86_I386_PACKED_MEMORY')+carries('-DX86_I386_PACKED_OUTPUT')
-            expected=scope and host=='x86_64' and tag!='base'
+            expected=scope and host=='x86_64' and tag=='both'
             assert direct==(['X86MemoryFallback32.c','X86VectorFallback64.c'] if expected else []),(tag,shape,direct)
             table_hash=None
             if expected:
@@ -84,16 +97,18 @@ try:
                 data=sp.check_output([gen,'--legacy-packed-memory'])
                 assert data==(src/'arch/X86/X86GenLegacyPackedMemory.inc').read_bytes()
                 table_hash=sha(data)
-                if tag=='shifts':
-                    run('clang++','-O2','-std=c++17','-I',src/'include',src/'suite/synctools/x86_vector_output.cpp',b/'libcapstone.a','-lm','-o',gen)
-                    data=sp.check_output([gen,'--legacy-register-immediates'])
-                    assert data==(src/'arch/X86/X86GenLegacyRegisterImmediates.inc').read_bytes()
-
             scan=carries('-DX86_I386_PUBLIC_VEX2_SCAN');assert not scan
             mixed=bool(carries('-DCAPSTONE_X86_MIXED_ITERATOR'))
             assert not mixed or (linux and profile=='clang' and shape=='mixed-static'),(tag,shape,mixed,numeric)
             image=sha((b/'libcapstone.a').read_bytes()) if kind=='static' and os.name!='nt' and config=='Release' else None
-            rows[shape]=dict(archive=image,table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+            native_byte=tag!='base' and scope
+            states=0
+            if native_byte:
+                exe=w/'stream-check'
+                run('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DX86_ATT_REGISTER_OUTPUT','-DCAPSTONE_USE_SYS_DYN_MEM','-I',src,'-I',src/'include',r/'stream.c',b/'libcapstone.a','-lm','-o',exe)
+                states=int(get(exe));assert states==3158016
+            darwin=ar_identity(b/'libcapstone.a')['sha_without_member_times'] if image and sys.platform=='darwin' else None
+            rows[shape]=dict(byte=native_byte,states=states,darwin=darwin,archive=image,table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:

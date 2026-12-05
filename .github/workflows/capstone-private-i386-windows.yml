@@ -1,7 +1,7 @@
-name: Verify isolated scalar and SIMD code generation, record semantics, regenerated tables and build scope on 31 configurations
+name: Check byte output on final sources and inactive archive identity across 31 Capstone configurations
 on:
   push:
-    branches: [codex/packed-width-configurations]
+    branches: [codex/att-u8-configurations]
 permissions:
   contents: read
 jobs:
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: packed-width-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: att-u8-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
