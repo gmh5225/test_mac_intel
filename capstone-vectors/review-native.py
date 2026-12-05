@@ -14,7 +14,7 @@ for h in sorted((p/'native').iterdir()):
     q=rd(h/'complete.json');assert q['complete'] and q['source']==s and rd(h/'cleanup.json')['removed'] and q['transitions']['records']>0
     tm=rd(h/'timings.json');assert len(tm)==q['workloads']==12;hs=rd(h/'counts.json');hosts[h.name]=dict(q,counts=hs,cleanup=rd(h/'cleanup.json'))
     for k,z in tm.items():
-        pairs=[('entry/capstone','records/capstone'),('records/generic','records/capstone'),('entry/private','records/private'),('entry/generic','records/generic'),('records/iced','records/capstone')]
+        pairs=[('base/capstone','entry/capstone'),('base/private','entry/private'),('base/capstone','records/capstone'),('entry/capstone','records/capstone'),('records/generic','records/capstone'),('entry/private','records/private'),('entry/generic','records/generic'),('records/iced','records/capstone')]
         if not k.endswith('/0'):pairs.append(('records/fast','records/capstone'))
         for a,b in pairs:paired.setdefault(a+'->'+b,{}).setdefault(k,{})[h.name]=compare(z['blocks'],a,b)
 assert len(hosts)==2 and len({json.dumps(z['counts'],sort_keys=True) for z in hosts.values()})==1

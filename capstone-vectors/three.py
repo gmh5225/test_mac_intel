@@ -17,17 +17,22 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     assert set(data)==set(names),data.keys()
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'controlled-driver.cpp','-o',w/'controlled-driver.o')
     for tag,node in spec.items():
-        if tag!='base':
+        if node['sha256']!=hashlib.sha256(b'').hexdigest():
             f=r/(tag+'.patch');assert sha(f)==node['sha256'];run('git','-C',base,'apply','--index',f);run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         assert get('git','-C',base,'write-tree')==node['tree']
         original=sha(lib);cmd,=[q for q in rd(build/'compile_commands.json') if Path(q['file']).name=='cs.c'];args=shlex.split(cmd['command'])
-        assert ('CAPSTONE_X86_PUBLIC_ITER_ENTRY' in cmd['command'])==(tag=='records')
+        assert ('CAPSTONE_X86_PUBLIC_RECORD_SELECT' in cmd['command'])==(tag=='records')
         args[args.index('-o')+1]=str(w/'control.o');args[args.index(cmd['file'])]=str(r/'control.c');args+=['-I',str(base)]
         run(*args,cwd=cmd['directory'])
         exe=w/('score-'+tag)
         run('clang++',w/'controlled-driver.o',w/'control.o',lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         img[tag]=dict(archive=original,program=sha(exe));save('images',img)
         if tag in known:assert original==known[tag]['archive']
+        for unit in ('detail_option','x86_encoding_accuracy','text_option'):
+            target=w/(unit+'-'+tag)
+            run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit'/(unit+'.c'),lib,'-lm','-o',target)
+            run(target)
+
         so=w/(tag+'.so');run('clang','-shared','-Wl,-Bsymbolic','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',so)
         if tag=='records':
             run('c++','-O2','-std=c++17','-I',base/'include',r/'transitions.cpp','-ldl','-o',w/'transitions')
