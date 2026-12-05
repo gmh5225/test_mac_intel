@@ -29,12 +29,32 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         frozen[dialect]=f;ids[dialect]=identity(f)
         run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/(dialect+'-driver.cpp'),'-o',w/(dialect+'.o'))
         run('clang++','-O2','-std=c++17','-I',base/'include',compare[dialect],'-ldl','-o',w/('compare-'+dialect))
-    data=w/'libjpeg-pe32.text';boundary={};records={}
+    data=w/'libjpeg-pe32.text';boundary={};records={};hits={};members={};all_hits={}
     for tag,node in spec.items():
         patch=r/(tag+'.patch');assert sha(patch)==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
         run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==node['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         run('clang','-shared','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+        from public_clients import link
+        link(r,w,base,lib,flags,tag,save)
+        objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
+        if tag=='base':base_objects=objects
+        members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
+        if tag in ('memory','records'):
+            assert 'X86MemoryFallback32.c.o' in members[tag] and 'X86VectorFallback64.c.o' in members[tag]
+            counter=w/'hits'
+            run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'hits.cpp','-Wl,--wrap=X86_writeLegacyPacked32',lib,'-lm','-o',counter)
+            z={}
+            for sample in meta['sets']:
+                for detail in ('0','1'):
+                    row=list(map(int,get(counter,data,w/(sample+'.tsv'),detail).split()))
+                    assert row[0]==(11123 if sample.endswith('sse2') else 8113) and row[1]>=row[2]==row[3]+row[4]+row[5]
+                    if sample.endswith('sse2'):assert min(row[3],row[4])>0
+                    z[sample+'/'+detail]=row
+            if all_hits:assert z==all_hits
+            all_hits=z;hits[tag]=z;save('hits',hits)
+            gen=w/'generator';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools/x86_simple_output.cpp',lib,'-lm','-o',gen)
+            assert sp.check_output([gen,'--legacy-packed-memory'])==(base/'arch/X86/X86GenLegacyPackedMemory.inc').read_bytes()
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():
@@ -46,15 +66,21 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
         for dialect in bins:
             exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
+    run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/'packed32.cpp','-ldl','-o',w/'guard32')
+    domain=list(map(int,get(w/'guard32',w/'entry.so',w/'records.so').split()))
+    assert domain[0]>1000000;save('packed-domain',domain)
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     indices={k:w/(k+'.tsv') for k in meta['sets']};times={}
+    spans={k:(data,ix,'32') for k,ix in indices.items()}
+    for extra in ('putty-32-0.85','jpeg-avx2-i386','libmvec-amd64'):
+        _,buf,ix,bits=cases[extra+'/0'];spans[extra]=(buf,ix,bits)
+
     for dialect in bins:
         fx=FixedProgram(w,dialect,save,tuple(spec))
-        for name,index in indices.items():
+        for name,(buf,index,bits) in spans.items():
             for mode in ((0,1,2) if dialect=='intel' else (1,2)):
-                use='scan' if not mode else 'cursor' if dialect=='intel' else 'att'
                 key=name+'/'+dialect+'/'+str(mode)
-                comps=[s+'/'+engine for s in ('base',use) for engine in ('capstone','private')]+['iced']
+                comps=[s+'/'+engine for s in spec for engine in ('capstone','private')]+['iced']
                 if dialect=='intel' and mode:comps.append('fast')
                 labels=[tag+c for tag in comps for c in ('','-copy')]
                 def one(tag,reps):
@@ -62,7 +88,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     if '/' in stem:
                         t,engine=stem.split('/');exe=fx.select(t+suffix)
                     else:engine=stem;exe=frozen[dialect]
-                    v=list(map(int,get('setarch',isa,'-R',exe,engine,str(mode),str(reps),data,index,'32').split()))
+                    v=list(map(int,get('setarch',isa,'-R',exe,engine,str(mode),str(reps),buf,index,bits).split()))
                     assert len(v)==6 and min(v[:2])>0
                     return v
                 once={k:one(k,1) for k in labels};assert len({tuple(v[2:5]) for v in once.values()})==1
@@ -75,5 +101,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                         row=one(label,n);assert row[2:]==truth[label];slot=block.setdefault(label,[0,0]);slot[0]+=row[0];slot[1]+=row[1]
                     blocks.append(block)
                 times[key]=dict(inputs=once,repetitions=n,blocks=blocks);save('held-out-timings',times)
-    assert len(times)==10 and all(identity(frozen[k])==ids[k] for k in bins)
+    assert len(times)==25 and all(identity(frozen[k])==ids[k] for k in bins)
+    from public_samples import check_public
+    check_public(r,w,base,cases,save,isa)
     save('complete',dict(complete=True,isa=isa,source=spec,iced=m['iced_revision'],frozen=ids,rows=len(times),inputs=meta,per_function_boundaries=boundary['base']))

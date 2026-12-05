@@ -1,136 +1,348 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 71933e5702e188d3dceb1f4a179d632a7fec8ca4..972a167ae9f96e12c28a5fea641ad998d5ba245c 100644
+index 64e69869ca58ff8412704443a55d5eacdfaca968..bd916a104b7ec9c62f1bfd326514d0aba1e4bd63 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1199,6 +1199,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     else()
-         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
-+        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+            set(capstone_vex2_memory_output ON)
-+            set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX2_BASE_MEMORY>")
-+        endif()
-         # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
-         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
-@@ -1239,6 +1244,10 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+@@ -1205,9 +1205,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
+     endif()
+     if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+-        set(capstone_mixed_intel_readers ON)
+-        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_CURSOR>")
++        set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86VectorFallback64.c
++            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_PACKED_MEMORY>")
+     endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+@@ -1317,12 +1316,6 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
          target_sources(capstone_x86_native PRIVATE
              "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
      endif()
-+    if(capstone_vex2_memory_output)
-+        target_sources(capstone_x86_native PRIVATE
-+            "$<$<CONFIG:Release>:arch/X86/X86Vex2MemoryOutput.c>")
-+    endif()
+-    if(capstone_mixed_intel_readers)
+-        target_sources(capstone INTERFACE
+-            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
+-            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
+-            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
+-    endif()
      target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
      set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
-     if(capstone_enabled_architectures STREQUAL "X86" OR
-@@ -1262,23 +1271,40 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-     set(capstone_static_objects $<TARGET_OBJECTS:capstone>)
-     set(capstone_static_tail)
-     if(TARGET capstone_x86_iter32)
-+        set(capstone_native_objects $<TARGET_OBJECTS:capstone_x86_native>)
-         if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
-            AND (CAPSTONE_AARCH64_SUPPORT OR CAPSTONE_MIPS_SUPPORT))
-             # Backends reference the alias parser indirectly. Keep its hot code
-             # ahead of the optional native readers even when all are linked.
--            # Keep alias rows and the mixed operand initializer after the native readers.
-+            set(capstone_alias_storage
-+                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/(AliasPatternLookup|MCInstStorage)[.]c[.]o$>")
-+            set(capstone_i386_readers)
-+            if(capstone_vex2_memory_output)
-+                # Resolve the i386 reader and its dependencies before the AMD64
-+                # VEX2 writer. This keeps the three i386 hot sections together.
-+                set(capstone_i386_readers
-+                    "$<$<CONFIG:Release>:$<FILTER:${capstone_native_objects},INCLUDE,/X86MemoryFallback32[.]c[.]o$>>"
-+                    "$<$<CONFIG:Release>:$<FILTER:${capstone_native_objects},INCLUDE,/X86RegisterFallback32[.]c[.]o$>>"
-+                    "$<$<CONFIG:Release>:$<FILTER:${capstone_alias_storage},INCLUDE,/AliasPatternLookup[.]c[.]o$>>"
-+                    "$<$<CONFIG:Release>:$<FILTER:${capstone_native_objects},INCLUDE,/X86Vex2MemoryOutput[.]c[.]o$>>")
-+                set(capstone_native_objects
-+                    "$<IF:$<CONFIG:Release>,$<FILTER:${capstone_native_objects},EXCLUDE,/(X86MemoryFallback32|X86RegisterFallback32|X86Vex2MemoryOutput)[.]c[.]o$>,${capstone_native_objects}>")
-+                set(capstone_alias_storage
-+                    "$<IF:$<CONFIG:Release>,$<FILTER:${capstone_alias_storage},EXCLUDE,/AliasPatternLookup[.]c[.]o$>,${capstone_alias_storage}>")
-+            endif()
-             set(capstone_static_tail
--                "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/(AliasPatternLookup|MCInstStorage)[.]c[.]o$>"
-+                ${capstone_alias_storage}
-                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/ARMFormattedChar[.]c[.]o$>"
-                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/X86ATTRegisterOutput[.]c[.]o$>")
-             set(capstone_static_objects
-                 "$<FILTER:$<TARGET_OBJECTS:capstone>,EXCLUDE,/(AliasMapping|AliasPatternLookup|MCInstStorage|ARMFormattedChar|X86ATTRegisterOutput)[.]c[.]o$>"
--                $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
-+                $<TARGET_OBJECTS:capstone_x86_iter32> ${capstone_i386_readers}
-+                $<TARGET_OBJECTS:capstone_x86_iter64>
-                 "$<FILTER:$<TARGET_OBJECTS:capstone>,INCLUDE,/AliasMapping[.]c[.]o$>")
-         else()
-             list(APPEND capstone_static_objects $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>)
-         endif()
--        list(APPEND capstone_static_objects $<TARGET_OBJECTS:capstone_x86_native> ${capstone_static_tail})
-+        list(APPEND capstone_static_objects ${capstone_native_objects} ${capstone_static_tail})
-     endif()
-     add_library(capstone_static STATIC ${capstone_static_objects})
-     # Use normal capstone name. Otherwise we get libcapstone_static.a
-diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index 732d4f1a2494d2259780b060ec096d56297c60f3..f50b0c57f9782380093f52f87e435229cd20661d 100644
---- a/arch/X86/X86SimpleOutput.h
-+++ b/arch/X86/X86SimpleOutput.h
-@@ -89,6 +89,15 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 		      uint16_t *insn_size, const struct X86SimpleRegister *regs,
- 		      bool wide);
- 
-+#ifdef X86_VEX2_BASE_MEMORY
-+CAPSTONE_INTERNAL bool
-+X86_writeVex2Output(const uint8_t *code, size_t size, cs_insn *insn,
-+		    uint16_t *insn_size, const struct X86SimpleRegister *regs,
-+		    bool wide);
-+#else
-+#define X86_writeVex2Output X86_writeVectorOutput
-+#endif
-+
- /* The caller has identified a VEX prefix in the fixed-mode iterator. */
- CAPSTONE_INTERNAL bool
- X86_writeVexRegisterImmediate(cs_struct *handle, const uint8_t *code,
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 2d21c649739cdd9efc1717a2846e9c8e9c507913..dd828c6ad40de6ba0fb8b6b78c2bc4ec7c701ebf 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -133,7 +133,7 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
- 					      size, true))
- 			return true;
- 	}
--	return X86_writeVectorOutput(code, size, insn, insn_size,
-+	return X86_writeVex2Output(code, size, insn, insn_size,
- 				     x86_simple_registers[3], true);
+     if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 666d400d1c44ad3ef60a2181cf374ecad50f98e9..984b8ad613d962775d2ff47bd9d6230c93ff8a4a 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3816,20 +3816,6 @@ X86_DECODE_ALIGN
+ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ 				 uint64_t *address, cs_insn *insn)
+ {
+-#if defined(X86_MIXED_PUBLIC_CURSOR) && defined(X86_HAS_NATIVE_TEXT_READERS)
+-	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+-	/* The fixed iterator owns the caller's cursors, skipdata and detail
+-	 * lifetime. An older cache can still lack storage for live detail. */
+-	if (*size && handle && handle->arch == CS_ARCH_X86 && !handle->no_text &&
+-	    *code && (!handle->detail_opt || insn->detail) &&
+-	    (handle->syntax == CS_OPT_SYNTAX_INTEL ||
+-	     handle->syntax == CS_OPT_SYNTAX_DEFAULT)) {
+-		if (handle->mode == CS_MODE_32)
+-			return X86_disasmIter32(ud, code, size, address, insn);
+-		if (handle->mode == CS_MODE_64)
+-			return X86_disasmIterText(ud, code, size, address, insn);
+-	}
+-#endif
+ 	return cs_disasm_iter_core(ud, code, size, address, insn);
  }
  
-diff --git a/arch/X86/X86Vex2MemoryOutput.c b/arch/X86/X86Vex2MemoryOutput.c
-new file mode 100644
-index 0000000000000000000000000000000000000000..25ead60a88bdc262893cc18a7ffa83c692d45ccc
---- /dev/null
-+++ b/arch/X86/X86Vex2MemoryOutput.c
-@@ -0,0 +1,25 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#include "../../cs_priv.h"
-+#if defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
-+	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE)
-+#if defined(__ELF__) && defined(__clang__)
-+#pragma clang section text = ".cs_x86_vex2_memory_text" rodata = \
-+	".cs_x86_vex2_memory_rodata"
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index e4fc08eaa2a0deadc731bfc24835e861c071d8ef..0886f63cd62b0d5062802a14139b2c23deb7afc2 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -77,6 +77,15 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ {
+ 	const unsigned opcode = code[0];
+ 	switch (opcode) {
++#ifdef X86_I386_PACKED_MEMORY
++	case 0x66:
++	case 0xf2:
++	case 0xf3:
++		if (size >= 4 && code[1] == 0x0f && code[3] < 0xc0 &&
++		    X86_writeLegacyPacked32(handle, code, size, insn, insn_size))
++			return true;
++		break;
 +#endif
-+#define X86_VEX2_BASE_MEMORY
-+#include "X86VexBaseMemory.h"
+ #ifdef X86_I386_ESCAPED_GPR_OUTPUT
+ 	case 0x0f:
+ 		if (size >= 3 &&
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 49bcf5797872ceebe1f70408312a1ff445e9b35d..5c1c67177a215f498e9d1ce016e12f589203adc3 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -24,6 +24,12 @@ CAPSTONE_INTERNAL void X86_writeRegisterImmediate32(
+ 	unsigned width, uint16_t *insn_size);
+ #endif
+ 
++#ifdef X86_I386_PACKED_MEMORY
++CAPSTONE_INTERNAL bool X86_writeLegacyPacked32(cs_struct *handle,
++					    const uint8_t *code, size_t size,
++					    cs_insn *insn, uint16_t *insn_size);
++#endif
 +
-+/* The fixed iterator has checked the Intel output options and the VEX2
-+ * prefix. The base-memory records use 64-bit addressing. */
-+bool X86_writeVex2Output(const uint8_t *code, size_t size, cs_insn *insn,
-+			 uint16_t *insn_size, const struct X86SimpleRegister *regs,
-+			 bool wide)
+ /* Called after the static i386 memory writer declines the encoding. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index 688c2b2799cca6edc1cd1782d9f664275fe794ad..d79488d87a2d88a9ac51006233852983130a77e1 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -4,6 +4,8 @@
+ #ifndef CS_X86_PACKED_MEMORY_OUTPUT_H
+ #define CS_X86_PACKED_MEMORY_OUTPUT_H
+ 
++#include "X86UnsignedImmediate.h"
++
+ struct X86SseRegisterOutput {
+ 	struct X86SimpleOutput output;
+ 	bool reverse;
+@@ -13,13 +15,13 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 			      uint16_t *insn_size,
+ 			      const struct X86SseRegisterOutput *entry,
+ 			      uint8_t rex, unsigned offset, size_t size,
+-			      bool vex)
++			      bool vex, bool wide)
+ {
+ 	const uint8_t mr = code[offset - 1], opcode = code[offset - 2];
+ 	const unsigned number = ((mr >> 3) & 7) | ((rex & 4) << 1);
+ 	const unsigned mod = mr >> 6, rm = mr & 7;
+-	const bool rip = !mod && rm == 5, sib = rm == 4;
+-	const unsigned disp_size = mod == 2 || rip ? 4 : mod;
++	const bool disp_only = !mod && rm == 5, sib = rm == 4;
++	const unsigned disp_size = mod == 2 || disp_only ? 4 : mod;
+ 	const unsigned disp_offset = offset + sib,
+ 		       length = disp_offset + disp_size;
+ 	if (size < length || (sib && ((rex & 2) || code[offset] != 0x24)))
+@@ -29,7 +31,7 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 			     disp_size == 1 ? (int8_t)code[disp_offset] :
+ 					      0;
+ 	const struct X86SimpleRegister *base =
+-		&x86_simple_registers[3][((rex & 1) << 3) | rm];
++		&x86_simple_registers[wide ? 3 : 2][((rex & 1) << 3) | rm];
+ 	const struct X86SimpleOutput *row = &entry->output;
+ 	insn->size = *insn_size = (uint16_t)length;
+ 	insn->id = row->id;
+@@ -61,14 +63,20 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 		*out = 'y';
+ 	out += 13;
+ #endif
+-	if (rip) {
+-		memcpy(out, "rip", 3);
+-		out += 3;
++	if (disp_only && !wide) {
++		/* Absolute i386 text is unsigned. The detail retains the
++		 * signed displacement from the instruction. */
++		out = writeUnsignedImmediate(out, (uint32_t)disp);
+ 	} else {
+-		memcpy(out, base->name, base->length);
+-		out += base->length;
++		if (disp_only) {
++			memcpy(out, "rip", 3);
++			out += 3;
++		} else {
++			memcpy(out, base->name, base->length);
++			out += base->length;
++		}
++		out = X86_writeDisplacement(out, disp);
+ 	}
+-	out = X86_writeDisplacement(out, disp);
+ 	*out++ = ']';
+ 	if (entry->reverse) {
+ 		memcpy(out, ", ", 2);
+@@ -81,6 +89,8 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 				      entry->reverse ? 0 : reg,
+ 				      entry->reverse ? reg : 0);
+ 		cs_x86 *x = &insn->detail->x86;
++		if (!wide)
++			x->addr_size = 4;
+ 		if (vex) {
+ 			memcpy(x->opcode, code, 2);
+ 		} else {
+@@ -103,7 +113,8 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 		x->disp = disp;
+ 		cs_x86_op *op = &x->operands[entry->reverse ? 0 : 1];
+ 		op->type = X86_OP_MEM;
+-		op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
++		op->mem.base = disp_only ? (wide ? X86_REG_RIP : X86_REG_INVALID) :
++					  (x86_reg)base->reg;
+ 		op->mem.scale = 1;
+ 		op->mem.disp = disp;
+ 	}
+diff --git a/arch/X86/X86ScanAdapter.h b/arch/X86/X86ScanAdapter.h
+index 99078af85db7a3e80becf139010699fedc13a80d..246ee26c5e59641cbc24258ca5783fb559bf1d4d 100644
+--- a/arch/X86/X86ScanAdapter.h
++++ b/arch/X86/X86ScanAdapter.h
+@@ -40,13 +40,6 @@ X86ScanBatchResult X86_scanNativeBatch(csh handle, const uint8_t *code,
+ uint16_t X86_scanCallTarget(csh handle, const uint8_t *code, size_t size,
+ 			    uint64_t address, uint64_t *target);
+ 
+-#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+-	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+-	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+-	!defined(_WIN32_WCE)
+-#define X86_HAS_NATIVE_TEXT_READERS
+-#endif
+-
+ /* Private static-link iterator for x86 consumers that request text. Uses the
+  * same options, cursor, errors, callbacks and public records as cs_disasm_iter.
+  * Other architectures and text-free scans use cs_disasm_iter directly. */
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 87668521b2f988bc4827c72ddef1d80c0d92a37e..40633e464c6ad7989fabfbcdcb508adb8322cd8d 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -9,7 +9,10 @@
+ #endif
+ #include "../../cs_priv.h"
+ #include "X86ScanAdapter.h"
+-#ifdef X86_HAS_NATIVE_TEXT_READERS
++#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
++	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE)
+ #include "X86OutputOptions.h"
+ #define GET_INSTRINFO_ENUM
+ #include "X86GenInstrInfo.inc"
+@@ -127,7 +130,7 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
+ 			(uint8_t)(0x40 | ((~(unsigned)code[1] >> 5) & 4));
+ 		if (plan && writePackedMemory(code, insn, insn_size,
+ 					      &vex64_packed_rows[plan], rex, 4,
+-					      size, true))
++					      size, true, true))
+ 			return true;
+ 	}
+ 	return X86_writeVectorOutput(code, size, insn, insn_size,
+@@ -190,7 +193,7 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 	if (mr < 0xc0)
+ 		return entry->base_memory &&
+ 		       writePackedMemory(code, insn, insn_size, entry, rex,
+-					 length, size, false);
++					 length, size, false, true);
+ 	const unsigned reg = ((mr >> 3) & 7) | ((rex & 4) << 1);
+ 	const unsigned rm = (mr & 7) | ((rex & 1) << 3);
+ 	const unsigned first = entry->reverse ? rm : reg,
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 683192191a1a9c203946de50cbcc4f8342365eda..a161ed3c2ea941efcfd086c7fea2380cf1eb6b47 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -35,6 +35,21 @@
+ #undef X86_LEGACY_PACKED_MEMORY
+ #include "X86GenLegacyPackedMemory.inc"
+ 
++#ifdef X86_I386_PACKED_MEMORY
++/* Both widths share the generated operand records. The caller supplies one
++ * mandatory prefix, the 0F escape, and a memory ModR/M byte. */
++bool X86_writeLegacyPacked32(cs_struct *handle, const uint8_t *code, size_t size,
++			     cs_insn *insn, uint16_t *insn_size)
 +{
-+	if (wide && size >= 4 && code[3] < 0xc0 &&
-+	    writeVexBaseMemory(code, size, 2, insn, insn_size, regs))
-+		return true;
-+	return X86_writeVectorOutput(code, size, insn, insn_size, regs, wide);
++	const unsigned bank = code[0] == 0x66 ? 0 : 1 + (code[0] & 1);
++	const unsigned row = legacy_packed_plans[bank][code[2]];
++	return row && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++	       (!handle->detail_opt || insn->detail) &&
++	       writePackedMemory(code, insn, insn_size, &legacy_packed_rows[row],
++				 0, 4, size, false, false);
 +}
 +#endif
++
+ #include "X86GenLegacyRegisterImmediates.inc"
+ #include "X86GenLegacyMap38Registers.inc"
+ 
+@@ -257,7 +272,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 				    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+ 				    writePackedMemory(code, insn, insn_size,
+ 						      &legacy_packed_rows[row],
+-						      rex, offset, size, false))
++						      rex, offset, size, false, true))
+ 					return true;
+ 			} else if (code[0] == 0x66 && opcode >= 0x70 &&
+ 				   opcode <= 0x73 && size > offset &&
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index c3e2f15b5c4adf5bd64546df812bb185b5f489c5..175b7dd01c5355f183c4b58c3330f124b7dcb767 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -8,7 +8,10 @@
+ #endif
+ #include "../../cs_priv.h"
+ #include "X86ScanAdapter.h"
+-#ifdef X86_HAS_NATIVE_TEXT_READERS
++#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
++	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE)
+ #include "X86OutputOptions.h"
+ #include "X86SimpleOutput.h"
+ #include "X86GenSimpleOutput.inc"
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index f5245d4a2ced48fc6d9521da8f9528e434386bc8..be40d6aafd2b9c48380f7350687c6c3652bd45a8 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -668,11 +668,11 @@ std::string describe_escaped_pair(Decoder &decoder, const X86SimpleRegister *reg
+ bool supports_packed_memory(Decoder &decoder, unsigned opcode, bool reverse,
+ 			    int selector = -1,
+ 			    std::string *memory_row = nullptr,
+-			    uint8_t mandatory = 0)
++			    uint8_t mandatory = 0, bool i386 = false)
+ {
+ 	const bool vex = selector >= 0;
+ 	const unsigned width_bytes = vex && (selector & 4) ? 32 : 16;
+-	for (unsigned prefix = 0; prefix <= (vex ? 1u : 16u); ++prefix) {
++	for (unsigned prefix = 0; prefix <= (vex ? 1u : i386 ? 0u : 16u); ++prefix) {
+ 		const auto rex = uint8_t(vex ? (0x40 | (prefix << 2)) :
+ 					       (prefix ? 0x3f + prefix : 0));
+ 		for (unsigned field = 0; field < 8; ++field) {
+@@ -810,7 +810,14 @@ bool supports_packed_memory(Decoder &decoder, unsigned opcode, bool reverse,
+ 									reg));
+ 						}
+ 						cs_insn normalized = reg_insn;
+-						normalized.detail = &expected;
++						cs_detail fields_detail = expected;
++						if (i386) {
++							if (fields_detail.x86.addr_size != 4)
++								return false;
++							// Compare the shared row at its stored address size.
++							fields_detail.x86.addr_size = 8;
++						}
++						normalized.detail = &fields_detail;
+ 						const auto fields = describe(
+ 							normalized,
+ 							uint8_t(opcode), rex,
+@@ -853,7 +860,7 @@ bool supports_packed_memory(Decoder &decoder, unsigned opcode, bool reverse,
+ 	return true;
+ }
+ 
+-void emit_packed_memory(Decoder &decoder, bool legacy)
++void emit_packed_memory(Decoder &decoder, bool legacy, Decoder *i386 = nullptr)
+ {
+ 	std::vector<std::string> rows{ "{ { 0 }, false, false }" };
+ 	unsigned plans[8][256]{};
+@@ -867,6 +874,14 @@ void emit_packed_memory(Decoder &decoder, bool legacy)
+ 					    decoder, opcode, reverse,
+ 					    legacy ? -1 : int(flags), &row, legacy ? prefixes[flags] : 0))
+ 					continue;
++				if (i386) {
++					std::string narrow;
++					if (!supports_packed_memory(*i386, opcode, reverse, -1,
++								    &narrow, prefixes[flags], true) ||
++					    narrow != row)
++						throw std::runtime_error("packed memory row differs between address sizes: " +
++									 std::to_string(prefixes[flags]) + "/" + std::to_string(opcode));
++				}
+ 				row = "{ " + row +
+ 				      (reverse ? ", true, true }" :
+ 						 ", false, true }");
+@@ -1328,8 +1343,8 @@ int main(int argc, char **argv)
+ 		return 0;
+ 	}
+ 	if (argc == 2 && std::strcmp(argv[1], "--legacy-packed-memory") == 0) {
+-		Decoder decoder(CS_MODE_64);
+-		emit_packed_memory(decoder, true);
++		Decoder decoder(CS_MODE_64), i386(CS_MODE_32);
++		emit_packed_memory(decoder, true, &i386);
+ 		return 0;
+ 	}
+ 	if (argc == 2 && std::strcmp(argv[1], "--sse64-registers") == 0) {
