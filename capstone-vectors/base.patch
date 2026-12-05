@@ -1906,6 +1906,65 @@ index 688c2b2799cca6edc1cd1782d9f664275fe794ad..5eb8d1538152f75e87e1a8615fea764b
 +}
 +
  #endif
+diff --git a/arch/X86/X86PlainEvexOutput.c b/arch/X86/X86PlainEvexOutput.c
+index ea2ae0e899d0722478081d1d574f9a3667a60e68..c428cf67f390c4cd5227beb9505fefd0ef47708a 100644
+--- a/arch/X86/X86PlainEvexOutput.c
++++ b/arch/X86/X86PlainEvexOutput.c
+@@ -27,9 +27,9 @@ struct EvexRegisterOutput {
+ #include "X86GenPlainEvexRegisterOutput.inc"
+ 
+ /* The caller identified six bytes with an EVEX prefix and register ModR/M. */
+-bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
++static inline bool writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
+ 				 size_t size, cs_insn *insn,
+-				 uint16_t *insn_size)
++				 uint16_t *insn_size, bool att)
+ {
+ 	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
+ 	const unsigned ll = p2 >> 5;
+@@ -45,7 +45,7 @@ bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
+ 	const bool pair = record->order != EVEX_REGISTERS_THREE;
+ 	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
+ 	if ((record->instruction.immediate && size < 7) || (pair && src != 0) ||
+-	    X86_OUTPUT_UNSUPPORTED(handle, false))
++	    (!att && X86_OUTPUT_UNSUPPORTED(handle, false)))
+ 		return false;
+ 	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
+ 	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
+@@ -54,11 +54,33 @@ bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
+ 	const bool reversed = record->order == EVEX_REGISTERS_REVERSED;
+ 	const unsigned regs[] = { reversed ? rm : reg,
+ 				  reversed ? reg : (pair ? rm : src), rm };
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++	if (att)
++		return writeAttVectorRegisters(code, insn, insn_size, &record->instruction,
++					       4, ll, 0x40 | (w << 3) | rxb, ll, regs,
++					       pair ? 2 : 3);
++#endif
+ 	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
+ 				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
+ 				    pair ? 2 : 3);
+ }
+ 
++bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
++				 size_t size, cs_insn *insn,
++				 uint16_t *insn_size)
++{
++	return writePlainEvexRegisters(handle, code, size, insn, insn_size, false);
++}
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++/* The AT&T iterator has checked both the public options and register ModR/M. */
++bool X86_writeAttEvexRegisters(cs_struct *handle, const uint8_t *code,
++				 size_t size, cs_insn *insn,
++				 uint16_t *insn_size)
++{
++	return writePlainEvexRegisters(handle, code, size, insn, insn_size, true);
++}
++#endif
++
+ #include "X86GenEvexRipMemory.inc"
+ 
+ /* The caller supplies ten readable bytes with an EVEX RIP-relative ModR/M. */
 diff --git a/arch/X86/X86RegisterImmediateOutput.h b/arch/X86/X86RegisterImmediateOutput.h
 index ac91ab9b9f2886f6a37ac79a4654bf8f1315def0..1ff5a2567571dda812a7a8ddfe51f4de7cb14bd8 100644
 --- a/arch/X86/X86RegisterImmediateOutput.h
@@ -1974,14 +2033,16 @@ index ac91ab9b9f2886f6a37ac79a4654bf8f1315def0..1ff5a2567571dda812a7a8ddfe51f4de
 +
  #endif
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..cdcd93febff7ab6f8f29a88dc4332a1288819851 100644
+index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..e494c7dc1ac1840647c1c8afb47660c9a60fb920 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
-@@ -80,6 +80,13 @@ X86_writeMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
+@@ -80,6 +80,15 @@ X86_writeMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
  		      uint16_t *insn_size, const struct X86SimpleOutput *row,
  		      const struct X86SimpleRegister regs[4][16]);
  
 +#ifdef CAPSTONE_X86_MIXED_ITERATOR
++CAPSTONE_INTERNAL bool X86_writeAttEvexRegisters(cs_struct *handle, const uint8_t *code,
++		size_t size, cs_insn *insn, uint16_t *insn_size);
 +CAPSTONE_INTERNAL bool X86_writeAttLegacyRegisters(const uint8_t *code, size_t size,
 +		cs_insn *insn, uint16_t *insn_size, bool wide);
 +CAPSTONE_INTERNAL void X86_writeAttImmediateOutput(const uint8_t *code,
@@ -1991,7 +2052,7 @@ index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..cdcd93febff7ab6f8f29a88dc4332a12
  CAPSTONE_INTERNAL void X86_writeImmediateOutput(
  	const uint8_t *code, cs_insn *insn, uint16_t *insn_size, uint8_t rex,
  	const struct X86SimpleOutput *row, const struct X86SimpleRegister *reg);
-@@ -115,6 +122,11 @@ CAPSTONE_INTERNAL bool X86_writeEvexRipMemory(cs_struct *handle,
+@@ -115,6 +124,11 @@ CAPSTONE_INTERNAL bool X86_writeEvexRipMemory(cs_struct *handle,
   * Other compilers retain the established static reader. */
  #if defined(__clang__)
  #define CAPSTONE_X86_EVEX_MEMORY_OUTPUT
@@ -2003,7 +2064,7 @@ index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..cdcd93febff7ab6f8f29a88dc4332a12
  CAPSTONE_INTERNAL bool
  X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
  			  uint16_t *insn_size,
-@@ -228,11 +240,13 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
+@@ -228,11 +242,13 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
  #endif
  }
  
@@ -2019,7 +2080,7 @@ index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..cdcd93febff7ab6f8f29a88dc4332a12
  {
  	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
  	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
-@@ -252,7 +266,7 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
+@@ -252,7 +268,7 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
  	x86->encoding.imm_size = row->imm_size;
  	x86->op_count = row->operand_count;
  	for (unsigned i = 0; i < x86->op_count; ++i) {
@@ -2028,7 +2089,7 @@ index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..cdcd93febff7ab6f8f29a88dc4332a12
  		op->type = X86_OP_REG;
  		op->reg = (x86_reg)(i ? second : first);
  		op->size = row->ops[i].size;
-@@ -260,4 +274,14 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
+@@ -260,4 +276,14 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
  	}
  }
  
@@ -2044,7 +2105,7 @@ index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..cdcd93febff7ab6f8f29a88dc4332a12
 +
  #endif
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 3e0a676fa7348cc71e3f4d9faad7d0782ec9e095..f096f252614e2a697ea3ec4c979e08cd637f8807 100644
+index 3e0a676fa7348cc71e3f4d9faad7d0782ec9e095..70aebf3a913d65fa1084740394b1a44aa4699b6f 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
 @@ -1,7 +1,7 @@
@@ -2079,7 +2140,7 @@ index 3e0a676fa7348cc71e3f4d9faad7d0782ec9e095..f096f252614e2a697ea3ec4c979e08cd
  #ifdef X86_OUTPUT_MISS
  		return X86_OUTPUT_MISS(handle, code, size, insn, insn_size);
  #else
-@@ -132,8 +139,45 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -132,8 +139,49 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
  		}
  #endif
  	}
@@ -2112,9 +2173,13 @@ index 3e0a676fa7348cc71e3f4d9faad7d0782ec9e095..f096f252614e2a697ea3ec4c979e08cd
 +			if (plan == X86_PLAN_VECTOR && code[0] == 0x66)
 +				return X86_writeAttLegacyRegisters(code, size, insn,
 +								 insn_size, wide);
-+			if (plan == X86_PLAN_VECTOR && wide && code[0] == 0x62)
++			if (plan == X86_PLAN_VECTOR && wide && code[0] == 0x62) {
++				if (size >= 6 && code[5] >= 0xc0)
++					return X86_writeAttEvexRegisters(handle, code, size,
++									insn, insn_size);
 +				return X86_writeAttEvexMemory(code, size, insn, insn_size,
 +							     x86_simple_registers[3]);
++			}
 +			return false;
 +		}
 +	}
@@ -2125,7 +2190,7 @@ index 3e0a676fa7348cc71e3f4d9faad7d0782ec9e095..f096f252614e2a697ea3ec4c979e08cd
  
  	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
  		if (plan == X86_PLAN_VECTOR) {
-@@ -182,13 +226,21 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -182,13 +230,21 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
  						    (modrm & 7)];
  		}
  #undef X86_SCALAR_IMMEDIATE_ROW
@@ -2148,7 +2213,7 @@ index 3e0a676fa7348cc71e3f4d9faad7d0782ec9e095..f096f252614e2a697ea3ec4c979e08cd
  		if (opcode == 0xff && (modrm & 0x38) != 0x30) {
  			const unsigned group = (modrm >> 3) & 7;
  			if (group < 2)
-@@ -222,9 +274,22 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -222,9 +278,22 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
  			first = row->ops[0].reg;
  			insn->bytes[1] = opcode;
  		}
@@ -2171,7 +2236,7 @@ index 3e0a676fa7348cc71e3f4d9faad7d0782ec9e095..f096f252614e2a697ea3ec4c979e08cd
  		const uint8_t *bytes = code + row->imm_offset;
  		int64_t delta;
  		if (row->imm_size == 1) {
-@@ -271,11 +336,21 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -271,11 +340,21 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
  			&regs[form == X86_SIMPLE_REG_RM ? reg : rm];
  		const struct X86SimpleRegister *b =
  			&regs[form == X86_SIMPLE_REG_RM ? rm : reg];
@@ -2193,7 +2258,7 @@ index 3e0a676fa7348cc71e3f4d9faad7d0782ec9e095..f096f252614e2a697ea3ec4c979e08cd
  		first = a->reg;
  		second = b->reg;
  		insn->bytes[1] = code[1];
-@@ -284,8 +359,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -284,8 +363,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
  		*insn_size = insn->size = 2 + has_rex;
  	}
  	if (insn->detail) {
@@ -2334,7 +2399,7 @@ index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..641fe068d74306cb3489b189f92ac25b
  
  #include "X86RoundedRegisterPlan.h"
 diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
-index 89667293193c969d262c3d2af667faec2aeabe41..8d141d33ea299c79b5af27ecea2ada0c72776d8e 100644
+index 89667293193c969d262c3d2af667faec2aeabe41..6c77e02769ee9b4fd3c509bf54d04cd51bf703a5 100644
 --- a/arch/X86/X86VectorOutput.c
 +++ b/arch/X86/X86VectorOutput.c
 @@ -76,9 +76,9 @@ static bool writeEvexOutput(const uint8_t *code, size_t size, cs_insn *insn,
@@ -2398,7 +2463,7 @@ index 89667293193c969d262c3d2af667faec2aeabe41..8d141d33ea299c79b5af27ecea2ada0c
  /* The caller has identified a two-byte VEX prefix and RIP-relative ModR/M. */
  static bool writeVexRipLoad(const uint8_t *code, size_t size, cs_insn *insn,
  			    uint16_t *insn_size)
-@@ -283,45 +295,111 @@ static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
+@@ -283,45 +295,69 @@ static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
  	return true;
  }
  
@@ -2417,15 +2482,26 @@ index 89667293193c969d262c3d2af667faec2aeabe41..8d141d33ea299c79b5af27ecea2ada0c
 +#include "X86OutputOptions.h"
 +#include "X86UnsignedImmediate.h"
 +
-+static bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
-+		uint16_t *insn_size, const struct VectorOutputRow *row,
-+		unsigned prefix, unsigned ll, unsigned rex, unsigned first_ll,
-+		const unsigned *regs, unsigned reg_count)
++#define X86_VEX_REGISTER_PLAN writeAttVexRegisterOutput
++#define X86_WRITE_VEX_REGISTERS writeAttVectorRegisters
++#include "X86VexRegisterPlanImpl.h"
++#undef X86_WRITE_VEX_REGISTERS
++#undef X86_VEX_REGISTER_PLAN
++
++#define X86_VEX32_REGISTER_MOVES
++#include "X86GenVex32MemoryOutput.inc"
++#undef X86_VEX32_REGISTER_MOVES
++
++bool X86_tryAttVexOutput(cs_struct *handle, const uint8_t *code, size_t size,
++			 cs_insn *insn, uint16_t *insn_size)
  {
 -	const unsigned flags = code[prefix - 1];
 -	const unsigned map = prefix == 2 ? 1 : code[1] & 31;
 -	if ((flags & 3) != 1 || !map || map > 3)
--		return false;
++	const bool wide = handle->mode == CS_MODE_64;
++	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
++	if (size < prefix + 2)
+ 		return false;
 -	const unsigned ll = (flags >> 2) & 1;
 -	const unsigned w = prefix == 3 && (flags & 0x80);
 -	const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 2 ? 4 : 7);
@@ -2441,78 +2517,25 @@ index 89667293193c969d262c3d2af667faec2aeabe41..8d141d33ea299c79b5af27ecea2ada0c
 -		return writeVectorRegisters(code, insn, insn_size,
 -					    &vex_shift_rows[index], prefix, ll,
 -					    0x40 | (w << 3) | rxb, ll, regs, 2);
-+	startVectorRegisters(code, insn, insn_size, row, prefix);
-+	char *out = insn->op_str;
-+	if (row->immediate) {
-+		*out++ = '$';
-+		out = writeUnsignedImmediate(out, code[prefix + 2]);
-+		memcpy(out, ", ", 2);
-+		out += 2;
-+	}
-+	for (unsigned n = reg_count; n; --n) {
-+		*out++ = '%';
-+		out = writeVectorRegister(out, n == 1 ? first_ll : ll, regs[n - 1]);
-+		if (n > 1) {
-+			memcpy(out, ", ", 2);
-+			out += 2;
-+		}
-+	}
-+	if (insn->detail) {
-+		cs_x86 *x = startVectorRegisterDetail(code, insn, row, prefix, rex, reg_count);
-+		for (unsigned i = 0; i < reg_count; ++i) {
-+			const unsigned width = i ? ll : first_ll;
-+			const struct X86SimpleRegister *reg = &vector_register_tokens[width][regs[i]];
-+			setVectorRegisterOperand(&x->operands[x->op_count - 1 - i],
-+						 reg, width, row->access[i]);
-+		}
-+		if (row->immediate) {
-+			cs_x86_op *imm = &x->operands[0];
-+			imm->type = X86_OP_IMM;
-+			imm->imm = code[prefix + 2];
-+			imm->access = (cs_ac_type)row->access[reg_count];
-+			imm->size = 1;
-+			x->encoding.imm_offset = (uint8_t)(prefix + 2);
-+			x->encoding.imm_size = 1;
-+		}
- 	}
+-	}
 -	const unsigned plan = vex_register_plans[map - 1][code[prefix]];
 -	const unsigned index = vex_register_widths[plan][w * 2 + ll];
 -	if (!index)
-+	return true;
-+}
-+
-+#define X86_VEX_REGISTER_PLAN writeAttVexRegisterOutput
-+#define X86_WRITE_VEX_REGISTERS writeAttVectorRegisters
-+#include "X86VexRegisterPlanImpl.h"
-+#undef X86_WRITE_VEX_REGISTERS
-+#undef X86_VEX_REGISTER_PLAN
-+
-+#define X86_VEX32_REGISTER_MOVES
-+#include "X86GenVex32MemoryOutput.inc"
-+#undef X86_VEX32_REGISTER_MOVES
-+
-+bool X86_tryAttVexOutput(cs_struct *handle, const uint8_t *code, size_t size,
-+			 cs_insn *insn, uint16_t *insn_size)
-+{
-+	const bool wide = handle->mode == CS_MODE_64;
-+	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
-+	if (size < prefix + 2)
- 		return false;
--	const struct VectorOutputRow *row = &vex_register_rows[index];
--	if (size < prefix + 2 + row->immediate)
 +	/* In 32-bit mode these rows use only low vector registers, with W clear. */
 +	if (!wide && (prefix == 2 ? (code[1] & 0xc0) != 0xc0 :
 +			(code[1] & 0xe0) != 0xe0 || (code[2] & 0xc0) != 0x40))
+ 		return false;
+-	const struct VectorOutputRow *row = &vex_register_rows[index];
+-	if (size < prefix + 2 + row->immediate)
++	if (X86_OUTPUT_UNSUPPORTED_FOR(handle, !wide && handle->mode != CS_MODE_32,
++				       handle->syntax != CS_OPT_SYNTAX_ATT,
++				       X86_ATT_printInst))
  		return false;
 -	const unsigned regs[] = { ((modrm >> 3) & 7) | ((rxb & 4) << 1),
 -				  (~flags >> 3) & 15,
 -				  (modrm & 7) | ((rxb & 1) << 3) };
 -	return writeVectorRegisters(code, insn, insn_size, row, prefix, ll,
 -				    0x40 | (w << 3) | rxb, ll, regs, 3);
-+	if (X86_OUTPUT_UNSUPPORTED_FOR(handle, !wide && handle->mode != CS_MODE_32,
-+				       handle->syntax != CS_OPT_SYNTAX_ATT,
-+				       X86_ATT_printInst))
-+		return false;
 +	if (code[prefix + 1] < 0xc0)
 +		return X86_writeAttVexMemory(code, size, prefix, wide, insn, insn_size);
 +	/* Both directions of VMOVDQA and VMOVDQU share these generated register
@@ -2544,7 +2567,7 @@ index 89667293193c969d262c3d2af667faec2aeabe41..8d141d33ea299c79b5af27ecea2ada0c
  
  bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
  			   uint16_t *insn_size,
-@@ -334,7 +412,7 @@ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+@@ -334,7 +370,7 @@ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
  		return writePaddingOutput(code, size, insn, insn_size, wide);
  	if (code[0] == 0x66)
  		return writeLegacyRegisterOutput(code, size, insn, insn_size,
@@ -2554,10 +2577,10 @@ index 89667293193c969d262c3d2af667faec2aeabe41..8d141d33ea299c79b5af27ecea2ada0c
  		return writeEvexOutput(code, size, insn, insn_size, regs);
  	if (code[0] == 0xc5 && size >= 4 && (code[3] & 0xc7) == 5)
 diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
-index 78aa02ca7b367f619329547aec6bfe2b768c3a0b..9bd3f688fe3535234125758565c2fc3de5007ca9 100644
+index 78aa02ca7b367f619329547aec6bfe2b768c3a0b..ba23fb45f87b3b603d53b395804e2db46d436a45 100644
 --- a/arch/X86/X86VectorRegisterOutput.h
 +++ b/arch/X86/X86VectorRegisterOutput.h
-@@ -33,12 +33,9 @@ static inline void setVectorRegisterOperand(cs_x86_op *op,
+@@ -33,12 +33,19 @@ static inline void setVectorRegisterOperand(cs_x86_op *op,
  }
  #endif
  
@@ -2567,13 +2590,23 @@ index 78aa02ca7b367f619329547aec6bfe2b768c3a0b..9bd3f688fe3535234125758565c2fc3d
 -				 unsigned prefix, unsigned ll, unsigned rex,
 -				 unsigned first_ll, const unsigned *regs,
 -				 unsigned reg_count)
++static inline void setNumberedVectorOperand(cs_x86_op *op, unsigned reg,
++					    unsigned width, uint8_t access)
++{
++	static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
++	op->type = X86_OP_REG;
++	op->reg = (x86_reg)(bases[width] + reg);
++	op->access = (cs_ac_type)access;
++	op->size = (uint8_t)(16 << width);
++}
++
 +static inline void startVectorRegisters(const uint8_t *code, cs_insn *insn,
 +		uint16_t *insn_size, const struct VectorOutputRow *row,
 +		unsigned prefix)
  {
  	const unsigned len = prefix + 2 + row->immediate;
  	*insn_size = insn->size = (uint16_t)len;
-@@ -47,6 +44,34 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+@@ -47,6 +54,34 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
  	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
  	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
  	memset(insn->op_str, 0, sizeof(insn->op_str));
@@ -2608,7 +2641,7 @@ index 78aa02ca7b367f619329547aec6bfe2b768c3a0b..9bd3f688fe3535234125758565c2fc3d
  #ifdef X86_VECTOR_REGISTER_TOKENS
  	/* Every admitted row has two registers and may have a third. */
  	const struct X86SimpleRegister *bank = vector_register_tokens[ll];
-@@ -83,17 +108,7 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+@@ -83,33 +118,16 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
  	}
  #endif
  	if (insn->detail) {
@@ -2627,6 +2660,82 @@ index 78aa02ca7b367f619329547aec6bfe2b768c3a0b..9bd3f688fe3535234125758565c2fc3d
  #ifdef X86_VECTOR_REGISTER_TOKENS
  		setVectorRegisterOperand(&x->operands[0], first, first_ll, row->access[0]);
  		setVectorRegisterOperand(&x->operands[1], second, ll, row->access[1]);
+ 		if (third)
+ 			setVectorRegisterOperand(&x->operands[2], third, ll, row->access[2]);
+ #else
+-		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
+-						 X86_REG_ZMM0 };
+-		for (unsigned n = 0; n != reg_count; ++n) {
+-			cs_x86_op *op = &x->operands[n];
+-			op->type = X86_OP_REG;
+-			const unsigned width = n == 0 ? first_ll : ll;
+-			op->reg = (x86_reg)(bases[width] + regs[n]);
+-			op->access = (cs_ac_type)row->access[n];
+-			op->size = (uint8_t)(16 << width);
+-		}
++		for (unsigned n = 0; n != reg_count; ++n)
++			setNumberedVectorOperand(&x->operands[n], regs[n],
++						n == 0 ? first_ll : ll, row->access[n]);
+ #endif
+ 		if (row->immediate) {
+ 			x->operands[reg_count].type = X86_OP_IMM;
+@@ -130,4 +148,56 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	return true;
+ }
+ 
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++#include "X86UnsignedImmediate.h"
++
++static inline bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
++		uint16_t *insn_size, const struct VectorOutputRow *row,
++		unsigned prefix, unsigned ll, unsigned rex, unsigned first_ll,
++		const unsigned *regs, unsigned reg_count)
++{
++	startVectorRegisters(code, insn, insn_size, row, prefix);
++	char *out = insn->op_str;
++	if (row->immediate) {
++		*out++ = '$';
++		out = writeUnsignedImmediate(out, code[prefix + 2]);
++		memcpy(out, ", ", 2);
++		out += 2;
++	}
++	for (unsigned n = reg_count; n; --n) {
++		*out++ = '%';
++		out = writeVectorRegister(out, n == 1 ? first_ll : ll, regs[n - 1]);
++		if (n > 1) {
++			memcpy(out, ", ", 2);
++			out += 2;
++		}
++	}
++	if (insn->detail) {
++		cs_x86 *x = startVectorRegisterDetail(code, insn, row, prefix, rex, reg_count);
++		for (unsigned i = 0; i < reg_count; ++i) {
++			const unsigned width = i ? ll : first_ll;
++#ifdef X86_VECTOR_REGISTER_TOKENS
++			const struct X86SimpleRegister *reg = &vector_register_tokens[width][regs[i]];
++			setVectorRegisterOperand(&x->operands[x->op_count - 1 - i],
++						 reg, width, row->access[i]);
++#else
++			setNumberedVectorOperand(&x->operands[x->op_count - 1 - i],
++						 regs[i], width, row->access[i]);
++#endif
++		}
++		if (row->immediate) {
++			cs_x86_op *imm = &x->operands[0];
++			imm->type = X86_OP_IMM;
++			imm->imm = code[prefix + 2];
++			imm->access = (cs_ac_type)row->access[reg_count];
++			imm->size = 1;
++			x->encoding.imm_offset = (uint8_t)(prefix + 2);
++			x->encoding.imm_size = 1;
++		}
++	}
++	return true;
++}
++
++#endif
++
+ #endif
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
 index 175b7dd01c5355f183c4b58c3330f124b7dcb767..6ffc716ee38e4cc5bd9f7ce856361d88cf034f0e 100644
 --- a/arch/X86/X86Vex32Output.c

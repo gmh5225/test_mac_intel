@@ -1,7 +1,7 @@
-name: Compare public Capstone AT&T output with a single immutable standalone iced GasFormatter on real PE32 and SIMD text
+name: Measure guarded AT&T EVEX embedded rounding in libmvec against an immutable GasFormatter with PE32 and SIMD controls
 on:
   push:
-    branches: [codex/frozen-gas-reference]
+    branches: [codex/att-embedded-rounding]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: frozen-gas-reference-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-embedded-rounding-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

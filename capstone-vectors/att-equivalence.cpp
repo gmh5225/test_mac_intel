@@ -50,6 +50,7 @@ struct Pair {
                 *kind+="/k"+std::to_string(code[3]&7);
                 *kind+="/z"+std::to_string(code[3]>>7);
                 *kind+="/ll"+std::to_string((code[3]>>5)&3);
+                *kind+="/b"+std::to_string((code[3]>>4)&1);
             }
         }
         ++tests;valid+=ok[0];
@@ -238,6 +239,14 @@ int main(int argc,char **argv) {
                         while(at<16)bytes[at++]=0;
                         for(unsigned n=0;n<=16;++n)guarded(n);
                     }
+                if(width==64) for(unsigned map=1;map<=3;++map)for(unsigned wp=0;wp<8;++wp)
+                    for(unsigned rc=0;rc<4;++rc)for(unsigned op=0;op<256;++op)
+                        for(unsigned ex:{0u,5u,10u,15u})for(unsigned vn:{0u,15u,16u,31u}){
+                            bytes[0]=0x62;bytes[1]=(0xf0^(ex<<4))|map;
+                            bytes[2]=((wp&4)<<5)|(((~vn)&15)<<3)|4|(wp&3);
+                            bytes[3]=0x10|(rc<<5)|((vn&16)?0:8);bytes[4]=op;bytes[5]=(ex&1)?0xfe:0xc1;bytes[6]=op^vn;
+                            guarded(7);if(!vn&&!ex){guarded(6);guarded(5);bytes[3]|=1;guarded(7);bytes[3]^=0x80;guarded(7);}
+                        }
                 if(munmap(mem,2*page))throw std::runtime_error("guard cleanup");
 
                 for(unsigned op=0;op<256;++op){
