@@ -27,7 +27,7 @@ for h in sorted((p/'native').iterdir()):
     q['riscv_tests']=fast['base']
     hosts[h.name]=dict(q,inputs=inputs,records_checked=records['base'],cleanup=clean)
     if q['isa'] in ('x86_64','aarch64'):
-        tt=rd(h/'timings.json');assert len(tt)==q['timed']==71
+        tt=rd(h/'timings.json');assert len(tt)==q['timed']==77
         fp=rd(h/'fixed-path-product.json');assert len(fp['verified'])==2*len(stages)
         for a,b in groups:
             record=cmp.setdefault(a+'/'+b,{})
