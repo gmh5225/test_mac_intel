@@ -1,7 +1,7 @@
-name: Measure direct packed scan at the public entry without duplicating the tables or moving callback and cursor policy on PE32 and SIMD
+name: Measure packed public scans before entering the general iterator on real PE32 and vector programs with callback, byte and truncation checks
 on:
   push:
-    branches: [codex/inline-reader-programs]
+    branches: [codex/packed-commit-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: inline-reader-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: packed-commit-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

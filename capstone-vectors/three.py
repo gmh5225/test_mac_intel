@@ -24,7 +24,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         original=sha(lib);cmd,=[q for q in rd(build/'compile_commands.json') if Path(q['file']).name=='cs.c'];args=shlex.split(cmd['command'])
         settings=rd(build/'compile_commands.json')
         active=sorted(Path(v['file']).name for v in settings if '-DX86_PUBLIC_MIXED_OUTPUT' in v['command'])
-        assert active==(['X86DisassemblerDecoder.c','X86PublicOutput.c'] if tag=='entry' else ['X86BatchScan.c','X86DisassemblerDecoder.c','X86PublicOutput.c'] if tag=='records' else []),active
+        assert active==(['X86BatchScan.c','X86DisassemblerDecoder.c','X86PublicOutput.c'] if tag!='base' else []),active
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='entry':context=objs
         if tag=='records':
@@ -33,7 +33,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             save('dispatch-objects',delta)
         import io
         from elftools.elf.elffile import ELFFile
-        obj=ELFFile(io.BytesIO(sp.check_output(['ar','p',lib,'X86BatchScan.c.o' if tag=='records' else 'X86DisassemblerDecoder.c.o'])))
+        obj=ELFFile(io.BytesIO(sp.check_output(['ar','p',lib,'X86BatchScan.c.o' if tag!='base' else 'X86DisassemblerDecoder.c.o'])))
         sym,=obj.get_section_by_name('.symtab').get_symbol_by_name('cs_disasm_iter')
         raw=obj.get_section(sym['st_shndx']).data()[sym['st_value']:sym['st_value']+sym['st_size']]
         assert len(raw)==sym['st_size']>0
@@ -47,17 +47,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         funcs={}
         with exe.open('rb') as bf:
             ef=ELFFile(bf);syms=ef.get_section_by_name('.symtab')
-            for fn in ('scanBatch32','scanBatch64','X86_readPackedScanRecord','cs_disasm_iter','X86_decodeUnpackedScan'):
+            for fn in ('scanBatch32','scanBatch64','X86_readPackedScanRecord','cs_disasm_iter','X86_disasmIterUnpacked'):
                 hits=syms.get_symbol_by_name(fn)
                 if not hits:continue
                 sym,=hits
                 dis=get('objdump','--disassemble='+fn,'--no-show-raw-insn',exe)
-                calls=re.findall(r'\bcallq?\s+[0-9a-f]+ <([^>]+)>',dis)
+                calls=re.findall(r'\b(?:call|jmp)q?\s+[0-9a-f]+ <([^>]+)>',dis)
                 funcs[fn]=dict(size=sym['st_size'],address=sym['st_value'],calls=calls)
         assert {'scanBatch32','scanBatch64'}<=funcs.keys()
         save('native-loops-'+tag,funcs)
         if tag=='records':
-            assert 'X86_readPackedScanRecord' not in funcs and 'X86_decodeUnpackedScan' in funcs['cs_disasm_iter']['calls'],funcs['cs_disasm_iter']
+            assert 'X86_readPackedScanRecord' not in funcs and 'X86_disasmIterUnpacked' in funcs['cs_disasm_iter']['calls'],funcs['cs_disasm_iter']
             for loop in ('scanBatch32','scanBatch64'):
                 assert not {'readFirst32','readFirst64','readVex3Plan','X86_readEvexScanPlan'}.intersection(funcs[loop]['calls']),funcs
 
