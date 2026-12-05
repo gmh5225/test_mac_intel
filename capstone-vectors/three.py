@@ -34,27 +34,27 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     assert len(foreign)==5
     driver=w/'att.o';run('clang++','-std=c++17','-O3','-DNDEBUG','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',driver)
     control=w/'public.o';run('clang++','-std=c++17','-O3','-DNDEBUG','-I',base/'include','-c',r/'public-only.cpp','-o',control)
-    labels=[*spec,'byte_generic','both_generic'];layouts={};redirects={};semantic={}
+    labels=[*spec,'byte_generic'];layouts={};redirects={};semantic={}
     archives={}
     for tag,node in spec.items():
         patch=r/(tag+'.patch');assert sha(patch)==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
         run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==node['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         archives[tag]=sha(lib)
-        if tag in ('byte','both'):
+        if tag!='base':
             unit=w/'stream';run('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DX86_ATT_REGISTER_OUTPUT','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',r/'stream.c',lib,'-lm','-o',unit)
             semantic[tag]=int(get(unit));assert semantic[tag]==rd(r/'stream-size.json')['states']
-        for choice in ([tag,tag+'_generic'] if tag in ('byte','both') else [tag]):
+        for choice in ([tag,tag+'_generic'] if tag=='byte' else [tag]):
             alias=['X86_ATT_appendU8'] if choice!=tag else []
             args=[v for name in alias for v in ('-Wl,--wrap='+name,'-Wl,--defsym=__wrap_'+name+'=SStream_concat')]
             for family,obj in [('api',control),('att',driver)]:
                 exe=w/(family+'-'+choice);run('clang++',obj,*args,'-Wl,--build-id=none',lib,*([ice_lib] if family=='att' else []),*flags,'-o',exe)
                 shutil.copyfile(exe,w/(exe.name+'-copy'))
-                if tag in ('byte','both'):
+                if tag!='base':
                     info=describe(exe);layouts.setdefault(family,{})[choice]=info
                     if alias:redirects[family+'/'+choice]=verify(exe,w/(family+'-'+tag),info,layouts[family][tag],alias)
     save('matched-layout',redirects);save('images',layouts);save('streams',semantic)
-    assert len(redirects)==4
+    assert len(redirects)==2
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});times={}
     def bench(family,experiments):
         fixed=FixedProgram(w,family,save,labels)

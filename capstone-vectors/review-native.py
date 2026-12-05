@@ -11,13 +11,17 @@ def compare(z,left,right):
                 v=sorted(100*(x[left+a][col]/x[right+b][col]-1) for x in z);assert len(v)==19
                 median.append(statistics.median(v));sense.append(1 if v[4]>0 else -1 if v[-5]<0 else 0)
     return dict(direction=sense[0] if len(set(sense))==1 else 0,percent=round(statistics.median(median),3))
-pairs=[('base','byte'),('base','memory'),('base','both'),('memory','both'),('byte','both'),('byte_generic','byte'),('both_generic','both'),('base','byte_generic'),('memory','both_generic')]
+pairs=[('base','byte'),('base','typed'),('base','compact'),('byte','typed'),('byte','compact'),('typed','compact'),('byte_generic','byte')]
 for h in (p/'native').iterdir():
     j=rd(h/'complete.json');tim=rd(h/'timings.json');assert j['complete'] and j['source']==s and j['rows']==len(tim)==48 and rd(h/'cleanup.json')['removed']
-    assert len(j['layout'])==4 and all(x['changed_bytes']>0 and x['redirected_calls']=={'X86_ATT_appendU8':1} for x in j['layout'].values())
-    assert rd(h/'inputs.json')==rd(p/'pe-inputs.json') and j['streams']['both']==j['streams']['byte']==rd(p/'stream-size.json')['states']
-    if j['isa']=='aarch64':assert j['archives']['memory']==j['archives']['base'] and j['archives']['both']==j['archives']['byte']
-    for stem in ('api','att'):assert len(rd(h/f'fixed-path-{stem}.json')['verified'])==12
+    assert len(j['layout'])==2 and all(x['changed_bytes']>0 and x['redirected_calls']=={'X86_ATT_appendU8':1} for x in j['layout'].values())
+    assert rd(h/'inputs.json')==rd(p/'pe-inputs.json') and j['streams']['typed']==j['streams']['compact']==j['streams']['byte']==rd(p/'stream-size.json')['states']
+    for stem in ('api','att'):assert len(rd(h/f'fixed-path-{stem}.json')['verified'])==10
+    reference=rd(next(p.parent.glob('round7266-*/decision.json')));other=next(v for v in reference['hosts'].values() if v['isa']==j['isa'])
+    assert all(j['archives'][k]==other['archives'][k] for k in ('base','byte'))
+    layout=rd(h/'images.json');j['code_and_tables']={}
+    for dialect,variants in layout.items():
+        j['code_and_tables'][dialect]={k:{'u8':v['symbols']['X86_ATT_appendU8'],'rodata':v['sections']['.rodata'][:2],'text':v['sections']['.text'][:2]} for k,v in variants.items()}
     hosts[h.name]=dict(j,cleanup=rd(h/'cleanup.json'))
     for a,b in pairs:
         for k,row in tim.items():raw.setdefault(a+'/'+b,{}).setdefault(k,{})[h.name]=compare(row['blocks'],a,b)

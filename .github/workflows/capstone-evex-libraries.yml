@@ -1,7 +1,7 @@
-name: Measure the final byte formatter and PE32 memory sources and isolate single-call effects from binary layout on real Windows and ELF code
+name: Compare fixed-arity byte formatting, the shared unsigned writer and their linked code and table positions on real PE32 SIMD and foreign architectures
 on:
   push:
-    branches: [codex/att-u8-native]
+    branches: [codex/att-u8-argument-layout]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-u8-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-u8-argument-layout-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -11,16 +11,16 @@
     "from_tree": "7d5125e44fc0b6c21117a3885af4f973bc5169c0",
     "sha256": "f9ea7a5141dc76b87565c750225f959641abdc01c86d0de1bec6119c0f23f998"
   },
-  "memory": {
-    "tree": "62cc8ca13a0d0f8c9865f5e542095372c13475ee",
-    "commit": "ec3fd6a185dd1e237d10cf33684c20f4fde73a44",
+  "typed": {
+    "tree": "e7206a7caacc4bfaace096154ff691c90003eb5a",
+    "commit": "9a2aae252b171623113d843e5123a9ed1eaf34ef",
     "from_tree": "5f14760e66f7b2e51b2b7b4a20262335c7c9f8f3",
-    "sha256": "e8b233e36edf29375d89f50784ccc54953924d851545924ec8fa97c2a04cd075"
+    "sha256": "086b6d94ada022b5268dafb9ef11b247040ba1215412f43e154115699d9455e1"
   },
-  "both": {
-    "tree": "51e6736d39b7d6854e73980e4407f0795c986563",
-    "commit": "13e553fde4010037f89485d48a7f3a43f5ff97c1",
-    "from_tree": "62cc8ca13a0d0f8c9865f5e542095372c13475ee",
-    "sha256": "f9ea7a5141dc76b87565c750225f959641abdc01c86d0de1bec6119c0f23f998"
+  "compact": {
+    "tree": "2f62e7d8b30fe76a6bdc9bb708ac91e86ee6aa47",
+    "commit": "d7b00e28a35d120dd19bb4f290377cf5b0f3d405",
+    "from_tree": "e7206a7caacc4bfaace096154ff691c90003eb5a",
+    "sha256": "aae56ba3cf04f6ec0e306e3ae30a9087ac847e87de67f9a621bb8f1e6194ab00"
   }
 }
