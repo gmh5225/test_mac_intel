@@ -1,7 +1,7 @@
-name: Validate retained public iterator records and independently regenerated x86 permissions in 31 configurations
+name: Check both printer-access implementations across 31 configurations with exact operand permissions and retained records
 on:
   push:
-    branches: [codex/canonical-access-configurations]
+    branches: [codex/printer-access-configs]
 permissions:
   contents: read
 jobs:
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: canonical-access-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: printer-access-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7

@@ -24,12 +24,12 @@ for h in (p/'native').iterdir():
             assert base['signatures'].keys()<=b['signatures'].keys()
             dif=[k for k,v in b['signatures'].items() if base['signatures'].get(k)!=v]
             if b['direct']:
-                assert set(dif)==({'X86ATTInstPrinter.c','X86Mapping.c'} if tag=='memory' else {'X86Mapping.c'}),(key,dif)
+                assert set(dif)==({'X86ATTInstPrinter.c','X86Mapping.c'} if tag=='memory' else {'X86ATTInstPrinter.c','X86IntelInstPrinter.c','X86Mapping.c'}),(key,dif)
             elif dif or (ar and old!=ar):
                 inactive[key+'/'+tag]=dict(objects=dif,archive_changed=old!=ar)
             deltas[tag]=dif
         out[shape]=dict(packed=base['vex'],deltas=deltas,records=base['records'])
 assert hosts.keys()==ref.keys() and all(v.keys()==ref[k].keys() for k,v in hosts.items())
 assert sum(map(len,hosts.values()))==31 and fixed==20 and enabled==['x86_64/clang/mixed-static']
-assert tables and len(set(tables.values()))==1
+assert all(len({v for t,v in tables.items() if t.endswith('/'+tag)})==1 for tag in ('memory','shift')) and len(set(tables.values()))==2
 (p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,configs=31,fixed=fixed,active=enabled,generators=tables,inactive_differences=inactive,hosts=hosts),indent=2)+'\n')

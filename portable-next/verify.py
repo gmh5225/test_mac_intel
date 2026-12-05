@@ -71,7 +71,7 @@ try:
             assert z==frozen[shape]['records'],(shape,z,frozen[shape]['records'])
             import shlex
             signatures={}
-            for filename in ('X86Mapping.c','X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c'):
+            for filename in ('X86IntelInstPrinter.c','X86Mapping.c','X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c'):
                 found=[c for c in cmds if Path(c['file']).name==filename]
                 if not found or os.name=='nt':continue
                 assert len(found)==1
@@ -87,9 +87,9 @@ try:
             numeric=carries('-DX86_ATT_REGISTER_OUTPUT')
             assert numeric==(['X86ATTInstPrinter.c','X86ATTRegisterOutput.c'] if shape=='mixed-static' and profile=='clang' and linux else []),(shape,tag,numeric)
             scope=linux and profile=='clang' and shape=='mixed-static'
-            direct=carries('X86_ATT_OPCODE_ACCESS')+carries('X86_SHARED_OPCODE_ACCESS')
+            direct=sorted(set(carries('X86_PREORDERED_ATT_ACCESS')+carries('X86_SHARED_OPCODE_ACCESS')+carries('X86_PRINTER_OPCODE_ACCESS')))
             enabled=scope and host=='x86_64' and tag!='base'
-            expected={'memory':['X86ATTInstPrinter.c','X86Mapping.c'],'shift':['X86Mapping.c']}[tag] if enabled else []
+            expected={'memory':['X86ATTInstPrinter.c','X86Mapping.c'],'shift':['X86ATTInstPrinter.c','X86IntelInstPrinter.c','X86Mapping.c']}[tag] if enabled else []
             assert direct==expected,(tag,shape,direct,expected)
             table_hash={}
             if tag!='base' and kind=='static' and profile not in ('reduced','diet'):
