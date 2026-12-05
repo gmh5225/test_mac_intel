@@ -1,7 +1,7 @@
-name: Measure public AT&T text and instruction detail against the iced GasFormatter on unchanged real PuTTY, CPython PE32, libssl and SIMD inputs
+name: Check public AT&T register and branch records on real PE32, AVX2 and libmvec, including live cache states, and compare to iced GasFormatter
 on:
   push:
-    branches: [codex/iced-gas-public-programs]
+    branches: [codex/att-public-gas-scalar]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: iced-gas-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-public-gas-scalar-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
