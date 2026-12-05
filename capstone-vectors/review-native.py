@@ -17,8 +17,10 @@ for h in (p/'native').iterdir():
     assert ar['base']['archive']==rd(p/'expected-archives.json')[q['isa']]['base']
     cb=rd(h/'callbacks.json');guards=rd(h/'guard-domain.json')
     assert all(v['callbacks']==542 for v in cb.values()) and guards['entry']==guards['records'] and guards['entry'][0]>guards['entry'][1]>0
-    for t in ('entry','records'):
-        assert [k for k,x in ar[t]['objects'].items() if x!=ar['base']['objects'][k]]==['X86ATTInstPrinter.c.o']
+    for tag,expected in {'base': [], 'entry': ['X86ATTInstPrinter.c.o', 'X86Mapping.c.o'], 'records': ['X86Mapping.c.o']}.items():
+        assert sorted(k for k,v in ar[tag]['objects'].items() if v!=ar['base']['objects'][k])==expected
+        assert rd(h/('opcode-access-'+tag+'.json'))==rd(h/'opcode-access-base.json')
+    q['access']=rd(h/'opcode-access-base.json');assert q['access']['records']==122400
     fees=rd(h/'att-costs.json');assert len(fees)==4
     q['costs']={}
     for k,group in fees.items():

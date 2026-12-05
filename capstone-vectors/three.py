@@ -41,7 +41,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('archive-'+tag,dict(archive=sha(lib),objects=objects))
         if tag=='base':base_objects=objects
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
-        assert members[tag]==([] if tag=='base' else ['X86ATTInstPrinter.c.o'])
+        assert members[tag]=={'base': [], 'entry': ['X86ATTInstPrinter.c.o', 'X86Mapping.c.o'], 'records': ['X86Mapping.c.o']}[tag],(tag,members[tag])
+        route=w/'query';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86',*(['-DCHECK_ATT_QUERY'] if tag=='entry' else []),'-I',base,'-I',base/'include',r/'probe.c',lib,'-lm','-o',route)
+        raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
+        if tag=='base':canonical=raw
+        assert raw==canonical,tag
+        if tag!='base':
+            unit=w/'generator-check';run('clang','-std=c11','-O2','-DX86_VERIFY_ACCESS_ROWS','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',base/'suite/synctools/x86_access_rows.c',lib,'-lm','-o',unit)
+            assert get(unit)=='15297 163'
+        save('opcode-access-'+tag,dict(bytes=len(raw),records=len(raw)//15,sha256=hashlib.sha256(raw).hexdigest()))
         unit=w/'cache-unit';run('clang','-std=c11','-O2','-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',unit);run(unit)
         seq=w/'transitions';run('clang','-O2','-std=c11','-I',base/'include',r/'transitions.c',lib,'-lm','-o',seq)
         transition_rows=[list(map(int,v.split())) for v in get(seq).splitlines()]

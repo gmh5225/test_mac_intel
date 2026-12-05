@@ -1,128 +1,88 @@
-diff --git a/arch/X86/X86GenAsmWriter.inc b/arch/X86/X86GenAsmWriter.inc
-index 0f2be89277d546904bfec2dd9f551e8abb20ff73..28dff1aebeeb5de6b04428e2c85e7eb747058006 100644
---- a/arch/X86/X86GenAsmWriter.inc
-+++ b/arch/X86/X86GenAsmWriter.inc
-@@ -48198,7 +48198,7 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 2:
-     // ADC16mi, ADC16mi8, ADC16mr, ADD16mi, ADD16mi8, ADD16mr, AND16mi, AND16...
-     printi16mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 3:
-     // ADC16ri, ADC16ri8, ADC16rm, ADC16rr, ADC32ri, ADC32ri8, ADC32rr, ADC64...
-     printOperand(MI, 1, O);
-@@ -48216,7 +48216,7 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 6:
-     // ADC32mi, ADC32mi8, ADC32mr, ADD32mi, ADD32mi8, ADD32mr, AND32mi, AND32...
-     printi32mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 7:
-     // ADC32rm, ADC64rm, ADCX32rm, ADCX64rm, ADD32rm, ADD64rm, ADDSDrm, ADDSD...
-     SStream_concat0(O, ", ");
-@@ -48230,7 +48230,7 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 9:
-     // ADC64mi32, ADC64mi8, ADC64mr, ADD64mi32, ADD64mi8, ADD64mr, AND64mi32,...
-     printi64mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 10:
-     // ADC8i8, ADD8i8, AND8i8, CMP8i8, IN8ri, LODSB, MOV8ao16, MOV8ao32, MOV8...
-     SStream_concat0(O, ", %al");
-@@ -48262,7 +48262,7 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 16:
-     // BNDMOV64mr, MOVDQAmr, MOVDQUmr, VMOVDQA32Z128mr, VMOVDQA32Z128mrk, VMO...
-     printi128mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 17:
-     // BNDSTXmr
-     printanymem(MI, 0, O);
-@@ -48333,15 +48333,15 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 31:
-     // MOVAPDmr, MOVAPSmr, MOVNTDQmr, MOVNTPDmr, MOVNTPSmr, MOVUPDmr, MOVUPSm...
-     printf128mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 32:
-     // MOVHPDmr, MOVHPSmr, MOVLPDmr, MOVLPSmr, MOVNTSD, MOVSDmr, VMOVHPDZ128m...
-     printf64mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 33:
-     // MOVNTSS, MOVSSmr, VMOVSSZmr, VMOVSSZmrk, VMOVSSmr
-     printf32mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 34:
-     // OUTSB, OUTSL, OUTSW
-     SStream_concat0(O, ", %dx");
-@@ -48538,11 +48538,11 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 71:
-     // VCOMPRESSPDZ256mr, VCOMPRESSPDZ256mrk, VCOMPRESSPSZ256mr, VCOMPRESSPSZ...
-     printf256mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 72:
-     // VCOMPRESSPDZmr, VCOMPRESSPDZmrk, VCOMPRESSPSZmr, VCOMPRESSPSZmrk, VMOV...
-     printf512mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 73:
-     // VCVTPS2PHZ128mrk, VCVTPS2PHZ256mrk, VCVTPS2PHZmrk, VEXTRACTF32x4Z256mr...
-     printOperand(MI, 6, O);
-@@ -48631,11 +48631,11 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 86:
-     // VMOVDQA32Z256mr, VMOVDQA32Z256mrk, VMOVDQA64Z256mr, VMOVDQA64Z256mrk, ...
-     printi256mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 87:
-     // VMOVDQA32Zmr, VMOVDQA32Zmrk, VMOVDQA64Zmr, VMOVDQA64Zmrk, VMOVDQU16Zmr...
-     printi512mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(30, print_memory_mask);
-   case 88:
-     // VPCMPBZ128rmi, VPCMPBZ128rmik, VPCMPBZ128rri, VPCMPBZ128rrik, VPCMPBZ2...
-     SStream_concat0(O, "b\t");
-@@ -48902,23 +48902,23 @@ static void printInstruction(MCInst *MI, SStream *O)
-   case 36:
-     // VCVTPS2PHYmr, VCVTPS2PHZ256mr, VCVTPS2PHZ256mrk, VEXTRACTF128mr, VEXTR...
-     printf128mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(34, print_memory_mask);
-   case 37:
-     // VCVTPS2PHZ128mr, VCVTPS2PHZ128mrk, VCVTPS2PHmr
-     printf64mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(34, print_memory_mask);
-   case 38:
-     // VCVTPS2PHZmr, VCVTPS2PHZmrk, VEXTRACTF32x8Zmr, VEXTRACTF32x8Zmrk, VEXT...
-     printf256mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(34, print_memory_mask);
-   case 39:
-     // VEXTRACTI128mr, VEXTRACTI32x4Z256mr, VEXTRACTI32x4Z256mrk, VEXTRACTI32...
-     printi128mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(34, print_memory_mask);
-   case 40:
-     // VEXTRACTI32x8Zmr, VEXTRACTI32x8Zmrk, VEXTRACTI64x4Zmr, VEXTRACTI64x4Zm...
-     printi256mem(MI, 0, O);
--    break;
-+    X86_ATT_FINISH_IF(34, print_memory_mask);
-   case 41:
-     // VFIXUPIMMPDZ128rmikz, VFIXUPIMMPDZ256rmikz, VFIXUPIMMPDZrmikz, VFIXUPI...
-     SStream_concat0(O, "} {z}");
-@@ -49247,6 +49247,11 @@ print_final_operand:
-     SStream_concat0(O, ", ");
-     printOperand(MI, 0, O);
-     return;
-+print_memory_mask:
-+    SStream_concat0(O, " {");
-+    printOperand(MI, 5, O);
-+    SStream_concat0(O, "}");
-+    return;
- #endif
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 9a6bae7f74fa8fe62c2f23a6c83591e9ef4976b8..31c029cf101c50a51be84522f99aba3d650dbd27 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1200,8 +1200,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
+     endif()
+     if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+-        set_property(SOURCE arch/X86/X86Mapping.c arch/X86/X86ATTInstPrinter.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_OPCODE_ACCESS>")
++        set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHARED_OPCODE_ACCESS>")
+         set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
+         set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
+             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index c90a9a737a2d6aa2bc3d763e332e6afffadb0c2b..711cdee357aa28590dd77ea55d0e77c63d8baaa7 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -290,11 +290,7 @@ static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
+ 			  uint64_t *eflags)
+ {
+ 	uint8_t count, i;
+-#ifdef X86_ATT_OPCODE_ACCESS
+-	const uint8_t *arr = X86_ATT_lookupOpcodeAccess(h, id, eflags);
+-#else
+ 	const uint8_t *arr = X86_get_op_access(h, id, eflags);
+-#endif
  
+ 	// initialize access
+ 	memset(access, 0, CS_X86_MAXIMUM_OPERAND_SIZE * sizeof(access[0]));
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 1a7ff9eb9a3928e4b0f77c4900f9e96663622098..9529e112b075d9e113a10eb1eb84528a18a01e5f 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -11945,7 +11945,7 @@ void op_addAvxBroadcast(MCInst *MI, x86_avx_bcast v)
  }
+ 
+ #ifndef CAPSTONE_DIET
+-#ifdef X86_ATT_OPCODE_ACCESS
++#ifdef X86_SHARED_OPCODE_ACCESS
+ #include "X86InstPrinterCommon.h"
+ 
+ struct X86OpcodeAccess {
+@@ -11964,7 +11964,7 @@ struct X86OpcodeAccess {
+ #ifdef __ELF__
+ __attribute__((section(".cs_x86_operand_access_text")))
+ #endif
+-const uint8_t *X86_ATT_lookupOpcodeAccess(cs_struct *h, unsigned int id, uint64_t *eflags)
++const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id, uint64_t *eflags)
+ {
+ 	(void)h;
+ 	if (id >= ARR_SIZE(opcode_access_index))
+@@ -11976,8 +11976,7 @@ const uint8_t *X86_ATT_lookupOpcodeAccess(cs_struct *h, unsigned int id, uint64_
+ 	*eflags = row->flags;
+ 	return row->access;
+ }
+-#endif
+-
++#else
+ // map instruction to its characteristics
+ typedef struct insn_op {
+ 	uint64_t flags; // how this instruction update EFLAGS(arithmetic instructions) of FPU FLAGS(for FPU instructions)
+@@ -12047,6 +12046,8 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+ 	return insn_ops[i].access;
+ }
+ 
++#endif
++
+ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		    uint8_t *regs_read_count, cs_regs regs_write,
+ 		    uint8_t *regs_write_count)
+diff --git a/arch/X86/X86Mapping.h b/arch/X86/X86Mapping.h
+index 3d4db4884aca42ed6cd443e94388c18fdad15f7e..380faa79b4995be78c747905850b1c025fcb81e3 100644
+--- a/arch/X86/X86Mapping.h
++++ b/arch/X86/X86Mapping.h
+@@ -103,11 +103,6 @@ void op_addAvxSae(MCInst *MI);
+ 
+ void op_addAvxRoundingMode(MCInst *MI, int v);
+ 
+-#ifdef X86_ATT_OPCODE_ACCESS
+-CAPSTONE_INTERNAL const uint8_t *X86_ATT_lookupOpcodeAccess(cs_struct *h,
+-				unsigned int id, uint64_t *eflags);
+-#endif
+-
+ // given internal insn id, return operand access info
+ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+ 				 uint64_t *eflags);
