@@ -1,3 +1,21 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 724cfb882cba1228c99f0835db15f8ca52edd2c7..43fed3c3b9130bac9499f686bcd9768cf93d73d0 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1215,6 +1215,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
+             set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
++            if(NOT CAPSTONE_X86_SCAN_ADAPTER)
++                # Use the existing packed reader only on the public no-text scan route.
++                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86BatchScan.c
++                    APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHARED_PACKED_SCAN>")
++                set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
++                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_INLINE_PACKED_READERS>")
++            endif()
+         endif()
+         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
 diff --git a/MCInst.h b/MCInst.h
 index 53f53effe1add560ca2e9af5d177bd3ef201c3ba..ff57c64b768a6d041bb27874626c0648543fc677 100644
 --- a/MCInst.h
@@ -560,6 +578,82 @@ index 2743b6f95259a81943191e6cc92b0cf510510cf2..e5ebaecf735609cd6f12c90b05041255
 +#endif
 +	SStream_concat(stream, format, value);
 +}
+diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
+index c96a6e94d0f399e7553229ff8a48042f9762a2aa..a810106bce8e9b2b2611423f927dd0f3974e1283 100644
+--- a/arch/X86/X86BatchScan.c
++++ b/arch/X86/X86BatchScan.c
+@@ -12,6 +12,13 @@
+ 
+ #if !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_X86_SCAN_ADAPTER)
+ #include "../../cs_disasm_internal.h"
++/* When both entries read the same tables, retain the dispatch inside the
++ * batch loop and keep the single-record entry in its own text section. */
++#ifdef X86_INLINE_PACKED_READERS
++#define X86_BATCH_READER CS_DECODE_INLINE
++#else
++#define X86_BATCH_READER static
++#endif
+ #define X86_DEFINE_VEX3_PUBLIC_PLANS
+ #define X86_DEFINE_VEX2_PUBLIC_PLANS
+ #include "X86GenVexPublicPlans.inc"
+@@ -133,7 +140,7 @@ static uint32_t readVex2Plan(const uint8_t *code, size_t size)
+ 	return finishVexPlan(code, size, 3, payload, plan);
+ }
+ 
+-static uint32_t readVex3Plan(const uint8_t *code, size_t size)
++X86_BATCH_READER uint32_t readVex3Plan(const uint8_t *code, size_t size)
+ {
+ 	if (size < 4)
+ 		return 0;
+@@ -158,7 +165,7 @@ static uint32_t readVex3Plan(const uint8_t *code, size_t size)
+ 	return finishVexPlan(code, size, 4, payload, plan);
+ }
+ 
+-static uint32_t readFirst32(const uint8_t *code, size_t size)
++X86_BATCH_READER uint32_t readFirst32(const uint8_t *code, size_t size)
+ {
+ 	const unsigned plan = x86Batch32Primary[code[0]];
+ 	if (plan)
+@@ -189,7 +196,7 @@ static uint32_t readSecondary64(const uint8_t *code, size_t size,
+ 	return word ? word + offset : 0;
+ }
+ 
+-static uint32_t readFirst64(const uint8_t *code, size_t size)
++X86_BATCH_READER uint32_t readFirst64(const uint8_t *code, size_t size)
+ {
+ 	const unsigned byte = code[0];
+ 	if ((byte & 0xf0) == 0x40) {
+@@ -269,12 +276,28 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
+ 
+ #ifdef X86_SHARED_PACKED_SCAN
+ /* Return the same public opcode and extent that the native batch loop uses. */
++#ifdef X86_INLINE_PACKED_READERS
++__attribute__((section(".cs_x86_public_packed_text")))
++#endif
+ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
+ {
+ 	if (mode == CS_MODE_64)
+ 		return readFirst64(code, size);
+-	if (mode == CS_MODE_32)
+-		return readFirst32(code, size);
++	if (mode == CS_MODE_32) {
++		const uint32_t primary = readFirst32(code, size);
++#ifdef X86_INLINE_PACKED_READERS
++		if (!primary && code[0] == 0x0f && size >= 2) {
++			const unsigned opcode = code[1];
++			if (x86Batch32SharedSecondary[opcode >> 5] &
++			    (UINT32_C(1) << (opcode & 31))) {
++				const uint32_t word = readPrimary(code + 1, size - 1,
++								  x86Batch64Secondary[opcode]);
++				return word ? word + 1 : 0;
++			}
++		}
++#endif
++		return primary;
++	}
+ 	return 0;
+ }
+ #endif
 diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
 index 639b47450a6ed78259937da85e2bbb524e0503e1..919186f9e9d1660bc17dbe3f73459dbc1ec3053c 100644
 --- a/arch/X86/X86Disassembler.c
@@ -581,6 +675,38 @@ index 639b47450a6ed78259937da85e2bbb524e0503e1..919186f9e9d1660bc17dbe3f73459dbc
  				update_pub_insn(instr->flat_insn, &insn);
  			}
  
+diff --git a/arch/X86/X86EvexScanPlan.h b/arch/X86/X86EvexScanPlan.h
+index a60fc08943443229c74837038a2bc3ae2c5a1582..615cffb72b2ca0be391c4dfe4182ff7f2511db2a 100644
+--- a/arch/X86/X86EvexScanPlan.h
++++ b/arch/X86/X86EvexScanPlan.h
+@@ -24,7 +24,12 @@
+ 
+ /* Callers provide six bytes of bare EVEX in 64-bit mode. Return the same
+  * generated public ID and extent to the ordinary and batch scan entries. */
+-static inline bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
++#ifdef X86_INLINE_PACKED_READERS
++CS_DECODE_INLINE
++#else
++static inline
++#endif
++bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
+ 					unsigned *instruction_id,
+ 					unsigned *instruction_length)
+ {
+diff --git a/arch/X86/X86GenBatchPrimary.inc b/arch/X86/X86GenBatchPrimary.inc
+index 2349b148602b211348137a301213ef66816be120..5ae866db52eb9241c0468ac24638ac7d3850cdd4 100644
+--- a/arch/X86/X86GenBatchPrimary.inc
++++ b/arch/X86/X86GenBatchPrimary.inc
+@@ -443,4 +443,9 @@ static const uint32_t x86BatchRegGroups[][16] = {
+ 	{ 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x00000000u, 0x00027412u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
+ 	{ 0x0000d512u, 0x0000d312u, 0x00014712u, 0x0002c312u, 0x00025e12u, 0x0005e312u, 0x00004b12u, 0x00004712u, 0x00026b12u, 0x00026c12u, 0x0005c912u, 0x0005ca12u, 0x00025e12u, 0x0000e812u, 0x0002ed12u, 0x00000000u },
+ };
++#ifdef X86_INLINE_PACKED_READERS
++static const uint32_t x86Batch32SharedSecondary[8] = {
++	0xf3ff6becu, 0x00bfff00u, 0xffffffffu, 0xc3ffcfffu, 0xffffffffu, 0xfcffef2fu, 0xffbeff78u, 0xfffeffbfu
++};
++#endif
+ #endif
 diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
 index 8906083978c8cca22640085568ac2fdb6a7b6b12..c5be616f9ef69d59e709e3c357c4bfabb5bd8178 100644
 --- a/arch/X86/X86InstPrinterCommon.h
@@ -966,6 +1092,31 @@ index 80f8ce9e9bfa8f81c09d2f4b2885124753ddf016..23d3d58b2093a59f2fef48b0fde6a4cb
  
   @handle: handle returned by cs_open()
  
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 85412678760b67527135477d685ff36d15aceb04..d1c7cf75bc8c3fdf7645e964ee48b5fccea0a26a 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -1038,7 +1038,19 @@ def emit_batch_primary(suffix):
+     lines.append("static const uint32_t x86BatchRegGroups[][16] = {")
+     for group in indexed or [[0] * 16]:
+         lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
+-    return "\n".join(lines + ["};"])
++    lines.append("};")
++    # A 32-bit public scan may borrow a 64-bit descriptor only when both
++    # source tables agree on its public ID, length and every ModR/M group.
++    wide = opcode_plans("X86_TERMINAL_64", True)
++    narrow = opcode_plans("X86_TERMINAL_32", True)
++    shared = [a != 0 and a == b for a, b in zip(narrow, wide)]
++    masks = [sum(int(shared[start + bit]) << bit for bit in range(32))
++             for start in range(0, 256, 32)]
++    lines.extend(["#ifdef X86_INLINE_PACKED_READERS",
++                  "static const uint32_t x86Batch32SharedSecondary[8] = {",
++                  "\t" + ", ".join(f"0x{mask:08x}u" for mask in masks),
++                  "};", "#endif"])
++    return "\n".join(lines)
+ 
+ 
+ def emit_terminal(suffix):
 diff --git a/tests/unit/detail_option.c b/tests/unit/detail_option.c
 index 35c125d6dfe04059b787471ae2a2b25487f67aa8..e6dd23ffaf900a48b3f5deb3f6338f4ac0c76a44 100644
 --- a/tests/unit/detail_option.c

@@ -1,7 +1,7 @@
-name: Verify the ordinary public iterator with shared packed reads and live output on 178 real public and private workloads against released Capstone and iced
+name: Time option-selected public records on 178 real workloads with live callback storage and guarded PE32, SIMD and foreign architecture controls
 on:
   push:
-    branches: [codex/iterator-detail-wide]
+    branches: [codex/selected-record-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: iterator-detail-wide-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: selected-record-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
