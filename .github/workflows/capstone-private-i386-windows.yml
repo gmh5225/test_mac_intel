@@ -1,7 +1,7 @@
-name: Verify PE32 SIMD and old-cache unit results using CTest XML on four native builds
+name: Confirm complete native Capstone suites and x87 CPU memory widths for canonical and printed operand permissions
 on:
   push:
-    branches: [codex/pe32-unit-results]
+    branches: [codex/native-access-suite]
 permissions:
   contents: read
 jobs:
@@ -10,10 +10,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, arch: x86_64, profile: full }
-          - { host: ubuntu-24.04, arch: x86_64, profile: diet }
-          - { host: ubuntu-24.04-arm, arch: arm64, profile: full }
-          - { host: ubuntu-24.04-arm, arch: arm64, profile: diet }
+          - { host: ubuntu-24.04, arch: x86_64, profile: full-a }
+          - { host: ubuntu-24.04, arch: x86_64, profile: full-b }
+          - { host: macos-15-intel, arch: x86_64, profile: full-mac }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 175
     steps:
@@ -24,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 9d802f72734d6d9ce5a81143111cd85c0dd5d43e
+          ref: f1453ed41ce7c315438129104bec3cd030a7905b
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -39,6 +38,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: pe32-unit-results-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: native-access-suite-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7

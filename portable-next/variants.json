@@ -1,7 +1,14 @@
 {
-  "base": "9d802f72734d6d9ce5a81143111cd85c0dd5d43e",
-  "candidate": {
-    "tree": "830c15b702f6216652167e46ba777e51d1338566",
-    "commit": "f1453ed41ce7c315438129104bec3cd030a7905b"
+  "base": {
+    "commit": "f1453ed41ce7c315438129104bec3cd030a7905b",
+    "tree": "830c15b702f6216652167e46ba777e51d1338566"
+  },
+  "entry": {
+    "tree": "41fc45f39785192c35217a50b9bfd4bfa73c6140",
+    "commit": "c2f7b53dd57fb06f87334d556d45590d3dcf34e0"
+  },
+  "records": {
+    "tree": "42ca416e84f159a861e08ba7b82d22fbfd7a600a",
+    "commit": "95d0539ea067b590f878913f6aa981eebd45b800"
   }
 }

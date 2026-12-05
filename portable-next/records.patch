@@ -1,39 +1,310 @@
-diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
-index 65041f448d67e7dc89e7c1248d48870170ee1262..a020e51eb47807ccbd05f1584a514b4fcbe4d539 100644
---- a/arch/X86/X86ATTRegisterOutput.c
-+++ b/arch/X86/X86ATTRegisterOutput.c
-@@ -1,6 +1,7 @@
- /* Capstone Disassembly Engine */
- /* SPDX-License-Identifier: BSD-3-Clause */
- 
-+#include <stdarg.h>
- #include "../../cs_priv.h"
- #include "X86InstPrinterCommon.h"
- 
-@@ -31,8 +32,12 @@ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *nam
- #ifdef __ELF__
- __attribute__((section(".cs_x86_att_address_text")))
- #endif
--void X86_ATT_appendAddress(SStream *stream, const char *format, uint64_t value)
-+void X86_ATT_appendAddress(SStream *stream, const char *format, ...)
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index f1cb43587f173c2d21040a8b5136c4ae3e5f92b8..2198a4b39312701e15274c4ec31808d80bb0d5af 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1203,6 +1203,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHARED_OPCODE_ACCESS>")
++            set_property(SOURCE arch/X86/X86ATTInstPrinter.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREORDERED_ATT_ACCESS>")
+         endif()
+         set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
+         set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 711cdee357aa28590dd77ea55d0e77c63d8baaa7..bfb2bec2f30f27772dc275f39818859ff6435e03 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -289,6 +289,11 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
+ 			  uint64_t *eflags)
  {
-+	va_list ap;
-+	va_start(ap, format);
-+	uint64_t value = va_arg(ap, uint64_t);
-+	va_end(ap);
- 	/* The caller supplies either the decimal or 0x-prefixed address
- 	 * format. Custom formatters receive that original format and value. */
- 	if (cs_vsnprintf != cs_default_vsnprintf)
-diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
-index d543325bb707cad796155b7b7a3c435d84675368..fdebb3a54b11141c6577e67e03d8219dedc9109a 100644
---- a/arch/X86/X86InstPrinterCommon.h
-+++ b/arch/X86/X86InstPrinterCommon.h
-@@ -14,7 +14,7 @@ CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
- 					      const char *format,
- 					      const char *name);
- CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format,
--					     uint64_t value);
-+					     ...);
++#ifdef X86_PREORDERED_ATT_ACCESS
++	(void)h;
++	memcpy(access, X86_get_att_op_access(id, eflags),
++	       CS_X86_MAXIMUM_OPERAND_SIZE);
++#else
+ 	uint8_t count, i;
+ 	const uint8_t *arr = X86_get_op_access(h, id, eflags);
+ 
+@@ -315,6 +320,7 @@ static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
+ 		else
+ 			access[i] = 0;
+ 	}
++#endif
+ }
+ 
+ static void fixup_evex_opmask_access(MCInst *MI)
+diff --git a/arch/X86/X86GenOpcodeAccess.inc b/arch/X86/X86GenOpcodeAccess.inc
+index e4ce4aa8d4687e7f16db9d8be8eff7cc7484b2d5..035e6c4333dff2f8fa62d76708bcaef93edd5211 100644
+--- a/arch/X86/X86GenOpcodeAccess.inc
++++ b/arch/X86/X86GenOpcodeAccess.inc
+@@ -1123,3 +1123,168 @@ static const uint8_t opcode_access_index[] X86_ACCESS_DATA = {
+ 	4, 161, 161, 4, 162, 15, 15, 15, 15, 57, 57, 57, 57, 57, 57, 57,
+ 	57,
+ };
++static const uint8_t x86_att_access_rows[][CS_X86_MAXIMUM_OPERAND_SIZE] X86_ACCESS_DATA = {
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 0, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 0, 3, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 0, 1, 2, 0, 0, 0 },
++	{ 0, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 1, 1, 2, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 1, 2, 0, 0, 0 },
++	{ 0, 1, 2, 0, 0, 0 },
++	{ 0, 1, 3, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 3, 0, 0, 0, 0, 0 },
++	{ 0, 1, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 0, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 1, 1, 2, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 2, 1, 0, 0, 0, 0 },
++	{ 2, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 2, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 2, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 0, 1, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 1, 3, 0, 0, 0 },
++	{ 3, 0, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 3, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 1, 1, 0, 0, 0 },
++	{ 0, 0, 3, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 0, 1, 2, 0, 0, 0 },
++	{ 0, 2, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 0, 0, 1, 3, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 1, 1, 2, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 2, 1, 1, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 2, 2, 0, 0, 0 },
++	{ 3, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 0, 1, 0, 0, 0, 0 },
++	{ 1, 1, 1, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 0, 1, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 0, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 1, 3, 0, 0, 0 },
++	{ 0, 1, 3, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 1, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 0, 1, 1, 2, 0, 0 },
++	{ 0, 1, 1, 1, 3, 0 },
++	{ 0, 1, 1, 1, 2, 0 },
++	{ 1, 1, 1, 2, 0, 0 },
++	{ 0, 1, 1, 3, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 0, 1, 2, 0, 0 },
++	{ 1, 1, 1, 3, 0, 0 },
++	{ 0, 0, 1, 2, 0, 0 },
++	{ 3, 3, 0, 0, 0, 0 },
++	{ 3, 3, 0, 0, 0, 0 },
++	{ 3, 3, 0, 0, 0, 0 },
++	{ 1, 2, 3, 3, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++};
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 2f82302961623ba8e564d15fa0175f4c4ca8b309..c11aa933da6e6eeb1e862bcbbc561235fad3c0a2 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -11976,6 +11976,18 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id, uint64_t *eflags
+ 	*eflags = row->flags;
+ 	return row->access;
+ }
++
++#ifdef __ELF__
++__attribute__((section(".cs_x86_operand_access_text")))
++#endif
++const uint8_t *X86_get_att_op_access(unsigned int id, uint64_t *eflags)
++{
++	unsigned index = id < ARR_SIZE(opcode_access_index) ?
++				 opcode_access_index[id] : 0;
++	if (index)
++		*eflags = x86_access_rows[index].flags;
++	return x86_att_access_rows[index];
++}
  #else
- #define X86_ATT_appendRegister SStream_concat
- #define X86_ATT_appendAddress SStream_concat
+ #include "X86OperandAccess.inc"
+ 
+diff --git a/arch/X86/X86Mapping.h b/arch/X86/X86Mapping.h
+index 380faa79b4995be78c747905850b1c025fcb81e3..1c6d603b3d18345cebc5843756332d89fc6aa235 100644
+--- a/arch/X86/X86Mapping.h
++++ b/arch/X86/X86Mapping.h
+@@ -107,6 +107,11 @@ void op_addAvxRoundingMode(MCInst *MI, int v);
+ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+ 				 uint64_t *eflags);
+ 
++#if defined(X86_SHARED_OPCODE_ACCESS) || defined(X86_PREORDERED_ATT_ACCESS)
++CAPSTONE_INTERNAL const uint8_t *X86_get_att_op_access(unsigned int id,
++						   uint64_t *eflags);
++#endif
++
+ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		    uint8_t *regs_read_count, cs_regs regs_write,
+ 		    uint8_t *regs_write_count);
+diff --git a/suite/synctools/x86_access_rows.c b/suite/synctools/x86_access_rows.c
+index cefacc9b9f6ec6b0807d2a41df9652d01bbfecfe..793ecaa48337d2dccc99d795c5c29a5cf1e48f3e 100644
+--- a/suite/synctools/x86_access_rows.c
++++ b/suite/synctools/x86_access_rows.c
+@@ -70,6 +70,19 @@ static int intern_rows(unsigned *count)
+ 	return 0;
+ }
+ 
++/* AT&T lists explicit operands in reverse order. CS_AC_IGNORE still
++ * occupies its position and appears as zero in the public operand. */
++static void att_access_row(const uint8_t *intel, uint8_t *att)
++{
++	unsigned count = 0;
++	while (count < CS_X86_MAXIMUM_OPERAND_SIZE && intel[count])
++		++count;
++	for (unsigned i = 0; i < CS_X86_MAXIMUM_OPERAND_SIZE; ++i) {
++		uint8_t value = i < count ? intel[count - 1 - i] : 0;
++		att[i] = value == CS_AC_IGNORE ? 0 : value;
++	}
++}
++
+ int main(void)
+ {
+ 	unsigned count;
+@@ -77,6 +90,7 @@ int main(void)
+ 		return 1;
+ #ifdef X86_VERIFY_ACCESS_ROWS
+ 	if (count != ARR_SIZE(x86_access_rows) ||
++	    count != ARR_SIZE(x86_att_access_rows) ||
+ 	    ARR_SIZE(opcode_rows) != ARR_SIZE(opcode_access_index))
+ 		return 2;
+ 	for (unsigned i = 0; i < ARR_SIZE(opcode_rows); ++i) {
+@@ -86,7 +100,10 @@ int main(void)
+ 		}
+ 	}
+ 	for (unsigned i = 0; i < count; ++i) {
+-		if (rows[i].flags != x86_access_rows[i].flags ||
++		uint8_t att[CS_X86_MAXIMUM_OPERAND_SIZE];
++		att_access_row(rows[i].access, att);
++		if (memcmp(att, x86_att_access_rows[i], sizeof(att)) ||
++		    rows[i].flags != x86_access_rows[i].flags ||
+ 		    memcmp(rows[i].access, x86_access_rows[i].access,
+ 			   sizeof(rows[i].access))) {
+ 			fprintf(stderr, "Wrong access descriptor %u\n", i);
+@@ -113,6 +130,16 @@ int main(void)
+ 		putchar(i % 16 == 15 || i + 1 == ARR_SIZE(opcode_rows) ? '\n' : ' ');
+ 	}
+ 	puts("};");
++	puts("static const uint8_t x86_att_access_rows[][CS_X86_MAXIMUM_OPERAND_SIZE] X86_ACCESS_DATA = {");
++	for (unsigned i = 0; i < count; ++i) {
++		uint8_t att[CS_X86_MAXIMUM_OPERAND_SIZE];
++		att_access_row(rows[i].access, att);
++		printf("\t{ ");
++		for (unsigned j = 0; j < sizeof(att); ++j)
++			printf("%s%u", j ? ", " : "", att[j]);
++		puts(" },");
++	}
++	puts("};");
+ #endif
+ 	return ferror(stdout) ? 1 : 0;
+ }

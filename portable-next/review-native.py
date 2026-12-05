@@ -1,14 +1,11 @@
 from pathlib import Path
 import json
-p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());run=rd(p/'native-run.json');v=rd(p/'variants.json');hosts={}
+p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());src=rd(p/'variants.json');run=rd(p/'native-run.json')
 assert run['conclusion']=='success' and run['head_sha']==(p/'native-revision.txt').read_text().strip()
+hosts={}
 for h in (p/'native').iterdir():
-    q=rd(h/'complete.json');assert q['complete'] and q['source']==v and q['baseline_archive']==q['test_archive'] and rd(h/'cleanup.json')['removed']
-    if q['profile']=='full':
-        assert q['units']==['detail_option','x86_simple_output'] and 'mismatch at length 8 bytes 66 0f f5 05' in q['negative']['stderr']
-    else:
-        assert q['units']==['detail_option','x86_diet_feature_details'] and q['negative'] is None
-    hosts[q['host']+'/'+q['profile']]=dict(q,cleanup=rd(h/'cleanup.json'))
-assert set(hosts)=={a+'/'+p for a in ('x86_64','aarch64') for p in ('full','diet')}
-(p/'decision.json').write_text(json.dumps(dict(complete=True,source=v,run=run,hosts=hosts),indent=2)+'\n')
+    q=rd(h/'complete.json');assert q['complete'] and q['source']==src and rd(h/'cleanup.json')['removed']
+    hosts[h.name]={k:dict(hardware=z['hardware'],tests=len(z['tests']),failures=z['failed'],skips=[t for t,s in z['tests'].items() if s=='skipped']) for k,z in q['stages'].items()}
+assert len(hosts)==3
+(p/'decision.json').write_text(json.dumps(dict(complete=True,run=run,source=src,hosts=hosts),indent=2)+'\n')
 
