@@ -1,488 +1,989 @@
 {
   "AMD64/diet": {
     "solo-static": {
-      "public": [
-        15840,
-        12960,
-        9,
-        3,
-        9,
-        7447978400029260423
-      ],
-      "fixed": [
-        15840,
-        12960,
-        9,
-        3,
-        9,
-        7447978400029260423
-      ]
+      "records": {
+        "public": [
+          15840,
+          12960,
+          9,
+          3,
+          9,
+          7447978400029260423
+        ],
+        "fixed": [
+          15840,
+          12960,
+          9,
+          3,
+          9,
+          7447978400029260423
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "solo-shared": {
-      "public": [
-        15840,
-        12960,
-        9,
-        3,
-        9,
-        7447978400029260423
-      ]
+      "records": {
+        "public": [
+          15840,
+          12960,
+          9,
+          3,
+          9,
+          7447978400029260423
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "mixed-static": {
-      "public": [
-        15840,
-        12960,
-        9,
-        3,
-        9,
-        7447978400029260423
-      ],
-      "fixed": [
-        15840,
-        12960,
-        9,
-        3,
-        9,
-        7447978400029260423
-      ]
+      "records": {
+        "public": [
+          15840,
+          12960,
+          9,
+          3,
+          9,
+          7447978400029260423
+        ],
+        "fixed": [
+          15840,
+          12960,
+          9,
+          3,
+          9,
+          7447978400029260423
+        ]
+      },
+      "flags": [],
+      "storage": false
     }
   },
   "AMD64/noatt": {
     "solo-static": {
-      "public": [
-        15840,
-        12960,
-        9,
-        3,
-        9,
-        7576610414694260257
-      ],
-      "fixed": [
-        15840,
-        12960,
-        9,
-        3,
-        9,
-        7576610414694260257
-      ]
+      "records": {
+        "public": [
+          15840,
+          12960,
+          9,
+          3,
+          9,
+          7576610414694260257
+        ],
+        "fixed": [
+          15840,
+          12960,
+          9,
+          3,
+          9,
+          7576610414694260257
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "solo-shared": {
-      "public": [
-        15840,
-        12960,
-        9,
-        3,
-        9,
-        7576610414694260257
-      ]
+      "records": {
+        "public": [
+          15840,
+          12960,
+          9,
+          3,
+          9,
+          7576610414694260257
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "mixed-static": {
-      "public": [
-        15840,
-        12960,
-        9,
-        3,
-        9,
-        7576610414694260257
-      ],
-      "fixed": [
-        15840,
-        12960,
-        9,
-        3,
-        9,
-        7576610414694260257
-      ]
+      "records": {
+        "public": [
+          15840,
+          12960,
+          9,
+          3,
+          9,
+          7576610414694260257
+        ],
+        "fixed": [
+          15840,
+          12960,
+          9,
+          3,
+          9,
+          7576610414694260257
+        ]
+      },
+      "flags": [],
+      "storage": false
     }
   },
   "AMD64/full": {
     "solo-static": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ],
-      "fixed": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "solo-shared": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "mixed-static": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ],
-      "fixed": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     }
   },
   "x86_64/full": {
     "solo-static": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ],
-      "fixed": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "solo-shared": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "mixed-static": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [
+        "AArch64BaseInfo.c",
+        "AArch64Disassembler.c",
+        "AArch64DisassemblerExtension.c",
+        "AArch64InstPrinter.c",
+        "AArch64Mapping.c",
+        "AArch64Module.c",
+        "ARMBaseInfo.c",
+        "ARMDisassembler.c",
+        "ARMDisassemblerExtension.c",
+        "ARMInstPrinter.c",
+        "ARMMapping.c",
+        "ARMModule.c",
+        "AliasMapping.c",
+        "AliasPatternLookup.c",
+        "MCInst.c",
+        "MCInstPrinter.c",
+        "MCInstStorage.c",
+        "MCInstrDesc.c",
+        "MCRegisterInfo.c",
+        "Mapping.c",
+        "MipsDisassembler.c",
+        "MipsInstPrinter.c",
+        "MipsMapping.c",
+        "MipsModule.c",
+        "PPCDisassembler.c",
+        "PPCInstPrinter.c",
+        "PPCMapping.c",
+        "PPCModule.c",
+        "RISCVBaseInfo.c",
+        "RISCVDisassembler.c",
+        "RISCVDisassemblerExtension.c",
+        "RISCVInstPrinter.c",
+        "RISCVMapping.c",
+        "RISCVModule.c",
+        "SStream.c",
+        "X86ATTInstPrinter.c",
+        "X86BatchScan.c",
+        "X86Disassembler.c",
+        "X86DisassemblerDecoder.c",
+        "X86EvexMemoryOutput.c",
+        "X86EvexScan.c",
+        "X86ImmediateOutput.c",
+        "X86InstPrinterCommon.c",
+        "X86IntelInstPrinter.c",
+        "X86IntelInstPrinterNumbers.c",
+        "X86IntelInstPrinterPrechecked.c",
+        "X86Mapping.c",
+        "X86MemoryFallback32.c",
+        "X86MemoryOutput.c",
+        "X86Module.c",
+        "X86OutputIterator.c",
+        "X86PlainEvexOutput.c",
+        "X86RegisterFallback32.c",
+        "X86Sse64Output.c",
+        "X86VectorFallback64.c",
+        "X86VectorOutput.c",
+        "X86Vex32Output.c",
+        "X86VexRegisterImmediate.c",
+        "cs.c",
+        "fuzz_disasm.c",
+        "onefile.c",
+        "platform.c",
+        "utils.c"
       ],
-      "fixed": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "storage": true
     }
   },
   "x86_64/clang": {
     "solo-static": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ],
-      "fixed": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "solo-shared": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "mixed-static": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ],
-      "fixed": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "mixed-shared": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "mixed-static-debug": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ],
-      "fixed": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "mixed-static-relwithdebinfo": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ],
-      "fixed": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     }
   },
   "aarch64/clang": {
     "solo-static": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ],
-      "fixed": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "solo-shared": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "mixed-static": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [
+        "AArch64BaseInfo.c",
+        "AArch64Disassembler.c",
+        "AArch64DisassemblerExtension.c",
+        "AArch64InstPrinter.c",
+        "AArch64Mapping.c",
+        "AArch64Module.c",
+        "ARMBaseInfo.c",
+        "ARMDisassembler.c",
+        "ARMDisassemblerExtension.c",
+        "ARMInstPrinter.c",
+        "ARMMapping.c",
+        "ARMModule.c",
+        "AliasMapping.c",
+        "AliasPatternLookup.c",
+        "MCInst.c",
+        "MCInstPrinter.c",
+        "MCInstStorage.c",
+        "MCInstrDesc.c",
+        "MCRegisterInfo.c",
+        "Mapping.c",
+        "MipsDisassembler.c",
+        "MipsInstPrinter.c",
+        "MipsMapping.c",
+        "MipsModule.c",
+        "PPCDisassembler.c",
+        "PPCInstPrinter.c",
+        "PPCMapping.c",
+        "PPCModule.c",
+        "RISCVBaseInfo.c",
+        "RISCVDisassembler.c",
+        "RISCVDisassemblerExtension.c",
+        "RISCVInstPrinter.c",
+        "RISCVMapping.c",
+        "RISCVModule.c",
+        "SStream.c",
+        "X86ATTInstPrinter.c",
+        "X86BatchScan.c",
+        "X86Disassembler.c",
+        "X86DisassemblerDecoder.c",
+        "X86EvexMemoryOutput.c",
+        "X86EvexScan.c",
+        "X86ImmediateOutput.c",
+        "X86InstPrinterCommon.c",
+        "X86IntelInstPrinter.c",
+        "X86IntelInstPrinterNumbers.c",
+        "X86IntelInstPrinterPrechecked.c",
+        "X86Mapping.c",
+        "X86MemoryFallback32.c",
+        "X86MemoryOutput.c",
+        "X86Module.c",
+        "X86OutputIterator.c",
+        "X86PlainEvexOutput.c",
+        "X86RegisterFallback32.c",
+        "X86Sse64Output.c",
+        "X86VectorFallback64.c",
+        "X86VectorOutput.c",
+        "X86Vex32Output.c",
+        "X86VexRegisterImmediate.c",
+        "cs.c",
+        "fuzz_disasm.c",
+        "onefile.c",
+        "platform.c",
+        "utils.c"
       ],
-      "fixed": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "storage": true
     },
     "mixed-shared": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [
+        "AArch64BaseInfo.c",
+        "AArch64Disassembler.c",
+        "AArch64DisassemblerExtension.c",
+        "AArch64InstPrinter.c",
+        "AArch64Mapping.c",
+        "AArch64Module.c",
+        "ARMBaseInfo.c",
+        "ARMDisassembler.c",
+        "ARMDisassemblerExtension.c",
+        "ARMInstPrinter.c",
+        "ARMMapping.c",
+        "ARMModule.c",
+        "AliasMapping.c",
+        "AliasPatternLookup.c",
+        "MCInst.c",
+        "MCInstPrinter.c",
+        "MCInstStorage.c",
+        "MCInstrDesc.c",
+        "MCRegisterInfo.c",
+        "Mapping.c",
+        "MipsDisassembler.c",
+        "MipsInstPrinter.c",
+        "MipsMapping.c",
+        "MipsModule.c",
+        "PPCDisassembler.c",
+        "PPCInstPrinter.c",
+        "PPCMapping.c",
+        "PPCModule.c",
+        "RISCVBaseInfo.c",
+        "RISCVDisassembler.c",
+        "RISCVDisassemblerExtension.c",
+        "RISCVInstPrinter.c",
+        "RISCVMapping.c",
+        "RISCVModule.c",
+        "SStream.c",
+        "X86ATTInstPrinter.c",
+        "X86Disassembler.c",
+        "X86DisassemblerDecoder.c",
+        "X86EvexMemoryOutput.c",
+        "X86EvexScan.c",
+        "X86ImmediateOutput.c",
+        "X86InstPrinterCommon.c",
+        "X86IntelInstPrinter.c",
+        "X86IntelInstPrinterNumbers.c",
+        "X86IntelInstPrinterPrechecked.c",
+        "X86Mapping.c",
+        "X86MemoryOutput.c",
+        "X86Module.c",
+        "X86OutputIterator.c",
+        "X86PostPrinter.c",
+        "X86VectorOutput.c",
+        "cs.c",
+        "fuzz_disasm.c",
+        "onefile.c",
+        "platform.c",
+        "utils.c"
+      ],
+      "storage": true
     },
     "mixed-static-debug": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [
+        "AArch64BaseInfo.c",
+        "AArch64Disassembler.c",
+        "AArch64DisassemblerExtension.c",
+        "AArch64InstPrinter.c",
+        "AArch64Mapping.c",
+        "AArch64Module.c",
+        "ARMBaseInfo.c",
+        "ARMDisassembler.c",
+        "ARMDisassemblerExtension.c",
+        "ARMInstPrinter.c",
+        "ARMMapping.c",
+        "ARMModule.c",
+        "AliasMapping.c",
+        "AliasPatternLookup.c",
+        "MCInst.c",
+        "MCInstPrinter.c",
+        "MCInstStorage.c",
+        "MCInstrDesc.c",
+        "MCRegisterInfo.c",
+        "Mapping.c",
+        "MipsDisassembler.c",
+        "MipsInstPrinter.c",
+        "MipsMapping.c",
+        "MipsModule.c",
+        "PPCDisassembler.c",
+        "PPCInstPrinter.c",
+        "PPCMapping.c",
+        "PPCModule.c",
+        "RISCVBaseInfo.c",
+        "RISCVDisassembler.c",
+        "RISCVDisassemblerExtension.c",
+        "RISCVInstPrinter.c",
+        "RISCVMapping.c",
+        "RISCVModule.c",
+        "SStream.c",
+        "X86ATTInstPrinter.c",
+        "X86BatchScan.c",
+        "X86Disassembler.c",
+        "X86DisassemblerDecoder.c",
+        "X86EvexMemoryOutput.c",
+        "X86EvexScan.c",
+        "X86ImmediateOutput.c",
+        "X86InstPrinterCommon.c",
+        "X86IntelInstPrinter.c",
+        "X86IntelInstPrinterNumbers.c",
+        "X86IntelInstPrinterPrechecked.c",
+        "X86Mapping.c",
+        "X86MemoryFallback32.c",
+        "X86MemoryOutput.c",
+        "X86Module.c",
+        "X86OutputIterator.c",
+        "X86PlainEvexOutput.c",
+        "X86RegisterFallback32.c",
+        "X86Sse64Output.c",
+        "X86VectorFallback64.c",
+        "X86VectorOutput.c",
+        "X86Vex32Output.c",
+        "X86VexRegisterImmediate.c",
+        "cs.c",
+        "fuzz_disasm.c",
+        "onefile.c",
+        "platform.c",
+        "utils.c"
       ],
-      "fixed": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "storage": true
     },
     "mixed-static-relwithdebinfo": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [
+        "AArch64BaseInfo.c",
+        "AArch64Disassembler.c",
+        "AArch64DisassemblerExtension.c",
+        "AArch64InstPrinter.c",
+        "AArch64Mapping.c",
+        "AArch64Module.c",
+        "ARMBaseInfo.c",
+        "ARMDisassembler.c",
+        "ARMDisassemblerExtension.c",
+        "ARMInstPrinter.c",
+        "ARMMapping.c",
+        "ARMModule.c",
+        "AliasMapping.c",
+        "AliasPatternLookup.c",
+        "MCInst.c",
+        "MCInstPrinter.c",
+        "MCInstStorage.c",
+        "MCInstrDesc.c",
+        "MCRegisterInfo.c",
+        "Mapping.c",
+        "MipsDisassembler.c",
+        "MipsInstPrinter.c",
+        "MipsMapping.c",
+        "MipsModule.c",
+        "PPCDisassembler.c",
+        "PPCInstPrinter.c",
+        "PPCMapping.c",
+        "PPCModule.c",
+        "RISCVBaseInfo.c",
+        "RISCVDisassembler.c",
+        "RISCVDisassemblerExtension.c",
+        "RISCVInstPrinter.c",
+        "RISCVMapping.c",
+        "RISCVModule.c",
+        "SStream.c",
+        "X86ATTInstPrinter.c",
+        "X86BatchScan.c",
+        "X86Disassembler.c",
+        "X86DisassemblerDecoder.c",
+        "X86EvexMemoryOutput.c",
+        "X86EvexScan.c",
+        "X86ImmediateOutput.c",
+        "X86InstPrinterCommon.c",
+        "X86IntelInstPrinter.c",
+        "X86IntelInstPrinterNumbers.c",
+        "X86IntelInstPrinterPrechecked.c",
+        "X86Mapping.c",
+        "X86MemoryFallback32.c",
+        "X86MemoryOutput.c",
+        "X86Module.c",
+        "X86OutputIterator.c",
+        "X86PlainEvexOutput.c",
+        "X86RegisterFallback32.c",
+        "X86Sse64Output.c",
+        "X86VectorFallback64.c",
+        "X86VectorOutput.c",
+        "X86Vex32Output.c",
+        "X86VexRegisterImmediate.c",
+        "cs.c",
+        "fuzz_disasm.c",
+        "onefile.c",
+        "platform.c",
+        "utils.c"
       ],
-      "fixed": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "storage": true
     }
   },
   "arm64/reduced": {
     "solo-static": {
-      "public": [
-        21120,
-        15808,
-        12,
-        0,
-        12,
-        6677882928467065533
-      ],
-      "fixed": [
-        21120,
-        15808,
-        12,
-        0,
-        12,
-        6677882928467065533
-      ]
+      "records": {
+        "public": [
+          21120,
+          15808,
+          12,
+          0,
+          12,
+          6677882928467065533
+        ],
+        "fixed": [
+          21120,
+          15808,
+          12,
+          0,
+          12,
+          6677882928467065533
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "solo-shared": {
-      "public": [
-        21120,
-        15808,
-        12,
-        0,
-        12,
-        6677882928467065533
-      ]
+      "records": {
+        "public": [
+          21120,
+          15808,
+          12,
+          0,
+          12,
+          6677882928467065533
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "mixed-static": {
-      "public": [
-        21120,
-        15808,
-        12,
-        0,
-        12,
-        6677882928467065533
+      "records": {
+        "public": [
+          21120,
+          15808,
+          12,
+          0,
+          12,
+          6677882928467065533
+        ],
+        "fixed": [
+          21120,
+          15808,
+          12,
+          0,
+          12,
+          6677882928467065533
+        ]
+      },
+      "flags": [
+        "AArch64BaseInfo.c",
+        "AArch64Disassembler.c",
+        "AArch64DisassemblerExtension.c",
+        "AArch64InstPrinter.c",
+        "AArch64Mapping.c",
+        "AArch64Module.c",
+        "ARMBaseInfo.c",
+        "ARMDisassembler.c",
+        "ARMDisassemblerExtension.c",
+        "ARMInstPrinter.c",
+        "ARMMapping.c",
+        "ARMModule.c",
+        "AliasMapping.c",
+        "AliasPatternLookup.c",
+        "MCInst.c",
+        "MCInstPrinter.c",
+        "MCInstStorage.c",
+        "MCInstrDesc.c",
+        "MCRegisterInfo.c",
+        "Mapping.c",
+        "MipsDisassembler.c",
+        "MipsInstPrinter.c",
+        "MipsMapping.c",
+        "MipsModule.c",
+        "PPCDisassembler.c",
+        "PPCInstPrinter.c",
+        "PPCMapping.c",
+        "PPCModule.c",
+        "RISCVBaseInfo.c",
+        "RISCVDisassembler.c",
+        "RISCVDisassemblerExtension.c",
+        "RISCVInstPrinter.c",
+        "RISCVMapping.c",
+        "RISCVModule.c",
+        "SStream.c",
+        "X86ATTInstPrinter.c",
+        "X86BatchScan.c",
+        "X86Disassembler.c",
+        "X86DisassemblerDecoder.c",
+        "X86EvexMemoryOutput.c",
+        "X86EvexScan.c",
+        "X86ImmediateOutput.c",
+        "X86InstPrinterCommon.c",
+        "X86IntelInstPrinter.c",
+        "X86IntelInstPrinterNumbers.c",
+        "X86IntelInstPrinterPrechecked.c",
+        "X86Mapping.c",
+        "X86MemoryFallback32.c",
+        "X86MemoryOutput.c",
+        "X86Module.c",
+        "X86OutputIterator.c",
+        "X86PlainEvexOutput.c",
+        "X86RegisterFallback32.c",
+        "X86Sse64Output.c",
+        "X86VectorFallback64.c",
+        "X86VectorOutput.c",
+        "X86Vex32Output.c",
+        "X86VexRegisterImmediate.c",
+        "cs.c",
+        "fuzz_disasm.c",
+        "onefile.c",
+        "platform.c",
+        "utils.c"
       ],
-      "fixed": [
-        21120,
-        15808,
-        12,
-        0,
-        12,
-        6677882928467065533
-      ]
+      "storage": true
     }
   },
   "x86_64/gcc": {
     "solo-static": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ],
-      "fixed": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "solo-shared": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "mixed-static": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ],
-      "fixed": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     },
     "mixed-shared": {
-      "public": [
-        21120,
-        17280,
-        12,
-        0,
-        12,
-        8165729711164906741
-      ]
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      },
+      "flags": [],
+      "storage": false
     }
   }
 }

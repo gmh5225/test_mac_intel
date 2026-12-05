@@ -49,11 +49,11 @@ try:
             storage=any(Path(z['file']).name=='MCInstStorage.c' for z in cmds)
             active=any(Path(z['file']).name=='X86MemoryFallback32.c' for z in cmds) and profile not in ('diet','reduced')
             if tag!='base':
-                assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
+                assert (flags,storage)==(frozen[shape]['flags'],frozen[shape]['storage'])
             selected=any(Path(v['file']).name=='X86Vex32Output.c' for v in cmds)
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
-            assert z==frozen[shape],(shape,z,frozen[shape])
+            assert z==frozen[shape]['records'],(shape,z,frozen[shape]['records'])
             import shlex
             signatures={}
             for filename in ('X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c'):

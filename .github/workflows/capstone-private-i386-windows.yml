@@ -1,7 +1,7 @@
-name: Qualify the exact AT&T permission candidate on 31 native build configurations against the verified release driver and records
+name: Verify all 31 AT&T candidate configurations against the saved build flags, storage selection and unchanged public record driver
 on:
   push:
-    branches: [codex/att-access-configurations]
+    branches: [codex/att-config-baseline]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: att-access-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: att-config-baseline-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
