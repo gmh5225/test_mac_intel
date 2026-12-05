@@ -9,26 +9,22 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def get(*args):return sp.check_output(args,text=True).strip()
     def run(*args):sp.run(args,check=True)
     spec=rd(r/'source.json');fixtures={};control={};profiles={};images={}
-    for q in rd(r/'training.json'):
-        arch=q['arch'];package=w/(arch+'.deb')
-        run('curl','-fsSL','--retry','4','--retry-all-errors','--max-time','160',q['url'],'-o',package)
-        assert sha(package.read_bytes())==q['package_sha256']==rd(r/'previous-inputs.json')[arch]['package']
-        raw=deb_binary(package,'ls');sec=ELFFile(io.BytesIO(raw)).get_section_by_name('.text')
-        ref=rd(r/'previous-inputs.json')[arch];assert sha(raw)==ref['binary'] and sha(sec.data())==ref['text']
-        path=w/(arch+'.text');path.write_bytes(sec.data());fixtures[arch]=('aarch64' if arch=='arm64' else arch,path,str(sec['sh_addr']));package.unlink()
-    assert set(fixtures)=={'riscv64','arm','arm64','mips64el','ppc64el'}
-    expected=rd(r/'known-images.json')
+    oracle=rd(r/'riscv-mode-inputs.json');q,=[q for q in rd(r/'training.json') if q['arch']=='riscv64'];package=w/'riscv.deb'
+    run('curl','-fsSL','--retry','4','--retry-all-errors','--max-time','160',q['url'],'-o',package);assert sha(package.read_bytes())==q['package_sha256']
+    for name in ('ls','cat','cp'):
+        key='riscv64-'+name;raw=deb_binary(package,name);sec=ELFFile(io.BytesIO(raw)).get_section_by_name('.text')
+        assert sha(raw)==oracle[key]['binary'] and sha(sec.data())==oracle[key]['text'] and sec['sh_addr']==oracle[key]['address']
+        path=w/(name+'.text');path.write_bytes(sec.data());fixtures[key]=('riscv64',path,str(sec['sh_addr']))
+    package.unlink();run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'riscv-options.cpp','-o',w/'rv.o')
     for tag,node in spec.items():
         assert get('git','-C',base,'write-tree')==node['from_tree']
         if node['sha256']!=sha(b''):
             f=r/(tag+'.patch');assert sha(f.read_bytes())==node['sha256'];run('git','-C',base,'apply','--index',f)
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         assert get('git','-C',base,'write-tree')==node['tree']
-        link(r,w,base,lib,flags,tag,save);exe=w/('api-'+tag)
-        images[tag]=dict(archive=sha(lib.read_bytes()),api=sha(exe.read_bytes()))
-        assert all(images[tag][k]==v for k,v in expected[tag].items()),(tag,images[tag],expected[tag])
+        exe=w/('options-'+tag);run('clang++',w/'rv.o',lib,*flags,'-o',exe);images[tag]=dict(archive=sha(lib.read_bytes()),api=sha(exe.read_bytes()))
         for arch,(label,path,addr) in fixtures.items():
-            for mode in ('0','1','2'):
+            for mode in ('1','2','6'):
                 key=arch+'/'+mode;cmd=[exe,label,path,mode,'1',addr];native=list(map(int,get(*cmd).split()))
                 file=w/'callgrind';val=list(map(int,get('valgrind','--quiet','--tool=callgrind','--collect-atstart=no','--toggle-collect=cs_disasm_iter','--toggle-collect=cs_regs_access','--callgrind-out-file='+str(file),*cmd).split()))
                 assert native[2:]==val[2:]==control.setdefault(key,val[2:]) and min(val[:3])>0

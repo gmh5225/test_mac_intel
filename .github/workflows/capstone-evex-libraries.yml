@@ -1,7 +1,7 @@
-name: Count instructions inside the exact public iterator and register-access entry points on five real non-x86 programs, before and after cache and scan dispatch changes
+name: Attribute canonical RISC-V details on actual cat, cp and ls to the public selector, mapping and formatter on exactly matched input bytes
 on:
   push:
-    branches: [codex/foreign-executed-cost]
+    branches: [codex/riscv-real-detail-work]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: foreign-executed-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-real-detail-work-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
