@@ -1,7 +1,7 @@
-name: Attribute formatter costs by caller on real SIMD and CPython PE32, preserving the public C client, instruction info and both iced formatters
+name: Measure fixed record coverage and decode instructions before and after public selection, with client and library string callers on PE32 and SIMD
 on:
   push:
-    branches: [codex/formatter-callers]
+    branches: [codex/selected-formatter-callers]
 permissions:
   contents: read
 jobs:
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: formatter-callers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: selected-formatter-callers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

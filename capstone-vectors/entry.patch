@@ -1,12 +1,15 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 724cfb882cba1228c99f0835db15f8ca52edd2c7..43fed3c3b9130bac9499f686bcd9768cf93d73d0 100644
+index 724cfb882cba1228c99f0835db15f8ca52edd2c7..cdbb865d6f11975499c593e3eddcbed6b2835e2b 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1215,6 +1215,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1215,6 +1215,16 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
              set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
              set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
                  APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
 +            if(NOT CAPSTONE_X86_SCAN_ADAPTER)
++                set(capstone_mixed_record_iterator ON)
++                target_compile_definitions(capstone_build_settings INTERFACE
++                    "$<$<CONFIG:Release>:CAPSTONE_X86_MIXED_ITERATOR>")
 +                # Use the existing packed reader only on the public no-text scan route.
 +                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86BatchScan.c
 +                    APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHARED_PACKED_SCAN>")
@@ -16,6 +19,19 @@ index 724cfb882cba1228c99f0835db15f8ca52edd2c7..43fed3c3b9130bac9499f686bcd9768c
          endif()
          set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
+@@ -1313,6 +1323,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
+     endif()
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
++    if(capstone_mixed_record_iterator)
++        target_sources(capstone INTERFACE
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
++    endif()
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+     if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
+        (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
 diff --git a/MCInst.h b/MCInst.h
 index 53f53effe1add560ca2e9af5d177bd3ef201c3ba..ff57c64b768a6d041bb27874626c0648543fc677 100644
 --- a/MCInst.h
@@ -675,6 +691,32 @@ index 639b47450a6ed78259937da85e2bbb524e0503e1..919186f9e9d1660bc17dbe3f73459dbc
  				update_pub_insn(instr->flat_insn, &insn);
  			}
  
+diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
+index 4a7b8218ae016f601a0aab679d23a8ed7598caef..78ddf018ac9ff75f6fcf7a1ee894e01b90f91919 100644
+--- a/arch/X86/X86Disassembler.h
++++ b/arch/X86/X86Disassembler.h
+@@ -58,6 +58,8 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+ #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
++#elif defined(CAPSTONE_X86_MIXED_ITERATOR)
++#define CAPSTONE_X86_DIRECT_PUBLIC_RECORD
+ #endif
+ 
+ bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..d9e35210132c457ac7c1cacfca4fd9e9557453cd 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3755,7 +3755,7 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+ #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
+-#elif defined(CS_X86_SHARED_ITERATOR)
++#elif defined(CS_X86_SELECTED_ITERATOR)
+ #define CS_PUBLIC_ITER_SELECT
+ #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+ #define CS_PUBLIC_FIXED_RECORD
 diff --git a/arch/X86/X86EvexScanPlan.h b/arch/X86/X86EvexScanPlan.h
 index a60fc08943443229c74837038a2bc3ae2c5a1582..615cffb72b2ca0be391c4dfe4182ff7f2511db2a 100644
 --- a/arch/X86/X86EvexScanPlan.h
@@ -1080,6 +1122,125 @@ index 013222d7f702dc4317111f2ff1818956fbd42512..dfe7bc34651eba4a2071aeffeb599f48
  #ifndef CAPSTONE_DIET
  			memcpy(insn->detail->regs_read, row->regs_use,
  			       sizeof(row->regs_use));
+diff --git a/cs.c b/cs.c
+index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..5ac0a4c94011986a27b2aebb2e489a3e7df67991 100644
+--- a/cs.c
++++ b/cs.c
+@@ -856,7 +856,7 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
+ 	}
+ }
+ 
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_SELECTED_ITERATOR
+ static void select_iter_record(cs_struct *handle);
+ #else
+ #define select_iter_record(handle) ((void)0)
+@@ -984,7 +984,7 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
+ 
+ #include "cs_disasm_internal.h"
+ 
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_SELECTED_ITERATOR
+ /* The public iterator uses the same output route until an option changes.
+  * The record reader owns operand checks and the iterator owns cursor updates. */
+ static void select_iter_record(cs_struct *handle)
+@@ -994,6 +994,11 @@ static void select_iter_record(cs_struct *handle)
+ 		handle->iter_record = CS_ITER_SCAN;
+ 	} else if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
+ 		   handle->syntax == CS_OPT_SYNTAX_INTEL) {
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++		/* The full iterator owns skipdata callbacks and observes all their edits. */
++		if (handle->skipdata)
++			return;
++#endif
+ 		if (handle->mode == CS_MODE_32)
+ 			handle->iter_record = CS_ITER_INTEL32;
+ 		else if (handle->mode == CS_MODE_64)
+@@ -1154,7 +1159,7 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 	MCInst mci;
+ #ifdef CAPSTONE_HAS_X86
+ 	if (handle->arch == CS_ARCH_X86) {
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SELECTED_ITERATOR)
+ 		if (request == CS_RECORD_PUBLIC_ITER && !handle->no_text) {
+ 			if (handle->mode == CS_MODE_32)
+ 				return X86_decodeFixedRecord32(handle, code, size,
+@@ -1467,6 +1472,9 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
+ 
+ 	case CS_OPT_SKIPDATA:
+ 		handle->skipdata = (value == CS_OPT_ON);
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++		select_iter_record(handle);
++#endif
+ 		if (handle->skipdata) {
+ 			if (handle->skipdata_size == 0) {
+ 				// set the default skipdata size
+@@ -1574,7 +1582,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
+ 		return CS_ERR_ARCH;
+ 
+ 	const cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_SELECTED_ITERATOR
+ 	if (result == CS_ERR_OK && (type == CS_OPT_MODE || type == CS_OPT_SYNTAX))
+ 		select_iter_record(handle);
+ #endif
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index c06da70532ece0bfcd20d9dee53b8e35431445a3..c379ad22b82e190122c473ddae400713efbfe6c6 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -29,7 +29,7 @@ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
+ #endif
+ /* The public iterator can enter a fixed x86 reader once. Misses from that
+  * reader call the same full decoder with the ordinary iterator request. */
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SELECTED_ITERATOR)
+ typedef uint8_t cs_record_request;
+ enum { CS_RECORD_PUBLIC_ITER = 2 };
+ #else
+@@ -230,7 +230,15 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ #endif
+ 
+ #ifdef CS_PUBLIC_ITER_SELECT
+-	switch (handle->iter_record) {
++	uint8_t route = handle->iter_record;
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++	/* A cache allocated before detail was enabled still needs the full
++	 * writer, where a formatter can supply storage between operands. */
++	if (route >= CS_ITER_INTEL32 &&
++	    (!*code || (handle->detail_opt && !insn->detail)))
++		route = CS_ITER_FULL;
++#endif
++	switch (route) {
+ 	case CS_ITER_SCAN:
+ 		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
+ 		break;
+diff --git a/cs_priv.h b/cs_priv.h
+index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..f9846957afe9cff77698ac38980bd6dfe3208091 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -108,10 +108,11 @@ typedef struct insn_map {
+ #endif
+ } insn_map;
+ 
+-#if defined(CAPSTONE_SHARED_X86_READERS) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++#if (defined(CAPSTONE_SHARED_X86_READERS) || defined(CAPSTONE_X86_MIXED_ITERATOR)) && \
++    defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+-#define CS_X86_SHARED_ITERATOR
++#define CS_X86_SELECTED_ITERATOR
+ enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
+ #endif
+ 
+@@ -149,7 +150,7 @@ struct cs_struct {
+ 	bool no_text; // CS_OPT_TEXT is off: instructions are not printed
+ 	bool skipdata; // set this to True if we skip data when disassembling
+ 	uint8_t skipdata_size; // how many bytes to skip
+-#ifdef CS_X86_SHARED_ITERATOR
++#ifdef CS_X86_SELECTED_ITERATOR
+ 	uint8_t iter_record;
+ #endif
+ 	cs_opt_skipdata skipdata_setup; // user-defined skipdata setup
 diff --git a/include/capstone/capstone.h b/include/capstone/capstone.h
 index 80f8ce9e9bfa8f81c09d2f4b2885124753ddf016..23d3d58b2093a59f2fef48b0fde6a4cbd1d12392 100644
 --- a/include/capstone/capstone.h

@@ -10,6 +10,12 @@ for k,profile in profiles.items():
     assert profile['guest_instructions']==profile['self_attribution']
     if '/1/capstone' in k:
         assert any('strlen' in target and calls and count for target,caller,calls,count in profile['callers'])
-(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=q['source'],iced=q['iced'],totals=totals,profiles=profiles,cleanup=rd(h/'cleanup.json')),indent=2)+'\n')
+ref=rd(next(p.parent.glob('round7096-*'))/'decision.json');assert q['iced']==ref['iced']
+for k,v in totals.items():
+    assert v['valid']==ref['totals'][k]['valid']
+for k,row in profiles.items():
+    assert [row[f] for f in ('valid','rejected','boundaries')]==[ref['profiles'][k][f] for f in ('valid','rejected','boundaries')]
+comparison={k:{'prior':ref['profiles'][k]['guest_instructions_per_decode'],'selected':v['guest_instructions_per_decode']} for k,v in profiles.items()}
+(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=q['source'],iced=q['iced'],totals=totals,before_after=comparison,profiles=profiles,cleanup=rd(h/'cleanup.json')),indent=2)+'\n')
 
 

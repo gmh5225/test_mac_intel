@@ -81,7 +81,20 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                         (r.parent/'evidence'/'profile-example.gz').write_bytes(gzip.compress(profile.read_bytes()))
                 targets=('strlen','strnlen','memcpy','memmove','cs_regs_access','X86_ATT_appendUnsigned','vsnprintf','SStream_concat')
                 by_caller=sorted(([names.get(c,c),names.get(f,f),n,ir] for (f,c),(n,ir) in arcs.items() if any(t in names.get(c,c) for t in targets)), key=lambda a:(a[0],-a[3]))
-                stats[key+'/'+mode+'/'+api]=dict(callers=by_caller,guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
+                # Retain incoming edges to anonymous PLT stubs. Their resolved
+                # libc target alone cannot identify the caller responsible.
+                layers={};front={c for f,c in arcs if 'strlen' in names.get(c,c)};visited=set()
+                for depth in range(4):
+                    rows_for_layer=[];next_front=set()
+                    for (caller,callee),(calls,cost) in arcs.items():
+                        if callee in front:
+                            caller_name=names.get(caller,caller);callee_name=names.get(callee,callee)
+                            rows_for_layer.append([callee_name,caller_name,calls,cost])
+                            if caller_name.startswith('0x') and caller not in visited:next_front.add(caller)
+                    if not rows_for_layer:break
+                    layers[str(depth)]=sorted(rows_for_layer,key=lambda x:(x[0],-x[3]))
+                    visited.update(front);front=next_front
+                stats[key+'/'+mode+'/'+api]=dict(strlen_layers=layers,callers=by_caller,guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
     save('complete',dict(complete=True,source=spec,iced=m['iced_revision'],census=len(rows),profiles=len(stats)))
 
 
