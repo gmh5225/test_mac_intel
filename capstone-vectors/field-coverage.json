@@ -1,0 +1,24 @@
+{
+  "entry": {
+    "static": 5938,
+    "total": 15297,
+    "rows": 123,
+    "descriptor_bytes": 1968,
+    "table_bytes": 30594,
+    "calls": {
+      "libjpeg-pe32-sse2": 27078,
+      "libjpeg-pe32-avx2": 10376
+    }
+  },
+  "records": {
+    "static": 11358,
+    "total": 15297,
+    "rows": 123,
+    "descriptor_bytes": 1968,
+    "table_bytes": 30594,
+    "calls": {
+      "libjpeg-pe32-sse2": 27282,
+      "libjpeg-pe32-avx2": 21901
+    }
+  }
+}
