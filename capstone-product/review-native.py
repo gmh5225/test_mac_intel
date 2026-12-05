@@ -22,6 +22,12 @@ for h in sorted((p/'native').iterdir()):
     expected=rd(p/'expected-objects.json')[q['isa']]
     assert list(im)==list(expected) and all(set(expected[tag])<=set(im[tag]['changed']) for tag in expected)
     assert all(rd(h/('cache-'+t+'.json'))==rd(p/'transition-oracle.json') for t in stages)
+    if q['isa']=='x86_64':
+        families=('vector_fallback64','plain_evex','vex3_memory')
+        alien={'.cs_x86_'+kind+'_'+section for kind in families for section in ('text','rodata')}
+        for tag in stages:
+            sections=rd(h/('layout-reference-'+tag+'.json'))['sections']
+            assert not (set(sections)&alien),(h,tag,set(sections)&alien)
     delta=rd(h/'dispatch-objects.json');q['dispatch_objects']=delta
     assert all(inputs[name]==ref['text_sha256'] for name,ref in rd(p/'arm-kernels.json')['kernels'].items())
     assert all(inputs[name]==ref['text'] for name,ref in rd(p/'ppc-inputs.json').items())

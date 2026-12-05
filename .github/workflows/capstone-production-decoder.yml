@@ -1,7 +1,7 @@
-name: Check PE32 SIMD memory and shift records against the synchronized NeverD release and the LLVM fork source
+name: Verify PE32 memory throughput in NeverD with isolated 32-bit archive dependencies
 on:
   push:
-    branches: [codex/product-pe32-sse2]
+    branches: [codex/product-i386-linkage]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: bca2cac92b8b1178f599a1b374f2e980be7c7576
+          ref: c85d60e7149dd85aa5d7cf0e0c206b9b9d00a35c
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -83,6 +83,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: product-pe32-sse2-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: product-i386-linkage-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

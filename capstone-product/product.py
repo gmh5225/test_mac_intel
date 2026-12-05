@@ -113,7 +113,7 @@ try:
             assert images[stage]==images['base'],(stage,images)
         if stage=='memory':context_objects=objects
         if stage=='shift':
-            incremental=sorted(k for k in objects if objects[k]!=context_objects[k])
+            incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
             assert incremental==sorted(expected[stage]),(incremental,expected[stage])
             save('dispatch-objects',incremental)
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))

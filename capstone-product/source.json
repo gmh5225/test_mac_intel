@@ -1,5 +1,5 @@
 {
-  "dev": "bca2cac92b8b1178f599a1b374f2e980be7c7576",
+  "dev": "c85d60e7149dd85aa5d7cf0e0c206b9b9d00a35c",
   "checkout": "9d802f72734d6d9ce5a81143111cd85c0dd5d43e",
   "dev_gitlink": "9d802f72734d6d9ce5a81143111cd85c0dd5d43e",
   "variants": {
@@ -9,14 +9,14 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "memory": {
-      "tree": "92189f5ad015d66286fba538797d91b44ea268eb",
-      "commit": "da40f9283b6f67e9316f62b201e3135476440098",
-      "sha256": "7871daed8fe8c7e7b6ac901761fee275abddf98b3bd8c85d683c7db50c5045f3"
+      "tree": "8e2fad8644a5c461b96dae72a55eadd020d45337",
+      "commit": "b613578af8cf0433127d46ae0bf88d2d340f74e6",
+      "sha256": "15dbd0c143d1dadd879d66a01524d61d570e31aad6ed3e980f138befce1e0217"
     },
     "shift": {
-      "tree": "d551800433602b859edf2c74fe9b60f837070a6d",
-      "commit": "2cdfed34d9bfdf8e8c2a5668a117e551db590863",
-      "sha256": "01f81810f10b0d0820fadd00e16407526955044d2eacc97babfb411704ebf82b"
+      "tree": "33c30a3592cee5da52e5d9a10413ca3ded231333",
+      "commit": "0b1c189ee7016d6bfccca72e26d592e7f0e1716e",
+      "sha256": "109024e01f5a4fa809169263bc9474b3c55c84f9d84ca3a10808356a5479561f"
     }
   }
 }
