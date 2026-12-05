@@ -71,6 +71,11 @@ try:
         return [c['path'],arch,str(mode),str(reps)]+([c['intervals']] if 'intervals' in c else [])
     scores={};images={};counts={};tests_by_stage={};stages=tuple(m['variants']);expected=json.loads((r/'expected-objects.json').read_bytes())[platform.machine()];assert stages==tuple(expected)
     for stage,spec in m['variants'].items():
+        if stage=='selected':
+            patch=r/'neverd-public.patch';assert sha(patch.read_bytes())==m['neverd_patch']
+            command(['git','apply','--check',patch],'check-neverd-public',nd)
+            command(['git','apply',patch],'apply-neverd-public',nd)
+            assert 'X86 && Text ? X86_disasmIterText' not in (nd/'lib/decode/Decoder.cpp').read_text()
         git(cs,'read-tree','--reset','-u',m['checkout'])
         if spec['sha256'] != sha(b''):
             patch=r/(stage+'.patch');assert sha(patch.read_bytes())==spec['sha256']
@@ -89,7 +94,7 @@ try:
         assert len(rvtests)>=15 and all(t.find('failure') is None and t.find('error') is None and t.find('skipped') is None for t in rvtests)
         save('riscv-tests-'+stage,[t.attrib['name'] for t in rvtests])
         prod,=b.rglob('capstone-product');ref,=b.rglob('capstone-reference');lib,=b.rglob('libcapstone.a')
-        syms=get('nm','--defined-only',prod);assert all(' '+k in syms for k in ('X86_scanNativeBatch','X86_disasmIterText','cs_disasm_iter'))
+        syms=get('nm','--defined-only',prod);assert all(' '+k in syms for k in ('X86_scanNativeBatch','cs_disasm_iter')) and (stage=='selected' or ' X86_disasmIterText' in syms)
         members=get('ar','t',lib).splitlines();assert len(members)==len(set(members))
         # Record object identities independent of the linker's executable build ID.
         objects={k:sha(sp.check_output(['ar','p',lib,k])) for k in members}
@@ -104,13 +109,14 @@ try:
         if stage=='fixed':context_objects=objects
         if stage=='selected':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
+            assert not incremental and images['fixed']['archive']==images['selected']['archive'] and images['fixed']['program']!=images['selected']['program']
             save('dispatch-objects',incremental)
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         rows={}
         for c in cases:
             sel=c['selector']
             for mode in (range(6) if sel in (32,64) else range(3)):
-                key=c['name']+'/'+str(mode);arg=args(c,mode,1);need=sel in (32,64) and mode in (1,2,4,5)
+                key=c['name']+'/'+str(mode);arg=args(c,mode,1);need=stage!='selected' and sel in (32,64) and mode in (1,2,4,5)
                 v=list(map(int,get(prod,*arg).split()));q=list(map(int,get(ref,*arg,env=dict(os.environ,VERIFY_PUBLIC_TEXT=str(int(need)))).split()))
                 assert len(v)==len(q)==5 and v[1]>0 and v[1:]==q[1:],(stage,key,v,q)
                 rows[key]=v[1:]

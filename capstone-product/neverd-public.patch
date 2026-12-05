@@ -1,0 +1,15 @@
+diff --git a/lib/decode/Decoder.cpp b/lib/decode/Decoder.cpp
+index 40664882cf24c6aba71805c5d4d48effc4494c4e..5771f652e5dca6097f7221d46712438fb6c870e8 100644
+--- a/lib/decode/Decoder.cpp
++++ b/lib/decode/Decoder.cpp
+@@ -445,9 +445,7 @@ Decoder::decodeOtherPhysical(const uint8_t *Bytes, size_t Len, va_t Addr) {
+   const uint8_t *Code = Bytes;
+   size_t Remaining = Len;
+   uint64_t PC = Addr;
+-  const bool Decoded =
+-      X86 && Text ? X86_disasmIterText(Handle, &Code, &Remaining, &PC, InsnBuf)
+-                  : cs_disasm_iter(Handle, &Code, &Remaining, &PC, InsnBuf);
++  const bool Decoded = cs_disasm_iter(Handle, &Code, &Remaining, &PC, InsnBuf);
+   return Decoded || (X86 && (decodePrefixedX86Fence(Bytes, Len, Addr) ||
+                              decodeX86MpxFallback(Bytes, Len, Addr)));
+ }
