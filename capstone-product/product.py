@@ -109,12 +109,17 @@ try:
         save('images',images)
         assert set(expected[stage])<=set(changed),(stage,changed)
         assert set(changed)==set(expected[stage]), (stage,changed)
-        if stage=='address':context_objects=objects
-        if stage=='combined':
+        if stage=='both':context_objects=objects
+        if stage=='all':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
             save('dispatch-objects',incremental)
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         for suffix in ('','-copy'):shutil.copy2(ref,w/('reference-'+stage+suffix))
+        test=w/'cache-transitions'
+        command(['clang','-std=c11','-O2','-I',cs/'include',r/'transitions.c',lib,'-lm','-o',test],'compile-cache-'+stage)
+        states=[list(map(int,line.split())) for line in get(test).splitlines()]
+        assert states==json.loads((r/'transition-oracle.json').read_bytes())
+        save('cache-'+stage,states)
         rows={}
         for c in cases:
             sel=c['selector']

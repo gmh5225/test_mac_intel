@@ -1,27 +1,32 @@
 {
-  "dev": "26322de15a244edd17482f6c4c99e6e8b5c08b81",
-  "checkout": "6e9ff4282fc7e4ab1ecf298560c981f2e6a0a118",
-  "dev_gitlink": "6e9ff4282fc7e4ab1ecf298560c981f2e6a0a118",
+  "dev": "2b19ae42deeb50732c33539e047382119e90670c",
+  "checkout": "d5f438b3ea0b313ead2b339bacf0ee22dea8d8b4",
+  "dev_gitlink": "d5f438b3ea0b313ead2b339bacf0ee22dea8d8b4",
   "variants": {
     "base": {
-      "tree": "bb9d3387968e1b9438df8928039e72ac84741878",
-      "commit": "6e9ff4282fc7e4ab1ecf298560c981f2e6a0a118",
+      "tree": "7d5125e44fc0b6c21117a3885af4f973bc5169c0",
+      "commit": "d5f438b3ea0b313ead2b339bacf0ee22dea8d8b4",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "address": {
-      "tree": "b97bc49dd39381296dee374aba12f17593b0b60d",
-      "commit": "2c66852d528f390e0170cb4916ba33762674e712",
-      "sha256": "2fd4c4d8477676ca39840166ec75c736caf6ce55d502157ac88a27ddffb9d873"
+    "byte": {
+      "tree": "5f14760e66f7b2e51b2b7b4a20262335c7c9f8f3",
+      "commit": "26817cb1d722506a8346a1f2ab5f81d0f3a39eee",
+      "sha256": "f9ea7a5141dc76b87565c750225f959641abdc01c86d0de1bec6119c0f23f998"
     },
-    "simd": {
-      "tree": "5076d47e5e560fc420a49d957e88010dc16c59c0",
-      "commit": "885bc489afebf8772d3f621f7cedf50cda9093f0",
-      "sha256": "1ecca071821edf6b45989cf1e50a1810630009f8fc4e232226fda89c86c6324d"
+    "memory": {
+      "tree": "62cc8ca13a0d0f8c9865f5e542095372c13475ee",
+      "commit": "ec3fd6a185dd1e237d10cf33684c20f4fde73a44",
+      "sha256": "053dea6fef62e9c92709d72634b79a7721f2976154cce72ee15a9e018e0f4681"
     },
-    "combined": {
-      "tree": "2a3b1de01c1013a94c7b8b666a0fb150fee3a5e6",
-      "commit": "3d83ea1ba8066794a3baad77390db67b0c20878c",
-      "sha256": "5de378ab087e32194bf7b4509f83607686f6560e68c33121637e103548a4fd89"
+    "both": {
+      "tree": "51e6736d39b7d6854e73980e4407f0795c986563",
+      "commit": "13e553fde4010037f89485d48a7f3a43f5ff97c1",
+      "sha256": "bd8230e042da4d87f54b44295f5f345e32f0aacb7418c396d4357bc1da7e0e4d"
+    },
+    "all": {
+      "tree": "2d4a661293f55cbb890ef6f1eca4d90a341d501d",
+      "commit": "b099a038233050558462a2da38ad1024feef44b0",
+      "sha256": "27ba609399bb9ce9b014c0b9fe577d788262a302575e3945fbf869af0ac8ed2e"
     }
   }
 }

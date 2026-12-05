@@ -1,7 +1,7 @@
-name: Measure x86 SIMD records with the source-built NeverD decoder on held-out PE32 functions and all configured architectures
+name: Compare native AT&T byte output and isolated i386 SIMD writers in the production NeverD decoder using source LLVM
 on:
   push:
-    branches: [codex/product-pe32-simd]
+    branches: [codex/product-packed-format]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 26322de15a244edd17482f6c4c99e6e8b5c08b81
+          ref: 2b19ae42deeb50732c33539e047382119e90670c
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -83,6 +83,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: product-pe32-simd-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: product-packed-format-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

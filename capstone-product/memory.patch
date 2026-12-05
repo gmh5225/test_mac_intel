@@ -1,277 +1,287 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index f86fd189ebc7af59a2b3d17696f264899c3ae16a..b1aaa5addaa401788665af441ce2624e0a9d171b 100644
+index 5d30a39dab25f1699d4f5abaf92bde2db9348d86..b5fcba24e65ed6ea5273a386acfe464c5fd63bce 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -183,6 +183,11 @@ elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV")
-        AND NOT CAPSTONE_BUILD_DIET)
-         add_compile_definitions(CAPSTONE_ARM_FORMAT_PUNCTUATION_X64)
-         set(capstone_arm_char_source arch/ARM/ARMFormattedChar.c)
-+        if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
-+           AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19)
-+            set_property(SOURCE arch/ARM/ARMInstPrinter.c arch/ARM/ARMFormattedChar.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_NUMBER>")
-+        endif()
+@@ -1204,6 +1204,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
+             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
      endif()
-     # Linux x86-64 retains its inlined initialization for MIPS text throughput.
-     if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_SIZEOF_VOID_P EQUAL 8
-@@ -205,6 +210,10 @@ if(capstone_enabled_architectures STREQUAL "ARM")
-        AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-         set_property(SOURCE arch/ARM/ARMInstPrinter.c arch/ARM/ARMMapping.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_INLINE_ALIAS_DETAILS>")
-+        if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS)
-+            set_property(SOURCE arch/ARM/ARMInstPrinter.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_SUFFIX>")
-+        endif()
-         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
-             set_property(SOURCE arch/ARM/ARMInstPrinter.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_CONDITION_WIDTH>")
-diff --git a/arch/ARM/ARMFormattedChar.c b/arch/ARM/ARMFormattedChar.c
-index 588a22f20aab09a5a4ffeadd9da8484a017b4d11..3e70bc52bdfe9d0966cf339f51005f48b91e5894 100644
---- a/arch/ARM/ARMFormattedChar.c
-+++ b/arch/ARM/ARMFormattedChar.c
-@@ -19,3 +19,22 @@ void ARM_formatChar(SStream *O, const char *fmt, ...)
- 		SStream_concat(O, fmt, literal);
- }
- #endif
-+
-+#ifdef ARM_FORMATTED_IMM12_CALL
-+__attribute__((section(".cs_arm_offset_number")))
-+void ARM_printImm12OffsetNumber(SStream *O, int32_t offset)
-+{
-+	if (offset < 0 || offset > 0xfff || O->is_closed || O->markup_stream ||
-+	    O->index > sizeof(O->buffer) - sizeof("#0xfff") ||
-+	    cs_vsnprintf != cs_default_vsnprintf) {
-+		printInt32Bang(O, offset);
-+		return;
-+	}
-+
-+	char *out = O->buffer + O->index;
-+	*out++ = '#';
-+	out = ARM_writeImm12Digits(out, offset);
-+	*out = '\0';
-+	O->index = (size_t)(out - O->buffer);
-+}
-+#endif
-diff --git a/arch/ARM/ARMInstPrinter.c b/arch/ARM/ARMInstPrinter.c
-index 8fb721877db2db9798f9030791b18782a2caf5a8..61b4118c5ddb6e66f0f70bebaa82a4931f05b985 100644
---- a/arch/ARM/ARMInstPrinter.c
-+++ b/arch/ARM/ARMInstPrinter.c
-@@ -1128,17 +1128,19 @@ static inline void printT2SOOperand(MCInst *MI, unsigned OpNum, SStream *O)
- 		printRegName(O, MCOperand_getReg(MO1)); \
- \
- 		int32_t OffImm = (int32_t)MCOperand_getImm(MO2); \
-+		if (ARM_printPositiveImm12End(O, OffImm)) \
-+			return; \
- 		bool isSub = OffImm < 0; \
- \
- 		if (OffImm == INT32_MIN) \
- 			OffImm = 0; \
- 		if (isSub) { \
- 			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
--			printInt32Bang(O, OffImm); \
-+			ARM_printImm12OffsetNumber(O, OffImm); \
- 			SStream_concat0(O, markup(">")); \
- 		} else if (AlwaysPrintImm0 || OffImm > 0) { \
- 			SStream_concat(O, "%s%s", ", ", markup("<imm:")); \
--			printInt32Bang(O, OffImm); \
-+			ARM_printImm12OffsetNumber(O, OffImm); \
- 			SStream_concat0(O, markup(">")); \
- 		} \
- 		ARM_printFormattedChar(O, "]"); \
-diff --git a/arch/ARM/ARMMapping.h b/arch/ARM/ARMMapping.h
-index 66d2fa9c9bafc09fa14db51dc5f7a1e4c8aa0f70..29f6303d402069d43097cb4a513529a1ff7067af 100644
---- a/arch/ARM/ARMMapping.h
-+++ b/arch/ARM/ARMMapping.h
-@@ -47,6 +47,58 @@ CAPSTONE_INTERNAL void ARM_formatChar(SStream *O, const char *fmt, ...);
- #define ARM_printFormattedChar(O, literal) SStream_concat((O), "%s", (literal))
- #endif
- 
-+#if (defined(CAPSTONE_ARM_IMM12_SUFFIX) || defined(CAPSTONE_ARM_IMM12_NUMBER)) && \
-+	defined(CAPSTONE_USE_SYS_DYN_MEM) && !defined(CAPSTONE_DIET) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-+	!defined(_WIN32_WCE) && HEX_THRESHOLD == 9
-+/* The caller has reserved five bytes for the digits of an unsigned imm12. */
-+static inline char *ARM_writeImm12Digits(char *out, int32_t value)
-+{
-+	static const char digits[] = "0123456789abcdef";
-+	if (value <= HEX_THRESHOLD) {
-+		*out++ = (char)('0' + value);
-+	} else {
-+		*out++ = '0';
-+		*out++ = 'x';
-+		if (value >= 0x100)
-+			*out++ = digits[value >> 8];
-+		if (value >= 0x10)
-+			*out++ = digits[(value >> 4) & 15];
-+		*out++ = digits[value & 15];
-+	}
-+	return out;
-+}
-+#define ARM_HAS_IMM12_DIGITS
-+#endif
-+
-+#if defined(CAPSTONE_ARM_IMM12_SUFFIX) && defined(ARM_HAS_IMM12_DIGITS)
-+static inline bool ARM_printPositiveImm12End(SStream *O, int32_t offset)
-+{
-+	if (offset <= 0 || offset > 0xfff || O->is_closed || O->markup_stream ||
-+	    O->index > sizeof(O->buffer) - sizeof(", #0xfff]") ||
-+	    cs_vsnprintf != cs_default_vsnprintf || getUseMarkup())
-+		return false;
-+
-+	char *out = O->buffer + O->index;
-+	memcpy(out, ", #", 3);
-+	out = ARM_writeImm12Digits(out + 3, offset);
-+	*out++ = ']';
-+	*out = '\0';
-+	O->index = (size_t)(out - O->buffer);
-+	return true;
-+}
-+#else
-+#define ARM_printPositiveImm12End(O, offset) false
-+#endif
-+
-+#if defined(CAPSTONE_ARM_IMM12_NUMBER) && defined(ARM_FORMATTED_CHAR_CALL) && \
-+	defined(ARM_HAS_IMM12_DIGITS)
-+#define ARM_FORMATTED_IMM12_CALL
-+CAPSTONE_INTERNAL void ARM_printImm12OffsetNumber(SStream *O, int32_t offset);
-+#else
-+#define ARM_printImm12OffsetNumber printInt32Bang
-+#endif
-+
- /* A disabled markup tag contributes no text. A callback can observe
-  * even an empty argument, and a markup stream can close a pending tag. */
- #if defined(CAPSTONE_ARM_AARCH64_MIPS_X86) && defined(__linux__) && \
++    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT
++       AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++        set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86VectorFallback64.c
++            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_PACKED_MEMORY>")
++    endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
 diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
-index fe1fc8d6f9ad12c25bafc7993d9c80efe0a5ce50..e74e87bb43a3e44e1d189246e5bf4751e98cd8de 100644
+index e4fc08eaa2a0deadc731bfc24835e861c071d8ef..0886f63cd62b0d5062802a14139b2c23deb7afc2 100644
 --- a/arch/X86/X86MemoryFallback32.c
 +++ b/arch/X86/X86MemoryFallback32.c
-@@ -15,6 +15,7 @@
- #include "X86SimpleOutput.h"
- #ifdef X86_I386_SHARED_IMMEDIATE
- #include "X86RegisterImmediateOutput.h"
-+#include "X86GenIndirectMemory.inc"
+@@ -77,6 +77,15 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ {
+ 	const unsigned opcode = code[0];
+ 	switch (opcode) {
++#ifdef X86_I386_PACKED_MEMORY
++	case 0x66:
++	case 0xf2:
++	case 0xf3:
++		if (size >= 4 && code[1] == 0x0f && code[3] < 0xc0 &&
++		    X86_writeLegacyPacked32(handle, code, size, insn, insn_size))
++			return true;
++		break;
++#endif
+ #ifdef X86_I386_ESCAPED_GPR_OUTPUT
+ 	case 0x0f:
+ 		if (size >= 3 &&
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 49bcf5797872ceebe1f70408312a1ff445e9b35d..5c1c67177a215f498e9d1ce016e12f589203adc3 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -24,6 +24,12 @@ CAPSTONE_INTERNAL void X86_writeRegisterImmediate32(
+ 	unsigned width, uint16_t *insn_size);
  #endif
- #include "X86VectorRegisterOutput.h"
- #define X86_VEX32_REGISTER_MOVES
-@@ -113,6 +114,32 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- 		}
- 		break;
- #ifdef X86_I386_SHARED_IMMEDIATE
-+	case 0xff: {
-+		if (size < 2)
-+			break;
-+		const uint8_t modrm = code[1];
-+		const unsigned group = modrm & 0xf8;
-+		if ((group != 0xd0 && group != 0xe0) ||
-+		    X86_OUTPUT_UNSUPPORTED(handle, false))
-+			break;
-+		/* Near CALL and JMP use the same implicit effects for every
-+		 * register target as for the corresponding memory target. */
-+		const struct X86SimpleOutput *row =
-+			&x86_indirect_memory[group == 0xe0];
-+		const struct X86SimpleRegister *reg =
-+			&x86_simple_registers[2][modrm & 7];
-+		insn->id = row->id;
-+		*insn_size = insn->size = 2;
-+		memcpy(insn->bytes, code, 2);
-+		memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-+		memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-+		memset(insn->op_str, 0, sizeof(insn->op_str));
-+		memcpy(insn->op_str, reg->name, sizeof(reg->name));
-+		if (insn->detail)
-+			X86_writeSimpleDetail(insn->detail, row, opcode, 0,
-+					      modrm, reg->reg, 0);
-+		return true;
-+	}
- 	default:
- 		/* Each accumulator ALU opcode uses the access and flags of its
- 		 * register pair. Bit zero selects AL/imm8 or EAX/imm32. */
-diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-index 544adc974779e44f1b1eb591c96ceb9fbbeda03c..69bb02f0d87366b73184a773466dcd66b2d9d6f0 100644
---- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-+++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-@@ -2984,7 +2984,7 @@
-     },
-     "DEFINE_printAddrModeImm12Operand": {
-       "apply_type": "OLD",
--      "old_hash": "d65168522e78b52c4939bf8ef9542d945a74c196ac05c6a635cfa69f7f598b0d",
-+      "old_hash": "0ff8f0d313429b64b0e43b44dc2d10dd5e546e477a7ca2047da493a2874192eb",
-       "new_hash": "bb85af44108007e3ef0cb1d8d420db0cb89424682cfdfd197f2c9114e0da2698",
-       "edit": ""
-     },
-diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
-index 04b107534d6cc72d10093c41b41997ace617d4a2..9dbe1f78335df9296ac342b713cb7a3e8fba156f 100644
---- a/suite/synctools/x86_simple_output.cpp
-+++ b/suite/synctools/x86_simple_output.cpp
-@@ -1117,6 +1117,25 @@ void emit_extend32(Decoder &decoder, const RegisterTable &regs)
- 	std::cout << "};\n";
+ 
++#ifdef X86_I386_PACKED_MEMORY
++CAPSTONE_INTERNAL bool X86_writeLegacyPacked32(cs_struct *handle,
++					    const uint8_t *code, size_t size,
++					    cs_insn *insn, uint16_t *insn_size);
++#endif
++
+ /* Called after the static i386 memory writer declines the encoding. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index 688c2b2799cca6edc1cd1782d9f664275fe794ad..0fac35f31b9908fe2a2903793096aaec87171c55 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -4,6 +4,10 @@
+ #ifndef CS_X86_PACKED_MEMORY_OUTPUT_H
+ #define CS_X86_PACKED_MEMORY_OUTPUT_H
+ 
++#ifdef X86_I386_PACKED_MEMORY
++#include "X86UnsignedImmediate.h"
++#endif
++
+ struct X86SseRegisterOutput {
+ 	struct X86SimpleOutput output;
+ 	bool reverse;
+@@ -13,13 +17,20 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 			      uint16_t *insn_size,
+ 			      const struct X86SseRegisterOutput *entry,
+ 			      uint8_t rex, unsigned offset, size_t size,
++#ifdef X86_I386_PACKED_MEMORY
++			      bool vex, bool wide)
++#else
+ 			      bool vex)
++#endif
+ {
++#ifndef X86_I386_PACKED_MEMORY
++	enum { wide = true };
++#endif
+ 	const uint8_t mr = code[offset - 1], opcode = code[offset - 2];
+ 	const unsigned number = ((mr >> 3) & 7) | ((rex & 4) << 1);
+ 	const unsigned mod = mr >> 6, rm = mr & 7;
+-	const bool rip = !mod && rm == 5, sib = rm == 4;
+-	const unsigned disp_size = mod == 2 || rip ? 4 : mod;
++	const bool disp_only = !mod && rm == 5, sib = rm == 4;
++	const unsigned disp_size = mod == 2 || disp_only ? 4 : mod;
+ 	const unsigned disp_offset = offset + sib,
+ 		       length = disp_offset + disp_size;
+ 	if (size < length || (sib && ((rex & 2) || code[offset] != 0x24)))
+@@ -29,7 +40,7 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 			     disp_size == 1 ? (int8_t)code[disp_offset] :
+ 					      0;
+ 	const struct X86SimpleRegister *base =
+-		&x86_simple_registers[3][((rex & 1) << 3) | rm];
++		&x86_simple_registers[wide ? 3 : 2][((rex & 1) << 3) | rm];
+ 	const struct X86SimpleOutput *row = &entry->output;
+ 	insn->size = *insn_size = (uint16_t)length;
+ 	insn->id = row->id;
+@@ -61,14 +72,23 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 		*out = 'y';
+ 	out += 13;
+ #endif
+-	if (rip) {
+-		memcpy(out, "rip", 3);
+-		out += 3;
+-	} else {
+-		memcpy(out, base->name, base->length);
+-		out += base->length;
++#ifdef X86_I386_PACKED_MEMORY
++	if (disp_only && !wide) {
++		/* Absolute i386 text is unsigned. The detail retains the
++		 * signed displacement from the instruction. */
++		out = writeUnsignedImmediate(out, (uint32_t)disp);
++	} else
++#endif
++	{
++		if (disp_only) {
++			memcpy(out, "rip", 3);
++			out += 3;
++		} else {
++			memcpy(out, base->name, base->length);
++			out += base->length;
++		}
++		out = X86_writeDisplacement(out, disp);
+ 	}
+-	out = X86_writeDisplacement(out, disp);
+ 	*out++ = ']';
+ 	if (entry->reverse) {
+ 		memcpy(out, ", ", 2);
+@@ -81,6 +101,8 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 				      entry->reverse ? 0 : reg,
+ 				      entry->reverse ? reg : 0);
+ 		cs_x86 *x = &insn->detail->x86;
++		if (!wide)
++			x->addr_size = 4;
+ 		if (vex) {
+ 			memcpy(x->opcode, code, 2);
+ 		} else {
+@@ -103,11 +125,19 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 		x->disp = disp;
+ 		cs_x86_op *op = &x->operands[entry->reverse ? 0 : 1];
+ 		op->type = X86_OP_MEM;
+-		op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
++		op->mem.base = disp_only ? (wide ? X86_REG_RIP : X86_REG_INVALID) :
++					  (x86_reg)base->reg;
+ 		op->mem.scale = 1;
+ 		op->mem.disp = disp;
+ 	}
+ 	return true;
  }
  
-+// The operand register varies while the rest of the public row must agree
-+// with the memory target for the same mode and group.
-+void check_indirect_register(Decoder &decoder, CheckedRow &row, unsigned id,
-+			     uint8_t rex, uint8_t mr, const X86SimpleRegister &reg)
-+{
-+	decode_pair(decoder, rex, 0xff, mr);
-+	cs_insn projected = *decoder.insn;
-+	cs_detail detail = *projected.detail;
-+	projected.detail = &detail;
-+	auto &op = detail.x86.operands[0];
-+	if (projected.id != id || detail.x86.op_count != 1 ||
-+	    op.type != X86_OP_REG || unsigned(op.reg) != reg.reg ||
-+	    std::strcmp(projected.op_str, reg.name))
-+		throw std::runtime_error("unexpected near indirect register target");
-+	op.reg = X86_REG_INVALID;
-+	projected.op_str[0] = 0;
-+	row.observe(describe(projected, 0xff, rex, mr, nullptr, nullptr));
-+}
++/* Only the dual-width translation unit passes an address-size argument. */
++#ifdef X86_I386_PACKED_MEMORY
++#define writePackedMemory64(...) writePackedMemory(__VA_ARGS__, true)
++#else
++#define writePackedMemory64 writePackedMemory
++#endif
 +
- void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
+ #endif
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..d4ac83c909d90a119f4ba8c6b4f2a3cbb2168ae1 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -128,7 +128,7 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
+ 		unsigned plan = vex64_packed_plans[code[1] & 7][code[2]];
+ 		const uint8_t rex =
+ 			(uint8_t)(0x40 | ((~(unsigned)code[1] >> 5) & 4));
+-		if (plan && writePackedMemory(code, insn, insn_size,
++		if (plan && writePackedMemory64(code, insn, insn_size,
+ 					      &vex64_packed_rows[plan], rex, 4,
+ 					      size, true))
+ 			return true;
+@@ -192,7 +192,7 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 	const uint8_t rex = has_rex ? code[0] : 0, mr = code[length - 1];
+ 	if (mr < 0xc0)
+ 		return entry->base_memory &&
+-		       writePackedMemory(code, insn, insn_size, entry, rex,
++		       writePackedMemory64(code, insn, insn_size, entry, rex,
+ 					 length, size, false);
+ 	const unsigned reg = ((mr >> 3) & 7) | ((rex & 4) << 1);
+ 	const unsigned rm = (mr & 7) | ((rex & 1) << 3);
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 683192191a1a9c203946de50cbcc4f8342365eda..510654502c506770ddbabcd1a1b67b670b1fe574 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -35,6 +35,21 @@
+ #undef X86_LEGACY_PACKED_MEMORY
+ #include "X86GenLegacyPackedMemory.inc"
+ 
++#ifdef X86_I386_PACKED_MEMORY
++/* Both widths share the generated operand records. The caller supplies one
++ * mandatory prefix, the 0F escape, and a memory ModR/M byte. */
++bool X86_writeLegacyPacked32(cs_struct *handle, const uint8_t *code, size_t size,
++			     cs_insn *insn, uint16_t *insn_size)
++{
++	const unsigned bank = code[0] == 0x66 ? 0 : 1 + (code[0] & 1);
++	const unsigned row = legacy_packed_plans[bank][code[2]];
++	return row && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++	       (!handle->detail_opt || insn->detail) &&
++	       writePackedMemory(code, insn, insn_size, &legacy_packed_rows[row],
++				 0, 4, size, false, false);
++}
++#endif
++
+ #include "X86GenLegacyRegisterImmediates.inc"
+ #include "X86GenLegacyMap38Registers.inc"
+ 
+@@ -255,7 +270,7 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 					legacy_packed_plans[bank][opcode];
+ 				if (row &&
+ 				    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+-				    writePackedMemory(code, insn, insn_size,
++				    writePackedMemory64(code, insn, insn_size,
+ 						      &legacy_packed_rows[row],
+ 						      rex, offset, size, false))
+ 					return true;
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index f5245d4a2ced48fc6d9521da8f9528e434386bc8..be40d6aafd2b9c48380f7350687c6c3652bd45a8 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -668,11 +668,11 @@ std::string describe_escaped_pair(Decoder &decoder, const X86SimpleRegister *reg
+ bool supports_packed_memory(Decoder &decoder, unsigned opcode, bool reverse,
+ 			    int selector = -1,
+ 			    std::string *memory_row = nullptr,
+-			    uint8_t mandatory = 0)
++			    uint8_t mandatory = 0, bool i386 = false)
  {
- 	std::cout
-@@ -1124,11 +1143,15 @@ void emit_indirect_memory(Decoder &decoder, const RegisterTable &regs)
- 		   "static const struct X86SimpleOutput x86_indirect_memory[2] = {\n";
- 	for (unsigned group : { 2u, 4u }) {
- 		const auto id = group == 2 ? X86_INS_CALL : X86_INS_JMP;
--		const auto row =
-+		auto row =
- 			check_ff_memory(decoder, 0, regs, false, group, id);
- 		if (!row.encodings)
- 			throw std::runtime_error(
- 				"missing i386 indirect branch operands");
-+		for (unsigned rm = 0; rm < 8; ++rm)
-+			check_indirect_register(decoder, row, id, 0,
-+						uint8_t(0xc0 | group << 3 | rm),
-+						regs[2][rm]);
- 		std::cout << "\t" << row.fields << ",\n";
+ 	const bool vex = selector >= 0;
+ 	const unsigned width_bytes = vex && (selector & 4) ? 32 : 16;
+-	for (unsigned prefix = 0; prefix <= (vex ? 1u : 16u); ++prefix) {
++	for (unsigned prefix = 0; prefix <= (vex ? 1u : i386 ? 0u : 16u); ++prefix) {
+ 		const auto rex = uint8_t(vex ? (0x40 | (prefix << 2)) :
+ 					       (prefix ? 0x3f + prefix : 0));
+ 		for (unsigned field = 0; field < 8; ++field) {
+@@ -810,7 +810,14 @@ bool supports_packed_memory(Decoder &decoder, unsigned opcode, bool reverse,
+ 									reg));
+ 						}
+ 						cs_insn normalized = reg_insn;
+-						normalized.detail = &expected;
++						cs_detail fields_detail = expected;
++						if (i386) {
++							if (fields_detail.x86.addr_size != 4)
++								return false;
++							// Compare the shared row at its stored address size.
++							fields_detail.x86.addr_size = 8;
++						}
++						normalized.detail = &fields_detail;
+ 						const auto fields = describe(
+ 							normalized,
+ 							uint8_t(opcode), rex,
+@@ -853,7 +860,7 @@ bool supports_packed_memory(Decoder &decoder, unsigned opcode, bool reverse,
+ 	return true;
+ }
+ 
+-void emit_packed_memory(Decoder &decoder, bool legacy)
++void emit_packed_memory(Decoder &decoder, bool legacy, Decoder *i386 = nullptr)
+ {
+ 	std::vector<std::string> rows{ "{ { 0 }, false, false }" };
+ 	unsigned plans[8][256]{};
+@@ -867,6 +874,14 @@ void emit_packed_memory(Decoder &decoder, bool legacy)
+ 					    decoder, opcode, reverse,
+ 					    legacy ? -1 : int(flags), &row, legacy ? prefixes[flags] : 0))
+ 					continue;
++				if (i386) {
++					std::string narrow;
++					if (!supports_packed_memory(*i386, opcode, reverse, -1,
++								    &narrow, prefixes[flags], true) ||
++					    narrow != row)
++						throw std::runtime_error("packed memory row differs between address sizes: " +
++									 std::to_string(prefixes[flags]) + "/" + std::to_string(opcode));
++				}
+ 				row = "{ " + row +
+ 				      (reverse ? ", true, true }" :
+ 						 ", false, true }");
+@@ -1328,8 +1343,8 @@ int main(int argc, char **argv)
+ 		return 0;
  	}
- 	std::cout << "};\n";
-@@ -1159,26 +1182,8 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
- 				for (unsigned rm = 0; rm < 8; ++rm) {
- 					const uint8_t mr =
- 						uint8_t(0xc0 | group << 3 | rm);
--					decode_pair(decoder, rex, 0xff, mr);
--					cs_insn projected = *decoder.insn;
--					cs_detail detail = *projected.detail;
--					projected.detail = &detail;
--					auto &op = detail.x86.operands[0];
--					const auto &reg =
--						regs[3][(rex & 1) << 3 | rm];
--					if (projected.id != id ||
--					    detail.x86.op_count != 1 ||
--					    op.type != X86_OP_REG ||
--					    unsigned(op.reg) != reg.reg ||
--					    std::strcmp(projected.op_str,
--							reg.name))
--						throw std::runtime_error(
--							"unexpected near indirect register target");
--					op.reg = X86_REG_INVALID;
--					projected.op_str[0] = 0;
--					row.observe(describe(projected, 0xff,
--							     uint8_t(rex), mr,
--							     nullptr, nullptr));
-+					check_indirect_register(decoder, row, id, rex, mr,
-+								regs[3][(rex & 1) << 3 | rm]);
- 				}
- 			}
- 			std::cout << "\t\t" << row.fields << ",\n";
+ 	if (argc == 2 && std::strcmp(argv[1], "--legacy-packed-memory") == 0) {
+-		Decoder decoder(CS_MODE_64);
+-		emit_packed_memory(decoder, true);
++		Decoder decoder(CS_MODE_64), i386(CS_MODE_32);
++		emit_packed_memory(decoder, true, &i386);
+ 		return 0;
+ 	}
+ 	if (argc == 2 && std::strcmp(argv[1], "--sse64-registers") == 0) {

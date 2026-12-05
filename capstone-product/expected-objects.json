@@ -1,15 +1,21 @@
 {
   "x86_64": {
     "base": [],
-    "address": [
+    "byte": [
       "X86ATTInstPrinter.c.o",
       "X86ATTRegisterOutput.c.o"
     ],
-    "simd": [
+    "memory": [
       "X86MemoryFallback32.c.o",
       "X86VectorFallback64.c.o"
     ],
-    "combined": [
+    "both": [
+      "X86ATTInstPrinter.c.o",
+      "X86ATTRegisterOutput.c.o",
+      "X86MemoryFallback32.c.o",
+      "X86VectorFallback64.c.o"
+    ],
+    "all": [
       "X86ATTInstPrinter.c.o",
       "X86ATTRegisterOutput.c.o",
       "X86MemoryFallback32.c.o",
@@ -18,12 +24,16 @@
   },
   "aarch64": {
     "base": [],
-    "address": [
+    "byte": [
       "X86ATTInstPrinter.c.o",
       "X86ATTRegisterOutput.c.o"
     ],
-    "simd": [],
-    "combined": [
+    "memory": [],
+    "both": [
+      "X86ATTInstPrinter.c.o",
+      "X86ATTRegisterOutput.c.o"
+    ],
+    "all": [
       "X86ATTInstPrinter.c.o",
       "X86ATTRegisterOutput.c.o"
     ]
