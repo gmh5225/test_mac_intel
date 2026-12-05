@@ -16,14 +16,17 @@ for h in (p/'native').iterdir():
     assert rd(h/'domain-results.json')==rd(p/'domains.json') and rd(h/'riscv-domain.json')['records']==[11352864,2812704,6405120]
     ar={k:rd(h/('archive-'+k+'.json')) for k in s};assert all(ar[k]['archive']==digest for k,digest in rd(p/'expected-archives.json')[q['isa']].items())
     counts={k:rd(h/('probe-'+k+'.json')) for k in s}
-    for a,b in [('base','entry'),('cursor','records')]:
+    for a,b in [('base','entry'),('entry','records')]:
         diff={k for k in ar[a]['objects'] if ar[a]['objects'][k]!=ar[b]['objects'][k]}
-        assert ar[a]['objects'].keys()==ar[b]['objects'].keys() and diff=={'X86MemoryFallback32.c.o','X86Sse64Output.c.o'},(a,b,diff)
+        want={'X86MemoryFallback32.c.o','X86VectorFallback64.c.o'} if q['isa']=='x86_64' else set()
+        assert ar[a]['objects'].keys()==ar[b]['objects'].keys() and diff==want,(q['isa'],a,b,diff)
+        if not want:assert ar[a]==ar[b]
         first,last=counts[a]['census'],counts[b]['census'];assert len(first)==len(last)==16
         for k,v in first.items():
             small=k.startswith('libjpeg-pe32-sse2/')
             assert v['signature']==last[k]['signature'] and v['total']==last[k]['total']
-            expected=(204 if small else 0) if '/intel/' in k and ('/private/' in k or a=='cursor') else 0
+            eligible=q['isa']=='x86_64' and '/intel/private/' in k
+            expected=((1546 if small else 3) if a=='base' else (752 if small else 0)) if eligible else 0
             assert v['full']-last[k]['full']==expected,(k,a,b,v['full'],last[k]['full'],expected)
     q['public_generic']={k:{row:t['full'] for row,t in v['census'].items() if '/capstone/' in row and row.endswith('/1')} for k,v in counts.items()}
     records=rd(h/'records.json');boundary=rd(h/'boundaries.json');assert all(records[k]==records['base'] and boundary[k]==boundary['base'] for k in s)
@@ -31,7 +34,7 @@ for h in (p/'native').iterdir():
     times=rd(h/'held-out-timings.json');assert len(times)==25
     for key,row in times.items():
         _,syntax,mode=key.split('/')
-        pairs=[('base','entry'),('cursor','records')]
+        pairs=[('base','entry'),('entry','records'),('base','records')]
         for api in ('capstone','private'):
             for a,b in pairs:add(a+'/'+b+'/'+api,key,h.name,row['blocks'],a+'/'+api,b+'/'+api)
             for ref in (['iced','fast'] if syntax=='intel' and mode!='0' else ['iced']):
@@ -39,7 +42,7 @@ for h in (p/'native').iterdir():
                     add(ref+'/'+stage+'/'+api,key,h.name,row['blocks'],ref,stage+'/'+api)
     tt=rd(h/'public-timings.json');assert len(tt)==39
     for k,t in tt.items():
-        for a,b in [('base','entry'),('cursor','records')]:add(a+'/'+b+'/control',k,h.name,t['blocks'],a,b)
+        for a,b in [('base','entry'),('entry','records'),('base','records')]:add(a+'/'+b+'/control',k,h.name,t['blocks'],a,b)
 out={}
 for isa in ('x86_64','aarch64'):
     hh=[n for n,v in hosts.items() if v['isa']==isa];assert len(hh)==2
