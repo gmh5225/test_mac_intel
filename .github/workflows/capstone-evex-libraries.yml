@@ -1,7 +1,7 @@
-name: Compare released Capstone, live-detail repair and public output tail dispatch across real scalar, SIMD, firmware and non-x86 programs
+name: Isolate early AT&T selection on released Capstone with byte-identical controls across real PE32 SIMD and architecture panels
 on:
   push:
-    branches: [codex/public-tail-all-programs]
+    branches: [codex/isolated-att-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-tail-all-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: isolated-att-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

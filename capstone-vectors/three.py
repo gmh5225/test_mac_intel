@@ -23,9 +23,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':ref=objs
         assert objs.keys()==ref.keys()
         delta=sorted(n for n in objs if objs[n]!=ref[n])
-        assert all(n.startswith('X86') or n=='cs.c.o' for n in delta)
-        if tag!='base':assert {'X86Mapping.c.o','X86Disassembler.c.o','X86ATTInstPrinter.c.o','X86IntelInstPrinter.c.o'}<=set(delta)
-        if tag=='records':assert {'cs.c.o','X86DisassemblerDecoder.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'}<=set(delta)
+        assert delta==(['X86Sse64Output.c.o'] if tag=='records' else []),(tag,delta)
         elf=ELFFile(io.BytesIO(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o'])))
         symbol,=elf.get_section_by_name('.symtab').get_symbol_by_name('cs_disasm_iter')
         section=elf.get_section(symbol['st_shndx']);addr=symbol['st_value'];length=symbol['st_size']
