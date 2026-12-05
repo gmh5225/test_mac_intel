@@ -1,7 +1,7 @@
-name: Test option-selected packed scan width on real PE32 and SIMD with native ABI, old-cache, callback and truncation coverage
+name: Measure cached-width primary-first i386 public scans at equal coverage on PE32 SIMD and iced with real elapsed and CPU time, guard pages and callback checks
 on:
   push:
-    branches: [codex/cached-width-programs]
+    branches: [codex/cached-primary-order]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: cached-width-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: cached-primary-order-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

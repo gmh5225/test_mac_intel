@@ -28,7 +28,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         cc=args[:args.index('-o')]
         if '-c' in cc:cc.remove('-c')
-        assert ('-DCAPSTONE_X86_PACKED_ITER_MODE' in cc)==(tag=='records')
+        assert ('-DCAPSTONE_X86_PACKED_ITER_MODE' in cc)==(tag!='base')
         run(*cc,'-I',base,r/'layout.c','-o',w/'layout',cwd=cmd['directory'])
         snapshot=list(map(int,get(w/'layout').split()))
         assert len(snapshot)==5
@@ -38,7 +38,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='entry':context=objs
         if tag=='records':
             delta=sorted(n for n in set(objs)|set(context) if objs.get(n)!=context.get(n))
-            assert {'X86BatchScan.c.o','cs.c.o'}<=set(delta),delta
+            assert delta==['X86BatchScan.c.o'],delta
             save('dispatch-objects',delta)
         import io
         from elftools.elf.elffile import ELFFile
