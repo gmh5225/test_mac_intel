@@ -1,7 +1,7 @@
-name: Compare original and reused Capstone caches on the complete architecture detail fixture corpus
+name: Identify per-architecture detail-storage and intermediate callback dependencies in all official detail fixtures
 on:
   push:
-    branches: [codex/architecture-cache-corpus]
+    branches: [codex/architecture-cache-boundaries]
 permissions:
   contents: read
 jobs:
@@ -36,6 +36,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: architecture-cache-corpus-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: architecture-cache-boundaries-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7

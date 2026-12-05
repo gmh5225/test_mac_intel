@@ -1,5 +1,7 @@
 #include <capstone/capstone.h>
 #include <algorithm>
+#include <array>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -12,6 +14,13 @@ struct Input { const char *label; cs_arch arch; cs_mode mode; uint64_t address;
     std::vector<std::pair<cs_opt_type,size_t>> options; std::vector<uint8_t> bytes; };
 #include "inputs.inc"
 
+using Snapshot = std::array<uint64_t,6>;
+static cs_insn *watched;
+static std::vector<Snapshot> events;
+static int observe(char *out, size_t size, const char *fmt, va_list args) {
+    if (watched) events.push_back({watched->id,watched->size,watched->address,watched->alias_id,watched->is_alias,watched->usesAliasDetails});
+    return std::vsnprintf(out,size,fmt,args);
+}
 struct Api {
     void *lib;
     template<typename T> T sym(const char *name) { auto p=reinterpret_cast<T>(dlsym(lib,name)); if(!p)throw std::runtime_error(name);return p; }
@@ -44,15 +53,26 @@ static bool equal(const cs_insn &x,const cs_insn &y) {
            !std::memcmp(x.op_str,y.op_str,sizeof(x.op_str));
 }
 int main(int argc,char **argv) {
-    if(argc!=3)return 2;Api before(argv[1]), after(argv[2]);
+    if(argc!=5)return 2;Api before(argv[1]), after(argv[2]);
+    int arch=std::atoi(argv[3]);bool hooked=argv[4][0]=='1';
+    if(hooked) {
+        cs_opt_mem hooks={std::malloc,std::calloc,std::realloc,std::free,observe};
+        if(before.option(0,CS_OPT_MEM,reinterpret_cast<uintptr_t>(&hooks))||after.option(0,CS_OPT_MEM,reinterpret_cast<uintptr_t>(&hooks)))return 7;
+    }
     uint64_t checks=0,good=0,bad=0,by_arch[CS_ARCH_MAX]={};
-    for(const Input &s:inputs)for(bool text:{false,true})for(bool truncated:{false,true}){
+    for(const Input &s:inputs)if(int(s.arch)==arch)for(bool text:{false,true})for(bool truncated:{false,true}){
         size_t length=s.bytes.size()-size_t(truncated);View ref(before,s,true,text,length), full(after,s,true,text,length), old(after,s,false,text,length);
         do {
             size_t prior=ref.left;
-            bool ok=ref.next();cs_err status=before.status(ref.h);
+            watched=ref.r;events.clear();bool ok=ref.next();auto observed=events;watched=nullptr;cs_err status=before.status(ref.h);
             for(View *v:{&full,&old}) {
-                bool candidate=v->next();
+                events.clear();watched=v->r;bool candidate=v->next();watched=nullptr;
+                if(hooked && events!=observed) {
+                    size_t event=0;while(event<events.size() && event<observed.size() && events[event]==observed[event])++event;
+                    std::fprintf(stderr,"%s callback %zu/%zu/%zu old=%u text=%u offset=%zu",s.label,event,observed.size(),events.size(),v==&old,text,length-prior);
+                    if(event<observed.size() && event<events.size())std::fprintf(stderr," expected id %llu size %llu actual id %llu size %llu",(unsigned long long)observed[event][0],(unsigned long long)observed[event][1],(unsigned long long)events[event][0],(unsigned long long)events[event][1]);
+                    std::fputc('\n',stderr);return 8;
+                }
                 if(ok!=candidate || status!=after.status(v->h) || ref.cursor!=v->cursor || ref.ip!=v->ip || ref.left!=v->left ||
                     v->r->detail!=v->storage || !equal(*ref.r,*v->r) || (v==&full && std::memcmp(ref.storage,full.storage,sizeof(cs_detail)))){
                     std::fprintf(stderr,"%s text=%u truncated=%u old=%u offset=%zu status=%d/%d ok=%d/%d mnemonic=%s/%s operands=%s/%s\n",
@@ -68,4 +88,5 @@ int main(int argc,char **argv) {
     for(unsigned n=0;n<CS_ARCH_MAX;++n) if(by_arch[n])std::printf("%u %llu\n",n,(unsigned long long)by_arch[n]);
     std::printf("total %zu %llu %llu %llu\n",sizeof(inputs)/sizeof(inputs[0]),(unsigned long long)checks,(unsigned long long)good,(unsigned long long)bad);
 }
+
 
