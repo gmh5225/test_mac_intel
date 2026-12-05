@@ -1,29 +1,5864 @@
 {
-  "checkout": "2c5d25b2f08853c47ae2a15edc091e7cf021d725",
-  "stages": {
-    "base": {
-      "tree": "7d5125e44fc0b6c21117a3885af4f973bc5169c0",
-      "commit": "d5f438b3ea0b313ead2b339bacf0ee22dea8d8b4",
-      "sha256": "1a1b2a14c2b4b37ccfd0d95904bd6d8f420e3392be6d75e664b151478ee13f6f",
-      "from_tree": "49eb36e773f38048721267452fd094df56539aa3"
-    },
-    "isolated": {
-      "tree": "62cc8ca13a0d0f8c9865f5e542095372c13475ee",
-      "commit": "ec3fd6a185dd1e237d10cf33684c20f4fde73a44",
-      "sha256": "053dea6fef62e9c92709d72634b79a7721f2976154cce72ee15a9e018e0f4681",
-      "from_tree": "7d5125e44fc0b6c21117a3885af4f973bc5169c0"
-    },
-    "shifts": {
-      "tree": "7da24ca48534d69fdd1b0a72db9d09662673c6d1",
-      "commit": "5c4868d03fca34411f10cb5b65604b84adad6d58",
-      "sha256": "b83a3079130ab8507fcbd4a826a61f1ce87b038b81fe1247771dd5569e5f20f7",
-      "from_tree": "62cc8ca13a0d0f8c9865f5e542095372c13475ee"
-    }
+  "rev": "d5f438b3ea0b313ead2b339bacf0ee22dea8d8b4",
+  "files": {
+    "tests/details/aarch64.yaml": "7e7c0c93b4981d5b90f690210e88168f9bddfee048f95a0477361180f7210969",
+    "tests/details/alpha.yaml": "dcab8bbe36698836621efa7c1ab3dc47c5b93d78648b65d9f90068b56b07e588",
+    "tests/details/arc.yaml": "055cb809350154af58a778b0af7fbfb8d38172d4a233b8f92fa66e00fdd01f51",
+    "tests/details/arm.yaml": "342eeff91d67e69e6a077e3e242fe39c2157e2b491c81266f92ac526412fb309",
+    "tests/details/bpf.yaml": "fe99b2954de4f12dfe19fb1b4d4a4d24551ad520cfb29fa4c4cbeb8f45d294a9",
+    "tests/details/cs_common_details.yaml": "070a56b8221e53bb836af09591dc3a2cd4c181c0f467abe96f491fae8fb7d201",
+    "tests/details/evm.yaml": "9f7ce0bface3ce3393c0ffc008735d77c38855ce2a17af583935e1b4a83d22d7",
+    "tests/details/hppa.yaml": "64edaa9f3bcc80821c2b6542ceffcfab945b957603f10ddf5a1552698c2015d7",
+    "tests/details/loongarch.yaml": "bcef18beeddb54e54fe0b918377009e6007853183680fe7e23c594edb5a9a12a",
+    "tests/details/m680x.yaml": "00de75ea2d26738ac489456e6d76277e97f8fdafcbf55e28e9da62d709e72de4",
+    "tests/details/m68k.yaml": "52d4b02562eee6ee49b2b3dda1a08c43959e61bed5a7a7b73f455ea7fa9d1704",
+    "tests/details/mips.yaml": "44d6cd12df17ee37ce8cd7b2579b16f485dc1fbcc6be341444eade42b5b8f4cc",
+    "tests/details/mos65xx.yaml": "99c8ec50a91b0df16327f2b9e5be918e03b278b2b7a81120b960cf6f29c94af5",
+    "tests/details/ppc.yaml": "44d22ca7170a42e0a9f0ef64200aa2326533a05323c4d239dc399958c4ad3ab2",
+    "tests/details/riscv.yaml": "04a580d9d1f822d2fb396733ef227fae7a218d22a27982de4ca6e8cdae243ee9",
+    "tests/details/sh.yaml": "037365d3a5a5b7e8d7b8d93c9ec0f0d803ddc8e3859d8254dc5aca2e3edef4b6",
+    "tests/details/sparc.yaml": "c2358d87c15da19a2fdec5e169fc4d7c10a3cfb437e48f7b92d6e17c4db1faf5",
+    "tests/details/systemz.yaml": "4d42060dd9c99bc4db2256ad52297fbab7e28c3cb5f6934082e0ea188e4d11e4",
+    "tests/details/tms320c64x.yaml": "20321d42c592224619fbab061512d7a14c53be54c4159fcda070edfd504f2bde",
+    "tests/details/tricore.yaml": "a50b2c4c54cd2646aa69f072730838ca45b4022629ce7872e1fa2389b038e4c2",
+    "tests/details/wasm.yaml": "ef4ca536ddab8067495c592bc59975048780eef32865faab5ee039e485b384c5",
+    "tests/details/x86.yaml": "dc41197e07ced9e64659daf7caa7ad9a70bcc456ba74c4ff44c04c90aa02127e",
+    "tests/details/xcore.yaml": "c664868190559ea5298f3c68a9b2c935a39582c9f11895b0d04b7e21d28fdb72",
+    "tests/details/xtensa.yaml": "b9f5262cb2106f198856618261f560285bb229e1bd51d4520ad1b908a2503fcb"
   },
-  "oracle": {
-    "commit": "693585b2cb473cb9f4fb0d6a798699e61b164e4a",
-    "driver": "b418d401e956a8e1db1cca6ac5c7f64e20428c83",
-    "workflow": "ab2a9a2fec23a3f142278a27cd3d14980bdd010a",
-    "url": "https://github.com/gmh5225/test_mac_intel/actions/runs/47471349681"
-  }
+  "cases": [
+    {
+      "key": "aarch64.yaml#0",
+      "arch": "AARCH64",
+      "count": 19
+    },
+    {
+      "key": "aarch64.yaml#1",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#2",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#3",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#4",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#5",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#6",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#7",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#8",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#9",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#10",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#11",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#12",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#13",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#14",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#15",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#16",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#17",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#18",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#19",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#20",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#21",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#22",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#23",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#24",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#25",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#26",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#27",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#28",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#29",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#30",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#31",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#32",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#33",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#34",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#35",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#36",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#37",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#38",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#39",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#40",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#41",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#42",
+      "arch": "AARCH64",
+      "count": 3
+    },
+    {
+      "key": "aarch64.yaml#43",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#44",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#45",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#46",
+      "arch": "AARCH64",
+      "count": 5
+    },
+    {
+      "key": "aarch64.yaml#47",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#48",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#49",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#50",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#51",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "aarch64.yaml#52",
+      "arch": "AARCH64",
+      "count": 1
+    },
+    {
+      "key": "alpha.yaml#0",
+      "arch": "ALPHA",
+      "count": 4
+    },
+    {
+      "key": "alpha.yaml#1",
+      "arch": "ALPHA",
+      "count": 4
+    },
+    {
+      "key": "arc.yaml#0",
+      "arch": "ARC",
+      "count": 11
+    },
+    {
+      "key": "arm.yaml#0",
+      "arch": "ARM",
+      "count": 13
+    },
+    {
+      "key": "arm.yaml#1",
+      "arch": "ARM",
+      "count": 11
+    },
+    {
+      "key": "arm.yaml#2",
+      "arch": "ARM",
+      "count": 8
+    },
+    {
+      "key": "arm.yaml#3",
+      "arch": "ARM",
+      "count": 10
+    },
+    {
+      "key": "arm.yaml#4",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#5",
+      "arch": "ARM",
+      "count": 3
+    },
+    {
+      "key": "arm.yaml#6",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#7",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#8",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#9",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#10",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#11",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#12",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#13",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#14",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#15",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#16",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#17",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#18",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#19",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#20",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#21",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#22",
+      "arch": "ARM",
+      "count": 2
+    },
+    {
+      "key": "arm.yaml#23",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#24",
+      "arch": "ARM",
+      "count": 2
+    },
+    {
+      "key": "arm.yaml#25",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#26",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#27",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#28",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#29",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#30",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#31",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#32",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#33",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#34",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#35",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#36",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#37",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#38",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#39",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#40",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#41",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#42",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#43",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#44",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#45",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#46",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#47",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#48",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#49",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#50",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#51",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#52",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#53",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#54",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#55",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#56",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#57",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#58",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#59",
+      "arch": "ARM",
+      "count": 4
+    },
+    {
+      "key": "arm.yaml#60",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#61",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#62",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#63",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#64",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#65",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#66",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#67",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#68",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#69",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#70",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#71",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#72",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#73",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#74",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#75",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#76",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#77",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#78",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "arm.yaml#79",
+      "arch": "ARM",
+      "count": 3
+    },
+    {
+      "key": "bpf.yaml#0",
+      "arch": "BPF",
+      "count": 5
+    },
+    {
+      "key": "bpf.yaml#1",
+      "arch": "BPF",
+      "count": 6
+    },
+    {
+      "key": "bpf.yaml#2",
+      "arch": "BPF",
+      "count": 3
+    },
+    {
+      "key": "cs_common_details.yaml#0",
+      "arch": "X86",
+      "count": 4
+    },
+    {
+      "key": "cs_common_details.yaml#1",
+      "arch": "X86",
+      "count": 3
+    },
+    {
+      "key": "cs_common_details.yaml#2",
+      "arch": "X86",
+      "count": 3
+    },
+    {
+      "key": "cs_common_details.yaml#3",
+      "arch": "X86",
+      "count": 2
+    },
+    {
+      "key": "cs_common_details.yaml#4",
+      "arch": "ARM",
+      "count": 8
+    },
+    {
+      "key": "cs_common_details.yaml#5",
+      "arch": "ARM",
+      "count": 4
+    },
+    {
+      "key": "cs_common_details.yaml#6",
+      "arch": "ARM",
+      "count": 4
+    },
+    {
+      "key": "cs_common_details.yaml#7",
+      "arch": "ARM",
+      "count": 3
+    },
+    {
+      "key": "cs_common_details.yaml#8",
+      "arch": "ARM",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#9",
+      "arch": "ARM",
+      "count": 3
+    },
+    {
+      "key": "cs_common_details.yaml#10",
+      "arch": "AARCH64",
+      "count": 17
+    },
+    {
+      "key": "cs_common_details.yaml#11",
+      "arch": "MIPS",
+      "count": 6
+    },
+    {
+      "key": "cs_common_details.yaml#12",
+      "arch": "MIPS",
+      "count": 2
+    },
+    {
+      "key": "cs_common_details.yaml#13",
+      "arch": "MIPS",
+      "count": 4
+    },
+    {
+      "key": "cs_common_details.yaml#14",
+      "arch": "MIPS",
+      "count": 2
+    },
+    {
+      "key": "cs_common_details.yaml#15",
+      "arch": "PPC",
+      "count": 11
+    },
+    {
+      "key": "cs_common_details.yaml#16",
+      "arch": "PPC",
+      "count": 3
+    },
+    {
+      "key": "cs_common_details.yaml#17",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#18",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#19",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#20",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#21",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#22",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#23",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#24",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#25",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#26",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#27",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#28",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#29",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#30",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#31",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#32",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#33",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#34",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#35",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#36",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "cs_common_details.yaml#37",
+      "arch": "SYSTEMZ",
+      "count": 8
+    },
+    {
+      "key": "cs_common_details.yaml#38",
+      "arch": "XCORE",
+      "count": 9
+    },
+    {
+      "key": "cs_common_details.yaml#39",
+      "arch": "M68K",
+      "count": 11
+    },
+    {
+      "key": "cs_common_details.yaml#40",
+      "arch": "M680X",
+      "count": 14
+    },
+    {
+      "key": "cs_common_details.yaml#41",
+      "arch": "MOS65XX",
+      "count": 2
+    },
+    {
+      "key": "cs_common_details.yaml#42",
+      "arch": "BPF",
+      "count": 6
+    },
+    {
+      "key": "cs_common_details.yaml#43",
+      "arch": "ALPHA",
+      "count": 4
+    },
+    {
+      "key": "cs_common_details.yaml#44",
+      "arch": "ALPHA",
+      "count": 4
+    },
+    {
+      "key": "cs_common_details.yaml#45",
+      "arch": "HPPA",
+      "count": 48
+    },
+    {
+      "key": "cs_common_details.yaml#46",
+      "arch": "HPPA",
+      "count": 48
+    },
+    {
+      "key": "cs_common_details.yaml#47",
+      "arch": "HPPA",
+      "count": 40
+    },
+    {
+      "key": "cs_common_details.yaml#48",
+      "arch": "HPPA",
+      "count": 40
+    },
+    {
+      "key": "evm.yaml#0",
+      "arch": "EVM",
+      "count": 2
+    },
+    {
+      "key": "evm.yaml#1",
+      "arch": "EVM",
+      "count": 10
+    },
+    {
+      "key": "evm.yaml#2",
+      "arch": "EVM",
+      "count": 15
+    },
+    {
+      "key": "hppa.yaml#0",
+      "arch": "HPPA",
+      "count": 48
+    },
+    {
+      "key": "hppa.yaml#1",
+      "arch": "HPPA",
+      "count": 48
+    },
+    {
+      "key": "hppa.yaml#2",
+      "arch": "HPPA",
+      "count": 40
+    },
+    {
+      "key": "hppa.yaml#3",
+      "arch": "HPPA",
+      "count": 40
+    },
+    {
+      "key": "loongarch.yaml#0",
+      "arch": "LOONGARCH",
+      "count": 2
+    },
+    {
+      "key": "loongarch.yaml#1",
+      "arch": "LOONGARCH",
+      "count": 7
+    },
+    {
+      "key": "loongarch.yaml#2",
+      "arch": "LOONGARCH",
+      "count": 2
+    },
+    {
+      "key": "m680x.yaml#0",
+      "arch": "M680X",
+      "count": 4
+    },
+    {
+      "key": "m680x.yaml#1",
+      "arch": "M680X",
+      "count": 18
+    },
+    {
+      "key": "m680x.yaml#2",
+      "arch": "M680X",
+      "count": 9
+    },
+    {
+      "key": "m680x.yaml#3",
+      "arch": "M680X",
+      "count": 9
+    },
+    {
+      "key": "m680x.yaml#4",
+      "arch": "M680X",
+      "count": 17
+    },
+    {
+      "key": "m680x.yaml#5",
+      "arch": "M680X",
+      "count": 24
+    },
+    {
+      "key": "m680x.yaml#6",
+      "arch": "M680X",
+      "count": 47
+    },
+    {
+      "key": "m680x.yaml#7",
+      "arch": "M680X",
+      "count": 22
+    },
+    {
+      "key": "m680x.yaml#8",
+      "arch": "M680X",
+      "count": 24
+    },
+    {
+      "key": "m680x.yaml#9",
+      "arch": "M680X",
+      "count": 10
+    },
+    {
+      "key": "m680x.yaml#10",
+      "arch": "M680X",
+      "count": 16
+    },
+    {
+      "key": "m680x.yaml#11",
+      "arch": "M680X",
+      "count": 9
+    },
+    {
+      "key": "m68k.yaml#0",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#1",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#2",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#3",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#4",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#5",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#6",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#7",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#8",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#9",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#10",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#11",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#12",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#13",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#14",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#15",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#16",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#17",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#18",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#19",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#20",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#21",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#22",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#23",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#24",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#25",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#26",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#27",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#28",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#29",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#30",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#31",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#32",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#33",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#34",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#35",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#36",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#37",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#38",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#39",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#40",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#41",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#42",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#43",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#44",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#45",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#46",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#47",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#48",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#49",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#50",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#51",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#52",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#53",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#54",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#55",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#56",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#57",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#58",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#59",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#60",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#61",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#62",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#63",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#64",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#65",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#66",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#67",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#68",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#69",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#70",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#71",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#72",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#73",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#74",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#75",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#76",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#77",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#78",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#79",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#80",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#81",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#82",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#83",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#84",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#85",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#86",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#87",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#88",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#89",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#90",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#91",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#92",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#93",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#94",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#95",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#96",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#97",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#98",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#99",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#100",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#101",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#102",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#103",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#104",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#105",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#106",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#107",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#108",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#109",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#110",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#111",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#112",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#113",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#114",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#115",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#116",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#117",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#118",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#119",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#120",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#121",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#122",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#123",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#124",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#125",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#126",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#127",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#128",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#129",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#130",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#131",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#132",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#133",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#134",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#135",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#136",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#137",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#138",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#139",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#140",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#141",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#142",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#143",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#144",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#145",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#146",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#147",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#148",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#149",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#150",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#151",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#152",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#153",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#154",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#155",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#156",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#157",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#158",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#159",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#160",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#161",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#162",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#163",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#164",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#165",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#166",
+      "arch": "M68K",
+      "count": 2
+    },
+    {
+      "key": "m68k.yaml#167",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#168",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#169",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#170",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#171",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#172",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#173",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#174",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#175",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#176",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#177",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#178",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#179",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#180",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#181",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#182",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#183",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#184",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#185",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#186",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#187",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#188",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#189",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#190",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#191",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#192",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#193",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#194",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#195",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#196",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#197",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#198",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#199",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#200",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#201",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#202",
+      "arch": "M68K",
+      "count": 3
+    },
+    {
+      "key": "m68k.yaml#203",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#204",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#205",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#206",
+      "arch": "M68K",
+      "count": 3
+    },
+    {
+      "key": "m68k.yaml#207",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#208",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#209",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#210",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#211",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#212",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#213",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#214",
+      "arch": "M68K",
+      "count": 3
+    },
+    {
+      "key": "m68k.yaml#215",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#216",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#217",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#218",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#219",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#220",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#221",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#222",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#223",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#224",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#225",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#226",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#227",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#228",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#229",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#230",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#231",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#232",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#233",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#234",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#235",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#236",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#237",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#238",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#239",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#240",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#241",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#242",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#243",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#244",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#245",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#246",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#247",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#248",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#249",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#250",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#251",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#252",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#253",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#254",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#255",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#256",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#257",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#258",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#259",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#260",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#261",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#262",
+      "arch": "M68K",
+      "count": 0
+    },
+    {
+      "key": "m68k.yaml#263",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#264",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#265",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#266",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#267",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#268",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#269",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#270",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#271",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#272",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#273",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#274",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#275",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#276",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#277",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#278",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#279",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#280",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#281",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#282",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#283",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#284",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#285",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#286",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#287",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#288",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#289",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#290",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#291",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#292",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#293",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#294",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#295",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#296",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#297",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#298",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#299",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#300",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#301",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#302",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#303",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#304",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#305",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#306",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#307",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#308",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#309",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#310",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#311",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#312",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#313",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#314",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#315",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#316",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#317",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#318",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#319",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#320",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#321",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#322",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#323",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#324",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#325",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#326",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#327",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#328",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#329",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#330",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#331",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#332",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#333",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#334",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#335",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#336",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#337",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#338",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#339",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#340",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#341",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#342",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#343",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#344",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#345",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#346",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#347",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#348",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#349",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#350",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#351",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#352",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#353",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#354",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#355",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#356",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#357",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#358",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#359",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#360",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#361",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#362",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#363",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#364",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#365",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#366",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#367",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#368",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#369",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#370",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#371",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#372",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#373",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#374",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#375",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#376",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#377",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#378",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#379",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#380",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#381",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#382",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#383",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#384",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#385",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#386",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#387",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#388",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#389",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#390",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#391",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#392",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#393",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#394",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#395",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#396",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#397",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#398",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#399",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#400",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#401",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#402",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#403",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#404",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#405",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#406",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#407",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#408",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#409",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#410",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#411",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#412",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#413",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#414",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#415",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#416",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#417",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#418",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#419",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#420",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#421",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#422",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#423",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#424",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#425",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#426",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#427",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#428",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#429",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#430",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#431",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#432",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#433",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#434",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#435",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#436",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#437",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#438",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#439",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#440",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#441",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#442",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#443",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#444",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#445",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#446",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#447",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#448",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#449",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#450",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#451",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#452",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#453",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#454",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#455",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#456",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#457",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#458",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#459",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#460",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#461",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#462",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#463",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "m68k.yaml#464",
+      "arch": "M68K",
+      "count": 1
+    },
+    {
+      "key": "mips.yaml#0",
+      "arch": "MIPS",
+      "count": 5
+    },
+    {
+      "key": "mips.yaml#1",
+      "arch": "MIPS",
+      "count": 2
+    },
+    {
+      "key": "mips.yaml#2",
+      "arch": "MIPS",
+      "count": 4
+    },
+    {
+      "key": "mips.yaml#3",
+      "arch": "MIPS",
+      "count": 2
+    },
+    {
+      "key": "mips.yaml#4",
+      "arch": "MIPS",
+      "count": 1
+    },
+    {
+      "key": "mips.yaml#5",
+      "arch": "MIPS",
+      "count": 1
+    },
+    {
+      "key": "mips.yaml#6",
+      "arch": "MIPS",
+      "count": 1
+    },
+    {
+      "key": "mips.yaml#7",
+      "arch": "MIPS",
+      "count": 1
+    },
+    {
+      "key": "mips.yaml#8",
+      "arch": "MIPS",
+      "count": 1
+    },
+    {
+      "key": "mos65xx.yaml#0",
+      "arch": "MOS65XX",
+      "count": 10
+    },
+    {
+      "key": "mos65xx.yaml#1",
+      "arch": "MOS65XX",
+      "count": 5
+    },
+    {
+      "key": "mos65xx.yaml#2",
+      "arch": "MOS65XX",
+      "count": 13
+    },
+    {
+      "key": "mos65xx.yaml#3",
+      "arch": "MOS65XX",
+      "count": 20
+    },
+    {
+      "key": "ppc.yaml#0",
+      "arch": "PPC",
+      "count": 13
+    },
+    {
+      "key": "ppc.yaml#1",
+      "arch": "PPC",
+      "count": 3
+    },
+    {
+      "key": "ppc.yaml#2",
+      "arch": "PPC",
+      "count": 63
+    },
+    {
+      "key": "ppc.yaml#3",
+      "arch": "PPC",
+      "count": 1
+    },
+    {
+      "key": "ppc.yaml#4",
+      "arch": "PPC",
+      "count": 1
+    },
+    {
+      "key": "ppc.yaml#5",
+      "arch": "PPC",
+      "count": 1
+    },
+    {
+      "key": "ppc.yaml#6",
+      "arch": "PPC",
+      "count": 1
+    },
+    {
+      "key": "ppc.yaml#7",
+      "arch": "PPC",
+      "count": 1
+    },
+    {
+      "key": "ppc.yaml#8",
+      "arch": "PPC",
+      "count": 1
+    },
+    {
+      "key": "ppc.yaml#9",
+      "arch": "PPC",
+      "count": 1
+    },
+    {
+      "key": "ppc.yaml#10",
+      "arch": "PPC",
+      "count": 1
+    },
+    {
+      "key": "ppc.yaml#11",
+      "arch": "PPC",
+      "count": 1
+    },
+    {
+      "key": "ppc.yaml#12",
+      "arch": "PPC",
+      "count": 1
+    },
+    {
+      "key": "ppc.yaml#13",
+      "arch": "PPC",
+      "count": 1
+    },
+    {
+      "key": "ppc.yaml#14",
+      "arch": "PPC",
+      "count": 1
+    },
+    {
+      "key": "ppc.yaml#15",
+      "arch": "PPC",
+      "count": 1
+    },
+    {
+      "key": "ppc.yaml#16",
+      "arch": "PPC",
+      "count": 4
+    },
+    {
+      "key": "ppc.yaml#17",
+      "arch": "PPC",
+      "count": 2
+    },
+    {
+      "key": "ppc.yaml#18",
+      "arch": "PPC",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#0",
+      "arch": "RISCV",
+      "count": 65
+    },
+    {
+      "key": "riscv.yaml#1",
+      "arch": "RISCV",
+      "count": 16
+    },
+    {
+      "key": "riscv.yaml#2",
+      "arch": "RISCV",
+      "count": 22
+    },
+    {
+      "key": "riscv.yaml#3",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#4",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#5",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#6",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#7",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#8",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#9",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#10",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#11",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#12",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#13",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#14",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#15",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#16",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#17",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#18",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#19",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#20",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#21",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#22",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#23",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#24",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#25",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#26",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#27",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#28",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#29",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#30",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#31",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#32",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#33",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#34",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#35",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#36",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#37",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#38",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#39",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#40",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#41",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#42",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#43",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#44",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#45",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#46",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#47",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#48",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#49",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#50",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#51",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#52",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#53",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#54",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#55",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#56",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#57",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#58",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#59",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#60",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#61",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#62",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#63",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#64",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#65",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#66",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#67",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#68",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#69",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#70",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#71",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#72",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#73",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#74",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#75",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#76",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#77",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#78",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#79",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#80",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#81",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#82",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#83",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#84",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#85",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#86",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#87",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#88",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#89",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#90",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#91",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#92",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#93",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#94",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#95",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#96",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#97",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#98",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#99",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#100",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#101",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#102",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#103",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#104",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#105",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#106",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#107",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#108",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#109",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#110",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#111",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#112",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#113",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#114",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#115",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#116",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#117",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#118",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#119",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#120",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#121",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#122",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#123",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#124",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#125",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#126",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#127",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#128",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#129",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#130",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#131",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#132",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#133",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#134",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#135",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#136",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#137",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#138",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#139",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#140",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#141",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#142",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#143",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#144",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#145",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#146",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#147",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#148",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#149",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#150",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#151",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#152",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#153",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#154",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#155",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#156",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#157",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#158",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#159",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#160",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#161",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#162",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#163",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#164",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#165",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#166",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#167",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#168",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#169",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#170",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#171",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#172",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#173",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#174",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#175",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#176",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#177",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#178",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#179",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#180",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#181",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#182",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#183",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#184",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#185",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#186",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#187",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#188",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#189",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#190",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#191",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#192",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#193",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#194",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#195",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#196",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#197",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#198",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#199",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#200",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#201",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#202",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#203",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#204",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#205",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#206",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#207",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#208",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#209",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#210",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#211",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#212",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#213",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#214",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#215",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#216",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#217",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#218",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#219",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#220",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#221",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#222",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#223",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#224",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#225",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#226",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#227",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#228",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#229",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#230",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#231",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#232",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#233",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#234",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#235",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#236",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#237",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#238",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#239",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#240",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#241",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#242",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#243",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#244",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#245",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#246",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#247",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#248",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#249",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#250",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#251",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#252",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#253",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#254",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#255",
+      "arch": "RISCV",
+      "count": 2
+    },
+    {
+      "key": "riscv.yaml#256",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#257",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#258",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#259",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#260",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#261",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#262",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#263",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#264",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#265",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#266",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#267",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#268",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#269",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#270",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#271",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#272",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#273",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "riscv.yaml#274",
+      "arch": "RISCV",
+      "count": 1
+    },
+    {
+      "key": "sh.yaml#0",
+      "arch": "SH",
+      "count": 20
+    },
+    {
+      "key": "sh.yaml#1",
+      "arch": "SH",
+      "count": 2
+    },
+    {
+      "key": "sparc.yaml#0",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#1",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#2",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#3",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#4",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#5",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#6",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#7",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#8",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#9",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#10",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#11",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#12",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#13",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#14",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#15",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#16",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#17",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#18",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#19",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#20",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#21",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#22",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#23",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#24",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#25",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#26",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#27",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#28",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#29",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#30",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#31",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#32",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#33",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#34",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#35",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#36",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#37",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#38",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#39",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#40",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#41",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#42",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#43",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#44",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#45",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#46",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#47",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "sparc.yaml#48",
+      "arch": "SPARC",
+      "count": 1
+    },
+    {
+      "key": "systemz.yaml#0",
+      "arch": "SYSTEMZ",
+      "count": 9
+    },
+    {
+      "key": "tms320c64x.yaml#0",
+      "arch": "TMS320C64X",
+      "count": 7
+    },
+    {
+      "key": "tms320c64x.yaml#1",
+      "arch": "TMS320C64X",
+      "count": 1
+    },
+    {
+      "key": "tms320c64x.yaml#2",
+      "arch": "TMS320C64X",
+      "count": 1
+    },
+    {
+      "key": "tms320c64x.yaml#3",
+      "arch": "TMS320C64X",
+      "count": 1
+    },
+    {
+      "key": "tms320c64x.yaml#4",
+      "arch": "TMS320C64X",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#0",
+      "arch": "TRICORE",
+      "count": 8
+    },
+    {
+      "key": "tricore.yaml#1",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#2",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#3",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#4",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#5",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#6",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#7",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#8",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#9",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#10",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#11",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#12",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#13",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#14",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#15",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#16",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#17",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#18",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#19",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#20",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#21",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#22",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#23",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#24",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#25",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#26",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#27",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#28",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#29",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#30",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#31",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#32",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#33",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#34",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#35",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#36",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#37",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#38",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#39",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#40",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#41",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#42",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#43",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#44",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#45",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#46",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#47",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#48",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#49",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#50",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#51",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#52",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#53",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#54",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#55",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#56",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#57",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#58",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#59",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#60",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#61",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#62",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#63",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#64",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#65",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "tricore.yaml#66",
+      "arch": "TRICORE",
+      "count": 1
+    },
+    {
+      "key": "wasm.yaml#0",
+      "arch": "WASM",
+      "count": 6
+    },
+    {
+      "key": "x86.yaml#0",
+      "arch": "X86",
+      "count": 19
+    },
+    {
+      "key": "x86.yaml#1",
+      "arch": "X86",
+      "count": 13
+    },
+    {
+      "key": "x86.yaml#2",
+      "arch": "X86",
+      "count": 13
+    },
+    {
+      "key": "x86.yaml#3",
+      "arch": "X86",
+      "count": 6
+    },
+    {
+      "key": "x86.yaml#4",
+      "arch": "X86",
+      "count": 1
+    },
+    {
+      "key": "x86.yaml#5",
+      "arch": "X86",
+      "count": 6
+    },
+    {
+      "key": "x86.yaml#6",
+      "arch": "X86",
+      "count": 7
+    },
+    {
+      "key": "x86.yaml#7",
+      "arch": "X86",
+      "count": 3
+    },
+    {
+      "key": "x86.yaml#8",
+      "arch": "X86",
+      "count": 11
+    },
+    {
+      "key": "x86.yaml#9",
+      "arch": "X86",
+      "count": 11
+    },
+    {
+      "key": "x86.yaml#10",
+      "arch": "X86",
+      "count": 12
+    },
+    {
+      "key": "x86.yaml#11",
+      "arch": "X86",
+      "count": 5
+    },
+    {
+      "key": "x86.yaml#12",
+      "arch": "X86",
+      "count": 5
+    },
+    {
+      "key": "x86.yaml#13",
+      "arch": "X86",
+      "count": 5
+    },
+    {
+      "key": "x86.yaml#14",
+      "arch": "X86",
+      "count": 20
+    },
+    {
+      "key": "x86.yaml#15",
+      "arch": "X86",
+      "count": 20
+    },
+    {
+      "key": "x86.yaml#16",
+      "arch": "X86",
+      "count": 2
+    },
+    {
+      "key": "x86.yaml#17",
+      "arch": "X86",
+      "count": 2
+    },
+    {
+      "key": "x86.yaml#18",
+      "arch": "X86",
+      "count": 2
+    },
+    {
+      "key": "x86.yaml#19",
+      "arch": "X86",
+      "count": 4
+    },
+    {
+      "key": "x86.yaml#20",
+      "arch": "X86",
+      "count": 4
+    },
+    {
+      "key": "x86.yaml#21",
+      "arch": "X86",
+      "count": 4
+    },
+    {
+      "key": "x86.yaml#22",
+      "arch": "X86",
+      "count": 32
+    },
+    {
+      "key": "x86.yaml#23",
+      "arch": "X86",
+      "count": 32
+    },
+    {
+      "key": "x86.yaml#24",
+      "arch": "X86",
+      "count": 44
+    },
+    {
+      "key": "x86.yaml#25",
+      "arch": "X86",
+      "count": 33
+    },
+    {
+      "key": "x86.yaml#26",
+      "arch": "X86",
+      "count": 33
+    },
+    {
+      "key": "x86.yaml#27",
+      "arch": "X86",
+      "count": 33
+    },
+    {
+      "key": "x86.yaml#28",
+      "arch": "X86",
+      "count": 3
+    },
+    {
+      "key": "x86.yaml#29",
+      "arch": "X86",
+      "count": 3
+    },
+    {
+      "key": "x86.yaml#30",
+      "arch": "X86",
+      "count": 9
+    },
+    {
+      "key": "x86.yaml#31",
+      "arch": "X86",
+      "count": 6
+    },
+    {
+      "key": "x86.yaml#32",
+      "arch": "X86",
+      "count": 6
+    },
+    {
+      "key": "x86.yaml#33",
+      "arch": "X86",
+      "count": 6
+    },
+    {
+      "key": "x86.yaml#34",
+      "arch": "X86",
+      "count": 2
+    },
+    {
+      "key": "x86.yaml#35",
+      "arch": "X86",
+      "count": 2
+    },
+    {
+      "key": "x86.yaml#36",
+      "arch": "X86",
+      "count": 6
+    },
+    {
+      "key": "x86.yaml#37",
+      "arch": "X86",
+      "count": 4
+    },
+    {
+      "key": "x86.yaml#38",
+      "arch": "X86",
+      "count": 4
+    },
+    {
+      "key": "x86.yaml#39",
+      "arch": "X86",
+      "count": 6
+    },
+    {
+      "key": "x86.yaml#40",
+      "arch": "X86",
+      "count": 2
+    },
+    {
+      "key": "x86.yaml#41",
+      "arch": "X86",
+      "count": 1
+    },
+    {
+      "key": "x86.yaml#42",
+      "arch": "X86",
+      "count": 1
+    },
+    {
+      "key": "x86.yaml#43",
+      "arch": "X86",
+      "count": 1
+    },
+    {
+      "key": "xcore.yaml#0",
+      "arch": "XCORE",
+      "count": 10
+    },
+    {
+      "key": "xcore.yaml#1",
+      "arch": "XCORE",
+      "count": 1
+    },
+    {
+      "key": "xcore.yaml#2",
+      "arch": "XCORE",
+      "count": 1
+    },
+    {
+      "key": "xcore.yaml#3",
+      "arch": "XCORE",
+      "count": 4
+    },
+    {
+      "key": "xtensa.yaml#0",
+      "arch": "XTENSA",
+      "count": 2
+    },
+    {
+      "key": "xtensa.yaml#1",
+      "arch": "XTENSA",
+      "count": 1
+    },
+    {
+      "key": "xtensa.yaml#2",
+      "arch": "XTENSA",
+      "count": 1
+    },
+    {
+      "key": "xtensa.yaml#3",
+      "arch": "XTENSA",
+      "count": 1
+    }
+  ],
+  "ignored_by_cstest": {
+    "zihintntl": [
+      "riscv.yaml#171",
+      "riscv.yaml#195",
+      "riscv.yaml#201",
+      "riscv.yaml#208",
+      "riscv.yaml#230",
+      "riscv.yaml#237",
+      "riscv.yaml#244",
+      "riscv.yaml#258",
+      "riscv.yaml#266"
+    ]
+  },
+  "arches": [
+    "AARCH64",
+    "ALPHA",
+    "ARC",
+    "ARM",
+    "BPF",
+    "EVM",
+    "HPPA",
+    "LOONGARCH",
+    "M680X",
+    "M68K",
+    "MIPS",
+    "MOS65XX",
+    "PPC",
+    "RISCV",
+    "SH",
+    "SPARC",
+    "SYSTEMZ",
+    "TMS320C64X",
+    "TRICORE",
+    "WASM",
+    "X86",
+    "XCORE",
+    "XTENSA"
+  ]
 }
