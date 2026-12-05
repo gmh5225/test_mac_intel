@@ -24,12 +24,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         original=sha(lib);cmd,=[q for q in rd(build/'compile_commands.json') if Path(q['file']).name=='cs.c'];args=shlex.split(cmd['command'])
         settings=rd(build/'compile_commands.json')
         active=sorted(Path(v['file']).name for v in settings if '-DX86_PUBLIC_MIXED_OUTPUT' in v['command'])
-        assert active==(['X86DisassemblerDecoder.c','X86PublicOutput.c'] if tag!='base' else []),active
+        assert active==(['X86DisassemblerDecoder.c','X86PublicOutput.c'] if tag=='records' else []),active
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='entry':context=objs
         if tag=='records':
             delta=sorted(n for n in set(objs)|set(context) if objs.get(n)!=context.get(n))
-            assert delta==['X86ATTInstPrinter.c.o'],delta
+            assert delta==['X86ATTInstPrinter.c.o','X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'],delta
             save('dispatch-objects',delta)
         import io
         from elftools.elf.elffile import ELFFile

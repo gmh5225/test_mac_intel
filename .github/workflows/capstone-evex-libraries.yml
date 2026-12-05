@@ -1,7 +1,7 @@
-name: Time direct AT&T numeric output on full PE32 and SIMD text and detail while checking all bounded stream states and callbacks
+name: Isolate the iterator cache repair and AT&T numeric writer from the optional vector fallback on real PE32 and SIMD programs
 on:
   push:
-    branches: [codex/att-number-programs]
+    branches: [codex/att-numeric-qualification]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-number-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-numeric-qualification-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
