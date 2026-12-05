@@ -24,6 +24,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         mark='    Result timed=run(reps);';assert z.count(mark)==1;z=z.replace(mark,'    CALLGRIND_ZERO_STATS;\n'+mark+'\n    CALLGRIND_DUMP_STATS_AT("measured decode");')
         (w/'driver.cpp').write_text(z);(w/'control.c').write_text('int measured_route(unsigned long h, int force) { (void)h; (void)force; return 0; }\n')
         run('clang','-O2','-c',w/'control.c','-o',w/'control.o');run('clang++','-std=c++17','-O3','-DNDEBUG','-I',base,'-I',base/'include',w/'driver.cpp',w/'control.o',lib,ice_lib,*flags,'-o',w/'profile')
+        run('clang','-std=gnu11','-I',base,'-I',base/'include',r/'layout.c','-o',w/'layout')
+        layout=list(map(int,get(w/'layout').split()));assert len(layout)==6
+        if tag=='base':base_layout=layout
+        assert layout==base_layout;save('layout-'+tag,layout)
         so=w/(tag+'.so')
         run('clang','-shared','-Wl,-Bsymbolic','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',so)
         if tag=='base':
