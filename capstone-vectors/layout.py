@@ -5,7 +5,7 @@ def describe(path):
     with path.open('rb') as f:
         elf=ELFFile(f);sections={s.name:(s['sh_addr'],s['sh_size'],hashlib.sha256(s.data()).hexdigest()) for s in elf.iter_sections() if s['sh_flags']&2}
         syms=elf.get_section_by_name('.symtab')
-        names=['SStream_concat','X86_ATT_appendAddress','X86_ATT_appendU8','cs_disasm_iter','X86_ATT_printInst','RISCV_getInstruction','PPC_LLVM_getInstruction','ARM_getInstruction']
+        names=['cs_diag_decline','X86_writeAttPackedMemory32','X86_tryAttScalarOutput','cs_disasm_iter','X86_ATT_printInst','RISCV_getInstruction','PPC_LLVM_getInstruction','ARM_getInstruction']
         points={n:[v['st_value'],v['st_size']] for n in names for v in (syms.get_symbol_by_name(n) or [])}
     assert all(n in points for n in names)
     return dict(sha256=hashlib.sha256(path.read_bytes()).hexdigest(),sections=sections,symbols=points)
@@ -25,7 +25,7 @@ def verify(routed_path,normal_path,info,normal,aliases):
     assert info['symbols']==normal['symbols']
     assert info['sections'].keys()==normal['sections'].keys()
     affected=[]
-    dest=info['symbols']['SStream_concat'][0]
+    dest=info['symbols']['cs_diag_decline'][0]
     old_targets={info['symbols'][name][0]:name for name in aliases}
     counts={name:0 for name in aliases};changed_bytes=0
     with routed_path.open('rb') as af, normal_path.open('rb') as bf:

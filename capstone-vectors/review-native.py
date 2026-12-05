@@ -2,30 +2,32 @@ from pathlib import Path
 import json,statistics
 p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());s=rd(p/'source.json');r=rd(p/'native-run.json')
 assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};raw={}
-def compare(z,left,right):
-    median=[];sense=[]
-    for col in (0,1):
-        for a in ('','-copy'):
-            for b in ('','-copy'):
-                v=sorted(100*(x[left+a][col]/x[right+b][col]-1) for x in z);assert len(v)==19
-                median.append(statistics.median(v));sense.append(1 if v[4]>0 else -1 if v[-5]<0 else 0)
-    return dict(direction=sense[0] if len(set(sense))==1 else 0,percent=round(statistics.median(median),3))
-pairs=[('base','address'),('base','byte'),('base','both'),('address','both'),('generic','address_only'),('generic','byte_only'),('generic','both'),('address_only','both'),('base','generic')]
+hosts={};raw={};costs={}
+def compare(data,a,b):
+    med=[];sense=[]
+    for left in ('','-copy'):
+        for right in ('','-copy'):
+            for i in (0,1):
+                vs=sorted(100*(x[a+left][i]/x[b+right][i]-1) for x in data);assert len(vs)==19
+                med.append(statistics.median(vs));sense.append(1 if vs[4]>0 else -1 if vs[-5]<0 else 0)
+    return dict(rate=round(statistics.median(med),3),direction=sense[0] if len(set(sense))==1 else 0)
 for h in (p/'native').iterdir():
-    j=rd(h/'complete.json');tim=rd(h/'timings.json');assert j['complete'] and j['source']==s and j['rows']==len(tim)==48 and rd(h/'cleanup.json')['removed']
-    assert len(j['layout'])==6 and all(x['changed_bytes']>0 for x in j['layout'].values())
-    assert rd(h/'inputs.json')==rd(p/'pe-inputs.json') and j['streams']['both']==j['streams']['byte']==rd(p/'stream-size.json')['states']
-    for stem in ('api','att'):assert len(rd(h/f'fixed-path-{stem}.json')['verified'])==14
-    hosts[h.name]=dict(j,cleanup=rd(h/'cleanup.json'))
-    for a,b in pairs:
-        for k,row in tim.items():raw.setdefault(a+'/'+b,{}).setdefault(k,{})[h.name]=compare(row['blocks'],a,b)
-out={}
-for isa in ('x86_64','aarch64'):
-    hs=[n for n,j in hosts.items() if j['isa']==isa];assert len(hs)==2
-    for pair,rows in raw.items():
-        by={}
-        for k,v in rows.items():
-            dirs={v[h]['direction'] for h in hs};by[k]=dict(direction=next(iter(dirs)) if len(dirs)==1 else 0,rate=sorted(v[h]['percent'] for h in hs))
-        out.setdefault(isa,{})[pair]=dict(rows=by,wins=[k for k,v in by.items() if v['direction']==1],losses=[k for k,v in by.items() if v['direction']==-1])
-(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,per_isa=out),indent=2)+'\n')
+    q=rd(h/'complete.json');tim=rd(h/'timings.json');assert q['complete'] and q['source']==s and rd(h/'cleanup.json')['removed'] and q['samples']==rd(p/'pe-inputs.json') and len(tim)==q['rows']==24
+    assert len(q['layout'])==8 and all(x['redirected_calls']=={'X86_writeAttPackedMemory32':1} for x in q['layout'].values())
+    hosts[h.name]=dict(q,cleanup=rd(h/'cleanup.json'))
+    if (h/'profiles.json').is_file():
+        info=rd(h/'profiles.json');assert len(info)==5 and q['isa'] not in costs;costs[q['isa']]=info
+    for k,z in tim.items():
+        pairs=[('base','early'),('base','records'),('early','records'),('early_off','early'),('records_off','records'),('base','early_off'),('base','records_off')]
+        if k.startswith('att/'):pairs.append(('iced','records'))
+        for a,b in pairs:raw.setdefault(a+'/'+b,{}).setdefault(k,{})[h.name]=compare(z['blocks'],a,b)
+assert len(hosts)==4 and set(costs)=={'aarch64','x86_64'}
+result={}
+for isa in costs:
+    hn=[n for n,h in hosts.items() if h['isa']==isa];assert len(hn)==2
+    for k,rr in raw.items():
+        rows={}
+        for name,vs in rr.items():
+            signs={vs[n]['direction'] for n in hn};rows[name]=dict(direction=next(iter(signs)) if len(signs)==1 else 0,percent=sorted(vs[n]['rate'] for n in hn))
+        result.setdefault(isa,{})[k]=dict(rows=rows,gains=[n for n,v in rows.items() if v['direction']==1],losses={n:v['percent'] for n,v in rows.items() if v['direction']==-1})
+(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,costs=costs,results=result),indent=2)+'\n')

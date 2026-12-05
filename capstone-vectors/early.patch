@@ -1,47 +1,247 @@
-diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
-index a9825c0fca0955a57faeeb898f1093a948ef2084..0cd41f8174e6142b0b948a80b32da2c498edc97e 100644
---- a/arch/X86/X86VectorOutput.c
-+++ b/arch/X86/X86VectorOutput.c
-@@ -182,11 +182,6 @@ static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 88e118cc4800f6a711ec169bd378e4ee2c74fb30..9366ce15695a4b511bf6ab24e0406183b9f2465a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1201,6 +1201,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+     endif()
+     if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND NOT CAPSTONE_X86_ATT_DISABLE)
+         set(capstone_att_records ON)
++        set_property(SOURCE cs.c arch/X86/X86VectorFallback64.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ATT_PACKED_MEMORY>")
+         set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
+         set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
+             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 97c3bbf295fd51cba01369961a742cbb1d059d27..f6403f8af85df8f63e246fccb540b8b5998656f6 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -24,6 +24,13 @@ CAPSTONE_INTERNAL void X86_writeRegisterImmediate32(
+ 	unsigned width, uint16_t *insn_size);
+ #endif
+ 
++#ifdef X86_I386_ATT_PACKED_MEMORY
++/* Called for mandatory-prefix, two-byte opcodes with a memory ModR/M. */
++CAPSTONE_INTERNAL bool X86_writeAttPackedMemory32(
++	cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
++	uint16_t *insn_size);
++#endif
++
+ /* Called after the static i386 memory writer declines the encoding. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index 5eb8d1538152f75e87e1a8615fea764bb929562d..e3345cf2fc8a5404004aa5048f9d46c031635ae1 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -15,13 +15,13 @@ static inline bool writePackedMemoryRecord(const uint8_t *code, cs_insn *insn,
+ 			      uint16_t *insn_size,
+ 			      const struct X86SseRegisterOutput *entry,
+ 			      uint8_t rex, unsigned offset, size_t size,
+-			      bool vex, bool att)
++			      bool vex, bool att, bool wide)
+ {
+ 	const uint8_t mr = code[offset - 1], opcode = code[offset - 2];
+ 	const unsigned number = ((mr >> 3) & 7) | ((rex & 4) << 1);
+ 	const unsigned mod = mr >> 6, rm = mr & 7;
+-	const bool rip = !mod && rm == 5, sib = rm == 4;
+-	const unsigned disp_size = mod == 2 || rip ? 4 : mod;
++	const bool disp_only = !mod && rm == 5, sib = rm == 4;
++	const unsigned disp_size = mod == 2 || disp_only ? 4 : mod;
+ 	const unsigned disp_offset = offset + sib,
+ 		       length = disp_offset + disp_size;
+ 	if (size < length || (sib && ((rex & 2) || code[offset] != 0x24)))
+@@ -31,7 +31,7 @@ static inline bool writePackedMemoryRecord(const uint8_t *code, cs_insn *insn,
+ 			     disp_size == 1 ? (int8_t)code[disp_offset] :
+ 					      0;
+ 	const struct X86SimpleRegister *base =
+-		&x86_simple_registers[3][((rex & 1) << 3) | rm];
++		&x86_simple_registers[wide ? 3 : 2][((rex & 1) << 3) | rm];
+ 	const struct X86SimpleOutput *row = &entry->output;
+ 	insn->size = *insn_size = (uint16_t)length;
+ 	insn->id = row->id;
+@@ -48,7 +48,10 @@ static inline bool writePackedMemoryRecord(const uint8_t *code, cs_insn *insn,
+ 			memcpy(out, ", ", 2);
+ 			out += 2;
+ 		}
+-		out = writeATTAddress(out, rip ? NULL : base, NULL, 0, disp);
++		if (disp_only && !wide)
++			out = writeUnsignedImmediate(out, (uint32_t)disp);
++		else
++			out = writeATTAddress(out, disp_only ? NULL : base, NULL, 0, disp);
+ 		if (!entry->reverse) {
+ 			memcpy(out, ", %", 3);
+ 			writeVectorRegister(out + 3, ll, number);
+@@ -76,7 +79,7 @@ static inline bool writePackedMemoryRecord(const uint8_t *code, cs_insn *insn,
+ 			*out = 'y';
+ 		out += 13;
+ #endif
+-		if (rip) {
++		if (disp_only) {
+ 			memcpy(out, "rip", 3);
+ 			out += 3;
+ 		} else {
+@@ -97,6 +100,8 @@ static inline bool writePackedMemoryRecord(const uint8_t *code, cs_insn *insn,
+ 				      entry->reverse ? 0 : reg,
+ 				      entry->reverse ? reg : 0, att);
+ 		cs_x86 *x = &insn->detail->x86;
++		if (!wide)
++			x->addr_size = 4;
+ 		if (vex) {
+ 			memcpy(x->opcode, code, 2);
+ 		} else {
+@@ -119,7 +124,8 @@ static inline bool writePackedMemoryRecord(const uint8_t *code, cs_insn *insn,
+ 		x->disp = disp;
+ 		cs_x86_op *op = &x->operands[entry->reverse == att];
+ 		op->type = X86_OP_MEM;
+-		op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
++		op->mem.base = disp_only ? (wide ? X86_REG_RIP : X86_REG_INVALID) :
++					  (x86_reg)base->reg;
+ 		op->mem.scale = 1;
+ 		op->mem.disp = disp;
+ 	}
+@@ -133,7 +139,7 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 			      bool vex)
+ {
+ 	return writePackedMemoryRecord(code, insn, insn_size, entry, rex,
+-				       offset, size, vex, false);
++				       offset, size, vex, false, true);
+ }
+ 
+ #endif
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index cd780f50fd3e6e7126137b70070e88f9a179d246..13f42e9af6ac2a1add577547e333031b6d88acb6 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -178,7 +178,7 @@ static inline bool writeLegacySse(cs_struct *handle, const uint8_t *code, size_t
+ 	if (mr < 0xc0)
+ 		return entry->base_memory &&
+ 		       writePackedMemoryRecord(code, insn, insn_size, entry, rex,
+-					 length, size, false, att);
++					 length, size, false, att, true);
+ 	const unsigned reg = ((mr >> 3) & 7) | ((rex & 4) << 1);
+ 	const unsigned rm = (mr & 7) | ((rex & 1) << 3);
+ 	const unsigned first = entry->reverse ? rm : reg,
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 683192191a1a9c203946de50cbcc4f8342365eda..59f24a8b05def399d21191335e1c11b99c55367c 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -35,6 +35,22 @@
+ #undef X86_LEGACY_PACKED_MEMORY
+ #include "X86GenLegacyPackedMemory.inc"
+ 
++#ifdef X86_I386_ATT_PACKED_MEMORY
++bool X86_writeAttPackedMemory32(cs_struct *handle, const uint8_t *code,
++				size_t size, cs_insn *insn, uint16_t *insn_size)
++{
++	const unsigned bank = code[0] == 0x66 ? 0 : 1 + (code[0] & 1);
++	const unsigned row = legacy_packed_plans[bank][code[2]];
++	if (!row || X86_OUTPUT_UNSUPPORTED_FOR(handle, false, false,
++					       X86_ATT_printInst) ||
++	    handle->skipdata || (handle->detail_opt && !insn->detail))
++		return false;
++	return writePackedMemoryRecord(code, insn, insn_size,
++				       &legacy_packed_rows[row], 0, 4, size,
++				       false, true, false);
++}
++#endif
++
+ #include "X86GenLegacyRegisterImmediates.inc"
+ #include "X86GenLegacyMap38Registers.inc"
+ 
+diff --git a/cs.c b/cs.c
+index 42a8d362710a18d1f2810a3686d4fe537a72f078..6fcfd6ffcd6b2e3c3f76adba56aed3708e4fe48a 100644
+--- a/cs.c
++++ b/cs.c
+@@ -120,6 +120,9 @@
+ #ifdef CAPSTONE_HAS_X86
+ #include "arch/X86/X86Mapping.h"
+ #include "arch/X86/X86Disassembler.h"
++#ifdef X86_I386_ATT_PACKED_MEMORY
++#include "arch/X86/X86OutputOptions.h"
++#endif
+ #endif
+ #include "arch/X86/X86Module.h"
+ #include "arch/XCore/XCoreModule.h"
+@@ -1161,6 +1164,13 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64) &&
+ 		    !handle->no_text && !handle->skipdata && code && size &&
+ 		    (!handle->detail_opt || insn->detail)) {
++#ifdef X86_I386_ATT_PACKED_MEMORY
++			if (handle->mode == CS_MODE_32 && size >= 4 &&
++			    (code[0] == 0x66 || (code[0] & 0xfe) == 0xf2) &&
++			    code[1] == 0x0f && code[3] < 0xc0 &&
++			    X86_writeAttPackedMemory32(handle, code, size, insn, insn_size))
++				return true;
++#endif
+ 			if ((code[0] & 0xfe) == 0xc4) {
+ 				if (X86_tryAttVexOutput(handle, code, size, insn, insn_size))
+ 					return true;
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index f5245d4a2ced48fc6d9521da8f9528e434386bc8..be40d6aafd2b9c48380f7350687c6c3652bd45a8 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -668,11 +668,11 @@ std::string describe_escaped_pair(Decoder &decoder, const X86SimpleRegister *reg
+ bool supports_packed_memory(Decoder &decoder, unsigned opcode, bool reverse,
+ 			    int selector = -1,
+ 			    std::string *memory_row = nullptr,
+-			    uint8_t mandatory = 0)
++			    uint8_t mandatory = 0, bool i386 = false)
+ {
+ 	const bool vex = selector >= 0;
+ 	const unsigned width_bytes = vex && (selector & 4) ? 32 : 16;
+-	for (unsigned prefix = 0; prefix <= (vex ? 1u : 16u); ++prefix) {
++	for (unsigned prefix = 0; prefix <= (vex ? 1u : i386 ? 0u : 16u); ++prefix) {
+ 		const auto rex = uint8_t(vex ? (0x40 | (prefix << 2)) :
+ 					       (prefix ? 0x3f + prefix : 0));
+ 		for (unsigned field = 0; field < 8; ++field) {
+@@ -810,7 +810,14 @@ bool supports_packed_memory(Decoder &decoder, unsigned opcode, bool reverse,
+ 									reg));
+ 						}
+ 						cs_insn normalized = reg_insn;
+-						normalized.detail = &expected;
++						cs_detail fields_detail = expected;
++						if (i386) {
++							if (fields_detail.x86.addr_size != 4)
++								return false;
++							// Compare the shared row at its stored address size.
++							fields_detail.x86.addr_size = 8;
++						}
++						normalized.detail = &fields_detail;
+ 						const auto fields = describe(
+ 							normalized,
+ 							uint8_t(opcode), rex,
+@@ -853,7 +860,7 @@ bool supports_packed_memory(Decoder &decoder, unsigned opcode, bool reverse,
  	return true;
  }
  
--#ifdef X86_LONG_ALIGNMENT_RECORD
--static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
--			       uint16_t *insn_size, bool wide);
--#endif
--
- static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
- 				      cs_insn *insn, uint16_t *insn_size,
- 				      bool wide)
-@@ -195,13 +190,8 @@ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
- 		return false;
- 	const bool has_rex = wide && (code[1] & 0xf0) == 0x40;
- 	const unsigned length = 4 + has_rex;
--	if (size < length || code[1 + has_rex] != 0x0f) {
--#ifdef X86_LONG_ALIGNMENT_RECORD
--		if (wide && !has_rex)
--			return writePaddingOutput(code, size, insn, insn_size, wide);
--#endif
-+	if (size < length || code[1 + has_rex] != 0x0f)
- 		return false;
--	}
- 	const uint8_t opcode = code[2 + has_rex];
- 	const unsigned plan = legacy_register_plans[opcode];
- 	const uint8_t modrm = code[3 + has_rex];
-@@ -467,9 +457,14 @@ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 	     (code[1] == 0x90 ||
- 	      (size >= 3 && code[1] == 0x0f && code[2] == 0x1f))))
- 		return writePaddingOutput(code, size, insn, insn_size, wide);
--	if (code[0] == 0x66)
-+	if (code[0] == 0x66) {
-+#ifdef X86_LONG_ALIGNMENT_RECORD
-+		if (wide && size >= 2 && (code[1] == 0x66 || code[1] == 0x2e))
-+			return writePaddingOutput(code, size, insn, insn_size, wide);
-+#endif
- 		return writeLegacyRegisterOutput(code, size, insn, insn_size,
- 						 wide);
-+	}
- 	if (code[0] == 0x62)
- 		return writeEvexOutput(code, size, insn, insn_size, regs);
- 	if (code[0] == 0xc5 && size >= 4 && (code[3] & 0xc7) == 5)
+-void emit_packed_memory(Decoder &decoder, bool legacy)
++void emit_packed_memory(Decoder &decoder, bool legacy, Decoder *i386 = nullptr)
+ {
+ 	std::vector<std::string> rows{ "{ { 0 }, false, false }" };
+ 	unsigned plans[8][256]{};
+@@ -867,6 +874,14 @@ void emit_packed_memory(Decoder &decoder, bool legacy)
+ 					    decoder, opcode, reverse,
+ 					    legacy ? -1 : int(flags), &row, legacy ? prefixes[flags] : 0))
+ 					continue;
++				if (i386) {
++					std::string narrow;
++					if (!supports_packed_memory(*i386, opcode, reverse, -1,
++								    &narrow, prefixes[flags], true) ||
++					    narrow != row)
++						throw std::runtime_error("packed memory row differs between address sizes: " +
++									 std::to_string(prefixes[flags]) + "/" + std::to_string(opcode));
++				}
+ 				row = "{ " + row +
+ 				      (reverse ? ", true, true }" :
+ 						 ", false, true }");
+@@ -1328,8 +1343,8 @@ int main(int argc, char **argv)
+ 		return 0;
+ 	}
+ 	if (argc == 2 && std::strcmp(argv[1], "--legacy-packed-memory") == 0) {
+-		Decoder decoder(CS_MODE_64);
+-		emit_packed_memory(decoder, true);
++		Decoder decoder(CS_MODE_64), i386(CS_MODE_32);
++		emit_packed_memory(decoder, true, &i386);
+ 		return 0;
+ 	}
+ 	if (argc == 2 && std::strcmp(argv[1], "--sse64-registers") == 0) {
