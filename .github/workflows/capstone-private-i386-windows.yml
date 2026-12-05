@@ -1,7 +1,7 @@
-name: Compare old and newly allocated detail caches on every shipped architecture fixture in full and DIET builds
+name: Check both DIET option errors and retained detail through live off and on transitions across all shipped architecture suites
 on:
   push:
-    branches: [codex/all-arch-detail-cache]
+    branches: [codex/detail-cache-option-results]
 permissions:
   contents: read
 jobs:
@@ -39,6 +39,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: all-arch-detail-cache-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: detail-cache-option-results-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7

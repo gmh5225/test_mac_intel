@@ -35,22 +35,41 @@ int main(int argc,char **argv)
     for(int k=0;k<2;++k)if(cs_open(t->arch,t->mode,&h[k])!=CS_ERR_OK)return 3;
     cs_insn *old=cs_malloc(h[0]);
     if(!old||old->detail)return 4;
-    for(int k=0;k<2;++k){
-        if(cs_option(h[k],CS_OPT_DETAIL,CS_OPT_ON)!=CS_ERR_OK)return 5;
-        for(unsigned i=0;i<t->count;++i)
-            if(cs_option(h[k],t->options[i].type,t->options[i].value)!=CS_ERR_OK)return 6;
+    unsigned rejected=0;
+    size_t enabled=CS_OPT_ON;
+    for(int k=0;k<2;++k)
+        if(cs_option(h[k],CS_OPT_DETAIL,enabled)!=CS_ERR_OK)return 5;
+    for(unsigned i=0;i<t->count;++i){
+        cs_opt_type key=t->options[i].type;
+        size_t value=t->options[i].value;
+        cs_err left=cs_option(h[0],key,value);
+        cs_err right=cs_option(h[1],key,value);
+        if(left!=right)return 6;
+        if(left!=CS_ERR_OK){
+            if(left!=CS_ERR_DIET || !cs_support(CS_SUPPORT_DIET) ||
+               t->arch!=CS_ARCH_X86 || key!=CS_OPT_SYNTAX || value!=CS_OPT_SYNTAX_ATT)return 6;
+            ++rejected;
+        }
+        if(key==CS_OPT_DETAIL)enabled=value;
     }
     cs_insn *full=cs_malloc(h[1]);
     if(!full||!full->detail)return 7;
     cs_detail *storage=full->detail;
     memset(old,0,sizeof(*old));memset(full,0,sizeof(*full));full->detail=storage;
     memset(storage,0,sizeof(*storage));
+    size_t counts[3]={0},remaining[3]={0};
+    for(unsigned phase=0;phase!=3;++phase){
+        size_t detail=phase==1?CS_OPT_OFF:enabled;
+        for(int k=0;k<2;++k)
+            if(cs_option(h[k],CS_OPT_DETAIL,detail)!=CS_ERR_OK)return 10;
+        cs_detail previous;
+        memcpy(&previous,storage,sizeof(previous));
     const uint8_t *a=t->bytes,*b=t->bytes;
     size_t x=t->size,y=t->size,count=0;uint64_t ia=t->address,ib=ia;
     while(y) {
         bool right=cs_disasm_iter(h[1],&b,&y,&ib,full);
         bool left=cs_disasm_iter(h[0],&a,&x,&ia,old);
-        if(old->detail || full->detail!=storage || right!=left || a!=b || x!=y || ia!=ib ||
+        if((phase==1 && memcmp(&previous,storage,sizeof(previous))) || old->detail || full->detail!=storage || right!=left || a!=b || x!=y || ia!=ib ||
            cs_errno(h[0])!=cs_errno(h[1]) || (right && !same_record(old,full))) {
             fprintf(stderr,"record %zu: old %u/%u/%" PRIu64 "/%u/%u/%u (%s %s), fresh %u/%u/%" PRIu64 "/%u/%u/%u (%s %s)\n",
                 count,old->size,old->id,old->alias_id,old->is_alias,old->usesAliasDetails,old->illegal,old->mnemonic,old->op_str,
@@ -61,7 +80,12 @@ int main(int argc,char **argv)
         if(!full->size)return 9;
         ++count;
     }
-    printf("%zu %zu %zu\n",count,t->expected,y);
+        counts[phase]=count;
+        remaining[phase]=y;
+    }
+    printf("%zu %zu %zu %u %zu %zu %zu %zu\n",
+           counts[0],t->expected,remaining[0],rejected,
+           counts[1],counts[2],remaining[1],remaining[2]);
     cs_free(old,1);cs_free(full,1);cs_close(&h[0]);cs_close(&h[1]);
     return 0;
 }
