@@ -1,7 +1,7 @@
-name: Test cache-aware x86 detail and selected public records against original scan on full PE32 and SIMD ELF programs
+name: Time the current public entry and live-detail contract against verified full PE32 and SIMD records
 on:
   push:
-    branches: [codex/public-selected-programs]
+    branches: [codex/public-record-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-selected-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-record-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -17,7 +17,7 @@ w=Path(tempfile.mkdtemp());project=w/'project';build=w/'build';ad=w/'adapter'
 try:
     assert get('git','-C',base,'rev-parse','HEAD').strip()==m['checkout_commit'] and get('git','-C',base,'write-tree').strip()==m['checkout_tree']
     assert get('git','-C',root,'rev-parse','HEAD').strip()==dev
-    assert q==rd(r/'source.json')['base'] and q['commit']==m['base_commit']
+    assert rd(r/'source.json')['base']['from_tree']==q['tree'] and q['commit']==m['base_commit']
     assert get('git','-C',root,'rev-parse',dev+':third_party/capstone').strip()==m['checkout_commit']
     patch=r/'source-parent.patch';assert sha(patch)==m['source_patch_sha256']
     if patch.stat().st_size:run('git','-C',base,'apply','--index',patch)
