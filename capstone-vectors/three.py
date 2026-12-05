@@ -23,13 +23,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==node['tree']
         original=sha(lib);cmd,=[q for q in rd(build/'compile_commands.json') if Path(q['file']).name=='cs.c'];args=shlex.split(cmd['command'])
         settings=rd(build/'compile_commands.json')
-        active=sorted(Path(v['file']).name for v in settings if '-DX86_PUBLIC_MIXED_OUTPUT' in v['command'])
-        assert active==(['X86DisassemblerDecoder.c','X86PublicOutput.c'] if tag=='records' else []),active
+        active=sorted(Path(v['file']).name for v in settings if '-DX86_PRINTER_DETAIL_MODE' in v['command'])
+        assert active==(['X86ATTInstPrinter.c','X86IntelInstPrinter.c','X86Mapping.c','cs.c'] if tag=='records' else []),active
         objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
         if tag=='entry':context=objs
         if tag=='records':
             delta=sorted(n for n in set(objs)|set(context) if objs.get(n)!=context.get(n))
-            assert delta==['X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o'],delta
+            assert objs.keys()==context.keys() and {'cs.c.o','X86Mapping.c.o','X86IntelInstPrinter.c.o','X86ATTInstPrinter.c.o'}<=set(delta),delta
             save('dispatch-objects',delta)
         import io
         from elftools.elf.elffile import ELFFile
@@ -76,7 +76,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                         rows[name+'/'+str(mode)+'/'+eng]=vals
                     a,b=[rows[name+'/'+str(mode)+'/'+e] for e in ('public','private')]
                     assert a[:4]==b[:4]
-                    if tag=='records':assert a[4]==b[4]<counts['base'][name+'/'+str(mode)+'/public'][4]
+                    if tag=='records':assert a[4]==counts['entry'][name+'/'+str(mode)+'/public'][4] and b[4]==counts['entry'][name+'/'+str(mode)+'/private'][4]
             counts[tag]=rows;save('counts',counts)
         finally:
             run('git','-C',base,'checkout-index','--force','--index','--','cs.c')

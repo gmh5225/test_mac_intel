@@ -1,7 +1,7 @@
-name: Measure public output selection on the existing non-scan edge with callback-observable storage on complete PE and SIMD programs
+name: Test one printer detail decision for standard hooks with live fallback for user callbacks in complete PE32 and SIMD programs
 on:
   push:
-    branches: [codex/public-cold-edge-programs]
+    branches: [codex/printer-detail-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-cold-edge-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: printer-detail-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

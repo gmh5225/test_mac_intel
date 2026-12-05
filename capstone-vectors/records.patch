@@ -1,126 +1,532 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 724cfb882cba1228c99f0835db15f8ca52edd2c7..0176ca0b31bf20f2a52d81e8f581d922067d8631 100644
+index 724cfb882cba1228c99f0835db15f8ca52edd2c7..61c674c59d667505e1a647a262b0b627cad34e15 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1218,6 +1218,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1218,6 +1218,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          endif()
          set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
 +        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND NOT CAPSTONE_X86_ATT_DISABLE)
-+            set(capstone_public_native_output ON)
-+            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
-+                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_MIXED_OUTPUT>")
-+            set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ATT_FROM_TEXT>")
++            set_property(SOURCE cs.c arch/X86/X86Mapping.c arch/X86/X86IntelInstPrinter.c
++                arch/X86/X86ATTInstPrinter.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PRINTER_DETAIL_MODE>")
 +        endif()
          # Two-register 0F output improves PE32 on the mixed Linux x86-64 build.
          set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ESCAPED_GPR_OUTPUT>")
-@@ -1313,6 +1320,13 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
-     endif()
-     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
-+    if(capstone_public_native_output)
-+        target_sources(capstone_x86_native PRIVATE "$<$<CONFIG:Release>:arch/X86/X86PublicOutput.c>")
-+        target_sources(capstone INTERFACE
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
-+    endif()
-     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
-     if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
-        (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index 4a7b8218ae016f601a0aab679d23a8ed7598caef..1cda2ff75fe4ed4041dfad68cb8462500fe02482 100644
---- a/arch/X86/X86Disassembler.h
-+++ b/arch/X86/X86Disassembler.h
-@@ -53,6 +53,12 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
- #endif
- #endif
+diff --git a/MCInst.h b/MCInst.h
+index 53f53effe1add560ca2e9af5d177bd3ef201c3ba..20ec57852c1baab61cd5dc7f8f4491aae7dfe3d0 100644
+--- a/MCInst.h
++++ b/MCInst.h
+@@ -154,6 +154,7 @@ struct MCInst {
+ 	uint64_t address; // address of this insn
+ 	cs_struct *csh; // save the main csh
+ 	uint8_t x86opsize; // opsize for [mem] operand
++	uint8_t x86_printer_detail; // x86 operand printer detail mode
  
-+
-+
-+#ifdef X86_PUBLIC_MIXED_OUTPUT
-+#define CAPSTONE_X86_PUBLIC_OUTPUT
-+#endif
-+
- #if (defined(CAPSTONE_STATIC_X86_READERS) || defined(CAPSTONE_SHARED_X86_READERS)) && \
-     defined(CAPSTONE_USE_SYS_DYN_MEM) && \
- 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..781baadad10dd19e68d291e2c1143e1e54123898 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3753,6 +3753,11 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- 					  cs_insn *insn, uint16_t *insn_size,
- 					  bool batch);
+ 	// These flags could be used to pass some info from one target subcomponent
+ 	// to another, for example, from disassembler to asm printer. The values of
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 808f3764d0bb712dbf0dc7c203ecf124fa4880a2..c265141bb4e19d1cf22cbeeeaf8e3bf7961e6f81 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -66,7 +66,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O);
  
-+#ifdef X86_PUBLIC_MIXED_OUTPUT
-+/* Pure scans cannot request detail. The existing non-scan edge owns the
-+ * missing-storage check before it selects the record decoder. */
-+#define CS_LOCAL_DETAIL_IN_OUTPUT
-+#endif
- #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
- #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
- #elif defined(CS_X86_SHARED_ITERATOR)
-diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
-index 82f7e7c835e197c240adc58a776543f810f1a803..4c88d77ed2076f1d7400e63f0a19f9ccc3ca91cb 100644
---- a/arch/X86/X86PublicOutput.c
-+++ b/arch/X86/X86PublicOutput.c
-@@ -13,6 +13,18 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
- 					    cs_insn *insn, uint16_t *length,
- 					    bool batch)
+ static void set_mem_access(MCInst *MI, bool status)
  {
-+#ifdef X86_PUBLIC_MIXED_OUTPUT
-+	if (CS_DECODE_UNLIKELY(handle->detail_opt && !insn->detail)) {
-+		if (handle->arch != CS_ARCH_X86)
-+			return cs_decode_with_local_detail(handle, code, size, insn, length);
-+		return cs_decode_full_insn(handle, code, size, insn, length, batch);
-+	}
-+	/* Other architectures and syntax modes use their normal decoder. */
-+	if (handle->arch != CS_ARCH_X86 || !code ||
-+	    (handle->syntax != CS_OPT_SYNTAX_INTEL &&
-+	     handle->syntax != CS_OPT_SYNTAX_DEFAULT))
-+		return cs_decode_full_insn(handle, code, size, insn, length, batch);
-+#endif
- #ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
- 	/* The outer iterator owns detail visibility, skipdata and cursor updates.
- 	 * Its fixed text path only needs the decoded record and its length. */
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..ddf143868d4ad1d288ce8bbea82d48c532bf5835 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -285,6 +285,11 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
- 	if (handle && handle->arch == CS_ARCH_X86 &&
- 	    handle->mode == CS_MODE_64 && !handle->no_text)
- 		return cs_disasm_iter_core(ud, code, size, address, insn);
-+#ifdef X86_I386_ATT_FROM_TEXT
-+	if (handle && handle->arch == CS_ARCH_X86 && handle->mode == CS_MODE_32 &&
-+	    !handle->no_text && handle->syntax == CS_OPT_SYNTAX_ATT)
-+		return cs_disasm_iter(ud, code, size, address, insn);
-+#endif
- #endif
- 	return X86_disasmIter32(ud, code, size, address, insn);
- }
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index b022edd2f759f1a7fef677eb6efa60f58bc5bece..713d0b17fa8df7184116ddd40659ebbff0f2764a 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -232,13 +232,16 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
- 	insn->op_str[0] = '\0';
- #endif
+-	if (!detail_is_set(MI))
++	if (!X86_collectsPrinterDetail(MI))
+ 		return;
  
-+#ifndef CS_LOCAL_DETAIL_IN_OUTPUT
- 	/* The x86 decoder accepts an unbacked record and a live option. Its
- 	 * formatter callbacks can inspect the public record during printing. */
- 	if (CS_DECODE_UNLIKELY(handle->detail_opt && !insn->detail) &&
- 	    handle->arch != CS_ARCH_X86) {
- 		r = cs_decode_with_local_detail(handle, *code, *size, insn,
- 						&insn_size);
--	} else {
-+	} else
+ 	MI->csh->doing_mem = status;
+@@ -350,7 +350,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
+ 	MCOperand *SegReg;
+ 	int reg;
+ 
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+ 
+ 		MI->flat_insn->detail->x86
+@@ -389,7 +389,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
+ 		_printOperand(MI, Op + 1, O);
+ 		SStream_concat0(O, ":");
+ 
+-		if (detail_is_set(MI)) {
++		if (X86_collectsPrinterDetail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.segment = X86_register_map(reg);
+@@ -407,7 +407,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
+ 
+ static void printDstIdx(MCInst *MI, unsigned Op, SStream *O)
+ {
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+ 
+ 		MI->flat_insn->detail->x86
+@@ -442,7 +442,7 @@ static void printDstIdx(MCInst *MI, unsigned Op, SStream *O)
+ 	// DI accesses are always ES-based on non-64bit mode
+ 	if (!(x86_has_feature(MI->csh->mode, CS_MODE_64))) {
+ 		SStream_concat0(O, "%es:(");
+-		if (detail_is_set(MI)) {
++		if (X86_collectsPrinterDetail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.segment = X86_REG_ES;
+@@ -512,7 +512,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 	MCOperand *SegReg = MCInst_getOperand(MI, Op + 1);
+ 	int reg;
+ 
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+ 
+ 		MI->flat_insn->detail->x86
+@@ -550,7 +550,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 		_printOperand(MI, Op + 1, O);
+ 		SStream_concat0(O, ":");
+ 
+-		if (detail_is_set(MI)) {
++		if (X86_collectsPrinterDetail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.segment = X86_register_map(reg);
+@@ -559,7 +559,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 
+ 	if (MCOperand_isImm(DispSpec)) {
+ 		int64_t imm = MCOperand_getImm(DispSpec);
+-		if (detail_is_set(MI))
++		if (X86_collectsPrinterDetail(MI))
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.disp = imm;
+@@ -576,7 +576,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 		}
+ 	}
+ 
+-	if (detail_is_set(MI))
++	if (X86_collectsPrinterDetail(MI))
+ 		MI->flat_insn->detail->x86.op_count++;
+ }
+ 
+@@ -589,7 +589,7 @@ static void printU8Imm(MCInst *MI, unsigned Op, SStream *O)
+ 	else
+ 		SStream_concat(O, "$%" PRIu8, val);
+ 
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+ 			.type = X86_OP_IMM;
+@@ -647,7 +647,7 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
+ 			else
+ 				SStream_concat(O, "%" PRIu64, imm);
+ 		}
+-		if (detail_is_set(MI)) {
++		if (X86_collectsPrinterDetail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.type = X86_OP_IMM;
+@@ -666,7 +666,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 	if (MCOperand_isReg(Op)) {
+ 		unsigned int reg = MCOperand_getReg(Op);
+ 		printRegName(O, reg);
+-		if (detail_is_set(MI)) {
++		if (X86_collectsPrinterDetail(MI)) {
+ 			if (MI->csh->doing_mem) {
+ 				MI->flat_insn->detail->x86
+ 					.operands[MI->flat_insn->detail->x86
+@@ -819,7 +819,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 			break;
+ 		}
+ 
+-		if (detail_is_set(MI)) {
++		if (X86_collectsPrinterDetail(MI)) {
+ 			if (MI->csh->doing_mem) {
+ 				MI->flat_insn->detail->x86
+ 					.operands[MI->flat_insn->detail->x86
+@@ -876,7 +876,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 	int segreg;
+ 	int64_t DispVal = 1;
+ 
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+ 
+ 		MI->flat_insn->detail->x86
+@@ -917,7 +917,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 		_printOperand(MI, Op + X86_AddrSegmentReg, O);
+ 		SStream_concat0(O, ":");
+ 
+-		if (detail_is_set(MI)) {
++		if (X86_collectsPrinterDetail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.segment = X86_register_map(segreg);
+@@ -926,7 +926,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 
+ 	if (MCOperand_isImm(DispSpec)) {
+ 		DispVal = MCOperand_getImm(DispSpec);
+-		if (detail_is_set(MI))
++		if (X86_collectsPrinterDetail(MI))
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.disp = DispVal;
+@@ -965,7 +965,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 			_printOperand(MI, Op + X86_AddrIndexReg, O);
+ 			ScaleVal = MCOperand_getImm(
+ 				MCInst_getOperand(MI, Op + X86_AddrScaleAmt));
+-			if (detail_is_set(MI))
++			if (X86_collectsPrinterDetail(MI))
+ 				MI->flat_insn->detail->x86
+ 					.operands[MI->flat_insn->detail->x86
+ 							  .op_count]
+@@ -981,7 +981,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 			SStream_concat0(O, "0");
+ 	}
+ 
+-	if (detail_is_set(MI))
++	if (X86_collectsPrinterDetail(MI))
+ 		MI->flat_insn->detail->x86.op_count++;
+ }
+ 
+@@ -1064,6 +1064,9 @@ static void printRegName(SStream *OS, unsigned RegNo)
+ 
+ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+ {
++#ifdef X86_PRINTER_DETAIL_MODE
++	X86_selectPrinterDetail(MI);
 +#endif
-+	{
- #ifdef CS_PUBLIC_ITER_SELECT
- 	switch (handle->iter_record) {
- 	case CS_ITER_SCAN:
+ 	x86_reg reg, reg2;
+ 	enum cs_ac_type access1, access2;
+ 	int i;
+@@ -1139,7 +1142,7 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+ 		}
+ 	}
+ 
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE] = { 0 };
+ 
+ 		// some instructions need to supply immediate 1 in the first op
+diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
+index cd6956705a1ba3d51949db09dfdc8974dac2ba69..f56216729511e8ffaf26e4117556f33f333c4149 100644
+--- a/arch/X86/X86IntelInstPrinter.c
++++ b/arch/X86/X86IntelInstPrinter.c
+@@ -72,7 +72,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O);
+ 
+ static void set_mem_access(MCInst *MI, bool status)
+ {
+-	if (!detail_is_set(MI))
++	if (!X86_collectsPrinterDetail(MI))
+ 		return;
+ 
+ 	MI->csh->doing_mem = status;
+@@ -507,7 +507,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
+ 	MCOperand *SegReg;
+ 	int reg;
+ 
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+ 			.type = X86_OP_MEM;
+@@ -541,7 +541,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
+ 	// If this has a segment register, print it.
+ 	if (reg) {
+ 		_printOperand(MI, Op + 1, O);
+-		if (detail_is_set(MI)) {
++		if (X86_collectsPrinterDetail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.segment = X86_register_map(reg);
+@@ -558,7 +558,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
+ 
+ static void printDstIdx(MCInst *MI, unsigned Op, SStream *O)
+ {
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+ 			.type = X86_OP_MEM;
+@@ -589,7 +589,7 @@ static void printDstIdx(MCInst *MI, unsigned Op, SStream *O)
+ 	// DI accesses are always ES-based on non-64bit mode
+ 	if (!(x86_has_feature(MI->csh->mode, CS_MODE_64))) {
+ 		SStream_concat0(O, "es:[");
+-		if (detail_is_set(MI)) {
++		if (X86_collectsPrinterDetail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.segment = X86_REG_ES;
+@@ -673,7 +673,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 	MCOperand *SegReg = MCInst_getOperand(MI, Op + 1);
+ 	int reg;
+ 
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+ 			.type = X86_OP_MEM;
+@@ -706,7 +706,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 	if (reg) {
+ 		_printOperand(MI, Op + 1, O);
+ 		SStream_concat0(O, ":");
+-		if (detail_is_set(MI)) {
++		if (X86_collectsPrinterDetail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.segment = X86_register_map(reg);
+@@ -717,7 +717,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 
+ 	if (MCOperand_isImm(DispSpec)) {
+ 		int64_t imm = MCOperand_getImm(DispSpec);
+-		if (detail_is_set(MI))
++		if (X86_collectsPrinterDetail(MI))
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.disp = imm;
+@@ -733,7 +733,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 
+ 	SStream_concat0(O, "]");
+ 
+-	if (detail_is_set(MI))
++	if (X86_collectsPrinterDetail(MI))
+ 		MI->flat_insn->detail->x86.op_count++;
+ 
+ 	if (MI->op1_size == 0)
+@@ -746,7 +746,7 @@ static void printU8Imm(MCInst *MI, unsigned Op, SStream *O)
+ 
+ 	printImm(MI, O, val, true);
+ 
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+ 			.type = X86_OP_IMM;
+@@ -821,6 +821,9 @@ void X86_Intel_printInstructionGeneral(MCInst *MI, SStream *O)
+ 
+ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
+ {
++#ifdef X86_PRINTER_DETAIL_MODE
++	X86_selectPrinterDetail(MI);
++#endif
+ 	x86_reg reg = X86_REG_INVALID, reg2;
+ 	enum cs_ac_type access1, access2;
+ 
+@@ -857,7 +860,7 @@ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
+ 			printInstruction(MI, O);
+ 	}
+ 
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ #ifndef CAPSTONE_DIET
+ 		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE] = { 0 };
+ #endif
+@@ -938,7 +941,7 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
+ 
+ 		printImm(MI, O, imm, true);
+ 
+-		if (detail_is_set(MI)) {
++		if (X86_collectsPrinterDetail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.type = X86_OP_IMM;
+@@ -984,7 +987,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 		unsigned int reg = MCOperand_getReg(Op);
+ 
+ 		printRegName(O, reg);
+-		if (detail_is_set(MI)) {
++		if (X86_collectsPrinterDetail(MI)) {
+ 			if (MI->csh->doing_mem) {
+ 				MI->flat_insn->detail->x86
+ 					.operands[MI->flat_insn->detail->x86
+@@ -1083,7 +1086,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 			break;
+ 		}
+ 
+-		if (detail_is_set(MI)) {
++		if (X86_collectsPrinterDetail(MI)) {
+ 			if (MI->csh->doing_mem) {
+ 				MI->flat_insn->detail->x86
+ 					.operands[MI->flat_insn->detail->x86
+@@ -1156,7 +1159,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 	MCOperand *SegReg = MCInst_getOperand(MI, Op + X86_AddrSegmentReg);
+ 	int reg;
+ 
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+ 			.type = X86_OP_MEM;
+@@ -1191,7 +1194,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 	reg = MCOperand_getReg(SegReg);
+ 	if (reg) {
+ 		_printOperand(MI, Op + X86_AddrSegmentReg, O);
+-		if (detail_is_set(MI)) {
++		if (X86_collectsPrinterDetail(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.segment = X86_register_map(reg);
+@@ -1218,7 +1221,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 
+ 	if (MCOperand_isImm(DispSpec)) {
+ 		int64_t DispVal = MCOperand_getImm(DispSpec);
+-		if (detail_is_set(MI))
++		if (X86_collectsPrinterDetail(MI))
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.disp = DispVal;
+@@ -1255,7 +1258,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 
+ 	SStream_concat0(O, "]");
+ 
+-	if (detail_is_set(MI))
++	if (X86_collectsPrinterDetail(MI))
+ 		MI->flat_insn->detail->x86.op_count++;
+ 
+ 	if (MI->op1_size == 0)
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index d63769b5137665394ad88126a659c3a0fb938c1e..c73d702b67484736a55d7101e45b561bbe0791cf 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -11839,7 +11839,7 @@ bool X86_lockrep(MCInst *MI, SStream *O)
+ 
+ void op_addReg(MCInst *MI, int reg)
+ {
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+ 			.type = X86_OP_REG;
+@@ -11858,7 +11858,7 @@ void op_addReg(MCInst *MI, int reg)
+ 
+ void op_addImm(MCInst *MI, int v)
+ {
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+ 			.type = X86_OP_IMM;
+@@ -11890,28 +11890,28 @@ void op_addImm(MCInst *MI, int v)
+ 
+ void op_addXopCC(MCInst *MI, int v)
+ {
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		MI->flat_insn->detail->x86.xop_cc = v;
+ 	}
+ }
+ 
+ void op_addSseCC(MCInst *MI, int v)
+ {
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		MI->flat_insn->detail->x86.sse_cc = v;
+ 	}
+ }
+ 
+ void op_addAvxCC(MCInst *MI, int v)
+ {
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		MI->flat_insn->detail->x86.avx_cc = v;
+ 	}
+ }
+ 
+ void op_addAvxRoundingMode(MCInst *MI, int v)
+ {
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		MI->flat_insn->detail->x86.avx_rm = v;
+ 	}
+ }
+@@ -11919,7 +11919,7 @@ void op_addAvxRoundingMode(MCInst *MI, int v)
+ // below functions supply details to X86GenAsmWriter*.inc
+ void op_addAvxZeroOpmask(MCInst *MI)
+ {
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		// link with the previous operand
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count - 1]
+@@ -11929,14 +11929,14 @@ void op_addAvxZeroOpmask(MCInst *MI)
+ 
+ void op_addAvxSae(MCInst *MI)
+ {
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		MI->flat_insn->detail->x86.avx_sae = true;
+ 	}
+ }
+ 
+ void op_addAvxBroadcast(MCInst *MI, x86_avx_bcast v)
+ {
+-	if (detail_is_set(MI)) {
++	if (X86_collectsPrinterDetail(MI)) {
+ 		// link with the previous operand
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count - 1]
+diff --git a/arch/X86/X86Mapping.h b/arch/X86/X86Mapping.h
+index 380faa79b4995be78c747905850b1c025fcb81e3..1270953dc65cc28b006bd6aa2c62760aae612129 100644
+--- a/arch/X86/X86Mapping.h
++++ b/arch/X86/X86Mapping.h
+@@ -6,6 +6,30 @@
+ 
+ #include "capstone/capstone.h"
+ #include "../../cs_priv.h"
++#include "../../Mapping.h"
++
++#ifdef X86_PRINTER_DETAIL_MODE
++extern CAPSTONE_INTERNAL bool cs_x86_custom_output_hooks;
++enum { X86_PRINTER_DETAIL_LIVE = 2 };
++
++/* A user callback can replace storage or change the handle option between
++ * operands. With the built-in hooks both are constant while printing. */
++static inline void X86_selectPrinterDetail(MCInst *MI)
++{
++	MI->x86_printer_detail = cs_x86_custom_output_hooks ?
++		X86_PRINTER_DETAIL_LIVE : (uint8_t)detail_is_set(MI);
++}
++#endif
++
++static inline bool X86_collectsPrinterDetail(const MCInst *MI)
++{
++#ifdef X86_PRINTER_DETAIL_MODE
++	if (MI->x86_printer_detail != X86_PRINTER_DETAIL_LIVE)
++		return MI->x86_printer_detail != 0;
++#endif
++	return detail_is_set(MI);
++}
++
+ 
+ // map instruction to its characteristics
+ typedef struct insn_map_x86 {
+diff --git a/cs.c b/cs.c
+index c630f33721008d88d9b3447dfc1071e96e84bb13..1cd908319d2e4822edcc85fcd21bece01a52a0db 100644
+--- a/cs.c
++++ b/cs.c
+@@ -521,6 +521,9 @@ static const uint32_t all_arch = 0
+ #if defined(CAPSTONE_USE_SYS_DYN_MEM)
+ #if !defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE)
+ // default
++#ifdef X86_PRINTER_DETAIL_MODE
++CAPSTONE_INTERNAL bool cs_x86_custom_output_hooks;
++#endif
+ cs_malloc_t cs_mem_malloc = malloc;
+ cs_calloc_t cs_mem_calloc = calloc;
+ cs_realloc_t cs_mem_realloc = realloc;
+@@ -1446,6 +1449,12 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
+ 		cs_mem_realloc = mem->realloc;
+ 		cs_mem_free = mem->free;
+ 		cs_vsnprintf = mem->vsnprintf;
++#ifdef X86_PRINTER_DETAIL_MODE
++		cs_x86_custom_output_hooks =
++			mem->vsnprintf != cs_default_vsnprintf ||
++			mem->malloc != malloc || mem->calloc != calloc ||
++			mem->realloc != realloc || mem->free != free;
++#endif
+ 
+ 		return cs_mem_is_setup() ? CS_ERR_OK : CS_ERR_MEMSETUP;
+ 	}
