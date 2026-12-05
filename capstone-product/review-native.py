@@ -29,7 +29,7 @@ for h in sorted((p/'native').iterdir()):
             sections=rd(h/('layout-reference-'+tag+'.json'))['sections']
             assert not (set(sections)&alien),(h,tag,set(sections)&alien)
     delta=rd(h/'dispatch-objects.json');q['dispatch_objects']=delta
-    assert delta==(['X86I386PackedMemory.c.o'] if q['isa']=='x86_64' else [])
+    assert delta==(['X86I386PackedMemory.c.o','X86MemoryFallback32.c.o'] if q['isa']=='x86_64' else [])
     assert all(inputs[name]==ref['text_sha256'] for name,ref in rd(p/'arm-kernels.json')['kernels'].items())
     assert all(inputs[name]==ref['text'] for name,ref in rd(p/'ppc-inputs.json').items())
     fast={tag:rd(h/('riscv-tests-'+tag+'.json')) for tag in stages}

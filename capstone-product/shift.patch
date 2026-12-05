@@ -25,6 +25,96 @@ index 5d30a39dab25f1699d4f5abaf92bde2db9348d86..8ed02b058b4bbfa1fa322f602afa2c05
      target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
      set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
      if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
+diff --git a/arch/PowerPC/PPCAliasNameLookup.h b/arch/PowerPC/PPCAliasNameLookup.h
+index 31734b53822bd896c6504b504d990f9fb60b1108..c2911bfe46bf360171679dadf6601290b49754d7 100644
+--- a/arch/PowerPC/PPCAliasNameLookup.h
++++ b/arch/PowerPC/PPCAliasNameLookup.h
+@@ -9,32 +9,30 @@
+ /* This lookup uses the PowerPC name map only. Keep its loop out of the
+  * shared ELF instruction decoder and alias lookup sections. */
+ __attribute__((noinline, minsize, section(".cs_ppc_alias_text")))
+-void PPC_setAliasId(MCInst *MI, const SStream *O,
+-		    const ppc_alias_name *names, unsigned mask)
++void PPC_setPrintedAliasId(MCInst *MI, const SStream *O,
++			   const ppc_alias_name *names, unsigned mask)
+ {
+ 	unsigned id = 0;
+-	if (MCInst_isAlias(MI)) {
+-		const char *name = O->buffer;
+-		while (is_blank_char(*name))
+-			++name;
+-		size_t length = 0;
+-		unsigned hash = 0;
+-		while (length < 15 && !char_ends_mnem(name[length], CS_ARCH_PPC)) {
+-			hash = hash * 33 + (unsigned char)name[length];
+-			++length;
+-		}
+-		for (unsigned index = names[hash & mask].first; index;) {
+-			const ppc_alias_name *entry = &names[index - 1];
+-			size_t matched = 0;
+-			while (matched < length &&
+-			       entry->name[matched] == name[matched])
+-				++matched;
+-			if (matched == length && !entry->name[matched]) {
+-				id = entry->id;
+-				break;
+-			}
+-			index = entry->next;
++	const char *name = O->buffer;
++	while (is_blank_char(*name))
++		++name;
++	size_t length = 0;
++	unsigned hash = 0;
++	while (length < 15 && !char_ends_mnem(name[length], CS_ARCH_PPC)) {
++		hash = hash * 33 + (unsigned char)name[length];
++		++length;
++	}
++	for (unsigned index = names[hash & mask].first; index;) {
++		const ppc_alias_name *entry = &names[index - 1];
++		size_t matched = 0;
++		while (matched < length &&
++		       entry->name[matched] == name[matched])
++			++matched;
++		if (matched == length && !entry->name[matched]) {
++			id = entry->id;
++			break;
+ 		}
++		index = entry->next;
+ 	}
+ 	MI->flat_insn->alias_id = id;
+ }
+diff --git a/arch/PowerPC/PPCMapping.h b/arch/PowerPC/PPCMapping.h
+index c99abd275262375a126a938ea96693269cbed6fc..b4123558e0ff17c0c45ef9342675b5b0d7eb6e8d 100644
+--- a/arch/PowerPC/PPCMapping.h
++++ b/arch/PowerPC/PPCMapping.h
+@@ -17,6 +17,7 @@ typedef enum {
+ 	!defined(CAPSTONE_DIET) && UINTPTR_MAX == UINT64_MAX && \
+ 	(defined(CAPSTONE_HAS_AARCH64) || defined(CAPSTONE_HAS_MIPS))
+ #define PPC_INDEXED_ALIAS_NAMES
++#include "../../MCInst.h"
+ /* The two chain links fit between the ID and pointer of the 64-bit name map. */
+ typedef struct {
+ 	unsigned int id;
+@@ -25,8 +26,17 @@ typedef struct {
+ 	const char *name;
+ } ppc_alias_name;
+ 
+-CAPSTONE_INTERNAL void PPC_setAliasId(MCInst *MI, const SStream *O,
+-				     const ppc_alias_name *names, unsigned mask);
++CAPSTONE_INTERNAL void PPC_setPrintedAliasId(MCInst *MI, const SStream *O,
++			   const ppc_alias_name *names, unsigned mask);
++
++static inline void PPC_setAliasId(MCInst *MI, const SStream *O,
++				  const ppc_alias_name *names, unsigned mask)
++{
++	if (MCInst_isAlias(MI))
++		PPC_setPrintedAliasId(MI, O, names, mask);
++	else
++		MI->flat_insn->alias_id = 0;
++}
+ #endif
+ 
+ void PPC_init_mri(MCRegisterInfo *MRI);
 diff --git a/arch/X86/X86GenI386LaneMemory.inc b/arch/X86/X86GenI386LaneMemory.inc
 new file mode 100644
 index 0000000000000000000000000000000000000000..1e97d28575d0a6395c4a480e74f087f2cb082a35
