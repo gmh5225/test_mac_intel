@@ -1,7 +1,7 @@
-name: Attribute scalar PE32 and JPEG VEX2 scans to the exact AArch64 iterator instructions before and after moving vector admission into the cold fallback
+name: Attribute native instruction counts and linked code placement across PowerPC, RISC-V, ARM, PE32 and vector scans and details
 on:
   push:
-    branches: [codex/cold-i386-vector-scan]
+    branches: [codex/cross-architecture-cost]
 permissions:
   contents: read
 jobs:
@@ -11,6 +11,7 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
+          - { host: ubuntu-24.04, cc: clang, replica: 1 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -56,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: cold-i386-vector-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: cross-architecture-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

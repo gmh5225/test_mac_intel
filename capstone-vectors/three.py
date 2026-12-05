@@ -24,7 +24,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         patch=r/(tag+'.patch');assert sha(patch.read_bytes())==v['sha256'] and get('git','-C',base,'write-tree')==v['from_tree'];run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==v['tree']
         run('cmake','--build',build,'--parallel','4','--target','capstone_static');exe=w/'public-cost';run('clang++','-O3','-std=c++17','-I',base/'include',f,lib,*flags,'-o',exe)
         assembly={}
-        for label in ['cs_disasm_iter','decodeScanResultFallback','decodePublicLegacyMiss']:
+        for label in ['cs_disasm_iter','decodeScanResultFallback','decodeLegacyScanMiss','PPC_getInstruction','PPC_LLVM_getInstruction','PPC_LLVM_printInstruction','RISCV_getInstruction','cs_decode_full_insn']:
             symbols=[line.split() for line in get('nm','-S','--defined-only',exe).splitlines() if line.split() and line.split()[-1].split('.')[0]==label]
             for word,size,kind,name in symbols:
                 text=get('objdump','--no-show-raw-insn','-d','--disassemble='+name,exe)
@@ -34,7 +34,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert 'cs_disasm_iter' in assembly
         save('assembly-'+tag,assembly)
         for key,(arch,path,address) in data.items():
-            modes=(0,) if key.startswith(('putty','jpeg')) else (0,1)
+            modes=(0,1,2)
             for mode in modes:
                 desc=key+'/'+str(mode);args=[exe,arch,path,str(mode),'1',str(address)];native=list(map(int,get(*args).split()))
                 dump=w/'route-cost';log=w/'valgrind.log';actual=list(map(int,get('valgrind','--quiet','--tool=callgrind','--instr-atstart=yes','--callgrind-out-file='+str(dump),'--log-file='+str(log),*args).split()))
@@ -58,5 +58,5 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 selected=sorted(([n,names.get(k,k).replace(str(w),'<build>')] for k,n in cost.items()),reverse=True)
                 stats[desc+'/'+tag]=dict(guest=total,per_record=round(total/(actual[2]+actual[3]),3),top=selected[:25],routes={name:n for n,name in selected if name in ('cs_disasm_iter','cs_decode_full_insn','X86_decodeSelectedFormat','X86_readPackedScanRecord')})
                 save('profile',stats);dump.unlink();pf.unlink()
-    assert len(stats)==44
+    assert len(stats)==105
     save('complete',dict(complete=True,source=spec,inputs=inputs,domains=domains))
