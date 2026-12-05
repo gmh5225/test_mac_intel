@@ -1,7 +1,7 @@
-name: Verify AT&T VEX register and immediate operand order through the public iterator on actual libmvec and JPEG AVX2 and compare to iced GAS
+name: Differentially verify combined AT&T VEX and scalar fixed records on real executables and identify remaining fallback operand forms against iced GAS
 on:
   push:
-    branches: [codex/att-vex-public-programs]
+    branches: [codex/combined-att-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-vex-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: combined-att-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

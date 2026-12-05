@@ -43,6 +43,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for key,params in [('domain',[])]+[(key,[f,ix,bits]) for key,(_,f,ix,bits) in data.items()]:
         v=list(map(int,get(eq,w/'entry.so',w/'records.so',*params).split()));assert len(v)==6 and v[0]>=v[1]>0 and v[2]>=v[3]>0 and v[4]>=v[5] and (key not in ('domain','libmvec-amd64','jpeg-avx2-i386') or v[5]>0)
         evidence[key]=dict(zip(('attempts','valid','calls','hits','vex_calls','vex_hits'),v));save('records',evidence)
+        if params:
+            miss=Path('att-misses.tsv');counts={line.split('\t')[0]:int(line.split('\t')[1]) for line in miss.read_text().splitlines()};miss.unlink();save('misses-'+key,dict(sorted(counts.items(),key=lambda item:-item[1])))
+
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});fixed=FixedProgram(w,'score',save);timings={}
     for key,(_,f,idx,bits) in data.items():
         for mode in (1,2):
