@@ -18,12 +18,12 @@ for h in (p/'native').iterdir():
     counts={k:rd(h/('probe-'+k+'.json')) for k in s}
     for a,b in [('base','entry'),('cursor','records')]:
         diff={k for k in ar[a]['objects'] if ar[a]['objects'][k]!=ar[b]['objects'][k]}
-        assert ar[a]['objects'].keys()==ar[b]['objects'].keys() and diff=={'X86MemoryFallback32.c.o','X86Sse64Output.c.o'},(a,b,diff)
+        assert ar[a]['objects'].keys()==ar[b]['objects'].keys() and diff=={'X86MemoryFallback32.c.o'},(a,b,diff)
         first,last=counts[a]['census'],counts[b]['census'];assert len(first)==len(last)==16
         for k,v in first.items():
             small=k.startswith('libjpeg-pe32-sse2/')
             assert v['signature']==last[k]['signature'] and v['total']==last[k]['total']
-            expected=(204 if small else 0) if '/intel/' in k and ('/private/' in k or a=='cursor') else 0
+            expected=(215 if small else 16) if '/intel/' in k and ('/private/' in k or a=='cursor') else 0
             assert v['full']-last[k]['full']==expected,(k,a,b,v['full'],last[k]['full'],expected)
     q['public_generic']={k:{row:t['full'] for row,t in v['census'].items() if '/capstone/' in row and row.endswith('/1')} for k,v in counts.items()}
     records=rd(h/'records.json');boundary=rd(h/'boundaries.json');assert all(records[k]==records['base'] and boundary[k]==boundary['base'] for k in s)
