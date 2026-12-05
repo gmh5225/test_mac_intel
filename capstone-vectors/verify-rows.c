@@ -1,6 +1,7 @@
 #include "arch/X86/X86InstPrinterCommon.h"
 #include "arch/X86/X86Mapping.h"
 #include "cs_priv.h"
+#include "utils.h"
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>

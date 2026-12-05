@@ -1,7 +1,7 @@
-name: Verify and benchmark AT&T detail rows encoded in unobserved printer fragments on real PE32
+name: Check canonical ordered access and benchmark projected AT&T details across four hosts
 on:
   push:
-    branches: [codex/att-access-library-hosts]
+    branches: [codex/att-access-four-hosts]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-access-library-hosts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-access-four-hosts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
