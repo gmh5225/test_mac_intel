@@ -1,7 +1,7 @@
-name: Measure real PE32 packed-memory dispatch after removing the 64-bit archive edge
+name: Measure isolated i386 SIMD addressing on real PE32 inputs with unchanged wide and public archive members
 on:
   push:
-    branches: [codex/pe32-linkage-hosts]
+    branches: [codex/isolated-indexed-hosts]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-linkage-hosts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: isolated-indexed-hosts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -48,6 +48,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             table='X86GenLegacyPackedMemory.inc'
             g=w/'gen';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools'/source,w/'canonical.a','-lm','-o',g)
             assert sp.check_output([g,option])==(base/'arch/X86'/table).read_bytes()
+            if tag=='records':
+                assert sp.check_output([g,'--i386-lane-memory'])==(base/'arch/X86/X86GenI386LaneMemory.inc').read_bytes()
+        unit=w/'simple-output-test'
+        run('clang','-std=c11','-O2','-I',base,'-I',base/'include',base/'tests/unit/x86_simple_output.c',lib,'-lm','-o',unit)
+        run(unit)
         from group_probe import collect
         save('probe-'+tag,collect(tag,base,build,lib,r,w,data,meta))
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
