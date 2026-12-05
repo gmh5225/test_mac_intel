@@ -28,7 +28,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         loops={}
         with (w/'profile').open('rb') as ef:
             elf=ELFFile(ef);tab=elf.get_section_by_name('.symtab')
-            for fn in ('scanBatch32','scanBatch64','readFirst32','readFirst64','X86_readPackedScanRecord','X86_readVectorScanRecord'):
+            for fn in ('scanBatch32','scanBatch64','readFirst32','readFirst64','X86_readPackedScanRecord','X86_readVectorScanRecord','decodeUnpackedIteratorScan','X86_decodeUnpackedScan','cs_disasm_iter'):
                 hits=tab.get_symbol_by_name(fn)
                 if not hits:continue
                 sym,=hits;body=get('objdump','-d','--disassemble='+fn,'--no-show-raw-insn',w/'profile')
@@ -37,20 +37,20 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert 'scanBatch32' in loops and 'scanBatch64' in loops
         save('loops-'+tag,loops)
         for key,(_,buf,index,bits) in data.items():
-            api='private'
-            for mode in ('0','1','2'):
+            mode='0'
+            for api in ('capstone','iced'):
                 dump=w/'callgrind';log=w/'valgrind.log';exe=[w/'profile',api,mode,'1',buf,index,bits]
                 native=list(map(int,get(*exe).split()))
                 val=list(map(int,get('valgrind','--quiet','--tool=callgrind','--instr-atstart=yes','--callgrind-out-file='+str(dump),'--log-file='+str(log),*exe).split()))
                 assert len(val)==len(native)==6 and val[2:]==native[2:]
-                key_mode=key+'/'+mode
+                key_mode=key+'/'+api
                 if key_mode not in domains:domains[key_mode]=val[2:]
                 assert domains[key_mode]==val[2:]
                 profile,=[f for f in w.glob('callgrind.*') if f.is_file() and 'measured decode' in f.read_text()[:4000]]
                 lines=profile.read_text().splitlines();counts={a.split(':')[0]:int(a.split()[1]) for a in lines if a.startswith(('summary:','totals:'))};summary=counts.get('totals',0);assert summary>0,(counts,lines[:20])
                 # A calls= directive attributes the next cost line to a callee.
                 # Count only self costs. Compressed names are shared by fn/cfn.
-                names={};costs=defaultdict(int);current='';arc=False
+                names={};costs=defaultdict(int);edges=defaultdict(int);callee='';current='';arc=False
                 positions=1
                 for line in lines:
                     if line.startswith('positions:'):positions=len(line.split())-1
@@ -61,6 +61,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                             name=match[1]
                             if match[2]:names[name]=match[2]
                         if line.startswith('fn='):current=name
+                        else:callee=name
+                    elif line.startswith('calls='):
+                        edges[callee]+=int(line.split('=',1)[1].split()[0]);arc=True
                     elif line.startswith(('calls=','jump=','jcnd=')):arc=True
                     elif re.match(r'^[0-9*+-]',line):
                         parts=line.split()
@@ -71,5 +74,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     import gzip
                     if not (r.parent/'evidence'/'profile-example.gz').exists():
                         (r.parent/'evidence'/'profile-example.gz').write_bytes(gzip.compress(profile.read_bytes()))
-                stats[key+'/'+mode+'/'+tag]=dict(guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
+                watch={'X86_readPackedScanRecord','decodeUnpackedIteratorScan','X86_decodeUnpackedScan','cs_disasm_iter','X86_getInstructionScanResult','readPrimary','readVex2Plan','addressBytes'}
+                calls={names.get(f,f):n for f,n in edges.items() if names.get(f,f) in watch}
+                stats[key+'/'+api+'/'+tag]=dict(calls=calls,guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
     save('complete',dict(complete=True,source=spec,profiles=len(stats),domains=domains))
