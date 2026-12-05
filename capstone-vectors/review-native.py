@@ -3,15 +3,15 @@ import json,statistics
 p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());s=rd(p/'source.json');r=rd(p/'native-run.json');assert r['conclusion']=='success'
 hosts={};tab={}
 for h in sorted((p/'native').iterdir()):
-    q=rd(h/'complete.json');cl=rd(h/'cleanup.json');tim=rd(h/'timings.json');maps=rd(h/'layouts.json');assert cl['removed'] and q['source']==s and q['workloads']==len(tim)==14 and q['complete']
+    q=rd(h/'complete.json');cl=rd(h/'cleanup.json');tim=rd(h/'timings.json');maps=rd(h/'layouts.json');assert cl['removed'] and q['source']==s and q['workloads']==len(tim)==8 and q['complete']
     hosts[h.name]=dict(q,cleanup=cl,placement={k:{m:v['symbols'] for m,v in z.items()} for k,z in maps.items()})
     for k,z in tim.items():
-        for l,t in [('base','entry'),('entry','records'),('base','records')]:
+        for l,t in [('base','code'),('data','both'),('base','data'),('code','both'),('base','both')]:
             med=[];dir=[]
             for a in ('','-copy'):
                 for b in ('','-copy'):
                     for clock in (0,1):
-                        q1=sorted(100*(i[l+a][clock]/i[t+b][clock]-1) for i in z['blocks']);assert len(q1)==19;med.append(statistics.median(q1));dir.append(1 if q1[4]>0 else -1 if q1[-5]<0 else 0)
+                        q1=sorted(100*(i[l+a][clock]/i[t+b][clock]-1) for i in z['blocks']);assert len(q1)==23;med.append(statistics.median(q1));dir.append(1 if q1[5]>0 else -1 if q1[-6]<0 else 0)
             tab.setdefault(l+'/'+t,{}).setdefault(k,{})[h.name]=dict(percent=round(statistics.median(med),3),direction=dir[0] if len(set(dir))==1 else 0)
 assert len(hosts)==2 and len({json.dumps(v['placement'],sort_keys=True) for v in hosts.values()})==1
 repeat={k:{label:[n for n,row in z.items() if all(v['direction']==sg for v in row.values())] for label,sg in [('gains',1),('losses',-1)]} for k,z in tab.items()}

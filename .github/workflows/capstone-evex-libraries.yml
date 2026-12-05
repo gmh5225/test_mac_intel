@@ -1,7 +1,7 @@
-name: Separate ELF placement from EVEX decoding using the released archive at matching function addresses
+name: Separate code and constant addresses in AT&T formatting with four links of one verified decoder archive
 on:
   push:
-    branches: [codex/evex-linked-placement]
+    branches: [codex/att-placement-factors]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: evex-linked-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-placement-factors-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
