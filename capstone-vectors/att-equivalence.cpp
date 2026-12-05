@@ -192,6 +192,32 @@ int main(int argc,char **argv) {
                             }
                         }
                 }
+                for(unsigned re=0;re<=(width==64?16u:0u);++re) {
+                    for(unsigned op:{0x68u,0x6au,0xb8u,0xb9u,0xbau,0xbbu,0xbcu,0xbdu,0xbeu,0xbfu}) {
+                        for(uint32_t v:{0u,9u,10u,127u,128u,255u,0x7fffffffu,0x80000000u,0xffffffffu}){
+                            unsigned at=0;if(re)bytes[at++]=0x3f+re;
+                            bytes[at++]=op;
+                            unsigned sz=op==0x6a?1:op>=0xb8&&re>=9?8:4;
+                            for(unsigned j=0;j<sz;++j)bytes[at+j]=j<4?(v>>(8*j)):0x5a;
+                            for(unsigned n=0;n<=at+sz;++n)guarded(n);
+                        }
+                    }
+                    for(unsigned op:{0x10u,0x11u,0x28u,0x29u,0x54u,0x57u,0x58u,0x59u,0x5cu,0x5eu}) {
+                        for(unsigned mr=0;mr<256;++mr){
+                            unsigned m=mr>>6,rm=mr&7;bool sib=m<3&&rm==4;
+                            for(unsigned ix:{0u,0x24u,0x58u,0x7du,0xffu}) {
+                                if(!sib&&ix)continue;
+                                unsigned at=0;if(re)bytes[at++]=0x3f+re;
+                                bytes[at++]=0x0f;bytes[at++]=op;bytes[at++]=mr;if(sib)bytes[at++]=ix;
+                                unsigned sz=m==1?1:m==2||(!m&&(rm==5||(sib&&(ix&7)==5)))?4:0;
+                                uint32_t v=ix==0?0x80u:0xffffffffu^(0x9e3779b9u*(mr+ix+1));
+                                for(unsigned j=0;j<sz;++j)bytes[at+j]=v>>(8*j);
+                                guarded(at+sz);
+                                if(!re||ix==0x24)for(unsigned n=0;n<at+sz;++n)guarded(n);
+                            }
+                        }
+                    }
+                }
                 if(munmap(mem,2*page))throw std::runtime_error("guard cleanup");
 
                 for(unsigned op=0;op<256;++op){
