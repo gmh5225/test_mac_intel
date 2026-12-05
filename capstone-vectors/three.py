@@ -26,17 +26,31 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='entry':reference=objs
         if tag=='records':
             changed=sorted(s for s in objs if objs[s]!=reference.get(s))
-            assert changed==['X86BatchScan.c.o'],changed
+            assert changed==['X86DisassemblerDecoder.c.o'],changed
         target=w/('score-'+tag);run('clang++',w/'controlled-driver.o',w/'control.o',lib,ice_lib,*flags,'-o',target);shutil.copyfile(target,w/(target.name+'-copy'))
         if tag!='base':
-            so=w/(tag+'.so');run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',so)
-            run('clang++','-std=c++17','-O2','-I',base/'include',r/'mask-census.cpp',lib,'-lm','-o',w/'census')
-            counts[tag]={k:list(map(int,get(w/'census',str(bits),f,idx).split())) for k,(_,f,idx,bits) in data.items()}
-    run('clang++','-std=c++17','-O2','-I',base/'include',r/'mask-domain.cpp','-ldl','-o',w/'guard')
-    checked=int(get(w/'guard',w/'entry.so',w/'records.so'));assert checked==13*256*256*16*2,checked
-    assert all(counts['entry'][k][:3]==v[:3] for k,v in counts['records'].items())
-    assert counts['records']['libmvec-amd64'][3]>counts['entry']['libmvec-amd64'][3]
-    save('census',counts)
+            run('clang','-O2','-I',base/'include','-c',r/'count-packed.c','-o',w/'count.o')
+            run('clang++',w/'controlled-driver.o',w/'control.o',w/'count.o',lib,ice_lib,*flags,'-Wl,--wrap,X86_readPackedScanRecord','-o',w/('count-'+tag))
+    from firmware_inputs import firmware
+    bios,spans,report=firmware(w,spec)
+    ref=rd(r/'firmware-reference.json')
+    assert all(report[k]==ref[k] for k in ('source','extents','code_bytes','code_sha256','extent_sha256','records')),(report,ref)
+    data['seabios16']=(0,bios,spans,'16');save('firmware',report)
+    trace={}
+    for key,(_,f,idx,bits) in data.items():
+        detail={}
+        for tag in ('entry','records'):
+            result=sp.run([w/('count-'+tag),'capstone','0','1',f,idx,str(bits)],check=True,text=True,capture_output=True)
+            v=list(map(int,result.stdout.split()));assert len(v)==6
+            detail[tag]=dict(calls=int(result.stderr.strip()),rows=v[2:])
+        assert detail['entry']['rows']==detail['records']['rows']
+        assert detail['entry']['calls']>0
+        if bits=='16':
+            assert detail['records']['calls']==0 and detail['entry']['calls']==2*sum(detail['entry']['rows'][:2]),(key,detail)
+        else:
+            assert detail['entry']['calls']==detail['records']['calls']
+        trace[key]=detail
+    save('packed-reader-edges',trace)
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});fixed=FixedProgram(w,'score',save);timings={}
     for key,(_,f,idx,bits) in data.items():
         for mode in (0,):
@@ -54,4 +68,4 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     v=pick(t,reps);assert v[2:]==truth[t];slot=z.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);slot[0]+=v[0];slot[1]+=v[1]
                 blocks.append(z)
             timings[key+'/'+str(mode)]=dict(reps=reps,blocks=blocks);save('timings',timings)
-    save('complete',dict(complete=True,source=spec,checked=checked,changed=changed,workloads=len(timings),iced=m['iced_revision']))
+    save('complete',dict(complete=True,source=spec,changed=changed,workloads=len(timings),iced=m['iced_revision']))
