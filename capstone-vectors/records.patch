@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 724cfb882cba1228c99f0835db15f8ca52edd2c7..0176ca0b31bf20f2a52d81e8f581d922067d8631 100644
+index 724cfb882cba1228c99f0835db15f8ca52edd2c7..2634ccebf8571fa034052be174e48d1d7c300cb7 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1218,6 +1218,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1218,6 +1218,14 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          endif()
          set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
@@ -10,13 +10,14 @@ index 724cfb882cba1228c99f0835db15f8ca52edd2c7..0176ca0b31bf20f2a52d81e8f581d922
 +            set(capstone_public_native_output ON)
 +            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
 +                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_MIXED_OUTPUT>")
-+            set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ATT_FROM_TEXT>")
++            set_property(SOURCE arch/X86/X86PublicOutput.c arch/X86/X86Sse64Output.c
++                arch/X86/X86Vex32Output.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_FIXED_OUTPUT>")
 +        endif()
          # Two-register 0F output improves PE32 on the mixed Linux x86-64 build.
          set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ESCAPED_GPR_OUTPUT>")
-@@ -1313,6 +1320,13 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+@@ -1313,6 +1321,13 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
              "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
      endif()
      target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
@@ -31,54 +32,37 @@ index 724cfb882cba1228c99f0835db15f8ca52edd2c7..0176ca0b31bf20f2a52d81e8f581d922
      if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
         (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
 diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index 4a7b8218ae016f601a0aab679d23a8ed7598caef..1cda2ff75fe4ed4041dfad68cb8462500fe02482 100644
+index 4a7b8218ae016f601a0aab679d23a8ed7598caef..87a6578c3f3fb29e6f0188710b5e4b9dec083316 100644
 --- a/arch/X86/X86Disassembler.h
 +++ b/arch/X86/X86Disassembler.h
-@@ -53,6 +53,12 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+@@ -53,6 +53,14 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
  #endif
  #endif
  
-+
-+
++/* The mixed static build links the 32- and 64-bit output readers. */
 +#ifdef X86_PUBLIC_MIXED_OUTPUT
 +#define CAPSTONE_X86_PUBLIC_OUTPUT
++#endif
++#ifdef X86_PUBLIC_FIXED_OUTPUT
++#define CAPSTONE_X86_DIRECT_PUBLIC_RECORD
 +#endif
 +
  #if (defined(CAPSTONE_STATIC_X86_READERS) || defined(CAPSTONE_SHARED_X86_READERS)) && \
      defined(CAPSTONE_USE_SYS_DYN_MEM) && \
  	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..781baadad10dd19e68d291e2c1143e1e54123898 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3753,6 +3753,11 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- 					  cs_insn *insn, uint16_t *insn_size,
- 					  bool batch);
- 
-+#ifdef X86_PUBLIC_MIXED_OUTPUT
-+/* Pure scans cannot request detail. The existing non-scan edge owns the
-+ * missing-storage check before it selects the record decoder. */
-+#define CS_LOCAL_DETAIL_IN_OUTPUT
-+#endif
- #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
- #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
- #elif defined(CS_X86_SHARED_ITERATOR)
 diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
-index 82f7e7c835e197c240adc58a776543f810f1a803..4c88d77ed2076f1d7400e63f0a19f9ccc3ca91cb 100644
+index 82f7e7c835e197c240adc58a776543f810f1a803..0ed4588a9004ad9ed3eff8910767edc7e8efe722 100644
 --- a/arch/X86/X86PublicOutput.c
 +++ b/arch/X86/X86PublicOutput.c
-@@ -13,6 +13,18 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+@@ -13,6 +13,15 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
  					    cs_insn *insn, uint16_t *length,
  					    bool batch)
  {
 +#ifdef X86_PUBLIC_MIXED_OUTPUT
-+	if (CS_DECODE_UNLIKELY(handle->detail_opt && !insn->detail)) {
-+		if (handle->arch != CS_ARCH_X86)
-+			return cs_decode_with_local_detail(handle, code, size, insn, length);
-+		return cs_decode_full_insn(handle, code, size, insn, length, batch);
-+	}
-+	/* Other architectures and syntax modes use their normal decoder. */
++	/* The public iterator owns cursor updates and hides disabled detail.
++	 * Each fixed reader fills one record or calls its full decoder. */
 +	if (handle->arch != CS_ARCH_X86 || !code ||
++	    (handle->detail_opt && !insn->detail) ||
 +	    (handle->syntax != CS_OPT_SYNTAX_INTEL &&
 +	     handle->syntax != CS_OPT_SYNTAX_DEFAULT))
 +		return cs_decode_full_insn(handle, code, size, insn, length, batch);
@@ -86,41 +70,3 @@ index 82f7e7c835e197c240adc58a776543f810f1a803..4c88d77ed2076f1d7400e63f0a19f9cc
  #ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
  	/* The outer iterator owns detail visibility, skipdata and cursor updates.
  	 * Its fixed text path only needs the decoded record and its length. */
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..ddf143868d4ad1d288ce8bbea82d48c532bf5835 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -285,6 +285,11 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
- 	if (handle && handle->arch == CS_ARCH_X86 &&
- 	    handle->mode == CS_MODE_64 && !handle->no_text)
- 		return cs_disasm_iter_core(ud, code, size, address, insn);
-+#ifdef X86_I386_ATT_FROM_TEXT
-+	if (handle && handle->arch == CS_ARCH_X86 && handle->mode == CS_MODE_32 &&
-+	    !handle->no_text && handle->syntax == CS_OPT_SYNTAX_ATT)
-+		return cs_disasm_iter(ud, code, size, address, insn);
-+#endif
- #endif
- 	return X86_disasmIter32(ud, code, size, address, insn);
- }
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index b022edd2f759f1a7fef677eb6efa60f58bc5bece..713d0b17fa8df7184116ddd40659ebbff0f2764a 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -232,13 +232,16 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
- 	insn->op_str[0] = '\0';
- #endif
- 
-+#ifndef CS_LOCAL_DETAIL_IN_OUTPUT
- 	/* The x86 decoder accepts an unbacked record and a live option. Its
- 	 * formatter callbacks can inspect the public record during printing. */
- 	if (CS_DECODE_UNLIKELY(handle->detail_opt && !insn->detail) &&
- 	    handle->arch != CS_ARCH_X86) {
- 		r = cs_decode_with_local_detail(handle, *code, *size, insn,
- 						&insn_size);
--	} else {
-+	} else
-+#endif
-+	{
- #ifdef CS_PUBLIC_ITER_SELECT
- 	switch (handle->iter_record) {
- 	case CS_ITER_SCAN:

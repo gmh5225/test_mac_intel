@@ -29,7 +29,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='entry':context=objs
         if tag=='records':
             delta=sorted(n for n in set(objs)|set(context) if objs.get(n)!=context.get(n))
-            assert delta==['X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o'],delta
+            assert delta==['X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'],delta
             save('dispatch-objects',delta)
         import io
         from elftools.elf.elffile import ELFFile

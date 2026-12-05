@@ -17,6 +17,10 @@ for h in sorted((p/'native').iterdir()):
     hosts[h.name]['callbacks']={t:rd(h/('callbacks-'+t+'.json')) for t in ('entry','records')}
     assert len(set(json.dumps(t,sort_keys=True) for t in hosts[h.name]['callbacks'].values()))==1
     hosts[h.name]['dispatch_objects']=rd(h/'dispatch-objects.json')
+    hosts[h.name]['scan_code']={t:rd(h/('scan-code-'+t+'.json')) for t in s}
+    hosts[h.name]['callbacks']={t:rd(h/('callbacks-'+t+'.json')) for t in ('entry','records')}
+    assert len(set(json.dumps(t,sort_keys=True) for t in hosts[h.name]['callbacks'].values()))==1
+    hosts[h.name]['dispatch_objects']=rd(h/'dispatch-objects.json')
     for k,z in tm.items():
         pairs=[('base/capstone','entry/capstone'),('base/private','entry/private'),('base/capstone','records/capstone'),('entry/capstone','records/capstone'),('entry/private','records/private'),('records/iced','records/capstone')]
         if not k.endswith('/0'):pairs.append(('records/fast','records/capstone'))
