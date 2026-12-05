@@ -37,6 +37,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         assert sha(lib)==rd(r/'expected-archives.json')[platform.machine()][tag]
         shutil.copyfile(lib,w/(tag+'.a'))
+        import shlex
+        cs,=[v for v in rd(build/'compile_commands.json') if Path(v['file']).name=='cs.c']
+        args=shlex.split(cs['command']);i=args.index('-o')+1
+        assert (Path(cs['directory'])/args[i]).read_bytes()==sp.check_output(['ar','p',lib,'cs.c.o'])
+        args[i]=str(w/('cs-'+tag+'.s'));args[args.index('-c')]='-S'
+        run(*args,cwd=cs['directory'])
     isa=platform.machine()
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     original={tag:w/(tag+'.a') for tag in ('base','entry')}
@@ -56,49 +62,90 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert all(v==(images['entry'] if name==obj else images['base'])[name] for name,v in objhash.items())
         original[tag]=ar
     from writer_layout import capture
-    other='reader' if isa=='x86_64' else 'options'
-    reference=rd(r/'prior-images.json')[isa]
-    natural={};programs={}
-    def link(archive,tag,*extra):
-        exe=w/('att-'+tag)
-        run('clang++',w/'att.o',archive,bins['att'],*flags,*extra,'-o',exe)
-        shutil.copy2(exe,w/(exe.name+'-copy'))
+    from elftools.elf.elffile import ELFFile
+    import io,re,shlex
+    assert isa=='aarch64'
+    refs=rd(r/'prior-images.json')[isa]
+    def extract(label,archive):
+        raw=sp.check_output(['ar','p',archive,'cs.c.o'])
+        elf=ELFFile(io.BytesIO(raw));text=elf.get_section_by_name('.text');index=elf.get_section_index('.text')
+        syms=sorted((sym['st_value'],sym.name,sym['st_size']) for sym in elf.get_section_by_name('.symtab').iter_symbols() if sym['st_shndx']==index and sym['st_info']['type']=='STT_FUNC' and sym['st_size'])
+        assert len(syms)==len({x[0] for x in syms}) and len(syms)>20
+        return dict(size=text['sh_size'],align=text['sh_addralign'],functions={n:[off,size] for off,n,size in syms})
+    def link(tag,archive):
+        exe=w/('att-'+tag);run('clang++',w/'att.o',archive,bins['att'],*flags,'-o',exe);shutil.copy2(exe,w/(exe.name+'-copy'))
         return capture(exe)
-    for tag,key in [('base','base'),('changed',other)]:
-        v=link(original[key],tag)
-        assert sha(original[key])==reference[key]['archive'] and v['file']==reference[key]['program']
-        natural[tag]=v;programs[tag]=v
-    anchor=natural['base' if isa=='x86_64' else 'changed']['sections']
-    def orphans(ss):
-        return {k:ss[k][:2] for k in sorted(ss,key=lambda n:ss[n][0]) if ss['.text'][0]<ss[k][0]<ss['.fini'][0]}
-    pinned=orphans(anchor);assert len(pinned)>=18 and all(k.startswith('.cs_') for k in pinned)
-    for tag,v in natural.items():
-        assert {k:x[1] for k,x in orphans(v['sections']).items()}=={k:x[1] for k,x in pinned.items()}
-        assert min(x[0] for x in pinned.values())>=sum(v['sections']['.text'][:2])
-    script=w/'pinned.lds'
-    script.write_text('SECTIONS {\n'+''.join('  %s 0x%x : { *(%s) }\n'%(k,x[0],k) for k,x in pinned.items())+'} INSERT BEFORE .fini;\n')
-    for tag,key in [('base','base'),('changed',other)]:
-        v=link(original[key],tag+'-fixed','-Wl,-T,'+str(script))
-        assert orphans(v['sections'])==pinned
-        programs[tag+'-fixed']=v
-    save('images',{t:{'file':v['file'],'sections':{k:x[:2] for k,x in v['sections'].items()},'functions':v['functions']} for t,v in programs.items()})
-    save('anchors',pinned)
+    orig={'base':original['base'],'changed':original['options']}
+    maps={k:extract(k,ar) for k,ar in orig.items()};save('object-map',maps)
+    programs={k:link(k,ar) for k,ar in orig.items()}
+    for k,old in [('base','base'),('changed','options')]:
+        assert programs[k]['file']==refs[old]['program'] and sha(orig[k])==refs[old]['archive']
+    funcs={t:v['functions'] for t,v in maps.items()}
+    common=[k for k in funcs['base'] if k in funcs['changed']]
+    assert common==[k for k in funcs['changed'] if k in funcs['base']]
+    tmp=w/'padded';tmp.mkdir();details={}
+    def position(tag,anchors,total,out):
+        asm=(w/('cs-'+('base' if tag=='base' else 'entry')+'.s')).read_text()
+        for name in common:
+            pattern=r'(?m)^'+re.escape(name)+r':'
+            asm,n=re.subn(pattern,lambda m:'\t.org '+str(anchors[name])+', 0\n'+m[0],asm)
+            assert n==1,(name,n)
+        asm+='\n\t.text\n\t.org '+str(total)+', 0\n'
+        f=tmp/(out+'.s');f.write_text(asm);obj=tmp/'cs.c.o'
+        proc=sp.run(['clang','-c',f,'-o',obj],capture_output=True,text=True)
+        if proc.returncode:
+            save('assembly-'+out,dict(diagnostic=proc.stderr[:2400]))
+            return None
+        ar=w/(out+'.a');shutil.copyfile(orig[tag],ar);run('ar','rD',ar,obj)
+        spec=extract(out,ar)
+        assert spec['size']==total and all(spec['functions'][name][0]==off for name,off in anchors.items())
+        assert all(spec['functions'][k][1]==v[1] for k,v in funcs[tag].items())
+        assert list(members(ar))==list(members(orig[tag]))
+        assert [n for n,digest in members(ar).items() if digest!=members_by_tag[tag][n]] in ([],['cs.c.o'])
+        return ar
+    members_by_tag={t:members(a) for t,a in orig.items()}
+    target={n:funcs['changed'][n][0] for n in common};total=maps['changed']['size']
+    left=position('base',target,total,'base-matched')
+    if left is not None:
+        strategy='match-natural-option-object'
+        staged={'base-matched':left,'changed-matched':orig['changed']}
+    else:
+        # A shrinking cold function can make the original positions overlap.
+        # Reserve the same slots for each pair, including gaps and alignment.
+        alignment=max(16,maps['base']['align'],maps['changed']['align'])
+        aligned=lambda v:(v+alignment-1)//alignment*alignment
+        target={};prior=None
+        for name in common:
+            if prior is None:target[name]=aligned(max(f[name][0] for f in funcs.values()))
+            else:target[name]=aligned(target[prior]+max(f[name][0]-f[prior][0] for f in funcs.values()))
+            prior=name
+        total=aligned(target[prior]+max(maps[t]['size']-f[prior][0] for t,f in funcs.items()))
+        strategy='common-aligned-slots'
+        staged={t+'-matched':position(t,target,total,t+'-matched') for t in orig}
+        assert all(staged.values())
+    for tag,ar in staged.items():programs[tag]=link(tag,ar)
+    save('strategy',dict(kind=strategy,anchors=target,size=total))
+    images={t:{k:v[k] for k in ('file','sections','functions')} for t,v in programs.items()}
+    save('images',images)
+    left,right=programs['base-matched'],programs['changed-matched']
+    for k in ('.text','.rodata','.cs_x86_att_register_text'):
+        assert left['sections'][k][:2]==right['sections'][k][:2],(k,left['sections'][k],right['sections'][k])
+    hot=['cs_disasm_iter','cs_decode_full_insn','X86_getInstruction','decodeInstructionFull','X86_ATT_printInst','X86_ATT_appendRegister','SStream_concat','printRegName']
+    for k in hot:
+        assert [[x[0],x[1],x[2]] for x in left['functions'][k]]==[[x[0],x[1],x[2]] for x in right['functions'][k]],k
+    save('hot', {k:dict(identical=left['functions'][k]==right['functions'][k],natural=[programs[t]['functions'][k] for t in orig],placed=left['functions'][k]) for k in hot})
     inputs={s:(w/'libjpeg-pe32.text',w/(s+'.tsv'),'32') for s in meta['sets']}
     for s in ('putty-32-0.85','libmvec-amd64'):
         _,buf,ix,bits=cases[s+'/0'];inputs[s]=(buf,ix,bits)
-    for tag,key in [('base','base'),('changed',other)]:
-        so=w/(tag+'.so');run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',original[key],'-Wl,--no-whole-archive','-lm','-o',so)
-        for s in meta['sets']:
-            z=list(map(int,get(w/'compare-att',w/'base.so',so,*inputs[s]).split()))
-            assert z==[4*(11123 if s.endswith('sse2') else 8113)]*2
     prof={}
     for api in ('capstone','private'):
         for mode in (1,2):
             row={t:cost(w,[w/('att-'+t),api,str(mode),'1',*inputs['libjpeg-pe32-sse2']]) for t in programs}
-            assert len({(tuple(v['domain']),v['output']) for v in row.values()})==1
-            assert row['base']['total']==row['base-fixed']['total'] and row['changed']['total']==row['changed-fixed']['total']
+            assert len({(tuple(v['domain']),v['output'],v['total']) for v in row.values()})==1
             prof[api+'/'+str(mode)]={k:v['per_record'] for k,v in row.items()}
     save('profiles',prof)
+
+
     fx=FixedProgram(w,'att',save,tuple(programs));times={}
     for s,args in inputs.items():
         for api,mode in [('private',1),('capstone',2)]:
@@ -117,4 +164,4 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     pair=b.setdefault(t,[0,0]);pair[0]+=z[0];pair[1]+=z[1]
                 blocks.append(b)
             times[key]=dict(reps=n,truth=truth,blocks=blocks);save('timings',times)
-    save('complete',dict(complete=True,isa=isa,other=other,inputs=meta,rows=len(times),source=spec))
+    save('complete',dict(complete=True,isa=isa,strategy=strategy,inputs=meta,rows=len(times),source=spec))

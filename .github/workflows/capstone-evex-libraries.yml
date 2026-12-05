@@ -1,7 +1,7 @@
-name: Measure AT&T formatting with unchanged archive bytes and fixed executable section addresses
+name: Isolate ARM64 cold option code growth by matching every core text function address on real PE32 AT&T formatting
 on:
   push:
-    branches: [codex/att-section-addresses]
+    branches: [codex/arm-option-text-addresses]
 permissions:
   contents: read
 jobs:
@@ -10,8 +10,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
@@ -60,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-section-addresses-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: arm-option-text-addresses-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
