@@ -1,7 +1,7 @@
-name: Qualify public VEX and fixed AT&T operands with shared initialization on 55 real PE32, SIMD, ARM, PPC, MIPS and RISC-V workloads
+name: Isolate the RISC-V cache fix and measure public x86 formatted dispatch separately from packed scanning across real architectures
 on:
   push:
-    branches: [codex/mixed-isa-record-programs]
+    branches: [codex/release-cache-verification]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: mixed-isa-record-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: release-cache-verification-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
