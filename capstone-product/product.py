@@ -18,6 +18,7 @@ if llvm!=remote:
     command(['git','-C',ll,'fetch','--depth','1','origin','refs/heads/main'],'refresh-llvm');command(['git','-C',ll,'checkout','-q','--detach','FETCH_HEAD'],'checkout-llvm');llvm=git(ll,'rev-parse','HEAD')
 assert llvm==remote
 save('source',dict(m,llvm=llvm,llvm_main_at_start=remote,prebuilt=False))
+save('cpu',json.loads(get('lscpu','--json')))
 w=Path(tempfile.mkdtemp(dir=os.environ['RUNNER_TEMP']))
 try:
     b=w/'build';all_cases=corpus.prepare(r,w,out,command);wanted={'putty-32-0.85','putty-64-0.85','arm64-ls','arm-ls','mips64el-ls','ppc64el-ls','riscv64-ls'}
@@ -114,7 +115,7 @@ try:
         if stage=='memory':context_objects=objects
         if stage=='shift':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
-            assert incremental==(['X86ATTInstPrinter.c.o', 'X86Mapping.c.o'] if platform.machine()=='x86_64' else []),incremental
+            assert incremental==(['X86ATTInstPrinter.c.o', 'X86IntelInstPrinter.c.o', 'X86Mapping.c.o'] if platform.machine()=='x86_64' else []),incremental
             save('dispatch-objects',incremental)
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         for suffix in ('','-copy'):shutil.copy2(ref,w/('reference-'+stage+suffix))

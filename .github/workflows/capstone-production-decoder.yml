@@ -1,7 +1,7 @@
-name: Verify compact canonical x86 permissions in production NeverD and public callers on PE32, SIMD and foreign ISAs
+name: Measure printed-order and layout-preserving permission lookups in source-built NeverD on real PE32 SIMD and non-x86 controls
 on:
   push:
-    branches: [codex/neverd-canonical-access]
+    branches: [codex/neverd-preserved-access]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 3b9ccd0403df3b248bed73bbaca72e9ed677ec5e
+          ref: b92bec35d31be8c82711e4609174426522dbb779
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -83,6 +83,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-canonical-access-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-preserved-access-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

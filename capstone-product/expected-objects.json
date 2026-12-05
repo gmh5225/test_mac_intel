@@ -6,6 +6,8 @@
       "X86Mapping.c.o"
     ],
     "shift": [
+      "X86ATTInstPrinter.c.o",
+      "X86IntelInstPrinter.c.o",
       "X86Mapping.c.o"
     ]
   },
