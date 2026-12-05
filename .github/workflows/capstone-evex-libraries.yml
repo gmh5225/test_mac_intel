@@ -1,7 +1,7 @@
-name: Validate cold vector dispatch and the recovered inlined native scan loops on complete PE32 and SIMD case sets
+name: Measure packed public scalar and vector scans without outlining the private batch reader on real binaries and 33 million guarded prefix and length cases
 on:
   push:
-    branches: [codex/cold-vector-programs]
+    branches: [codex/packed-inline-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: cold-vector-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: packed-inline-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

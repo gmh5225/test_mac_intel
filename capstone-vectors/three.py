@@ -47,7 +47,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         funcs={}
         with exe.open('rb') as bf:
             ef=ELFFile(bf);syms=ef.get_section_by_name('.symtab')
-            for fn in ('scanBatch32','scanBatch64','X86_readVectorScanRecord'):
+            for fn in ('scanBatch32','scanBatch64','X86_readPackedScanRecord'):
                 hits=syms.get_symbol_by_name(fn)
                 if not hits:continue
                 sym,=hits
@@ -56,6 +56,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 funcs[fn]=dict(size=sym['st_size'],address=sym['st_value'],calls=calls)
         assert {'scanBatch32','scanBatch64'}<=funcs.keys()
         save('native-loops-'+tag,funcs)
+        if tag=='records':
+            assert 'X86_readPackedScanRecord' in funcs
+            for loop in ('scanBatch32','scanBatch64'):
+                assert not {'readFirst32','readFirst64','readVex3Plan','X86_readEvexScanPlan'}.intersection(funcs[loop]['calls']),funcs
+
         att=w/('att-'+tag);run('clang++',w/'att.o',lib,ice_lib,*flags,'-o',att);shutil.copyfile(att,w/(att.name+'-copy'))
         img[tag]=dict(archive=original,program=sha(exe),att=sha(att));save('images',img)
         if tag in known:assert original==known[tag]['archive']
@@ -85,6 +90,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             verified[tag]=int(get(w/'transitions',w/'entry.so',so));assert verified[tag]>0
             run('clang++','-O2','-std=c++17','-I',base/'include',r/'scan-vectors.cpp','-ldl','-o',w/'scan-vectors')
             save('vector-guard',int(get(w/'scan-vectors',w/'entry.so',so)))
+            run('clang++','-O2','-std=c++17','-I',base/'include',r/'scan-all-ops.cpp','-ldl','-o',w/'scan-all-ops')
+            cases=int(get(w/'scan-all-ops',w/'entry.so',so))
+            assert cases==33030144
+            save('scan-guards',dict(cases=cases))
+
         # Count only the tested API's call. The semantic reference follows it.
         core=base/'cs.c';old=core.read_bytes();mark=b'MCInst_InitX86(&mci);';assert old.count(mark)==1
         try:

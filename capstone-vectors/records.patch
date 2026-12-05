@@ -1,82 +1,77 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0ad724fce5efbbbeaef4e72755049a5e52fa1d18..3f7f0de40e05f757bddf7b4f5aa8cad66f0c4d9e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1222,6 +1222,12 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
+         if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND NOT CAPSTONE_X86_ATT_DISABLE)
+             set(capstone_public_native_output ON)
++            if(NOT CAPSTONE_X86_SCAN_ADAPTER)
++                set_property(SOURCE arch/X86/X86BatchScan.c arch/X86/X86DisassemblerDecoder.c
++                    APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHARED_PACKED_SCAN>")
++                set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
++                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_INLINE_PACKED_READERS>")
++            endif()
+             set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_MIXED_OUTPUT>")
+             set_property(SOURCE arch/X86/X86PublicOutput.c arch/X86/X86Sse64Output.c
 diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
-index aa625f0b6738009d99d84b9b26f193436e3715f2..706f214861afeb5769c9b4b953a53c8ab9ce3528 100644
+index c96a6e94d0f399e7553229ff8a48042f9762a2aa..5ead0d05abe33cac1987fcb18a1dff7e25839c1a 100644
 --- a/arch/X86/X86BatchScan.c
 +++ b/arch/X86/X86BatchScan.c
-@@ -133,7 +133,14 @@ static uint32_t readVex2Plan(const uint8_t *code, size_t size)
+@@ -12,6 +12,13 @@
+ 
+ #if !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_X86_SCAN_ADAPTER)
+ #include "../../cs_disasm_internal.h"
++/* When both entries read the same tables, retain the dispatch inside the
++ * batch loop and keep the single-record entry in its own text section. */
++#ifdef X86_INLINE_PACKED_READERS
++#define X86_BATCH_READER CS_DECODE_INLINE
++#else
++#define X86_BATCH_READER static
++#endif
+ #define X86_DEFINE_VEX3_PUBLIC_PLANS
+ #define X86_DEFINE_VEX2_PUBLIC_PLANS
+ #include "X86GenVexPublicPlans.inc"
+@@ -133,7 +140,7 @@ static uint32_t readVex2Plan(const uint8_t *code, size_t size)
  	return finishVexPlan(code, size, 3, payload, plan);
  }
  
 -static uint32_t readVex3Plan(const uint8_t *code, size_t size)
-+/* Both entries share these plans; keep the batch loop's per-instruction
-+ * dispatch inline when the public reader is also present. */
-+#ifdef X86_PUBLIC_VECTOR_SCAN
-+CS_DECODE_INLINE
-+#else
-+static
-+#endif
-+uint32_t readVex3Plan(const uint8_t *code, size_t size)
++X86_BATCH_READER uint32_t readVex3Plan(const uint8_t *code, size_t size)
  {
  	if (size < 4)
  		return 0;
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 701ae4a48c47da464a36d98b29826cabe23e6691..280e3e51fd4f9dd5dfc82c0943e21cdcddbb5cc9 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3361,6 +3361,26 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
- 			 bool tryExtension)
+@@ -158,7 +165,7 @@ static uint32_t readVex3Plan(const uint8_t *code, size_t size)
+ 	return finishVexPlan(code, size, 4, payload, plan);
+ }
+ 
+-static uint32_t readFirst32(const uint8_t *code, size_t size)
++X86_BATCH_READER uint32_t readFirst32(const uint8_t *code, size_t size)
  {
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+#ifdef X86_PUBLIC_VECTOR_SCAN
-+	/* Ordinary scalar hits finish before this fallback. A miss here
-+	 * still takes the canonical extension or generic decoder. */
-+	if (code && code_len &&
-+	    ((code[0] == 0xc5 && handle->mode == CS_MODE_32) ||
-+	     ((code[0] == 0xc4 || code[0] == 0x62) &&
-+	      handle->mode == CS_MODE_64)) &&
-+	    handle->insn_id == X86_get_insn_id &&
-+	    handle->disasm == X86_getInstruction) {
-+		const uint32_t word =
-+			X86_readVectorScanRecord(handle->mode, code, code_len);
-+		if (word) {
-+			result->opcode = 0;
-+			result->opcode_pub = word >> 8;
-+			result->length = (uint8_t)word;
-+			result->popcode_adjust = 0;
-+			return true;
-+		}
-+	}
+ 	const unsigned plan = x86Batch32Primary[code[0]];
+ 	if (plan)
+@@ -189,7 +196,7 @@ static uint32_t readSecondary64(const uint8_t *code, size_t size,
+ 	return word ? word + offset : 0;
+ }
+ 
+-static uint32_t readFirst64(const uint8_t *code, size_t size)
++X86_BATCH_READER uint32_t readFirst64(const uint8_t *code, size_t size)
+ {
+ 	const unsigned byte = code[0];
+ 	if ((byte & 0xf0) == 0x40) {
+@@ -269,6 +276,9 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
+ 
+ #ifdef X86_SHARED_PACKED_SCAN
+ /* Return the same public opcode and extent that the native batch loop uses. */
++#ifdef X86_INLINE_PACKED_READERS
++__attribute__((section(".cs_x86_public_packed_text")))
 +#endif
- #ifdef CAPSTONE_X86_SCAN_ADAPTER
- 	/* Keep the compact scalar and VEX readers free of adapter overhead. */
- 	if (code_len && ((code[0] & 0xfe) == 0xc4 || code[0] == 0x62) &&
-@@ -3679,25 +3699,6 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
- 				     X86ScanResult *result, bool readerFlags)
+ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
  {
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
--#ifdef X86_PUBLIC_VECTOR_SCAN
--	/* Batch scans already tried these plans before entering their fallback. */
--	if (readerFlags && code && code_len &&
--	    ((code[0] == 0xc5 && handle->mode == CS_MODE_32) ||
--	     ((code[0] == 0xc4 || code[0] == 0x62) &&
--	      handle->mode == CS_MODE_64)) &&
--	    handle->insn_id == X86_get_insn_id &&
--	    handle->disasm == X86_getInstruction) {
--		const uint32_t word =
--			X86_readVectorScanRecord(handle->mode, code, code_len);
--		if (word) {
--			result->opcode = 0;
--			result->opcode_pub = word >> 8;
--			result->length = (uint8_t)word;
--			result->popcode_adjust = 0;
--			return true;
--		}
--	}
--#endif
- 	uint8_t opcode;
- 	size_t opcodeOffset;
- 	bool extension = X86_mayDecodeFeatureExtensionImpl(
+ 	if (mode == CS_MODE_64)
 diff --git a/arch/X86/X86EvexScanPlan.h b/arch/X86/X86EvexScanPlan.h
-index a60fc08943443229c74837038a2bc3ae2c5a1582..0ea6defd2d705a8ade120f577d4bc5b66ca70744 100644
+index a60fc08943443229c74837038a2bc3ae2c5a1582..615cffb72b2ca0be391c4dfe4182ff7f2511db2a 100644
 --- a/arch/X86/X86EvexScanPlan.h
 +++ b/arch/X86/X86EvexScanPlan.h
 @@ -24,7 +24,12 @@
@@ -84,7 +79,7 @@ index a60fc08943443229c74837038a2bc3ae2c5a1582..0ea6defd2d705a8ade120f577d4bc5b6
  /* Callers provide six bytes of bare EVEX in 64-bit mode. Return the same
   * generated public ID and extent to the ordinary and batch scan entries. */
 -static inline bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
-+#if defined(X86_EVEX_BATCH_PACKED) && defined(X86_PUBLIC_VECTOR_SCAN)
++#ifdef X86_INLINE_PACKED_READERS
 +CS_DECODE_INLINE
 +#else
 +static inline
