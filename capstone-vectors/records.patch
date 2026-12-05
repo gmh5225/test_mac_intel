@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 2634ccebf8571fa034052be174e48d1d7c300cb7..3e5eee2c580a7cb4c8755dd04aadf4bc8de3ced7 100644
+index 2634ccebf8571fa034052be174e48d1d7c300cb7..beb6953b3b03c5924a119090e0e06bb033c7c24b 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1220,6 +1220,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -8,59 +8,141 @@ index 2634ccebf8571fa034052be174e48d1d7c300cb7..3e5eee2c580a7cb4c8755dd04aadf4bc
              set(capstone_public_native_output ON)
 +            if(NOT CAPSTONE_X86_SCAN_ADAPTER)
 +                set_property(SOURCE arch/X86/X86BatchScan.c arch/X86/X86DisassemblerDecoder.c
-+                    APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PACKED_VECTOR_FALLBACK>")
++                    APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_VECTOR_SCAN>")
 +            endif()
              set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
                  APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_MIXED_OUTPUT>")
              set_property(SOURCE arch/X86/X86PublicOutput.c arch/X86/X86Sse64Output.c
 diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
-index c96a6e94d0f399e7553229ff8a48042f9762a2aa..9b08904f085aee18015e63ad679f075376935395 100644
+index c96a6e94d0f399e7553229ff8a48042f9762a2aa..aa625f0b6738009d99d84b9b26f193436e3715f2 100644
 --- a/arch/X86/X86BatchScan.c
 +++ b/arch/X86/X86BatchScan.c
-@@ -267,7 +267,7 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
+@@ -189,6 +189,34 @@ static uint32_t readSecondary64(const uint8_t *code, size_t size,
+ 	return word ? word + offset : 0;
+ }
+ 
++#ifdef X86_BATCH_EVEX_PLANS
++CS_DECODE_INLINE uint32_t readEvexPlan(const uint8_t *code, size_t size)
++{
++	if (size < 6)
++		return 0;
++	if ((code[3] & 0x10) && code[5] >= 0xc0) {
++		const unsigned row = X86_roundedRegisterRow(code);
++		return row ? ((uint32_t)evex_rounded_ids[row] << 8) | 6 : 0;
++	}
++	/* Register/immediate group opcodes use the ModR/M reg field as
++	 * the operation selector. All 32 source and destination registers
++	 * have been checked by the canonical output generator. */
++	if (code[4] >= 0x71 && code[4] <= 0x73 && size >= 7 &&
++	    code[5] >= 0xc0 && (code[1] & 0x9f) == 0x91 &&
++	    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size)) {
++		const unsigned row =
++			evex_shift_plans[code[4] - 0x71][(code[5] >> 3) & 7]
++				       [(code[2] >> 7) * 3 + (code[3] >> 5)];
++		if (row)
++			return ((uint32_t)evex_shift_ids[row] << 8) | 7;
++	}
++	unsigned id, length;
++	if (X86_readEvexScanPlan(code, size, &id, &length))
++		return (id << 8) | length;
++	return 0;
++}
++#endif
++
+ static uint32_t readFirst64(const uint8_t *code, size_t size)
+ {
+ 	const unsigned byte = code[0];
+@@ -223,27 +251,8 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
+ 	if (byte == 0xc4)
+ 		return readVex3Plan(code, size);
+ #ifdef X86_BATCH_EVEX_PLANS
+-	if (byte == 0x62 && size >= 6) {
+-		if ((code[3] & 0x10) && code[5] >= 0xc0) {
+-			const unsigned row = X86_roundedRegisterRow(code);
+-			return row ? ((uint32_t)evex_rounded_ids[row] << 8) | 6 : 0;
+-		}
+-		/* Register/immediate group opcodes use the ModR/M reg field as
+-		 * the operation selector. All 32 source and destination registers
+-		 * have been checked by the canonical output generator. */
+-		if (code[4] >= 0x71 && code[4] <= 0x73 && size >= 7 &&
+-		    code[5] >= 0xc0 && (code[1] & 0x9f) == 0x91 &&
+-		    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size)) {
+-			const unsigned row =
+-				evex_shift_plans[code[4] - 0x71][(code[5] >> 3) & 7]
+-					       [(code[2] >> 7) * 3 + (code[3] >> 5)];
+-			if (row)
+-				return ((uint32_t)evex_shift_ids[row] << 8) | 7;
+-		}
+-		unsigned id, length;
+-		if (X86_readEvexScanPlan(code, size, &id, &length))
+-			return (id << 8) | length;
+-	}
++	if (byte == 0x62)
++		return readEvexPlan(code, size);
+ #endif
+ 	if ((byte & 0xfe) == 0xf2 && size >= 3) {
+ 		const bool rex = (code[1] & 0xf0) == 0x40;
+@@ -267,6 +276,24 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
  	return 0;
  }
  
--#ifdef X86_SHARED_PACKED_SCAN
-+#if defined(X86_SHARED_PACKED_SCAN) || defined(X86_PACKED_VECTOR_FALLBACK)
++#ifdef X86_PUBLIC_VECTOR_SCAN
++/* The scalar and prefixed primary readers remain local to the batch loops. */
++__attribute__((section(".cs_x86_public_vector_text")))
++uint32_t X86_readVectorScanRecord(cs_mode mode, const uint8_t *code, size_t size)
++{
++	if (mode == CS_MODE_32)
++		return size >= 3 && (code[1] & 0xc0) == 0xc0 ?
++			       readVex2Plan(code, size) : 0;
++	if (code[0] == 0xc4)
++		return readVex3Plan(code, size);
++#ifdef X86_BATCH_EVEX_PLANS
++	return readEvexPlan(code, size);
++#else
++	return 0;
++#endif
++}
++#endif
++
+ #ifdef X86_SHARED_PACKED_SCAN
  /* Return the same public opcode and extent that the native batch loop uses. */
  uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
- {
 diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index 87a6578c3f3fb29e6f0188710b5e4b9dec083316..90297ca01aca8d91446f4db7e1d5f7101127f996 100644
+index 87a6578c3f3fb29e6f0188710b5e4b9dec083316..fd015c7a1ad56fc6e49343761261fc813390f6d7 100644
 --- a/arch/X86/X86Disassembler.h
 +++ b/arch/X86/X86Disassembler.h
-@@ -68,6 +68,11 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+@@ -68,6 +68,13 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
  #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
  #endif
  
-+#ifdef X86_PACKED_VECTOR_FALLBACK
-+CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
-+	const uint8_t *code, size_t size);
++#ifdef X86_PUBLIC_VECTOR_SCAN
++/* The caller supplies a nonempty buffer and a vector lead byte for the mode. */
++CAPSTONE_INTERNAL uint32_t X86_readVectorScanRecord(cs_mode mode,
++						    const uint8_t *code,
++						    size_t size);
 +#endif
 +
  bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,
  			MCInst *instr, uint16_t *size, uint64_t address,
  			void *info);
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..7b76a425575a6faec31da560b4cf73510650c9f4 100644
+index bd445c896f0b67e97506e07802e88f033b5270b7..701ae4a48c47da464a36d98b29826cabe23e6691 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3361,6 +3361,26 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
- 			 bool tryExtension)
+@@ -3679,6 +3679,25 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 				     X86ScanResult *result, bool readerFlags)
  {
  	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+#ifdef X86_PACKED_VECTOR_FALLBACK
-+	/* Reuse the native vector plans only after the public scalar scan misses.
-+	 * A zero result leaves extension validation to the ordinary decoder. */
-+	if (code_len && code &&
-+	    ((handle->mode == CS_MODE_32 && code[0] == 0xc5) ||
-+	     (handle->mode == CS_MODE_64 &&
-+	      (code[0] == 0xc4 || code[0] == 0x62))) &&
++#ifdef X86_PUBLIC_VECTOR_SCAN
++	/* Batch scans already tried these plans before entering their fallback. */
++	if (readerFlags && code && code_len &&
++	    ((code[0] == 0xc5 && handle->mode == CS_MODE_32) ||
++	     ((code[0] == 0xc4 || code[0] == 0x62) &&
++	      handle->mode == CS_MODE_64)) &&
 +	    handle->insn_id == X86_get_insn_id &&
 +	    handle->disasm == X86_getInstruction) {
-+		const uint32_t word = X86_readPackedScanRecord(handle->mode, code,
-+							       code_len);
++		const uint32_t word =
++			X86_readVectorScanRecord(handle->mode, code, code_len);
 +		if (word) {
 +			result->opcode = 0;
 +			result->opcode_pub = word >> 8;
@@ -70,6 +152,6 @@ index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..7b76a425575a6faec31da560b4cf7351
 +		}
 +	}
 +#endif
- #ifdef CAPSTONE_X86_SCAN_ADAPTER
- 	/* Keep the compact scalar and VEX readers free of adapter overhead. */
- 	if (code_len && ((code[0] & 0xfe) == 0xc4 || code[0] == 0x62) &&
+ 	uint8_t opcode;
+ 	size_t opcodeOffset;
+ 	bool extension = X86_mayDecodeFeatureExtensionImpl(

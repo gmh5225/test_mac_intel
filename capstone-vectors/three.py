@@ -42,6 +42,20 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run(*args,cwd=cmd['directory'])
         exe=w/('score-'+tag)
         run('clang++',w/'controlled-driver.o',w/'control.o',lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
+        from elftools.elf.elffile import ELFFile
+        import re
+        funcs={}
+        with exe.open('rb') as bf:
+            ef=ELFFile(bf);syms=ef.get_section_by_name('.symtab')
+            for fn in ('scanBatch32','scanBatch64','X86_readVectorScanRecord'):
+                hits=syms.get_symbol_by_name(fn)
+                if not hits:continue
+                sym,=hits
+                dis=get('objdump','--disassemble='+fn,'--no-show-raw-insn',exe)
+                calls=re.findall(r'\bcallq?\s+[0-9a-f]+ <([^>]+)>',dis)
+                funcs[fn]=dict(size=sym['st_size'],address=sym['st_value'],calls=calls)
+        assert {'scanBatch32','scanBatch64'}<=funcs.keys()
+        save('native-loops-'+tag,funcs)
         att=w/('att-'+tag);run('clang++',w/'att.o',lib,ice_lib,*flags,'-o',att);shutil.copyfile(att,w/(att.name+'-copy'))
         img[tag]=dict(archive=original,program=sha(exe),att=sha(att));save('images',img)
         if tag in known:assert original==known[tag]['archive']

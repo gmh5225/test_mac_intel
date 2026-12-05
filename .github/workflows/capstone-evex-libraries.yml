@@ -1,7 +1,7 @@
-name: Compare vector-only scan fallback with canonical and fixed-record decoders on protected-page inputs and full real SIMD and PE32 programs
+name: Isolate public vector scan fallback and compare private batch loop call targets, guarded records, and real program throughput
 on:
   push:
-    branches: [codex/vector-program-dispatch]
+    branches: [codex/public-vector-isolation]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vector-program-dispatch-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-vector-isolation-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
