@@ -1,7 +1,7 @@
-name: Count AArch64 instructions for public PuTTY scans and foreign mappings before and after bypassing the x86 formatter
+name: Attribute scalar PE32 and JPEG VEX2 scans to the exact AArch64 iterator instructions before and after moving vector admission into the cold fallback
 on:
   push:
-    branches: [codex/aarch64-route-cost]
+    branches: [codex/cold-i386-vector-scan]
 permissions:
   contents: read
 jobs:
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: aarch64-route-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: cold-i386-vector-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

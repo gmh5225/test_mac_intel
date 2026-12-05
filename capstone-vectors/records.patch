@@ -1,17 +1,72 @@
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 0d7600a15d0924b6fe339e4c811be132ee7a82cf..51e0bdc475e0da16e0e9f7669143b020bea8e37e 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -205,6 +205,12 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
- 		return true;
- #endif
- #ifdef CS_DECODE_OUTPUT_MISS
-+#ifdef X86_SELECT_FORMATTED_AFTER_SCAN
-+	/* use_x86_scan already identifies the architecture. Foreign decoders
-+	 * have no x86 formatter and can call the ordinary full decoder here. */
-+	if (handle->arch != CS_ARCH_X86)
-+		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 91b7f84a7ba2313f75486c099f53d77fc4c442f3..ca4a36330216f4d022dcb70f83c0fd92fec6eddb 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3394,6 +3394,29 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
+ 				       tryExtension);
+ }
+ 
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++/* The ordinary scalar terminal does not enter this function. 32-bit C5
++ * falls back to LDS unless the VEX2 reader proves the complete record. */
++__attribute__((noinline))
++static CS_PRESERVE_MOST bool decodePublicLegacyMiss(csh ud, const uint8_t *code,
++		size_t code_len, cs_insn *insn, X86ScanResult *result, uint8_t opcode)
++{
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	if (opcode == 0xc5 && code_len && code[0] == 0xc5 && handle->mode == CS_MODE_32 &&
++	    handle->insn_id == X86_get_insn_id && handle->disasm == X86_getInstruction) {
++		const uint32_t word = X86_readVex2Scan32(code, code_len);
++		if (word) {
++			result->opcode = 0;
++			result->opcode_pub = word >> 8;
++			result->length = (uint8_t)word;
++			result->popcode_adjust = 0;
++			return true;
++		}
++	}
++	return decodeScanResultFallback(ud, code, code_len, insn, result, opcode, false);
++}
 +#endif
- 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
- #elif defined(CS_PUBLIC_FIXED_RECORD)
- 	return cs_decode_full_insn(handle, code, size, insn, insn_size,
++
+ X86_DECODE_INLINE bool completeTerminalScanResult(X86ScanResult *result,
+ 						  unsigned instructionID,
+ 						  int status)
+@@ -3687,22 +3710,10 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 	if (extension || opcode == 0x62)
+ 		return decodeScanResultFallback(ud, code, code_len, insn,
+ 						result, opcode, extension);
+-	if (readerFlags && opcode == 0xc5 && opcodeOffset == 0) {
+-		if (!(handle->mode & (CS_MODE_16 | CS_MODE_32)))
+-			return decodeVexTerminalResultInline(ud, code, code_len, insn,
+-							     result, 0xc5);
+-#ifdef X86_I386_PUBLIC_VEX2_SCAN
+-		if (handle->mode == CS_MODE_32 && handle->insn_id == X86_get_insn_id &&
+-		    handle->disasm == X86_getInstruction) {
+-			const uint32_t word = X86_readVex2Scan32(code, code_len);
+-			if (word) {
+-				result->length = (uint8_t)word;
+-				return completeTerminalScanResult(result, word >> 8,
+-								  X86_SCAN_COMPLETE);
+-			}
+-		}
+-#endif
+-	}
++	if (readerFlags && opcode == 0xc5 && opcodeOffset == 0 &&
++	    !(handle->mode & (CS_MODE_16 | CS_MODE_32)))
++		return decodeVexTerminalResultInline(ud, code, code_len, insn,
++						     result, 0xc5);
+ 
+ 	unsigned instructionID = 0;
+ 	/* Constant bitness folds the terminal readers' mode and size tests.
+@@ -3733,6 +3744,10 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 	    !(handle->mode & (CS_MODE_16 | CS_MODE_32)))
+ 		return decodeVexTerminalResult(ud, code, code_len, insn, result,
+ 					       opcode);
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++	if (readerFlags)
++		return decodePublicLegacyMiss(ud, code, code_len, insn, result, opcode);
++#endif
+ 	return decodeScanResultFallback(ud, code, code_len, insn, result,
+ 					opcode, false);
+ }

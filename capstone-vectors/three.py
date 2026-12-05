@@ -23,6 +23,16 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     for tag,v in spec.items():
         patch=r/(tag+'.patch');assert sha(patch.read_bytes())==v['sha256'] and get('git','-C',base,'write-tree')==v['from_tree'];run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==v['tree']
         run('cmake','--build',build,'--parallel','4','--target','capstone_static');exe=w/'public-cost';run('clang++','-O3','-std=c++17','-I',base/'include',f,lib,*flags,'-o',exe)
+        assembly={}
+        for label in ['cs_disasm_iter','decodeScanResultFallback','decodePublicLegacyMiss']:
+            symbols=[line.split() for line in get('nm','-S','--defined-only',exe).splitlines() if line.split() and line.split()[-1].split('.')[0]==label]
+            for word,size,kind,name in symbols:
+                text=get('objdump','--no-show-raw-insn','-d','--disassemble='+name,exe)
+                ops=[line.strip() for line in text.splitlines() if re.match(r'^\s*[0-9a-f]+:\s+\S',line)]
+                assert ops
+                assembly[name]=dict(address=int(word,16),bytes=int(size,16),operations=ops)
+        assert 'cs_disasm_iter' in assembly
+        save('assembly-'+tag,assembly)
         for key,(arch,path,address) in data.items():
             modes=(0,) if key.startswith(('putty','jpeg')) else (0,1)
             for mode in modes:
