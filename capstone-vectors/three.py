@@ -41,8 +41,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('archive-'+tag,dict(archive=sha(lib),objects=objects))
         if tag=='base':base_objects=objects
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
-        assert members[tag]=={'base': [], 'entry': ['X86ATTInstPrinter.c.o', 'X86Mapping.c.o'], 'records': ['X86Mapping.c.o']}[tag],(tag,members[tag])
-        route=w/'query';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86',*(['-DCHECK_ATT_QUERY'] if tag=='entry' else []),'-I',base,'-I',base/'include',r/'probe.c',lib,'-lm','-o',route)
+        assert dict(archive=sha(lib),objects=objects)==rd(r/'expected-images.json')[platform.machine()][tag]['ar'],(tag,members[tag])
+        route=w/'query';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86',*(['-DCHECK_ATT_QUERY'] if tag=='entry' and platform.machine()=='x86_64' else []),'-I',base,'-I',base/'include',r/'probe.c',lib,'-lm','-o',route)
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw
         assert raw==canonical,tag

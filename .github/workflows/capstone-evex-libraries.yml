@@ -1,7 +1,7 @@
-name: Compare isolated canonical access lookup for AT&T and shared x86 printers with byte-exact operand rows
+name: Retest PE32 SIMD against iced with independently sourced operand rows and byte-identified x86-64 and ARM64 executables
 on:
   push:
-    branches: [codex/indexed-access-hosts]
+    branches: [codex/canonical-access-host-retest]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: indexed-access-hosts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: canonical-access-host-retest-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
