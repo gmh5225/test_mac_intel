@@ -1,7 +1,7 @@
-name: Benchmark the exact release candidates against frozen iced on PE32 and verify unchanged foreign readers
+name: Measure real PE32 packed-memory dispatch after removing the 64-bit archive edge
 on:
   push:
-    branches: [codex/release-packed-standalone]
+    branches: [codex/pe32-linkage-hosts]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: release-packed-standalone-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-linkage-hosts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

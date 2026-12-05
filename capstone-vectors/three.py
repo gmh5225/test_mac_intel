@@ -43,9 +43,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
         if tag=='base':shutil.copyfile(lib,w/'canonical.a')
         if tag!='base':
-            source='x86_simple_output.cpp' if tag=='entry' else 'x86_vector_output.cpp'
-            option='--legacy-packed-memory' if tag=='entry' else '--legacy-register-immediates'
-            table='X86GenLegacyPackedMemory.inc' if tag=='entry' else 'X86GenLegacyRegisterImmediates.inc'
+            source='x86_simple_output.cpp'
+            option='--legacy-packed-memory'
+            table='X86GenLegacyPackedMemory.inc'
             g=w/'gen';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools'/source,w/'canonical.a','-lm','-o',g)
             assert sp.check_output([g,option])==(base/'arch/X86'/table).read_bytes()
         from group_probe import collect

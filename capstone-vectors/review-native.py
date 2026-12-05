@@ -17,16 +17,19 @@ for h in (p/'native').iterdir():
     ar={k:rd(h/('archive-'+k+'.json')) for k in s};assert all(ar[k]['archive']==digest for k,digest in rd(p/'expected-archives.json')[q['isa']].items())
     counts={k:rd(h/('probe-'+k+'.json')) for k in s}
     for a,b in [('base','entry'),('entry','records')]:
-        diff={k for k in ar[a]['objects'] if ar[a]['objects'][k]!=ar[b]['objects'][k]}
-        want={'X86MemoryFallback32.c.o','X86VectorFallback64.c.o'} if q['isa']=='x86_64' else set()
-        assert ar[a]['objects'].keys()==ar[b]['objects'].keys() and diff==want,(q['isa'],a,b,diff)
+        before,after=ar[a]['objects'],ar[b]['objects']
+        assert before.keys()<=after.keys()
+        diff={k for k in after if before.get(k)!=after[k]}
+        want={'X86MemoryFallback32.c.o'} if q['isa']=='x86_64' else set()
+        if want and a=='entry':want.add('X86I386PackedMemory.c.o')
+        assert diff==want,(q['isa'],a,b,diff,want)
         if not want:assert ar[a]==ar[b]
         first,last=counts[a]['census'],counts[b]['census'];assert len(first)==len(last)==16
         for k,v in first.items():
             small=k.startswith('libjpeg-pe32-sse2/')
             assert v['signature']==last[k]['signature'] and v['total']==last[k]['total']
             eligible=q['isa']=='x86_64' and '/intel/private/' in k
-            expected=((1546 if small else 3) if a=='base' else (752 if small else 0)) if eligible else 0
+            expected=((1546 if small else 3) if a=='base' else 0) if eligible else 0
             assert v['full']-last[k]['full']==expected,(k,a,b,v['full'],last[k]['full'],expected)
     q['public_generic']={k:{row:t['full'] for row,t in v['census'].items() if '/capstone/' in row and row.endswith('/1')} for k,v in counts.items()}
     records=rd(h/'records.json');boundary=rd(h/'boundaries.json');assert all(records[k]==records['base'] and boundary[k]==boundary['base'] for k in s)
