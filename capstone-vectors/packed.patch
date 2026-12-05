@@ -1,44 +1,170 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 724cfb882cba1228c99f0835db15f8ca52edd2c7..1b61e8dfbe47fa9d60eb43336d4a717c53f17568 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1215,6 +1215,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
+             set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
++            set_property(SOURCE SStream.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_STREAM_OUTPUT>")
+         endif()
+         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
+diff --git a/SStream.c b/SStream.c
+index 5d387fb08210463904962d68e2030c236cd868e6..f599ffb18bdf178c3190ded9be9941479d42bc76 100644
+--- a/SStream.c
++++ b/SStream.c
+@@ -314,21 +314,17 @@ void SStream_concat1(SStream *ss, const char c)
+ /**
+  * Copy all strings given to the buffer of \p ss according to formatting \p fmt.
+  */
+-void SStream_concat(SStream *ss, const char *fmt, ...)
+-{
+ #ifndef CAPSTONE_DIET
++static inline void SStream_format_args(SStream *ss, const char *fmt, va_list ap)
++{
+ 	assert(ss && fmt);
+ 	SSTREAM_RETURN_IF_CLOSED(ss);
+-	va_list ap;
+-	int ret;
+ 	size_t remaining = SStream_remaining(ss);
+ 	if (remaining == 0) {
+ 		return;
+ 	}
+ 
+-	va_start(ap, fmt);
+-	ret = cs_vsnprintf(ss->buffer + ss->index, remaining + 1, fmt, ap);
+-	va_end(ap);
++	int ret = cs_vsnprintf(ss->buffer + ss->index, remaining + 1, fmt, ap);
+ 	if (ret < 0) {
+ 		ss->buffer[ss->index] = '\0';
+ 		return;
+@@ -339,11 +335,52 @@ void SStream_concat(SStream *ss, const char *fmt, ...)
+ 		ss->index += (size_t)ret;
+ 	}
+ 	SStream_close_markup(ss);
++}
++#endif
++
++void SStream_concat(SStream *ss, const char *fmt, ...)
++{
++#ifndef CAPSTONE_DIET
++	va_list ap;
++	va_start(ap, fmt);
++	SStream_format_args(ss, fmt, ap);
++	va_end(ap);
+ #else
+ 	ss->buffer[ss->index] = '\0';
+ #endif
+ }
+ 
++#ifdef X86_ATT_STREAM_OUTPUT
++/* Keep one variadic target for AT&T operands. The fallback forwards the
++ * original format and argument list to the installed formatter. */
++CAPSTONE_INTERNAL void X86_ATT_format(SStream *ss, const char *fmt, ...)
++{
++	va_list ap;
++	va_start(ap, fmt);
++	if (cs_vsnprintf == cs_default_vsnprintf && !ss->is_closed &&
++	    ss->index <= sizeof(ss->buffer) - sizeof("$-18446744073709551615>")) {
++		const bool dollar = fmt[0] == '$';
++		const char *number = fmt + dollar;
++		const bool negative = number[0] == '-';
++		number += negative;
++		const bool hex = strcmp(number, "0x%" PRIx64) == 0;
++		if (hex || strcmp(number, "%" PRIu64) == 0) {
++			const uint64_t value = va_arg(ap, uint64_t);
++			va_end(ap);
++			if (dollar)
++				ss->buffer[ss->index++] = '$';
++			if (hex)
++				SStream_concat_hex64(ss, value, negative);
++			else
++				SStream_concat_dec64(ss, value, negative);
++			return;
++		}
++	}
++	SStream_format_args(ss, fmt, ap);
++	va_end(ap);
++}
++#endif
++
+ void SStream_concat_hex64(SStream *ss, uint64_t value, bool negative)
+ {
+ #if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
 diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..576e1ef66ada429a4fa2e40068aa08b03c5bed8a 100644
+index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..a7386dc5801b2a8ef990212704b5276deb3f1b33 100644
 --- a/arch/X86/X86ATTInstPrinter.c
 +++ b/arch/X86/X86ATTInstPrinter.c
-@@ -277,9 +277,9 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -268,18 +268,18 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 					}
+ 				}
+ 
+-				SStream_concat(O, "$0x%" PRIx64, imm);
++				X86_ATT_format(O, "$0x%" PRIx64, (uint64_t)imm);
+ 			} else {
+ 				if (imm < -HEX_THRESHOLD)
+-					SStream_concat(O, "$-0x%" PRIx64, -imm);
++					X86_ATT_format(O, "$-0x%" PRIx64, -(uint64_t)imm);
+ 				else
+-					SStream_concat(O, "$-%" PRIu64, -imm);
++					X86_ATT_format(O, "$-%" PRIu64, -(uint64_t)imm);
  			}
  		} else {
  			if (imm > HEX_THRESHOLD)
 -				SStream_concat(O, "$0x%" PRIx64, imm);
-+				X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
++				X86_ATT_format(O, "$0x%" PRIx64, (uint64_t)imm);
  			else
 -				SStream_concat(O, "$%" PRIu64, imm);
-+				X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
++				X86_ATT_format(O, "$%" PRIu64, (uint64_t)imm);
  		}
  	}
  }
-@@ -569,9 +569,9 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+@@ -563,15 +563,15 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.disp = imm;
+ 		if (imm < 0) {
+-			SStream_concat(
++			X86_ATT_format(
+ 				O, "0x%" PRIx64,
+ 				arch_masks[x86_get_bit_mode(MI->csh->mode)] &
  					imm);
  		} else {
  			if (imm > HEX_THRESHOLD)
 -				SStream_concat(O, "0x%" PRIx64, imm);
-+				X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
++				X86_ATT_format(O, "0x%" PRIx64, (uint64_t)imm);
  			else
 -				SStream_concat(O, "%" PRIu64, imm);
-+				X86_ATT_appendUnsigned(O, "%" PRIu64, imm);
++				X86_ATT_format(O, "%" PRIu64, (uint64_t)imm);
  		}
  	}
  
+@@ -584,9 +584,9 @@ static void printU8Imm(MCInst *MI, unsigned Op, SStream *O)
+ 	uint8_t val = MCOperand_getImm(MCInst_getOperand(MI, Op)) & 0xff;
+ 
+ 	if (val > HEX_THRESHOLD)
+-		SStream_concat(O, "$0x%x", val);
++		X86_ATT_format(O, "$0x%x", val);
+ 	else
+-		SStream_concat(O, "$%" PRIu8, val);
++		X86_ATT_format(O, "$%" PRIu8, val);
+ 
+ 	if (MI->csh->detail_opt) {
+ 		MI->flat_insn->detail->x86
 @@ -639,12 +639,12 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
  			MCOperand_getImm(Op), MI->imm_size);
  
  		if (imm < 0) {
 -			SStream_concat(O, "0x%" PRIx64, imm);
-+			X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
++			X86_ATT_format(O, "0x%" PRIx64, (uint64_t)imm);
  		} else {
  			if (imm > HEX_THRESHOLD)
 -				SStream_concat(O, "0x%" PRIx64, imm);
-+				X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
++				X86_ATT_format(O, "0x%" PRIx64, (uint64_t)imm);
  			else
 -				SStream_concat(O, "%" PRIu64, imm);
-+				X86_ATT_appendUnsigned(O, "%" PRIu64, imm);
++				X86_ATT_format(O, "%" PRIu64, (uint64_t)imm);
  		}
  		if (MI->csh->detail_opt) {
  			MI->flat_insn->detail->x86
@@ -47,98 +173,133 @@ index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..576e1ef66ada429a4fa2e40068aa08b0
  			if (imm >= 0) {
  				if (imm > HEX_THRESHOLD)
 -					SStream_concat(O, "$0x%" PRIx64, imm);
-+					X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
++					X86_ATT_format(O, "$0x%" PRIx64, (uint64_t)imm);
  				else
 -					SStream_concat(O, "$%" PRIu64, imm);
-+					X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
++					X86_ATT_format(O, "$%" PRIu64, (uint64_t)imm);
  			} else {
  				if (MI->csh->imm_unsigned) {
  					// the mask is for display only: the value
-@@ -764,9 +764,9 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -741,7 +741,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 						}
+ 					}
+ 
+-					SStream_concat(O, "$0x%" PRIx64, p);
++					X86_ATT_format(O, "$0x%" PRIx64, p);
+ 				} else {
+ 					if (imm ==
+ 					    0x8000000000000000LL) // imm == -imm
+@@ -749,12 +749,10 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 							O,
+ 							"$0x8000000000000000");
+ 					else if (imm < -HEX_THRESHOLD)
+-						SStream_concat(O,
+-							       "$-0x%" PRIx64,
+-							       -imm);
++						X86_ATT_format(O,
++							       "$-0x%" PRIx64, -(uint64_t)imm);
+ 					else
+-						SStream_concat(O, "$-%" PRIu64,
+-							       -imm);
++						X86_ATT_format(O, "$-%" PRIu64, -(uint64_t)imm);
+ 				}
+ 			}
+ 			break;
+@@ -764,9 +762,9 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
  			// do not print number in negative form
  			// Use unsigned comparison to handle values >= 2^63 correctly
  			if ((uint64_t)imm > HEX_THRESHOLD)
 -				SStream_concat(O, "$0x%" PRIx64, imm);
-+				X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
++				X86_ATT_format(O, "$0x%" PRIx64, (uint64_t)imm);
  			else
 -				SStream_concat(O, "$%" PRIu64, imm);
-+				X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
++				X86_ATT_format(O, "$%" PRIu64, (uint64_t)imm);
  			break;
  
  		case X86_INS_IN:
-@@ -942,10 +942,10 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+@@ -775,9 +773,9 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 			// do not print number in negative form
+ 			imm = imm & 0xff;
+ 			if (imm >= 0 && imm <= HEX_THRESHOLD)
+-				SStream_concat(O, "$%" PRIu64, imm);
++				X86_ATT_format(O, "$%" PRIu64, (uint64_t)imm);
+ 			else {
+-				SStream_concat(O, "$0x%x", imm);
++				X86_ATT_format(O, "$0x%x", imm);
+ 			}
+ 			break;
+ 
+@@ -790,7 +788,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 				opsize = 2;
+ 			} else
+ 				opsize = 4;
+-			SStream_concat(O, "$0x%" PRIx64, imm);
++			X86_ATT_format(O, "$0x%" PRIx64, (uint64_t)imm);
+ 			break;
+ 
+ 		case X86_INS_AND:
+@@ -798,11 +796,11 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 		case X86_INS_XOR:
+ 			// do not print number in negative form
+ 			if (imm >= 0 && imm <= HEX_THRESHOLD)
+-				SStream_concat(O, "$%" PRIu64, imm);
++				X86_ATT_format(O, "$%" PRIu64, (uint64_t)imm);
+ 			else {
+ 				imm = arch_masks[opsize ? opsize : MI->imm_size] &
+ 				      imm;
+-				SStream_concat(O, "$0x%" PRIx64, imm);
++				X86_ATT_format(O, "$0x%" PRIx64, (uint64_t)imm);
+ 			}
+ 			break;
+ 
+@@ -810,10 +808,10 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 		case X86_INS_RETF:
+ 			// RET imm16
+ 			if (imm >= 0 && imm <= HEX_THRESHOLD)
+-				SStream_concat(O, "$%" PRIu64, imm);
++				X86_ATT_format(O, "$%" PRIu64, (uint64_t)imm);
+ 			else {
+ 				imm = 0xffff & imm;
+-				SStream_concat(O, "$0x%x", imm);
++				X86_ATT_format(O, "$0x%x", imm);
+ 			}
+ 			break;
+ 		}
+@@ -936,17 +934,17 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 			} else {
+ 				// only immediate as address of memory
+ 				if (DispVal < 0) {
+-					SStream_concat(O, "0x%" PRIx64,
++					X86_ATT_format(O, "0x%" PRIx64,
+ 						       x86_get_address_mask(
+ 							       MI->csh->mode) &
  							       DispVal);
  				} else {
  					if (DispVal > HEX_THRESHOLD)
 -						SStream_concat(O, "0x%" PRIx64,
-+						X86_ATT_appendUnsigned(O, "0x%" PRIx64,
- 							       DispVal);
+-							       DispVal);
++						X86_ATT_format(O, "0x%" PRIx64,
++							       (uint64_t)DispVal);
  					else
 -						SStream_concat(O, "%" PRIu64,
-+						X86_ATT_appendUnsigned(O, "%" PRIu64,
- 							       DispVal);
+-							       DispVal);
++						X86_ATT_format(O, "%" PRIu64,
++							       (uint64_t)DispVal);
  				}
  			}
-diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
-index 2743b6f95259a81943191e6cc92b0cf510510cf2..edd3f04f57c4d603eeab15f45b8e28bde8b68399 100644
---- a/arch/X86/X86ATTRegisterOutput.c
-+++ b/arch/X86/X86ATTRegisterOutput.c
-@@ -3,6 +3,8 @@
- 
- #include "../../cs_priv.h"
- #include "X86InstPrinterCommon.h"
-+#include "../../utils.h"
-+#include "X86UnsignedImmediate.h"
- 
- #ifdef __ELF__
- __attribute__((section(".cs_x86_att_register_text")))
-@@ -27,3 +29,30 @@ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *nam
- 	}
- 	SStream_concat(stream, format, name);
- }
-+
-+#ifdef __ELF__
-+__attribute__((section(".cs_x86_att_number_text")))
-+#endif
-+void X86_ATT_formatUnsigned(SStream *stream, const char *format, ...)
-+{
-+	va_list args;
-+	va_start(args, format);
-+	uint64_t value = va_arg(args, uint64_t);
-+	va_end(args);
-+#if HEX_THRESHOLD == 9
-+	/* Callers select the same decimal or hex spelling used by the custom
-+	 * formatter. Leave partial writes and markup boundaries to the stream. */
-+	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
-+	    !(stream->markup_stream && stream->prefixed_by_markup) &&
-+	    stream->index <= sizeof(stream->buffer) - sizeof("$0xffffffffffffffff")) {
-+		char *out = stream->buffer + stream->index;
-+		if (format[0] == '$')
-+			*out++ = '$';
-+		out = writeUnsignedImmediate(out, value);
-+		*out = '\0';
-+		stream->index = (size_t)(out - stream->buffer);
-+		return;
-+	}
-+#endif
-+	SStream_concat(stream, format, value);
-+}
+ 		}
 diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
-index 8906083978c8cca22640085568ac2fdb6a7b6b12..03697d1a0798a592fd46e28776a416d15aaab46d 100644
+index 8906083978c8cca22640085568ac2fdb6a7b6b12..6c91907b57aa366c1ecd43c7cabe2da40f53e8fc 100644
 --- a/arch/X86/X86InstPrinterCommon.h
 +++ b/arch/X86/X86InstPrinterCommon.h
-@@ -13,8 +13,14 @@
+@@ -13,8 +13,10 @@
  CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
  					      const char *format,
  					      const char *name);
-+/* Keep numeric format calls on the same ABI as SStream_concat. */
-+CAPSTONE_INTERNAL void X86_ATT_formatUnsigned(SStream *stream,
-+					      const char *format, ...);
-+#define X86_ATT_appendUnsigned(stream, format, value) \
-+	X86_ATT_formatUnsigned((stream), (format), (uint64_t)(value))
++CAPSTONE_INTERNAL void X86_ATT_format(SStream *stream, const char *fmt, ...);
  #else
  #define X86_ATT_appendRegister SStream_concat
-+#define X86_ATT_appendUnsigned SStream_concat
++#define X86_ATT_format SStream_concat
  #endif
  
  static inline uint64_t X86_relativeBranchTarget(cs_mode mode, uint64_t address,

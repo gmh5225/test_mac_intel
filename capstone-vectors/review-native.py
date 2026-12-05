@@ -20,6 +20,7 @@ for h in (p/'native').iterdir():
     tm.update({'att/'+k:v for k,v in extra.items()})
     hosts[h.name]['original_map_objects']={t:rd(h/('release-map-objects-'+t+'.json')) for t in s}
     hosts[h.name]['att_caller']={t:rd(h/('att-caller-'+t+'.json')) for t in ('packed','records')}
+    if '24.04-arm-clang' in h.name:hosts[h.name]['inactive_images']={t:rd(h/('inactive-images-'+t+'.json')) for t in ('packed','records')}
     for key,z in tm.items():
         for a,b in [('base','packed'),('packed','records'),('packed','entry'),('entry','records'),('base','entry'),('base','records')]:
             comp.setdefault(a+'/'+b,{}).setdefault(key,{})[h.name]=compare(z['blocks'],a,b)
