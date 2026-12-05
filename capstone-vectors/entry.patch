@@ -78,21 +78,60 @@ index 4a7b8218ae016f601a0aab679d23a8ed7598caef..6a36d5ae600fecd808999e4b1c822354
  			MCInst *instr, uint16_t *size, uint64_t address,
  			void *info);
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..95f960ee7801323325a43fcf6f95c710e693d86e 100644
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..cdd8c31ad5f733e02cda1e93d426148064cbe016 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3379,6 +3379,23 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
- 			return true;
- 		}
- 	}
-+#endif
+@@ -3673,6 +3673,12 @@ X86_DECODE_INLINE int tryInitialScanResult(cs_struct *handle,
+ 	return initial;
+ }
+ 
 +#ifdef X86_I386_PUBLIC_VEX2_SCAN
-+	/* C5 with a memory ModR/M is LDS. The packed reader proves the VEX
-+	 * extent and public ID, while predicate-dependent IDs retain the
-+	 * existing public iterator and batch behavior. */
-+	if (!tryExtension && opcode == 0xc5 && code_len >= 3 &&
-+	    code[0] == 0xc5 && code[2] != 0xc2 && handle->mode == CS_MODE_32 &&
-+	    handle->disasm == X86_getInstruction && handle->insn_id == X86_get_insn_id) {
++static CS_PRESERVE_MOST bool
++decodeLegacyScanMiss(csh ud, const uint8_t *code, size_t code_len,
++		     cs_insn *insn, X86ScanResult *result, uint8_t opcode);
++#endif
++
+ X86_DECODE_INLINE bool
+ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 				     size_t code_len, cs_insn *insn,
+@@ -3721,8 +3727,12 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 	    !(handle->mode & (CS_MODE_16 | CS_MODE_32)))
+ 		return decodeVexTerminalResult(ud, code, code_len, insn, result,
+ 					       opcode);
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++	return decodeLegacyScanMiss(ud, code, code_len, insn, result, opcode);
++#else
+ 	return decodeScanResultFallback(ud, code, code_len, insn, result,
+ 					opcode, false);
++#endif
+ }
+ 
+ X86_DECODE_INLINE bool getInstructionScanResult(csh ud, const uint8_t *code,
+@@ -3890,6 +3900,44 @@ CAPSTONE_INTERNAL uint16_t X86_scanCallTarget(csh ud, const uint8_t *code,
+ 	return (uint16_t)insn.length;
+ }
+ 
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++/* The packed plan is reached after the normal scalar and feature decisions.
++ * Keep this optional fallback outside the primary decoders' text section. */
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section text = ".cs_x86_native_batch_text" rodata = ".cs_x86_native_batch_rodata"
++#endif
++
++#if defined(__GNUC__)
++__attribute__((noinline))
++#endif
++static CS_PRESERVE_MOST bool
++decodeLegacyScanMiss(csh ud, const uint8_t *code, size_t code_len,
++		     cs_insn *insn, X86ScanResult *result, uint8_t opcode)
++{
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	/* Predicate-dependent comparison IDs still go through the canonical
++	 * iterator or bulk decoder. C5 with a memory ModR/M encodes LDS. */
++	if (opcode == 0xc5 && code_len >= 3 && code[0] == 0xc5 &&
++	    code[2] != 0xc2 && handle->mode == CS_MODE_32 &&
++	    handle->disasm == X86_getInstruction &&
++	    handle->insn_id == X86_get_insn_id) {
 +		const uint32_t word = X86_readVex2Scan32(code, code_len);
 +		if (word) {
 +			result->opcode = 0;
@@ -102,6 +141,14 @@ index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..95f960ee7801323325a43fcf6f95c710
 +			return true;
 +		}
 +	}
- #endif
- 	if (tryExtension && (code_len >= 4 && code[0] == 0xc4 &&
- 			     !(handle->mode & (CS_MODE_16 | CS_MODE_32)) &&
++	return decodeScanResultFallback(ud, code, code_len, insn, result,
++					opcode, false);
++}
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section text = "" rodata = ""
++#endif
++#endif
++
+ #undef CS_DECODE_INLINE
+ #undef CS_DECODE_LIKELY
+ #undef CS_DECODE_UNLIKELY
