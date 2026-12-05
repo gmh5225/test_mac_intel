@@ -34,7 +34,7 @@ def measure(r,w,base,build,lib,flags,save,cases,tag):
                 fallback_count=data[-1]
                 assert fallback_count-want['full']==sum(misses.values())-sum(original.values())
                 if tag=='base':assert misses==original and fallback_count==want['full']
-                expected={'base':(55,6),'entry':(38,6),'records':(0,0)}[tag][int(group=='low')]
+                expected={'base':(55,6),'entry':(55,6),'records':(0,0)}[tag][int(group=='low')]
                 remaining=sum(n for k,n in misses.items() if k.startswith(('vfmadd213pd/','vfmadd213ps/')) and '/mem1/' in k)
                 assert remaining==expected,(tag,key,group,remaining,expected)
                 data.pop()

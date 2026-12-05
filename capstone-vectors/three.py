@@ -20,12 +20,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':ref=objs
         assert set(ref)==set(objs)
         delta=sorted(n for n in objs if objs[n]!=ref[n])
-        expected=[] if tag=='base' else ['X86PlainEvexOutput.c.o','X86VectorFallback64.c.o']
+        expected=(['X86MemoryFallback32.c.o'] if tag!='base' else [])+(['X86PlainEvexOutput.c.o','X86VectorFallback64.c.o'] if tag=='records' else [])
         assert delta==expected,(tag,delta)
         img=images[tag]=dict(archive=sha(lib),tree=src[tag]['tree'],changed=delta)
         for stem,obj in [('score','driver.o'),('att','att.o')]:
             exe=w/(stem+'-'+tag);run('clang++',w/obj,lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'));img[stem]=sha(exe)
         if tag=='base':assert img['archive']==control['archive'] and img['score']==control['score']
+        if tag=='entry':assert [img['archive'],img['score']]==['e3ccb177eb868ea7daf49776379dbeb1ea23417da30ebd06a2f60d9e2ff23bcd', 'a4d27373326e897599f211e7541e1a76d4aeed485471e48b0b62d504393db033']
         link(r,w,base,lib,flags,tag,save);img['api']=sha(w/('api-'+tag))
         layout={}
         for stem in ('score','att','api'):
