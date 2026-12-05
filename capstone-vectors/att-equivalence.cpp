@@ -2,6 +2,7 @@
 #include "public-records.cpp"
 #undef main
 #include <array>
+#include <map>
 #include <cinttypes>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -10,6 +11,7 @@ struct Pair {
     Api a,b;
     uint64_t tests=0,valid=0;
     bool backed=false;
+    char mnemonic[CS_MNEMONIC_SIZE]{};
     Pair(const char *left,const char *right,cs_mode mode,unsigned state):a(left,mode),b(right,mode),backed(state==1 || state==3) {
         for (Api *s : {&a,&b}) {
             if (s->option(s->handle,CS_OPT_SYNTAX,CS_OPT_SYNTAX_ATT) ||
@@ -37,6 +39,8 @@ struct Pair {
             auto diff=[](const void *l,const void *r,size_t len){auto x=(const uint8_t*)l;auto y=(const uint8_t*)r;for(size_t i=0;i<len;++i)if(x[i]!=y[i]){fprintf(stderr,"byte %zu: %02x %02x\n",i,x[i],y[i]);break;}};
             diff(ins,ins+1,sizeof(cs_insn));diff(det,det+1,sizeof(cs_detail));throw std::runtime_error("public record mismatch");
         }
+        if (ok[0]) memcpy(mnemonic,ins[0].mnemonic,sizeof(mnemonic));
+        else mnemonic[0]=0;
         ++tests;valid+=ok[0];
         if(ok[0] && (!ins[0].size || size-n[0]!=ins[0].size))throw std::runtime_error("length");
         return ok[0] ? ins[0].size : 1;
@@ -45,6 +49,7 @@ struct Pair {
 int main(int argc,char **argv) {
     if(argc!=3 && argc!=6)return 2;
     uint64_t tests=0,valid=0,hits=0,calls=0;
+    std::map<std::string,uint64_t> misses;
     for(unsigned width:{32u,64u}) {
         if(argc==6 && width!=std::stoul(argv[5]))continue;
         for(unsigned state=0;state<4;++state) {
@@ -57,11 +62,20 @@ int main(int argc,char **argv) {
                 if(!ranges || bytes.empty())return 2;
                 while(ranges>>start>>length>>ip) {
                     if(start>bytes.size()||length>bytes.size()-start)return 4;
-                    while(length){auto k=q.run(bytes.data()+start,length,ip);start+=k;length-=k;ip+=k;}
+                    while(length){
+                        uint64_t before=count(1);auto k=q.run(bytes.data()+start,length,ip);
+                        if(state==1 && q.mnemonic[0] && count(1)==before)++misses[q.mnemonic];
+                        start+=k;length-=k;ip+=k;
+                    }
                 }
                 if(!ranges.eof())return 4;
             } else {
                 std::array<uint8_t,16> bytes{};
+                for(unsigned re=0;re<=(width==64?16u:0u);++re)for(unsigned op=0;op<256;++op) {
+                    unsigned at=0;if(re)bytes[at++]=0x3f+re;bytes[at++]=op;
+                    for(unsigned j=0;j<4;++j)bytes[at+j]=uint8_t((op+j*81)^re);
+                    for(unsigned n=0;n<=at+4;++n)q.run(bytes.data(),n,0xfffffffe);
+                }
                 for(unsigned rex=0;rex<=(width==64?16u:0u);++rex)for(unsigned op=0;op<256;++op){
                     if(!((op<64&&(op&7)<4)||(op>=0x84&&op<=0x8b)))continue;
                     unsigned at=0;if(rex)bytes[at++]=0x3f+rex;bytes[at++]=op;
@@ -108,6 +122,11 @@ int main(int argc,char **argv) {
             if(state==2 && count(0)!=old_calls)throw std::runtime_error("unbacked cache reached fixed record");
             hits+=count(1)-old_hits;calls+=count(0)-old_calls;tests+=q.tests;valid+=q.valid;
         }
+    }
+    if(argc==6) {
+        std::ofstream file("att-misses.tsv");
+        for(const auto &r:misses)file<<r.first<<"\t"<<r.second<<"\n";
+        if(!file)return 6;
     }
     if(!tests || !valid || !hits || hits>calls)return 7;
     printf("%" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",tests,valid,calls,hits);
