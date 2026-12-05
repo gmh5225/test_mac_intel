@@ -1,5 +1,5 @@
 from pathlib import Path
-import hashlib,json,os,platform,shutil,subprocess as sp,tempfile
+import hashlib,json,os,platform,shutil,subprocess as sp,tempfile,xml.etree.ElementTree as ET
 r=Path(__file__).resolve().parent;src=r.parent/'source';ev=r.parent/'evidence';ev.mkdir(exist_ok=True)
 v=json.loads((r/'variants.json').read_bytes());h=platform.machine();profile=os.environ['SCAN_PROFILE'];assert profile in ('full','diet')
 def git(*a):return sp.check_output(['git','-C',src,*a],text=True).strip()
@@ -21,9 +21,11 @@ try:
     targets=['detail_option']+(['x86_simple_output'] if profile=='full' else ['x86_diet_feature_details'])
     run('cmake','--build',b,'--parallel','4','--target',*targets)
     tests='^unit_('+'|'.join(targets)+')$'
-    log=run('ctest','--test-dir',b,'--no-tests=error','--output-on-failure','-R',tests)
-    assert '100% tests passed' in log and '2 tests' in log and digest()==before,log
-    assert all('unit_'+t in log for t in targets)
+    xml=w/'units.xml'
+    log=run('ctest','--test-dir',b,'--no-tests=error','--output-on-failure','--output-junit',xml,'-R',tests)
+    cases=ET.parse(xml).findall('.//testcase')
+    assert {t.attrib['name'] for t in cases}=={'unit_'+t for t in targets} and all(all(t.find(status) is None for status in ('skipped','failure','error')) for t in cases),log
+    assert digest()==before
     negative=None
     if profile=='full':
         f=src/'arch/X86/X86Vex32Output.c';z=f.read_text()

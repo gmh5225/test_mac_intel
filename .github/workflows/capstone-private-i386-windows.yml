@@ -1,7 +1,7 @@
-name: Run PE32 SIMD truncation and retained-cache tests from the released library on AMD64 and ARM64 with a wrong-width control
+name: Verify PE32 SIMD and old-cache unit results using CTest XML on four native builds
 on:
   push:
-    branches: [codex/pe32-unit-configurations]
+    branches: [codex/pe32-unit-results]
 permissions:
   contents: read
 jobs:
@@ -39,6 +39,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: pe32-unit-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: pe32-unit-results-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
