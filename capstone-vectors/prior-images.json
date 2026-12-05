@@ -1,0 +1,68 @@
+{
+  "aarch64": {
+    "base": {
+      "archive": "59803d3eb60e1bf4bbc4e3506355202a0df0ddf64921bd069a8b90aecb6f2140",
+      "program": "0d68e92c8a706ee2b4f7b7effd62a3ae187a3c09d5e054155dca26938553c77f",
+      "member": null,
+      "changed": {}
+    },
+    "entry": {
+      "archive": "90bbda52a3503237a61c21afeaeefc21129e6098a2bc2c37782fd53341b7c705",
+      "program": "bd1bd5d98e6f20def2fb6d92ab059c84d8d96d6615d46c4fef3e2c317c25d3ee",
+      "member": null,
+      "changed": {
+        "cs.c.o": "5ae24cc8712ae24a1cdc9a81ffc4731a16727778a00cc6f508efaa23d804d46e",
+        "X86DisassemblerDecoder.c.o": "5d122febb441c01bbb0d148a28a12a933bbde48f0eb057fda57f07cdf9c18a4c"
+      }
+    },
+    "options": {
+      "archive": "35b1ba4b43a586806f54f9f5f637ae334103cb4517b87f4d82ce2127f0fbd2eb",
+      "program": "1ac3a9704323b15fc0429fa243acb301b368d039d0093e12f7957d2b1b4a536d",
+      "member": "cs.c.o",
+      "changed": {
+        "cs.c.o": "5ae24cc8712ae24a1cdc9a81ffc4731a16727778a00cc6f508efaa23d804d46e"
+      }
+    },
+    "reader": {
+      "archive": "f38aaafa9828ebe319d8e1a4a7d88adefd7bf26d5ace844673a3021d3ce34934",
+      "program": "56764adf745be4caf4d93d0d0063c471960c49028f2d894d8f2c1787bcfb7935",
+      "member": "X86DisassemblerDecoder.c.o",
+      "changed": {
+        "X86DisassemblerDecoder.c.o": "5d122febb441c01bbb0d148a28a12a933bbde48f0eb057fda57f07cdf9c18a4c"
+      }
+    }
+  },
+  "x86_64": {
+    "base": {
+      "archive": "22d0f32456484b20fc2a1595d028267857d288b25518a751c3b98409b187dec2",
+      "program": "7762fbad68f080d5e56611a19d65cf37d9f5b5a294d3c778b30b9a6db1a0d680",
+      "member": null,
+      "changed": {}
+    },
+    "entry": {
+      "archive": "7f88754f1f06266230ae3314bfbbbd7760201fd73613f272ab65b2f6aaaa3237",
+      "program": "ccd142415421a23d76a1e387eb03661f641c4be396a8e0b4136916a11b53b5ef",
+      "member": null,
+      "changed": {
+        "cs.c.o": "bb093b794504c8dfc2d1078c2ebfe4b49a3f32cba79a5cd826101c65f7a93d97",
+        "X86DisassemblerDecoder.c.o": "58bafcb9a0ee431b059261c29052e2a7b343bef286b1e0373ba70c6951b1b9d6"
+      }
+    },
+    "options": {
+      "archive": "7c52227b2cc1e4fedaf4b950f332dd0022434197e1c836a001275560dcd2ac44",
+      "program": "4b68d9e989c79b644a25f5877a2e6a35132f6a770544c844918ca792406d9a5f",
+      "member": "cs.c.o",
+      "changed": {
+        "cs.c.o": "bb093b794504c8dfc2d1078c2ebfe4b49a3f32cba79a5cd826101c65f7a93d97"
+      }
+    },
+    "reader": {
+      "archive": "d70cbd79dae917ffe9054191ae551679b75b2fe89fa003c94d864a0c85a1947f",
+      "program": "2418e1960b274423f050d177762f26a6355f150267c64c0090aac0b46bacfebf",
+      "member": "X86DisassemblerDecoder.c.o",
+      "changed": {
+        "X86DisassemblerDecoder.c.o": "58bafcb9a0ee431b059261c29052e2a7b343bef286b1e0373ba70c6951b1b9d6"
+      }
+    }
+  }
+}

@@ -1,7 +1,7 @@
-name: Isolate the two changed archive members in the PE32 AT&T program with independent time and instruction counts
+name: Measure AT&T formatting with unchanged archive bytes and fixed executable section addresses
 on:
   push:
-    branches: [codex/att-object-attribution]
+    branches: [codex/att-section-addresses]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-object-attribution-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-section-addresses-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

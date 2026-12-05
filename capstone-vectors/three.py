@@ -56,50 +56,65 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert all(v==(images['entry'] if name==obj else images['base'])[name] for name,v in objhash.items())
         original[tag]=ar
     from writer_layout import capture
+    other='reader' if isa=='x86_64' else 'options'
+    reference=rd(r/'prior-images.json')[isa]
+    natural={};programs={}
+    def link(archive,tag,*extra):
+        exe=w/('att-'+tag)
+        run('clang++',w/'att.o',archive,bins['att'],*flags,*extra,'-o',exe)
+        shutil.copy2(exe,w/(exe.name+'-copy'))
+        return capture(exe)
+    for tag,key in [('base','base'),('changed',other)]:
+        v=link(original[key],tag)
+        assert sha(original[key])==reference[key]['archive'] and v['file']==reference[key]['program']
+        natural[tag]=v;programs[tag]=v
+    anchor=natural['base' if isa=='x86_64' else 'changed']['sections']
+    def orphans(ss):
+        return {k:ss[k][:2] for k in sorted(ss,key=lambda n:ss[n][0]) if ss['.text'][0]<ss[k][0]<ss['.fini'][0]}
+    pinned=orphans(anchor);assert len(pinned)>=18 and all(k.startswith('.cs_') for k in pinned)
+    for tag,v in natural.items():
+        assert {k:x[1] for k,x in orphans(v['sections']).items()}=={k:x[1] for k,x in pinned.items()}
+        assert min(x[0] for x in pinned.values())>=sum(v['sections']['.text'][:2])
+    script=w/'pinned.lds'
+    script.write_text('SECTIONS {\n'+''.join('  %s 0x%x : { *(%s) }\n'%(k,x[0],k) for k,x in pinned.items())+'} INSERT BEFORE .fini;\n')
+    for tag,key in [('base','base'),('changed',other)]:
+        v=link(original[key],tag+'-fixed','-Wl,-T,'+str(script))
+        assert orphans(v['sections'])==pinned
+        programs[tag+'-fixed']=v
+    save('images',{t:{'file':v['file'],'sections':{k:x[:2] for k,x in v['sections'].items()},'functions':v['functions']} for t,v in programs.items()})
+    save('anchors',pinned)
     inputs={s:(w/'libjpeg-pe32.text',w/(s+'.tsv'),'32') for s in meta['sets']}
     for s in ('putty-32-0.85','libmvec-amd64'):
         _,buf,ix,bits=cases[s+'/0'];inputs[s]=(buf,ix,bits)
-    layouts={};canonical=rd(r/'original-images.json')[isa]
-    for tag,ar in original.items():
-        so=w/(tag+'.so');run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',ar,'-Wl,--no-whole-archive','-lm','-o',so)
-        exe=w/('att-'+tag);run('clang++',w/'att.o',ar,bins['att'],*flags,'-o',exe);shutil.copy2(exe,w/(exe.name+'-copy'))
-        layout=capture(exe);layouts[tag]=dict(file=layout['file'],functions=layout['functions'])
-        if tag in canonical:
-            assert layouts[tag]['functions']==canonical[tag]['functions'],(tag,isa)
+    for tag,key in [('base','base'),('changed',other)]:
+        so=w/(tag+'.so');run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',original[key],'-Wl,--no-whole-archive','-lm','-o',so)
         for s in meta['sets']:
-            row=list(map(int,get(w/'compare-att',w/'base.so',so,*inputs[s]).split()))
-            assert row==[4*(11123 if s.endswith('sse2') else 8113)]*2,(tag,s,row)
-        stats[tag]=dict(archive=sha(ar),program=sha(exe),member=selected.get(tag),changed={n:v for n,v in members(ar).items() if images['base'][n]!=v})
-    save('mixed-images',stats);save('mixed-layouts',layouts)
-    profiles={}
+            z=list(map(int,get(w/'compare-att',w/'base.so',so,*inputs[s]).split()))
+            assert z==[4*(11123 if s.endswith('sse2') else 8113)]*2
+    prof={}
     for api in ('capstone','private'):
-        for mode in ('1','2'):
-            rows={}
-            for tag in original:
-                v=cost(w,[w/('att-'+tag),api,mode,'1',*inputs['libjpeg-pe32-sse2']]);rows[tag]=v
-            assert len({(tuple(v['domain']),v['output']) for v in rows.values()})==1
-            if api=='private':
-                assert len({v['total'] for v in rows.values()})==1
-            profiles[api+'/'+mode]=rows
-    save('profiles',profiles)
-    fx=FixedProgram(w,'att',save,tuple(original));times={}
-    for s,(buf,ix,bits) in inputs.items():
         for mode in (1,2):
-            for api in ('capstone','private'):
-                key='/'.join((s,str(mode),api));labels=[tag+suffix for tag in original for suffix in ('','-copy')]
-                def sample(label,reps):
-                    out=get('setarch',isa,'-R',fx.select(label),api,str(mode),str(reps),buf,ix,bits)
-                    row=list(map(int,out.split()));assert len(row)==6 and min(row[:2])>0
-                    return row
-                initial={k:sample(k,1) for k in labels};assert len({tuple(v[2:]) for v in initial.values()})==1
-                n=max(1,math.ceil(1.2e7/min(v[0] for v in initial.values())))
-                truth=sample('base',n)[2:];blocks=[];rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
-                for _ in range(21):
-                    rng.shuffle(labels);block={}
-                    for label in labels+labels[::-1]:
-                        row=sample(label,n);assert row[2:]==truth
-                        pair=block.setdefault(label,[0,0]);pair[0]+=row[0];pair[1]+=row[1]
-                    blocks.append(block)
-                times[key]=dict(n=n,truth=truth,blocks=blocks);save('att-timings',times)
-    save('complete',dict(complete=True,isa=isa,source=spec,inputs=meta,images=stats,rows=len(times)))
-
+            row={t:cost(w,[w/('att-'+t),api,str(mode),'1',*inputs['libjpeg-pe32-sse2']]) for t in programs}
+            assert len({(tuple(v['domain']),v['output']) for v in row.values()})==1
+            assert row['base']['total']==row['base-fixed']['total'] and row['changed']['total']==row['changed-fixed']['total']
+            prof[api+'/'+str(mode)]={k:v['per_record'] for k,v in row.items()}
+    save('profiles',prof)
+    fx=FixedProgram(w,'att',save,tuple(programs));times={}
+    for s,args in inputs.items():
+        for api,mode in [('private',1),('capstone',2)]:
+            key='/'.join((s,api,str(mode)));labels=[t+suf for t in programs for suf in ('','-copy')]
+            def sample(t,n):
+                z=list(map(int,get('setarch',isa,'-R',fx.select(t),api,str(mode),str(n),*args).split()))
+                assert len(z)==6 and min(z[:2])>0
+                return z
+            first={t:sample(t,1) for t in labels};assert len({tuple(v[2:]) for v in first.values()})==1
+            n=max(1,math.ceil(12e6/min(v[0] for v in first.values())));truth=sample('base',n)[2:]
+            rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']);blocks=[]
+            for _ in range(21):
+                rng.shuffle(labels);b={}
+                for t in labels+labels[::-1]:
+                    z=sample(t,n);assert z[2:]==truth
+                    pair=b.setdefault(t,[0,0]);pair[0]+=z[0];pair[1]+=z[1]
+                blocks.append(b)
+            times[key]=dict(reps=n,truth=truth,blocks=blocks);save('timings',times)
+    save('complete',dict(complete=True,isa=isa,other=other,inputs=meta,rows=len(times),source=spec))
