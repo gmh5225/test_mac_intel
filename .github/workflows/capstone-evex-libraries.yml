@@ -1,7 +1,7 @@
-name: Count executed instructions between explicit Callgrind dumps and identify real PE32 and SIMD fallback encodings
+name: Measure real PE32 and SIMD using self costs from the measured Callgrind region
 on:
   push:
-    branches: [codex/real-output-instructions]
+    branches: [codex/native-profile-costs]
 permissions:
   contents: read
 jobs:
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: real-output-instructions-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-profile-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -49,14 +49,30 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 assert domain==val[2:5]
                 profile,=[f for f in w.glob('callgrind.*') if f.is_file() and 'measured decode' in f.read_text()[:4000]]
                 lines=profile.read_text().splitlines();counts={a.split(':')[0]:int(a.split()[1]) for a in lines if a.startswith(('summary:','totals:'))};summary=counts.get('totals',0);assert summary>0,(counts,lines[:20])
-                ann=get('callgrind_annotate','--inclusive=no','--auto=no','--threshold=95','--show-percs=yes','--show=Ir',profile)
-                functions=[]
-                for ln in ann.splitlines():
-                    match=re.match(r'^\s*([\d,]+)\s+\(\s*[\d.]+%\)\s+(.+)$',ln)
-                    if match and 'PROGRAM TOTALS' not in ln:
-                        functions.append([int(match[1].replace(',','')),match[2].replace(str(w),'<build>')])
-                assert len(functions)>=3,(key,mode,api,ann[:1100])
-                stats[key+'/'+mode+'/'+api]=dict(guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
+                # A calls= directive attributes the next cost line to a callee.
+                # Count only self costs. Compressed names are shared by fn/cfn.
+                names={};costs=defaultdict(int);current='';arc=False
+                positions=1
+                for line in lines:
+                    if line.startswith('positions:'):positions=len(line.split())-1
+                    if line.startswith(('fn=','cfn=')):
+                        name=line.split('=',1)[1]
+                        match=re.fullmatch(r'\((\d+)\)(?: (.+))?',name)
+                        if match:
+                            name=match[1]
+                            if match[2]:names[name]=match[2]
+                        if line.startswith('fn='):current=name
+                    elif line.startswith(('calls=','jump=','jcnd=')):arc=True
+                    elif re.match(r'^[0-9*+-]',line):
+                        parts=line.split()
+                        if not arc and len(parts)>positions:costs[current]+=int(parts[positions])
+                        arc=False
+                functions=sorted(([n,names.get(f,f).replace(str(w),'<build>')] for f,n in costs.items() if n),reverse=True)
+                if sum(n for n,f in functions)!=summary or len(functions)<3:
+                    import gzip
+                    if not (r.parent/'evidence'/'profile-example.gz').exists():
+                        (r.parent/'evidence'/'profile-example.gz').write_bytes(gzip.compress(profile.read_bytes()))
+                stats[key+'/'+mode+'/'+api]=dict(guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
     save('complete',dict(complete=True,source=spec,iced=m['iced_revision'],census=len(rows),profiles=len(stats)))
 
 
