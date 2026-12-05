@@ -1,7 +1,7 @@
-name: Build current NeverD dev and fork LLVM from source with cache-correct AT&T integer and address output and check 28 real programs on three hosts
+name: Prove live public and private Capstone formatting with NeverD dev and latest source-built fork LLVM over 28 real programs
 on:
   push:
-    branches: [codex/att-records-neverd]
+    branches: [codex/integrated-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 05363daf80c796277e0decc1ac0212c18658423d
+          ref: 9822820fdc07e6369e6c41bd903861fd5fd9b27e
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-records-neverd-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: integrated-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
