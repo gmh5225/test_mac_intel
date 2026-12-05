@@ -1,7 +1,7 @@
-name: Determine which option selection keeps the original scan and removes AT&T entry work on real PE32 code
+name: Measure single-cursor record decoding with byte-for-byte AT&T and PE32 detail controls
 on:
   push:
-    branches: [codex/scan-first-option-cost]
+    branches: [codex/public-record-cursor]
 permissions:
   contents: read
 jobs:
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scan-first-option-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-record-cursor-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -48,7 +48,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag!='base':
             obj=w/'decoder.o';obj.write_bytes(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o']))
             refs={l.split()[-1] for l in get('nm','-u',obj).splitlines() if l.split()}
-            assert {'X86_disasmIter32','X86_disasmIterText'}<=refs
+            want={'X86_disasmIter32','X86_disasmIterText'} if tag=='entry' else {'X86_decodeFixedRecord32','X86_decodeFixedRecord64'}
+            assert want<=refs,(tag,refs,want)
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():
@@ -64,7 +65,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     assert rd(r.parent/'evidence'/'archive-base.json')['archive']==rd(r/'expected-base.json')[isa]
     for tag in ('entry','records'):
-        assert set(members[tag])=={'X86DisassemblerDecoder.c.o','cs.c.o'},members
+        want={'X86DisassemblerDecoder.c.o','cs.c.o'}
+        if tag=='records':want.update(('X86Vex32Output.c.o','X86Sse64Output.c.o'))
+        assert set(members[tag])==want,(tag,members,want)
     spans={k:(data,w/(k+'.tsv'),'32') for k in meta['sets']}
     for k in ('putty-32-0.85','libmvec-amd64'):
         _,buf,ix,bits=cases[k+'/0']

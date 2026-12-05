@@ -1,21 +1,75 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 9a7209de4137f1b37c573b13774f9c01de7181c4..690c6c9a7cbd07b8a63a720b0256af4634538a38 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1210,6 +1210,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             "$<$<CONFIG:Release>:CAPSTONE_X86_OPTION_CURSOR>")
+         set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_TEXT_CURSOR>")
++        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86Vex32Output.c
++            arch/X86/X86Sse64Output.c APPEND PROPERTY COMPILE_DEFINITIONS
++            "$<$<CONFIG:Release>:X86_PUBLIC_RECORD_CURSOR>")
+     endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 87668521b2f988bc4827c72ddef1d80c0d92a37e..cb705b0a7ff3eee665cb5a371440c94c2e83714e 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -264,7 +264,8 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_OUTPUT_MISS
+ 
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
++	defined(X86_PUBLIC_RECORD_CURSOR)
+ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
+ 			     cs_insn *insn, uint16_t *length)
+ {
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index c3e2f15b5c4adf5bd64546df812bb185b5f489c5..5048ac96d6124248b8f2a7aa8586bea49d4cf187 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -223,7 +223,8 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_OUTPUT_MISS
+ 
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
++	defined(X86_PUBLIC_RECORD_CURSOR)
+ bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
+ 			     cs_insn *insn, uint16_t *length)
+ {
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 1b366d0df8c6beddd8f51294faa570b6ffbcec6a..535d8cea6f261017906b21f2d82cae84cdcea9dc 100644
+index 1b366d0df8c6beddd8f51294faa570b6ffbcec6a..a55b321325759f650e21a7ac97312ba1c2a07438 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
-@@ -231,13 +231,12 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+@@ -35,7 +35,8 @@ enum { CS_RECORD_PUBLIC_ITER = 2 };
+ #else
+ typedef bool cs_record_request;
  #endif
- 
- #if defined(X86_PUBLIC_TEXT_CURSOR) && defined(X86_HAS_NATIVE_TEXT_READERS)
--	const unsigned record = handle->iter_record;
--	if (CS_DECODE_LIKELY(record == CS_ITER_SCAN)) {
-+	if (CS_DECODE_LIKELY(use_x86_scan(handle))) {
- 		r = decode_insn(handle, *code, *size, insn, &insn_size, true,
+-#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
++#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) || \
++	defined(X86_PUBLIC_RECORD_CURSOR)
+ CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
+ 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
+ /* Keep live iterator state in registers across this fixed record so the
+@@ -237,11 +238,14 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
  				false);
--	} else if (record != CS_ITER_FULL && *code &&
-+	} else if (handle->iter_record >= CS_ITER_INTEL32 && *code &&
+ 	} else if (record != CS_ITER_FULL && *code &&
  		   (!handle->detail_opt || insn->detail)) {
--		if (record == CS_ITER_INTEL32)
-+		if (handle->iter_record == CS_ITER_INTEL32)
- 			return X86_disasmIter32((csh)(uintptr_t)handle, code,
- 						size, address, insn);
- 		return X86_disasmIterText((csh)(uintptr_t)handle, code,
++		/* The public iterator already owns the saved detail pointer,
++		 * instruction address and cursor update. Only decode the record. */
+ 		if (record == CS_ITER_INTEL32)
+-			return X86_disasmIter32((csh)(uintptr_t)handle, code,
+-						size, address, insn);
+-		return X86_disasmIterText((csh)(uintptr_t)handle, code,
+-					   size, address, insn);
++			r = X86_decodeFixedRecord32(handle, *code, *size, insn,
++						    &insn_size);
++		else
++			r = X86_decodeFixedRecord64(handle, *code, *size, insn,
++						    &insn_size);
+ 	} else {
+ 		r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size,
+ 					false);
