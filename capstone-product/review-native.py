@@ -20,6 +20,8 @@ for h in sorted((p/'native').iterdir()):
     expected=rd(p/'expected-objects.json')[q['isa']]
     assert list(im)==list(expected) and all(set(expected[tag])<=set(im[tag]['changed']) for tag in expected)
     if q['isa']=='aarch64':assert im['fixed']==im['selected']
+    delta=rd(h/'dispatch-objects.json')
+    assert delta==(['X86DisassemblerDecoder.c.o','X86Sse64Output.c.o'] if q['isa']=='x86_64' else [])
     assert all(inputs[name]==ref['text_sha256'] for name,ref in rd(p/'arm-kernels.json')['kernels'].items())
     assert all(inputs[name]==ref['text'] for name,ref in rd(p/'ppc-inputs.json').items())
     fast={tag:rd(h/('riscv-tests-'+tag+'.json')) for tag in stages}

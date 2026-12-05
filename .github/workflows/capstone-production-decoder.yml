@@ -1,7 +1,7 @@
-name: Check live-detail and public record dispatch in current NeverD dev using LLVM from source on x86-64 and ARM64
+name: Run PE32 and SIMD plus 28 real NeverD inputs against the cache-context and direct-dispatch implementations using fork LLVM source
 on:
   push:
-    branches: [codex/live-detail-product]
+    branches: [codex/native-context-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 57c1a3a553941f236b56f9bbca321f3b108502a2
+          ref: 5dcb49ceb6c12c45453b47b8da91e7f627aa7068
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: live-detail-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: native-context-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

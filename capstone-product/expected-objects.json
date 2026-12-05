@@ -1,36 +1,20 @@
 {
-  "x86_64": {
-    "base": [],
-    "fixed": [
-      "X86ATTInstPrinter.c.o",
-      "X86Disassembler.c.o",
-      "X86IntelInstPrinter.c.o",
-      "X86Mapping.c.o"
-    ],
-    "selected": [
-      "X86ATTInstPrinter.c.o",
-      "X86Disassembler.c.o",
-      "X86DisassemblerDecoder.c.o",
-      "X86IntelInstPrinter.c.o",
-      "X86Mapping.c.o",
-      "X86Sse64Output.c.o",
-      "X86Vex32Output.c.o",
-      "cs.c.o"
-    ]
-  },
   "aarch64": {
     "base": [],
     "fixed": [
-      "X86ATTInstPrinter.c.o",
-      "X86Disassembler.c.o",
-      "X86IntelInstPrinter.c.o",
-      "X86Mapping.c.o"
+      "cs.c.o"
     ],
     "selected": [
-      "X86ATTInstPrinter.c.o",
-      "X86Disassembler.c.o",
-      "X86IntelInstPrinter.c.o",
-      "X86Mapping.c.o"
+      "cs.c.o"
+    ]
+  },
+  "x86_64": {
+    "base": [],
+    "fixed": [
+      "cs.c.o"
+    ],
+    "selected": [
+      "cs.c.o"
     ]
   }
 }

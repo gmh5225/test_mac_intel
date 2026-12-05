@@ -98,7 +98,12 @@ try:
         assert objects.keys()==base_objects.keys()
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
-        assert set(expected[stage])<=set(changed) and all(n.startswith('X86') or n=='cs.c.o' for n in changed),(stage,changed)
+        assert set(expected[stage])<=set(changed),(stage,changed)
+        if stage=='fixed':context_objects=objects
+        if stage=='selected':
+            incremental=sorted(k for k in objects if objects[k]!=context_objects[k])
+            assert incremental==(['X86DisassemblerDecoder.c.o','X86Sse64Output.c.o'] if platform.machine()=='x86_64' else []),incremental
+            save('dispatch-objects',incremental)
         if stage=='selected' and platform.machine()=='aarch64':
             assert images[stage]['archive']==images['fixed']['archive'] and images[stage]['program']==images['fixed']['program']
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
