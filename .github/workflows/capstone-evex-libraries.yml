@@ -1,7 +1,7 @@
-name: Validate AT&T near indirect memory branches using the existing register, group, and address records against canonical syntax and frozen iced
+name: Compare Intel public and fixed iterator throughput to standalone iced standard and fast formatting on PE32, PE64 and SIMD
 on:
   push:
-    branches: [codex/att-indirect-memory]
+    branches: [codex/intel-frozen-panel]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-indirect-memory-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: intel-frozen-panel-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
