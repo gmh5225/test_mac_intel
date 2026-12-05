@@ -1,7 +1,7 @@
-name: Measure real PE32 and SIMD using self costs from the measured Callgrind region
+name: Attribute formatter costs by caller on real SIMD and CPython PE32, preserving the public C client, instruction info and both iced formatters
 on:
   push:
-    branches: [codex/native-profile-costs]
+    branches: [codex/formatter-callers]
 permissions:
   contents: read
 jobs:
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-profile-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: formatter-callers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

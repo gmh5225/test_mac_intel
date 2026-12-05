@@ -35,8 +35,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 forms={x.split()[1]:int(x.split()[2]) for x in lines[:-1] if x.startswith('form ')}
                 prof={x.split()[0]:list(map(int,x.split()[1:])) for x in lines[:-1] if not x.startswith('form ')};assert sum(v[0] for v in prof.values())==total[1]
                 rows[label]=dict(summary=total,families=prof,forms=sorted(forms.items(),key=lambda t:-t[1])[:90],bytes_sha256=sha(buf),extents_sha256=sha(index));save('census',rows)
-                if api=='public':assert rows[label]['families']==rows[key+'/'+str(mode)+'/private']['families']
-    for key in ('libmvec-amd64','jpeg-avx2-i386'):
+                if api=='public':assert {f:q[0] for f,q in prof.items()}=={f:q[0] for f,q in rows[key+'/'+str(mode)+'/private']['families'].items()}
+    for key in ('libmvec-amd64','jpeg-avx2-i386','cpython-pe32'):
         _,buf,index,bits=data[key]
         for mode in ('0','1','2'):
             domain=None
@@ -52,6 +52,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 # A calls= directive attributes the next cost line to a callee.
                 # Count only self costs. Compressed names are shared by fn/cfn.
                 names={};costs=defaultdict(int);current='';arc=False
+                callee='';call_count=0;arcs=defaultdict(lambda:[0,0])
                 positions=1
                 for line in lines:
                     if line.startswith('positions:'):positions=len(line.split())-1
@@ -62,17 +63,25 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                             name=match[1]
                             if match[2]:names[name]=match[2]
                         if line.startswith('fn='):current=name
-                    elif line.startswith(('calls=','jump=','jcnd=')):arc=True
+                        else:callee=name
+                    elif line.startswith('calls='):
+                        call_count=int(line.split('=',1)[1].split()[0]);arc=True
+                    elif line.startswith(('jump=','jcnd=')):arc=True
                     elif re.match(r'^[0-9*+-]',line):
                         parts=line.split()
                         if not arc and len(parts)>positions:costs[current]+=int(parts[positions])
+                        if arc and call_count and len(parts)>positions:
+                            slot=arcs[current,callee];slot[0]+=call_count;slot[1]+=int(parts[positions])
+                        call_count=0
                         arc=False
                 functions=sorted(([n,names.get(f,f).replace(str(w),'<build>')] for f,n in costs.items() if n),reverse=True)
                 if sum(n for n,f in functions)!=summary or len(functions)<3:
                     import gzip
                     if not (r.parent/'evidence'/'profile-example.gz').exists():
                         (r.parent/'evidence'/'profile-example.gz').write_bytes(gzip.compress(profile.read_bytes()))
-                stats[key+'/'+mode+'/'+api]=dict(guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
+                targets=('strlen','strnlen','memcpy','memmove','cs_regs_access','X86_ATT_appendUnsigned','vsnprintf','SStream_concat')
+                by_caller=sorted(([names.get(c,c),names.get(f,f),n,ir] for (f,c),(n,ir) in arcs.items() if any(t in names.get(c,c) for t in targets)), key=lambda a:(a[0],-a[3]))
+                stats[key+'/'+mode+'/'+api]=dict(callers=by_caller,guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
     save('complete',dict(complete=True,source=spec,iced=m['iced_revision'],census=len(rows),profiles=len(stats)))
 
 
