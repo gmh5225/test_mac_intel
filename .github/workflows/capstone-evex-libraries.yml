@@ -1,7 +1,7 @@
-name: Isolate public vector scan fallback and compare private batch loop call targets, guarded records, and real program throughput
+name: Time direct AT&T numeric output on full PE32 and SIMD text and detail while checking all bounded stream states and callbacks
 on:
   push:
-    branches: [codex/public-vector-isolation]
+    branches: [codex/att-number-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-vector-isolation-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-number-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

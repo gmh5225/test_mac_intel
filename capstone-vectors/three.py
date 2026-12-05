@@ -29,7 +29,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='entry':context=objs
         if tag=='records':
             delta=sorted(n for n in set(objs)|set(context) if objs.get(n)!=context.get(n))
-            assert delta==['X86BatchScan.c.o','X86DisassemblerDecoder.c.o'],delta
+            assert delta==['X86ATTInstPrinter.c.o'],delta
             save('dispatch-objects',delta)
         import io
         from elftools.elf.elffile import ELFFile
@@ -65,6 +65,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             run(target)
 
         so=w/(tag+'.so');run('clang','-shared','-Wl,-Bsymbolic','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',so)
+        if tag=='records':
+            att_unit,=[q for q in settings if Path(q['file']).name=='X86ATTInstPrinter.c']
+            cc=shlex.split(att_unit['command']);assert '-DX86_ATT_UNSIGNED_OUTPUT' in cc
+            target=w/'number-stream';run(*cc[:cc.index('-o')],'-I',base,'-DDOLLAR=1',r/'number-stream.c',lib,'-lm','-o',target,cwd=att_unit['directory'])
+            probe=json.loads(get(target));assert probe['states']>1000000 and probe['callbacks']>100000,probe
+            save('number-stream',probe)
+            run('clang++','-std=c++17','-O2','-I',base/'include',r/'callback.cpp','-ldl','-o',w/'observe')
+            events=json.loads(get(w/'observe',w/'base.so',so));assert events['cases']==396 and events['callbacks']==542
+            save('number-callbacks',events)
         if tag=='entry':
             run('clang++','-O2','-std=c++17','-I',base/'include',r/'probe.cpp','-ldl','-o',w/'probe')
         if tag!='base':

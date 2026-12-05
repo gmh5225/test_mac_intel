@@ -1,157 +1,129 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 2634ccebf8571fa034052be174e48d1d7c300cb7..beb6953b3b03c5924a119090e0e06bb033c7c24b 100644
+index beb6953b3b03c5924a119090e0e06bb033c7c24b..56bacc038c4f0cc1c73cc69a6186585b582081f8 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1220,6 +1220,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1220,6 +1220,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
          if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND NOT CAPSTONE_X86_ATT_DISABLE)
              set(capstone_public_native_output ON)
-+            if(NOT CAPSTONE_X86_SCAN_ADAPTER)
-+                set_property(SOURCE arch/X86/X86BatchScan.c arch/X86/X86DisassemblerDecoder.c
-+                    APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_VECTOR_SCAN>")
-+            endif()
-             set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
-                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_MIXED_OUTPUT>")
-             set_property(SOURCE arch/X86/X86PublicOutput.c arch/X86/X86Sse64Output.c
-diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
-index c96a6e94d0f399e7553229ff8a48042f9762a2aa..aa625f0b6738009d99d84b9b26f193436e3715f2 100644
---- a/arch/X86/X86BatchScan.c
-+++ b/arch/X86/X86BatchScan.c
-@@ -189,6 +189,34 @@ static uint32_t readSecondary64(const uint8_t *code, size_t size,
- 	return word ? word + offset : 0;
- }
++            set_property(SOURCE arch/X86/X86ATTInstPrinter.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_UNSIGNED_OUTPUT>")
+             if(NOT CAPSTONE_X86_SCAN_ADAPTER)
+                 set_property(SOURCE arch/X86/X86BatchScan.c arch/X86/X86DisassemblerDecoder.c
+                     APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_VECTOR_SCAN>")
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 7463c059987cb1170377acb109bf5f08691a3679..6305dc8baa03d1fbaed1377e34b3f7190aae2149 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -238,6 +238,33 @@ static void printf512mem(MCInst *MI, unsigned OpNo, SStream *O)
  
-+#ifdef X86_BATCH_EVEX_PLANS
-+CS_DECODE_INLINE uint32_t readEvexPlan(const uint8_t *code, size_t size)
+ static void printRegName(SStream *OS, unsigned RegNo);
+ 
++#if defined(X86_ATT_UNSIGNED_OUTPUT) && HEX_THRESHOLD == 9
++#include "X86UnsignedImmediate.h"
++__attribute__((noinline, section(".cs_x86_att_number_text")))
++#endif
++static void printUnsignedNumber(SStream *stream, uint64_t value, bool dollar)
 +{
-+	if (size < 6)
-+		return 0;
-+	if ((code[3] & 0x10) && code[5] >= 0xc0) {
-+		const unsigned row = X86_roundedRegisterRow(code);
-+		return row ? ((uint32_t)evex_rounded_ids[row] << 8) | 6 : 0;
++#if defined(X86_ATT_UNSIGNED_OUTPUT) && HEX_THRESHOLD == 9
++	/* A callback can replace the formatter between operands. The ordinary
++	 * stream writer also owns partial writes and markup boundaries. */
++	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
++	    !(stream->markup_stream && stream->prefixed_by_markup) &&
++	    stream->index <= sizeof(stream->buffer) - sizeof("$0xffffffffffffffff")) {
++		char *out = stream->buffer + stream->index;
++		if (dollar)
++			*out++ = '$';
++		out = writeUnsignedImmediate(out, value);
++		*out = '\0';
++		stream->index = (size_t)(out - stream->buffer);
++		return;
 +	}
-+	/* Register/immediate group opcodes use the ModR/M reg field as
-+	 * the operation selector. All 32 source and destination registers
-+	 * have been checked by the canonical output generator. */
-+	if (code[4] >= 0x71 && code[4] <= 0x73 && size >= 7 &&
-+	    code[5] >= 0xc0 && (code[1] & 0x9f) == 0x91 &&
-+	    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size)) {
-+		const unsigned row =
-+			evex_shift_plans[code[4] - 0x71][(code[5] >> 3) & 7]
-+				       [(code[2] >> 7) * 3 + (code[3] >> 5)];
-+		if (row)
-+			return ((uint32_t)evex_shift_ids[row] << 8) | 7;
-+	}
-+	unsigned id, length;
-+	if (X86_readEvexScanPlan(code, size, &id, &length))
-+		return (id << 8) | length;
-+	return 0;
-+}
 +#endif
++	if (value > HEX_THRESHOLD)
++		SStream_concat(stream, dollar ? "$0x%" PRIx64 : "0x%" PRIx64, value);
++	else
++		SStream_concat(stream, dollar ? "$%" PRIu64 : "%" PRIu64, value);
++}
 +
- static uint32_t readFirst64(const uint8_t *code, size_t size)
+ // local printOperand, without updating public operands
+ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
  {
- 	const unsigned byte = code[0];
-@@ -223,27 +251,8 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
- 	if (byte == 0xc4)
- 		return readVex3Plan(code, size);
- #ifdef X86_BATCH_EVEX_PLANS
--	if (byte == 0x62 && size >= 6) {
--		if ((code[3] & 0x10) && code[5] >= 0xc0) {
--			const unsigned row = X86_roundedRegisterRow(code);
--			return row ? ((uint32_t)evex_rounded_ids[row] << 8) | 6 : 0;
--		}
--		/* Register/immediate group opcodes use the ModR/M reg field as
--		 * the operation selector. All 32 source and destination registers
--		 * have been checked by the canonical output generator. */
--		if (code[4] >= 0x71 && code[4] <= 0x73 && size >= 7 &&
--		    code[5] >= 0xc0 && (code[1] & 0x9f) == 0x91 &&
--		    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size)) {
--			const unsigned row =
--				evex_shift_plans[code[4] - 0x71][(code[5] >> 3) & 7]
--					       [(code[2] >> 7) * 3 + (code[3] >> 5)];
--			if (row)
--				return ((uint32_t)evex_shift_ids[row] << 8) | 7;
--		}
--		unsigned id, length;
--		if (X86_readEvexScanPlan(code, size, &id, &length))
--			return (id << 8) | length;
--	}
-+	if (byte == 0x62)
-+		return readEvexPlan(code, size);
- #endif
- 	if ((byte & 0xfe) == 0xf2 && size >= 3) {
- 		const bool rex = (code[1] & 0xf0) == 0x40;
-@@ -267,6 +276,24 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
- 	return 0;
+@@ -277,10 +304,7 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 					SStream_concat(O, "$-%" PRIu64, -imm);
+ 			}
+ 		} else {
+-			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "$0x%" PRIx64, imm);
+-			else
+-				SStream_concat(O, "$%" PRIu64, imm);
++			printUnsignedNumber(O, (uint64_t)imm, true);
+ 		}
+ 	}
  }
+@@ -498,10 +522,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 				arch_masks[x86_get_bit_mode(MI->csh->mode)] &
+ 					imm);
+ 		} else {
+-			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "0x%" PRIx64, imm);
+-			else
+-				SStream_concat(O, "%" PRIu64, imm);
++			printUnsignedNumber(O, (uint64_t)imm, false);
+ 		}
+ 	}
  
-+#ifdef X86_PUBLIC_VECTOR_SCAN
-+/* The scalar and prefixed primary readers remain local to the batch loops. */
-+__attribute__((section(".cs_x86_public_vector_text")))
-+uint32_t X86_readVectorScanRecord(cs_mode mode, const uint8_t *code, size_t size)
-+{
-+	if (mode == CS_MODE_32)
-+		return size >= 3 && (code[1] & 0xc0) == 0xc0 ?
-+			       readVex2Plan(code, size) : 0;
-+	if (code[0] == 0xc4)
-+		return readVex3Plan(code, size);
-+#ifdef X86_BATCH_EVEX_PLANS
-+	return readEvexPlan(code, size);
-+#else
-+	return 0;
-+#endif
-+}
-+#endif
-+
- #ifdef X86_SHARED_PACKED_SCAN
- /* Return the same public opcode and extent that the native batch loop uses. */
- uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
-diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index 87a6578c3f3fb29e6f0188710b5e4b9dec083316..fd015c7a1ad56fc6e49343761261fc813390f6d7 100644
---- a/arch/X86/X86Disassembler.h
-+++ b/arch/X86/X86Disassembler.h
-@@ -68,6 +68,13 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
- #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
- #endif
+@@ -568,14 +589,7 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
+ 			MI->csh->mode, MI->address, MI->flat_insn->size,
+ 			MCOperand_getImm(Op), MI->imm_size);
  
-+#ifdef X86_PUBLIC_VECTOR_SCAN
-+/* The caller supplies a nonempty buffer and a vector lead byte for the mode. */
-+CAPSTONE_INTERNAL uint32_t X86_readVectorScanRecord(cs_mode mode,
-+						    const uint8_t *code,
-+						    size_t size);
-+#endif
-+
- bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,
- 			MCInst *instr, uint16_t *size, uint64_t address,
- 			void *info);
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index bd445c896f0b67e97506e07802e88f033b5270b7..701ae4a48c47da464a36d98b29826cabe23e6691 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3679,6 +3679,25 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
- 				     X86ScanResult *result, bool readerFlags)
- {
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+#ifdef X86_PUBLIC_VECTOR_SCAN
-+	/* Batch scans already tried these plans before entering their fallback. */
-+	if (readerFlags && code && code_len &&
-+	    ((code[0] == 0xc5 && handle->mode == CS_MODE_32) ||
-+	     ((code[0] == 0xc4 || code[0] == 0x62) &&
-+	      handle->mode == CS_MODE_64)) &&
-+	    handle->insn_id == X86_get_insn_id &&
-+	    handle->disasm == X86_getInstruction) {
-+		const uint32_t word =
-+			X86_readVectorScanRecord(handle->mode, code, code_len);
-+		if (word) {
-+			result->opcode = 0;
-+			result->opcode_pub = word >> 8;
-+			result->length = (uint8_t)word;
-+			result->popcode_adjust = 0;
-+			return true;
-+		}
-+	}
-+#endif
- 	uint8_t opcode;
- 	size_t opcodeOffset;
- 	bool extension = X86_mayDecodeFeatureExtensionImpl(
+-		if (imm < 0) {
+-			SStream_concat(O, "0x%" PRIx64, imm);
+-		} else {
+-			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "0x%" PRIx64, imm);
+-			else
+-				SStream_concat(O, "%" PRIu64, imm);
+-		}
++		printUnsignedNumber(O, (uint64_t)imm, false);
+ 		if (detail_is_set(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+@@ -623,10 +637,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 		switch (MI->flat_insn->id) {
+ 		default:
+ 			if (imm >= 0) {
+-				if (imm > HEX_THRESHOLD)
+-					SStream_concat(O, "$0x%" PRIx64, imm);
+-				else
+-					SStream_concat(O, "$%" PRIu64, imm);
++				printUnsignedNumber(O, (uint64_t)imm, true);
+ 			} else {
+ 				if (MI->csh->imm_unsigned) {
+ 					// the mask is for display only: the value
+@@ -670,10 +681,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 		case X86_INS_MOV:
+ 			// do not print number in negative form
+ 			// Use unsigned comparison to handle values >= 2^63 correctly
+-			if ((uint64_t)imm > HEX_THRESHOLD)
+-				SStream_concat(O, "$0x%" PRIx64, imm);
+-			else
+-				SStream_concat(O, "$%" PRIu64, imm);
++			printUnsignedNumber(O, (uint64_t)imm, true);
+ 			break;
+ 
+ 		case X86_INS_IN:
+@@ -827,12 +835,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 							       MI->csh->mode) &
+ 							       DispVal);
+ 				} else {
+-					if (DispVal > HEX_THRESHOLD)
+-						SStream_concat(O, "0x%" PRIx64,
+-							       DispVal);
+-					else
+-						SStream_concat(O, "%" PRIu64,
+-							       DispVal);
++					printUnsignedNumber(O, (uint64_t)DispVal, false);
+ 				}
+ 			}
+ 		}
