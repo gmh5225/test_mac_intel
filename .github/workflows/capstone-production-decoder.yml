@@ -1,7 +1,7 @@
-name: Run exact cache and fixed-record candidates through NeverD using the LLVM fork built from source on three native hosts
+name: Compare the revised public vector and AT&T decoder against released NeverD on 28 real programs with the LLVM fork from source
 on:
   push:
-    branches: [codex/cache-record-product]
+    branches: [codex/vector-att-neverd]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: cache-record-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: vector-att-neverd-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

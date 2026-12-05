@@ -104,10 +104,10 @@ try:
         if stage=='fixed':context_objects=objects
         if stage=='selected':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
-            assert incremental==(['X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'] if platform.machine()=='x86_64' else []),incremental
+            true_x86={'X86ATTInstPrinter.c.o','X86BatchScan.c.o','X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'}
+            if platform.machine()=='x86_64':assert set(incremental)==true_x86,incremental
+            else:assert 'X86ATTInstPrinter.c.o' in incremental and set(incremental)<={'X86ATTInstPrinter.c.o','X86BatchScan.c.o'},incremental
             save('dispatch-objects',incremental)
-        if stage=='selected' and platform.machine()=='aarch64':
-            assert images[stage]['archive']==images['fixed']['archive'] and images[stage]['program']==images['fixed']['program']
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         rows={}
         for c in cases:
