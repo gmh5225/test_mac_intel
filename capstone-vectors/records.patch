@@ -1,63 +1,207 @@
-diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
-index 5f367eff7c887da926fdc92534c8688d472ae495..c0c68abd4617b2e4623f65e631e5fed533522342 100644
---- a/arch/X86/X86MemoryOutputImpl.h
-+++ b/arch/X86/X86MemoryOutputImpl.h
-@@ -130,8 +130,10 @@ bool X86_writeMemoryOutput(
- 	char *out = insn->op_str;
- #ifdef X86_ATT_MEMORY
- 	insn->mnemonic[strlen(row->mnemonic)] =
--		(opcode & 1) ? (rex & 8 ? 'q' : 'l') : 'b';
--	if (!load) {
-+		push ? 'q' : (opcode & 1) ? (rex & 8 ? 'q' : 'l') : 'b';
-+	if (push) {
-+		*out++ = '*';
-+	} else if (!load) {
- 		out = writeATTMemoryRegister(out, reg);
- 		memcpy(out, ", ", 2);
- 		out += 2;
-@@ -246,7 +248,7 @@ bool X86_writeMemoryOutput(
- #endif /* X86_ATT_MEMORY */
- 	if (insn->detail) {
- #ifdef X86_ATT_MEMORY
--		const bool reverse_pair = true;
-+		const bool reverse_pair = !push;
- #else
- 		const bool reverse_pair = false;
- #endif
-diff --git a/arch/X86/X86OutputIterator.c b/arch/X86/X86OutputIterator.c
-index fa42ee153a63fab71518d4d18e745adecc3bdf83..ecb8d6ec6ec14edc379e5d7d829dd95dd72ac7c2 100644
---- a/arch/X86/X86OutputIterator.c
-+++ b/arch/X86/X86OutputIterator.c
-@@ -15,6 +15,7 @@
- 
- #include "X86SimpleOutputImpl.h"
+diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
+index 9624b5af183d80bb9002c4ec5d72b97278ca875f..d58fa91f2650ee51f61aff92f62dad739f36f769 100644
+--- a/arch/X86/X86Disassembler.h
++++ b/arch/X86/X86Disassembler.h
+@@ -63,7 +63,7 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
  #ifdef X86_ATT_RECORD_OUTPUT
-+#include "X86GenIndirect64Output.inc"
- #define X86_ATT_MEMORY X86_writeATTMemoryOutput
- #include "X86MemoryOutputImpl.h"
- #undef X86_ATT_MEMORY
+ CAPSTONE_INTERNAL bool X86_writeAttVexMemory(const uint8_t *code, size_t size,
+ 		unsigned prefix, bool wide, cs_insn *insn, uint16_t *length);
+-CAPSTONE_INTERNAL bool X86_tryAttSseOutput(cs_struct *handle,
++CAPSTONE_INTERNAL bool X86_tryAttExtraOutput64(cs_struct *handle,
+ 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
+ CAPSTONE_INTERNAL bool X86_tryAttVexOutput(cs_struct *handle,
+ 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
+diff --git a/arch/X86/X86ExtendRegisterOutput.h b/arch/X86/X86ExtendRegisterOutput.h
+index 05e799f3daf595c7357e6426fbf93f8f34c6910e..268e5dd0dd15339d47eb7bc94d86216ee797bf7c 100644
+--- a/arch/X86/X86ExtendRegisterOutput.h
++++ b/arch/X86/X86ExtendRegisterOutput.h
+@@ -10,7 +10,7 @@ static inline void writeExtendRegisters(const uint8_t *code, unsigned length,
+ 					const struct X86SimpleRegister *dst,
+ 					const struct X86SimpleRegister *src,
+ 					uint8_t rex, uint8_t opcode, uint8_t mr,
+-					bool escaped)
++					bool escaped, bool att)
+ {
+ 	*insn_size = insn->size = length;
+ 	insn->id = row->id;
+@@ -18,14 +18,25 @@ static inline void writeExtendRegisters(const uint8_t *code, unsigned length,
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+-	memcpy(insn->op_str, dst->name, sizeof(dst->name));
+-	char *next = insn->op_str + dst->length;
+-	memcpy(next, ", ", 2);
+-	memcpy(next + 2, src->name, sizeof(src->name));
++	const struct X86SimpleRegister *first = att ? src : dst;
++	const struct X86SimpleRegister *second = att ? dst : src;
++	char *out = insn->op_str;
++	if (att) {
++		/* MOVSX, MOVSXD and MOVZX share their first four letters
++		 * with the AT&T spelling. Its suffix names both widths. */
++		insn->mnemonic[4] = row->ops[1].size == 1 ? 'b' :
++				     row->ops[1].size == 2 ? 'w' : 'l';
++		insn->mnemonic[5] = row->ops[0].size == 8 ? 'q' : 'l';
++		*out++ = '%';
++	}
++	memcpy(out, first->name, first->length);
++	out += first->length;
++	memcpy(out, ", %", att ? 3 : 2);
++	memcpy(out + (att ? 3 : 2), second->name, sizeof(second->name));
+ 	if (insn->detail) {
+-		X86_writeSimpleDetail(insn->detail, row,
++		X86_writeOrderedSimpleDetail(insn->detail, row,
+ 				      escaped ? 0x0f : opcode, rex, mr,
+-				      dst->reg, src->reg);
++				      dst->reg, src->reg, att);
+ 		if (escaped)
+ 			insn->detail->x86.opcode[1] = opcode;
+ 		if (escaped && rex)
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index e4fc08eaa2a0deadc731bfc24835e861c071d8ef..e8ca3870248fed7e5302326ac3a7a7a014f860b7 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -59,7 +59,7 @@ static bool writeEscapedGpr32(cs_struct *handle, const uint8_t *code,
+ 	writeExtendRegisters(code, 3, insn, insn_size,
+ 			     &x86_escaped_gpr_rows[plan & 0x7f],
+ 			     &regs[reverse ? rm : reg], &regs[reverse ? reg : rm],
+-			     0, opcode, mr, true);
++			     0, opcode, mr, true, false);
+ 	return true;
+ }
+ #endif
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index cd6847eec92ea5f51130654f08a1fc6e2cdf5eba..97507e463f3edfc33b48dd38272ebd2f8ab64ab2 100644
+index 97507e463f3edfc33b48dd38272ebd2f8ab64ab2..08de1cb3083fff2fbb16889ee0f6455bab4eb56e 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
 +++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -96,6 +96,20 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 		if (size < 2u + has_rex)
- 			return false;
- 		modrm = code[1 + has_rex];
-+#ifdef X86_ATT_SCALAR_IMPL
-+		/* Near indirect memory transfers have one source in either syntax. */
-+		if (wide && !escaped && opcode == 0xff && modrm < 0xc0 &&
-+		    ((modrm & 0x38) == 0x10 || (modrm & 0x38) == 0x20)) {
-+			if (X86_OUTPUT_UNSUPPORTED_FOR(handle, false,
-+						       handle->syntax != CS_OPT_SYNTAX_ATT,
-+						       X86_ATT_printInst))
+@@ -80,8 +80,8 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ #endif
+ 	if (!plan) {
+ #ifdef X86_ATT_SCALAR_IMPL
+-		if (wide && (escaped || (has_rex && opcode == 0x0f)))
+-			return X86_tryAttSseOutput(handle, code, size, insn, insn_size);
++		if (wide && (escaped || (has_rex && (opcode == 0x0f || opcode == 0x63))))
++			return X86_tryAttExtraOutput64(handle, code, size, insn, insn_size);
+ #endif
+ #ifdef X86_OUTPUT_MISS
+ 		return X86_OUTPUT_MISS(handle, code, size, insn, insn_size);
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index d0e0c77081fb928e40f07c5d4b81324d0d029edb..cd780f50fd3e6e7126137b70070e88f9a179d246 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -36,9 +36,9 @@
+ #include "X86GenExtend64Output.inc"
+ #include "X86ExtendRegisterOutput.h"
+ 
+-static bool writeExtend64(const uint8_t *code, size_t size, cs_insn *insn,
++static inline bool writeExtend64(const uint8_t *code, size_t size, cs_insn *insn,
+ 			  uint16_t *insn_size, unsigned length, uint8_t rex,
+-			  uint8_t opcode)
++			  uint8_t opcode, bool att)
+ {
+ 	const bool escaped = opcode != 0x63;
+ 	const unsigned form = escaped ? ((rex & 8) >> 1) | ((opcode & 8) >> 2) |
+@@ -47,7 +47,7 @@ static bool writeExtend64(const uint8_t *code, size_t size, cs_insn *insn,
+ 	const struct X86SimpleOutput *row = &x86_extend64[form];
+ 	const uint8_t mr = code[length - 1];
+ 	if (mr < 0xc0)
+-		return writeExtendMemory64(code, size, insn, insn_size, row,
++		return !att && writeExtendMemory64(code, size, insn, insn_size, row,
+ 					   x86_simple_registers);
+ 	const struct X86SimpleRegister *dst =
+ 		&x86_simple_registers[(rex & 8) ? 3 : 2]
+@@ -58,7 +58,7 @@ static bool writeExtend64(const uint8_t *code, size_t size, cs_insn *insn,
+ 			       x86_simple_registers[rex != 0];
+ 	src += ((rex & 1) << 3) | (mr & 7);
+ 	writeExtendRegisters(code, length, insn, insn_size, row, dst, src, rex,
+-			     opcode, mr, escaped);
++			     opcode, mr, escaped, att);
+ 	return true;
+ }
+ 
+@@ -205,22 +205,10 @@ static inline bool writeLegacySse(cs_struct *handle, const uint8_t *code, size_t
+ 	return true;
+ }
+ 
+-#ifdef X86_ATT_RECORD_OUTPUT
+-bool X86_tryAttSseOutput(cs_struct *handle, const uint8_t *code, size_t size,
+-			 cs_insn *insn, uint16_t *insn_size)
+-{
+-	const bool rex = (code[0] & 0xf0) == 0x40;
+-	const unsigned length = 3 + rex;
+-	if (size < length || code[rex] != 0x0f)
+-		return false;
+-	return writeLegacySse(handle, code, size, insn, insn_size, rex, length, true);
+-}
+-#endif
+-
+ /* The scalar plans have already declined this instruction. A single opcode
+  * lookup supplies the mnemonic, operand order and all implicit effects. */
+-static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+-			       size_t size, cs_insn *insn, uint16_t *insn_size)
++static inline bool writeExtraScalarOutput64(cs_struct *handle, const uint8_t *code,
++			       size_t size, cs_insn *insn, uint16_t *insn_size, bool att)
+ {
+ 	const bool has_rex = (code[0] & 0xf0) == 0x40;
+ 	if (size < 2u + has_rex)
+@@ -232,14 +220,21 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 	const uint8_t rex_byte = has_rex ? code[0] : 0;
+ 	if ((primary == 0x63 && (rex_byte & 8)) ||
+ 	    (primary == 0x0f && (code[length - 2] & 0xf6) == 0xb6)) {
++#ifdef X86_ATT_RECORD_OUTPUT
++		if (att) {
++			if (X86_OUTPUT_UNSUPPORTED_FOR(handle, handle->mode != CS_MODE_64,
++					handle->syntax != CS_OPT_SYNTAX_ATT, X86_ATT_printInst))
 +				return false;
-+			const struct X86SimpleOutput *row =
-+				&x86_indirect64[has_rex][(modrm & 0x20) != 0];
-+			return X86_writeATTMemoryOutput(code, size, insn, insn_size,
-+							row, x86_simple_registers);
-+		}
++		} else
 +#endif
- #ifdef X86_FIXED_INDIRECT
- 		if (opcode == 0xff &&
- 		    ((modrm & 0x38) == 0x10 || (modrm & 0x38) == 0x20)) {
+ 		if (X86_OUTPUT_UNSUPPORTED(handle, false))
+ 			return false;
+ 		return writeExtend64(code, size, insn, insn_size, length,
+-				     rex_byte, code[length - 2]);
++				     rex_byte, code[length - 2], att);
+ 	}
+ 	if (primary != 0x0f) {
+ 		const uint8_t mr = code[has_rex + 1];
+-		if ((primary & 0xfe) != 0xc6 || mr >= 0xc0 || (mr & 0x38) ||
++		if (att || (primary & 0xfe) != 0xc6 || mr >= 0xc0 || (mr & 0x38) ||
+ 		    X86_OUTPUT_UNSUPPORTED(handle, false))
+ 			return false;
+ 		const unsigned prefix_class =
+@@ -258,9 +253,23 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 					      &x86_simple_outputs[row],
+ 					      x86_simple_registers);
+ 	}
+-	return writeLegacySse(handle, code, size, insn, insn_size, has_rex, length, false);
++	return writeLegacySse(handle, code, size, insn, insn_size, has_rex, length, att);
+ }
+ 
++static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
++			       size_t size, cs_insn *insn, uint16_t *insn_size)
++{
++	return writeExtraScalarOutput64(handle, code, size, insn, insn_size, false);
++}
++
++#ifdef X86_ATT_RECORD_OUTPUT
++bool X86_tryAttExtraOutput64(cs_struct *handle, const uint8_t *code,
++			       size_t size, cs_insn *insn, uint16_t *insn_size)
++{
++	return writeExtraScalarOutput64(handle, code, size, insn, insn_size, true);
++}
++#endif
++
+ #include "X86RoundedRegisterPlan.h"
+ 
+ /* EVEX.b selects embedded rounding for these register-only packed operations.
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index c363d3c52cf4adf1e46cef65af767a92470c6175..3029eacf047abc66546dc721ad241e8c55b8973f 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -77,7 +77,7 @@ static bool writeExtend32(const uint8_t *code, size_t size, cs_insn *insn,
+ 		&(opcode & 1 ? x86_extend32_words :
+ 			       x86_simple_registers[0])[mr & 7];
+ 	writeExtendRegisters(code, 3, insn, insn_size, row, dst, src, 0, opcode,
+-			     mr, true);
++			     mr, true, false);
+ 	return true;
+ }
+ 
