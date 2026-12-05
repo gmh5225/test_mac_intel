@@ -69,11 +69,14 @@ try:
             assert not applied and not carries('-DX86_PUBLIC_FIXED_OUTPUT'),(tag,shape,applied)
             numeric=carries('-DX86_ATT_REGISTER_OUTPUT')
             assert numeric==(['X86ATTInstPrinter.c','X86ATTRegisterOutput.c'] if shape=='mixed-static' and profile=='clang' and linux else []),(shape,tag,numeric)
-            direct=bool(carries('-DX86_ATT_UNSIGNED_OUTPUT'))
-            assert direct==(linux and profile=='clang' and shape=='mixed-static' and host=='aarch64'),(shape,host,profile,direct)
+            scope=linux and profile=='clang' and shape=='mixed-static'
+            direct=bool(carries('-DX86_ATT_RECORD_OUTPUT'))
+            assert direct==(scope and tag=='records'),(tag,shape,host,profile,direct)
+            scan=carries('-DX86_I386_PUBLIC_VEX2_SCAN')
+            assert scan==(['X86DisassemblerDecoder.c'] if scope else []),(tag,shape,scan)
             mixed=bool(carries('-DCAPSTONE_X86_MIXED_ITERATOR'))
             assert not mixed or (linux and profile=='clang' and shape=='mixed-static'),(tag,shape,mixed,numeric)
-            rows[shape]=dict(direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+            rows[shape]=dict(scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:

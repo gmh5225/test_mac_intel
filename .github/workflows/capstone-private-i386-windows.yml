@@ -1,7 +1,7 @@
-name: Verify the default AArch64 AT&T stream writer on static, shared, partial and full mixed builds across compiler, platform and ABI profiles
+name: Verify the generic i386 iterator tail and AT&T records in public and fixed clients on 31 platform and build configurations
 on:
   push:
-    branches: [codex/stream-configurations]
+    branches: [codex/tail-record-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: stream-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: tail-record-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
