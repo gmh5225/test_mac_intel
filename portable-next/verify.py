@@ -6,22 +6,7 @@ sha=lambda b:hashlib.sha256(b).hexdigest()
 def run(*a):sp.run(a,check=True)
 def get(*a):return sp.check_output(a,text=True).strip()
 def save(k,z):(ev/(k+'.json')).write_text(json.dumps(z,indent=2)+'\n')
-def compile_client(b,kind,file,stem,private=False):
-    if os.name=='nt':
-        exe=b/(stem+'-'+kind+'.exe');runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
-        run('cl','/nologo','/std:c11','/O2',*(['/DFIXED_ITER'] if private else []),runtime,'/I'+str(src/'include'),file,b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
-    else:
-        exe=b/(stem+'-'+kind)
-        lib=b/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
-        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2',*(['-DFIXED_ITER'] if private else []),'-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
-    return exe
-def measure(b,kind):
-    result={}
-    for private in ([False,True] if kind=='static' else [False]):
-        name='fixed' if private else 'public';exe=compile_client(b,kind,r/'records.c',name,private)
-        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(21-row[3])*11*33*64*3 and 0<=row[1]<=row[0] and row[4]==21-row[3] and row[5]>0 and row[1]>0,(name,row)
-        result[name]=row
-    return result
+from preprocess import check
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
 w=Path(tempfile.mkdtemp());results={}
 try:
@@ -43,38 +28,13 @@ try:
             run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCMAKE_BUILD_TYPE='+config,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if kind=='static' else 'OFF'),'-DCAPSTONE_BUILD_SHARED_LIBS='+('ON' if kind=='shared' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
             cmds=rd(b/'compile_commands.json')
             def carries(key):return sorted({Path(z['file']).name for z in cmds if key in z['command']})
-            flags=carries('CAPSTONE_MIXED_CONSTRUCTED_OPERANDS')
-            storage=any(Path(z['file']).name=='MCInstStorage.c' for z in cmds)
-            active=any(Path(z['file']).name=='X86MemoryFallback32.c' for z in cmds) and profile not in ('diet','reduced')
-            if tag!='base':
-                assert (flags,storage)==(results['base'][shape]['flags'],results['base'][shape]['storage'])
-            selected=any(Path(v['file']).name=='X86Vex32Output.c' for v in cmds)
-            run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
-            z=measure(b,kind)
-            if tag!='base':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
-            import shlex
-            signatures={}
-            for filename in ('X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c'):
-                found=[c for c in cmds if Path(c['file']).name==filename]
-                if not found or os.name=='nt':continue
-                assert len(found)==1
-                command=shlex.split(found[0]['command'])
-                obj=Path(found[0]['directory'])/command[command.index('-o')+1]
-                if linux:
-                    dest=w/'sections.o'
-                    run('objcopy','--strip-debug','--remove-section=.comment',obj,dest)
-                    signatures[filename]=sha(dest.read_bytes())
-                elif config=='Release':signatures[filename]=sha(obj.read_bytes())
-            if tag!='base' and shape=='mixed-static' and profile=='clang' and linux and host=='x86_64':
-                generator=w/'format-generator'
-                run('clang++','-std=c++17','-O2','-I',src,'-I',src/'include',src/'suite/synctools/x86_simple_output.cpp',b/'libcapstone.a','-o',generator)
-                hashes={}
-                for option,name in [('sse64-registers','X86GenSse64RegisterOutput.inc'),('escaped-gpr32','X86GenEscapedGpr32.inc')]:
-                    output=sp.check_output([generator,'--'+option])
-                    assert output==(src/'arch/X86'/name).read_bytes()
-                    hashes[option]=sha(output)
-                save('generator-'+tag,hashes)
-            rows[shape]=dict(signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+            snap=check(cmds);active=linux and host=='x86_64' and profile=='clang' and shape=='mixed-static'
+            assert snap['enabled']==(tag=='shipping' and active),(host,profile,shape,tag,snap)
+            if tag=='shipping':
+                chosen='scoped' if active else 'base';ref=results[chosen][shape]
+                assert all(snap[k]==ref[k] for k in ('present','sha','admission')),(host,profile,shape,chosen,snap,ref)
+                assert snap['admission']==active
+            rows[shape]=snap
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:

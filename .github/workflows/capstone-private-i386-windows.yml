@@ -1,7 +1,7 @@
-name: Qualify scoped i386 output and regenerate general-register and SSE tables in 31 native configurations
+name: Prove the i386 source selected by the actual compiler in 31 portable configurations
 on:
   push:
-    branches: [codex/i386-output-builds]
+    branches: [codex/i386-portable-selection]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: i386-output-builds-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: i386-portable-selection-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
