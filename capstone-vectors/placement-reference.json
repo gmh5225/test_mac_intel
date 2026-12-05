@@ -1,0 +1,44 @@
+{
+  "images": {
+    "base": {
+      "archive": "6bfda2638c8c16c88c6e6a9c347c55db4104f23d206ea4267097673f002473b2",
+      "tree": "49eb36e773f38048721267452fd094df56539aa3",
+      "changed": [],
+      "score": "c44f9a2d2123fb999dad7f065468481c1490cc2eab31c979d6ea7b15cfd9e57b",
+      "att": "0875e5bee4af789ed60d2059f51cb8349dabd5bd84dc2c54b31313f04abf3fee",
+      "api": "299d5fdc6a2b134f68192c644e620cd9657cd8c066b4b0a349d8d36bef8e0aba"
+    },
+    "entry": {
+      "archive": "e3ccb177eb868ea7daf49776379dbeb1ea23417da30ebd06a2f60d9e2ff23bcd",
+      "tree": "4b51bf82c4d28ca126afcd8456ab43c5ddd50d74",
+      "changed": [
+        "X86MemoryFallback32.c.o"
+      ],
+      "score": "a4d27373326e897599f211e7541e1a76d4aeed485471e48b0b62d504393db033",
+      "att": "60119bb54881dd59262fc4925d881e94c604fca00601200f1c99fd624f66ad93",
+      "api": "299d5fdc6a2b134f68192c644e620cd9657cd8c066b4b0a349d8d36bef8e0aba"
+    },
+    "records": {
+      "archive": "1838139307688141faebe5c360e71f49fc05901c745b452d441d1a9a79db9b86",
+      "tree": "8b4aaa2d99176a301c458909cb639ee68a8759bb",
+      "changed": [
+        "X86MemoryFallback32.c.o",
+        "X86PlainEvexOutput.c.o",
+        "X86VectorFallback64.c.o"
+      ],
+      "score": "d7b1f31379c7d399b96ba47ec84115c999ef765ab462647965066f02c3ff1cc5",
+      "att": "389f4874ae0c3234966abe0a0e6d8930e6b75a55ccda6207ce2ed4b192ed59ab",
+      "api": "299d5fdc6a2b134f68192c644e620cd9657cd8c066b4b0a349d8d36bef8e0aba"
+    }
+  },
+  "sizes": {
+    ".cs_x86_plain_evex_text": [
+      2832,
+      3072
+    ],
+    ".cs_x86_plain_evex_rodata": [
+      31729,
+      31745
+    ]
+  }
+}

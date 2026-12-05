@@ -1,7 +1,7 @@
-name: Compare combined i386 and EVEX record writers on PE32 and vector workloads with exact fallback counts
+name: Separate ELF placement from EVEX decoding using the released archive at matching function addresses
 on:
   push:
-    branches: [codex/evex-pe32-programs]
+    branches: [codex/evex-linked-placement]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: evex-pe32-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: evex-linked-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
