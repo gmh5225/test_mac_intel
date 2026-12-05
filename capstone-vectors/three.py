@@ -17,9 +17,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==s[tag]['tree']
         objs={n:sha(sp.check_output(['ar','p',lib,n])) for n in get('ar','t',lib).splitlines()}
         if tag=='base':old=objs
-        extra={'X86EscapedGpr64.c.o'} if tag=='records' else set()
-        assert set(objs)==set(old)|extra
+        assert set(objs)==set(old)
         delta=sorted(n for n in objs if old.get(n)!=objs[n])
+        assert delta==([] if tag=='base' else ['X86MemoryFallback32.c.o']),(tag,delta)
+        exe=w/'guard';run('clang','-O2','-std=gnu11','-DCAPSTONE_USE_SYS_DYN_MEM','-DCAPSTONE_HAS_X86','-I',base/'include','-I',base/'tests/unit',r/'guard.c',lib,'-lm','-o',exe)
+        count=int(get(exe));assert count==609756
+        save('guard-'+tag,dict(comparisons=count))
         exe=w/('score-'+tag);run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
         layouts[tag]=sections(exe);imgs[tag]=dict(archive=sha(lib.read_bytes()),score=sha(exe.read_bytes()),changed=delta)
         if tag=='base':assert imgs[tag]['score']==sha((w/'runner').read_bytes())

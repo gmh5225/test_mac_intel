@@ -12,6 +12,7 @@ def compare(blocks,left,right):
 hosts={};rows={}
 for h in sorted((p/'native').iterdir()):
  q=rd(h/'complete.json');m=rd(h/'matched.json');assert q['complete'] and q['source']==s and rd(h/'cleanup.json')['removed'] and q['modules']==len(m)==11
+ assert all(rd(h/('guard-'+tag+'.json'))['comparisons']==609756 for tag in s)
  assert sum(v['entry'][1] for v in m.values())==sum(v['entry'][0] for v in m.values())==4480323
  assert all(len({tuple(v0) for v0 in v.values()})==1 for v in m.values())
  j=rd(h/'timings.json');assert len(j)==44 and q['timed']==44
