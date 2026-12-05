@@ -1,7 +1,7 @@
-name: Compare the cache fix plus AT&T numeric writing, with and without native public records, in 178 real binary and architecture modes
+name: Independently isolate the visible alias split and compressed RISC-V alias eligibility in real public ARM, RISC-V, MIPS, PowerPC, AArch64, PE32 and SIMD clients
 on:
   push:
-    branches: [codex/att-number-wide]
+    branches: [codex/alias-output-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-number-wide-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: alias-output-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
