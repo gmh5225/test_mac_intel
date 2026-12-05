@@ -1,7 +1,7 @@
-name: Attribute canonical RISC-V details on actual cat, cp and ls to the public selector, mapping and formatter on exactly matched input bytes
+name: Locate RV64 detail and iterator zeroing by exact callgrind caller, byte count and address alignment, including an unchanged native binary control
 on:
   push:
-    branches: [codex/riscv-real-detail-work]
+    branches: [codex/riscv-clear-callers]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-real-detail-work-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: riscv-clear-callers-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
