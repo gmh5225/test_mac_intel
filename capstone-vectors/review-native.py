@@ -14,6 +14,8 @@ def compare(blocks,a,b):
 for h in (p/'native').iterdir():
     j=rd(h/'complete.json');clean=rd(h/'cleanup.json');times=rd(h/'timings.json')
     assert j['complete'] and j['source']==s and clean['removed'] and j['rows']==len(times)==18;j['cleanup']=clean;hosts[h.name]=j
+    checks=rd(h/'intel-equivalence.json');assert len(checks)==7 and rd(h/'abi-hooks.json')['cases']==396
+    j['semantic_comparisons']=checks
     pairs=[(ref,tag+'/'+engine) for ref in ('iced','fast') for tag in s for engine in ('capstone','private')]+[(t+'/'+eng,'records/'+eng) for t in ('base','entry') for eng in ('capstone','private')]
     for key,info in times.items():
         assert len({tuple(row[2:5]) for row in info['inputs'].values()})==1

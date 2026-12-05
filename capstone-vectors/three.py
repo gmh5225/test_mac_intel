@@ -26,6 +26,20 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         out=w/('panel-'+tag);run('clang++',w/'intel.o',lib,ice_lib,*flags,'-o',out)
         shutil.copyfile(out,w/(out.name+'-copy'));img[tag]=dict(archive=sha(lib),exe=sha(out))
+        if tag in ('entry','records'):
+            run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+    left=w/'entry.so';right=w/'records.so'
+    unit=w/'complete-iter';run('clang++','-O2','-std=c++17','-I',base/'include',r/'intel-equivalence.cpp','-ldl','-o',unit)
+    checked={'guarded':list(map(int,get(unit,left,right).split()))};save('intel-equivalence',checked)
+    assert checked['guarded'][0]>1000000
+    hooks=w/'callback';run('clang++','-O2','-std=c++17','-I',base/'include',r/'callback.cpp','-ldl','-o',hooks)
+    trace=json.loads(get(hooks,left,right));assert trace['cases']==396 and trace['callbacks']>0
+    save('abi-hooks',trace)
+    public=w/'public-records';run('clang++','-O2','-std=c++17','-I',base/'include',r/'public-records.cpp','-ldl','-o',public)
+    for name,(_,f,ix,bits) in data.items():
+        checked[name]={'matched_ranges':list(map(int,get(unit,left,right,f,ix,bits).split())),'full_text':json.loads(get(public,left,right,f,bits))}
+        assert checked[name]['matched_ranges'][1]>0 and checked[name]['full_text']['complete_record_comparisons']>1000
+        save('intel-equivalence',checked)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});isa=platform.machine();fixed=FixedProgram(w,'panel',save);times={}
     for name,(_,f,ix,width) in data.items():
         for mode in (0,1,2):
