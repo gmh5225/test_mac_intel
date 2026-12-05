@@ -218,6 +218,11 @@ int main(int argc,char **argv) {
                         }
                     }
                 }
+                for(unsigned re=0;re<=(width==64?16u:0u);++re)
+                    for(unsigned op=0;op<256;++op){
+                        unsigned at=0;bytes[at++]=0x66;if(re)bytes[at++]=0x3f+re;bytes[at++]=0x0f;bytes[at++]=op;
+                        for(unsigned m=0;m<256;++m){bytes[at]=m;guarded(at+1);if(m==0xc0)for(unsigned n=0;n<=at;++n)guarded(n);}
+                    }
                 if(munmap(mem,2*page))throw std::runtime_error("guard cleanup");
 
                 for(unsigned op=0;op<256;++op){
