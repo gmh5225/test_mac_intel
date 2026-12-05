@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 724cfb882cba1228c99f0835db15f8ca52edd2c7..f7692ce4f74392da1fc3e5bfc9a7e930cc06dbd4 100644
+index 724cfb882cba1228c99f0835db15f8ca52edd2c7..93ae85d58f7f9252ed7030a008cd13a6a4ba8a6c 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -189,12 +189,20 @@ elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV")
@@ -61,24 +61,21 @@ index 724cfb882cba1228c99f0835db15f8ca52edd2c7..f7692ce4f74392da1fc3e5bfc9a7e930
          endif()
          set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
-@@ -1246,6 +1276,16 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1246,6 +1276,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
      else()
          set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
 +        if(capstone_mixed_record_iterator)
-+            # The portable batch reader returns IDs and lengths for these
-+            # same x86-32 and x86-64 scan requests on AArch64 hosts.
-+            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86BatchScan.c
-+                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHARED_PACKED_SCAN>")
-+            set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_INLINE_PACKED_READERS>")
++            # Select the formatted reader only after a public scan has missed.
++            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86OutputIterator.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SELECT_FORMATTED_AFTER_SCAN>")
 +            set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
 +                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
 +        endif()
          # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
-@@ -1313,6 +1353,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+@@ -1313,6 +1350,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
              "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
      endif()
      target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
@@ -609,19 +606,21 @@ index 4a7b8218ae016f601a0aab679d23a8ed7598caef..6c5544722b20a46f75c2d3dc243815ab
  
  bool X86_getInstruction(csh handle, const uint8_t *code, size_t code_len,
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..f5270f266f55a1f5742f48e91ff61df99db0c425 100644
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..c72823f0b2903f18dba50793a6e7d4feb89c15a4 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3755,7 +3755,7 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+@@ -3755,7 +3755,9 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
  
  #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
  #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
 -#elif defined(CS_X86_SHARED_ITERATOR)
++#elif defined(X86_SELECT_FORMATTED_AFTER_SCAN)
++#define CS_DECODE_OUTPUT_MISS X86_decodeSelectedFormat
 +#elif defined(CS_X86_SELECTED_ITERATOR)
  #define CS_PUBLIC_ITER_SELECT
  #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
  #define CS_PUBLIC_FIXED_RECORD
-@@ -3780,7 +3780,8 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+@@ -3780,7 +3782,8 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
  #ifdef X86_SHARED_PACKED_SCAN
  	/* The public iterator owns cursor changes, retained detail and skipdata.
  	 * A packed miss falls through to the ordinary scan, including extensions. */
@@ -1120,7 +1119,7 @@ index a3b62859564b894f96f1c2aec7366ea99a36f4b8..634c236548fb0f7d8aae6e6a8e35b053
  	return true;
  }
 diff --git a/arch/X86/X86OutputIterator.c b/arch/X86/X86OutputIterator.c
-index 8c6444ab6c85406ad96887fc87424c586e766cb6..448c0d5f2d61645c17139bab96edc58486956f74 100644
+index 8c6444ab6c85406ad96887fc87424c586e766cb6..81d94dcdc2fdcde9799a6a6906cc40ea2dbea761 100644
 --- a/arch/X86/X86OutputIterator.c
 +++ b/arch/X86/X86OutputIterator.c
 @@ -14,6 +14,14 @@
@@ -1138,6 +1137,37 @@ index 8c6444ab6c85406ad96887fc87424c586e766cb6..448c0d5f2d61645c17139bab96edc584
  
  #ifdef CAPSTONE_X86_BATCH_OUTPUT
  CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code,
+@@ -30,6 +38,30 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+ #endif
+ #include "../../cs_disasm_internal.h"
+ 
++#ifdef X86_SELECT_FORMATTED_AFTER_SCAN
++/* Pure scans have already returned in the decoder translation unit. The
++ * outer iterator still owns error state, cursor updates and skipdata. */
++CS_PRESERVE_MOST bool X86_decodeSelectedFormat(cs_struct *handle,
++		const uint8_t *code, size_t size, cs_insn *insn,
++		uint16_t *length, bool batch)
++{
++	if (handle->iter_record >= CS_ITER_INTEL32 && !batch && code &&
++	    (!handle->detail_opt || insn->detail)) {
++		switch (handle->iter_record) {
++		case CS_ITER_INTEL32:
++			return X86_decodeFixedRecord32(handle, code, size, insn, length);
++		case CS_ITER_INTEL64:
++			return X86_decodeFixedRecord64(handle, code, size, insn, length);
++		case CS_ITER_ATT:
++			if (tryAttRecord(handle, code, size, insn, length))
++				return true;
++			break;
++		}
++	}
++	return cs_decode_full_insn(handle, code, size, insn, length, batch);
++}
++#endif
++
+ CAPSTONE_INTERNAL bool X86_disasmIter(csh ud, const uint8_t **code,
+ 				      size_t *size, uint64_t *address,
+ 				      cs_insn *insn)
 diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
 index 49bcf5797872ceebe1f70408312a1ff445e9b35d..97c3bbf295fd51cba01369961a742cbb1d059d27 100644
 --- a/arch/X86/X86OutputOptions.h
@@ -1997,11 +2027,18 @@ index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..7b92d2c3b3de33e3d965f9ef1e69a498
  		select_iter_record(handle);
  #endif
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index c06da70532ece0bfcd20d9dee53b8e35431445a3..8f2debdb4b9ce8b5f66e891fc11b9ca800692438 100644
+index c06da70532ece0bfcd20d9dee53b8e35431445a3..51e0bdc475e0da16e0e9f7669143b020bea8e37e 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
-@@ -29,7 +29,7 @@ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -27,9 +27,14 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
+ 		       cs_insn *insn, uint16_t *insn_size, bool batch);
  #endif
++#ifdef X86_SELECT_FORMATTED_AFTER_SCAN
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeSelectedFormat(cs_struct *handle, const uint8_t *code, size_t size,
++			 cs_insn *insn, uint16_t *length, bool batch);
++#endif
  /* The public iterator can enter a fixed x86 reader once. Misses from that
   * reader call the same full decoder with the ordinary iterator request. */
 -#if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
@@ -2009,7 +2046,38 @@ index c06da70532ece0bfcd20d9dee53b8e35431445a3..8f2debdb4b9ce8b5f66e891fc11b9ca8
  typedef uint8_t cs_record_request;
  enum { CS_RECORD_PUBLIC_ITER = 2 };
  #else
-@@ -230,10 +230,28 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+@@ -200,6 +205,12 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ 		return true;
+ #endif
+ #ifdef CS_DECODE_OUTPUT_MISS
++#ifdef X86_SELECT_FORMATTED_AFTER_SCAN
++	/* use_x86_scan already identifies the architecture. Foreign decoders
++	 * have no x86 formatter and can call the ordinary full decoder here. */
++	if (handle->arch != CS_ARCH_X86)
++		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++#endif
+ 	return CS_DECODE_OUTPUT_MISS(handle, code, size, insn, insn_size, batch);
+ #elif defined(CS_PUBLIC_FIXED_RECORD)
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size,
+@@ -210,6 +221,17 @@ CS_DECODE_INLINE bool decode_insn(cs_struct *handle, const uint8_t *code,
+ }
+ #undef CS_DECODE_SCAN
+ 
++#if defined(CAPSTONE_X86_MIXED_ITERATOR) && \
++	(defined(CS_PUBLIC_ITER_SELECT) || defined(X86_SELECT_FORMATTED_AFTER_SCAN))
++CS_DECODE_INLINE bool tryAttRecord(cs_struct *handle, const uint8_t *code, size_t size,
++				   cs_insn *insn, uint16_t *length)
++{
++	if ((code[0] & 0xfe) == 0xc4)
++		return X86_tryAttVexOutput(handle, code, size, insn, length);
++	return X86_tryAttScalarOutput(handle, code, size, insn, length);
++}
++#endif
++
+ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 					  const uint8_t **code, size_t *size,
+ 					  uint64_t *address, cs_insn *insn)
+@@ -230,10 +252,25 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
  #endif
  
  #ifdef CS_PUBLIC_ITER_SELECT
@@ -2028,10 +2096,7 @@ index c06da70532ece0bfcd20d9dee53b8e35431445a3..8f2debdb4b9ce8b5f66e891fc11b9ca8
  		break;
 +#ifdef CAPSTONE_X86_MIXED_ITERATOR
 +	case CS_ITER_ATT:
-+		if ((**code & 0xfe) == 0xc4)
-+			r = X86_tryAttVexOutput(handle, *code, *size, insn, &insn_size);
-+		else
-+			r = X86_tryAttScalarOutput(handle, *code, *size, insn, &insn_size);
++		r = tryAttRecord(handle, *code, *size, insn, &insn_size);
 +		if (!r)
 +			r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
 +		break;
@@ -2039,7 +2104,7 @@ index c06da70532ece0bfcd20d9dee53b8e35431445a3..8f2debdb4b9ce8b5f66e891fc11b9ca8
  	case CS_ITER_INTEL32:
  		r = X86_decodeFixedRecord32(handle, *code, *size, insn, &insn_size);
  		break;
-@@ -270,6 +288,13 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
+@@ -270,6 +307,13 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
  	if (*size == 0 || !handle)
  		return false;
  

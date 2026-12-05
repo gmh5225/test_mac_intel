@@ -1,7 +1,7 @@
-name: Measure the existing i386 C5 edge against unconditional packed probing and the original scalar path on real programs
+name: Keep formatted public dispatch inside the full x86 decoder and compare the ordinary foreign and i386 VEX2 scan paths on four hosts
 on:
   push:
-    branches: [codex/vector-scan-miss]
+    branches: [codex/public-x86-full-decoder]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vector-scan-miss-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-x86-full-decoder-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
