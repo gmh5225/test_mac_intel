@@ -1,7 +1,7 @@
-name: Retest PE32 SIMD against iced with independently sourced operand rows and byte-identified x86-64 and ARM64 executables
+name: Measure preordered AT&T permissions with equal bytes on PE32 SIMD and frozen Intel, GAS and FastFormatter binaries
 on:
   push:
-    branches: [codex/canonical-access-host-retest]
+    branches: [codex/printed-access-hosts]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: canonical-access-host-retest-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: printed-access-hosts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

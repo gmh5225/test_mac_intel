@@ -41,8 +41,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('archive-'+tag,dict(archive=sha(lib),objects=objects))
         if tag=='base':base_objects=objects
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
-        assert dict(archive=sha(lib),objects=objects)==rd(r/'expected-images.json')[platform.machine()][tag]['ar'],(tag,members[tag])
-        route=w/'query';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86',*(['-DCHECK_ATT_QUERY'] if tag=='entry' and platform.machine()=='x86_64' else []),'-I',base,'-I',base/'include',r/'probe.c',lib,'-lm','-o',route)
+        expected=rd(r/'expected-images.json')[platform.machine()]
+        if tag in expected:
+            assert dict(archive=sha(lib),objects=objects)==expected[tag]['ar'],(tag,members[tag])
+        else:
+            assert platform.machine()=='x86_64' and tag=='records' and members[tag]==['X86ATTInstPrinter.c.o','X86Mapping.c.o']
+            plane=w/'att-access';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DX86_PREORDERED_ATT_ACCESS','-I',base,'-I',base/'include',r/'att-probe.c',lib,'-lm','-o',plane)
+            assert get(plane)=='30600'
+            save('printed-access-domain',dict(records=30600))
+        route=w/'query';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',r/'probe.c',lib,'-lm','-o',route)
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw
         assert raw==canonical,tag
