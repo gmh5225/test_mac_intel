@@ -1,16 +1,3 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 1b61e8dfbe47fa9d60eb43336d4a717c53f17568..724cfb882cba1228c99f0835db15f8ca52edd2c7 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1215,8 +1215,6 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-             set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
-             set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
-                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
--            set_property(SOURCE SStream.c APPEND PROPERTY
--                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_STREAM_OUTPUT>")
-         endif()
-         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
 diff --git a/MCInst.h b/MCInst.h
 index 53f53effe1add560ca2e9af5d177bd3ef201c3ba..ff57c64b768a6d041bb27874626c0648543fc677 100644
 --- a/MCInst.h
@@ -51,88 +38,6 @@ index f683d4f59e3a151b61f2dd3a4bf1c4fa28f0e76c..3107dc4d9d5ee5276a4304774272efa7
  }
  
  static inline cs_detail *get_detail(const MCInst *MI)
-diff --git a/SStream.c b/SStream.c
-index f599ffb18bdf178c3190ded9be9941479d42bc76..5d387fb08210463904962d68e2030c236cd868e6 100644
---- a/SStream.c
-+++ b/SStream.c
-@@ -314,17 +314,21 @@ void SStream_concat1(SStream *ss, const char c)
- /**
-  * Copy all strings given to the buffer of \p ss according to formatting \p fmt.
-  */
--#ifndef CAPSTONE_DIET
--static inline void SStream_format_args(SStream *ss, const char *fmt, va_list ap)
-+void SStream_concat(SStream *ss, const char *fmt, ...)
- {
-+#ifndef CAPSTONE_DIET
- 	assert(ss && fmt);
- 	SSTREAM_RETURN_IF_CLOSED(ss);
-+	va_list ap;
-+	int ret;
- 	size_t remaining = SStream_remaining(ss);
- 	if (remaining == 0) {
- 		return;
- 	}
- 
--	int ret = cs_vsnprintf(ss->buffer + ss->index, remaining + 1, fmt, ap);
-+	va_start(ap, fmt);
-+	ret = cs_vsnprintf(ss->buffer + ss->index, remaining + 1, fmt, ap);
-+	va_end(ap);
- 	if (ret < 0) {
- 		ss->buffer[ss->index] = '\0';
- 		return;
-@@ -335,52 +339,11 @@ static inline void SStream_format_args(SStream *ss, const char *fmt, va_list ap)
- 		ss->index += (size_t)ret;
- 	}
- 	SStream_close_markup(ss);
--}
--#endif
--
--void SStream_concat(SStream *ss, const char *fmt, ...)
--{
--#ifndef CAPSTONE_DIET
--	va_list ap;
--	va_start(ap, fmt);
--	SStream_format_args(ss, fmt, ap);
--	va_end(ap);
- #else
- 	ss->buffer[ss->index] = '\0';
- #endif
- }
- 
--#ifdef X86_ATT_STREAM_OUTPUT
--/* Keep one variadic target for AT&T operands. The fallback forwards the
-- * original format and argument list to the installed formatter. */
--CAPSTONE_INTERNAL void X86_ATT_format(SStream *ss, const char *fmt, ...)
--{
--	va_list ap;
--	va_start(ap, fmt);
--	if (cs_vsnprintf == cs_default_vsnprintf && !ss->is_closed &&
--	    ss->index <= sizeof(ss->buffer) - sizeof("$-18446744073709551615>")) {
--		const bool dollar = fmt[0] == '$';
--		const char *number = fmt + dollar;
--		const bool negative = number[0] == '-';
--		number += negative;
--		const bool hex = strcmp(number, "0x%" PRIx64) == 0;
--		if (hex || strcmp(number, "%" PRIu64) == 0) {
--			const uint64_t value = va_arg(ap, uint64_t);
--			va_end(ap);
--			if (dollar)
--				ss->buffer[ss->index++] = '$';
--			if (hex)
--				SStream_concat_hex64(ss, value, negative);
--			else
--				SStream_concat_dec64(ss, value, negative);
--			return;
--		}
--	}
--	SStream_format_args(ss, fmt, ap);
--	va_end(ap);
--}
--#endif
--
- void SStream_concat_hex64(SStream *ss, uint64_t value, bool negative)
- {
- #if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
 diff --git a/arch/EVM/EVMMapping.c b/arch/EVM/EVMMapping.c
 index 26c4c5b937712cced728eb0cb231e458fa0f5d22..530fd5c076d7394e280ebc84bf792f388c469026 100644
 --- a/arch/EVM/EVMMapping.c
@@ -356,7 +261,7 @@ index 59a0f4293a239309e9e77a4f61b488a9a9311b43..e900f7ed42a3814b38265801d99cf727
  			memcpy(insn->detail->regs_read, insn_map->regs_use,
  			       sizeof(insn_map->regs_use));
 diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index a7386dc5801b2a8ef990212704b5276deb3f1b33..ac695c796ed212f62887da94989bb5f7208d0f40 100644
+index 7796bd832e9813905edc209961bb8db4279a4d33..ac695c796ed212f62887da94989bb5f7208d0f40 100644
 --- a/arch/X86/X86ATTInstPrinter.c
 +++ b/arch/X86/X86ATTInstPrinter.c
 @@ -46,6 +46,7 @@
@@ -488,10 +393,10 @@ index a7386dc5801b2a8ef990212704b5276deb3f1b33..ac695c796ed212f62887da94989bb5f7
  	uint8_t val = MCOperand_getImm(MCInst_getOperand(MI, Op)) & 0xff;
  
  	if (val > HEX_THRESHOLD)
--		X86_ATT_format(O, "$0x%x", val);
+-		X86_ATT_format(O, "$0x%x", (unsigned int)val);
 +		SStream_concat(O, "$0x%x", val);
  	else
--		X86_ATT_format(O, "$%" PRIu8, val);
+-		X86_ATT_format(O, "$%" PRIu8, (unsigned int)val);
 +		SStream_concat(O, "$%" PRIu8, val);
  
 -	if (MI->csh->detail_opt) {
@@ -583,7 +488,7 @@ index a7386dc5801b2a8ef990212704b5276deb3f1b33..ac695c796ed212f62887da94989bb5f7
 -				X86_ATT_format(O, "$%" PRIu64, (uint64_t)imm);
 +				SStream_concat(O, "$%" PRIu64, imm);
  			else {
--				X86_ATT_format(O, "$0x%x", imm);
+-				X86_ATT_format(O, "$0x%x", (unsigned int)imm);
 +				SStream_concat(O, "$0x%x", imm);
  			}
  			break;
@@ -619,7 +524,7 @@ index a7386dc5801b2a8ef990212704b5276deb3f1b33..ac695c796ed212f62887da94989bb5f7
 +				SStream_concat(O, "$%" PRIu64, imm);
  			else {
  				imm = 0xffff & imm;
--				X86_ATT_format(O, "$0x%x", imm);
+-				X86_ATT_format(O, "$0x%x", (unsigned int)imm);
 +				SStream_concat(O, "$0x%x", imm);
  			}
  			break;
@@ -717,6 +622,56 @@ index a7386dc5801b2a8ef990212704b5276deb3f1b33..ac695c796ed212f62887da94989bb5f7
  		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE] = { 0 };
  
  		// some instructions need to supply immediate 1 in the first op
+diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
+index c8346da081f4ee752bbf65252d2ee7e9c9acafa8..2743b6f95259a81943191e6cc92b0cf510510cf2 100644
+--- a/arch/X86/X86ATTRegisterOutput.c
++++ b/arch/X86/X86ATTRegisterOutput.c
+@@ -1,8 +1,6 @@
+ /* Capstone Disassembly Engine */
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+-#include <stdarg.h>
+-#include <string.h>
+ #include "../../cs_priv.h"
+ #include "X86InstPrinterCommon.h"
+ 
+@@ -29,36 +27,3 @@ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *nam
+ 	}
+ 	SStream_concat(stream, format, name);
+ }
+-
+-/* The operand printer supplies a single unsigned argument. Preserve its
+- * width and original format when a custom formatter or short buffer is used. */
+-#ifdef __ELF__
+-__attribute__((section(".cs_x86_att_register_text")))
+-#endif
+-void X86_ATT_format(SStream *stream, const char *fmt, ...)
+-{
+-	const bool dollar = fmt[0] == '$';
+-	const char *number = fmt + dollar;
+-	const bool negative = number[0] == '-';
+-	number += negative;
+-	const bool hex = number[0] == '0';
+-	const bool wide = strcmp(number, hex ? "0x%" PRIx64 : "%" PRIu64) == 0;
+-	va_list ap;
+-	va_start(ap, fmt);
+-	uint64_t value = wide ? va_arg(ap, uint64_t) : va_arg(ap, unsigned int);
+-	va_end(ap);
+-
+-	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
+-	    stream->index <= sizeof(stream->buffer) - sizeof("$-18446744073709551615>")) {
+-		if (dollar)
+-			stream->buffer[stream->index++] = '$';
+-		if (hex)
+-			SStream_concat_hex64(stream, value, negative);
+-		else
+-			SStream_concat_dec64(stream, value, negative);
+-	} else if (wide) {
+-		SStream_concat(stream, fmt, value);
+-	} else {
+-		SStream_concat(stream, fmt, (unsigned int)value);
+-	}
+-}
 diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
 index 639b47450a6ed78259937da85e2bbb524e0503e1..919186f9e9d1660bc17dbe3f73459dbc1ec3053c 100644
 --- a/arch/X86/X86Disassembler.c

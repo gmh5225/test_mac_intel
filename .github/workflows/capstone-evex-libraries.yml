@@ -1,7 +1,7 @@
-name: Compare uniform AT&T variadic calls and register/stream results for positive and negative decimal and hexadecimal on real public PE32 and SIMD clients
+name: Time a uniform private AT&T operand writer with unchanged shared stream object, typed varargs, bounded buffer equivalence, and real PE32 and SIMD controls
 on:
   push:
-    branches: [codex/uniform-formatter-programs]
+    branches: [codex/private-leaf-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: uniform-formatter-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: private-leaf-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

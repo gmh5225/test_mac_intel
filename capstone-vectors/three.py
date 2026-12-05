@@ -43,7 +43,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             if platform.machine()=='aarch64':assert not switched
         if tag=='base':release_objs=o
         if tag in ('packed','records'):
-            expected={'SStream.c.o','X86ATTInstPrinter.c.o'}
+            expected={'X86ATTRegisterOutput.c.o','X86ATTInstPrinter.c.o'}
             assert set(delta)<=expected and (platform.machine()!='x86_64' or set(delta)==expected),delta
         save('release-map-objects-'+tag,{s:o[s]==release_objs[s] for s in ('ARMMapping.c.o','PPCMapping.c.o','X86Mapping.c.o')})
         target=w/('att-'+tag);run('clang++',w/'att.o',lib,ice_lib,*flags,'-o',target)
@@ -58,6 +58,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             active='-DX86_ATT_REGISTER_OUTPUT' in cc;assert active==(platform.machine()=='x86_64')
             run(*cc[:cc.index('-o')],'-I',base,'-DDOLLAR=1',r/'number-stream.c',lib,'-lm','-o',w/'number-stream')
             result=json.loads(get(w/'number-stream'));assert result['states']==5537280 and result['callbacks']==2060352
+            run(*cc[:cc.index('-o')],'-I',base,'-DDOLLAR=1',r/'narrow-stream.c',lib,'-lm','-o',w/'narrow-stream')
+            narrow=json.loads(get(w/'narrow-stream'));assert narrow['states']==2768640 and narrow['callbacks']==1030176,narrow
+            save('narrow-'+tag,narrow)
             run('clang++','-std=c++17','-O2','-I',base/'include',r/'callback.cpp','-ldl','-o',w/'callback')
             anchor=w/('base.so' if tag=='packed' else 'entry.so');trace=json.loads(get(w/'callback',anchor,w/(tag+'.so')))
             assert trace['cases']==396 and trace['callbacks']>0 and (not active or trace['callbacks']==542)
