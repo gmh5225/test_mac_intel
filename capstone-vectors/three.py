@@ -24,6 +24,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         mark='    Result timed=run(reps);';assert z.count(mark)==1;z=z.replace(mark,'    CALLGRIND_ZERO_STATS;\n'+mark+'\n    CALLGRIND_DUMP_STATS_AT("measured decode");')
         (w/'driver.cpp').write_text(z);(w/'control.c').write_text('int measured_route(unsigned long h, int force) { (void)h; (void)force; return 0; }\n')
         run('clang','-O2','-c',w/'control.c','-o',w/'control.o');run('clang++','-std=c++17','-O3','-DNDEBUG','-I',base,'-I',base/'include',w/'driver.cpp',w/'control.o',lib,ice_lib,*flags,'-o',w/'profile')
+        so=w/(tag+'.so')
+        run('clang','-shared','-Wl,-Bsymbolic','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',so)
+        if tag=='base':
+            for stem in ('callback','probe'):run('clang++','-std=c++17','-O2','-I',base/'include',r/(stem+'.cpp'),'-ldl','-o',w/stem)
+        else:
+            traces=json.loads(get(w/'callback',w/'base.so',so));events=[get(w/'probe',so,k) for k in ('0','1')]
+            assert traces['cases']==396 and traces['callbacks']==542 and events==['72 16912957999018613280','72 17942047521018991392'],(traces,events)
+            save('callbacks-'+tag,dict(traces=traces,events=events))
         for key,(_,buf,index,bits) in data.items():
             for mode in ('1','2'):
                 dump=w/'callgrind';log=w/'valgrind.log';exe=[w/'profile',api,mode,'1',buf,index,bits]

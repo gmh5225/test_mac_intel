@@ -1,7 +1,7 @@
-name: Attribute AT&T instruction costs on PE32 and SIMD to the actual formatter, decoder and record dispatcher
+name: Measure AT&T permission projection with callback-time field replay on full PE32 and SIMD workloads
 on:
   push:
-    branches: [codex/att-instruction-costs]
+    branches: [codex/att-access-costs]
 permissions:
   contents: read
 jobs:
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-instruction-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-access-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
