@@ -69,20 +69,33 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         want.add('cs.c.o' if tag=='entry' else 'X86Module.c.o')
         assert set(members[tag])==want,(tag,members,want)
     assert rd(r.parent/'evidence'/'archive-entry.json')['archive']==rd(r/'expected-entry.json')[isa]
-    spans={k:(data,w/(k+'.tsv'),'32') for k in meta['sets']}
-    for k in ('putty-32-0.85','libmvec-amd64'):
-        _,buf,ix,bits=cases[k+'/0']
-        short=w/(k+'-profile.tsv');short.write_text(chr(10).join(ix.read_text().splitlines()[:12])+chr(10))
-        spans[k]=(buf,short,bits)
-    profiles={}
-    for name,(buf,ix,bits) in spans.items():
-        for dialect in (('att','intel') if name=='libjpeg-pe32-sse2' else ('att',)):
-            for mode in (('0','1','2') if dialect=='intel' else ('1','2')):
-                for api in (('capstone','private') if name=='libjpeg-pe32-sse2' and dialect=='att' else ('capstone',)):
-                    key='/'.join((dialect,name,mode,api))
-                    ds={stage:cost(w,[w/(dialect+'-'+stage),api,mode,'1',buf,ix,bits]) for stage in spec}
-                    assert len({(tuple(v['domain']),v['output']) for v in ds.values()})==1
-                    if name in meta['sets']:
-                        assert ds['base']['domain'][0]==(11123 if name.endswith('sse2') else 8113)
-                    profiles[key]=ds;save('att-profile',profiles)
-    save('complete',dict(complete=True,isa=isa,source=spec,inputs=meta,records=records,boundaries=boundary,rows=len(profiles)))
+    libraries = {s: rd(r.parent / 'evidence' / ('archive-' + s + '.json'))['archive'] for s in spec}
+    assert libraries == rd(r / 'expected-libraries.json')[isa]
+    profiles = {}
+    for sample in meta['sets']:
+        index = w / (sample + '.tsv')
+        count = 11123 if sample.endswith('sse2') else 8113
+        assert boundary['base'][sample][1:3] == [count, 0]
+        for dialect in bins:
+            programs = {'base': (w / (dialect + '-base'), 'capstone'),
+                        'records': (w / (dialect + '-records'), 'capstone'),
+                        'iced': (frozen[dialect], 'iced')}
+            if dialect == 'intel':
+                programs['fast'] = (frozen[dialect], 'fast')
+            group = {}
+            for engine, (program, api) in programs.items():
+                group[engine] = {}
+                for mode in ((1, 3, 4, 2) if engine == 'fast' else (0, 1, 3, 4, 2)):
+                    measurement = cost(w, [program, api, str(mode), '1', data, index, '32'])
+                    assert measurement['domain'][:2] == [count, 0]
+                    group[engine][str(mode)] = measurement
+                assert group[engine]['3']['output'] == group[engine]['1']['output']
+            assert len({tuple(v['domain']) for row in group.values() for v in row.values()}) == 1
+            for mode in group['base']:
+                assert group['base'][mode]['output'] == group['records'][mode]['output']
+            profiles[sample + '/' + dialect] = group
+            save('phase-profiles', profiles)
+    assert all(identity(frozen[k]) == ids[k] for k in bins)
+    save('complete', dict(complete=True, isa=isa, source=spec, iced=m['iced_revision'],
+                          archives=libraries, inputs=meta, rows=len(profiles), frozen=ids,
+                          records=records, boundaries=boundary))
