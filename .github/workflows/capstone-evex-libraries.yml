@@ -1,7 +1,7 @@
-name: Identify CPU-specific RISC-V costs while preserving canonical layout and timing shared x86 printer lookups
+name: Check direct canonical x86 operand rows on four x86-64 and two ARM64 CPUs against real PE32 SIMD and other target architectures
 on:
   push:
-    branches: [codex/preserved-access-programs]
+    branches: [codex/canonical-index-programs]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: preserved-access-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: canonical-index-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
