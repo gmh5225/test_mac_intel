@@ -103,7 +103,7 @@ try:
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
         assert set(expected[stage])<=set(changed),(stage,changed)
-        if stage=='selected':assert set(changed)=={'X86DisassemblerDecoder.c.o'},changed
+        assert set(changed)==set(expected[stage]), (stage,changed)
         if stage=='fixed':context_objects=objects
         if stage=='selected':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))

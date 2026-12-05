@@ -2,25 +2,23 @@
   "x86_64": {
     "base": [],
     "fixed": [
-      "X86DisassemblerDecoder.c.o",
-      "X86PublicOutput.c.o",
-      "X86Vex32Output.c.o",
-      "X86Sse64Output.c.o"
+      "X86ATTInstPrinter.c.o",
+      "X86ATTRegisterOutput.c.o"
     ],
     "selected": [
-      "X86DisassemblerDecoder.c.o"
+      "X86ATTInstPrinter.c.o",
+      "X86ATTRegisterOutput.c.o"
     ]
   },
   "aarch64": {
     "base": [],
     "fixed": [
-      "X86DisassemblerDecoder.c.o",
-      "X86PublicOutput.c.o",
-      "X86Vex32Output.c.o",
-      "X86Sse64Output.c.o"
+      "X86ATTInstPrinter.c.o",
+      "X86ATTRegisterOutput.c.o"
     ],
     "selected": [
-      "X86DisassemblerDecoder.c.o"
+      "X86ATTInstPrinter.c.o",
+      "X86ATTRegisterOutput.c.o"
     ]
   }
 }

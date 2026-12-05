@@ -1,67 +1,103 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 5d30a39dab25f1699d4f5abaf92bde2db9348d86..92cefab5f7356c653ec4f050b10b6e46fc476566 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1204,6 +1204,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
-             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
-     endif()
-+    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+        set(capstone_mixed_intel_readers ON)
-+        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
-+            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_INTEL>")
-+        set_property(SOURCE arch/X86/X86PublicOutput.c arch/X86/X86Vex32Output.c arch/X86/X86Sse64Output.c
-+            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_DIRECT_PUBLIC_RECORD>")
-+    endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
-@@ -1312,6 +1319,13 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-         target_sources(capstone_x86_native PRIVATE
-             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
-     endif()
-+    if(capstone_mixed_intel_readers)
-+        target_sources(capstone_x86_native PRIVATE "$<$<CONFIG:Release>:arch/X86/X86PublicOutput.c>")
-+        target_sources(capstone INTERFACE
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
-+    endif()
-     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
-     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
-     if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
-diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index 4a7b8218ae016f601a0aab679d23a8ed7598caef..739dd37785934b87aaf8f1c0ec87d52c62691f87 100644
---- a/arch/X86/X86Disassembler.h
-+++ b/arch/X86/X86Disassembler.h
-@@ -53,6 +53,10 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
- #endif
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 569fdb1f7c5c50d7f120ee482512a7747a6c45d2..77354bd85d82c172ec7bf22bd101839db46b1dc6 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -564,15 +564,15 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.disp = imm;
+ 		if (imm < 0) {
+-			SStream_concat(
++			X86_ATT_appendAddress(
+ 				O, "0x%" PRIx64,
+ 				arch_masks[x86_get_bit_mode(MI->csh->mode)] &
+-					imm);
++					(uint64_t)imm);
+ 		} else {
+ 			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "0x%" PRIx64, imm);
++				X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+ 			else
+-				SStream_concat(O, "%" PRIu64, imm);
++				X86_ATT_appendAddress(O, "%" PRIu64, (uint64_t)imm);
+ 		}
+ 	}
+ 
+@@ -640,12 +640,12 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
+ 			MCOperand_getImm(Op), MI->imm_size);
+ 
+ 		if (imm < 0) {
+-			SStream_concat(O, "0x%" PRIx64, imm);
++			X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+ 		} else {
+ 			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "0x%" PRIx64, imm);
++				X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+ 			else
+-				SStream_concat(O, "%" PRIu64, imm);
++				X86_ATT_appendAddress(O, "%" PRIu64, (uint64_t)imm);
+ 		}
+ 		if (detail_is_set(MI)) {
+ 			MI->flat_insn->detail->x86
+@@ -937,17 +937,17 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 			} else {
+ 				// only immediate as address of memory
+ 				if (DispVal < 0) {
+-					SStream_concat(O, "0x%" PRIx64,
++					X86_ATT_appendAddress(O, "0x%" PRIx64,
+ 						       x86_get_address_mask(
+ 							       MI->csh->mode) &
+-							       DispVal);
++							       (uint64_t)DispVal);
+ 				} else {
+ 					if (DispVal > HEX_THRESHOLD)
+-						SStream_concat(O, "0x%" PRIx64,
+-							       DispVal);
++						X86_ATT_appendAddress(O, "0x%" PRIx64,
++							       (uint64_t)DispVal);
+ 					else
+-						SStream_concat(O, "%" PRIu64,
+-							       DispVal);
++						X86_ATT_appendAddress(O, "%" PRIu64,
++							       (uint64_t)DispVal);
+ 				}
+ 			}
+ 		}
+diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
+index 2743b6f95259a81943191e6cc92b0cf510510cf2..65041f448d67e7dc89e7c1248d48870170ee1262 100644
+--- a/arch/X86/X86ATTRegisterOutput.c
++++ b/arch/X86/X86ATTRegisterOutput.c
+@@ -27,3 +27,18 @@ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *nam
+ 	}
+ 	SStream_concat(stream, format, name);
+ }
++
++#ifdef __ELF__
++__attribute__((section(".cs_x86_att_address_text")))
++#endif
++void X86_ATT_appendAddress(SStream *stream, const char *format, uint64_t value)
++{
++	/* The caller supplies either the decimal or 0x-prefixed address
++	 * format. Custom formatters receive that original format and value. */
++	if (cs_vsnprintf != cs_default_vsnprintf)
++		SStream_concat(stream, format, value);
++	else if (format[0] == '0')
++		SStream_concat_hex64(stream, value, false);
++	else
++		SStream_concat_dec64(stream, value, false);
++}
+diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
+index 8906083978c8cca22640085568ac2fdb6a7b6b12..d543325bb707cad796155b7b7a3c435d84675368 100644
+--- a/arch/X86/X86InstPrinterCommon.h
++++ b/arch/X86/X86InstPrinterCommon.h
+@@ -13,8 +13,11 @@
+ CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
+ 					      const char *format,
+ 					      const char *name);
++CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format,
++					     uint64_t value);
+ #else
+ #define X86_ATT_appendRegister SStream_concat
++#define X86_ATT_appendAddress SStream_concat
  #endif
  
-+#ifdef X86_MIXED_PUBLIC_INTEL
-+#define CAPSTONE_X86_PUBLIC_OUTPUT
-+#endif
-+
- #if (defined(CAPSTONE_STATIC_X86_READERS) || defined(CAPSTONE_SHARED_X86_READERS)) && \
-     defined(CAPSTONE_USE_SYS_DYN_MEM) && \
- 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
-index 82f7e7c835e197c240adc58a776543f810f1a803..da1c235be2f386868500f76d828f773b4d7290dc 100644
---- a/arch/X86/X86PublicOutput.c
-+++ b/arch/X86/X86PublicOutput.c
-@@ -13,6 +13,15 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
- 					    cs_insn *insn, uint16_t *length,
- 					    bool batch)
- {
-+#ifdef X86_MIXED_PUBLIC_INTEL
-+	/* The mixed iterator also handles other architectures and can retain a
-+	 * text-only cache after enabling detail. Both need the normal decoder. */
-+	if (handle->arch != CS_ARCH_X86 || !code ||
-+	    (handle->detail_opt && !insn->detail) ||
-+	    (handle->syntax != CS_OPT_SYNTAX_INTEL &&
-+	     handle->syntax != CS_OPT_SYNTAX_DEFAULT))
-+		return cs_decode_full_insn(handle, code, size, insn, length, batch);
-+#endif
- #ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
- 	/* The outer iterator owns detail visibility, skipdata and cursor updates.
- 	 * Its fixed text path only needs the decoded record and its length. */
+ static inline uint64_t X86_relativeBranchTarget(cs_mode mode, uint64_t address,
