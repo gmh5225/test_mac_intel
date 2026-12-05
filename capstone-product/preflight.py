@@ -22,3 +22,5 @@ with tempfile.TemporaryDirectory() as tmp:
             assert path.stat().st_ino==selector.inode and path.read_bytes().startswith((work/('product-'+stage)).read_bytes())
     assert set(saved['fixed-path-product']['verified'])=={tag+suffix for tag in keys for suffix in ('','-copy')}
 print('Timing selector preflight passed for',keys)
+
+subprocess.run([__import__('sys').executable,'-B',r/'check-member.py'],check=True)

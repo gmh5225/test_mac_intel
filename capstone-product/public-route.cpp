@@ -14,10 +14,9 @@ struct CheckRoute {
   }
 } check;
 }
-extern "C" bool __wrap_X86_disasmIterText(csh handle, const uint8_t **code,
+extern "C" bool neverd_probe_public_iter(csh handle, const uint8_t **code,
                                          size_t *size, uint64_t *address,
                                          cs_insn *insn) {
   ++calls;
   return cs_disasm_iter(handle, code, size, address, insn);
 }
-

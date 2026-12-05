@@ -1,106 +1,67 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 5d30a39dab25f1699d4f5abaf92bde2db9348d86..d1dcc77e32a4f6bbaf13445b99ed91c2e8b91582 100644
+index 5d30a39dab25f1699d4f5abaf92bde2db9348d86..92cefab5f7356c653ec4f050b10b6e46fc476566 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1204,6 +1204,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1204,6 +1204,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
              APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
      endif()
-+    if(NOT CAPSTONE_X86_SCAN_ADAPTER)
-+        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_PUBLIC_VEX2_SCAN>")
++    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
++        set(capstone_mixed_intel_readers ON)
++        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicOutput.c
++            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_INTEL>")
++        set_property(SOURCE arch/X86/X86PublicOutput.c arch/X86/X86Vex32Output.c arch/X86/X86Sse64Output.c
++            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_DIRECT_PUBLIC_RECORD>")
 +    endif()
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
          COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..0668b7c56fe315c22c888b2192198ca3ebdb6adb 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3436,11 +3436,12 @@ decodeLegacyPrefixedResult(csh ud, const uint8_t *code, size_t code_len,
- 	return completeTerminalScanResult(result, instructionID, status);
- }
+@@ -1312,6 +1319,13 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         target_sources(capstone_x86_native PRIVATE
+             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
+     endif()
++    if(capstone_mixed_intel_readers)
++        target_sources(capstone_x86_native PRIVATE "$<$<CONFIG:Release>:arch/X86/X86PublicOutput.c>")
++        target_sources(capstone INTERFACE
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
++            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
++    endif()
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+     if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
+diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
+index 4a7b8218ae016f601a0aab679d23a8ed7598caef..739dd37785934b87aaf8f1c0ec87d52c62691f87 100644
+--- a/arch/X86/X86Disassembler.h
++++ b/arch/X86/X86Disassembler.h
+@@ -53,6 +53,10 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+ #endif
+ #endif
  
--X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
--					 uint8_t prefix, X86ScanResult *result)
-+X86_DECODE_INLINE int tryVexTerminalScanMode(const uint8_t *code, size_t code_len,
-+					 uint8_t prefix, X86ScanResult *result,
-+					 cs_mode mode)
++#ifdef X86_MIXED_PUBLIC_INTEL
++#define CAPSTONE_X86_PUBLIC_OUTPUT
++#endif
++
+ #if (defined(CAPSTONE_STATIC_X86_READERS) || defined(CAPSTONE_SHARED_X86_READERS)) && \
+     defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
+index 82f7e7c835e197c240adc58a776543f810f1a803..da1c235be2f386868500f76d828f773b4d7290dc 100644
+--- a/arch/X86/X86PublicOutput.c
++++ b/arch/X86/X86PublicOutput.c
+@@ -13,6 +13,15 @@ CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
+ 					    cs_insn *insn, uint16_t *length,
+ 					    bool batch)
  {
- 	InternalInstruction insn = { 0 };
--	initializeInstructionHeader(&insn, code, code_len, CS_MODE_64);
-+	initializeInstructionHeader(&insn, code, code_len, mode);
- 	insn.readerCursor = 1;
- 	if (readVexPrefix(&insn, prefix))
- 		return X86_SCAN_INVALID;
-@@ -3501,6 +3502,12 @@ X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
- 	return X86_SCAN_COMPLETE;
- }
- 
-+X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
-+					 uint8_t prefix, X86ScanResult *result)
-+{
-+	return tryVexTerminalScanMode(code, code_len, prefix, result, CS_MODE_64);
-+}
-+
- /* Constant C5 admission folds the unused three-byte prefix handling. */
- X86_DECODE_INLINE bool
- decodeVexTerminalResultInline(csh ud, const uint8_t *code, size_t code_len,
-@@ -3673,6 +3680,12 @@ X86_DECODE_INLINE int tryInitialScanResult(cs_struct *handle,
- 	return initial;
- }
- 
-+#ifdef X86_I386_PUBLIC_VEX2_SCAN
-+static CS_PRESERVE_MOST bool tryI386Vex2Scan(const cs_struct *handle,
-+				const uint8_t *code, size_t size,
-+				X86ScanResult *result);
++#ifdef X86_MIXED_PUBLIC_INTEL
++	/* The mixed iterator also handles other architectures and can retain a
++	 * text-only cache after enabling detail. Both need the normal decoder. */
++	if (handle->arch != CS_ARCH_X86 || !code ||
++	    (handle->detail_opt && !insn->detail) ||
++	    (handle->syntax != CS_OPT_SYNTAX_INTEL &&
++	     handle->syntax != CS_OPT_SYNTAX_DEFAULT))
++		return cs_decode_full_insn(handle, code, size, insn, length, batch);
 +#endif
-+
- X86_DECODE_INLINE bool
- getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
- 				     size_t code_len, cs_insn *insn,
-@@ -3706,11 +3719,17 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
- 					     opcodeOffset, &instructionID,
- 					     &result->length, true,
- 					     readerFlags);
--	else
-+	else {
-+#ifdef X86_I386_PUBLIC_VEX2_SCAN
-+		if (readerFlags && opcode == 0xc5 && opcodeOffset == 0 &&
-+		    tryI386Vex2Scan(handle, code, code_len, result))
-+			return true;
-+#endif
- 		status = trySimpleLegacyScan(code, code_len, CS_MODE_32, opcode,
- 					     opcodeOffset, &instructionID,
- 					     &result->length, true,
- 					     readerFlags);
-+	}
- 	if (status != X86_SCAN_NOT_HANDLED)
- 		return completeTerminalScanResult(result, instructionID,
- 						  status);
-@@ -3890,6 +3909,25 @@ CAPSTONE_INTERNAL uint16_t X86_scanCallTarget(csh ud, const uint8_t *code,
- 	return (uint16_t)insn.length;
- }
- 
-+#ifdef X86_I386_PUBLIC_VEX2_SCAN
-+/* The caller selected the 32-bit legacy reader after feature decoding.
-+ * A memory ModR/M on C5 is LDS. Comparison predicates select distinct IDs. */
-+#if defined(__ELF__) && defined(__clang__)
-+__attribute__((section(".cs_x86_native_batch_text"), noinline))
-+#endif
-+static CS_PRESERVE_MOST bool tryI386Vex2Scan(const cs_struct *handle,
-+				const uint8_t *code, size_t size,
-+				X86ScanResult *result)
-+{
-+	if (size < 3 || (code[1] & 0xc0) != 0xc0 || code[2] == 0xc2 ||
-+	    handle->mode != CS_MODE_32 || handle->disasm != X86_getInstruction ||
-+	    handle->insn_id != X86_get_insn_id)
-+		return false;
-+	return tryVexTerminalScanMode(code, size, 0xc5, result, CS_MODE_32) ==
-+	       X86_SCAN_COMPLETE;
-+}
-+#endif
-+
- #undef CS_DECODE_INLINE
- #undef CS_DECODE_LIKELY
- #undef CS_DECODE_UNLIKELY
+ #ifdef CAPSTONE_X86_DIRECT_PUBLIC_RECORD
+ 	/* The outer iterator owns detail visibility, skipdata and cursor updates.
+ 	 * Its fixed text path only needs the decoded record and its length. */

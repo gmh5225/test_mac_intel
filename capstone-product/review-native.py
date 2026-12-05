@@ -33,7 +33,7 @@ for h in sorted((p/'native').iterdir()):
         for a,b in groups:
             record=cmp.setdefault(a+'/'+b,{})
             for k,z in tt.items():record.setdefault(k,{})[h.name]=compare(z['blocks'],a,b)
-assert len(hosts)==3 and sum(v['isa']=='x86_64' for v in hosts.values())==2
+assert len(hosts)==4 and sum(v['isa']=='x86_64' for v in hosts.values())==2
 x=next(iter(hosts.values()));assert all(v['records_checked']==x['records_checked'] and v['inputs']==x['inputs'] for v in hosts.values())
 repeated={s:{t:[k for k,hs in rows.items() if all(z['direction']==dir for z in hs.values())] for t,dir in (('gains',1),('losses',-1))} for s,rows in cmp.items()}
 (p/'decision.json').write_text(json.dumps(dict(complete=True,overall_goal_complete=False,source=s,run=r,hosts=hosts,comparisons=cmp,repeated=repeated),indent=2)+'\n')

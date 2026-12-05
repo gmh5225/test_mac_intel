@@ -59,7 +59,8 @@ try:
     assert len({c['name'] for c in cases})==len(cases)==28;save('inputs',{c['name']:c['text_sha256'] for c in cases})
     shutil.copyfile(r/'product-records.cpp',nd/'capstone-product.cpp');shutil.copyfile(r/'public-route.cpp',nd/'capstone-public.cpp')
     with (nd/'CMakeLists.txt').open('a') as f:
-        f.write('\nadd_executable(capstone-product capstone-product.cpp)\ntarget_link_libraries(capstone-product PRIVATE NeverDDecode)\nadd_executable(capstone-reference capstone-product.cpp capstone-public.cpp)\ntarget_link_libraries(capstone-reference PRIVATE NeverDDecode)\ntarget_link_options(capstone-reference PRIVATE "LINKER:--wrap=X86_disasmIterText")\n')
+        template=(r/'reference.cmake').read_text()
+        f.write(chr(10)+template.replace('@PROBE_PYTHON@',sys.executable).replace('@PROBE_SCRIPT@',str(r/'public_member.py'))+chr(10))
     command(['cmake','-S',nd,'-B',b,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types-discards-qualifiers','-DNEVERD_LLVM_PREBUILT=OFF','-DBUILD_TESTING=ON','-DNEVERD_ENABLE_WEB_ANALYSIS=OFF','-DNEVERD_ENABLE_CPU_EMULATION=OFF','-DNEVERD_ENABLE_DRIVER_EMULATION=OFF','-DNEVERD_ENABLE_PYTHON_PLUGINS=OFF','-DNEVERD_BUILD_GUI=OFF'],'configure')
     assert 'NEVERD_LLVM_PREBUILT:BOOL=OFF' in (b/'CMakeCache.txt').read_text()
     command(['clang++','-fsyntax-only','-std=c++20','-I',nd/'include','-I',ll/'llvm/include','-I',b/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp',nd/'capstone-public.cpp'],'syntax',nd)
@@ -89,6 +90,7 @@ try:
         assert len(rvtests)>=15 and all(t.find('failure') is None and t.find('error') is None and t.find('skipped') is None for t in rvtests)
         save('riscv-tests-'+stage,[t.attrib['name'] for t in rvtests])
         prod,=b.rglob('capstone-product');ref,=b.rglob('capstone-reference');lib,=b.rglob('libcapstone.a')
+        public_symbol=' neverd_probe_public_iter';assert public_symbol in get('nm','--defined-only',ref) and public_symbol not in get('nm','--defined-only',prod)
         syms=get('nm','--defined-only',prod);assert all(' '+k in syms for k in ('X86_scanNativeBatch','X86_disasmIterText','cs_disasm_iter'))
         members=get('ar','t',lib).splitlines();assert len(members)==len(set(members))
         # Record object identities independent of the linker's executable build ID.
@@ -101,7 +103,7 @@ try:
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
         assert set(expected[stage])<=set(changed),(stage,changed)
-        if stage=='fixed':assert set(changed)=={'X86DisassemblerDecoder.c.o'},changed
+        if stage=='selected':assert set(changed)=={'X86DisassemblerDecoder.c.o'},changed
         if stage=='fixed':context_objects=objects
         if stage=='selected':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
