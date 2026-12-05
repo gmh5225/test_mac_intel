@@ -230,6 +230,14 @@ int main(int argc,char **argv) {
                             bytes[3]=(ll<<5)|((vn&16)?0:8);bytes[4]=op;bytes[5]=(ex&1)?0xfe:0xc1;bytes[6]=op^vn;
                             guarded(7);if(!vn&&!ex){guarded(6);bytes[3]|=1;guarded(7);bytes[3]^=0x91;guarded(7);}
                         }
+                for(unsigned copies=0;copies<14;++copies)for(unsigned cs=0;cs<2;++cs)
+                    for(unsigned mr : {0u,0x40u,0x44u,0x80u,0x84u,0x85u}){
+                        unsigned at=0;while(at<copies)bytes[at++]=0x66;if(cs)bytes[at++]=0x2e;
+                        if(at+3>15)continue;
+                        bytes[at++]=0x0f;bytes[at++]=0x1f;bytes[at++]=mr;
+                        while(at<16)bytes[at++]=0;
+                        for(unsigned n=0;n<=16;++n)guarded(n);
+                    }
                 if(munmap(mem,2*page))throw std::runtime_error("guard cleanup");
 
                 for(unsigned op=0;op<256;++op){
