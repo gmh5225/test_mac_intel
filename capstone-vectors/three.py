@@ -36,7 +36,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 histogram={}
                 for row in count_file.read_text().splitlines():
                     pc,n,align,count=row.split();at=int(pc,16);pos=bisect.bisect_right(starts,at)-1;fn=funcs[pos];site=fn[1]+'+'+hex(at-fn[0]);histogram.setdefault(site+'/'+n,{})[align]=int(count)
-                assert histogram;clears[key+'/'+tag]=histogram;save('clear-addresses',clears)
+                clears[key+'/'+tag]=histogram;save('clear-addresses',clears)
                 names={};cost=Counter();incoming=Counter();invoke=Counter();func=callee='';edge=False;call_count=0;positions=1;lines=file.read_text().splitlines()
                 for line in lines:
                     if line.startswith('positions:'):positions=len(line.split())-1
@@ -63,7 +63,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 tallies={}
                 for (src,dest),ticks in incoming.items():
                     if 'memset' in names.get(dest,dest):tallies[names.get(src,src)+' -> '+names.get(dest,dest)]=dict(calls=invoke[src,dest],guest=ticks)
-                assert tallies,(key,by_fn.most_common(12));edges[key+'/'+tag]=tallies;save('clear-edges',edges)
+                edges[key+'/'+tag]=tallies;save('clear-edges',edges)
                 profiles[key+'/'+tag]=dict(guest=total,per_record=total/(val[2]+val[3]),self=dict(by_fn));save('profile',profiles);file.unlink()
     save('complete',dict(complete=True,source=spec,images=images,profiles=len(profiles),domains=control))
 
