@@ -15,8 +15,7 @@ for h in (p/'native').iterdir():
     pcs=rd(h/'public-records.json');domain=rd(h/'riscv-domain.json');assert len(pcs)==9 and all(z['packed']==z['entry']==z['records'] for z in pcs.values()) and domain['packed']==domain['entry']==domain['records']==[11352864,2812704,6405120]
     hosts[h.name]=dict(q,record_comparisons=pcs,riscv_domain=domain,cleanup=rd(h/'cleanup.json'));tm=rd(h/'public-timings.json');assert len(tm)==39
     extra=rd(h/'qualified-att.json');assert len(extra)==16
-    hosts[h.name]['numbers']={tag:rd(h/('number-'+tag+'.json')) for tag in ('packed','records')}
-    assert hosts[h.name]['numbers']['packed']==hosts[h.name]['numbers']['records']
+    hooks={tag:rd(h/('abi-hooks-'+tag+'.json')) for tag in ('packed','records')};assert hooks['packed']==hooks['records'];hosts[h.name]['hooks']=hooks
     tm.update({'att/'+k:v for k,v in extra.items()})
     hosts[h.name]['original_map_objects']={t:rd(h/('release-map-objects-'+t+'.json')) for t in s}
     for key,z in tm.items():

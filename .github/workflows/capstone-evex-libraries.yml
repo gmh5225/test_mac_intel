@@ -1,7 +1,7 @@
-name: Test live detail restoration and isolated AT&T numeric call sites with byte-identical inactive archives and real PE32 SIMD timings
+name: Measure one shared AT&T writer for narrow return and port inputs on the released and cache-safe libraries across PE32, vector and other targets
 on:
   push:
-    branches: [codex/live-detail-unsigned-programs]
+    branches: [codex/shared-immediate-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: live-detail-unsigned-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shared-immediate-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

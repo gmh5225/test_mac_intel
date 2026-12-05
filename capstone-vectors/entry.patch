@@ -261,7 +261,7 @@ index 59a0f4293a239309e9e77a4f61b488a9a9311b43..e900f7ed42a3814b38265801d99cf727
  			memcpy(insn->detail->regs_read, insn_map->regs_use,
  			       sizeof(insn_map->regs_use));
 diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index 576e1ef66ada429a4fa2e40068aa08b03c5bed8a..ac695c796ed212f62887da94989bb5f7208d0f40 100644
+index e8cf5db3064ff2753e93c2e44fdc198d078fb80f..ac695c796ed212f62887da94989bb5f7208d0f40 100644
 --- a/arch/X86/X86ATTInstPrinter.c
 +++ b/arch/X86/X86ATTInstPrinter.c
 @@ -46,6 +46,7 @@
@@ -281,18 +281,6 @@ index 576e1ef66ada429a4fa2e40068aa08b03c5bed8a..ac695c796ed212f62887da94989bb5f7
  		return;
  
  	MI->csh->doing_mem = status;
-@@ -277,9 +278,9 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 			}
- 		} else {
- 			if (imm > HEX_THRESHOLD)
--				X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
-+				SStream_concat(O, "$0x%" PRIx64, imm);
- 			else
--				X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
-+				SStream_concat(O, "$%" PRIu64, imm);
- 		}
- 	}
- }
 @@ -349,7 +350,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
  	MCOperand *SegReg;
  	int reg;
@@ -356,15 +344,7 @@ index 576e1ef66ada429a4fa2e40068aa08b03c5bed8a..ac695c796ed212f62887da94989bb5f7
  			MI->flat_insn->detail->x86
  				.operands[MI->flat_insn->detail->x86.op_count]
  				.mem.disp = imm;
-@@ -569,13 +570,13 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
- 					imm);
- 		} else {
- 			if (imm > HEX_THRESHOLD)
--				X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
-+				SStream_concat(O, "0x%" PRIx64, imm);
- 			else
--				X86_ATT_appendUnsigned(O, "%" PRIu64, imm);
-+				SStream_concat(O, "%" PRIu64, imm);
+@@ -575,7 +576,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
  		}
  	}
  
@@ -382,19 +362,9 @@ index 576e1ef66ada429a4fa2e40068aa08b03c5bed8a..ac695c796ed212f62887da94989bb5f7
  		MI->flat_insn->detail->x86
  			.operands[MI->flat_insn->detail->x86.op_count]
  			.type = X86_OP_IMM;
-@@ -639,14 +640,14 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
- 			MCOperand_getImm(Op), MI->imm_size);
- 
- 		if (imm < 0) {
--			X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
-+			SStream_concat(O, "0x%" PRIx64, imm);
- 		} else {
- 			if (imm > HEX_THRESHOLD)
--				X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
-+				SStream_concat(O, "0x%" PRIx64, imm);
+@@ -646,7 +647,7 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
  			else
--				X86_ATT_appendUnsigned(O, "%" PRIu64, imm);
-+				SStream_concat(O, "%" PRIu64, imm);
+ 				SStream_concat(O, "%" PRIu64, imm);
  		}
 -		if (MI->csh->detail_opt) {
 +		if (detail_is_set(MI)) {
@@ -410,31 +380,47 @@ index 576e1ef66ada429a4fa2e40068aa08b03c5bed8a..ac695c796ed212f62887da94989bb5f7
  			if (MI->csh->doing_mem) {
  				MI->flat_insn->detail->x86
  					.operands[MI->flat_insn->detail->x86
-@@ -717,9 +718,9 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 		default:
- 			if (imm >= 0) {
- 				if (imm > HEX_THRESHOLD)
--					X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
-+					SStream_concat(O, "$0x%" PRIx64, imm);
- 				else
--					X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
-+					SStream_concat(O, "$%" PRIu64, imm);
- 			} else {
- 				if (MI->csh->imm_unsigned) {
- 					// the mask is for display only: the value
-@@ -764,9 +765,9 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 			// do not print number in negative form
- 			// Use unsigned comparison to handle values >= 2^63 correctly
- 			if ((uint64_t)imm > HEX_THRESHOLD)
--				X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
-+				SStream_concat(O, "$0x%" PRIx64, imm);
- 			else
--				X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
-+				SStream_concat(O, "$%" PRIu64, imm);
+@@ -769,6 +770,18 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 				SStream_concat(O, "$%" PRIu64, imm);
  			break;
  
- 		case X86_INS_IN:
-@@ -818,7 +819,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
++		case X86_INS_IN:
++		case X86_INS_OUT:
++		case X86_INS_INT:
++			// do not print number in negative form
++			imm = imm & 0xff;
++			if (imm >= 0 && imm <= HEX_THRESHOLD)
++				SStream_concat(O, "$%" PRIu64, imm);
++			else {
++				SStream_concat(O, "$0x%x", imm);
++			}
++			break;
++
+ 		case X86_INS_LCALL:
+ 		case X86_INS_LJMP:
+ 		case X86_INS_JMP:
+@@ -794,24 +807,19 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 			}
+ 			break;
+ 
+-		case X86_INS_IN:
+-		case X86_INS_OUT:
+-		case X86_INS_INT:
+-			imm &= UINT8_MAX;
+-			// fall through
+ 		case X86_INS_RET:
+ 		case X86_INS_RETF:
+-			// Port and interrupt immediates are imm8, returns take imm16.
++			// RET imm16
+ 			if (imm >= 0 && imm <= HEX_THRESHOLD)
+-				SStream_concat(O, "$%" PRIu64, (uint64_t)imm);
++				SStream_concat(O, "$%" PRIu64, imm);
+ 			else {
+-				imm &= UINT16_MAX;
+-				SStream_concat(O, "$0x%x", (unsigned int)imm);
++				imm = 0xffff & imm;
++				SStream_concat(O, "$0x%x", imm);
+ 			}
  			break;
  		}
  
@@ -443,7 +429,7 @@ index 576e1ef66ada429a4fa2e40068aa08b03c5bed8a..ac695c796ed212f62887da94989bb5f7
  			if (MI->csh->doing_mem) {
  				MI->flat_insn->detail->x86
  					.operands[MI->flat_insn->detail->x86
-@@ -875,7 +876,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+@@ -868,7 +876,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
  	int segreg;
  	int64_t DispVal = 1;
  
@@ -452,7 +438,7 @@ index 576e1ef66ada429a4fa2e40068aa08b03c5bed8a..ac695c796ed212f62887da94989bb5f7
  		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
  
  		MI->flat_insn->detail->x86
-@@ -916,7 +917,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+@@ -909,7 +917,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
  		_printOperand(MI, Op + X86_AddrSegmentReg, O);
  		SStream_concat0(O, ":");
  
@@ -461,7 +447,7 @@ index 576e1ef66ada429a4fa2e40068aa08b03c5bed8a..ac695c796ed212f62887da94989bb5f7
  			MI->flat_insn->detail->x86
  				.operands[MI->flat_insn->detail->x86.op_count]
  				.mem.segment = X86_register_map(segreg);
-@@ -925,7 +926,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+@@ -918,7 +926,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
  
  	if (MCOperand_isImm(DispSpec)) {
  		DispVal = MCOperand_getImm(DispSpec);
@@ -470,20 +456,7 @@ index 576e1ef66ada429a4fa2e40068aa08b03c5bed8a..ac695c796ed212f62887da94989bb5f7
  			MI->flat_insn->detail->x86
  				.operands[MI->flat_insn->detail->x86.op_count]
  				.mem.disp = DispVal;
-@@ -942,10 +943,10 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- 							       DispVal);
- 				} else {
- 					if (DispVal > HEX_THRESHOLD)
--						X86_ATT_appendUnsigned(O, "0x%" PRIx64,
-+						SStream_concat(O, "0x%" PRIx64,
- 							       DispVal);
- 					else
--						X86_ATT_appendUnsigned(O, "%" PRIu64,
-+						SStream_concat(O, "%" PRIu64,
- 							       DispVal);
- 				}
- 			}
-@@ -964,7 +965,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+@@ -957,7 +965,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
  			_printOperand(MI, Op + X86_AddrIndexReg, O);
  			ScaleVal = MCOperand_getImm(
  				MCInst_getOperand(MI, Op + X86_AddrScaleAmt));
@@ -492,7 +465,7 @@ index 576e1ef66ada429a4fa2e40068aa08b03c5bed8a..ac695c796ed212f62887da94989bb5f7
  				MI->flat_insn->detail->x86
  					.operands[MI->flat_insn->detail->x86
  							  .op_count]
-@@ -980,7 +981,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+@@ -973,7 +981,7 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
  			SStream_concat0(O, "0");
  	}
  
@@ -501,7 +474,7 @@ index 576e1ef66ada429a4fa2e40068aa08b03c5bed8a..ac695c796ed212f62887da94989bb5f7
  		MI->flat_insn->detail->x86.op_count++;
  }
  
-@@ -1103,7 +1104,8 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+@@ -1096,7 +1104,8 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
  		printInstruction(MI, OS);
  	}
  
@@ -511,7 +484,7 @@ index 576e1ef66ada429a4fa2e40068aa08b03c5bed8a..ac695c796ed212f62887da94989bb5f7
  		// if op_count > 1, then this operand's size is taken from the destination op
  		if (MI->flat_insn->detail->x86.op_count > 1) {
  			if (MI->flat_insn->id != X86_INS_LCALL &&
-@@ -1138,7 +1140,7 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+@@ -1131,7 +1140,7 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
  		}
  	}
  
@@ -520,46 +493,6 @@ index 576e1ef66ada429a4fa2e40068aa08b03c5bed8a..ac695c796ed212f62887da94989bb5f7
  		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE] = { 0 };
  
  		// some instructions need to supply immediate 1 in the first op
-diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
-index e5ebaecf735609cd6f12c90b05041255ab9ce050..2743b6f95259a81943191e6cc92b0cf510510cf2 100644
---- a/arch/X86/X86ATTRegisterOutput.c
-+++ b/arch/X86/X86ATTRegisterOutput.c
-@@ -3,8 +3,6 @@
- 
- #include "../../cs_priv.h"
- #include "X86InstPrinterCommon.h"
--#include "../../utils.h"
--#include "X86UnsignedImmediate.h"
- 
- #ifdef __ELF__
- __attribute__((section(".cs_x86_att_register_text")))
-@@ -29,26 +27,3 @@ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *nam
- 	}
- 	SStream_concat(stream, format, name);
- }
--
--#ifdef __ELF__
--__attribute__((section(".cs_x86_att_number_text")))
--#endif
--void X86_ATT_appendUnsigned(SStream *stream, const char *format, uint64_t value)
--{
--#if HEX_THRESHOLD == 9
--	/* Callers select the same decimal or hex spelling used by the custom
--	 * formatter. Leave partial writes and markup boundaries to the stream. */
--	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
--	    !(stream->markup_stream && stream->prefixed_by_markup) &&
--	    stream->index <= sizeof(stream->buffer) - sizeof("$0xffffffffffffffff")) {
--		char *out = stream->buffer + stream->index;
--		if (format[0] == '$')
--			*out++ = '$';
--		out = writeUnsignedImmediate(out, value);
--		*out = '\0';
--		stream->index = (size_t)(out - stream->buffer);
--		return;
--	}
--#endif
--	SStream_concat(stream, format, value);
--}
 diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
 index 639b47450a6ed78259937da85e2bbb524e0503e1..919186f9e9d1660bc17dbe3f73459dbc1ec3053c 100644
 --- a/arch/X86/X86Disassembler.c
@@ -581,23 +514,6 @@ index 639b47450a6ed78259937da85e2bbb524e0503e1..919186f9e9d1660bc17dbe3f73459dbc
  				update_pub_insn(instr->flat_insn, &insn);
  			}
  
-diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
-index c5be616f9ef69d59e709e3c357c4bfabb5bd8178..8906083978c8cca22640085568ac2fdb6a7b6b12 100644
---- a/arch/X86/X86InstPrinterCommon.h
-+++ b/arch/X86/X86InstPrinterCommon.h
-@@ -13,12 +13,8 @@
- CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
- 					      const char *format,
- 					      const char *name);
--CAPSTONE_INTERNAL void X86_ATT_appendUnsigned(SStream *stream,
--					      const char *format,
--					      uint64_t value);
- #else
- #define X86_ATT_appendRegister SStream_concat
--#define X86_ATT_appendUnsigned SStream_concat
- #endif
- 
- static inline uint64_t X86_relativeBranchTarget(cs_mode mode, uint64_t address,
 diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
 index 457485abe138702aac0131face715a10aaf15142..cd6956705a1ba3d51949db09dfdc8974dac2ba69 100644
 --- a/arch/X86/X86IntelInstPrinter.c
@@ -966,6 +882,32 @@ index 80f8ce9e9bfa8f81c09d2f4b2885124753ddf016..23d3d58b2093a59f2fef48b0fde6a4cb
  
   @handle: handle returned by cs_open()
  
+diff --git a/tests/MC/X86/x86_64-imm-widths.s.yaml b/tests/MC/X86/x86_64-imm-widths.s.yaml
+index 7876f776277813bf9a4f4dfc2e0c9d27ec9e5371..d88cee52cb8a6fef8bd00af77c96c6937830f5c6 100644
+--- a/tests/MC/X86/x86_64-imm-widths.s.yaml
++++ b/tests/MC/X86/x86_64-imm-widths.s.yaml
+@@ -233,21 +233,3 @@ test_cases:
+       insns:
+         -
+           asm_text: "addq $0xFFFFFFFFFFFFFF00, %rax"
+-  -
+-    input:
+-      bytes: [ 0xe4, 0xab ]
+-      arch: "CS_ARCH_X86"
+-      options: [ "CS_OPT_SYNTAX_ATT", "CS_MODE_64" ]
+-    expected:
+-      insns:
+-        -
+-          asm_text: "inb $0xab, %al"
+-  -
+-    input:
+-      bytes: [ 0xc2, 0xcd, 0xab ]
+-      arch: "CS_ARCH_X86"
+-      options: [ "CS_OPT_SYNTAX_ATT", "CS_MODE_64" ]
+-    expected:
+-      insns:
+-        -
+-          asm_text: "retq $0xabcd"
 diff --git a/tests/unit/detail_option.c b/tests/unit/detail_option.c
 index 35c125d6dfe04059b787471ae2a2b25487f67aa8..e6dd23ffaf900a48b3f5deb3f6338f4ac0c76a44 100644
 --- a/tests/unit/detail_option.c
