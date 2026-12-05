@@ -97,16 +97,14 @@ try:
         changed=sorted(k for k in objects if objects[k]!=base_objects.get(k))
         assert set(base_objects)<=set(objects)
         added=sorted(set(objects)-set(base_objects))
-        assert added==(['X86PublicOutput.c.o'] if stage=='selected' and platform.machine()=='x86_64' and 'X86PublicOutput.c.o' not in base_objects else []),added
+        assert not added,added
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
-        assert set(expected[stage])<=set(changed),(stage,changed)
+        assert set(expected[stage])==set(changed),(stage,changed)
         if stage=='fixed':context_objects=objects
         if stage=='selected':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
-            true_x86={'X86ATTInstPrinter.c.o','X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'}
-            if platform.machine()=='x86_64':assert set(incremental)==true_x86,incremental
-            else:assert 'X86ATTInstPrinter.c.o' in incremental and set(incremental)=={'X86ATTInstPrinter.c.o'},incremental
+            assert set(incremental)==set(expected['selected']),incremental
             save('dispatch-objects',incremental)
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         rows={}

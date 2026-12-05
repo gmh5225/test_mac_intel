@@ -1,7 +1,7 @@
-name: Compare the independent numeric and public iterator candidates against released NeverD on 28 programs using fork LLVM built from source
+name: Verify expanded RISC-V alias printing and old-cache compatibility in NeverD with the fork LLVM built from source
 on:
   push:
-    branches: [codex/number-pair-neverd]
+    branches: [codex/expanded-alias-neverd]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 92befc97a3d9c86b5952f58e103cbc7dd1383197
+          ref: bc39214100ee085fb0192b973e367d5e35dd129c
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: number-pair-neverd-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: expanded-alias-neverd-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
