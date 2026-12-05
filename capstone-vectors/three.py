@@ -26,7 +26,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='entry':fixed_objs=objs
         if tag=='records':
             fixed_delta=sorted(n for n in objs if objs[n]!=fixed_objs.get(n))
-            assert fixed_delta==['X86ATTInstPrinter.c.o','X86DisassemblerDecoder.c.o','X86PublicOutput.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o'],fixed_delta
+            assert fixed_delta==['X86DisassemblerDecoder.c.o'],fixed_delta
             save('dispatch-objects',fixed_delta)
         elf=ELFFile(io.BytesIO(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o'])))
         symbol,=elf.get_section_by_name('.symtab').get_symbol_by_name('cs_disasm_iter')
