@@ -1,7 +1,7 @@
-name: Verify isolated i386 memory decoding and cache behavior in all 31 Capstone configurations
+name: Verify indexed i386 addressing, both generated tables and public cache behavior in 31 configurations
 on:
   push:
-    branches: [codex/linkage-configurations]
+    branches: [codex/indexed-memory-configurations]
 permissions:
   contents: read
 jobs:
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: linkage-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: indexed-memory-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7

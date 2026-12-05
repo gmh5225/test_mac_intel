@@ -89,10 +89,10 @@ try:
             scope=linux and profile=='clang' and shape=='mixed-static'
             direct=carries('-DX86_I386_PACKED_MEMORY')+carries('-DX86_I386_PACKED_OUTPUT')
             enabled=scope and host=='x86_64' and tag!='base'
-            assert set(direct)==(({'X86MemoryFallback32.c'} | ({'X86I386PackedMemory.c'} if tag=='shift' else set())) if enabled else set()),(shape,tag,direct)
+            assert set(direct)==({'X86MemoryFallback32.c','X86I386PackedMemory.c'} if enabled else set()),(shape,tag,direct)
             table_hash={}
             if enabled:
-                for name,cpp,inc in [('legacy-packed-memory','x86_simple_output.cpp','X86GenLegacyPackedMemory.inc')]:
+                for name,cpp,inc in [('legacy-packed-memory','x86_simple_output.cpp','X86GenLegacyPackedMemory.inc')]+([('i386-lane-memory','x86_simple_output.cpp','X86GenI386LaneMemory.inc')] if tag=='shift' else []):
                     gen=w/'row-generator'
                     run('clang++','-O2','-std=c++17','-I',src/'include',src/'suite/synctools'/cpp,b/'libcapstone.a','-lm','-o',gen)
                     data=sp.check_output([gen,'--'+name]);assert data==(src/'arch/X86'/inc).read_bytes();table_hash[name]=sha(data)
