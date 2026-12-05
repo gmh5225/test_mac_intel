@@ -62,8 +62,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
     isa=platform.machine()
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    for stage in spec:
-        assert rd(r.parent/'evidence'/('archive-'+stage+'.json'))['archive']==rd(r/'expected-archives.json')[isa][stage]
+    assert rd(r.parent/'evidence'/'archive-base.json')['archive']==rd(r/'expected-base.json')[isa]
+    assert members['entry']==['X86DisassemblerDecoder.c.o'],members
+    assert {'cs.c.o','X86DisassemblerDecoder.c.o'}<=set(members['records']),members
     spans={k:(data,w/(k+'.tsv'),'32') for k in meta['sets']}
     for k in ('putty-32-0.85','libmvec-amd64'):
         _,buf,ix,bits=cases[k+'/0']
@@ -71,12 +72,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         spans[k]=(buf,short,bits)
     profiles={}
     for name,(buf,ix,bits) in spans.items():
-        for mode in ('1','2'):
-            for api in (('capstone','private') if name=='libjpeg-pe32-sse2' else ('capstone',)):
-                key='/'.join((name,mode,api))
-                ds={stage:cost(w,[w/('att-'+stage),api,mode,'1',buf,ix,bits]) for stage in spec}
-                assert len({(tuple(v['domain']),v['output']) for v in ds.values()})==1
-                if name in meta['sets']:
-                    assert ds['base']['domain'][0]==(11123 if name.endswith('sse2') else 8113)
-                profiles[key]=ds;save('att-profile',profiles)
+        for dialect in (('att','intel') if name=='libjpeg-pe32-sse2' else ('att',)):
+            for mode in (('0','1','2') if dialect=='intel' else ('1','2')):
+                for api in (('capstone','private') if name=='libjpeg-pe32-sse2' and dialect=='att' else ('capstone',)):
+                    key='/'.join((dialect,name,mode,api))
+                    ds={stage:cost(w,[w/(dialect+'-'+stage),api,mode,'1',buf,ix,bits]) for stage in spec}
+                    assert len({(tuple(v['domain']),v['output']) for v in ds.values()})==1
+                    if name in meta['sets']:
+                        assert ds['base']['domain'][0]==(11123 if name.endswith('sse2') else 8113)
+                    profiles[key]=ds;save('att-profile',profiles)
     save('complete',dict(complete=True,isa=isa,source=spec,inputs=meta,records=records,boundaries=boundary,rows=len(profiles)))

@@ -1,7 +1,7 @@
-name: Attribute real AT&T public iterator overhead to decode, formatting and dispatch in the already timed binaries
+name: Count public iterator instructions after selecting the real PE32 output path at option time
 on:
   push:
-    branches: [codex/att-dispatch-instructions]
+    branches: [codex/option-cursor-cost]
 permissions:
   contents: read
 jobs:
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-dispatch-instructions-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: option-cursor-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

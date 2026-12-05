@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 5d30a39dab25f1699d4f5abaf92bde2db9348d86..64e69869ca58ff8412704443a55d5eacdfaca968 100644
+index 5d30a39dab25f1699d4f5abaf92bde2db9348d86..95309e32c9d4f2d211f3117050409541cfac9950 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1204,6 +1204,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -9,7 +9,7 @@ index 5d30a39dab25f1699d4f5abaf92bde2db9348d86..64e69869ca58ff8412704443a55d5eac
 +    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
 +        set(capstone_mixed_intel_readers ON)
 +        set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_CURSOR>")
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_TEXT_CURSOR>")
 +    endif()
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
@@ -27,31 +27,6 @@ index 5d30a39dab25f1699d4f5abaf92bde2db9348d86..64e69869ca58ff8412704443a55d5eac
      target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
      set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
      if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..666d400d1c44ad3ef60a2181cf374ecad50f98e9 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3816,6 +3816,20 @@ X86_DECODE_ALIGN
- bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
- 				 uint64_t *address, cs_insn *insn)
- {
-+#if defined(X86_MIXED_PUBLIC_CURSOR) && defined(X86_HAS_NATIVE_TEXT_READERS)
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	/* The fixed iterator owns the caller's cursors, skipdata and detail
-+	 * lifetime. An older cache can still lack storage for live detail. */
-+	if (*size && handle && handle->arch == CS_ARCH_X86 && !handle->no_text &&
-+	    *code && (!handle->detail_opt || insn->detail) &&
-+	    (handle->syntax == CS_OPT_SYNTAX_INTEL ||
-+	     handle->syntax == CS_OPT_SYNTAX_DEFAULT)) {
-+		if (handle->mode == CS_MODE_32)
-+			return X86_disasmIter32(ud, code, size, address, insn);
-+		if (handle->mode == CS_MODE_64)
-+			return X86_disasmIterText(ud, code, size, address, insn);
-+	}
-+#endif
- 	return cs_disasm_iter_core(ud, code, size, address, insn);
- }
- 
 diff --git a/arch/X86/X86ScanAdapter.h b/arch/X86/X86ScanAdapter.h
 index 246ee26c5e59641cbc24258ca5783fb559bf1d4d..99078af85db7a3e80becf139010699fedc13a80d 100644
 --- a/arch/X86/X86ScanAdapter.h
@@ -102,3 +77,35 @@ index 175b7dd01c5355f183c4b58c3330f124b7dcb767..c3e2f15b5c4adf5bd64546df812bb185
  #include "X86OutputOptions.h"
  #include "X86SimpleOutput.h"
  #include "X86GenSimpleOutput.inc"
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index c06da70532ece0bfcd20d9dee53b8e35431445a3..5f63bc91ab95f4afae09dd42df42c423b162274c 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -229,7 +229,26 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 	insn->op_str[0] = '\0';
+ #endif
+ 
+-#ifdef CS_PUBLIC_ITER_SELECT
++#if defined(X86_PUBLIC_TEXT_CURSOR) && defined(X86_HAS_NATIVE_TEXT_READERS)
++	if (CS_DECODE_LIKELY(scan)) {
++		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
++	} else {
++		/* Only x86 text can use the fixed cursors. A native iterator
++		 * owns errors, skipdata and the original cursor on this path. */
++		if (handle->arch == CS_ARCH_X86 && !handle->no_text && *code &&
++		    (!handle->detail_opt || insn->detail) &&
++		    (handle->syntax == CS_OPT_SYNTAX_INTEL ||
++		     handle->syntax == CS_OPT_SYNTAX_DEFAULT)) {
++			if (handle->mode == CS_MODE_32)
++				return X86_disasmIter32((csh)(uintptr_t)handle,
++					code, size, address, insn);
++			if (handle->mode == CS_MODE_64)
++				return X86_disasmIterText((csh)(uintptr_t)handle,
++					code, size, address, insn);
++		}
++		r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
++	}
++#elif defined(CS_PUBLIC_ITER_SELECT)
+ 	switch (handle->iter_record) {
+ 	case CS_ITER_SCAN:
+ 		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);

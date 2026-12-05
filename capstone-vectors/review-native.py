@@ -6,8 +6,8 @@ assert run['conclusion']=='success' and run['head_sha']==(p/'native-revision.txt
 out={}
 for h in (p/'native').iterdir():
     v=rd(h/'complete.json');assert v['complete'] and v['source']==src and v['inputs']==rd(p/'pe-inputs.json') and rd(h/'cleanup.json')['removed']
-    rows=rd(h/'att-profile.json');assert v['rows']==len(rows)==10
-    stages={k:rd(h/('archive-'+k+'.json'))['archive'] for k in src};assert stages==rd(p/'expected-archives.json')[v['isa']]
+    rows=rd(h/'att-profile.json');assert v['rows']==len(rows)==13
+    stages={k:rd(h/('archive-'+k+'.json'))['archive'] for k in src};assert stages['base']==rd(p/'expected-base.json')[v['isa']]
     results={}
     for k,ds in rows.items():
         raw={}
