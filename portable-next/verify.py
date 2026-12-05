@@ -68,7 +68,9 @@ try:
             applied=carries('-DX86_PUBLIC_MIXED_OUTPUT')
             expected=(tag=='records' and shape=='mixed-static' and profile=='clang' and linux and host=='x86_64')
             assert applied==(['X86DisassemblerDecoder.c','X86PublicOutput.c'] if expected else []) and carries('-DX86_PUBLIC_FIXED_OUTPUT')==(['X86PublicOutput.c','X86Sse64Output.c','X86Vex32Output.c'] if expected else []),(shape,tag,applied)
-            rows[shape]=dict(public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+            vector=carries('-DX86_PUBLIC_VECTOR_SCAN');numbers=carries('-DX86_ATT_UNSIGNED_OUTPUT')
+            assert vector==(['X86BatchScan.c','X86DisassemblerDecoder.c'] if expected else []) and numbers==(['X86ATTInstPrinter.c'] if expected else []),(shape,tag,vector,numbers)
+            rows[shape]=dict(vector=vector,numeric_output=numbers,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:

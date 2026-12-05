@@ -1,7 +1,7 @@
-name: Verify reused caches and public fixed record semantics across supported platforms and build shapes
+name: Verify current vector and AT&T iterator records across static, shared, Linux, macOS, Windows, reduced and diet configurations
 on:
   push:
-    branches: [codex/cache-record-configurations]
+    branches: [codex/vector-att-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: cache-record-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: vector-att-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
