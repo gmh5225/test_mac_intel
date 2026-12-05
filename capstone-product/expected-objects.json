@@ -1,7 +1,7 @@
 {
   "x86_64": {
     "base": [],
-    "i386": [
+    "moffs": [
       "X86MemoryFallback32.c.o"
     ],
     "evex": [
@@ -16,12 +16,15 @@
   },
   "aarch64": {
     "base": [],
-    "i386": [],
+    "moffs": [
+      "X86MemoryFallback32.c.o"
+    ],
     "evex": [
       "X86PlainEvexOutput.c.o",
       "X86VectorFallback64.c.o"
     ],
     "combined": [
+      "X86MemoryFallback32.c.o",
       "X86PlainEvexOutput.c.o",
       "X86VectorFallback64.c.o"
     ]

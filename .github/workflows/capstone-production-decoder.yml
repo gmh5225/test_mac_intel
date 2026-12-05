@@ -1,7 +1,7 @@
-name: Validate the combined EVEX full-vector and PE32 writer on actual NeverD x86-64 and ARM64 products
+name: Measure the PE32 accumulator reader in current NeverD dev with and without full-vector memory operands
 on:
   push:
-    branches: [codex/evex-product-build]
+    branches: [codex/moffs-product-build]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 2fcc2c59dcf4fae5b0d6a0be45fda0ade2d24893
+          ref: b564578e7be39b3c360a55a4f0035ccc1e846804
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: evex-product-build-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: moffs-product-build-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

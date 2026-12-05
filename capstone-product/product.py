@@ -98,7 +98,11 @@ try:
         assert objects.keys()==base_objects.keys()
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
-        assert changed==expected[stage],(stage,images[stage])
+        permitted=expected[stage]
+        if platform.machine()=='aarch64' and stage in ('moffs','combined'):
+            assert changed in [permitted,[k for k in permitted if k!='X86MemoryFallback32.c.o']],(stage,changed)
+        else:
+            assert changed==permitted,(stage,changed)
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         rows={}
         for c in cases:

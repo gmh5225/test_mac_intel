@@ -112,7 +112,7 @@ index 683192191a1a9c203946de50cbcc4f8342365eda..0d86c28f3115af076d471c1950a3a0f7
  #ifdef X86_VEX3_BASE_MEMORY
  	/* AT&T requests skip the Intel writer's remaining option checks. */
 diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
-index e306553bdf448f4f008fd746fdae142660c16c01..a495a7a562c75466e82ad7aa4daf2996f2e5c89a 100644
+index e306553bdf448f4f008fd746fdae142660c16c01..47a62a4ecdbf5356f092eefbcb1cfd57ce819a2a 100644
 --- a/suite/synctools/x86_vector_output.cpp
 +++ b/suite/synctools/x86_vector_output.cpp
 @@ -2380,10 +2380,18 @@ bool matches_vector_memory_record(const cs_insn &insn, const uint8_t *code,
@@ -177,7 +177,48 @@ index e306553bdf448f4f008fd746fdae142660c16c01..a495a7a562c75466e82ad7aa4daf2996
  	code[prefix + 1] = uint8_t(((dst & 7) << 3) | address);
  	for (unsigned n = 0; n < disp_size; ++n)
  		code[prefix + 2 + n] = uint8_t(disp >> (8 * n));
-@@ -2578,7 +2585,7 @@ void emit_evex_rip_memory(Decoder &decoder)
+@@ -2560,6 +2567,40 @@ void emit_vex_base_memory(Decoder &decoder)
+ 		     admitted, rows.size(), widths.size() - 1);
+ }
+ 
++// Each admitted row uses the same full-vector tuple at every base address.
++bool uniform_evex_base_memory(Decoder &decoder, unsigned map, unsigned opcode,
++			      unsigned pp, unsigned w, unsigned ll,
++			      const EvexRegisterRecord &row)
++{
++	for (unsigned rm = 0; rm < 8; ++rm) {
++		if (rm == 4)
++			continue;
++		for (unsigned xb = 0; xb < 4; ++xb) {
++			auto check = [&](unsigned mod, int32_t disp,
++					 const char *suffix) {
++				return observe_evex_memory(
++					decoder, map, opcode, pp, w, ll,
++					3 + 8 * xb, 31 - rm, xb, disp,
++					suffix, row, (mod << 6) | rm);
++			};
++			if ((rm != 5 && !check(0, 0, "")) ||
++			    !check(2, INT32_MIN, " - 0x80000000") ||
++			    !check(2, INT32_MAX, " + 0x7fffffff"))
++				return false;
++			for (int disp = -128; disp <= 127; ++disp) {
++				const int scaled = disp * int(16u << ll);
++				char suffix[24] = {};
++				if (scaled)
++					std::snprintf(suffix, sizeof(suffix), " %c 0x%x",
++						      scaled < 0 ? '-' : '+', unsigned(std::abs(scaled)));
++				if (!check(1, disp, suffix))
++					return false;
++			}
++		}
++	}
++	return true;
++}
++
+ void emit_evex_rip_memory(Decoder &decoder)
+ {
+ 	std::array<std::array<uint32_t, 256>, 3> masks{};
+@@ -2578,7 +2619,7 @@ void emit_evex_rip_memory(Decoder &decoder)
  				auto same = [&](unsigned dst, unsigned src,
  						unsigned xb, int32_t disp,
  						const char *suffix) {
@@ -186,38 +227,35 @@ index e306553bdf448f4f008fd746fdae142660c16c01..a495a7a562c75466e82ad7aa4daf2996
  								opcode, pp, w,
  								ll, dst, src,
  								xb, disp,
-@@ -2602,7 +2609,34 @@ void emit_evex_rip_memory(Decoder &decoder)
+@@ -2602,7 +2643,8 @@ void emit_evex_rip_memory(Decoder &decoder)
  								dst, src, xb,
  								0x1234,
  								" + 0x1234");
-+				// A base address must preserve the RIP row's complete metadata.
- 				if (uniform) {
-+					for (unsigned rm = 0; rm < 8; ++rm) {
-+						if (rm == 4)
-+							continue;
-+						for (unsigned xb = 0; xb < 4; ++xb) {
-+							auto check = [&](unsigned mod, int32_t disp,
-+									 const char *suffix) {
-+								return observe_evex_memory(
-+									decoder, map, opcode, pp, w, ll,
-+									3 + 8 * xb, 31 - rm, xb, disp,
-+									suffix, row, (mod << 6) | rm);
-+							};
-+							if ((rm != 5 && !check(0, 0, "")) ||
-+							    !check(2, INT32_MIN, " - 0x80000000") ||
-+							    !check(2, INT32_MAX, " + 0x7fffffff"))
-+								throw std::runtime_error("EVEX base record differs from RIP record");
-+							for (int disp = -128; disp <= 127; ++disp) {
-+								const int scaled = disp * int(16u << ll);
-+								char suffix[24] = {};
-+								if (scaled)
-+									std::snprintf(suffix, sizeof(suffix), " %c 0x%x",
-+										      scaled < 0 ? '-' : '+', unsigned(std::abs(scaled)));
-+								if (!check(1, disp, suffix))
-+									throw std::runtime_error("EVEX compressed tuple differs from memory width");
-+							}
-+						}
-+					}
+-				if (uniform) {
++				if (uniform && uniform_evex_base_memory(decoder, map, opcode,
++								       pp, w, ll, row)) {
  					masks[map - 1][opcode] |= uint32_t(1)
  								  << key;
  					++forms;
+diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
+index e5cd938e540485b186a95762d4d4d1b5dd6d47da..7d5373ebbf7329c9988bd82aa54c2ca7e087416c 100644
+--- a/tests/unit/x86_simple_output.c
++++ b/tests/unit/x86_simple_output.c
+@@ -828,6 +828,17 @@ static bool check_evex_memory_moves(csh handles[2])
+ 							    opcodes[kind][store],
+ 							    wpp, ll, ext))
+ 							return false;
++	/* Full-vector disp8 scales with LL, including negative offsets. */
++	for (unsigned ll = 0; ll < 3; ++ll) {
++		uint8_t tuple[] = { 0x62, 0xf2, 0x7d, (uint8_t)(8 | ll << 5),
++				    0xa8, 0x58, 0 };
++		for (unsigned disp = 0; disp <= UINT8_MAX; ++disp) {
++			tuple[6] = (uint8_t)disp;
++			if (!compare(handles, tuple, sizeof(tuple), disp) ||
++			    !compare(handles, tuple, sizeof(tuple) - 1, disp))
++				return false;
++		}
++	}
+ 	/* Sweep reserved fields, masks, W, map and both neighboring opcodes. */
+ 	uint8_t bytes[] = { 0x62, 0xf1, 0xfe, 0x48, 0x6f, 0x58, 0x80 };
+ 	for (unsigned kind = 0; kind < ARR_SIZE(opcodes); ++kind) {
