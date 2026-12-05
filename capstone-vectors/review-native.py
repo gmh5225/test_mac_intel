@@ -1,58 +1,65 @@
 from pathlib import Path
-import json,statistics
-p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());d=lambda n:next(p.parent.glob(f'round{n}-*'));run=rd(p/'native-run.json');s=rd(p/'source.json')
+import itertools, json, statistics
+p=Path(__file__).resolve().parent
+read=lambda f:json.loads(f.read_bytes())
+src=read(p/'source.json');run=read(p/'native-run.json')
 assert run['conclusion']=='success' and run['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};data={};frozen=rd(p/'pe-inputs.json');ident=rd(d(7261)/'decision.json')
-def add(name,key,h,blocks,a,b):
-    signs=[];med=[]
-    for left in ('','-copy'):
-        for right in ('','-copy'):
-            for i in (0,1):
-                rates=sorted(100*(row[a+left][i]/row[b+right][i]-1) for row in blocks);assert len(rates)==19
-                signs.append(1 if rates[4]>0 else -1 if rates[-5]<0 else 0);med.append(statistics.median(rates))
-    data.setdefault(name,{}).setdefault(key,{})[h]=dict(sign=signs[0] if len(set(signs))==1 else 0,median=round(statistics.median(med),3))
-for h in (p/'native').iterdir():
-    q=rd(h/'complete.json');assert q['complete'] and q['source']==s and q['inputs']==frozen and rd(h/'cleanup.json')['removed']
-    assert rd(h/'domain-results.json')==rd(p/'domains.json') and rd(h/'riscv-domain.json')['records']==[11352864,2812704,6405120]
-    ar={k:rd(h/('archive-'+k+'.json')) for k in s};assert all(ar[k]['archive']==digest for k,digest in rd(p/'expected-archives.json')[q['isa']].items())
-    counts={k:rd(h/('probe-'+k+'.json')) for k in s}
-    for a,b in [('base','entry'),('entry','records')]:
-        before,after=ar[a]['objects'],ar[b]['objects']
-        assert before.keys()<=after.keys()
-        diff={k for k in after if before.get(k)!=after[k]}
-        want={'X86MemoryFallback32.c.o'} if q['isa']=='x86_64' else set()
-        if want and a=='entry':want.add('X86I386PackedMemory.c.o')
-        assert diff==want,(q['isa'],a,b,diff,want)
-        if not want:assert ar[a]==ar[b]
-        first,last=counts[a]['census'],counts[b]['census'];assert len(first)==len(last)==16
-        for k,v in first.items():
-            small=k.startswith('libjpeg-pe32-sse2/')
-            assert v['signature']==last[k]['signature'] and v['total']==last[k]['total']
-            eligible=q['isa']=='x86_64' and '/intel/private/' in k
-            expected=((1546 if small else 3) if a=='base' else 0) if eligible else 0
-            assert v['full']-last[k]['full']==expected,(k,a,b,v['full'],last[k]['full'],expected)
-    q['public_generic']={k:{row:t['full'] for row,t in v['census'].items() if '/capstone/' in row and row.endswith('/1')} for k,v in counts.items()}
-    records=rd(h/'records.json');boundary=rd(h/'boundaries.json');assert all(records[k]==records['base'] and boundary[k]==boundary['base'] for k in s)
-    hosts[h.name]=dict(q,cleanup=rd(h/'cleanup.json'),archives={k:v['archive'] for k,v in ar.items()})
-    times=rd(h/'held-out-timings.json');assert len(times)==25
-    for key,row in times.items():
-        _,syntax,mode=key.split('/')
-        pairs=[('base','entry'),('entry','records'),('base','records')]
-        for api in ('capstone','private'):
-            for a,b in pairs:add(a+'/'+b+'/'+api,key,h.name,row['blocks'],a+'/'+api,b+'/'+api)
-            for ref in (['iced','fast'] if syntax=='intel' and mode!='0' else ['iced']):
-                for stage in ('entry','records'):
-                    add(ref+'/'+stage+'/'+api,key,h.name,row['blocks'],ref,stage+'/'+api)
-    tt=rd(h/'public-timings.json');assert len(tt)==39
-    for k,t in tt.items():
-        for a,b in [('base','entry'),('entry','records'),('base','records')]:add(a+'/'+b+'/control',k,h.name,t['blocks'],a,b)
-out={}
-for isa in ('x86_64','aarch64'):
-    hh=[n for n,v in hosts.items() if v['isa']==isa];assert len(hh)==2
-    for pair,rows in data.items():
-        rr={}
-        for key,vs in rows.items():
-            values=[vs[n] for n in hh];dirs={v['sign'] for v in values};rr[key]=dict(direction=dirs.pop() if len(dirs)==1 else 0,percent=sorted(v['median'] for v in values))
-        out.setdefault(isa,{})[pair]=dict(rows=rr,gains=[k for k,v in rr.items() if v['direction']==1],losses={k:v['percent'] for k,v in rr.items() if v['direction']==-1})
-(p/'decision.json').write_text(json.dumps(dict(complete=True,run=run,source=s,hosts=hosts,results=out),indent=2)+'\n')
-
+pairs=list(itertools.combinations(src,2));ppc=read(p/'ppc-inputs.json')
+hosts={};per_isa={}
+for f in (p/'native').iterdir():
+    q=read(f/'complete.json');isa=q['isa']
+    assert q['complete'] and q['source']==src and q['ppc']==ppc and q['pe']['dll']==read(p/'pe-inputs.json')['dll']
+    cleanup=read(f/'cleanup.json');assert cleanup['removed']
+    imgs=read(f/'programs.json');ar=read(f/'archives.json');order=read(f/'order.json')
+    assert all(ar[t]['archive']==v for t,v in q['known'].items())
+    assert order['base']==order['entry']==order['records']
+    baseline=read(f/'semantic-base.json');assert set(baseline)==set(ppc)
+    assert all(read(f/('semantic-'+tag+'.json'))==baseline for tag in src)
+    if isa=='x86_64':
+        for tag in src:assert read(f/('alias-names-'+tag+'.json'))['comparisons']==275204
+        for tag in ('entry','records'):
+            assert {k for k,v in ar[tag]['objects'].items() if v!=ar['base']['objects'][k]}=={'PPCMapping.c.o','PPCInstPrinter.c.o'}
+    else:
+        assert isa=='aarch64' and ar['base']==ar['entry']==ar['records'] and imgs['base']==imgs['entry']==imgs['records']
+    assert imgs==per_isa.setdefault(isa,imgs)
+    times=read(f/'timings.json');cases={}
+    for api in ('public','widths','intel'):
+        keys=set()
+        if len({imgs[t][api]['sha'] for t in src})>1:
+            if api=='intel':keys={api+'/'+name+'/2' for name in q['pe']['sets']}
+            else:keys={api+'/'+name+'/'+str(mode) for name in ppc for mode in ([1,2] if name.endswith(('ls','cat')) else [1])}
+        assert {k for k in times if k.startswith(api+'/')}==keys
+    for a,b in pairs:
+        res={}
+        for k,row in times.items():
+            api=k.split('/')[0]
+            if imgs[a][api]==imgs[b][api]:
+                res[k]=dict(identical=True)
+                continue
+            signs=[];med=[]
+            for u,v,i in itertools.product(('','-copy'),('','-copy'),(0,1)):
+                vals=sorted(100*(block[a+u][i]/block[b+v][i]-1) for block in row['blocks'])
+                assert len(vals)==19
+                signs.append(1 if vals[4]>0 else -1 if vals[-5]<0 else 0)
+                med.append(statistics.median(vals))
+            res[k]=dict(sign=signs[0] if len(set(signs))==1 else 0,percent=round(statistics.median(med),3))
+        cases[a+'/'+b]=res
+    hosts[f.name]=dict(isa=isa,cases=cases,cleanup=cleanup,archives={k:i['archive'] for k,i in ar.items()})
+results={}
+for isa,images in per_isa.items():
+    hh=[v for v in hosts.values() if v['isa']==isa];assert len(hh)==2
+    out={}
+    for a,b in pairs:
+        pk=a+'/'+b;rr={}
+        for k,item in hh[0]['cases'][pk].items():
+            v=[h['cases'][pk][k] for h in hh]
+            if 'identical' in item:assert all(x==item for x in v);rr[k]=item
+            else:
+                signs={x['sign'] for x in v}
+                rr[k]=dict(direction=signs.pop() if len(signs)==1 else 0,percent=sorted(x['percent'] for x in v))
+        out[pk]=dict(rows=rr,losses=[k for k,x in rr.items() if x.get('direction')==-1],
+                     gains=[k for k,x in rr.items() if x.get('direction')==1],
+                     unchanged=[api for api in images[a] if images[a][api]==images[b][api]])
+    results[isa]=out
+assert set(results)=={'aarch64','x86_64'}
+(p/'decision.json').write_text(json.dumps(dict(complete=True,run=run,source=src,programs=per_isa,hosts=hosts,results=results),indent=2)+'\n')

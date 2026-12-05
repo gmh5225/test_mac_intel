@@ -1,21 +1,59 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 8ed02b058b4bbfa1fa322f602afa2c0538b3c6d8..9485315a530f8f3542176607f4f99d7f521a075d 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1365,7 +1365,15 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-         else()
-             list(APPEND capstone_static_objects $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>)
-         endif()
--        list(APPEND capstone_static_objects $<TARGET_OBJECTS:capstone_x86_native> ${capstone_static_tail})
-+        set(capstone_native_objects $<TARGET_OBJECTS:capstone_x86_native>)
-+        if(capstone_i386_packed_output)
-+            # Keep the optional i386 formatter after the existing static members.
-+            set(capstone_native_objects
-+                "$<FILTER:$<TARGET_OBJECTS:capstone_x86_native>,EXCLUDE,/X86I386PackedMemory[.]c[.]o$>")
-+            list(APPEND capstone_static_tail
-+                "$<FILTER:$<TARGET_OBJECTS:capstone_x86_native>,INCLUDE,/X86I386PackedMemory[.]c[.]o$>")
-+        endif()
-+        list(APPEND capstone_static_objects ${capstone_native_objects} ${capstone_static_tail})
-     endif()
-     add_library(capstone_static STATIC ${capstone_static_objects})
-     # Use normal capstone name. Otherwise we get libcapstone_static.a
+diff --git a/arch/PowerPC/PPCAliasNameLookup.h b/arch/PowerPC/PPCAliasNameLookup.h
+index c2911bfe46bf360171679dadf6601290b49754d7..aed171145321a44623f127d025dc749eaff08160 100644
+--- a/arch/PowerPC/PPCAliasNameLookup.h
++++ b/arch/PowerPC/PPCAliasNameLookup.h
+@@ -9,10 +9,9 @@
+ /* This lookup uses the PowerPC name map only. Keep its loop out of the
+  * shared ELF instruction decoder and alias lookup sections. */
+ __attribute__((noinline, minsize, section(".cs_ppc_alias_text")))
+-void PPC_setPrintedAliasId(MCInst *MI, const SStream *O,
+-			   const ppc_alias_name *names, unsigned mask)
++unsigned PPC_lookupPrintedAlias(const SStream *O,
++				const ppc_alias_name *names, unsigned mask)
+ {
+-	unsigned id = 0;
+ 	const char *name = O->buffer;
+ 	while (is_blank_char(*name))
+ 		++name;
+@@ -28,13 +27,11 @@ void PPC_setPrintedAliasId(MCInst *MI, const SStream *O,
+ 		while (matched < length &&
+ 		       entry->name[matched] == name[matched])
+ 			++matched;
+-		if (matched == length && !entry->name[matched]) {
+-			id = entry->id;
+-			break;
+-		}
++		if (matched == length && !entry->name[matched])
++			return entry->id;
+ 		index = entry->next;
+ 	}
+-	MI->flat_insn->alias_id = id;
++	return 0;
+ }
+ #endif
+ 
+diff --git a/arch/PowerPC/PPCMapping.h b/arch/PowerPC/PPCMapping.h
+index b4123558e0ff17c0c45ef9342675b5b0d7eb6e8d..741c4d1561a77d44988ffb36f1b7c0b98be30b3c 100644
+--- a/arch/PowerPC/PPCMapping.h
++++ b/arch/PowerPC/PPCMapping.h
+@@ -26,16 +26,14 @@ typedef struct {
+ 	const char *name;
+ } ppc_alias_name;
+ 
+-CAPSTONE_INTERNAL void PPC_setPrintedAliasId(MCInst *MI, const SStream *O,
+-			   const ppc_alias_name *names, unsigned mask);
++CAPSTONE_INTERNAL unsigned PPC_lookupPrintedAlias(const SStream *O,
++				const ppc_alias_name *names, unsigned mask);
+ 
+ static inline void PPC_setAliasId(MCInst *MI, const SStream *O,
+ 				  const ppc_alias_name *names, unsigned mask)
+ {
+-	if (MCInst_isAlias(MI))
+-		PPC_setPrintedAliasId(MI, O, names, mask);
+-	else
+-		MI->flat_insn->alias_id = 0;
++	MI->flat_insn->alias_id = MCInst_isAlias(MI) ?
++		PPC_lookupPrintedAlias(O, names, mask) : 0;
+ }
+ #endif
+ 

@@ -38,6 +38,19 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         order[tag]=seq
         ar[tag]=dict(archive=digest(lib.read_bytes()),objects={n:digest(sp.check_output(['ar','p',lib,n])) for n in seq})
         if tag in frozen:assert ar[tag]['archive']==frozen[tag]
+        if tag=='base':
+            run('clang++','-std=c++17','-O2','-I',base/'include',r/'ppc-records.cpp','-ldl','-o',w/'ppc-compare')
+        so=w/(tag+'.so');run('clang','-fPIC','-shared','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',so)
+        if host=='x86_64':
+            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_POWERPC','-DCAPSTONE_HAS_MIPS','-I',base,'-I',base/'include',r/'ppc-names.c',lib,'-lm','-o',w/'names')
+            count=int(get(w/'names'));assert count==275204,count
+            save('alias-names-'+tag,dict(comparisons=count))
+        domain={}
+        for name,info in expected.items():
+            v=list(map(int,get(w/'ppc-compare',w/'base.so',so,w/(name+'.text'),str(info['address'])).split()))
+            assert len(v)==3 and v[0]>=6*(v[1]+v[2]) and min(v)>0,v
+            domain[name]=v
+        save('semantic-'+tag,domain)
         programs[tag]={}
         for api,force in [('public',[]),('widths',['-Wl,-u,X86_disasmIter32','-Wl,-u,X86_disasmIterText'])]:
             exe=w/(api+'-'+tag)
@@ -46,11 +59,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         exe=w/('intel-'+tag)
         run('clang++','-std=c++17','-O3','-DNDEBUG','-I',base,'-I',base/'include',r/'intel-driver.cpp',lib,ice_lib,*flags,'-o',exe)
         programs[tag]['intel']=image(exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-    assert ar['entry']['objects']==ar['records']['objects']
+    assert order['base']==order['entry']==order['records']
     if host=='x86_64':
-        assert order['entry']!=order['records'] and order['records'][-1]==added
-        assert [n for n in order['entry'] if n!=added]==order['records'][:-1]
-        assert '.cs_x86_i386_packed_text' in programs['entry']['widths']['sections']
+        for tag in ('entry','records'):
+            delta=[k for k,v in ar[tag]['objects'].items() if v!=ar['base']['objects'][k]]
+            assert set(delta)=={'PPCInstPrinter.c.o','PPCMapping.c.o'},delta
     else:
         assert host=='aarch64' and ar['base']==ar['entry']==ar['records'] and programs['base']==programs['entry']==programs['records']
     save('programs',programs);save('archives',ar);save('order',order)

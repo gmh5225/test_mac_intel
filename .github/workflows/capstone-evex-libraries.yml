@@ -1,7 +1,7 @@
-name: Hold every object byte constant while testing i386 static member placement on seven PowerPC programs and real PE32 SIMD
+name: Validate and time PowerPC alias dispatch on seven real coreutils programs plus i386 SIMD controls
 on:
   push:
-    branches: [codex/i386-reader-placement]
+    branches: [codex/powerpc-alias-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-reader-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: powerpc-alias-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
