@@ -58,7 +58,7 @@ try:
             assert z==frozen[shape]['records'],(shape,z,frozen[shape]['records'])
             import shlex
             signatures={}
-            for filename in ('X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c'):
+            for filename in ('X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c'):
                 found=[c for c in cmds if Path(c['file']).name==filename]
                 if not found or os.name=='nt':continue
                 assert len(found)==1
@@ -74,8 +74,8 @@ try:
             numeric=carries('-DX86_ATT_REGISTER_OUTPUT')
             assert numeric==(['X86ATTInstPrinter.c','X86ATTRegisterOutput.c'] if shape=='mixed-static' and profile=='clang' and linux else []),(shape,tag,numeric)
             scope=linux and profile=='clang' and shape=='mixed-static'
-            direct=carries('-DX86_I386_PACKED_MEMORY')
-            expected=scope and host=='x86_64' and tag=='combined'
+            direct=carries('-DX86_I386_PACKED_MEMORY')+carries('-DX86_I386_PACKED_OUTPUT')
+            expected=scope and host=='x86_64' and tag!='base'
             assert direct==(['X86MemoryFallback32.c','X86VectorFallback64.c'] if expected else []),(tag,shape,direct)
             table_hash=None
             if expected:
@@ -84,10 +84,16 @@ try:
                 data=sp.check_output([gen,'--legacy-packed-memory'])
                 assert data==(src/'arch/X86/X86GenLegacyPackedMemory.inc').read_bytes()
                 table_hash=sha(data)
+                if tag=='shifts':
+                    run('clang++','-O2','-std=c++17','-I',src/'include',src/'suite/synctools/x86_vector_output.cpp',b/'libcapstone.a','-lm','-o',gen)
+                    data=sp.check_output([gen,'--legacy-register-immediates'])
+                    assert data==(src/'arch/X86/X86GenLegacyRegisterImmediates.inc').read_bytes()
+
             scan=carries('-DX86_I386_PUBLIC_VEX2_SCAN');assert not scan
             mixed=bool(carries('-DCAPSTONE_X86_MIXED_ITERATOR'))
             assert not mixed or (linux and profile=='clang' and shape=='mixed-static'),(tag,shape,mixed,numeric)
-            rows[shape]=dict(table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+            image=sha((b/'libcapstone.a').read_bytes()) if kind=='static' and os.name!='nt' and config=='Release' else None
+            rows[shape]=dict(archive=image,table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:

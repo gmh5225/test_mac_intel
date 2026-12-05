@@ -1,17 +1,23 @@
 {
   "checkout": "2c5d25b2f08853c47ae2a15edc091e7cf021d725",
   "stages": {
-    "address": {
+    "base": {
       "tree": "7d5125e44fc0b6c21117a3885af4f973bc5169c0",
       "commit": "d5f438b3ea0b313ead2b339bacf0ee22dea8d8b4",
       "sha256": "1a1b2a14c2b4b37ccfd0d95904bd6d8f420e3392be6d75e664b151478ee13f6f",
       "from_tree": "49eb36e773f38048721267452fd094df56539aa3"
     },
-    "combined": {
-      "tree": "d3d36223f0ae0041b1842024e9dd3141ff42e08f",
-      "commit": "6931fdd7cb274296125a9e59c68592e7398c5395",
-      "sha256": "1ecca071821edf6b45989cf1e50a1810630009f8fc4e232226fda89c86c6324d",
+    "isolated": {
+      "tree": "62cc8ca13a0d0f8c9865f5e542095372c13475ee",
+      "commit": "ec3fd6a185dd1e237d10cf33684c20f4fde73a44",
+      "sha256": "053dea6fef62e9c92709d72634b79a7721f2976154cce72ee15a9e018e0f4681",
       "from_tree": "7d5125e44fc0b6c21117a3885af4f973bc5169c0"
+    },
+    "shifts": {
+      "tree": "7da24ca48534d69fdd1b0a72db9d09662673c6d1",
+      "commit": "5c4868d03fca34411f10cb5b65604b84adad6d58",
+      "sha256": "b83a3079130ab8507fcbd4a826a61f1ce87b038b81fe1247771dd5569e5f20f7",
+      "from_tree": "62cc8ca13a0d0f8c9865f5e542095372c13475ee"
     }
   },
   "oracle": {

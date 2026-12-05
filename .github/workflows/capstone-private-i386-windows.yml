@@ -1,7 +1,7 @@
-name: Verify the final AT&T address and PE32 packed memory commits across 31 Capstone build configurations
+name: Verify isolated scalar and SIMD code generation, record semantics, regenerated tables and build scope on 31 configurations
 on:
   push:
-    branches: [codex/release-configurations]
+    branches: [codex/packed-width-configurations]
 permissions:
   contents: read
 jobs:
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: release-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: packed-width-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
