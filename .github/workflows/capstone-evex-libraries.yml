@@ -1,7 +1,7 @@
-name: Verify the public Intel dispatch after the existing scan decision using retained caches, PE32, frozen iced, and foreign readers
+name: Time both preselected public iterator branches with real Intel, AT&T, scan, SIMD and foreign control workloads
 on:
   push:
-    branches: [codex/public-text-edge]
+    branches: [codex/option-public-programs]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-text-edge-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: option-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

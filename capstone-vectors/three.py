@@ -40,6 +40,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         link(r,w,base,lib,flags,tag,save)
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         save('archive-'+tag,dict(archive=sha(lib),objects=objects))
+        assert sha(lib)==rd(r/'expected-archives.json')[platform.machine()][tag]
         if tag=='base':base_objects=objects
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
         unit=w/'cache-unit';run('clang','-O2','-std=c11','-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',unit);run(unit)

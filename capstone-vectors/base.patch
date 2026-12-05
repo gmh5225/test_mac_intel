@@ -310,7 +310,7 @@ index 59a0f4293a239309e9e77a4f61b488a9a9311b43..e900f7ed42a3814b38265801d99cf727
  			memcpy(insn->detail->regs_read, insn_map->regs_use,
  			       sizeof(insn_map->regs_use));
 diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..77354bd85d82c172ec7bf22bd101839db46b1dc6 100644
+index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..711cdee357aa28590dd77ea55d0e77c63d8baaa7 100644
 --- a/arch/X86/X86ATTInstPrinter.c
 +++ b/arch/X86/X86ATTInstPrinter.c
 @@ -46,6 +46,7 @@
@@ -415,9 +415,15 @@ index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..77354bd85d82c172ec7bf22bd101839d
  		MI->flat_insn->detail->x86.op_count++;
  }
  
-@@ -588,7 +589,7 @@ static void printU8Imm(MCInst *MI, unsigned Op, SStream *O)
+@@ -584,11 +585,11 @@ static void printU8Imm(MCInst *MI, unsigned Op, SStream *O)
+ 	uint8_t val = MCOperand_getImm(MCInst_getOperand(MI, Op)) & 0xff;
+ 
+ 	if (val > HEX_THRESHOLD)
+-		SStream_concat(O, "$0x%x", val);
++		X86_ATT_appendU8(O, "$0x%x", (unsigned)val);
  	else
- 		SStream_concat(O, "$%" PRIu8, val);
+-		SStream_concat(O, "$%" PRIu8, val);
++		X86_ATT_appendU8(O, "$%" PRIu8, (unsigned)val);
  
 -	if (MI->csh->detail_opt) {
 +	if (detail_is_set(MI)) {
@@ -565,10 +571,10 @@ index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..77354bd85d82c172ec7bf22bd101839d
  
  		// some instructions need to supply immediate 1 in the first op
 diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
-index 2743b6f95259a81943191e6cc92b0cf510510cf2..ed49922a6ef6a386deea3e76fc390df823db5744 100644
+index 2743b6f95259a81943191e6cc92b0cf510510cf2..aad632b07caa2e793ae05e9a8e77ee718251bf52 100644
 --- a/arch/X86/X86ATTRegisterOutput.c
 +++ b/arch/X86/X86ATTRegisterOutput.c
-@@ -1,6 +1,9 @@
+@@ -1,7 +1,13 @@
  /* Capstone Disassembly Engine */
  /* SPDX-License-Identifier: BSD-3-Clause */
  
@@ -576,9 +582,13 @@ index 2743b6f95259a81943191e6cc92b0cf510510cf2..ed49922a6ef6a386deea3e76fc390df8
 +#include <stdarg.h>
 +#endif
  #include "../../cs_priv.h"
++#ifdef __x86_64__
++#include "../../utils.h"
++#endif
  #include "X86InstPrinterCommon.h"
  
-@@ -27,3 +30,27 @@ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *nam
+ #ifdef __ELF__
+@@ -27,3 +33,56 @@ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *nam
  	}
  	SStream_concat(stream, format, name);
  }
@@ -606,6 +616,35 @@ index 2743b6f95259a81943191e6cc92b0cf510510cf2..ed49922a6ef6a386deea3e76fc390df8
 +	else
 +		SStream_concat_dec64(stream, value, false);
 +}
++
++#ifdef __x86_64__
++#ifdef __ELF__
++__attribute__((section(".cs_x86_att_u8_text")))
++#endif
++void X86_ATT_appendU8(SStream *stream, const char *format, unsigned value)
++{
++	/* printU8Imm supplies the promoted unsigned byte and its original
++	 * format. Keep truncation, markup and custom output in SStream. */
++	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
++	    !(stream->markup_stream && stream->prefixed_by_markup) &&
++	    stream->index <= sizeof(stream->buffer) - sizeof("$0xff")) {
++		static const char digits[] = "0123456789abcdef";
++		char *out = stream->buffer + stream->index;
++		*out++ = '$';
++		if (value > HEX_THRESHOLD) {
++			memcpy(out, "0x", 2);
++			out += 2;
++			if (value >= 16)
++				*out++ = digits[value >> 4];
++		}
++		*out++ = digits[value & 15];
++		*out = '\0';
++		stream->index = (size_t)(out - stream->buffer);
++		return;
++	}
++	SStream_concat(stream, format, value);
++}
++#endif
 diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
 index 639b47450a6ed78259937da85e2bbb524e0503e1..919186f9e9d1660bc17dbe3f73459dbc1ec3053c 100644
 --- a/arch/X86/X86Disassembler.c
@@ -687,10 +726,10 @@ index 0000000000000000000000000000000000000000..dcdb08ecdfbc199ab991a6a5ceb50314
 +	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 +};
 diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
-index 8906083978c8cca22640085568ac2fdb6a7b6b12..01025bdd0b14d0218c81f83f437349753e9a84d6 100644
+index 8906083978c8cca22640085568ac2fdb6a7b6b12..61bf5b777dbd45853db4e4537586a90b4043c301 100644
 --- a/arch/X86/X86InstPrinterCommon.h
 +++ b/arch/X86/X86InstPrinterCommon.h
-@@ -13,8 +13,18 @@
+@@ -13,8 +13,21 @@
  CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
  					      const char *format,
  					      const char *name);
@@ -699,12 +738,15 @@ index 8906083978c8cca22640085568ac2fdb6a7b6b12..01025bdd0b14d0218c81f83f43734975
 +#ifdef __x86_64__
 +CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format,
 +					     ...);
++CAPSTONE_INTERNAL void X86_ATT_appendU8(SStream *stream, const char *format, unsigned value);
 +#else
 +CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format,
 +					     uint64_t value);
++#define X86_ATT_appendU8 SStream_concat
 +#endif
  #else
  #define X86_ATT_appendRegister SStream_concat
++#define X86_ATT_appendU8 SStream_concat
 +#define X86_ATT_appendAddress SStream_concat
  #endif
  

@@ -16,9 +16,9 @@ for h in (p/'native').iterdir():
     assert all(v==rd(p/'guard-domain.json') for v in rd(h/'guards.json').values()) and all(v['callbacks']==542 for v in rd(h/'callbacks.json').values())
     assert rd(h/'riscv-domain.json')['records']==[11352864,2812704,6405120]
     ar={k:rd(h/('archive-'+k+'.json')) for k in s}
-    assert ar['base']['archive']==ident['hosts'][q['isa']]['archives']['base']
+    assert {k:v['archive'] for k,v in ar.items()}==rd(p/'expected-archives.json')[q['isa']]
     objs={k:sorted(o for o,v in ar[k]['objects'].items() if ar['base']['objects'].get(o)!=v) for k in s}
-    assert objs['entry']==objs['records']==['X86DisassemblerDecoder.c.o'],objs
+    assert objs['entry']==objs['records']==['X86DisassemblerDecoder.c.o','cs.c.o'],objs
     q['members']=objs;q['profiles']={k:{t:z['per_record'] for t,z in row.items()} for k,row in rd(h/'profiles.json').items()}
     records=rd(h/'records.json');boundary=rd(h/'boundaries.json');assert all(records[k]==records['base'] and boundary[k]==boundary['base'] for k in s)
     hosts[h.name]=dict(q,cleanup=rd(h/'cleanup.json'),archives={k:v['archive'] for k,v in ar.items()})

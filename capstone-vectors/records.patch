@@ -1,70 +1,21 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 64e69869ca58ff8412704443a55d5eacdfaca968..95309e32c9d4f2d211f3117050409541cfac9950 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1207,7 +1207,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-         set(capstone_mixed_intel_readers ON)
-         set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
--            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_CURSOR>")
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_TEXT_CURSOR>")
-     endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 666d400d1c44ad3ef60a2181cf374ecad50f98e9..984b8ad613d962775d2ff47bd9d6230c93ff8a4a 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3816,20 +3816,6 @@ X86_DECODE_ALIGN
- bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
- 				 uint64_t *address, cs_insn *insn)
- {
--#if defined(X86_MIXED_PUBLIC_CURSOR) && defined(X86_HAS_NATIVE_TEXT_READERS)
--	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
--	/* The fixed iterator owns the caller's cursors, skipdata and detail
--	 * lifetime. An older cache can still lack storage for live detail. */
--	if (*size && handle && handle->arch == CS_ARCH_X86 && !handle->no_text &&
--	    *code && (!handle->detail_opt || insn->detail) &&
--	    (handle->syntax == CS_OPT_SYNTAX_INTEL ||
--	     handle->syntax == CS_OPT_SYNTAX_DEFAULT)) {
--		if (handle->mode == CS_MODE_32)
--			return X86_disasmIter32(ud, code, size, address, insn);
--		if (handle->mode == CS_MODE_64)
--			return X86_disasmIterText(ud, code, size, address, insn);
--	}
--#endif
- 	return cs_disasm_iter_core(ud, code, size, address, insn);
- }
- 
 diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index c06da70532ece0bfcd20d9dee53b8e35431445a3..5f63bc91ab95f4afae09dd42df42c423b162274c 100644
+index 1b366d0df8c6beddd8f51294faa570b6ffbcec6a..535d8cea6f261017906b21f2d82cae84cdcea9dc 100644
 --- a/cs_disasm_internal.h
 +++ b/cs_disasm_internal.h
-@@ -229,7 +229,26 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
- 	insn->op_str[0] = '\0';
+@@ -231,13 +231,12 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
  #endif
  
--#ifdef CS_PUBLIC_ITER_SELECT
-+#if defined(X86_PUBLIC_TEXT_CURSOR) && defined(X86_HAS_NATIVE_TEXT_READERS)
-+	if (CS_DECODE_LIKELY(scan)) {
-+		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
-+	} else {
-+		/* Only x86 text can use the fixed cursors. A native iterator
-+		 * owns errors, skipdata and the original cursor on this path. */
-+		if (handle->arch == CS_ARCH_X86 && !handle->no_text && *code &&
-+		    (!handle->detail_opt || insn->detail) &&
-+		    (handle->syntax == CS_OPT_SYNTAX_INTEL ||
-+		     handle->syntax == CS_OPT_SYNTAX_DEFAULT)) {
-+			if (handle->mode == CS_MODE_32)
-+				return X86_disasmIter32((csh)(uintptr_t)handle,
-+					code, size, address, insn);
-+			if (handle->mode == CS_MODE_64)
-+				return X86_disasmIterText((csh)(uintptr_t)handle,
-+					code, size, address, insn);
-+		}
-+		r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
-+	}
-+#elif defined(CS_PUBLIC_ITER_SELECT)
- 	switch (handle->iter_record) {
- 	case CS_ITER_SCAN:
- 		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
+ #if defined(X86_PUBLIC_TEXT_CURSOR) && defined(X86_HAS_NATIVE_TEXT_READERS)
+-	const unsigned record = handle->iter_record;
+-	if (CS_DECODE_LIKELY(record == CS_ITER_SCAN)) {
++	if (CS_DECODE_LIKELY(use_x86_scan(handle))) {
+ 		r = decode_insn(handle, *code, *size, insn, &insn_size, true,
+ 				false);
+-	} else if (record != CS_ITER_FULL && *code &&
++	} else if (handle->iter_record >= CS_ITER_INTEL32 && *code &&
+ 		   (!handle->detail_opt || insn->detail)) {
+-		if (record == CS_ITER_INTEL32)
++		if (handle->iter_record == CS_ITER_INTEL32)
+ 			return X86_disasmIter32((csh)(uintptr_t)handle, code,
+ 						size, address, insn);
+ 		return X86_disasmIterText((csh)(uintptr_t)handle, code,
