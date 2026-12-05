@@ -253,6 +253,15 @@ int main(int argc,char **argv) {
                         for(unsigned length=0;length<=7;++length)guarded(length);
                     }
                 }
+                for(unsigned re : {0u,0x40u,0x42u,0x48u,0x4fu}) {
+                    if (re && width!=64)continue;
+                    for(unsigned rm=0;rm<256;++rm)for(unsigned sib : {0u,0x24u,0x25u,0x7fu,0xffu}) {
+                        unsigned n=0;bytes={};if(re)bytes[n++]=re;bytes[n++]=0xff;bytes[n++]=rm;
+                        if((rm&7)==4)bytes[n++]=sib;
+                        bytes[n++]=0x80;bytes[n++]=0;bytes[n++]=0xff;bytes[n++]=0x7f;
+                        for(unsigned len=0;len<=n;++len)guarded(len);
+                    }
+                }
                 if(munmap(mem,2*page))throw std::runtime_error("guard cleanup");
 
                 for(unsigned op=0;op<256;++op){

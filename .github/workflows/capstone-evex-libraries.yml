@@ -1,7 +1,7 @@
-name: Validate AT&T vector clears with live detail and guard pages and time six real samples against immutable iced GasFormatter
+name: Validate AT&T near indirect memory branches using the existing register, group, and address records against canonical syntax and frozen iced
 on:
   push:
-    branches: [codex/att-vector-clear]
+    branches: [codex/att-indirect-memory]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-vector-clear-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-indirect-memory-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
