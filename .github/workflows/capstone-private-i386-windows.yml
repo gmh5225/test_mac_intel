@@ -1,7 +1,7 @@
-name: Check both DIET option errors and retained detail through live off and on transitions across all shipped architecture suites
+name: Run the public cache regression unit for Thumb IT and stock PE32 instructions with independent decoder state and shared-state control
 on:
   push:
-    branches: [codex/detail-cache-option-results]
+    branches: [codex/stateful-cache-regression]
 permissions:
   contents: read
 jobs:
@@ -39,6 +39,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: detail-cache-option-results-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: stateful-cache-regression-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
