@@ -26,9 +26,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         out=w/('panel-'+tag);run('clang++',w/'intel.o',lib,ice_lib,*flags,'-o',out)
         shutil.copyfile(out,w/(out.name+'-copy'));img[tag]=dict(archive=sha(lib),exe=sha(out))
-        if tag in ('entry','records'):
-            run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-    left=w/'entry.so';right=w/'records.so'
+        o={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
+        if tag=='base':base_objects=o
+        changed=sorted(n for n in set(o)|set(base_objects) if o.get(n)!=base_objects.get(n))
+        if tag=='records':
+            assert 'cs.c.o' not in changed and 'X86BatchScan.c.o' not in changed and 'X86PublicOutput.c.o' in changed,changed
+            assert all(n.startswith('X86') for n in changed),changed
+        save('changed-'+tag,changed)
+        from public_clients import link
+        link(r,w,base,lib,flags,tag,save)
+        run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
+    left=w/'base.so';right=w/'records.so'
     unit=w/'complete-iter';run('clang++','-O2','-std=c++17','-I',base/'include',r/'intel-equivalence.cpp','-ldl','-o',unit)
     checked={'guarded':list(map(int,get(unit,left,right).split()))};save('intel-equivalence',checked)
     assert checked['guarded'][0]>1000000
@@ -64,4 +72,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 blocks.append(z)
             times[key]=dict(inputs=single,blocks=blocks,repetitions=reps);save('timings',times)
     assert identity==(frozen.stat().st_ino,frozen.stat().st_size,sha(frozen))
+    from public_samples import check_public
+    check_public(r,w,base,cases,save,isa)
     save('complete',dict(complete=True,source=spec,run=os.environ['GITHUB_RUN_ID'],isa=isa,rows=len(times),immutable=identity,iced=m['iced_revision'],inputs={k:[sha(f),sha(ix),width] for k,(_,f,ix,width) in data.items()},archive=sha(ice_lib),images=img))

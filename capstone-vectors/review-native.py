@@ -27,4 +27,18 @@ for isa in ('x86_64','aarch64'):
     select=[k for k,q in hosts.items() if q['isa']==isa];assert len(select)==2
     for pair,rows in cm.items():
         per.setdefault(isa,{})[pair]={k:sum(all(v[h]['direction']==i for h in select) for v in rows.values()) for k,i in [('faster',1),('slower',-1)]};per[isa][pair]['total']=len(rows)
-(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,comparisons=cm,per_isa=per),indent=2)+'\n')
+foreign={}
+for h in (p/'native').iterdir():
+    times=rd(h/'public-timings.json');assert len(times)==39 and len(rd(h/'public-records.json'))==9
+    assert rd(h/'riscv-domain.json')['records']==[11352864,2812704,6405120]
+    hosts[h.name]['changed_objects']={t:rd(h/('changed-'+t+'.json')) for t in s}
+    for key,row in times.items():
+        for left in ('base','entry'):
+            med=[];dirs=[]
+            for a in ('','-copy'):
+                for b in ('','-copy'):
+                    for i in (0,1):
+                        values=sorted(100*(v[left+a][i]/v['records'+b][i]-1) for v in row['blocks']);assert len(values)==19
+                        med.append(statistics.median(values));dirs.append(1 if values[4]>0 else -1 if values[-5]<0 else 0)
+            foreign.setdefault(left+' -> records',{}).setdefault(key,{})[h.name]=dict(percent=round(statistics.median(med),3),direction=dirs[0] if len(set(dirs))==1 else 0)
+(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,comparisons=cm,per_isa=per,public_controls=foreign),indent=2)+'\n')
