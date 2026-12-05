@@ -28,7 +28,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         loops={}
         with (w/'profile').open('rb') as ef:
             elf=ELFFile(ef);tab=elf.get_section_by_name('.symtab')
-            for fn in ('scanBatch32','scanBatch64','readFirst32','readFirst64','X86_readPackedScanRecord','X86_readVectorScanRecord','decodeUnpackedIteratorScan','X86_decodeUnpackedScan','cs_disasm_iter'):
+            for fn in ('scanBatch32','scanBatch64','readFirst32','readFirst64','X86_readPackedScanRecord','X86_readVectorScanRecord','decodeUnpackedIteratorScan','X86_decodeUnpackedScan','X86_disasmIterUnpacked','cs_disasm_iter'):
                 hits=tab.get_symbol_by_name(fn)
                 if not hits:continue
                 sym,=hits;body=get('objdump','-d','--disassemble='+fn,'--no-show-raw-insn',w/'profile')
@@ -74,7 +74,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     import gzip
                     if not (r.parent/'evidence'/'profile-example.gz').exists():
                         (r.parent/'evidence'/'profile-example.gz').write_bytes(gzip.compress(profile.read_bytes()))
-                watch={'X86_readPackedScanRecord','decodeUnpackedIteratorScan','X86_decodeUnpackedScan','cs_disasm_iter','X86_getInstructionScanResult','readPrimary','readVex2Plan','addressBytes'}
+                watch={'X86_readPackedScanRecord','decodeUnpackedIteratorScan','X86_decodeUnpackedScan','X86_disasmIterUnpacked','cs_disasm_iter','X86_getInstructionScanResult','readPrimary','readVex2Plan','addressBytes'}
                 calls={names.get(f,f):n for f,n in edges.items() if names.get(f,f) in watch}
                 stats[key+'/'+api+'/'+tag]=dict(calls=calls,guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),self_attribution=sum(n for n,f in functions),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
     save('complete',dict(complete=True,source=spec,profiles=len(stats),domains=domains))

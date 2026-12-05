@@ -1,7 +1,7 @@
-name: Measure three public scan entry designs and the source-built iced decoder on identical PE32 and SIMD extents, counting real packed hits and scalar fallbacks
+name: Separate early i386 escape checks from primary and VEX work using actual retired guest instructions on real PE32, SIMD and iced controls
 on:
   push:
-    branches: [codex/public-scan-cost]
+    branches: [codex/primary-order-cost]
 permissions:
   contents: read
 jobs:
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: public-scan-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: primary-order-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
