@@ -44,7 +44,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert members[tag]==([] if tag=='base' else ['X86ATTInstPrinter.c.o'])
         unit=w/'cache-unit';run('clang','-std=c11','-O2','-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',unit);run(unit)
         seq=w/'transitions';run('clang','-O2','-std=c11','-I',base/'include',r/'transitions.c',lib,'-lm','-o',seq)
-        assert [list(map(int,v.split())) for v in get(seq).splitlines()]==rd(r/'transition-oracle.json')
+        transition_rows=[list(map(int,v.split())) for v in get(seq).splitlines()]
+        save('transitions-'+tag,transition_rows)
+        assert transition_rows==rd(r/'transition-oracle.json'),transition_rows
         from call_cost import cost,measured_source
         if tag=='base':run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',measured_source(r,w,'att-driver.cpp'),'-o',w/'profile.o')
         run('clang++',w/'profile.o',lib,bins['att'],*flags,'-o',w/('profile-'+tag))

@@ -1,7 +1,7 @@
-name: Validate and time AT&T terminal operand dispatch derived from all formatter opcode rows on real PE32 SIMD
+name: Verify AT&T terminal operand dispatch with the matching public cache transitions on real SIMD
 on:
   push:
-    branches: [codex/att-terminal-operands]
+    branches: [codex/att-terminal-cache-coverage]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-terminal-operands-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-terminal-cache-coverage-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
