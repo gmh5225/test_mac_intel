@@ -24,7 +24,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert get('git','-C',base,'write-tree')==spec[tag]['tree']
         exe=w/('score-'+tag);run('clang++',w/'driver.o',lib,ice_lib,*flags,'-o',exe)
         imgs[tag]=dict(archive=digest(lib.read_bytes()),score=digest(exe.read_bytes()))
-        assert all(v==known['base' if tag=='base' else 'entry'][k] for k,v in imgs[tag].items());save('images',imgs)
+        if tag in known:assert all(v==known[tag][k] for k,v in imgs[tag].items())
+        save('images',imgs)
         unmodified=imgs[tag]['archive'];source=base/'cs.c';old=source.read_bytes();anchor=b'MCInst_InitX86(&mci);';assert old.count(anchor)==1
         try:
             source.write_bytes(old.replace(anchor,b'extern unsigned long long full_records; ++full_records; '+anchor))
@@ -48,37 +49,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             assert source.read_bytes()==old
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
             assert digest(lib.read_bytes())==unmodified
-    for k,v in rows['base'].items():
-        old=v['histogram'];new=rows['scoped'][k]['histogram'];assert old.keys()==new.keys()
-        for key,(direct,full,_) in old.items():
-            assert sum(new[key][:2])==direct+full and new[key][1]<=full
-            if new[key][1]<full:assert key.split('|')[1].startswith('0f'),(k,key)
-    selected={};timings={};exe=w/'score-scoped';os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    for name in ('_decimal.pyd','python312.dll','sqlite3.dll'):
-        data,addr=inputs[name];bins=defaultdict(list)
-        for row in windows[name]:bins[(row[1]//32,row[3]//8,row[4]//8)].append(row)
-        pairs=[]
-        for binrows in bins.values():
-            ordered=sorted(binrows,key=lambda z:(z[2],z[0]))
-            for i in range(len(ordered)//2):
-                a,b=ordered[i],ordered[-1-i]
-                if b[2]>a[2]:pairs.append((a,b))
-        pairs.sort(key=lambda q:(-(q[1][2]-q[0][2]),q[0][0]));pairs=pairs[:32];assert len(pairs)>=8,(name,len(pairs))
-        selected[name]=dict(pairs=pairs,columns=['offset','bytes','full','memory','control_transfer'],instructions=128*len(pairs))
-        for side,kind in enumerate(('low','high')):
-            idx=w/(name+'-'+kind+'.tsv');idx.write_text(''.join('%d %d %d\n'%(a[0],a[1],addr+a[0]) for a in sorted(q[side] for q in pairs)))
-            for mode in (1,2):
-                def pick(eng,n):return list(map(int,get('setarch',isa,'-R',exe,eng,str(mode),str(n),data,idx,'32').split()))
-                first={eng:pick(eng,1) for eng in ('private','fast')};assert first['private'][2:5]==first['fast'][2:5] and first['private'][2:4]==[128*len(pairs),0]
-                reps=max(1,math.ceil(5e6/min(v[0] for v in first.values())));expected={eng:pick(eng,reps)[2:] for eng in first}
-                sequence=list(first);blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+name+kind+str(mode))
-                for _ in range(19):
-                    rng.shuffle(sequence);obs={eng:[0,0] for eng in sequence}
-                    for eng in sequence+sequence[::-1]:
-                        val=pick(eng,reps);assert val[2:]==expected[eng] and min(val[:2])>0
-                        for i in (0,1):obs[eng][i]+=val[i]
-                    blocks.append(obs)
-                timings['/'.join((name,kind,str(mode)))]=dict(reps=reps,instructions=128*len(pairs),blocks=blocks)
-    save('windows',selected);save('timings',timings);save('cpu-model',json.loads(get('lscpu','-J')))
-    assert len(rows['scoped'])==22 and len(timings)==12
+    for oldtag,newtag in [('base','entry'),('entry','bare'),('bare','segment')]:
+        for k,v in rows[oldtag].items():
+            old=v['histogram'];new=rows[newtag][k]['histogram'];assert old.keys()==new.keys()
+            for key,(direct,full,_) in old.items():
+                assert sum(new[key][:2])==direct+full and new[key][1]<=full,(newtag,k,key)
+                if new[key][1]<full:
+                    op=key.split('|')[1];assert op.startswith('0f') if newtag=='entry' else op[:2] in ('a0','a1','a2','a3'),(newtag,k,key)
+                    if newtag!='entry':assert ('p' in op.split('/')[0])==(newtag=='segment'),(newtag,k,key)
+    assert all(len(v)==22 for v in rows.values())
     save('complete',dict(complete=True,source=spec,images=imgs,iced=m['iced_revision'],modules=len(inputs)))

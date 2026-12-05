@@ -37,11 +37,32 @@ int main(int argc, char **argv)
 	const uint8_t *cur=data.data(); uint64_t pc=start;
 	while (left) {
 		const uint8_t *before=cur, *refcur=cur; size_t refl=left; uint64_t refpc=pc;
+		const bool segment = cur[0] == 0x26 || cur[0] == 0x2e || cur[0] == 0x36 ||
+				     cur[0] == 0x3e || cur[0] == 0x64 || cur[0] == 0x65;
+		const bool target = mode == 2 && left > unsigned(segment) && (cur[segment] & 0xfc) == 0xa0;
+		if (target) {
+			for (cs_insn *r : {insn, ref}) {
+				auto detail = r->detail;
+				std::memset(detail, 0xa5, sizeof(*detail));
+				std::memset(r, 0xa5, sizeof(*r));
+				r->is_alias = r->usesAliasDetails = r->illegal = false;
+				r->detail = detail;
+			}
+		}
 		const auto initial=full_records;
 		const bool ok=X86_disasmIterText(h,&cur,&left,&pc,insn);
 		const auto delta=full_records-initial;
 		const bool rok=cs_disasm_iter(reference,&refcur,&refl,&refpc,ref);
 		if (ok!=rok || cur!=refcur || left!=refl || pc!=refpc || delta>1) return 3;
+		if (target) {
+			cs_insn l = *insn, r = *ref;
+			l.detail = r.detail = nullptr;
+			if (std::memcmp(&l, &r, sizeof(l)) ||
+			    std::memcmp(insn->detail, ref->detail, sizeof(cs_detail))) {
+				std::fprintf(stderr,"full moffs record differs at %llx\n",static_cast<unsigned long long>(refpc));
+				return 4;
+			}
+		}
 		if (!ok) { ++cur; --left; ++pc; ++invalid; n=0; continue; }
 		if (insn->id!=ref->id || strcmp(insn->op_str,ref->op_str) || strcmp(insn->mnemonic,ref->mnemonic)) return 3;
 		if (!n) { begin=before-data.data(); misses=mem=flow=0; }
