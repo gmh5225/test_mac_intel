@@ -29,7 +29,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='entry':context=objs
         if tag=='records':
             delta=sorted(n for n in set(objs)|set(context) if objs.get(n)!=context.get(n))
-            assert delta==['X86BatchScan.c.o','X86DisassemblerDecoder.c.o'],delta
+            assert delta==['X86DisassemblerDecoder.c.o'],delta
             save('dispatch-objects',delta)
         import io
         from elftools.elf.elffile import ELFFile
@@ -47,7 +47,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         funcs={}
         with exe.open('rb') as bf:
             ef=ELFFile(bf);syms=ef.get_section_by_name('.symtab')
-            for fn in ('scanBatch32','scanBatch64','X86_readPackedScanRecord'):
+            for fn in ('scanBatch32','scanBatch64','X86_readPackedScanRecord','decodeUnpackedIteratorScan','cs_disasm_iter'):
                 hits=syms.get_symbol_by_name(fn)
                 if not hits:continue
                 sym,=hits
@@ -58,6 +58,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('native-loops-'+tag,funcs)
         if tag=='records':
             assert 'X86_readPackedScanRecord' in funcs
+            assert 'decodeUnpackedIteratorScan' in funcs['cs_disasm_iter']['calls'],funcs['cs_disasm_iter']
             for loop in ('scanBatch32','scanBatch64'):
                 assert not {'readFirst32','readFirst64','readVex3Plan','X86_readEvexScanPlan'}.intersection(funcs[loop]['calls']),funcs
 
