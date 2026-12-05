@@ -8,12 +8,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     def get(*a):return sp.check_output(a,text=True).strip()
     src=rd(r/'source.json');ref=rd(r/'placement-reference.json');rev=src['entry'];patch=r/'entry.patch';assert sha(patch)==rev['sha256']
     run('git','-C',base,'apply','--index',patch);run('cmake','--build',build,'--target','capstone_static','--parallel','4');assert get('git','-C',base,'write-tree')==rev['tree'] and sha(lib)==ref['images']['entry']['archive']
-    run('clang++','-std=c++17','-O3','-DNDEBUG','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o');symbols=['tryOutput32','X86_ATT_appendRegister','X86_ATT_printInst','SStream_concatUImm32','cs_disasm_iter'];layouts={};imgs={};pl=ref['sizes'];stages=['base','code','data','both']
+    run('clang++','-std=c++17','-O3','-DNDEBUG','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o');symbols=['tryOutput32','X86_ATT_appendRegister','X86_ATT_printInst','SStream_concatUImm32','cs_disasm_iter'];layouts={};imgs={};pl=ref['sizes']
+    after={'register_before':'.cs_x86_vex3_memory_text','register_after':'.cs_x86_att_register_text',
+           'scalar_before':'.cs_x86_evex_output','scalar_after':'.cs_x86_i386_text',
+           'memory_after':'.cs_x86_memory_fallback32_text','integer_before':'.cs_arm_imm12_prefix',
+           'integer_after':'.cs_aarch64_prefixed_u32'}
+    stages=['base',*after]
     for tag in stages:
         asm=w/(tag+'.S');args=[];z=[]
-        for kind,key,attrs in [('code','.cs_x86_plain_evex_text','ax'),('data','.cs_x86_plain_evex_rodata','a')]:
-            before,after=pl[key]
-            if tag in (kind,'both'):z.extend([f'.section {key},"{attrs}",@progbits',f'.zero {after-before}'])
+        if tag in after:z=[f'.section {after[tag]},"ax",@progbits','.zero 240']
         if z:
             z.append('.section .note.GNU-stack,"",@progbits');asm.write_text(chr(10).join(z)+chr(10));obj=w/(tag+'.o');run('clang','-c',asm,'-o',obj);args=[obj]
         exe=w/('att-'+tag);run('clang++',w/'att.o',lib,ice_lib,*flags,*args,'-o',exe);imgs[tag]=sha(exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
@@ -21,13 +24,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             elf=ELFFile(fd);sec={s.name:[s['sh_addr'],s['sh_size']] for s in elf.iter_sections() if s['sh_flags']&2};syms={s.name:[s['st_value'],s['st_size']] for s in elf.get_section_by_name('.symtab').iter_symbols() if s.name in symbols}
         assert set(syms)==set(symbols);layouts[tag]=dict(symbols=syms,sections=sec)
     assert imgs['base']==ref['images']['entry']['att']
-    for tag in stages:
-        s=layouts[tag]['sections'];b=layouts['base']['sections'];t=layouts[tag]['symbols'];u=layouts['base']['symbols'];dx=pl['.cs_x86_plain_evex_text'][1]-pl['.cs_x86_plain_evex_text'][0] if tag in ('code','both') else 0;dr=pl['.cs_x86_plain_evex_rodata'][1]-pl['.cs_x86_plain_evex_rodata'][0] if tag in ('data','both') else 0
-        assert t['tryOutput32'][0]-u['tryOutput32'][0]==t['X86_ATT_appendRegister'][0]-u['X86_ATT_appendRegister'][0]==dx
-        assert s['.cs_x86_i386_rodata'][0]-b['.cs_x86_i386_rodata'][0]==dr
+    for before,after_tag,key,changed in [('register_before','register_after','.cs_x86_att_register_text',{'X86_ATT_appendRegister'}),('scalar_before','scalar_after','.cs_x86_i386_text',{'tryOutput32'}),('scalar_after','memory_after','.cs_x86_memory_fallback32_text',set()),('integer_before','integer_after','.cs_aarch64_prefixed_u32',{'SStream_concatUImm32'})]:
+        left=layouts[before];right=layouts[after_tag];ls=left['sections'];rs=right['sections']
+        assert ls.keys()==rs.keys()
+        changes={k for k in ls if ls[k][0]!=rs[k][0]}
+        assert changes=={key} and ls[key][0]-rs[key][0]==240,(before,after_tag,changes,key)
+        assert {k for k,v in left['symbols'].items() if v!=right['symbols'][k]}==changed
     save('layouts',layouts);save('images',imgs)
     fixed=FixedProgram(w,'att',save,stages);os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});isa=platform.machine();out={}
-    for name in ('putty-32-0.85','jpeg-avx2-i386','libssl3t64-i386','libmvec-amd64'):
+    for name in ('putty-32-0.85','jpeg-avx2-i386','libssl3t64-i386'):
         for mode in (1,2):
             _,f,ix,bits=cases[name+'/'+str(mode)];tags=[t+c for t in stages for c in ('','-copy')]
             def visit(t,n):return list(map(int,get('setarch',isa,'-R',fixed.select(t),'private',str(mode),str(n),f,ix,bits).split()))

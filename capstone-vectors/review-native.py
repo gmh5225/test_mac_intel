@@ -3,10 +3,10 @@ import json,statistics
 p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());s=rd(p/'source.json');r=rd(p/'native-run.json');assert r['conclusion']=='success'
 hosts={};tab={}
 for h in sorted((p/'native').iterdir()):
-    q=rd(h/'complete.json');cl=rd(h/'cleanup.json');tim=rd(h/'timings.json');maps=rd(h/'layouts.json');assert cl['removed'] and q['source']==s and q['workloads']==len(tim)==8 and q['complete']
-    hosts[h.name]=dict(q,cleanup=cl,placement={k:{m:v['symbols'] for m,v in z.items()} for k,z in maps.items()})
+    q=rd(h/'complete.json');cl=rd(h/'cleanup.json');tim=rd(h/'timings.json');maps=rd(h/'layouts.json');assert cl['removed'] and q['source']==s and q['workloads']==len(tim)==6 and q['complete']
+    hosts[h.name]=dict(q,cleanup=cl,placement={k:z['symbols'] for k,z in maps.items()})
     for k,z in tim.items():
-        for l,t in [('base','code'),('data','both'),('base','data'),('code','both'),('base','both')]:
+        for l,t in [('register_after','register_before'),('scalar_after','scalar_before'),('memory_after','scalar_after'),('integer_after','integer_before')]:
             med=[];dir=[]
             for a in ('','-copy'):
                 for b in ('','-copy'):

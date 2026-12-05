@@ -1,7 +1,7 @@
-name: Separate code and constant addresses in AT&T formatting with four links of one verified decoder archive
+name: Move each AT&T register, scalar, memory and integer output section independently in matched links of the same archive
 on:
   push:
-    branches: [codex/att-placement-factors]
+    branches: [codex/att-function-placement]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-placement-factors-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-function-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
