@@ -1,7 +1,7 @@
-name: Compare typed and format-compatible AT&T address writers with identical PE32 records and non-x86 layout measurements
+name: Prove identical static libraries and public executables for the source-built qualified native AT&T calling convention
 on:
   push:
-    branches: [codex/att-address-writer]
+    branches: [codex/native-address-calls]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-address-writer-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-address-calls-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -1,87 +1,50 @@
-from pathlib import Path
 from public_clients import link
-from public_samples import check_public
+from pathlib import Path
 import hashlib,json,platform,subprocess as sp
+
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
-    rd=lambda f:json.loads(f.read_bytes());sha=lambda b:hashlib.sha256(b).hexdigest()
+    sha=lambda b:hashlib.sha256(b).hexdigest()
+    rd=lambda f:json.loads(f.read_bytes())
     def get(*a):return sp.check_output(a,text=True).strip()
     def run(*a):sp.run(a,check=True)
-    spec=rd(r/'source.json');images={};previous={};known=rd(r/'known-images.json')
-    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
+    isa=platform.machine();spec=rd(r/'source.json');ref=rd(r/'qualified-images.json')[isa];rows={};mode='variadic' if isa=='x86_64' else 'typed'
+    drv=w/'att.o';run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',drv)
     for tag,node in spec.items():
-        assert get('git','-C',base,'write-tree')==node['from_tree']
-        if node['sha256']!=sha(b''):
-            patch=r/(tag+'.patch');assert sha(patch.read_bytes())==node['sha256'];run('git','-C',base,'apply','--index',patch)
-            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        patch=r/(tag+'.patch');assert sha(patch.read_bytes())==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
+        if patch.stat().st_size:run('git','-C',base,'apply','--index',patch)
         assert get('git','-C',base,'write-tree')==node['tree']
-        o={n:sha(sp.check_output(['ar','p',lib,n])) for n in get('ar','t',lib).splitlines()}
-        delta=sorted(n for n in set(previous)|set(o) if o.get(n)!=previous.get(n));previous=o
-        if tag=='base':release_objs=o
-        if tag=='packed':anchor=o
-        if tag in ('entry','records'):
-            changed=sorted(name for name in o if o[name]!=anchor[name])
-            assert changed==['X86ATTInstPrinter.c.o','X86ATTRegisterOutput.c.o'],changed
-
-        save('changed-objects-'+tag,delta)
-        program=w/('cache-'+tag);run('clang','-O2','-I',base/'include',r/'cache.c',lib,'-lm','-o',program)
-        import resource
-        resource.setrlimit(resource.RLIMIT_CORE,(0,0))
-        checks={}
-        if tag=='base':
-            for case in ('rv64','x86-32-att'):
-                test=sp.run([program,case,'example'],capture_output=True);assert test.returncode<0,(case,test.returncode,test.stderr)
-                checks[case]=test.returncode
-        else:
-            archs=['rv'+width+order+detail for width in ('32','64') for order in ('','-noc') for detail in ('','-real','-uncomp')]
-            if tag in ('entry','records'):archs += ['x86-'+width+'-'+dialect for width in ('32','64') for dialect in ('intel','att')]
-            for case in archs:
-                values=list(map(int,get(program,case,'domain').split()));assert values[0]==131073 and values[1]>1000,values
-                checks[case]=values
-        for width in ('32','64'):assert get(program,'rv'+width+'-be','domain')=='unsupported-mode'
-        save('old-cache-'+tag,checks)
-        save('release-map-objects-'+tag,{s:o[s]==release_objs[s] for s in ('ARMMapping.c.o','PPCMapping.c.o','X86Mapping.c.o')})
-        probe=w/'i386-domain'
-        run('clang','-std=gnu11','-O2','-I',base/'include',r/'domain.c',lib,'-lm','-o',probe)
-        row=get(probe).split()
-        assert len(row)==5 and int(row[0])>10000000 and row[3:]==['0','0'],row
-        if tag=='base':vex_oracle=row
-        assert row==vex_oracle,(tag,row,vex_oracle)
-        save('vex-domain-'+tag,row)
-        target=w/('att-'+tag);run('clang++',w/'att.o',lib,ice_lib,*flags,'-o',target)
-        import shutil,shlex
-        shutil.copy2(target,w/(target.name+'-copy'))
+        run('cmake','--build',build,'--parallel','4','--target','capstone_static')
         link(r,w,base,lib,flags,tag,save)
-        images[tag]=dict(archive=sha(lib.read_bytes()),api=sha((w/('api-'+tag)).read_bytes()),objects_changed=delta)
-        if tag in known and platform.machine()=='x86_64':assert all(images[tag][k]==v for k,v in known[tag].items()),(tag,images[tag],known[tag])
-        run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-        if tag!='base':
-            run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_HAS_RISCV','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',w/'cache-views')
-            run(w/'cache-views')
-        if tag in ('entry','records'):
-            exe=w/'live-formatter'
-            run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/x86_encoding_accuracy.c',lib,'-lm','-o',exe)
-            run(exe)
-        if tag=='records':
-            import runpy
-            src=base/'arch/RISCV';generate=runpy.run_path(str(base/'suite/synctools/alias_pattern_rows.py'))['expanded_riscv_aliases']
-            assert generate(src)==(src/'RISCVGenExpandedAlias.inc').read_text()
-    run('clang++','-std=c++17','-O2','-I',base/'include',r/'callback.cpp','-ldl','-o',w/'callback')
-    for a,b in [('base','packed'),('entry','records')]:
-        trace=json.loads(get(w/'callback',w/(a+'.so'),w/(b+'.so')));assert trace['cases']==396 and trace['callbacks']>0
-        save('abi-hooks-'+b,trace)
-    run('clang++','-O2','-std=c++17','-I',base/'include',r/'address-compare.cpp','-ldl','-o',w/'address-compare')
-    same={}
-    for tag in ('entry','records'):
-        eq=w/'address-compare';left=w/'packed.so';right=w/(tag+'.so')
-        same[tag]={'guarded':list(map(int,get(eq,left,right).split()))}
-        assert same[tag]['guarded'][0]>30000000
-        for name in ('putty-32-0.85','putty-64-0.85','jpeg-avx2-i386','libmvec-amd64','libssl3t64-i386'):
-            _,f,ix,width=cases[name+'/0'];same[tag][name]=list(map(int,get(eq,left,right,f,ix,width).split()))
-            assert same[tag][name][1]>1000
-    assert same['entry']==same['records']
-    save('address-records',same)
-    check_public(r,w,base,cases,save,platform.machine())
-    from att_programs import check_att
-    check_att(r,w,cases,spec,save)
-    save('complete',dict(complete=True,source=spec,images=images))
-
+        test=w/('att-'+tag);run('clang++',drv,lib,ice_lib,*flags,'-o',test)
+        stem=w/('api-'+tag);objects={n:sha(sp.check_output(['ar','p',lib,n])) for n in get('ar','t',lib).splitlines()}
+        out=dict(archive=sha(lib.read_bytes()),api=sha(stem.read_bytes()),att=sha(test.read_bytes()),objects=objects)
+        if tag in ref:assert all(out[key]==v for key,v in ref[tag].items()),(isa,tag,{k:out[k] for k in ref[tag]},ref[tag])
+        rows[tag]=out;save('identities',rows)
+        if tag in ('address','combined'):
+            previous=mode if tag=='address' or isa=='aarch64' else 'combined_reference'
+            assert rows[tag]==rows[previous],(tag,previous,[k for k,v in out.items() if v!=rows[previous][k]])
+    # The image selected on this host has exactly the code, data and
+    # public driver already used by the independent timing and product runs.
+    probes={}
+    for tag in ['base',mode,'address','combined']:
+        traces={}
+        for name in ('putty-32-0.85','jpeg-avx2-i386','libmvec-amd64'):
+            _,file,index,bits=cases[name+'/0']
+            for detail in (1,2):
+                for api in ('capstone','private'):
+                    val=list(map(int,get(w/('att-'+tag),api,str(detail),'1',file,index,bits).split()));assert len(val)==6
+                    traces[f'{name}/{detail}/{api}']=val[2:]
+        probes[tag]=traces;assert traces==probes['base']
+    cache=w/'cache';run('clang','-O2','-I',base/'include',r/'cache.c',lib,'-lm','-o',cache)
+    cache_records={}
+    for name,expected in rd(r/'cache-oracle.json').items():
+        text=get(cache,name,'domain')
+        val=text if isinstance(expected,str) else list(map(int,text.split()))
+        assert val==expected,(name,val,expected)
+        cache_records[name]=val
+    save('old-cache',cache_records)
+    # Run the release's full transition matrix in addition to the archive check.
+    trans=w/'transitions';run('clang','-O2','-std=c11','-I',base/'include',r/'transitions.c',lib,'-lm','-o',trans)
+    both=[list(map(int,s.split())) for s in get(trans).splitlines()];assert both==rd(r/'transition-oracle.json')
+    save('records',probes);save('transitions',both)
+    save('complete',dict(complete=True,isa=isa,chosen=mode,source=spec,verified=ref,archive=rows['address']['archive'],simd_archive=rows['combined']['archive'],normal_forms=len(probes['address']),transitions=both))
