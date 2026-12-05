@@ -12,11 +12,11 @@ def compare(b,a,c):
 hosts={};paired={}
 for h in sorted((p/'native').iterdir()):
     q=rd(h/'complete.json');assert q['complete'] and q['source']==s and rd(h/'cleanup.json')['removed'] and q['transitions']['records']>0
-    tm=rd(h/'timings.json');assert len(tm)==q['workloads']==12;hs=rd(h/'counts.json');hosts[h.name]=dict(q,counts=hs,cleanup=rd(h/'cleanup.json'))
+    tm=rd(h/'timings.json');assert len(tm)==q['workloads']==12;hs=rd(h/'counts.json');views=rd(h/'real-cache-views.json');assert len(views)==30;hosts[h.name]=dict(q,counts=hs,real_cache_views=views,cleanup=rd(h/'cleanup.json'))
     for k,z in tm.items():
         pairs=[('base/capstone','entry/capstone'),('base/private','entry/private'),('base/capstone','records/capstone'),('entry/capstone','records/capstone'),('records/generic','records/capstone'),('entry/private','records/private'),('entry/generic','records/generic'),('records/iced','records/capstone')]
         if not k.endswith('/0'):pairs.append(('records/fast','records/capstone'))
         for a,b in pairs:paired.setdefault(a+'->'+b,{}).setdefault(k,{})[h.name]=compare(z['blocks'],a,b)
 assert len(hosts)==2 and len({json.dumps(z['counts'],sort_keys=True) for z in hosts.values()})==1
 repeated={phase:{j:[k for k,rows in tabs.items() if all(t['direction']==v for t in rows.values())] for j,v in [('gains',1),('losses',-1)]} for phase,tabs in paired.items()}
-(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,comparisons=paired,repeated=repeated),indent=2)+'\n')
+(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,timed_stages=['base','entry','records'],hosts=hosts,comparisons=paired,repeated=repeated),indent=2)+'\n')

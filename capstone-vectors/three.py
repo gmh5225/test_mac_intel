@@ -60,10 +60,21 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             run('git','-C',base,'checkout-index','--force','--index','--','cs.c')
             run('cmake','--build',build,'--target','capstone_static','--parallel','4')
             assert sha(lib)==original
+    run('clang++','-O2','-std=c++17','-I',base/'include',r/'compare.cpp','-ldl','-o',w/'cache-views')
+    comparisons={}
+    for name,row in [('putty-32-0.85',cases['putty-32-0.85/0']),('cpython-pe32',data['cpython-pe32']),('libmvec-amd64',data['libmvec-amd64'])]:
+        _,blob,index,bits=row
+        lines=index.read_text().splitlines();assert len(lines)==1;start,length,ip=map(int,lines[0].split())
+        assert start==0 and length==blob.stat().st_size
+        for tag in ('entry','records'):
+            for opt in (0,1,2,4,5):
+                val=list(map(int,get(w/'cache-views',w/'base.so',w/(tag+'.so'),blob,bits,str(opt),str(ip)).split()))
+                assert val[0]==length and val[1]>0
+                comparisons[f'{name}/{tag}/{opt}']=val;save('real-cache-views',comparisons)
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});fixed=FixedProgram(w,'score',save);timings={}
     for key,(_,f,idx,bits) in data.items():
         for mode in (0,1,2):
-            labels=[(tag,eng,copy) for tag in ('entry','records') for eng in ('capstone','generic','private','iced','fast') if eng!='fast' or mode for copy in ('','-copy')]
+            labels=[(tag,eng,copy) for tag in ('base','entry','records') for eng in ('capstone','generic','private','iced','fast') if eng!='fast' or mode for copy in ('','-copy')]
             def pick(t,n):
                 tag,eng,copy=t;v=list(map(int,get('setarch',isa,'-R',fixed.select(tag+copy),eng,str(mode),str(n),f,idx,str(bits)).split()));assert len(v)==6 and min(v[:2])>0;return v
             first={t:pick(t,1) for t in labels};domain=first[labels[0]][2:5];assert all(v[2:5]==domain for v in first.values()),(key,mode,domain)
