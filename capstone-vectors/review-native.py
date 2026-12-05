@@ -2,7 +2,7 @@ from pathlib import Path
 import json,statistics
 p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());r=rd(p/'native-run.json');spec=rd(p/'source.json');official=rd(p/'pe-inputs.json')
 assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};rows={}
+hosts={};rows={};local_domain=[17879040, 5652972]
 def compare(blocks,left,right):
     rates=[];signs=[]
     for suffix in ('','-copy'):
@@ -18,10 +18,18 @@ for h in (p/'native').iterdir():
     tt=rd(h/'held-out-timings.json');assert len(tt)==q['rows']==10
     hosts[h.name]=dict(q,cleanup=rd(h/'cleanup.json'))
     for key,data in tt.items():
-        _,syntax,mode=key.split('/');candidate='scan' if mode=='0' else 'cursor' if syntax=='intel' else 'att'
-        ref=['iced']+(['fast'] if syntax=='intel' and mode!='0' else [])
-        pairs=[(left,t+'/'+api) for left in ref for t in ('base',candidate) for api in ('capstone','private')]+[('base/'+api,candidate+'/'+api) for api in ('capstone','private')]
+        _,syntax,mode=key.split('/')
+        refs=['iced']+(['fast'] if syntax=='intel' and mode!='0' else [])
+        pairs=[(ref,t+'/'+api) for ref in refs for t in spec for api in ('capstone','private')]+[(l+'/'+api,t+'/'+api) for l,t in (('base','memory'),('entry','records'),('base','records'),('memory','records')) for api in ('capstone','private')]
         for a,b in pairs:rows.setdefault(a+' -> '+b,{}).setdefault(key,{})[h.name]=compare(data['blocks'],a,b)
+    hits=rd(h/'hits.json');assert hits['records']==hits['memory'] and hits['records']['libjpeg-pe32-sse2/1'][2]>0
+    domain=rd(h/'packed-domain.json');assert domain==local_domain
+    heads=rd(h/'public-records.json');assert len(heads)==9 and len(rd(h/'canonical-rows.json'))==119
+    assert rd(h/'riscv-domain.json')['records']==[11352864,2812704,6405120]
+    hosts[h.name].update(hits=hits,packed_domain=domain,objects=rd(h/'changed-members.json'))
+    for key,info in rd(h/'public-timings.json').items():
+        for a,b in (('base','memory'),('entry','records'),('base','records')):
+            rows.setdefault(a+' -> '+b,{}).setdefault('controls/'+key,{})[h.name]=compare(info['blocks'],a,b)
 assert len(hosts)==4
 ranges={}
 for isa in ('x86_64','aarch64'):
