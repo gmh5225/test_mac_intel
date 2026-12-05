@@ -16,17 +16,23 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert hashlib.sha256(member).hexdigest()==q['file_sha256'];pe=struct.unpack_from('<I',member,60)[0];n=struct.unpack_from('<H',member,pe+6)[0];beg=pe+24+struct.unpack_from('<H',member,pe+20)[0];ent,=[k for k in range(beg,beg+n*40,40) if member[k:k+8].rstrip(bytes(1))==b'.text'];size,_,_,at=struct.unpack_from('<IIII',member,ent+8);f=w/'whole-python312.text';f.write_bytes(member[at:at+size]);assert sha(f)==q['text_sha256'] and size==q['bytes'];ix=w/'whole-python312.tsv';ix.write_text('0 %d %d'%(size,q['base'])+chr(10));assert ix.read_bytes().splitlines()==[b'0 %d %d'%(size,q['base'])];data['cpython-pe32']=(0,f,ix,'32')
     assert set(data)==set(names),data.keys()
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'controlled-driver.cpp','-o',w/'controlled-driver.o')
+    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
     for tag,node in spec.items():
         if node['sha256']!=hashlib.sha256(b'').hexdigest():
             f=r/(tag+'.patch');assert sha(f)==node['sha256'];run('git','-C',base,'apply','--index',f);run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         assert get('git','-C',base,'write-tree')==node['tree']
         original=sha(lib);cmd,=[q for q in rd(build/'compile_commands.json') if Path(q['file']).name=='cs.c'];args=shlex.split(cmd['command'])
-        assert ('CAPSTONE_X86_PUBLIC_RECORD_SELECT' in cmd['command'])==(tag=='records')
+        settings=rd(build/'compile_commands.json');applied=[Path(v['file']).name for v in settings if '-DX86_PUBLIC_NATIVE_OUTPUT' in v['command']];assert applied==(['X86DisassemblerDecoder.c'] if tag=='records' else [])
+        objs={n:hashlib.sha256(sp.check_output(['ar','p',lib,n])).hexdigest() for n in get('ar','t',lib).splitlines()}
+        if tag=='entry':context=objs
+        if tag=='records':
+            assert objs.keys()==context.keys();changed=sorted(n for n in objs if objs[n]!=context[n]);assert changed==['X86DisassemblerDecoder.c.o','X86Sse64Output.c.o'],changed;save('dispatch-objects',changed)
         args[args.index('-o')+1]=str(w/'control.o');args[args.index(cmd['file'])]=str(r/'control.c');args+=['-I',str(base)]
         run(*args,cwd=cmd['directory'])
         exe=w/('score-'+tag)
         run('clang++',w/'controlled-driver.o',w/'control.o',lib,ice_lib,*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-        img[tag]=dict(archive=original,program=sha(exe));save('images',img)
+        att=w/('att-'+tag);run('clang++',w/'att.o',lib,ice_lib,*flags,'-o',att);shutil.copyfile(att,w/(att.name+'-copy'))
+        img[tag]=dict(archive=original,program=sha(exe),att=sha(att));save('images',img)
         if tag in known:assert original==known[tag]['archive']
         for unit in ('detail_option','x86_encoding_accuracy','text_option'):
             target=w/(unit+'-'+tag)
@@ -47,14 +53,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             for name in ('cpython-pe32','libssl3t64-i386'):
                 _,f,idx,bits=data[name];assert int(bits)==32
                 for mode in (1,2):
-                    for eng in ('public','generic','private'):
+                    for eng in ('public','private'):
                         vals=list(map(int,get(exe,f,idx,str(mode),eng).split()))
-                        assert len(vals)==7 and vals[0]>0 and vals[1]>0 and vals[-1]==(32 if tag=='records' and eng!='generic' else 0),(tag,name,mode,eng,vals)
+                        assert len(vals)==7 and vals[0]>0 and vals[1]>0 and vals[-1]==0,(tag,name,mode,eng,vals)
                         rows[name+'/'+str(mode)+'/'+eng]=vals
-                    z=[rows[name+'/'+str(mode)+'/'+e] for e in ('public','generic','private')]
-                    assert z[0][:4]==z[1][:4]==z[2][:4]
-                    if tag=='records':assert z[0][4]==z[2][4]<z[1][4]
-                    else:assert z[0][4]==z[1][4]
+                    a,b=[rows[name+'/'+str(mode)+'/'+e] for e in ('public','private')]
+                    assert a[:4]==b[:4]
+                    if tag=='records':assert a[4]==b[4]<counts['base'][name+'/'+str(mode)+'/public'][4]
             counts[tag]=rows;save('counts',counts)
         finally:
             run('git','-C',base,'checkout-index','--force','--index','--','cs.c')
@@ -74,7 +79,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});fixed=FixedProgram(w,'score',save);timings={}
     for key,(_,f,idx,bits) in data.items():
         for mode in (0,1,2):
-            labels=[(tag,eng,copy) for tag in ('base','entry','records') for eng in ('capstone','generic','private','iced','fast') if eng!='fast' or mode for copy in ('','-copy')]
+            labels=[(tag,eng,copy) for tag in ('base','entry','records') for eng in ('capstone','private','iced','fast') if eng!='fast' or mode for copy in ('','-copy')]
             def pick(t,n):
                 tag,eng,copy=t;v=list(map(int,get('setarch',isa,'-R',fixed.select(tag+copy),eng,str(mode),str(n),f,idx,str(bits)).split()));assert len(v)==6 and min(v[:2])>0;return v
             first={t:pick(t,1) for t in labels};domain=first[labels[0]][2:5];assert all(v[2:5]==domain for v in first.values()),(key,mode,domain)
@@ -88,5 +93,20 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     v=pick(t,reps);assert v[2:]==truth[t];slot=z.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);slot[0]+=v[0];slot[1]+=v[1]
                 blocks.append(z)
             timings[key+'/'+str(mode)]=dict(reps=reps,blocks=blocks);save('timings',timings)
+    fixed=FixedProgram(w,'att',save);att_times={}
+    for name,row in [('putty-32-0.85',cases['putty-32-0.85/0']),('jpeg-avx2-i386',cases['jpeg-avx2-i386/0']),('cpython-pe32',data['cpython-pe32']),('libmvec-amd64',data['libmvec-amd64'])]:
+        _,f,idx,bits=row
+        for mode in (1,2):
+            labels=[(tag,eng,copy) for tag in spec for eng in ('private','capstone') for copy in ('','-copy')]
+            def pick(t,n):
+                tag,eng,copy=t;return list(map(int,get('setarch',isa,'-R',fixed.select(tag+copy),eng,str(mode),str(n),f,idx,str(bits)).split()))
+            first={t:pick(t,1) for t in labels};assert len({tuple(x[2:]) for x in first.values()})==1
+            reps=max(1,math.ceil(6e6/min(x[0] for x in first.values())));want=pick(labels[0],reps)[2:];blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+name+str(mode))
+            for _ in range(15):
+                rng.shuffle(labels);block={}
+                for t in labels+labels[::-1]:
+                    x=pick(t,reps);assert x[2:]==want;k=block.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);k[0]+=x[0];k[1]+=x[1]
+                blocks.append(block)
+            att_times[name+'/'+str(mode)]=dict(blocks=blocks,reps=reps);save('att-timings',att_times)
     save('complete',dict(complete=True,source=spec,images=img,transitions=verified,workloads=len(timings),iced=m['iced_revision']))
 
