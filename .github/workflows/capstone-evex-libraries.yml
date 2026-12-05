@@ -1,7 +1,7 @@
-name: Compare public Capstone AT&T output with a single immutable standalone iced GasFormatter on real PE32 and SIMD text
+name: Test explicit x86 register-access order and time complete public formatting and instruction details against immutable iced
 on:
   push:
-    branches: [codex/frozen-gas-reference]
+    branches: [codex/register-access-shapes]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: frozen-gas-reference-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: register-access-shapes-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

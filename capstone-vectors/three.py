@@ -38,6 +38,19 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run('cmake','--build',build,'--parallel','4','--target','capstone_static')
         target=w/('score-'+tag);run('clang++',w/'att.o',lib,gas,*flags,'-o',target);shutil.copyfile(target,w/(target.name+'-copy'))
         img[tag]=dict(source=node['tree'],exe=sha(target),archive=sha(lib))
+        probe=w/'real-access'
+        run('clang','-std=gnu11','-O2','-I',base/'include',r/'census.c',lib,'-lm','-o',probe)
+        callback=w/'access-entry'
+        macro=['-DX86_EXPLICIT_REGISTER_ACCESS'] if tag!='base' else []
+        run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',*macro,'-I',base,'-I',base/'include',r/'access-entry.c',lib,'-lm','-o',callback)
+        run(callback)
+        access_rows={}
+        for name,(_,buf,ranges,bits) in data.items():
+            for syntax in ('0','1'):
+                access_rows[name+'/'+syntax]=get(probe,buf,ranges,str(bits),syntax).splitlines()[0].split()
+        if tag=='base':access_control=access_rows
+        assert access_rows==access_control
+        save('access-'+tag,access_rows)
         if tag!='base':
             unit=w/'live-cache';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/x86_encoding_accuracy.c',lib,'-lm','-o',unit);run(unit)
         if tag in ('base','entry','records'):
