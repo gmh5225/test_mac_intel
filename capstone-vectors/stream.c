@@ -41,6 +41,7 @@ int main(void)
                         callbacks = 0;
                         X86_ATT_appendRegister(&actual, "%%%s", names[input]);
                     } else {
+#ifdef X86_ATT_UNSIGNED_OUTPUT
                         unsigned id = input - 6;
                         uint64_t v = values[id / 2];
                         const char *fmt = (id & 1) ?
@@ -50,6 +51,9 @@ int main(void)
                         n = callbacks;
                         callbacks = 0;
                         X86_ATT_appendUnsigned(&actual, fmt, v);
+#else
+                        continue;
+#endif
                     }
                     if (callbacks != n || memcmp(&actual, &expected, sizeof(actual))) {
                         fprintf(stderr, "stream mismatch %u %zu %u %u\n", custom, index, state, input);

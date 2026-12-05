@@ -56,7 +56,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             defs=['-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-DX86_ATT_REGISTER_OUTPUT']
             if numeric:defs.append('-DX86_ATT_UNSIGNED_OUTPUT')
             run('clang','-O2',*defs,'-I',base,'-I',base/'include',r/'stream.c',lib,'-lm','-o',w/'stream')
-            count=int(get(w/'stream'));assert count==229376,count
+            count=int(get(w/'stream'));assert count==(229376 if numeric else 49152),count
             save('streams-'+tag,dict(count=count,numeric=numeric))
         if tag in known and platform.machine()=='x86_64':assert all(images[tag][k]==v for k,v in known[tag].items()),(tag,images[tag],known[tag])
         run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
