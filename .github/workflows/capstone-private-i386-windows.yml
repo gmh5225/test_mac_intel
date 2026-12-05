@@ -1,7 +1,7 @@
-name: Check byte output on final sources and inactive archive identity across 31 Capstone configurations
+name: Verify final i386 absolute VEX addresses, access records and cache transitions in 31 configurations
 on:
   push:
-    branches: [codex/att-u8-configurations]
+    branches: [codex/vex-absolute-configs]
 permissions:
   contents: read
 jobs:
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: att-u8-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: vex-absolute-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7

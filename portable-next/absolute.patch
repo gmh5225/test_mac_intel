@@ -1,0 +1,146 @@
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 711cdee357aa28590dd77ea55d0e77c63d8baaa7..77354bd85d82c172ec7bf22bd101839db46b1dc6 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -585,9 +585,9 @@ static void printU8Imm(MCInst *MI, unsigned Op, SStream *O)
+ 	uint8_t val = MCOperand_getImm(MCInst_getOperand(MI, Op)) & 0xff;
+ 
+ 	if (val > HEX_THRESHOLD)
+-		X86_ATT_appendU8(O, "$0x%x", (unsigned)val);
++		SStream_concat(O, "$0x%x", val);
+ 	else
+-		X86_ATT_appendU8(O, "$%" PRIu8, (unsigned)val);
++		SStream_concat(O, "$%" PRIu8, val);
+ 
+ 	if (detail_is_set(MI)) {
+ 		MI->flat_insn->detail->x86
+diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
+index 3ca91be4e7d8cadcdfa15fd5ef3edff10aafa2fe..ed49922a6ef6a386deea3e76fc390df823db5744 100644
+--- a/arch/X86/X86ATTRegisterOutput.c
++++ b/arch/X86/X86ATTRegisterOutput.c
+@@ -1,9 +1,10 @@
+ /* Capstone Disassembly Engine */
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
++#ifdef __x86_64__
+ #include <stdarg.h>
++#endif
+ #include "../../cs_priv.h"
+-#include "../../utils.h"
+ #include "X86InstPrinterCommon.h"
+ 
+ #ifdef __ELF__
+@@ -53,34 +54,3 @@ void X86_ATT_appendAddress(SStream *stream, const char *format, uint64_t value)
+ 	else
+ 		SStream_concat_dec64(stream, value, false);
+ }
+-
+-#ifdef __ELF__
+-__attribute__((section(".cs_x86_att_u8_text")))
+-#endif
+-void X86_ATT_appendU8(SStream *stream, const char *format, ...)
+-{
+-	va_list ap;
+-	va_start(ap, format);
+-	const unsigned value = va_arg(ap, unsigned);
+-	va_end(ap);
+-	/* printU8Imm supplies the promoted unsigned byte and its original
+-	 * format. Keep truncation, markup and custom output in SStream. */
+-	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
+-	    !(stream->markup_stream && stream->prefixed_by_markup) &&
+-	    stream->index <= sizeof(stream->buffer) - sizeof("$0xff")) {
+-		static const char digits[] = "0123456789abcdef";
+-		char *out = stream->buffer + stream->index;
+-		*out++ = '$';
+-		if (value > HEX_THRESHOLD) {
+-			memcpy(out, "0x", 2);
+-			out += 2;
+-			if (value >= 16)
+-				*out++ = digits[value >> 4];
+-		}
+-		*out++ = digits[value & 15];
+-		*out = '\0';
+-		stream->index = (size_t)(out - stream->buffer);
+-		return;
+-	}
+-	SStream_concat(stream, format, value);
+-}
+diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
+index 4beca01b0e6793d72e8cab621cd0655053a0e27d..01025bdd0b14d0218c81f83f437349753e9a84d6 100644
+--- a/arch/X86/X86InstPrinterCommon.h
++++ b/arch/X86/X86InstPrinterCommon.h
+@@ -22,10 +22,8 @@ CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format
+ CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format,
+ 					     uint64_t value);
+ #endif
+-CAPSTONE_INTERNAL void X86_ATT_appendU8(SStream *stream, const char *format, ...);
+ #else
+ #define X86_ATT_appendRegister SStream_concat
+-#define X86_ATT_appendU8 SStream_concat
+ #define X86_ATT_appendAddress SStream_concat
+ #endif
+ 
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 175b7dd01c5355f183c4b58c3330f124b7dcb767..971477b85d48490c91b1fcf5f0e17d328db26d59 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -53,13 +53,14 @@ static inline void copyMemory32Bytes(uint8_t *out, const uint8_t *code,
+ 
+ #include "X86GenVex32MemoryOutput.inc"
+ 
+-/* Bare VEX2, ordinary 32-bit base and a generated full-width memory record. */
++/* Bare VEX2, 32-bit base or absolute disp32 and a generated full-width memory record. */
+ static bool writeVex32Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 			     uint16_t *insn_size)
+ {
+ 	const unsigned flags = code[1], modrm = code[3];
+ 	const unsigned mod = modrm >> 6, rm = modrm & 7;
+-	if (rm == 4 || (!mod && rm == 5))
++	const bool absolute = !mod && rm == 5;
++	if (rm == 4)
+ 		return false;
+ 	const unsigned plan = vex32_memory_plans[flags & 7][code[2]];
+ 	if (!plan)
+@@ -68,12 +69,12 @@ static bool writeVex32Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 	const unsigned src = (~flags >> 3) & 7;
+ 	if (row->form && src)
+ 		return false;
+-	const unsigned disp_size = mod == 2 ? 4 : mod, length = 4 + disp_size;
++	const unsigned disp_size = mod == 2 || absolute ? 4 : mod;
++	const unsigned length = 4 + disp_size;
+ 	if (size < length)
+ 		return false;
+-	const int32_t disp = mod == 2 ? X86_readDisp32(code + 4) :
+-			     mod      ? (int8_t)code[4] :
+-					0;
++	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + 4) :
++			     disp_size == 1 ? (int8_t)code[4] : 0;
+ 	const unsigned ll = (flags >> 2) & 1, number = (modrm >> 3) & 7;
+ 	const bool store = row->form == 2;
+ 	const unsigned memory = row->form == 0 ? 2 : !store;
+@@ -102,9 +103,13 @@ static bool writeVex32Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 	memcpy(out, "xmmword ptr [", 13);
+ 	out[0] = ll ? 'y' : 'x';
+ 	out += 13;
+-	memcpy(out, base->name, sizeof(base->name));
+-	out += base->length;
+-	out = X86_writeDisplacement(out, disp);
++	if (absolute) {
++		out = writeUnsignedImmediate(out, (uint32_t)disp);
++	} else {
++		memcpy(out, base->name, sizeof(base->name));
++		out += base->length;
++		out = X86_writeDisplacement(out, disp);
++	}
+ 	*out++ = ']';
+ 	if (store) {
+ 		memcpy(out, ", ", 2);
+@@ -132,7 +137,7 @@ static bool writeVex32Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 			op->access = (cs_ac_type)row->access[i];
+ 			if (i == memory) {
+ 				op->type = X86_OP_MEM;
+-				op->mem.base = (x86_reg)base->reg;
++				op->mem.base = absolute ? X86_REG_INVALID : (x86_reg)base->reg;
+ 				op->mem.scale = 1;
+ 				op->mem.disp = disp;
+ 			} else {
