@@ -15,6 +15,6 @@ for h in (p/'native').iterdir():
     for v in rows.values():
         direct+=int(v['direct']);fixed+=int('fixed' in v['records']);active+=int(bool(v['numeric']));configs+=1
     hosts[ident]=q['results']
-assert len(hosts)==8 and configs==31 and active==1 and fixed>15 and direct==2
+assert len(hosts)==8 and configs==31 and active==2 and fixed>15 and direct==1
 (p/'decision.json').write_text(json.dumps(dict(complete=True,source=m,run=r,configurations=configs,fixed_configurations=fixed,active_record_configurations=direct,hosts=hosts),indent=2)+'\n')
 
