@@ -1,7 +1,7 @@
-name: Time both preselected public iterator branches with real Intel, AT&T, scan, SIMD and foreign control workloads
+name: Isolate the two changed archive members in the PE32 AT&T program with independent time and instruction counts
 on:
   push:
-    branches: [codex/option-public-programs]
+    branches: [codex/att-object-attribution]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: option-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-object-attribution-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

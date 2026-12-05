@@ -10,11 +10,5 @@
     "commit": "036b85b80f03da7f2f11bed2809bcd784356fb69",
     "sha256": "0789df0126b390ad6a83819930e9dcf053a8003f8119b7237d203c98d2cee7fd",
     "from_tree": "df237a1b7383f3a5e761a98a2e33252c795f0f00"
-  },
-  "records": {
-    "tree": "eda0a164f7accd502ccd42f2a0a78d58fe5e544a",
-    "commit": "990afd56564a04256ff7150680e395d4cf755a0c",
-    "sha256": "4264a11f48c8b2d8787f82f39e634542570fff099aff39c5a1253dfe5a203d9e",
-    "from_tree": "3c45884726aa41e49b40aebeea7a07a60ce854db"
   }
 }

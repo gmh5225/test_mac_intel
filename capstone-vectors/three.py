@@ -35,87 +35,71 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         patch=r/(tag+'.patch');assert sha(patch)==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
         run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==node['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-        from public_clients import link
-        link(r,w,base,lib,flags,tag,save)
-        objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
-        save('archive-'+tag,dict(archive=sha(lib),objects=objects))
         assert sha(lib)==rd(r/'expected-archives.json')[platform.machine()][tag]
-        if tag=='base':base_objects=objects
-        members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
-        unit=w/'cache-unit';run('clang','-O2','-std=c11','-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',unit);run(unit)
-        seq=w/'transitions';run('clang','-std=c11','-O2','-I',base/'include',r/'transitions.c',lib,'-lm','-o',seq)
-        assert [list(map(int,l.split())) for l in get(seq).splitlines()]==rd(r/'transition-oracle.json')
-        if tag!='base':
-            obj=w/'decoder.o';obj.write_bytes(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o']))
-            refs={l.split()[-1] for l in get('nm','-u',obj).splitlines() if l.split()}
-            assert {'X86_disasmIter32','X86_disasmIterText'}<=refs
-        probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
-        boundary[tag]={};records[tag]={}
-        for key,info in meta['sets'].items():
-            ix=w/(key+'.tsv');v=list(map(int,get(probe,data,ix).split()))
-            assert len(v)==4 and v[0]==info['functions'] and v[1]>1000 and (key.endswith('sse2') or v[3]>1000);boundary[tag][key]=v
-            for dialect in bins:
-                eq=list(map(int,get(w/('compare-'+dialect),w/'base.so',w/(tag+'.so'),data,ix,'32').split()))
-                assert eq==[4*(v[1]+v[2]),4*v[1]],(tag,key,dialect,eq,v);records[tag][key+'/'+dialect]=eq
-        assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
-        for dialect in bins:
-            exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-    domains={};callbacks={};compare=w/'guard'
-    run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/'intel-equivalence.cpp','-ldl','-o',compare)
-    cb=w/'callbacks';run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/'callback.cpp','-ldl','-o',cb)
-    for k in ('entry','records'):
-        domains[k]=list(map(int,get(compare,w/'base.so',w/(k+'.so')).split()))
-        callbacks[k]=json.loads(get(cb,w/'base.so',w/(k+'.so')))
-        assert domains[k]==rd(r/'guard-domain.json') and callbacks[k]['cases']==396
-    save('guards',domains);save('callbacks',callbacks)
-    isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    indices={k:w/(k+'.tsv') for k in meta['sets']};times={}
-    spans={k:(data,ix,'32') for k,ix in indices.items()}
-    for extra in ('putty-32-0.85','jpeg-avx2-i386','libmvec-amd64'):
-        _,buf,ix,bits=cases[extra+'/0'];spans[extra]=(buf,ix,bits)
-
+        shutil.copyfile(lib,w/(tag+'.a'))
+    isa=platform.machine()
+    os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
+    original={tag:w/(tag+'.a') for tag in ('base','entry')}
+    selected={'options':'cs.c.o','reader':'X86DisassemblerDecoder.c.o'}
+    def members(ar):
+        seq=get('ar','t',ar).splitlines();assert len(seq)==len(set(seq))
+        return {name:hashlib.sha256(sp.check_output(['ar','p',ar,name])).hexdigest() for name in seq}
+    images={k:members(a) for k,a in original.items()}
+    assert images['base'].keys()==images['entry'].keys()
+    assert {n for n,v in images['entry'].items() if images['base'][n]!=v}==set(selected.values())
+    stats={}
+    for tag,obj in selected.items():
+        ar=w/(tag+'.a');shutil.copyfile(original['base'],ar);part=w/obj
+        part.write_bytes(sp.check_output(['ar','p',original['entry'],obj]))
+        run('ar','rD',ar,part)
+        objhash=members(ar);assert list(objhash)==list(images['base'])
+        assert all(v==(images['entry'] if name==obj else images['base'])[name] for name,v in objhash.items())
+        original[tag]=ar
+    from writer_layout import capture
+    inputs={s:(w/'libjpeg-pe32.text',w/(s+'.tsv'),'32') for s in meta['sets']}
+    for s in ('putty-32-0.85','libmvec-amd64'):
+        _,buf,ix,bits=cases[s+'/0'];inputs[s]=(buf,ix,bits)
+    layouts={};canonical=rd(r/'original-images.json')[isa]
+    for tag,ar in original.items():
+        so=w/(tag+'.so');run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',ar,'-Wl,--no-whole-archive','-lm','-o',so)
+        exe=w/('att-'+tag);run('clang++',w/'att.o',ar,bins['att'],*flags,'-o',exe);shutil.copy2(exe,w/(exe.name+'-copy'))
+        layout=capture(exe);layouts[tag]=dict(file=layout['file'],functions=layout['functions'])
+        if tag in canonical:
+            assert layouts[tag]['functions']==canonical[tag]['functions'],(tag,isa)
+        for s in meta['sets']:
+            row=list(map(int,get(w/'compare-att',w/'base.so',so,*inputs[s]).split()))
+            assert row==[4*(11123 if s.endswith('sse2') else 8113)]*2,(tag,s,row)
+        stats[tag]=dict(archive=sha(ar),program=sha(exe),member=selected.get(tag),changed={n:v for n,v in members(ar).items() if images['base'][n]!=v})
+    save('mixed-images',stats);save('mixed-layouts',layouts)
     profiles={}
-    for sample in ('putty-32-0.85','libjpeg-pe32-sse2'):
-        data_,ix,bits=spans[sample]
-        # Profile identical function ranges on the frozen source corpus.
-        tmp=w/'profile-subset.tsv';tmp.write_text('\n'.join(ix.read_text().splitlines()[:12])+'\n')
-        for mode in ('0','2'):
-            group={}
-            for stage in spec:
-                z=cost(w,[w/('intel-'+stage),'capstone',mode,'1',data_,tmp,bits])
-                z['top']=z.pop('functions')[:12];group[stage]=z
-            assert len({tuple(v['domain']) for v in group.values()})==1
-            profiles[sample+'/'+mode]=group
+    for api in ('capstone','private'):
+        for mode in ('1','2'):
+            rows={}
+            for tag in original:
+                v=cost(w,[w/('att-'+tag),api,mode,'1',*inputs['libjpeg-pe32-sse2']]);rows[tag]=v
+            assert len({(tuple(v['domain']),v['output']) for v in rows.values()})==1
+            if api=='private':
+                assert len({v['total'] for v in rows.values()})==1
+            profiles[api+'/'+mode]=rows
     save('profiles',profiles)
-    for dialect in bins:
-        fx=FixedProgram(w,dialect,save,tuple(spec))
-        for name,(buf,index,bits) in spans.items():
-            for mode in ((0,1,2) if dialect=='intel' else (1,2)):
-                key=name+'/'+dialect+'/'+str(mode)
-                eligible=tuple(spec)
-                comps=[s+'/'+engine for s in eligible for engine in ('capstone','private')]+['iced']
-                if dialect=='intel' and mode:comps.append('fast')
-                labels=[tag+c for tag in comps for c in ('','-copy')]
-                def one(tag,reps):
-                    stem=tag.removesuffix('-copy');suffix=tag[len(stem):]
-                    if '/' in stem:
-                        t,engine=stem.split('/');exe=fx.select(t+suffix)
-                    else:engine=stem;exe=frozen[dialect]
-                    v=list(map(int,get('setarch',isa,'-R',exe,engine,str(mode),str(reps),buf,index,bits).split()))
-                    assert len(v)==6 and min(v[:2])>0
-                    return v
-                once={k:one(k,1) for k in labels};assert len({tuple(v[2:5]) for v in once.values()})==1
-                assert len({v[5] for k,v in once.items() if '/' in k})==1
-                n=max(1,math.ceil(7e6/min(v[0] for v in once.values())));truth={k:one(k,n)[2:] for k in labels};blocks=[]
-                rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
-                for _ in range(19):
+    fx=FixedProgram(w,'att',save,tuple(original));times={}
+    for s,(buf,ix,bits) in inputs.items():
+        for mode in (1,2):
+            for api in ('capstone','private'):
+                key='/'.join((s,str(mode),api));labels=[tag+suffix for tag in original for suffix in ('','-copy')]
+                def sample(label,reps):
+                    out=get('setarch',isa,'-R',fx.select(label),api,str(mode),str(reps),buf,ix,bits)
+                    row=list(map(int,out.split()));assert len(row)==6 and min(row[:2])>0
+                    return row
+                initial={k:sample(k,1) for k in labels};assert len({tuple(v[2:]) for v in initial.values()})==1
+                n=max(1,math.ceil(1.2e7/min(v[0] for v in initial.values())))
+                truth=sample('base',n)[2:];blocks=[];rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
+                for _ in range(21):
                     rng.shuffle(labels);block={}
                     for label in labels+labels[::-1]:
-                        row=one(label,n);assert row[2:]==truth[label];slot=block.setdefault(label,[0,0]);slot[0]+=row[0];slot[1]+=row[1]
+                        row=sample(label,n);assert row[2:]==truth
+                        pair=block.setdefault(label,[0,0]);pair[0]+=row[0];pair[1]+=row[1]
                     blocks.append(block)
-                times[key]=dict(inputs=once,repetitions=n,blocks=blocks);save('held-out-timings',times)
-    assert len(times)==25 and all(identity(frozen[k])==ids[k] for k in bins)
-    from public_samples import check_public
-    check_public(r,w,base,cases,save,isa)
-    save('complete',dict(complete=True,isa=isa,source=spec,iced=m['iced_revision'],frozen=ids,rows=len(times),inputs=meta,per_function_boundaries=boundary['base']))
+                times[key]=dict(n=n,truth=truth,blocks=blocks);save('att-timings',times)
+    save('complete',dict(complete=True,isa=isa,source=spec,inputs=meta,images=stats,rows=len(times)))
+

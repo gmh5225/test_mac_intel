@@ -1,0 +1,926 @@
+{
+  "x86_64": {
+    "base": {
+      "file": "7762fbad68f080d5e56611a19d65cf37d9f5b5a294d3c778b30b9a6db1a0d680",
+      "functions": {
+        "scanBatch64": [
+          [
+            ".cs_x86_batch64_text",
+            7178800,
+            3002,
+            "f95801080bce452146abf42eb23bdd562485d3a57b57cb06a93097d7abd6fd9d"
+          ]
+        ],
+        "scanBatch32": [
+          [
+            ".cs_x86_batch32_text",
+            7178144,
+            648,
+            "35f1b036c3121f2efc896ef124c20b4a77b69c5bc360c482cd94611e95ca25c8"
+          ]
+        ],
+        "writeVectorRegisters": [
+          [
+            ".cs_x86_vector_fallback64_text",
+            7183856,
+            896,
+            "0a7133a8aed2e129c0b4bb181c0d97864d27cab47e0bb0d8894a54a50ac1caf1"
+          ],
+          [
+            ".cs_x86_plain_evex_text",
+            7190192,
+            854,
+            "7f7e6ec7e12044ab10797192a9fa75b426598c70499fada31a7fed4bc64ec7ca"
+          ],
+          [
+            ".text",
+            5214256,
+            891,
+            "1a4b20855becb95a782816d7370d770371a5a8858d213913a07e09667384efc1"
+          ],
+          [
+            ".cs_x86_memory_fallback32_text",
+            7212672,
+            773,
+            "b0f0b5d21ecf4652e19fd508c5670eb108ccb2ca8391ef26dc69b77f56086c42"
+          ]
+        ],
+        "printRegName": [
+          [
+            ".text",
+            5015216,
+            211,
+            "719a1e2a47333a1ec4b20d7ae20eeb4bfc07de2bbfde5589b6898f2b4ea4a1a7"
+          ],
+          [
+            ".text",
+            5168752,
+            209,
+            "3648c75bf38b19435fef37e1bbb2f0c3a90122ceed06e25eb68a2bb95559d368"
+          ],
+          [
+            ".text",
+            5716576,
+            202,
+            "84deb3f36fb0c292d0eca92d6cb5403bcb0e1b22f98bbf1c6da589ce5fe96364"
+          ],
+          [
+            ".text",
+            6031600,
+            108,
+            "e2341027756f1a2c7358182a6f90c564b18eea6ec2a7c61f4e9b9bd4c11cfd4a"
+          ]
+        ],
+        "X86_ATT_appendRegister": [
+          [
+            ".cs_x86_att_register_text",
+            7197360,
+            275,
+            "4c4d3b5a1e37d72f5b19a181e0ca1cdfdc3db1cd30d670887ef614c661f9283e"
+          ]
+        ],
+        "decodeInstructionFull": [
+          [
+            ".text",
+            4312624,
+            12515,
+            "8ecd859cb4653867471a2dc796c3e8115d831c8436f18ad931772bea8e602f7e"
+          ]
+        ],
+        "X86_ATT_printInst": [
+          [
+            ".text",
+            4754240,
+            2217,
+            "5a75bbc20ff1e2f9e3a00a5df27ab96715a7fa1898f3bc7f8c3d025305d423e7"
+          ]
+        ],
+        "SStream_concat": [
+          [
+            ".text",
+            4278064,
+            367,
+            "07ed3e95e63f552ccdebb398cab466e98545c534291ea6b5b5062b6f9fa30af8"
+          ]
+        ],
+        "PPC_LLVM_getInstruction": [
+          [
+            ".text",
+            6129696,
+            8,
+            "1892666b137a3ce2e335142134c6a7df3c558e6dda10b14a24a31d8642abe521"
+          ]
+        ],
+        "Mips_LLVM_printInst": [
+          [
+            ".text",
+            5000832,
+            2553,
+            "7f0d8ad0d46de159d25630e4cc8c92aee2d2e657881058f78eb6ff8c7cd3d3df"
+          ]
+        ],
+        "PPC_getInstruction": [
+          [
+            ".text",
+            5017760,
+            197,
+            "f5d868556d4f871c934c72d3b6bd39b077c4f6a923031d2eae40c470f2b7f0dd"
+          ]
+        ],
+        "X86_scanNativeBatch": [
+          [
+            ".cs_x86_native_batch_text",
+            7177264,
+            150,
+            "dbe8713197171c1dd7676723e598aed314bb06ae6b759cb35ba7ca673781e660"
+          ]
+        ],
+        "X86_getInstruction": [
+          [
+            ".text",
+            5037888,
+            77006,
+            "46890ea1f44bb11489ae3b6563beececfff73b4d19c63017d1ee0af60a69c952"
+          ]
+        ],
+        "AArch64_LLVM_printInstruction": [
+          [
+            ".text",
+            6104704,
+            22,
+            "3e247893d53ce550c46844264558d545cbccbb57df4991f4dfc9735e66cbf29c"
+          ]
+        ],
+        "cs_disasm_iter": [
+          [
+            ".text",
+            4368000,
+            14829,
+            "ac251bc75109f1f4eb0ac79bef61346020367f0201eaf076d257daf70321d683"
+          ]
+        ],
+        "PPC_LLVM_printInst": [
+          [
+            ".text",
+            6235056,
+            4215,
+            "cec591058c2599732a6e05efb36349d0b5d9ac15edae170c87d11586d17e0206"
+          ]
+        ],
+        "RISCV_getInstruction": [
+          [
+            ".text",
+            5215424,
+            1684,
+            "5f62cc83ec0fcdbe75c03fd5ccf97f25cc5ce15a39cddbe789ff4e2d254a3ad4"
+          ]
+        ],
+        "RISCV_LLVM_getInstruction": [
+          [
+            ".text",
+            5229280,
+            124,
+            "58b6a5ce42fa51156ae8b0b1fcd88e02a60f0b184ed11b3cc9e41abd83cdd9ad"
+          ]
+        ],
+        "ARM_init_cs_detail": [
+          [
+            ".text",
+            4781424,
+            268,
+            "029580a129f45d7522c1722368ac019b9903947e5b9a5811ffc0b03032fcb38a"
+          ]
+        ],
+        "X86_disasmIterText": [
+          [
+            ".cs_x86_amd64_text",
+            7164480,
+            260,
+            "5e8d53263f3b77b431ecdd756044cd0267d3cabdce1bea3a150cc1be113578d7"
+          ]
+        ],
+        "RISCV_LLVM_printInstruction": [
+          [
+            ".text",
+            5335328,
+            1013,
+            "28a3da3669fbf74d805a80be68188a69d882f40449224cf66667fadde525b7c3"
+          ]
+        ],
+        "ARM_LLVM_printInstruction": [
+          [
+            ".text",
+            5683904,
+            4755,
+            "275e0778f391b4ea20051881003a62e5b163cf05052be4ce8bcc0f64d05d5cbb"
+          ]
+        ],
+        "cs_decode_full_insn": [
+          [
+            ".text",
+            4253968,
+            5228,
+            "c9e199f5081f0dd9d5288446b89950e631fa8c44a3e0a4d6b301f94e8c223504"
+          ]
+        ],
+        "X86_writeVectorOutput": [
+          [
+            ".text",
+            5207232,
+            1849,
+            "b55d68c4df9ec382dd222b2a52f215a042e2cca2ca0cee4ed8826f0a57492e04"
+          ]
+        ]
+      }
+    },
+    "entry": {
+      "file": "ccd142415421a23d76a1e387eb03661f641c4be396a8e0b4136916a11b53b5ef",
+      "functions": {
+        "scanBatch64": [
+          [
+            ".cs_x86_batch64_text",
+            7189296,
+            3002,
+            "5cce526481c59e347fe7cfe1b5711fef2d9a555cb3fc0e3ceb83e0fdca2ebbc9"
+          ]
+        ],
+        "scanBatch32": [
+          [
+            ".cs_x86_batch32_text",
+            7188640,
+            648,
+            "82246277c8688f7d08f81ef10b87a62fed001159143e2732723ad998916f8ef1"
+          ]
+        ],
+        "writeVectorRegisters": [
+          [
+            ".cs_x86_memory_fallback32_text",
+            7194768,
+            773,
+            "c2d363f4da21b09f16064748b615cfc4575ec21f363d8afd1a6019d8f0fa827f"
+          ],
+          [
+            ".cs_x86_vector_fallback64_text",
+            7202944,
+            896,
+            "a1de139a61791c89345049096174af8176cddfc00a0ab286d7e250a4d675d5f4"
+          ],
+          [
+            ".cs_x86_plain_evex_text",
+            7211024,
+            854,
+            "ad37c1298fb8cf1f372ff9a09aee46c1c4b5046d60e557e8a0bde663f6b8bc5b"
+          ],
+          [
+            ".text",
+            5217024,
+            891,
+            "c7da94d9d6f4bab2874ffa93e0c74a6ddf4542e41b16d25757664649972a2968"
+          ]
+        ],
+        "printRegName": [
+          [
+            ".text",
+            5015344,
+            211,
+            "391d7dee669f07eee3b6d41e4a6274811a8cc4840f9c0f331fc87c74aef190c6"
+          ],
+          [
+            ".text",
+            5168880,
+            209,
+            "f2ff4502d8cbb723cf24607029e12edc548844462bc48dcdb8bfb096cd6aa39c"
+          ],
+          [
+            ".text",
+            5719344,
+            202,
+            "751ef8e751c200798adaa39ab9c343857fa9f75cc76275e3fc0e3d19154aab74"
+          ],
+          [
+            ".text",
+            6034368,
+            108,
+            "96d1d0d94888ed06340611412ec6697420148c19f86b2924f6de48af52fb24a1"
+          ]
+        ],
+        "X86_ATT_appendRegister": [
+          [
+            ".cs_x86_att_register_text",
+            7220000,
+            275,
+            "4533c29730bc1507921bbfa4e1ccb891058a182a58c2a740480728186ccff336"
+          ]
+        ],
+        "decodeInstructionFull": [
+          [
+            ".text",
+            4312880,
+            12515,
+            "6b2faccedb20f46d6595be1569f819cfd5faf369dd8ed1645b00cdcc62e63a3d"
+          ]
+        ],
+        "X86_ATT_printInst": [
+          [
+            ".text",
+            4754368,
+            2217,
+            "6d8a681169c0d3baf1a856e407d0351a1ed09c2424b3025aaed2a102044575c5"
+          ]
+        ],
+        "SStream_concat": [
+          [
+            ".text",
+            4278320,
+            367,
+            "07ed3e95e63f552ccdebb398cab466e98545c534291ea6b5b5062b6f9fa30af8"
+          ]
+        ],
+        "PPC_LLVM_getInstruction": [
+          [
+            ".text",
+            6132464,
+            8,
+            "1892666b137a3ce2e335142134c6a7df3c558e6dda10b14a24a31d8642abe521"
+          ]
+        ],
+        "Mips_LLVM_printInst": [
+          [
+            ".text",
+            5000960,
+            2553,
+            "35fa15ddf818b2f5f76748a83c4adb6c2bf922ff1ac44a76072a4ecd4e86947a"
+          ]
+        ],
+        "PPC_getInstruction": [
+          [
+            ".text",
+            5017888,
+            197,
+            "636b07afe056fb146267ccc4f8cf8786088f7583e8cf98866316eab55752da08"
+          ]
+        ],
+        "X86_scanNativeBatch": [
+          [
+            ".cs_x86_native_batch_text",
+            7187760,
+            150,
+            "c14e6f987135605509c252f5ee72def5ba2143b4873744f9340cb05af7612a7f"
+          ]
+        ],
+        "X86_getInstruction": [
+          [
+            ".text",
+            5038016,
+            77006,
+            "9fc87b022ad05a22880b1456a10ab577472acd8880c1a6f9d70243365530c56b"
+          ]
+        ],
+        "AArch64_LLVM_printInstruction": [
+          [
+            ".text",
+            6107472,
+            22,
+            "e289037714b24ff41f21ac0d826734711eea5aebd63f0c18165ffbeb136dc4be"
+          ]
+        ],
+        "cs_disasm_iter": [
+          [
+            ".text",
+            4368256,
+            14625,
+            "67cd7236a2adb4b552e130e83200c01d2d23c9718f8faad9f9cae33023a86389"
+          ]
+        ],
+        "PPC_LLVM_printInst": [
+          [
+            ".text",
+            6237824,
+            4215,
+            "2269fa67da316571a618a0864d22ead3f6ab7e1ff3764dea8fe65e95babfebbb"
+          ]
+        ],
+        "RISCV_getInstruction": [
+          [
+            ".text",
+            5218192,
+            1684,
+            "e114aba180b5e57befc2dd7d064ab8b40f83aeb11b93039fb3e5eb73c6b60a80"
+          ]
+        ],
+        "RISCV_LLVM_getInstruction": [
+          [
+            ".text",
+            5232048,
+            124,
+            "643655d8e039f49b6d39f5100570edf6176136d1308170b4fd08eb2e28423eb1"
+          ]
+        ],
+        "ARM_init_cs_detail": [
+          [
+            ".text",
+            4781552,
+            268,
+            "9e39c64d0e5d5ce3be7a423e087cbdcbe8586ec8db4fd96507dd3114508c0514"
+          ]
+        ],
+        "X86_disasmIterText": [
+          [
+            ".cs_x86_amd64_text",
+            7174976,
+            260,
+            "14d7dd3cd316d76e1cb9f371020a99d2d1605003c871b9d4820d7a07536d873c"
+          ]
+        ],
+        "RISCV_LLVM_printInstruction": [
+          [
+            ".text",
+            5338096,
+            1013,
+            "629b54593cc2e42fd506cfd8db6df138ef9c7d39cc155f47e1fc40d66a12dd20"
+          ]
+        ],
+        "ARM_LLVM_printInstruction": [
+          [
+            ".text",
+            5686672,
+            4755,
+            "ed44157f5a0052a4f86c8796b449585c7799a4e5360c8890a0648d90eb57b4d6"
+          ]
+        ],
+        "cs_decode_full_insn": [
+          [
+            ".text",
+            4254048,
+            5228,
+            "680b28108c117f6ca9e2748f3bbd33aa30601ed3639f3dcda824d9b8dc2c2420"
+          ]
+        ],
+        "X86_writeVectorOutput": [
+          [
+            ".text",
+            5210000,
+            1849,
+            "a843e8991ff1b173ebc7c11da822775b0ca0c159e1f0c2b69d74a44130f2513a"
+          ]
+        ]
+      }
+    }
+  },
+  "aarch64": {
+    "base": {
+      "file": "0d68e92c8a706ee2b4f7b7effd62a3ae187a3c09d5e054155dca26938553c77f",
+      "functions": {
+        "scanBatch32": [
+          [
+            ".cs_x86_batch32_text",
+            6983120,
+            580,
+            "24570338e52de65a5a73324eff638f87392104b72d60749620c5da12dc8cadb8"
+          ]
+        ],
+        "scanBatch64": [
+          [
+            ".cs_x86_batch64_text",
+            6983700,
+            2840,
+            "378318a15663e52ed828d8df31f573b82452bda30850271ea05b3f399a5f82e1"
+          ]
+        ],
+        "writeVectorRegisters": [
+          [
+            ".cs_x86_vector_fallback64_text",
+            6989480,
+            832,
+            "2dec8e8404b0521e89f2a6ba99755bd055cc1afc3b78fd917bbb59ea5e1a5d5e"
+          ],
+          [
+            ".cs_x86_plain_evex_text",
+            6997140,
+            832,
+            "fc6c664395adb404e6feff852a5f662f416b53cebfa61981d41d8719aabc9564"
+          ],
+          [
+            ".text",
+            5162336,
+            828,
+            "0f6b74302d388728f48d4562d6bd613e5359d1c8d471186a50d383d25665b3c5"
+          ],
+          [
+            ".cs_x86_memory_fallback32_text",
+            7012248,
+            712,
+            "ce7fc6759e38abce67dc06d52812128c98ef86067b71f6a7039ac62f61154b0f"
+          ]
+        ],
+        "printRegName": [
+          [
+            ".text",
+            5118876,
+            248,
+            "f68bcadde3618770fdbade3d08161ec51d336d49004fb563b5885cae39ee8ce1"
+          ],
+          [
+            ".text",
+            5635016,
+            208,
+            "f83fcf249f70671b09d8f931f04e4a8305fdfd02df5ef89cb6a37ec62106cdc9"
+          ],
+          [
+            ".text",
+            5906972,
+            128,
+            "87411c2f091abc0197019a4b87883bfd73db0b32eabc7951303986506f79a299"
+          ]
+        ],
+        "X86_ATT_appendRegister": [
+          [
+            ".cs_x86_att_register_text",
+            6999420,
+            336,
+            "4d5a6fdd2aa872eb35417330f00302a1e2c8e2a410ddab9d5fe8fbf5d2d6bfa0"
+          ]
+        ],
+        "decodeInstructionFull": [
+          [
+            ".text",
+            4306892,
+            11656,
+            "8a738a6825c9feafef8be88f4aa8e97d28f6e309a43d2c47f7e3cd5a5a035b25"
+          ]
+        ],
+        "X86_ATT_printInst": [
+          [
+            ".text",
+            4709152,
+            1832,
+            "b974b537ac11a67150f5156e94562085870d29fb40fe479d4ff811589b61368b"
+          ]
+        ],
+        "SStream_concat": [
+          [
+            ".text",
+            4274276,
+            324,
+            "f6c2b550bec3ff593a11ec0495088d4693a9314eaf87a75ecd80b494be91027b"
+          ]
+        ],
+        "PPC_LLVM_getInstruction": [
+          [
+            ".text",
+            5997992,
+            4,
+            "900ab371d5b112f165145b81be7c0036f5ef9ae160cacccf8c64c5064f426f65"
+          ]
+        ],
+        "Mips_LLVM_printInst": [
+          [
+            ".text",
+            4953328,
+            1984,
+            "a9645e0da20512feeabf08ae6549de30888ca44640af6ff767bee5a2b3a4a619"
+          ]
+        ],
+        "PPC_getInstruction": [
+          [
+            ".text",
+            4970288,
+            208,
+            "2a595172a734f6c49793bb2f704cea5bb327d7da398f52efbd23930dc4ece8b6"
+          ]
+        ],
+        "X86_scanNativeBatch": [
+          [
+            ".cs_x86_native_batch_text",
+            6982196,
+            128,
+            "6bf8cdb646557ddb6796ae8e672176c3f972769cf1f1430ad2621892bf04c944"
+          ]
+        ],
+        "X86_getInstruction": [
+          [
+            ".text",
+            4996180,
+            70360,
+            "d44192e914083f81294ae21bf30b8617f6c9f78c91cfe33770ab2c168fad7b02"
+          ]
+        ],
+        "AArch64_LLVM_printInstruction": [
+          [
+            ".text",
+            5977612,
+            20,
+            "c77df2837a350c7e2e571e6b22b6ea93c090cbbeb51c8027de993635bc8fec3f"
+          ]
+        ],
+        "cs_disasm_iter": [
+          [
+            ".text",
+            4356992,
+            13212,
+            "1a2c87f23d73fac03cab26fe35f6b4dfde1d26e0d797cd7f2ba88737488c0aaf"
+          ]
+        ],
+        "PPC_LLVM_printInst": [
+          [
+            ".text",
+            6086836,
+            4084,
+            "f8255f3b6e195c1ede4d3cfddc56033463267551a8339f534156c3aab11e0270"
+          ]
+        ],
+        "RISCV_getInstruction": [
+          [
+            ".text",
+            5163468,
+            1580,
+            "42540b7bbf4358086bc23ce971d50c15c1692c59b431e9639b271a108030ecfb"
+          ]
+        ],
+        "RISCV_LLVM_getInstruction": [
+          [
+            ".text",
+            5176108,
+            148,
+            "60095172389868a84f897d4e9da12eec0ba0211812a09f123e35c102c4d2ccf2"
+          ]
+        ],
+        "ARM_init_cs_detail": [
+          [
+            ".text",
+            4733060,
+            1248,
+            "2500dce7fc2f02c29c037a6691882e0820ca7785c9863c495540bb4f4562ce73"
+          ]
+        ],
+        "X86_disasmIterText": [
+          [
+            ".cs_x86_amd64_text",
+            6971384,
+            292,
+            "2bac255c6f79c60c889e25802c3fc7c6bef50eda5e2b878df8fde363b135ded4"
+          ]
+        ],
+        "RISCV_LLVM_printInstruction": [
+          [
+            ".text",
+            5277488,
+            744,
+            "db0b2ee17343d80294802686338fc2e5da979e04de2828c2d9a3b9358d1b8a05"
+          ]
+        ],
+        "ARM_LLVM_printInstruction": [
+          [
+            ".text",
+            5602332,
+            5312,
+            "53aad22f8e7aa72658f2bad821d3cfc8603aecde6107cc1a64813fdde4cf12db"
+          ]
+        ],
+        "cs_decode_full_insn": [
+          [
+            ".text",
+            4250812,
+            5900,
+            "f3b1b20f4ebad5e9f4409c3b896c4619a8ebf6034219de4c612ebd0a76d849ae"
+          ]
+        ],
+        "X86_writeVectorOutput": [
+          [
+            ".text",
+            5156004,
+            1732,
+            "6a64fdbdb363d7f14736888e00deab4df6d4a591fd77d41db7e57eed5088bd0c"
+          ]
+        ]
+      }
+    },
+    "entry": {
+      "file": "bd1bd5d98e6f20def2fb6d92ab059c84d8d96d6615d46c4fef3e2c317c25d3ee",
+      "functions": {
+        "writeVectorRegisters": [
+          [
+            ".cs_x86_memory_fallback32_text",
+            6993320,
+            712,
+            "9aa01875d29b5ab2ff0531916e89a584f9e1a8f5cb63c37ef7caab6b5bcc0d14"
+          ],
+          [
+            ".cs_x86_vector_fallback64_text",
+            7004728,
+            832,
+            "3ab2c7bad0d80848076bef35b9d0e712b71d7e0a9f948fe4a2d30ea8b709e15a"
+          ],
+          [
+            ".cs_x86_plain_evex_text",
+            7012388,
+            832,
+            "ddd46348691e6fcd82c3c7eb8e4724dc04655e067c2bd4035359d290039fdaac"
+          ],
+          [
+            ".text",
+            5165084,
+            828,
+            "73fbc60e6930853a7245391eaa9104615389bb1f2f2f67009b322c37fe8bd425"
+          ]
+        ],
+        "scanBatch32": [
+          [
+            ".cs_x86_batch32_text",
+            6998368,
+            580,
+            "9a52e9846acd9b217a61ebcd5bf870c1d8137750ba9ce428381c2214225ff81a"
+          ]
+        ],
+        "scanBatch64": [
+          [
+            ".cs_x86_batch64_text",
+            6998948,
+            2840,
+            "91e6c31bd67719b369b5ef951916fa937b75794fef65716bcc1e7a7f0fdb4fdf"
+          ]
+        ],
+        "printRegName": [
+          [
+            ".text",
+            5119260,
+            248,
+            "db1f466c08b95b52b59d009c5b4719c69d94345c9ff10d46e27146fb35931cca"
+          ],
+          [
+            ".text",
+            5637764,
+            208,
+            "f196858c37a9c28d0fdc3b82701bdc1b324e78ecdc084384cabc8f5b27bf84af"
+          ],
+          [
+            ".text",
+            5909720,
+            128,
+            "e67904b479a6e39ff469485d78aface95fcef3fd9f2f5c7703968192d968394c"
+          ]
+        ],
+        "X86_ATT_appendRegister": [
+          [
+            ".cs_x86_att_register_text",
+            7015616,
+            336,
+            "b0c49dfb7855c8b86d5692f01fe32018fb776a3a298c794ad9c2ae96c847e5e0"
+          ]
+        ],
+        "decodeInstructionFull": [
+          [
+            ".text",
+            4307276,
+            11656,
+            "e6d1bcd2e4f74e32faabcfe444c9a5cf72b173a511405883be0cd5405be290cc"
+          ]
+        ],
+        "X86_ATT_printInst": [
+          [
+            ".text",
+            4709536,
+            1832,
+            "382ebb9b7de1dd1ec15353a5beb161d000fd2e99b8fcdd4f772fcb83b219aece"
+          ]
+        ],
+        "SStream_concat": [
+          [
+            ".text",
+            4274648,
+            324,
+            "f6c2b550bec3ff593a11ec0495088d4693a9314eaf87a75ecd80b494be91027b"
+          ]
+        ],
+        "PPC_LLVM_getInstruction": [
+          [
+            ".text",
+            6000744,
+            4,
+            "900ab371d5b112f165145b81be7c0036f5ef9ae160cacccf8c64c5064f426f65"
+          ]
+        ],
+        "Mips_LLVM_printInst": [
+          [
+            ".text",
+            4953712,
+            1984,
+            "58f26853ff1a69e7d7c0f34ef331a0e8b06f476bebb21632e0e66b58c53832bc"
+          ]
+        ],
+        "PPC_getInstruction": [
+          [
+            ".text",
+            4970672,
+            208,
+            "82f020855d6dfdc85d51336cc20bf2f992026dbd27ed407d431d5c9c5c7a7f22"
+          ]
+        ],
+        "X86_scanNativeBatch": [
+          [
+            ".cs_x86_native_batch_text",
+            6997444,
+            128,
+            "7dfef792d71312b69cb131a880db7f080ace2206e2d570b4ef58a260a50a9b6d"
+          ]
+        ],
+        "X86_getInstruction": [
+          [
+            ".text",
+            4996564,
+            70360,
+            "07b71546f428bf3e9d5b2109c720eac09a7260ad43105bf4a897a5b4f7a652d6"
+          ]
+        ],
+        "AArch64_LLVM_printInstruction": [
+          [
+            ".text",
+            5980360,
+            20,
+            "4013ea0f9990d02823abcf03cf822ce1e2fec4a555cddae7c551b3f1b44ead47"
+          ]
+        ],
+        "cs_disasm_iter": [
+          [
+            ".text",
+            4357376,
+            13192,
+            "7f25883eff7c91abd4a50198490851babf9abd6bedc7bee732776536b541422b"
+          ]
+        ],
+        "PPC_LLVM_printInst": [
+          [
+            ".text",
+            6089588,
+            4084,
+            "deb3d6589a0d9a562a1b49028e44503f23106b2ca3133a5adf4405452366f487"
+          ]
+        ],
+        "RISCV_getInstruction": [
+          [
+            ".text",
+            5166216,
+            1580,
+            "6036b26595f6a67a817b520c0fa1811ec7d754567c8cc511f9f8fbc090811236"
+          ]
+        ],
+        "RISCV_LLVM_getInstruction": [
+          [
+            ".text",
+            5178856,
+            148,
+            "e7a317c431f35c5ff781b34a84ca043b792b5d0d29c9f959804e23bd222f5c0d"
+          ]
+        ],
+        "ARM_init_cs_detail": [
+          [
+            ".text",
+            4733444,
+            1248,
+            "707fa8800c34b906725bfc01501045c2015d7fd60000e0b10018a1d5a235f19a"
+          ]
+        ],
+        "X86_disasmIterText": [
+          [
+            ".cs_x86_amd64_text",
+            6981392,
+            292,
+            "f94012f698e0e523933b8995c2dfd5af5e7bb5e7e34ecb5fdf918303ff937f1c"
+          ]
+        ],
+        "RISCV_LLVM_printInstruction": [
+          [
+            ".text",
+            5280236,
+            744,
+            "5923910c4af482776a428fbf4509742a0023dce15de91246eef7ef6d52a80779"
+          ]
+        ],
+        "ARM_LLVM_printInstruction": [
+          [
+            ".text",
+            5605080,
+            5312,
+            "71d2b8928a1ce18d83f24974ad7b8e484291aaedd6ded202d3a49b8c32cc5d43"
+          ]
+        ],
+        "cs_decode_full_insn": [
+          [
+            ".text",
+            4250928,
+            5900,
+            "ac12215ba10fbc1b043e8573af663250dd01a7408f90161e18d42cc9ffc15f24"
+          ]
+        ],
+        "X86_writeVectorOutput": [
+          [
+            ".text",
+            5158752,
+            1732,
+            "c3725f6372e107e1316a71014ac4a4acf4a7fabc37986ed814502af2be33aa22"
+          ]
+        ]
+      }
+    }
+  }
+}
