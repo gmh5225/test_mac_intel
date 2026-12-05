@@ -3,108 +3,61 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-
 #ifdef FIXED_ITER
-extern bool X86_disasmIterText(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
+extern bool X86_disasmIterText(csh,const uint8_t **,size_t *,uint64_t *,cs_insn *);
+#define iterate X86_disasmIterText
+#else
+#define iterate cs_disasm_iter
 #endif
-static uint64_t digest = UINT64_C(14695981039346656037);
-static void add(uint64_t value)
+static uint64_t hash=UINT64_C(14695981039346656037);
+static void add(uint64_t n){hash=(hash^n)*UINT64_C(1099511628211);}
+static void clear_record(cs_insn *i, cs_detail *d)
 {
-	digest = (digest ^ value) * UINT64_C(1099511628211);
-}
-static void bytes(const void *start, size_t n)
-{
-	const unsigned char *s = (const unsigned char *)start;
-	for (size_t i = 0; i < n; ++i) add(s[i]);
-}
-static void operands(const cs_detail *d)
-{
-	const cs_x86 *x = &d->x86;
-	add(d->regs_read_count); add(d->regs_write_count); add(d->groups_count);
-	for (unsigned i = 0; i < d->regs_read_count; ++i) add(d->regs_read[i]);
-	for (unsigned i = 0; i < d->regs_write_count; ++i) add(d->regs_write[i]);
-	bytes(d->groups, d->groups_count);
-	bytes(x->prefix, sizeof(x->prefix)); bytes(x->opcode, sizeof(x->opcode));
-	add(x->rex); add(x->rex2); add(x->addr_size); add(x->modrm); add(x->sib); add(x->disp);
-	add(x->sib_index); add(x->sib_scale); add(x->sib_base); add(x->eflags);
-	add(x->avx_cc); add(x->xop_cc); add(x->sse_cc); add(x->avx_sae); add(x->avx_rm);
-	bytes(&x->encoding, sizeof(x->encoding)); add(x->op_count);
-	for (unsigned i = 0; i < x->op_count; ++i) {
-		const cs_x86_op *op = &x->operands[i];
-		add(op->type); add(op->size); add(op->access);
-		add(op->avx_bcast); add(op->avx_zero_opmask);
-		switch (op->type) {
-		case X86_OP_MEM:
-			add(op->mem.segment); add(op->mem.base); add(op->mem.index);
-			add(op->mem.scale); add(op->mem.disp); break;
-		case X86_OP_REG: add(op->reg); break;
-		case X86_OP_IMM: add(op->imm); break;
-		default: break;
-		}
-	}
+    memset(i,0,sizeof(*i));i->detail=d;
+    memset(i->bytes,0x95,sizeof(i->bytes));memset(i->mnemonic,0xa5,sizeof(i->mnemonic));memset(i->op_str,0x6b,sizeof(i->op_str));
+    if(d)memset(d,0,sizeof(*d));
 }
 int main(void)
 {
-	static const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
-    static const uint8_t prefix[]={0,0x26,0x2e,0x36,0x3e,0x64,0x65,0x66,0x67,0xf0,0x48};
-    static const uint32_t offsets[]={0,1,9,0xff,0x8000,0x7fffffff,0x80000000u,0xffffffffu};
-	unsigned checked = 0, accepted = 0, memory = 0, skipped = 0, controls = 0;
-	for (unsigned m = 0; m < 3; ++m) for (unsigned option = 0; option < 7; ++option) {
-		csh h;
-		if (cs_open(CS_ARCH_X86, modes[m], &h) != CS_ERR_OK) return 2;
-		bool detail_on = option != 0 && option != 5;
-		cs_err res = cs_option(h, CS_OPT_DETAIL, detail_on ? CS_OPT_ON : CS_OPT_OFF);
-		if (res == CS_ERR_OK && (option == 2 || option == 6)) res = cs_option(h, CS_OPT_DETAIL, CS_OPT_ON | CS_OPT_DETAIL_REAL);
-		if (res == CS_ERR_OK && (option == 3 || option >= 5)) res = cs_option(h, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
-		if (res == CS_ERR_OK && option == 4) res = cs_option(h, CS_OPT_TEXT, CS_OPT_OFF);
-		add(res);
-		if (res != CS_ERR_OK) { ++skipped; cs_close(&h); continue; }
-		const uint8_t nop = 0x90;
-		const uint8_t *cur = &nop;
-		size_t left = 1;
-		uint64_t pc = 0x2000;
-		cs_insn control = { 0 };
-		cs_detail control_detail = { 0 };
-		control.detail = detail_on ? &control_detail : NULL;
-#ifdef FIXED_ITER
-		bool valid = X86_disasmIterText(h, &cur, &left, &pc, &control);
-#else
-		bool valid = cs_disasm_iter(h, &cur, &left, &pc, &control);
+    const cs_mode modes[]={CS_MODE_16,CS_MODE_32,CS_MODE_64};
+    const size_t syntax[]={CS_OPT_SYNTAX_DEFAULT,CS_OPT_SYNTAX_INTEL,CS_OPT_SYNTAX_ATT,CS_OPT_SYNTAX_MASM};
+    const uint8_t bytes[][10]={{0x8b,0x43,0x10},{0x01,0xd0},{0xc3},{0x48,0x8b,0xc1},{0x0f,0x0b},{0xc5,0xf8,0x77},{0x67,0x8b,0x04,0x24},{0x62,0xf1,0x7d,0x48,0xfe,0xd9},{0xc4,0,0,0xff},{0x66,0x48,0xd9,0x30}};
+    const size_t flags[]={CS_OPT_OFF,CS_OPT_ON,CS_OPT_DETAIL_REAL,CS_OPT_ON|CS_OPT_DETAIL_REAL};
+    unsigned checked=0,accepted=0,skipped=0,controls=0;
+    for(unsigned mode=0;mode<3;++mode){
+        csh h=0;if(cs_open(CS_ARCH_X86,modes[mode],&h))return 2;
+#ifdef RELEASE_REFERENCE
+        if(cs_option(h,CS_OPT_DETAIL,CS_OPT_ON))return 3;
 #endif
-		if (!valid || left || pc != 0x2001 || cur != &nop + 1 || control.id != X86_INS_NOP || control.size != 1) return 4;
-		++controls;
-        for (unsigned i=0;i<sizeof(prefix);++i) for(unsigned op=0xa0;op<=0xa3;++op)
-        for(unsigned j=0;j<sizeof(offsets)/sizeof(offsets[0]);++j){
-            uint8_t raw[15]={0};unsigned hlen=0;
-            if(prefix[i])raw[hlen++]=prefix[i];
-            raw[hlen++]=(uint8_t)op;
-            const uint32_t offset=offsets[j];
-            for(unsigned byte=0;byte<8;++byte)raw[hlen+byte]=(uint8_t)((byte&4?~offset:offset) >> ((byte&3)*8));
-            for(unsigned span=0;span<=9;++span){
-                const uint8_t *cursor=raw;size_t size=span==9?sizeof(raw):hlen+span;
-				uint64_t address = UINT64_MAX - (m * 53u + op + j);
-				cs_insn i; cs_detail detail;
-				memset(&i, 0, sizeof(i)); memset(&detail, 0, sizeof(detail));
-				i.detail = detail_on ? &detail : NULL;
-#ifdef FIXED_ITER
-				bool ok = X86_disasmIterText(h, &cursor, &size, &address, &i);
-#else
-				bool ok = cs_disasm_iter(h, &cursor, &size, &address, &i);
+        cs_insn *cache=cs_malloc(h);
+        if(cs_option(h,CS_OPT_DETAIL,CS_OPT_ON))return 3;
+        cs_insn *ref=cs_malloc(h);if(!cache||!ref||!ref->detail)return 4;
+        cs_detail *cd=cache->detail,*rd=ref->detail;
+#ifndef RELEASE_REFERENCE
+        if(cd)return 4;
 #endif
-				++checked; add(ok); add((uint64_t)(cursor - raw)); add(size); add(address); add(cs_errno(h));
-				if (!ok) continue;
-				++accepted; add(i.address); add(i.id); add(i.size); add(i.illegal);
-				add(i.alias_id); add(i.is_alias); add(i.usesAliasDetails);
-				bytes(i.bytes, i.size); bytes(i.mnemonic, sizeof(i.mnemonic)); bytes(i.op_str, sizeof(i.op_str));
-				if (i.detail) {
-					operands(i.detail);
-					for (unsigned j = 0; j < i.detail->x86.op_count; ++j)
-						memory += i.detail->x86.operands[j].type == X86_OP_MEM;
-				}
-			}
-		}
-		cs_close(&h);
-	}
-	printf("%u %u %u %u %u %" PRIu64 "\n", checked, accepted, memory, skipped, controls, digest);
-	return checked && controls ? 0 : 3;
+        for(unsigned syn=0;syn<4;++syn){
+            if(cs_option(h,CS_OPT_SYNTAX,syntax[syn])){++skipped;continue;}
+            ++controls;
+            for(unsigned policy=0;policy<4;++policy)for(unsigned text=0;text<2;++text)for(unsigned skip=0;skip<2;++skip){
+                if(cs_option(h,CS_OPT_DETAIL,CS_OPT_OFF)||cs_option(h,CS_OPT_DETAIL,flags[policy])||cs_option(h,CS_OPT_TEXT,text?CS_OPT_ON:CS_OPT_OFF)||cs_option(h,CS_OPT_SKIPDATA,skip?CS_OPT_ON:CS_OPT_OFF))return 5;
+                for(unsigned i=0;i<10;++i)for(unsigned n=0;n<=10;++n){
+                    const uint8_t *a=bytes[i],*b=a;size_t na=n,nb=n;uint64_t ia=UINT64_MAX-2,ib=ia;
+                    clear_record(cache,cd);clear_record(ref,rd);
+                    bool va=iterate(h,&a,&na,&ia,cache);cs_err ea=cs_errno(h);
+                    bool vb=iterate(h,&b,&nb,&ib,ref);cs_err eb=cs_errno(h);
+                    if(cache->detail!=cd||ref->detail!=rd)return 6;
+                    cache->detail=ref->detail=NULL;
+                    if(va!=vb||a!=b||na!=nb||ia!=ib||ea!=eb||memcmp(cache,ref,sizeof(*cache))){
+                        fprintf(stderr,"mode %u syntax %u detail %u text %u skip %u record %u span %u\n",mode,syn,policy,text,skip,i,n);return 7;}
+                    cache->detail=cd;ref->detail=rd;
+                    add(va);add(ia);add(na);add(ea);
+                    if(va){++accepted;add(cache->id);for(unsigned j=0;j<cache->size;++j)add(cache->bytes[j]);for(size_t j=0;j<sizeof(cache->mnemonic);++j)add((uint8_t)cache->mnemonic[j]);for(size_t j=0;j<sizeof(cache->op_str);++j)add((uint8_t)cache->op_str[j]);}
+                    ++checked;
+                }
+            }
+        }
+        cs_free(ref,1);cs_free(cache,1);cs_close(&h);
+    }
+    printf("%u %u %u %u %u %" PRIu64 "\n",checked,accepted,controls,skipped,controls,hash);return 0;
 }

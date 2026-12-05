@@ -9,17 +9,17 @@ def save(k,z):(ev/(k+'.json')).write_text(json.dumps(z,indent=2)+'\n')
 def compile_client(b,kind,file,stem,private=False):
     if os.name=='nt':
         exe=b/(stem+'-'+kind+'.exe');runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
-        run('cl','/nologo','/std:c11','/O2',*(['/DFIXED_ITER'] if private else []),runtime,'/I'+str(src/'include'),file,b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
+        run('cl','/nologo','/std:c11','/O2',*(['/DRELEASE_REFERENCE'] if tag=='base' else []),*(['/DFIXED_ITER'] if private else []),runtime,'/I'+str(src/'include'),file,b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
     else:
         exe=b/(stem+'-'+kind)
         lib=b/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
-        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2',*(['-DFIXED_ITER'] if private else []),'-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
+        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2',*(['-DRELEASE_REFERENCE'] if tag=='base' else []),*(['-DFIXED_ITER'] if private else []),'-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
     return exe
 def measure(b,kind):
     result={}
     for private in ([False,True] if kind=='static' else [False]):
         name='fixed' if private else 'public';exe=compile_client(b,kind,r/'records.c',name,private)
-        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(21-row[3])*11*4*8*10 and 0<=row[1]<=row[0] and row[4]==21-row[3] and row[5]>0 and (row[1]>0 or profile=='reduced'),(name,row)
+        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(12-row[3])*4*2*2*10*11 and 0<=row[1]<=row[0] and row[4]==12-row[3] and row[5]>0 and (row[1]>0 or profile=='reduced'),(name,row)
         result[name]=row
     return result
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
@@ -65,10 +65,10 @@ try:
                     run('objcopy','--strip-debug','--remove-section=.comment',obj,dest)
                     signatures[filename]=sha(dest.read_bytes())
                 elif config=='Release':signatures[filename]=sha(obj.read_bytes())
-            applied=carries('X86_I386_ACCUMULATOR_MEMORY')
+            applied=carries('CAPSTONE_X86_PUBLIC_RECORD_SELECT')
             expected=(tag=='records' and shape=='mixed-static' and profile=='clang' and linux and host=='x86_64')
-            assert applied==(['X86MemoryFallback32.c'] if expected else []),(shape,tag,applied)
-            rows[shape]=dict(moffs=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+            assert bool(applied)==expected and (not applied or {'cs.c','X86DisassemblerDecoder.c','X86Sse64Output.c','X86Vex32Output.c'}<=set(applied)),(shape,tag,applied)
+            rows[shape]=dict(public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:
