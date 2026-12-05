@@ -1,14 +1,35 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 3f7f0de40e05f757bddf7b4f5aa8cad66f0c4d9e..c6adc30999ae0c29615ff2d0285816c9292bbdf5 100644
+index 8af2a4ececb582b22339cdc926ba169acc6a6ba8..225f1e2379f758d4a9547c23af0981bbee848e2c 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1204,6 +1204,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set(capstone_vex3_memory_output ON)
-+        # These backends finish their text before the core splits it.
-+        set_property(SOURCE cs.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_SPLIT_ALIAS_TEXT>")
-         set(capstone_prefixed_uimm_source "$<$<CONFIG:Release>:SStreamPrefixedImmediate.c>")
-         set_property(SOURCE SStreamPrefixedImmediate.c arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_COMBINED_UIMM>")
+@@ -1199,6 +1199,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
+     endif()
++    set_property(SOURCE arch/Mips/MipsMapping.c APPEND PROPERTY
++        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_DENSE_IDS>")
+     # ARM details expose default values for every slot, including unused ones.
+     set_property(SOURCE arch/ARM/ARMMapping.c APPEND PROPERTY
+         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_COPY_OPERAND_DEFAULTS>")
+diff --git a/arch/Mips/MipsMapping.c b/arch/Mips/MipsMapping.c
+index fff4145ab342e5fcf0f0a132cd18a4e96cd4845c..ff328e593dfa79924fec0c21f292697cebf6fb12 100644
+--- a/arch/Mips/MipsMapping.c
++++ b/arch/Mips/MipsMapping.c
+@@ -255,7 +255,7 @@ void Mips_set_instr_map_data(MCInst *MI)
+ #endif
+ 		return;
+ 	}
+-#ifdef MIPS_DIRECT_MAPPING
++#if defined(MIPS_DIRECT_MAPPING) || defined(MIPS_MIXED_DENSE_IDS)
+ 	/* Implicit effects below use this same dense generated opcode index. */
+ 	MI->flat_insn->id = mips_insns[MCInst_getOpcode(MI)].mapid;
+ 	if (!MI->flat_insn->detail)
+@@ -272,7 +272,7 @@ void Mips_set_instr_map_data(MCInst *MI)
+ 		}
+ 	}
+ 
+-#ifndef MIPS_DIRECT_MAPPING
++#if !defined(MIPS_DIRECT_MAPPING) && !defined(MIPS_MIXED_DENSE_IDS)
+ 	map_cs_id(MI, mips_insns, ARR_SIZE(mips_insns));
+ #endif
+ 	map_implicit_reads(MI, mips_insns);

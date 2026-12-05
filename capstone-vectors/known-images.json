@@ -2,5 +2,9 @@
   "base": {
     "archive": "2c179875a45e9c06cdfad3e56e7ffd71b0665c3033513a5a6900bf5469177937",
     "api": "492e93104b63fe8c10aaece7be2ed8d8707edd420b8ec74d04b768e1ffefd0fd"
+  },
+  "packed": {
+    "archive": "ea7e4a1d507bcf2fcec74c5852cf6781ae76aeaaf642c8cac441241ba6defbab",
+    "api": "8a21655d03ec8837a75586493cb4ac9a513bf26ccd44c75a6d79e7ad3087802e"
   }
 }

@@ -15,6 +15,7 @@ for h in (p/'native').iterdir():
     pcs=rd(h/'public-records.json');domain=rd(h/'riscv-domain.json');assert len(pcs)==9 and all(z['packed']==z['entry']==z['records'] for z in pcs.values()) and domain['packed']==domain['entry']==domain['records']==[11352864,2812704,6405120]
     hosts[h.name]=dict(q,record_comparisons=pcs,riscv_domain=domain,cleanup=rd(h/'cleanup.json'));tm=rd(h/'public-timings.json');assert len(tm)==39
     arm={tag:rd(h/('arm-defaults-'+tag+'.json')) for tag in s};assert all(z==arm['base'] and z[0]==8448 for z in arm.values());hosts[h.name]['arm_defaults']=arm
+    mips={tag:rd(h/('mips-'+tag+'.json')) for tag in ('entry','records')};assert mips['entry']==mips['records'];hosts[h.name]['mips']=mips
     for key,z in tm.items():
         for a,b in [('base','packed'),('packed','records'),('packed','entry'),('entry','records'),('base','entry'),('base','records')]:
             comp.setdefault(a+'/'+b,{}).setdefault(key,{})[h.name]=compare(z['blocks'],a,b)

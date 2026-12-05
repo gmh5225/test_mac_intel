@@ -1,7 +1,7 @@
-name: Compare the public iterator including old-cache repair against new Capstone next and isolate finished alias splitting and exact ARM operand initialization on four machines
+name: Isolate mixed MIPS mapping and classic scan dispatch with real six-architecture programs, guarded MIPS records and callbacks
 on:
   push:
-    branches: [codex/mixed-operand-programs]
+    branches: [codex/dense-mips-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: mixed-operand-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: dense-mips-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
