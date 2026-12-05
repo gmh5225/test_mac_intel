@@ -40,5 +40,23 @@
     "binary": "63acd8ce38387ba4642b6717ac91bd9246ae785f7a08ea8033778bc308aa8378",
     "bytes": 79472,
     "address": 11360
+  },
+  "ppc64el-join": {
+    "binary": "1734fba85f0770f69a0ce01f27f77796a06ada2ec48351c5c044161e9614030e",
+    "text": "cf438d58a9c70e5d6062afc86f7916da91ba6fe9822d706c83b2e59e93f06f2a",
+    "bytes": 49988,
+    "address": 6912
+  },
+  "ppc64el-tr": {
+    "binary": "0f54df0a5eb8708e882a12ee9ee3c08291a31603194b53f500f02ac126bc953f",
+    "text": "9d6e399557e14c1128ca7ef6629afd1d58eb78390ed56aa9e076356732e4af30",
+    "bytes": 43720,
+    "address": 6912
+  },
+  "ppc64el-sha256sum": {
+    "binary": "c643307b4e6158c6e1a29da476f672c75fd3cfc52b5645ca2a38d44c05946634",
+    "text": "f83b6b11baa93fde50dd1159f520af0f53915a64d36f76c7e3c5d9daee7c251c",
+    "bytes": 40516,
+    "address": 7168
   }
 }

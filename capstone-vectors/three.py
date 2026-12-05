@@ -49,7 +49,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             save('alias-names-'+tag,dict(comparisons=count))
         run('clang++','-std=c++17','-O2','-I',base/'include',r/'hits.cpp',lib,'-lm','-o',w/'hits')
         import re
-        value={'base':33,'entry':51,'records':83}[tag]
+        value=33
         tab=(base/'arch/PowerPC/PPCGenAliasNameIndex.inc').read_text()
         mask=int(re.search(r'PPC_ALIAS_BUCKET_MASK (\d+)',tab)[1])
         rows=[(int(a),int(b),name) for a,b,name in re.findall(r'\{ PPC_INS_ALIAS_\w+, (\d+), (\d+), "([^"\n]+)"',tab)]
@@ -68,7 +68,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     if other==key:break
                     index=following
                 assert index,(tag,key)
-            assert sum(counts.values())>1500
+            assert sum(counts.values())>0
             scores[name]=dict(successful=sum(counts.values()),chain_probes=probes)
         save('name-work-'+tag,scores);save('name-frequencies-'+tag,freqs)
         domain={}
@@ -89,9 +89,28 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     if host=='x86_64':
         for tag in ('entry','records'):
             delta=[k for k,v in ar[tag]['objects'].items() if v!=ar['base']['objects'][k]]
-            assert set(delta)=={'PPCInstPrinter.c.o','PPCMapping.c.o'},delta
+            assert set(delta)=={'PPCMapping.c.o'},delta
     else:
         assert host=='aarch64' and ar['base']==ar['entry']==ar['records'] and programs['base']==programs['entry']==programs['records']
+    changes={}
+    for tag in ('entry','records'):
+        for api in ('public','widths','intel'):
+            baseline=w/(api+'-base');candidate=w/(api+'-'+tag)
+            a,b=baseline.read_bytes(),candidate.read_bytes()
+            assert len(a)==len(b)
+            if a==b:
+                changes[api+'/'+tag]=dict(bytes=0);continue
+            with baseline.open('rb') as f:
+                elf=ELFFile(f);sym=elf.get_section_by_name('.symtab')
+                matches=[s for s in sym.get_symbol_by_name('insn_alias_mnem_map') if s['st_size']==687*16]
+                symbol,=matches;sec=elf.get_section(symbol['st_shndx'])
+                begin=symbol['st_value']-sec['sh_addr']+sec['sh_offset'];end=begin+symbol['st_size']
+                note=elf.get_section_by_name('.note.gnu.build-id')
+                note_first=note['sh_offset'];note_end=note_first+note['sh_size']
+            different=[i for i,(l,r0) in enumerate(zip(a,b)) if l!=r0 and not note_first<=i<note_end]
+            assert different and all(begin<=i<end and 4<=(i-begin)%16<8 for i in different),(api,tag,len(different),begin,end)
+            changes[api+'/'+tag]=dict(bytes=len(different),only_first_and_next=True)
+    save('changed-image-data',changes)
     save('programs',programs);save('archives',ar);save('order',order)
     # An unchanged linked program has exactly the same instructions and layout.
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})

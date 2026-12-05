@@ -18,10 +18,13 @@ for f in (p/'native').iterdir():
     frequencies=read(f/'name-frequencies-base.json')
     assert all(read(f/('name-frequencies-'+t+'.json'))==frequencies for t in src)
     assert set(frequencies)==set(ppc)
+    changed=read(f/'changed-image-data.json')
+    assert all(not row['bytes'] or row['only_first_and_next'] for row in changed.values())
+    assert len(ppc)==10
     if isa=='x86_64':
         for tag in src:assert read(f/('alias-names-'+tag+'.json'))['comparisons']==275204
         for tag in ('entry','records'):
-            assert {k for k,v in ar[tag]['objects'].items() if v!=ar['base']['objects'][k]}=={'PPCMapping.c.o','PPCInstPrinter.c.o'}
+            assert {k for k,v in ar[tag]['objects'].items() if v!=ar['base']['objects'][k]}=={'PPCMapping.c.o'}
     else:
         assert isa=='aarch64' and ar['base']==ar['entry']==ar['records'] and imgs['base']==imgs['entry']==imgs['records']
     assert imgs==per_isa.setdefault(isa,imgs)
