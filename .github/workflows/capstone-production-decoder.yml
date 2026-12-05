@@ -1,7 +1,7 @@
-name: Verify PE32 memory throughput in NeverD with isolated 32-bit archive dependencies
+name: Measure indexed i386 SIMD operands in the full source-built NeverD pipeline and cross-architecture controls
 on:
   push:
-    branches: [codex/product-i386-linkage]
+    branches: [codex/neverd-indexed-memory]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: c85d60e7149dd85aa5d7cf0e0c206b9b9d00a35c
+          ref: 55647c2af7b8f8881cf6184850734bd495fe6933
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -83,6 +83,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: product-i386-linkage-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-indexed-memory-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

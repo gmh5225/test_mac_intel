@@ -2,7 +2,8 @@
   "x86_64": {
     "base": [],
     "memory": [
-      "X86MemoryFallback32.c.o"
+      "X86MemoryFallback32.c.o",
+      "X86I386PackedMemory.c.o"
     ],
     "shift": [
       "X86MemoryFallback32.c.o",
