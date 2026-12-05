@@ -15,6 +15,7 @@ int main(int argc,char **argv)
 {
 	if(argc!=6) return 2;
     std::map<std::string,std::array<uint64_t,2>> families;
+    std::map<std::string,unsigned> forms;
     cs_mode mode = !strcmp(argv[5],"32") ? CS_MODE_32 : CS_MODE_64;
 	std::ifstream raw(argv[1],std::ios::binary), spans(argv[2]);std::vector<uint8_t> code((std::istreambuf_iterator<char>(raw)),{});
 	csh h,ref;bool details=argv[3][0]=='2';
@@ -42,12 +43,19 @@ int main(int argc,char **argv)
 			std::string family(x->mnemonic); std::replace(family.begin(),family.end(),' ','_');
             char lead[16]; std::snprintf(lead,sizeof(lead),"+%02x",unsigned(x->bytes[0]));
             auto &slot=families[family+lead]; ++slot[0]; slot[1]+=step;
+            if (step) {
+                char codeform[20];
+                std::snprintf(codeform,sizeof(codeform),"%02x.%02x.%02x.%02x",x->bytes[0],x->size>1?x->bytes[1]:0,x->size>2?x->bytes[2]:0,x->size>3?x->bytes[3]:0);
+                ++forms[family+"+"+codeform];
+            }
             ++valid;hash=hash*31+x->size+x->id;
 		}
 	}
 	if(!spans.eof()||!valid) return 2;
+    for (auto &kv:forms) std::printf("form %s %u\n",kv.first.c_str(),kv.second);
     for (auto &kv:families) std::printf("%s %llu %llu\n",kv.first.c_str(),(unsigned long long)kv.second[0],(unsigned long long)kv.second[1]);
 	std::printf("%llu %llu %llu %llu %llu %llu %d\n",(unsigned long long)bytes,(unsigned long long)valid,(unsigned long long)bad,(unsigned long long)hash,(unsigned long long)calls,(unsigned long long)attempts,route);
 	cs_free(x,1);cs_free(y,1);return cs_close(&h)||cs_close(&ref);
 }
+
 

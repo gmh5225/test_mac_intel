@@ -1,7 +1,7 @@
-name: Measure full-decoder misses and retired virtual instructions by function on actual libmvec, JPEG and CPython inputs
+name: Count executed instructions between explicit Callgrind dumps and identify real PE32 and SIMD fallback encodings
 on:
   push:
-    branches: [codex/real-simd-costs]
+    branches: [codex/real-output-instructions]
 permissions:
   contents: read
 jobs:
@@ -56,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: real-simd-costs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: real-output-instructions-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

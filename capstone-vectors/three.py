@@ -12,7 +12,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     run('cmake','--build',build,'--parallel','4','--target','capstone_static')
     # The controlled driver uses both Capstone entry points and both real iced formatters.
     z=(r/'controlled-driver.cpp').read_text().replace('#include <cstring>','#include <cstring>\n#include <valgrind/callgrind.h>')
-    mark='    Result timed=run(reps);';assert z.count(mark)==1;z=z.replace(mark,'    CALLGRIND_START_INSTRUMENTATION;\n    CALLGRIND_ZERO_STATS;\n'+mark+'\n    CALLGRIND_STOP_INSTRUMENTATION;')
+    mark='    Result timed=run(reps);';assert z.count(mark)==1;z=z.replace(mark,'    CALLGRIND_ZERO_STATS;\n'+mark+'\n    CALLGRIND_DUMP_STATS_AT("measured decode");')
     (w/'driver.cpp').write_text(z);(w/'control.c').write_text('int measured_route(unsigned long h, int force) { (void)h; (void)force; return 0; }\n')
     run('clang','-O2','-c',w/'control.c','-o',w/'control.o');run('clang++','-std=c++17','-O3','-DNDEBUG','-I',base,'-I',base/'include',w/'driver.cpp',w/'control.o',lib,ice_lib,*flags,'-o',w/'profile')
     core=base/'cs.c';raw=core.read_bytes();c=b'MCInst_InitX86(&mci);';assert raw.count(c)==1;core.write_bytes(raw.replace(c,b'extern unsigned long long full_records; ++full_records; '+c));run('cmake','--build',build,'--target','capstone_static','--parallel','4')
@@ -32,8 +32,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             for api in ('private','public'):
                 label=key+'/'+str(mode)+'/'+api;lines=get(w/'census',buf,index,str(mode),api,bits).splitlines()
                 total=list(map(int,lines[-1].split()));assert len(total)==7 and total[1]>0
-                prof={x.split()[0]:list(map(int,x.split()[1:])) for x in lines[:-1]};assert sum(v[0] for v in prof.values())==total[1]
-                rows[label]=dict(summary=total,families=prof,bytes_sha256=sha(buf),extents_sha256=sha(index));save('census',rows)
+                forms={x.split()[1]:int(x.split()[2]) for x in lines[:-1] if x.startswith('form ')}
+                prof={x.split()[0]:list(map(int,x.split()[1:])) for x in lines[:-1] if not x.startswith('form ')};assert sum(v[0] for v in prof.values())==total[1]
+                rows[label]=dict(summary=total,families=prof,forms=sorted(forms.items(),key=lambda t:-t[1])[:90],bytes_sha256=sha(buf),extents_sha256=sha(index));save('census',rows)
                 if api=='public':assert rows[label]['families']==rows[key+'/'+str(mode)+'/private']['families']
     for key in ('libmvec-amd64','jpeg-avx2-i386'):
         _,buf,index,bits=data[key]
@@ -42,18 +43,20 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             for api in (('capstone','private','iced') if mode=='0' else ('capstone','private','iced','fast')):
                 dump=w/'callgrind';log=w/'valgrind.log';exe=[w/'profile',api,mode,'1',buf,index,bits]
                 native=list(map(int,get(*exe).split()))
-                val=list(map(int,get('valgrind','--quiet','--tool=callgrind','--instr-atstart=no','--callgrind-out-file='+str(dump),'--log-file='+str(log),*exe).split()))
+                val=list(map(int,get('valgrind','--quiet','--tool=callgrind','--instr-atstart=yes','--callgrind-out-file='+str(dump),'--log-file='+str(log),*exe).split()))
                 assert len(val)==len(native)==6 and val[2:]==native[2:]
                 if domain is None:domain=val[2:5]
                 assert domain==val[2:5]
-                summary,=[int(l.split()[1]) for l in dump.read_text().splitlines() if l.startswith('summary:')];assert summary>0
-                ann=get('callgrind_annotate','--inclusive=no','--auto=no','--threshold=95','--show=Ir',dump)
+                profile,=[f for f in w.glob('callgrind.*') if f.is_file() and 'measured decode' in f.read_text()[:4000]]
+                lines=profile.read_text().splitlines();counts={a.split(':')[0]:int(a.split()[1]) for a in lines if a.startswith(('summary:','totals:'))};summary=counts.get('totals',0);assert summary>0,(counts,lines[:20])
+                ann=get('callgrind_annotate','--inclusive=no','--auto=no','--threshold=95','--show-percs=yes','--show=Ir',profile)
                 functions=[]
                 for ln in ann.splitlines():
                     match=re.match(r'^\s*([\d,]+)\s+\(\s*[\d.]+%\)\s+(.+)$',ln)
                     if match and 'PROGRAM TOTALS' not in ln:
                         functions.append([int(match[1].replace(',','')),match[2].replace(str(w),'<build>')])
                 assert len(functions)>=3,(key,mode,api,ann[:1100])
-                stats[key+'/'+mode+'/'+api]=dict(guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),top=functions[:35]);save('profile',stats);dump.unlink()
+                stats[key+'/'+mode+'/'+api]=dict(guest_instructions=summary,valid=val[2],rejected=val[3],boundaries=val[4],guest_instructions_per_decode=round(summary/(val[2]+val[3]),2),top=functions[:35]);save('profile',stats);dump.unlink();profile.unlink()
     save('complete',dict(complete=True,source=spec,iced=m['iced_revision'],census=len(rows),profiles=len(stats)))
+
 
