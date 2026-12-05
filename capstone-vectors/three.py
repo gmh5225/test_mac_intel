@@ -25,6 +25,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     run('cargo','build','--locked','--release',cwd=adapter);gas=adapter/'target/release/libiced_compare.a'
     save('gas',dict(iced=m['iced_revision'],rust=get('rustc','--version'),adapter=sha(adapter/'iced.rs'),features=cargo.split('features=[')[-1].split(']')[0],sample=[s for s in smoke.splitlines() if 'gas_example=' in s],library=sha(gas)))
     run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
+    frozen = w / 'iced-gas-reference'
+    run('clang++', '-std=c++17', '-O3', '-DNDEBUG', r/'gas-only.cpp', gas, *flags, '-o', frozen)
+    frozen.chmod(0o555)
+    symbols={s.split()[-1] for s in get('nm','--defined-only',frozen).splitlines() if s.split()}
+    assert 'iced_run' in symbols and not {'cs_disasm_iter','cs_open','X86_disasmIterText'}.intersection(symbols)
+    frozen_id = (frozen.stat().st_ino, frozen.stat().st_size, sha(frozen))
+    save('gas-control', dict(inode=frozen_id[0], size=frozen_id[1], sha256=frozen_id[2], driver=sha(r/'gas-only.cpp'), archive=sha(gas), path=str(frozen)))
     for tag,node in spec.items():
         patch=r/(tag+'.patch');assert sha(patch)==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
         run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==node['tree']
@@ -52,13 +59,16 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))});fixed=FixedProgram(w,'score',save);timings={}
     for key,(_,f,idx,bits) in data.items():
         for mode in (1,2):
-            labels=[(tag,eng,copy) for tag in ('base','entry','records') for eng in ('capstone','iced') for copy in ('','-copy')]
+            labels=[(tag,eng,copy) for tag in ('base','entry','records') for eng in ('capstone','iced','linked') for copy in ('','-copy')]
             def pick(t,n):
-                tag,eng,copy=t;v=list(map(int,get('setarch',isa,'-R',fixed.select(tag+copy),eng,str(mode),str(n),f,idx,str(bits)).split()));assert len(v)==6 and min(v[:2])>0;return v
+                tag,eng,copy=t
+                program = frozen if eng == 'iced' else fixed.select(tag+copy)
+                argument = 'iced' if eng == 'linked' else eng
+                v=list(map(int,get('setarch',isa,'-R',program,argument,str(mode),str(n),f,idx,str(bits)).split()));assert len(v)==6 and min(v[:2])>0;return v
             first={t:pick(t,1) for t in labels};domain=first[labels[0]][2:5];assert all(v[2:5]==domain for v in first.values()),(key,mode,domain)
             reps=max(1,math.ceil(5e6/min(v[0] for v in first.values())));truth={t:pick(t,reps)[2:] for t in labels}
             for t,q in truth.items():
-                assert q==truth[('entry',t[1],'')] and (t[1]!='generic' or q==truth[('entry','capstone','')])
+                assert q==truth[('entry',t[1],'')] and (t[1]!='linked' or q==truth[('entry','iced','')])
             blocks=[];rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+key+str(mode))
             for _ in range(15):
                 rng.shuffle(labels);z={}
@@ -66,4 +76,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     v=pick(t,reps);assert v[2:]==truth[t];slot=z.setdefault(t[0]+'/'+t[1]+t[2],[0,0]);slot[0]+=v[0];slot[1]+=v[1]
                 blocks.append(z)
             timings[key+'/'+str(mode)]=dict(reps=reps,blocks=blocks);save('timings',timings)
+    assert frozen_id == (frozen.stat().st_ino, frozen.stat().st_size, sha(frozen))
+    save('gas-control-after', dict(inode=frozen_id[0], size=frozen_id[1], sha256=frozen_id[2]))
     save('complete',dict(complete=True,source=spec,images=img,workloads=len(timings),iced=m['iced_revision']))
