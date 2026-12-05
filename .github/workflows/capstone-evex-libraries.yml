@@ -1,7 +1,7 @@
-name: Measure public AT&T text and instruction detail against the iced GasFormatter on unchanged real PuTTY, CPython PE32, libssl and SIMD inputs
+name: Skip guaranteed scalar misses on VEX, EVEX and legacy prefixes and count attested public dispatches on the same six PE32 and SIMD programs
 on:
   push:
-    branches: [codex/iced-gas-public-programs]
+    branches: [codex/vector-prefix-public-programs]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: iced-gas-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vector-prefix-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
