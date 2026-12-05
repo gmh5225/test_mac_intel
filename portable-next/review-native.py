@@ -10,6 +10,7 @@ for h in (p/'native').iterdir():
         for k,v in table.items():
             assert all(v[c]==refs[ident][k][c] for c in ('flags','storage','records'))
             assert v['numeric']==rows[k]['numeric']
+            assert v['mixed']==bool(v['numeric'])
             if tag=='entry':assert not v['public_record']
     for v in rows.values():
         fixed+=int('fixed' in v['records']);active+=int(bool(v['numeric']));configs+=1

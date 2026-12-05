@@ -1,7 +1,7 @@
-name: Verify the selected AT&T output module and live cache detail on static, shared, DIET, no-AT&T and reduced configurations
+name: Exercise selected AT&T output and portable narrow operands on 31 Windows and Linux compiler and library shapes including DIET and no-AT&T
 on:
   push:
-    branches: [codex/live-detail-configurations]
+    branches: [codex/att-record-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: live-detail-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: att-record-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
