@@ -18,7 +18,7 @@ for h in (p/'native').iterdir():
     ar={k:rd(h/('archive-'+k+'.json')) for k in s}
     assert ar['base']['archive']==ident['hosts'][q['isa']]['archives']['base']
     objs={k:sorted(o for o,v in ar[k]['objects'].items() if ar['base']['objects'].get(o)!=v) for k in s}
-    assert objs['entry']==['X86DisassemblerDecoder.c.o'] and {'cs.c.o','X86DisassemblerDecoder.c.o','X86Vex32Output.c.o','X86Sse64Output.c.o'}<=set(objs['records']),objs
+    assert objs['entry']==objs['records']==['X86DisassemblerDecoder.c.o'],objs
     q['members']=objs;q['profiles']={k:{t:z['per_record'] for t,z in row.items()} for k,row in rd(h/'profiles.json').items()}
     records=rd(h/'records.json');boundary=rd(h/'boundaries.json');assert all(records[k]==records['base'] and boundary[k]==boundary['base'] for k in s)
     hosts[h.name]=dict(q,cleanup=rd(h/'cleanup.json'),archives={k:v['archive'] for k,v in ar.items()})

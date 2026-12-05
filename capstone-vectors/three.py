@@ -45,9 +45,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         unit=w/'cache-unit';run('clang','-O2','-std=c11','-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',unit);run(unit)
         seq=w/'transitions';run('clang','-std=c11','-O2','-I',base/'include',r/'transitions.c',lib,'-lm','-o',seq)
         assert [list(map(int,l.split())) for l in get(seq).splitlines()]==rd(r/'transition-oracle.json')
-        expected={'X86_readIntelRecord32','X86_readIntelRecord64'}
-        symbols={l.split()[-1] for l in get('nm','--defined-only',lib).splitlines() if len(l.split())==3}
-        assert expected.intersection(symbols)==(expected if tag=='records' else set()),(tag,expected.intersection(symbols))
+        if tag!='base':
+            obj=w/'decoder.o';obj.write_bytes(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o']))
+            refs={l.split()[-1] for l in get('nm','-u',obj).splitlines() if l.split()}
+            assert {'X86_disasmIter32','X86_disasmIterText'}<=refs
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():
