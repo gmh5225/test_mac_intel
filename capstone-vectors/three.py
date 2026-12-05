@@ -38,6 +38,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run('cmake','--build',build,'--parallel','4','--target','capstone_static')
         target=w/('score-'+tag);run('clang++',w/'att.o',lib,gas,*flags,'-o',target);shutil.copyfile(target,w/(target.name+'-copy'))
         img[tag]=dict(source=node['tree'],exe=sha(target),archive=sha(lib))
+        if tag=='base':shutil.copyfile(lib,w/'canonical.a')
+        if tag=='entry':
+            gen=w/'generate';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools/x86_vector_output.cpp',w/'canonical.a','-lm','-o',gen)
+            outputs={}
+            for arg,name in [('--att-vex-memory','X86GenAttVexMemory.inc'),('--att-padding','X86GenATTPadding.inc')]:
+                raw=sp.check_output([gen,arg]);assert raw==(base/'arch/X86'/name).read_bytes(),arg
+                outputs[name]=hashlib.sha256(raw).hexdigest()
+            save('regenerated',outputs)
         if tag!='base':
             unit=w/'live-cache';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/x86_encoding_accuracy.c',lib,'-lm','-o',unit);run(unit)
         if tag in ('base','entry','records'):
@@ -45,6 +53,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             run('clang','-shared','-fPIC','-O2','-I',base/'include',*wrap,'-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
         if tag=='records':
             unit=w/'public-output';run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/x86_simple_output.c',lib,'-lm','-o',unit);run(unit)
+    if platform.machine()=='x86_64':assert img['entry']['exe']==img['records']['exe'] and img['entry']['archive']==img['records']['archive']
     eq=w/'equivalence';run('clang++','-std=c++17','-O2','-I',base/'include',r/'att-equivalence.cpp','-ldl','-o',eq)
     evidence={}
     for key,params in [('domain',[])]+[(key,[f,ix,bits]) for key,(_,f,ix,bits) in data.items()]:
