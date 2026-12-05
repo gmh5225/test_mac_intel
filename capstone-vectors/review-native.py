@@ -20,6 +20,10 @@ for h in (p/'native').iterdir():
     for key,row in rd(h/'timings.json').items():
         for a,b in [('entry/capstone','records/capstone'),('base/capstone','entry/capstone'),('base/capstone','records/capstone'),('base/iced','base/capstone'),('entry/iced','entry/capstone'),('records/iced','records/capstone')]:
             cmp.setdefault(a+'->'+b,{}).setdefault(key,{})[h.name]=compare(row['blocks'],a,b)
-assert len(hosts)==2 and len({v['gas']['adapter'] for v in hosts.values()})==1
+assert len(hosts)==4 and len({v['gas']['adapter'] for v in hosts.values()})==1
 repeated={k:{lab:[n for n,v in rows.items() if all(z['direction']==sign for z in v.values())] for lab,sign in [('gains',1),('losses',-1)]} for k,rows in cmp.items()}
-(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,comparisons=cmp,repeated=repeated),indent=2)+chr(10))
+def byarch(arch):
+    select={h for h in hosts if ('-arm-' in h)==(arch=='aarch64')}
+    assert len(select)==2,select
+    return {k:{lab:[name for name,per in rows.items() if all(per[h]['direction']==sign for h in select)] for lab,sign in [('gains',1),('losses',-1)]} for k,rows in cmp.items()}
+(p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,source=s,hosts=hosts,comparisons=cmp,repeated=repeated,per_isa={a:byarch(a) for a in ("x86_64","aarch64")}),indent=2)+chr(10))

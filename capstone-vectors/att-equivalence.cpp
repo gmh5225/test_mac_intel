@@ -133,6 +133,30 @@ int main(int argc,char **argv) {
                             }
                         }
                 }
+                if(state==1)for(unsigned prefix:{2u,3u}) {
+                    for(unsigned rxb:{0u,1u,2u,4u,7u}) {
+                        if(prefix==2 && (rxb&3))continue;
+                        for(unsigned lane=0;lane<8;++lane) {
+                            for(unsigned op:{0x10u,0x11u,0x28u,0x29u,0x6fu,0x7fu,0xfdu,0xfeu}) {
+                                bytes[0]=prefix==2?0xc5:0xc4;
+                                if(prefix==3)bytes[1]=((~rxb&7)<<5)|1;
+                                bytes[prefix-1]=(prefix==2&&!(rxb&4)?0x80:0)|0x78|lane;
+                                for(unsigned mr=0;mr<256;++mr) {
+                                    bytes[prefix]=op;bytes[prefix+1]=mr;
+                                    unsigned mod=mr>>6,rm=mr&7;bool sib=mod!=3&&rm==4;
+                                    for(unsigned ix=0;ix<(sib?256u:1u);++ix) {
+                                        unsigned at=prefix+2;if(sib)bytes[at++]=ix;
+                                        unsigned disp=mod==1?1:mod==2||(!mod&&(rm==5||(sib&&(ix&7)==5)))?4:0;
+                                        uint32_t v=(ix&15)==0?0:(ix&15)==1?0x80000000:0x9e3779b9u*(ix+mr+1);
+                                        for(unsigned j=0;j<disp;++j)bytes[at+j]=uint8_t(v>>(j*8));
+                                        guarded(at+disp);
+                                        if(!ix||ix==0x24||ix==0xff)for(unsigned n=0;n<at+disp;++n)guarded(n);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if(munmap(mem,2*page))throw std::runtime_error("guard cleanup");
 
                 for(unsigned op=0;op<256;++op){

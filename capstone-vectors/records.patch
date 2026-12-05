@@ -1,123 +1,39 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index cdbb865d6f11975499c593e3eddcbed6b2835e2b..6548afe1c35db6721b975a093a32d30e157e4f40 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -189,12 +189,20 @@ elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV")
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_NUMBER>")
-         endif()
-     endif()
--    # Linux x86-64 retains its inlined initialization for MIPS text throughput.
-     if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_SIZEOF_VOID_P EQUAL 8
-        AND (CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR
-             (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")))
-         add_compile_definitions(CAPSTONE_MIXED_CONSTRUCTED_OPERANDS)
-         set(capstone_storage_source MCInstStorage.c)
-+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
-+           AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
-+           AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$"
-+           AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
-+           AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE)
-+        # The mixed decoders construct every active operand. Keep the existing
-+        # short initializer outside the full decoder on this static build.
-+        add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_MIXED_CONSTRUCTED_OPERANDS>")
-+        set(capstone_storage_source "$<$<CONFIG:Release>:MCInstStorage.c>")
-     endif()
- endif()
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index ef51efe3735dd86733a0936fb51e4f4287c507f2..ef5cb730fe95f1675ef82aa26213f1b59250b34b 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -341,6 +341,10 @@ static bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
+ #undef X86_WRITE_VEX_REGISTERS
+ #undef X86_VEX_REGISTER_PLAN
  
-@@ -1199,6 +1207,17 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
-     endif()
-+    # Both 64-bit hosts build the fixed 32-bit and 64-bit operand readers.
-+    # The public route can use them when the allocator and syntax allow it.
-+    if(NOT CAPSTONE_X86_SCAN_ADAPTER AND NOT CAPSTONE_X86_ATT_DISABLE
-+       AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+        set(capstone_mixed_record_iterator ON)
-+        target_compile_definitions(capstone_build_settings INTERFACE
-+            "$<$<CONFIG:Release>:CAPSTONE_X86_MIXED_ITERATOR>")
-+    endif()
-+    # ARM details expose default values for every slot, including unused ones.
-+    set_property(SOURCE arch/ARM/ARMMapping.c APPEND PROPERTY
-+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_COPY_OPERAND_DEFAULTS>")
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
-@@ -1216,9 +1235,6 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-             set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
-                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
-             if(NOT CAPSTONE_X86_SCAN_ADAPTER)
--                set(capstone_mixed_record_iterator ON)
--                target_compile_definitions(capstone_build_settings INTERFACE
--                    "$<$<CONFIG:Release>:CAPSTONE_X86_MIXED_ITERATOR>")
-                 # Use the existing packed reader only on the public no-text scan route.
-                 set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86BatchScan.c
-                     APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHARED_PACKED_SCAN>")
-@@ -1256,6 +1272,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     else()
-         set_property(SOURCE arch/X86/X86InstPrinterCommon.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PREDICATE_ENTRY_SLOT>")
-+        if(capstone_mixed_record_iterator)
-+            set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
-+        endif()
-         # On AArch64 hosts, use the VEX3 base-memory writer in the vector fallback.
-         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_BASE_MEMORY>")
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 4f21c192d359fbb3f53434ec09522028b92b7d41..82b81702b9682fb9487631b347f36b0fdd6bd2fe 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -137,7 +137,11 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 	}
- #ifdef X86_ATT_SCALAR_IMPL
- 	{
--		const bool branch = !has_rex && form == X86_SIMPLE_RELATIVE && opcode != 0xe8;
-+		const bool branch = !has_rex && form == X86_SIMPLE_RELATIVE;
-+		const bool fixed = form == X86_SIMPLE_FIXED && !escaped &&
-+			((opcode & 0xf0) == 0x50 || (!wide && (opcode & 0xf0) == 0x40) ||
-+			 (!has_rex && (opcode == 0x90 || opcode == 0xc3 ||
-+				       opcode == 0xc9 || opcode == 0xcc)));
- 		const bool pair = modrm >= 0xc0 &&
- 			(form == X86_SIMPLE_RM_REG || form == X86_SIMPLE_REG_RM) &&
- 			((opcode < 0x40 && (opcode & 7) < 4) ||
-@@ -146,7 +150,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 			((opcode < 0x40 && (opcode & 7) < 4) ||
- 			 (opcode & 0xfc) == 0x88 || opcode == 0x8d ||
- 			 (opcode & 0xfe) == 0x84);
--		if (plan >= X86_PLAN_PUSH_IMMEDIATE || !(branch || pair || memory) ||
-+		if (plan >= X86_PLAN_PUSH_IMMEDIATE || !(branch || fixed || pair || memory) ||
- 		    X86_OUTPUT_UNSUPPORTED_FOR(handle,
- 				!wide && handle->mode != CS_MODE_32,
- 				handle->syntax != CS_OPT_SYNTAX_ATT,
-@@ -248,9 +252,22 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 			first = row->ops[0].reg;
- 			insn->bytes[1] = opcode;
- 		}
-+#ifdef X86_ATT_SCALAR_IMPL
-+		if (row->operand_count) {
-+			insn->op_str[0] = '%';
-+			memcpy(insn->op_str + 1, row->operands, sizeof(row->operands));
-+		}
-+		if (row->operand_count || opcode == 0xc3)
-+			insn->mnemonic[strlen(row->mnemonic)] = wide ? 'q' : 'l';
-+#else
- 		memcpy(insn->op_str, row->operands, sizeof(row->operands));
-+#endif
- 		*insn_size = insn->size = (uint16_t)(1 + has_rex);
- 	} else if (relative) {
-+#ifdef X86_ATT_SCALAR_IMPL
-+		if (opcode == 0xe8)
-+			insn->mnemonic[4] = wide ? 'q' : 'l';
-+#endif
- 		const uint8_t *bytes = code + row->imm_offset;
- 		int64_t delta;
- 		if (row->imm_size == 1) {
-@@ -332,7 +349,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 			x->operands[0].imm = (int64_t)target;
- 		}
- #ifdef X86_ATT_SCALAR_IMPL
--		else {
-+		else if (form != X86_SIMPLE_FIXED) {
- 			cs_x86_op *ops = insn->detail->x86.operands;
- 			const cs_x86_op dest = ops[0];
- 			ops[0] = ops[1];
++#define X86_VEX32_REGISTER_MOVES
++#include "X86GenVex32MemoryOutput.inc"
++#undef X86_VEX32_REGISTER_MOVES
++
+ bool X86_tryAttVexOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *insn_size)
+ {
+@@ -358,6 +362,23 @@ bool X86_tryAttVexOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		return false;
+ 	if (code[prefix + 1] < 0xc0)
+ 		return X86_writeAttVexMemory(code, size, prefix, wide, insn, insn_size);
++	/* Both directions of VMOVDQA and VMOVDQU share these generated register
++	 * records. W=1, other maps and encodings naming vvvv retain the decoder. */
++	const unsigned flags = code[prefix - 1], opcode = code[prefix], pp = flags & 3;
++	if ((opcode & 0xef) == 0x6f && (flags & 0x78) == 0x78 &&
++	    (pp == 1 || pp == 2) &&
++	    (prefix == 2 || ((code[1] & 31) == 1 && !(flags & 0x80)))) {
++		const unsigned rxb = (~(unsigned)code[1] >> 5) & (prefix == 2 ? 4 : 7);
++		const unsigned modrm = code[prefix + 1], ll = (flags >> 2) & 1;
++		const unsigned reg = ((modrm >> 3) & 7) | ((rxb & 4) << 1);
++		const unsigned rm = (modrm & 7) | ((rxb & 1) << 3);
++		const unsigned regs[] = { opcode == 0x6f ? reg : rm, opcode == 0x6f ? rm : reg };
++		writeAttVectorRegisters(code, insn, insn_size, &vex32_move_rows[pp - 1],
++					prefix, ll, wide ? 0x40 | rxb : 0, ll, regs, 2);
++		if (!wide && insn->detail)
++			insn->detail->x86.addr_size = 4;
++		return true;
++	}
+ 	if (!writeAttVexRegisterOutput(code, size, insn, insn_size, prefix))
+ 		return false;
+ 	if (!wide && insn->detail) {
