@@ -1,28 +1,18 @@
 {
   "x86_64": {
     "base": [],
-    "fixed": [
-      "X86BatchScan.c.o",
-      "X86DisassemblerDecoder.c.o"
-    ],
-    "selected": [
-      "cs.c.o",
-      "X86OutputIterator.c.o",
-      "X86VectorOutput.c.o",
-      "X86PlainEvexOutput.c.o"
-    ]
+    "fixed": [],
+    "selected": []
   },
   "aarch64": {
     "base": [],
     "fixed": [
-      "X86BatchScan.c.o",
-      "X86DisassemblerDecoder.c.o"
+      "X86ATTInstPrinter.c.o",
+      "X86ATTRegisterOutput.c.o"
     ],
     "selected": [
-      "cs.c.o",
-      "X86OutputIterator.c.o",
-      "X86VectorOutput.c.o",
-      "X86PlainEvexOutput.c.o"
+      "X86ATTInstPrinter.c.o",
+      "X86ATTRegisterOutput.c.o"
     ]
   }
 }

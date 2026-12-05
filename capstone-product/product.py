@@ -101,7 +101,8 @@ try:
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
         assert set(expected[stage])<=set(changed),(stage,changed)
-        if stage=='selected':assert 'X86DisassemblerDecoder.c.o' not in changed and 'X86BatchScan.c.o' not in changed,changed
+        assert set(changed)==set(expected[stage]),(stage,changed)
+        if platform.machine()=='x86_64':assert all(images[stage][k]==images['base'][k] for k in ('archive','program','oracle')),images
         if stage=='fixed':context_objects=objects
         if stage=='selected':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
