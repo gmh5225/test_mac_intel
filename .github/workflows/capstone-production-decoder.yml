@@ -1,7 +1,7 @@
-name: Compare fixed-arity and shared AT&T byte writers in NeverD built from the LLVM fork, on real PE32, SIMD and foreign architecture controls
+name: Check PE32 SIMD memory and shift records against the synchronized NeverD release and the LLVM fork source
 on:
   push:
-    branches: [codex/product-att-u8-argument]
+    branches: [codex/product-pe32-sse2]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 0b74e2d6163e001731d83ccb8ce42f10dfc889c4
+          ref: bca2cac92b8b1178f599a1b374f2e980be7c7576
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -83,6 +83,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: product-att-u8-argument-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: product-pe32-sse2-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

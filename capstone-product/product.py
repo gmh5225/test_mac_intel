@@ -109,10 +109,13 @@ try:
         save('images',images)
         assert set(expected[stage])<=set(changed),(stage,changed)
         assert set(changed)==set(expected[stage]), (stage,changed)
-        if stage=='typed':context_objects=objects
-        if stage=='compact':
-            incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
-            assert incremental==['X86ATTRegisterOutput.c.o'];save('dispatch-objects',incremental)
+        if platform.machine()=='aarch64':
+            assert images[stage]==images['base'],(stage,images)
+        if stage=='memory':context_objects=objects
+        if stage=='shift':
+            incremental=sorted(k for k in objects if objects[k]!=context_objects[k])
+            assert incremental==sorted(expected[stage]),(incremental,expected[stage])
+            save('dispatch-objects',incremental)
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         for suffix in ('','-copy'):shutil.copy2(ref,w/('reference-'+stage+suffix))
         test=w/'cache-transitions'
