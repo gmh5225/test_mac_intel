@@ -1,7 +1,7 @@
-name: Measure the canonical i386 fallback with and without final AT&T output against the independent register writer in the source-built product
+name: Compare mode-selected i386 scanning and public Intel records separately in source-built NeverD across 28 production inputs
 on:
   push:
-    branches: [codex/product-generic-tail]
+    branches: [codex/product-public-readers]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 6ebbe6d7a70d749243b0ecb171a43096e0bf96c5
+          ref: 356ee67bf57e8102b6b35436562eeaa636bf83a9
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: product-generic-tail-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: product-public-readers-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

@@ -6,12 +6,9 @@
     ],
     "selected": [
       "cs.c.o",
-      "X86ATTInstPrinter.c.o",
-      "X86OutputIterator.c.o",
-      "X86VectorOutput.c.o",
-      "X86Sse64Output.c.o",
-      "X86PlainEvexOutput.c.o",
-      "X86DisassemblerDecoder.c.o"
+      "X86DisassemblerDecoder.c.o",
+      "X86Vex32Output.c.o",
+      "X86Sse64Output.c.o"
     ]
   },
   "aarch64": {
@@ -21,12 +18,9 @@
     ],
     "selected": [
       "cs.c.o",
-      "X86ATTInstPrinter.c.o",
-      "X86OutputIterator.c.o",
-      "X86VectorOutput.c.o",
-      "X86Sse64Output.c.o",
-      "X86PlainEvexOutput.c.o",
-      "X86DisassemblerDecoder.c.o"
+      "X86DisassemblerDecoder.c.o",
+      "X86Vex32Output.c.o",
+      "X86Sse64Output.c.o"
     ]
   }
 }

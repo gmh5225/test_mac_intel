@@ -101,12 +101,13 @@ try:
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
         assert set(expected[stage])<=set(changed),(stage,changed)
-        assert 'X86BatchScan.c.o' not in changed,changed
+        if stage=='fixed':assert set(changed)=={'X86DisassemblerDecoder.c.o'},changed
         if stage=='fixed':context_objects=objects
         if stage=='selected':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
             save('dispatch-objects',incremental)
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
+        for suffix in ('','-copy'):shutil.copy2(ref,w/('reference-'+stage+suffix))
         rows={}
         for c in cases:
             sel=c['selector']
@@ -121,7 +122,6 @@ try:
     isa=platform.machine()
     if isa in ('x86_64','aarch64'):
         os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-        fixed=FixedProgram(w,'product',save,stages)
         def timed(tag,c,mode,reps):
             val=list(map(int,get('setarch',isa,'-R',fixed.select(tag),*args(c,mode,reps),env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
             assert len(val)==6 and min(val[0],val[-1])>0
@@ -137,19 +137,23 @@ try:
         views['libmvec-amd64']=(0,1,2,4,5)
         views['jpeg-avx2-i386']=(0,1,2,4,5)
         views['cpython-pe32']=(0,1,2,4,5)
-        for c in cases:
-            for mode in views.get(c['name'],()):
-                key=c['name']+'/'+str(mode);reps=max(1,round(9000/timed('base',c,mode,1)[0]));want=timed('base',c,mode,reps)[1:-1]
-                rng=random.Random(key+os.environ['RUNNER_NAME']+os.environ['GITHUB_RUN_ID'])
-                labels=[s+suffix for s in stages for suffix in ('','-copy')];blocks=[]
-                for _ in range(15):
-                    rng.shuffle(labels);block={}
-                    for tag in labels+labels[::-1]:
-                        v=timed(tag,c,mode,reps);assert v[1:-1]==want
-                        pair=block.setdefault(tag,[0,0]);pair[0]+=v[0];pair[1]+=v[-1]
-                    blocks.append(block)
-                scores[key]=dict(reps=reps,checksum=want,blocks=blocks);save('timings',scores)
-                print('completed workload',key,len(scores),flush=True)
+        formatted={name:(1,2,4,5) for name in ('putty-32-0.85','cpython-pe32','jpeg-avx2-i386','libmvec-amd64')}
+        formatted.update({name:(1,2) for name in ('arm-ls','arm64-ls','ppc64el-ls','mips64el-ls','riscv64-ls')})
+        for program,rows in [('product',views),('reference',formatted)]:
+            fixed=FixedProgram(w,program,save,stages)
+            for c in cases:
+                for mode in rows.get(c['name'],()):
+                    key=('public/' if program=='reference' else '')+c['name']+'/'+str(mode);reps=max(1,round(9000/timed('base',c,mode,1)[0]));want=timed('base',c,mode,reps)[1:-1]
+                    rng=random.Random(key+os.environ['RUNNER_NAME']+os.environ['GITHUB_RUN_ID'])
+                    labels=[s+suffix for s in stages for suffix in ('','-copy')];blocks=[]
+                    for _ in range(15):
+                        rng.shuffle(labels);block={}
+                        for tag in labels+labels[::-1]:
+                            v=timed(tag,c,mode,reps);assert v[1:-1]==want
+                            pair=block.setdefault(tag,[0,0]);pair[0]+=v[0];pair[1]+=v[-1]
+                        blocks.append(block)
+                    scores[key]=dict(reps=reps,checksum=want,blocks=blocks);save('timings',scores)
+                    print('completed workload',key,len(scores),flush=True)
     else:
         assert isa=='aarch64' and len({v['archive'] for v in images.values()})==1 and all(not v['changed'] for v in images.values())
     save('complete',dict(complete=True,source=m,llvm=llvm,isa=isa,records=len(rows),samples=len(cases),tests=len(tests),skipped=tests_by_stage,images=images,timed=len(scores)))
