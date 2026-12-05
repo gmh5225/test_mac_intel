@@ -1,20 +1,30 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..1fa0169de6fce631a987ce9d6b2d668011662508 100644
+index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..88e118cc4800f6a711ec169bd378e4ee2c74fb30 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1199,6 +1199,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1199,6 +1199,13 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
      endif()
 +    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND NOT CAPSTONE_X86_ATT_DISABLE)
 +        set(capstone_att_records ON)
++        set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
++        set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
++            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
 +        target_compile_definitions(capstone_build_settings INTERFACE "$<$<CONFIG:Release>:X86_ATT_RECORD_OUTPUT>")
 +    endif()
      # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
      set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
          COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_ALIAS_PRINT>")
-@@ -1218,6 +1222,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         endif()
+@@ -1211,13 +1218,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_SIB_TRANSFERS>")
+         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
+-        if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+-            set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
+-            set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
+-                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
+-        endif()
          set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
 +        # Two-register 0F output improves PE32 on the mixed Linux x86-64 build.
@@ -23,7 +33,7 @@ index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..1fa0169de6fce631a987ce9d6b2d6680
          set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
              APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-@@ -1310,6 +1317,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+@@ -1310,6 +1315,12 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
              "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
      endif()
      target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)

@@ -1,26 +1,134 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 1fa0169de6fce631a987ce9d6b2d668011662508..88e118cc4800f6a711ec169bd378e4ee2c74fb30 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1201,6 +1201,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     endif()
-     if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT AND NOT CAPSTONE_X86_ATT_DISABLE)
-         set(capstone_att_records ON)
-+        set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
-+        set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
-+            APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
-         target_compile_definitions(capstone_build_settings INTERFACE "$<$<CONFIG:Release>:X86_ATT_RECORD_OUTPUT>")
-     endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-@@ -1215,11 +1218,6 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_SIB_TRANSFERS>")
-         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
--        if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
--            set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
--            set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
--                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
--        endif()
-         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
-         # Two-register 0F output improves PE32 on the mixed Linux x86-64 build.
+diff --git a/arch/X86/X86PlainEvexOutput.c b/arch/X86/X86PlainEvexOutput.c
+index fb16836f5ead7a2151c72c0c913569382b1136a1..a19b6ec977207d12622d5e225077faf6484ac226 100644
+--- a/arch/X86/X86PlainEvexOutput.c
++++ b/arch/X86/X86PlainEvexOutput.c
+@@ -77,6 +77,8 @@ bool X86_writeAttEvexRegisters(cs_struct *handle, const uint8_t *code,
+ 				 size_t size, cs_insn *insn,
+ 				 uint16_t *insn_size)
+ {
++	if (code[3] & 0x10)
++		return X86_writeAttRoundedRegisters(code, insn, insn_size);
+ 	return writePlainEvexRegisters(handle, code, size, insn, insn_size, true);
+ }
+ #endif
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 573e2d278693be8e1f337e95be169694d90e2918..93f2d2ad3280ac96effd3396792aa21da202de68 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -81,6 +81,8 @@ X86_writeMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 		      const struct X86SimpleRegister regs[4][16]);
+ 
+ #ifdef X86_ATT_RECORD_OUTPUT
++CAPSTONE_INTERNAL bool X86_writeAttRoundedRegisters(const uint8_t *code, cs_insn *insn,
++						      uint16_t *length);
+ CAPSTONE_INTERNAL bool X86_writeAttEvexRegisters(cs_struct *handle, const uint8_t *code,
+ 		size_t size, cs_insn *insn, uint16_t *insn_size);
+ CAPSTONE_INTERNAL bool X86_writeATTPadding(const uint8_t *code, size_t size, cs_insn *insn,
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 7451b5dde27cc3d4b149033a2a67618bd67fe2f8..7999536de030f3efafcb2d3259a19005afd22e74 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -253,8 +253,8 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 
+ /* EVEX.b selects embedded rounding for these register-only packed operations.
+  * The caller has checked six bytes, register addressing and the EVEX.b bit. */
+-static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+-				  uint16_t *insn_size)
++static inline bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
++				  uint16_t *insn_size, bool att)
+ {
+ 	const unsigned index = X86_roundedRegisterRow(code);
+ 	if (!index)
+@@ -266,15 +266,31 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+ 				  ((~flags >> 3) & 15) |
+ 					  ((~(unsigned)code[3] & 8) << 1),
+ 				  (code[5] & 7) | ((rxb & 3) << 3) };
+-	writeVectorRegisters(code, insn, insn_size, &evex_rounded_rows[index],
+-			     4, 2, 0x40 | (w << 3) | rxb, 2, regs, 3);
+-	static const char suffix[][11] = { ", {rn-sae}", ", {rd-sae}",
+-					   ", {ru-sae}", ", {rz-sae}" };
+-	/* Three ZMM names and two separators take 16 bytes plus a digit
+-	 * for each two-digit register number. */
+-	const unsigned end =
+-		16 + (regs[0] >= 10) + (regs[1] >= 10) + (regs[2] >= 10);
+-	memcpy(insn->op_str + end, suffix[rc], sizeof(suffix[rc]));
++#ifdef X86_ATT_RECORD_OUTPUT
++	if (att) {
++		static const char modifiers[][11] = {
++			"{rn-sae}, ", "{rd-sae}, ", "{ru-sae}, ", "{rz-sae}, "
++		};
++		const size_t length = sizeof(modifiers[0]) - 1;
++		writeAttVectorRegistersAt(code, insn, insn_size, &evex_rounded_rows[index],
++					  4, 2, 0x40 | (w << 3) | rxb, 2, regs, 3,
++					  insn->op_str + length);
++		memcpy(insn->op_str, modifiers[rc], length);
++	} else
++#else
++	(void)att;
++#endif
++	{
++		writeVectorRegisters(code, insn, insn_size, &evex_rounded_rows[index],
++				     4, 2, 0x40 | (w << 3) | rxb, 2, regs, 3);
++		static const char suffix[][11] = { ", {rn-sae}", ", {rd-sae}",
++						   ", {ru-sae}", ", {rz-sae}" };
++		/* Three ZMM names and two separators take 16 bytes plus a digit
++		 * for each two-digit register number. */
++		const unsigned end =
++			16 + (regs[0] >= 10) + (regs[1] >= 10) + (regs[2] >= 10);
++		memcpy(insn->op_str + end, suffix[rc], sizeof(suffix[rc]));
++	}
+ 	if (insn->detail) {
+ 		static const x86_avx_rm modes[] = { X86_AVX_RM_RN,
+ 						    X86_AVX_RM_RD,
+@@ -286,7 +302,14 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+ 	return true;
+ }
+ 
+-#define X86_FIXED_ROUNDED writeRoundedRegisters
++#ifdef X86_ATT_RECORD_OUTPUT
++bool X86_writeAttRoundedRegisters(const uint8_t *code, cs_insn *insn, uint16_t *length)
++{
++	return writeRoundedRegisters(code, insn, length, true);
++}
++#endif
++
++#define X86_FIXED_ROUNDED(code, insn, length) writeRoundedRegisters(code, insn, length, false)
+ #define X86_FIXED_OUTPUT tryOutput64
+ #define X86_FIXED_WIDE true
+ #define X86_OUTPUT_MISS writeExtraOutput64
+diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
+index cb3e8fbeed8e0f2d6290fb1bfcd130f20f394f6c..c82ec46e35f3fe84a3a58e2213076186102c7725 100644
+--- a/arch/X86/X86VectorRegisterOutput.h
++++ b/arch/X86/X86VectorRegisterOutput.h
+@@ -151,13 +151,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ #ifdef X86_ATT_RECORD_OUTPUT
+ #include "X86UnsignedImmediate.h"
+ 
+-static inline bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
++static inline bool writeAttVectorRegistersAt(const uint8_t *code, cs_insn *insn,
+ 		uint16_t *insn_size, const struct VectorOutputRow *row,
+ 		unsigned prefix, unsigned ll, unsigned rex, unsigned first_ll,
+-		const unsigned *regs, unsigned reg_count)
++		const unsigned *regs, unsigned reg_count, char *out)
+ {
+ 	startVectorRegisters(code, insn, insn_size, row, prefix);
+-	char *out = insn->op_str;
+ 	if (row->immediate) {
+ 		*out++ = '$';
+ 		out = writeUnsignedImmediate(out, code[prefix + 2]);
+@@ -198,6 +197,15 @@ static inline bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	return true;
+ }
+ 
++static inline bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
++		uint16_t *insn_size, const struct VectorOutputRow *row,
++		unsigned prefix, unsigned ll, unsigned rex, unsigned first_ll,
++		const unsigned *regs, unsigned reg_count)
++{
++	return writeAttVectorRegistersAt(code, insn, insn_size, row, prefix, ll,
++					 rex, first_ll, regs, reg_count, insn->op_str);
++}
++
+ #endif
+ 
+ #endif

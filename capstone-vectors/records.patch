@@ -1,134 +1,118 @@
-diff --git a/arch/X86/X86PlainEvexOutput.c b/arch/X86/X86PlainEvexOutput.c
-index fb16836f5ead7a2151c72c0c913569382b1136a1..a19b6ec977207d12622d5e225077faf6484ac226 100644
---- a/arch/X86/X86PlainEvexOutput.c
-+++ b/arch/X86/X86PlainEvexOutput.c
-@@ -77,6 +77,8 @@ bool X86_writeAttEvexRegisters(cs_struct *handle, const uint8_t *code,
- 				 size_t size, cs_insn *insn,
- 				 uint16_t *insn_size)
- {
-+	if (code[3] & 0x10)
-+		return X86_writeAttRoundedRegisters(code, insn, insn_size);
- 	return writePlainEvexRegisters(handle, code, size, insn, insn_size, true);
- }
- #endif
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index 573e2d278693be8e1f337e95be169694d90e2918..93f2d2ad3280ac96effd3396792aa21da202de68 100644
+index 93f2d2ad3280ac96effd3396792aa21da202de68..66bc525b08ed32eb789a399c9d6f907bd070ab39 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
 @@ -81,6 +81,8 @@ X86_writeMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
  		      const struct X86SimpleRegister regs[4][16]);
  
  #ifdef X86_ATT_RECORD_OUTPUT
-+CAPSTONE_INTERNAL bool X86_writeAttRoundedRegisters(const uint8_t *code, cs_insn *insn,
-+						      uint16_t *length);
++CAPSTONE_INTERNAL bool X86_writeAttVectorClear(cs_struct *handle, const uint8_t *code,
++					       cs_insn *insn, uint16_t *insn_size);
+ CAPSTONE_INTERNAL bool X86_writeAttRoundedRegisters(const uint8_t *code, cs_insn *insn,
+ 						      uint16_t *length);
  CAPSTONE_INTERNAL bool X86_writeAttEvexRegisters(cs_struct *handle, const uint8_t *code,
- 		size_t size, cs_insn *insn, uint16_t *insn_size);
- CAPSTONE_INTERNAL bool X86_writeATTPadding(const uint8_t *code, size_t size, cs_insn *insn,
 diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 7451b5dde27cc3d4b149033a2a67618bd67fe2f8..7999536de030f3efafcb2d3259a19005afd22e74 100644
+index 7999536de030f3efafcb2d3259a19005afd22e74..d0e0c77081fb928e40f07c5d4b81324d0d029edb 100644
 --- a/arch/X86/X86Sse64Output.c
 +++ b/arch/X86/X86Sse64Output.c
-@@ -253,8 +253,8 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+@@ -93,37 +93,49 @@ static bool writeIndirect64(const uint8_t *code, size_t size, cs_insn *insn,
+ #define X86_FIXED_INDIRECT writeIndirect64
+ #endif
  
- /* EVEX.b selects embedded rounding for these register-only packed operations.
-  * The caller has checked six bytes, register addressing and the EVEX.b bit. */
--static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
--				  uint16_t *insn_size)
-+static inline bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
-+				  uint16_t *insn_size, bool att)
- {
- 	const unsigned index = X86_roundedRegisterRow(code);
- 	if (!index)
-@@ -266,15 +266,31 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
- 				  ((~flags >> 3) & 15) |
- 					  ((~(unsigned)code[3] & 8) << 1),
- 				  (code[5] & 7) | ((rxb & 3) << 3) };
--	writeVectorRegisters(code, insn, insn_size, &evex_rounded_rows[index],
--			     4, 2, 0x40 | (w << 3) | rxb, 2, regs, 3);
--	static const char suffix[][11] = { ", {rn-sae}", ", {rd-sae}",
--					   ", {ru-sae}", ", {rz-sae}" };
--	/* Three ZMM names and two separators take 16 bytes plus a digit
--	 * for each two-digit register number. */
--	const unsigned end =
--		16 + (regs[0] >= 10) + (regs[1] >= 10) + (regs[2] >= 10);
--	memcpy(insn->op_str + end, suffix[rc], sizeof(suffix[rc]));
-+#ifdef X86_ATT_RECORD_OUTPUT
-+	if (att) {
-+		static const char modifiers[][11] = {
-+			"{rn-sae}, ", "{rd-sae}, ", "{ru-sae}, ", "{rz-sae}, "
-+		};
-+		const size_t length = sizeof(modifiers[0]) - 1;
-+		writeAttVectorRegistersAt(code, insn, insn_size, &evex_rounded_rows[index],
-+					  4, 2, 0x40 | (w << 3) | rxb, 2, regs, 3,
-+					  insn->op_str + length);
-+		memcpy(insn->op_str, modifiers[rc], length);
-+	} else
-+#else
-+	(void)att;
-+#endif
-+	{
-+		writeVectorRegisters(code, insn, insn_size, &evex_rounded_rows[index],
-+				     4, 2, 0x40 | (w << 3) | rxb, 2, regs, 3);
-+		static const char suffix[][11] = { ", {rn-sae}", ", {rd-sae}",
-+						   ", {ru-sae}", ", {rz-sae}" };
-+		/* Three ZMM names and two separators take 16 bytes plus a digit
-+		 * for each two-digit register number. */
-+		const unsigned end =
-+			16 + (regs[0] >= 10) + (regs[1] >= 10) + (regs[2] >= 10);
-+		memcpy(insn->op_str + end, suffix[rc], sizeof(suffix[rc]));
++static inline bool writeVectorClear(cs_struct *handle, const uint8_t *code, cs_insn *insn,
++				    uint16_t *insn_size, bool wide)
++{
++	const bool all = (code[1] & 4) != 0;
++	insn->size = *insn_size = 3;
++	memcpy(insn->bytes, code, 3);
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	if (all)
++		memcpy(insn->mnemonic, "vzeroall", sizeof("vzeroall"));
++	else
++		memcpy(insn->mnemonic, "vzeroupper",
++		       sizeof("vzeroupper"));
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++	if (insn->detail) {
++		cs_detail *detail = insn->detail;
++		memset(detail, 0,
++		       offsetof(cs_detail, x86) + sizeof(cs_x86));
++		detail->x86.addr_size = wide ? 8 : 4;
++		detail->x86.rex = wide ? 0x40 : 0;
++		memcpy(detail->x86.opcode, code, 2);
++		X86_get_insn_id(handle, insn,
++				all ? X86_VZEROALL : X86_VZEROUPPER);
++	} else {
++		insn->id = all ? X86_INS_VZEROALL : X86_INS_VZEROUPPER;
 +	}
- 	if (insn->detail) {
- 		static const x86_avx_rm modes[] = { X86_AVX_RM_RN,
- 						    X86_AVX_RM_RD,
-@@ -286,7 +302,14 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
- 	return true;
- }
- 
--#define X86_FIXED_ROUNDED writeRoundedRegisters
++	return true;
++}
++
 +#ifdef X86_ATT_RECORD_OUTPUT
-+bool X86_writeAttRoundedRegisters(const uint8_t *code, cs_insn *insn, uint16_t *length)
++bool X86_writeAttVectorClear(cs_struct *handle, const uint8_t *code, cs_insn *insn,
++			     uint16_t *insn_size)
 +{
-+	return writeRoundedRegisters(code, insn, length, true);
++	return writeVectorClear(handle, code, insn, insn_size, handle->mode == CS_MODE_64);
 +}
 +#endif
 +
-+#define X86_FIXED_ROUNDED(code, insn, length) writeRoundedRegisters(code, insn, length, false)
- #define X86_FIXED_OUTPUT tryOutput64
- #define X86_FIXED_WIDE true
- #define X86_OUTPUT_MISS writeExtraOutput64
-diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
-index cb3e8fbeed8e0f2d6290fb1bfcd130f20f394f6c..c82ec46e35f3fe84a3a58e2213076186102c7725 100644
---- a/arch/X86/X86VectorRegisterOutput.h
-+++ b/arch/X86/X86VectorRegisterOutput.h
-@@ -151,13 +151,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
- #ifdef X86_ATT_RECORD_OUTPUT
- #include "X86UnsignedImmediate.h"
- 
--static inline bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
-+static inline bool writeAttVectorRegistersAt(const uint8_t *code, cs_insn *insn,
- 		uint16_t *insn_size, const struct VectorOutputRow *row,
- 		unsigned prefix, unsigned ll, unsigned rex, unsigned first_ll,
--		const unsigned *regs, unsigned reg_count)
-+		const unsigned *regs, unsigned reg_count, char *out)
+ /* Only the bare VEX2 opcode plan enters here. Packed base-relative
+  * loads and stores share their address and detail construction with SSE. */
+ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
+ 			      size_t size, cs_insn *insn, uint16_t *insn_size)
  {
- 	startVectorRegisters(code, insn, insn_size, row, prefix);
--	char *out = insn->op_str;
- 	if (row->immediate) {
- 		*out++ = '$';
- 		out = writeUnsignedImmediate(out, code[prefix + 2]);
-@@ -198,6 +197,15 @@ static inline bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
- 	return true;
- }
- 
-+static inline bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
-+		uint16_t *insn_size, const struct VectorOutputRow *row,
-+		unsigned prefix, unsigned ll, unsigned rex, unsigned first_ll,
-+		const unsigned *regs, unsigned reg_count)
-+{
-+	return writeAttVectorRegistersAt(code, insn, insn_size, row, prefix, ll,
-+					 rex, first_ll, regs, reg_count, insn->op_str);
-+}
-+
- #endif
- 
- #endif
+-	/* The bare vector clear instructions have no ModR/M or operands. */
+-	if (size >= 3 && code[2] == 0x77 && (code[1] & 0xfb) == 0xf8) {
+-		const bool all = (code[1] & 4) != 0;
+-		insn->size = *insn_size = 3;
+-		memcpy(insn->bytes, code, 3);
+-		memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+-		if (all)
+-			memcpy(insn->mnemonic, "vzeroall", sizeof("vzeroall"));
+-		else
+-			memcpy(insn->mnemonic, "vzeroupper",
+-			       sizeof("vzeroupper"));
+-		memset(insn->op_str, 0, sizeof(insn->op_str));
+-		if (insn->detail) {
+-			cs_detail *detail = insn->detail;
+-			memset(detail, 0,
+-			       offsetof(cs_detail, x86) + sizeof(cs_x86));
+-			detail->x86.addr_size = 8;
+-			detail->x86.rex = 0x40;
+-			memcpy(detail->x86.opcode, code, 2);
+-			X86_get_insn_id(handle, insn,
+-					all ? X86_VZEROALL : X86_VZEROUPPER);
+-		} else {
+-			insn->id = all ? X86_INS_VZEROALL : X86_INS_VZEROUPPER;
+-		}
+-		return true;
+-	}
++	if (size >= 3 && code[2] == 0x77 && (code[1] & 0xfb) == 0xf8)
++		return writeVectorClear(handle, code, insn, insn_size, true);
+ 	if (size >= 4 && (code[1] & 0x78) == 0x78 && code[3] < 0xc0) {
+ 		unsigned plan = vex64_packed_plans[code[1] & 7][code[2]];
+ 		const uint8_t rex =
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index c7b72b2a6a7320e57c09023c00eeb1a36f081856..f312e9e4902f26a8bf4aff5ab84bae5bb84cd3d5 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -356,7 +356,7 @@ bool X86_tryAttVexOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ {
+ 	const bool wide = handle->mode == CS_MODE_64;
+ 	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
+-	if (size < prefix + 2)
++	if (size < prefix + 1)
+ 		return false;
+ 	/* In 32-bit mode these rows use only low vector registers, with W clear. */
+ 	if (!wide && (prefix == 2 ? (code[1] & 0xc0) != 0xc0 :
+@@ -366,6 +366,11 @@ bool X86_tryAttVexOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 				       handle->syntax != CS_OPT_SYNTAX_ATT,
+ 				       X86_ATT_printInst))
+ 		return false;
++	/* VZEROUPPER and VZEROALL end at the VEX2 opcode, with no ModR/M. */
++	if (prefix == 2 && code[2] == 0x77 && (code[1] & 0xfb) == 0xf8)
++		return X86_writeAttVectorClear(handle, code, insn, insn_size);
++	if (size < prefix + 2)
++		return false;
+ 	if (code[prefix + 1] < 0xc0)
+ 		return X86_writeAttVexMemory(code, size, prefix, wide, insn, insn_size);
+ 	/* Both directions of VMOVDQA and VMOVDQU share these generated register

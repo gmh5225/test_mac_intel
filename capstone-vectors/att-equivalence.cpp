@@ -247,6 +247,12 @@ int main(int argc,char **argv) {
                             bytes[3]=0x10|(rc<<5)|((vn&16)?0:8);bytes[4]=op;bytes[5]=(ex&1)?0xfe:0xc1;bytes[6]=op^vn;
                             guarded(7);if(!vn&&!ex){guarded(6);guarded(5);bytes[3]|=1;guarded(7);bytes[3]^=0x80;guarded(7);}
                         }
+                for (unsigned prefix : {0xc4u, 0xc5u}) for (unsigned flags=0; flags<256; ++flags) {
+                    for (unsigned following : {0u, 0x24u, 0x77u, 0xc0u, 0xffu}) {
+                        bytes={}; bytes[0]=prefix; bytes[1]=flags; bytes[2]=0x77; bytes[3]=following; bytes[4]=0x77; bytes[5]=0xc1;
+                        for(unsigned length=0;length<=7;++length)guarded(length);
+                    }
+                }
                 if(munmap(mem,2*page))throw std::runtime_error("guard cleanup");
 
                 for(unsigned op=0;op<256;++op){
