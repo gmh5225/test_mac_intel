@@ -24,6 +24,9 @@ int main(void)
 		{ CS_OPT_TEXT, CS_OPT_ON }, { CS_OPT_TEXT, CS_OPT_OFF },
 		{ CS_OPT_MODE, CS_MODE_16 }, { CS_OPT_MODE, CS_MODE_32 },
 		{ CS_OPT_MODE, CS_MODE_64 },
+		{ CS_OPT_MODE, CS_MODE_32 | CS_MODE_X86_AMD },
+		{ CS_OPT_MODE, CS_MODE_64 | CS_MODE_X86_INTEL },
+		{ CS_OPT_MODE, CS_MODE_64 | CS_MODE_X86_INTEL | CS_MODE_X86_AMD },
 		{ CS_OPT_SYNTAX, CS_OPT_SYNTAX_DEFAULT },
 		{ CS_OPT_SYNTAX, CS_OPT_SYNTAX_INTEL },
 		{ CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT }, { CS_OPT_SYNTAX, CS_OPT_SYNTAX_MASM },
@@ -61,9 +64,8 @@ int main(void)
 						memset(&insn, 0, sizeof(insn));
 						memset(insn.bytes, (uint8_t)(i+j+s), sizeof(insn.bytes));
 						memset(&detail, 0, sizeof(detail));
-						insn.detail = &detail;
-						bool ok = fixed ? X86_disasmIterText(handle, &cursor, &size, &addr, &insn) :
-								  cs_disasm_iter(handle, &cursor, &size, &addr, &insn);
+						insn.detail = fixed ? &detail : NULL;
+						bool ok = cs_disasm_iter(handle, &cursor, &size, &addr, &insn);
 						uint64_t state[] = { ok, (uint64_t)(cursor-first), size, addr,
 								     cs_errno(handle), insn.detail != NULL };
 						insn.detail = NULL;

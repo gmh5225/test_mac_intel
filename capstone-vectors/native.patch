@@ -1,0 +1,59 @@
+diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
+index aad632b07caa2e793ae05e9a8e77ee718251bf52..ddb7b8418ad48300ef87670f4ce93c1f0d07f16c 100644
+--- a/arch/X86/X86ATTRegisterOutput.c
++++ b/arch/X86/X86ATTRegisterOutput.c
+@@ -5,9 +5,7 @@
+ #include <stdarg.h>
+ #endif
+ #include "../../cs_priv.h"
+-#ifdef __x86_64__
+ #include "../../utils.h"
+-#endif
+ #include "X86InstPrinterCommon.h"
+ 
+ #ifdef __ELF__
+@@ -58,12 +56,20 @@ void X86_ATT_appendAddress(SStream *stream, const char *format, uint64_t value)
+ 		SStream_concat_dec64(stream, value, false);
+ }
+ 
+-#ifdef __x86_64__
+ #ifdef __ELF__
+ __attribute__((section(".cs_x86_att_u8_text")))
+ #endif
++#ifdef __x86_64__
++void X86_ATT_appendU8(SStream *stream, const char *format, ...)
++{
++	va_list ap;
++	va_start(ap, format);
++	const unsigned value = va_arg(ap, unsigned);
++	va_end(ap);
++#else
+ void X86_ATT_appendU8(SStream *stream, const char *format, unsigned value)
+ {
++#endif
+ 	/* printU8Imm supplies the promoted unsigned byte and its original
+ 	 * format. Keep truncation, markup and custom output in SStream. */
+ 	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
+@@ -85,4 +91,3 @@ void X86_ATT_appendU8(SStream *stream, const char *format, unsigned value)
+ 	}
+ 	SStream_concat(stream, format, value);
+ }
+-#endif
+diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
+index 61bf5b777dbd45853db4e4537586a90b4043c301..ebcc9e25b21d7c7d4378f9b13f662ffada68b7de 100644
+--- a/arch/X86/X86InstPrinterCommon.h
++++ b/arch/X86/X86InstPrinterCommon.h
+@@ -18,11 +18,11 @@ CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
+ #ifdef __x86_64__
+ CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format,
+ 					     ...);
+-CAPSTONE_INTERNAL void X86_ATT_appendU8(SStream *stream, const char *format, unsigned value);
++CAPSTONE_INTERNAL void X86_ATT_appendU8(SStream *stream, const char *format, ...);
+ #else
+ CAPSTONE_INTERNAL void X86_ATT_appendAddress(SStream *stream, const char *format,
+ 					     uint64_t value);
+-#define X86_ATT_appendU8 SStream_concat
++CAPSTONE_INTERNAL void X86_ATT_appendU8(SStream *stream, const char *format, unsigned value);
+ #endif
+ #else
+ #define X86_ATT_appendRegister SStream_concat
