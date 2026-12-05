@@ -27,6 +27,7 @@ for h in (p/'native').iterdir():
     pc=rd(h/'public-records.json');pt=rd(h/'public-timings.json');assert len(pc)==9 and len(pt)==39 and all(x['entry']==x['records'] for x in pc.values())
     hosts[h.name]['public_records']=pc
     hosts[h.name]['family_guard']=guard
+    hosts[h.name]['public_guards']=rd(h/'public-guarded-inputs.json');assert hosts[h.name]['public_guards']=={'scan-vectors':1572864,'scan-all-ops':33030144}
     domain=rd(h/'riscv-domain.json');assert domain=={'entry':[11352864,2812704,6405120],'records':[11352864,2812704,6405120]};hosts[h.name]['riscv_domain']=domain
     for k,row in pt.items():
         for phase,v in paired.items():

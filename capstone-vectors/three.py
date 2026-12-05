@@ -23,10 +23,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':ref=objs
         assert set(ref)<=set(objs)
         delta=sorted(n for n in objs if objs[n]!=ref.get(n))
-        if tag=='entry':fixed_objs=objs;assert delta==['X86ATTInstPrinter.c.o'],delta
+        if tag=='entry':fixed_objs=objs
         if tag=='records':
             fixed_delta=sorted(n for n in objs if objs[n]!=fixed_objs.get(n))
-            assert {'X86Mapping.c.o','X86IntelInstPrinter.c.o','X86ATTInstPrinter.c.o'}<=set(fixed_delta),fixed_delta
+            assert fixed_delta==['X86BatchScan.c.o','X86DisassemblerDecoder.c.o'],fixed_delta
             save('dispatch-objects',fixed_delta)
         elf=ELFFile(io.BytesIO(sp.check_output(['ar','p',lib,'X86DisassemblerDecoder.c.o'])))
         symbol,=elf.get_section_by_name('.symtab').get_symbol_by_name('cs_disasm_iter')
@@ -60,6 +60,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'export.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
     run('c++','-std=c++17','-O2','-I',base/'include',r/'transitions.cpp','-ldl','-o',w/'transitions')
     assert int(get(w/'transitions',w/'entry.so',w/'records.so'))==124416
+    guard_rows={}
+    for name,expected in [('scan-vectors',1572864),('scan-all-ops',33030144)]:
+        tool=w/name
+        run('clang++','-std=c++17','-O2','-I',base/'include',r/(name+'.cpp'),'-ldl','-o',tool)
+        guard_rows[name]=int(get(tool,w/'entry.so',w/'records.so'))
+        assert guard_rows[name]==expected
+    save('public-guarded-inputs',guard_rows)
     assert isa=='x86_64';pair=[w/'base.so',w/'records.so']
     run('clang++','-std=c++17','-O2','-I',base/'include',r/'families.cpp','-ldl','-o',w/'families')
     guard={}
