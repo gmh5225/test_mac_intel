@@ -1,7 +1,7 @@
-name: Separate AT&T byte and address formatting cost from linked image layout on real PE32 SIMD and five other architectures
+name: Measure the final byte formatter and PE32 memory sources and isolate single-call effects from binary layout on real Windows and ELF code
 on:
   push:
-    branches: [codex/att-token-controls]
+    branches: [codex/att-u8-native]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-token-controls-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-u8-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
