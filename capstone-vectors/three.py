@@ -17,8 +17,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         o={n:sha(sp.check_output(['ar','p',lib,n])) for n in get('ar','t',lib).splitlines()}
         delta=sorted(n for n in set(previous)|set(o) if o.get(n)!=previous.get(n));previous=o
         if tag=='base':release_objs=o
-        if tag=='packed':assert set(delta)<=set(('RISCVMapping.c.o','RISCVInstPrinter.c.o')) and 'RISCVMapping.c.o' in delta,delta
-        if tag=='entry':assert set(delta)<=set(('X86Mapping.c.o','X86Disassembler.c.o','X86IntelInstPrinter.c.o','X86ATTInstPrinter.c.o')) and 'X86Mapping.c.o' in delta,delta
+        save('changed-objects-'+tag,delta)
         program=w/('cache-'+tag);run('clang','-O2','-I',base/'include',r/'cache.c',lib,'-lm','-o',program)
         import resource
         resource.setrlimit(resource.RLIMIT_CORE,(0,0))

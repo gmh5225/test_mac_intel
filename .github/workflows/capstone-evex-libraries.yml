@@ -1,7 +1,7 @@
-name: Qualify the isolated x86 and RISC-V old-cache fixes and the independent formatted iterator on 55 real workloads
+name: Validate x86 and RISC-V cache reuse and record all transitive printer objects alongside real iterator timings
 on:
   push:
-    branches: [codex/supported-old-cache]
+    branches: [codex/release-old-cache-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: supported-old-cache-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: release-old-cache-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
