@@ -23,6 +23,8 @@ def measure(b,kind):
         result[name]=row
     return result
 assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
+assert get('git','-C',r.parent,'hash-object',r/'records.c')==manifest['oracle']['driver']
+frozen=rd(r/'reference-records.json')[host+'/'+profile]
 w=Path(tempfile.mkdtemp());results={}
 try:
     cache=['-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
@@ -51,7 +53,7 @@ try:
             selected=any(Path(v['file']).name=='X86Vex32Output.c' for v in cmds)
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
-            if tag!='base':assert z==results['base'][shape]['records'],(shape,z,results['base'][shape]['records'])
+            assert z==frozen[shape],(shape,z,frozen[shape])
             import shlex
             signatures={}
             for filename in ('X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c'):
