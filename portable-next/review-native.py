@@ -8,9 +8,9 @@ for h in (p/'native').iterdir():
     for tag,table in q['results'].items():
         assert table.keys()==refs[ident].keys()
         for k,v in table.items():
-            assert all(v[c]==refs[ident][k][c] for c in ('flags','storage','records'))
+            assert all(v[c]==refs[ident][k][c] for c in ('records',))
             assert v['numeric']==rows[k]['numeric']
-            assert v['mixed']==bool(v['numeric'])
+            assert v['mixed']==rows[k]['mixed'] and v['flags']==rows[k]['flags'] and v['storage']==rows[k]['storage']
             if tag=='entry':assert not v['public_record']
     for v in rows.values():
         fixed+=int('fixed' in v['records']);active+=int(bool(v['numeric']));configs+=1

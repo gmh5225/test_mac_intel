@@ -1,7 +1,7 @@
-name: Exercise selected AT&T output and portable narrow operands on 31 Windows and Linux compiler and library shapes including DIET and no-AT&T
+name: Verify public and private x86 dispatch under 31 compiler, build, syntax and ABI configurations including Windows x86 and DIET
 on:
   push:
-    branches: [codex/att-record-configurations]
+    branches: [codex/integrated-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: att-record-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: integrated-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
