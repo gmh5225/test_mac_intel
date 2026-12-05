@@ -42,8 +42,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':base_objects=objects
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
         if tag in ('entry','records'):
-            g=w/'generator';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools/x86_simple_output.cpp',lib,'-lm','-o',g)
-            assert sp.check_output([g,'--legacy-packed-memory'])==(base/'arch/X86/X86GenLegacyPackedMemory.inc').read_bytes()
+            g=w/'generator';run('clang++','-std=c++17','-O2','-I',base/'include',base/'suite/synctools/x86_vector_output.cpp',lib,'-lm','-o',g)
+            assert sp.check_output([g,'--legacy-register-immediates'])==(base/'arch/X86/X86GenLegacyRegisterImmediates.inc').read_bytes()
         from group_probe import collect
         save('probe-'+tag,collect(tag,base,build,lib,r,w,data,meta))
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)

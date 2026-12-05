@@ -14,7 +14,7 @@ def add(name,key,h,blocks,a,b):
 for h in (p/'native').iterdir():
     q=rd(h/'complete.json');assert q['complete'] and q['source']==s and q['inputs']==frozen and rd(h/'cleanup.json')['removed']
     assert rd(h/'domain-results.json')==rd(p/'domains.json') and rd(h/'riscv-domain.json')['records']==[11352864,2812704,6405120]
-    ar={k:rd(h/('archive-'+k+'.json')) for k in s};assert ar['base']['archive']==ident['hosts'][q['isa']]['archives']['base']
+    ar={k:rd(h/('archive-'+k+'.json')) for k in s};assert all(ar[k]['archive']==digest for k,digest in rd(p/'expected-archives.json')[q['isa']].items())
     counts={k:rd(h/('probe-'+k+'.json')) for k in s}
     for a,b in [('base','entry'),('cursor','records')]:
         diff={k for k in ar[a]['objects'] if ar[a]['objects'][k]!=ar[b]['objects'][k]}
@@ -23,7 +23,7 @@ for h in (p/'native').iterdir():
         for k,v in first.items():
             small=k.startswith('libjpeg-pe32-sse2/')
             assert v['signature']==last[k]['signature'] and v['total']==last[k]['total']
-            expected=(1546 if small else 3) if '/intel/' in k and ('/private/' in k or a=='cursor') else 0
+            expected=(752 if small else 0) if '/intel/' in k and ('/private/' in k or a=='cursor') else 0
             assert v['full']-last[k]['full']==expected,(k,a,b,v['full'],last[k]['full'],expected)
     q['public_generic']={k:{row:t['full'] for row,t in v['census'].items() if '/capstone/' in row and row.endswith('/1')} for k,v in counts.items()}
     records=rd(h/'records.json');boundary=rd(h/'boundaries.json');assert all(records[k]==records['base'] and boundary[k]==boundary['base'] for k in s)

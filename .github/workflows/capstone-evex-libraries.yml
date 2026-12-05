@@ -1,7 +1,7 @@
-name: Measure the fixed i386 legacy SIMD address writer on real PE32, iced FastFormatter, AT&T and foreign readers
+name: Measure public and fixed-width PE32 shift and shuffle records against frozen iced on both native hosts
 on:
   push:
-    branches: [codex/pe32-packed-specialization]
+    branches: [codex/pe32-inline-shifts]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-packed-specialization-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-inline-shifts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
