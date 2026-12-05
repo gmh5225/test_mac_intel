@@ -17,11 +17,12 @@ for h in (p/'native').iterdir():
             assert bool(b['direct'])==(n and tag!='base')
             if b['direct']:
                 tables[tag]=b['table_hash']
-                assert 'legacy-packed-memory' in tables[tag] and ('legacy-register-immediates' in tables[tag])==(tag=='shift')
+                assert list(tables[tag])==['legacy-packed-memory']
             ar=b['darwin'] or b['archive'];old=base['darwin'] or base['archive']
-            dif=[k for k in base['signatures'] if b['signatures'][k]!=base['signatures'][k]]
+            assert base['signatures'].keys()<=b['signatures'].keys()
+            dif=[k for k,v in b['signatures'].items() if base['signatures'].get(k)!=v]
             if b['direct']:
-                assert set(dif)=={'X86MemoryFallback32.c','X86VectorFallback64.c'},(key,dif)
+                assert set(dif)==({'X86MemoryFallback32.c'} | ({'X86I386PackedMemory.c'} if tag=='shift' else set())),(key,dif)
             elif dif or (ar and old!=ar):
                 inactive[key+'/'+tag]=dict(objects=dif,archive_changed=old!=ar)
             deltas[tag]=dif

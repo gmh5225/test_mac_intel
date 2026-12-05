@@ -49,7 +49,8 @@ int main(void)
     unsigned count = 0, accepted = 0, supported = 0;
     for (unsigned syntax = 0; syntax < 2; ++syntax) {
         cs_err err = cs_option(handle, CS_OPT_SYNTAX, syntax ? CS_OPT_SYNTAX_ATT : CS_OPT_SYNTAX_INTEL);
-        if (err == CS_ERR_X86_ATT && syntax)
+        if (syntax && (err == CS_ERR_X86_ATT ||
+                       (err == CS_ERR_DIET && cs_support(CS_SUPPORT_DIET))))
             continue;
         if (err != CS_ERR_OK)
             return 4;

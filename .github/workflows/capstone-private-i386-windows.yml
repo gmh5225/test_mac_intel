@@ -1,7 +1,7 @@
-name: Verify synchronized PE32 SSE2 rows, old caches and truncation under 31 Capstone build configurations
+name: Verify isolated i386 memory decoding and cache behavior in all 31 Capstone configurations
 on:
   push:
-    branches: [codex/pe32-packed-configs]
+    branches: [codex/linkage-configurations]
 permissions:
   contents: read
 jobs:
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: pe32-packed-configs-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: linkage-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
