@@ -50,6 +50,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/x86_encoding_accuracy.c',lib,'-lm','-o',exe)
             run(exe)
         if tag=='records':
+            instrumented=w/'dialect-records.so'
+            run('clang','-shared','-fPIC','-O2','-I',base/'include',r/'att-counter.c','-Wl,--wrap=X86_tryAttScalarOutput','-Wl,--wrap=X86_tryAttVexOutput','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',instrumented)
+            probe=w/'dialect-domain'
+            run('clang++','-std=c++17','-O2','-I',base/'include',r/'att-equivalence.cpp','-ldl','-o',probe)
+            evidence={}
+            for name in ('domain','putty-32-0.85','jpeg-avx2-i386','libmvec-amd64'):
+                params=[] if name=='domain' else list(cases[name+'/0'][1:])
+                row=list(map(int,get(probe,w/'packed.so',instrumented,*params).split()))
+                assert len(row)==6 and row[0]>=row[1]>0 and row[2]>=row[3]>0 and row[4]>=row[5],row
+                if name=='domain':assert row[0]>30000000 and row[5]>1000,row
+                evidence[name]=row;save('dialect-domain',evidence)
             import runpy
             src=base/'arch/RISCV';generate=runpy.run_path(str(base/'suite/synctools/alias_pattern_rows.py'))['expanded_riscv_aliases']
             assert generate(src)==(src/'RISCVGenExpandedAlias.inc').read_text()
