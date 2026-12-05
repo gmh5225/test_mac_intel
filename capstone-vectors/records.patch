@@ -1,144 +1,122 @@
-diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index ac695c796ed212f62887da94989bb5f7208d0f40..456a13b434d56bb23b19de5de4ac5b4a08f9e5cf 100644
---- a/arch/X86/X86ATTInstPrinter.c
-+++ b/arch/X86/X86ATTInstPrinter.c
-@@ -278,9 +278,9 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 			}
- 		} else {
- 			if (imm > HEX_THRESHOLD)
--				SStream_concat(O, "$0x%" PRIx64, imm);
-+				X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
- 			else
--				SStream_concat(O, "$%" PRIu64, imm);
-+				X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
- 		}
- 	}
- }
-@@ -570,9 +570,9 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
- 					imm);
- 		} else {
- 			if (imm > HEX_THRESHOLD)
--				SStream_concat(O, "0x%" PRIx64, imm);
-+				X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
- 			else
--				SStream_concat(O, "%" PRIu64, imm);
-+				X86_ATT_appendUnsigned(O, "%" PRIu64, imm);
- 		}
- 	}
- 
-@@ -640,12 +640,12 @@ static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
- 			MCOperand_getImm(Op), MI->imm_size);
- 
- 		if (imm < 0) {
--			SStream_concat(O, "0x%" PRIx64, imm);
-+			X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
- 		} else {
- 			if (imm > HEX_THRESHOLD)
--				SStream_concat(O, "0x%" PRIx64, imm);
-+				X86_ATT_appendUnsigned(O, "0x%" PRIx64, imm);
- 			else
--				SStream_concat(O, "%" PRIu64, imm);
-+				X86_ATT_appendUnsigned(O, "%" PRIu64, imm);
- 		}
- 		if (detail_is_set(MI)) {
- 			MI->flat_insn->detail->x86
-@@ -718,9 +718,9 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 		default:
- 			if (imm >= 0) {
- 				if (imm > HEX_THRESHOLD)
--					SStream_concat(O, "$0x%" PRIx64, imm);
-+					X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
- 				else
--					SStream_concat(O, "$%" PRIu64, imm);
-+					X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
- 			} else {
- 				if (MI->csh->imm_unsigned) {
- 					// the mask is for display only: the value
-@@ -765,9 +765,9 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- 			// do not print number in negative form
- 			// Use unsigned comparison to handle values >= 2^63 correctly
- 			if ((uint64_t)imm > HEX_THRESHOLD)
--				SStream_concat(O, "$0x%" PRIx64, imm);
-+				X86_ATT_appendUnsigned(O, "$0x%" PRIx64, imm);
- 			else
--				SStream_concat(O, "$%" PRIu64, imm);
-+				X86_ATT_appendUnsigned(O, "$%" PRIu64, imm);
- 			break;
- 
- 		case X86_INS_IN:
-@@ -943,10 +943,10 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
- 							       DispVal);
- 				} else {
- 					if (DispVal > HEX_THRESHOLD)
--						SStream_concat(O, "0x%" PRIx64,
-+						X86_ATT_appendUnsigned(O, "0x%" PRIx64,
- 							       DispVal);
- 					else
--						SStream_concat(O, "%" PRIu64,
-+						X86_ATT_appendUnsigned(O, "%" PRIu64,
- 							       DispVal);
- 				}
- 			}
-diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
-index 2743b6f95259a81943191e6cc92b0cf510510cf2..edd3f04f57c4d603eeab15f45b8e28bde8b68399 100644
---- a/arch/X86/X86ATTRegisterOutput.c
-+++ b/arch/X86/X86ATTRegisterOutput.c
-@@ -3,6 +3,8 @@
- 
- #include "../../cs_priv.h"
- #include "X86InstPrinterCommon.h"
-+#include "../../utils.h"
-+#include "X86UnsignedImmediate.h"
- 
- #ifdef __ELF__
- __attribute__((section(".cs_x86_att_register_text")))
-@@ -27,3 +29,30 @@ void X86_ATT_appendRegister(SStream *stream, const char *format, const char *nam
- 	}
- 	SStream_concat(stream, format, name);
- }
-+
-+#ifdef __ELF__
-+__attribute__((section(".cs_x86_att_number_text")))
-+#endif
-+void X86_ATT_formatUnsigned(SStream *stream, const char *format, ...)
-+{
-+	va_list args;
-+	va_start(args, format);
-+	uint64_t value = va_arg(args, uint64_t);
-+	va_end(args);
-+#if HEX_THRESHOLD == 9
-+	/* Callers select the same decimal or hex spelling used by the custom
-+	 * formatter. Leave partial writes and markup boundaries to the stream. */
-+	if (cs_vsnprintf == cs_default_vsnprintf && !stream->is_closed &&
-+	    !(stream->markup_stream && stream->prefixed_by_markup) &&
-+	    stream->index <= sizeof(stream->buffer) - sizeof("$0xffffffffffffffff")) {
-+		char *out = stream->buffer + stream->index;
-+		if (format[0] == '$')
-+			*out++ = '$';
-+		out = writeUnsignedImmediate(out, value);
-+		*out = '\0';
-+		stream->index = (size_t)(out - stream->buffer);
-+		return;
+diff --git a/arch/X86/X86ImmediateOutput.c b/arch/X86/X86ImmediateOutput.c
+index 45de9b87660f33a46180797cc84363ebe4d95e97..52ea718933a844fd17fbd99911543e5690143fb2 100644
+--- a/arch/X86/X86ImmediateOutput.c
++++ b/arch/X86/X86ImmediateOutput.c
+@@ -55,7 +55,7 @@ static void writeRegisterImmediate(cs_insn *insn,
+ 				   const struct X86SimpleRegister *reg,
+ 				   const uint8_t *code, uint8_t rex,
+ 				   uint8_t modrm, uint8_t opcode,
+-				   uint16_t *insn_size)
++				   uint16_t *insn_size, bool att)
+ {
+ 	const unsigned offset = 2 + (rex != 0);
+ 	const bool shift = opcode == 0xc1;
+@@ -82,13 +82,23 @@ static void writeRegisterImmediate(cs_insn *insn,
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+-	memcpy(insn->op_str, reg->name, sizeof(reg->name));
+-	char *out = insn->op_str + reg->length;
+-	memcpy(out, ", ", 2);
+-	out += 2;
++	char *out = insn->op_str;
++	if (att) {
++		insn->mnemonic[strlen(row->mnemonic)] = wide ? 'q' : 'l';
++		*out++ = '$';
++	} else {
++		memcpy(out, reg->name, sizeof(reg->name));
++		out += reg->length;
++		memcpy(out, ", ", 2);
++		out += 2;
 +	}
-+#endif
-+	SStream_concat(stream, format, value);
-+}
-diff --git a/arch/X86/X86InstPrinterCommon.h b/arch/X86/X86InstPrinterCommon.h
-index 8906083978c8cca22640085568ac2fdb6a7b6b12..03697d1a0798a592fd46e28776a416d15aaab46d 100644
---- a/arch/X86/X86InstPrinterCommon.h
-+++ b/arch/X86/X86InstPrinterCommon.h
-@@ -13,8 +13,14 @@
- CAPSTONE_INTERNAL void X86_ATT_appendRegister(SStream *stream,
- 					      const char *format,
- 					      const char *name);
-+/* Keep numeric format calls on the same ABI as SStream_concat. */
-+CAPSTONE_INTERNAL void X86_ATT_formatUnsigned(SStream *stream,
-+					      const char *format, ...);
-+#define X86_ATT_appendUnsigned(stream, format, value) \
-+	X86_ATT_formatUnsigned((stream), (format), (uint64_t)(value))
- #else
- #define X86_ATT_appendRegister SStream_concat
-+#define X86_ATT_appendUnsigned SStream_concat
- #endif
+ 	if (negative)
+ 		*out++ = '-';
+-	writeUnsignedImmediate(out, value);
++	out = writeUnsignedImmediate(out, value);
++	if (att) {
++		memcpy(out, ", %", 3);
++		memcpy(out + 3, reg->name, reg->length);
++	}
+ 	if (insn->detail) {
+ 		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
+ 				      reg->reg, 0);
+@@ -101,9 +111,25 @@ static void writeRegisterImmediate(cs_insn *insn,
+ 			x->operands[1].access = 0;
+ 		x->encoding.imm_offset = (uint8_t)offset;
+ 		x->encoding.imm_size = (uint8_t)imm_size;
++		if (att) {
++			cs_x86_op dst = x->operands[0];
++			x->operands[0] = x->operands[1];
++			x->operands[1] = dst;
++		}
+ 	}
+ }
  
- static inline uint64_t X86_relativeBranchTarget(cs_mode mode, uint64_t address,
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++void X86_writeAttGroupImmediate(const uint8_t *code, cs_insn *insn,
++		uint16_t *length, uint8_t rex, const struct X86SimpleOutput *row,
++		const struct X86SimpleRegister *reg)
++{
++	const unsigned lead = rex != 0;
++	writeRegisterImmediate(insn, row, reg, code, rex, code[lead + 1],
++			       code[lead], length, true);
++}
++#endif
++
+ void X86_writeImmediateOutput(const uint8_t *code, cs_insn *insn,
+ 			      uint16_t *insn_size, uint8_t rex,
+ 			      const struct X86SimpleOutput *row,
+@@ -118,7 +144,7 @@ void X86_writeImmediateOutput(const uint8_t *code, cs_insn *insn,
+ 					       1 + (rex != 0), 4, insn_size);
+ 	else
+ 		writeRegisterImmediate(insn, row, reg, code, rex,
+-				       code[1 + (rex != 0)], opcode, insn_size);
++				       code[1 + (rex != 0)], opcode, insn_size, false);
+ }
+ #endif
+ #endif
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 81eb90a7a85c7f4ddb00eb7b0ee631d0c86db357..a28339c182bd1abe94cd56e335f0daff7ea8fd1d 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -80,6 +80,11 @@ X86_writeMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 		      uint16_t *insn_size, const struct X86SimpleOutput *row,
+ 		      const struct X86SimpleRegister regs[4][16]);
+ 
++#ifdef CAPSTONE_X86_MIXED_ITERATOR
++CAPSTONE_INTERNAL void X86_writeAttGroupImmediate(const uint8_t *code,
++		cs_insn *insn, uint16_t *length, uint8_t rex,
++		const struct X86SimpleOutput *row, const struct X86SimpleRegister *reg);
++#endif
+ CAPSTONE_INTERNAL void X86_writeImmediateOutput(
+ 	const uint8_t *code, cs_insn *insn, uint16_t *insn_size, uint8_t rex,
+ 	const struct X86SimpleOutput *row, const struct X86SimpleRegister *reg);
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 82b81702b9682fb9487631b347f36b0fdd6bd2fe..7f773da4135a7e642f2b78a2cb5a3fedf32828b7 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -150,7 +150,9 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			((opcode < 0x40 && (opcode & 7) < 4) ||
+ 			 (opcode & 0xfc) == 0x88 || opcode == 0x8d ||
+ 			 (opcode & 0xfe) == 0x84);
+-		if (plan >= X86_PLAN_PUSH_IMMEDIATE || !(branch || fixed || pair || memory) ||
++		const bool group_imm = plan == X86_PLAN_GROUP1_IMMEDIATE && !escaped;
++		if ((!group_imm && (plan >= X86_PLAN_PUSH_IMMEDIATE ||
++				    !(branch || fixed || pair || memory))) ||
+ 		    X86_OUTPUT_UNSUPPORTED_FOR(handle,
+ 				!wide && handle->mode != CS_MODE_32,
+ 				handle->syntax != CS_OPT_SYNTAX_ATT,
+@@ -209,8 +211,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 						    (modrm & 7)];
+ 		}
+ #undef X86_SCALAR_IMMEDIATE_ROW
++#ifdef X86_ATT_SCALAR_IMPL
++		X86_writeAttGroupImmediate(code, insn, insn_size, rex,
++					   &x86_simple_outputs[row], reg);
++#else
+ 		X86_writeImmediateOutput(code, insn, insn_size, rex,
+ 					 &x86_simple_outputs[row], reg);
++#endif
+ 		return true;
+ 	}
+ 	const struct X86SimpleOutput *row = &x86_simple_outputs[plan >> 2];
