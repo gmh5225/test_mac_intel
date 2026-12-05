@@ -1,28 +1,32 @@
 {
-  "aarch64": {
-    "base": [],
-    "fixed": [
-      "X86Mapping.c.o",
-      "X86ATTInstPrinter.c.o",
-      "X86IntelInstPrinter.c.o"
-    ],
-    "selected": [
-      "X86Mapping.c.o",
-      "X86ATTInstPrinter.c.o",
-      "X86IntelInstPrinter.c.o"
-    ]
-  },
   "x86_64": {
     "base": [],
     "fixed": [
-      "X86Mapping.c.o",
-      "X86ATTInstPrinter.c.o",
-      "X86IntelInstPrinter.c.o"
+      "RISCVMapping.c.o",
+      "RISCVInstPrinter.c.o"
     ],
     "selected": [
+      "RISCVMapping.c.o",
+      "RISCVInstPrinter.c.o",
       "X86Mapping.c.o",
       "X86ATTInstPrinter.c.o",
-      "X86IntelInstPrinter.c.o"
+      "X86IntelInstPrinter.c.o",
+      "X86Disassembler.c.o"
+    ]
+  },
+  "aarch64": {
+    "base": [],
+    "fixed": [
+      "RISCVMapping.c.o",
+      "RISCVInstPrinter.c.o"
+    ],
+    "selected": [
+      "RISCVMapping.c.o",
+      "RISCVInstPrinter.c.o",
+      "X86Mapping.c.o",
+      "X86ATTInstPrinter.c.o",
+      "X86IntelInstPrinter.c.o",
+      "X86Disassembler.c.o"
     ]
   }
 }
