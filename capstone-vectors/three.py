@@ -17,9 +17,23 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         o={n:sha(sp.check_output(['ar','p',lib,n])) for n in get('ar','t',lib).splitlines()}
         delta=sorted(n for n in set(previous)|set(o) if o.get(n)!=previous.get(n));previous=o
         if tag=='base':release_objs=o
-        if tag=='records':
-            if platform.machine()=='x86_64':assert not delta,delta
-            else:assert {'cs.c.o','X86DisassemblerDecoder.c.o','X86OutputIterator.c.o'}<=set(delta),delta
+        if tag=='packed':assert set(delta)<=set(('RISCVMapping.c.o','RISCVInstPrinter.c.o')) and 'RISCVMapping.c.o' in delta,delta
+        if tag=='entry':assert delta==['RISCVMapping.c.o'],delta
+        program=w/('cache-'+tag);run('clang','-O2','-I',base/'include',r/'cache.c',lib,'-lm','-o',program)
+        import resource
+        resource.setrlimit(resource.RLIMIT_CORE,(0,0))
+        checks={}
+        if tag=='base':
+            for case in ('rv64','x86-32-att'):
+                test=sp.run([program,case,'example'],capture_output=True);assert test.returncode<0,(case,test.returncode,test.stderr)
+                checks[case]=test.returncode
+        else:
+            archs=['rv'+width+order+detail for width in ('32','64') for order in ('','-be') for detail in ('','-real','-uncomp')]
+            if tag=='records':archs += ['x86-'+width+'-'+dialect for width in ('32','64') for dialect in ('intel','att')]
+            for case in archs:
+                values=list(map(int,get(program,case,'domain').split()));assert values[0]==131073 and values[1]>1000,values
+                checks[case]=values
+        save('old-cache-'+tag,checks)
         save('release-map-objects-'+tag,{s:o[s]==release_objs[s] for s in ('ARMMapping.c.o','PPCMapping.c.o','X86Mapping.c.o')})
         target=w/('att-'+tag);run('clang++',w/'att.o',lib,ice_lib,*flags,'-o',target)
         import shutil,shlex
