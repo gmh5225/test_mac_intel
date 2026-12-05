@@ -1,23 +1,17 @@
 {
   "checkout": "2c5d25b2f08853c47ae2a15edc091e7cf021d725",
   "stages": {
-    "base": {
-      "tree": "7d5125e44fc0b6c21117a3885af4f973bc5169c0",
-      "commit": "d5f438b3ea0b313ead2b339bacf0ee22dea8d8b4",
-      "from_tree": "49eb36e773f38048721267452fd094df56539aa3",
-      "sha256": "1a1b2a14c2b4b37ccfd0d95904bd6d8f420e3392be6d75e664b151478ee13f6f"
-    },
     "byte": {
       "tree": "5f14760e66f7b2e51b2b7b4a20262335c7c9f8f3",
       "commit": "26817cb1d722506a8346a1f2ab5f81d0f3a39eee",
-      "from_tree": "7d5125e44fc0b6c21117a3885af4f973bc5169c0",
-      "sha256": "f9ea7a5141dc76b87565c750225f959641abdc01c86d0de1bec6119c0f23f998"
+      "from_tree": "49eb36e773f38048721267452fd094df56539aa3",
+      "sha256": "44718530992dbf0feb09bf0cfa694e5e07047183ecac64ed97b881b81c54909d"
     },
-    "both": {
-      "tree": "51e6736d39b7d6854e73980e4407f0795c986563",
-      "commit": "13e553fde4010037f89485d48a7f3a43f5ff97c1",
+    "typed": {
+      "tree": "e7206a7caacc4bfaace096154ff691c90003eb5a",
+      "commit": "9a2aae252b171623113d843e5123a9ed1eaf34ef",
       "from_tree": "5f14760e66f7b2e51b2b7b4a20262335c7c9f8f3",
-      "sha256": "053dea6fef62e9c92709d72634b79a7721f2976154cce72ee15a9e018e0f4681"
+      "sha256": "086b6d94ada022b5268dafb9ef11b247040ba1215412f43e154115699d9455e1"
     }
   },
   "oracle": {

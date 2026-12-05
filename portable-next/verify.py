@@ -101,7 +101,7 @@ try:
             mixed=bool(carries('-DCAPSTONE_X86_MIXED_ITERATOR'))
             assert not mixed or (linux and profile=='clang' and shape=='mixed-static'),(tag,shape,mixed,numeric)
             image=sha((b/'libcapstone.a').read_bytes()) if kind=='static' and os.name!='nt' and config=='Release' else None
-            native_byte=tag!='base' and scope
+            native_byte=scope
             states=0
             if native_byte:
                 exe=w/'stream-check'
