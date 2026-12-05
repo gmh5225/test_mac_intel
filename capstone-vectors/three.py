@@ -1,48 +1,52 @@
 from pathlib import Path
-from public_clients import link
-from public_samples import check_public
-import hashlib,json,platform,subprocess as sp
-def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
-    rd=lambda f:json.loads(f.read_bytes());sha=lambda b:hashlib.sha256(b).hexdigest()
-    def get(*a):return sp.check_output(a,text=True).strip()
-    def run(*a):sp.run(a,check=True)
-    spec=rd(r/'source.json');images={};previous={};known=rd(r/'known-images.json')
-    run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/'att-driver.cpp','-o',w/'att.o')
-    for tag,node in spec.items():
-        assert get('git','-C',base,'write-tree')==node['from_tree']
-        if node['sha256']!=sha(b''):
-            patch=r/(tag+'.patch');assert sha(patch.read_bytes())==node['sha256'];run('git','-C',base,'apply','--index',patch)
-            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        assert get('git','-C',base,'write-tree')==node['tree']
-        o={n:sha(sp.check_output(['ar','p',lib,n])) for n in get('ar','t',lib).splitlines()}
-        delta=sorted(n for n in set(previous)|set(o) if o.get(n)!=previous.get(n));previous=o
-        if tag=='base':release_objs=o
-        save('changed-objects-'+tag,delta)
-        save('release-map-objects-'+tag,{s:o[s]==release_objs[s] for s in ('ARMMapping.c.o','PPCMapping.c.o','X86Mapping.c.o')})
-        target=w/('att-'+tag);run('clang++',w/'att.o',lib,ice_lib,*flags,'-o',target)
-        import shutil,shlex
-        shutil.copy2(target,w/(target.name+'-copy'))
-        link(r,w,base,lib,flags,tag,save)
-        images[tag]=dict(archive=sha(lib.read_bytes()),api=sha((w/('api-'+tag)).read_bytes()),objects_changed=delta)
-        if tag in known and platform.machine()=='x86_64':assert all(images[tag][k]==v for k,v in known[tag].items()),(tag,images[tag],known[tag])
-        run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-        if tag!='base':
-            run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_HAS_RISCV','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',w/'cache-views')
-            run(w/'cache-views')
-        if tag in ('entry','records'):
-            exe=w/'live-formatter'
-            run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/x86_encoding_accuracy.c',lib,'-lm','-o',exe)
-            run(exe)
-        if tag=='records':
-            import runpy
-            src=base/'arch/RISCV';generate=runpy.run_path(str(base/'suite/synctools/alias_pattern_rows.py'))['expanded_riscv_aliases']
-            assert generate(src)==(src/'RISCVGenExpandedAlias.inc').read_text()
-    run('clang++','-std=c++17','-O2','-I',base/'include',r/'callback.cpp','-ldl','-o',w/'callback')
-    for a,b in [('base','packed'),('entry','records')]:
-        trace=json.loads(get(w/'callback',w/(a+'.so'),w/(b+'.so')));assert trace['cases']==396 and trace['callbacks']>0
-        save('abi-hooks-'+b,trace)
-    check_public(r,w,base,cases,save,platform.machine())
-    from att_programs import check_att
-    check_att(r,w,cases,spec,save)
-    save('complete',dict(complete=True,source=spec,images=images))
+from collections import defaultdict
+from elftools.elf.elffile import ELFFile
+from profile_corpus import deb_binary
+import hashlib,io,json,os,re,subprocess as sp
 
+def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
+    rd=lambda f:json.loads(f.read_bytes())
+    sha=lambda b:hashlib.sha256(b).hexdigest()
+    def get(*args):return sp.check_output(args,text=True).strip()
+    def run(*args):sp.run(args,check=True)
+    spec=rd(r/'source.json');ref=rd(r/'previous-inputs.json');inputs={};data={};domains={};stats={}
+    for q in rd(r/'training.json'):
+        arch=q['arch']
+        if arch not in ('arm','arm64','riscv64','ppc64el') or arch in data:continue
+        archive=w/(arch+'.deb');run('curl','-fsSL','--retry','4','--retry-all-errors','--max-time','160',q['url'],'-o',archive);assert sha(archive.read_bytes())==q['package_sha256']==ref[arch]['package']
+        code=deb_binary(archive,'ls');sec=ELFFile(io.BytesIO(code)).get_section_by_name('.text');buf=sec.data();assert sha(buf)==ref[arch]['text'] and sha(code)==ref[arch]['binary']
+        target=w/(arch+'.text');target.write_bytes(buf);data[arch]=('aarch64' if arch=='arm64' else arch,target,sec['sh_addr']);inputs[arch]=sha(buf);archive.unlink()
+    for name in ('putty-32-0.85','putty-64-0.85','jpeg-avx2-i386'):
+        _,f,index,bits=cases[name+'/0'];addr,={int(line.split()[2])-int(line.split()[0]) for line in index.read_text().splitlines()};data[name]=('i386' if bits=='32' else 'amd64',f,addr);inputs[name]=sha(f.read_bytes())
+    assert len(data)==7
+    f=w/'public-cost.cpp';s=(r/'public-only.cpp').read_text();a='  for (unsigned rep';assert s.count(a)==1;s=s.replace('#include <chrono>','#include <chrono>\n#include <valgrind/callgrind.h>').replace(a,'  CALLGRIND_ZERO_STATS;\n'+a);a='  const uint64_t cpu_ns';s=s.replace(a,'  CALLGRIND_DUMP_STATS_AT("public record interval");\n'+a);f.write_text(s)
+    for tag,v in spec.items():
+        patch=r/(tag+'.patch');assert sha(patch.read_bytes())==v['sha256'] and get('git','-C',base,'write-tree')==v['from_tree'];run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==v['tree']
+        run('cmake','--build',build,'--parallel','4','--target','capstone_static');exe=w/'public-cost';run('clang++','-O3','-std=c++17','-I',base/'include',f,lib,*flags,'-o',exe)
+        for key,(arch,path,address) in data.items():
+            modes=(0,) if key.startswith(('putty','jpeg')) else (0,1)
+            for mode in modes:
+                desc=key+'/'+str(mode);args=[exe,arch,path,str(mode),'1',str(address)];native=list(map(int,get(*args).split()))
+                dump=w/'route-cost';log=w/'valgrind.log';actual=list(map(int,get('valgrind','--quiet','--tool=callgrind','--instr-atstart=yes','--callgrind-out-file='+str(dump),'--log-file='+str(log),*args).split()))
+                assert len(actual)==6 and actual[2:]==native[2:];domains.setdefault(desc,actual[2:]);assert domains[desc]==actual[2:]
+                pf,=[a for a in w.glob('route-cost.*') if 'public record interval' in a.read_text()[:4000]];lines=pf.read_text().splitlines()
+                total=int(next(line.split()[1] for line in lines if line.startswith('totals:')));cost=defaultdict(int);names={};cur='';arc=False;pos=1
+                for line in lines:
+                    if line.startswith('positions:'):pos=len(line.split())-1
+                    if line.startswith(('fn=','cfn=')):
+                        n=line.split('=',1)[1];m1=re.fullmatch(r'\((\d+)\)(?: (.+))?',n)
+                        if m1:
+                            n=m1[1]
+                            if m1[2]:names[n]=m1[2]
+                        if line.startswith('fn='):cur=n
+                    elif line.startswith(('calls=','jump=','jcnd=')):arc=True
+                    elif re.match(r'^[0-9*+-]',line):
+                        cells=line.split()
+                        if not arc and len(cells)>pos:cost[cur]+=int(cells[pos])
+                        arc=False
+                assert sum(cost.values())==total>0
+                selected=sorted(([n,names.get(k,k).replace(str(w),'<build>')] for k,n in cost.items()),reverse=True)
+                stats[desc+'/'+tag]=dict(guest=total,per_record=round(total/(actual[2]+actual[3]),3),top=selected[:25],routes={name:n for n,name in selected if name in ('cs_disasm_iter','cs_decode_full_insn','X86_decodeSelectedFormat','X86_readPackedScanRecord')})
+                save('profile',stats);dump.unlink();pf.unlink()
+    assert len(stats)==44
+    save('complete',dict(complete=True,source=spec,inputs=inputs,domains=domains))
