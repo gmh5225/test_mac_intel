@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 724cfb882cba1228c99f0835db15f8ca52edd2c7..2634ccebf8571fa034052be174e48d1d7c300cb7 100644
+index f1ac7143ecd3fabe6fe8ac44229095568b91343a..0ad724fce5efbbbeaef4e72755049a5e52fa1d18 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1218,6 +1218,14 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1220,6 +1220,14 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
          endif()
          set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
@@ -17,7 +17,7 @@ index 724cfb882cba1228c99f0835db15f8ca52edd2c7..2634ccebf8571fa034052be174e48d1d
          # Two-register 0F output improves PE32 on the mixed Linux x86-64 build.
          set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
              COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ESCAPED_GPR_OUTPUT>")
-@@ -1313,6 +1321,13 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+@@ -1315,6 +1323,13 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
              "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
      endif()
      target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
@@ -48,10 +48,10 @@ index ff57c64b768a6d041bb27874626c0648543fc677..1e63e928b0de3542a82b2fee31e020f5
  	uint8_t xAcquireRelease; // X86 xacquire/xrelease
  	uint8_t x86Lock; // Set when the X86 LOCK prefix is present
 diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index 808f3764d0bb712dbf0dc7c203ecf124fa4880a2..7463c059987cb1170377acb109bf5f08691a3679 100644
+index 4820051dce2bc83133baae7e5dfc51748e13fb68..6305dc8baa03d1fbaed1377e34b3f7190aae2149 100644
 --- a/arch/X86/X86ATTInstPrinter.c
 +++ b/arch/X86/X86ATTInstPrinter.c
-@@ -285,47 +285,48 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -309,47 +309,48 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
  	}
  }
  
@@ -131,7 +131,7 @@ index 808f3764d0bb712dbf0dc7c203ecf124fa4880a2..7463c059987cb1170377acb109bf5f08
  	if (!arr)
  		return;
  	for (count = 0; count < CS_X86_MAXIMUM_OPERAND_SIZE; ++count) {
-@@ -345,42 +346,30 @@ static void fixup_evex_opmask_access(MCInst *MI)
+@@ -369,42 +370,30 @@ static void fixup_evex_opmask_access(MCInst *MI)
  	x86->operands[access_index].access = arr[1];
  }
  
@@ -193,7 +193,7 @@ index 808f3764d0bb712dbf0dc7c203ecf124fa4880a2..7463c059987cb1170377acb109bf5f08
  
  	SegReg = MCInst_getOperand(MI, Op + 1);
  	reg = MCOperand_getReg(SegReg);
-@@ -407,37 +396,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
+@@ -431,37 +420,7 @@ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
  
  static void printDstIdx(MCInst *MI, unsigned Op, SStream *O)
  {
@@ -232,7 +232,7 @@ index 808f3764d0bb712dbf0dc7c203ecf124fa4880a2..7463c059987cb1170377acb109bf5f08
  
  	// DI accesses are always ES-based on non-64bit mode
  	if (!(x86_has_feature(MI->csh->mode, CS_MODE_64))) {
-@@ -512,37 +471,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+@@ -536,37 +495,7 @@ static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
  	MCOperand *SegReg = MCInst_getOperand(MI, Op + 1);
  	int reg;
  
@@ -271,7 +271,7 @@ index 808f3764d0bb712dbf0dc7c203ecf124fa4880a2..7463c059987cb1170377acb109bf5f08
  
  	// If this has a segment register, print it.
  	reg = MCOperand_getReg(SegReg);
-@@ -667,40 +596,17 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+@@ -681,40 +610,17 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
  		unsigned int reg = MCOperand_getReg(Op);
  		printRegName(O, reg);
  		if (detail_is_set(MI)) {
@@ -321,7 +321,7 @@ index 808f3764d0bb712dbf0dc7c203ecf124fa4880a2..7463c059987cb1170377acb109bf5f08
  			}
  		}
  	} else if (MCOperand_isImm(Op)) {
-@@ -877,38 +783,17 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+@@ -885,38 +791,17 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
  	int64_t DispVal = 1;
  
  	if (detail_is_set(MI)) {
@@ -371,7 +371,7 @@ index 808f3764d0bb712dbf0dc7c203ecf124fa4880a2..7463c059987cb1170377acb109bf5f08
  	}
  
  	// If this has a segment register, print it.
-@@ -1092,6 +977,9 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+@@ -1095,6 +980,9 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
  	}
  
  	X86_printPrefixes(MI, OS);
@@ -381,7 +381,7 @@ index 808f3764d0bb712dbf0dc7c203ecf124fa4880a2..7463c059987cb1170377acb109bf5f08
  	if (MCInst_getOpcode(MI) == X86_UD1) {
  		SStream_concat0(OS, "ud1\t");
  		if (MCInst_getNumOperands(MI) == 2)
-@@ -1140,7 +1028,6 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+@@ -1143,7 +1031,6 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
  	}
  
  	if (detail_is_set(MI)) {
@@ -389,7 +389,7 @@ index 808f3764d0bb712dbf0dc7c203ecf124fa4880a2..7463c059987cb1170377acb109bf5f08
  
  		// some instructions need to supply immediate 1 in the first op
  		switch (MCInst_getOpcode(MI)) {
-@@ -1276,17 +1163,17 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+@@ -1279,17 +1166,17 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
  		}
  
  #ifndef CAPSTONE_DIET

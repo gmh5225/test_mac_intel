@@ -1,7 +1,7 @@
-name: Qualify the AT&T detail and public fixed record candidate across 178 real PE, SIMD, firmware, non-x86, product and formatter modes
+name: Compare the cache fix plus AT&T numeric writing, with and without native public records, in 178 real binary and architecture modes
 on:
   push:
-    branches: [codex/att-access-wide]
+    branches: [codex/att-number-wide]
 permissions:
   contents: read
 jobs:
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-access-wide-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-number-wide-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
