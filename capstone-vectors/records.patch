@@ -1,5 +1,5 @@
 diff --git a/arch/X86/X86PlainEvexOutput.c b/arch/X86/X86PlainEvexOutput.c
-index c428cf67f390c4cd5227beb9505fefd0ef47708a..9a376126dd84cb41ccffb1852e283a86e28824a8 100644
+index fb16836f5ead7a2151c72c0c913569382b1136a1..a19b6ec977207d12622d5e225077faf6484ac226 100644
 --- a/arch/X86/X86PlainEvexOutput.c
 +++ b/arch/X86/X86PlainEvexOutput.c
 @@ -77,6 +77,8 @@ bool X86_writeAttEvexRegisters(cs_struct *handle, const uint8_t *code,
@@ -12,20 +12,20 @@ index c428cf67f390c4cd5227beb9505fefd0ef47708a..9a376126dd84cb41ccffb1852e283a86
  }
  #endif
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index ef1b43ce807c79d843d92702ff64e0e47ee86fe7..fe700965686a3153b50cb9b7f7f2fdc333ec3ce7 100644
+index 573e2d278693be8e1f337e95be169694d90e2918..93f2d2ad3280ac96effd3396792aa21da202de68 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
 @@ -81,6 +81,8 @@ X86_writeMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
  		      const struct X86SimpleRegister regs[4][16]);
  
- #ifdef CAPSTONE_X86_MIXED_ITERATOR
+ #ifdef X86_ATT_RECORD_OUTPUT
 +CAPSTONE_INTERNAL bool X86_writeAttRoundedRegisters(const uint8_t *code, cs_insn *insn,
 +						      uint16_t *length);
  CAPSTONE_INTERNAL bool X86_writeAttEvexRegisters(cs_struct *handle, const uint8_t *code,
  		size_t size, cs_insn *insn, uint16_t *insn_size);
  CAPSTONE_INTERNAL bool X86_writeATTPadding(const uint8_t *code, size_t size, cs_insn *insn,
 diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 641fe068d74306cb3489b189f92ac25bdbc7eb0c..906ff7f96518b7eae1c370d1645074bc74657700 100644
+index 7451b5dde27cc3d4b149033a2a67618bd67fe2f8..7999536de030f3efafcb2d3259a19005afd22e74 100644
 --- a/arch/X86/X86Sse64Output.c
 +++ b/arch/X86/X86Sse64Output.c
 @@ -253,8 +253,8 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
@@ -52,7 +52,7 @@ index 641fe068d74306cb3489b189f92ac25bdbc7eb0c..906ff7f96518b7eae1c370d1645074bc
 -	const unsigned end =
 -		16 + (regs[0] >= 10) + (regs[1] >= 10) + (regs[2] >= 10);
 -	memcpy(insn->op_str + end, suffix[rc], sizeof(suffix[rc]));
-+#ifdef CAPSTONE_X86_MIXED_ITERATOR
++#ifdef X86_ATT_RECORD_OUTPUT
 +	if (att) {
 +		static const char modifiers[][11] = {
 +			"{rn-sae}, ", "{rd-sae}, ", "{ru-sae}, ", "{rz-sae}, "
@@ -85,7 +85,7 @@ index 641fe068d74306cb3489b189f92ac25bdbc7eb0c..906ff7f96518b7eae1c370d1645074bc
  }
  
 -#define X86_FIXED_ROUNDED writeRoundedRegisters
-+#ifdef CAPSTONE_X86_MIXED_ITERATOR
++#ifdef X86_ATT_RECORD_OUTPUT
 +bool X86_writeAttRoundedRegisters(const uint8_t *code, cs_insn *insn, uint16_t *length)
 +{
 +	return writeRoundedRegisters(code, insn, length, true);
@@ -97,11 +97,11 @@ index 641fe068d74306cb3489b189f92ac25bdbc7eb0c..906ff7f96518b7eae1c370d1645074bc
  #define X86_FIXED_WIDE true
  #define X86_OUTPUT_MISS writeExtraOutput64
 diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
-index ba23fb45f87b3b603d53b395804e2db46d436a45..39e8dd0e6fb3550ab4ea4b08067ff3961b663f2f 100644
+index cb3e8fbeed8e0f2d6290fb1bfcd130f20f394f6c..c82ec46e35f3fe84a3a58e2213076186102c7725 100644
 --- a/arch/X86/X86VectorRegisterOutput.h
 +++ b/arch/X86/X86VectorRegisterOutput.h
 @@ -151,13 +151,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
- #ifdef CAPSTONE_X86_MIXED_ITERATOR
+ #ifdef X86_ATT_RECORD_OUTPUT
  #include "X86UnsignedImmediate.h"
  
 -static inline bool writeAttVectorRegisters(const uint8_t *code, cs_insn *insn,
