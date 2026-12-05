@@ -1,7 +1,7 @@
-name: Replace the 1024-byte public record clear on six-backend Linux with the existing constructed-operand initializer and test RV64, ARM, PowerPC, PE32 and SIMD
+name: Qualify public VEX and fixed AT&T operands with shared initialization on 55 real PE32, SIMD, ARM, PPC, MIPS and RISC-V workloads
 on:
   push:
-    branches: [codex/constructed-public-programs]
+    branches: [codex/mixed-isa-record-programs]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: constructed-public-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mixed-isa-record-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
