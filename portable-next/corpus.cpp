@@ -70,13 +70,14 @@ int main(int argc,char **argv) {
                 if(hooked && events!=observed) {
                     size_t event=0;while(event<events.size() && event<observed.size() && events[event]==observed[event])++event;
                     std::fprintf(stderr,"%s callback %zu/%zu/%zu old=%u text=%u offset=%zu",s.label,event,observed.size(),events.size(),v==&old,text,length-prior);
-                    if(event<observed.size() && event<events.size())std::fprintf(stderr," expected id %llu size %llu actual id %llu size %llu",(unsigned long long)observed[event][0],(unsigned long long)observed[event][1],(unsigned long long)events[event][0],(unsigned long long)events[event][1]);
+                    if(event<observed.size() && event<events.size())for(size_t field=0;field<6;++field)std::fprintf(stderr," f%zu=%llu/%llu",field,(unsigned long long)observed[event][field],(unsigned long long)events[event][field]);
                     std::fputc('\n',stderr);return 8;
                 }
                 if(ok!=candidate || status!=after.status(v->h) || ref.cursor!=v->cursor || ref.ip!=v->ip || ref.left!=v->left ||
                     v->r->detail!=v->storage || !equal(*ref.r,*v->r) || (v==&full && std::memcmp(ref.storage,full.storage,sizeof(cs_detail)))){
                     std::fprintf(stderr,"%s text=%u truncated=%u old=%u offset=%zu status=%d/%d ok=%d/%d mnemonic=%s/%s operands=%s/%s\n",
                        s.label,text,truncated,v==&old,length-prior,status,after.status(v->h),ok,candidate,ref.r->mnemonic,v->r->mnemonic,ref.r->op_str,v->r->op_str);
+                    std::fprintf(stderr,"id=%u/%u alias=%llu/%llu is_alias=%u/%u usesAliasDetails=%u/%u illegal=%u/%u\n",ref.r->id,v->r->id,(unsigned long long)ref.r->alias_id,(unsigned long long)v->r->alias_id,ref.r->is_alias,v->r->is_alias,ref.r->usesAliasDetails,v->r->usesAliasDetails,ref.r->illegal,v->r->illegal);
                     return 5;
                 }
                 ++checks;++by_arch[s.arch];

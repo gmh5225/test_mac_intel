@@ -1,7 +1,7 @@
-name: Identify per-architecture detail-storage and intermediate callback dependencies in all official detail fixtures
+name: Verify final and callback-visible state on every architecture with local formatting context
 on:
   push:
-    branches: [codex/architecture-cache-boundaries]
+    branches: [codex/verified-cache-views]
 permissions:
   contents: read
 jobs:
@@ -36,6 +36,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: architecture-cache-boundaries-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: verified-cache-views-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
