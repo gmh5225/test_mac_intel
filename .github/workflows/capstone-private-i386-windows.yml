@@ -1,7 +1,7 @@
-name: Validate isolated AT&T numbers and enabled-detail cache reuse against frozen records on 31 compiler and library configurations
+name: Verify the selected AT&T output module and live cache detail on static, shared, DIET, no-AT&T and reduced configurations
 on:
   push:
-    branches: [codex/att-cache-configurations]
+    branches: [codex/live-detail-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: att-cache-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: live-detail-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
