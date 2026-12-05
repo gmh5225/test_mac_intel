@@ -69,9 +69,11 @@ try:
             assert not applied and not carries('-DX86_PUBLIC_FIXED_OUTPUT'),(tag,shape,applied)
             numeric=carries('-DX86_ATT_REGISTER_OUTPUT')
             assert numeric==(['X86ATTInstPrinter.c','X86ATTRegisterOutput.c'] if shape=='mixed-static' and profile=='clang' and linux and host=='x86_64' else []),(shape,tag,numeric)
+            direct=bool(carries('-DX86_ATT_RECORD_OUTPUT'))
+            assert direct==(linux and profile=='clang' and shape=='mixed-static'),(shape,host,profile,direct)
             mixed=bool(carries('-DCAPSTONE_X86_MIXED_ITERATOR'))
             assert not mixed or (linux and profile=='clang' and shape=='mixed-static'),(tag,shape,mixed,numeric)
-            rows[shape]=dict(mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+            rows[shape]=dict(direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:
