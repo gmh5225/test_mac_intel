@@ -1,0 +1,185 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 64e69869ca58ff8412704443a55d5eacdfaca968..d1dcc77e32a4f6bbaf13445b99ed91c2e8b91582 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1204,10 +1204,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
+             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
+     endif()
+-    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
+-        set(capstone_mixed_intel_readers ON)
++    if(NOT CAPSTONE_X86_SCAN_ADAPTER)
+         set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_CURSOR>")
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_PUBLIC_VEX2_SCAN>")
+     endif()
+     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
+     set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+@@ -1317,12 +1316,6 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
+         target_sources(capstone_x86_native PRIVATE
+             "$<$<CONFIG:Release>:arch/X86/X86Vex3MemoryOutput.c>")
+     endif()
+-    if(capstone_mixed_intel_readers)
+-        target_sources(capstone INTERFACE
+-            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
+-            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
+-            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
+-    endif()
+     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
+     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+     if(capstone_enabled_architectures STREQUAL "X86" OR capstone_mixed_shared_readers OR
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 666d400d1c44ad3ef60a2181cf374ecad50f98e9..477bbb7c8495196f4b3b952275a7fe68f4a02740 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3292,6 +3292,12 @@ CAPSTONE_INTERNAL bool X86_setScanAdapter(csh ud, cs_mode mode,
+ X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
+ 					 uint8_t prefix, X86ScanResult *result);
+ 
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++static CS_PRESERVE_MOST bool tryI386Vex2Scan(const cs_struct *handle,
++				const uint8_t *code, size_t size,
++				X86ScanResult *result);
++#endif
++
+ /* Only generic and extension decoding need an MCInst in the core scan path. */
+ #if defined(_MSC_VER)
+ __declspec(noinline)
+@@ -3333,6 +3339,11 @@ decodeScanResultGeneric(csh ud, const uint8_t *code, size_t code_len,
+ 			if (status != X86_SCAN_NOT_HANDLED)
+ 				return status == X86_SCAN_COMPLETE;
+ 		}
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++		if (opcode == 0xc5 && handle->mode == CS_MODE_32 && !tryExtension &&
++		    tryI386Vex2Scan(handle, code, code_len, result))
++			return true;
++#endif
+ 		bool decoded = opcode == 0x62 ?
+ 				       X86_getInstructionAfterExtensions(
+ 					       ud, code, code_len, &instr,
+@@ -3436,11 +3447,12 @@ decodeLegacyPrefixedResult(csh ud, const uint8_t *code, size_t code_len,
+ 	return completeTerminalScanResult(result, instructionID, status);
+ }
+ 
+-X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
+-					 uint8_t prefix, X86ScanResult *result)
++X86_DECODE_INLINE int tryVexTerminalScanMode(const uint8_t *code, size_t code_len,
++					 uint8_t prefix, X86ScanResult *result,
++					 cs_mode mode)
+ {
+ 	InternalInstruction insn = { 0 };
+-	initializeInstructionHeader(&insn, code, code_len, CS_MODE_64);
++	initializeInstructionHeader(&insn, code, code_len, mode);
+ 	insn.readerCursor = 1;
+ 	if (readVexPrefix(&insn, prefix))
+ 		return X86_SCAN_INVALID;
+@@ -3501,6 +3513,12 @@ X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
+ 	return X86_SCAN_COMPLETE;
+ }
+ 
++X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
++					 uint8_t prefix, X86ScanResult *result)
++{
++	return tryVexTerminalScanMode(code, code_len, prefix, result, CS_MODE_64);
++}
++
+ /* Constant C5 admission folds the unused three-byte prefix handling. */
+ X86_DECODE_INLINE bool
+ decodeVexTerminalResultInline(csh ud, const uint8_t *code, size_t code_len,
+@@ -3816,20 +3834,6 @@ X86_DECODE_ALIGN
+ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ 				 uint64_t *address, cs_insn *insn)
+ {
+-#if defined(X86_MIXED_PUBLIC_CURSOR) && defined(X86_HAS_NATIVE_TEXT_READERS)
+-	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+-	/* The fixed iterator owns the caller's cursors, skipdata and detail
+-	 * lifetime. An older cache can still lack storage for live detail. */
+-	if (*size && handle && handle->arch == CS_ARCH_X86 && !handle->no_text &&
+-	    *code && (!handle->detail_opt || insn->detail) &&
+-	    (handle->syntax == CS_OPT_SYNTAX_INTEL ||
+-	     handle->syntax == CS_OPT_SYNTAX_DEFAULT)) {
+-		if (handle->mode == CS_MODE_32)
+-			return X86_disasmIter32(ud, code, size, address, insn);
+-		if (handle->mode == CS_MODE_64)
+-			return X86_disasmIterText(ud, code, size, address, insn);
+-	}
+-#endif
+ 	return cs_disasm_iter_core(ud, code, size, address, insn);
+ }
+ 
+@@ -3904,6 +3908,25 @@ CAPSTONE_INTERNAL uint16_t X86_scanCallTarget(csh ud, const uint8_t *code,
+ 	return (uint16_t)insn.length;
+ }
+ 
++#ifdef X86_I386_PUBLIC_VEX2_SCAN
++/* The caller has exhausted extension decoding on a 32-bit C5 opcode.
++ * Legacy prefixes, LDS, and predicate-specific IDs go to the full decoder. */
++#if defined(__ELF__) && defined(__clang__)
++__attribute__((section(".cs_x86_native_batch_text"), noinline))
++#endif
++static CS_PRESERVE_MOST bool tryI386Vex2Scan(const cs_struct *handle,
++				const uint8_t *code, size_t size,
++				X86ScanResult *result)
++{
++	if (size < 3 || code[0] != 0xc5 || (code[1] & 0xc0) != 0xc0 ||
++	    code[2] == 0xc2 || handle->disasm != X86_getInstruction ||
++	    handle->insn_id != X86_get_insn_id)
++		return false;
++	return tryVexTerminalScanMode(code, size, 0xc5, result, CS_MODE_32) ==
++	       X86_SCAN_COMPLETE;
++}
++#endif
++
+ #undef CS_DECODE_INLINE
+ #undef CS_DECODE_LIKELY
+ #undef CS_DECODE_UNLIKELY
+diff --git a/arch/X86/X86ScanAdapter.h b/arch/X86/X86ScanAdapter.h
+index 99078af85db7a3e80becf139010699fedc13a80d..246ee26c5e59641cbc24258ca5783fb559bf1d4d 100644
+--- a/arch/X86/X86ScanAdapter.h
++++ b/arch/X86/X86ScanAdapter.h
+@@ -40,13 +40,6 @@ X86ScanBatchResult X86_scanNativeBatch(csh handle, const uint8_t *code,
+ uint16_t X86_scanCallTarget(csh handle, const uint8_t *code, size_t size,
+ 			    uint64_t address, uint64_t *target);
+ 
+-#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+-	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+-	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+-	!defined(_WIN32_WCE)
+-#define X86_HAS_NATIVE_TEXT_READERS
+-#endif
+-
+ /* Private static-link iterator for x86 consumers that request text. Uses the
+  * same options, cursor, errors, callbacks and public records as cs_disasm_iter.
+  * Other architectures and text-free scans use cs_disasm_iter directly. */
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 87668521b2f988bc4827c72ddef1d80c0d92a37e..c5423cacb904d7e6aac453ea3ec4e20a4eedb752 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -9,7 +9,10 @@
+ #endif
+ #include "../../cs_priv.h"
+ #include "X86ScanAdapter.h"
+-#ifdef X86_HAS_NATIVE_TEXT_READERS
++#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
++	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE)
+ #include "X86OutputOptions.h"
+ #define GET_INSTRINFO_ENUM
+ #include "X86GenInstrInfo.inc"
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index c3e2f15b5c4adf5bd64546df812bb185b5f489c5..175b7dd01c5355f183c4b58c3330f124b7dcb767 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -8,7 +8,10 @@
+ #endif
+ #include "../../cs_priv.h"
+ #include "X86ScanAdapter.h"
+-#ifdef X86_HAS_NATIVE_TEXT_READERS
++#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
++	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
++	!defined(_WIN32_WCE)
+ #include "X86OutputOptions.h"
+ #include "X86SimpleOutput.h"
+ #include "X86GenSimpleOutput.inc"
