@@ -1,7 +1,7 @@
-name: Verify cache ownership and public record selection across 31 static and shared native Capstone builds
+name: Verify native public dispatch and restored detail storage in 31 Capstone configurations
 on:
   push:
-    branches: [codex/live-detail-configurations]
+    branches: [codex/native-context-configurations]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: live-detail-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
+          name: native-context-configurations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}
           path: evidence
           retention-days: 7
