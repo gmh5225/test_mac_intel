@@ -195,31 +195,9 @@ int main(int argc,char **argv) {
      cs_option(handle,CS_OPT_TEXT,mode ? CS_OPT_ON : CS_OPT_OFF)!=CS_ERR_OK) return 4;
   if(cs_option(handle,CS_OPT_SYNTAX,CS_OPT_SYNTAX_INTEL)!=CS_ERR_OK) return 4;
   cs_insn *insn=cs_malloc(handle);
-  void *iced=iced_create(bits,mode | (engine=="fast" ? 8 : 0));
-  if(!insn || !iced) return 5;
-  if(engine=="audit") {
-    for(auto f : spans) {
-      auto ptr=bytes.data()+f.offset;
-      (void)batch_span<true,X86_scanNativeBatch>(ptr,f.size,handle,insn,f.ip);
-      std::vector<uint8_t> expected(f.size), actual;
-      expected.resize(iced_trace(bits,ptr,f.size,f.ip,expected.data()));
-      const uint8_t *cursor=ptr;
-      size_t left=f.size; uint64_t ip=f.ip;
-      while(left) {
-        bool ok=cs_disasm_iter(handle,&cursor,&left,&ip,insn);
-        actual.push_back(ok ? (uint8_t)insn->size : 0);
-        if(!ok) {++cursor; --left; ++ip;}
-      }
-      size_t i=0, offset=0;
-      while(i<actual.size() && i<expected.size() && actual[i]==expected[i]) {
-        offset+=actual[i] ? actual[i] : 1; ++i;
-      }
-      if(actual==expected) offset=f.size;
-      std::printf("%zu\t%zu\t%llu\t%zu\t%zu\t%zu\n",f.offset,f.size,
-                  (unsigned long long)f.ip,actual.size(),expected.size(),offset);
-    }
-  } else {
-    if(engine!="capstone" && engine!="private" && engine!="iced" && engine!="fast") return 6;
+  if(!insn) return 5;
+  if(engine!="capstone" && engine!="private") return 6;
+  {
     auto run=[&](unsigned n) {
       Result all;
       for(unsigned i=0;i<n;++i) for(auto f:spans) {
@@ -227,7 +205,6 @@ int main(int argc,char **argv) {
         if(engine=="capstone") row=cs_span<cs_disasm_iter>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
         else if(engine=="private" && !mode) row=batch_span<false,X86_scanNativeBatch>(bytes.data()+f.offset,f.size,handle,insn,f.ip);
         else if(engine=="private") row=cs_span<X86_disasmIterText>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
-        else iced_run(iced,bytes.data()+f.offset,f.size,1,f.ip,&row);
         add_result(all,row,f);
       }
       return all;
@@ -256,5 +233,5 @@ int main(int argc,char **argv) {
        (unsigned long long)timed.instructions,(unsigned long long)timed.rejected,
        (unsigned long long)timed.boundaries,(unsigned long long)timed.values);
   }
-  iced_destroy(iced); cs_free(insn,1); cs_close(&handle);
+  cs_free(insn,1); cs_close(&handle);
 }
