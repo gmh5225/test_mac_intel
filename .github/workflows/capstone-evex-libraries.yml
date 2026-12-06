@@ -1,7 +1,7 @@
-name: Compare the original PE32 lead map with only its read-only placement changed
+name: Compare the mixed full decoder at two instruction addresses
 on:
   push:
-    branches: [codex/paired-pe32-lead-placement]
+    branches: [codex/paired-common-decoder-phase]
 permissions:
   contents: read
 jobs:
@@ -51,9 +51,6 @@ jobs:
           persist-credentials: false
       - name: Build from source and time only verified common function boundaries
         run: |
-          if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
-          rustup toolchain install 1.100.0 --profile minimal
-          if ! command -v 7zz >/dev/null && ! command -v 7z >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y 7zip; fi
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
           "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
           "$RUNNER_TEMP/capstone-elf-venv/bin/python" capstone-vectors/measure.py
@@ -62,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: paired-pe32-lead-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: paired-common-decoder-phase-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

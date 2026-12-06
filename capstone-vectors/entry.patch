@@ -1,35 +1,27 @@
-diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index eccea40085db01f7b2631c3d1f777dedc7d18513..98591343fc401cc6572e2de80c8251b40bb5cc80 100644
---- a/arch/X86/X86Disassembler.h
-+++ b/arch/X86/X86Disassembler.h
-@@ -64,7 +64,8 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
- static inline bool X86_isATT32RecordLead(uint8_t opcode)
- {
- #define X86_ATT_LEAD_BIT(value) (UINT32_C(1) << ((value) & 31))
--	static const uint32_t leads[8] = {
-+	static const uint32_t leads[8]
-+		__attribute__((section(".cs_x86_att_lead_lookup"), aligned(4))) = {
- 		[0x50 >> 5] = UINT32_C(0xffff) << (0x50 & 31),
- 		[0x66 >> 5] = X86_ATT_LEAD_BIT(0x66),
- 		[0x90 >> 5] = X86_ATT_LEAD_BIT(0x90),
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index d65a473e8d43ed826ce1d2bd34cc43dbe5e4e03f..b56c1c825aae46abc14566e692ee9f2fb9cc2d2e 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -1,6 +1,16 @@
- /* Capstone Disassembly Engine */
- /* SPDX-License-Identifier: BSD-3-Clause */
- 
-+/* Keep the PE32 lead map after existing read-only decoder tables. */
-+SECTIONS
-+{
-+  .cs_x86_att_lead_lookup :
-+  {
-+    *(.cs_x86_att_lead_lookup)
-+  }
-+}
-+INSERT AFTER .rodata;
+diff --git a/cs.c b/cs.c
+index 6e08597d17856f3795045659b8048820fb0fbb96..17b04fc472714c3cb4ae2ed55206a2dcc3f5bd38 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1149,9 +1149,6 @@ __declspec(noinline)
+ #elif defined(__GNUC__)
+ __attribute__((noinline))
+ #endif
+-#ifdef CAPSTONE_X86_ATT_CORE_RECORD
+-__attribute__((aligned(32)))
+-#endif
+ CS_PRESERVE_MOST bool
+ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    cs_insn *insn, uint16_t *insn_size, cs_record_request request)
+@@ -2531,3 +2528,12 @@ cs_err CAPSTONE_API cs_regs_access(csh ud, const cs_insn *insn,
+ 	return CS_ERR_OK;
+ #endif
+ }
 +
- /* Keep the helper out of the existing backend code and data segments. */
- SECTIONS
- {
++#ifdef CAPSTONE_X86_ATT_CORE_RECORD
++/* Preserve the following decoder entries when this GNU ELF configuration
++ * moves the PE32 admission check out of the common decoder. */
++__asm__(".pushsection .text\n"
++	".subsection 255\n"
++	".fill 16, 1, 0x90\n"
++	".popsection\n");
++#endif
