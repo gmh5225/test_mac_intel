@@ -76,8 +76,8 @@ try:
             assert z==original['records'],(shape,z,original['records'])
             import shlex
             signatures={}
-            for filename in ('X86IntelInstPrinter.c','X86Mapping.c','X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c'):
-                found=[c for c in cmds if Path(c['file']).name==filename]
+            for filename in ('X86PostPrinter.c','X86IntelInstPrinter.c','X86Mapping.c','X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c'):
+                found=[c for c in cmds if Path(c['file']).name==filename and 'capstone_x86_printer_access.dir' not in c['command']]
                 if not found or os.name=='nt':continue
                 assert len(found)==1
                 command=shlex.split(found[0]['command'])
@@ -133,10 +133,11 @@ int main(void)
                 if shape.endswith('-gc'):pre+=['-DCMAKE_C_FLAGS=-ffunction-sections -fdata-sections','-DCMAKE_EXE_LINKER_FLAGS=-Wl,--gc-sections']
                 run(*pre,*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
                 run('cmake','--build',pk,'--parallel','4','--target','link_probe')
-                direct=[s for s in ('X86_get_op_access','__wrap_X86_get_op_access')
+                direct=[s for s in ('X86_get_op_access','__wrap_X86_get_op_access','__wrap_X86_postprinter')
                         if (' '+s+'\n') in get('nm','--defined-only',pk/'link_probe')+'\n']
                 want=enabled or (shape.endswith('-gc') and tag!='base')
-                assert ('__wrap_X86_get_op_access' in direct)==want,(shape,tag,direct)
+                assert ('__wrap_X86_postprinter' in direct)==want,(shape,tag,direct)
+                assert ('__wrap_X86_get_op_access' in direct)==(shape in ('mixed-static','mixed-static-gc')),(shape,tag,direct)
                 result=get(pk/'link_probe')
                 baseline=probe/'baseline.txt'
                 if tag=='base':baseline.write_text(result)
@@ -156,6 +157,7 @@ int main(void)
                         '-DCMAKE_C_COMPILER=clang','-DCMAKE_BUILD_TYPE=Release')
                     run('cmake','--build',ib,'--parallel','4')
                     assert '__wrap_X86_get_op_access' not in get('nm','--defined-only',ib/'installed')
+                    assert '__wrap_X86_postprinter' not in get('nm','--defined-only',ib/'installed')
                     assert get(ib/'installed')==result
             table_hash={}
             if tag!='base' and kind=='static' and profile not in ('reduced','diet'):

@@ -16,7 +16,7 @@ for name,original in a.items():
     z=b[name]
     assert all(z[k]==original[k] for k in ('vex','records','signatures','archive'))
     expected=name in ('mixed-static','mixed-static-gc')
-    assert ('__wrap_X86_get_op_access' in z['direct'])==expected
+    assert ('__wrap_X86_postprinter' in z['direct'])==expected
 print(suite)
 (p/'decision.json').write_text(json.dumps(dict(complete=True,run=r,suite=suite,configs=len(a),results=b),indent=2)+'\n')
 
