@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7b00acf02cc7968a6b88d07f16bf8ad224ca72f6..b67f6b3275dd8965432a48784a6f9c50e44cca3b 100644
+index 6925f49d73bc16bf28c86b2271aa234c8461e4f5..64395961f53f04e1b8f449c632de23461a65d661 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1392,6 +1392,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
@@ -247,12 +247,12 @@ index 0000000000000000000000000000000000000000..93af7eefb8be4efc5ff072a04cc7f956
 +
 +#endif
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index e089424e2b2a4dd1da695ce660c03d9ca7994618..b93a2b1659d6833ed6c3f99963f5fd0c75ba02e4 100644
+index 692854a995bd63189e2e481e92430ef472a7c769..83f8946640271ef4b1aa456b3e383a6261f8f5bc 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -52,5 +52,10 @@ SECTIONS
-     *(.cs_x86_att_alu_data)
-     *(.cs_x86_att_extra_text)
+@@ -57,5 +57,10 @@ SECTIONS
+     *(.cs_x86_pe32_scan_text)
+     *(.cs_x86_pe32_scan_rodata)
    }
 +  .cs_x86_att_evex :
 +  {
