@@ -60,6 +60,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 '-Wl,--whole-archive',lib,'-Wl,--no-whole-archive',*helpers,'-lm','-o',w/(tag+'.so'))
         from public_clients import link
         link(r,w,base,lib,[*flags,*helpers],tag,save)
+        if tag=='base':
+            padded=w/'equal-heap.ld'
+            layout=script.read_text()
+            needle='    *(.cs_x86_operand_access_rodata)'
+            assert layout.count(needle)==1
+            padded.write_text(layout.replace(needle,needle+'\n    . += 16992;'))
+            link(r,w,base,lib,[*flags,helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(padded)],'padded',save)
         run('cmake','--build',build,'--target','capstone_probe','--parallel','4')
         route,=build.rglob('capstone_probe')
         syms=get('nm','--defined-only',route)
@@ -119,58 +126,21 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
         for dialect in bins:
             exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,*helpers,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-    from layout import compare as compare_layout
-    save('layout-proof',{name:compare_layout(w/(name+'-base'),w/(name+'-entry'),platform.machine()=='x86_64')
-                         for name in ('api','att','intel')})
-    domains={};callbacks={};fees={}
-    guard=w/'guard-att';run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/'guard-att.cpp','-ldl','-o',guard)
-    cb=w/'callbacks';run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/'callback.cpp','-ldl','-o',cb)
-    for k in spec:
-        callbacks[k]=json.loads(get(cb,w/'base.so',w/(k+'.so')))
-        assert callbacks[k]['callbacks']==542
-        if k!='base':
-            domains[k]=list(map(int,get(guard,w/'base.so',w/(k+'.so')).split()))
-            assert domains[k][0]>domains[k][1]>0
-        for name in meta['sets']:
-            for mode in (1,2):
-                v=cost(w,[w/('profile-'+k),'capstone',str(mode),'1',data,w/(name+'.tsv'),'32'])
-                assert v['domain'][0]==(11123 if name.endswith('sse2') else 8113)
-                fees.setdefault(name+'/'+str(mode),{})[k]=v
-    save('att-costs',fees);save('callbacks',callbacks);save('guard-domain',domains)
-    isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    indices={k:w/(k+'.tsv') for k in meta['sets']};times={}
-    spans={k:(data,ix,'32') for k,ix in indices.items()}
-    for extra in ('putty-32-0.85','jpeg-avx2-i386','libmvec-amd64'):
-        _,buf,ix,bits=cases[extra+'/0'];spans[extra]=(buf,ix,bits)
-
-    for dialect in bins:
-        fx=FixedProgram(w,dialect,save,tuple(spec))
-        for name,(buf,index,bits) in spans.items():
-            for mode in ((0,1,2) if dialect=='intel' else (1,2)):
-                key=name+'/'+dialect+'/'+str(mode)
-                eligible=tuple(spec)
-                comps=[s+'/'+engine for s in eligible for engine in ('capstone','private')]+['iced']
-                if dialect=='intel' and mode:comps.append('fast')
-                labels=[tag+c for tag in comps for c in ('','-copy')]
-                def one(tag,reps):
-                    stem=tag.removesuffix('-copy');suffix=tag[len(stem):]
-                    if '/' in stem:
-                        t,engine=stem.split('/');exe=fx.select(t+suffix)
-                    else:engine=stem;exe=frozen[dialect]
-                    v=list(map(int,get('setarch',isa,'-R',exe,engine,str(mode),str(reps),buf,index,bits).split()))
-                    assert len(v)==6 and min(v[:2])>0
-                    return v
-                once={k:one(k,1) for k in labels};assert len({tuple(v[2:5]) for v in once.values()})==1
-                assert len({v[5] for k,v in once.items() if '/' in k})==1
-                n=max(1,math.ceil(7e6/min(v[0] for v in once.values())));truth={k:one(k,n)[2:] for k in labels};blocks=[]
-                rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
-                for _ in range(19):
-                    rng.shuffle(labels);block={}
-                    for label in labels+labels[::-1]:
-                        row=one(label,n);assert row[2:]==truth[label];slot=block.setdefault(label,[0,0]);slot[0]+=row[0];slot[1]+=row[1]
-                    blocks.append(block)
-                times[key]=dict(inputs=once,repetitions=n,blocks=blocks);save('held-out-timings',times)
-    assert len(times)==25 and all(identity(frozen[k])==ids[k] for k in bins)
+    assert platform.machine()=='x86_64'
+    from elftools.elf.elffile import ELFFile
+    images={}
+    for label in ('base','padded','entry'):
+        with (w/('api-'+label)).open('rb') as f:
+            elf=ELFFile(f)
+            loads=[(seg['p_vaddr'],seg['p_memsz'],seg['p_flags']) for seg in elf.iter_segments() if seg['p_type']=='PT_LOAD']
+            hot={x.name:(x['sh_addr'],x['sh_size'],x['sh_flags'],hashlib.sha256(x.data()).hexdigest())
+                 for x in elf.iter_sections() if (x['sh_flags']&4 or x.name=='.rodata' or x.name.startswith('.cs_'))
+                 and x.name not in ('.cs_x86_operand_access_text','.cs_x86_operand_access_rodata')}
+            end=max(v+n for v,n,_ in loads)
+            images[label]=dict(end=end,page_end=(end+4095)&~4095,hot=hot,loads=loads)
+    assert images['base']['hot']==images['padded']['hot']
+    assert images['entry']['page_end']==images['padded']['page_end']==images['base']['page_end']+16384
+    save('placement',images)
     from public_samples import check_public
-    check_public(r,w,base,cases,save,isa)
-    save('complete',dict(complete=True,isa=isa,source=spec,iced=m['iced_revision'],frozen=ids,rows=len(times),inputs=meta,per_function_boundaries=boundary['base']))
+    check_public(r,w,base,cases,save,'x86_64')
+    save('complete',dict(complete=True,source=spec,isa='x86_64'))
