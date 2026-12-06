@@ -112,6 +112,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             run(oracle)
             save('memory-oracle',dict(canonical=True))
         if active and tag=='entry':
+            access=w/'verify-register-access'
+            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',
+                '-I',base,'-I',base/'include',r/'verify-register-access.c',lib,*helpers,'-lm','-o',access)
+            result=get(access)
+            assert result=='262144 register-access records agree'
+            save('register-access',dict(exact=True,records=262144))
+        if active and tag=='entry':
             asm=get('objdump','-dr','--disassemble=print_att32_vector',helper)
             save('att-dispatch-machine-code',dict(assembly=asm[-6000:]))
             import re
