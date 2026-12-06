@@ -1,7 +1,7 @@
-name: Time isolated x86 printer metadata in NeverD built with the current fork LLVM, with public PE32 SIMD and non-x86 controls
+name: Validate isolated x86 permission lookups in NeverD built from the latest LLVM fork sources
 on:
   push:
-    branches: [codex/neverd-isolated-printer]
+    branches: [codex/neverd-bss-tail]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: cf34c4b25bcc988de9c532f06a8a4236a54f03fd
+          ref: 66689440339a523fcd0f955cb86df110e758acf9
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -83,6 +83,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-isolated-printer-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-bss-tail-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

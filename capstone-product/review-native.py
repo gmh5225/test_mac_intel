@@ -2,7 +2,7 @@ from pathlib import Path
 import json,statistics
 p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());r=rd(p/'native-run.json');s=rd(p/'source.json')
 assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};cmp={};stages=list(s['variants']);groups=[('base','memory'),('base','shift'),('memory','shift')]
+hosts={};cmp={};stages=list(s['variants']);groups=[('base','isolated')]
 def compare(blocks,old,new):
     vals=[];sign=[]
     for i in (0,1):
@@ -28,8 +28,11 @@ for h in sorted((p/'native').iterdir()):
         for tag in stages:
             sections=rd(h/('layout-reference-'+tag+'.json'))['sections']
             assert not (set(sections)&alien),(h,tag,set(sections)&alien)
-    delta=rd(h/'dispatch-objects.json');q['dispatch_objects']=delta;q['cpu']=rd(h/'cpu.json')
-    assert delta==(['X86Mapping.c.o', 'X86PrinterAccess.c.o'] if q['isa']=='x86_64' else [])
+    q['layout_proof']=rd(h/'layout-proof.json');q['cpu']=rd(h/'cpu.json')
+    if q['isa']=='x86_64':
+        assert all(f['accesses'] for f in q['layout_proof'].values())
+    else:
+        assert all(f['exact'] for f in q['layout_proof'].values())
     assert all(inputs[name]==ref['text_sha256'] for name,ref in rd(p/'arm-kernels.json')['kernels'].items())
     assert all(inputs[name]==ref['text'] for name,ref in rd(p/'ppc-inputs.json').items())
     fast={tag:rd(h/('riscv-tests-'+tag+'.json')) for tag in stages}
