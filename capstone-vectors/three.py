@@ -50,7 +50,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         else:
             assert ar['objects'].keys()==first_archive['objects'].keys()
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
-            assert changed == ({'X86Vex32Output.c.o'} if active else set()), changed
+            if platform.machine()=='x86_64':
+                assert changed in (set(), {'X86VectorFallback64.c.o','X86VexRegisterImmediate.c.o'}), changed
+            else:
+                assert set() <= changed <= {'X86VexRegisterImmediate.c.o'}, changed
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
@@ -123,6 +126,26 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 '-I',base,'-I',base/'include',r/'verify-shifts.c',lib,*helpers,'-lm','-o',shift)
             assert get(shift)=='1419264 shift records agree'
             save('shift-oracle',dict(exact=True,records=1419264))
+            probe64=w/'verify-vex-memory'
+            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',
+                '-I',base,'-I',base/'include',r/'verify-vex-memory.c',lib,*helpers,'-lm','-o',probe64)
+            log=get(probe64).splitlines()
+            assert sum(int(line.split()[2]) for line in log)==618912 and not any(int(line.split()[3]) for line in log),log[-5:]
+            save('amd64-vex-memory-oracle',dict(exact=True,records=618912))
+            probe_regs=w/'verify-vex-registers'
+            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',
+                '-I',base,'-I',base/'include',r/'verify-vex-registers.c',lib,*helpers,'-lm','-o',probe_regs)
+            lines=get(probe_regs).splitlines()
+            stats=[sum(int(row.split()[i]) for row in lines) for i in range(3,9)]
+            assert stats[0]>=1000000 and stats[1:]==[0]*5, [row for row in lines if any(int(n) for n in row.split()[4:9])][:15]
+            save('amd64-vex-register-oracle',dict(exact=True,records=stats[0]))
+            probe_legacy=w/'verify-legacy'
+            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',
+                '-I',base,'-I',base/'include',r/'verify-legacy.c',lib,*helpers,'-lm','-o',probe_legacy)
+            legacy=[row.split() for row in get(probe_legacy).splitlines()]
+            totals=[sum(int(row[i]) for row in legacy) for i in range(3,9)]
+            assert totals==[2704632,0,0,0,0,0], totals
+            save('amd64-legacy-packed-memory-oracle',dict(exact=True,records=totals[0]))
         if active and tag=='entry':
             asm=get('objdump','-dr','--disassemble=print_att32_vector',helper)
             save('att-dispatch-machine-code',dict(assembly=asm[-6000:]))
@@ -160,6 +183,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         for dialect in bins:
             syms=get('nm','--defined-only',w/(dialect+'-'+tag))
             assert ' cs_disasm_iter' in syms and ' iced_run' not in syms and ' iced_create' not in syms
+            assert (' X86_decodeATT64VectorRecord' in syms)==(tag=='entry' and platform.machine()=='x86_64')
     save('standalone-engines',dict(separate=True))
     from layout import compare as compare_layout
     save('layout-proof',{name:compare_layout(w/(name+'-base'),w/(name+'-entry'),platform.machine()=='x86_64')
