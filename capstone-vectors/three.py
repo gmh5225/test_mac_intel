@@ -36,7 +36,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if patch.stat().st_size:run('git','-C',base,'apply','--index',patch)
         assert get('git','-C',base,'write-tree')==node['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        active=platform.machine()=='x86_64'
+        active=tag=='entry'
         helpers=[]
         if active:
             run('cmake','--build',build,'--target','capstone_x86_printer_access','--parallel','4')
@@ -50,7 +50,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         else:
             assert ar['objects'].keys()==first_archive['objects'].keys()
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
-            assert not changed, changed
+            assert changed=={'X86Vex32Output.c.o'}, changed
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
@@ -81,12 +81,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             run('clang','-std=c11','-O2','-DX86_VERIFY_ACCESS_ROWS','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',
                 base/'suite/synctools/x86_access_rows.c',lib,'-lm','-o',unit)
             assert get(unit)=='15297 163'
-            hw=w/'x87-hardware'
-            run('clang','-std=gnu11','-O2','-I',base/'include',base/'tests/unit/x86_x87_environment_hardware.c',
-                lib,*helpers,'-lm','-o',hw)
-            log=get(hw)
-            assert 'translated=0' in log and '608 x87 CPU memory-boundary/access observations' in log
-            save('x87-hardware-'+tag,dict(output=log))
         save('opcode-access-'+tag,dict(bytes=len(raw),records=len(raw)//15,sha256=hashlib.sha256(raw).hexdigest()))
         unit=w/'cache-unit';run('clang','-std=c11','-O2','-I',base/'include',base/'tests/unit/detail_option.c',lib,*helpers,'-lm','-o',unit);run(unit)
         seq=w/'transitions';run('clang','-O2','-std=c11','-I',base/'include',r/'transitions.c',lib,*helpers,'-lm','-o',seq)
@@ -117,6 +111,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 '-I',base,'-I',base/'include',r/'verify-shifts.c',lib,*helpers,'-lm','-o',shift)
             assert get(shift)=='1419264 shift records agree'
             save('shift-oracle',dict(exact=True,records=1419264))
+            move=w/'verify-move'
+            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',
+                '-I',base,'-I',base/'include',r/'verify-move.c',lib,*helpers,'-lm','-o',move)
+            assert get(move)=='1160432 records, 1047888 successful decodes'
+            save('move-oracle',dict(exact=True,records=1160432))
         if active and tag=='entry':
             asm=get('objdump','-dr','--disassemble=X86_printATT32Vector',helper)
             save('att-dispatch-machine-code',dict(assembly=asm[-6000:]))

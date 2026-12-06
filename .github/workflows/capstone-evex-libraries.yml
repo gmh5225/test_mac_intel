@@ -1,7 +1,7 @@
-name: Verify and time direct PE32 AT&T vector shifts on native Linux
+name: Verify the PE32 AT&T reader on native little-endian AArch64 hosts
 on:
   push:
-    branches: [codex/paired-pe32-att-shifts]
+    branches: [codex/native-pe32-att-aarch64-host]
 permissions:
   contents: read
 jobs:
@@ -10,12 +10,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04, cc: clang, replica: 3 }
-          - { host: ubuntu-24.04, cc: clang, replica: 4 }
-          - { host: ubuntu-24.04, cc: clang, replica: 5 }
-          - { host: ubuntu-24.04, cc: clang, replica: 6 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 3 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 4 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -62,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: paired-pe32-att-shifts-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-pe32-att-aarch64-host-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
