@@ -1,7 +1,7 @@
-name: Verify combined AT&T PE32 moves and vector shifts against iced across native hosts
+name: Verify AArch64 PE32 output with an independent link segment on the full corpus
 on:
   push:
-    branches: [codex/native-pe32-att-move-shift]
+    branches: [codex/native-aarch64-separated-att-tail]
 permissions:
   contents: read
 jobs:
@@ -10,12 +10,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04, cc: clang, replica: 3 }
-          - { host: ubuntu-24.04, cc: clang, replica: 4 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 3 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 4 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -62,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-pe32-att-move-shift-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-aarch64-separated-att-tail-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
