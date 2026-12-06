@@ -43,14 +43,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             helper,=build.rglob('libcapstone_x86_printer_access.a')
             script=base/'arch/X86/X86PrinterAccess.ld'
             helpers=[helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(script)]
-            helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter']
+            helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter','-Wl,--wrap=cs_option']
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         ar=dict(archive=sha(lib),objects=objects)
         if tag=='base': first_archive=ar
         else:
             assert ar['objects'].keys()==first_archive['objects'].keys()
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
-            assert changed==({'X86Vex32Output.c.o'} if active else set())
+            assert changed==(set())
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
