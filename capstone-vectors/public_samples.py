@@ -33,6 +33,8 @@ def check_public(r,w,base,cases,save,host):
         assert len(values)==3 and values[0]>8000000 and min(values)>0
         domain[tag]=values
     assert all(v==domain['entry'] for v in domain.values());save('riscv-domain',domain)
+    from branch_control import prepare
+    stages=prepare(w,save)
     tags=[t+c for t in stages for c in ('','-copy')];fixed=FixedProgram(w,'api',save,stages);timings={}
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     for key,(arch,path,addr) in files.items():

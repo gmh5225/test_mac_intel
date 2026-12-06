@@ -1,7 +1,7 @@
-name: Measure only the public iterator ELF placement change on native Linux
+name: Measure the public iterator guard at fixed executable addresses on native hosts
 on:
   push:
-    branches: [codex/paired-public-att-layout-only]
+    branches: [codex/public-iterator-branch-cost]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: paired-public-att-layout-only-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: public-iterator-branch-cost-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
