@@ -1,7 +1,7 @@
-name: Verify selecting the AMD64 AT&T detail printer on handle option changes
+name: Verify selecting the AMD64 AT&T detail printer at option changes and audit the link
 on:
   push:
-    branches: [codex/native-att-detail-printer-selected-at-option]
+    branches: [codex/native-att-detail-option-retarget]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-att-detail-printer-selected-at-option-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-att-detail-option-retarget-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
