@@ -1,7 +1,7 @@
-name: Verify the layout-isolated native PE32 SSE2 scan in full NeverD and LLVM source builds
+name: Verify the separately compiled PE32 scan in two full NeverD and LLVM source builds
 on:
   push:
-    branches: [codex/neverd-isolated-pe32-secondary-scan]
+    branches: [codex/neverd-separate-pe32-scan-source]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -11,6 +11,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: ubuntu-24.04
+            cc: clang
+            replica: 1
           - os: ubuntu-24.04
             cc: clang
             replica: 2
@@ -74,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-isolated-pe32-secondary-scan-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-separate-pe32-scan-source-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

@@ -110,6 +110,7 @@ try:
         if platform.machine()=='aarch64':
             assert images[stage]==images['base'],(stage,images)
         active=platform.machine()=='x86_64'
+        assert (' __wrap_X86_scanNativeBatch' in syms)==(stage=='isolated')
         for target in (prod,ref):
             symbols=get('nm','--defined-only',target)
             assert (' __wrap_X86_option' in symbols)==active
