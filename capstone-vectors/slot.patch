@@ -1,0 +1,14 @@
+diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
+index 6835b29d79a9e06e3005a218ab1bf55f19d41b9f..f2ab4a552fe63b0e8b8f6f455ec678eed281eef2 100644
+--- a/arch/X86/X86PrinterAccess.c
++++ b/arch/X86/X86PrinterAccess.c
+@@ -543,3 +543,9 @@ fallback: {
+ 	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
+ }
+ }
++
++/* Experiment only: reserve one unused ELF GOT slot. */
++__asm__(".pushsection .got, \"aw\", @progbits\n"
++        ".p2align 3\n"
++        ".quad 0\n"
++        ".popsection\n");
