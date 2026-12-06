@@ -43,14 +43,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             helper,=build.rglob('libcapstone_x86_printer_access.a')
             script=base/'arch/X86/X86PrinterAccess.ld'
             helpers=[helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(script)]
-            helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter']
+            helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter','-Wl,--wrap=cs_decode_public_insn']
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         ar=dict(archive=sha(lib),objects=objects)
         if tag=='base': first_archive=ar
         else:
             assert ar['objects'].keys()==first_archive['objects'].keys()
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
-            assert changed==({'X86Vex32Output.c.o'} if active else set())
+            assert changed==({'X86DisassemblerDecoder.c.o','cs.c.o'} if active else set()),changed
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
@@ -101,6 +101,17 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert record==original_modes,tag
         save('mode-switch-'+tag,dict(bytes=len(record),sha256=hashlib.sha256(record).hexdigest()))
         if active and tag=='entry':
+            unit=w/'short-records';run('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86',
+                '-I',base,'-I',base/'include',r/'short-records.c',lib,*helpers,'-lm','-o',unit)
+            exact_short=get(unit)
+            assert exact_short=='61440 first-byte records agree\n61440 iterator records agree'
+            save('scalar-equivalence',dict(count=2*61440,output=exact_short))
+            oracle=w/'address-oracle'
+            run('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DX86_VERIFY_ATT_REGISTER_RECORDS',
+                '-I',base,'-I',base/'include',base/'suite/synctools/x86_att_register_records.c',lib,'-lm','-o',oracle)
+            run(oracle)
+            save('memory-oracle',dict(canonical=True))
+        if active and tag=='entry':
             asm=get('objdump','-dr','--disassemble=print_att32_vector',helper)
             save('att-dispatch-machine-code',dict(assembly=asm[-6000:]))
             import re
@@ -115,7 +126,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
 
         from call_cost import cost,measured_source
         if tag=='base':run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',measured_source(r,w,'att-driver.cpp'),'-o',w/'profile.o')
-        run('clang++',w/'profile.o',lib,bins['att'],*flags,*helpers,'-o',w/('profile-'+tag))
+        run('clang++',w/'profile.o',lib,*flags,*helpers,'-o',w/('profile-'+tag))
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,*helpers,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():
@@ -129,10 +140,15 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     assert nz==eq,(tag,key,dialect,nz,eq)
         assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
         for dialect in bins:
-            exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,*helpers,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
+            exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,*flags,*helpers,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
             if active:
-                run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,*helpers,'-Wl,--emit-relocs',
+                run('clang++',w/(dialect+'.o'),lib,*flags,*helpers,'-Wl,--emit-relocs',
                     '-o',w/(exe.name+'-reloc'))
+    for tag in spec:
+        for dialect in bins:
+            syms=get('nm','--defined-only',w/(dialect+'-'+tag))
+            assert ' cs_disasm_iter' in syms and ' iced_run' not in syms and ' iced_create' not in syms
+    save('standalone-engines',dict(separate=True))
     from layout import compare as compare_layout
     save('layout-proof',{name:compare_layout(w/(name+'-base'),w/(name+'-entry'),platform.machine()=='x86_64')
                          for name in ('api','att','intel')})
@@ -150,6 +166,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 v=cost(w,[w/('profile-'+k),'capstone',str(mode),'1',data,w/(name+'.tsv'),'32'])
                 assert v['domain'][0]==(11123 if name.endswith('sse2') else 8113)
                 fees.setdefault(name+'/'+str(mode),{})[k]=v
+    if platform.machine()=='x86_64':
+        for name in meta['sets']:
+            calls=fees[name+'/2']
+            assert not any('X86_decodeATT32Record' in n for _,n in calls['base']['functions'])
+            assert any('X86_decodeATT32Record' in n and c for c,n in calls['entry']['functions'])
     save('att-costs',fees);save('callbacks',callbacks);save('guard-domain',domains)
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     indices={k:w/(k+'.tsv') for k in meta['sets']};times={}
