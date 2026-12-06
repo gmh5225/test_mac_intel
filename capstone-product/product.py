@@ -113,7 +113,9 @@ try:
         for target in (prod,ref):
             symbols=get('nm','--defined-only',target)
             assert (' __wrap_X86_option' in symbols)==active
-            assert (' X86_decodeATT32Record' in symbols)==(active and stage=='isolated')
+            assert (' X86_decodeATT32Record' in symbols)==active
+            assert (' X86_decodeATT32Miss' in symbols)==(active and stage=='isolated')
+            assert ' W X86_decodeATT32Miss' not in symbols
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         for suffix in ('','-copy'):shutil.copy2(ref,w/('reference-'+stage+suffix))
         test=w/'cache-transitions'
