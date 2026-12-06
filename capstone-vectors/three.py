@@ -36,7 +36,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if patch.stat().st_size:run('git','-C',base,'apply','--index',patch)
         assert get('git','-C',base,'write-tree')==node['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        active=tag=='entry'
+        active=True
         helpers=[]
         if active:
             run('cmake','--build',build,'--target','capstone_x86_printer_access','--parallel','4')
@@ -44,13 +44,19 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             script=base/'arch/X86/X86PrinterAccessAArch64.ld'
             helpers=[helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(script)]
             helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter']
+            if tag=='entry':
+                helpers = [arg for arg in helpers if arg not in ('-Wl,--wrap=X86_get_op_access', '-Wl,--wrap=X86_postprinter')]
+                helpers += ['-Wl,--undefined=__wrap_X86_postprinter',
+                            '-Wl,--defsym,__real_X86_postprinter=X86_postprinter',
+                            '-Wl,--defsym,__real_X86_get_op_access=X86_get_op_access']
+
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         ar=dict(archive=sha(lib),objects=objects)
         if tag=='base': first_archive=ar
         else:
             assert ar['objects'].keys()==first_archive['objects'].keys()
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
-            assert changed == ({'X86Vex32Output.c.o'} if active else set()), changed
+            assert not changed, changed
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
