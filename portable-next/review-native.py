@@ -8,6 +8,7 @@ h,=list((p/'native').iterdir())
 q=rd(h/'complete.json')
 assert q['complete'] and rd(h/'cleanup.json')['removed']
 suite=rd(h/'suite.json')
+assert rd(h/'stale-memory.json')['status']==5
 assert suite['stale_row']==4 and suite['stale_record']==3
 stages=q['results']
 a,b=(stages[k] for k in ('base','isolated'))
@@ -16,7 +17,10 @@ for name,original in a.items():
     z=b[name]
     assert all(z[k]==original[k] for k in ('vex','records'))
     expected=name in ('mixed-static','mixed-static-gc')
-    assert z['archive']==original['archive'] and z['signatures']==original['signatures']
+    changed={k for k in z['signatures'] if z['signatures'][k]!=original['signatures'][k]}
+    raw_active=name in ('mixed-static','mixed-static-lld','mixed-static-gc')
+    assert not changed
+    assert z['archive']==original['archive']
     assert ('X86_decodeATT32Record' in z['direct'])==(name=='mixed-static')
     assert ('RISCV_appendRegister' in z['direct'])==expected
     assert ('__wrap_X86_option' in z['direct'])==expected
