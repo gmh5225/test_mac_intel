@@ -118,6 +118,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             result=get(move)
             assert result=='1160432 records, 1047888 successful decodes'
             save('move-oracle',dict(exact=True,records=1160432))
+            shift=w/'verify-shifts'
+            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',
+                '-I',base,'-I',base/'include',r/'verify-shifts.c',lib,*helpers,'-lm','-o',shift)
+            assert get(shift)=='1419264 shift records agree'
+            save('shift-oracle',dict(exact=True,records=1419264))
         if active and tag=='entry':
             asm=get('objdump','-dr','--disassemble=print_att32_vector',helper)
             save('att-dispatch-machine-code',dict(assembly=asm[-6000:]))

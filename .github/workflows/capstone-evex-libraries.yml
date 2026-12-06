@@ -1,7 +1,7 @@
-name: Verify private PE32 AT&T MOV output on real binaries across native hosts
+name: Verify combined AT&T PE32 moves and vector shifts against iced across native hosts
 on:
   push:
-    branches: [codex/native-pe32-att-mov-records]
+    branches: [codex/native-pe32-att-move-shift]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-pe32-att-mov-records-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-pe32-att-move-shift-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
