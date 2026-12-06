@@ -44,15 +44,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             script=base/'arch/X86/X86PrinterAccess.ld'
             helpers=[helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(script)]
             helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter']
-            if tag == 'entry':
-                helpers+=['-Wl,--wrap=X86_scanNativeBatch']
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         ar=dict(archive=sha(lib),objects=objects)
         if tag=='base': first_archive=ar
         else:
             assert ar['objects'].keys()==first_archive['objects'].keys()
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
-            assert changed == {'X86BatchScan.c.o'}, changed
+            assert changed == {'X86Sse64Output.c.o'}, changed
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
@@ -153,28 +151,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     nz=list(map(int,get(w/('compare-'+dialect),w/'raw-base.so',raw_bridge,data,ix,'32').split()))
                     assert nz==eq,(tag,key,dialect,nz,eq)
         assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
-        probe=w/'packed-admission.o'
-        secondary=('-DCAPSTONE_PE32_SECONDARY_SCAN','-DX86_SECONDARY_SCAN_PROOF') if tag=='entry' else ()
-        run('clang','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',*secondary,
-            '-DX86_SHARED_PACKED_SCAN','-DX86_scanNativeBatch=probe_native_batch','-I',base,'-I',base/'include',
-            '-c',base/'arch/X86/X86BatchScan.c','-o',probe)
-        verify=w/'compare-packed-domain'
-        run('clang','-std=c11','-O2','-I',base,'-I',base/'include',r/'verify-legacy-scan.c',probe,lib,*helpers,'-lm','-o',verify)
-        log=get(verify)
-        checks=[s.split() for s in log.splitlines() if s.startswith('sampled')]
-        assert len(checks)==4 and not any(int(s[-1]) for s in checks),log[-4000:]
-        if tag=='entry':
-            assert [int(row[2]) for row in checks]==[2680128,2232498,1460120,1532452],checks
-            run('python3','-B',base/'suite/synctools/x86_operand_specializations.py','--check')
-        save('pe32-scan-oracle-'+tag,{s[1]:int(s[2]) for s in checks})
-        cmp=w/'packed-corpus'
-        run('clang++','-std=c++17','-O2','-I',base/'include',r/'packed-corpus.cpp',probe,lib,*helpers,'-lm','-o',cmp)
-        counts={name:list(map(int,get(cmp,data,w/(name+'.tsv')).split())) for name in meta['sets']}
-        assert all(len(v)==4 and v[0]>=v[1] and v[2]>=v[3] for v in counts.values())
-        save('pe32-scan-corpus-'+tag,counts)
         for dialect in bins:
             exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,*flags,*helpers,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-            assert (' __wrap_X86_scanNativeBatch' in get('nm','--defined-only',exe))==(tag=='entry')
             if active:
                 run('clang++',w/(dialect+'.o'),lib,*flags,*helpers,'-Wl,--emit-relocs',
                     '-o',w/(exe.name+'-reloc'))
@@ -195,6 +173,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if k!='base':
             domains[k]=list(map(int,get(guard,w/'base.so',w/(k+'.so')).split()))
             assert domains[k][0]>domains[k][1]>0
+        _,amd,indices,bits=cases['libmvec-amd64/0']
+        profile={mode:cost(w,[w/('profile-'+k),'private',str(mode),'1',amd,indices,bits]) for mode in (1,2,4)}
+        for v in profile.values():
+            v['functions']=v['functions'][:100]
+        save('libmvec-profile-'+k,profile)
         for name in meta['sets']:
             for mode in (1,2):
                 v=cost(w,[w/('profile-'+k),'capstone',str(mode),'1',data,w/(name+'.tsv'),'32'])
