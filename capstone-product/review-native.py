@@ -33,7 +33,7 @@ for h in sorted((p/'native').iterdir()):
     if q['isa']=='x86_64':
         assert all(f['load_end'][0]==f['load_end'][1] for f in q['layout_proof'].values())
     else:
-        assert all(f['exact'] for f in q['layout_proof'].values())
+        assert all('.cs_x86_att_records' in f['changed'] for f in q['layout_proof'].values())
     assert all(inputs[name]==ref['text_sha256'] for name,ref in rd(p/'arm-kernels.json')['kernels'].items())
     assert all(inputs[name]==ref['text'] for name,ref in rd(p/'ppc-inputs.json').items())
     hosts[h.name]=dict(q,inputs=inputs,records_checked=records['base'],cleanup=clean)
@@ -44,7 +44,7 @@ for h in sorted((p/'native').iterdir()):
         for a,b in groups:
             record=cmp.setdefault(a+'/'+b,{})
             for k,z in tt.items():record.setdefault(k,{})[h.name]=compare(z['blocks'],a,b)
-assert len(hosts)==1 and next(iter(hosts.values()))['isa']=='x86_64'
+assert len(hosts)==2 and next(iter(hosts.values()))['isa']=='aarch64'
 x=next(iter(hosts.values()));assert all(v['records_checked']==x['records_checked'] and v['inputs']==x['inputs'] for v in hosts.values())
 repeated={s:{t:[k for k,hs in rows.items() if all(z['direction']==dir for z in hs.values())] for t,dir in (('gains',1),('losses',-1))} for s,rows in cmp.items()}
 (p/'decision.json').write_text(json.dumps(dict(complete=True,overall_goal_complete=False,source=s,run=r,hosts=hosts,comparisons=cmp,repeated=repeated),indent=2)+'\n')

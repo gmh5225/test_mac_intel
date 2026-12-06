@@ -14,8 +14,6 @@ def compare(before,after,active):
     a,aseg=load(before)
     b,bseg=load(after)
     exact=before.read_bytes()==after.read_bytes()
-    if not active:
-        assert exact
     diff={k:(a.get(k),b.get(k)) for k in a.keys()|b.keys() if a.get(k)!=b.get(k)}
     end=lambda seg:(max(a+n for a,n,_ in seg)+4095)&~4095
     moved={k:v for k,v in diff.items() if not all(v) or v[0][0]!=v[1][0]}

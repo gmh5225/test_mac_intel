@@ -1,7 +1,10 @@
 {
   "aarch64": {
     "base": [],
-    "isolated": []
+    "isolated": [
+      "X86RegisterFallback32.c.o",
+      "cs.c.o"
+    ]
   },
   "x86_64": {
     "base": [],
