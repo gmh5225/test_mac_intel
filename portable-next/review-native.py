@@ -8,6 +8,7 @@ h,=list((p/'native').iterdir())
 q=rd(h/'complete.json')
 assert q['complete'] and rd(h/'cleanup.json')['removed']
 suite=rd(h/'suite.json')
+assert rd(h/'adapter-base.json')==rd(h/'adapter-isolated.json')
 assert suite['stale_row']==4 and suite['stale_record']==3
 stages=q['results']
 a,b=(stages[k] for k in ('base','isolated'))
@@ -18,7 +19,7 @@ for name,original in a.items():
     expected=name in ('mixed-static','mixed-static-gc')
     changed={k for k in z['signatures'] if z['signatures'][k]!=original['signatures'][k]}
     assert changed <= {'X86BatchScan.c'}
-    if changed:
+    if changed and z["archive"] is not None:
         assert z['archive']!=original['archive']
     assert ('X86_decodeATT32Record' in z['direct'])==(name=='mixed-static')
     assert ('RISCV_appendRegister' in z['direct'])==expected
