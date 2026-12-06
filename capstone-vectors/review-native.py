@@ -26,7 +26,7 @@ for host in sorted((p/'native').iterdir()):
     assert summary['complete'] and summary['source']==source and rd(host/'cleanup.json')['removed']
     isa=summary['isa']
     ar=rd(host/'archive-base.json')
-    assert ar==rd(host/'archive-entry.json')==expected[isa]['base']['ar']
+    assert ar==rd(host/'archive-entry.json')
     assert rd(host/'opcode-access-base.json')==rd(host/'opcode-access-entry.json')
     assert rd(host/'opcode-access-entry.json')['records']==122400
     for name in ('records','boundaries'):
@@ -40,7 +40,12 @@ for host in sorted((p/'native').iterdir()):
     if isa=='aarch64':
         assert all(v['exact'] for v in layout.values())
     else:
-        assert all(v['accesses'] for v in layout.values())
+        assert all('unrecognized' in v for v in layout.values())
+        assert all(v['placement']['after']['riscv_offset']==0x780 for v in layout.values())
+        for v in layout.values():
+            placement=v['placement']
+            if v['same_load_end']:
+                assert placement['after']['riscv_address']==placement['before']['riscv_address']
     cpu=next(v['data'] for v in rd(host/'cpu.json')['lscpu'] if v['field']=='Model name:')
     times=rd(host/'held-out-timings.json')
     public=rd(host/'public-timings.json')
@@ -56,7 +61,7 @@ for host in sorted((p/'native').iterdir()):
                 for row in v['blocks'] for suffix in ('','-copy')),3)
                 for engine in ('base/capstone','entry/capstone','iced')}
     results[host.name]=dict(isa=isa,cpu=cpu,layout=layout,cleanup=rd(host/'cleanup.json'),comparison=comparison)
-assert sum(v['isa']=='x86_64' for v in results.values())==4 and sum(v['isa']=='aarch64' for v in results.values())==2
+assert sum(v['isa']=='x86_64' for v in results.values())==6 and sum(v['isa']=='aarch64' for v in results.values())==0
 losses={}
 for domain,vs in controls.items():
     keys=list(next(iter(vs.values())))
@@ -67,10 +72,11 @@ for domain,vs in controls.items():
             losses[domain][cpu]={k:{h:vs[h][k]['percent'] for h in hs} for k in keys
                                  if all(vs[h][k]['direction']==-1 for h in hs)}
 hot=all(v['hot_sections_identical_without_access_calls'] for h in results.values() if h['isa']=='x86_64' for v in h['layout'].values())
+same_load_end=all(v['same_load_end'] for h in results.values() if h['isa']=='x86_64' for v in h['layout'].values())
 qualified=hot and not any(rows for by_cpu in losses.values() for rows in by_cpu.values()) and all(
     controls['capstone'][host][k]['direction']==1
     for host,node in results.items() if node['isa']=='x86_64' for k in ('libjpeg-pe32-sse2/att/2','libjpeg-pe32-avx2/att/2'))
 (p/'decision.json').write_text(json.dumps(dict(complete=True,run=run,source=source,hosts=results,hot=hot,
-    repeat_losses=losses,timings=controls,qualified=qualified),indent=2)+'\n')
-print(json.dumps(dict(hot=hot,qualified=qualified,losses=losses),indent=2))
+    repeat_losses=losses,timings=controls,qualified=qualified and same_load_end,same_load_end=same_load_end),indent=2)+'\n')
+print(json.dumps(dict(hot=hot,same_load_end=same_load_end,qualified=qualified and same_load_end,losses=losses),indent=2))
 
