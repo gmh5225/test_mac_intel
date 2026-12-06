@@ -1,168 +1,195 @@
+diff --git a/arch/X86/X86GenATT32CompactRegister.inc b/arch/X86/X86GenATT32CompactRegister.inc
+index f78c48dc574dff21ab4206f13b7dfe41e13ba4c5..47c937b6abb70be4c5c648071ab99f6c96e5ba04 100644
+--- a/arch/X86/X86GenATT32CompactRegister.inc
++++ b/arch/X86/X86GenATT32CompactRegister.inc
+@@ -1,4 +1,4 @@
+-/* Derived from the canonical legacy and VEX register records. */
++/* Derived from the canonical legacy and VEX register records and permissions. */
+ static const uint16_t att_simd_register_index[64] X86_ATT_READ_DATA = {
+ 	[0] = 0xfc1f,
+ 	[1] = 0xfd20,
+@@ -38,38 +38,38 @@ static const uint16_t att_simd_register_index[64] X86_ATT_READ_DATA = {
+ struct X86ATTRegisterPlans { uint32_t vex, sse; };
+ static const struct X86ATTRegisterPlans att_simd_opcodes[] X86_ATT_READ_DATA = {
+ 	{ 0 },
+-	{ UINT32_C(0x1c6570f3), UINT32_C(0x0821c5cb) },
+-	{ UINT32_C(0x1c6573f6), UINT32_C(0x0821c7ce) },
+-	{ UINT32_C(0x1c6571f4), UINT32_C(0x0821c6cc) },
+-	{ UINT32_C(0x1c6433d6), UINT32_C(0x082182ad) },
+-	{ UINT32_C(0x3c645fe3), UINT32_C(0x082194ba) },
+-	{ UINT32_C(0x3c6462e6), UINT32_C(0x082196bd) },
+-	{ UINT32_C(0x3c6460e4), UINT32_C(0x082195bb) },
+-	{ UINT32_C(0x1c6435d8), UINT32_C(0x082183af) },
+-	{ UINT32_C(0x1c656cef), UINT32_C(0x0821c2c7) },
+-	{ UINT32_C(0x1c656ff2), UINT32_C(0x0821c4ca) },
+-	{ UINT32_C(0x1c656df0), UINT32_C(0x0821c3c8) },
+-	{ UINT32_C(0x1c6432d5), UINT32_C(0x082181ac) },
+-	{ UINT32_C(0x1c6572f5), UINT32_C(0x082260cd) },
+-	{ UINT32_C(0x1c656ef1), UINT32_C(0x08225fc9) },
++	{ UINT32_C(0x1c6570f3), UINT32_C(0x4821c5cb) },
++	{ UINT32_C(0x1c6573f6), UINT32_C(0x4821c7ce) },
++	{ UINT32_C(0x1c6571f4), UINT32_C(0x4821c6cc) },
++	{ UINT32_C(0x1c6433d6), UINT32_C(0x482182ad) },
++	{ UINT32_C(0x3c645fe3), UINT32_C(0x482194ba) },
++	{ UINT32_C(0x3c6462e6), UINT32_C(0x482196bd) },
++	{ UINT32_C(0x3c6460e4), UINT32_C(0x482195bb) },
++	{ UINT32_C(0x1c6435d8), UINT32_C(0x482183af) },
++	{ UINT32_C(0x1c656cef), UINT32_C(0x4821c2c7) },
++	{ UINT32_C(0x1c656ff2), UINT32_C(0x4821c4ca) },
++	{ UINT32_C(0x1c656df0), UINT32_C(0x4821c3c8) },
++	{ UINT32_C(0x1c6432d5), UINT32_C(0x482181ac) },
++	{ UINT32_C(0x1c6572f5), UINT32_C(0x482260cd) },
++	{ UINT32_C(0x1c656ef1), UINT32_C(0x48225fc9) },
+ 	{ UINT32_C(0x082404d3), UINT32_C(0x0821d4a9) },
+-	{ UINT32_C(0x3c6459df), UINT32_C(0x082191b6) },
+-	{ UINT32_C(0x3c645ce2), UINT32_C(0x082193b9) },
+-	{ UINT32_C(0x3c645ae0), UINT32_C(0x082192b7) },
+-	{ UINT32_C(0x3c6438db), UINT32_C(0x082186b2) },
+-	{ UINT32_C(0x3c650de9), UINT32_C(0x0821a9c0) },
+-	{ UINT32_C(0x3c6444de), UINT32_C(0x08218eb5) },
+-	{ UINT32_C(0x3c6442dd), UINT32_C(0x08218db4) },
+-	{ UINT32_C(0x3c650ae8), UINT32_C(0x0821a8bf) },
+-	{ UINT32_C(0x3c6516ea), UINT32_C(0x0821abc2) },
+-	{ UINT32_C(0x3c6576f7), UINT32_C(0x0821c8d0) },
+-	{ UINT32_C(0x1c64cde7), UINT32_C(0x0821a0be) },
+-	{ UINT32_C(0x3c6559eb), UINT32_C(0x0821bac3) },
+-	{ UINT32_C(0x3c6560ee), UINT32_C(0x0821c1c6) },
+-	{ UINT32_C(0x3c655aec), UINT32_C(0x0821bbc4) },
+-	{ UINT32_C(0x3c655bed), UINT32_C(0x0821bcc5) },
+-	{ UINT32_C(0x3c6436d9), UINT32_C(0x082184b0) },
+-	{ UINT32_C(0x3c643ddc), UINT32_C(0x08218bb3) },
+-	{ UINT32_C(0x3c6437da), UINT32_C(0x082185b1) },
++	{ UINT32_C(0x3c6459df), UINT32_C(0x482191b6) },
++	{ UINT32_C(0x3c645ce2), UINT32_C(0x482193b9) },
++	{ UINT32_C(0x3c645ae0), UINT32_C(0x482192b7) },
++	{ UINT32_C(0x3c6438db), UINT32_C(0x482186b2) },
++	{ UINT32_C(0x3c650de9), UINT32_C(0x4821a9c0) },
++	{ UINT32_C(0x3c6444de), UINT32_C(0x48218eb5) },
++	{ UINT32_C(0x3c6442dd), UINT32_C(0x48218db4) },
++	{ UINT32_C(0x3c650ae8), UINT32_C(0x4821a8bf) },
++	{ UINT32_C(0x3c6516ea), UINT32_C(0x4821abc2) },
++	{ UINT32_C(0x3c6576f7), UINT32_C(0x4821c8d0) },
++	{ UINT32_C(0x1c64cde7), UINT32_C(0x4821a0be) },
++	{ UINT32_C(0x3c6559eb), UINT32_C(0x4821bac3) },
++	{ UINT32_C(0x3c6560ee), UINT32_C(0x4821c1c6) },
++	{ UINT32_C(0x3c655aec), UINT32_C(0x4821bbc4) },
++	{ UINT32_C(0x3c655bed), UINT32_C(0x4821bcc5) },
++	{ UINT32_C(0x3c6436d9), UINT32_C(0x482184b0) },
++	{ UINT32_C(0x3c643ddc), UINT32_C(0x48218bb3) },
++	{ UINT32_C(0x3c6437da), UINT32_C(0x482185b1) },
+ };
+ #define X86_ATT_F3_MOVDQU UINT32_C(0x0821d5aa)
 diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 58292f53f66cc059cab25acd7032d4fb579c7efa..e54ca06e3c1af772b70faadd502dd74825a6572f 100644
+index 6835b29d79a9e06e3005a218ab1bf55f19d41b9f..bad94d96e40f9252eb87558a685becbdf487aca6 100644
 --- a/arch/X86/X86PrinterAccess.c
 +++ b/arch/X86/X86PrinterAccess.c
-@@ -5,6 +5,7 @@
- #include "../../utils.h"
- #include "../../Mapping.h"
- #include "X86BaseInfo.h"
-+#include "X86Disassembler.h"
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+@@ -350,15 +350,15 @@ cs_err __wrap_X86_option(cs_struct *handle, cs_opt_type type, size_t value)
+ #define X86_VEX_RECORD_RECIPE_SHIFT 20
+ #define X86_VEX_RECORD_AVX2 (UINT32_C(1) << 28)
+ #define X86_VEX_RECORD_NOVLX (UINT32_C(1) << 29)
++#define X86_VEX_RECORD_READS_DST (UINT32_C(1) << 30)
+ typedef char X86VexRecordIdFits[(X86_INS_ENDING <= 4096) ? 1 : -1];
+ #include "X86GenATT32CompactRegister.inc"
+ #undef X86_ATT_READ_DATA
  
-@@ -370,11 +371,105 @@ static inline void set_att_register_detail(cs_x86 *x86,
+ static inline void set_att_register_detail(cs_x86 *x86,
+-					   const struct X86OpcodeAccess *row,
++					   unsigned permissions,
+ 					   unsigned count, const unsigned regs[3])
+ {
+-	x86->eflags = row->flags;
+ 	for (unsigned i = 0; i < count; ++i) {
+ 		cs_x86_op *op = &x86->operands[i];
+ 		const unsigned n = regs[i];
+@@ -366,8 +366,8 @@ static inline void set_att_register_detail(cs_x86 *x86,
+ 		op->type = X86_OP_REG;
+ 		op->reg = reg->reg;
+ 		op->size = reg->size;
+-		const unsigned permission = row->access[count - 1 - i];
+-		op->access = permission == CS_AC_IGNORE ? 0 : permission;
++		op->access = permissions & (CS_AC_READ | CS_AC_WRITE);
++		permissions >>= 2;
+ 	}
  	x86->op_count = count;
  }
- 
-+#define X86_ATT_SHORT_DATA __attribute__((section(".cs_x86_att_before_riscv"), aligned(8)))
-+static const struct {
-+	uint16_t id;
-+	char mnemonic[6];
-+} att_short_record[] X86_ATT_SHORT_DATA = {
-+	{ X86_INS_PUSH, "pushl" },
-+	{ X86_INS_POP, "popl" },
-+	{ X86_INS_NOP, "nop" },
-+	{ X86_INS_INT3, "int3" },
-+};
-+
-+static const struct {
-+	uint64_t flags;
-+	uint16_t reads[2], writes[3];
-+	uint8_t read_count, write_count, group;
-+} att_short_details[] X86_ATT_SHORT_DATA = {
-+	{ .reads = { X86_REG_ESP }, .writes = { X86_REG_ESP },
-+	  .read_count = 1, .write_count = 1, .group = X86_GRP_NOT64BITMODE },
-+	{ .flags = X86_EFLAGS_MODIFY_IF | X86_EFLAGS_MODIFY_NT |
-+		   X86_EFLAGS_RESET_TF | X86_EFLAGS_RESET_RF,
-+	  .reads = { X86_REG_EFLAGS, X86_REG_ESP },
-+	  .writes = { X86_REG_EFLAGS, X86_REG_EIP, X86_REG_ESP },
-+	  .read_count = 2, .write_count = 3, .group = X86_GRP_INT },
-+};
-+
-+static __attribute__((section(".cs_x86_att_scalar_text"), noinline, minsize))
-+CS_PRESERVE_MOST bool decode_att32_short(cs_struct *handle, const uint8_t *code,
-+				      size_t size, cs_insn *insn, uint16_t *length,
-+				      cs_record_request request)
-+{
-+	(void)size;
-+	(void)request;
-+	const unsigned opcode = code[0];
-+	const bool stack = (opcode >> 4) == 5;
-+	const unsigned kind = stack ? (opcode >> 3) & 1 : opcode == 0xcc ? 3 : 2;
-+	const struct X86ATTRegister *reg = &att_registers[16 + (opcode & 7)];
-+	insn->id = att_short_record[kind].id;
-+	*length = insn->size = 1;
-+	insn->bytes[0] = opcode;
-+	__builtin_memset_inline(insn->mnemonic, 0, sizeof(insn->mnemonic));
-+	memcpy(insn->mnemonic, att_short_record[kind].mnemonic, sizeof(att_short_record[kind].mnemonic));
-+	__builtin_memset_inline(insn->op_str, 0, sizeof(insn->op_str));
-+	if (stack)
-+		memcpy(insn->op_str, reg->text, sizeof(reg->text));
-+	if (!insn->detail)
-+		return true;
-+	cs_detail *detail = insn->detail;
-+	/* The ABI starts with a clear direction flag. Store the active
-+	 * x86 record without calling through the platform memset. */
-+	enum { detail_bytes = offsetof(cs_detail, x86) + sizeof(cs_x86) };
-+	size_t words = detail_bytes / sizeof(uint64_t);
-+	char *end = (char *)detail;
-+	__asm__ volatile("rep stosq" : "+D"(end), "+c"(words) : "a"(0) : "memory");
-+	__builtin_memset_inline(end, 0, detail_bytes % sizeof(uint64_t));
-+	if (!(handle->detail_opt & CS_OPT_ON))
-+		return true;
-+
-+	cs_x86 *x86 = &detail->x86;
-+	x86->addr_size = 4;
-+	x86->opcode[0] = opcode;
-+	if (kind == 2)
-+		return true;
-+	const unsigned row = !stack;
-+	memcpy(detail->regs_read, att_short_details[row].reads, sizeof(att_short_details[row].reads));
-+	memcpy(detail->regs_write, att_short_details[row].writes, sizeof(att_short_details[row].writes));
-+	detail->regs_read_count = att_short_details[row].read_count;
-+	detail->regs_write_count = att_short_details[row].write_count;
-+	detail->groups[0] = att_short_details[row].group;
-+	detail->groups_count = 1;
-+	x86->eflags = att_short_details[row].flags;
-+	if (stack) {
-+		x86->op_count = 1;
-+		x86->operands[0].type = X86_OP_REG;
-+		x86->operands[0].reg = reg->reg;
-+		x86->operands[0].size = reg->size;
-+		x86->operands[0].access = kind == 0 ? CS_AC_READ : CS_AC_WRITE;
-+	}
-+	return true;
-+}
-+#undef X86_ATT_SHORT_DATA
-+
- CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
- X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *length, cs_record_request request)
- {
--	if (!code || size < sizeof(uint32_t))
-+	if (!code || !size)
-+		goto fallback;
-+	const unsigned lead = code[0];
-+	if (request || handle->no_text || handle->mode != CS_MODE_32 ||
-+	    handle->mnem_list || handle->doing_mem || handle->insn_id != X86_get_insn_id ||
-+	    handle->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf)
-+		goto fallback;
-+	const bool stack = lead >= 0x50 && lead <= 0x5f;
-+	if (stack || lead == 0x90 || lead == 0xcc) {
-+		if (handle->disasm != X86_getInstruction)
-+			goto fallback;
-+		__attribute__((musttail)) return decode_att32_short(handle, code, size, insn, length, request);
-+	}
-+	if (size < sizeof(uint32_t))
- 		goto fallback;
- 	uint32_t header;
- 	memcpy(&header, code, sizeof(header));
-@@ -406,10 +501,6 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
- 	const unsigned vvvv = (~flags >> 3) & 7;
- 	if (!plan || (vex && count == 2 && vvvv))
- 		goto fallback;
--	if (request || handle->no_text || handle->mode != CS_MODE_32 ||
--	    handle->mnem_list || handle->doing_mem || handle->insn_id != X86_get_insn_id ||
--	    handle->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf)
--		goto fallback;
- 
+@@ -496,7 +496,6 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
  	const unsigned modrm = header >> 24;
  	const unsigned vector_base = format == 1 ? 8 : 0;
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index e3d1fc37804585d803d1df8ef9ff179ac2a9dbd2..6e918bede881835811ed0c9c2e9cd54054dd2bbe 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -26,3 +26,14 @@ SECTIONS
-   }
- }
- INSERT AFTER .bss;
+ 	const struct X86ATTOutputForm *form = &att_output_forms[(plan & 255) - X86_ATT_REGISTER_FIRST + 1];
+-	const struct X86OpcodeAccess *row = &x86_access_rows[form->access];
+ 	const unsigned rm = modrm & 7;
+ 	const unsigned registers[] = { (modrm >> 3) & 7, vvvv, rm };
+ 	const unsigned r0 = registers[recipe & 3] + vector_base;
+@@ -514,7 +513,14 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
+ 			x86->modrm = modrm;
+ 			x86->encoding.modrm_offset = 3;
+ 			const unsigned printed_registers[] = { r0, r1, r2 };
+-			set_att_register_detail(x86, row, count, printed_registers);
++			/* Raw register forms have no EFLAGS changes. The generator
++			 * validates the operand permissions encoded by each plan. */
++			const unsigned destination = CS_AC_WRITE |
++						     ((plan & X86_VEX_RECORD_READS_DST) ? CS_AC_READ : 0);
++			const unsigned permissions = count == 3 ?
++				CS_AC_READ | (CS_AC_READ << 2) | (CS_AC_WRITE << 4) :
++				CS_AC_READ | (destination << 2);
++			set_att_register_detail(x86, permissions, count, printed_registers);
+ 			insn->detail->groups[0] = !vex ? X86_GRP_SSE2 :
+ 						   format == 1 && (plan & X86_VEX_RECORD_AVX2) ? X86_GRP_AVX2 : X86_GRP_AVX;
+ 			const bool no_vlx = (plan & X86_VEX_RECORD_NOVLX) != 0;
+diff --git a/suite/synctools/x86_att_register_forms.py b/suite/synctools/x86_att_register_forms.py
+index e581f87c527775962180e529d117b79965cd368d..9f0e2e488e29cc56ed6471c769e507d8e5685579 100644
+--- a/suite/synctools/x86_att_register_forms.py
++++ b/suite/synctools/x86_att_register_forms.py
+@@ -196,7 +196,7 @@ def output_rows(register_opcodes, register_forms, memory_forms, access_count, op
+     return "\n".join(output + [""])
+ 
+ 
+-def compact_register_plans(source):
++def compact_register_plans(source, forms, accesses):
+     index, bodies = source.split("static const uint32_t att_simd_opcodes", 1)
+     opcodes = {int(opcode, 16): int(row) for opcode, row in
+                re.findall(r"\[(0x[0-9a-f]+)\] = (\d+),", index)}
+@@ -227,7 +227,22 @@ def compact_register_plans(source):
+         require(all(old.get(kind, 0) == word for kind, word in enumerate(expanded)),
+                 f"Compact register plans changed opcode 0x{opcode:02x}")
+ 
+-    result = ["/* Derived from the canonical legacy and VEX register records. */",
++    def with_permissions(word):
++        if not word:
++            return 0
++        first_index = (word & 255) - len(accesses)
++        require(0 <= first_index < len(forms), "Unknown raw register form")
++        _, operands, access = forms[first_index]
++        flags, permissions = accesses[access]
++        count = (word >> 26) & 3
++        order = tuple(reversed(permissions[:count]))
++        require(len(operands) == count and not word >> 30 and int(flags, 16) == 0 and
++                ((count == 2 and order in ((1, 2), (1, 3))) or
++                 (count == 3 and order == (1, 1, 2))),
++                "Raw register form uses nonstandard permissions")
++        return word | (1 << 30 if count == 2 and order[1] == 3 else 0)
 +
-+/* Under the mixed static link the core and its backend sections precede .fini.
-+ * Keep the short-form writer after those sections. */
-+SECTIONS
-+{
-+  .cs_x86_att_scalar_text ALIGN(16) :
-+  {
-+    *(.cs_x86_att_scalar_text)
-+  }
-+}
-+INSERT AFTER .fini;
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 7af760bc69fd02a10e18f70281b5ceb3cc82c5c7..3467ffa8c93629d77b409d7fd78ce728278bfda8 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -237,9 +237,11 @@ decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- {
- 	if (handle->printer == X86_Intel_printInst)
- 		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
--	if (handle->syntax == CS_OPT_SYNTAX_ATT && size >= 4 &&
--	    (code[0] == 0x66 || code[0] == 0xf3 || code[0] == 0xc5) &&
--	    code[3] >= 0xc0 && X86_decodeATT32Record)
-+	const unsigned opcode = code[0];
-+	if (__builtin_expect(handle->syntax == CS_OPT_SYNTAX_ATT && X86_decodeATT32Record &&
-+	    ((opcode >> 4) == 5 || opcode == 0x90 || opcode == 0xcc ||
-+	     (size >= 4 && code[3] >= 0xc0 &&
-+	      (opcode == 0x66 || opcode == 0xf3 || opcode == 0xc5))), 0))
- 		return X86_decodeATT32Record(handle, code, size, insn, length, batch);
- 	return cs_decode_full_insn(handle, code, size, insn, length, batch);
- }
++    result = ["/* Derived from the canonical legacy and VEX register records and permissions. */",
+               "static const uint16_t att_simd_register_index[64] X86_ATT_READ_DATA = {"]
+     for i, (opcode, row) in sorted(slots.items()):
+         result.append(f"\t[{i}] = 0x{(opcode << 8) | row:04x},")
+@@ -235,8 +250,8 @@ def compact_register_plans(source):
+                "static const struct X86ATTRegisterPlans att_simd_opcodes[] X86_ATT_READ_DATA = {",
+                "\t{ 0 },"]
+     for row in rows[1:]:
+-        result.append(f"\t{{ UINT32_C(0x{row.get(1, 0):08x}), UINT32_C(0x{row.get(2, 0):08x}) }},")
+-    result += ["};", f"#define X86_ATT_F3_MOVDQU UINT32_C(0x{f3[0x6f]:08x})", ""]
++        result.append(f"\t{{ UINT32_C(0x{with_permissions(row.get(1, 0)):08x}), UINT32_C(0x{with_permissions(row.get(2, 0)):08x}) }},")
++    result += ["};", f"#define X86_ATT_F3_MOVDQU UINT32_C(0x{with_permissions(f3[0x6f]):08x})", ""]
+     return "\n".join(result)
+ 
+ 
+@@ -336,7 +351,7 @@ def generate(x86):
+             "X86GenATTResolvedOutput.inc": output_rows(register_opcodes, forms, memory_forms,
+                                                       len(accesses), len(indexes)),
+             "X86GenATT32CompactRegister.inc": compact_register_plans(
+-                (x86 / "X86GenATT32VexRegister.inc").read_text())}
++                (x86 / "X86GenATT32VexRegister.inc").read_text(), forms, accesses)}
+ 
+ 
+ def main():
