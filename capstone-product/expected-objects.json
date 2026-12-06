@@ -6,8 +6,8 @@
   "x86_64": {
     "base": [],
     "isolated": [
-      "X86BatchScan.c.o",
-      "X86BatchScan32.c.o"
+      "X86ATTPlainEvexOutput.c.o",
+      "X86Sse64Output.c.o"
     ]
   }
 }

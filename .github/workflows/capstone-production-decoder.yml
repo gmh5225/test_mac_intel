@@ -1,7 +1,7 @@
-name: Verify the final PE32 scan with the original native layout in two NeverD source builds
+name: Verify AMD64 AT&T EVEX formatting and PE32 batch controls from NeverD and LLVM source
 on:
   push:
-    branches: [codex/neverd-pe32-scan-ordered-source]
+    branches: [codex/neverd-amd64-att-evex-source]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-pe32-scan-ordered-source-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-amd64-att-evex-source-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

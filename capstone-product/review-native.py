@@ -20,7 +20,7 @@ for h in sorted((p/'native').iterdir()):
     assert q['isa'] in ('aarch64','x86_64') and all(len(t)==int(q['isa']=='aarch64') for t in q['skipped'].values())
     im=q['images'];assert im['base']['changed']==[]
     expected=rd(p/'expected-objects.json')[q['isa']]
-    if q['isa']=='x86_64':assert im['isolated']['changed']==['X86BatchScan.c.o','X86BatchScan32.c.o']
+    if q['isa']=='x86_64':assert im['isolated']['changed']==['X86ATTPlainEvexOutput.c.o','X86Sse64Output.c.o']
     assert list(im)==list(expected) and all(set(expected[tag])<=set(im[tag]['changed']) for tag in expected)
     assert all(rd(h/('cache-'+t+'.json'))==rd(p/'transition-oracle.json') for t in stages)
     if q['isa']=='x86_64':
