@@ -44,7 +44,7 @@ for host in sorted((p/'native').iterdir()):
             key=domain+'/'+a+'-'+b
             values[key][host.name]={k:result(v['blocks'],a+suffix,b+suffix) for k,v in rows.items()}
 
-assert len(hosts)==6 and sum(v['isa']=='x86_64' for v in hosts.values())==4
+assert len(hosts)==6 and all(v['isa']=='x86_64' for v in hosts.values())
 losses=defaultdict(dict)
 for domain,vs in values.items():
     for cpu in sorted({x['cpu'] for x in hosts.values()}):
