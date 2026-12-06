@@ -9,7 +9,7 @@ def image_tail(path):
         tail={n:(elf.get_section_by_name(n)['sh_addr'],elf.get_section_by_name(n)['sh_size'])
               for n in ('.cs_x86_operand_access_text','.cs_x86_operand_access_rodata')}
         conventional={}
-        for name in ('.text','.rodata','.data','.fini','.eh_frame_hdr','.eh_frame','.data.rel.ro','.got','.bss'):
+        for name in ('.text','.rodata','.data','.fini','.cs_x86_att_lead_lookup','.eh_frame_hdr','.eh_frame','.data.rel.ro','.got','.bss'):
             section=elf.get_section_by_name(name)
             if section:
                 conventional[name]=(section['sh_addr'],section['sh_size'])
@@ -17,7 +17,7 @@ def image_tail(path):
         riscv,=symbols.get_symbol_by_name('RISCV_appendRegister')
         address=riscv['st_value']
         tracked={}
-        for symbol in ('cs_disasm_iter', 'cs_decode_full_insn', 'X86_scanBatch',
+        for symbol in ('X86_isATT32RecordLead.leads','cs_disasm_iter', 'cs_decode_full_insn', 'X86_scanBatch',
                        'X86_getInstructionScanResult', 'X86_decodeATT32Record',
                        'X86_getInstruction', 'X86_ATT_printInst', 'X86_postprinter',
                        'ARM_getInstruction', 'ARM_printInst',

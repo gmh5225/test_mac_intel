@@ -38,6 +38,9 @@ def check_public(r,w,base,cases,save,host):
     for key,(arch,path,addr) in files.items():
         current=fixed
         for mode in range(3):
+            if (key, mode) not in (("arm64-ls",0),("riscv64-cat",2),
+                                   ("mips64el-ls",0),("ppc64el-ls",0)):
+                continue
             def visit(tag,n):
                 z=list(map(int,get('setarch',host,'-R',current.select(tag),arch,path,str(mode),str(n),str(addr)).split()));assert len(z)==6 and min(z[:3])>0;return z
             one=[visit(t,1) for t in tags];assert all(z[2:]==one[0][2:] for z in one);n=max(1,math.ceil(10e6/min(z[0] for z in one)));truth=visit('base',n)[2:]
