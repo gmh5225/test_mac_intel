@@ -8,12 +8,16 @@ def image_tail(path):
         tail={n:(elf.get_section_by_name(n)['sh_addr'],elf.get_section_by_name(n)['sh_size'])
               for n in ('.cs_x86_operand_access_text','.cs_x86_operand_access_rodata')}
         conventional={}
-        for name in ('.text','.fini','.cs_x86_att_scalar_text','.eh_frame_hdr','.eh_frame','.data.rel.ro','.got','.bss'):
+        for name in ('.text','.eh_frame_hdr','.eh_frame','.data.rel.ro','.got','.bss'):
             section=elf.get_section_by_name(name)
             if section:
                 conventional[name]=(section['sh_addr'],section['sh_size'])
+        symbols=elf.get_section_by_name('.symtab')
+        riscv,=symbols.get_symbol_by_name('RISCV_appendRegister')
+        address=riscv['st_value']
         return dict(load_end=(max(x+n for x,n,_ in loads)+4095)&~4095,tail=tail,
-                    conventional=conventional)
+                    conventional=conventional,riscv_address=address,
+                    riscv_offset=address-tail['.cs_x86_operand_access_text'][0])
 
 def compare(before,after,active):
     if not active:
