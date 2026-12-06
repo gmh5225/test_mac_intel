@@ -1,7 +1,9 @@
 {
   "aarch64": {
     "base": [],
-    "isolated": []
+    "isolated": [
+      "X86Vex32Output.c.o"
+    ]
   },
   "x86_64": {
     "base": [],

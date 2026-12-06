@@ -1,7 +1,7 @@
-name: Validate PE32 AT&T details through a fresh NeverSight LLVM source build
+name: Verify the separated AArch64 link layout using the current NeverD and LLVM source
 on:
   push:
-    branches: [codex/neverd-pe32-detail-source-validation]
+    branches: [codex/neverd-aarch64-separated-att-source]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -11,7 +11,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
+          - os: ubuntu-24.04-arm
+            cc: clang
+            replica: 1
+          - os: ubuntu-24.04-arm
             cc: clang
             replica: 2
     runs-on: ${{ matrix.os }}
@@ -25,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: ead2c4ac9ca26c4dee1d0eb4f49544f535f5858a
+          ref: 8077feff62ea316fd0bdba91a1441b0a83218af5
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -74,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-pe32-detail-source-validation-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-aarch64-separated-att-source-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

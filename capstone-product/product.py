@@ -107,14 +107,12 @@ try:
         save('images',images)
         assert set(expected[stage])<=set(changed),(stage,changed)
         assert set(changed)==set(expected[stage]), (stage,changed)
-        if platform.machine()=='aarch64':
-            assert images[stage]==images['base'],(stage,images)
-        active=platform.machine()=='x86_64'
+        active=stage=='isolated'
         for target in (prod,ref):
             symbols=get('nm','--defined-only',target)
             assert (' __wrap_X86_option' in symbols)==active
             assert (' X86_decodeATT32Record' in symbols)==active
-            assert (' RISCV_appendRegister' in symbols)==active
+            assert ' RISCV_appendRegister' not in symbols
             assert (' att_output_opcode_delta' in symbols)==active
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         for suffix in ('','-copy'):shutil.copy2(ref,w/('reference-'+stage+suffix))
@@ -135,7 +133,7 @@ try:
         if stage!='base':assert rows==counts['base']
         counts[stage]=rows;save('records',counts)
     from layout import compare as compare_layout
-    save('layout-proof',{k:compare_layout(w/(k+'-base'),w/(k+'-isolated'),platform.machine()=='x86_64')
+    save('layout-proof',{k:compare_layout(w/(k+'-base'),w/(k+'-isolated'),True)
                          for k in ('product','reference')})
     isa=platform.machine()
     if isa in ('x86_64','aarch64'):
