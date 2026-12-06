@@ -16,8 +16,11 @@ for name,original in a.items():
     z=b[name]
     assert all(z[k]==original[k] for k in ('vex','records'))
     expected=name in ('mixed-static','mixed-static-gc')
-    assert z['archive']==original['archive'] and z['signatures']==original['signatures']
-    assert ('X86_decodeATT32Record' in z['direct'])==(name=='mixed-static')
+    changed={k for k in z['signatures'] if z['signatures'][k]!=original['signatures'][k]}
+    raw_active=name in ('mixed-static','mixed-static-lld','mixed-static-gc')
+    assert (changed <= {'X86Vex32Output.c'} if raw_active else not changed)
+    assert (z['archive']!=original['archive'])==raw_active
+    assert ('X86_decodeATT32Record' in z['direct'])==(name in ('mixed-static','mixed-static-gc'))
     assert ('RISCV_appendRegister' in z['direct'])==expected
     assert ('__wrap_X86_option' in z['direct'])==expected
 # The raw archives above use the default linker at configuration time.
