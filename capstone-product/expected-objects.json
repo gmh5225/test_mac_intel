@@ -1,7 +1,9 @@
 {
   "x86_64": {
     "base": [],
-    "isolated": []
+    "isolated": [
+      "X86MemoryFallback32.c.o"
+    ]
   },
   "aarch64": {
     "base": [],
