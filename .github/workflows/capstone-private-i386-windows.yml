@@ -1,7 +1,7 @@
-name: Verify GNU ld activation, LLD fallback, valid installs, and canonical permissions
+name: Verify native GNU package routing, LLD, and the x86 table against the canonical mapping
 on:
   push:
-    branches: [codex/gnu-lld-and-suite]
+    branches: [codex/gnu-package-verification]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: gnu-lld-and-suite-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: gnu-package-verification-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7

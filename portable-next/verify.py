@@ -129,8 +129,8 @@ int main(void)
                 pk=probe/'build'
                 pre=['cmake','-S',probe,'-B',pk,'-G','Ninja',*cache,'-DCMAKE_BUILD_TYPE='+config,
                      '-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF']
-                if shape.endswith('-lld'):pre+=['-DCMAKE_C_FLAGS=-fuse-ld=lld']
-                if shape.endswith('-gc'):pre+=['-DCMAKE_C_FLAGS=-ffunction-sections -fdata-sections -Wl,--gc-sections']
+                if shape.endswith('-lld'):pre+=['-DCMAKE_LINKER_TYPE=LLD']
+                if shape.endswith('-gc'):pre+=['-DCMAKE_C_FLAGS=-ffunction-sections -fdata-sections','-DCMAKE_EXE_LINKER_FLAGS=-Wl,--gc-sections']
                 run(*pre,*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
                 run('cmake','--build',pk,'--parallel','4','--target','link_probe')
                 direct=[s for s in ('X86_get_op_access','__wrap_X86_get_op_access')
