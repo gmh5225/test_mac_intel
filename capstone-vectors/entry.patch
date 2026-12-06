@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7b00acf02cc7968a6b88d07f16bf8ad224ca72f6..94a7cdcc440ae7d094230ad78d098cf0459280c0 100644
+index 7b00acf02cc7968a6b88d07f16bf8ad224ca72f6..58757ecfa87d445803475fc5552304fbf42052d2 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1392,6 +1392,17 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+@@ -1392,6 +1392,20 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
          set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
  
          if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
@@ -15,6 +15,9 @@ index 7b00acf02cc7968a6b88d07f16bf8ad224ca72f6..94a7cdcc440ae7d094230ad78d098cf0
 +                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_ORIGINAL_PRINTER_ALIAS>")
 +            set_property(SOURCE arch/X86/X86ATTDetailPrinter.c APPEND PROPERTY
 +                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
++            # Prevent synthesized jump tables from adding to ordinary .rodata.
++            set_property(SOURCE arch/X86/X86ATTDetailPrinter.c APPEND PROPERTY
++                COMPILE_OPTIONS "$<$<CONFIG:Release>:-fno-jump-tables>")
 +            target_link_options(capstone_static INTERFACE
 +                "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_ATT_printInst>>")
              set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY

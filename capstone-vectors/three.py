@@ -54,6 +54,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'].get(k)}
             assert changed=={'X86ATTDetailPrinter.c.o','X86ATTInstPrinter.c.o'},changed
             save('changed-core-objects',sorted(changed))
+            optional=w/'detail-printer-member.o'
+            optional.write_bytes(sp.check_output(['ar','p',lib,'X86ATTDetailPrinter.c.o']))
+            save('detail-printer-sections',dict(readelf=get('readelf','-SW',optional)))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
         raw_bridge=w/('raw-'+tag+'.so')

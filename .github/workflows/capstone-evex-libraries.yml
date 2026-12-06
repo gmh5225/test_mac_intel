@@ -1,7 +1,7 @@
-name: Verify single final AT&T access resolution without reordering the old printer
+name: Verify isolated AT&T detail output without jump tables in ordinary read-only data
 on:
   push:
-    branches: [codex/native-att-detail-printer-isolated-object]
+    branches: [codex/native-att-detail-printer-without-orphan-tables]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-att-detail-printer-isolated-object-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-att-detail-printer-without-orphan-tables-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
