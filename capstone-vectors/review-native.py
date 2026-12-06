@@ -29,7 +29,7 @@ for host in sorted((p/'native').iterdir()):
     entry=rd(host/'archive-entry.json')
     assert ar['objects'].keys()==entry['objects'].keys()
     changed={k for k,v in ar['objects'].items() if v!=entry['objects'][k]}
-    assert changed==({'X86Vex32Output.c.o'} if isa=='x86_64' else set())
+    assert changed==set()
     assert rd(host/'opcode-access-base.json')==rd(host/'opcode-access-entry.json')
     assert rd(host/'opcode-access-entry.json')['records']==122400
     for name in ('records','boundaries'):
@@ -44,6 +44,8 @@ for host in sorted((p/'native').iterdir()):
         assert all(v['exact'] for v in layout.values())
     else:
         assert all('unrecognized' in v for v in layout.values())
+        assert rd(host/'scalar-equivalence.json')['count']==122880
+        assert rd(host/'memory-oracle.json')['canonical']
     cpu=next(v['data'] for v in rd(host/'cpu.json')['lscpu'] if v['field']=='Model name:')
     times=rd(host/'held-out-timings.json')
     public=rd(host/'public-timings.json')
@@ -70,11 +72,14 @@ for domain,vs in controls.items():
             losses[domain][cpu]={k:{h:vs[h][k]['percent'] for h in hs} for k in keys
                                  if all(vs[h][k]['direction']==-1 for h in hs)}
 hot=all(v['hot_sections_identical_without_access_calls'] for h in results.values() if h['isa']=='x86_64' for v in h['layout'].values())
+same_riscv=all(v['placement']['before']['riscv_address']==v['placement']['after']['riscv_address'] and
+    v['placement']['after']['riscv_offset']==0x780
+    for h in results.values() if h['isa']=='x86_64' for v in h['layout'].values())
 same_load_end=all(v['same_load_end'] for h in results.values() if h['isa']=='x86_64' for v in h['layout'].values())
-qualified=hot and not any(rows for by_cpu in losses.values() for rows in by_cpu.values()) and all(
+qualified=hot and same_riscv and not any(rows for by_cpu in losses.values() for rows in by_cpu.values()) and all(
     controls['private'][host][k]['direction']==1
     for host,node in results.items() if node['isa']=='x86_64' for k in ('libjpeg-pe32-sse2/att/2','libjpeg-pe32-avx2/att/2'))
 (p/'decision.json').write_text(json.dumps(dict(complete=True,run=run,source=source,hosts=results,hot=hot,
-    repeat_losses=losses,timings=controls,qualified=qualified and same_load_end,same_load_end=same_load_end),indent=2)+'\n')
+    repeat_losses=losses,timings=controls,qualified=qualified and same_load_end,same_load_end=same_load_end,same_riscv=same_riscv),indent=2)+'\n')
 print(json.dumps(dict(hot=hot,same_load_end=same_load_end,qualified=qualified and same_load_end,losses=losses),indent=2))
 
