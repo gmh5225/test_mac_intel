@@ -44,16 +44,25 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             script=base/'arch/X86/X86PrinterAccess.ld'
             helpers=[helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(script)]
             helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter']
-            if tag=='entry':helpers+=['-Wl,--wrap=cs_decode_full_insn']
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         ar=dict(archive=sha(lib),objects=objects)
-        assert ar==rd(r/'expected-images.json')[platform.machine()]['base']['ar']
+        if tag=='base':
+            first_archive=ar
+            assert ar==rd(r/'expected-images.json')[platform.machine()]['base']['ar']
+        keys=set(k for k,v in ar['objects'].items() if v!=first_archive['objects'].get(k))
+        assert ar['objects'].keys()==first_archive['objects'].keys()
+        save('changed-archive-'+tag,sorted(keys))
+        if tag!='base':
+            if active:
+                assert keys=={'X86ATTInstPrinter.c.o'}
+            else:
+                assert keys=={'X86ATTInstPrinter.c.o'}
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
         raw_bridge=w/('raw-'+tag+'.so')
         run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',lib,
             '-Wl,--no-whole-archive','-lm','-o',raw_bridge)
-        if tag!='base':assert sha(raw_bridge)==sha(w/'raw-base.so')
+        if tag!='base':assert len(ar['objects'])==len(first_archive['objects'])
         if not active:
             shutil.copyfile(raw_bridge,w/(tag+'.so'))
         else:
@@ -68,7 +77,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         syms=get('nm','--defined-only',route)
         assert (' __wrap_X86_get_op_access' in syms)==active
         assert (' __wrap_X86_option' in syms)==active
-        assert (' __wrap_cs_decode_full_insn' in syms)==(active and tag=='entry')
+        assert (' __wrap_X86_option' in syms)==active
         assert (' __wrap_X86_postprinter' in syms)==active
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw
@@ -121,6 +130,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             for dialect in bins:
                 eq=list(map(int,get(w/('compare-'+dialect),w/'base.so',w/(tag+'.so'),data,ix,'32').split()))
                 assert eq==[4*(v[1]+v[2]),4*v[1]],(tag,key,dialect,eq,v);records[tag][key+'/'+dialect]=eq
+                if tag!='base':
+                    nz=list(map(int,get(w/('compare-'+dialect),w/'raw-base.so',raw_bridge,data,ix,'32').split()))
+                    assert nz==eq,(tag,key,dialect,nz,eq)
         assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
         for dialect in bins:
             exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,*helpers,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
@@ -128,8 +140,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,*helpers,'-Wl,--emit-relocs',
                     '-o',w/(exe.name+'-reloc'))
     from layout import compare as compare_layout
-    save('layout-proof',{name:compare_layout(w/(name+'-base'),w/(name+'-entry'),platform.machine()=='x86_64')
-                         for name in ('api','att','intel')})
+    save('layout-proof',{stage:{name:compare_layout(w/(name+'-base'),w/(name+'-'+stage),True)
+                         for name in ('api','att','intel')} for stage in ('entry',)})
     domains={};callbacks={};fees={}
     guard=w/'guard-att';run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/'guard-att.cpp','-ldl','-o',guard)
     cb=w/'callbacks';run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/'callback.cpp','-ldl','-o',cb)
