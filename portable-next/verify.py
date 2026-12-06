@@ -202,9 +202,13 @@ int main(void)
             # Inject a stale row in the test fixture and verify that it cannot certify itself.
             data=src/'arch/X86/X86GenOpcodeAccess.inc'
             text=data.read_text()
-            row='{ UINT64_C(0x0), { 2, 1, 1, 0, 0, 0 }, 0 }'
+            generator=w/'generate-access'
+            run('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-I',src/'include',
+                src/'suite/synctools/x86_access_rows.c',test/'libcapstone.a','-lm','-o',generator)
+            assert sp.check_output([generator]).decode()==text
+            row='X86_ACCESS_ENTRY(UINT64_C(0x0), 2, 1, 1, 0, 0, 0)'
             assert text.count(row)==1
-            data.write_text(text.replace(row,row.replace('{ 2, 1, 1','{ 1, 1, 1')))
+            data.write_text(text.replace(row,row.replace(', 2, 1, 1',', 1, 1, 1')))
             run('cmake','--build',test,'--parallel','4','--target','x86_access_rows_check')
             bad=sp.run([verifier],capture_output=True,text=True)
             assert bad.returncode==4
