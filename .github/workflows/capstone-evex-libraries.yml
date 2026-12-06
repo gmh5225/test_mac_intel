@@ -1,7 +1,7 @@
-name: Verify public AT&T admission without shifting conventional read-only data
+name: Verify and time direct PE32 AT&T register arithmetic on native Linux
 on:
   push:
-    branches: [codex/immediate-lead-native]
+    branches: [codex/paired-pe32-att-register-arithmetic]
 permissions:
   contents: read
 jobs:
@@ -14,8 +14,8 @@ jobs:
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04, cc: clang, replica: 3 }
           - { host: ubuntu-24.04, cc: clang, replica: 4 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04, cc: clang, replica: 5 }
+          - { host: ubuntu-24.04, cc: clang, replica: 6 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: immediate-lead-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: paired-pe32-att-register-arithmetic-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
