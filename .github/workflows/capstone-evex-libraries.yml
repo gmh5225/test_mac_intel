@@ -1,7 +1,7 @@
-name: Measure PE32 vector W-bit lookup admission on real code under public and private APIs on x86-64 and ARM64
+name: Measure the smaller generated CORE-V mode fix with native PE32 and multi-architecture controls
 on:
   push:
-    branches: [codex/vector-w-programs]
+    branches: [codex/corev-shared-native]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: vector-w-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: corev-shared-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

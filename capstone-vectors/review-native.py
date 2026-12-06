@@ -24,9 +24,12 @@ for h in (p/'native').iterdir():
             assert ar[tag]==prior[tag]['ar']
             assert all(rd(h/('layout-'+a+'-'+tag+'.json'))['file']==digest for a,digest in prior[tag]['programs'].items())
         else:
-            assert tag=='records'
-            assert sorted(k for k,v in ar[tag]['objects'].items() if v!=ar['base']['objects'][k])==['X86DisassemblerDecoder.c.o']
+            allowed={'entry':['RISCVDisassembler.c.o','RISCVDisassemblerExtension.c.o'],'records':['RISCVDisassembler.c.o','RISCVDisassemblerExtension.c.o']}[tag]
+            members=sorted(k for k,v in ar[tag]['objects'].items() if v!=ar['base']['objects'][k])
+            assert 'RISCVDisassembler.c.o' in members and set(members)<=set(allowed)
         assert rd(h/('opcode-access-'+tag+'.json'))==rd(h/'opcode-access-base.json')
+    cv={tag:rd(h/('corev-'+tag+'.json')) for tag in s};assert cv['entry']['domain']==cv['records']['domain'] and cv['base']['mode_case']==1 and cv['records']['mode_case']==0
+    q['corev']=cv
     q['access']=rd(h/'opcode-access-base.json');assert q['access']['records']==122400
     fees=rd(h/'att-costs.json');assert len(fees)==4
     q['costs']={}
