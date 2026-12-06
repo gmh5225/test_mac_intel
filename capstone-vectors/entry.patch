@@ -1,307 +1,143 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 75360b3cecac906dd18833203617d4037d960714..f6ff89f4343552287eecbd58735f6b2e07540dae 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1381,6 +1381,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+        AND CMAKE_C_COMPILER_LINKER_ID STREQUAL "GNU"
+        AND (NOT CMAKE_CXX_COMPILER_LINKER_ID OR CMAKE_CXX_COMPILER_LINKER_ID STREQUAL "GNU")
+        AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE)
++        target_compile_definitions(capstone_build_settings INTERFACE
++            "$<$<CONFIG:Release>:X86_PUBLIC_ATT_FULL_DISPATCH>")
+         add_library(capstone_x86_printer_access STATIC EXCLUDE_FROM_ALL
+             arch/X86/X86PrinterAccess.c arch/X86/X86PostPrinter.c)
+         target_compile_definitions(capstone_x86_printer_access PRIVATE
+@@ -1399,6 +1401,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+         target_link_options(capstone_static INTERFACE
+             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_get_op_access>>"
+             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_option>>"
++            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_decodePublicFull>>"
+             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_postprinter>>"
+             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:-T,${access_layout}>>")
+         set_property(TARGET capstone_static APPEND PROPERTY INTERFACE_LINK_DEPENDS
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..51ee368c4ebfb4a50db5a1363aabd16dfe2f1514 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3753,7 +3753,12 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 					  cs_insn *insn, uint16_t *insn_size,
+ 					  bool batch);
+ 
+-#ifdef CAPSTONE_X86_PUBLIC_OUTPUT
++#ifdef X86_PUBLIC_ATT_FULL_DISPATCH
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePublicFull(cs_struct *handle, const uint8_t *code, size_t size,
++		     cs_insn *insn, uint16_t *length, bool batch);
++#define CS_DECODE_OUTPUT_MISS X86_decodePublicFull
++#elif defined(CAPSTONE_X86_PUBLIC_OUTPUT)
+ #define CS_DECODE_OUTPUT_MISS X86_decodePublicRecord
+ #elif defined(CS_X86_SHARED_ITERATOR)
+ #define CS_PUBLIC_ITER_SELECT
 diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 6536c082b0d1a726abf3f5d7aab9736d5d52ba0d..6d35551a39fc003e11156844b18f58239acd225b 100644
+index efe76dfd0d5c94a1daf07c0e9c63cff3a21d7e97..30a8dbbd3cffbdb140343f7e5ea8209afa4825a9 100644
 --- a/arch/X86/X86PrinterAccess.c
 +++ b/arch/X86/X86PrinterAccess.c
-@@ -437,6 +437,103 @@ write_att32_short_record(cs_struct *handle, uint8_t opcode, cs_insn *insn,
+@@ -333,11 +333,27 @@ static void print_att32_vector(MCInst *mi, SStream *stream, void *info)
+ 	__attribute__((musttail)) return X86_ATT_printInst(mi, stream, info);
  }
- #undef X86_ATT_SHORT_DATA
  
-+/* Register shifts share a destination recipe within each prefix family. */
-+static const struct {
-+	uint16_t sse, vex;
-+	char mnemonic[8];
-+} att_shift_plans[24] __attribute__((section(".cs_x86_att_shift_data"))) = {
-+	[2] = { X86_INS_PSRLW, X86_INS_VPSRLW, "vpsrlw" },
-+	[4] = { X86_INS_PSRAW, X86_INS_VPSRAW, "vpsraw" },
-+	[6] = { X86_INS_PSLLW, X86_INS_VPSLLW, "vpsllw" },
-+	[10] = { X86_INS_PSRLD, X86_INS_VPSRLD, "vpsrld" },
-+	[12] = { X86_INS_PSRAD, X86_INS_VPSRAD, "vpsrad" },
-+	[14] = { X86_INS_PSLLD, X86_INS_VPSLLD, "vpslld" },
-+	[18] = { X86_INS_PSRLQ, X86_INS_VPSRLQ, "vpsrlq" },
-+	[19] = { X86_INS_PSRLDQ, X86_INS_VPSRLDQ, "vpsrldq" },
-+	[22] = { X86_INS_PSLLQ, X86_INS_VPSLLQ, "vpsllq" },
-+	[23] = { X86_INS_PSLLDQ, X86_INS_VPSLLDQ, "vpslldq" },
-+};
-+
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST
-+__attribute__((section(".cs_x86_att_shift_text"), noinline, minsize))
-+bool X86_decodeATT32Shift(cs_struct *handle, const uint8_t *code, size_t size,
-+			 cs_insn *insn, uint16_t *length, cs_record_request request)
++#ifdef X86_PUBLIC_ATT_FULL_DISPATCH
++__attribute__((section(".cs_x86_att_iter_text"), noinline, minsize))
++static cs_err selectPublicATT32(cs_struct *handle, cs_opt_type type, size_t value)
 +{
-+	if (size < 5 || handle->imm_unsigned)
-+		goto fallback;
-+	const bool vex = code[0] == 0xc5;
-+	const unsigned flags = code[1];
-+	if (vex ? (flags & 3) != 1 : code[0] != 0x66)
-+		goto fallback;
-+	const unsigned modrm = code[3];
-+	const unsigned index = (code[2] - 0x71) * 8 + ((modrm >> 3) & 7);
-+	const unsigned id = vex ? att_shift_plans[index].vex : att_shift_plans[index].sse;
-+	if (!id)
-+		goto fallback;
++	const cs_err error = __real_X86_option(handle, type, value);
++	if (error == CS_ERR_OK && (type == CS_OPT_SYNTAX || type == CS_OPT_MODE))
++		handle->iter_att32_output =
++			handle->syntax == CS_OPT_SYNTAX_ATT && handle->mode == CS_MODE_32;
++	return error;
++}
++#endif
 +
-+	const bool wide = vex && (flags & 4);
-+	const unsigned vector_base = wide ? 8 : 0;
-+	const unsigned rm = vector_base + (modrm & 7);
-+	const unsigned dst = vex ? vector_base + ((~flags >> 3) & 7) : rm;
-+	const unsigned immediate = code[4];
-+	insn->id = id;
-+	*length = insn->size = 5;
-+	memcpy(insn->bytes, code, 5);
-+	uint64_t mnemonic;
-+	memcpy(&mnemonic, att_shift_plans[index].mnemonic, sizeof(mnemonic));
-+	if (!vex)
-+		mnemonic >>= 8;
-+	memset(insn->mnemonic + sizeof(mnemonic), 0, sizeof(insn->mnemonic) - sizeof(mnemonic));
-+	memcpy(insn->mnemonic, &mnemonic, sizeof(mnemonic));
+ /* Use the usual handler to validate the change and update all option state. */
+ CAPSTONE_INTERNAL __attribute__((section(".cs_x86_att_forms_text")))
+ cs_err __wrap_X86_option(cs_struct *handle, cs_opt_type type, size_t value)
+ {
++#ifdef X86_PUBLIC_ATT_FULL_DISPATCH
++	cs_err error = selectPublicATT32(handle, type, value);
++#else
+ 	cs_err error = __real_X86_option(handle, type, value);
++#endif
+ 	if (error == CS_ERR_OK && (type == CS_OPT_SYNTAX || type == CS_OPT_MODE) &&
+ 	    handle->syntax == CS_OPT_SYNTAX_ATT) {
+ 		const cs_mode width = handle->mode & (CS_MODE_16 | CS_MODE_32 |
+@@ -972,3 +988,25 @@ bool X86_decodeATT32Scalar(cs_struct *handle, const uint8_t *code, size_t size,
+ 	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size,
+ 							    insn, length, request);
+ }
 +
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
-+	insn->op_str[0] = '$';
-+	char *out = write_att32_displacement(insn->op_str + 1, immediate, false);
-+	memcpy(out, ", ", 2);
-+	out = write_register(out + 2, rm);
-+	if (vex) {
-+		memcpy(out, ", ", 2);
-+		write_register(out + 2, dst);
-+	}
-+
-+	if (insn->detail) {
-+		cs_detail *detail = insn->detail;
-+		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-+		if (handle->detail_opt & CS_OPT_ON) {
-+			cs_x86 *x86 = &detail->x86;
-+			x86->prefix[2] = vex ? 0 : 0x66;
-+			x86->opcode[0] = vex ? 0xc5 : 0x0f;
-+			x86->opcode[1] = vex ? flags : code[2];
-+			x86->addr_size = 4;
-+			x86->modrm = modrm;
-+			x86->encoding.modrm_offset = 3;
-+			x86->encoding.imm_offset = 4;
-+			x86->encoding.imm_size = 1;
-+			x86->op_count = 2 + vex;
-+			x86->operands[0].type = X86_OP_IMM;
-+			x86->operands[0].imm = immediate;
-+			x86->operands[0].size = 1;
-+			x86->operands[1].type = X86_OP_REG;
-+			x86->operands[1].reg = att_registers[rm].reg;
-+			x86->operands[1].size = att_registers[rm].size;
-+			x86->operands[1].access = vex ? CS_AC_READ : CS_AC_READ | CS_AC_WRITE;
-+			if (vex) {
-+				x86->operands[2].type = X86_OP_REG;
-+				x86->operands[2].reg = att_registers[dst].reg;
-+				x86->operands[2].size = att_registers[dst].size;
-+				x86->operands[2].access = CS_AC_WRITE;
-+			}
-+			detail->groups[0] = !vex ? X86_GRP_SSE2 : wide ? X86_GRP_AVX2 : X86_GRP_AVX;
-+			detail->groups_count = 1;
++#ifdef X86_PUBLIC_ATT_FULL_DISPATCH
++CAPSTONE_INTERNAL CS_PRESERVE_MOST
++__attribute__((section(".cs_x86_att_iter_text"), noinline, minsize))
++bool __wrap_X86_decodePublicFull(cs_struct *handle, const uint8_t *code, size_t size,
++				 cs_insn *insn, uint16_t *length, cs_record_request request)
++{
++	if (CS_DECODE_UNLIKELY(handle->iter_att32_output) && code && size && !request) {
++		const unsigned lead = code[0];
++		if ((lead & 0xf0) == 0x80) {
++			__attribute__((musttail)) return X86_decodeATT32Scalar(
++				handle, code, size, insn, length, request);
++		}
++		if (lead - 0x50 < 16 || lead == 0x90 || lead == 0xcc ||
++		    lead == 0x66 || lead == 0xf3 || lead == 0xc5) {
++			__attribute__((musttail)) return X86_decodeATT32Record(
++				handle, code, size, insn, length, request);
 +		}
 +	}
-+	return true;
-+
-+fallback: {
 +	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
 +}
-+}
-+
- CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
- X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
-@@ -473,6 +570,10 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
- 		goto fallback;
- 	if (!vex && first != 0x66 && first != 0xf3)
- 		goto fallback;
-+	if (!memory && opcode - 0x71 < 3) {
-+		__attribute__((musttail)) return X86_decodeATT32Shift(
-+			handle, code, size, insn, length, request);
-+	}
- 	unsigned pp = flags & 3;
- 	uint32_t plan;
- 	if (memory) {
-@@ -620,3 +721,130 @@ fallback: {
- 	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
- }
- }
-+
-+static __attribute__((section(".cs_x86_att_move_text"), minsize)) inline char *
-+write_att32_base(char *out, unsigned base, int32_t displacement)
-+{
-+	const bool absolute = base >= 8;
-+	if (displacement || absolute)
-+		out = write_att32_displacement(out, displacement, absolute);
-+	if (!absolute) {
-+		*out++ = '(';
-+		out = write_register(out, 16 + base);
-+		*out++ = ')';
-+	}
-+	return out;
-+}
-+
-+CAPSTONE_INTERNAL __attribute__((section(".cs_x86_att_move_text"), minsize)) CS_PRESERVE_MOST bool
-+X86_decodeATT32Move(cs_struct *handle, const uint8_t *code, size_t size,
-+		       cs_insn *insn, uint16_t *length, cs_record_request request)
-+{
-+	if (!code || size < 2 || request || handle->no_text || handle->mode != CS_MODE_32 ||
-+	    handle->imm_unsigned || handle->mnem_list || handle->doing_mem ||
-+	    handle->disasm != X86_getInstruction || handle->insn_id != X86_get_insn_id || handle->post_printer != X86_postprinter ||
-+	    cs_vsnprintf != cs_default_vsnprintf)
-+		goto fallback;
-+	const unsigned byte = code[0], modrm = code[1];
-+	const bool load = (byte & 2) != 0;
-+	const unsigned mod = modrm >> 6;
-+	const unsigned number = (modrm >> 3) & 7;
-+	const unsigned rm = modrm & 7;
-+	const bool memory = mod != 3;
-+	unsigned base = rm;
-+	unsigned sib = 0;
-+	unsigned disp_offset = 2;
-+	unsigned disp_size = 0;
-+	int32_t disp = 0;
-+	if (memory) {
-+		if (rm == 4) {
-+			if (size < 3)
-+				goto fallback;
-+			sib = code[2];
-+			if ((sib & 0x38) != 0x20)
-+				goto fallback;
-+			disp_offset = 3;
-+			base = sib & 7;
-+			if (mod == 0 && base == 5)
-+				goto fallback;
-+		}
-+		if (mod == 0 && rm == 5) {
-+			base = 8;
-+			disp_size = 4;
-+		} else {
-+			disp_size = mod == 2 ? 4 : mod;
-+		}
-+		if (size < disp_offset + disp_size)
-+			goto fallback;
-+		if (disp_size == 1)
-+			disp = (int8_t)code[disp_offset];
-+		else if (disp_size == 4)
-+			memcpy(&disp, code + disp_offset, sizeof(disp));
-+	}
-+
-+	insn->id = X86_INS_MOV;
-+	*length = insn->size = disp_offset + disp_size;
-+	memcpy(insn->bytes, code, *length);
-+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-+	memcpy(insn->mnemonic, "movl", 4);
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
-+	char *out = insn->op_str;
-+	if (load)
-+		out = memory ? write_att32_base(out, base, disp) :
-+			       write_register(out, rm + 16);
-+	else
-+		out = write_register(out, number + 16);
-+	memcpy(out, ", ", 2);
-+	out += 2;
-+	if (load)
-+		write_register(out, number + 16);
-+	else if (memory)
-+		write_att32_base(out, base, disp);
-+	else
-+		write_register(out, rm + 16);
-+
-+	if (insn->detail) {
-+		memset(insn->detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-+		if (handle->detail_opt & CS_OPT_ON) {
-+			cs_x86 *x86 = &insn->detail->x86;
-+			x86->opcode[0] = byte;
-+			x86->addr_size = 4;
-+			x86->modrm = modrm;
-+			x86->encoding.modrm_offset = 1;
-+			x86->op_count = 2;
-+			cs_x86_op *r = &x86->operands[load];
-+			r->type = X86_OP_REG;
-+			r->reg = att_registers[16 + number].reg;
-+			r->size = 4;
-+			r->access = load ? CS_AC_WRITE : CS_AC_READ;
-+			cs_x86_op *other = &x86->operands[!load];
-+			other->size = 4;
-+			other->access = load ? CS_AC_READ : CS_AC_WRITE;
-+			if (memory) {
-+				x86->disp = disp;
-+				if (disp_size) {
-+					x86->encoding.disp_offset = disp_offset;
-+					x86->encoding.disp_size = disp_size;
-+				}
-+				if (sib) {
-+					x86->sib = sib;
-+					x86->sib_base = att_registers[16 + base].reg;
-+					x86->sib_scale = 1u << (sib >> 6);
-+				}
-+				other->type = X86_OP_MEM;
-+				other->mem.base = base < 8 ? att_registers[16 + base].reg : X86_REG_INVALID;
-+				other->mem.scale = 1;
-+				other->mem.disp = disp;
-+			} else {
-+				other->type = X86_OP_REG;
-+				other->reg = att_registers[16 + rm].reg;
-+			}
-+		}
-+	}
-+	return true;
-+
-+fallback: {
-+	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn,
-+								   length, request);
-+}
-+}
++#endif
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index ed832359b7c8b73d43006d7745184f07a51576a3..5472547f859e1540e84fb1769baf72b989ed7aab 100644
+index de3dc1c1e180872a298f48c44c36abb2f50abef4..4ee75ad42964a75c95bb250ae01bbe5e2dc3c718 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -1,6 +1,27 @@
- /* Capstone Disassembly Engine */
- /* SPDX-License-Identifier: BSD-3-Clause */
+@@ -50,6 +50,7 @@ SECTIONS
+   {
+     *(.cs_x86_att_alu_text)
+     *(.cs_x86_att_alu_data)
++    *(.cs_x86_att_iter_text)
+   }
+ }
+ INSERT AFTER .bss;
+diff --git a/cs.c b/cs.c
+index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..ac23c7668cf9a88a73ed1d471239225397324a78 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1280,6 +1280,15 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 	return true;
+ }
  
-+/* Keep PE32 scalar output separate from the decoder and access tables. */
-+SECTIONS
-+{
-+  .cs_x86_att_move_text :
-+  {
-+    *(.cs_x86_att_move_text)
-+  }
-+}
-+INSERT AFTER .fini;
++/* Installed static clients resolve the public miss edge directly to the
++ * full decoder. The opted-in mixed link can redirect that existing call. */
++#ifdef X86_PUBLIC_ATT_FULL_DISPATCH
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePublicFull(cs_struct *handle, const uint8_t *code, size_t size,
++		     cs_insn *insn, uint16_t *length, cs_record_request request)
++	__attribute__((alias("cs_decode_full_insn")));
++#endif
 +
-+/* The PE32 immediate writer and its records share a separate section. */
-+SECTIONS
-+{
-+  .cs_x86_att_shift :
-+  {
-+    *(.cs_x86_att_shift_text)
-+    *(.cs_x86_att_shift_data)
-+  }
-+}
-+INSERT AFTER .fini;
-+
- /* Keep the helper out of the existing backend code and data segments. */
- SECTIONS
- {
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 7d642d7eb5185b405db9feb01b80a772b1a9dea7..7d40759300ea64474153471bb5797f0216c894d3 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -227,6 +227,10 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
- 		    cs_insn *insn, uint16_t *length, bool batch);
- 
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
-+X86_decodeATT32Move(cs_struct *handle, const uint8_t *code, size_t size,
-+		    cs_insn *insn, uint16_t *length, bool batch);
-+
- CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
- X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
- 		      cs_insn *insn, uint16_t *length, bool batch);
-@@ -238,6 +242,9 @@ decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- 	if (handle->printer == X86_Intel_printInst)
- 		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
- 	const unsigned opcode = code[0];
-+	if (handle->syntax == CS_OPT_SYNTAX_ATT && (opcode & 0xfd) == 0x89 &&
-+	    X86_decodeATT32Move)
-+		return X86_decodeATT32Move(handle, code, size, insn, length, batch);
- 	if (handle->syntax == CS_OPT_SYNTAX_ATT && X86_decodeATT32Record &&
- 	    (opcode - 0x50 < 16 || opcode == 0x90 || opcode == 0xcc ||
- 		 (opcode == 0x66 || opcode == 0xf3 || opcode == 0xc5)))
+ #if defined(_MSC_VER)
+ __declspec(noinline)
+ #elif defined(__GNUC__)
+diff --git a/cs_priv.h b/cs_priv.h
+index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..da8e47bd880f4142db702cb744260665f0c072d4 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -149,6 +149,9 @@ struct cs_struct {
+ 	bool no_text; // CS_OPT_TEXT is off: instructions are not printed
+ 	bool skipdata; // set this to True if we skip data when disassembling
+ 	uint8_t skipdata_size; // how many bytes to skip
++#ifdef X86_PUBLIC_ATT_FULL_DISPATCH
++	bool iter_att32_output;
++#endif
+ #ifdef CS_X86_SHARED_ITERATOR
+ 	uint8_t iter_record;
+ #endif
