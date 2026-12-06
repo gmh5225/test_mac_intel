@@ -1,7 +1,7 @@
-name: Verify private PE32 SIMD detail with the public AT&T formatter section restored
+name: Measure the compact x86 access index across the full native sample set
 on:
   push:
-    branches: [codex/restored-att-formatter-native]
+    branches: [codex/native-compressed-x86-access-index]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: restored-att-formatter-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-compressed-x86-access-index-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
