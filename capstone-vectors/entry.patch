@@ -1,168 +1,153 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 75360b3cecac906dd18833203617d4037d960714..bdb001f7f126790442867c35ead433c05b572f08 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1390,6 +1390,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+ 
+         set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
++        set_property(SOURCE cs.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_DIRECT_ATT_TEXT>")
+         target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
+         set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")
+         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86Vex32Output.c APPEND PROPERTY
+diff --git a/arch/X86/X86BaseInfo.h b/arch/X86/X86BaseInfo.h
+index f5485a3b3e9627bfaf76435c9af72c51aeb6bcbb..507552ea9f853162b489137ed8c39b5362869304 100644
+--- a/arch/X86/X86BaseInfo.h
++++ b/arch/X86/X86BaseInfo.h
+@@ -45,7 +45,9 @@ enum IPREFIXES {
+ 	X86_IP_HAS_REPEAT = 8,
+ 	X86_IP_HAS_LOCK = 16,
+ 	X86_IP_HAS_EVEX_OPMASK = 32,
+-	X86_IP_HAS_NOTRACK = 64
++	X86_IP_HAS_NOTRACK = 64,
++	X86_IP_DIRECT_ATT_TEXT = 128,
++	X86_IP_WROTE_ATT_TEXT = 256,
+ };
+ 
+ #endif
 diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 58292f53f66cc059cab25acd7032d4fb579c7efa..e54ca06e3c1af772b70faadd502dd74825a6572f 100644
+index 58292f53f66cc059cab25acd7032d4fb579c7efa..84abdb07ade7a557932a41d4abbd7c6103c8406b 100644
 --- a/arch/X86/X86PrinterAccess.c
 +++ b/arch/X86/X86PrinterAccess.c
-@@ -5,6 +5,7 @@
- #include "../../utils.h"
- #include "../../Mapping.h"
- #include "X86BaseInfo.h"
-+#include "X86Disassembler.h"
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-@@ -370,11 +371,105 @@ static inline void set_att_register_detail(cs_x86 *x86,
- 	x86->op_count = count;
+@@ -150,6 +150,28 @@ static inline __attribute__((always_inline)) char *write_att32_displacement(char
+ 	return out;
  }
  
-+#define X86_ATT_SHORT_DATA __attribute__((section(".cs_x86_att_before_riscv"), aligned(8)))
-+static const struct {
-+	uint16_t id;
-+	char mnemonic[6];
-+} att_short_record[] X86_ATT_SHORT_DATA = {
-+	{ X86_INS_PUSH, "pushl" },
-+	{ X86_INS_POP, "popl" },
-+	{ X86_INS_NOP, "nop" },
-+	{ X86_INS_INT3, "int3" },
-+};
-+
-+static const struct {
-+	uint64_t flags;
-+	uint16_t reads[2], writes[3];
-+	uint8_t read_count, write_count, group;
-+} att_short_details[] X86_ATT_SHORT_DATA = {
-+	{ .reads = { X86_REG_ESP }, .writes = { X86_REG_ESP },
-+	  .read_count = 1, .write_count = 1, .group = X86_GRP_NOT64BITMODE },
-+	{ .flags = X86_EFLAGS_MODIFY_IF | X86_EFLAGS_MODIFY_NT |
-+		   X86_EFLAGS_RESET_TF | X86_EFLAGS_RESET_RF,
-+	  .reads = { X86_REG_EFLAGS, X86_REG_ESP },
-+	  .writes = { X86_REG_EFLAGS, X86_REG_EIP, X86_REG_ESP },
-+	  .read_count = 2, .write_count = 3, .group = X86_GRP_INT },
-+};
-+
-+static __attribute__((section(".cs_x86_att_scalar_text"), noinline, minsize))
-+CS_PRESERVE_MOST bool decode_att32_short(cs_struct *handle, const uint8_t *code,
-+				      size_t size, cs_insn *insn, uint16_t *length,
-+				      cs_record_request request)
++static __attribute__((section(".cs_x86_att_forms_text"), noinline, minsize))
++char *att32_operand_text(MCInst *mi, SStream *stream, uint16_t encoded_mnemonic)
 +{
-+	(void)size;
-+	(void)request;
-+	const unsigned opcode = code[0];
-+	const bool stack = (opcode >> 4) == 5;
-+	const unsigned kind = stack ? (opcode >> 3) & 1 : opcode == 0xcc ? 3 : 2;
-+	const struct X86ATTRegister *reg = &att_registers[16 + (opcode & 7)];
-+	insn->id = att_short_record[kind].id;
-+	*length = insn->size = 1;
-+	insn->bytes[0] = opcode;
-+	__builtin_memset_inline(insn->mnemonic, 0, sizeof(insn->mnemonic));
-+	memcpy(insn->mnemonic, att_short_record[kind].mnemonic, sizeof(att_short_record[kind].mnemonic));
-+	__builtin_memset_inline(insn->op_str, 0, sizeof(insn->op_str));
-+	if (stack)
-+		memcpy(insn->op_str, reg->text, sizeof(reg->text));
-+	if (!insn->detail)
-+		return true;
-+	cs_detail *detail = insn->detail;
-+	/* The ABI starts with a clear direction flag. Store the active
-+	 * x86 record without calling through the platform memset. */
-+	enum { detail_bytes = offsetof(cs_detail, x86) + sizeof(cs_x86) };
-+	size_t words = detail_bytes / sizeof(uint64_t);
-+	char *end = (char *)detail;
-+	__asm__ volatile("rep stosq" : "+D"(end), "+c"(words) : "a"(0) : "memory");
-+	__builtin_memset_inline(end, 0, detail_bytes % sizeof(uint64_t));
-+	if (!(handle->detail_opt & CS_OPT_ON))
-+		return true;
-+
-+	cs_x86 *x86 = &detail->x86;
-+	x86->addr_size = 4;
-+	x86->opcode[0] = opcode;
-+	if (kind == 2)
-+		return true;
-+	const unsigned row = !stack;
-+	memcpy(detail->regs_read, att_short_details[row].reads, sizeof(att_short_details[row].reads));
-+	memcpy(detail->regs_write, att_short_details[row].writes, sizeof(att_short_details[row].writes));
-+	detail->regs_read_count = att_short_details[row].read_count;
-+	detail->regs_write_count = att_short_details[row].write_count;
-+	detail->groups[0] = att_short_details[row].group;
-+	detail->groups_count = 1;
-+	x86->eflags = att_short_details[row].flags;
-+	if (stack) {
-+		x86->op_count = 1;
-+		x86->operands[0].type = X86_OP_REG;
-+		x86->operands[0].reg = reg->reg;
-+		x86->operands[0].size = reg->size;
-+		x86->operands[0].access = kind == 0 ? CS_AC_READ : CS_AC_WRITE;
++	const char *mnemonic = att_register_mnemonics + (encoded_mnemonic >> 5);
++	const unsigned length = encoded_mnemonic & 31;
++	if ((mi->flags & X86_IP_DIRECT_ATT_TEXT) && mi->flat_insn &&
++	    mi->csh->post_printer == X86_postprinter && !mi->csh->mnem_list &&
++	    !mi->OpcodePub) {
++		cs_insn *insn = mi->flat_insn;
++		memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++		memcpy(insn->mnemonic, mnemonic, length - 1);
++		memset(insn->op_str, 0, sizeof(insn->op_str));
++		mi->flags |= X86_IP_WROTE_ATT_TEXT;
++		return insn->op_str;
 +	}
-+	return true;
++	if (length <= 8)
++		memcpy(stream->buffer, mnemonic, 8);
++	else
++		memcpy(stream->buffer, mnemonic, 16);
++	return stream->buffer + length;
 +}
-+#undef X86_ATT_SHORT_DATA
 +
- CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
- X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *length, cs_record_request request)
+ static inline __attribute__((always_inline))
+ bool print_att32_memory(MCInst *mi, SStream *stream, const struct X86ATTOutputForm *form)
  {
--	if (!code || size < sizeof(uint32_t))
-+	if (!code || !size)
-+		goto fallback;
-+	const unsigned lead = code[0];
-+	if (request || handle->no_text || handle->mode != CS_MODE_32 ||
-+	    handle->mnem_list || handle->doing_mem || handle->insn_id != X86_get_insn_id ||
-+	    handle->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf)
-+		goto fallback;
-+	const bool stack = lead >= 0x50 && lead <= 0x5f;
-+	if (stack || lead == 0x90 || lead == 0xcc) {
-+		if (handle->disasm != X86_getInstruction)
-+			goto fallback;
-+		__attribute__((musttail)) return decode_att32_short(handle, code, size, insn, length, request);
-+	}
-+	if (size < sizeof(uint32_t))
- 		goto fallback;
- 	uint32_t header;
- 	memcpy(&header, code, sizeof(header));
-@@ -406,10 +501,6 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
- 	const unsigned vvvv = (~flags >> 3) & 7;
- 	if (!plan || (vex && count == 2 && vvvv))
- 		goto fallback;
--	if (request || handle->no_text || handle->mode != CS_MODE_32 ||
--	    handle->mnem_list || handle->doing_mem || handle->insn_id != X86_get_insn_id ||
--	    handle->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf)
--		goto fallback;
+@@ -206,14 +228,7 @@ bool print_att32_memory(MCInst *mi, SStream *stream, const struct X86ATTOutputFo
+ 		x86->op_count = count;
+ 	}
  
- 	const unsigned modrm = header >> 24;
- 	const unsigned vector_base = format == 1 ? 8 : 0;
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index e3d1fc37804585d803d1df8ef9ff179ac2a9dbd2..6e918bede881835811ed0c9c2e9cd54054dd2bbe 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -26,3 +26,14 @@ SECTIONS
-   }
+-	char *out = stream->buffer;
+-	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
+-	const unsigned length = form->mnemonic & 31;
+-	if (length <= 8)
+-		memcpy(out, mnemonic, 8);
+-	else
+-		memcpy(out, mnemonic, 16);
+-	out += length;
++	char *out = att32_operand_text(mi, stream, form->mnemonic);
+ 	for (unsigned i = 0; i < count; ++i) {
+ 		if (i) {
+ 			memcpy(out, ", ", 2);
+@@ -232,7 +247,8 @@ bool print_att32_memory(MCInst *mi, SStream *stream, const struct X86ATTOutputFo
+ 		}
+ 	}
+ 	*out = '\0';
+-	stream->index = out - stream->buffer;
++	if (!(mi->flags & X86_IP_WROTE_ATT_TEXT))
++		stream->index = out - stream->buffer;
+ 	return true;
  }
- INSERT AFTER .bss;
-+
-+/* Under the mixed static link the core and its backend sections precede .fini.
-+ * Keep the short-form writer after those sections. */
-+SECTIONS
-+{
-+  .cs_x86_att_scalar_text ALIGN(16) :
-+  {
-+    *(.cs_x86_att_scalar_text)
-+  }
-+}
-+INSERT AFTER .fini;
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 7af760bc69fd02a10e18f70281b5ceb3cc82c5c7..3467ffa8c93629d77b409d7fd78ce728278bfda8 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -237,9 +237,11 @@ decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- {
- 	if (handle->printer == X86_Intel_printInst)
- 		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
--	if (handle->syntax == CS_OPT_SYNTAX_ATT && size >= 4 &&
--	    (code[0] == 0x66 || code[0] == 0xf3 || code[0] == 0xc5) &&
--	    code[3] >= 0xc0 && X86_decodeATT32Record)
-+	const unsigned opcode = code[0];
-+	if (__builtin_expect(handle->syntax == CS_OPT_SYNTAX_ATT && X86_decodeATT32Record &&
-+	    ((opcode >> 4) == 5 || opcode == 0x90 || opcode == 0xcc ||
-+	     (size >= 4 && code[3] >= 0xc0 &&
-+	      (opcode == 0x66 || opcode == 0xf3 || opcode == 0xc5))), 0))
- 		return X86_decodeATT32Record(handle, code, size, insn, length, batch);
- 	return cs_decode_full_insn(handle, code, size, insn, length, batch);
- }
+ 
+@@ -284,15 +300,7 @@ static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
+ 		x86->op_count = count;
+ 	}
+ 
+-	/* The mnemonic includes its tab. A short copy is covered by even the
+-	 * single-register output. Only multi-register rows have longer names. */
+-	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
+-	const unsigned length = form->mnemonic & 31;
+-	if (length <= 8)
+-		memcpy(stream->buffer, mnemonic, 8);
+-	else
+-		memcpy(stream->buffer, mnemonic, 16);
+-	char *out = write_register(stream->buffer + length, r0);
++	char *out = write_register(att32_operand_text(mi, stream, form->mnemonic), r0);
+ 	if (count > 1) {
+ 		memcpy(out, ", ", 2);
+ 		out = write_register(out + 2, r1);
+@@ -302,7 +310,8 @@ static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
+ 		out = write_register(out + 2, r2);
+ 	}
+ 	*out = '\0';
+-	stream->index = out - stream->buffer;
++	if (!(mi->flags & X86_IP_WROTE_ATT_TEXT))
++		stream->index = out - stream->buffer;
+ 	return;
+ 
+ fallback:
+diff --git a/cs.c b/cs.c
+index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..ac3bebdae5a25f2f0d293fd47aeee9d2979c041b 100644
+--- a/cs.c
++++ b/cs.c
+@@ -16,6 +16,9 @@
+ 
+ #include "MCRegisterInfo.h"
+ #include "Mapping.h"
++#ifdef CAPSTONE_X86_DIRECT_ATT_TEXT
++#include "arch/X86/X86BaseInfo.h"
++#endif
+ #include "utils.h"
+ 
+ #if defined(_KERNEL_MODE)
+@@ -1242,11 +1245,20 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 			ss.prefixed_by_markup = false;
+ 			ss.unsigned_num = false;
+ 			SStream_opt_unum(&ss, handle->imm_unsigned);
++#ifdef CAPSTONE_X86_DIRECT_ATT_TEXT
++			mci.flags |= X86_IP_DIRECT_ATT_TEXT;
++#endif
+ 			handle->printer(&mci, &ss, handle->printer_info);
+-			fill_insn(handle, insn, &ss, &mci, handle->post_printer,
+-				  code,
+-				  !mci.assembly[0] && handle->post_printer ==
+-							      X86_postprinter);
++#ifdef CAPSTONE_X86_DIRECT_ATT_TEXT
++			if (mci.flags & X86_IP_WROTE_ATT_TEXT) {
++				insn->size = copy_insn_bytes(insn, code, true);
++				handle->post_printer((csh)handle, insn, &ss, &mci);
++			} else
++#endif
++				fill_insn(handle, insn, &ss, &mci, handle->post_printer,
++					  code,
++					  !mci.assembly[0] && handle->post_printer ==
++								      X86_postprinter);
+ 		} else
+ #endif
+ 		{

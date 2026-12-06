@@ -29,7 +29,7 @@ for host in sorted((p/'native').iterdir()):
     entry=rd(host/'archive-entry.json')
     assert ar['objects'].keys()==entry['objects'].keys()
     changed={k for k,v in ar['objects'].items() if v!=entry['objects'][k]}
-    assert changed==({'X86Vex32Output.c.o'} if isa=='x86_64' else set())
+    assert changed==({'cs.c.o'} if isa=='x86_64' else set())
     assert rd(host/'opcode-access-base.json')==rd(host/'opcode-access-entry.json')
     assert rd(host/'opcode-access-entry.json')['records']==122400
     for name in ('records','boundaries'):
@@ -72,7 +72,7 @@ for domain,vs in controls.items():
 hot=all(v['hot_sections_identical_without_access_calls'] for h in results.values() if h['isa']=='x86_64' for v in h['layout'].values())
 same_load_end=all(v['same_load_end'] for h in results.values() if h['isa']=='x86_64' for v in h['layout'].values())
 qualified=hot and not any(rows for by_cpu in losses.values() for rows in by_cpu.values()) and all(
-    controls['private'][host][k]['direction']==1
+    controls['capstone'][host][k]['direction']==1
     for host,node in results.items() if node['isa']=='x86_64' for k in ('libjpeg-pe32-sse2/att/2','libjpeg-pe32-avx2/att/2'))
 (p/'decision.json').write_text(json.dumps(dict(complete=True,run=run,source=source,hosts=results,hot=hot,
     repeat_losses=losses,timings=controls,qualified=qualified and same_load_end,same_load_end=same_load_end),indent=2)+'\n')
