@@ -43,7 +43,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             helper,=build.rglob('libcapstone_x86_printer_access.a')
             script=base/'arch/X86/X86PrinterAccess.ld'
             helpers=[helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(script)]
-            if tag=='entry':helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter']
+            helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter']
+            if tag=='entry':helpers+=['-Wl,--wrap=cs_decode_full_insn']
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         ar=dict(archive=sha(lib),objects=objects)
         assert ar==rd(r/'expected-images.json')[platform.machine()]['base']['ar']
@@ -66,8 +67,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         route,=build.rglob('capstone_probe')
         syms=get('nm','--defined-only',route)
         assert (' __wrap_X86_get_op_access' in syms)==active
-        assert (' __wrap_X86_option' in syms)==(active and tag=='entry')
-        assert (' __wrap_X86_postprinter' in syms)==(active and tag=='entry')
+        assert (' __wrap_X86_option' in syms)==active
+        assert (' __wrap_cs_decode_full_insn' in syms)==(active and tag=='entry')
+        assert (' __wrap_X86_postprinter' in syms)==active
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw
         assert raw==canonical,tag
