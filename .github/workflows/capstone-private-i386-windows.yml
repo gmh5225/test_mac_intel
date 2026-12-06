@@ -1,7 +1,7 @@
-name: Verify both canonical and compressed x86 generators reject mutated rows across the package matrix
+name: Verify the canonical AT&T operand generator and complete PE32 coverage across package formats
 on:
   push:
-    branches: [codex/compact-generator-regression]
+    branches: [codex/portable-full-att-coverage]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: compact-generator-regression-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: portable-full-att-coverage-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
