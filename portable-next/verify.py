@@ -133,10 +133,12 @@ int main(void)
                 if shape.endswith('-gc'):pre+=['-DCMAKE_C_FLAGS=-ffunction-sections -fdata-sections','-DCMAKE_EXE_LINKER_FLAGS=-Wl,--gc-sections']
                 run(*pre,*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
                 run('cmake','--build',pk,'--parallel','4','--target','link_probe')
-                direct=[s for s in ('X86_get_op_access','__wrap_X86_get_op_access','__wrap_X86_option','__wrap_X86_postprinter')
+                direct=[s for s in ('X86_get_op_access','__wrap_X86_get_op_access','__wrap_X86_option','__wrap_X86_postprinter','X86_decodeATT32Record','RISCV_appendRegister')
                         if (' '+s+'\n') in get('nm','--defined-only',pk/'link_probe')+'\n']
-                want=enabled or (shape.endswith('-gc') and tag!='base')
+                want=shape in ('mixed-static','mixed-static-gc')
                 assert ('__wrap_X86_option' in direct)==want,(shape,tag,direct)
+                assert ('X86_decodeATT32Record' in direct)==(shape=='mixed-static'),(shape,tag,direct)
+                assert ('RISCV_appendRegister' in direct)==want,(shape,tag,direct)
                 assert ('__wrap_X86_postprinter' in direct)==(shape in ('mixed-static','mixed-static-gc')),(shape,tag,direct)
                 assert ('__wrap_X86_get_op_access' in direct)==(shape in ('mixed-static','mixed-static-gc')),(shape,tag,direct)
                 result=get(pk/'link_probe')
@@ -159,6 +161,7 @@ int main(void)
                     run('cmake','--build',ib,'--parallel','4')
                     assert '__wrap_X86_get_op_access' not in get('nm','--defined-only',ib/'installed')
                     assert '__wrap_X86_option' not in get('nm','--defined-only',ib/'installed')
+                    assert 'X86_decodeATT32Record' not in get('nm','--defined-only',ib/'installed')
                     assert get(ib/'installed')==result
             table_hash={}
             if tag!='base' and kind=='static' and profile not in ('reduced','diet'):
@@ -192,7 +195,7 @@ int main(void)
             run('ctest','--test-dir',test,'--parallel','4','--output-on-failure','--output-junit',xml)
             import xml.etree.ElementTree as ET
             cases=ET.parse(xml).findall('.//testcase'); names={x.attrib['name'] for x in cases}
-            assert len(cases)>80 and {'unit_x86_opcode_access_rows','unit_x86_att_register_forms_generator'}<=names
+            assert len(cases)>80 and {'unit_x86_opcode_access_rows','unit_x86_att_register_forms_generator','unit_x86_att_register_records'}<=names
             verifier=test/'tests/unit/x86_access_rows_check'
             assert verifier.is_file() and '__wrap_X86_get_op_access' not in get('nm','--defined-only',verifier)
             assert get(verifier)=='15297 163'
@@ -213,9 +216,22 @@ int main(void)
                           capture_output=True,text=True)
             assert broken.returncode and str(form.relative_to(src)) in broken.stderr
             form.write_text(original)
+            import re
+            table=src/'arch/X86/X86GenATT32VexRegister.inc'
+            planned=table.read_text()
+            unit=test/'tests/unit/x86_att_register_records_check'
+            assert 'X86_decodeATT32Record' not in get('nm','--defined-only',unit)
+            run(unit)
+            table.write_text(re.sub(r'UINT32_C\(0x[0-9a-f]{8}\)', 'UINT32_C(0x00000000)',planned,count=1))
+            run('cmake','--build',test,'--parallel','4','--target','x86_att_register_records_check')
+            broken_record=sp.run([unit],capture_output=True,text=True)
+            assert broken_record.returncode==3 and 'Stale PE32 AT&T SIMD register plan' in broken_record.stderr
+            table.write_text(planned)
+            run('cmake','--build',test,'--parallel','4','--target','x86_att_register_records_check')
+            run(unit)
             save('suite',dict(tests=len(cases),verified='unit_x86_opcode_access_rows',
                 skipped=[x.attrib['name'] for x in cases if x.find('skipped') is not None],
-                stale_row=bad.returncode,diagnostic=bad.stderr.strip()))
+                stale_row=bad.returncode,stale_record=broken_record.returncode,diagnostic=bad.stderr.strip()))
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:
