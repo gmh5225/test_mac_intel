@@ -43,7 +43,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             helper,=build.rglob('libcapstone_x86_printer_access.a')
             script=base/'arch/X86/X86PrinterAccess.ld'
             helpers=[helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(script)]
-            if tag=='entry':helpers+=['-Wl,--wrap=X86_option']
+            if tag=='entry':helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter']
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         ar=dict(archive=sha(lib),objects=objects)
         assert ar==rd(r/'expected-images.json')[platform.machine()]['base']['ar']
@@ -60,11 +60,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 '-Wl,--whole-archive',lib,'-Wl,--no-whole-archive',*helpers,'-lm','-o',w/(tag+'.so'))
         from public_clients import link
         link(r,w,base,lib,[*flags,*helpers],tag,save)
+        if active:
+            link(r,w,base,lib,[*flags,*helpers,'-Wl,--emit-relocs'],tag+'-reloc',save)
         run('cmake','--build',build,'--target','capstone_probe','--parallel','4')
         route,=build.rglob('capstone_probe')
         syms=get('nm','--defined-only',route)
         assert (' __wrap_X86_get_op_access' in syms)==active
         assert (' __wrap_X86_option' in syms)==(active and tag=='entry')
+        assert (' __wrap_X86_postprinter' in syms)==(active and tag=='entry')
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw
         assert raw==canonical,tag
@@ -119,6 +122,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
         for dialect in bins:
             exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,*helpers,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
+            if active:
+                run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,*helpers,'-Wl,--emit-relocs',
+                    '-o',w/(exe.name+'-reloc'))
     from layout import compare as compare_layout
     save('layout-proof',{name:compare_layout(w/(name+'-base'),w/(name+'-entry'),platform.machine()=='x86_64')
                          for name in ('api','att','intel')})
