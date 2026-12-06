@@ -1,7 +1,7 @@
-name: Measure direct PE32 AT&T stack and one-byte output on real inputs
+name: Verify fused PE32 SIMD load and store records on the existing ELF pages
 on:
   push:
-    branches: [codex/scalar-leaf-native]
+    branches: [codex/bare-simd-memory-native]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scalar-leaf-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: bare-simd-memory-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
