@@ -144,22 +144,12 @@ try:
             val=list(map(int,get('setarch',isa,'-R',fixed.select(tag),*args(c,mode,reps),env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
             assert len(val)==6 and min(val[0],val[-1])>0
             return val
-        views={'arm-ls': (0, 1, 2), 'arm64-ls': (0, 1, 2), 'riscv64-ls': (0, 1, 2), 'ppc64el-ls': (0, 1, 2), 'mips64el-ls': (0, 1, 2), 'cpython-pe32': (1, 2, 4, 5), 'jpeg-avx2-i386': (1, 2, 4, 5), 'putty-32-0.85': (0, 1, 2), 'libmvec-amd64': (0, 1, 2), 'openssl-ifma': (1, 2)}
-        views.update({c['name']:(1,2) for c in kernels})
-        views.update({name:(1,2,4,5) for name in ('bzip2-pe32','sqlite-pe32','lzma-pe32')})
-        views.update({name:(1,2) for name in ('pyexpat.pyd','_ctypes.pyd')})
-        views.update({name:(1,2) for name in refs if name!='ppc64el-ls'})
-        assert sum(map(len,views.values()))==71
-        assert set(views)<={c['name'] for c in cases}
-        views['putty-32-0.85']=(0,1,2,4,5)
-        views['libmvec-amd64']=(0,1,2,4,5)
-        views['jpeg-avx2-i386']=(0,1,2,4,5)
-        views['cpython-pe32']=(0,1,2,4,5)
-        formatted={name:(1,2,4,5) for name in ('putty-32-0.85','cpython-pe32','jpeg-avx2-i386','libmvec-amd64')}
-        formatted.update({name:(1,2) for name in ('arm-ls','arm64-ls','ppc64el-ls','mips64el-ls','riscv64-ls')})
-        for name in dll['sets']:
-            views[name]=(0,1,2,4,5)
-            formatted[name]=(1,2,4,5)
+        detail_names={'putty-32-0.85','libjpeg-pe32-sse2','libjpeg-pe32-avx2','libmvec-amd64'}
+        controls={'arm-ls','arm64-ls','riscv64-ls','ppc64el-ls','mips64el-ls'}
+        views={c['name']:((0,2,5) if c['name'] in detail_names else
+                           (0,2) if c['name'] in controls else (0,)) for c in cases}
+        formatted={name:(0,2) if name in controls else (0,) for name in
+                   (controls|detail_names|{'cpython-pe32','jpeg-avx2-i386'})}
         for program,rows in [('product',views),('reference',formatted)]:
             fixed=FixedProgram(w,program,save,stages)
             for c in cases:
