@@ -1,7 +1,7 @@
-name: Verify direct SIMD permissions and canonical flags within the original ELF pages
+name: Verify public AT&T admission without shifting conventional read-only data
 on:
   push:
-    branches: [codex/pe32-direct-record-native]
+    branches: [codex/immediate-lead-native]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-direct-record-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: immediate-lead-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

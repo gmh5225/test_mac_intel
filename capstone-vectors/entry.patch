@@ -12,26 +12,22 @@ index 75360b3cecac906dd18833203617d4037d960714..d646c393c7e93b07738d60387ee00ae1
              arch/X86/X86PrinterAccess.c arch/X86/X86PostPrinter.c)
          target_compile_definitions(capstone_x86_printer_access PRIVATE
 diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index 4a7b8218ae016f601a0aab679d23a8ed7598caef..eccea40085db01f7b2631c3d1f777dedc7d18513 100644
+index 4a7b8218ae016f601a0aab679d23a8ed7598caef..c882b20d362fb2732400b817aa6deb564141f883 100644
 --- a/arch/X86/X86Disassembler.h
 +++ b/arch/X86/X86Disassembler.h
-@@ -60,6 +60,22 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+@@ -60,6 +60,18 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
  #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
  #endif
  
 +#ifdef CAPSTONE_X86_ATT_CORE_RECORD
 +static inline bool X86_isATT32RecordLead(uint8_t opcode)
 +{
-+#define X86_ATT_LEAD_BIT(value) (UINT32_C(1) << ((value) & 31))
-+	static const uint32_t leads[8] = {
-+		[0x50 >> 5] = UINT32_C(0xffff) << (0x50 & 31),
-+		[0x66 >> 5] = X86_ATT_LEAD_BIT(0x66),
-+		[0x90 >> 5] = X86_ATT_LEAD_BIT(0x90),
-+		[0xc5 >> 5] = X86_ATT_LEAD_BIT(0xc5) | X86_ATT_LEAD_BIT(0xcc),
-+		[0xf3 >> 5] = X86_ATT_LEAD_BIT(0xf3),
-+	};
-+	return (leads[opcode >> 5] & X86_ATT_LEAD_BIT(opcode)) != 0;
-+#undef X86_ATT_LEAD_BIT
++	/* The five exceptional leads have distinct slots after folding bit
++	 * seven into bit zero. 0xff does not match its own slot. */
++	const uint64_t leads = UINT64_C(0xff66ccc5fff390ff);
++	const unsigned slot = ((opcode ^ (opcode >> 7)) & 7) * 8;
++	return ((unsigned)opcode - 0x50 < 16) |
++	       (opcode == (uint8_t)(leads >> slot));
 +}
 +#endif
 +
