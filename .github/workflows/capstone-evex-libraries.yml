@@ -1,7 +1,7 @@
-name: Validate end-placed x86 permissions with the original static archive, real PE32 and foreign backend controls
+name: Replicate the same PE32 permissions and foreign backend links on fresh x86-64 runners
 on:
   push:
-    branches: [codex/bss-tail-pe32]
+    branches: [codex/gnu-tail-cpu-replicas]
 permissions:
   contents: read
 jobs:
@@ -14,8 +14,6 @@ jobs:
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04, cc: clang, replica: 3 }
           - { host: ubuntu-24.04, cc: clang, replica: 4 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -62,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: bss-tail-pe32-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: gnu-tail-cpu-replicas-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
