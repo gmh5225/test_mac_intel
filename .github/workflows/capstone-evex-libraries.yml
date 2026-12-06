@@ -1,7 +1,7 @@
-name: Verify a separately linked PE32 SSE2 scan and unchanged formatter layout
+name: Verify direct AT&T vector register formatting on PE32 and AMD64 workloads
 on:
   push:
-    branches: [codex/native-isolated-pe32-secondary-scan]
+    branches: [codex/native-att-vector-register-name]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-isolated-pe32-secondary-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-att-vector-register-name-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
