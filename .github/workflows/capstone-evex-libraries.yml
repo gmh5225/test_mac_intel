@@ -1,7 +1,7 @@
-name: Measure direct PE32 AT&T stack and one-byte output on real inputs
+name: Measure direct PE32 MOV and SIMD addresses through the same output frame
 on:
   push:
-    branches: [codex/scalar-leaf-native]
+    branches: [codex/pe32-mov-native]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scalar-leaf-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-mov-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
