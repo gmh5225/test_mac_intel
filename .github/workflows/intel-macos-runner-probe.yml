@@ -1,0 +1,48 @@
+name: Intel macOS runner capability probe
+
+on:
+  push:
+    branches:
+      - codex/intel-macos-runner-probe
+    paths:
+      - .github/workflows/intel-macos-runner-probe.yml
+
+permissions: {}
+
+jobs:
+  probe:
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - name: Verify the host and compile a native executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          runner_arch=$(uname -m)
+          test "$runner_arch" = x86_64
+          mac_version=$(sw_vers -productVersion)
+          hv_support=$(sysctl -n kern.hv_support 2>/dev/null || true)
+          clang_version=$(xcrun --sdk macosx clang --version | sed -n '1p')
+
+          probe_dir=$(mktemp -d "$RUNNER_TEMP/intel-runner.XXXXXX")
+          cat > "$probe_dir/arithmetic.c" <<'EOF'
+          #include <stdint.h>
+
+          int main(void) {
+              volatile uint32_t input = 17;
+              return input + 25 == 42 ? 0 : 1;
+          }
+          EOF
+          xcrun --sdk macosx clang -Wall -Wextra -Werror -O2 \
+            "$probe_dir/arithmetic.c" -o "$probe_dir/arithmetic"
+          executable_arch=$(lipo -archs "$probe_dir/arithmetic")
+          test "$executable_arch" = x86_64
+          "$probe_dir/arithmetic"
+
+          {
+            printf '## Intel macOS runner\n\n'
+            printf -- '- Runner architecture `%s` on macOS `%s`\n' "$runner_arch" "$mac_version"
+            printf -- '- Compiler `%s`\n' "$clang_version"
+            printf -- '- Compiled and ran the `%s` arithmetic executable\n' "$executable_arch"
+            printf -- '- `kern.hv_support` reported `%s`\n' "${hv_support:-unreported}"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
