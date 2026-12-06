@@ -1,7 +1,7 @@
-name: Verify the combined PE32 AT&T release on x86 and AArch64
+name: Verify the final AMD64 AT&T writer, its unit cases, and AArch64 link equivalence
 on:
   push:
-    branches: [codex/mixed-aarch64-att-on-next]
+    branches: [codex/native-amd64-evex-composition]
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: db464634e6d09778734004afc72b59b6bc0f322b
+          ref: 7225d700bcefadc250698c751b82f661ba26ec4f
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: mixed-aarch64-att-on-next-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: native-amd64-evex-composition-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7

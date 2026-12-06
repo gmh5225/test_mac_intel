@@ -32,6 +32,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
         'add_subdirectory("' + str(src) + '" capstone)\n'
         "add_executable(link_probe probe.c)\n"
         "target_link_libraries(link_probe PRIVATE capstone_static m)\n"
+        'target_include_directories(link_probe PRIVATE "' + str(src) + '")\n' 
     )
     (w / "probe.c").write_bytes((p / "probe.c").read_bytes())
     try:
@@ -55,6 +56,8 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
             symbols = get("nm", "--defined-only", exe)
             assert " X86_decodeATT32Record" in symbols and " __wrap_X86_option" in symbols
             assert (" decodeATTExtra32" in symbols) == (active == "x86")
+            assert (" X86_disasmIterATT64" in symbols) == (active == "x86")
+            assert (" __wrap_X86_scanNativeBatch" in symbols) == (active == "x86")
             loads = ["".join(line.split()[6:-1]) for line in get("readelf", "-lW", exe).splitlines()
                      if line.strip().startswith("LOAD ")]
             assert loads and not any("W" in f and "E" in f for f in loads)
