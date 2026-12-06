@@ -1,7 +1,7 @@
-name: Measure direct PE32 AT&T stack and one-byte output on real inputs
+name: Compare the production public PE32 iterator with the existing fixed-width reader in one layout
 on:
   push:
-    branches: [codex/scalar-leaf-native]
+    branches: [codex/existing-static-pe32-reader-control]
 permissions:
   contents: read
 jobs:
@@ -12,10 +12,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04, cc: clang, replica: 3 }
-          - { host: ubuntu-24.04, cc: clang, replica: 4 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -62,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scalar-leaf-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: existing-static-pe32-reader-control-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -165,6 +165,8 @@ static Result batch_span(const uint8_t *bytes, size_t size, csh handle, cs_insn 
   return out;
 }
 
+extern "C" bool X86_disasmIter32(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
+extern "C" const volatile unsigned char X86_att_public_width_experiment;
 extern "C" size_t iced_trace(unsigned, const uint8_t *, size_t, uint64_t, uint8_t *);
 
 struct Span { size_t offset, size; uint64_t ip; };
@@ -224,7 +226,9 @@ int main(int argc,char **argv) {
       Result all;
       for(unsigned i=0;i<n;++i) for(auto f:spans) {
         Result row;
-        if(engine=="capstone") row=cs_span<cs_disasm_iter>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
+        if(engine=="capstone" && bits==32 && mode && X86_att_public_width_experiment)
+          row=cs_span<X86_disasmIter32>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
+        else if(engine=="capstone") row=cs_span<cs_disasm_iter>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
         else if(engine=="private" && !mode) row=batch_span<false,X86_scanNativeBatch>(bytes.data()+f.offset,f.size,handle,insn,f.ip);
         else if(engine=="private") row=cs_span<X86_disasmIterText>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
         else iced_run(iced,bytes.data()+f.offset,f.size,1,f.ip,&row);
