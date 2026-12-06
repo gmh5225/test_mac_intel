@@ -1,7 +1,7 @@
-name: Measure the combined AT&T register and postprinter path while checking all loaded relocation changes
+name: Measure fixed AT&T register tokens through the public and private iterators
 on:
   push:
-    branches: [codex/att-and-postprinter-native]
+    branches: [codex/fixed-att-tokens-native]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-and-postprinter-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fixed-att-tokens-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
