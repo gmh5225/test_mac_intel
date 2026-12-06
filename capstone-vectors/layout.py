@@ -1,3 +1,4 @@
+import hashlib
 from elftools.elf.elffile import ELFFile
 from relocations import prove
 
@@ -8,15 +9,33 @@ def image_tail(path):
         tail={n:(elf.get_section_by_name(n)['sh_addr'],elf.get_section_by_name(n)['sh_size'])
               for n in ('.cs_x86_operand_access_text','.cs_x86_operand_access_rodata')}
         conventional={}
-        for name in ('.text','.eh_frame_hdr','.eh_frame','.data.rel.ro','.got','.bss'):
+        for name in ('.text','.rodata','.data','.fini','.cs_x86_att_public_guard','.eh_frame_hdr','.eh_frame','.data.rel.ro','.got','.bss'):
             section=elf.get_section_by_name(name)
             if section:
                 conventional[name]=(section['sh_addr'],section['sh_size'])
         symbols=elf.get_section_by_name('.symtab')
         riscv,=symbols.get_symbol_by_name('RISCV_appendRegister')
         address=riscv['st_value']
+        tracked={}
+        for symbol in ('cs_disasm_iter', 'cs_decode_full_insn', 'X86_scanBatch',
+                       'X86_getInstructionScanResult', 'X86_decodeATT32Record',
+                       'X86_getInstruction', 'X86_ATT_printInst', 'X86_postprinter',
+                       'ARM_getInstruction', 'ARM_printInst',
+                       'AArch64_getInstruction', 'AArch64_printInst',
+                       'Mips_getInstruction', 'PPC_getInstruction',
+                       'RISCV_getInstruction', 'RISCV_appendRegister'):
+            matches=[s for s in symbols.get_symbol_by_name(symbol) or ()
+                     if isinstance(s['st_shndx'], int) and s['st_size']]
+            if len(matches) != 1:
+                continue
+            match=matches[0]
+            section=elf.get_section(match['st_shndx'])
+            start=match['st_value']-section['sh_addr']
+            data=section.data()[start:start+match['st_size']]
+            tracked[symbol]=dict(address=match['st_value'], size=match['st_size'],
+                                 sha256=hashlib.sha256(data).hexdigest())
         return dict(load_end=(max(x+n for x,n,_ in loads)+4095)&~4095,tail=tail,
-                    conventional=conventional,riscv_address=address,
+                    conventional=conventional,tracked=tracked,riscv_address=address,
                     riscv_offset=address-tail['.cs_x86_operand_access_text'][0])
 
 def compare(before,after,active):
