@@ -1,7 +1,7 @@
-name: Measure the combined AT&T register and postprinter path while checking all loaded relocation changes
+name: Measure a single PE32 VEX register lookup for legality, public ID and formatting
 on:
   push:
-    branches: [codex/att-and-postprinter-native]
+    branches: [codex/vex-fused-lookup-native]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-and-postprinter-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-fused-lookup-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
