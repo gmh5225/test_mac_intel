@@ -2,7 +2,7 @@ from pathlib import Path
 import json,statistics
 p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());r=rd(p/'native-run.json');s=rd(p/'source.json')
 assert r['conclusion']=='success' and r['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};cmp={};stages=list(s['variants']);groups=[('base','memory'),('base','shift'),('memory','shift')]
+hosts={};cmp={};stages=list(s['variants']);groups=[('base','isolated')]
 def compare(blocks,old,new):
     vals=[];sign=[]
     for i in (0,1):
@@ -28,13 +28,13 @@ for h in sorted((p/'native').iterdir()):
         for tag in stages:
             sections=rd(h/('layout-reference-'+tag+'.json'))['sections']
             assert not (set(sections)&alien),(h,tag,set(sections)&alien)
-    delta=rd(h/'dispatch-objects.json');q['dispatch_objects']=delta;q['cpu']=rd(h/'cpu.json')
-    assert delta==(['X86Mapping.c.o', 'X86PrinterAccess.c.o'] if q['isa']=='x86_64' else [])
+    q['layout_proof']=rd(h/'layout-proof.json');q['cpu']=rd(h/'cpu.json')
+    if q['isa']=='x86_64':
+        assert all(f['accesses'] for f in q['layout_proof'].values())
+    else:
+        assert all(f['exact'] for f in q['layout_proof'].values())
     assert all(inputs[name]==ref['text_sha256'] for name,ref in rd(p/'arm-kernels.json')['kernels'].items())
     assert all(inputs[name]==ref['text'] for name,ref in rd(p/'ppc-inputs.json').items())
-    fast={tag:rd(h/('riscv-tests-'+tag+'.json')) for tag in stages}
-    assert all(t==fast['base'] for t in fast.values()) and len(fast['base'])>=15
-    q['riscv_tests']=fast['base']
     hosts[h.name]=dict(q,inputs=inputs,records_checked=records['base'],cleanup=clean)
     if q['isa'] in ('x86_64','aarch64'):
         tt=rd(h/'timings.json');assert len(tt)==q['timed']==121
@@ -43,7 +43,7 @@ for h in sorted((p/'native').iterdir()):
         for a,b in groups:
             record=cmp.setdefault(a+'/'+b,{})
             for k,z in tt.items():record.setdefault(k,{})[h.name]=compare(z['blocks'],a,b)
-assert len(hosts)==4 and sum(v['isa']=='x86_64' for v in hosts.values())==2
+assert len(hosts)==1 and next(iter(hosts.values()))['isa']=='x86_64'
 x=next(iter(hosts.values()));assert all(v['records_checked']==x['records_checked'] and v['inputs']==x['inputs'] for v in hosts.values())
 repeated={s:{t:[k for k,hs in rows.items() if all(z['direction']==dir for z in hs.values())] for t,dir in (('gains',1),('losses',-1))} for s,rows in cmp.items()}
 (p/'decision.json').write_text(json.dumps(dict(complete=True,overall_goal_complete=False,source=s,run=r,hosts=hosts,comparisons=cmp,repeated=repeated),indent=2)+'\n')

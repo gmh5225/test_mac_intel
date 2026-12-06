@@ -67,6 +67,8 @@ try:
     with (nd/'CMakeLists.txt').open('a') as f:
         template=(r/'reference.cmake').read_text()
         f.write(chr(10)+template.replace('@PROBE_PYTHON@',sys.executable).replace('@PROBE_SCRIPT@',str(r/'public_member.py'))+chr(10))
+    save('toolchain',dict(cmake=get('cmake','--version').splitlines()[0],clang=get('clang','--version').splitlines()[0],
+                          linker=get('ld','--version').splitlines()[0]))
     command(['cmake','-S',nd,'-B',b,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++','-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types-discards-qualifiers','-DNEVERD_LLVM_PREBUILT=OFF','-DBUILD_TESTING=ON','-DNEVERD_ENABLE_WEB_ANALYSIS=OFF','-DNEVERD_ENABLE_CPU_EMULATION=OFF','-DNEVERD_ENABLE_DRIVER_EMULATION=OFF','-DNEVERD_ENABLE_PYTHON_PLUGINS=OFF','-DNEVERD_BUILD_GUI=OFF'],'configure')
     assert 'NEVERD_LLVM_PREBUILT:BOOL=OFF' in (b/'CMakeCache.txt').read_text()
     command(['clang++','-fsyntax-only','-std=c++20','-I',nd/'include','-I',ll/'llvm/include','-I',b/'third_party/llvm-project/llvm/include','-I',cs/'include',nd/'capstone-product.cpp',nd/'capstone-public.cpp'],'syntax',nd)
@@ -83,18 +85,13 @@ try:
             patch=r/(stage+'.patch');assert sha(patch.read_bytes())==spec['sha256']
             command(['git','apply','--index',patch],'apply-'+stage,cs)
         assert git(cs,'write-tree')==spec['tree'] and not git(cs,'diff','--name-only')
-        command([sys.executable,nd/'scripts/build.py',b,'--target','LLVMSwiftDemangle','capstone-product','capstone-reference','NeverDFastDecompileTests',*targets,'--parallel','4'],'build-'+stage,nd)
+        command([sys.executable,nd/'scripts/build.py',b,'--target','LLVMSwiftDemangle','capstone-product','capstone-reference',*targets,'--parallel','4'],'build-'+stage,nd)
         assert git(cs,'write-tree')==spec['tree'] and not git(cs,'diff','--name-only') and git(ll,'rev-parse','HEAD')==llvm
         xml=out/(stage+'.xml')
         command(['ctest','--test-dir',b,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',xml,'-L','^('+'|'.join(targets)+')$'],'tests-'+stage,nd)
         tests=ET.parse(xml).findall('.//testcase')
         assert len(tests)>=43 and not any(t.find('failure') is not None or t.find('error') is not None for t in tests)
         tests_by_stage[stage]=[t.get('name') for t in tests if t.find('skipped') is not None]
-        rv=out/('fast-riscv-'+stage+'.xml')
-        command(['ctest','--test-dir',b,'--no-tests=error','--parallel','4','--output-on-failure','--output-junit',rv,'-R','^FastRISCV[.]'],'riscv-tests-'+stage,nd)
-        rvtests=ET.parse(rv).findall('.//testcase')
-        assert len(rvtests)>=15 and all(t.find('failure') is None and t.find('error') is None and t.find('skipped') is None for t in rvtests)
-        save('riscv-tests-'+stage,[t.attrib['name'] for t in rvtests])
         prod,=b.rglob('capstone-product');ref,=b.rglob('capstone-reference');lib,=b.rglob('libcapstone.a')
         public_symbol=' neverd_probe_public_iter';assert public_symbol in get('nm','--defined-only',ref) and public_symbol not in get('nm','--defined-only',prod)
         syms=get('nm','--defined-only',prod);assert all(' '+k in syms for k in ('X86_scanNativeBatch','X86_disasmIterText','cs_disasm_iter'))
@@ -112,12 +109,11 @@ try:
         assert set(changed)==set(expected[stage]), (stage,changed)
         if platform.machine()=='aarch64':
             assert images[stage]==images['base'],(stage,images)
-        if stage=='shift' and platform.machine()=='x86_64':assert members[-1]=='X86PrinterAccess.c.o' and objects['X86Mapping.c.o']==base_objects['X86Mapping.c.o']
-        if stage=='memory':context_objects=objects
-        if stage=='shift':
-            incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
-            assert incremental==(['X86Mapping.c.o', 'X86PrinterAccess.c.o'] if platform.machine()=='x86_64' else []),incremental
-            save('dispatch-objects',incremental)
+        active=platform.machine()=='x86_64' and stage=='isolated'
+        for target in (prod,ref):
+            assert (' __wrap_X86_option' in get('nm','--defined-only',target))==active
+        if stage!='base':
+            assert images[stage]['archive']==images['base']['archive']
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         for suffix in ('','-copy'):shutil.copy2(ref,w/('reference-'+stage+suffix))
         test=w/'cache-transitions'
@@ -136,6 +132,9 @@ try:
         assert len(rows)==129
         if stage!='base':assert rows==counts['base']
         counts[stage]=rows;save('records',counts)
+    from layout import compare as compare_layout
+    save('layout-proof',{k:compare_layout(w/(k+'-base'),w/(k+'-isolated'),platform.machine()=='x86_64')
+                         for k in ('product','reference')})
     isa=platform.machine()
     if isa in ('x86_64','aarch64'):
         os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})

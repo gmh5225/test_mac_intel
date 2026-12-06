@@ -1,22 +1,17 @@
 {
-  "dev": "cf34c4b25bcc988de9c532f06a8a4236a54f03fd",
-  "checkout": "0ee42fd666fa2c54b7da17dcfd1df5ced60e113a",
-  "dev_gitlink": "0ee42fd666fa2c54b7da17dcfd1df5ced60e113a",
+  "dev": "a04648093d5f3dc4b7d34f02f74413ea147d306e",
+  "checkout": "37a34feb040619ba478646c2bf5a704ebac27cd5",
+  "dev_gitlink": "37a34feb040619ba478646c2bf5a704ebac27cd5",
   "variants": {
     "base": {
-      "tree": "224c53ed8f8bddcc04a7e7af8c04864a540fb59e",
-      "commit": "0ee42fd666fa2c54b7da17dcfd1df5ced60e113a",
+      "tree": "c4b3f6840aa3d472a4ae60de1747fecba650afcc",
+      "commit": "37a34feb040619ba478646c2bf5a704ebac27cd5",
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
-    "memory": {
-      "tree": "10dd26f47b49dec7618b9ac640db5417b2e303dd",
-      "commit": "ce81705cda76addeab13afd41f67a168fc19b695",
-      "sha256": "a3611b77ee386169410e7d9644130c39740f300685e4ba336f0b401bf0a915ad"
-    },
-    "shift": {
-      "tree": "d2a8af14a771ec6120a9524df3fc6da4b1cb9462",
-      "commit": "69668e185763f73578b34d7ec09bf1ddd59229bc",
-      "sha256": "a3b2dd570df6da7a6f5582ff9086769d50e5ab9ea4667352d15d980d5a417ed3"
+    "isolated": {
+      "tree": "4597ea69e65dfa8bf3162ac5ba2c7e7c182049a0",
+      "commit": "ffae5a53c29a479e9d3a2458163f8843f119b7d7",
+      "sha256": "098062e2d980d9db670578f6ed84c1639f0b6a34abcb3bf747e9361b5eddbc7f"
     }
   }
 }
