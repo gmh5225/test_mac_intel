@@ -133,10 +133,12 @@ int main(void)
                 if shape.endswith('-gc'):pre+=['-DCMAKE_C_FLAGS=-ffunction-sections -fdata-sections','-DCMAKE_EXE_LINKER_FLAGS=-Wl,--gc-sections']
                 run(*pre,*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
                 run('cmake','--build',pk,'--parallel','4','--target','link_probe')
-                direct=[s for s in ('X86_get_op_access','__wrap_X86_get_op_access')
+                direct=[s for s in ('X86_get_op_access','__wrap_X86_get_op_access','__wrap_X86_option','__wrap_X86_postprinter')
                         if (' '+s+'\n') in get('nm','--defined-only',pk/'link_probe')+'\n']
                 want=enabled or (shape.endswith('-gc') and tag!='base')
-                assert ('__wrap_X86_get_op_access' in direct)==want,(shape,tag,direct)
+                assert ('__wrap_X86_option' in direct)==want,(shape,tag,direct)
+                assert ('__wrap_X86_postprinter' in direct)==(shape in ('mixed-static','mixed-static-gc')),(shape,tag,direct)
+                assert ('__wrap_X86_get_op_access' in direct)==(shape in ('mixed-static','mixed-static-gc')),(shape,tag,direct)
                 result=get(pk/'link_probe')
                 baseline=probe/'baseline.txt'
                 if tag=='base':baseline.write_text(result)
@@ -156,6 +158,7 @@ int main(void)
                         '-DCMAKE_C_COMPILER=clang','-DCMAKE_BUILD_TYPE=Release')
                     run('cmake','--build',ib,'--parallel','4')
                     assert '__wrap_X86_get_op_access' not in get('nm','--defined-only',ib/'installed')
+                    assert '__wrap_X86_option' not in get('nm','--defined-only',ib/'installed')
                     assert get(ib/'installed')==result
             table_hash={}
             if tag!='base' and kind=='static' and profile not in ('reduced','diet'):
@@ -189,20 +192,27 @@ int main(void)
             run('ctest','--test-dir',test,'--parallel','4','--output-on-failure','--output-junit',xml)
             import xml.etree.ElementTree as ET
             cases=ET.parse(xml).findall('.//testcase'); names={x.attrib['name'] for x in cases}
-            assert len(cases)>80 and 'unit_x86_opcode_access_rows' in names
+            assert len(cases)>80 and {'unit_x86_opcode_access_rows','unit_x86_att_register_forms_generator'}<=names
             verifier=test/'tests/unit/x86_access_rows_check'
             assert verifier.is_file() and '__wrap_X86_get_op_access' not in get('nm','--defined-only',verifier)
             assert get(verifier)=='15297 163'
             # Inject a stale row in the test fixture and verify that it cannot certify itself.
             data=src/'arch/X86/X86GenOpcodeAccess.inc'
             text=data.read_text()
-            row='{ UINT64_C(0x0), { 2, 1, 1, 0, 0, 0 } }'
+            row='{ UINT64_C(0x0), { 2, 1, 1, 0, 0, 0 }, 0 }'
             assert text.count(row)==1
             data.write_text(text.replace(row,row.replace('{ 2, 1, 1','{ 1, 1, 1')))
             run('cmake','--build',test,'--parallel','4','--target','x86_access_rows_check')
             bad=sp.run([verifier],capture_output=True,text=True)
             assert bad.returncode==4
             data.write_text(text)
+            form=src/'arch/X86/X86GenATTAccessRows.inc'
+            original=form.read_text()
+            form.write_text(original.replace('UINT64_C(0x0)', 'UINT64_C(0x1)', 1))
+            broken=sp.run([sys.executable,src/'suite/synctools/x86_att_register_forms.py','--check'],
+                          capture_output=True,text=True)
+            assert broken.returncode and str(form.relative_to(src)) in broken.stderr
+            form.write_text(original)
             save('suite',dict(tests=len(cases),verified='unit_x86_opcode_access_rows',
                 skipped=[x.attrib['name'] for x in cases if x.find('skipped') is not None],
                 stale_row=bad.returncode,diagnostic=bad.stderr.strip()))
