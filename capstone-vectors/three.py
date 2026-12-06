@@ -5,7 +5,7 @@ from pe_vectors import prepare
 def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     rd=lambda f:json.loads(f.read_bytes())
     sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    def get(*a):return sp.check_output(a,text=True).strip()
+    def get(*a):return sp.check_output(a,text=True,timeout=90).strip()
     def run(*a,**kw):sp.run(a,check=True,**kw)
     save('cpu',json.loads(get('lscpu','--json')))
     spec=rd(r/'source.json')
@@ -124,9 +124,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
 
 
 
-        from call_cost import cost,measured_source
-        if tag=='base':run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',measured_source(r,w,'att-driver.cpp'),'-o',w/'profile.o')
-        run('clang++',w/'profile.o',lib,*flags,*helpers,'-o',w/('profile-'+tag))
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,*helpers,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():
@@ -161,16 +158,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if k!='base':
             domains[k]=list(map(int,get(guard,w/'base.so',w/(k+'.so')).split()))
             assert domains[k][0]>domains[k][1]>0
-        for name in meta['sets']:
-            for mode in (1,2):
-                v=cost(w,[w/('profile-'+k),'capstone',str(mode),'1',data,w/(name+'.tsv'),'32'])
-                assert v['domain'][0]==(11123 if name.endswith('sse2') else 8113)
-                fees.setdefault(name+'/'+str(mode),{})[k]=v
     if platform.machine()=='x86_64':
-        for name in meta['sets']:
-            calls=fees[name+'/2']
-            assert not any('X86_decodeATT32Record' in n for _,n in calls['base']['functions'])
-            assert any('X86_decodeATT32Record' in n and c for c,n in calls['entry']['functions'])
+        routes=get('objdump','-dr','--disassemble=cs_decode_full_insn',w/'att-entry')
+        assert 'X86_decodeATT32Record' in routes
+        save('dispatch-target',dict(record=True))
     save('att-costs',fees);save('callbacks',callbacks);save('guard-domain',domains)
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     indices={k:w/(k+'.tsv') for k in meta['sets']};times={}
@@ -199,7 +190,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 assert len({v[5] for k,v in once.items() if '/' in k})==1
                 n=max(1,math.ceil(7e6/min(v[0] for v in once.values())));truth={k:one(k,n)[2:] for k in labels};blocks=[]
                 rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
-                for _ in range(19):
+                for _ in range(11):
                     rng.shuffle(labels);block={}
                     for label in labels+labels[::-1]:
                         row=one(label,n);assert row[2:]==truth[label];slot=block.setdefault(label,[0,0]);slot[0]+=row[0];slot[1]+=row[1]

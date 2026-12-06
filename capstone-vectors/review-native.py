@@ -16,15 +16,17 @@ def result(blocks,a,b):
     signs=[]
     for left,right,clock in product(('','-copy'),('','-copy'),range(2)):
         r=sorted(100*(row[a+left][clock]/row[b+right][clock]-1) for row in blocks)
-        assert len(r)==19
+        assert len(r) in (11,19)
         medians.append(statistics.median(r))
-        signs.append(1 if r[4]>0 else -1 if r[-5]<0 else 0)
+        edge=len(r)//4
+        signs.append(1 if r[edge]>0 else -1 if r[-edge-1]<0 else 0)
     return dict(direction=signs[0] if len(set(signs))==1 else 0,percent=round(statistics.median(medians),3))
 
 for host in sorted((p/'native').iterdir()):
     summary=rd(host/'complete.json')
     assert summary['complete'] and summary['source']==source and rd(host/'cleanup.json')['removed']
     assert rd(host/'standalone-engines.json')['separate']
+    assert rd(host/'dispatch-target.json')['record']
     isa=summary['isa']
     ar=rd(host/'archive-base.json')
     entry=rd(host/'archive-entry.json')
@@ -62,7 +64,7 @@ for host in sorted((p/'native').iterdir()):
                 for row in v['blocks'] for suffix in ('','-copy')),3)
                 for engine in ('base/capstone','entry/capstone','iced')}
     results[host.name]=dict(isa=isa,cpu=cpu,layout=layout,cleanup=rd(host/'cleanup.json'),comparison=comparison)
-assert sum(v['isa']=='x86_64' for v in results.values())==4 and sum(v['isa']=='aarch64' for v in results.values())==2
+assert sum(v['isa']=='x86_64' for v in results.values())==2
 losses={}
 for domain,vs in controls.items():
     keys=list(next(iter(vs.values())))
@@ -81,6 +83,6 @@ qualified=same_riscv and not any(rows for by_cpu in losses.values() for rows in 
     controls['capstone'][host][k]['direction']==1
     for host,node in results.items() if node['isa']=='x86_64' for k in ('libjpeg-pe32-sse2/att/2','libjpeg-pe32-avx2/att/2'))
 (p/'decision.json').write_text(json.dumps(dict(complete=True,run=run,source=source,hosts=results,hot=hot,
-    repeat_losses=losses,timings=controls,qualified=qualified and same_load_end,same_load_end=same_load_end,same_riscv=same_riscv),indent=2)+'\n')
-print(json.dumps(dict(hot=hot,same_load_end=same_load_end,qualified=qualified and same_load_end,losses=losses),indent=2))
+    repeat_losses=losses,timings=controls,qualified=False,diagnostic=True,same_load_end=same_load_end,same_riscv=same_riscv),indent=2)+'\n')
+print(json.dumps(dict(hot=hot,same_load_end=same_load_end,qualified=False,diagnostic=True,losses=losses),indent=2))
 
