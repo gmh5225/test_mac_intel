@@ -1,7 +1,7 @@
-name: Verify a separately linked PE32 SSE2 scan and unchanged formatter layout
+name: Verify single final AT&T access resolution without reordering the old printer
 on:
   push:
-    branches: [codex/native-isolated-pe32-secondary-scan]
+    branches: [codex/native-att-detail-printer-isolated-object]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-isolated-pe32-secondary-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-att-detail-printer-isolated-object-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -1,431 +1,2684 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7b00acf02cc7968a6b88d07f16bf8ad224ca72f6..0d9e2f00d2f673863a8ba26adab8e9675d193818 100644
+index 7b00acf02cc7968a6b88d07f16bf8ad224ca72f6..94a7cdcc440ae7d094230ad78d098cf0459280c0 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1414,6 +1414,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_option>>"
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_postprinter>>"
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:-T,${access_layout}>>")
-+        set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_PE32_SECONDARY_SCAN>")
-+        target_link_options(capstone_static INTERFACE
-+            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_scanNativeBatch>>")
-         set_property(TARGET capstone_static APPEND PROPERTY INTERFACE_LINK_DEPENDS
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:${access_layout}>>")
-     endif()
-diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
-index c96a6e94d0f399e7553229ff8a48042f9762a2aa..546f2aa47f5b8109ade2ea010abab4559f6b8fa7 100644
---- a/arch/X86/X86BatchScan.c
-+++ b/arch/X86/X86BatchScan.c
-@@ -17,7 +17,11 @@
- #include "X86GenVexPublicPlans.inc"
- #undef X86_DEFINE_VEX2_PUBLIC_PLANS
- #undef X86_DEFINE_VEX3_PUBLIC_PLANS
-+#ifdef CAPSTONE_PE32_SECONDARY_SCAN
-+#define X86_PE32_SCAN_DATA __attribute__((section(".cs_x86_pe32_scan_rodata")))
-+#endif
- #include "X86GenBatchPrimary.inc"
-+#undef X86_PE32_SCAN_DATA
- #include "X86FeatureExtension.h"
- #if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
- 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-@@ -158,6 +162,46 @@ static uint32_t readVex3Plan(const uint8_t *code, size_t size)
- 	return finishVexPlan(code, size, 4, payload, plan);
- }
+@@ -1392,6 +1392,17 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
  
-+#ifdef CAPSTONE_PE32_SECONDARY_SCAN
-+/* The legacy SSE prefix selects a projected 32-bit 0F map. All
-+ * packed extents start at the secondary opcode, as in the 64-bit reader. */
-+static inline uint32_t readSecondary32(const uint8_t *code, size_t size)
-+{
-+	const uint32_t *plans;
-+	unsigned offset;
-+	const unsigned lead = code[0];
+         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++            # Visit the private AT&T variant before its original definition.
++            get_target_property(core_sources capstone SOURCES)
++            list(FIND core_sources arch/X86/X86ATTInstPrinter.c att_printer_slot)
++            list(INSERT core_sources ${att_printer_slot} "$<$<CONFIG:Release>:arch/X86/X86ATTDetailPrinter.c>")
++            set_property(TARGET capstone PROPERTY SOURCES "${core_sources}")
++            set_property(SOURCE arch/X86/X86ATTInstPrinter.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_ORIGINAL_PRINTER_ALIAS>")
++            set_property(SOURCE arch/X86/X86ATTDetailPrinter.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
++            target_link_options(capstone_static INTERFACE
++                "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_ATT_printInst>>")
+             set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
+             target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
+diff --git a/arch/X86/X86ATTDetailPrinter.c b/arch/X86/X86ATTDetailPrinter.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..200acb613aa5577451cc3f9092dad2134f40ca46
+--- /dev/null
++++ b/arch/X86/X86ATTDetailPrinter.c
+@@ -0,0 +1,34 @@
++//===-- X86ATTInstPrinter.cpp - AT&T assembly instruction printing --------===//
++//
++//                     The LLVM Compiler Infrastructure
++//
++// This file is distributed under the University of Illinois Open Source
++// License. See LICENSE.TXT for details.
++//
++//===----------------------------------------------------------------------===//
++//
++// This file includes code for rendering MCInst instances as AT&T-style
++// assembly.
++//
++//===----------------------------------------------------------------------===//
 +
-+	if (lead == 0x0f) {
-+		offset = 1;
-+		plans = x86Batch32Secondary;
-+	} else {
-+		if (size < 3 || code[1] != 0x0f)
-+			return 0;
-+		offset = 2;
-+		if (lead == 0x66)
-+			plans = x86Batch32OpSizeSecondary;
-+		else if (lead == 0xf2)
-+			plans = x86Batch32F2Secondary;
-+		else if (lead == 0xf3)
-+			plans = x86Batch32F3Secondary;
++/* Capstone Disassembly Engine */
++/* By Nguyen Anh Quynh <aquynh@gmail.com>, 2013-2019 */
++
++#pragma clang section text = ".cs_x86_att_detail_text" rodata = \
++	".cs_x86_att_detail_rodata"
++
++#define X86_ATT_printInst X86_ATT_printDetailRecord
++#define X86_ATT_DEFER_OPERAND_ACCESS
++#include "X86ATTInstPrinterImpl.h"
++#undef X86_ATT_printInst
++
++CAPSTONE_INTERNAL void X86_ATT_printOriginal(MCInst *, SStream *, void *);
++
++CAPSTONE_INTERNAL void __wrap_X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
++{
++	if (detail_is_set(MI) && cs_vsnprintf == cs_default_vsnprintf)
++		__attribute__((musttail)) return X86_ATT_printDetailRecord(MI, OS, info);
++
++	__attribute__((musttail)) return X86_ATT_printOriginal(MI, OS, info);
++}
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 711cdee357aa28590dd77ea55d0e77c63d8baaa7..1429874ebd05763a6c441a621cda413e7ee68e67 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -15,1279 +15,9 @@
+ /* Capstone Disassembly Engine */
+ /* By Nguyen Anh Quynh <aquynh@gmail.com>, 2013-2019 */
+ 
+-// this code is only relevant when DIET mode is disable
+-#if defined(CAPSTONE_HAS_X86) && !defined(CAPSTONE_DIET) && \
+-	!defined(CAPSTONE_X86_ATT_DISABLE)
+-
+-#ifdef _MSC_VER
+-// disable MSVC's warning on strncpy()
+-#pragma warning(disable : 4996)
+-// disable MSVC's warning on strncpy()
+-#pragma warning(disable : 28719)
+-#endif
+-
+-#if !defined(CAPSTONE_HAS_OSXKERNEL)
+-#include <ctype.h>
+-#endif
+-#include <capstone/platform.h>
+-
+-#if defined(CAPSTONE_HAS_OSXKERNEL)
+-#include <Availability.h>
+-#include <libkern/libkern.h>
+-#else
+-#include <stdio.h>
+-#include <stdlib.h>
+-#endif
+-
+-#include <string.h>
+-
+-#include "../../utils.h"
+-#include "../../MCInst.h"
+-#include "../../SStream.h"
+-#include "../../MCRegisterInfo.h"
+-#include "X86FeatureExtension.h"
+-#include "../../Mapping.h"
+-#include "X86Mapping.h"
+-#include "X86BaseInfo.h"
+-#include "X86InstPrinterCommon.h"
+-
+-#define GET_INSTRINFO_ENUM
+-#ifdef CAPSTONE_X86_REDUCE
+-#include "X86GenInstrInfo_reduce.inc"
+-#else
+-#include "X86GenInstrInfo.inc"
+-#endif
+-
+-#define GET_REGINFO_ENUM
+-#include "X86GenRegisterInfo.inc"
+-
+-static void printMemReference(MCInst *MI, unsigned Op, SStream *O);
+-static void printOperand(MCInst *MI, unsigned OpNo, SStream *O);
+-
+-static void set_mem_access(MCInst *MI, bool status)
+-{
+-	if (!detail_is_set(MI))
+-		return;
+-
+-	MI->csh->doing_mem = status;
+-	if (!status)
+-		// done, create the next operand slot
+-		MI->flat_insn->detail->x86.op_count++;
+-}
+-
+-static void printopaquemem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	switch (x86_get_bit_mode(MI->csh->mode)) {
+-	case CS_MODE_16:
+-		switch (MI->flat_insn->id) {
+-		default:
+-			MI->x86opsize = 2;
+-			break;
+-		case X86_INS_LJMP:
+-		case X86_INS_LCALL:
+-			MI->x86opsize = 4;
+-			break;
+-		case X86_INS_SGDT:
+-		case X86_INS_SIDT:
+-		case X86_INS_LGDT:
+-		case X86_INS_LIDT:
+-			MI->x86opsize = 6;
+-			break;
+-		}
+-		break;
+-	case CS_MODE_32:
+-		switch (MI->flat_insn->id) {
+-		default:
+-			MI->x86opsize = 4;
+-			break;
+-		case X86_INS_LJMP:
+-		case X86_INS_JMP:
+-		case X86_INS_LCALL:
+-		case X86_INS_SGDT:
+-		case X86_INS_SIDT:
+-		case X86_INS_LGDT:
+-		case X86_INS_LIDT:
+-			MI->x86opsize = 6;
+-			break;
+-		}
+-		break;
+-	case CS_MODE_64:
+-		switch (MI->flat_insn->id) {
+-		default:
+-			MI->x86opsize = 8;
+-			break;
+-		case X86_INS_LJMP:
+-		case X86_INS_LCALL:
+-		case X86_INS_SGDT:
+-		case X86_INS_SIDT:
+-		case X86_INS_LGDT:
+-		case X86_INS_LIDT:
+-			MI->x86opsize = 10;
+-			break;
+-		}
+-		break;
+-	default: // never reach
+-		break;
+-	}
+-
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-static void printi8mem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	if (MI->flat_insn->id == X86_INS_VGF2P8AFFINEQB ||
+-	    MI->flat_insn->id == X86_INS_VGF2P8AFFINEINVQB)
+-		MI->x86opsize = 8;
+-	else
+-		MI->x86opsize = 1;
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-static void printi16mem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 2;
+-
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-static void printi32mem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 4;
+-
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-static void printi64mem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 8;
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-static void printi128mem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 16;
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-static void printi512mem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 64;
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-#ifndef CAPSTONE_X86_REDUCE
+-static void printi256mem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 32;
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-static void printf32mem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	switch (MCInst_getOpcode(MI)) {
+-	default:
+-		MI->x86opsize = 4;
+-		break;
+-	case X86_FSTENVm:
+-	case X86_FLDENVm:
+-	case X86_FSAVEm:
+-	case X86_FRSTORm:
+-		MI->x86opsize = x86_x87_environment_size(
+-			MI->csh->mode, MI->x86_prefix[2] == 0x66,
+-			MI->flat_insn->detail &&
+-				(MI->flat_insn->detail->x86.rex & 8),
+-			MCInst_getOpcode(MI) == X86_FSAVEm ||
+-				MCInst_getOpcode(MI) == X86_FRSTORm);
+-		break;
+-	}
+-
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-static void printf64mem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 8;
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-static void printf80mem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 10;
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-static void printf128mem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 16;
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-static void printf256mem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 32;
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-static void printf512mem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 64;
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-#endif
+-
+-static void printRegName(SStream *OS, unsigned RegNo);
+-
+-// local printOperand, without updating public operands
+-static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MCOperand *Op = MCInst_getOperand(MI, OpNo);
+-	if (MCOperand_isReg(Op)) {
+-		printRegName(O, MCOperand_getReg(Op));
+-	} else if (MCOperand_isImm(Op)) {
+-		uint8_t encsize;
+-		uint8_t opsize =
+-			X86_immediate_size(MCInst_getOpcode(MI), &encsize);
+-
+-		// Print X86 immediates as signed values.
+-		int64_t imm = MCOperand_getImm(Op);
+-		if (imm < 0) {
+-			if (MI->csh->imm_unsigned) {
+-				if (opsize) {
+-					switch (opsize) {
+-					default:
+-						break;
+-					case 1:
+-						imm &= 0xff;
+-						break;
+-					case 2:
+-						imm &= 0xffff;
+-						break;
+-					case 4:
+-						imm &= 0xffffffff;
+-						break;
+-					}
+-				}
+-
+-				SStream_concat(O, "$0x%" PRIx64, imm);
+-			} else {
+-				if (imm < -HEX_THRESHOLD)
+-					SStream_concat(O, "$-0x%" PRIx64, -imm);
+-				else
+-					SStream_concat(O, "$-%" PRIu64, -imm);
+-			}
+-		} else {
+-			if (imm > HEX_THRESHOLD)
+-				SStream_concat(O, "$0x%" PRIx64, imm);
+-			else
+-				SStream_concat(O, "$%" PRIu64, imm);
+-		}
+-	}
+-}
+-
+-// convert Intel access info to AT&T access info
+-static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
+-			  uint64_t *eflags)
+-{
+-	uint8_t count, i;
+-	const uint8_t *arr = X86_get_op_access(h, id, eflags);
+-
+-	// initialize access
+-	memset(access, 0, CS_X86_MAXIMUM_OPERAND_SIZE * sizeof(access[0]));
+-	if (!arr) {
+-		return;
+-	}
+-
+-	// find the non-zero last entry
+-	for (count = 0; arr[count]; count++)
+-		;
+-
+-	if (count == 0)
+-		return;
+-
+-	// copy in reverse order this access array from Intel syntax -> AT&T syntax
+-	count--;
+-	for (i = 0; i <= count && ((count - i) < CS_X86_MAXIMUM_OPERAND_SIZE) &&
+-		    i < CS_X86_MAXIMUM_OPERAND_SIZE;
+-	     i++) {
+-		if (arr[count - i] != CS_AC_IGNORE)
+-			access[i] = arr[count - i];
+-		else
+-			access[i] = 0;
+-	}
+-}
+-
+-static void fixup_evex_opmask_access(MCInst *MI)
+-{
+-	cs_x86 *x86 = &MI->flat_insn->detail->x86;
+-	const uint8_t *arr;
+-	uint8_t count, i, access_index = 0;
+-	if (!(MI->flags & X86_IP_HAS_EVEX_OPMASK))
+-		return;
+-
+-	arr = X86_get_op_access(MI->csh, MCInst_getOpcode(MI), &x86->eflags);
+-	if (!arr)
+-		return;
+-	for (count = 0; count < CS_X86_MAXIMUM_OPERAND_SIZE; ++count) {
+-		if (!arr[count])
+-			break;
+-	}
+-	if (count < 2 || count != x86->op_count)
+-		return;
+-
+-	for (i = count; i > 2; --i) {
+-		x86->operands[access_index].access = arr[i - 1];
+-		if (x86->operands[access_index].access == CS_AC_IGNORE)
+-			x86->operands[access_index].access = 0;
+-		access_index++;
+-	}
+-	x86->operands[access_index++].access = arr[0];
+-	x86->operands[access_index].access = arr[1];
+-}
+-
+-static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
+-{
+-	MCOperand *SegReg;
+-	int reg;
+-
+-	if (detail_is_set(MI)) {
+-		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+-
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.type = X86_OP_MEM;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.size = MI->x86opsize;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.segment = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.base = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.index = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.scale = 1;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.disp = 0;
+-
+-		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
+-			      &MI->flat_insn->detail->x86.eflags);
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.access = access[MI->flat_insn->detail->x86.op_count];
+-	}
+-
+-	SegReg = MCInst_getOperand(MI, Op + 1);
+-	reg = MCOperand_getReg(SegReg);
+-	// If this has a segment register, print it.
+-	if (reg) {
+-		_printOperand(MI, Op + 1, O);
+-		SStream_concat0(O, ":");
+-
+-		if (detail_is_set(MI)) {
+-			MI->flat_insn->detail->x86
+-				.operands[MI->flat_insn->detail->x86.op_count]
+-				.mem.segment = X86_register_map(reg);
+-		}
+-	}
+-
+-	SStream_concat0(O, "(");
+-	set_mem_access(MI, true);
+-
+-	printOperand(MI, Op, O);
+-
+-	SStream_concat0(O, ")");
+-	set_mem_access(MI, false);
+-}
+-
+-static void printDstIdx(MCInst *MI, unsigned Op, SStream *O)
+-{
+-	if (detail_is_set(MI)) {
+-		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+-
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.type = X86_OP_MEM;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.size = MI->x86opsize;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.segment = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.base = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.index = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.scale = 1;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.disp = 0;
+-
+-		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
+-			      &MI->flat_insn->detail->x86.eflags);
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.access = access[MI->flat_insn->detail->x86.op_count];
+-	}
+-
+-	// DI accesses are always ES-based on non-64bit mode
+-	if (!(x86_has_feature(MI->csh->mode, CS_MODE_64))) {
+-		SStream_concat0(O, "%es:(");
+-		if (detail_is_set(MI)) {
+-			MI->flat_insn->detail->x86
+-				.operands[MI->flat_insn->detail->x86.op_count]
+-				.mem.segment = X86_REG_ES;
+-		}
+-	} else
+-		SStream_concat0(O, "(");
+-
+-	set_mem_access(MI, true);
+-
+-	printOperand(MI, Op, O);
+-
+-	SStream_concat0(O, ")");
+-	set_mem_access(MI, false);
+-}
+-
+-static void printSrcIdx8(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 1;
+-	printSrcIdx(MI, OpNo, O);
+-}
+-
+-static void printSrcIdx16(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 2;
+-	printSrcIdx(MI, OpNo, O);
+-}
+-
+-static void printSrcIdx32(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 4;
+-	printSrcIdx(MI, OpNo, O);
+-}
+-
+-static void printSrcIdx64(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 8;
+-	printSrcIdx(MI, OpNo, O);
+-}
+-
+-static void printDstIdx8(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 1;
+-	printDstIdx(MI, OpNo, O);
+-}
+-
+-static void printDstIdx16(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 2;
+-	printDstIdx(MI, OpNo, O);
+-}
+-
+-static void printDstIdx32(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 4;
+-	printDstIdx(MI, OpNo, O);
+-}
+-
+-static void printDstIdx64(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 8;
+-	printDstIdx(MI, OpNo, O);
+-}
+-
+-static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
+-{
+-	MCOperand *DispSpec = MCInst_getOperand(MI, Op);
+-	MCOperand *SegReg = MCInst_getOperand(MI, Op + 1);
+-	int reg;
+-
+-	if (detail_is_set(MI)) {
+-		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+-
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.type = X86_OP_MEM;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.size = MI->x86opsize;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.segment = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.base = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.index = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.scale = 1;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.disp = 0;
+-
+-		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
+-			      &MI->flat_insn->detail->x86.eflags);
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.access = access[MI->flat_insn->detail->x86.op_count];
+-	}
+-
+-	// If this has a segment register, print it.
+-	reg = MCOperand_getReg(SegReg);
+-	if (reg) {
+-		_printOperand(MI, Op + 1, O);
+-		SStream_concat0(O, ":");
+-
+-		if (detail_is_set(MI)) {
+-			MI->flat_insn->detail->x86
+-				.operands[MI->flat_insn->detail->x86.op_count]
+-				.mem.segment = X86_register_map(reg);
+-		}
+-	}
+-
+-	if (MCOperand_isImm(DispSpec)) {
+-		int64_t imm = MCOperand_getImm(DispSpec);
+-		if (detail_is_set(MI))
+-			MI->flat_insn->detail->x86
+-				.operands[MI->flat_insn->detail->x86.op_count]
+-				.mem.disp = imm;
+-		if (imm < 0) {
+-			X86_ATT_appendAddress(
+-				O, "0x%" PRIx64,
+-				arch_masks[x86_get_bit_mode(MI->csh->mode)] &
+-					(uint64_t)imm);
+-		} else {
+-			if (imm > HEX_THRESHOLD)
+-				X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+-			else
+-				X86_ATT_appendAddress(O, "%" PRIu64, (uint64_t)imm);
+-		}
+-	}
+-
+-	if (detail_is_set(MI))
+-		MI->flat_insn->detail->x86.op_count++;
+-}
+-
+-static void printU8Imm(MCInst *MI, unsigned Op, SStream *O)
+-{
+-	uint8_t val = MCOperand_getImm(MCInst_getOperand(MI, Op)) & 0xff;
+-
+-	if (val > HEX_THRESHOLD)
+-		X86_ATT_appendU8(O, "$0x%x", (unsigned)val);
+-	else
+-		X86_ATT_appendU8(O, "$%" PRIu8, (unsigned)val);
+-
+-	if (detail_is_set(MI)) {
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.type = X86_OP_IMM;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.imm = val;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.size = 1;
+-		MI->flat_insn->detail->x86.op_count++;
+-	}
+-}
+-
+-static void printMemOffs8(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 1;
+-	printMemOffset(MI, OpNo, O);
+-}
+-
+-static void printMemOffs16(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 2;
+-	printMemOffset(MI, OpNo, O);
+-}
+-
+-static void printMemOffs32(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 4;
+-	printMemOffset(MI, OpNo, O);
+-}
+-
+-static void printMemOffs64(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MI->x86opsize = 8;
+-	printMemOffset(MI, OpNo, O);
+-}
+-
+-/// printPCRelImm - This is used to print an immediate value that ends up
+-/// being encoded as a pc-relative value (e.g. for jumps and calls).  These
+-/// print slightly differently than normal immediates.  For example, a $ is not
+-/// emitted.
+-static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MCOperand *Op = MCInst_getOperand(MI, OpNo);
+-	if (MCOperand_isImm(Op)) {
+-		int64_t imm = X86_relativeBranchTarget(
+-			MI->csh->mode, MI->address, MI->flat_insn->size,
+-			MCOperand_getImm(Op), MI->imm_size);
+-
+-		if (imm < 0) {
+-			X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+-		} else {
+-			if (imm > HEX_THRESHOLD)
+-				X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
+-			else
+-				X86_ATT_appendAddress(O, "%" PRIu64, (uint64_t)imm);
+-		}
+-		if (detail_is_set(MI)) {
+-			MI->flat_insn->detail->x86
+-				.operands[MI->flat_insn->detail->x86.op_count]
+-				.type = X86_OP_IMM;
+-			MI->has_imm = true;
+-			MI->flat_insn->detail->x86
+-				.operands[MI->flat_insn->detail->x86.op_count]
+-				.imm = imm;
+-			MI->flat_insn->detail->x86.op_count++;
+-		}
+-	}
+-}
+-
+-static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	MCOperand *Op = MCInst_getOperand(MI, OpNo);
+-	if (MCOperand_isReg(Op)) {
+-		unsigned int reg = MCOperand_getReg(Op);
+-		printRegName(O, reg);
+-		if (detail_is_set(MI)) {
+-			if (MI->csh->doing_mem) {
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.mem.base = X86_register_map(reg);
+-			} else {
+-				uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+-
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.type = X86_OP_REG;
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.reg = X86_register_map(reg);
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.size =
+-					MI->csh->regsize_map[X86_register_map(
+-						reg)];
+-
+-				get_op_access(
+-					MI->csh, MCInst_getOpcode(MI), access,
+-					&MI->flat_insn->detail->x86.eflags);
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.access =
+-					access[MI->flat_insn->detail->x86
+-						       .op_count];
+-
+-				MI->flat_insn->detail->x86.op_count++;
+-			}
+-		}
+-	} else if (MCOperand_isImm(Op)) {
+-		// Print X86 immediates as signed values.
+-		uint8_t encsize = 0;
+-		int64_t imm = MCOperand_getImm(Op);
+-		uint8_t opsize =
+-			X86_immediate_size(MCInst_getOpcode(MI), &encsize);
+-
+-		if (opsize == 1) { // print 1 byte immediate in positive form
+-			imm = imm & 0xff;
+-		}
+-
+-		switch (MI->flat_insn->id) {
+-		default:
+-			if (imm >= 0) {
+-				if (imm > HEX_THRESHOLD)
+-					SStream_concat(O, "$0x%" PRIx64, imm);
+-				else
+-					SStream_concat(O, "$%" PRIu64, imm);
+-			} else {
+-				if (MI->csh->imm_unsigned) {
+-					// the mask is for display only: the value
+-					// stored in detail must stay unmasked
+-					int64_t p = imm;
+-					if (opsize) {
+-						switch (opsize) {
+-						default:
+-							break;
+-						// case 1 cannot occur because above imm was ANDed with 0xff,
+-						// making it effectively always positive.
+-						// So this switch is never reached.
+-						case 2:
+-							p &= 0xffff;
+-							break;
+-						case 4:
+-							p &= 0xffffffff;
+-							break;
+-						}
+-					}
+-
+-					SStream_concat(O, "$0x%" PRIx64, p);
+-				} else {
+-					if (imm ==
+-					    0x8000000000000000LL) // imm == -imm
+-						SStream_concat0(
+-							O,
+-							"$0x8000000000000000");
+-					else if (imm < -HEX_THRESHOLD)
+-						SStream_concat(O,
+-							       "$-0x%" PRIx64,
+-							       -imm);
+-					else
+-						SStream_concat(O, "$-%" PRIu64,
+-							       -imm);
+-				}
+-			}
+-			break;
+-
+-		case X86_INS_MOVABS:
+-		case X86_INS_MOV:
+-			// do not print number in negative form
+-			// Use unsigned comparison to handle values >= 2^63 correctly
+-			if ((uint64_t)imm > HEX_THRESHOLD)
+-				SStream_concat(O, "$0x%" PRIx64, imm);
+-			else
+-				SStream_concat(O, "$%" PRIu64, imm);
+-			break;
+-
+-		case X86_INS_IN:
+-		case X86_INS_OUT:
+-		case X86_INS_INT:
+-			// do not print number in negative form
+-			imm = imm & 0xff;
+-			if (imm >= 0 && imm <= HEX_THRESHOLD)
+-				SStream_concat(O, "$%" PRIu64, imm);
+-			else {
+-				SStream_concat(O, "$0x%x", (unsigned int)imm);
+-			}
+-			break;
+-
+-		case X86_INS_LCALL:
+-		case X86_INS_LJMP:
+-		case X86_INS_JMP:
+-			// always print address in positive form
+-			if (OpNo == 1) { // selector is ptr16
+-				imm = imm & 0xffff;
+-				opsize = 2;
+-			} else
+-				opsize = 4;
+-			SStream_concat(O, "$0x%" PRIx64, imm);
+-			break;
+-
+-		case X86_INS_AND:
+-		case X86_INS_OR:
+-		case X86_INS_XOR:
+-			// do not print number in negative form
+-			if (imm >= 0 && imm <= HEX_THRESHOLD)
+-				SStream_concat(O, "$%" PRIu64, imm);
+-			else {
+-				imm = arch_masks[opsize ? opsize : MI->imm_size] &
+-				      imm;
+-				SStream_concat(O, "$0x%" PRIx64, imm);
+-			}
+-			break;
+-
+-		case X86_INS_RET:
+-		case X86_INS_RETF:
+-			// RET imm16
+-			if (imm >= 0 && imm <= HEX_THRESHOLD)
+-				SStream_concat(O, "$%" PRIu64, imm);
+-			else {
+-				imm = 0xffff & imm;
+-				SStream_concat(O, "$0x%x", (unsigned int)imm);
+-			}
+-			break;
+-		}
+-
+-		if (detail_is_set(MI)) {
+-			if (MI->csh->doing_mem) {
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.type = X86_OP_MEM;
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.mem.disp = imm;
+-			} else {
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.type = X86_OP_IMM;
+-				MI->has_imm = true;
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.imm = imm;
+-
+-				if (opsize > 0) {
+-					MI->flat_insn->detail->x86
+-						.operands[MI->flat_insn->detail
+-								  ->x86.op_count]
+-						.size = opsize;
+-					// Missing table entries retain the decoder's byte extent.
+-					if (encsize != 0)
+-						MI->flat_insn->detail->x86.encoding
+-							.imm_size = encsize;
+-				} else if (MI->op1_size > 0)
+-					MI->flat_insn->detail->x86
+-						.operands[MI->flat_insn->detail
+-								  ->x86.op_count]
+-						.size = MI->op1_size;
+-				else
+-					MI->flat_insn->detail->x86
+-						.operands[MI->flat_insn->detail
+-								  ->x86.op_count]
+-						.size = MI->imm_size;
+-
+-				MI->flat_insn->detail->x86.op_count++;
+-			}
+-		}
+-	}
+-}
+-
+-static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+-{
+-	MCOperand *BaseReg = MCInst_getOperand(MI, Op + X86_AddrBaseReg);
+-	MCOperand *IndexReg = MCInst_getOperand(MI, Op + X86_AddrIndexReg);
+-	MCOperand *DispSpec = MCInst_getOperand(MI, Op + X86_AddrDisp);
+-	MCOperand *SegReg = MCInst_getOperand(MI, Op + X86_AddrSegmentReg);
+-	uint64_t ScaleVal;
+-	int segreg;
+-	int64_t DispVal = 1;
+-
+-	if (detail_is_set(MI)) {
+-		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+-
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.type = X86_OP_MEM;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.size = MI->x86opsize;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.segment = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.base = X86_register_map(MCOperand_getReg(BaseReg));
+-		if (MCOperand_getReg(IndexReg) != X86_EIZ) {
+-			MI->flat_insn->detail->x86
+-				.operands[MI->flat_insn->detail->x86.op_count]
+-				.mem.index =
+-				X86_register_map(MCOperand_getReg(IndexReg));
+-		}
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.scale = 1;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.disp = 0;
+-
+-		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
+-			      &MI->flat_insn->detail->x86.eflags);
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.access = access[MI->flat_insn->detail->x86.op_count];
+-	}
+-
+-	// If this has a segment register, print it.
+-	segreg = MCOperand_getReg(SegReg);
+-	if (segreg) {
+-		_printOperand(MI, Op + X86_AddrSegmentReg, O);
+-		SStream_concat0(O, ":");
+-
+-		if (detail_is_set(MI)) {
+-			MI->flat_insn->detail->x86
+-				.operands[MI->flat_insn->detail->x86.op_count]
+-				.mem.segment = X86_register_map(segreg);
+-		}
+-	}
+-
+-	if (MCOperand_isImm(DispSpec)) {
+-		DispVal = MCOperand_getImm(DispSpec);
+-		if (detail_is_set(MI))
+-			MI->flat_insn->detail->x86
+-				.operands[MI->flat_insn->detail->x86.op_count]
+-				.mem.disp = DispVal;
+-		if (DispVal) {
+-			if (MCOperand_getReg(IndexReg) ||
+-			    MCOperand_getReg(BaseReg)) {
+-				printInt64(O, DispVal);
+-			} else {
+-				// only immediate as address of memory
+-				if (DispVal < 0) {
+-					X86_ATT_appendAddress(O, "0x%" PRIx64,
+-						       x86_get_address_mask(
+-							       MI->csh->mode) &
+-							       (uint64_t)DispVal);
+-				} else {
+-					if (DispVal > HEX_THRESHOLD)
+-						X86_ATT_appendAddress(O, "0x%" PRIx64,
+-							       (uint64_t)DispVal);
+-					else
+-						X86_ATT_appendAddress(O, "%" PRIu64,
+-							       (uint64_t)DispVal);
+-				}
+-			}
+-		}
+-	}
+-
+-	if (MCOperand_getReg(IndexReg) || MCOperand_getReg(BaseReg)) {
+-		SStream_concat0(O, "(");
+-
+-		if (MCOperand_getReg(BaseReg))
+-			_printOperand(MI, Op + X86_AddrBaseReg, O);
+-
+-		if (MCOperand_getReg(IndexReg) &&
+-		    MCOperand_getReg(IndexReg) != X86_EIZ) {
+-			SStream_concat0(O, ", ");
+-			_printOperand(MI, Op + X86_AddrIndexReg, O);
+-			ScaleVal = MCOperand_getImm(
+-				MCInst_getOperand(MI, Op + X86_AddrScaleAmt));
+-			if (detail_is_set(MI))
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.mem.scale = (int)ScaleVal;
+-			if (ScaleVal != 1) {
+-				X86_printMemoryScale(O, ScaleVal, true);
+-			}
+-		}
+-
+-		SStream_concat0(O, ")");
+-	} else {
+-		if (!DispVal)
+-			SStream_concat0(O, "0");
+-	}
+-
+-	if (detail_is_set(MI))
+-		MI->flat_insn->detail->x86.op_count++;
+-}
+-
+-static void printanymem(MCInst *MI, unsigned OpNo, SStream *O)
+-{
+-	switch (MI->Opcode) {
+-	default:
+-		break;
+-	case X86_LEA16r:
+-		MI->x86opsize = 2;
+-		break;
+-	case X86_LEA32r:
+-	case X86_LEA64_32r:
+-		MI->x86opsize = 4;
+-		break;
+-	case X86_LEA64r:
+-		MI->x86opsize = 8;
+-		break;
+-#ifndef CAPSTONE_X86_REDUCE
+-	case X86_BNDCL32rm:
+-	case X86_BNDCN32rm:
+-	case X86_BNDCU32rm:
+-	case X86_BNDSTXmr:
+-	case X86_BNDLDXrm:
+-	case X86_BNDCL64rm:
+-	case X86_BNDCN64rm:
+-	case X86_BNDCU64rm:
+-		MI->x86opsize = 16;
+-		break;
+-#endif
+-	}
+-
+-	printMemReference(MI, OpNo, O);
+-}
+-
+-#include "X86InstPrinter.h"
+-
+-// Include the auto-generated portion of the assembly writer.
+-#ifdef CAPSTONE_X86_REDUCE
+-#include "X86GenAsmWriter_reduce.inc"
+-#else
+-#include "X86GenAsmWriter.inc"
+-#endif
+-
+-#include "X86GenRegisterName.inc"
+-
+-static void printRegName(SStream *OS, unsigned RegNo)
+-{
+-	const char *extension_name =
+-		RegNo >= X86_FEATURE_MC_GPR_BASE ?
+-			X86_featureExtensionMCRegisterName(RegNo) :
+-			NULL;
+-
+-#if defined(CAPSTONE_X86_ONLY) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+-	!defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
+-	!defined(_KERNEL_MODE) && defined(__apple_build_version__) && \
+-	defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) && \
+-	(defined(__x86_64__) || defined(__aarch64__))
+-	/* Custom formatters and truncated writes keep the original format
+-	 * string and capacity through SStream_concat. */
+-	if (cs_vsnprintf == cs_default_vsnprintf && !OS->is_closed &&
+-	    !(OS->markup_stream && OS->prefixed_by_markup)) {
+-		const char *name = extension_name ? extension_name :
+-						    getRegisterName(RegNo);
+-		size_t len = strlen(name);
+-		if (len < sizeof(OS->buffer) - 1 &&
+-		    OS->index < sizeof(OS->buffer) - len - 1) {
+-			char *out = OS->buffer + OS->index;
+-			out[0] = '%';
+-			memcpy(out + 1, name, len + 1);
+-			OS->index += len + 1;
+-			return;
+-		}
+-	}
+-#endif
+-	X86_ATT_appendRegister(OS, "%%%s",
+-		       extension_name ? extension_name :
+-					getRegisterName(RegNo));
+-}
+-
+-void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+-{
+-	x86_reg reg, reg2;
+-	enum cs_ac_type access1, access2;
+-	int i;
+-
+-	if (X86_printFeatureExtension(MI, OS, true))
+-		return;
+-
+-	// perhaps this instruction does not need printer
+-	if (MI->assembly[0]) {
+-		strncpy(OS->buffer, MI->assembly, sizeof(OS->buffer));
+-		return;
+-	}
+-
+-	// Output CALLpcrel32 as "callq" in 64-bit mode.
+-	// In Intel annotation it's always emitted as "call".
+-	//
+-	// TODO: Probably this hack should be redesigned via InstAlias in
+-	// InstrInfo.td as soon as Requires clause is supported properly
+-	// for InstAlias.
+-	if ((x86_has_feature(MI->csh->mode, CS_MODE_64)) &&
+-	    MCInst_getOpcode(MI) == X86_CALLpcrel32) {
+-		SStream_concat0(OS, "callq\t");
+-		MCInst_setOpcodePub(MI, X86_INS_CALL);
+-		printPCRelImm(MI, 0, OS);
+-		return;
+-	}
+-
+-	X86_printPrefixes(MI, OS);
+-	if (MCInst_getOpcode(MI) == X86_UD1) {
+-		SStream_concat0(OS, "ud1\t");
+-		if (MCInst_getNumOperands(MI) == 2)
+-			printOperand(MI, 1, OS);
+-		else
+-			printi32mem(MI, 1, OS);
+-		SStream_concat0(OS, ", ");
+-		printOperand(MI, 0, OS);
+-	} else {
+-		printInstruction(MI, OS);
+-	}
+-
+-	/* A later operand's formatter may detach the detail that held the immediate. */
+-	if (MI->has_imm && MI->flat_insn->detail) {
+-		// if op_count > 1, then this operand's size is taken from the destination op
+-		if (MI->flat_insn->detail->x86.op_count > 1) {
+-			if (MI->flat_insn->id != X86_INS_LCALL &&
+-			    MI->flat_insn->id != X86_INS_LJMP &&
+-			    MI->flat_insn->id != X86_INS_JMP) {
+-				for (i = 0;
+-				     i < MI->flat_insn->detail->x86.op_count;
+-				     i++) {
+-					if (MI->flat_insn->detail->x86
+-						    .operands[i]
+-						    .type == X86_OP_IMM)
+-						MI->flat_insn->detail->x86
+-							.operands[i]
+-							.size =
+-							MI->flat_insn->detail
+-								->x86
+-								.operands
+-									[MI->flat_insn
+-										 ->detail
+-										 ->x86
+-										 .op_count -
+-									 1]
+-								.size;
+-				}
+-			}
+-		} else if (!MI->flat_insn->detail->x86.operands[0].size) {
+-			// AT&T sets has_imm without a size (printPCRelImm,
+-			// op_addImm) and relies on this; printOperand does set
+-			// one, so it must not be overwritten here
+-			MI->flat_insn->detail->x86.operands[0].size =
+-				MI->imm_size;
+-		}
+-	}
+-
+-	if (detail_is_set(MI)) {
+-		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE] = { 0 };
+-
+-		// some instructions need to supply immediate 1 in the first op
+-		switch (MCInst_getOpcode(MI)) {
+-		default:
+-			break;
+-		case X86_SHL8r1:
+-		case X86_SHL16r1:
+-		case X86_SHL32r1:
+-		case X86_SHL64r1:
+-		case X86_SAL8r1:
+-		case X86_SAL16r1:
+-		case X86_SAL32r1:
+-		case X86_SAL64r1:
+-		case X86_SHR8r1:
+-		case X86_SHR16r1:
+-		case X86_SHR32r1:
+-		case X86_SHR64r1:
+-		case X86_SAR8r1:
+-		case X86_SAR16r1:
+-		case X86_SAR32r1:
+-		case X86_SAR64r1:
+-		case X86_RCL8r1:
+-		case X86_RCL16r1:
+-		case X86_RCL32r1:
+-		case X86_RCL64r1:
+-		case X86_RCR8r1:
+-		case X86_RCR16r1:
+-		case X86_RCR32r1:
+-		case X86_RCR64r1:
+-		case X86_ROL8r1:
+-		case X86_ROL16r1:
+-		case X86_ROL32r1:
+-		case X86_ROL64r1:
+-		case X86_ROR8r1:
+-		case X86_ROR16r1:
+-		case X86_ROR32r1:
+-		case X86_ROR64r1:
+-		case X86_SHL8m1:
+-		case X86_SHL16m1:
+-		case X86_SHL32m1:
+-		case X86_SHL64m1:
+-		case X86_SAL8m1:
+-		case X86_SAL16m1:
+-		case X86_SAL32m1:
+-		case X86_SAL64m1:
+-		case X86_SHR8m1:
+-		case X86_SHR16m1:
+-		case X86_SHR32m1:
+-		case X86_SHR64m1:
+-		case X86_SAR8m1:
+-		case X86_SAR16m1:
+-		case X86_SAR32m1:
+-		case X86_SAR64m1:
+-		case X86_RCL8m1:
+-		case X86_RCL16m1:
+-		case X86_RCL32m1:
+-		case X86_RCL64m1:
+-		case X86_RCR8m1:
+-		case X86_RCR16m1:
+-		case X86_RCR32m1:
+-		case X86_RCR64m1:
+-		case X86_ROL8m1:
+-		case X86_ROL16m1:
+-		case X86_ROL32m1:
+-		case X86_ROL64m1:
+-		case X86_ROR8m1:
+-		case X86_ROR16m1:
+-		case X86_ROR32m1:
+-		case X86_ROR64m1:
+-			// shift all the ops right to leave 1st slot for this new register op
+-			memmove(&(MI->flat_insn->detail->x86.operands[1]),
+-				&(MI->flat_insn->detail->x86.operands[0]),
+-				sizeof(MI->flat_insn->detail->x86.operands[0]) *
+-					(ARR_SIZE(MI->flat_insn->detail->x86
+-							  .operands) -
+-					 1));
+-			memset(&(MI->flat_insn->detail->x86.operands[0]), 0,
+-			       sizeof(MI->flat_insn->detail->x86.operands[0]));
+-			MI->flat_insn->detail->x86.operands[0].type =
+-				X86_OP_IMM;
+-			MI->flat_insn->detail->x86.operands[0].imm = 1;
+-			MI->flat_insn->detail->x86.operands[0].size = 1;
+-			MI->flat_insn->detail->x86.op_count++;
+-		}
+-
+-		// special instruction needs to supply register op
+-		// first op can be embedded in the asm by llvm.
+-		// so we have to add the missing register as the first operand
+-
+-		//printf(">>> opcode = %u\n", MCInst_getOpcode(MI));
+-
+-		reg = X86_insn_reg_att_h(MI->csh, MCInst_getOpcode(MI),
+-					 &access1);
+-		if (reg) {
+-			// shift all the ops right to leave 1st slot for this new register op
+-			memmove(&(MI->flat_insn->detail->x86.operands[1]),
+-				&(MI->flat_insn->detail->x86.operands[0]),
+-				sizeof(MI->flat_insn->detail->x86.operands[0]) *
+-					(ARR_SIZE(MI->flat_insn->detail->x86
+-							  .operands) -
+-					 1));
+-			memset(&(MI->flat_insn->detail->x86.operands[0]), 0,
+-			       sizeof(MI->flat_insn->detail->x86.operands[0]));
+-			MI->flat_insn->detail->x86.operands[0].type =
+-				X86_OP_REG;
+-			MI->flat_insn->detail->x86.operands[0].reg = reg;
+-			MI->flat_insn->detail->x86.operands[0].size =
+-				MI->csh->regsize_map[reg];
+-			MI->flat_insn->detail->x86.operands[0].access = access1;
+-
+-			MI->flat_insn->detail->x86.op_count++;
+-		} else {
+-			if (X86_insn_reg_att2(MCInst_getOpcode(MI), &reg,
+-					      &access1, &reg2, &access2)) {
+-				MI->flat_insn->detail->x86.operands[0].type =
+-					X86_OP_REG;
+-				MI->flat_insn->detail->x86.operands[0].reg =
+-					reg;
+-				MI->flat_insn->detail->x86.operands[0].size =
+-					MI->csh->regsize_map[reg];
+-				MI->flat_insn->detail->x86.operands[0].access =
+-					access1;
+-				MI->flat_insn->detail->x86.operands[1].type =
+-					X86_OP_REG;
+-				MI->flat_insn->detail->x86.operands[1].reg =
+-					reg2;
+-				MI->flat_insn->detail->x86.operands[1].size =
+-					MI->csh->regsize_map[reg2];
+-				MI->flat_insn->detail->x86.operands[1].access =
+-					access2;
+-				MI->flat_insn->detail->x86.op_count = 2;
+-			}
+-		}
+-
+-#ifndef CAPSTONE_DIET
+-		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
+-			      &MI->flat_insn->detail->x86.eflags);
+-		for (i = 0; i < MI->flat_insn->detail->x86.op_count &&
+-			    i < ARR_SIZE(access);
+-		     i++) {
+-			MI->flat_insn->detail->x86.operands[i].access =
+-				access[i];
+-		}
+-		fixup_evex_opmask_access(MI);
+-#endif
+-	}
+-}
++#include "X86ATTInstPrinterImpl.h"
+ 
++#ifdef X86_ATT_ORIGINAL_PRINTER_ALIAS
++CAPSTONE_INTERNAL void X86_ATT_printOriginal(MCInst *, SStream *, void *)
++	__attribute__((alias("X86_ATT_printInst")));
+ #endif
+diff --git a/arch/X86/X86ATTInstPrinterImpl.h b/arch/X86/X86ATTInstPrinterImpl.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..ec0e9b38f9e56a75f1bac185a36a4f5357661787
+--- /dev/null
++++ b/arch/X86/X86ATTInstPrinterImpl.h
+@@ -0,0 +1,1313 @@
++//===-- X86ATTInstPrinter.cpp - AT&T assembly instruction printing --------===//
++//
++//                     The LLVM Compiler Infrastructure
++//
++// This file is distributed under the University of Illinois Open Source
++// License. See LICENSE.TXT for details.
++//
++//===----------------------------------------------------------------------===//
++//
++// This file includes code for rendering MCInst instances as AT&T-style
++// assembly.
++//
++//===----------------------------------------------------------------------===//
++
++/* Capstone Disassembly Engine */
++/* By Nguyen Anh Quynh <aquynh@gmail.com>, 2013-2019 */
++
++// this code is only relevant when DIET mode is disable
++#if defined(CAPSTONE_HAS_X86) && !defined(CAPSTONE_DIET) && \
++	!defined(CAPSTONE_X86_ATT_DISABLE)
++
++#ifdef _MSC_VER
++// disable MSVC's warning on strncpy()
++#pragma warning(disable : 4996)
++// disable MSVC's warning on strncpy()
++#pragma warning(disable : 28719)
++#endif
++
++#if !defined(CAPSTONE_HAS_OSXKERNEL)
++#include <ctype.h>
++#endif
++#include <capstone/platform.h>
++
++#if defined(CAPSTONE_HAS_OSXKERNEL)
++#include <Availability.h>
++#include <libkern/libkern.h>
++#else
++#include <stdio.h>
++#include <stdlib.h>
++#endif
++
++#include <string.h>
++
++#include "../../utils.h"
++#include "../../MCInst.h"
++#include "../../SStream.h"
++#include "../../MCRegisterInfo.h"
++#include "X86FeatureExtension.h"
++#include "../../Mapping.h"
++#include "X86Mapping.h"
++#include "X86BaseInfo.h"
++#include "X86InstPrinterCommon.h"
++
++#define GET_INSTRINFO_ENUM
++#ifdef CAPSTONE_X86_REDUCE
++#include "X86GenInstrInfo_reduce.inc"
++#else
++#include "X86GenInstrInfo.inc"
++#endif
++
++#define GET_REGINFO_ENUM
++#include "X86GenRegisterInfo.inc"
++
++static void printMemReference(MCInst *MI, unsigned Op, SStream *O);
++static void printOperand(MCInst *MI, unsigned OpNo, SStream *O);
++
++static void set_mem_access(MCInst *MI, bool status)
++{
++	if (!detail_is_set(MI))
++		return;
++
++	MI->csh->doing_mem = status;
++	if (!status)
++		// done, create the next operand slot
++		MI->flat_insn->detail->x86.op_count++;
++}
++
++static void printopaquemem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	switch (x86_get_bit_mode(MI->csh->mode)) {
++	case CS_MODE_16:
++		switch (MI->flat_insn->id) {
++		default:
++			MI->x86opsize = 2;
++			break;
++		case X86_INS_LJMP:
++		case X86_INS_LCALL:
++			MI->x86opsize = 4;
++			break;
++		case X86_INS_SGDT:
++		case X86_INS_SIDT:
++		case X86_INS_LGDT:
++		case X86_INS_LIDT:
++			MI->x86opsize = 6;
++			break;
++		}
++		break;
++	case CS_MODE_32:
++		switch (MI->flat_insn->id) {
++		default:
++			MI->x86opsize = 4;
++			break;
++		case X86_INS_LJMP:
++		case X86_INS_JMP:
++		case X86_INS_LCALL:
++		case X86_INS_SGDT:
++		case X86_INS_SIDT:
++		case X86_INS_LGDT:
++		case X86_INS_LIDT:
++			MI->x86opsize = 6;
++			break;
++		}
++		break;
++	case CS_MODE_64:
++		switch (MI->flat_insn->id) {
++		default:
++			MI->x86opsize = 8;
++			break;
++		case X86_INS_LJMP:
++		case X86_INS_LCALL:
++		case X86_INS_SGDT:
++		case X86_INS_SIDT:
++		case X86_INS_LGDT:
++		case X86_INS_LIDT:
++			MI->x86opsize = 10;
++			break;
++		}
++		break;
++	default: // never reach
++		break;
++	}
++
++	printMemReference(MI, OpNo, O);
++}
++
++static void printi8mem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	if (MI->flat_insn->id == X86_INS_VGF2P8AFFINEQB ||
++	    MI->flat_insn->id == X86_INS_VGF2P8AFFINEINVQB)
++		MI->x86opsize = 8;
++	else
++		MI->x86opsize = 1;
++	printMemReference(MI, OpNo, O);
++}
++
++static void printi16mem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 2;
++
++	printMemReference(MI, OpNo, O);
++}
++
++static void printi32mem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 4;
++
++	printMemReference(MI, OpNo, O);
++}
++
++static void printi64mem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 8;
++	printMemReference(MI, OpNo, O);
++}
++
++static void printi128mem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 16;
++	printMemReference(MI, OpNo, O);
++}
++
++static void printi512mem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 64;
++	printMemReference(MI, OpNo, O);
++}
++
++#ifndef CAPSTONE_X86_REDUCE
++static void printi256mem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 32;
++	printMemReference(MI, OpNo, O);
++}
++
++static void printf32mem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	switch (MCInst_getOpcode(MI)) {
++	default:
++		MI->x86opsize = 4;
++		break;
++	case X86_FSTENVm:
++	case X86_FLDENVm:
++	case X86_FSAVEm:
++	case X86_FRSTORm:
++		MI->x86opsize = x86_x87_environment_size(
++			MI->csh->mode, MI->x86_prefix[2] == 0x66,
++			MI->flat_insn->detail &&
++				(MI->flat_insn->detail->x86.rex & 8),
++			MCInst_getOpcode(MI) == X86_FSAVEm ||
++				MCInst_getOpcode(MI) == X86_FRSTORm);
++		break;
++	}
++
++	printMemReference(MI, OpNo, O);
++}
++
++static void printf64mem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 8;
++	printMemReference(MI, OpNo, O);
++}
++
++static void printf80mem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 10;
++	printMemReference(MI, OpNo, O);
++}
++
++static void printf128mem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 16;
++	printMemReference(MI, OpNo, O);
++}
++
++static void printf256mem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 32;
++	printMemReference(MI, OpNo, O);
++}
++
++static void printf512mem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 64;
++	printMemReference(MI, OpNo, O);
++}
++
++#endif
++
++static void printRegName(SStream *OS, unsigned RegNo);
++
++// local printOperand, without updating public operands
++static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MCOperand *Op = MCInst_getOperand(MI, OpNo);
++	if (MCOperand_isReg(Op)) {
++		printRegName(O, MCOperand_getReg(Op));
++	} else if (MCOperand_isImm(Op)) {
++		uint8_t encsize;
++		uint8_t opsize =
++			X86_immediate_size(MCInst_getOpcode(MI), &encsize);
++
++		// Print X86 immediates as signed values.
++		int64_t imm = MCOperand_getImm(Op);
++		if (imm < 0) {
++			if (MI->csh->imm_unsigned) {
++				if (opsize) {
++					switch (opsize) {
++					default:
++						break;
++					case 1:
++						imm &= 0xff;
++						break;
++					case 2:
++						imm &= 0xffff;
++						break;
++					case 4:
++						imm &= 0xffffffff;
++						break;
++					}
++				}
++
++				SStream_concat(O, "$0x%" PRIx64, imm);
++			} else {
++				if (imm < -HEX_THRESHOLD)
++					SStream_concat(O, "$-0x%" PRIx64, -imm);
++				else
++					SStream_concat(O, "$-%" PRIu64, -imm);
++			}
++		} else {
++			if (imm > HEX_THRESHOLD)
++				SStream_concat(O, "$0x%" PRIx64, imm);
++			else
++				SStream_concat(O, "$%" PRIu64, imm);
++		}
++	}
++}
++
++// convert Intel access info to AT&T access info
++static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
++			  uint64_t *eflags)
++{
++	uint8_t count, i;
++	const uint8_t *arr = X86_get_op_access(h, id, eflags);
++
++	// initialize access
++	memset(access, 0, CS_X86_MAXIMUM_OPERAND_SIZE * sizeof(access[0]));
++	if (!arr) {
++		return;
++	}
++
++	// find the non-zero last entry
++	for (count = 0; arr[count]; count++)
++		;
++
++	if (count == 0)
++		return;
++
++	// copy in reverse order this access array from Intel syntax -> AT&T syntax
++	count--;
++	for (i = 0; i <= count && ((count - i) < CS_X86_MAXIMUM_OPERAND_SIZE) &&
++		    i < CS_X86_MAXIMUM_OPERAND_SIZE;
++	     i++) {
++		if (arr[count - i] != CS_AC_IGNORE)
++			access[i] = arr[count - i];
 +		else
-+			return 0;
++			access[i] = 0;
 +	}
-+	if (size <= offset)
-+		return 0;
-+	unsigned plan = plans[code[offset]];
-+	if (plan & X86_BATCH_REG_GROUP) {
-+		if (size <= offset + 1)
-+			return 0;
-+		const unsigned mr = code[offset + 1];
-+		plan = x86Batch32LegacyGroups[plan & ~X86_BATCH_REG_GROUP]
-+					    [((mr >> 3) & 7) + (mr >= 0xc0 ? 8 : 0)];
-+	}
-+	const uint32_t word = plan ? readPrimary(code + offset, size - offset, plan) : 0;
-+	return word ? word + offset : 0;
 +}
-+#endif
 +
- static uint32_t readFirst32(const uint8_t *code, size_t size)
- {
- 	const unsigned plan = x86Batch32Primary[code[0]];
-@@ -273,8 +317,14 @@ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size
- {
- 	if (mode == CS_MODE_64)
- 		return readFirst64(code, size);
--	if (mode == CS_MODE_32)
-+	if (mode == CS_MODE_32) {
-+#if defined(CAPSTONE_PE32_SECONDARY_SCAN) && defined(X86_SECONDARY_SCAN_PROOF)
-+		const uint32_t word = readFirst32(code, size);
-+		return word ? word : readSecondary32(code, size);
-+#else
- 		return readFirst32(code, size);
-+#endif
-+	}
- 	return 0;
- }
- #endif
-@@ -282,7 +332,7 @@ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size
- CS_DECODE_INLINE X86ScanBatchResult scanBatch(csh ud, const uint8_t *code,
- 					      size_t size, uint64_t address,
- 					      uint32_t *output, size_t capacity,
--					      bool wide)
-+					      bool wide, bool secondary32)
- {
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
- 	X86ScanBatchResult batch = { 0, 0 };
-@@ -291,6 +341,12 @@ CS_DECODE_INLINE X86ScanBatchResult scanBatch(csh ud, const uint8_t *code,
- 	while (batch.count < capacity && size) {
- 		uint32_t packed = wide ? readFirst64(code, size) :
- 					 readFirst32(code, size);
-+#ifdef CAPSTONE_PE32_SECONDARY_SCAN
-+		if (secondary32 && !packed)
-+			packed = readSecondary32(code, size);
-+#else
-+		(void)secondary32;
-+#endif
- 		if (!packed) {
- #ifdef X86_BATCH_FALLBACK_ADDRESS
- 			insn.address = address + batch.bytes;
-@@ -329,7 +385,7 @@ static X86ScanBatchResult scanBatch32(csh ud, const uint8_t *code, size_t size,
- 				      uint64_t address, uint32_t *output,
- 				      size_t capacity)
- {
--	return scanBatch(ud, code, size, address, output, capacity, false);
-+	return scanBatch(ud, code, size, address, output, capacity, false, false);
- }
- 
- /* The width is constant throughout this loop. */
-@@ -344,7 +400,17 @@ static X86ScanBatchResult scanBatch64(csh ud, const uint8_t *code, size_t size,
- 				      uint64_t address, uint32_t *output,
- 				      size_t capacity)
- {
--	return scanBatch(ud, code, size, address, output, capacity, true);
-+	return scanBatch(ud, code, size, address, output, capacity, true, false);
-+}
-+#endif
-+
-+#if !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_X86_SCAN_ADAPTER)
-+static inline bool canScanNativeBatch(cs_struct *handle, const uint8_t *code,
-+				       size_t size, uint32_t *output, size_t capacity)
++static void fixup_evex_opmask_access(MCInst *MI)
 +{
-+	return handle && use_x86_scan(handle) && !handle->skipdata && code &&
-+	       output && capacity && size && handle->insn_id == X86_get_insn_id &&
-+	       handle->disasm == X86_getInstruction;
- }
- #endif
- 
-@@ -355,9 +421,7 @@ X86ScanBatchResult X86_scanNativeBatch(csh ud, const uint8_t *code, size_t size,
- {
- #if !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_X86_SCAN_ADAPTER)
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
--	if (handle && use_x86_scan(handle) && !handle->skipdata && code &&
--	    output && capacity && size && handle->insn_id == X86_get_insn_id &&
--	    handle->disasm == X86_getInstruction) {
-+	if (canScanNativeBatch(handle, code, size, output, capacity)) {
- 		if (handle->mode == CS_MODE_32)
- 			return scanBatch32(ud, code, size, address, output,
- 					   capacity);
-@@ -368,4 +432,23 @@ X86ScanBatchResult X86_scanNativeBatch(csh ud, const uint8_t *code, size_t size,
- #endif
- 	return X86_scanBatch(ud, code, size, address, output, capacity);
- }
++	cs_x86 *x86 = &MI->flat_insn->detail->x86;
++	const uint8_t *arr;
++	uint8_t count, i, access_index = 0;
++	if (!(MI->flags & X86_IP_HAS_EVEX_OPMASK))
++		return;
 +
-+#if defined(CAPSTONE_PE32_SECONDARY_SCAN) && !defined(X86_SECONDARY_SCAN_PROOF)
++	arr = X86_get_op_access(MI->csh, MCInst_getOpcode(MI), &x86->eflags);
++	if (!arr)
++		return;
++	for (count = 0; count < CS_X86_MAXIMUM_OPERAND_SIZE; ++count) {
++		if (!arr[count])
++			break;
++	}
++	if (count < 2 || count != x86->op_count)
++		return;
 +
-+/* Keep the original batch loop addresses for the other consumers. The
-+ * mixed static link selects the extended scanner once per valid PE32 batch. */
-+CAPSTONE_INTERNAL __attribute__((section(".cs_x86_pe32_scan_text")))
-+X86ScanBatchResult __wrap_X86_scanNativeBatch(csh ud, const uint8_t *code,
-+					     size_t size, uint64_t address,
-+					     uint32_t *output, size_t capacity)
-+{
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	if (canScanNativeBatch(handle, code, size, output, capacity) &&
-+	    handle->mode == CS_MODE_32)
-+		return scanBatch(ud, code, size, address, output, capacity, false, true);
-+
-+	return X86_scanNativeBatch(ud, code, size, address, output, capacity);
++	for (i = count; i > 2; --i) {
++		x86->operands[access_index].access = arr[i - 1];
++		if (x86->operands[access_index].access == CS_AC_IGNORE)
++			x86->operands[access_index].access = 0;
++		access_index++;
++	}
++	x86->operands[access_index++].access = arr[0];
++	x86->operands[access_index].access = arr[1];
 +}
++
++static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
++{
++	MCOperand *SegReg;
++	int reg;
++
++	if (detail_is_set(MI)) {
++#ifndef X86_ATT_DEFER_OPERAND_ACCESS
++		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
 +#endif
 +
- #endif
-diff --git a/arch/X86/X86GenBatchPrimary.inc b/arch/X86/X86GenBatchPrimary.inc
-index 2349b148602b211348137a301213ef66816be120..95df0a053c5c5f3e1bc1eb2ae9e79e9fab62c97b 100644
---- a/arch/X86/X86GenBatchPrimary.inc
-+++ b/arch/X86/X86GenBatchPrimary.inc
-@@ -443,4 +443,184 @@ static const uint32_t x86BatchRegGroups[][16] = {
- 	{ 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x00000000u, 0x00027412u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
- 	{ 0x0000d512u, 0x0000d312u, 0x00014712u, 0x0002c312u, 0x00025e12u, 0x0005e312u, 0x00004b12u, 0x00004712u, 0x00026b12u, 0x00026c12u, 0x0005c912u, 0x0005ca12u, 0x00025e12u, 0x0000e812u, 0x0002ed12u, 0x00000000u },
- };
-+#ifdef CAPSTONE_PE32_SECONDARY_SCAN
-+static const uint32_t x86Batch32Secondary[256] X86_PE32_SCAN_DATA = {
-+	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002db01u,
-+	0x0000f201u, 0x0005c701u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x80000000u, 0x0000b201u, 0x00000000u,
-+	0x0001ef12u, 0x0001ef12u, 0x80000001u, 0x80000002u, 0x0002f212u, 0x0002f012u, 0x80000003u, 0x80000004u,
-+	0x80000005u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x80000006u, 0x80000007u, 0x80000007u, 0x0001fe12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x0001cf12u, 0x0001cf12u, 0x00017312u, 0x80000008u, 0x00017612u, 0x00017412u, 0x0002e412u, 0x00007512u,
-+	0x0005cb01u, 0x00027501u, 0x00026d01u, 0x00027001u, 0x0002d801u, 0x0002d901u, 0x00000000u, 0x0000d901u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00006512u, 0x00006012u, 0x00005212u, 0x00005112u, 0x00005612u, 0x00005e12u, 0x00005312u, 0x00005012u,
-+	0x00006812u, 0x00006412u, 0x00006612u, 0x00006112u, 0x00005a12u, 0x00005912u, 0x00005b12u, 0x00005812u,
-+	0x80000009u, 0x0002ba12u, 0x00028312u, 0x00026812u, 0x00001d12u, 0x00001b12u, 0x00020212u, 0x0005e112u,
-+	0x00000a12u, 0x0001f412u, 0x00008312u, 0x00007f12u, 0x0002cd12u, 0x00016e12u, 0x00009612u, 0x00016912u,
-+	0x0001c512u, 0x0001c712u, 0x0001c612u, 0x00018212u, 0x00019412u, 0x00019612u, 0x00019512u, 0x00018312u,
-+	0x0001c212u, 0x0001c412u, 0x0001c312u, 0x00018112u, 0x00000000u, 0x00000000u, 0x00017912u, 0x00017a12u,
-+	0x0001ae13u, 0x8000000au, 0x8000000bu, 0x8000000cu, 0x00019112u, 0x00019312u, 0x00019212u, 0x00017701u,
-+	0x00041f12u, 0x00042712u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00017912u, 0x00017a12u,
-+	0x00010d05u, 0x00010a05u, 0x00010105u, 0x0000fe05u, 0x00010405u, 0x00010905u, 0x00010005u, 0x0000ff05u,
-+	0x00011005u, 0x00010c05u, 0x00010e05u, 0x00010b05u, 0x00010805u, 0x00010505u, 0x00010705u, 0x00010605u,
-+	0x00029e12u, 0x00029b12u, 0x00029412u, 0x00029112u, 0x00029512u, 0x00029a12u, 0x00029312u, 0x00029212u,
-+	0x0002a112u, 0x00029d12u, 0x00029f12u, 0x00029c12u, 0x00029912u, 0x00029612u, 0x00029812u, 0x00029712u,
-+	0x00026101u, 0x00024901u, 0x00007b01u, 0x00003912u, 0x00000000u, 0x0002ac12u, 0x00000000u, 0x00000000u,
-+	0x00026101u, 0x00024901u, 0x00028201u, 0x00003c12u, 0x00000000u, 0x0002af12u, 0x8000000du, 0x0000e412u,
-+	0x00007212u, 0x00007212u, 0x8000000eu, 0x00003b12u, 0x8000000fu, 0x80000010u, 0x0001f012u, 0x0001f012u,
-+	0x00000000u, 0x00000000u, 0x80000011u, 0x00003a12u, 0x00003612u, 0x00003712u, 0x0001ec12u, 0x0001ec12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x80000012u, 0x00019e13u, 0x80000013u, 0x0002b213u, 0x00000000u,
-+	0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u,
-+	0x00000000u, 0x0001b912u, 0x0001b712u, 0x0001b812u, 0x00018612u, 0x0001a912u, 0x00000000u, 0x80000014u,
-+	0x0001bf12u, 0x0001c012u, 0x0001a412u, 0x00018e12u, 0x00018912u, 0x00018a12u, 0x0001a212u, 0x00018d12u,
-+	0x00018f12u, 0x0001b612u, 0x0001b512u, 0x00019012u, 0x0001a712u, 0x0001a812u, 0x00000000u, 0x80000015u,
-+	0x0001bd12u, 0x0001be12u, 0x0001a312u, 0x0001ab12u, 0x00018712u, 0x00018812u, 0x0001a112u, 0x0001c812u,
-+	0x00000000u, 0x0001b412u, 0x0001b212u, 0x0001b312u, 0x0001aa12u, 0x0001a012u, 0x0001ac12u, 0x80000016u,
-+	0x0001ba12u, 0x0001c112u, 0x0001bb12u, 0x0001bc12u, 0x00018412u, 0x00018b12u, 0x00018512u, 0x0002ea01u,
-+};
-+static const uint32_t x86Batch32OpSizeSecondary[256] X86_PE32_SCAN_DATA = {
-+	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002db01u,
-+	0x0000f201u, 0x0005c701u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x80000000u, 0x0000b201u, 0x00000000u,
-+	0x0001ee12u, 0x0001ee12u, 0x80000017u, 0x80000017u, 0x0002f112u, 0x0002ef12u, 0x80000018u, 0x80000018u,
-+	0x80000005u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x80000007u, 0x80000007u, 0x80000007u, 0x0001fe12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x0001ce12u, 0x0001ce12u, 0x00017212u, 0x80000019u, 0x00017512u, 0x00017112u, 0x0002e312u, 0x00007412u,
-+	0x0005cb01u, 0x00027501u, 0x00026d01u, 0x00027001u, 0x0002d801u, 0x0002d901u, 0x00000000u, 0x0000d901u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00006512u, 0x00006012u, 0x00005212u, 0x00005112u, 0x00005612u, 0x00005e12u, 0x00005312u, 0x00005012u,
-+	0x00006812u, 0x00006412u, 0x00006612u, 0x00006112u, 0x00005a12u, 0x00005912u, 0x00005b12u, 0x00005812u,
-+	0x8000001au, 0x0002b912u, 0x00000000u, 0x00000000u, 0x00001c12u, 0x00001a12u, 0x00020112u, 0x0005e012u,
-+	0x00000912u, 0x0001f312u, 0x00008112u, 0x00008212u, 0x0002cc12u, 0x00016d12u, 0x00009512u, 0x00016812u,
-+	0x0001c512u, 0x0001c712u, 0x0001c612u, 0x00018212u, 0x00019412u, 0x00019612u, 0x00019512u, 0x00018312u,
-+	0x0001c212u, 0x0001c412u, 0x0001c312u, 0x00018112u, 0x00026012u, 0x00025f12u, 0x00017912u, 0x0001d412u,
-+	0x00025713u, 0x8000000au, 0x8000000bu, 0x8000001bu, 0x00019112u, 0x00019312u, 0x00019212u, 0x00000000u,
-+	0x00000000u, 0x8000001cu, 0x00000000u, 0x00000000u, 0x0000dd12u, 0x0000e012u, 0x00017912u, 0x0001d412u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00029e12u, 0x00029b12u, 0x00029412u, 0x00029112u, 0x00029512u, 0x00029a12u, 0x00029312u, 0x00029212u,
-+	0x0002a112u, 0x00029d12u, 0x00029f12u, 0x00029c12u, 0x00029912u, 0x00029612u, 0x00029812u, 0x00029712u,
-+	0x00026101u, 0x00024901u, 0x00007b01u, 0x00003912u, 0x00000000u, 0x0002ac12u, 0x00000000u, 0x00000000u,
-+	0x00026101u, 0x00024901u, 0x00028201u, 0x00003c12u, 0x00000000u, 0x0002af12u, 0x00000000u, 0x0000e412u,
-+	0x00007212u, 0x00007212u, 0x8000000eu, 0x00003b12u, 0x8000000fu, 0x80000010u, 0x0001f012u, 0x0001f012u,
-+	0x00000000u, 0x00000000u, 0x80000011u, 0x00003a12u, 0x00003612u, 0x00003712u, 0x0001ec12u, 0x0001ec12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00019e13u, 0x80000013u, 0x0002b113u, 0x00000000u,
-+	0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u,
-+	0x00000d12u, 0x0001b912u, 0x0001b712u, 0x0001b812u, 0x00018612u, 0x0001a912u, 0x00017a12u, 0x80000014u,
-+	0x0001bf12u, 0x0001c012u, 0x0001a412u, 0x00018e12u, 0x00018912u, 0x00018a12u, 0x0001a212u, 0x00018d12u,
-+	0x00018f12u, 0x0001b612u, 0x0001b512u, 0x00019012u, 0x0001a712u, 0x0001a812u, 0x00008a12u, 0x8000001du,
-+	0x0001bd12u, 0x0001be12u, 0x0001a312u, 0x0001ab12u, 0x00018712u, 0x00018812u, 0x0001a112u, 0x0001c812u,
-+	0x00000000u, 0x0001b412u, 0x0001b212u, 0x0001b312u, 0x0001aa12u, 0x0001a012u, 0x0001ac12u, 0x8000001eu,
-+	0x0001ba12u, 0x0001c112u, 0x0001bb12u, 0x0001bc12u, 0x00018412u, 0x00018b12u, 0x00018512u, 0x0002ea01u,
-+};
-+static const uint32_t x86Batch32F2Secondary[256] X86_PE32_SCAN_DATA = {
-+	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002db01u,
-+	0x0000f201u, 0x0005c701u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x80000000u, 0x0000b201u, 0x00000000u,
-+	0x0001e612u, 0x0001e612u, 0x0001d112u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x80000005u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x80000006u, 0x80000007u, 0x80000007u, 0x0001fe12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00008612u, 0x8000001fu, 0x00008c12u, 0x00008412u, 0x00000000u, 0x00000000u,
-+	0x0005cb01u, 0x00027501u, 0x00026d01u, 0x00027001u, 0x0002d801u, 0x0002d901u, 0x00000000u, 0x0000d901u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00006512u, 0x00006012u, 0x00005212u, 0x00005112u, 0x00005612u, 0x00005e12u, 0x00005312u, 0x00005012u,
-+	0x00006812u, 0x00006412u, 0x00006612u, 0x00006112u, 0x00005a12u, 0x00005912u, 0x00005b12u, 0x00005812u,
-+	0x00000000u, 0x0002bb12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000b12u, 0x0001f512u, 0x00008512u, 0x00000000u, 0x0002d112u, 0x00016f12u, 0x00009a12u, 0x00016a12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00025913u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x80000020u, 0x00000000u, 0x00000000u, 0x0000de12u, 0x0000e112u, 0x00000000u, 0x00000000u,
-+	0x00010d05u, 0x00010a05u, 0x00010105u, 0x0000fe05u, 0x00010405u, 0x00010905u, 0x00010005u, 0x0000ff05u,
-+	0x00011005u, 0x00010c05u, 0x00010e05u, 0x00010b05u, 0x00010805u, 0x00010505u, 0x00010705u, 0x00010605u,
-+	0x00029e12u, 0x00029b12u, 0x00029412u, 0x00029112u, 0x00029512u, 0x00029a12u, 0x00029312u, 0x00029212u,
-+	0x0002a112u, 0x00029d12u, 0x00029f12u, 0x00029c12u, 0x00029912u, 0x00029612u, 0x00029812u, 0x00029712u,
-+	0x00026101u, 0x00024901u, 0x00007b01u, 0x00003912u, 0x00000000u, 0x0002ac12u, 0x00000000u, 0x00000000u,
-+	0x00026101u, 0x00024901u, 0x00028201u, 0x00003c12u, 0x00000000u, 0x0002af12u, 0x80000021u, 0x0000e412u,
-+	0x00007212u, 0x00007212u, 0x8000000eu, 0x00003b12u, 0x8000000fu, 0x80000010u, 0x0001f012u, 0x0001f012u,
-+	0x00000000u, 0x00000000u, 0x80000011u, 0x00003a12u, 0x00000000u, 0x00000000u, 0x0001ec12u, 0x0001ec12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u,
-+	0x00000e12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x80000022u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00008012u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x80000023u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0002ea01u,
-+};
-+static const uint32_t x86Batch32F3Secondary[256] X86_PE32_SCAN_DATA = {
-+	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002db01u,
-+	0x0000f201u, 0x0005c801u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x80000000u, 0x0000b201u, 0x00000000u,
-+	0x0001ea12u, 0x0001ea12u, 0x0001e812u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001e712u, 0x00000000u,
-+	0x80000005u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x80000006u, 0x80000007u, 0x80000024u, 0x0001fe12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00008712u, 0x80000025u, 0x00008d12u, 0x00008912u, 0x00000000u, 0x00000000u,
-+	0x0005cb01u, 0x00027501u, 0x00026d01u, 0x00027001u, 0x0002d801u, 0x0002d901u, 0x00000000u, 0x0000d901u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00006512u, 0x00006012u, 0x00005212u, 0x00005112u, 0x00005612u, 0x00005e12u, 0x00005312u, 0x00005012u,
-+	0x00006812u, 0x00006412u, 0x00006612u, 0x00006112u, 0x00005a12u, 0x00005912u, 0x00005b12u, 0x00005812u,
-+	0x00000000u, 0x0002bc12u, 0x00028412u, 0x00026912u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000c12u, 0x0001f612u, 0x00008812u, 0x00008b12u, 0x0002d212u, 0x00017012u, 0x00009b12u, 0x00016b12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001d512u,
-+	0x00025813u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00017a12u, 0x0001d512u,
-+	0x00010d05u, 0x00010a05u, 0x00010105u, 0x0000fe05u, 0x00010405u, 0x00010905u, 0x00010005u, 0x0000ff05u,
-+	0x00011005u, 0x00010c05u, 0x00010e05u, 0x00010b05u, 0x00010805u, 0x00010505u, 0x00010705u, 0x00010605u,
-+	0x00029e12u, 0x00029b12u, 0x00029412u, 0x00029112u, 0x00029512u, 0x00029a12u, 0x00029312u, 0x00029212u,
-+	0x0002a112u, 0x00029d12u, 0x00029f12u, 0x00029c12u, 0x00029912u, 0x00029612u, 0x00029812u, 0x00029712u,
-+	0x00026101u, 0x00024901u, 0x00007b01u, 0x00003912u, 0x00000000u, 0x0002ac12u, 0x00000000u, 0x00000000u,
-+	0x00026101u, 0x00024901u, 0x00028201u, 0x00003c12u, 0x00000000u, 0x0002af12u, 0x80000026u, 0x0000e412u,
-+	0x00007212u, 0x00007212u, 0x8000000eu, 0x00003b12u, 0x8000000fu, 0x80000010u, 0x0001f012u, 0x0001f012u,
-+	0x00024c12u, 0x00000000u, 0x80000011u, 0x00003a12u, 0x0002e112u, 0x00016612u, 0x0001ec12u, 0x0001ec12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x80000027u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00007e12u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0002ea01u,
-+};
-+static const uint32_t x86Batch32LegacyGroups[][16] X86_PE32_SCAN_DATA = {
-+	{ 0x00025012u, 0x00025512u, 0x00025612u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001d612u, 0x0001d612u, 0x0001d612u, 0x0001d612u, 0x0001d612u, 0x0001d612u, 0x0001d612u, 0x0001d612u },
-+	{ 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d912u, 0x0001d912u, 0x0001d912u, 0x0001d912u, 0x0001d912u, 0x0001d912u, 0x0001d912u, 0x0001d912u },
-+	{ 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00025112u, 0x00025212u, 0x00025312u, 0x00025412u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u },
-+	{ 0x00004612u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001e212u, 0x0001e212u, 0x0001e212u, 0x0001e212u, 0x0001e212u, 0x0001e212u, 0x0001e212u, 0x0001e212u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001dd12u, 0x0001dd12u, 0x0001dd12u, 0x0001dd12u, 0x0001dd12u, 0x0001dd12u, 0x0001dd12u, 0x0001dd12u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001b913u, 0x00000000u, 0x0001b613u, 0x00000000u, 0x0001b413u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001b713u, 0x00000000u, 0x0001b513u, 0x00000000u, 0x0001b213u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001b813u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001b313u, 0x00000000u },
-+	{ 0x0000d412u, 0x0000d212u, 0x00014712u, 0x0002c312u, 0x0005e712u, 0x0005e312u, 0x0005eb12u, 0x00004712u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00016212u, 0x00016212u, 0x00016212u, 0x00016212u, 0x00016212u, 0x00016212u, 0x00016212u, 0x00016212u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00015012u, 0x00015012u, 0x00015012u, 0x00015012u, 0x00015012u, 0x00015012u, 0x00015012u, 0x00015012u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00015212u, 0x00015212u, 0x00015212u, 0x00015212u, 0x00015212u, 0x00015212u, 0x00015212u, 0x00015212u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00003913u, 0x00003c13u, 0x00003b13u, 0x00003a13u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00003913u, 0x00003c13u, 0x00003b13u, 0x00003a13u },
-+	{ 0x0001e012u, 0x0001e012u, 0x0001e012u, 0x0001e012u, 0x0001e012u, 0x0001e012u, 0x0001e012u, 0x0001e012u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00019713u, 0x00019713u, 0x00019713u, 0x00019713u, 0x00019713u, 0x00019713u, 0x00019713u, 0x00019713u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001a512u, 0x0001a512u, 0x0001a512u, 0x0001a512u, 0x0001a512u, 0x0001a512u, 0x0001a512u, 0x0001a512u },
-+	{ 0x00017c12u, 0x00017c12u, 0x00017c12u, 0x00017c12u, 0x00017c12u, 0x00017c12u, 0x00017c12u, 0x00017c12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00017812u, 0x00017812u, 0x00017812u, 0x00017812u, 0x00017812u, 0x00017812u, 0x00017812u, 0x00017812u },
-+	{ 0x0001da12u, 0x0001da12u, 0x0001da12u, 0x0001da12u, 0x0001da12u, 0x0001da12u, 0x0001da12u, 0x0001da12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001d712u, 0x0001d712u, 0x0001d712u, 0x0001d712u, 0x0001d712u, 0x0001d712u, 0x0001d712u, 0x0001d712u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001e112u, 0x0001e112u, 0x0001e112u, 0x0001e112u, 0x0001e112u, 0x0001e112u, 0x0001e112u, 0x0001e112u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001dc12u, 0x0001dc12u, 0x0001dc12u, 0x0001dc12u, 0x0001dc12u, 0x0001dc12u, 0x0001dc12u, 0x0001dc12u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001b813u, 0x00025b13u, 0x00000000u, 0x00000000u, 0x0001b313u, 0x00025a13u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0000a812u, 0x0000a812u, 0x0000a812u, 0x0000a812u, 0x0000a812u, 0x0000a812u, 0x0000a812u, 0x0000a812u },
-+	{ 0x0001df12u, 0x0001df12u, 0x0001df12u, 0x0001df12u, 0x0001df12u, 0x0001df12u, 0x0001df12u, 0x0001df12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00016712u, 0x00016712u, 0x00016712u, 0x00016712u, 0x00016712u, 0x00016712u, 0x00016712u, 0x00016712u },
-+	{ 0x0001e312u, 0x0001e312u, 0x0001e312u, 0x0001e312u, 0x0001e312u, 0x0001e312u, 0x0001e312u, 0x0001e312u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0000eb12u, 0x0000eb12u, 0x0000eb12u, 0x0000eb12u, 0x0000eb12u, 0x0000eb12u, 0x0000eb12u, 0x0000eb12u },
-+	{ 0x0000d412u, 0x0000d212u, 0x00014712u, 0x0002c312u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0002ee12u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00017b12u, 0x00017b12u, 0x00017b12u, 0x00017b12u, 0x00017b12u, 0x00017b12u, 0x00017b12u, 0x00017b12u },
-+	{ 0x00014612u, 0x00014612u, 0x00014612u, 0x00014612u, 0x00014612u, 0x00014612u, 0x00014612u, 0x00014612u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x00000000u, 0x00027312u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001e412u, 0x0001e412u, 0x0001e412u, 0x0001e412u, 0x0001e412u, 0x0001e412u, 0x0001e412u, 0x0001e412u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0000d412u, 0x0000d212u, 0x00014712u, 0x0002c312u, 0x00025e12u, 0x00000000u, 0x00004b12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00025e12u, 0x0000e712u, 0x0002ed12u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u },
-+};
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.type = X86_OP_MEM;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.size = MI->x86opsize;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.segment = X86_REG_INVALID;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.base = X86_REG_INVALID;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.index = X86_REG_INVALID;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.scale = 1;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.disp = 0;
++
++#ifndef X86_ATT_DEFER_OPERAND_ACCESS
++		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
++			      &MI->flat_insn->detail->x86.eflags);
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.access = access[MI->flat_insn->detail->x86.op_count];
 +#endif
- #endif
++	}
++
++	SegReg = MCInst_getOperand(MI, Op + 1);
++	reg = MCOperand_getReg(SegReg);
++	// If this has a segment register, print it.
++	if (reg) {
++		_printOperand(MI, Op + 1, O);
++		SStream_concat0(O, ":");
++
++		if (detail_is_set(MI)) {
++			MI->flat_insn->detail->x86
++				.operands[MI->flat_insn->detail->x86.op_count]
++				.mem.segment = X86_register_map(reg);
++		}
++	}
++
++	SStream_concat0(O, "(");
++	set_mem_access(MI, true);
++
++	printOperand(MI, Op, O);
++
++	SStream_concat0(O, ")");
++	set_mem_access(MI, false);
++}
++
++static void printDstIdx(MCInst *MI, unsigned Op, SStream *O)
++{
++	if (detail_is_set(MI)) {
++#ifndef X86_ATT_DEFER_OPERAND_ACCESS
++		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
++#endif
++
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.type = X86_OP_MEM;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.size = MI->x86opsize;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.segment = X86_REG_INVALID;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.base = X86_REG_INVALID;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.index = X86_REG_INVALID;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.scale = 1;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.disp = 0;
++
++#ifndef X86_ATT_DEFER_OPERAND_ACCESS
++		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
++			      &MI->flat_insn->detail->x86.eflags);
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.access = access[MI->flat_insn->detail->x86.op_count];
++#endif
++	}
++
++	// DI accesses are always ES-based on non-64bit mode
++	if (!(x86_has_feature(MI->csh->mode, CS_MODE_64))) {
++		SStream_concat0(O, "%es:(");
++		if (detail_is_set(MI)) {
++			MI->flat_insn->detail->x86
++				.operands[MI->flat_insn->detail->x86.op_count]
++				.mem.segment = X86_REG_ES;
++		}
++	} else
++		SStream_concat0(O, "(");
++
++	set_mem_access(MI, true);
++
++	printOperand(MI, Op, O);
++
++	SStream_concat0(O, ")");
++	set_mem_access(MI, false);
++}
++
++static void printSrcIdx8(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 1;
++	printSrcIdx(MI, OpNo, O);
++}
++
++static void printSrcIdx16(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 2;
++	printSrcIdx(MI, OpNo, O);
++}
++
++static void printSrcIdx32(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 4;
++	printSrcIdx(MI, OpNo, O);
++}
++
++static void printSrcIdx64(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 8;
++	printSrcIdx(MI, OpNo, O);
++}
++
++static void printDstIdx8(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 1;
++	printDstIdx(MI, OpNo, O);
++}
++
++static void printDstIdx16(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 2;
++	printDstIdx(MI, OpNo, O);
++}
++
++static void printDstIdx32(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 4;
++	printDstIdx(MI, OpNo, O);
++}
++
++static void printDstIdx64(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 8;
++	printDstIdx(MI, OpNo, O);
++}
++
++static void printMemOffset(MCInst *MI, unsigned Op, SStream *O)
++{
++	MCOperand *DispSpec = MCInst_getOperand(MI, Op);
++	MCOperand *SegReg = MCInst_getOperand(MI, Op + 1);
++	int reg;
++
++	if (detail_is_set(MI)) {
++#ifndef X86_ATT_DEFER_OPERAND_ACCESS
++		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
++#endif
++
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.type = X86_OP_MEM;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.size = MI->x86opsize;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.segment = X86_REG_INVALID;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.base = X86_REG_INVALID;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.index = X86_REG_INVALID;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.scale = 1;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.disp = 0;
++
++#ifndef X86_ATT_DEFER_OPERAND_ACCESS
++		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
++			      &MI->flat_insn->detail->x86.eflags);
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.access = access[MI->flat_insn->detail->x86.op_count];
++#endif
++	}
++
++	// If this has a segment register, print it.
++	reg = MCOperand_getReg(SegReg);
++	if (reg) {
++		_printOperand(MI, Op + 1, O);
++		SStream_concat0(O, ":");
++
++		if (detail_is_set(MI)) {
++			MI->flat_insn->detail->x86
++				.operands[MI->flat_insn->detail->x86.op_count]
++				.mem.segment = X86_register_map(reg);
++		}
++	}
++
++	if (MCOperand_isImm(DispSpec)) {
++		int64_t imm = MCOperand_getImm(DispSpec);
++		if (detail_is_set(MI))
++			MI->flat_insn->detail->x86
++				.operands[MI->flat_insn->detail->x86.op_count]
++				.mem.disp = imm;
++		if (imm < 0) {
++			X86_ATT_appendAddress(
++				O, "0x%" PRIx64,
++				arch_masks[x86_get_bit_mode(MI->csh->mode)] &
++					(uint64_t)imm);
++		} else {
++			if (imm > HEX_THRESHOLD)
++				X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
++			else
++				X86_ATT_appendAddress(O, "%" PRIu64, (uint64_t)imm);
++		}
++	}
++
++	if (detail_is_set(MI))
++		MI->flat_insn->detail->x86.op_count++;
++}
++
++static void printU8Imm(MCInst *MI, unsigned Op, SStream *O)
++{
++	uint8_t val = MCOperand_getImm(MCInst_getOperand(MI, Op)) & 0xff;
++
++	if (val > HEX_THRESHOLD)
++		X86_ATT_appendU8(O, "$0x%x", (unsigned)val);
++	else
++		X86_ATT_appendU8(O, "$%" PRIu8, (unsigned)val);
++
++	if (detail_is_set(MI)) {
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.type = X86_OP_IMM;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.imm = val;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.size = 1;
++		MI->flat_insn->detail->x86.op_count++;
++	}
++}
++
++static void printMemOffs8(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 1;
++	printMemOffset(MI, OpNo, O);
++}
++
++static void printMemOffs16(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 2;
++	printMemOffset(MI, OpNo, O);
++}
++
++static void printMemOffs32(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 4;
++	printMemOffset(MI, OpNo, O);
++}
++
++static void printMemOffs64(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MI->x86opsize = 8;
++	printMemOffset(MI, OpNo, O);
++}
++
++/// printPCRelImm - This is used to print an immediate value that ends up
++/// being encoded as a pc-relative value (e.g. for jumps and calls).  These
++/// print slightly differently than normal immediates.  For example, a $ is not
++/// emitted.
++static void printPCRelImm(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MCOperand *Op = MCInst_getOperand(MI, OpNo);
++	if (MCOperand_isImm(Op)) {
++		int64_t imm = X86_relativeBranchTarget(
++			MI->csh->mode, MI->address, MI->flat_insn->size,
++			MCOperand_getImm(Op), MI->imm_size);
++
++		if (imm < 0) {
++			X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
++		} else {
++			if (imm > HEX_THRESHOLD)
++				X86_ATT_appendAddress(O, "0x%" PRIx64, (uint64_t)imm);
++			else
++				X86_ATT_appendAddress(O, "%" PRIu64, (uint64_t)imm);
++		}
++		if (detail_is_set(MI)) {
++			MI->flat_insn->detail->x86
++				.operands[MI->flat_insn->detail->x86.op_count]
++				.type = X86_OP_IMM;
++			MI->has_imm = true;
++			MI->flat_insn->detail->x86
++				.operands[MI->flat_insn->detail->x86.op_count]
++				.imm = imm;
++			MI->flat_insn->detail->x86.op_count++;
++		}
++	}
++}
++
++static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	MCOperand *Op = MCInst_getOperand(MI, OpNo);
++	if (MCOperand_isReg(Op)) {
++		unsigned int reg = MCOperand_getReg(Op);
++		printRegName(O, reg);
++		if (detail_is_set(MI)) {
++			if (MI->csh->doing_mem) {
++				MI->flat_insn->detail->x86
++					.operands[MI->flat_insn->detail->x86
++							  .op_count]
++					.mem.base = X86_register_map(reg);
++			} else {
++#ifndef X86_ATT_DEFER_OPERAND_ACCESS
++				uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
++#endif
++
++				MI->flat_insn->detail->x86
++					.operands[MI->flat_insn->detail->x86
++							  .op_count]
++					.type = X86_OP_REG;
++				MI->flat_insn->detail->x86
++					.operands[MI->flat_insn->detail->x86
++							  .op_count]
++					.reg = X86_register_map(reg);
++				MI->flat_insn->detail->x86
++					.operands[MI->flat_insn->detail->x86
++							  .op_count]
++					.size =
++					MI->csh->regsize_map[X86_register_map(
++						reg)];
++
++#ifndef X86_ATT_DEFER_OPERAND_ACCESS
++				get_op_access(
++					MI->csh, MCInst_getOpcode(MI), access,
++					&MI->flat_insn->detail->x86.eflags);
++				MI->flat_insn->detail->x86
++					.operands[MI->flat_insn->detail->x86
++							  .op_count]
++					.access =
++					access[MI->flat_insn->detail->x86
++						       .op_count];
++#endif
++
++				MI->flat_insn->detail->x86.op_count++;
++			}
++		}
++	} else if (MCOperand_isImm(Op)) {
++		// Print X86 immediates as signed values.
++		uint8_t encsize = 0;
++		int64_t imm = MCOperand_getImm(Op);
++		uint8_t opsize =
++			X86_immediate_size(MCInst_getOpcode(MI), &encsize);
++
++		if (opsize == 1) { // print 1 byte immediate in positive form
++			imm = imm & 0xff;
++		}
++
++		switch (MI->flat_insn->id) {
++		default:
++			if (imm >= 0) {
++				if (imm > HEX_THRESHOLD)
++					SStream_concat(O, "$0x%" PRIx64, imm);
++				else
++					SStream_concat(O, "$%" PRIu64, imm);
++			} else {
++				if (MI->csh->imm_unsigned) {
++					// the mask is for display only: the value
++					// stored in detail must stay unmasked
++					int64_t p = imm;
++					if (opsize) {
++						switch (opsize) {
++						default:
++							break;
++						// case 1 cannot occur because above imm was ANDed with 0xff,
++						// making it effectively always positive.
++						// So this switch is never reached.
++						case 2:
++							p &= 0xffff;
++							break;
++						case 4:
++							p &= 0xffffffff;
++							break;
++						}
++					}
++
++					SStream_concat(O, "$0x%" PRIx64, p);
++				} else {
++					if (imm ==
++					    0x8000000000000000LL) // imm == -imm
++						SStream_concat0(
++							O,
++							"$0x8000000000000000");
++					else if (imm < -HEX_THRESHOLD)
++						SStream_concat(O,
++							       "$-0x%" PRIx64,
++							       -imm);
++					else
++						SStream_concat(O, "$-%" PRIu64,
++							       -imm);
++				}
++			}
++			break;
++
++		case X86_INS_MOVABS:
++		case X86_INS_MOV:
++			// do not print number in negative form
++			// Use unsigned comparison to handle values >= 2^63 correctly
++			if ((uint64_t)imm > HEX_THRESHOLD)
++				SStream_concat(O, "$0x%" PRIx64, imm);
++			else
++				SStream_concat(O, "$%" PRIu64, imm);
++			break;
++
++		case X86_INS_IN:
++		case X86_INS_OUT:
++		case X86_INS_INT:
++			// do not print number in negative form
++			imm = imm & 0xff;
++			if (imm >= 0 && imm <= HEX_THRESHOLD)
++				SStream_concat(O, "$%" PRIu64, imm);
++			else {
++				SStream_concat(O, "$0x%x", (unsigned int)imm);
++			}
++			break;
++
++		case X86_INS_LCALL:
++		case X86_INS_LJMP:
++		case X86_INS_JMP:
++			// always print address in positive form
++			if (OpNo == 1) { // selector is ptr16
++				imm = imm & 0xffff;
++				opsize = 2;
++			} else
++				opsize = 4;
++			SStream_concat(O, "$0x%" PRIx64, imm);
++			break;
++
++		case X86_INS_AND:
++		case X86_INS_OR:
++		case X86_INS_XOR:
++			// do not print number in negative form
++			if (imm >= 0 && imm <= HEX_THRESHOLD)
++				SStream_concat(O, "$%" PRIu64, imm);
++			else {
++				imm = arch_masks[opsize ? opsize : MI->imm_size] &
++				      imm;
++				SStream_concat(O, "$0x%" PRIx64, imm);
++			}
++			break;
++
++		case X86_INS_RET:
++		case X86_INS_RETF:
++			// RET imm16
++			if (imm >= 0 && imm <= HEX_THRESHOLD)
++				SStream_concat(O, "$%" PRIu64, imm);
++			else {
++				imm = 0xffff & imm;
++				SStream_concat(O, "$0x%x", (unsigned int)imm);
++			}
++			break;
++		}
++
++		if (detail_is_set(MI)) {
++			if (MI->csh->doing_mem) {
++				MI->flat_insn->detail->x86
++					.operands[MI->flat_insn->detail->x86
++							  .op_count]
++					.type = X86_OP_MEM;
++				MI->flat_insn->detail->x86
++					.operands[MI->flat_insn->detail->x86
++							  .op_count]
++					.mem.disp = imm;
++			} else {
++				MI->flat_insn->detail->x86
++					.operands[MI->flat_insn->detail->x86
++							  .op_count]
++					.type = X86_OP_IMM;
++				MI->has_imm = true;
++				MI->flat_insn->detail->x86
++					.operands[MI->flat_insn->detail->x86
++							  .op_count]
++					.imm = imm;
++
++				if (opsize > 0) {
++					MI->flat_insn->detail->x86
++						.operands[MI->flat_insn->detail
++								  ->x86.op_count]
++						.size = opsize;
++					// Missing table entries retain the decoder's byte extent.
++					if (encsize != 0)
++						MI->flat_insn->detail->x86.encoding
++							.imm_size = encsize;
++				} else if (MI->op1_size > 0)
++					MI->flat_insn->detail->x86
++						.operands[MI->flat_insn->detail
++								  ->x86.op_count]
++						.size = MI->op1_size;
++				else
++					MI->flat_insn->detail->x86
++						.operands[MI->flat_insn->detail
++								  ->x86.op_count]
++						.size = MI->imm_size;
++
++				MI->flat_insn->detail->x86.op_count++;
++			}
++		}
++	}
++}
++
++static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
++{
++	MCOperand *BaseReg = MCInst_getOperand(MI, Op + X86_AddrBaseReg);
++	MCOperand *IndexReg = MCInst_getOperand(MI, Op + X86_AddrIndexReg);
++	MCOperand *DispSpec = MCInst_getOperand(MI, Op + X86_AddrDisp);
++	MCOperand *SegReg = MCInst_getOperand(MI, Op + X86_AddrSegmentReg);
++	uint64_t ScaleVal;
++	int segreg;
++	int64_t DispVal = 1;
++
++	if (detail_is_set(MI)) {
++#ifndef X86_ATT_DEFER_OPERAND_ACCESS
++		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
++#endif
++
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.type = X86_OP_MEM;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.size = MI->x86opsize;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.segment = X86_REG_INVALID;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.base = X86_register_map(MCOperand_getReg(BaseReg));
++		if (MCOperand_getReg(IndexReg) != X86_EIZ) {
++			MI->flat_insn->detail->x86
++				.operands[MI->flat_insn->detail->x86.op_count]
++				.mem.index =
++				X86_register_map(MCOperand_getReg(IndexReg));
++		}
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.scale = 1;
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.mem.disp = 0;
++
++#ifndef X86_ATT_DEFER_OPERAND_ACCESS
++		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
++			      &MI->flat_insn->detail->x86.eflags);
++		MI->flat_insn->detail->x86
++			.operands[MI->flat_insn->detail->x86.op_count]
++			.access = access[MI->flat_insn->detail->x86.op_count];
++#endif
++	}
++
++	// If this has a segment register, print it.
++	segreg = MCOperand_getReg(SegReg);
++	if (segreg) {
++		_printOperand(MI, Op + X86_AddrSegmentReg, O);
++		SStream_concat0(O, ":");
++
++		if (detail_is_set(MI)) {
++			MI->flat_insn->detail->x86
++				.operands[MI->flat_insn->detail->x86.op_count]
++				.mem.segment = X86_register_map(segreg);
++		}
++	}
++
++	if (MCOperand_isImm(DispSpec)) {
++		DispVal = MCOperand_getImm(DispSpec);
++		if (detail_is_set(MI))
++			MI->flat_insn->detail->x86
++				.operands[MI->flat_insn->detail->x86.op_count]
++				.mem.disp = DispVal;
++		if (DispVal) {
++			if (MCOperand_getReg(IndexReg) ||
++			    MCOperand_getReg(BaseReg)) {
++				printInt64(O, DispVal);
++			} else {
++				// only immediate as address of memory
++				if (DispVal < 0) {
++					X86_ATT_appendAddress(O, "0x%" PRIx64,
++						       x86_get_address_mask(
++							       MI->csh->mode) &
++							       (uint64_t)DispVal);
++				} else {
++					if (DispVal > HEX_THRESHOLD)
++						X86_ATT_appendAddress(O, "0x%" PRIx64,
++							       (uint64_t)DispVal);
++					else
++						X86_ATT_appendAddress(O, "%" PRIu64,
++							       (uint64_t)DispVal);
++				}
++			}
++		}
++	}
++
++	if (MCOperand_getReg(IndexReg) || MCOperand_getReg(BaseReg)) {
++		SStream_concat0(O, "(");
++
++		if (MCOperand_getReg(BaseReg))
++			_printOperand(MI, Op + X86_AddrBaseReg, O);
++
++		if (MCOperand_getReg(IndexReg) &&
++		    MCOperand_getReg(IndexReg) != X86_EIZ) {
++			SStream_concat0(O, ", ");
++			_printOperand(MI, Op + X86_AddrIndexReg, O);
++			ScaleVal = MCOperand_getImm(
++				MCInst_getOperand(MI, Op + X86_AddrScaleAmt));
++			if (detail_is_set(MI))
++				MI->flat_insn->detail->x86
++					.operands[MI->flat_insn->detail->x86
++							  .op_count]
++					.mem.scale = (int)ScaleVal;
++			if (ScaleVal != 1) {
++				X86_printMemoryScale(O, ScaleVal, true);
++			}
++		}
++
++		SStream_concat0(O, ")");
++	} else {
++		if (!DispVal)
++			SStream_concat0(O, "0");
++	}
++
++	if (detail_is_set(MI))
++		MI->flat_insn->detail->x86.op_count++;
++}
++
++static void printanymem(MCInst *MI, unsigned OpNo, SStream *O)
++{
++	switch (MI->Opcode) {
++	default:
++		break;
++	case X86_LEA16r:
++		MI->x86opsize = 2;
++		break;
++	case X86_LEA32r:
++	case X86_LEA64_32r:
++		MI->x86opsize = 4;
++		break;
++	case X86_LEA64r:
++		MI->x86opsize = 8;
++		break;
++#ifndef CAPSTONE_X86_REDUCE
++	case X86_BNDCL32rm:
++	case X86_BNDCN32rm:
++	case X86_BNDCU32rm:
++	case X86_BNDSTXmr:
++	case X86_BNDLDXrm:
++	case X86_BNDCL64rm:
++	case X86_BNDCN64rm:
++	case X86_BNDCU64rm:
++		MI->x86opsize = 16;
++		break;
++#endif
++	}
++
++	printMemReference(MI, OpNo, O);
++}
++
++#include "X86InstPrinter.h"
++
++// Include the auto-generated portion of the assembly writer.
++#ifdef CAPSTONE_X86_REDUCE
++#include "X86GenAsmWriter_reduce.inc"
++#else
++#include "X86GenAsmWriter.inc"
++#endif
++
++#include "X86GenRegisterName.inc"
++
++static void printRegName(SStream *OS, unsigned RegNo)
++{
++	const char *extension_name =
++		RegNo >= X86_FEATURE_MC_GPR_BASE ?
++			X86_featureExtensionMCRegisterName(RegNo) :
++			NULL;
++
++#if defined(CAPSTONE_X86_ONLY) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++	!defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_HAS_OSXKERNEL) && \
++	!defined(_KERNEL_MODE) && defined(__apple_build_version__) && \
++	defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) && \
++	(defined(__x86_64__) || defined(__aarch64__))
++	/* Custom formatters and truncated writes keep the original format
++	 * string and capacity through SStream_concat. */
++	if (cs_vsnprintf == cs_default_vsnprintf && !OS->is_closed &&
++	    !(OS->markup_stream && OS->prefixed_by_markup)) {
++		const char *name = extension_name ? extension_name :
++						    getRegisterName(RegNo);
++		size_t len = strlen(name);
++		if (len < sizeof(OS->buffer) - 1 &&
++		    OS->index < sizeof(OS->buffer) - len - 1) {
++			char *out = OS->buffer + OS->index;
++			out[0] = '%';
++			memcpy(out + 1, name, len + 1);
++			OS->index += len + 1;
++			return;
++		}
++	}
++#endif
++	X86_ATT_appendRegister(OS, "%%%s",
++		       extension_name ? extension_name :
++					getRegisterName(RegNo));
++}
++
++void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
++{
++	x86_reg reg, reg2;
++	enum cs_ac_type access1, access2;
++	int i;
++
++	if (X86_printFeatureExtension(MI, OS, true))
++		return;
++
++	// perhaps this instruction does not need printer
++	if (MI->assembly[0]) {
++		strncpy(OS->buffer, MI->assembly, sizeof(OS->buffer));
++		return;
++	}
++
++	// Output CALLpcrel32 as "callq" in 64-bit mode.
++	// In Intel annotation it's always emitted as "call".
++	//
++	// TODO: Probably this hack should be redesigned via InstAlias in
++	// InstrInfo.td as soon as Requires clause is supported properly
++	// for InstAlias.
++	if ((x86_has_feature(MI->csh->mode, CS_MODE_64)) &&
++	    MCInst_getOpcode(MI) == X86_CALLpcrel32) {
++		SStream_concat0(OS, "callq\t");
++		MCInst_setOpcodePub(MI, X86_INS_CALL);
++		printPCRelImm(MI, 0, OS);
++		return;
++	}
++
++	X86_printPrefixes(MI, OS);
++	if (MCInst_getOpcode(MI) == X86_UD1) {
++		SStream_concat0(OS, "ud1\t");
++		if (MCInst_getNumOperands(MI) == 2)
++			printOperand(MI, 1, OS);
++		else
++			printi32mem(MI, 1, OS);
++		SStream_concat0(OS, ", ");
++		printOperand(MI, 0, OS);
++	} else {
++		printInstruction(MI, OS);
++	}
++
++	/* A later operand's formatter may detach the detail that held the immediate. */
++	if (MI->has_imm && MI->flat_insn->detail) {
++		// if op_count > 1, then this operand's size is taken from the destination op
++		if (MI->flat_insn->detail->x86.op_count > 1) {
++			if (MI->flat_insn->id != X86_INS_LCALL &&
++			    MI->flat_insn->id != X86_INS_LJMP &&
++			    MI->flat_insn->id != X86_INS_JMP) {
++				for (i = 0;
++				     i < MI->flat_insn->detail->x86.op_count;
++				     i++) {
++					if (MI->flat_insn->detail->x86
++						    .operands[i]
++						    .type == X86_OP_IMM)
++						MI->flat_insn->detail->x86
++							.operands[i]
++							.size =
++							MI->flat_insn->detail
++								->x86
++								.operands
++									[MI->flat_insn
++										 ->detail
++										 ->x86
++										 .op_count -
++									 1]
++								.size;
++				}
++			}
++		} else if (!MI->flat_insn->detail->x86.operands[0].size) {
++			// AT&T sets has_imm without a size (printPCRelImm,
++			// op_addImm) and relies on this; printOperand does set
++			// one, so it must not be overwritten here
++			MI->flat_insn->detail->x86.operands[0].size =
++				MI->imm_size;
++		}
++	}
++
++	if (detail_is_set(MI)) {
++		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE] = { 0 };
++
++		// some instructions need to supply immediate 1 in the first op
++		switch (MCInst_getOpcode(MI)) {
++		default:
++			break;
++		case X86_SHL8r1:
++		case X86_SHL16r1:
++		case X86_SHL32r1:
++		case X86_SHL64r1:
++		case X86_SAL8r1:
++		case X86_SAL16r1:
++		case X86_SAL32r1:
++		case X86_SAL64r1:
++		case X86_SHR8r1:
++		case X86_SHR16r1:
++		case X86_SHR32r1:
++		case X86_SHR64r1:
++		case X86_SAR8r1:
++		case X86_SAR16r1:
++		case X86_SAR32r1:
++		case X86_SAR64r1:
++		case X86_RCL8r1:
++		case X86_RCL16r1:
++		case X86_RCL32r1:
++		case X86_RCL64r1:
++		case X86_RCR8r1:
++		case X86_RCR16r1:
++		case X86_RCR32r1:
++		case X86_RCR64r1:
++		case X86_ROL8r1:
++		case X86_ROL16r1:
++		case X86_ROL32r1:
++		case X86_ROL64r1:
++		case X86_ROR8r1:
++		case X86_ROR16r1:
++		case X86_ROR32r1:
++		case X86_ROR64r1:
++		case X86_SHL8m1:
++		case X86_SHL16m1:
++		case X86_SHL32m1:
++		case X86_SHL64m1:
++		case X86_SAL8m1:
++		case X86_SAL16m1:
++		case X86_SAL32m1:
++		case X86_SAL64m1:
++		case X86_SHR8m1:
++		case X86_SHR16m1:
++		case X86_SHR32m1:
++		case X86_SHR64m1:
++		case X86_SAR8m1:
++		case X86_SAR16m1:
++		case X86_SAR32m1:
++		case X86_SAR64m1:
++		case X86_RCL8m1:
++		case X86_RCL16m1:
++		case X86_RCL32m1:
++		case X86_RCL64m1:
++		case X86_RCR8m1:
++		case X86_RCR16m1:
++		case X86_RCR32m1:
++		case X86_RCR64m1:
++		case X86_ROL8m1:
++		case X86_ROL16m1:
++		case X86_ROL32m1:
++		case X86_ROL64m1:
++		case X86_ROR8m1:
++		case X86_ROR16m1:
++		case X86_ROR32m1:
++		case X86_ROR64m1:
++			// shift all the ops right to leave 1st slot for this new register op
++			memmove(&(MI->flat_insn->detail->x86.operands[1]),
++				&(MI->flat_insn->detail->x86.operands[0]),
++				sizeof(MI->flat_insn->detail->x86.operands[0]) *
++					(ARR_SIZE(MI->flat_insn->detail->x86
++							  .operands) -
++					 1));
++			memset(&(MI->flat_insn->detail->x86.operands[0]), 0,
++			       sizeof(MI->flat_insn->detail->x86.operands[0]));
++			MI->flat_insn->detail->x86.operands[0].type =
++				X86_OP_IMM;
++			MI->flat_insn->detail->x86.operands[0].imm = 1;
++			MI->flat_insn->detail->x86.operands[0].size = 1;
++			MI->flat_insn->detail->x86.op_count++;
++		}
++
++		// special instruction needs to supply register op
++		// first op can be embedded in the asm by llvm.
++		// so we have to add the missing register as the first operand
++
++		//printf(">>> opcode = %u\n", MCInst_getOpcode(MI));
++
++		reg = X86_insn_reg_att_h(MI->csh, MCInst_getOpcode(MI),
++					 &access1);
++		if (reg) {
++			// shift all the ops right to leave 1st slot for this new register op
++			memmove(&(MI->flat_insn->detail->x86.operands[1]),
++				&(MI->flat_insn->detail->x86.operands[0]),
++				sizeof(MI->flat_insn->detail->x86.operands[0]) *
++					(ARR_SIZE(MI->flat_insn->detail->x86
++							  .operands) -
++					 1));
++			memset(&(MI->flat_insn->detail->x86.operands[0]), 0,
++			       sizeof(MI->flat_insn->detail->x86.operands[0]));
++			MI->flat_insn->detail->x86.operands[0].type =
++				X86_OP_REG;
++			MI->flat_insn->detail->x86.operands[0].reg = reg;
++			MI->flat_insn->detail->x86.operands[0].size =
++				MI->csh->regsize_map[reg];
++			MI->flat_insn->detail->x86.operands[0].access = access1;
++
++			MI->flat_insn->detail->x86.op_count++;
++		} else {
++			if (X86_insn_reg_att2(MCInst_getOpcode(MI), &reg,
++					      &access1, &reg2, &access2)) {
++				MI->flat_insn->detail->x86.operands[0].type =
++					X86_OP_REG;
++				MI->flat_insn->detail->x86.operands[0].reg =
++					reg;
++				MI->flat_insn->detail->x86.operands[0].size =
++					MI->csh->regsize_map[reg];
++				MI->flat_insn->detail->x86.operands[0].access =
++					access1;
++				MI->flat_insn->detail->x86.operands[1].type =
++					X86_OP_REG;
++				MI->flat_insn->detail->x86.operands[1].reg =
++					reg2;
++				MI->flat_insn->detail->x86.operands[1].size =
++					MI->csh->regsize_map[reg2];
++				MI->flat_insn->detail->x86.operands[1].access =
++					access2;
++				MI->flat_insn->detail->x86.op_count = 2;
++			}
++		}
++
++#ifndef CAPSTONE_DIET
++		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
++			      &MI->flat_insn->detail->x86.eflags);
++		for (i = 0; i < MI->flat_insn->detail->x86.op_count &&
++			    i < ARR_SIZE(access);
++		     i++) {
++			MI->flat_insn->detail->x86.operands[i].access =
++				access[i];
++		}
++		fixup_evex_opmask_access(MI);
++#endif
++	}
++}
++
++#endif
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index e089424e2b2a4dd1da695ce660c03d9ca7994618..692854a995bd63189e2e481e92430ef472a7c769 100644
+index e089424e2b2a4dd1da695ce660c03d9ca7994618..c3b521be9d2d7b2cfac5be4b96c220296e973aff 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
 @@ -52,5 +52,10 @@ SECTIONS
      *(.cs_x86_att_alu_data)
      *(.cs_x86_att_extra_text)
    }
-+  .cs_x86_pe32_scan :
++  .cs_x86_att_detail :
 +  {
-+    *(.cs_x86_pe32_scan_text)
-+    *(.cs_x86_pe32_scan_rodata)
++    *(.cs_x86_att_detail_text)
++    *(.cs_x86_att_detail_rodata)
 +  }
  }
  INSERT AFTER .bss;
-diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
-index 85412678760b67527135477d685ff36d15aceb04..65eb853e7ec4c21a3c8165b408ed3d99deb6760f 100644
---- a/suite/synctools/x86_operand_specializations.py
-+++ b/suite/synctools/x86_operand_specializations.py
-@@ -936,6 +936,8 @@ def emit_batch_primary(suffix):
-         ("X86_BATCH_64_REXW_F2", 13, False, False),
-         ("X86_BATCH_64_F3", 3, False, False),
-         ("X86_BATCH_64_REXW_F3", 11, False, False),
-+        ("X86_BATCH_32_F2", 4, False, False),
-+        ("X86_BATCH_32_F3", 2, False, False),
-     )
-     groups, terminals, rows, _, _, _ = legacy_terminal_model(
-         suffix, public=True, contexts_to_project=contexts
-@@ -962,7 +964,8 @@ def emit_batch_primary(suffix):
-     group_bit = 1 << 31
- 
-     def opcode_plans(context, secondary):
--        legacy = context == "X86_TERMINAL_32"
-+        legacy = context in ("X86_TERMINAL_32", "X86_TERMINAL_32_OPSIZE",
-+                             "X86_BATCH_32_F2", "X86_BATCH_32_F3")
-         direct = []
-         index = next(i for i, row in enumerate(contexts) if row[0] == context)
-         has_opsize = contexts[index][3]
-@@ -1038,7 +1041,23 @@ def emit_batch_primary(suffix):
-     lines.append("static const uint32_t x86BatchRegGroups[][16] = {")
-     for group in indexed or [[0] * 16]:
-         lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
--    return "\n".join(lines + ["};"])
-+    lines += ["};", "#ifdef CAPSTONE_PE32_SECONDARY_SCAN"]
-+    indexed.clear()
-+    for name, context, secondary in (
-+        ("x86Batch32Secondary", "X86_TERMINAL_32", True),
-+        ("x86Batch32OpSizeSecondary", "X86_TERMINAL_32_OPSIZE", True),
-+        ("x86Batch32F2Secondary", "X86_BATCH_32_F2", True),
-+        ("x86Batch32F3Secondary", "X86_BATCH_32_F3", True),
-+    ):
-+        direct = opcode_plans(context, secondary)
-+        lines.append(f"static const uint32_t {name}[256] X86_PE32_SCAN_DATA = {{")
-+        for start in range(0, 256, 8):
-+            lines.append("\t" + ", ".join(f"0x{v:08x}u" for v in direct[start:start+8]) + ",")
-+        lines.append("};")
-+    lines.append("static const uint32_t x86Batch32LegacyGroups[][16] X86_PE32_SCAN_DATA = {")
-+    for group in indexed or [[0] * 16]:
-+        lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
-+    return "\n".join(lines + ["};", "#endif"])
- 
- 
- def emit_terminal(suffix):
