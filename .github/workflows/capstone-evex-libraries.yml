@@ -1,7 +1,7 @@
-name: Validate end-placed x86 permissions with the original static archive, real PE32 and foreign backend controls
+name: Validate a single AT&T formatting and detail route for packed PE32 SSE2 and AVX2 operands
 on:
   push:
-    branches: [codex/bss-tail-pe32]
+    branches: [codex/scalar-att-native]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: bss-tail-pe32-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: scalar-att-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
