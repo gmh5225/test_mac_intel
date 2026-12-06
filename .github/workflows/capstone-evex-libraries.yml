@@ -1,7 +1,7 @@
-name: Verify private PE32 SIMD detail with the public AT&T formatter section restored
+name: Isolate page placement from the public iterator dispatch on native hosts
 on:
   push:
-    branches: [codex/restored-att-formatter-native]
+    branches: [codex/native-cached-public-att-cold-tail]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: restored-att-formatter-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-cached-public-att-cold-tail-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
