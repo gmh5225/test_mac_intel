@@ -188,6 +188,18 @@ int main(void)
                 assert len(diag)==4 and diag[2] in (1,2) and diag[0]==316*diag[2],(shape,diag)
                 vex['fixed' if priv else 'public']=diag
             rows[shape]=dict(vex=vex,byte=native_byte,states=states,darwin=darwin,archive=image,table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+        if linux and host=='x86_64' and profile=='clang':
+            adapter=w/'mixed-scan-adapter'
+            run('cmake','-G','Ninja','-S',src,'-B',adapter,*cache,
+                '-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF',
+                '-DCAPSTONE_X86_SCAN_ADAPTER=ON',
+                *['-DCAPSTONE_'+arch+'_SUPPORT=ON' for arch in ('X86','ARM','AARCH64','MIPS','PPC','RISCV')])
+            run('cmake','--build',adapter,'--parallel','4','--target','capstone_static')
+            adapterlib=adapter/'libcapstone.a'
+            assert 'X86BatchScan.c.o' in get('ar','t',adapterlib).splitlines()
+            obj=sp.check_output(['ar','p',adapterlib,'X86BatchScan.c.o'])
+            assert b'__wrap_X86_scanNativeBatch' not in obj
+            save('adapter-'+tag,dict(archive=sha(adapterlib.read_bytes()),scan=sha(obj)))
         if tag=='isolated':
             test=w/'mixed-static'
             run('cmake','-S',src,'-B',test,'-DCAPSTONE_BUILD_CSTEST=ON')

@@ -8,10 +8,10 @@
       "sha256": "058ca91a8d77df12de7a5a26581a36b243d1a6e389044e89da02d09619911b68"
     },
     "isolated": {
-      "tree": "6e34ae18dcba1e9bbbcb5c90e1bf57930388e337",
-      "commit": "e36812181047eadcbc0e83be891e460d281c18b0",
+      "tree": "aa9e6c282ebb36e8aefa708cab637b2bbc296529",
+      "commit": "2430c8362c8a5726c0ac61b308d0a79e6ec371ff",
       "from_tree": "999651fb2f0f1dcb2d1edcead648dc4cc3fc6eac",
-      "sha256": "22e5a09a04573ed05bda042f13383aa3e50f1fd5181811f935f055c8cb1cac0b"
+      "sha256": "8dc3aab3df933f524bdf839b4c9d33d0f89281f3b9e90a111ce55e180622050e"
     }
   },
   "oracle": {
