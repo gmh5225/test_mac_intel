@@ -18,7 +18,7 @@ def load(path):
                                       sec.data() if sec['sh_type'] != 'SHT_NOBITS' else b'')
         table = elf.get_section_by_name('.symtab')
         names = {s.name:s['st_value'] for s in table.iter_symbols() if
-                 s.name.startswith('__wrap_X86_') or s.name in ('RISCV_appendRegister','X86_decodeATT32Record','X86_get_insn_id','X86_postprinter','X86_option','X86_disasmIter32','X86_scanNativeBatch')}
+                 s.name.startswith('__wrap_X86_') or s.name in ('RISCV_appendRegister','X86_decodeATT32Record','X86_get_insn_id','X86_postprinter','X86_option','X86_disasmIter32')}
         rels = {}
         for sec in elf.iter_sections():
             if not isinstance(sec, RelocationSection) or not sec['sh_info']:

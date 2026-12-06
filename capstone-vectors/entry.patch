@@ -1,431 +1,293 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7b00acf02cc7968a6b88d07f16bf8ad224ca72f6..0d9e2f00d2f673863a8ba26adab8e9675d193818 100644
+index 7b00acf02cc7968a6b88d07f16bf8ad224ca72f6..b67f6b3275dd8965432a48784a6f9c50e44cca3b 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1414,6 +1414,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_option>>"
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_postprinter>>"
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:-T,${access_layout}>>")
-+        set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_PE32_SECONDARY_SCAN>")
-+        target_link_options(capstone_static INTERFACE
-+            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_scanNativeBatch>>")
-         set_property(TARGET capstone_static APPEND PROPERTY INTERFACE_LINK_DEPENDS
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:${access_layout}>>")
-     endif()
-diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
-index c96a6e94d0f399e7553229ff8a48042f9762a2aa..546f2aa47f5b8109ade2ea010abab4559f6b8fa7 100644
---- a/arch/X86/X86BatchScan.c
-+++ b/arch/X86/X86BatchScan.c
-@@ -17,7 +17,11 @@
- #include "X86GenVexPublicPlans.inc"
- #undef X86_DEFINE_VEX2_PUBLIC_PLANS
- #undef X86_DEFINE_VEX3_PUBLIC_PLANS
-+#ifdef CAPSTONE_PE32_SECONDARY_SCAN
-+#define X86_PE32_SCAN_DATA __attribute__((section(".cs_x86_pe32_scan_rodata")))
-+#endif
- #include "X86GenBatchPrimary.inc"
-+#undef X86_PE32_SCAN_DATA
- #include "X86FeatureExtension.h"
- #if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
- 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-@@ -158,6 +162,46 @@ static uint32_t readVex3Plan(const uint8_t *code, size_t size)
- 	return finishVexPlan(code, size, 4, payload, plan);
- }
+@@ -1392,6 +1392,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
  
-+#ifdef CAPSTONE_PE32_SECONDARY_SCAN
-+/* The legacy SSE prefix selects a projected 32-bit 0F map. All
-+ * packed extents start at the secondary opcode, as in the 64-bit reader. */
-+static inline uint32_t readSecondary32(const uint8_t *code, size_t size)
-+{
-+	const uint32_t *plans;
-+	unsigned offset;
-+	const unsigned lead = code[0];
+         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++            set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
++            target_sources(capstone_x86_native PRIVATE
++                "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>")
+             set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
+             target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
+diff --git a/arch/X86/X86ATTPlainEvexOutput.c b/arch/X86/X86ATTPlainEvexOutput.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..316ee1749ffebcc931bb69b26e35e2157f5ef383
+--- /dev/null
++++ b/arch/X86/X86ATTPlainEvexOutput.c
+@@ -0,0 +1,99 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
 +
-+	if (lead == 0x0f) {
-+		offset = 1;
-+		plans = x86Batch32Secondary;
-+	} else {
-+		if (size < 3 || code[1] != 0x0f)
-+			return 0;
-+		offset = 2;
-+		if (lead == 0x66)
-+			plans = x86Batch32OpSizeSecondary;
-+		else if (lead == 0xf2)
-+			plans = x86Batch32F2Secondary;
-+		else if (lead == 0xf3)
-+			plans = x86Batch32F3Secondary;
-+		else
-+			return 0;
++#ifdef CAPSTONE_HAS_X86
++#include "../../cs_priv.h"
++#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE)
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section text = ".cs_x86_att_evex_text" rodata = \
++	".cs_x86_att_evex_rodata"
++#endif
++#include "X86OutputOptions.h"
++#include "X86SimpleOutput.h"
++#include "X86VectorRegisterWriter.h"
++#include "X86UnsignedImmediate.h"
++
++static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
++				      uint16_t *length,
++				      const struct VectorOutputRow *row,
++				      unsigned width, unsigned rex,
++				      const unsigned *regs, unsigned count)
++{
++	const unsigned extent = 6 + row->immediate;
++	insn->id = row->id;
++	*length = insn->size = (uint16_t)extent;
++	memcpy(insn->bytes, code, extent);
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++
++	char *out = insn->op_str;
++	if (row->immediate) {
++		*out++ = '$';
++		out = writeUnsignedImmediate(out, code[6]);
++		memcpy(out, ", ", 2);
++		out += 2;
 +	}
-+	if (size <= offset)
-+		return 0;
-+	unsigned plan = plans[code[offset]];
-+	if (plan & X86_BATCH_REG_GROUP) {
-+		if (size <= offset + 1)
-+			return 0;
-+		const unsigned mr = code[offset + 1];
-+		plan = x86Batch32LegacyGroups[plan & ~X86_BATCH_REG_GROUP]
-+					    [((mr >> 3) & 7) + (mr >= 0xc0 ? 8 : 0)];
++	for (unsigned i = count; i > 0; --i) {
++		*out++ = '%';
++		out = writeVectorRegister(out, width, regs[i - 1]);
++		if (i > 1) {
++			memcpy(out, ", ", 2);
++			out += 2;
++		}
 +	}
-+	const uint32_t word = plan ? readPrimary(code + offset, size - offset, plan) : 0;
-+	return word ? word + offset : 0;
++	if (insn->detail) {
++		cs_detail *d = insn->detail;
++		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++		d->groups_count = row->group_count;
++		memcpy(d->groups, row->groups, sizeof(row->groups));
++		cs_x86 *x86 = &d->x86;
++		memcpy(x86->opcode, code, sizeof(x86->opcode));
++		x86->addr_size = 8;
++		x86->rex = (uint8_t)rex;
++		x86->modrm = code[5];
++		x86->encoding.modrm_offset = 5;
++		x86->op_count = (uint8_t)(count + row->immediate);
++		if (row->immediate) {
++			x86->encoding.imm_offset = 6;
++			x86->encoding.imm_size = 1;
++			x86->operands[0].type = X86_OP_IMM;
++			x86->operands[0].imm = code[6];
++			x86->operands[0].size = 1;
++			x86->operands[0].access = (cs_ac_type)row->access[count];
++		}
++		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
++		for (unsigned i = 0; i < count; ++i) {
++			const unsigned src = count - 1 - i;
++			cs_x86_op *operand = &x86->operands[i + row->immediate];
++			operand->type = X86_OP_REG;
++			operand->reg = (x86_reg)(bases[width] + regs[src]);
++			operand->size = (uint8_t)(16u << width);
++			operand->access = (cs_ac_type)row->access[src];
++		}
++	}
++	return true;
++}
++
++#define X86_PLAIN_EVEX_ATT
++#define X86_PLAIN_EVEX_UNSUPPORTED(handle, insn) \
++	((handle)->syntax != CS_OPT_SYNTAX_ATT || (handle)->mode != CS_MODE_64 || \
++	 (handle)->no_text || (handle)->imm_unsigned || (handle)->mnem_list || \
++	 (handle)->doing_mem || (handle)->disasm != X86_getInstruction || \
++	 (handle)->insn_id != X86_get_insn_id || (handle)->printer != X86_ATT_printInst || \
++	 (handle)->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf || \
++	 ((insn)->detail && !((handle)->detail_opt & CS_OPT_ON)))
++#include "X86PlainEvexRegisterImpl.h"
++#undef X86_PLAIN_EVEX_UNSUPPORTED
++#undef X86_PLAIN_EVEX_ATT
++
++#define CS_DECODE_TRY_OUTPUT tryATTEvexRegister
++#include "../../cs_disasm_internal.h"
++
++CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
++					   size_t *size, uint64_t *address, cs_insn *insn)
++{
++	return cs_disasm_iter_core(handle, code, size, address, insn);
 +}
 +#endif
++#endif
+diff --git a/arch/X86/X86PlainEvexOutput.c b/arch/X86/X86PlainEvexOutput.c
+index ea2ae0e899d0722478081d1d574f9a3667a60e68..5761cfd2a126b668ec79dea63e1a9199550d9541 100644
+--- a/arch/X86/X86PlainEvexOutput.c
++++ b/arch/X86/X86PlainEvexOutput.c
+@@ -15,49 +15,9 @@
+ #include "X86SimpleOutput.h"
+ #include "X86VectorRegisterOutput.h"
+ 
+-enum EvexRegisterOrder {
+-	EVEX_REGISTERS_THREE,
+-	EVEX_REGISTERS_PAIR,
+-	EVEX_REGISTERS_REVERSED
+-};
+-struct EvexRegisterOutput {
+-	struct VectorOutputRow instruction;
+-	uint8_t order;
+-};
+-#include "X86GenPlainEvexRegisterOutput.inc"
+-
+-/* The caller identified six bytes with an EVEX prefix and register ModR/M. */
+-bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
+-				 size_t size, cs_insn *insn,
+-				 uint16_t *insn_size)
+-{
+-	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
+-	const unsigned ll = p2 >> 5;
+-	if (map < 1 || map > 3 || !(flags & 4) || (p2 & 0x97) || ll >= 3)
+-		return false;
+-	const unsigned prefix = plain_evex_opcodes[map - 1][code[4]];
+-	const unsigned w = flags >> 7;
+-	const unsigned row =
+-		plain_evex_prefixes[prefix][(w * 4 + (flags & 3)) * 3 + ll];
+-	if (!row)
+-		return false;
+-	const struct EvexRegisterOutput *record = &plain_evex_rows[row - 1];
+-	const bool pair = record->order != EVEX_REGISTERS_THREE;
+-	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
+-	if ((record->instruction.immediate && size < 7) || (pair && src != 0) ||
+-	    X86_OUTPUT_UNSUPPORTED(handle, false))
+-		return false;
+-	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
+-	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
+-			     (~(unsigned)code[1] & 16);
+-	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
+-	const bool reversed = record->order == EVEX_REGISTERS_REVERSED;
+-	const unsigned regs[] = { reversed ? rm : reg,
+-				  reversed ? reg : (pair ? rm : src), rm };
+-	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
+-				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
+-				    pair ? 2 : 3);
+-}
++#define X86_PLAIN_EVEX_UNSUPPORTED(handle, insn) X86_OUTPUT_UNSUPPORTED(handle, false)
++#include "X86PlainEvexRegisterImpl.h"
++#undef X86_PLAIN_EVEX_UNSUPPORTED
+ 
+ #include "X86GenEvexRipMemory.inc"
+ 
+diff --git a/arch/X86/X86PlainEvexRegisterImpl.h b/arch/X86/X86PlainEvexRegisterImpl.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..93af7eefb8be4efc5ff072a04cc7f956ad1e1785
+--- /dev/null
++++ b/arch/X86/X86PlainEvexRegisterImpl.h
+@@ -0,0 +1,65 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
 +
- static uint32_t readFirst32(const uint8_t *code, size_t size)
- {
- 	const unsigned plan = x86Batch32Primary[code[0]];
-@@ -273,8 +317,14 @@ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size
- {
- 	if (mode == CS_MODE_64)
- 		return readFirst64(code, size);
--	if (mode == CS_MODE_32)
-+	if (mode == CS_MODE_32) {
-+#if defined(CAPSTONE_PE32_SECONDARY_SCAN) && defined(X86_SECONDARY_SCAN_PROOF)
-+		const uint32_t word = readFirst32(code, size);
-+		return word ? word : readSecondary32(code, size);
++#ifndef CAPSTONE_X86_PLAIN_EVEX_REGISTER_IMPL_H
++#define CAPSTONE_X86_PLAIN_EVEX_REGISTER_IMPL_H
++
++enum EvexRegisterOrder {
++	EVEX_REGISTERS_THREE,
++	EVEX_REGISTERS_PAIR,
++	EVEX_REGISTERS_REVERSED
++};
++struct EvexRegisterOutput {
++	struct VectorOutputRow instruction;
++	uint8_t order;
++};
++#include "X86GenPlainEvexRegisterOutput.inc"
++
++/* The caller identified six bytes with an EVEX prefix and register ModR/M. */
++#ifdef X86_PLAIN_EVEX_ATT
++static bool tryATTEvexRegister(
 +#else
- 		return readFirst32(code, size);
++bool X86_writePlainEvexRegisters(
 +#endif
-+	}
- 	return 0;
- }
- #endif
-@@ -282,7 +332,7 @@ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size
- CS_DECODE_INLINE X86ScanBatchResult scanBatch(csh ud, const uint8_t *code,
- 					      size_t size, uint64_t address,
- 					      uint32_t *output, size_t capacity,
--					      bool wide)
-+					      bool wide, bool secondary32)
- {
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
- 	X86ScanBatchResult batch = { 0, 0 };
-@@ -291,6 +341,12 @@ CS_DECODE_INLINE X86ScanBatchResult scanBatch(csh ud, const uint8_t *code,
- 	while (batch.count < capacity && size) {
- 		uint32_t packed = wide ? readFirst64(code, size) :
- 					 readFirst32(code, size);
-+#ifdef CAPSTONE_PE32_SECONDARY_SCAN
-+		if (secondary32 && !packed)
-+			packed = readSecondary32(code, size);
++cs_struct *handle, const uint8_t *code,
++				 size_t size, cs_insn *insn,
++				 uint16_t *insn_size)
++{
++#ifdef X86_PLAIN_EVEX_ATT
++	if (size < 6 || code[0] != 0x62 || code[5] < 0xc0)
++		return false;
++#endif
++	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
++	const unsigned ll = p2 >> 5;
++	if (map < 1 || map > 3 || !(flags & 4) || (p2 & 0x97) || ll >= 3)
++		return false;
++	const unsigned prefix = plain_evex_opcodes[map - 1][code[4]];
++	const unsigned w = flags >> 7;
++	const unsigned row =
++		plain_evex_prefixes[prefix][(w * 4 + (flags & 3)) * 3 + ll];
++	if (!row)
++		return false;
++	const struct EvexRegisterOutput *record = &plain_evex_rows[row - 1];
++	const bool pair = record->order != EVEX_REGISTERS_THREE;
++	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
++	if ((record->instruction.immediate && size < 7) || (pair && src != 0) ||
++	    X86_PLAIN_EVEX_UNSUPPORTED(handle, insn))
++		return false;
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
++	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
++			     (~(unsigned)code[1] & 16);
++	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
++	const bool reversed = record->order == EVEX_REGISTERS_REVERSED;
++	const unsigned regs[] = { reversed ? rm : reg,
++				  reversed ? reg : (pair ? rm : src), rm };
++#ifdef X86_PLAIN_EVEX_ATT
++	return writeATTPlainEvexRegister(code, insn, insn_size, &record->instruction,
++					 ll, 0x40 | (w << 3) | rxb, regs, pair ? 2 : 3);
 +#else
-+		(void)secondary32;
++	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
++				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
++				    pair ? 2 : 3);
 +#endif
- 		if (!packed) {
- #ifdef X86_BATCH_FALLBACK_ADDRESS
- 			insn.address = address + batch.bytes;
-@@ -329,7 +385,7 @@ static X86ScanBatchResult scanBatch32(csh ud, const uint8_t *code, size_t size,
- 				      uint64_t address, uint32_t *output,
- 				      size_t capacity)
- {
--	return scanBatch(ud, code, size, address, output, capacity, false);
-+	return scanBatch(ud, code, size, address, output, capacity, false, false);
- }
- 
- /* The width is constant throughout this loop. */
-@@ -344,7 +400,17 @@ static X86ScanBatchResult scanBatch64(csh ud, const uint8_t *code, size_t size,
- 				      uint64_t address, uint32_t *output,
- 				      size_t capacity)
- {
--	return scanBatch(ud, code, size, address, output, capacity, true);
-+	return scanBatch(ud, code, size, address, output, capacity, true, false);
 +}
++
 +#endif
-+
-+#if !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_X86_SCAN_ADAPTER)
-+static inline bool canScanNativeBatch(cs_struct *handle, const uint8_t *code,
-+				       size_t size, uint32_t *output, size_t capacity)
-+{
-+	return handle && use_x86_scan(handle) && !handle->skipdata && code &&
-+	       output && capacity && size && handle->insn_id == X86_get_insn_id &&
-+	       handle->disasm == X86_getInstruction;
- }
- #endif
- 
-@@ -355,9 +421,7 @@ X86ScanBatchResult X86_scanNativeBatch(csh ud, const uint8_t *code, size_t size,
- {
- #if !defined(CAPSTONE_X86_REDUCE) && !defined(CAPSTONE_X86_SCAN_ADAPTER)
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
--	if (handle && use_x86_scan(handle) && !handle->skipdata && code &&
--	    output && capacity && size && handle->insn_id == X86_get_insn_id &&
--	    handle->disasm == X86_getInstruction) {
-+	if (canScanNativeBatch(handle, code, size, output, capacity)) {
- 		if (handle->mode == CS_MODE_32)
- 			return scanBatch32(ud, code, size, address, output,
- 					   capacity);
-@@ -368,4 +432,23 @@ X86ScanBatchResult X86_scanNativeBatch(csh ud, const uint8_t *code, size_t size,
- #endif
- 	return X86_scanBatch(ud, code, size, address, output, capacity);
- }
-+
-+#if defined(CAPSTONE_PE32_SECONDARY_SCAN) && !defined(X86_SECONDARY_SCAN_PROOF)
-+
-+/* Keep the original batch loop addresses for the other consumers. The
-+ * mixed static link selects the extended scanner once per valid PE32 batch. */
-+CAPSTONE_INTERNAL __attribute__((section(".cs_x86_pe32_scan_text")))
-+X86ScanBatchResult __wrap_X86_scanNativeBatch(csh ud, const uint8_t *code,
-+					     size_t size, uint64_t address,
-+					     uint32_t *output, size_t capacity)
-+{
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	if (canScanNativeBatch(handle, code, size, output, capacity) &&
-+	    handle->mode == CS_MODE_32)
-+		return scanBatch(ud, code, size, address, output, capacity, false, true);
-+
-+	return X86_scanNativeBatch(ud, code, size, address, output, capacity);
-+}
-+#endif
-+
- #endif
-diff --git a/arch/X86/X86GenBatchPrimary.inc b/arch/X86/X86GenBatchPrimary.inc
-index 2349b148602b211348137a301213ef66816be120..95df0a053c5c5f3e1bc1eb2ae9e79e9fab62c97b 100644
---- a/arch/X86/X86GenBatchPrimary.inc
-+++ b/arch/X86/X86GenBatchPrimary.inc
-@@ -443,4 +443,184 @@ static const uint32_t x86BatchRegGroups[][16] = {
- 	{ 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x00000000u, 0x00027412u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
- 	{ 0x0000d512u, 0x0000d312u, 0x00014712u, 0x0002c312u, 0x00025e12u, 0x0005e312u, 0x00004b12u, 0x00004712u, 0x00026b12u, 0x00026c12u, 0x0005c912u, 0x0005ca12u, 0x00025e12u, 0x0000e812u, 0x0002ed12u, 0x00000000u },
- };
-+#ifdef CAPSTONE_PE32_SECONDARY_SCAN
-+static const uint32_t x86Batch32Secondary[256] X86_PE32_SCAN_DATA = {
-+	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002db01u,
-+	0x0000f201u, 0x0005c701u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x80000000u, 0x0000b201u, 0x00000000u,
-+	0x0001ef12u, 0x0001ef12u, 0x80000001u, 0x80000002u, 0x0002f212u, 0x0002f012u, 0x80000003u, 0x80000004u,
-+	0x80000005u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x80000006u, 0x80000007u, 0x80000007u, 0x0001fe12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x0001cf12u, 0x0001cf12u, 0x00017312u, 0x80000008u, 0x00017612u, 0x00017412u, 0x0002e412u, 0x00007512u,
-+	0x0005cb01u, 0x00027501u, 0x00026d01u, 0x00027001u, 0x0002d801u, 0x0002d901u, 0x00000000u, 0x0000d901u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00006512u, 0x00006012u, 0x00005212u, 0x00005112u, 0x00005612u, 0x00005e12u, 0x00005312u, 0x00005012u,
-+	0x00006812u, 0x00006412u, 0x00006612u, 0x00006112u, 0x00005a12u, 0x00005912u, 0x00005b12u, 0x00005812u,
-+	0x80000009u, 0x0002ba12u, 0x00028312u, 0x00026812u, 0x00001d12u, 0x00001b12u, 0x00020212u, 0x0005e112u,
-+	0x00000a12u, 0x0001f412u, 0x00008312u, 0x00007f12u, 0x0002cd12u, 0x00016e12u, 0x00009612u, 0x00016912u,
-+	0x0001c512u, 0x0001c712u, 0x0001c612u, 0x00018212u, 0x00019412u, 0x00019612u, 0x00019512u, 0x00018312u,
-+	0x0001c212u, 0x0001c412u, 0x0001c312u, 0x00018112u, 0x00000000u, 0x00000000u, 0x00017912u, 0x00017a12u,
-+	0x0001ae13u, 0x8000000au, 0x8000000bu, 0x8000000cu, 0x00019112u, 0x00019312u, 0x00019212u, 0x00017701u,
-+	0x00041f12u, 0x00042712u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00017912u, 0x00017a12u,
-+	0x00010d05u, 0x00010a05u, 0x00010105u, 0x0000fe05u, 0x00010405u, 0x00010905u, 0x00010005u, 0x0000ff05u,
-+	0x00011005u, 0x00010c05u, 0x00010e05u, 0x00010b05u, 0x00010805u, 0x00010505u, 0x00010705u, 0x00010605u,
-+	0x00029e12u, 0x00029b12u, 0x00029412u, 0x00029112u, 0x00029512u, 0x00029a12u, 0x00029312u, 0x00029212u,
-+	0x0002a112u, 0x00029d12u, 0x00029f12u, 0x00029c12u, 0x00029912u, 0x00029612u, 0x00029812u, 0x00029712u,
-+	0x00026101u, 0x00024901u, 0x00007b01u, 0x00003912u, 0x00000000u, 0x0002ac12u, 0x00000000u, 0x00000000u,
-+	0x00026101u, 0x00024901u, 0x00028201u, 0x00003c12u, 0x00000000u, 0x0002af12u, 0x8000000du, 0x0000e412u,
-+	0x00007212u, 0x00007212u, 0x8000000eu, 0x00003b12u, 0x8000000fu, 0x80000010u, 0x0001f012u, 0x0001f012u,
-+	0x00000000u, 0x00000000u, 0x80000011u, 0x00003a12u, 0x00003612u, 0x00003712u, 0x0001ec12u, 0x0001ec12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x80000012u, 0x00019e13u, 0x80000013u, 0x0002b213u, 0x00000000u,
-+	0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u,
-+	0x00000000u, 0x0001b912u, 0x0001b712u, 0x0001b812u, 0x00018612u, 0x0001a912u, 0x00000000u, 0x80000014u,
-+	0x0001bf12u, 0x0001c012u, 0x0001a412u, 0x00018e12u, 0x00018912u, 0x00018a12u, 0x0001a212u, 0x00018d12u,
-+	0x00018f12u, 0x0001b612u, 0x0001b512u, 0x00019012u, 0x0001a712u, 0x0001a812u, 0x00000000u, 0x80000015u,
-+	0x0001bd12u, 0x0001be12u, 0x0001a312u, 0x0001ab12u, 0x00018712u, 0x00018812u, 0x0001a112u, 0x0001c812u,
-+	0x00000000u, 0x0001b412u, 0x0001b212u, 0x0001b312u, 0x0001aa12u, 0x0001a012u, 0x0001ac12u, 0x80000016u,
-+	0x0001ba12u, 0x0001c112u, 0x0001bb12u, 0x0001bc12u, 0x00018412u, 0x00018b12u, 0x00018512u, 0x0002ea01u,
-+};
-+static const uint32_t x86Batch32OpSizeSecondary[256] X86_PE32_SCAN_DATA = {
-+	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002db01u,
-+	0x0000f201u, 0x0005c701u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x80000000u, 0x0000b201u, 0x00000000u,
-+	0x0001ee12u, 0x0001ee12u, 0x80000017u, 0x80000017u, 0x0002f112u, 0x0002ef12u, 0x80000018u, 0x80000018u,
-+	0x80000005u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x80000007u, 0x80000007u, 0x80000007u, 0x0001fe12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x0001ce12u, 0x0001ce12u, 0x00017212u, 0x80000019u, 0x00017512u, 0x00017112u, 0x0002e312u, 0x00007412u,
-+	0x0005cb01u, 0x00027501u, 0x00026d01u, 0x00027001u, 0x0002d801u, 0x0002d901u, 0x00000000u, 0x0000d901u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00006512u, 0x00006012u, 0x00005212u, 0x00005112u, 0x00005612u, 0x00005e12u, 0x00005312u, 0x00005012u,
-+	0x00006812u, 0x00006412u, 0x00006612u, 0x00006112u, 0x00005a12u, 0x00005912u, 0x00005b12u, 0x00005812u,
-+	0x8000001au, 0x0002b912u, 0x00000000u, 0x00000000u, 0x00001c12u, 0x00001a12u, 0x00020112u, 0x0005e012u,
-+	0x00000912u, 0x0001f312u, 0x00008112u, 0x00008212u, 0x0002cc12u, 0x00016d12u, 0x00009512u, 0x00016812u,
-+	0x0001c512u, 0x0001c712u, 0x0001c612u, 0x00018212u, 0x00019412u, 0x00019612u, 0x00019512u, 0x00018312u,
-+	0x0001c212u, 0x0001c412u, 0x0001c312u, 0x00018112u, 0x00026012u, 0x00025f12u, 0x00017912u, 0x0001d412u,
-+	0x00025713u, 0x8000000au, 0x8000000bu, 0x8000001bu, 0x00019112u, 0x00019312u, 0x00019212u, 0x00000000u,
-+	0x00000000u, 0x8000001cu, 0x00000000u, 0x00000000u, 0x0000dd12u, 0x0000e012u, 0x00017912u, 0x0001d412u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00029e12u, 0x00029b12u, 0x00029412u, 0x00029112u, 0x00029512u, 0x00029a12u, 0x00029312u, 0x00029212u,
-+	0x0002a112u, 0x00029d12u, 0x00029f12u, 0x00029c12u, 0x00029912u, 0x00029612u, 0x00029812u, 0x00029712u,
-+	0x00026101u, 0x00024901u, 0x00007b01u, 0x00003912u, 0x00000000u, 0x0002ac12u, 0x00000000u, 0x00000000u,
-+	0x00026101u, 0x00024901u, 0x00028201u, 0x00003c12u, 0x00000000u, 0x0002af12u, 0x00000000u, 0x0000e412u,
-+	0x00007212u, 0x00007212u, 0x8000000eu, 0x00003b12u, 0x8000000fu, 0x80000010u, 0x0001f012u, 0x0001f012u,
-+	0x00000000u, 0x00000000u, 0x80000011u, 0x00003a12u, 0x00003612u, 0x00003712u, 0x0001ec12u, 0x0001ec12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00019e13u, 0x80000013u, 0x0002b113u, 0x00000000u,
-+	0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u,
-+	0x00000d12u, 0x0001b912u, 0x0001b712u, 0x0001b812u, 0x00018612u, 0x0001a912u, 0x00017a12u, 0x80000014u,
-+	0x0001bf12u, 0x0001c012u, 0x0001a412u, 0x00018e12u, 0x00018912u, 0x00018a12u, 0x0001a212u, 0x00018d12u,
-+	0x00018f12u, 0x0001b612u, 0x0001b512u, 0x00019012u, 0x0001a712u, 0x0001a812u, 0x00008a12u, 0x8000001du,
-+	0x0001bd12u, 0x0001be12u, 0x0001a312u, 0x0001ab12u, 0x00018712u, 0x00018812u, 0x0001a112u, 0x0001c812u,
-+	0x00000000u, 0x0001b412u, 0x0001b212u, 0x0001b312u, 0x0001aa12u, 0x0001a012u, 0x0001ac12u, 0x8000001eu,
-+	0x0001ba12u, 0x0001c112u, 0x0001bb12u, 0x0001bc12u, 0x00018412u, 0x00018b12u, 0x00018512u, 0x0002ea01u,
-+};
-+static const uint32_t x86Batch32F2Secondary[256] X86_PE32_SCAN_DATA = {
-+	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002db01u,
-+	0x0000f201u, 0x0005c701u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x80000000u, 0x0000b201u, 0x00000000u,
-+	0x0001e612u, 0x0001e612u, 0x0001d112u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x80000005u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x80000006u, 0x80000007u, 0x80000007u, 0x0001fe12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00008612u, 0x8000001fu, 0x00008c12u, 0x00008412u, 0x00000000u, 0x00000000u,
-+	0x0005cb01u, 0x00027501u, 0x00026d01u, 0x00027001u, 0x0002d801u, 0x0002d901u, 0x00000000u, 0x0000d901u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00006512u, 0x00006012u, 0x00005212u, 0x00005112u, 0x00005612u, 0x00005e12u, 0x00005312u, 0x00005012u,
-+	0x00006812u, 0x00006412u, 0x00006612u, 0x00006112u, 0x00005a12u, 0x00005912u, 0x00005b12u, 0x00005812u,
-+	0x00000000u, 0x0002bb12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000b12u, 0x0001f512u, 0x00008512u, 0x00000000u, 0x0002d112u, 0x00016f12u, 0x00009a12u, 0x00016a12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00025913u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x80000020u, 0x00000000u, 0x00000000u, 0x0000de12u, 0x0000e112u, 0x00000000u, 0x00000000u,
-+	0x00010d05u, 0x00010a05u, 0x00010105u, 0x0000fe05u, 0x00010405u, 0x00010905u, 0x00010005u, 0x0000ff05u,
-+	0x00011005u, 0x00010c05u, 0x00010e05u, 0x00010b05u, 0x00010805u, 0x00010505u, 0x00010705u, 0x00010605u,
-+	0x00029e12u, 0x00029b12u, 0x00029412u, 0x00029112u, 0x00029512u, 0x00029a12u, 0x00029312u, 0x00029212u,
-+	0x0002a112u, 0x00029d12u, 0x00029f12u, 0x00029c12u, 0x00029912u, 0x00029612u, 0x00029812u, 0x00029712u,
-+	0x00026101u, 0x00024901u, 0x00007b01u, 0x00003912u, 0x00000000u, 0x0002ac12u, 0x00000000u, 0x00000000u,
-+	0x00026101u, 0x00024901u, 0x00028201u, 0x00003c12u, 0x00000000u, 0x0002af12u, 0x80000021u, 0x0000e412u,
-+	0x00007212u, 0x00007212u, 0x8000000eu, 0x00003b12u, 0x8000000fu, 0x80000010u, 0x0001f012u, 0x0001f012u,
-+	0x00000000u, 0x00000000u, 0x80000011u, 0x00003a12u, 0x00000000u, 0x00000000u, 0x0001ec12u, 0x0001ec12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u,
-+	0x00000e12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x80000022u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00008012u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x80000023u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0002ea01u,
-+};
-+static const uint32_t x86Batch32F3Secondary[256] X86_PE32_SCAN_DATA = {
-+	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002db01u,
-+	0x0000f201u, 0x0005c801u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x80000000u, 0x0000b201u, 0x00000000u,
-+	0x0001ea12u, 0x0001ea12u, 0x0001e812u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001e712u, 0x00000000u,
-+	0x80000005u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x80000006u, 0x80000007u, 0x80000024u, 0x0001fe12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00008712u, 0x80000025u, 0x00008d12u, 0x00008912u, 0x00000000u, 0x00000000u,
-+	0x0005cb01u, 0x00027501u, 0x00026d01u, 0x00027001u, 0x0002d801u, 0x0002d901u, 0x00000000u, 0x0000d901u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00006512u, 0x00006012u, 0x00005212u, 0x00005112u, 0x00005612u, 0x00005e12u, 0x00005312u, 0x00005012u,
-+	0x00006812u, 0x00006412u, 0x00006612u, 0x00006112u, 0x00005a12u, 0x00005912u, 0x00005b12u, 0x00005812u,
-+	0x00000000u, 0x0002bc12u, 0x00028412u, 0x00026912u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000c12u, 0x0001f612u, 0x00008812u, 0x00008b12u, 0x0002d212u, 0x00017012u, 0x00009b12u, 0x00016b12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001d512u,
-+	0x00025813u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00017a12u, 0x0001d512u,
-+	0x00010d05u, 0x00010a05u, 0x00010105u, 0x0000fe05u, 0x00010405u, 0x00010905u, 0x00010005u, 0x0000ff05u,
-+	0x00011005u, 0x00010c05u, 0x00010e05u, 0x00010b05u, 0x00010805u, 0x00010505u, 0x00010705u, 0x00010605u,
-+	0x00029e12u, 0x00029b12u, 0x00029412u, 0x00029112u, 0x00029512u, 0x00029a12u, 0x00029312u, 0x00029212u,
-+	0x0002a112u, 0x00029d12u, 0x00029f12u, 0x00029c12u, 0x00029912u, 0x00029612u, 0x00029812u, 0x00029712u,
-+	0x00026101u, 0x00024901u, 0x00007b01u, 0x00003912u, 0x00000000u, 0x0002ac12u, 0x00000000u, 0x00000000u,
-+	0x00026101u, 0x00024901u, 0x00028201u, 0x00003c12u, 0x00000000u, 0x0002af12u, 0x80000026u, 0x0000e412u,
-+	0x00007212u, 0x00007212u, 0x8000000eu, 0x00003b12u, 0x8000000fu, 0x80000010u, 0x0001f012u, 0x0001f012u,
-+	0x00024c12u, 0x00000000u, 0x80000011u, 0x00003a12u, 0x0002e112u, 0x00016612u, 0x0001ec12u, 0x0001ec12u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x80000027u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00007e12u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
-+	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0002ea01u,
-+};
-+static const uint32_t x86Batch32LegacyGroups[][16] X86_PE32_SCAN_DATA = {
-+	{ 0x00025012u, 0x00025512u, 0x00025612u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001d612u, 0x0001d612u, 0x0001d612u, 0x0001d612u, 0x0001d612u, 0x0001d612u, 0x0001d612u, 0x0001d612u },
-+	{ 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x0001db12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d912u, 0x0001d912u, 0x0001d912u, 0x0001d912u, 0x0001d912u, 0x0001d912u, 0x0001d912u, 0x0001d912u },
-+	{ 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x0001d812u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00025112u, 0x00025212u, 0x00025312u, 0x00025412u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u },
-+	{ 0x00004612u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001e212u, 0x0001e212u, 0x0001e212u, 0x0001e212u, 0x0001e212u, 0x0001e212u, 0x0001e212u, 0x0001e212u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001dd12u, 0x0001dd12u, 0x0001dd12u, 0x0001dd12u, 0x0001dd12u, 0x0001dd12u, 0x0001dd12u, 0x0001dd12u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001b913u, 0x00000000u, 0x0001b613u, 0x00000000u, 0x0001b413u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001b713u, 0x00000000u, 0x0001b513u, 0x00000000u, 0x0001b213u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001b813u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001b313u, 0x00000000u },
-+	{ 0x0000d412u, 0x0000d212u, 0x00014712u, 0x0002c312u, 0x0005e712u, 0x0005e312u, 0x0005eb12u, 0x00004712u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00016212u, 0x00016212u, 0x00016212u, 0x00016212u, 0x00016212u, 0x00016212u, 0x00016212u, 0x00016212u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00015012u, 0x00015012u, 0x00015012u, 0x00015012u, 0x00015012u, 0x00015012u, 0x00015012u, 0x00015012u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00015212u, 0x00015212u, 0x00015212u, 0x00015212u, 0x00015212u, 0x00015212u, 0x00015212u, 0x00015212u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00003913u, 0x00003c13u, 0x00003b13u, 0x00003a13u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00003913u, 0x00003c13u, 0x00003b13u, 0x00003a13u },
-+	{ 0x0001e012u, 0x0001e012u, 0x0001e012u, 0x0001e012u, 0x0001e012u, 0x0001e012u, 0x0001e012u, 0x0001e012u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00019713u, 0x00019713u, 0x00019713u, 0x00019713u, 0x00019713u, 0x00019713u, 0x00019713u, 0x00019713u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001a512u, 0x0001a512u, 0x0001a512u, 0x0001a512u, 0x0001a512u, 0x0001a512u, 0x0001a512u, 0x0001a512u },
-+	{ 0x00017c12u, 0x00017c12u, 0x00017c12u, 0x00017c12u, 0x00017c12u, 0x00017c12u, 0x00017c12u, 0x00017c12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00017812u, 0x00017812u, 0x00017812u, 0x00017812u, 0x00017812u, 0x00017812u, 0x00017812u, 0x00017812u },
-+	{ 0x0001da12u, 0x0001da12u, 0x0001da12u, 0x0001da12u, 0x0001da12u, 0x0001da12u, 0x0001da12u, 0x0001da12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001d712u, 0x0001d712u, 0x0001d712u, 0x0001d712u, 0x0001d712u, 0x0001d712u, 0x0001d712u, 0x0001d712u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001e112u, 0x0001e112u, 0x0001e112u, 0x0001e112u, 0x0001e112u, 0x0001e112u, 0x0001e112u, 0x0001e112u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001dc12u, 0x0001dc12u, 0x0001dc12u, 0x0001dc12u, 0x0001dc12u, 0x0001dc12u, 0x0001dc12u, 0x0001dc12u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001b813u, 0x00025b13u, 0x00000000u, 0x00000000u, 0x0001b313u, 0x00025a13u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0000a812u, 0x0000a812u, 0x0000a812u, 0x0000a812u, 0x0000a812u, 0x0000a812u, 0x0000a812u, 0x0000a812u },
-+	{ 0x0001df12u, 0x0001df12u, 0x0001df12u, 0x0001df12u, 0x0001df12u, 0x0001df12u, 0x0001df12u, 0x0001df12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00016712u, 0x00016712u, 0x00016712u, 0x00016712u, 0x00016712u, 0x00016712u, 0x00016712u, 0x00016712u },
-+	{ 0x0001e312u, 0x0001e312u, 0x0001e312u, 0x0001e312u, 0x0001e312u, 0x0001e312u, 0x0001e312u, 0x0001e312u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0000eb12u, 0x0000eb12u, 0x0000eb12u, 0x0000eb12u, 0x0000eb12u, 0x0000eb12u, 0x0000eb12u, 0x0000eb12u },
-+	{ 0x0000d412u, 0x0000d212u, 0x00014712u, 0x0002c312u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0002ee12u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00017b12u, 0x00017b12u, 0x00017b12u, 0x00017b12u, 0x00017b12u, 0x00017b12u, 0x00017b12u, 0x00017b12u },
-+	{ 0x00014612u, 0x00014612u, 0x00014612u, 0x00014612u, 0x00014612u, 0x00014612u, 0x00014612u, 0x00014612u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x00000000u, 0x00027312u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0001e412u, 0x0001e412u, 0x0001e412u, 0x0001e412u, 0x0001e412u, 0x0001e412u, 0x0001e412u, 0x0001e412u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
-+	{ 0x0000d412u, 0x0000d212u, 0x00014712u, 0x0002c312u, 0x00025e12u, 0x00000000u, 0x00004b12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00025e12u, 0x0000e712u, 0x0002ed12u, 0x00000000u },
-+	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u },
-+};
-+#endif
- #endif
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index e089424e2b2a4dd1da695ce660c03d9ca7994618..692854a995bd63189e2e481e92430ef472a7c769 100644
+index e089424e2b2a4dd1da695ce660c03d9ca7994618..b93a2b1659d6833ed6c3f99963f5fd0c75ba02e4 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
 @@ -52,5 +52,10 @@ SECTIONS
      *(.cs_x86_att_alu_data)
      *(.cs_x86_att_extra_text)
    }
-+  .cs_x86_pe32_scan :
++  .cs_x86_att_evex :
 +  {
-+    *(.cs_x86_pe32_scan_text)
-+    *(.cs_x86_pe32_scan_rodata)
++    *(.cs_x86_att_evex_text)
++    *(.cs_x86_att_evex_rodata)
 +  }
  }
  INSERT AFTER .bss;
-diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
-index 85412678760b67527135477d685ff36d15aceb04..65eb853e7ec4c21a3c8165b408ed3d99deb6760f 100644
---- a/suite/synctools/x86_operand_specializations.py
-+++ b/suite/synctools/x86_operand_specializations.py
-@@ -936,6 +936,8 @@ def emit_batch_primary(suffix):
-         ("X86_BATCH_64_REXW_F2", 13, False, False),
-         ("X86_BATCH_64_F3", 3, False, False),
-         ("X86_BATCH_64_REXW_F3", 11, False, False),
-+        ("X86_BATCH_32_F2", 4, False, False),
-+        ("X86_BATCH_32_F3", 2, False, False),
-     )
-     groups, terminals, rows, _, _, _ = legacy_terminal_model(
-         suffix, public=True, contexts_to_project=contexts
-@@ -962,7 +964,8 @@ def emit_batch_primary(suffix):
-     group_bit = 1 << 31
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..f8b97d593bf6f77b9959f199b738f6244730af62 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -276,6 +276,10 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
+ #endif
+ #endif
  
-     def opcode_plans(context, secondary):
--        legacy = context == "X86_TERMINAL_32"
-+        legacy = context in ("X86_TERMINAL_32", "X86_TERMINAL_32_OPSIZE",
-+                             "X86_BATCH_32_F2", "X86_BATCH_32_F3")
-         direct = []
-         index = next(i for i, row in enumerate(contexts) if row[0] == context)
-         has_opsize = contexts[index][3]
-@@ -1038,7 +1041,23 @@ def emit_batch_primary(suffix):
-     lines.append("static const uint32_t x86BatchRegGroups[][16] = {")
-     for group in indexed or [[0] * 16]:
-         lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
--    return "\n".join(lines + ["};"])
-+    lines += ["};", "#ifdef CAPSTONE_PE32_SECONDARY_SCAN"]
-+    indexed.clear()
-+    for name, context, secondary in (
-+        ("x86Batch32Secondary", "X86_TERMINAL_32", True),
-+        ("x86Batch32OpSizeSecondary", "X86_TERMINAL_32_OPSIZE", True),
-+        ("x86Batch32F2Secondary", "X86_BATCH_32_F2", True),
-+        ("x86Batch32F3Secondary", "X86_BATCH_32_F3", True),
-+    ):
-+        direct = opcode_plans(context, secondary)
-+        lines.append(f"static const uint32_t {name}[256] X86_PE32_SCAN_DATA = {{")
-+        for start in range(0, 256, 8):
-+            lines.append("\t" + ", ".join(f"0x{v:08x}u" for v in direct[start:start+8]) + ",")
-+        lines.append("};")
-+    lines.append("static const uint32_t x86Batch32LegacyGroups[][16] X86_PE32_SCAN_DATA = {")
-+    for group in indexed or [[0] * 16]:
-+        lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
-+    return "\n".join(lines + ["};", "#endif"])
- 
- 
- def emit_terminal(suffix):
++#ifdef X86_AMD64_ATTEVEX_OUTPUT
++CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
++					   size_t *size, uint64_t *address, cs_insn *insn);
++#endif
+ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+ 					  size_t *size, uint64_t *address,
+ 					  cs_insn *insn)
+@@ -283,8 +287,13 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+ #ifdef CS_DECODE_TRY_OUTPUT
+ 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+ 	if (handle && handle->arch == CS_ARCH_X86 &&
+-	    handle->mode == CS_MODE_64 && !handle->no_text)
++	    handle->mode == CS_MODE_64 && !handle->no_text) {
++#ifdef X86_AMD64_ATTEVEX_OUTPUT
++		if (handle->syntax == CS_OPT_SYNTAX_ATT)
++			return X86_disasmIterATT64(ud, code, size, address, insn);
++#endif
+ 		return cs_disasm_iter_core(ud, code, size, address, insn);
++	}
+ #endif
+ 	return X86_disasmIter32(ud, code, size, address, insn);
+ }
