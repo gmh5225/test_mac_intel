@@ -12,26 +12,22 @@ index 75360b3cecac906dd18833203617d4037d960714..d646c393c7e93b07738d60387ee00ae1
              arch/X86/X86PrinterAccess.c arch/X86/X86PostPrinter.c)
          target_compile_definitions(capstone_x86_printer_access PRIVATE
 diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
-index 4a7b8218ae016f601a0aab679d23a8ed7598caef..eccea40085db01f7b2631c3d1f777dedc7d18513 100644
+index 4a7b8218ae016f601a0aab679d23a8ed7598caef..c882b20d362fb2732400b817aa6deb564141f883 100644
 --- a/arch/X86/X86Disassembler.h
 +++ b/arch/X86/X86Disassembler.h
-@@ -60,6 +60,22 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
+@@ -60,6 +60,18 @@ CAPSTONE_INTERNAL bool X86_tryBatchOutput(cs_struct *handle, const uint8_t *code
  #define CAPSTONE_X86_PUBLIC_FIXED_RECORD
  #endif
  
 +#ifdef CAPSTONE_X86_ATT_CORE_RECORD
 +static inline bool X86_isATT32RecordLead(uint8_t opcode)
 +{
-+#define X86_ATT_LEAD_BIT(value) (UINT32_C(1) << ((value) & 31))
-+	static const uint32_t leads[8] = {
-+		[0x50 >> 5] = UINT32_C(0xffff) << (0x50 & 31),
-+		[0x66 >> 5] = X86_ATT_LEAD_BIT(0x66),
-+		[0x90 >> 5] = X86_ATT_LEAD_BIT(0x90),
-+		[0xc5 >> 5] = X86_ATT_LEAD_BIT(0xc5) | X86_ATT_LEAD_BIT(0xcc),
-+		[0xf3 >> 5] = X86_ATT_LEAD_BIT(0xf3),
-+	};
-+	return (leads[opcode >> 5] & X86_ATT_LEAD_BIT(opcode)) != 0;
-+#undef X86_ATT_LEAD_BIT
++	/* The five exceptional leads have distinct slots after folding bit
++	 * seven into bit zero. 0xff does not match its own slot. */
++	const uint64_t leads = UINT64_C(0xff66ccc5fff390ff);
++	const unsigned slot = ((opcode ^ (opcode >> 7)) & 7) * 8;
++	return ((unsigned)opcode - 0x50 < 16) |
++	       (opcode == (uint8_t)(leads >> slot));
 +}
 +#endif
 +
@@ -494,7 +490,7 @@ index 0000000000000000000000000000000000000000..217bb0dce6d38daa5971b134c7529050
 +	{ 48, { 0, 0, 0, 0, 0, 0 } },
 +};
 diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 6835b29d79a9e06e3005a218ab1bf55f19d41b9f..ba1afa86953cc11b1d747ffc6641ac818ab6fec4 100644
+index 6835b29d79a9e06e3005a218ab1bf55f19d41b9f..c286e81e7f6e077868c7afb856aaf22c22b87dca 100644
 --- a/arch/X86/X86PrinterAccess.c
 +++ b/arch/X86/X86PrinterAccess.c
 @@ -5,7 +5,6 @@
@@ -529,15 +525,15 @@ index 6835b29d79a9e06e3005a218ab1bf55f19d41b9f..ba1afa86953cc11b1d747ffc6641ac81
  #include "X86GenOpcodeAccess.inc"
 -#undef X86_ACCESS_ENTRY
 +#undef CAPSTONE_OPCODE_ACCESS_INDEX_ONLY
-+
-+static inline uint64_t access_row_flags(const struct X86OpcodeAccess *row)
-+{
-+	return x86_access_flags[row->flags];
-+}
  
 -#define X86_ATT_OUTPUT_DATA __attribute__((section(".cs_x86_att_before_riscv")))
 -#define X86_ATT_INDEX_DATA __attribute__((section(".cs_x86_att_index_rodata"), aligned(1)))
 -#define X86_ATT_STRING_DATA __attribute__((section(".cs_x86_att_before_riscv")))
++static inline uint64_t access_row_flags(const struct X86OpcodeAccess *row)
++{
++	return x86_access_flags[row->flags];
++}
++
 +#define X86_ATT_OUTPUT_DATA __attribute__((section(".cs_x86_att_index_rodata"), aligned(2)))
 +#define X86_ATT_INDEX_DATA __attribute__((section(".cs_x86_att_before_riscv"), aligned(1)))
 +#define X86_ATT_STRING_DATA __attribute__((section(".cs_x86_att_before_riscv"), aligned(1)))
@@ -718,7 +714,7 @@ index 6835b29d79a9e06e3005a218ab1bf55f19d41b9f..ba1afa86953cc11b1d747ffc6641ac81
  	const bool stack = lead >= 0x50 && lead <= 0x5f;
  	if (stack || lead == 0x90 || lead == 0xcc) {
  		if (handle->disasm != X86_getInstruction)
-@@ -464,82 +464,159 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -464,82 +464,174 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
  		goto fallback;
  	uint32_t header;
  	memcpy(&header, code, sizeof(header));
@@ -929,11 +925,43 @@ index 6835b29d79a9e06e3005a218ab1bf55f19d41b9f..ba1afa86953cc11b1d747ffc6641ac81
  	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
  }
  }
++
++#ifdef CAPSTONE_X86_ATT_CORE_RECORD
++/* This admission check runs only for the printer selected by the 32-bit
++ * AT&T option handler. The caller continues the general decoder on a miss. */
++CAPSTONE_INTERNAL CS_PRESERVE_MOST
++__attribute__((section(".cs_x86_att_public_guard"), minsize))
++bool X86_tryATT32PublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
++			      cs_insn *insn, uint16_t *length, cs_record_request request)
++{
++	if (!code || !size || handle->no_text || !X86_isATT32RecordLead(code[0]))
++		return false;
++	__attribute__((musttail)) return X86_decodeATT32Record(handle, code, size,
++							      insn, length, request);
++}
++#endif
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index e3d1fc37804585d803d1df8ef9ff179ac2a9dbd2..d65a473e8d43ed826ce1d2bd34cc43dbe5e4e03f 100644
+index e3d1fc37804585d803d1df8ef9ff179ac2a9dbd2..6ec92397f36fffc27f417c579fa101d830f54244 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -8,12 +8,13 @@ SECTIONS
+@@ -1,6 +1,16 @@
+ /* Capstone Disassembly Engine */
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
++/* Place this short x86-only entry after the normal executable code. */
++SECTIONS
++{
++  .cs_x86_att_public_guard :
++  {
++    *(.cs_x86_att_public_guard)
++  }
++}
++INSERT AFTER .fini;
++
+ /* Keep the helper out of the existing backend code and data segments. */
+ SECTIONS
+ {
+@@ -8,12 +18,13 @@ SECTIONS
    {
      *(.cs_x86_operand_access_text)
      *libcapstone_x86_printer_access.a:(.text .text.*)
@@ -995,7 +1023,7 @@ index 7d642d7eb5185b405db9feb01b80a772b1a9dea7..e93d3422782b1280daac8f4094d328ed
  #define CS_DECODE_OUTPUT_MISS decodeOutputMiss32
  #else
 diff --git a/cs.c b/cs.c
-index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..8a48d2d4f53d6f71cb59e86a3350630e3a2264ce 100644
+index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..5c9fcf13aab7681600124c9da42cafc4fbfd6819 100644
 --- a/cs.c
 +++ b/cs.c
 @@ -984,6 +984,14 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
@@ -1006,25 +1034,22 @@ index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..8a48d2d4f53d6f71cb59e86a3350630e
 +CAPSTONE_INTERNAL __attribute__((weak)) void
 +X86_printATT32Vector(MCInst *mi, SStream *stream, void *info);
 +CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
-+X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
++X86_tryATT32PublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
 +		    cs_insn *insn, uint16_t *length, cs_record_request request);
 +#endif
 +
  #ifdef CS_X86_SHARED_ITERATOR
  /* The public iterator uses the same output route until an option changes.
   * The record reader owns operand checks and the iterator owns cursor updates. */
-@@ -1154,6 +1162,16 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -1154,6 +1162,13 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
  	MCInst mci;
  #ifdef CAPSTONE_HAS_X86
  	if (handle->arch == CS_ARCH_X86) {
 +#ifdef CAPSTONE_X86_ATT_CORE_RECORD
 +		if (CS_DECODE_UNLIKELY(request == CS_RECORD_PUBLIC_ITER &&
-+		    handle->mode == CS_MODE_32 && handle->syntax == CS_OPT_SYNTAX_ATT &&
-+		    !handle->no_text && code && size && X86_decodeATT32Record &&
-+		    handle->printer == X86_printATT32Vector &&
-+		    X86_isATT32RecordLead(code[0])) &&
-+		    X86_decodeATT32Record(handle, code, size, insn, insn_size,
-+					  CS_RECORD_TRY_PUBLIC))
++		    handle->printer == X86_printATT32Vector && X86_tryATT32PublicRecord) &&
++		    X86_tryATT32PublicRecord(handle, code, size, insn, insn_size,
++					     CS_RECORD_TRY_PUBLIC))
 +			return true;
 +#endif
  #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && !defined(CS_X86_SHARED_ITERATOR)
