@@ -46,7 +46,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag in expected:
             assert dict(archive=sha(lib),objects=objects)==expected[tag]['ar'],(tag,members[tag])
         else:
-            assert tag=='records' and members[tag]==['X86DisassemblerDecoder.c.o']
+            assert tag in ('entry','records') and members[tag]==['X86Mapping.c.o']
             if platform.machine()=='x86_64':
                 hw=w/'x87-hardware';run('clang','-std=gnu11','-O2','-I',base/'include',base/'tests/unit/x86_x87_environment_hardware.c',lib,'-lm','-o',hw)
                 log=get(hw);assert 'translated=0' in log and '608 x87 CPU memory-boundary/access observations' in log
@@ -55,9 +55,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw
         assert raw==canonical,tag
-        if tag=='entry':
-            unit=w/'generator-check';run('clang','-std=c11','-O2','-DX86_VERIFY_ACCESS_ROWS','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',base/'suite/synctools/x86_access_rows.c',lib,'-lm','-o',unit)
-            assert get(unit)=='15297 163'
+        for check in ('x86_bound_access','x86_exchange_access','x86_encoding_accuracy'):
+            exe=w/check
+            run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',base/'tests/unit'/(check+'.c'),lib,'-lm','-o',exe)
+            run(exe)
         save('opcode-access-'+tag,dict(bytes=len(raw),records=len(raw)//15,sha256=hashlib.sha256(raw).hexdigest()))
         unit=w/'cache-unit';run('clang','-std=c11','-O2','-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',unit);run(unit)
         seq=w/'transitions';run('clang','-O2','-std=c11','-I',base/'include',r/'transitions.c',lib,'-lm','-o',seq)

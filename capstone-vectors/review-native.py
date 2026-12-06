@@ -24,8 +24,8 @@ for h in (p/'native').iterdir():
             assert ar[tag]==prior[tag]['ar']
             assert all(rd(h/('layout-'+a+'-'+tag+'.json'))['file']==digest for a,digest in prior[tag]['programs'].items())
         else:
-            assert tag=='records'
-            assert sorted(k for k,v in ar[tag]['objects'].items() if v!=ar['base']['objects'][k])==['X86DisassemblerDecoder.c.o']
+            assert tag in ('entry','records')
+            assert sorted(k for k,v in ar[tag]['objects'].items() if v!=ar['base']['objects'][k])==['X86Mapping.c.o']
         assert rd(h/('opcode-access-'+tag+'.json'))==rd(h/'opcode-access-base.json')
     q['access']=rd(h/'opcode-access-base.json');assert q['access']['records']==122400
     fees=rd(h/'att-costs.json');assert len(fees)==4
