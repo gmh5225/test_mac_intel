@@ -112,10 +112,11 @@ try:
         assert set(changed)==set(expected[stage]), (stage,changed)
         if platform.machine()=='aarch64':
             assert images[stage]==images['base'],(stage,images)
+        if stage=='shift' and platform.machine()=='x86_64':assert members[-1]=='X86PrinterAccess.c.o' and objects['X86Mapping.c.o']==base_objects['X86Mapping.c.o']
         if stage=='memory':context_objects=objects
         if stage=='shift':
             incremental=sorted(k for k in objects if objects[k]!=context_objects.get(k))
-            assert incremental==(['X86ATTInstPrinter.c.o', 'X86IntelInstPrinter.c.o', 'X86Mapping.c.o'] if platform.machine()=='x86_64' else []),incremental
+            assert incremental==(['X86Mapping.c.o', 'X86PrinterAccess.c.o'] if platform.machine()=='x86_64' else []),incremental
             save('dispatch-objects',incremental)
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         for suffix in ('','-copy'):shutil.copy2(ref,w/('reference-'+stage+suffix))
