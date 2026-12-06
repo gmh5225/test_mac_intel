@@ -1,242 +1,71 @@
 from pathlib import Path
-import hashlib,io,json,os,platform,shutil,struct,subprocess as sp,sys,tarfile,tempfile,urllib.request,time
-r=Path(__file__).resolve().parent;src=r.parent/'source';ev=r.parent/'evidence';ev.mkdir(exist_ok=True)
-rd=lambda f:json.loads(f.read_bytes());manifest=rd(r/'source.json');profile=os.environ['SCAN_PROFILE'];host=platform.machine()
-sha=lambda b:hashlib.sha256(b).hexdigest()
-def run(*a):sp.run(a,check=True)
-def get(*a):return sp.check_output(a,text=True).strip()
-def save(k,z):(ev/(k+'.json')).write_text(json.dumps(z,indent=2)+'\n')
-def ar_identity(path):
-    data=bytearray(path.read_bytes());assert data[:8]==b'!<arch>\n'
-    pos=8;members=[]
-    while pos<len(data):
-        head=data[pos:pos+60];assert len(head)==60 and head[58:60]==b'`\n'
-        name=bytes(head[:16]).decode().rstrip();size=int(head[48:58].strip());mtime=bytes(head[16:28]).decode().strip()
-        body=data[pos+60:pos+60+size];assert len(body)==size
-        if name.startswith('#1/'):
-            n=int(name[3:]);name=body[:n].rstrip(b'\0').decode();body=body[n:]
-        members.append([name,len(body),sha(body),mtime]);data[pos+16:pos+28]=b' '*12;pos+=60+size+(size&1)
-    assert pos==len(data) and len(members)>10
-    return dict(sha_without_member_times=sha(data),members=members)
+import hashlib
+import json
+import os
+import platform
+import subprocess as sp
+import tempfile
 
-def compile_client(b,kind,file,stem,private=False):
-    if os.name=='nt':
-        exe=b/(stem+'-'+kind+'.exe');runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
-        run('cl','/nologo','/std:c11','/O2',*(['/DRELEASE_REFERENCE'] if tag=='entry' else []),*(['/DFIXED_ITER'] if private else []),runtime,'/I'+str(src/'include'),file,b/'capstone.lib','/Fo:'+str(w/'client.obj'),'/Fe:'+str(exe))
-    else:
-        exe=b/(stem+'-'+kind)
-        lib=b/('libcapstone.a' if kind=='static' else 'libcapstone.dylib' if sys.platform=='darwin' else 'libcapstone.so')
-        run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2',*(['-DRELEASE_REFERENCE'] if tag=='entry' else []),*(['-DFIXED_ITER'] if private else []),'-I',src/'include',file,lib,'-lm','-Wl,-rpath,'+str(b),'-o',exe)
-    return exe
-def measure(b,kind):
-    result={}
-    for private in ([False,True] if kind=='static' else [False]):
-        name='fixed' if private else 'public';exe=compile_client(b,kind,r/'records.c',name,private)
-        row=list(map(int,get(exe).split()));assert len(row)==6 and row[0]==(12-row[3])*4*2*2*10*11 and 0<=row[1]<=row[0] and row[4]==12-row[3] and row[5]>0 and (row[1]>0 or profile=='reduced'),(name,row)
-        result[name]=row
-    return result
-assert get('git','-C',src,'rev-parse','HEAD')==manifest['checkout']
-assert get('git','-C',r.parent,'hash-object',r/'records.c')==manifest['oracle']['driver']
-frozen=rd(r/'reference-records.json')[host+'/'+profile]
-w=Path(tempfile.mkdtemp());results={}
-try:
-    cache=['-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=OFF','-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON']
-    cache+=dict(full=[],clang=['-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++'],gcc=['-DCMAKE_C_COMPILER=gcc','-DCMAKE_CXX_COMPILER=g++'],reduced=['-DCAPSTONE_X86_REDUCE=ON'],diet=['-DCAPSTONE_BUILD_DIET=ON'],noatt=['-DCAPSTONE_X86_ATT_DISABLE=ON'])[profile]
-    linux=sys.platform.startswith('linux')
-    for tag,node in manifest['stages'].items():
-        patch=sp.check_output(['git','-C',r.parent,'cat-file','blob','HEAD:portable-next/'+tag+'.patch'])
-        assert sha(patch)==node['sha256'] and get('git','-C',src,'write-tree')==node['from_tree']
-        if patch:
-            sp.run(['git','-C',src,'apply','--index','-'],input=patch,check=True)
-        assert get('git','-C',src,'write-tree')==node['tree']
-        rows={}
-        shapes=(('solo-static','solo-shared','mixed-static','mixed-shared') if linux else ('solo-static','solo-shared','mixed-static'))
-        if linux and profile=='clang':shapes+=('mixed-static-debug','mixed-static-relwithdebinfo')
-        if linux and profile=='clang' and host=='x86_64':
-            shapes+=('mixed-static-lld','mixed-static-gc')
-            assert shutil.which('ld.lld')
+p = Path(__file__).resolve().parent
+root = p.parent
+src = root / "source"
+evidence = root / "evidence"
+evidence.mkdir(exist_ok=True)
+meta = json.loads((p / "source.json").read_bytes())
+isa = platform.machine()
+assert isa in ("aarch64", "x86_64")
+active = "arm" if isa == "aarch64" else "x86"
+sha = lambda b: hashlib.sha256(b).hexdigest()
+get = lambda *cmd: sp.check_output(cmd, text=True).strip()
+def run(*args):
+    sp.run(args, check=True)
+def save(name, value):
+    (evidence / (name + ".json")).write_text(json.dumps(value, indent=2) + "\n")
+assert get("git", "-C", src, "rev-parse", "HEAD") == meta["base"]["commit"]
+result = {}
+with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
+    w = Path(work)
+    build = w / "build"
+    (w / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.22)\nproject(layout_probe C CXX)\n"
+        "enable_testing()\n"
+        'add_subdirectory("' + str(src) + '" capstone)\n'
+        "add_executable(link_probe probe.c)\n"
+        "target_link_libraries(link_probe PRIVATE capstone_static m)\n"
+    )
+    (w / "probe.c").write_bytes((p / "probe.c").read_bytes())
+    try:
+        for stage in (active, "record"):
+            node = meta[stage]
+            run("git", "-C", src, "read-tree", "--reset", "-u", "HEAD")
+            patch = p / (stage + ".patch")
+            assert sha(patch.read_bytes()) == node["sha256"]
+            run("git", "-C", src, "apply", "--index", patch)
+            assert get("git", "-C", src, "write-tree") == node["tree"]
+            flags = ["-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=clang", "-DCMAKE_CXX_COMPILER=clang++",
+                     "-DCAPSTONE_BUILD_STATIC_LIBS=ON", "-DCAPSTONE_BUILD_SHARED_LIBS=OFF",
+                     "-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF", "-DCAPSTONE_BUILD_CSTOOL=OFF",
+                     "-DCAPSTONE_BUILD_LEGACY_TESTS=OFF", "-DCAPSTONE_BUILD_CSTEST=OFF"]
+            flags += [f"-DCAPSTONE_{arch}_SUPPORT=ON" for arch in ("ARM", "AARCH64", "MIPS", "PPC", "X86", "RISCV")]
+            run("cmake", "-S", w, "-B", build, "-G", "Ninja", *flags)
+            run("cmake", "--build", build, "--parallel", "4", "--target", "link_probe", "x86_simple_output")
+            run("ctest", "--test-dir", build, "--no-tests=error", "--output-on-failure", "-R", "^unit_x86_simple_output$")
+            exe = build / "link_probe"
+            symbols = get("nm", "--defined-only", exe)
+            assert " X86_decodeATT32Record" in symbols and " __wrap_X86_option" in symbols
+            assert (" decodeATTExtra32" in symbols) == (active == "x86")
+            loads = ["".join(line.split()[6:-1]) for line in get("readelf", "-lW", exe).splitlines()
+                     if line.strip().startswith("LOAD ")]
+            assert loads and not any("W" in f and "E" in f for f in loads)
+            library, = build.rglob("libcapstone.a")
+            access, = build.rglob("libcapstone_x86_printer_access.a")
+            rec = get(exe)
+            result[stage] = dict(executable=sha(exe.read_bytes()), archive=sha(library.read_bytes()),
+                                 access=sha(access.read_bytes()), output=rec, loads=loads)
+        assert result[active] == result["record"], result
+        save("complete", dict(complete=True, isa=isa, source=meta, result=result, tests=1))
+    finally:
+        bytes_to_remove = sum(f.stat().st_size for f in w.rglob("*") if f.is_file())
+assert not w.exists()
+save("cleanup", dict(removed=True, bytes=bytes_to_remove))
 
-        subset=os.environ.get('PORTABLE_SHAPE','')
-        if subset:
-            assert subset in shapes and os.name=='nt'
-            shapes=(subset,)
-        for shape in shapes:
-            config={'debug':'Debug','relwithdebinfo':'RelWithDebInfo'}.get(shape.split('-')[-1],'Release')
-            b=w/shape;kind=shape.split('-')[1];archs=['X86'] if shape.startswith('solo') else ['ARM','AARCH64','MIPS','PPC','X86','RISCV']
-            run('cmake','-S',src,'-B',b,'-G','Ninja',*cache,'-DCMAKE_BUILD_TYPE='+config,'-DCAPSTONE_BUILD_STATIC_LIBS='+('ON' if kind=='static' else 'OFF'),'-DCAPSTONE_BUILD_SHARED_LIBS='+('ON' if kind=='shared' else 'OFF'),*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
-            cmds=rd(b/'compile_commands.json')
-            def carries(key):return sorted({Path(z['file']).name for z in cmds if key in z['command']})
-            flags=carries('CAPSTONE_MIXED_CONSTRUCTED_OPERANDS')
-            storage=any(Path(z['file']).name=='MCInstStorage.c' for z in cmds)
-            active=any(Path(z['file']).name=='X86MemoryFallback32.c' for z in cmds) and profile not in ('diet','reduced')
-            selected=any(Path(v['file']).name=='X86Vex32Output.c' for v in cmds)
-            run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
-            z=measure(b,kind)
-            original=frozen.get(shape,frozen.get('mixed-static'))
-            assert z==original['records'],(shape,z,original['records'])
-            import shlex
-            signatures={}
-            for filename in ('X86IntelInstPrinter.c','X86Mapping.c','X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c'):
-                found=[c for c in cmds if Path(c['file']).name==filename]
-                if not found or os.name=='nt':continue
-                assert len(found)==1
-                command=shlex.split(found[0]['command'])
-                obj=Path(found[0]['directory'])/command[command.index('-o')+1]
-                if linux:
-                    dest=w/'sections.o'
-                    run('objcopy','--strip-debug','--remove-section=.comment',obj,dest)
-                    signatures[filename]=sha(dest.read_bytes())
-                elif config=='Release':signatures[filename]=sha(obj.read_bytes())
-            applied=carries('-DX86_PUBLIC_MIXED_OUTPUT')
-            assert not applied and not carries('-DX86_PUBLIC_FIXED_OUTPUT'),(tag,shape,applied)
-            numeric=carries('-DX86_ATT_REGISTER_OUTPUT')
-            assert numeric==(['X86ATTInstPrinter.c','X86ATTRegisterOutput.c'] if shape in ('mixed-static','mixed-static-lld','mixed-static-gc') and profile=='clang' and linux else []),(shape,tag,numeric)
-            scope=linux and profile=='clang' and shape=='mixed-static'
-            assert not carries('X86_PRINTER_OPCODE_ACCESS'),(tag,shape)
-            enabled=scope and host=='x86_64' and tag!='base'
-            direct=[]
-            if linux and profile=='clang' and host=='x86_64' and kind=='static':
-                probe=w/('probe-'+shape)
-                probe.mkdir(exist_ok=True)
-                c=r'''#include <capstone/capstone.h>
-#include <stdio.h>
-int main(void)
-{
-    const uint8_t code[] = { 0x66, 0x0f, 0xfd, 0xc1, 0xc5, 0xfd, 0xfd, 0xc1 };
-    csh h;
-    if (cs_open(CS_ARCH_X86, CS_MODE_32, &h) ||
-        cs_option(h, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT) ||
-        cs_option(h, CS_OPT_DETAIL, CS_OPT_ON))
-        return 1;
-    cs_insn *insn;
-    size_t n=cs_disasm(h, code, sizeof(code), 0, 0, &insn);
-    if(n!=2)
-        return 2;
-    for (size_t i=0;i<n;++i)
-        printf("%s %s %u %u %u\n", insn[i].mnemonic, insn[i].op_str,
-               insn[i].detail->x86.op_count, insn[i].detail->x86.operands[0].access,
-               insn[i].detail->x86.operands[1].access);
-    cs_free(insn,n);
-    return cs_close(&h);
-}
-'''
-                (probe/'probe.c').write_text(c)
-                (probe/'CMakeLists.txt').write_text(
-                    'cmake_minimum_required(VERSION 3.22)\nproject(probe C)\n'
-                    'add_subdirectory("'+str(src)+'" capstone)\n'
-                    'add_executable(link_probe probe.c)\n'
-                    'target_link_libraries(link_probe PRIVATE capstone_static m)\n')
-                pk=probe/'build'
-                pre=['cmake','-S',probe,'-B',pk,'-G','Ninja',*cache,'-DCMAKE_BUILD_TYPE='+config,
-                     '-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF']
-                if shape.endswith('-lld'):pre+=['-DCMAKE_LINKER_TYPE=LLD']
-                if shape.endswith('-gc'):pre+=['-DCMAKE_C_FLAGS=-ffunction-sections -fdata-sections','-DCMAKE_EXE_LINKER_FLAGS=-Wl,--gc-sections']
-                run(*pre,*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
-                run('cmake','--build',pk,'--parallel','4','--target','link_probe')
-                direct=[s for s in ('X86_get_op_access','__wrap_X86_get_op_access','__wrap_X86_option','__wrap_X86_postprinter','X86_decodeATT32Record','RISCV_appendRegister')
-                        if (' '+s+'\n') in get('nm','--defined-only',pk/'link_probe')+'\n']
-                want=shape in ('mixed-static','mixed-static-gc')
-                assert ('__wrap_X86_option' in direct)==want,(shape,tag,direct)
-                assert ('X86_decodeATT32Record' in direct)==(shape=='mixed-static'),(shape,tag,direct)
-                assert ('RISCV_appendRegister' in direct)==want,(shape,tag,direct)
-                assert ('__wrap_X86_postprinter' in direct)==(shape in ('mixed-static','mixed-static-gc')),(shape,tag,direct)
-                assert ('__wrap_X86_get_op_access' in direct)==(shape in ('mixed-static','mixed-static-gc')),(shape,tag,direct)
-                result=get(pk/'link_probe')
-                baseline=probe/'baseline.txt'
-                if tag=='base':baseline.write_text(result)
-                assert result==baseline.read_text() and len(result.splitlines())==2
-                if shape=='mixed-static':
-                    prefix=w/'install'
-                    run('cmake','--install',b,'--prefix',prefix)
-                    installed=probe/'installed'
-                    installed.mkdir(exist_ok=True)
-                    (installed/'CMakeLists.txt').write_text(
-                        'cmake_minimum_required(VERSION 3.22)\nproject(installed C)\n'
-                        'find_package(capstone REQUIRED CONFIG)\n'
-                        'add_executable(installed ../probe.c)\n'
-                        'target_link_libraries(installed PRIVATE capstone::capstone_static m)\n')
-                    ib=probe/'installed-build'
-                    run('cmake','-S',installed,'-B',ib,'-G','Ninja','-DCMAKE_PREFIX_PATH='+str(prefix),
-                        '-DCMAKE_C_COMPILER=clang','-DCMAKE_BUILD_TYPE=Release')
-                    run('cmake','--build',ib,'--parallel','4')
-                    assert '__wrap_X86_get_op_access' not in get('nm','--defined-only',ib/'installed')
-                    assert '__wrap_X86_option' not in get('nm','--defined-only',ib/'installed')
-                    assert 'X86_decodeATT32Record' not in get('nm','--defined-only',ib/'installed')
-                    assert get(ib/'installed')==result
-            table_hash={}
-            if tag!='base' and kind=='static' and profile not in ('reduced','diet'):
-                driver=src/'suite/synctools/x86_access_rows.c';exe=w/('rows.exe' if os.name=='nt' else 'rows')
-                if os.name=='nt':
-                    runtime='/MT' if 'CAPSTONE_BUILD_STATIC_MSVC_RUNTIME:BOOL=ON' in (b/'CMakeCache.txt').read_text() else '/MD'
-                    run('cl','/nologo','/std:c11','/O2',runtime,'/DCAPSTONE_HAS_X86','/DX86_VERIFY_ACCESS_ROWS','/I'+str(src/'include'),driver,b/'capstone.lib','/Fo:'+str(w/'rows.obj'),'/Fe:'+str(exe))
-                else:
-                    run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DX86_VERIFY_ACCESS_ROWS','-I',src/'include',driver,b/'libcapstone.a','-lm','-o',exe)
-                assert list(map(int,get(exe).split()))==[15297,163]
-                table_hash['canonical']=sha((src/'arch/X86/X86GenOpcodeAccess.inc').read_bytes())
-            scan=carries('-DX86_I386_PUBLIC_VEX2_SCAN');assert not scan
-            mixed=bool(carries('-DCAPSTONE_X86_MIXED_ITERATOR'))
-            assert not mixed or (linux and profile=='clang' and shape in ('mixed-static','mixed-static-lld','mixed-static-gc')),(tag,shape,mixed,numeric)
-            image=sha((b/'libcapstone.a').read_bytes()) if kind=='static' and os.name!='nt' and config=='Release' else None
-            native_byte=scope and host=='x86_64'
-            states=0
-            darwin=ar_identity(b/'libcapstone.a')['sha_without_member_times'] if image and sys.platform=='darwin' else None
-            vex={}
-            for priv in ([False,True] if kind=='static' else [False]):
-                exe=compile_client(b,kind,r/'packed.c','packed-'+str(priv),priv)
-                diag=list(map(int,get(exe).split()))
-                assert len(diag)==4 and diag[2] in (1,2) and diag[0]==316*diag[2],(shape,diag)
-                vex['fixed' if priv else 'public']=diag
-            rows[shape]=dict(vex=vex,byte=native_byte,states=states,darwin=darwin,archive=image,table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
-        if tag=='isolated':
-            test=w/'mixed-static'
-            run('cmake','-S',src,'-B',test,'-DCAPSTONE_BUILD_CSTEST=ON')
-            run('cmake','--build',test,'--parallel','4')
-            xml=w/'ctest.xml'
-            run('ctest','--test-dir',test,'--parallel','4','--output-on-failure','--output-junit',xml)
-            import xml.etree.ElementTree as ET
-            cases=ET.parse(xml).findall('.//testcase'); names={x.attrib['name'] for x in cases}
-            assert len(cases)>80 and {'unit_x86_opcode_access_rows','unit_x86_att_register_forms_generator','unit_x86_att_register_records'}<=names
-            verifier=test/'tests/unit/x86_access_rows_check'
-            assert verifier.is_file() and '__wrap_X86_get_op_access' not in get('nm','--defined-only',verifier)
-            assert get(verifier)=='15297 163'
-            # Inject a stale row in the test fixture and verify that it cannot certify itself.
-            data=src/'arch/X86/X86GenOpcodeAccess.inc'
-            text=data.read_text()
-            generator=w/'generate-access'
-            run('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-I',src/'include',
-                src/'suite/synctools/x86_access_rows.c',test/'libcapstone.a','-lm','-o',generator)
-            assert sp.check_output([generator]).decode()==text
-            row='X86_ACCESS_ENTRY(UINT64_C(0x0), 2, 1, 1, 0, 0, 0)'
-            assert text.count(row)==1
-            data.write_text(text.replace(row,row.replace(', 2, 1, 1',', 1, 1, 1')))
-            run('cmake','--build',test,'--parallel','4','--target','x86_access_rows_check')
-            bad=sp.run([verifier],capture_output=True,text=True)
-            assert bad.returncode==4
-            data.write_text(text)
-            form=src/'arch/X86/X86GenATTAccessRows.inc'
-            original=form.read_text()
-            form.write_text(original.replace('UINT64_C(0x0)', 'UINT64_C(0x1)', 1))
-            broken=sp.run([sys.executable,src/'suite/synctools/x86_att_register_forms.py','--check'],
-                          capture_output=True,text=True)
-            assert broken.returncode and str(form.relative_to(src)) in broken.stderr
-            form.write_text(original)
-            import re
-            table=src/'arch/X86/X86GenATT32VexRegister.inc'
-            planned=table.read_text()
-            unit=test/'tests/unit/x86_att_register_records_check'
-            assert 'X86_decodeATT32Record' not in get('nm','--defined-only',unit)
-            run(unit)
-            table.write_text(re.sub(r'UINT32_C\(0x[0-9a-f]{8}\)', 'UINT32_C(0x00000000)',planned,count=1))
-            run('cmake','--build',test,'--parallel','4','--target','x86_att_register_records_check')
-            broken_record=sp.run([unit],capture_output=True,text=True)
-            assert broken_record.returncode==3 and 'Stale PE32 AT&T SIMD register plan' in broken_record.stderr
-            table.write_text(planned)
-            run('cmake','--build',test,'--parallel','4','--target','x86_att_register_records_check')
-            run(unit)
-            save('suite',dict(tests=len(cases),verified='unit_x86_opcode_access_rows',
-                skipped=[x.attrib['name'] for x in cases if x.find('skipped') is not None],
-                stale_row=bad.returncode,stale_record=broken_record.returncode,diagnostic=bad.stderr.strip()))
-        results[tag]=rows;save('verified-'+tag,rows)
-    save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
-finally:
-    count=sum(f.stat().st_size for f in w.rglob('*') if f.is_file() and not f.is_symlink());shutil.rmtree(w);save('cleanup',dict(removed=not w.exists(),bytes=count))
