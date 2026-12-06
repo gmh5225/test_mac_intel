@@ -1,7 +1,7 @@
-name: Validate compact PE32 AT&T formatting in source-built NeverD
+name: Validate the single-decision PE32 SIMD reader in NeverD built from the latest LLVM fork source
 on:
   push:
-    branches: [codex/neverd-compact-product]
+    branches: [codex/private-simd-neverd-source]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 31cba16ab2c98ea4fe57f962f67773e559326085
+          ref: 579889076f623c9f5b7cc656bf6dd7650320f5f9
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -74,6 +74,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-compact-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: private-simd-neverd-source-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
