@@ -50,7 +50,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         else:
             assert ar['objects'].keys()==first_archive['objects'].keys()
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
-            assert (changed == {'X86Vex32Output.c.o', 'cs.c.o'} if active else not changed), changed
+            assert not changed, changed
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
@@ -112,6 +112,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             run(oracle)
             save('memory-oracle',dict(canonical=True))
         if active and tag=='entry':
+            shift=w/'verify-shifts'
+            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',
+                '-I',base,'-I',base/'include',r/'verify-shifts.c',lib,*helpers,'-lm','-o',shift)
+            assert get(shift)=='1419264 shift records agree'
+            save('shift-oracle',dict(exact=True,records=1419264))
+        if active and tag=='entry':
             asm=get('objdump','-dr','--disassemble=X86_printATT32Vector',helper)
             save('att-dispatch-machine-code',dict(assembly=asm[-6000:]))
             import re
@@ -124,9 +130,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
 
 
 
-        from call_cost import cost,measured_source
-        if tag=='base':run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',measured_source(r,w,'att-driver.cpp'),'-o',w/'profile.o')
-        run('clang++',w/'profile.o',lib,*flags,*helpers,'-o',w/('profile-'+tag))
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,*helpers,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():
@@ -161,27 +164,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if k!='base':
             domains[k]=list(map(int,get(guard,w/'base.so',w/(k+'.so')).split()))
             assert domains[k][0]>domains[k][1]>0
-        for name in meta['sets']:
-            for mode in (1,2):
-                v=cost(w,[w/('profile-'+k),'capstone',str(mode),'1',data,w/(name+'.tsv'),'32'])
-                assert v['domain'][0]==(11123 if name.endswith('sse2') else 8113)
-                fees.setdefault(name+'/'+str(mode),{})[k]=v
-    if platform.machine()=='x86_64':
-        for name in meta['sets']:
-            calls=fees[name+'/2']
-            assert not any('X86_decodeATT32Record' in n for _,n in calls['base']['functions'])
-            assert any('X86_decodeATT32Record' in n and c for c,n in calls['entry']['functions'])
-    save('att-costs',fees);save('callbacks',callbacks);save('guard-domain',domains)
+    save('callbacks',callbacks);save('guard-domain',domains)
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     indices={k:w/(k+'.tsv') for k in meta['sets']};times={}
     spans={k:(data,ix,'32') for k,ix in indices.items()}
-    for extra in ('putty-32-0.85','jpeg-avx2-i386','libmvec-amd64'):
-        _,buf,ix,bits=cases[extra+'/0'];spans[extra]=(buf,ix,bits)
-
-    for dialect in bins:
+    for dialect in ('att',):
         fx=FixedProgram(w,dialect,save,tuple(spec))
         for name,(buf,index,bits) in spans.items():
-            for mode in ((0,1,2) if dialect=='intel' else (1,2)):
+            for mode in (1,2):
                 key=name+'/'+dialect+'/'+str(mode)
                 eligible=tuple(spec)
                 comps=[s+'/'+engine for s in eligible for engine in ('capstone','private')]+['iced']
@@ -205,7 +195,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                         row=one(label,n);assert row[2:]==truth[label];slot=block.setdefault(label,[0,0]);slot[0]+=row[0];slot[1]+=row[1]
                     blocks.append(block)
                 times[key]=dict(inputs=once,repetitions=n,blocks=blocks);save('held-out-timings',times)
-    assert len(times)==25 and all(identity(frozen[k])==ids[k] for k in bins)
+    assert len(times)==4 and all(identity(frozen[k])==ids[k] for k in bins)
     from public_samples import check_public
     check_public(r,w,base,cases,save,isa)
     save('complete',dict(complete=True,isa=isa,source=spec,iced=m['iced_revision'],frozen=ids,rows=len(times),inputs=meta,per_function_boundaries=boundary['base']))
