@@ -1,679 +1,430 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 2f2d063e434aac5fbd9d391d45bfd0c08881da9b..9dec070a4b9c0302180047a3449e407f109e8337 100644
+index 57b0b7a1b20642f8d1135450f6db37affc7fe219..651cb44d6f14b853e0e4883e29a0018fad731936 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1381,7 +1381,11 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-        AND CMAKE_C_COMPILER_LINKER_ID STREQUAL "GNU"
-        AND (NOT CMAKE_CXX_COMPILER_LINKER_ID OR CMAKE_CXX_COMPILER_LINKER_ID STREQUAL "GNU")
-        AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE)
--        add_library(capstone_x86_printer_access STATIC EXCLUDE_FROM_ALL arch/X86/X86PrinterAccess.c)
-+        add_library(capstone_x86_printer_access STATIC EXCLUDE_FROM_ALL
-+            arch/X86/X86PrinterAccess.c arch/X86/X86ATTVectorPrinter.c
-+            arch/X86/X86PostPrinter.c)
-+        target_compile_definitions(capstone_x86_printer_access PRIVATE
-+            X86_STATIC_POSTPRINTER X86_VEX_PLAIN_DETAIL)
-         target_link_libraries(capstone_x86_printer_access PRIVATE capstone_build_settings)
-         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
- 
-@@ -1390,6 +1394,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:capstone_x86_printer_access>>")
+@@ -1394,6 +1394,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
          target_link_options(capstone_static INTERFACE
              "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_get_op_access>>"
-+            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_option>>"
-+            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_postprinter>>"
+             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_option>>"
++            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_decode_full_insn>>"
+             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_postprinter>>"
              "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:-T,${access_layout}>>")
          set_property(TARGET capstone_static APPEND PROPERTY INTERFACE_LINK_DEPENDS
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:${access_layout}>>")
-diff --git a/arch/X86/X86ATTVectorPrinter.c b/arch/X86/X86ATTVectorPrinter.c
+diff --git a/arch/X86/X86GenATT32VexRegister.inc b/arch/X86/X86GenATT32VexRegister.inc
 new file mode 100644
-index 0000000000000000000000000000000000000000..cd456172049145b91ebb9729dce778a52e5bf668
+index 0000000000000000000000000000000000000000..3c14644625eae1fd60d159fc32dc95de89fd3431
 --- /dev/null
-+++ b/arch/X86/X86ATTVectorPrinter.c
-@@ -0,0 +1,169 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#include "../../utils.h"
-+#include "../../Mapping.h"
-+#include "X86BaseInfo.h"
-+#include "X86InstPrinter.h"
-+#include "X86InstPrinterCommon.h"
-+#include "X86FeatureExtension.h"
-+
-+#define GET_REGINFO_ENUM
-+#include "X86GenRegisterInfo.inc"
-+
-+#define GET_INSTRINFO_ENUM
-+#include "X86GenInstrInfo.inc"
-+
-+struct X86ATTVectorRow {
-+	char mnemonic[16];
-+	uint8_t length;
-+	uint8_t count;
-+	uint8_t source[3];
++++ b/arch/X86/X86GenATT32VexRegister.inc
+@@ -0,0 +1,206 @@
++/* Projection from validated SSE2 and VEX register forms and canonical writer and mapping rows. */
++static const uint8_t att_simd_index[256] X86_ATT_READ_DATA = {
++	[0x60] = 1,
++	[0x61] = 2,
++	[0x62] = 3,
++	[0x63] = 4,
++	[0x64] = 5,
++	[0x65] = 6,
++	[0x66] = 7,
++	[0x67] = 8,
++	[0x68] = 9,
++	[0x69] = 10,
++	[0x6a] = 11,
++	[0x6b] = 12,
++	[0x6c] = 13,
++	[0x6d] = 14,
++	[0x6f] = 15,
++	[0x74] = 16,
++	[0x75] = 17,
++	[0x76] = 18,
++	[0xd4] = 19,
++	[0xd5] = 20,
++	[0xdb] = 21,
++	[0xdf] = 22,
++	[0xe5] = 23,
++	[0xeb] = 24,
++	[0xef] = 25,
++	[0xf5] = 26,
++	[0xf8] = 27,
++	[0xf9] = 28,
++	[0xfa] = 29,
++	[0xfb] = 30,
++	[0xfc] = 31,
++	[0xfd] = 32,
++	[0xfe] = 33,
 +};
 +
-+#define X86_ACCESS_DATA __attribute__((section(".cs_x86_operand_access_rodata")))
-+#include "X86GenATTVectorRows.inc"
-+
-+static const uint8_t gpr_number[] X86_ACCESS_DATA = {
-+	[X86_EAX] = 16, [X86_ECX] = 17, [X86_EDX] = 18, [X86_EBX] = 19,
-+	[X86_ESP] = 20, [X86_EBP] = 21, [X86_ESI] = 22, [X86_EDI] = 23,
++static const uint32_t att_simd_opcodes[34][4] X86_ATT_READ_DATA = {
++	{ 0 },
++	{
++		[0] = 243 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKLBW << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[1] = 243 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKLBW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2,
++		[2] = 203 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PUNPCKLBW << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 246 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKLWD << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[1] = 246 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKLWD << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2,
++		[2] = 206 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PUNPCKLWD << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 244 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKLDQ << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[1] = 244 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKLDQ << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2,
++		[2] = 204 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PUNPCKLDQ << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 214 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPACKSSWB << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[1] = 214 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPACKSSWB << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2,
++		[2] = 173 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PACKSSWB << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 227 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPCMPGTB << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 227 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPCMPGTB << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 186 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PCMPGTB << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 230 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPCMPGTW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 230 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPCMPGTW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 189 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PCMPGTW << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 228 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPCMPGTD << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 228 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPCMPGTD << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 187 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PCMPGTD << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 216 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPACKUSWB << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[1] = 216 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPACKUSWB << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2,
++		[2] = 175 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PACKUSWB << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 239 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKHBW << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[1] = 239 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKHBW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2,
++		[2] = 199 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PUNPCKHBW << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 242 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKHWD << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[1] = 242 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKHWD << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2,
++		[2] = 202 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PUNPCKHWD << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 240 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKHDQ << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[1] = 240 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKHDQ << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2,
++		[2] = 200 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PUNPCKHDQ << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 213 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPACKSSDW << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[1] = 213 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPACKSSDW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2,
++		[2] = 172 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PACKSSDW << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 245 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKLQDQ << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[1] = 245 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKLQDQ << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2,
++		[2] = 205 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PUNPCKLQDQ << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 241 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKHQDQ << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[1] = 241 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPUNPCKHQDQ << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2,
++		[2] = 201 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PUNPCKHQDQ << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 211 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VMOVDQA << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[1] = 211 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VMOVDQA << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[2] = 169 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_MOVDQA << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[3] = 170 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_MOVDQU << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 223 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPCMPEQB << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 223 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPCMPEQB << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 182 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PCMPEQB << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 226 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPCMPEQW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 226 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPCMPEQW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 185 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PCMPEQW << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 224 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPCMPEQD << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 224 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPCMPEQD << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 183 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PCMPEQD << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 219 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPADDQ << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 219 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPADDQ << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 178 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PADDQ << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 233 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPMULLW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 233 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPMULLW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 192 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PMULLW << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 222 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPAND << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 222 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPAND << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 181 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PAND << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 221 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPANDN << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 221 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPANDN << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 180 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PANDN << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 232 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPMULHW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 232 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPMULHW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 191 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PMULHW << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 234 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPOR << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 234 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPOR << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 194 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_POR << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 247 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPXOR << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 247 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPXOR << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 208 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PXOR << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 231 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPMADDWD << X86_VEX_RECORD_PUBLIC_SHIFT),
++		[1] = 231 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPMADDWD << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2,
++		[2] = 190 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PMADDWD << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 235 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPSUBB << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 235 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPSUBB << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 195 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PSUBB << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 238 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPSUBW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 238 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPSUBW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 198 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PSUBW << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 236 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPSUBD << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 236 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPSUBD << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 196 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PSUBD << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 237 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPSUBQ << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 237 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPSUBQ << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 197 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PSUBQ << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 217 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPADDB << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 217 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPADDB << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 176 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PADDB << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 220 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPADDW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 220 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPADDW << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 179 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PADDW << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
++	{
++		[0] = 218 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPADDD << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_NOVLX,
++		[1] = 218 | (UINT32_C(198) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_VPADDD << X86_VEX_RECORD_PUBLIC_SHIFT) | X86_VEX_RECORD_AVX2 | X86_VEX_RECORD_NOVLX,
++		[2] = 177 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PADDD << X86_VEX_RECORD_PUBLIC_SHIFT),
++	},
 +};
-+static const char gpr_name[][4] X86_ACCESS_DATA = {
-+	"%eax", "%ecx", "%edx", "%ebx", "%esp", "%ebp", "%esi", "%edi",
-+};
-+static const x86_reg gpr_public[] X86_ACCESS_DATA = {
-+	X86_REG_EAX, X86_REG_ECX, X86_REG_EDX, X86_REG_EBX,
-+	X86_REG_ESP, X86_REG_EBP, X86_REG_ESI, X86_REG_EDI,
-+};
-+#undef X86_ACCESS_DATA
-+
-+CAPSTONE_INTERNAL cs_err __real_X86_option(cs_struct *handle,
-+					   cs_opt_type type, size_t value);
-+CAPSTONE_INTERNAL const uint8_t *X86_get_op_access(cs_struct *handle,
-+						   unsigned int id,
-+						   uint64_t *eflags);
-+
-+/* Compact register numbers cover single-digit XMM and YMM and 32-bit GPRs. */
-+__attribute__((section(".cs_x86_operand_access_text")))
-+static inline unsigned register_number(const MCOperand *op)
-+{
-+	if (!MCOperand_isReg(op))
-+		return 32;
-+	unsigned reg = MCOperand_getReg(op);
-+	if (reg - X86_XMM0 < 8)
-+		return reg - X86_XMM0;
-+	if (reg - X86_YMM0 < 8)
-+		return reg - X86_YMM0 + 8;
-+	if (reg < ARR_SIZE(gpr_number) && gpr_number[reg])
-+		return gpr_number[reg];
-+	return 32;
-+}
-+
-+__attribute__((section(".cs_x86_operand_access_text")))
-+static inline char *write_register(char *out, unsigned number)
-+{
-+	if (number >= 16) {
-+		memcpy(out, gpr_name[number - 16], 4);
-+		return out + 4;
-+	}
-+	memcpy(out, number < 8 ? "%xmm" : "%ymm", 4);
-+	out[4] = '0' + (number & 7);
-+	return out + 5;
-+}
-+
-+__attribute__((section(".cs_x86_operand_access_text"), noinline))
-+static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
-+				 unsigned index)
-+{
-+	if (mi->assembly[0] ||
-+	    mi->xAcquireRelease || mi->x86Lock || mi->x86_prefix[0] ||
-+	    mi->x86_prefix[1] || mi->has_imm || mi->csh->doing_mem ||
-+	    stream->index || stream->is_closed || stream->markup_stream ||
-+	    stream->prefixed_by_markup || cs_vsnprintf != cs_default_vsnprintf)
-+		goto fallback;
-+	const struct X86ATTVectorRow *row = &att_vector_rows[index];
-+	/* Selected actions refer only to these already decoded operands. */
-+	unsigned r0 = register_number(MCInst_getOperand(mi, row->source[0]));
-+	unsigned r1 = row->count > 1 ?
-+			    register_number(MCInst_getOperand(mi, row->source[1])) : 0;
-+	unsigned r2 = row->count == 3 ?
-+			    register_number(MCInst_getOperand(mi, row->source[2])) : 0;
-+	if ((r0 | r1 | r2) >= 32)
-+		goto fallback;
-+	if (detail_is_set(mi)) {
-+		cs_x86 *x86 = &mi->flat_insn->detail->x86;
-+		if (x86->op_count || (mi->flags & X86_IP_HAS_EVEX_OPMASK))
-+			goto fallback;
-+		const uint8_t *access = X86_get_op_access(mi->csh, MCInst_getOpcode(mi), &x86->eflags);
-+		/* The generator verifies one access entry per printed operand. */
-+		memcpy(x86->prefix, mi->x86_prefix, sizeof(x86->prefix));
-+		unsigned regs[] = { r0, r1, r2 };
-+		for (unsigned i = 0; i < row->count; ++i) {
-+			cs_x86_op *op = &x86->operands[i];
-+			const unsigned n = regs[i];
-+			x86_reg reg;
-+			if (n >= 16)
-+				reg = gpr_public[n - 16];
-+			else
-+				reg = n < 8 ? X86_REG_XMM0 + n : X86_REG_YMM0 + n - 8;
-+			op->type = X86_OP_REG;
-+			op->reg = reg;
-+			op->size = mi->csh->regsize_map[reg];
-+			const unsigned permission = access[row->count - 1 - i];
-+			op->access = permission == CS_AC_IGNORE ? 0 : permission;
-+		}
-+		x86->op_count = row->count;
-+	}
-+
-+	/* The mnemonic includes its tab. A short copy is covered by even the
-+	 * single-register output. Only multi-register rows have longer names. */
-+	if (row->length <= 8)
-+		memcpy(stream->buffer, row->mnemonic, 8);
-+	else
-+		memcpy(stream->buffer, row->mnemonic, sizeof(row->mnemonic));
-+	char *out = write_register(stream->buffer + row->length, r0);
-+	if (row->count > 1) {
-+		memcpy(out, ", ", 2);
-+		out = write_register(out + 2, r1);
-+	}
-+	if (row->count == 3) {
-+		memcpy(out, ", ", 2);
-+		out = write_register(out + 2, r2);
-+	}
-+	*out = '\0';
-+	stream->index = out - stream->buffer;
-+	return;
-+
-+fallback:
-+	X86_ATT_printInst(mi, stream, info);
-+}
-+
-+/* Keep lookup misses out of the register writer and its stack frame. */
-+__attribute__((section(".cs_x86_operand_access_text")))
-+static void print_att32_vector(MCInst *mi, SStream *stream, void *info)
-+{
-+	const unsigned offset = MCInst_getOpcode(mi) - X86_ATT_FIRST_VECTOR;
-+	if (offset < ARR_SIZE(att_vector_index)) {
-+		const unsigned index = att_vector_index[offset];
-+		if (index) {
-+			print_att_vector_row(mi, stream, info, index);
-+			return;
-+		}
-+	}
-+	__attribute__((musttail)) return X86_ATT_printInst(mi, stream, info);
-+}
-+
-+/* Use the usual handler to validate the change and update all option state. */
-+CAPSTONE_INTERNAL __attribute__((section(".cs_x86_operand_access_text")))
-+cs_err __wrap_X86_option(cs_struct *handle, cs_opt_type type, size_t value)
-+{
-+	cs_err error = __real_X86_option(handle, type, value);
-+	if (error == CS_ERR_OK && (type == CS_OPT_SYNTAX || type == CS_OPT_MODE) &&
-+	    handle->syntax == CS_OPT_SYNTAX_ATT) {
-+		const cs_mode width = handle->mode & (CS_MODE_16 | CS_MODE_32 |
-+						      CS_MODE_64);
-+		handle->printer = width == CS_MODE_32 ? print_att32_vector :
-+						      X86_ATT_printInst;
-+	}
-+	return error;
-+}
-diff --git a/arch/X86/X86GenATTVectorRows.inc b/arch/X86/X86GenATTVectorRows.inc
-new file mode 100644
-index 0000000000000000000000000000000000000000..d6f98a21a76458cd110f9f18dcca4734c2246f49
---- /dev/null
-+++ b/arch/X86/X86GenATTVectorRows.inc
-@@ -0,0 +1,217 @@
-+/* Derived from the full AT&T writer and canonical x86 operand access rows. */
-+static const struct X86ATTVectorRow att_vector_rows[] X86_ACCESS_DATA = {
-+	{ { 0 }, 0, 0, { 0 } },
-+	{ "addl\t", 5, 2, { 2, 1 } },
-+	{ "andl\t", 5, 2, { 2, 1 } },
-+	{ "cmpl\t", 5, 2, { 1, 0 } },
-+	{ "decl\t", 5, 1, { 0 } },
-+	{ "incl\t", 5, 1, { 0 } },
-+	{ "movl\t", 5, 2, { 1, 0 } },
-+	{ "movdqa\t", 7, 2, { 1, 0 } },
-+	{ "movdqu\t", 7, 2, { 1, 0 } },
-+	{ "orl\t", 4, 2, { 2, 1 } },
-+	{ "packssdw\t", 9, 2, { 2, 0 } },
-+	{ "packsswb\t", 9, 2, { 2, 0 } },
-+	{ "packusdw\t", 9, 2, { 2, 0 } },
-+	{ "packuswb\t", 9, 2, { 2, 0 } },
-+	{ "paddb\t", 6, 2, { 2, 0 } },
-+	{ "paddd\t", 6, 2, { 2, 0 } },
-+	{ "paddq\t", 6, 2, { 2, 0 } },
-+	{ "paddw\t", 6, 2, { 2, 0 } },
-+	{ "pandn\t", 6, 2, { 2, 0 } },
-+	{ "pand\t", 5, 2, { 2, 0 } },
-+	{ "pcmpeqb\t", 8, 2, { 2, 0 } },
-+	{ "pcmpeqd\t", 8, 2, { 2, 0 } },
-+	{ "pcmpeqq\t", 8, 2, { 2, 0 } },
-+	{ "pcmpeqw\t", 8, 2, { 2, 0 } },
-+	{ "pcmpgtb\t", 8, 2, { 2, 0 } },
-+	{ "pcmpgtd\t", 8, 2, { 2, 0 } },
-+	{ "pcmpgtq\t", 8, 2, { 2, 0 } },
-+	{ "pcmpgtw\t", 8, 2, { 2, 0 } },
-+	{ "pmaddwd\t", 8, 2, { 2, 0 } },
-+	{ "pmulhw\t", 7, 2, { 2, 0 } },
-+	{ "pmullw\t", 7, 2, { 2, 0 } },
-+	{ "popl\t", 5, 1, { 0 } },
-+	{ "por\t", 4, 2, { 2, 0 } },
-+	{ "psubb\t", 6, 2, { 2, 0 } },
-+	{ "psubd\t", 6, 2, { 2, 0 } },
-+	{ "psubq\t", 6, 2, { 2, 0 } },
-+	{ "psubw\t", 6, 2, { 2, 0 } },
-+	{ "punpckhbw\t", 10, 2, { 2, 0 } },
-+	{ "punpckhdq\t", 10, 2, { 2, 0 } },
-+	{ "punpckhqdq\t", 11, 2, { 2, 0 } },
-+	{ "punpckhwd\t", 10, 2, { 2, 0 } },
-+	{ "punpcklbw\t", 10, 2, { 2, 0 } },
-+	{ "punpckldq\t", 10, 2, { 2, 0 } },
-+	{ "punpcklqdq\t", 11, 2, { 2, 0 } },
-+	{ "punpcklwd\t", 10, 2, { 2, 0 } },
-+	{ "pushl\t", 6, 1, { 0 } },
-+	{ "pxor\t", 5, 2, { 2, 0 } },
-+	{ "subl\t", 5, 2, { 2, 1 } },
-+	{ "testl\t", 6, 2, { 1, 0 } },
-+	{ "vmovdqa\t", 8, 2, { 1, 0 } },
-+	{ "vmovdqu\t", 8, 2, { 1, 0 } },
-+	{ "vpackssdw\t", 10, 3, { 2, 1, 0 } },
-+	{ "vpacksswb\t", 10, 3, { 2, 1, 0 } },
-+	{ "vpackusdw\t", 10, 3, { 2, 1, 0 } },
-+	{ "vpackuswb\t", 10, 3, { 2, 1, 0 } },
-+	{ "vpaddb\t", 7, 3, { 2, 1, 0 } },
-+	{ "vpaddd\t", 7, 3, { 2, 1, 0 } },
-+	{ "vpaddq\t", 7, 3, { 2, 1, 0 } },
-+	{ "vpaddw\t", 7, 3, { 2, 1, 0 } },
-+	{ "vpandn\t", 7, 3, { 2, 1, 0 } },
-+	{ "vpand\t", 6, 3, { 2, 1, 0 } },
-+	{ "vpcmpeqb\t", 9, 3, { 2, 1, 0 } },
-+	{ "vpcmpeqd\t", 9, 3, { 2, 1, 0 } },
-+	{ "vpcmpeqq\t", 9, 3, { 2, 1, 0 } },
-+	{ "vpcmpeqw\t", 9, 3, { 2, 1, 0 } },
-+	{ "vpcmpgtb\t", 9, 3, { 2, 1, 0 } },
-+	{ "vpcmpgtd\t", 9, 3, { 2, 1, 0 } },
-+	{ "vpcmpgtq\t", 9, 3, { 2, 1, 0 } },
-+	{ "vpcmpgtw\t", 9, 3, { 2, 1, 0 } },
-+	{ "vpmaddwd\t", 9, 3, { 2, 1, 0 } },
-+	{ "vpmulhw\t", 8, 3, { 2, 1, 0 } },
-+	{ "vpmullw\t", 8, 3, { 2, 1, 0 } },
-+	{ "vpor\t", 5, 3, { 2, 1, 0 } },
-+	{ "vpsubb\t", 7, 3, { 2, 1, 0 } },
-+	{ "vpsubd\t", 7, 3, { 2, 1, 0 } },
-+	{ "vpsubq\t", 7, 3, { 2, 1, 0 } },
-+	{ "vpsubw\t", 7, 3, { 2, 1, 0 } },
-+	{ "vpunpckhbw\t", 11, 3, { 2, 1, 0 } },
-+	{ "vpunpckhdq\t", 11, 3, { 2, 1, 0 } },
-+	{ "vpunpckhqdq\t", 12, 3, { 2, 1, 0 } },
-+	{ "vpunpckhwd\t", 11, 3, { 2, 1, 0 } },
-+	{ "vpunpcklbw\t", 11, 3, { 2, 1, 0 } },
-+	{ "vpunpckldq\t", 11, 3, { 2, 1, 0 } },
-+	{ "vpunpcklqdq\t", 12, 3, { 2, 1, 0 } },
-+	{ "vpunpcklwd\t", 11, 3, { 2, 1, 0 } },
-+	{ "vpxor\t", 6, 3, { 2, 1, 0 } },
-+	{ "xorl\t", 5, 2, { 2, 1 } },
-+};
-+
-+#define X86_ATT_FIRST_VECTOR X86_ADD32rr
-+static const uint8_t att_vector_index[] X86_ACCESS_DATA = {
-+	[X86_ADD32rr - X86_ATT_FIRST_VECTOR] = 1,
-+	[X86_AND32rr - X86_ATT_FIRST_VECTOR] = 2,
-+	[X86_CMP32rr - X86_ATT_FIRST_VECTOR] = 3,
-+	[X86_DEC32r - X86_ATT_FIRST_VECTOR] = 4,
-+	[X86_INC32r - X86_ATT_FIRST_VECTOR] = 5,
-+	[X86_MOV32rr - X86_ATT_FIRST_VECTOR] = 6,
-+	[X86_MOVDQArr - X86_ATT_FIRST_VECTOR] = 7,
-+	[X86_MOVDQUrr - X86_ATT_FIRST_VECTOR] = 8,
-+	[X86_OR32rr - X86_ATT_FIRST_VECTOR] = 9,
-+	[X86_PACKSSDWrr - X86_ATT_FIRST_VECTOR] = 10,
-+	[X86_PACKSSWBrr - X86_ATT_FIRST_VECTOR] = 11,
-+	[X86_PACKUSDWrr - X86_ATT_FIRST_VECTOR] = 12,
-+	[X86_PACKUSWBrr - X86_ATT_FIRST_VECTOR] = 13,
-+	[X86_PADDBrr - X86_ATT_FIRST_VECTOR] = 14,
-+	[X86_PADDDrr - X86_ATT_FIRST_VECTOR] = 15,
-+	[X86_PADDQrr - X86_ATT_FIRST_VECTOR] = 16,
-+	[X86_PADDWrr - X86_ATT_FIRST_VECTOR] = 17,
-+	[X86_PANDNrr - X86_ATT_FIRST_VECTOR] = 18,
-+	[X86_PANDrr - X86_ATT_FIRST_VECTOR] = 19,
-+	[X86_PCMPEQBrr - X86_ATT_FIRST_VECTOR] = 20,
-+	[X86_PCMPEQDrr - X86_ATT_FIRST_VECTOR] = 21,
-+	[X86_PCMPEQQrr - X86_ATT_FIRST_VECTOR] = 22,
-+	[X86_PCMPEQWrr - X86_ATT_FIRST_VECTOR] = 23,
-+	[X86_PCMPGTBrr - X86_ATT_FIRST_VECTOR] = 24,
-+	[X86_PCMPGTDrr - X86_ATT_FIRST_VECTOR] = 25,
-+	[X86_PCMPGTQrr - X86_ATT_FIRST_VECTOR] = 26,
-+	[X86_PCMPGTWrr - X86_ATT_FIRST_VECTOR] = 27,
-+	[X86_PMADDWDrr - X86_ATT_FIRST_VECTOR] = 28,
-+	[X86_PMULHWrr - X86_ATT_FIRST_VECTOR] = 29,
-+	[X86_PMULLWrr - X86_ATT_FIRST_VECTOR] = 30,
-+	[X86_POP32r - X86_ATT_FIRST_VECTOR] = 31,
-+	[X86_PORrr - X86_ATT_FIRST_VECTOR] = 32,
-+	[X86_PSUBBrr - X86_ATT_FIRST_VECTOR] = 33,
-+	[X86_PSUBDrr - X86_ATT_FIRST_VECTOR] = 34,
-+	[X86_PSUBQrr - X86_ATT_FIRST_VECTOR] = 35,
-+	[X86_PSUBWrr - X86_ATT_FIRST_VECTOR] = 36,
-+	[X86_PUNPCKHBWrr - X86_ATT_FIRST_VECTOR] = 37,
-+	[X86_PUNPCKHDQrr - X86_ATT_FIRST_VECTOR] = 38,
-+	[X86_PUNPCKHQDQrr - X86_ATT_FIRST_VECTOR] = 39,
-+	[X86_PUNPCKHWDrr - X86_ATT_FIRST_VECTOR] = 40,
-+	[X86_PUNPCKLBWrr - X86_ATT_FIRST_VECTOR] = 41,
-+	[X86_PUNPCKLDQrr - X86_ATT_FIRST_VECTOR] = 42,
-+	[X86_PUNPCKLQDQrr - X86_ATT_FIRST_VECTOR] = 43,
-+	[X86_PUNPCKLWDrr - X86_ATT_FIRST_VECTOR] = 44,
-+	[X86_PUSH32r - X86_ATT_FIRST_VECTOR] = 45,
-+	[X86_PXORrr - X86_ATT_FIRST_VECTOR] = 46,
-+	[X86_SUB32rr - X86_ATT_FIRST_VECTOR] = 47,
-+	[X86_TEST32rr - X86_ATT_FIRST_VECTOR] = 48,
-+	[X86_VMOVDQAYrr - X86_ATT_FIRST_VECTOR] = 49,
-+	[X86_VMOVDQArr - X86_ATT_FIRST_VECTOR] = 49,
-+	[X86_VMOVDQUYrr - X86_ATT_FIRST_VECTOR] = 50,
-+	[X86_VMOVDQUrr - X86_ATT_FIRST_VECTOR] = 50,
-+	[X86_VPACKSSDWYrr - X86_ATT_FIRST_VECTOR] = 51,
-+	[X86_VPACKSSDWrr - X86_ATT_FIRST_VECTOR] = 51,
-+	[X86_VPACKSSWBYrr - X86_ATT_FIRST_VECTOR] = 52,
-+	[X86_VPACKSSWBrr - X86_ATT_FIRST_VECTOR] = 52,
-+	[X86_VPACKUSDWYrr - X86_ATT_FIRST_VECTOR] = 53,
-+	[X86_VPACKUSDWrr - X86_ATT_FIRST_VECTOR] = 53,
-+	[X86_VPACKUSWBYrr - X86_ATT_FIRST_VECTOR] = 54,
-+	[X86_VPACKUSWBrr - X86_ATT_FIRST_VECTOR] = 54,
-+	[X86_VPADDBYrr - X86_ATT_FIRST_VECTOR] = 55,
-+	[X86_VPADDBrr - X86_ATT_FIRST_VECTOR] = 55,
-+	[X86_VPADDDYrr - X86_ATT_FIRST_VECTOR] = 56,
-+	[X86_VPADDDrr - X86_ATT_FIRST_VECTOR] = 56,
-+	[X86_VPADDQYrr - X86_ATT_FIRST_VECTOR] = 57,
-+	[X86_VPADDQrr - X86_ATT_FIRST_VECTOR] = 57,
-+	[X86_VPADDWYrr - X86_ATT_FIRST_VECTOR] = 58,
-+	[X86_VPADDWrr - X86_ATT_FIRST_VECTOR] = 58,
-+	[X86_VPANDNYrr - X86_ATT_FIRST_VECTOR] = 59,
-+	[X86_VPANDNrr - X86_ATT_FIRST_VECTOR] = 59,
-+	[X86_VPANDYrr - X86_ATT_FIRST_VECTOR] = 60,
-+	[X86_VPANDrr - X86_ATT_FIRST_VECTOR] = 60,
-+	[X86_VPCMPEQBYrr - X86_ATT_FIRST_VECTOR] = 61,
-+	[X86_VPCMPEQBrr - X86_ATT_FIRST_VECTOR] = 61,
-+	[X86_VPCMPEQDYrr - X86_ATT_FIRST_VECTOR] = 62,
-+	[X86_VPCMPEQDrr - X86_ATT_FIRST_VECTOR] = 62,
-+	[X86_VPCMPEQQYrr - X86_ATT_FIRST_VECTOR] = 63,
-+	[X86_VPCMPEQQrr - X86_ATT_FIRST_VECTOR] = 63,
-+	[X86_VPCMPEQWYrr - X86_ATT_FIRST_VECTOR] = 64,
-+	[X86_VPCMPEQWrr - X86_ATT_FIRST_VECTOR] = 64,
-+	[X86_VPCMPGTBYrr - X86_ATT_FIRST_VECTOR] = 65,
-+	[X86_VPCMPGTBrr - X86_ATT_FIRST_VECTOR] = 65,
-+	[X86_VPCMPGTDYrr - X86_ATT_FIRST_VECTOR] = 66,
-+	[X86_VPCMPGTDrr - X86_ATT_FIRST_VECTOR] = 66,
-+	[X86_VPCMPGTQYrr - X86_ATT_FIRST_VECTOR] = 67,
-+	[X86_VPCMPGTQrr - X86_ATT_FIRST_VECTOR] = 67,
-+	[X86_VPCMPGTWYrr - X86_ATT_FIRST_VECTOR] = 68,
-+	[X86_VPCMPGTWrr - X86_ATT_FIRST_VECTOR] = 68,
-+	[X86_VPMADDWDYrr - X86_ATT_FIRST_VECTOR] = 69,
-+	[X86_VPMADDWDrr - X86_ATT_FIRST_VECTOR] = 69,
-+	[X86_VPMULHWYrr - X86_ATT_FIRST_VECTOR] = 70,
-+	[X86_VPMULHWrr - X86_ATT_FIRST_VECTOR] = 70,
-+	[X86_VPMULLWYrr - X86_ATT_FIRST_VECTOR] = 71,
-+	[X86_VPMULLWrr - X86_ATT_FIRST_VECTOR] = 71,
-+	[X86_VPORYrr - X86_ATT_FIRST_VECTOR] = 72,
-+	[X86_VPORrr - X86_ATT_FIRST_VECTOR] = 72,
-+	[X86_VPSUBBYrr - X86_ATT_FIRST_VECTOR] = 73,
-+	[X86_VPSUBBrr - X86_ATT_FIRST_VECTOR] = 73,
-+	[X86_VPSUBDYrr - X86_ATT_FIRST_VECTOR] = 74,
-+	[X86_VPSUBDrr - X86_ATT_FIRST_VECTOR] = 74,
-+	[X86_VPSUBQYrr - X86_ATT_FIRST_VECTOR] = 75,
-+	[X86_VPSUBQrr - X86_ATT_FIRST_VECTOR] = 75,
-+	[X86_VPSUBWYrr - X86_ATT_FIRST_VECTOR] = 76,
-+	[X86_VPSUBWrr - X86_ATT_FIRST_VECTOR] = 76,
-+	[X86_VPUNPCKHBWYrr - X86_ATT_FIRST_VECTOR] = 77,
-+	[X86_VPUNPCKHBWrr - X86_ATT_FIRST_VECTOR] = 77,
-+	[X86_VPUNPCKHDQYrr - X86_ATT_FIRST_VECTOR] = 78,
-+	[X86_VPUNPCKHDQrr - X86_ATT_FIRST_VECTOR] = 78,
-+	[X86_VPUNPCKHQDQYrr - X86_ATT_FIRST_VECTOR] = 79,
-+	[X86_VPUNPCKHQDQrr - X86_ATT_FIRST_VECTOR] = 79,
-+	[X86_VPUNPCKHWDYrr - X86_ATT_FIRST_VECTOR] = 80,
-+	[X86_VPUNPCKHWDrr - X86_ATT_FIRST_VECTOR] = 80,
-+	[X86_VPUNPCKLBWYrr - X86_ATT_FIRST_VECTOR] = 81,
-+	[X86_VPUNPCKLBWrr - X86_ATT_FIRST_VECTOR] = 81,
-+	[X86_VPUNPCKLDQYrr - X86_ATT_FIRST_VECTOR] = 82,
-+	[X86_VPUNPCKLDQrr - X86_ATT_FIRST_VECTOR] = 82,
-+	[X86_VPUNPCKLQDQYrr - X86_ATT_FIRST_VECTOR] = 83,
-+	[X86_VPUNPCKLQDQrr - X86_ATT_FIRST_VECTOR] = 83,
-+	[X86_VPUNPCKLWDYrr - X86_ATT_FIRST_VECTOR] = 84,
-+	[X86_VPUNPCKLWDrr - X86_ATT_FIRST_VECTOR] = 84,
-+	[X86_VPXORYrr - X86_ATT_FIRST_VECTOR] = 85,
-+	[X86_VPXORrr - X86_ATT_FIRST_VECTOR] = 85,
-+	[X86_XOR32rr - X86_ATT_FIRST_VECTOR] = 86,
-+};
-diff --git a/arch/X86/X86PostPrinter.c b/arch/X86/X86PostPrinter.c
-index 18a4e8339f2ff523802b5c692cd681b9e9ee7b0b..ee00a8726a181f0a62ed3bfd0d79de94dbb21324 100644
---- a/arch/X86/X86PostPrinter.c
-+++ b/arch/X86/X86PostPrinter.c
-@@ -4,13 +4,29 @@
- #ifdef CAPSTONE_HAS_X86
- #include "X86Mapping.h"
+diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
+index 3577e1dbc0b9ff1c71dc1c006009ac6c603c1437..57083561d5225ab8a81fdf79141d33803124a577 100644
+--- a/arch/X86/X86PrinterAccess.c
++++ b/arch/X86/X86PrinterAccess.c
+@@ -3,6 +3,8 @@
  
--#ifdef X86_SEPARATE_POSTPRINTER
-+#if defined(X86_SEPARATE_POSTPRINTER) || defined(X86_STATIC_POSTPRINTER)
- #include <string.h>
- 
-+#ifdef X86_STATIC_POSTPRINTER
-+CAPSTONE_INTERNAL void __real_X86_postprinter(csh handle, cs_insn *insn,
-+					     SStream *mnem, MCInst *mci);
-+#define X86_POSTPRINTER_ENTRY __wrap_X86_postprinter
-+#define X86_POSTPRINTER_FALLBACK __real_X86_postprinter
-+#define X86_POSTPRINTER_CODE ".cs_x86_operand_access_text"
-+#else
-+#define X86_POSTPRINTER_ENTRY X86_postprinter
-+#define X86_POSTPRINTER_FALLBACK X86_postprinter_full
-+#define X86_POSTPRINTER_CODE ".cs_x86_postprinter_text"
-+#endif
-+
- #ifdef X86_VEX_PLAIN_DETAIL
  #include "../../utils.h"
- #include "X86FeatureExtension.h"
-+#ifdef X86_STATIC_POSTPRINTER
-+#pragma clang section rodata = ".cs_x86_operand_access_rodata"
-+#else
- #pragma clang section rodata = ".cs_x86_postprinter_data"
-+#endif
- #include "X86GenVexPlainDetail.inc"
- #pragma clang section rodata = ""
- 
-@@ -28,8 +44,11 @@ static inline bool plainVexDetail(const cs_insn *insn, const MCInst *mci)
- #endif
- 
- /* Preserve custom broadcast spellings, which may appear on a scalar operand. */
--__attribute__((section(".cs_x86_postprinter_text")))
--void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
-+#ifdef X86_STATIC_POSTPRINTER
-+CAPSTONE_INTERNAL
-+#endif
-+__attribute__((section(X86_POSTPRINTER_CODE)))
-+void X86_POSTPRINTER_ENTRY(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
- {
- 	if (insn && insn->id != X86_INS_VPCMP) {
- 		if (!insn->detail)
-@@ -42,7 +61,7 @@ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
- 		if (broadcast_only && !strchr(mnem->buffer, '{'))
- 			return;
- 	}
--	X86_postprinter_full(handle, insn, mnem, mci);
-+	X86_POSTPRINTER_FALLBACK(handle, insn, mnem, mci);
+ #include "../../Mapping.h"
++#include "../../cs_disasm_internal.h"
++#include "X86Mapping.h"
+ #include "X86BaseInfo.h"
+ #include "X86InstPrinter.h"
+ #include "X86InstPrinterCommon.h"
+@@ -83,6 +85,31 @@ static inline char *write_register(char *out, unsigned number)
+ 	return out + 5;
  }
- #endif
- #endif
+ 
++
++/* The byte access list is in the canonical logical operand order. */
++__attribute__((section(".cs_x86_att_forms_text")))
++static inline void set_att_register_detail(const cs_struct *handle, cs_x86 *x86,
++					   const struct X86OpcodeAccess *row,
++					   unsigned count, const unsigned regs[3])
++{
++	x86->eflags = row->flags;
++	for (unsigned i = 0; i < count; ++i) {
++		cs_x86_op *op = &x86->operands[i];
++		const unsigned n = regs[i];
++		x86_reg reg;
++		if (n >= 16)
++			reg = gpr_public[n - 16];
++		else
++			reg = n < 8 ? X86_REG_XMM0 + n : X86_REG_YMM0 + n - 8;
++		op->type = X86_OP_REG;
++		op->reg = reg;
++		op->size = handle->regsize_map[reg];
++		const unsigned permission = row->access[count - 1 - i];
++		op->access = permission == CS_AC_IGNORE ? 0 : permission;
++	}
++	x86->op_count = count;
++}
++
+ __attribute__((section(".cs_x86_att_forms_text"), noinline))
+ static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
+ 				 unsigned index)
+@@ -108,25 +135,9 @@ static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
+ 		cs_x86 *x86 = &mi->flat_insn->detail->x86;
+ 		if (x86->op_count || (mi->flags & X86_IP_HAS_EVEX_OPMASK))
+ 			goto fallback;
+-		x86->eflags = row->flags;
+-		/* The generator verifies one access entry per printed operand. */
+ 		memcpy(x86->prefix, mi->x86_prefix, sizeof(x86->prefix));
+-		unsigned regs[] = { r0, r1, r2 };
+-		for (unsigned i = 0; i < count; ++i) {
+-			cs_x86_op *op = &x86->operands[i];
+-			const unsigned n = regs[i];
+-			x86_reg reg;
+-			if (n >= 16)
+-				reg = gpr_public[n - 16];
+-			else
+-				reg = n < 8 ? X86_REG_XMM0 + n : X86_REG_YMM0 + n - 8;
+-			op->type = X86_OP_REG;
+-			op->reg = reg;
+-			op->size = mi->csh->regsize_map[reg];
+-			const unsigned permission = row->access[count - 1 - i];
+-			op->access = permission == CS_AC_IGNORE ? 0 : permission;
+-		}
+-		x86->op_count = count;
++		const unsigned regs[] = { r0, r1, r2 };
++		set_att_register_detail(mi->csh, x86, row, count, regs);
+ 	}
+ 
+ 	/* The mnemonic includes its tab. A short copy is covered by even the
+@@ -183,3 +194,119 @@ cs_err __wrap_X86_option(cs_struct *handle, cs_opt_type type, size_t value)
+ 	}
+ 	return error;
+ }
++
++#define X86_ATT_RECORD_CODE __attribute__((section(".cs_x86_att_record_text")))
++
++/* Keep the small lookup beside the specialized code. This page is already
++ * mapped, so the record reader leaves the end of the ELF image unchanged. */
++#define X86_ATT_READ_DATA __attribute__((section(".cs_x86_att_record_data")))
++#define X86_VEX_RECORD_PUBLIC_SHIFT 8
++#define X86_VEX_RECORD_RECIPE_SHIFT 20
++#define X86_VEX_RECORD_AVX2 (UINT32_C(1) << 28)
++#define X86_VEX_RECORD_NOVLX (UINT32_C(1) << 29)
++typedef char X86VexRecordIdFits[(X86_INS_ENDING <= 4096) ? 1 : -1];
++#include "X86GenATT32VexRegister.inc"
++#undef X86_ATT_READ_DATA
++
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++__real_cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
++			   cs_insn *insn, uint16_t *length, cs_record_request request);
++
++static X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
++decode_att_simd32_record(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *length, cs_record_request request)
++{
++	if (!code || size < sizeof(uint32_t))
++		goto fallback;
++	uint32_t header;
++	memcpy(&header, code, sizeof(header));
++	if ((header >> 30) != 3)
++		goto fallback;
++
++	const unsigned prefix = header & 65535;
++	const unsigned flags = prefix >> 8;
++	const unsigned opcode = (header >> 16) & 255;
++	const bool vex = (prefix & 0xc3ff) == 0xc1c5;
++	unsigned format;
++	if (vex)
++		format = (flags >> 2) & 1;
++	else if (prefix == 0x0f66)
++		format = 2;
++	else if (prefix == 0x0ff3)
++		format = 3;
++	else
++		goto fallback;
++
++	const uint32_t plan = att_simd_opcodes[att_simd_index[opcode]][format];
++	const unsigned recipe = (plan >> X86_VEX_RECORD_RECIPE_SHIFT) & 255;
++	const unsigned count = recipe >> 6;
++	const unsigned vvvv = (~flags >> 3) & 7;
++	if (!plan || (vex && count == 2 && vvvv))
++		goto fallback;
++	if (request || handle->no_text || handle->mode != CS_MODE_32 ||
++	    handle->mnem_list || handle->doing_mem || handle->insn_id != X86_get_insn_id ||
++	    handle->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf)
++		goto fallback;
++
++	const unsigned modrm = header >> 24;
++	const unsigned vector_base = format == 1 ? 8 : 0;
++	const struct X86OpcodeAccess *row = &x86_access_rows[plan & 255];
++	const unsigned rm = modrm & 7;
++	const unsigned registers[] = { (modrm >> 3) & 7, vvvv, rm };
++	const unsigned r0 = registers[recipe & 3] + vector_base;
++	const unsigned r1 = registers[(recipe >> 2) & 3] + vector_base;
++	const unsigned r2 = registers[(recipe >> 4) & 3] + vector_base;
++
++	if (insn->detail) {
++		memset(insn->detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++		if (handle->detail_opt & CS_OPT_ON) {
++			cs_x86 *x86 = &insn->detail->x86;
++			x86->prefix[2] = format == 2 ? 0x66 : 0;
++			x86->opcode[0] = vex ? 0xc5 : 0x0f;
++			x86->opcode[1] = vex ? flags : opcode;
++			x86->addr_size = 4;
++			x86->modrm = modrm;
++			x86->encoding.modrm_offset = 3;
++			const unsigned printed_registers[] = { r0, r1, r2 };
++			set_att_register_detail(handle, x86, row, count, printed_registers);
++			insn->detail->groups[0] = !vex ? X86_GRP_SSE2 :
++						   plan & X86_VEX_RECORD_AVX2 ? X86_GRP_AVX2 : X86_GRP_AVX;
++			const bool no_vlx = (plan & X86_VEX_RECORD_NOVLX) != 0;
++			if (no_vlx)
++				insn->detail->groups[1] = X86_GRP_NOVLX;
++			insn->detail->groups_count = 1 + no_vlx;
++		}
++	}
++	insn->id = (plan >> X86_VEX_RECORD_PUBLIC_SHIFT) & 4095;
++	*length = insn->size = sizeof(header);
++	memcpy(insn->bytes, &header, sizeof(header));
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	const char *mnemonic = att_register_mnemonics + (row->mnemonic >> 5);
++	memcpy(insn->mnemonic, mnemonic, (row->mnemonic & 31) - 1);
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++	char *out = write_register(insn->op_str, r0);
++	memcpy(out, ", ", 2);
++	out = write_register(out + 2, r1);
++	if (count == 3) {
++		memcpy(out, ", ", 2);
++		write_register(out + 2, r2);
++	}
++	return true;
++
++fallback: {
++	__attribute__((musttail)) return __real_cs_decode_full_insn(handle, code, size, insn,
++								   length, request);
++}
++}
++
++CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
++__wrap_cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
++			   cs_insn *insn, uint16_t *length, cs_record_request request)
++{
++	if (handle->printer == print_att32_vector) {
++		__attribute__((musttail)) return decode_att_simd32_record(handle, code, size, insn,
++								       length, request);
++	}
++	__attribute__((musttail)) return __real_cs_decode_full_insn(handle, code, size, insn,
++								   length, request);
++}
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index cc117f4182529c88f161c15c86a39e89542fb4df..93162e5fe5379a80d1f662b51551a851d8153785 100644
+index 141942b49b5272a0161223914330bcfa30d0f0ce..9c37d71e3078c21a35c1a582640f9d7cc5e8dfb6 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -7,10 +7,12 @@ SECTIONS
-   .cs_x86_operand_access_text ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
+@@ -9,6 +9,8 @@ SECTIONS
      *(.cs_x86_operand_access_text)
-+    *libcapstone_x86_printer_access.a:(.text .text.*)
+     *libcapstone_x86_printer_access.a:(.text .text.*)
+     *(.cs_x86_att_forms_text)
++    *(.cs_x86_att_record_text)
++    *(.cs_x86_att_record_data)
    }
    .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
    {
-     *(.cs_x86_operand_access_rodata)
-+    *libcapstone_x86_printer_access.a:(.rodata .rodata.*)
-   }
- }
- INSERT AFTER .bss;
-diff --git a/suite/auto-sync/README.md b/suite/auto-sync/README.md
-index 87d72cb5176ecb4e1725c426db56cf5c9d74ac5a..7e6320bf2d0a2623a614a2640159f73320602b53 100644
---- a/suite/auto-sync/README.md
-+++ b/suite/auto-sync/README.md
-@@ -167,6 +167,9 @@ archive. Link `suite/synctools/x86_access_rows.c` directly against
- `unit_x86_opcode_access_rows` checks every index, operand byte and flag
- against the canonical mapping.
- 
-+After regenerating the full AT&T writer or operand access rows, run
-+python3 suite/synctools/x86_att_register_forms.py and then run it with --check.
-+
- After changing `X86ImmSize.inc` or either `X86GenInstrInfo*.inc` enum, run
- `python3 suite/synctools/x86_immediate_sizes.py`, then run it with `--check`.
- The generated immediate-size lookup preserves the original metadata and uses
-diff --git a/suite/synctools/x86_att_register_forms.py b/suite/synctools/x86_att_register_forms.py
-new file mode 100644
-index 0000000000000000000000000000000000000000..1c2df2161a6bac82da89ddb8ce91cd20ef9f7fe0
---- /dev/null
-+++ b/suite/synctools/x86_att_register_forms.py
-@@ -0,0 +1,147 @@
-+#!/usr/bin/env python3
-+# SPDX-License-Identifier: BSD-3-Clause
-+"""Project common PE32 register forms from the canonical AT&T writer."""
-+
-+import argparse
-+import json
-+import re
-+from pathlib import Path
-+
-+from x86_mnemonic_sizes import ROW, SIZED_APPEND, TABLE, require, string_bytes
-+from x86_printer_dispatch import fragments
-+
-+ROOT = Path(__file__).resolve().parents[2]
-+VECTOR = re.compile(
-+    r"V?(?:MOVDQ[AU]|P(?:ADD[BWDQ]|SUB[BWDQ]|MULHW|MULLW|MADDWD|XOR|OR|ANDN?|"
-+    r"UNPCK[HL](?:BW|WD|DQ|QDQ)|CMP(?:EQ|GT)[BWDQ]|ACK(?:SS|US)(?:WB|DW)))Y?rr"
-+)
-+SCALAR = {
-+    "ADD32rr", "AND32rr", "CMP32rr", "MOV32rr", "OR32rr", "SUB32rr",
-+    "TEST32rr", "XOR32rr", "PUSH32r", "POP32r", "INC32r", "DEC32r",
-+}
-+PATHS = {(0,), (1, 0), (2, 0), (2, 1), (2, 1, 0)}
-+OPERAND = re.compile(r"printOperand\(MI, ([0-9]), O\);")
-+
-+
-+def writer_rows(writer):
-+    names = None
-+    words = None
-+    for column in TABLE.finditer(writer):
-+        entries = list(ROW.finditer(column[3]))
-+        require(entries and "".join(e[0] for e in entries) == column[3],
-+                "Unrecognized writer table entries")
-+        symbols = [e[4] for e in entries]
-+        shift = int(re.search(
-+            rf"Bits \|= (?:\(uint64_t\))?{column[2]}\[opcode\] << (\d+);", writer)[1])
-+        require(names is None or names == symbols, "AT&T writer columns disagree")
-+        values = [int(e[2]) << shift for e in entries]
-+        names = symbols
-+        words = values if words is None else [a | b for a, b in zip(words, values)]
-+
-+    tail = writer[writer.index("  // Fragment 0"):]
-+    branch = re.compile(r"  if \(\(Bits >> (\d+)\) & 1\) \{\n(.*?)\n  \} else \{\n(.*?)\n  \}", re.S)
-+
-+    def normalize(match):
-+        return (f"  switch ((uint32_t)((Bits >> {match[1]}) & 1)) {{\n"
-+                f"  default:\n  case 0:\n{match[3]}\n    break;\n"
-+                f"  case 1:\n{match[2]}\n    break;\n  }}")
-+
-+    rules = fragments(branch.sub(normalize, tail))
-+    require(names and words and rules, "Empty AT&T writer")
-+    return names, words, rules
-+
-+
-+def operand_order(code, rules):
-+    actions = []
-+    for off, mask, options in rules:
-+        actions.extend(options[(code >> off) & mask])
-+        if actions[-1] == "return;":
-+            break
-+    require(actions[-1] == "return;", "AT&T writer did not terminate")
-+    steps = actions[:-1]
-+    operands = []
-+    for index, step in enumerate(steps):
-+        if index % 2:
-+            require(step == 'SStream_concat0(O, ", ");', f"Unexpected operand separator {step}")
-+        else:
-+            parsed = OPERAND.fullmatch(step)
-+            require(parsed is not None, f"Unexpected action {step}")
-+            operands.append(int(parsed[1]))
-+    require(len(steps) % 2 and tuple(operands) in PATHS, "Unexpected AT&T operand order")
-+    return tuple(operands)
-+
-+
-+def generate(x86):
-+    writer = (x86 / "X86GenAsmWriter.inc").read_text()
-+    names, words, rules = writer_rows(writer)
-+    strings = string_bytes(writer)
-+    sized = list(SIZED_APPEND.finditer(writer))
-+    require(len(sized) == 1, "Expected one canonical sized mnemonic append")
-+    off_mask, size_shift, size_mask = map(int, sized[0].groups())
-+
-+    authority = (x86 / "X86GenOpcodeAccess.inc").read_text()
-+    accesses = [tuple(map(int, row.split(", "))) for row in re.findall(
-+        r"\{ UINT64_C\(0x[0-9a-f]+\), \{ ([0-9, ]+) \} \},", authority)]
-+    indexes = list(map(int, re.findall(r"\d+", authority.split("opcode_access_index[] X86_ACCESS_DATA = {")[1])))
-+    require(len(indexes) == len(names), "AT&T writer and permission opcodes disagree")
-+    mapping = (x86 / "X86Mapping.c").read_text()
-+    implicit = set()
-+    for array in ("insn_regs_att", "insn_regs_att_extra", "insn_regs_intel2"):
-+        block = mapping.split(array + "[] = {", 1)[1].split("\n};", 1)[0]
-+        implicit.update(re.findall(r"\{\s*X86_(\w+),", block))
-+    att = (x86 / "X86ATTInstPrinter.c").read_text()
-+    special = set(re.findall(r"case X86_(\w+):", att)) | {"UD1", "CALLpcrel32"}
-+    features = (x86 / "X86FeatureExtension.h").read_text()
-+    feature_start = int(re.search(r"#define X86_FEATURE_OPCODE_BASE (0x[0-9a-f]+)U", features)[1], 16)
-+
-+    forms = [None]
-+    selected = {}
-+    for index, (name, code) in enumerate(zip(names, words)):
-+        if not VECTOR.fullmatch(name) and name not in SCALAR:
-+            continue
-+        require(name not in implicit | special and index < feature_start, f"{name} uses a special printer")
-+        operands = operand_order(code, rules)
-+        access = indexes[index]
-+        require(access and accesses[access].index(0) == len(operands), f"{name} has a different access count")
-+        offset = (code & off_mask) - 1
-+        length = (code >> size_shift) & size_mask
-+        text = strings[offset:offset + length]
-+        require(4 <= length <= 16 and re.fullmatch(rb"[a-z0-9]+\t", text)
-+                and strings[offset + length] == 0, f"{name} has an unexpected mnemonic")
-+        require(len(operands) > 1 or length <= 8, f"{name} exceeds the single-register copy bound")
-+        form = text.decode(), length, operands
-+        if form not in forms:
-+            forms.append(form)
-+        selected[name] = forms.index(form)
-+    require(SCALAR <= selected.keys() and len(selected) > len(SCALAR), "Missing register forms")
-+    require(len(forms) <= 256, "Register form index exceeds one byte")
-+
-+    output = ["/* Derived from the full AT&T writer and canonical x86 operand access rows. */",
-+              "static const struct X86ATTVectorRow att_vector_rows[] X86_ACCESS_DATA = {",
-+              "\t{ { 0 }, 0, 0, { 0 } },"]
-+    for name, length, operands in forms[1:]:
-+        order = ", ".join(map(str, operands))
-+        output.append(f"\t{{ {json.dumps(name)}, {length}, {len(operands)}, {{ {order} }} }},")
-+    first = next(iter(selected))
-+    output += ["};", "", f"#define X86_ATT_FIRST_VECTOR X86_{first}",
-+               "static const uint8_t att_vector_index[] X86_ACCESS_DATA = {"]
-+    for name, index in selected.items():
-+        output.append(f"\t[X86_{name} - X86_ATT_FIRST_VECTOR] = {index},")
-+    return "\n".join(output + ["};", ""])
-+
-+
-+def main():
-+    parser = argparse.ArgumentParser(description=__doc__)
-+    parser.add_argument("--check", action="store_true")
-+    args = parser.parse_args()
-+    x86 = ROOT / "arch" / "X86"
-+    path = x86 / "X86GenATTVectorRows.inc"
-+    text = generate(x86)
-+    if args.check:
-+        require(path.read_text() == text, f"Regenerate {path.relative_to(ROOT)}")
-+    else:
-+        path.write_text(text)
-+
-+
-+if __name__ == "__main__":
-+    main()
-diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
-index 705d61e015e180f6e1c24dc7930053048f967ba6..5fc386bc3c6ffef630545ec8b82a658319126911 100644
---- a/tests/unit/CMakeLists.txt
-+++ b/tests/unit/CMakeLists.txt
-@@ -151,6 +151,8 @@ if(CAPSTONE_X86_SUPPORT)
-             COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/suite/synctools/x86_mnemonic_sizes.py" --check)
-         add_test(NAME unit_x86_printer_dispatch_generator
-             COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/suite/synctools/x86_printer_dispatch.py" --check)
-+        add_test(NAME unit_x86_att_register_forms_generator
-+            COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/suite/synctools/x86_att_register_forms.py" --check)
-         add_test(NAME unit_x86_printer_dispatch_validation
-             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_x86_printer_dispatch.py")
-         add_test(NAME unit_x86_register_name_sizes_generator
