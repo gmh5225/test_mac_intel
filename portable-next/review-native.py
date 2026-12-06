@@ -8,6 +8,7 @@ h,=list((p/'native').iterdir())
 q=rd(h/'complete.json')
 assert q['complete'] and rd(h/'cleanup.json')['removed']
 suite=rd(h/'suite.json')
+assert rd(h/'adapter-base.json')==rd(h/'adapter-isolated.json')
 assert suite['stale_row']==4 and suite['stale_record']==3
 stages=q['results']
 a,b=(stages[k] for k in ('base','isolated'))

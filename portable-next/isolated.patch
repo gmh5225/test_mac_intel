@@ -1,15 +1,17 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7b00acf02cc7968a6b88d07f16bf8ad224ca72f6..0d9e2f00d2f673863a8ba26adab8e9675d193818 100644
+index 7b00acf02cc7968a6b88d07f16bf8ad224ca72f6..01b8ba6d5aa5bb13963db215597eff704aa4a9bf 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1414,6 +1414,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+@@ -1414,6 +1414,12 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
              "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_option>>"
              "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_postprinter>>"
              "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:-T,${access_layout}>>")
-+        set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_PE32_SECONDARY_SCAN>")
-+        target_link_options(capstone_static INTERFACE
-+            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_scanNativeBatch>>")
++        if(NOT CAPSTONE_X86_SCAN_ADAPTER)
++            set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_PE32_SECONDARY_SCAN>")
++            target_link_options(capstone_static INTERFACE
++                "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_scanNativeBatch>>")
++        endif()
          set_property(TARGET capstone_static APPEND PROPERTY INTERFACE_LINK_DEPENDS
              "$<BUILD_INTERFACE:$<$<CONFIG:Release>:${access_layout}>>")
      endif()
