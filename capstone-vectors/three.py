@@ -50,7 +50,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         else:
             assert ar['objects'].keys()==first_archive['objects'].keys()
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
-            assert (({'X86DisassemblerDecoder.c.o','cs.c.o'} <= changed <= {'X86Vex32Output.c.o','X86DisassemblerDecoder.c.o','cs.c.o'}) if active else not changed), changed
+            assert (changed == {'X86Vex32Output.c.o', 'cs.c.o'} if active else not changed), changed
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
@@ -112,7 +112,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             run(oracle)
             save('memory-oracle',dict(canonical=True))
         if active and tag=='entry':
-            asm=get('objdump','-dr','--disassemble=print_att32_vector',helper)
+            asm=get('objdump','-dr','--disassemble=X86_printATT32Vector',helper)
             save('att-dispatch-machine-code',dict(assembly=asm[-6000:]))
             import re
             sections=get('objdump','-h',helper)
