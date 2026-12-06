@@ -85,3 +85,56 @@ jobs:
           codesign --force --sign - --entitlements "$probe_dir/entitlements.plist" \
             "$probe_dir/empty-vm"
           "$probe_dir/empty-vm" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify NeverD instruction reference audit
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_commit=31cd022e9fb05c6004d96b059dff8fa2e1cfe125
+          probe_dir=$(mktemp -d "$RUNNER_TEMP/neverd-reference.XXXXXX")
+          trap 'rm -rf -- "$probe_dir"' EXIT
+          git -C "$probe_dir" init --quiet
+          git -C "$probe_dir" fetch --quiet --no-tags --depth 1 \
+            https://github.com/NeverSight/NeverD.git "$source_commit"
+          git -C "$probe_dir" checkout --quiet --detach FETCH_HEAD
+          test "$(git -C "$probe_dir" rev-parse HEAD)" = "$source_commit"
+          cd "$probe_dir"
+
+          python3 -B - "$source_commit" <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          from scripts.check_capabilities import parse_python_unittest_result
+
+          manifest = json.loads(Path("docs/capabilities.json").read_text())
+          selectors = sorted({
+              evidence["filter"]
+              for capability in manifest["capabilities"]
+              for evidence in capability.get("tests", ())
+              if evidence.get("target") == "NeverDInstructionReferenceData"
+              and sys.platform in evidence["platforms"]
+          })
+          if not selectors:
+              raise SystemExit("No instruction reference tests were selected")
+          command = [sys.executable, "-B", "-m", "unittest", "discover",
+                     "-s", "scripts/tests", "-p", "test_isa_help.py", "-v"]
+          for selector in selectors:
+              command.extend(("-k", selector))
+          completed = subprocess.run(command, text=True, stdout=subprocess.PIPE,
+                                     stderr=subprocess.STDOUT)
+          print(completed.stdout, end="")
+          completed.check_returncode()
+
+          result = parse_python_unittest_result(completed.stdout)
+          expected = frozenset(f"test_isa_help.{selector}" for selector in selectors)
+          if (result.tests != len(expected) or result.runtime_names != expected
+                  or result.failures or result.errors or result.skipped):
+              raise SystemExit("Instruction reference audit evidence is incomplete")
+          summary = f"- NeverD `{sys.argv[1]}` identified all {result.tests} passing reference tests"
+          print(summary)
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as report:
+              report.write(summary + "\n")
+          PY
