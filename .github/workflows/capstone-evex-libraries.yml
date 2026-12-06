@@ -1,7 +1,7 @@
-name: Compare the original PE32 lead map with only its read-only placement changed
+name: Profile the shared decoder on matching PPC and MIPS records
 on:
   push:
-    branches: [codex/paired-pe32-lead-placement]
+    branches: [codex/ppc-shared-decoder-profile]
 permissions:
   contents: read
 jobs:
@@ -12,10 +12,6 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04, cc: clang, replica: 3 }
-          - { host: ubuntu-24.04, cc: clang, replica: 4 }
-          - { host: ubuntu-24.04, cc: clang, replica: 5 }
-          - { host: ubuntu-24.04, cc: clang, replica: 6 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -52,8 +48,6 @@ jobs:
       - name: Build from source and time only verified common function boundaries
         run: |
           if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
-          rustup toolchain install 1.100.0 --profile minimal
-          if ! command -v 7zz >/dev/null && ! command -v 7z >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y 7zip; fi
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
           "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
           "$RUNNER_TEMP/capstone-elf-venv/bin/python" capstone-vectors/measure.py
@@ -62,6 +56,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: paired-pe32-lead-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ppc-shared-decoder-profile-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
