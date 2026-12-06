@@ -1,7 +1,7 @@
-name: Verify real PE32 SSE2 scan throughput with generated legacy opcode maps
+name: Verify 32-bit SSE2 scan performance and foreign controls on native AArch64
 on:
   push:
-    branches: [codex/native-pe32-sse2-packed-scan-perf]
+    branches: [codex/native-aarch64-pe32-sse2-scan]
 permissions:
   contents: read
 jobs:
@@ -10,10 +10,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04, cc: clang, replica: 3 }
-          - { host: ubuntu-24.04, cc: clang, replica: 4 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
           - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
     runs-on: ${{ matrix.host }}
@@ -62,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-pe32-sse2-packed-scan-perf-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-aarch64-pe32-sse2-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
