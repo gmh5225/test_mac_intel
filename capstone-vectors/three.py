@@ -50,7 +50,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         else:
             assert ar['objects'].keys()==first_archive['objects'].keys()
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
-            assert changed==(set())
+            assert changed == ({'X86Vex32Output.c.o'} if active else set()), changed
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
@@ -111,6 +111,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 '-I',base,'-I',base/'include',base/'suite/synctools/x86_att_register_records.c',lib,'-lm','-o',oracle)
             run(oracle)
             save('memory-oracle',dict(canonical=True))
+        if active and tag=='entry':
+            move=w/'verify-move'
+            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',
+                '-I',base,'-I',base/'include',r/'verify-move.c',lib,*helpers,'-lm','-o',move)
+            result=get(move)
+            assert result=='1160432 records, 1047888 successful decodes'
+            save('move-oracle',dict(exact=True,records=1160432))
         if active and tag=='entry':
             asm=get('objdump','-dr','--disassemble=print_att32_vector',helper)
             save('att-dispatch-machine-code',dict(assembly=asm[-6000:]))
