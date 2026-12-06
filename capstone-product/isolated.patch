@@ -454,7 +454,7 @@ index 0000000000000000000000000000000000000000..217bb0dce6d38daa5971b134c7529050
 +	{ 48, { 0, 0, 0, 0, 0, 0 } },
 +};
 diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 6835b29d79a9e06e3005a218ab1bf55f19d41b9f..3447a5b708b2ccf94b6c2080b1b93487fafcdfb5 100644
+index 6835b29d79a9e06e3005a218ab1bf55f19d41b9f..6536c082b0d1a726abf3f5d7aab9736d5d52ba0d 100644
 --- a/arch/X86/X86PrinterAccess.c
 +++ b/arch/X86/X86PrinterAccess.c
 @@ -5,7 +5,6 @@
@@ -637,7 +637,7 @@ index 6835b29d79a9e06e3005a218ab1bf55f19d41b9f..3447a5b708b2ccf94b6c2080b1b93487
  	const bool stack = lead >= 0x50 && lead <= 0x5f;
  	if (stack || lead == 0x90 || lead == 0xcc) {
  		if (handle->disasm != X86_getInstruction)
-@@ -464,78 +460,150 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -464,78 +460,159 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
  		goto fallback;
  	uint32_t header;
  	memcpy(&header, code, sizeof(header));
@@ -739,8 +739,17 @@ index 6835b29d79a9e06e3005a218ab1bf55f19d41b9f..3447a5b708b2ccf94b6c2080b1b93487
 +	*length = insn->size = sizeof(header) + disp_size;
 +	memcpy(insn->bytes, &header, sizeof(header));
 +	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
-+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-+	memcpy(insn->mnemonic, mnemonic, (form->mnemonic & 31) - 1);
++	const unsigned name_size = (form->mnemonic & 31) - 1;
++	/* The generated pool permits a 16-byte read from every name. Clear
++	 * the tab and following bytes in the last word before storing it. */
++	const unsigned tail_offset = name_size > 8 ? 8 : 0;
++	uint64_t head, tail;
++	memcpy(&head, mnemonic, sizeof(head));
++	memcpy(&tail, mnemonic + tail_offset, sizeof(tail));
++	tail &= UINT64_MAX >> (((16 - name_size) & 7) * 8);
++	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
++	memcpy(insn->mnemonic, &head, sizeof(head));
++	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
 +	memset(insn->op_str, 0, sizeof(insn->op_str));
  
 +	cs_x86 *x86 = NULL;
