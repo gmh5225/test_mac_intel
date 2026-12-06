@@ -1,7 +1,7 @@
-name: Retest the exact AArch64 PE32 candidate on the current Capstone next tree
+name: Verify AArch64 branch and stack formatting without an extra GOT entry
 on:
   push:
-    branches: [codex/native-aarch64-att-on-current-next]
+    branches: [codex/native-aarch64-stack-no-weak-got]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-aarch64-att-on-current-next-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-aarch64-stack-no-weak-got-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
