@@ -46,18 +46,27 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag in expected:
             assert dict(archive=sha(lib),objects=objects)==expected[tag]['ar'],(tag,members[tag])
         else:
-            assert tag=='records' and members[tag]==['X86DisassemblerDecoder.c.o']
-            if platform.machine()=='x86_64':
-                hw=w/'x87-hardware';run('clang','-std=gnu11','-O2','-I',base/'include',base/'tests/unit/x86_x87_environment_hardware.c',lib,'-lm','-o',hw)
-                log=get(hw);assert 'translated=0' in log and '608 x87 CPU memory-boundary/access observations' in log
-                save('x87-hardware-'+tag,dict(output=log))
+            allowed={'entry':['RISCVDisassembler.c.o','RISCVDisassemblerExtension.c.o'],'records':['RISCVDisassembler.c.o','RISCVDisassemblerExtension.c.o']}[tag]
+            assert 'RISCVDisassembler.c.o' in members[tag] and set(members[tag])<=set(allowed),members[tag]
+        unit=w/'corev-mode'
+        run('clang','-std=c11','-O2','-I',base/'include',r/'corev-mode.c',lib,'-lm','-o',unit)
+        tested=sp.run([unit],capture_output=True,text=True)
+        assert tested.returncode==int(tag=='base') and ('CORE-V mode 0' in tested.stderr)==(tag=='base'),tested.stderr
+        domain=w/'corev-domain'
+        run('clang','-std=c11','-O2','-I',base/'include',r/'corev-domain.c',lib,'-lm','-o',domain)
+        rows={'/'.join(cols[:4]):cols[4:] for cols in (line.split() for line in get(domain).splitlines())}
+        assert len(rows)==64
+        if tag=='base':base_corev=rows
+        else:
+            changed=[k for k in rows if rows[k]!=base_corev[k]]
+            assert changed and not any(int(k.split('/')[-1]) in (1,3) for k in changed),changed
+            if tag=='entry':reference_corev=rows
+            else:assert rows==reference_corev
+        save('corev-'+tag,dict(mode_case=tested.returncode,diagnostic=tested.stderr.strip(),domain=rows))
         route=w/'query';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',r/'probe.c',lib,'-lm','-o',route)
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw
         assert raw==canonical,tag
-        if tag=='entry':
-            unit=w/'generator-check';run('clang','-std=c11','-O2','-DX86_VERIFY_ACCESS_ROWS','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',base/'suite/synctools/x86_access_rows.c',lib,'-lm','-o',unit)
-            assert get(unit)=='15297 163'
         save('opcode-access-'+tag,dict(bytes=len(raw),records=len(raw)//15,sha256=hashlib.sha256(raw).hexdigest()))
         unit=w/'cache-unit';run('clang','-std=c11','-O2','-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',unit);run(unit)
         seq=w/'transitions';run('clang','-O2','-std=c11','-I',base/'include',r/'transitions.c',lib,'-lm','-o',seq)

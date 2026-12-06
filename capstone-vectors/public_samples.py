@@ -18,7 +18,7 @@ def check_public(r,w,base,cases,save,host):
             path=w/(key+'.text');path.write_bytes(raw);files[key]=('aarch64' if arch=='arm64' else arch,path,address);rows[key]=dict(text=sha(raw),binary=sha(data),bytes=len(raw),address=address)
             checks[key]={}
             for t in stages[1:]:
-                values=list(map(int,get(test,w/'base.so',w/(t+'.so'),path,arch).split()));assert len(values)==3 and min(values)>0
+                values=list(map(int,get(test,w/('entry.so' if arch=='riscv64' else 'base.so'),w/(t+'.so'),path,arch).split()));assert len(values)==3 and min(values)>0
                 checks[key][t]=values
             assert all(v==checks[key]['entry'] for v in checks[key].values())
         deb.unlink()
@@ -29,7 +29,7 @@ def check_public(r,w,base,cases,save,host):
     save('public-records',checks);save('public-inputs',rows)
     exe=w/'riscv-domain';run('clang++','-std=c++17','-O2','-I',base/'include',r/'riscv-domain.cpp','-ldl','-o',exe);domain={}
     for tag in stages[1:]:
-        values=list(map(int,get(exe,w/'base.so',w/(tag+'.so'),files['riscv64-ls'][1],'riscv64').split()))
+        values=list(map(int,get(exe,w/'entry.so',w/(tag+'.so'),files['riscv64-ls'][1],'riscv64').split()))
         assert len(values)==3 and values[0]>8000000 and min(values)>0
         domain[tag]=values
     assert all(v==domain['entry'] for v in domain.values());save('riscv-domain',domain)
