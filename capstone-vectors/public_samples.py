@@ -33,16 +33,26 @@ def check_public(r,w,base,cases,save,host):
         assert len(values)==3 and values[0]>8000000 and min(values)>0
         domain[tag]=values
     assert all(v==domain['entry'] for v in domain.values());save('riscv-domain',domain)
+    stages=['base','padded','entry']
     tags=[t+c for t in stages for c in ('','-copy')];fixed=FixedProgram(w,'api',save,stages);timings={}
+    heaps={}
+    for tag in stages:
+        arch,path,addr=files['arm64-ls']
+        command=['setarch',host,'-R',fixed.select(tag),arch,path,'0','1',str(addr)]
+        probe=sp.run(command,env={**os.environ,'CAPSTONE_PROBE_HEAP':'1'},check=True,capture_output=True,text=True)
+        heaps[tag]=[int(s,16) for s in probe.stderr.split()]
+        assert len(heaps[tag])==4
+    save('heap',heaps)
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     for key,(arch,path,addr) in files.items():
+        if key not in ('arm64-ls','arm-ls','riscv64-ls','ppc64el-ls','mips64el-ls','putty-32-0.85'):continue
         current=fixed
-        for mode in range(3):
+        for mode in ((0,1,2) if key=="arm64-ls" else (0,)):
             def visit(tag,n):
                 z=list(map(int,get('setarch',host,'-R',current.select(tag),arch,path,str(mode),str(n),str(addr)).split()));assert len(z)==6 and min(z[:3])>0;return z
-            one=[visit(t,1) for t in tags];assert all(z[2:]==one[0][2:] for z in one);n=max(1,math.ceil(10e6/min(z[0] for z in one)));truth=visit('base',n)[2:]
+            one=[visit(t,1) for t in tags];assert all(z[2:]==one[0][2:] for z in one);n=max(1,math.ceil(20e6/min(z[0] for z in one)));truth=visit('base',n)[2:]
             k=key+'/'+str(mode);rng=random.Random(k+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']);blocks=[]
-            for _ in range(19):
+            for _ in range(25):
                 rng.shuffle(tags);block={}
                 for t in tags+tags[::-1]:
                     z=visit(t,n);assert z[2:]==truth

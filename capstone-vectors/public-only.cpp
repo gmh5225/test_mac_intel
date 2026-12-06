@@ -1,3 +1,6 @@
+#include <cstdio>
+#include <cstdlib>
+#include <unistd.h>
 #include <capstone/capstone.h>
 #include <algorithm>
 #include <chrono>
@@ -11,6 +14,7 @@
 #include <vector>
 
 int main(int argc, char **argv) {
+  const void *const initial_heap = sbrk(0);
   if (argc != 6) return 1;
   const std::string target = argv[1];
   const unsigned output = std::stoul(argv[3]), repeats = std::stoul(argv[4]);
@@ -33,6 +37,8 @@ int main(int argc, char **argv) {
       cs_option(handle, CS_OPT_TEXT, output ? CS_OPT_ON : CS_OPT_OFF) != CS_ERR_OK) return 3;
   cs_insn *insn = cs_malloc(handle);
   if (!insn) return 4;
+  if (std::getenv("CAPSTONE_PROBE_HEAP"))
+    std::fprintf(stderr, "%p %p %p %p\n", initial_heap, sbrk(0), (void *)(uintptr_t)handle, (void *)insn);
   uint64_t accepted = 0, rejected = 0, value = 0, boundaries = 14695981039346656037ull;
   const auto start = std::chrono::steady_clock::now();
   const auto cpu = std::clock();
