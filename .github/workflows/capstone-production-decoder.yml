@@ -1,7 +1,7 @@
-name: Time isolated x86 printer metadata in NeverD built with the current fork LLVM, with public PE32 SIMD and non-x86 controls
+name: Validate compact PE32 AT&T formatting in source-built NeverD
 on:
   push:
-    branches: [codex/neverd-isolated-printer]
+    branches: [codex/neverd-compact-product]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -14,15 +14,6 @@ jobs:
           - os: ubuntu-24.04
             cc: clang
             replica: 2
-          - os: ubuntu-24.04
-            cc: clang
-            replica: 3
-          - os: ubuntu-24.04-arm
-            cc: clang
-            replica: 2
-          - os: ubuntu-24.04-arm
-            cc: clang
-            replica: 3
     runs-on: ${{ matrix.os }}
     timeout-minutes: 300
     steps:
@@ -34,7 +25,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: cf34c4b25bcc988de9c532f06a8a4236a54f03fd
+          ref: 31cba16ab2c98ea4fe57f962f67773e559326085
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -83,6 +74,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-isolated-printer-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-compact-product-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

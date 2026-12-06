@@ -1,20 +1,10 @@
 {
   "x86_64": {
     "base": [],
-    "memory": [
-      "X86ATTInstPrinter.c.o",
-      "X86IntelInstPrinter.c.o",
-      "X86Mapping.c.o"
-    ],
-    "shift": [
-      "X86ATTInstPrinter.c.o",
-      "X86IntelInstPrinter.c.o",
-      "X86PrinterAccess.c.o"
-    ]
+    "isolated": []
   },
   "aarch64": {
     "base": [],
-    "memory": [],
-    "shift": []
+    "isolated": []
   }
 }
