@@ -1,7 +1,7 @@
-name: Measure direct PE32 AT&T stack and one-byte output on real inputs
+name: Verify combined PE32 scalar and vector addressing against the published scalar reader
 on:
   push:
-    branches: [codex/scalar-leaf-native]
+    branches: [codex/combined-pe32-native]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: scalar-leaf-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: combined-pe32-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

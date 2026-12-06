@@ -50,7 +50,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         else:
             assert ar['objects'].keys()==first_archive['objects'].keys()
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
-            assert changed==({'X86Vex32Output.c.o'} if active else set())
+            assert changed==(set())
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
@@ -100,6 +100,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag=='base':original_modes=record
         assert record==original_modes,tag
         save('mode-switch-'+tag,dict(bytes=len(record),sha256=hashlib.sha256(record).hexdigest()))
+        if active and tag=='entry':
+            unit=w/'short-records';run('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86',
+                '-I',base,'-I',base/'include',r/'short-records.c',lib,*helpers,'-lm','-o',unit)
+            exact_short=get(unit)
+            assert exact_short=='61440 first-byte records agree\n61440 iterator records agree'
+            save('scalar-equivalence',dict(count=2*61440,output=exact_short))
         if active and tag=='entry':
             asm=get('objdump','-dr','--disassemble=print_att32_vector',helper)
             save('att-dispatch-machine-code',dict(assembly=asm[-6000:]))
