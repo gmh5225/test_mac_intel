@@ -149,6 +149,9 @@ try:
         controls={'arm-ls','arm64-ls','riscv64-ls','ppc64el-ls','mips64el-ls'}
         views={c['name']:((0,2,5) if c['name'] in detail_names else
                            (0,2) if c['name'] in controls else (0,)) for c in cases}
+        batch_cases=detail_names|{'cpython-pe32','jpeg-avx2-i386'}
+        for name in batch_cases:
+            views[name]=views[name]+(3,)
         formatted={name:(0,2) if name in controls else (0,) for name in
                    (controls|detail_names|{'cpython-pe32','jpeg-avx2-i386'})}
         for program,rows in [('product',views),('reference',formatted)]:
