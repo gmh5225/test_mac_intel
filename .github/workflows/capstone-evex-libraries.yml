@@ -1,7 +1,7 @@
-name: Verify public PE32 admission with the ordinary request and scoped decoder branch
+name: Verify canonical public misses and packed PE32 SIMD details
 on:
   push:
-    branches: [codex/full-dispatch-fixed-native]
+    branches: [codex/full-try-and-simd-native]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: full-dispatch-fixed-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: full-try-and-simd-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
