@@ -1227,6 +1227,23 @@ index 0000000000000000000000000000000000000000..cc117f4182529c88f161c15c86a39e89
 +  }
 +}
 +INSERT AFTER .bss;
+diff --git a/suite/auto-sync/README.md b/suite/auto-sync/README.md
+index 1c132ab8e973bce1f226077db91b38d4639ef4d1..87d72cb5176ecb4e1725c426db56cf5c9d74ac5a 100644
+--- a/suite/auto-sync/README.md
++++ b/suite/auto-sync/README.md
+@@ -161,6 +161,12 @@ are maintained by `suite/auto-sync/inc_patches/X86/06_integer_vector_moves.patch
+ `unit_x86_integer_vector_access`. Regenerate the legacy packed memory output with
+ `x86_simple_output --legacy-packed-memory` after updating these rows.
+ 
++When x86 operand access or flag effects change, rebuild the full x86 static
++archive. Link `suite/synctools/x86_access_rows.c` directly against
++`libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.
++`unit_x86_opcode_access_rows` checks every index, operand byte and flag
++against the canonical mapping.
++
+ After changing `X86ImmSize.inc` or either `X86GenInstrInfo*.inc` enum, run
+ `python3 suite/synctools/x86_immediate_sizes.py`, then run it with `--check`.
+ The generated immediate-size lookup preserves the original metadata and uses
 diff --git a/suite/synctools/x86_access_rows.c b/suite/synctools/x86_access_rows.c
 new file mode 100644
 index 0000000000000000000000000000000000000000..7fdf2ee2d504e5213c15c2115b1f10e9b03bd387
@@ -1342,3 +1359,22 @@ index 0000000000000000000000000000000000000000..7fdf2ee2d504e5213c15c2115b1f10e9
 +#endif
 +	return ferror(stdout) ? 1 : 0;
 +}
+diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
+index c94329c3cd012e7d5f11afefbc381b2e02c96a3e..705d61e015e180f6e1c24dc7930053048f967ba6 100644
+--- a/tests/unit/CMakeLists.txt
++++ b/tests/unit/CMakeLists.txt
+@@ -126,6 +126,14 @@ if(CAPSTONE_X86_SUPPORT)
+     endif()
+     list(APPEND UNIT_TEST_SOURCES x86_memory_scale.c)
+     list(APPEND UNIT_TEST_SOURCES x86_reg_access.c)
++    if(TARGET capstone_static AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE)
++        add_executable(x86_access_rows_check "${PROJECT_SOURCE_DIR}/suite/synctools/x86_access_rows.c")
++        target_compile_definitions(x86_access_rows_check PRIVATE X86_VERIFY_ACCESS_ROWS)
++        # Compare with the canonical object code. The static target can
++        # redirect access lookups to the table being verified.
++        target_link_libraries(x86_access_rows_check PRIVATE capstone)
++        add_test(NAME unit_x86_opcode_access_rows COMMAND x86_access_rows_check)
++    endif()
+     list(APPEND UNIT_TEST_SOURCES x86_bextr_flags.c)
+     find_package(Python3 3.8 COMPONENTS Interpreter QUIET)
+     if(Python3_Interpreter_FOUND)

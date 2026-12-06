@@ -98,7 +98,7 @@ try:
             if linux and profile=='clang' and host=='x86_64' and kind=='static':
                 probe=w/('probe-'+shape)
                 probe.mkdir(exist_ok=True)
-                c='''#include <capstone/capstone.h>
+                c=r'''#include <capstone/capstone.h>
 #include <stdio.h>
 int main(void)
 {
@@ -181,6 +181,31 @@ int main(void)
                 assert len(diag)==4 and diag[2] in (1,2) and diag[0]==316*diag[2],(shape,diag)
                 vex['fixed' if priv else 'public']=diag
             rows[shape]=dict(vex=vex,byte=native_byte,states=states,darwin=darwin,archive=image,table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+        if tag=='isolated':
+            test=w/'mixed-static'
+            run('cmake','-S',src,'-B',test,'-DCAPSTONE_BUILD_CSTEST=ON')
+            run('cmake','--build',test,'--parallel','4')
+            xml=w/'ctest.xml'
+            run('ctest','--test-dir',test,'--parallel','4','--output-on-failure','--output-junit',xml)
+            import xml.etree.ElementTree as ET
+            cases=ET.parse(xml).findall('.//testcase'); names={x.attrib['name'] for x in cases}
+            assert len(cases)>80 and 'unit_x86_opcode_access_rows' in names
+            verifier=test/'tests/unit/x86_access_rows_check'
+            assert verifier.is_file() and '__wrap_X86_get_op_access' not in get('nm','--defined-only',verifier)
+            assert get(verifier)=='15297 163'
+            # Inject a stale row in the test fixture and verify that it cannot certify itself.
+            data=src/'arch/X86/X86GenOpcodeAccess.inc'
+            text=data.read_text()
+            row='{ UINT64_C(0x0), { 2, 1, 1, 0, 0, 0 } }'
+            assert text.count(row)==1
+            data.write_text(text.replace(row,row.replace('{ 2, 1, 1','{ 1, 1, 1')))
+            run('cmake','--build',test,'--parallel','4','--target','x86_access_rows_check')
+            bad=sp.run([verifier],capture_output=True,text=True)
+            assert bad.returncode==4
+            data.write_text(text)
+            save('suite',dict(tests=len(cases),verified='unit_x86_opcode_access_rows',
+                skipped=[x.attrib['name'] for x in cases if x.find('skipped') is not None],
+                stale_row=bad.returncode,diagnostic=bad.stderr.strip()))
         results[tag]=rows;save('verified-'+tag,rows)
     save('complete',dict(complete=True,host=host,profile=profile,source=manifest,results=results))
 finally:
