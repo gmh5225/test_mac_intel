@@ -36,7 +36,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if patch.stat().st_size:run('git','-C',base,'apply','--index',patch)
         assert get('git','-C',base,'write-tree')==node['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        active=tag=='entry'
+        active=True
         helpers=[]
         if active:
             run('cmake','--build',build,'--target','capstone_x86_printer_access','--parallel','4')
