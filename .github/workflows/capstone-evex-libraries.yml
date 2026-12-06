@@ -1,7 +1,7 @@
-name: Verify a separately linked PE32 SSE2 scan and unchanged formatter layout
+name: Verify AT&T details with a single final access lookup on real x86 samples
 on:
   push:
-    branches: [codex/native-isolated-pe32-secondary-scan]
+    branches: [codex/native-att-single-operand-access]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-isolated-pe32-secondary-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-att-single-operand-access-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
