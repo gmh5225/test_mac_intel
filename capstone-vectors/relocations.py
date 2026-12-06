@@ -18,7 +18,7 @@ def load(path):
                                       sec.data() if sec['sh_type'] != 'SHT_NOBITS' else b'')
         table = elf.get_section_by_name('.symtab')
         names = {s.name:s['st_value'] for s in table.iter_symbols() if
-                 s.name.startswith('__wrap_X86_') or s.name in ('X86_get_insn_id','X86_postprinter','X86_option')}
+                 s.name.startswith('__wrap_X86_') or s.name in ('RISCV_appendRegister','X86_decodeATT32Record','X86_get_insn_id','X86_postprinter','X86_option','X86_disasmIter32')}
         rels = {}
         for sec in elf.iter_sections():
             if not isinstance(sec, RelocationSection) or not sec['sh_info']:
@@ -52,7 +52,7 @@ def prove(base, candidate, base_reloc, candidate_reloc, name):
     aa,_,ra = load(base_reloc)
     bb,_,rb = load(candidate_reloc)
     expected = {n:'__wrap_'+n for n in name}
-    old_new = list(expected.items()) + [('__wrap_X86_get_op_access','__wrap_X86_get_op_access')]
+    old_new = list(expected.items()) + [('__wrap_X86_get_op_access','__wrap_X86_get_op_access'),('__wrap_X86_option','__wrap_X86_option'), ('__wrap_X86_postprinter','__wrap_X86_postprinter'),('X86_decodeATT32Record','X86_decodeATT32Record'),('RISCV_appendRegister','RISCV_appendRegister')]
     good = [k for k,v in a.items() if k not in TAIL and
             (v[0][2]&4 or k in ('.rodata','.data.rel.ro') or k.startswith('.cs_'))]
     assert good and all(sa[k]!=sb[v] for k,v in expected.items())
