@@ -5,6 +5,8 @@
   },
   "x86_64": {
     "base": [],
-    "isolated": []
+    "isolated": [
+      "X86BatchScan.c.o"
+    ]
   }
 }
