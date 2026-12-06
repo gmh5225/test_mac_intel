@@ -1,63 +1,33 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index fa491ff687f23080dc164ed0149f667c73603041..71c39a5c13ea4881952e33f8831664e8dfcbd4f3 100644
+index fa491ff687f23080dc164ed0149f667c73603041..5d30a39dab25f1699d4f5abaf92bde2db9348d86 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1202,8 +1202,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+@@ -1200,11 +1200,6 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
+     endif()
      if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-             set_property(SOURCE arch/X86/X86Mapping.c arch/X86/X86ATTInstPrinter.c
+-        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+-            set_property(SOURCE arch/X86/X86Mapping.c arch/X86/X86ATTInstPrinter.c
 -                         arch/X86/X86IntelInstPrinter.c APPEND PROPERTY
 -                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PRINTER_OPCODE_ACCESS>")
-+                         APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_WORD_ACCESS>")
-         endif()
+-        endif()
          set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
          set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
+             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
 diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index 7f498f0666c64daf4da5adeb5584507010848c34..28b26b7cf3437688ff3362ae42803c834907179e 100644
+index 7f498f0666c64daf4da5adeb5584507010848c34..711cdee357aa28590dd77ea55d0e77c63d8baaa7 100644
 --- a/arch/X86/X86ATTInstPrinter.c
 +++ b/arch/X86/X86ATTInstPrinter.c
-@@ -289,8 +289,31 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
- static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
+@@ -290,7 +290,7 @@ static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
  			  uint64_t *eflags)
  {
-+#ifdef X86_ATT_WORD_ACCESS
-+	const uint8_t *intel = X86_get_op_access(h, id, eflags);
-+	uint64_t row = 0;
-+	if (intel)
-+		memcpy(&row, intel, CS_X86_MAXIMUM_OPERAND_SIZE);
-+
-+	/* Find the first zero byte. The high two bytes of row are zero,
-+	 * including when the lookup failed or all six operands are present. */
-+	const uint64_t ones = UINT64_C(0x0101010101010101);
-+	const uint64_t high = UINT64_C(0x8080808080808080);
-+	const uint64_t ends = (row - ones) & ~row & high;
-+	const unsigned shift = 63u - (unsigned)__builtin_ctzll(ends);
-+
-+	/* Clear just CS_AC_IGNORE (0x80). Adding 0x7f to each low
-+	 * seven bits sets its high bit exactly when a low bit is set. */
-+	const uint64_t low = ~high;
-+	row &= ((row & low) + low) | low;
-+
-+	/* The shift keeps only the used prefix and its zero terminator.
-+	 * After reversing, discard the terminator at the low end. */
-+	const uint64_t printed = __builtin_bswap64(row << shift) >> 8;
-+	memcpy(access, &printed, CS_X86_MAXIMUM_OPERAND_SIZE);
-+#else
  	uint8_t count, i;
 -	const uint8_t *arr = X86_get_printer_op_access(h, id, eflags);
 +	const uint8_t *arr = X86_get_op_access(h, id, eflags);
  
  	// initialize access
  	memset(access, 0, CS_X86_MAXIMUM_OPERAND_SIZE * sizeof(access[0]));
-@@ -315,6 +338,7 @@ static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
- 		else
- 			access[i] = 0;
- 	}
-+#endif
- }
- 
- static void fixup_evex_opmask_access(MCInst *MI)
-@@ -325,7 +349,7 @@ static void fixup_evex_opmask_access(MCInst *MI)
+@@ -325,7 +325,7 @@ static void fixup_evex_opmask_access(MCInst *MI)
  	if (!(MI->flags & X86_IP_HAS_EVEX_OPMASK))
  		return;
  
@@ -66,6 +36,65 @@ index 7f498f0666c64daf4da5adeb5584507010848c34..28b26b7cf3437688ff3362ae42803c83
  	if (!arr)
  		return;
  	for (count = 0; count < CS_X86_MAXIMUM_OPERAND_SIZE; ++count) {
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..197ab8ade0a3a3bf849914d19c6e5d4457b28028 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -1428,23 +1428,33 @@ getIDForMode(struct InternalInstruction *insn, cs_mode mode,
+ 		}
+ 	}
+ 
++	const bool addressSizeOpcode =
++		(insn->opcodeType == ONEBYTE && ((insn->opcode & 0xFC) == 0xA0)) ||
++		(insn->opcodeType == TWOBYTE && (insn->opcode == 0xAE)) ||
++		(insn->opcodeType == THREEBYTE_38 && insn->opcode == 0xF8);
++
+ 	/* The following clauses compensate for limitations of the tables. */
+ 	if (decoderMode != MODE_64BIT &&
+ 	    insn->vectorExtensionType != TYPE_NO_VEX_XOP) {
+-		if (getIDWithAttrMask(&instructionID, insn, attrMask)) {
+-			return -1;
+-		}
+-
+ 		/*
+ 		 * The tables can't distinguish between cases where the W-bit is used to
+ 		 * select register size and cases where it's a required part of the opcode.
+ 		 */
+-		if ((insn->vectorExtensionType == TYPE_EVEX &&
+-		     wFromEVEX3of4(insn->vectorExtensionPrefix[2])) ||
+-		    (insn->vectorExtensionType == TYPE_VEX_3B &&
+-		     wFromVEX3of3(insn->vectorExtensionPrefix[2])) ||
+-		    (insn->vectorExtensionType == TYPE_XOP &&
+-		     wFromXOP3of3(insn->vectorExtensionPrefix[2]))) {
++		const bool encodedW =
++			(insn->vectorExtensionType == TYPE_EVEX &&
++			 wFromEVEX3of4(insn->vectorExtensionPrefix[2])) ||
++			(insn->vectorExtensionType == TYPE_VEX_3B &&
++			 wFromVEX3of3(insn->vectorExtensionPrefix[2])) ||
++			(insn->vectorExtensionType == TYPE_XOP &&
++			 wFromXOP3of3(insn->vectorExtensionPrefix[2]));
++		/* The original mask is also needed before an address-size repair,
++		 * which can select a different ModR/M decision. Otherwise a
++		 * W=0 vector uses the ordinary lookup below exactly once. */
++		if ((encodedW || addressSizeOpcode) &&
++		    getIDWithAttrMask(&instructionID, insn, attrMask))
++			return -1;
++
++		if (encodedW) {
+ 			uint16_t instructionIDWithREXW;
+ 
+ 			if (getIDWithAttrMask(&instructionIDWithREXW, insn,
+@@ -1472,9 +1482,7 @@ getIDForMode(struct InternalInstruction *insn, cs_mode mode,
+ 	 * -For 32-bit mode we need to ensure the ADSIZE prefix is observed in
+ 	 *  any position.
+ 	 */
+-	if ((insn->opcodeType == ONEBYTE && ((insn->opcode & 0xFC) == 0xA0)) ||
+-	    (insn->opcodeType == TWOBYTE && (insn->opcode == 0xAE)) ||
+-	    (insn->opcodeType == THREEBYTE_38 && insn->opcode == 0xF8)) {
++	if (addressSizeOpcode) {
+ 		/* Make sure we observed the prefixes in any position. */
+ 		if (insn->hasAdSize)
+ 			attrMask |= ATTR_ADSIZE;
 diff --git a/arch/X86/X86GenOpcodeAccess.inc b/arch/X86/X86GenOpcodeAccess.inc
 deleted file mode 100644
 index e4ce4aa8d4687e7f16db9d8be8eff7cc7484b2d5..0000000000000000000000000000000000000000
@@ -1211,10 +1240,10 @@ index a8ac3ec2ef2432514bf1149c7087d8d5309a29d0..cd6956705a1ba3d51949db09dfdc8974
  	// initialize access
  	memset(access, 0, CS_X86_MAXIMUM_OPERAND_SIZE * sizeof(access[0]));
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index f30ddf939a581854fe861fb720f3a34c5ead3724..193a30e4412036746253c41d549295753f52695d 100644
+index f30ddf939a581854fe861fb720f3a34c5ead3724..d53d267a6d1cdb55b23fb08103672b604aadbd6e 100644
 --- a/arch/X86/X86Mapping.c
 +++ b/arch/X86/X86Mapping.c
-@@ -11945,41 +11945,84 @@ void op_addAvxBroadcast(MCInst *MI, x86_avx_bcast v)
+@@ -11945,41 +11945,74 @@ void op_addAvxBroadcast(MCInst *MI, x86_avx_bcast v)
  }
  
  #ifndef CAPSTONE_DIET
@@ -1229,26 +1258,20 @@ index f30ddf939a581854fe861fb720f3a34c5ead3724..193a30e4412036746253c41d54929575
 -struct X86OpcodeAccess {
 -	uint64_t flags;
 -	uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
+-};
+-
+-#ifdef __ELF__
+-#define X86_ACCESS_DATA __attribute__((section(".cs_x86_operand_access_rodata")))
 +static const insn_op insn_ops[] = {
 +#ifdef CAPSTONE_X86_REDUCE
 +#include "X86MappingInsnOp_reduce.inc"
-+#else
-+#include "X86MappingInsnOp.inc"
-+#endif
- };
- 
--#ifdef __ELF__
--#define X86_ACCESS_DATA __attribute__((section(".cs_x86_operand_access_rodata")))
-+/* The word reader has the same six readable bytes for every successful
-+ * query, including descriptors which override the generated operands. */
-+#ifdef X86_ATT_WORD_ACCESS
-+#define X86_ACCESS_OVERRIDE_WIDTH sizeof(((insn_op *)0)->access)
  #else
 -#define X86_ACCESS_DATA
-+#define X86_ACCESS_OVERRIDE_WIDTH
++#include "X86MappingInsnOp.inc"
  #endif
 -#include "X86GenOpcodeAccess.inc"
 -#undef X86_ACCESS_DATA
++};
  
 -#ifdef __ELF__
 -__attribute__((section(".cs_x86_operand_access_text")))
@@ -1266,7 +1289,7 @@ index f30ddf939a581854fe861fb720f3a34c5ead3724..193a30e4412036746253c41d54929575
 -	if (!index)
 +	/* Match the explicit UD1 descriptor in readOperands, including reduce
 +	 * builds whose generated access table has no operands for UD1. */
-+	static const uint8_t ud1_access[X86_ACCESS_OVERRIDE_WIDTH] = { CS_AC_READ, CS_AC_READ, 0 };
++	static const uint8_t ud1_access[] = { CS_AC_READ, CS_AC_READ, 0 };
 +	if (id == X86_UD1) {
 +		*eflags = 0;
 +		return ud1_access;
@@ -1296,13 +1319,15 @@ index f30ddf939a581854fe861fb720f3a34c5ead3724..193a30e4412036746253c41d54929575
 -}
 +	public_id = insns[i].mapid;
  #endif
+-
+-#include "X86OperandAccess.inc"
 +	*eflags = insn_ops[i].flags;
 +	/* Compare-exchange reads and conditionally replaces its destination;
 +	 * memory destinations receive a write cycle even on mismatch. */
-+	static const uint8_t compare_access[X86_ACCESS_OVERRIDE_WIDTH] = { CS_AC_READ_WRITE,
++	static const uint8_t compare_access[] = { CS_AC_READ_WRITE,
 +						  CS_AC_READ, 0 };
-+	static const uint8_t pair_access[X86_ACCESS_OVERRIDE_WIDTH] = { CS_AC_READ_WRITE, 0 };
-+	static const uint8_t bound_access[X86_ACCESS_OVERRIDE_WIDTH] = { CS_AC_READ, CS_AC_READ, 0 };
++	static const uint8_t pair_access[] = { CS_AC_READ_WRITE, 0 };
++	static const uint8_t bound_access[] = { CS_AC_READ, CS_AC_READ, 0 };
 +	switch (public_id) {
 +	case X86_INS_BOUND:
 +		/* BOUND compares the index without modifying it or EFLAGS. */
@@ -1318,9 +1343,6 @@ index f30ddf939a581854fe861fb720f3a34c5ead3724..193a30e4412036746253c41d54929575
 +	}
 +	return insn_ops[i].access;
 +}
- 
--#include "X86OperandAccess.inc"
-+#undef X86_ACCESS_OVERRIDE_WIDTH
  
  void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
  		    uint8_t *regs_read_count, cs_regs regs_write,

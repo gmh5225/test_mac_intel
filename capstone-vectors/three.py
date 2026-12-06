@@ -46,10 +46,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag in expected:
             assert dict(archive=sha(lib),objects=objects)==expected[tag]['ar'],(tag,members[tag])
         else:
-            assert platform.machine()=='x86_64' and tag=='records' and members[tag]==['X86ATTInstPrinter.c.o','X86Mapping.c.o']
-            hw=w/'x87-hardware';run('clang','-std=gnu11','-O2','-I',base/'include',base/'tests/unit/x86_x87_environment_hardware.c',lib,'-lm','-o',hw)
-            log=get(hw);assert 'translated=0' in log and '608 x87 CPU memory-boundary/access observations' in log
-            save('x87-hardware-'+tag,dict(output=log))
+            assert tag=='records' and members[tag]==['X86DisassemblerDecoder.c.o']
+            if platform.machine()=='x86_64':
+                hw=w/'x87-hardware';run('clang','-std=gnu11','-O2','-I',base/'include',base/'tests/unit/x86_x87_environment_hardware.c',lib,'-lm','-o',hw)
+                log=get(hw);assert 'translated=0' in log and '608 x87 CPU memory-boundary/access observations' in log
+                save('x87-hardware-'+tag,dict(output=log))
         route=w/'query';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',r/'probe.c',lib,'-lm','-o',route)
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw
