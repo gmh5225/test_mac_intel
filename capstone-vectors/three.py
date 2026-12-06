@@ -36,7 +36,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if patch.stat().st_size:run('git','-C',base,'apply','--index',patch)
         assert get('git','-C',base,'write-tree')==node['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        active=tag=='entry'
+        active=True
         helpers=[]
         if active:
             run('cmake','--build',build,'--target','capstone_x86_printer_access','--parallel','4')
@@ -44,6 +44,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             script=base/'arch/X86/X86PrinterAccessAArch64.ld'
             helpers=[helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(script)]
             helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter']
+            helpers+=['-Wl,--wrap=X86_decodeI386Full']
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         ar=dict(archive=sha(lib),objects=objects)
         if tag=='base': first_archive=ar
@@ -117,6 +118,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 '-I',base,'-I',base/'include',r/'verify-shifts.c',lib,*helpers,'-lm','-o',shift)
             assert get(shift)=='1419264 shift records agree'
             save('shift-oracle',dict(exact=True,records=1419264))
+            probe_stack=w/'verify-stack'
+            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',
+                '-I',base,'-I',base/'include',r/'verify-stack.c',lib,*helpers,'-lm','-o',probe_stack)
+            assert get(probe_stack)=='75600 branch and 2624808 stack records agree'
+            save('branch-stack-oracle',dict(exact=True,records=75600,stack=2624808))
         if active and tag=='entry':
             asm=get('objdump','-dr','--disassemble=print_att32_vector',helper)
             save('att-dispatch-machine-code',dict(assembly=asm[-6000:]))
@@ -154,6 +160,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         for dialect in bins:
             syms=get('nm','--defined-only',w/(dialect+'-'+tag))
             assert ' cs_disasm_iter' in syms and ' iced_run' not in syms and ' iced_create' not in syms
+            assert ' __wrap_X86_decodeI386Full' in syms
     save('standalone-engines',dict(separate=True))
     from layout import compare as compare_layout
     save('layout-proof',{name:compare_layout(w/(name+'-base'),w/(name+'-entry'),platform.machine()=='x86_64')
