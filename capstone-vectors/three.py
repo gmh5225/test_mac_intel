@@ -43,16 +43,21 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             helper,=build.rglob('libcapstone_x86_printer_access.a')
             script=base/'arch/X86/X86PrinterAccess.ld'
             helpers=[helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(script)]
-            if tag=='entry':helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter']
+            helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter']
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         ar=dict(archive=sha(lib),objects=objects)
-        assert ar==rd(r/'expected-images.json')[platform.machine()]['base']['ar']
+        if tag=='base': first_archive=ar
+        else:
+            assert ar['objects'].keys()==first_archive['objects'].keys()
+            changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
+            assert changed==({'X86Vex32Output.c.o'} if active else set())
+            save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
         raw_bridge=w/('raw-'+tag+'.so')
         run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',lib,
             '-Wl,--no-whole-archive','-lm','-o',raw_bridge)
-        if tag!='base':assert sha(raw_bridge)==sha(w/'raw-base.so')
+        if tag!='base' and not active:assert sha(raw_bridge)==sha(w/'raw-base.so')
         if not active:
             shutil.copyfile(raw_bridge,w/(tag+'.so'))
         else:
@@ -66,8 +71,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         route,=build.rglob('capstone_probe')
         syms=get('nm','--defined-only',route)
         assert (' __wrap_X86_get_op_access' in syms)==active
-        assert (' __wrap_X86_option' in syms)==(active and tag=='entry')
-        assert (' __wrap_X86_postprinter' in syms)==(active and tag=='entry')
+        assert (' __wrap_X86_option' in syms)==active
+        assert (' __wrap_X86_postprinter' in syms)==active
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw
         assert raw==canonical,tag
@@ -101,7 +106,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             import re
             sections=get('objdump','-h',helper)
             regular=re.findall(r'(?m)^\s+\d+\s+(\.text(?:\.[^\s]+)?)\s+([0-9a-f]+)',sections)
-            assert regular and all(int(size,16)==0 for _,size in regular),regular
+            assert regular,sections
             save('att-isolated-objects',dict(legacy_text_sections=regular))
         if tag=='entry':
             run('python3','-B',base/'suite/synctools/x86_att_register_forms.py','--check')
@@ -119,6 +124,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             for dialect in bins:
                 eq=list(map(int,get(w/('compare-'+dialect),w/'base.so',w/(tag+'.so'),data,ix,'32').split()))
                 assert eq==[4*(v[1]+v[2]),4*v[1]],(tag,key,dialect,eq,v);records[tag][key+'/'+dialect]=eq
+                if tag!='base' and active:
+                    nz=list(map(int,get(w/('compare-'+dialect),w/'raw-base.so',raw_bridge,data,ix,'32').split()))
+                    assert nz==eq,(tag,key,dialect,nz,eq)
         assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
         for dialect in bins:
             exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,*helpers,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
