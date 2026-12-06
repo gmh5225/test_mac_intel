@@ -123,6 +123,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 '-I',base,'-I',base/'include',r/'verify-shifts.c',lib,*helpers,'-lm','-o',shift)
             assert get(shift)=='1419264 shift records agree'
             save('shift-oracle',dict(exact=True,records=1419264))
+            probe_branch=w/'verify-branch'
+            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',
+                '-I',base,'-I',base/'include',r/'verify-branch.c',lib,*helpers,'-lm','-o',probe_branch)
+            assert get(probe_branch)=='75600 branch and 2624808 stack records agree'
+            save('branch-stack-oracle',dict(exact=True,records=75600,stack=2624808))
         if active and tag=='entry':
             asm=get('objdump','-dr','--disassemble=print_att32_vector',helper)
             save('att-dispatch-machine-code',dict(assembly=asm[-6000:]))
