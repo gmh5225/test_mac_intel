@@ -1,42 +1,68 @@
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index c54cf2bc22a7eae491fb1c7bb6b89a921477f925..7796ea561e61dff195fc649c59e6d3c24e9059fe 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -10267,12 +10267,7 @@ unsigned int find_insn(unsigned int id)
- 		// not found
- 		return -1;
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 57b0b7a1b20642f8d1135450f6db37affc7fe219..940841c8b2704df882c75804f72e0cee4a176805 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1389,6 +1389,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
  
--	/* Sorted distinct IDs can rise by at least one per row. This
--	 * bounds the first possible row and locates a dense suffix directly. */
--	const unsigned int distance = insns[right].id - id;
--	left = distance < right ? right - distance : 0;
--	if (insns[left].id == id)
--		return left;
-+	left = 0;
- 
- 	while (left <= right) {
- 		m = (left + right) / 2;
-@@ -10294,9 +10289,21 @@ unsigned int find_insn(unsigned int id)
- static inline bool cached_insn_mapping(const cs_struct *h, unsigned int id,
- 				       uint32_t *mapping)
- {
--	if (!h || !h->x86_insn_lut || id > h->x86_insn_lut_max)
-+	if (!h || !h->x86_insn_lut)
- 		return false;
--	*mapping = h->x86_insn_lut[id];
-+	if (id <= h->x86_insn_lut_max) {
-+		*mapping = h->x86_insn_lut[id];
-+		return true;
+         set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")
++        target_compile_definitions(capstone_build_settings INTERFACE
++            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:CAPSTONE_X86_STATIC_ITER_RECORD>>")
+         target_link_libraries(capstone_static INTERFACE
+             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:capstone_x86_printer_access>>")
+         target_link_options(capstone_static INTERFACE
+diff --git a/cs.c b/cs.c
+index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..f80c7d370da901d002afad35a23b192c6ad3b872 100644
+--- a/cs.c
++++ b/cs.c
+@@ -992,13 +992,16 @@ static void select_iter_record(cs_struct *handle)
+ 	handle->iter_record = CS_ITER_FULL;
+ 	if (use_x86_scan(handle)) {
+ 		handle->iter_record = CS_ITER_SCAN;
+-	} else if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
 +	}
-+
-+	/* The per-handle cache may omit a dense suffix of the sorted
-+	 * mapping table. Validate the projected row before using either ID. */
-+	const unsigned int last = ARR_SIZE(insns) - 1;
-+	const unsigned int distance = insns[last].id - id;
-+	if (distance > last || insns[last - distance].id != id)
-+		return false;
-+	const unsigned int row = last - distance;
-+	*mapping = ((uint32_t)insns[row].mapid << 16) | row;
- 	return true;
++#ifndef CAPSTONE_X86_STATIC_ITER_RECORD
++	else if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
+ 		   handle->syntax == CS_OPT_SYNTAX_INTEL) {
+ 		if (handle->mode == CS_MODE_32)
+ 			handle->iter_record = CS_ITER_INTEL32;
+ 		else if (handle->mode == CS_MODE_64)
+ 			handle->iter_record = CS_ITER_INTEL64;
+ 	}
++#endif
  }
+ #endif
  
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index c06da70532ece0bfcd20d9dee53b8e35431445a3..e9b9bf48054aa4247d2257c4ad14775888ef8bb1 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -234,12 +234,14 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 	case CS_ITER_SCAN:
+ 		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
+ 		break;
++#ifndef CAPSTONE_X86_STATIC_ITER_RECORD
+ 	case CS_ITER_INTEL32:
+ 		r = X86_decodeFixedRecord32(handle, *code, *size, insn, &insn_size);
+ 		break;
+ 	case CS_ITER_INTEL64:
+ 		r = X86_decodeFixedRecord64(handle, *code, *size, insn, &insn_size);
+ 		break;
++#endif
+ 	default:
+ 		r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
+ 		break;
+diff --git a/cs_priv.h b/cs_priv.h
+index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..358ea88ba1476087c70c0ec95153cf6a66d147c8 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -108,7 +108,8 @@ typedef struct insn_map {
+ #endif
+ } insn_map;
+ 
+-#if defined(CAPSTONE_SHARED_X86_READERS) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
++#if (defined(CAPSTONE_SHARED_X86_READERS) || defined(CAPSTONE_X86_STATIC_ITER_RECORD)) && \
++	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+ #define CS_X86_SHARED_ITERATOR

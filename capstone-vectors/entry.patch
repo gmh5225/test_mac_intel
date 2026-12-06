@@ -1,15 +1,3 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 57b0b7a1b20642f8d1135450f6db37affc7fe219..651cb44d6f14b853e0e4883e29a0018fad731936 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1394,6 +1394,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-         target_link_options(capstone_static INTERFACE
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_get_op_access>>"
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_option>>"
-+            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_decode_full_insn>>"
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_postprinter>>"
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:-T,${access_layout}>>")
-         set_property(TARGET capstone_static APPEND PROPERTY INTERFACE_LINK_DEPENDS
 diff --git a/arch/X86/X86GenATT32VexRegister.inc b/arch/X86/X86GenATT32VexRegister.inc
 new file mode 100644
 index 0000000000000000000000000000000000000000..3c14644625eae1fd60d159fc32dc95de89fd3431
@@ -223,7 +211,7 @@ index 0000000000000000000000000000000000000000..3c14644625eae1fd60d159fc32dc95de
 +	},
 +};
 diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3577e1dbc0b9ff1c71dc1c006009ac6c603c1437..57083561d5225ab8a81fdf79141d33803124a577 100644
+index 3577e1dbc0b9ff1c71dc1c006009ac6c603c1437..3125b4cc099056455d5fe5d5fa2a24b15cb0be27 100644
 --- a/arch/X86/X86PrinterAccess.c
 +++ b/arch/X86/X86PrinterAccess.c
 @@ -3,6 +3,8 @@
@@ -295,7 +283,7 @@ index 3577e1dbc0b9ff1c71dc1c006009ac6c603c1437..57083561d5225ab8a81fdf79141d3380
  	}
  
  	/* The mnemonic includes its tab. A short copy is covered by even the
-@@ -183,3 +194,119 @@ cs_err __wrap_X86_option(cs_struct *handle, cs_opt_type type, size_t value)
+@@ -183,3 +194,103 @@ cs_err __wrap_X86_option(cs_struct *handle, cs_opt_type type, size_t value)
  	}
  	return error;
  }
@@ -313,12 +301,8 @@ index 3577e1dbc0b9ff1c71dc1c006009ac6c603c1437..57083561d5225ab8a81fdf79141d3380
 +#include "X86GenATT32VexRegister.inc"
 +#undef X86_ATT_READ_DATA
 +
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+__real_cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
-+			   cs_insn *insn, uint16_t *length, cs_record_request request);
-+
-+static X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
-+decode_att_simd32_record(cs_struct *handle, const uint8_t *code, size_t size,
++CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
++X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
 +		       cs_insn *insn, uint16_t *length, cs_record_request request)
 +{
 +	if (!code || size < sizeof(uint32_t))
@@ -399,21 +383,9 @@ index 3577e1dbc0b9ff1c71dc1c006009ac6c603c1437..57083561d5225ab8a81fdf79141d3380
 +	return true;
 +
 +fallback: {
-+	__attribute__((musttail)) return __real_cs_decode_full_insn(handle, code, size, insn,
++	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn,
 +								   length, request);
 +}
-+}
-+
-+CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
-+__wrap_cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
-+			   cs_insn *insn, uint16_t *length, cs_record_request request)
-+{
-+	if (handle->printer == print_att32_vector) {
-+		__attribute__((musttail)) return decode_att_simd32_record(handle, code, size, insn,
-+								       length, request);
-+	}
-+	__attribute__((musttail)) return __real_cs_decode_full_insn(handle, code, size, insn,
-+								   length, request);
 +}
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
 index 141942b49b5272a0161223914330bcfa30d0f0ce..9c37d71e3078c21a35c1a582640f9d7cc5e8dfb6 100644
@@ -428,3 +400,66 @@ index 141942b49b5272a0161223914330bcfa30d0f0ce..9c37d71e3078c21a35c1a582640f9d7c
    }
    .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
    {
+diff --git a/cs.c b/cs.c
+index f80c7d370da901d002afad35a23b192c6ad3b872..c76e153b34ed1d0dde1b5dd5abfa2390cb16dcf4 100644
+--- a/cs.c
++++ b/cs.c
+@@ -993,7 +993,13 @@ static void select_iter_record(cs_struct *handle)
+ 	if (use_x86_scan(handle)) {
+ 		handle->iter_record = CS_ITER_SCAN;
+ 	}
+-#ifndef CAPSTONE_X86_STATIC_ITER_RECORD
++#ifdef CAPSTONE_X86_STATIC_ITER_RECORD
++	else if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
++		 handle->mode == CS_MODE_32 && handle->syntax == CS_OPT_SYNTAX_ATT &&
++		 X86_decodeATT32Record) {
++		handle->iter_record = CS_ITER_ATT32;
++	}
++#else
+ 	else if (handle->arch == CS_ARCH_X86 && !handle->no_text &&
+ 		   handle->syntax == CS_OPT_SYNTAX_INTEL) {
+ 		if (handle->mode == CS_MODE_32)
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index e9b9bf48054aa4247d2257c4ad14775888ef8bb1..99108a676bcddf1e0eded94e1c75dca97341dedf 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -48,6 +48,13 @@ CAPSTONE_INTERNAL bool X86_decodeFixedRecord32(cs_struct *handle,
+ CAPSTONE_INTERNAL X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle,
+ 		const uint8_t *code, size_t size, cs_insn *insn, uint16_t *length);
+ #endif
++#ifdef CAPSTONE_X86_STATIC_ITER_RECORD
++/* The installed static archive can use the generic record path without the
++ * GNU link helper. The option handler resolves this weak entry once. */
++CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
++X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
++		      cs_insn *insn, uint16_t *insn_size, cs_record_request request);
++#endif
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    cs_insn *insn, uint16_t *insn_size, cs_record_request request);
+@@ -234,7 +241,11 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 	case CS_ITER_SCAN:
+ 		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
+ 		break;
+-#ifndef CAPSTONE_X86_STATIC_ITER_RECORD
++#ifdef CAPSTONE_X86_STATIC_ITER_RECORD
++	case CS_ITER_ATT32:
++		r = X86_decodeATT32Record(handle, *code, *size, insn, &insn_size, false);
++		break;
++#else
+ 	case CS_ITER_INTEL32:
+ 		r = X86_decodeFixedRecord32(handle, *code, *size, insn, &insn_size);
+ 		break;
+diff --git a/cs_priv.h b/cs_priv.h
+index 358ea88ba1476087c70c0ec95153cf6a66d147c8..a31c389cd4eaa52d38e6f9afe4c346d1af2ed3e8 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -113,7 +113,7 @@ typedef struct insn_map {
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+ #define CS_X86_SHARED_ITERATOR
+-enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
++enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64, CS_ITER_ATT32 };
+ #endif
+ 
+ struct cs_struct {
