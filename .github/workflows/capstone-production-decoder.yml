@@ -1,7 +1,7 @@
-name: Validate the address-matched AT&T writer in the current NeverD product build
+name: Validate PE32 AT&T details through a fresh NeverSight LLVM source build
 on:
   push:
-    branches: [codex/address-matched-att-neverd-source]
+    branches: [codex/neverd-pe32-detail-source-validation]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: d8fdc66c8a562cccc2608f5102cfe22d168c6ba5
+          ref: ead2c4ac9ca26c4dee1d0eb4f49544f535f5858a
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -74,6 +74,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: address-matched-att-neverd-source-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-pe32-detail-source-validation-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
