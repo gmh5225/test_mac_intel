@@ -20,7 +20,7 @@ for h in sorted((p/'native').iterdir()):
     assert q['isa'] in ('aarch64','x86_64') and all(len(t)==int(q['isa']=='aarch64') for t in q['skipped'].values())
     im=q['images'];assert im['base']['changed']==[]
     expected=rd(p/'expected-objects.json')[q['isa']]
-    if q['isa']=='x86_64':assert im['isolated']['changed']==['X86BatchScan.c.o']
+    if q['isa']=='x86_64':assert im['isolated']['changed']==['X86BatchScan.c.o','X86BatchScan32.c.o']
     assert list(im)==list(expected) and all(set(expected[tag])<=set(im[tag]['changed']) for tag in expected)
     assert all(rd(h/('cache-'+t+'.json'))==rd(p/'transition-oracle.json') for t in stages)
     if q['isa']=='x86_64':
@@ -45,7 +45,7 @@ for h in sorted((p/'native').iterdir()):
         for a,b in groups:
             record=cmp.setdefault(a+'/'+b,{})
             for k,z in tt.items():record.setdefault(k,{})[h.name]=compare(z['blocks'],a,b)
-assert len(hosts)==1 and next(iter(hosts.values()))['isa']=='x86_64'
+assert len(hosts)==2 and next(iter(hosts.values()))['isa']=='x86_64'
 x=next(iter(hosts.values()));assert all(v['records_checked']==x['records_checked'] and v['inputs']==x['inputs'] for v in hosts.values())
 repeated={s:{t:[k for k,hs in rows.items() if all(z['direction']==dir for z in hs.values())] for t,dir in (('gains',1),('losses',-1))} for s,rows in cmp.items()}
 (p/'decision.json').write_text(json.dumps(dict(complete=True,overall_goal_complete=False,source=s,run=r,hosts=hosts,comparisons=cmp,repeated=repeated),indent=2)+'\n')
