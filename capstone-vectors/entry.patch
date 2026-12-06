@@ -1,307 +1,88 @@
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 6536c082b0d1a726abf3f5d7aab9736d5d52ba0d..6d35551a39fc003e11156844b18f58239acd225b 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -437,6 +437,103 @@ write_att32_short_record(cs_struct *handle, uint8_t opcode, cs_insn *insn,
- }
- #undef X86_ATT_SHORT_DATA
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 75360b3cecac906dd18833203617d4037d960714..0680ab8b5d1e544532c2eb64bca95303164d05ca 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1377,7 +1377,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+        AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+        AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18
+        AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
+-       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$"
++       AND CMAKE_SIZEOF_VOID_P EQUAL 8
++       AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$"
++            OR (CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$"
++                AND CMAKE_C_BYTE_ORDER STREQUAL "LITTLE_ENDIAN"))
+        AND CMAKE_C_COMPILER_LINKER_ID STREQUAL "GNU"
+        AND (NOT CMAKE_CXX_COMPILER_LINKER_ID OR CMAKE_CXX_COMPILER_LINKER_ID STREQUAL "GNU")
+        AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE)
+@@ -1388,10 +1391,15 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+         target_link_libraries(capstone_x86_printer_access PRIVATE capstone_build_settings)
+         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
  
-+/* Register shifts share a destination recipe within each prefix family. */
-+static const struct {
-+	uint16_t sse, vex;
-+	char mnemonic[8];
-+} att_shift_plans[24] __attribute__((section(".cs_x86_att_shift_data"))) = {
-+	[2] = { X86_INS_PSRLW, X86_INS_VPSRLW, "vpsrlw" },
-+	[4] = { X86_INS_PSRAW, X86_INS_VPSRAW, "vpsraw" },
-+	[6] = { X86_INS_PSLLW, X86_INS_VPSLLW, "vpsllw" },
-+	[10] = { X86_INS_PSRLD, X86_INS_VPSRLD, "vpsrld" },
-+	[12] = { X86_INS_PSRAD, X86_INS_VPSRAD, "vpsrad" },
-+	[14] = { X86_INS_PSLLD, X86_INS_VPSLLD, "vpslld" },
-+	[18] = { X86_INS_PSRLQ, X86_INS_VPSRLQ, "vpsrlq" },
-+	[19] = { X86_INS_PSRLDQ, X86_INS_VPSRLDQ, "vpsrldq" },
-+	[22] = { X86_INS_PSLLQ, X86_INS_VPSLLQ, "vpsllq" },
-+	[23] = { X86_INS_PSLLDQ, X86_INS_VPSLLDQ, "vpslldq" },
-+};
+-        set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
+-        target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
++        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++            set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
++            target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
++        endif()
+         set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")
++        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
++            set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccessAArch64.ld")
++        endif()
+         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86Vex32Output.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_ATT_PRIVATE_RECORDS>")
+         target_link_libraries(capstone_static INTERFACE
+diff --git a/arch/X86/X86PrinterAccessAArch64.ld b/arch/X86/X86PrinterAccessAArch64.ld
+new file mode 100644
+index 0000000000000000000000000000000000000000..7155289afc2ca09e5915af447d7f318321ed8946
+--- /dev/null
++++ b/arch/X86/X86PrinterAccessAArch64.ld
+@@ -0,0 +1,30 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
 +
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST
-+__attribute__((section(".cs_x86_att_shift_text"), noinline, minsize))
-+bool X86_decodeATT32Shift(cs_struct *handle, const uint8_t *code, size_t size,
-+			 cs_insn *insn, uint16_t *length, cs_record_request request)
-+{
-+	if (size < 5 || handle->imm_unsigned)
-+		goto fallback;
-+	const bool vex = code[0] == 0xc5;
-+	const unsigned flags = code[1];
-+	if (vex ? (flags & 3) != 1 : code[0] != 0x66)
-+		goto fallback;
-+	const unsigned modrm = code[3];
-+	const unsigned index = (code[2] - 0x71) * 8 + ((modrm >> 3) & 7);
-+	const unsigned id = vex ? att_shift_plans[index].vex : att_shift_plans[index].sse;
-+	if (!id)
-+		goto fallback;
-+
-+	const bool wide = vex && (flags & 4);
-+	const unsigned vector_base = wide ? 8 : 0;
-+	const unsigned rm = vector_base + (modrm & 7);
-+	const unsigned dst = vex ? vector_base + ((~flags >> 3) & 7) : rm;
-+	const unsigned immediate = code[4];
-+	insn->id = id;
-+	*length = insn->size = 5;
-+	memcpy(insn->bytes, code, 5);
-+	uint64_t mnemonic;
-+	memcpy(&mnemonic, att_shift_plans[index].mnemonic, sizeof(mnemonic));
-+	if (!vex)
-+		mnemonic >>= 8;
-+	memset(insn->mnemonic + sizeof(mnemonic), 0, sizeof(insn->mnemonic) - sizeof(mnemonic));
-+	memcpy(insn->mnemonic, &mnemonic, sizeof(mnemonic));
-+
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
-+	insn->op_str[0] = '$';
-+	char *out = write_att32_displacement(insn->op_str + 1, immediate, false);
-+	memcpy(out, ", ", 2);
-+	out = write_register(out + 2, rm);
-+	if (vex) {
-+		memcpy(out, ", ", 2);
-+		write_register(out + 2, dst);
-+	}
-+
-+	if (insn->detail) {
-+		cs_detail *detail = insn->detail;
-+		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-+		if (handle->detail_opt & CS_OPT_ON) {
-+			cs_x86 *x86 = &detail->x86;
-+			x86->prefix[2] = vex ? 0 : 0x66;
-+			x86->opcode[0] = vex ? 0xc5 : 0x0f;
-+			x86->opcode[1] = vex ? flags : code[2];
-+			x86->addr_size = 4;
-+			x86->modrm = modrm;
-+			x86->encoding.modrm_offset = 3;
-+			x86->encoding.imm_offset = 4;
-+			x86->encoding.imm_size = 1;
-+			x86->op_count = 2 + vex;
-+			x86->operands[0].type = X86_OP_IMM;
-+			x86->operands[0].imm = immediate;
-+			x86->operands[0].size = 1;
-+			x86->operands[1].type = X86_OP_REG;
-+			x86->operands[1].reg = att_registers[rm].reg;
-+			x86->operands[1].size = att_registers[rm].size;
-+			x86->operands[1].access = vex ? CS_AC_READ : CS_AC_READ | CS_AC_WRITE;
-+			if (vex) {
-+				x86->operands[2].type = X86_OP_REG;
-+				x86->operands[2].reg = att_registers[dst].reg;
-+				x86->operands[2].size = att_registers[dst].size;
-+				x86->operands[2].access = CS_AC_WRITE;
-+			}
-+			detail->groups[0] = !vex ? X86_GRP_SSE2 : wide ? X86_GRP_AVX2 : X86_GRP_AVX;
-+			detail->groups_count = 1;
-+		}
-+	}
-+	return true;
-+
-+fallback: {
-+	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
-+}
-+}
-+
- CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
- X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
-@@ -473,6 +570,10 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
- 		goto fallback;
- 	if (!vex && first != 0x66 && first != 0xf3)
- 		goto fallback;
-+	if (!memory && opcode - 0x71 < 3) {
-+		__attribute__((musttail)) return X86_decodeATT32Shift(
-+			handle, code, size, insn, length, request);
-+	}
- 	unsigned pp = flags & 3;
- 	uint32_t plan;
- 	if (memory) {
-@@ -620,3 +721,130 @@ fallback: {
- 	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
- }
- }
-+
-+static __attribute__((section(".cs_x86_att_move_text"), minsize)) inline char *
-+write_att32_base(char *out, unsigned base, int32_t displacement)
-+{
-+	const bool absolute = base >= 8;
-+	if (displacement || absolute)
-+		out = write_att32_displacement(out, displacement, absolute);
-+	if (!absolute) {
-+		*out++ = '(';
-+		out = write_register(out, 16 + base);
-+		*out++ = ')';
-+	}
-+	return out;
-+}
-+
-+CAPSTONE_INTERNAL __attribute__((section(".cs_x86_att_move_text"), minsize)) CS_PRESERVE_MOST bool
-+X86_decodeATT32Move(cs_struct *handle, const uint8_t *code, size_t size,
-+		       cs_insn *insn, uint16_t *length, cs_record_request request)
-+{
-+	if (!code || size < 2 || request || handle->no_text || handle->mode != CS_MODE_32 ||
-+	    handle->imm_unsigned || handle->mnem_list || handle->doing_mem ||
-+	    handle->disasm != X86_getInstruction || handle->insn_id != X86_get_insn_id || handle->post_printer != X86_postprinter ||
-+	    cs_vsnprintf != cs_default_vsnprintf)
-+		goto fallback;
-+	const unsigned byte = code[0], modrm = code[1];
-+	const bool load = (byte & 2) != 0;
-+	const unsigned mod = modrm >> 6;
-+	const unsigned number = (modrm >> 3) & 7;
-+	const unsigned rm = modrm & 7;
-+	const bool memory = mod != 3;
-+	unsigned base = rm;
-+	unsigned sib = 0;
-+	unsigned disp_offset = 2;
-+	unsigned disp_size = 0;
-+	int32_t disp = 0;
-+	if (memory) {
-+		if (rm == 4) {
-+			if (size < 3)
-+				goto fallback;
-+			sib = code[2];
-+			if ((sib & 0x38) != 0x20)
-+				goto fallback;
-+			disp_offset = 3;
-+			base = sib & 7;
-+			if (mod == 0 && base == 5)
-+				goto fallback;
-+		}
-+		if (mod == 0 && rm == 5) {
-+			base = 8;
-+			disp_size = 4;
-+		} else {
-+			disp_size = mod == 2 ? 4 : mod;
-+		}
-+		if (size < disp_offset + disp_size)
-+			goto fallback;
-+		if (disp_size == 1)
-+			disp = (int8_t)code[disp_offset];
-+		else if (disp_size == 4)
-+			memcpy(&disp, code + disp_offset, sizeof(disp));
-+	}
-+
-+	insn->id = X86_INS_MOV;
-+	*length = insn->size = disp_offset + disp_size;
-+	memcpy(insn->bytes, code, *length);
-+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-+	memcpy(insn->mnemonic, "movl", 4);
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
-+	char *out = insn->op_str;
-+	if (load)
-+		out = memory ? write_att32_base(out, base, disp) :
-+			       write_register(out, rm + 16);
-+	else
-+		out = write_register(out, number + 16);
-+	memcpy(out, ", ", 2);
-+	out += 2;
-+	if (load)
-+		write_register(out, number + 16);
-+	else if (memory)
-+		write_att32_base(out, base, disp);
-+	else
-+		write_register(out, rm + 16);
-+
-+	if (insn->detail) {
-+		memset(insn->detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-+		if (handle->detail_opt & CS_OPT_ON) {
-+			cs_x86 *x86 = &insn->detail->x86;
-+			x86->opcode[0] = byte;
-+			x86->addr_size = 4;
-+			x86->modrm = modrm;
-+			x86->encoding.modrm_offset = 1;
-+			x86->op_count = 2;
-+			cs_x86_op *r = &x86->operands[load];
-+			r->type = X86_OP_REG;
-+			r->reg = att_registers[16 + number].reg;
-+			r->size = 4;
-+			r->access = load ? CS_AC_WRITE : CS_AC_READ;
-+			cs_x86_op *other = &x86->operands[!load];
-+			other->size = 4;
-+			other->access = load ? CS_AC_READ : CS_AC_WRITE;
-+			if (memory) {
-+				x86->disp = disp;
-+				if (disp_size) {
-+					x86->encoding.disp_offset = disp_offset;
-+					x86->encoding.disp_size = disp_size;
-+				}
-+				if (sib) {
-+					x86->sib = sib;
-+					x86->sib_base = att_registers[16 + base].reg;
-+					x86->sib_scale = 1u << (sib >> 6);
-+				}
-+				other->type = X86_OP_MEM;
-+				other->mem.base = base < 8 ? att_registers[16 + base].reg : X86_REG_INVALID;
-+				other->mem.scale = 1;
-+				other->mem.disp = disp;
-+			} else {
-+				other->type = X86_OP_REG;
-+				other->reg = att_registers[16 + rm].reg;
-+			}
-+		}
-+	}
-+	return true;
-+
-+fallback: {
-+	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn,
-+								   length, request);
-+}
-+}
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index ed832359b7c8b73d43006d7745184f07a51576a3..5472547f859e1540e84fb1769baf72b989ed7aab 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -1,6 +1,27 @@
- /* Capstone Disassembly Engine */
- /* SPDX-License-Identifier: BSD-3-Clause */
- 
-+/* Keep PE32 scalar output separate from the decoder and access tables. */
++/* Leave a full maximum-sized page between the writable image and
++ * the optional PE32 helper so GNU ld maps it in a separate segment. */
 +SECTIONS
 +{
-+  .cs_x86_att_move_text :
++  .cs_x86_att_records ALIGN(. + CONSTANT(MAXPAGESIZE), CONSTANT(MAXPAGESIZE)) :
 +  {
-+    *(.cs_x86_att_move_text)
-+  }
-+}
-+INSERT AFTER .fini;
-+
-+/* The PE32 immediate writer and its records share a separate section. */
-+SECTIONS
-+{
-+  .cs_x86_att_shift :
-+  {
++    *(.cs_x86_operand_access_text)
++    *libcapstone_x86_printer_access.a:(.text .text.*)
++    *(.cs_x86_att_short_record_text)
++    *(.cs_x86_att_forms_text)
++    *(.cs_x86_att_record_text)
 +    *(.cs_x86_att_shift_text)
++    *(.cs_x86_att_move_text)
++    *(.cs_x86_att_alu_text)
++  }
++  .cs_x86_att_constants :
++  {
++    *(.cs_x86_operand_access_rodata)
++    *libcapstone_x86_printer_access.a:(.rodata .rodata.*)
++    *(.cs_x86_att_index_rodata)
++    *(.cs_x86_att_before_riscv)
++    *(.cs_x86_att_record_data)
 +    *(.cs_x86_att_shift_data)
++    *(.cs_x86_att_alu_data)
 +  }
 +}
-+INSERT AFTER .fini;
-+
- /* Keep the helper out of the existing backend code and data segments. */
- SECTIONS
- {
++INSERT AFTER .bss;
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 7d642d7eb5185b405db9feb01b80a772b1a9dea7..7d40759300ea64474153471bb5797f0216c894d3 100644
+index eff8442e3ddc3b820d365af7aa6ddf81524dea46..f18e25fea48690e71d9eb7dae49f93dcb6c7d9dc 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
-@@ -227,6 +227,10 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
- 		    cs_insn *insn, uint16_t *length, bool batch);
- 
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
-+X86_decodeATT32Move(cs_struct *handle, const uint8_t *code, size_t size,
-+		    cs_insn *insn, uint16_t *length, bool batch);
-+
- CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
- X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
- 		      cs_insn *insn, uint16_t *length, bool batch);
-@@ -238,6 +242,9 @@ decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -239,6 +239,12 @@ static inline __attribute__((always_inline)) bool
+ decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 		   cs_insn *insn, uint16_t *length, bool batch)
+ {
++#ifdef __aarch64__
++	/* Other syntax modes keep the established miss reader. Test syntax
++	 * before loading the callback so Intel output has a short miss edge. */
++	if (handle->syntax != CS_OPT_SYNTAX_ATT)
++		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
++#endif
  	if (handle->printer == X86_Intel_printInst)
  		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
  	const unsigned opcode = code[0];
-+	if (handle->syntax == CS_OPT_SYNTAX_ATT && (opcode & 0xfd) == 0x89 &&
-+	    X86_decodeATT32Move)
-+		return X86_decodeATT32Move(handle, code, size, insn, length, batch);
- 	if (handle->syntax == CS_OPT_SYNTAX_ATT && X86_decodeATT32Record &&
- 	    (opcode - 0x50 < 16 || opcode == 0x90 || opcode == 0xcc ||
- 		 (opcode == 0x66 || opcode == 0xf3 || opcode == 0xc5)))
