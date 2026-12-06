@@ -1,7 +1,7 @@
-name: Verify generated SIMD plans and fixed RISC-V addresses across build configurations
+name: Verify the AArch64 PE32 link change across eight portable build profiles
 on:
   push:
-    branches: [codex/portable-riscv-address-isolated]
+    branches: [codex/portable-aarch64-att-on-next]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: portable-riscv-address-isolated-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: portable-aarch64-att-on-next-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
