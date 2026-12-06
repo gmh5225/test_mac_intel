@@ -7,6 +7,9 @@ import subprocess as sp
 GROUPS={
     'work':['cycles:u','instructions:u'],
     'branch':['branches:u','branch-misses:u'],
+    'itlb':['iTLB-loads:u','iTLB-load-misses:u'],
+    'instruction_cache':['L1-icache-loads:u','L1-icache-load-misses:u'],
+    'front_stalled':['cycles:u','stalled-cycles-frontend:u'],
     'delivery':['idq.dsb_uops:u','idq.mite_uops:u'],
     'frontend_stalls':['dsb2mite_switches.penalty_cycles:u','idq_uops_not_delivered.core:u'],
     'icache_stalls':['icache_data.stalls:u','icache_tag.stalls:u'],

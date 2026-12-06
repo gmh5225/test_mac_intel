@@ -76,21 +76,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert addresses[tag]['.text']==addresses['base']['.text'] and addresses[tag]['.rodata']==addresses['base']['.rodata']
     labels=list(images);fx=FixedProgram(w,'att',save,tuple(labels));times={}
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    for name,engine,mode in [('putty-32-0.85','private',1),('libjpeg-pe32-sse2','private',1),('libjpeg-pe32-sse2','capstone',2),('libjpeg-pe32-avx2','capstone',2)]:
-        if name in meta['sets']:data,index,bits=w/'libjpeg-pe32.text',w/(name+'.tsv'),'32'
-        else:_,data,index,bits=cases[name+'/0']
-        key='/'.join([name,engine,str(mode)]);pairs=[k+s for k in labels for s in ('','-copy')]
-        def one(label,n):
-            return list(map(int,get('setarch','x86_64','-R',fx.select(label),engine,str(mode),str(n),data,index,bits).split()))
-        control={t:one(t,1) for t in pairs};assert len({tuple(v[2:]) for v in control.values()})==1
-        n=max(1,math.ceil(14e6/min(v[0] for v in control.values())))
-        expect=one('base',n)[2:];blocks=[];rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
-        for i in range(21):
-            rng.shuffle(pairs);block={}
-            for t in pairs+pairs[::-1]:
-                v=one(t,n);assert v[2:]==expect and min(v[:2])>0
-                prev=block.get(t,[0,0]);block[t]=[v[0]+prev[0],v[1]+prev[1]]
-            blocks.append(block)
-        times[key]=dict(blocks=blocks,count=control['base'][2:],repetitions=n);save('placement-times',times)
-    save('complete',dict(verified=True,crossed=crossed,workloads=list(times),source=nodes))
-
+    assert crossed
+    from counters import profile
+    _,buf,index,bits=cases['putty-32-0.85/0'];programs={'putty-32-0.85':(buf,index,bits),'libjpeg-pe32-sse2':(w/'libjpeg-pe32.text',w/'libjpeg-pe32-sse2.tsv','32')}
+    profile(r,w,fx,programs,save)
+    save('complete',dict(verified=True,crossed=crossed,source=nodes,programs=list(programs)))

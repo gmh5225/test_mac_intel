@@ -1,7 +1,7 @@
-name: Separate code placement from data placement on the real PuTTY and libjpeg AT&T paths
+name: Measure hardware events on matched AT&T code placements with the same decoder, data placement and instruction output
 on:
   push:
-    branches: [codex/att-section-placement]
+    branches: [codex/att-layout-hardware]
 permissions:
   contents: read
 jobs:
@@ -50,6 +50,7 @@ jobs:
       - name: Build from source and time only verified common function boundaries
         run: |
           if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
+          if ! ls /usr/lib/linux-tools/*/perf >/dev/null 2>&1; then sudo apt-get -qq update && sudo apt-get -qq install -y linux-tools-generic; fi
           rustup toolchain install 1.100.0 --profile minimal
           if ! command -v 7zz >/dev/null && ! command -v 7z >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y 7zip; fi
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
@@ -60,6 +61,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: att-section-placement-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att-layout-hardware-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
