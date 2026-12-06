@@ -46,3 +46,42 @@ jobs:
             printf -- '- Compiled and ran the `%s` arithmetic executable\n' "$executable_arch"
             printf -- '- `kern.hv_support` reported `%s`\n' "${hv_support:-unreported}"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Create and destroy an empty VM
+        shell: bash
+        run: |
+          set -euo pipefail
+          probe_dir=$(mktemp -d "$RUNNER_TEMP/empty-vm.XXXXXX")
+          trap 'rm -rf -- "$probe_dir"' EXIT
+
+          cat > "$probe_dir/empty-vm.c" <<'EOF'
+          #include <Hypervisor/hv.h>
+          #include <stdio.h>
+
+          int main(void) {
+              hv_return_t status = hv_vm_create(HV_VM_DEFAULT);
+              printf("- `hv_vm_create` returned `0x%08x`\n", (unsigned int)status);
+              if (status != HV_SUCCESS) {
+                  return 1;
+              }
+              status = hv_vm_destroy();
+              printf("- `hv_vm_destroy` returned `0x%08x`\n", (unsigned int)status);
+              return status == HV_SUCCESS ? 0 : 1;
+          }
+          EOF
+
+          cat > "$probe_dir/entitlements.plist" <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0">
+          <dict>
+              <key>com.apple.security.hypervisor</key>
+              <true/>
+          </dict>
+          </plist>
+          EOF
+
+          xcrun --sdk macosx clang -Wall -Wextra -Werror \
+            "$probe_dir/empty-vm.c" -framework Hypervisor -o "$probe_dir/empty-vm"
+          codesign --force --sign - --entitlements "$probe_dir/entitlements.plist" \
+            "$probe_dir/empty-vm"
+          "$probe_dir/empty-vm" | tee -a "$GITHUB_STEP_SUMMARY"
