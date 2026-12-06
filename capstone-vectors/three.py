@@ -44,13 +44,29 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             script=base/'arch/X86/X86PrinterAccess.ld'
             helpers=[helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(script)]
             helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter']
+            if tag == 'entry':
+                helpers+=['-Wl,--wrap=X86_scanNativeBatch']
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         ar=dict(archive=sha(lib),objects=objects)
-        if tag=='base': first_archive=ar
+        if tag=='base':
+            first_archive=ar
+            (w/'original-batch.o').write_bytes(sp.check_output(['ar','p',lib,'X86BatchScan.c.o']))
         else:
-            assert ar['objects'].keys()==first_archive['objects'].keys()
-            changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
-            assert changed == {'X86BatchScan.c.o'}, changed
+            assert ar['objects'].keys()-first_archive['objects'].keys()=={'X86BatchScan32.c.o'}
+            assert not first_archive['objects'].keys()-ar['objects'].keys()
+            changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'].get(k)}
+            assert changed == {'X86BatchScan.c.o','X86BatchScan32.c.o'}, changed
+            diagnostic=w/'original-batch.o'
+            current=sp.check_output(['ar','p',lib,'X86BatchScan.c.o'])
+            (w/'entry-batch.o').write_bytes(current)
+            section_names=('.cs_x86_native_batch_text','.cs_x86_native_batch_rodata',
+                           '.cs_x86_batch32_text','.cs_x86_batch64_text')
+            for field in section_names:
+                a=w/(field+'-base.bin')
+                b=w/(field+'-entry.bin')
+                run('objcopy','--dump-section',field+'='+str(a),diagnostic)
+                run('objcopy','--dump-section',field+'='+str(b),w/'entry-batch.o')
+                assert a.read_bytes()==b.read_bytes(),field
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
@@ -152,7 +168,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                     assert nz==eq,(tag,key,dialect,nz,eq)
         assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
         probe=w/'packed-admission.o'
-        run('clang','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',
+        secondary=('-DCAPSTONE_PE32_SECONDARY_SCAN','-DX86_SECONDARY_SCAN_PROOF') if tag=='entry' else ()
+        run('clang','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',*secondary,
             '-DX86_SHARED_PACKED_SCAN','-DX86_scanNativeBatch=probe_native_batch','-I',base,'-I',base/'include',
             '-c',base/'arch/X86/X86BatchScan.c','-o',probe)
         verify=w/'compare-packed-domain'
@@ -160,6 +177,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         log=get(verify)
         checks=[s.split() for s in log.splitlines() if s.startswith('sampled')]
         assert len(checks)==4 and not any(int(s[-1]) for s in checks),log[-4000:]
+        if tag=='entry':
+            assert [int(row[2]) for row in checks]==[2680128,2232498,1460120,1532452],checks
+            run('python3','-B',base/'suite/synctools/x86_operand_specializations.py','--check')
         save('pe32-scan-oracle-'+tag,{s[1]:int(s[2]) for s in checks})
         cmp=w/'packed-corpus'
         run('clang++','-std=c++17','-O2','-I',base/'include',r/'packed-corpus.cpp',probe,lib,*helpers,'-lm','-o',cmp)
@@ -168,6 +188,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('pe32-scan-corpus-'+tag,counts)
         for dialect in bins:
             exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,*flags,*helpers,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
+            assert (' __wrap_X86_scanNativeBatch' in get('nm','--defined-only',exe))==(tag=='entry')
             if active:
                 run('clang++',w/(dialect+'.o'),lib,*flags,*helpers,'-Wl,--emit-relocs',
                     '-o',w/(exe.name+'-reloc'))

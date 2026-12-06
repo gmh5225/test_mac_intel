@@ -8,7 +8,7 @@ def image_tail(path):
         tail={n:(elf.get_section_by_name(n)['sh_addr'],elf.get_section_by_name(n)['sh_size'])
               for n in ('.cs_x86_operand_access_text','.cs_x86_operand_access_rodata')}
         conventional={}
-        for name in ('.text','.eh_frame_hdr','.eh_frame','.data.rel.ro','.got','.bss'):
+        for name in ('.text','.rodata','.eh_frame_hdr','.eh_frame','.data.rel.ro','.got','.bss'):
             section=elf.get_section_by_name(name)
             if section:
                 conventional[name]=(section['sh_addr'],section['sh_size'])
@@ -24,7 +24,7 @@ def compare(before,after,active):
         assert before.read_bytes()==after.read_bytes()
         return dict(exact=True)
     result=prove(before,after,before.with_name(before.name+'-reloc'),after.with_name(after.name+'-reloc'),
-                 ())
+                 ('X86_scanNativeBatch',) if 'api-' not in before.name else ())
     placement={tag:image_tail(path) for tag,path in (('before',before),('after',after))}
     return dict(exact=False,accesses=result['routes'],hot_sections_identical_without_access_calls=result['verified'],
                 unrecognized=result['failures'],sections=result['section_count'],placement=placement,
