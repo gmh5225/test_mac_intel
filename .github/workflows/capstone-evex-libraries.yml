@@ -1,7 +1,7 @@
-name: Preserve the mixed backend code layout while shortening two-character RISC-V register appends
+name: Measure the isolated PE32 AT&T miss route against the released Capstone
 on:
   push:
-    branches: [codex/riscv-short-append-on-next]
+    branches: [codex/non-intel-miss-native]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: riscv-short-append-on-next-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: non-intel-miss-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

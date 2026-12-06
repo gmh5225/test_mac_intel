@@ -53,7 +53,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         save('changed-archive-'+tag,sorted(keys))
         if tag!='base':
             if active:
-                assert keys=={'RISCVInstPrinter.c.o','RISCVRegisterAppend.c.o'}
+                assert keys=={'X86MemoryFallback32.c.o','X86Vex32Output.c.o'}
             else:
                 assert not keys and ar==first_archive
         save('archive-'+tag,ar)
@@ -76,7 +76,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         syms=get('nm','--defined-only',route)
         assert (' __wrap_X86_get_op_access' in syms)==active
         assert (' __wrap_X86_option' in syms)==active
-        assert (' RISCV_appendRegister' in syms)==(active and tag=='entry')
+        assert (' RISCV_appendRegister' in syms)==active
+        assert (' X86_decodeATT32Miss' in syms)==(active and tag=='entry')
+        if active and tag=='entry':
+            assert ' W X86_decodeATT32Miss' in get('nm','--defined-only',raw_bridge)
+            assert ' W X86_decodeATT32Miss' not in syms
         assert (' __wrap_X86_postprinter' in syms)==active
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw

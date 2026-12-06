@@ -54,8 +54,8 @@ for domain,vs in values.items():
                                   if all(v[k]['direction']==-1 for v in shared)}
 same_end=all(v['load_end'][0]==v['load_end'][1] for h in hosts.values() if h['isa']=='x86_64'
              for stage in h['layout'].values() for v in stage.values())
-hot=all(v['routing']['verified'] for h in hosts.values() if h['isa']=='x86_64'
-        for stage in h['layout'].values() for v in stage.values())
+hot=all(not any(k in v['moved'] for k in ('.text','.rodata'))
+        for h in hosts.values() if h['isa']=='x86_64' for stage in h['layout'].values() for v in stage.values())
 q=dict(complete=True,run=run,source=source,hosts=hosts,results=values,repeat_losses=losses,same_load_end=same_end,hot=hot,
        qualified=hot and same_end and not any(z for k,v in losses.items() if k.endswith('/base-entry') for z in v.values()))
 (p/'decision.json').write_text(json.dumps(q,indent=2)+'\n')

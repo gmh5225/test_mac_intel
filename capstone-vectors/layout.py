@@ -1,6 +1,5 @@
 from elftools.elf.elffile import ELFFile
 import hashlib
-from relocations import prove
 
 def load(path):
     with path.open('rb') as f:
@@ -20,6 +19,4 @@ def compare(before,after,active):
     diff={k:(a.get(k),b.get(k)) for k in a.keys()|b.keys() if a.get(k)!=b.get(k)}
     end=lambda seg:(max(a+n for a,n,_ in seg)+4095)&~4095
     moved={k:v for k,v in diff.items() if not all(v) or v[0][0]!=v[1][0]}
-    routing=prove(before,after,before.with_name(before.name+'-reloc'),after.with_name(after.name+'-reloc'),
-                  ('SStream_concat0',)) if active else {}
-    return dict(exact=exact,routing=routing,load_end=[end(aseg),end(bseg)],changed=diff,moved=moved)
+    return dict(exact=exact,load_end=[end(aseg),end(bseg)],changed=diff,moved=moved)

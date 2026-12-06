@@ -1,69 +1,116 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index db8a7af115fd458c97f5ddeb8ee49fbe3cb10fcf..75360b3cecac906dd18833203617d4037d960714 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1388,6 +1388,9 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-         target_link_libraries(capstone_x86_printer_access PRIVATE capstone_build_settings)
-         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index 24ed001267ca32a534edc68f00d58f0127ae4890..6129ca6d4d3dd2e4a87878285b14fc9f0360801d 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -198,13 +198,20 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ }
  
-+        set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
-+        target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
-         set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")
-         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86Vex32Output.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_ATT_PRIVATE_RECORDS>")
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index d7d23f3d229c455ed661fb725361e6302369e280..3be473b710de181b80a8a5d2d53d5623fbdd1528 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -62,6 +62,9 @@ static void printCustomAliasOperand(MCInst *MI, uint64_t Address,
- 				    unsigned OpIdx, unsigned PrintMethodIdx,
- 				    SStream *OS);
- #endif
-+#ifdef RISCV_MIXED_SHORT_REGISTER_APPEND
-+CAPSTONE_INTERNAL void RISCV_appendRegister(SStream *O, const char *name);
+ #ifdef X86_I386_SHARED_IMMEDIATE
++#ifdef CAPSTONE_X86_ATT_PRIVATE_RECORDS
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeATT32Miss(cs_struct *handle, const uint8_t *code, size_t size,
++		    cs_insn *insn, uint16_t *length, cs_record_request request);
 +#endif
- static inline void printRegName(SStream *O, MCRegister Reg);
- static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O);
- // Include the auto-generated portion of the assembly writer.
-@@ -130,6 +133,8 @@ static inline void printRegName(SStream *O, MCRegister Reg)
- 		return;
- 	}
- 	SStream_concat0(O, name);
-+#elif defined(RISCV_MIXED_SHORT_REGISTER_APPEND)
-+	RISCV_appendRegister(markup_OS(O, Markup_Register), doGetRegisterName(Reg));
- #else
- 	SStream_concat0(markup_OS(O, Markup_Register), doGetRegisterName(Reg));
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 		       cs_insn *insn, uint16_t *insn_size, bool batch)
+ {
+-#ifndef CAPSTONE_X86_ATT_PRIVATE_RECORDS
+ 	/* All register and memory miss handlers below produce Intel syntax. */
+ 	if (handle->printer != X86_Intel_printInst)
++#ifdef CAPSTONE_X86_ATT_PRIVATE_RECORDS
++		return X86_decodeATT32Miss(handle, code, size, insn, insn_size, batch);
++#else
+ 		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
  #endif
-diff --git a/arch/RISCV/RISCVRegisterAppend.c b/arch/RISCV/RISCVRegisterAppend.c
-new file mode 100644
-index 0000000000000000000000000000000000000000..4a5d85285c04ac7c6527690b64d499eb751915a3
---- /dev/null
-+++ b/arch/RISCV/RISCVRegisterAppend.c
-@@ -0,0 +1,14 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
+ 	return decodeIntelMiss32(handle, code, size, insn, insn_size, batch);
+diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
+index a7199a5d53904f4583ca0b593f5a0ee8ef5b30f1..a29c40295fcb627cb06ef60e9bc86d00fef5c4df 100644
+--- a/arch/X86/X86PrinterAccess.c
++++ b/arch/X86/X86PrinterAccess.c
+@@ -237,7 +237,7 @@ static inline void set_att_register_detail(cs_x86 *x86,
+ 	x86->op_count = count;
+ }
+ 
+-CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
++static X86_ATT_RECORD_CODE __attribute__((noinline)) CS_PRESERVE_MOST bool
+ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
+ 		       cs_insn *insn, uint16_t *length, cs_record_request request)
+ {
+@@ -322,3 +322,17 @@ fallback: {
+ 	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
+ }
+ }
 +
-+#include "../../SStream.h"
-+#include "../../utils.h"
-+
-+CAPSTONE_INTERNAL __attribute__((section(".cs_riscv_register_append_text")))
-+void RISCV_appendRegister(SStream *stream, const char *name)
++/* Intel misses take the existing memory and register handlers. This entry
++ * shares the ordinary full decoder for all remaining printer settings. */
++CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
++X86_decodeATT32Miss(cs_struct *handle, const uint8_t *code, size_t size,
++		    cs_insn *insn, uint16_t *length, cs_record_request request)
 +{
-+	if (name[0] && name[1] && !name[2])
-+		SStream_concat0_small(stream, name, 2);
-+	else
-+		SStream_concat0(stream, name);
++	if (handle->syntax == CS_OPT_SYNTAX_ATT && size >= 4 &&
++	    (code[0] == 0x66 || code[0] == 0xf3 || code[0] == 0xc5) &&
++	    code[3] >= 0xc0) {
++		__attribute__((musttail)) return X86_decodeATT32Record(handle, code, size, insn, length, request);
++	}
++	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
 +}
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index c2e1a2e3067cef23de2833954058c85c308eacbc..4e5cd4f93841048e5f38fc8bd0a0cbbe47bff344 100644
+index 4e5cd4f93841048e5f38fc8bd0a0cbbe47bff344..b5439bfb44c90ec34dc4846eb92332248e8203ab 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -10,6 +10,7 @@ SECTIONS
-     *libcapstone_x86_printer_access.a:(.text .text.*)
+@@ -11,6 +11,7 @@ SECTIONS
      *(.cs_x86_att_forms_text)
      *(.cs_x86_att_forms_data)
-+    *(.cs_riscv_register_append_text)
+     *(.cs_riscv_register_append_text)
++    *(.cs_x86_att_miss_text)
      *(.cs_x86_att_record_text)
      *(.cs_x86_att_record_data)
    }
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 7af760bc69fd02a10e18f70281b5ceb3cc82c5c7..98084c8703be91c7314659ad30bfebe4019a30ac 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -222,33 +222,19 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ #undef X86_FIXED_WIDE
+ #undef X86_FIXED_OUTPUT
+ #define CS_DECODE_TRY_OUTPUT tryOutput32
+-#ifdef CAPSTONE_X86_ATT_PRIVATE_RECORDS
+-CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+-cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+-		    cs_insn *insn, uint16_t *length, bool batch);
+-
+-CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
+-X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
+-		      cs_insn *insn, uint16_t *length, bool batch);
++#define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss32
++#include "../../cs_disasm_internal.h"
++#undef CS_DECODE_OUTPUT_MISS
+ 
+-static inline __attribute__((always_inline)) bool
+-decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+-		   cs_insn *insn, uint16_t *length, bool batch)
++#ifdef CAPSTONE_X86_ATT_PRIVATE_RECORDS
++CAPSTONE_INTERNAL CS_PRESERVE_MOST
++__attribute__((weak, section(".cs_x86_att_miss_text"))) bool
++X86_decodeATT32Miss(cs_struct *handle, const uint8_t *code, size_t size,
++		    cs_insn *insn, uint16_t *length, cs_record_request request)
+ {
+-	if (handle->printer == X86_Intel_printInst)
+-		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
+-	if (handle->syntax == CS_OPT_SYNTAX_ATT && size >= 4 &&
+-	    (code[0] == 0x66 || code[0] == 0xf3 || code[0] == 0xc5) &&
+-	    code[3] >= 0xc0 && X86_decodeATT32Record)
+-		return X86_decodeATT32Record(handle, code, size, insn, length, batch);
+-	return cs_decode_full_insn(handle, code, size, insn, length, batch);
++	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
+ }
+-#define CS_DECODE_OUTPUT_MISS decodeOutputMiss32
+-#else
+-#define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss32
+ #endif
+-#include "../../cs_disasm_internal.h"
+-#undef CS_DECODE_OUTPUT_MISS
+ 
+ #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
+ bool X86_decodeFixedRecord32(cs_struct *handle, const uint8_t *code, size_t size,
