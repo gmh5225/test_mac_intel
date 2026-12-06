@@ -44,13 +44,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             script=base/'arch/X86/X86PrinterAccessAArch64.ld'
             helpers=[helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(script)]
             helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter']
+            helpers+=['-Wl,--wrap=X86_decodeI386Full']
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         ar=dict(archive=sha(lib),objects=objects)
         if tag=='base': first_archive=ar
         else:
             assert ar['objects'].keys()==first_archive['objects'].keys()
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
-            assert changed == ({'X86Vex32Output.c.o'} if active else set()), changed
+            assert changed == ({'cs.c.o', 'X86RegisterFallback32.c.o'} if active else set()), changed
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
@@ -154,6 +155,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         for dialect in bins:
             syms=get('nm','--defined-only',w/(dialect+'-'+tag))
             assert ' cs_disasm_iter' in syms and ' iced_run' not in syms and ' iced_create' not in syms
+            assert (' __wrap_X86_decodeI386Full' in syms)==(tag=='entry')
     save('standalone-engines',dict(separate=True))
     from layout import compare as compare_layout
     save('layout-proof',{name:compare_layout(w/(name+'-base'),w/(name+'-entry'),platform.machine()=='x86_64')
