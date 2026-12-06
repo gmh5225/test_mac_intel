@@ -1,0 +1,33 @@
+name: Verify private PE32 short records on native x86
+on:
+  push:
+    branches: [codex/native-short-detail-equivalence]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CC: clang-18
+      CXX: clang++-18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: short-detail
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/capstone
+          ref: 48f0059e60aaf7c29f1640e7d5dc571db50aad12
+          path: capstone-src
+          persist-credentials: false
+      - name: Compare the actual linked leaf and iterator with the canonical decoder
+        run: python3 -B short-detail/run.py
+      - if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: native-short-detail-evidence
+          path: short-detail-evidence/
+          retention-days: 14
+
