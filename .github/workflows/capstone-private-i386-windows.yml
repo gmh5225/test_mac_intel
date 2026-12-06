@@ -1,7 +1,7 @@
-name: Check GNU and LLD static links, package install, and the canonical x86 access table
+name: Verify GNU ld activation, LLD fallback, valid installs, and canonical permissions
 on:
   push:
-    branches: [codex/gnu-tail-build-matrix]
+    branches: [codex/gnu-lld-and-suite]
 permissions:
   contents: read
 jobs:
@@ -28,6 +28,12 @@ jobs:
         if: runner.os == 'Windows'
         with:
           arch: ${{ matrix.arch }}
+      - name: Make LLVM lld available for the fallback configuration
+        run: |
+          if ! command -v ld.lld >/dev/null; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install -y lld
+          fi
       - name: Compare original and candidate bytes and native tests
         env:
           PORTABLE_SHAPE: ${{ matrix.subset }}
@@ -36,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: gnu-tail-build-matrix-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: gnu-lld-and-suite-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
