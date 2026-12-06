@@ -1,7 +1,7 @@
-name: Measure separately linked x86 printer metadata against a shared mapping object, preserving canonical permissions and cross-architecture controls
+name: Validate end-placed x86 permissions with the original static archive, real PE32 and foreign backend controls
 on:
   push:
-    branches: [codex/isolated-table-programs]
+    branches: [codex/bss-tail-pe32]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: isolated-table-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: bss-tail-pe32-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

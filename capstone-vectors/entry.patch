@@ -1,41 +1,40 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 5d30a39dab25f1699d4f5abaf92bde2db9348d86..fa491ff687f23080dc164ed0149f667c73603041 100644
+index 5d30a39dab25f1699d4f5abaf92bde2db9348d86..2f2d063e434aac5fbd9d391d45bfd0c08881da9b 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1200,6 +1200,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
-     endif()
-     if(NOT CAPSTONE_X86_ATT_DISABLE AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-+            set_property(SOURCE arch/X86/X86Mapping.c arch/X86/X86ATTInstPrinter.c
-+                         arch/X86/X86IntelInstPrinter.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PRINTER_OPCODE_ACCESS>")
-+        endif()
-         set(capstone_att_register_source "$<$<CONFIG:Release>:arch/X86/X86ATTRegisterOutput.c>")
-         set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86ATTRegisterOutput.c
-             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REGISTER_OUTPUT>")
-diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
-index 711cdee357aa28590dd77ea55d0e77c63d8baaa7..7f498f0666c64daf4da5adeb5584507010848c34 100644
---- a/arch/X86/X86ATTInstPrinter.c
-+++ b/arch/X86/X86ATTInstPrinter.c
-@@ -290,7 +290,7 @@ static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
- 			  uint64_t *eflags)
- {
- 	uint8_t count, i;
--	const uint8_t *arr = X86_get_op_access(h, id, eflags);
-+	const uint8_t *arr = X86_get_printer_op_access(h, id, eflags);
+@@ -1368,6 +1368,32 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+     target_include_directories(capstone_static PUBLIC
+         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+     )
++    # Isolate the optimized reader in the measured mixed static build. GNU ld
++    # places the two new sections after the existing backend code and tables.
++    if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
++       AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
++       AND NOT CAPSTONE_X86_REDUCE AND NOT CAPSTONE_X86_ATT_DISABLE
++       AND CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT
++       AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
++       AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18
++       AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
++       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$"
++       AND CMAKE_C_COMPILER_LINKER_ID STREQUAL "GNU"
++       AND (NOT CMAKE_CXX_COMPILER_LINKER_ID OR CMAKE_CXX_COMPILER_LINKER_ID STREQUAL "GNU")
++       AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE)
++        add_library(capstone_x86_printer_access STATIC EXCLUDE_FROM_ALL arch/X86/X86PrinterAccess.c)
++        target_link_libraries(capstone_x86_printer_access PRIVATE capstone_build_settings)
++        set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
++
++        set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")
++        target_link_libraries(capstone_static INTERFACE
++            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:capstone_x86_printer_access>>")
++        target_link_options(capstone_static INTERFACE
++            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_get_op_access>>"
++            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:-T,${access_layout}>>")
++        set_property(TARGET capstone_static APPEND PROPERTY INTERFACE_LINK_DEPENDS
++            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:${access_layout}>>")
++    endif()
+ endif()
  
- 	// initialize access
- 	memset(access, 0, CS_X86_MAXIMUM_OPERAND_SIZE * sizeof(access[0]));
-@@ -325,7 +325,7 @@ static void fixup_evex_opmask_access(MCInst *MI)
- 	if (!(MI->flags & X86_IP_HAS_EVEX_OPMASK))
- 		return;
- 
--	arr = X86_get_op_access(MI->csh, MCInst_getOpcode(MI), &x86->eflags);
-+	arr = X86_get_printer_op_access(MI->csh, MCInst_getOpcode(MI), &x86->eflags);
- 	if (!arr)
- 		return;
- 	for (count = 0; count < CS_X86_MAXIMUM_OPERAND_SIZE; ++count) {
+ if(CAPSTONE_BUILD_SHARED_LIBS)
 diff --git a/arch/X86/X86GenOpcodeAccess.inc b/arch/X86/X86GenOpcodeAccess.inc
 new file mode 100644
 index 0000000000000000000000000000000000000000..e4ce4aa8d4687e7f16db9d8be8eff7cc7484b2d5
@@ -1167,245 +1166,73 @@ index 0000000000000000000000000000000000000000..e4ce4aa8d4687e7f16db9d8be8eff7cc
 +	4, 161, 161, 4, 162, 15, 15, 15, 15, 57, 57, 57, 57, 57, 57, 57,
 +	57,
 +};
-diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
-index cd6956705a1ba3d51949db09dfdc8974dac2ba69..a8ac3ec2ef2432514bf1149c7087d8d5309a29d0 100644
---- a/arch/X86/X86IntelInstPrinter.c
-+++ b/arch/X86/X86IntelInstPrinter.c
-@@ -463,7 +463,7 @@ static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
- {
- #ifndef CAPSTONE_DIET
- 	uint8_t i;
--	const uint8_t *arr = X86_get_op_access(h, id, eflags);
-+	const uint8_t *arr = X86_get_printer_op_access(h, id, eflags);
- 
- 	// initialize access
- 	memset(access, 0, CS_X86_MAXIMUM_OPERAND_SIZE * sizeof(access[0]));
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index d53d267a6d1cdb55b23fb08103672b604aadbd6e..f30ddf939a581854fe861fb720f3a34c5ead3724 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -11945,74 +11945,41 @@ void op_addAvxBroadcast(MCInst *MI, x86_avx_bcast v)
- }
- 
- #ifndef CAPSTONE_DIET
--// map instruction to its characteristics
--typedef struct insn_op {
--	uint64_t flags; // how this instruction update EFLAGS(arithmetic instructions) of FPU FLAGS(for FPU instructions)
--	uint8_t access[6];
--} insn_op;
-+#ifdef X86_PRINTER_OPCODE_ACCESS
+diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..cf5addefd01e49cd886db698bc52221fa2a21dc1
+--- /dev/null
++++ b/arch/X86/X86PrinterAccess.c
+@@ -0,0 +1,33 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#include "../../utils.h"
 +#include "X86InstPrinterCommon.h"
- 
--static const insn_op insn_ops[] = {
--#ifdef CAPSTONE_X86_REDUCE
--#include "X86MappingInsnOp_reduce.inc"
++
 +struct X86OpcodeAccess {
 +	uint64_t flags;
 +	uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
 +};
 +
-+#ifdef __ELF__
 +#define X86_ACCESS_DATA __attribute__((section(".cs_x86_operand_access_rodata")))
- #else
--#include "X86MappingInsnOp.inc"
-+#define X86_ACCESS_DATA
- #endif
--};
 +#include "X86GenOpcodeAccess.inc"
 +#undef X86_ACCESS_DATA
- 
--// given internal insn id, return operand access info
--const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
--				 uint64_t *eflags)
-+#ifdef __ELF__
-+__attribute__((section(".cs_x86_operand_access_text")))
-+#endif
-+const uint8_t *X86_get_printer_op_access(cs_struct *h, unsigned int id,
-+					 uint64_t *eflags)
- {
--	/* Match the explicit UD1 descriptor in readOperands, including reduce
--	 * builds whose generated access table has no operands for UD1. */
--	static const uint8_t ud1_access[] = { CS_AC_READ, CS_AC_READ, 0 };
--	if (id == X86_UD1) {
--		*eflags = 0;
--		return ud1_access;
--	}
--	unsigned int i, public_id;
--#ifdef X86_CACHED_OPERAND_ACCESS
--	uint32_t mapping;
--	if (cached_insn_mapping(h, id, &mapping)) {
--		if (mapping == UINT32_MAX)
--			return NULL;
--		/* The cache also contains the public ID used by access overrides. */
--		i = (uint16_t)mapping;
--		public_id = mapping >> 16;
--	} else {
--		i = find_insn(id);
--		if (i == (unsigned int)-1)
--			return NULL;
--		public_id = insns[i].mapid;
--	}
--#else
--	i = find_insn_h(h, id);
--	if (i == (unsigned int)-1)
-+	(void)h;
++
++CAPSTONE_INTERNAL const uint8_t *__real_X86_get_op_access(cs_struct *h,
++							  unsigned int id,
++							  uint64_t *eflags);
++
++/* The static ELF link redirects the two printers' external calls here. */
++CAPSTONE_INTERNAL __attribute__((section(".cs_x86_operand_access_text")))
++const uint8_t *__wrap_X86_get_op_access(cs_struct *h, unsigned int id,
++				       uint64_t *eflags)
++{
 +	if (id >= ARR_SIZE(opcode_access_index))
- 		return NULL;
--	public_id = insns[i].mapid;
--#endif
--	*eflags = insn_ops[i].flags;
--	/* Compare-exchange reads and conditionally replaces its destination;
--	 * memory destinations receive a write cycle even on mismatch. */
--	static const uint8_t compare_access[] = { CS_AC_READ_WRITE,
--						  CS_AC_READ, 0 };
--	static const uint8_t pair_access[] = { CS_AC_READ_WRITE, 0 };
--	static const uint8_t bound_access[] = { CS_AC_READ, CS_AC_READ, 0 };
--	switch (public_id) {
--	case X86_INS_BOUND:
--		/* BOUND compares the index without modifying it or EFLAGS. */
--		*eflags = 0;
--		return bound_access;
--	case X86_INS_CMPXCHG:
--		return compare_access;
--	case X86_INS_CMPXCHG8B:
--	case X86_INS_CMPXCHG16B:
--		return pair_access;
--	default:
--		break;
--	}
--	return insn_ops[i].access;
++		return __real_X86_get_op_access(h, id, eflags);
 +	unsigned index = opcode_access_index[id];
 +	if (!index)
 +		return NULL;
 +	const struct X86OpcodeAccess *row = &x86_access_rows[index];
 +	*eflags = row->flags;
 +	return row->access;
- }
-+#endif
-+
-+#include "X86OperandAccess.inc"
- 
- void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 		    uint8_t *regs_read_count, cs_regs regs_write,
-diff --git a/arch/X86/X86Mapping.h b/arch/X86/X86Mapping.h
-index 380faa79b4995be78c747905850b1c025fcb81e3..8f73e067c9570da84b434a103c226984e6d302b7 100644
---- a/arch/X86/X86Mapping.h
-+++ b/arch/X86/X86Mapping.h
-@@ -103,6 +103,14 @@ void op_addAvxSae(MCInst *MI);
- 
- void op_addAvxRoundingMode(MCInst *MI, int v);
- 
-+#ifdef X86_PRINTER_OPCODE_ACCESS
-+CAPSTONE_INTERNAL const uint8_t *X86_get_printer_op_access(cs_struct *h,
-+							  unsigned int id,
-+							  uint64_t *eflags);
-+#else
-+#define X86_get_printer_op_access X86_get_op_access
-+#endif
-+
- // given internal insn id, return operand access info
- const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
- 				 uint64_t *eflags);
-diff --git a/arch/X86/X86OperandAccess.inc b/arch/X86/X86OperandAccess.inc
++}
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
 new file mode 100644
-index 0000000000000000000000000000000000000000..d797926de6c0cef1decd862ec716e22f15a594c2
+index 0000000000000000000000000000000000000000..cc117f4182529c88f161c15c86a39e89542fb4df
 --- /dev/null
-+++ b/arch/X86/X86OperandAccess.inc
-@@ -0,0 +1,71 @@
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -0,0 +1,16 @@
 +/* Capstone Disassembly Engine */
 +/* SPDX-License-Identifier: BSD-3-Clause */
 +
-+// map instruction to its characteristics
-+typedef struct insn_op {
-+	uint64_t flags; // how this instruction update EFLAGS(arithmetic instructions) of FPU FLAGS(for FPU instructions)
-+	uint8_t access[6];
-+} insn_op;
-+
-+static const insn_op insn_ops[] = {
-+#ifdef CAPSTONE_X86_REDUCE
-+#include "X86MappingInsnOp_reduce.inc"
-+#else
-+#include "X86MappingInsnOp.inc"
-+#endif
-+};
-+
-+// given internal insn id, return operand access info
-+const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
-+				 uint64_t *eflags)
++/* Keep the helper out of the existing backend code and data segments. */
++SECTIONS
 +{
-+	/* Match the explicit UD1 descriptor in readOperands, including reduce
-+	 * builds whose generated access table has no operands for UD1. */
-+	static const uint8_t ud1_access[] = { CS_AC_READ, CS_AC_READ, 0 };
-+	if (id == X86_UD1) {
-+		*eflags = 0;
-+		return ud1_access;
-+	}
-+	unsigned int i, public_id;
-+#ifdef X86_CACHED_OPERAND_ACCESS
-+	uint32_t mapping;
-+	if (cached_insn_mapping(h, id, &mapping)) {
-+		if (mapping == UINT32_MAX)
-+			return NULL;
-+		/* The cache also contains the public ID used by access overrides. */
-+		i = (uint16_t)mapping;
-+		public_id = mapping >> 16;
-+	} else {
-+		i = find_insn(id);
-+		if (i == (unsigned int)-1)
-+			return NULL;
-+		public_id = insns[i].mapid;
-+	}
-+#else
-+	i = find_insn_h(h, id);
-+	if (i == (unsigned int)-1)
-+		return NULL;
-+	public_id = insns[i].mapid;
-+#endif
-+	*eflags = insn_ops[i].flags;
-+	/* Compare-exchange reads and conditionally replaces its destination;
-+	 * memory destinations receive a write cycle even on mismatch. */
-+	static const uint8_t compare_access[] = { CS_AC_READ_WRITE,
-+						  CS_AC_READ, 0 };
-+	static const uint8_t pair_access[] = { CS_AC_READ_WRITE, 0 };
-+	static const uint8_t bound_access[] = { CS_AC_READ, CS_AC_READ, 0 };
-+	switch (public_id) {
-+	case X86_INS_BOUND:
-+		/* BOUND compares the index without modifying it or EFLAGS. */
-+		*eflags = 0;
-+		return bound_access;
-+	case X86_INS_CMPXCHG:
-+		return compare_access;
-+	case X86_INS_CMPXCHG8B:
-+	case X86_INS_CMPXCHG16B:
-+		return pair_access;
-+	default:
-+		break;
-+	}
-+	return insn_ops[i].access;
++  .cs_x86_operand_access_text ALIGN(CONSTANT(COMMONPAGESIZE)) :
++  {
++    *(.cs_x86_operand_access_text)
++  }
++  .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
++  {
++    *(.cs_x86_operand_access_rodata)
++  }
 +}
-diff --git a/suite/auto-sync/README.md b/suite/auto-sync/README.md
-index 1c132ab8e973bce1f226077db91b38d4639ef4d1..00884bdee01147a8f91caa85859c7d694ac98efa 100644
---- a/suite/auto-sync/README.md
-+++ b/suite/auto-sync/README.md
-@@ -161,6 +161,12 @@ are maintained by `suite/auto-sync/inc_patches/X86/06_integer_vector_moves.patch
- `unit_x86_integer_vector_access`. Regenerate the legacy packed memory output with
- `x86_simple_output --legacy-packed-memory` after updating these rows.
- 
-+After changing x86 operand access or flag effects, compile
-+`suite/synctools/x86_access_rows.c` against a full static x86 build and
-+write its output to `arch/X86/X86GenOpcodeAccess.inc`.
-+`unit_x86_opcode_access_rows` verifies every index, operand byte and flag
-+against the canonical mapping, including in a build using the compact table.
-+
- After changing `X86ImmSize.inc` or either `X86GenInstrInfo*.inc` enum, run
- `python3 suite/synctools/x86_immediate_sizes.py`, then run it with `--check`.
- The generated immediate-size lookup preserves the original metadata and uses
++INSERT AFTER .bss;
 diff --git a/suite/synctools/x86_access_rows.c b/suite/synctools/x86_access_rows.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..cefacc9b9f6ec6b0807d2a41df9652d01bbfecfe
+index 0000000000000000000000000000000000000000..7fdf2ee2d504e5213c15c2115b1f10e9b03bd387
 --- /dev/null
 +++ b/suite/synctools/x86_access_rows.c
-@@ -0,0 +1,118 @@
+@@ -0,0 +1,109 @@
 +/* Capstone Disassembly Engine */
 +/* SPDX-License-Identifier: BSD-3-Clause */
 +
@@ -1419,15 +1246,6 @@ index 0000000000000000000000000000000000000000..cefacc9b9f6ec6b0807d2a41df9652d0
 +
 +#define GET_INSTRINFO_ENUM
 +#include "../../arch/X86/X86GenInstrInfo.inc"
-+
-+/* Read the source rows even when the linked library uses the compact table.
-+ * The tool has no decoder handle, so use the sorted instruction mapping. */
-+#undef X86_CACHED_OPERAND_ACCESS
-+#define find_insn_h(handle, opcode) find_insn(opcode)
-+#define X86_get_op_access canonical_opcode_access
-+#include "../../arch/X86/X86OperandAccess.inc"
-+#undef X86_get_op_access
-+#undef find_insn_h
 +
 +struct X86OpcodeAccess {
 +	uint64_t flags;
@@ -1448,7 +1266,7 @@ index 0000000000000000000000000000000000000000..cefacc9b9f6ec6b0807d2a41df9652d0
 +	*count = 1;
 +	for (unsigned id = 0; id < X86_INSTRUCTION_LIST_END; ++id) {
 +		struct X86OpcodeAccess row = { 0 };
-+		const uint8_t *intel = canonical_opcode_access(NULL, id, &row.flags);
++		const uint8_t *intel = X86_get_op_access(NULL, id, &row.flags);
 +		if (!intel)
 +			continue;
 +		unsigned len = 0;
@@ -1524,20 +1342,3 @@ index 0000000000000000000000000000000000000000..cefacc9b9f6ec6b0807d2a41df9652d0
 +#endif
 +	return ferror(stdout) ? 1 : 0;
 +}
-diff --git a/tests/unit/CMakeLists.txt b/tests/unit/CMakeLists.txt
-index c94329c3cd012e7d5f11afefbc381b2e02c96a3e..0fdf8ad0bf8dc33a7e8e7d75df778a931a111e98 100644
---- a/tests/unit/CMakeLists.txt
-+++ b/tests/unit/CMakeLists.txt
-@@ -126,6 +126,12 @@ if(CAPSTONE_X86_SUPPORT)
-     endif()
-     list(APPEND UNIT_TEST_SOURCES x86_memory_scale.c)
-     list(APPEND UNIT_TEST_SOURCES x86_reg_access.c)
-+    if(TARGET capstone_static AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE)
-+        add_executable(x86_access_rows_check "${PROJECT_SOURCE_DIR}/suite/synctools/x86_access_rows.c")
-+        target_compile_definitions(x86_access_rows_check PRIVATE X86_VERIFY_ACCESS_ROWS)
-+        target_link_libraries(x86_access_rows_check PRIVATE capstone_static)
-+        add_test(NAME unit_x86_opcode_access_rows COMMAND x86_access_rows_check)
-+    endif()
-     list(APPEND UNIT_TEST_SOURCES x86_bextr_flags.c)
-     find_package(Python3 3.8 COMPONENTS Interpreter QUIET)
-     if(Python3_Interpreter_FOUND)

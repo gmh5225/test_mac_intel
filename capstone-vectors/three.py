@@ -33,43 +33,60 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     data=w/'libjpeg-pe32.text';boundary={};records={};hits={};members={};all_hits={}
     for tag,node in spec.items():
         patch=r/(tag+'.patch');assert sha(patch)==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
-        run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==node['tree']
+        if patch.stat().st_size:run('git','-C',base,'apply','--index',patch)
+        assert get('git','-C',base,'write-tree')==node['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-        from public_clients import link
-        link(r,w,base,lib,flags,tag,save)
+        active=platform.machine()=='x86_64' and tag!='base'
+        helpers=[]
+        if active:
+            run('cmake','--build',build,'--target','capstone_x86_printer_access','--parallel','4')
+            helper,=build.rglob('libcapstone_x86_printer_access.a')
+            script=base/'arch/X86/X86PrinterAccess.ld'
+            helpers=[helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(script)]
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
-        save('archive-'+tag,dict(archive=sha(lib),objects=objects))
-        if tag=='base':base_objects=objects
-        members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
-        expected=rd(r/'expected-images.json')[platform.machine()]
-        if tag in expected:
-            assert dict(archive=sha(lib),objects=objects)==expected[tag]['ar'],(tag,members[tag])
+        ar=dict(archive=sha(lib),objects=objects)
+        assert ar==rd(r/'expected-images.json')[platform.machine()]['base']['ar']
+        save('archive-'+tag,ar)
+        # The unaccelerated direct and whole-archive forms stay byte-identical.
+        raw_bridge=w/('raw-'+tag+'.so')
+        run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',lib,
+            '-Wl,--no-whole-archive','-lm','-o',raw_bridge)
+        if tag!='base':assert sha(raw_bridge)==sha(w/'raw-base.so')
+        if not active:
+            shutil.copyfile(raw_bridge,w/(tag+'.so'))
         else:
-            assert platform.machine()=='x86_64' and tag=='records' and members[tag]==['X86ATTInstPrinter.c.o','X86IntelInstPrinter.c.o','X86PrinterAccess.c.o']
-            assert list(objects)[-1]=='X86PrinterAccess.c.o' and objects['X86Mapping.c.o']==base_objects['X86Mapping.c.o']
-            cmp=w/'printer-access';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCHECK_ATT_QUERY','-DX86_PRINTER_OPCODE_ACCESS','-I',base,'-I',base/'include',r/'printer-probe.c',lib,'-lm','-o',cmp)
-            assert sp.check_output([cmp])==canonical
-            hw=w/'x87-hardware';run('clang','-std=gnu11','-O2','-I',base/'include',base/'tests/unit/x86_x87_environment_hardware.c',lib,'-lm','-o',hw)
-            log=get(hw);assert 'translated=0' in log and '608 x87 CPU memory-boundary/access observations' in log
-            save('x87-hardware-'+tag,dict(output=log))
-        route=w/'query';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',r/'probe.c',lib,'-lm','-o',route)
+            run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c',
+                '-Wl,--whole-archive',lib,'-Wl,--no-whole-archive',*helpers,'-lm','-o',w/(tag+'.so'))
+        from public_clients import link
+        link(r,w,base,lib,[*flags,*helpers],tag,save)
+        run('cmake','--build',build,'--target','capstone_probe','--parallel','4')
+        route,=build.rglob('capstone_probe')
+        syms=get('nm','--defined-only',route)
+        assert (' __wrap_X86_get_op_access' in syms)==active
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw
         assert raw==canonical,tag
-        if tag!='base':
-            unit=w/'generator-check';run('clang','-std=c11','-O2','-DX86_VERIFY_ACCESS_ROWS','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',base/'suite/synctools/x86_access_rows.c',lib,'-lm','-o',unit)
+        if active:
+            unit=w/'generator-check'
+            run('clang','-std=c11','-O2','-DX86_VERIFY_ACCESS_ROWS','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',
+                base/'suite/synctools/x86_access_rows.c',lib,'-lm','-o',unit)
             assert get(unit)=='15297 163'
+            hw=w/'x87-hardware'
+            run('clang','-std=gnu11','-O2','-I',base/'include',base/'tests/unit/x86_x87_environment_hardware.c',
+                lib,*helpers,'-lm','-o',hw)
+            log=get(hw)
+            assert 'translated=0' in log and '608 x87 CPU memory-boundary/access observations' in log
+            save('x87-hardware-'+tag,dict(output=log))
         save('opcode-access-'+tag,dict(bytes=len(raw),records=len(raw)//15,sha256=hashlib.sha256(raw).hexdigest()))
-        unit=w/'cache-unit';run('clang','-std=c11','-O2','-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',unit);run(unit)
-        seq=w/'transitions';run('clang','-O2','-std=c11','-I',base/'include',r/'transitions.c',lib,'-lm','-o',seq)
+        unit=w/'cache-unit';run('clang','-std=c11','-O2','-I',base/'include',base/'tests/unit/detail_option.c',lib,*helpers,'-lm','-o',unit);run(unit)
+        seq=w/'transitions';run('clang','-O2','-std=c11','-I',base/'include',r/'transitions.c',lib,*helpers,'-lm','-o',seq)
         transition_rows=[list(map(int,v.split())) for v in get(seq).splitlines()]
         save('transitions-'+tag,transition_rows)
         assert transition_rows==rd(r/'transition-oracle.json'),transition_rows
         from call_cost import cost,measured_source
         if tag=='base':run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',measured_source(r,w,'att-driver.cpp'),'-o',w/'profile.o')
-        run('clang++',w/'profile.o',lib,bins['att'],*flags,'-o',w/('profile-'+tag))
-        probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
+        run('clang++',w/'profile.o',lib,bins['att'],*flags,*helpers,'-o',w/('profile-'+tag))
+        probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,*helpers,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():
             ix=w/(key+'.tsv');v=list(map(int,get(probe,data,ix).split()))
@@ -79,7 +96,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 assert eq==[4*(v[1]+v[2]),4*v[1]],(tag,key,dialect,eq,v);records[tag][key+'/'+dialect]=eq
         assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
         for dialect in bins:
-            exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
+            exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,*helpers,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
+    from layout import compare as compare_layout
+    save('layout-proof',{name:compare_layout(w/(name+'-base'),w/(name+'-entry'),platform.machine()=='x86_64')
+                         for name in ('api','att','intel')})
     domains={};callbacks={};fees={}
     guard=w/'guard-att';run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/'guard-att.cpp','-ldl','-o',guard)
     cb=w/'callbacks';run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/'callback.cpp','-ldl','-o',cb)
@@ -94,7 +114,6 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 v=cost(w,[w/('profile-'+k),'capstone',str(mode),'1',data,w/(name+'.tsv'),'32'])
                 assert v['domain'][0]==(11123 if name.endswith('sse2') else 8113)
                 fees.setdefault(name+'/'+str(mode),{})[k]=v
-    assert domains['entry']==domains['records']
     save('att-costs',fees);save('callbacks',callbacks);save('guard-domain',domains)
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     indices={k:w/(k+'.tsv') for k in meta['sets']};times={}

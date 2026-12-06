@@ -29,6 +29,11 @@ try:
     (project/cm).write_bytes(sp.check_output(['git','-C',root,'show',dev+':'+cm]))
     v=get('git','-C',root,'show',dev+':CMakeLists.txt')
     (project/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.22)\nproject(Layers LANGUAGES C CXX)\n'+v[v.index('# --- Capstone (our fork'):v.index('# --- NeverD CMake helpers')])
+    with (project/'CMakeLists.txt').open('a') as f:
+        f.write('add_executable(capstone_probe "'+str(r/'probe.c')+'")\n'
+                'target_link_libraries(capstone_probe PRIVATE capstone_static m)\n'
+                'target_compile_definitions(capstone_probe PRIVATE CAPSTONE_HAS_X86)\n'
+                'target_include_directories(capstone_probe PRIVATE "'+str(base)+'")\n')
     run('cmake','-G','Ninja','-S',project,'-B',build,'-DCMAKE_BUILD_TYPE=Release','-DCAPSTONE_BUILD_MACOS_THIN=ON','-DCMAKE_EXPORT_COMPILE_COMMANDS=ON')
     run('cmake','--build',build,'--target','capstone_static','--parallel','4');lib,=build.rglob('libcapstone.a')
     files={Path(c['file']).name for c in rd(build/'compile_commands.json')};assert {'MipsMapping.c','AArch64Mapping.c','ARMMapping.c','X86Sse64Output.c'}<=files and 'X86PublicOutput.c' not in files

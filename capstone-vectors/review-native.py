@@ -1,60 +1,76 @@
+from collections import defaultdict
+from itertools import product
 from pathlib import Path
 import json,statistics
-p=Path(__file__).resolve().parent;rd=lambda f:json.loads(f.read_bytes());d=lambda n:next(p.parent.glob(f'round{n}-*'));run=rd(p/'native-run.json');s=rd(p/'source.json')
-assert run['conclusion']=='success' and run['head_sha']==(p/'native-revision.txt').read_text().strip()
-hosts={};data={};frozen=rd(p/'pe-inputs.json');ident=rd(d(7261)/'decision.json')
-def add(name,key,h,blocks,a,b):
-    signs=[];med=[]
-    for left in ('','-copy'):
-        for right in ('','-copy'):
-            for i in (0,1):
-                rates=sorted(100*(row[a+left][i]/row[b+right][i]-1) for row in blocks);assert len(rates)==19
-                signs.append(1 if rates[4]>0 else -1 if rates[-5]<0 else 0);med.append(statistics.median(rates))
-    data.setdefault(name,{}).setdefault(key,{})[h]=dict(sign=signs[0] if len(set(signs))==1 else 0,median=round(statistics.median(med),3))
-for h in (p/'native').iterdir():
-    q=rd(h/'complete.json');assert q['complete'] and q['source']==s and q['inputs']==frozen and rd(h/'cleanup.json')['removed']
-    ar={k:rd(h/('archive-'+k+'.json')) for k in s}
-    assert ar['base']['archive']==rd(p/'expected-archives.json')[q['isa']]['base']
-    cb=rd(h/'callbacks.json');guards=rd(h/'guard-domain.json')
-    assert all(v['callbacks']==542 for v in cb.values()) and guards['entry']==guards['records'] and guards['entry'][0]>guards['entry'][1]>0
-    prior=rd(p/'expected-images.json')[q['isa']]
-    q['cpu']=rd(h/'cpu.json')
-    for tag in s:
-        if tag in prior:
-            assert ar[tag]==prior[tag]['ar']
-            assert all(rd(h/('layout-'+a+'-'+tag+'.json'))['file']==digest for a,digest in prior[tag]['programs'].items())
-        else:
-            assert tag=='records' and q['isa']=='x86_64'
-            assert sorted(k for k,v in ar[tag]['objects'].items() if v!=ar['base']['objects'].get(k))==['X86ATTInstPrinter.c.o','X86IntelInstPrinter.c.o','X86PrinterAccess.c.o']
-        assert rd(h/('opcode-access-'+tag+'.json'))==rd(h/'opcode-access-base.json')
-    q['access']=rd(h/'opcode-access-base.json');assert q['access']['records']==122400
-    fees=rd(h/'att-costs.json');assert len(fees)==4
-    q['costs']={}
-    for k,group in fees.items():
-        assert len({(tuple(x['domain']),x['output']) for x in group.values()})==1
-        q['costs'][k]={t:x['per_record'] for t,x in group.items()}
-    q['guards']=guards;q['callbacks']=cb
-    records=rd(h/'records.json');boundary=rd(h/'boundaries.json');assert all(records[k]==records['base'] and boundary[k]==boundary['base'] for k in s)
-    hosts[h.name]=dict(q,cleanup=rd(h/'cleanup.json'),archives={k:v['archive'] for k,v in ar.items()})
-    times=rd(h/'held-out-timings.json');assert len(times)==25
-    for key,row in times.items():
-        _,syntax,mode=key.split('/')
-        pairs=[('base','entry'),('entry','records'),('base','records')]
-        for api in ('capstone','private'):
-            for a,b in pairs:add(a+'/'+b+'/'+api,key,h.name,row['blocks'],a+'/'+api,b+'/'+api)
-            for ref in (['iced','fast'] if syntax=='intel' and mode!='0' else ['iced']):
-                for stage in ('entry','records'):
-                    add(ref+'/'+stage+'/'+api,key,h.name,row['blocks'],ref,stage+'/'+api)
-    tt=rd(h/'public-timings.json');assert len(tt)==39
-    for k,t in tt.items():
-        for a,b in [('base','entry'),('entry','records'),('base','records')]:add(a+'/'+b+'/control',k,h.name,t['blocks'],a,b)
-out={}
-for isa in ('x86_64','aarch64'):
-    hh=[n for n,v in hosts.items() if v['isa']==isa];assert len(hh)==(4 if isa=='x86_64' else 2)
-    for pair,rows in data.items():
-        rr={}
-        for key,vs in rows.items():
-            values=[vs[n] for n in hh];dirs={v['sign'] for v in values};rr[key]=dict(direction=dirs.pop() if len(dirs)==1 else 0,percent=sorted(v['median'] for v in values))
-        out.setdefault(isa,{})[pair]=dict(rows=rr,gains=[k for k,v in rr.items() if v['direction']==1],losses={k:v['percent'] for k,v in rr.items() if v['direction']==-1})
-(p/'decision.json').write_text(json.dumps(dict(complete=True,run=run,source=s,hosts=hosts,results=out),indent=2)+'\n')
+p=Path(__file__).resolve().parent
+rd=lambda f:json.loads(f.read_bytes())
+run=rd(p/'native-run.json')
+source=rd(p/'source.json')
+assert run['conclusion']=='success'
+assert run['head_sha']==(p/'native-revision.txt').read_text().strip()
+controls=defaultdict(dict)
+results={}
+expected=rd(p/'expected-images.json')
+def result(blocks,a,b):
+    medians=[]
+    signs=[]
+    for left,right,clock in product(('','-copy'),('','-copy'),range(2)):
+        r=sorted(100*(row[a+left][clock]/row[b+right][clock]-1) for row in blocks)
+        assert len(r)==19
+        medians.append(statistics.median(r))
+        signs.append(1 if r[4]>0 else -1 if r[-5]<0 else 0)
+    return dict(direction=signs[0] if len(set(signs))==1 else 0,percent=round(statistics.median(medians),3))
+
+for host in sorted((p/'native').iterdir()):
+    summary=rd(host/'complete.json')
+    assert summary['complete'] and summary['source']==source and rd(host/'cleanup.json')['removed']
+    isa=summary['isa']
+    ar=rd(host/'archive-base.json')
+    assert ar==rd(host/'archive-entry.json')==expected[isa]['base']['ar']
+    assert rd(host/'opcode-access-base.json')==rd(host/'opcode-access-entry.json')
+    assert rd(host/'opcode-access-entry.json')['records']==122400
+    for name in ('records','boundaries'):
+        v=rd(host/(name+'.json'))
+        assert v['base']==v['entry']
+    callbacks=rd(host/'callbacks.json')
+    assert callbacks['entry']==callbacks['base'] and callbacks['entry']['callbacks']==542
+    gd=rd(host/'guard-domain.json')
+    assert gd['entry'][0]>gd['entry'][1]>0
+    layout=rd(host/'layout-proof.json')
+    if isa=='aarch64':
+        assert all(v['exact'] for v in layout.values())
+    else:
+        assert all(v['accesses'] for v in layout.values())
+    cpu=next(v['data'] for v in rd(host/'cpu.json')['lscpu'] if v['field']=='Model name:')
+    times=rd(host/'held-out-timings.json')
+    public=rd(host/'public-timings.json')
+    assert len(times)==25 and len(public)==39
+    controls['public-samples'][host.name]={k:result(v['blocks'],'base','entry') for k,v in public.items()}
+    for route in ('capstone','private'):
+        controls[route][host.name]={k:result(v['blocks'],'base/'+route,'entry/'+route) for k,v in times.items()}
+    comparison={}
+    for k,v in times.items():
+        if k.startswith('libjpeg-pe32-') and k.endswith('/att/2'):
+            n=v['repetitions']
+            comparison[k]={engine:round(statistics.median(row[engine+suffix][1]/(2*n*v['inputs'][engine][2])
+                for row in v['blocks'] for suffix in ('','-copy')),3)
+                for engine in ('base/capstone','entry/capstone','iced')}
+    results[host.name]=dict(isa=isa,cpu=cpu,layout=layout,cleanup=rd(host/'cleanup.json'),comparison=comparison)
+assert sum(v['isa']=='x86_64' for v in results.values())==4 and sum(v['isa']=='aarch64' for v in results.values())==2
+losses={}
+for domain,vs in controls.items():
+    keys=list(next(iter(vs.values())))
+    losses[domain]={}
+    for cpu in sorted(set(v['cpu'] for v in results.values())):
+        hs=[k for k,h in results.items() if h['cpu']==cpu and h['isa']=='x86_64']
+        if len(hs)>1:
+            losses[domain][cpu]={k:{h:vs[h][k]['percent'] for h in hs} for k in keys
+                                 if all(vs[h][k]['direction']==-1 for h in hs)}
+hot=all(v['hot_sections_identical_without_access_calls'] for h in results.values() if h['isa']=='x86_64' for v in h['layout'].values())
+qualified=hot and not any(rows for by_cpu in losses.values() for rows in by_cpu.values()) and all(
+    controls['capstone'][host][k]['direction']==1
+    for host,node in results.items() if node['isa']=='x86_64' for k in ('libjpeg-pe32-sse2/att/2','libjpeg-pe32-avx2/att/2'))
+(p/'decision.json').write_text(json.dumps(dict(complete=True,run=run,source=source,hosts=results,hot=hot,
+    repeat_losses=losses,timings=controls,qualified=qualified),indent=2)+'\n')
+print(json.dumps(dict(hot=hot,qualified=qualified,losses=losses),indent=2))
 
