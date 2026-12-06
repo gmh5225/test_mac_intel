@@ -1,7 +1,7 @@
-name: Exercise canonical Capstone records, Release link routing, installation, and retained archives
+name: Prove x86 detail mapping and postprinter rewrites using the retained ELF relocation records
 on:
   push:
-    branches: [codex/canonical-release-suite]
+    branches: [codex/x86-routing-relocations]
 permissions:
   contents: read
 jobs:
@@ -21,27 +21,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 2c5d25b2f08853c47ae2a15edc091e7cf021d725
+          ref: 37a34feb040619ba478646c2bf5a704ebac27cd5
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         if: runner.os == 'Windows'
         with:
           arch: ${{ matrix.arch }}
-      - name: Make LLVM lld available for the fallback configuration
+      - name: Add the ELF reader to a private environment
         run: |
-          if ! command -v ld.lld >/dev/null; then
-            sudo apt-get -qq update
-            sudo apt-get -qq install -y lld
-          fi
+          python -m venv "$RUNNER_TEMP/cs-link-proof"
+          "$RUNNER_TEMP/cs-link-proof/bin/python" -m pip install pyelftools==0.32
       - name: Compare original and candidate bytes and native tests
         env:
           PORTABLE_SHAPE: ${{ matrix.subset }}
           SCAN_PROFILE: ${{ matrix.profile }}
-        run: python -B portable-next/verify.py
+        run: '"$RUNNER_TEMP/cs-link-proof/bin/python" -B portable-next/verify.py'
+      - name: Remove the temporary ELF-reader environment
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/cs-link-proof"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: canonical-release-suite-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: x86-routing-relocations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7

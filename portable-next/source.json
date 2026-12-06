@@ -1,23 +1,23 @@
 {
-  "checkout": "2c5d25b2f08853c47ae2a15edc091e7cf021d725",
-  "stages": {
+  "checkout": "37a34feb040619ba478646c2bf5a704ebac27cd5",
+  "variants": {
     "base": {
-      "tree": "224c53ed8f8bddcc04a7e7af8c04864a540fb59e",
-      "commit": "0ee42fd666fa2c54b7da17dcfd1df5ced60e113a",
-      "from_tree": "49eb36e773f38048721267452fd094df56539aa3",
-      "sha256": "85fefc2428fae2d4006c4e7fe2a4c82290535a0be1cf6021e430e481a7725b3a"
-    },
-    "isolated": {
       "tree": "c4b3f6840aa3d472a4ae60de1747fecba650afcc",
-      "commit": "37a34feb040619ba478646c2bf5a704ebac27cd5",
-      "from_tree": "224c53ed8f8bddcc04a7e7af8c04864a540fb59e",
-      "sha256": "83ea44df356d3738938a90223cb7fdf320a6824ffc2ab66d24566501ce0078dd"
+      "original": "37a34feb040619ba478646c2bf5a704ebac27cd5",
+      "wrap": null,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "mapping": {
+      "tree": "09bb61e503e22efe2c9239b0bb7f7252e45e94f6",
+      "original": "6823d72092120e51c85bc4d5b6d8899aea1fbf40",
+      "wrap": "X86_get_insn_id",
+      "sha256": "46b4fadc0be37adad8f43abeab5fe1fd13b81d85cf09f141e682805ea4514785"
+    },
+    "postprinter": {
+      "tree": "5782ae2d4fcb4459047cd9b5130c169d49afe14c",
+      "original": "b65bd1fece60da2ea47cefa13aa71a8e32f198e7",
+      "wrap": "X86_postprinter",
+      "sha256": "218775a0eb71fb5f9ddc9c88d4acaa5ab1414e3454acf7b7d198a74082156c3c"
     }
-  },
-  "oracle": {
-    "commit": "693585b2cb473cb9f4fb0d6a798699e61b164e4a",
-    "driver": "b418d401e956a8e1db1cca6ac5c7f64e20428c83",
-    "workflow": "ab2a9a2fec23a3f142278a27cd3d14980bdd010a",
-    "url": "https://github.com/gmh5225/test_mac_intel/actions/runs/47471349681"
   }
 }
