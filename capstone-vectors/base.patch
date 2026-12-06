@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..75360b3cecac906dd18833203617d4037d960714 100644
+index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..bdb001f7f126790442867c35ead433c05b572f08 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1199,6 +1199,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -31,7 +31,7 @@ index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..75360b3cecac906dd18833203617d403
          set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
              APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-@@ -1365,6 +1368,42 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+@@ -1365,6 +1368,44 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
      target_include_directories(capstone_static PUBLIC
          $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
      )
@@ -57,6 +57,8 @@ index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..75360b3cecac906dd18833203617d403
 +
 +        set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
 +            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
++        set_property(SOURCE cs.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_DIRECT_ATT_TEXT>")
 +        target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
 +        set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")
 +        set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86Vex32Output.c APPEND PROPERTY
@@ -727,6 +729,21 @@ index 2743b6f95259a81943191e6cc92b0cf510510cf2..aad632b07caa2e793ae05e9a8e77ee71
 +	SStream_concat(stream, format, value);
 +}
 +#endif
+diff --git a/arch/X86/X86BaseInfo.h b/arch/X86/X86BaseInfo.h
+index f5485a3b3e9627bfaf76435c9af72c51aeb6bcbb..507552ea9f853162b489137ed8c39b5362869304 100644
+--- a/arch/X86/X86BaseInfo.h
++++ b/arch/X86/X86BaseInfo.h
+@@ -45,7 +45,9 @@ enum IPREFIXES {
+ 	X86_IP_HAS_REPEAT = 8,
+ 	X86_IP_HAS_LOCK = 16,
+ 	X86_IP_HAS_EVEX_OPMASK = 32,
+-	X86_IP_HAS_NOTRACK = 64
++	X86_IP_HAS_NOTRACK = 64,
++	X86_IP_DIRECT_ATT_TEXT = 128,
++	X86_IP_WROTE_ATT_TEXT = 256,
+ };
+ 
+ #endif
 diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
 index 639b47450a6ed78259937da85e2bbb524e0503e1..919186f9e9d1660bc17dbe3f73459dbc1ec3053c 100644
 --- a/arch/X86/X86Disassembler.c
@@ -4257,10 +4274,10 @@ index 18a4e8339f2ff523802b5c692cd681b9e9ee7b0b..ee00a8726a181f0a62ed3bfd0d79de94
  #endif
 diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..58292f53f66cc059cab25acd7032d4fb579c7efa
+index 0000000000000000000000000000000000000000..84abdb07ade7a557932a41d4abbd7c6103c8406b
 --- /dev/null
 +++ b/arch/X86/X86PrinterAccess.c
-@@ -0,0 +1,463 @@
+@@ -0,0 +1,472 @@
 +/* Capstone Disassembly Engine */
 +/* SPDX-License-Identifier: BSD-3-Clause */
 +
@@ -4413,6 +4430,28 @@ index 0000000000000000000000000000000000000000..58292f53f66cc059cab25acd7032d4fb
 +	return out;
 +}
 +
++static __attribute__((section(".cs_x86_att_forms_text"), noinline, minsize))
++char *att32_operand_text(MCInst *mi, SStream *stream, uint16_t encoded_mnemonic)
++{
++	const char *mnemonic = att_register_mnemonics + (encoded_mnemonic >> 5);
++	const unsigned length = encoded_mnemonic & 31;
++	if ((mi->flags & X86_IP_DIRECT_ATT_TEXT) && mi->flat_insn &&
++	    mi->csh->post_printer == X86_postprinter && !mi->csh->mnem_list &&
++	    !mi->OpcodePub) {
++		cs_insn *insn = mi->flat_insn;
++		memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++		memcpy(insn->mnemonic, mnemonic, length - 1);
++		memset(insn->op_str, 0, sizeof(insn->op_str));
++		mi->flags |= X86_IP_WROTE_ATT_TEXT;
++		return insn->op_str;
++	}
++	if (length <= 8)
++		memcpy(stream->buffer, mnemonic, 8);
++	else
++		memcpy(stream->buffer, mnemonic, 16);
++	return stream->buffer + length;
++}
++
 +static inline __attribute__((always_inline))
 +bool print_att32_memory(MCInst *mi, SStream *stream, const struct X86ATTOutputForm *form)
 +{
@@ -4469,14 +4508,7 @@ index 0000000000000000000000000000000000000000..58292f53f66cc059cab25acd7032d4fb
 +		x86->op_count = count;
 +	}
 +
-+	char *out = stream->buffer;
-+	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
-+	const unsigned length = form->mnemonic & 31;
-+	if (length <= 8)
-+		memcpy(out, mnemonic, 8);
-+	else
-+		memcpy(out, mnemonic, 16);
-+	out += length;
++	char *out = att32_operand_text(mi, stream, form->mnemonic);
 +	for (unsigned i = 0; i < count; ++i) {
 +		if (i) {
 +			memcpy(out, ", ", 2);
@@ -4495,7 +4527,8 @@ index 0000000000000000000000000000000000000000..58292f53f66cc059cab25acd7032d4fb
 +		}
 +	}
 +	*out = '\0';
-+	stream->index = out - stream->buffer;
++	if (!(mi->flags & X86_IP_WROTE_ATT_TEXT))
++		stream->index = out - stream->buffer;
 +	return true;
 +}
 +
@@ -4547,15 +4580,7 @@ index 0000000000000000000000000000000000000000..58292f53f66cc059cab25acd7032d4fb
 +		x86->op_count = count;
 +	}
 +
-+	/* The mnemonic includes its tab. A short copy is covered by even the
-+	 * single-register output. Only multi-register rows have longer names. */
-+	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
-+	const unsigned length = form->mnemonic & 31;
-+	if (length <= 8)
-+		memcpy(stream->buffer, mnemonic, 8);
-+	else
-+		memcpy(stream->buffer, mnemonic, 16);
-+	char *out = write_register(stream->buffer + length, r0);
++	char *out = write_register(att32_operand_text(mi, stream, form->mnemonic), r0);
 +	if (count > 1) {
 +		memcpy(out, ", ", 2);
 +		out = write_register(out + 2, r1);
@@ -4565,7 +4590,8 @@ index 0000000000000000000000000000000000000000..58292f53f66cc059cab25acd7032d4fb
 +		out = write_register(out + 2, r2);
 +	}
 +	*out = '\0';
-+	stream->index = out - stream->buffer;
++	if (!(mi->flags & X86_IP_WROTE_ATT_TEXT))
++		stream->index = out - stream->buffer;
 +	return;
 +
 +fallback:
@@ -4868,6 +4894,91 @@ index 013222d7f702dc4317111f2ff1818956fbd42512..dfe7bc34651eba4a2071aeffeb599f48
  #ifndef CAPSTONE_DIET
  			memcpy(insn->detail->regs_read, row->regs_use,
  			       sizeof(row->regs_use));
+diff --git a/cs.c b/cs.c
+index 0d2f0b161d30a9d800e1fe046b540c6cc3e6739e..278b209617e132088b8a76753f9f4e1f5cbb57fb 100644
+--- a/cs.c
++++ b/cs.c
+@@ -16,6 +16,10 @@
+ 
+ #include "MCRegisterInfo.h"
+ #include "Mapping.h"
++#ifdef CAPSTONE_X86_DIRECT_ATT_TEXT
++#include "arch/X86/X86BaseInfo.h"
++const volatile unsigned char X86_att_text_experiment = 0;
++#endif
+ #include "utils.h"
+ 
+ #if defined(_KERNEL_MODE)
+@@ -1009,7 +1013,7 @@ __attribute__((always_inline))
+ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
+ 			     SStream *OS, MCInst *mci,
+ 			     PostPrinter_t postprinter, const uint8_t *code,
+-			     bool stream_length_valid)
++			     bool stream_length_valid, bool text_written)
+ {
+ #ifdef CAPSTONE_SPLIT_ALIAS_TEXT
+ 	const char *text = OS->buffer;
+@@ -1019,14 +1023,16 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
+ 	if (!postprinter && !stream_length_valid) {
+ 		while (*text == ' ' || *text == '\t')
+ 			++text;
+-	} else
++	} else if (!text_written)
+ #else
+ #define CS_SPLIT_TEXT OS->buffer
++	if (!text_written)
+ #endif
+ 		SStream_trimls(OS);
+ 	// Copy only decoded instruction bytes before the postprinter observes them.
+ 	uint16_t copy_size = copy_insn_bytes(insn, code, false);
+-	insn->op_str[0] = '\0';
++	if (!text_written)
++		insn->op_str[0] = '\0';
+ 	insn->size = copy_size;
+ 
+ 	// alias instruction might have ID saved in OpcodePub
+@@ -1036,6 +1042,8 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
+ 	// post printer handles some corner cases (hacky)
+ 	if (postprinter)
+ 		postprinter((csh)handle, insn, OS, mci);
++	if (text_written)
++		return;
+ 
+ #ifndef CAPSTONE_DIET
+ 	memset(insn->mnemonic, '\0', sizeof(insn->mnemonic));
+@@ -1242,11 +1250,19 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 			ss.prefixed_by_markup = false;
+ 			ss.unsigned_num = false;
+ 			SStream_opt_unum(&ss, handle->imm_unsigned);
++#ifdef CAPSTONE_X86_DIRECT_ATT_TEXT
++			if (X86_att_text_experiment)
++				mci.flags |= X86_IP_DIRECT_ATT_TEXT;
++#endif
+ 			handle->printer(&mci, &ss, handle->printer_info);
+-			fill_insn(handle, insn, &ss, &mci, handle->post_printer,
+-				  code,
+-				  !mci.assembly[0] && handle->post_printer ==
+-							      X86_postprinter);
++#ifdef CAPSTONE_X86_DIRECT_ATT_TEXT
++			const bool text_written = (mci.flags & X86_IP_WROTE_ATT_TEXT) != 0;
++#else
++			const bool text_written = false;
++#endif
++			fill_insn(handle, insn, &ss, &mci, handle->post_printer, code,
++				  !mci.assembly[0] && handle->post_printer == X86_postprinter,
++				  text_written);
+ 		} else
+ #endif
+ 		{
+@@ -1272,7 +1288,7 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 			SStream_opt_unum(&ss, handle->imm_unsigned);
+ 			handle->printer(&mci, &ss, handle->printer_info);
+ 			fill_insn(handle, insn, &ss, &mci, handle->post_printer,
+-				  code, known_length);
++				  code, known_length, false);
+ 		}
+ 	}
+ 	if (handle->arch == CS_ARCH_X86 && (!batch || insn->id != X86_INS_VCMP))
 diff --git a/include/capstone/capstone.h b/include/capstone/capstone.h
 index 80f8ce9e9bfa8f81c09d2f4b2885124753ddf016..23d3d58b2093a59f2fef48b0fde6a4cbd1d12392 100644
 --- a/include/capstone/capstone.h

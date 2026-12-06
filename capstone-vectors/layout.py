@@ -1,27 +1,28 @@
 from elftools.elf.elffile import ELFFile
-from relocations import prove
 
-def image_tail(path):
-    with path.open('rb') as f:
+def load(path):
+    with path.open("rb") as f:
         elf=ELFFile(f)
-        loads=[(s['p_vaddr'],s['p_memsz'],s['p_flags']) for s in elf.iter_segments() if s['p_type']=='PT_LOAD']
-        tail={n:(elf.get_section_by_name(n)['sh_addr'],elf.get_section_by_name(n)['sh_size'])
-              for n in ('.cs_x86_operand_access_text','.cs_x86_operand_access_rodata')}
-        conventional={}
-        for name in ('.text','.fini','.cs_x86_att_scalar_text','.eh_frame_hdr','.eh_frame','.data.rel.ro','.got','.bss'):
-            section=elf.get_section_by_name(name)
-            if section:
-                conventional[name]=(section['sh_addr'],section['sh_size'])
-        return dict(load_end=(max(x+n for x,n,_ in loads)+4095)&~4095,tail=tail,
-                    conventional=conventional)
+        ctrl,=elf.get_section_by_name(".symtab").get_symbol_by_name("X86_att_text_experiment")
+        sec=elf.get_section(ctrl["st_shndx"])
+        assert ctrl["st_size"]==1
+        offset=ctrl["st_value"]-sec["sh_addr"]
+        bit=sec.data()[offset]
+        physical={}
+        for s in elf.iter_sections():
+            if s["sh_flags"]&2 and s.name not in (".note.gnu.build-id",):
+                data=s.data() if s["sh_type"]!="SHT_NOBITS" else b""
+                if s.name==sec.name:
+                    data=data[:offset]+b"\0"+data[offset+1:]
+                physical[s.name]=(s["sh_addr"],s["sh_size"],s["sh_flags"],data)
+        entry=ctrl["st_value"]
+        return bit,entry,physical
 
 def compare(before,after,active):
-    if not active:
-        assert before.read_bytes()==after.read_bytes()
-        return dict(exact=True)
-    result=prove(before,after,before.with_name(before.name+'-reloc'),after.with_name(after.name+'-reloc'),
-                 ())
-    placement={tag:image_tail(path) for tag,path in (('before',before),('after',after))}
-    return dict(exact=False,accesses=result['routes'],hot_sections_identical_without_access_calls=result['verified'],
-                unrecognized=result['failures'],sections=result['section_count'],placement=placement,
-                same_load_end=placement['before']['load_end']==placement['after']['load_end'])
+    assert active
+    x,src,a=load(before); y,dst,b=load(after)
+    assert [x,y]==[0,1] and src==dst
+    bad=sorted(k for k in a.keys()|b.keys() if a.get(k)!=b.get(k))
+    assert not bad, bad
+    return dict(identical_loaded_sections_except_control=True, control_address=src)
+
