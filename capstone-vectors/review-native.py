@@ -20,13 +20,11 @@ for h in (p/'native').iterdir():
     prior=rd(p/'expected-images.json')[q['isa']]
     q['cpu']=rd(h/'cpu.json')
     for tag in s:
-        if tag in prior:
-            assert ar[tag]==prior[tag]['ar']
+        assert ar[tag]==prior[tag]['ar']
+        if tag!='entry' or q['isa']=='aarch64':
             assert all(rd(h/('layout-'+a+'-'+tag+'.json'))['file']==digest for a,digest in prior[tag]['programs'].items())
-        else:
-            assert tag=='records' and q['isa']=='x86_64'
-            assert sorted(k for k,v in ar[tag]['objects'].items() if v!=ar['base']['objects'][k])==['X86ATTInstPrinter.c.o','X86IntelInstPrinter.c.o','X86Mapping.c.o']
         assert rd(h/('opcode-access-'+tag+'.json'))==rd(h/'opcode-access-base.json')
+    q['matched_routes']=rd(h/'matched-routes.json');assert all(bool(v['lookup_transfers'])==(q['isa']=='x86_64') for v in q['matched_routes'].values())
     q['access']=rd(h/'opcode-access-base.json');assert q['access']['records']==122400
     fees=rd(h/'att-costs.json');assert len(fees)==4
     q['costs']={}

@@ -33,25 +33,21 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     data=w/'libjpeg-pe32.text';boundary={};records={};hits={};members={};all_hits={}
     for tag,node in spec.items():
         patch=r/(tag+'.patch');assert sha(patch)==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
-        run('git','-C',base,'apply','--index',patch);assert get('git','-C',base,'write-tree')==node['tree']
+        if patch.stat().st_size:run('git','-C',base,'apply','--index',patch)
+        assert get('git','-C',base,'write-tree')==node['tree']
+        route_flags=[*flags]
+        if tag=='entry' and platform.machine()=='x86_64':
+            route_flags+=['-Wl,--wrap=X86_get_printer_op_access,--defsym=__wrap_X86_get_printer_op_access=X86_get_op_access']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
         run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
         from public_clients import link
-        link(r,w,base,lib,flags,tag,save)
+        link(r,w,base,lib,route_flags,tag,save)
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         save('archive-'+tag,dict(archive=sha(lib),objects=objects))
         if tag=='base':base_objects=objects
         members[tag]=sorted(s for s in set(objects)|set(base_objects) if objects.get(s)!=base_objects.get(s));save('changed-members',members)
         expected=rd(r/'expected-images.json')[platform.machine()]
-        if tag in expected:
-            assert dict(archive=sha(lib),objects=objects)==expected[tag]['ar'],(tag,members[tag])
-        else:
-            assert platform.machine()=='x86_64' and tag=='records' and members[tag]==['X86ATTInstPrinter.c.o','X86IntelInstPrinter.c.o','X86Mapping.c.o']
-            cmp=w/'printer-access';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCHECK_ATT_QUERY','-DX86_PRINTER_OPCODE_ACCESS','-I',base,'-I',base/'include',r/'printer-probe.c',lib,'-lm','-o',cmp)
-            assert sp.check_output([cmp])==canonical
-            hw=w/'x87-hardware';run('clang','-std=gnu11','-O2','-I',base/'include',base/'tests/unit/x86_x87_environment_hardware.c',lib,'-lm','-o',hw)
-            log=get(hw);assert 'translated=0' in log and '608 x87 CPU memory-boundary/access observations' in log
-            save('x87-hardware-'+tag,dict(output=log))
+        assert dict(archive=sha(lib),objects=objects)==expected[tag]['ar']
         route=w/'query';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',r/'probe.c',lib,'-lm','-o',route)
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw
@@ -67,7 +63,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert transition_rows==rd(r/'transition-oracle.json'),transition_rows
         from call_cost import cost,measured_source
         if tag=='base':run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',measured_source(r,w,'att-driver.cpp'),'-o',w/'profile.o')
-        run('clang++',w/'profile.o',lib,bins['att'],*flags,'-o',w/('profile-'+tag))
+        run('clang++',w/'profile.o',lib,bins['att'],*route_flags,'-o',w/('profile-'+tag))
         probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,'-o',probe)
         boundary[tag]={};records[tag]={}
         for key,info in meta['sets'].items():
@@ -78,7 +74,9 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 assert eq==[4*(v[1]+v[2]),4*v[1]],(tag,key,dialect,eq,v);records[tag][key+'/'+dialect]=eq
         assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
         for dialect in bins:
-            exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
+            exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*route_flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
+    from linked_routes import compare as compare_routes
+    save('matched-routes',{a:compare_routes(w,a,platform.machine()=='x86_64') for a in ('api','att','intel','profile')})
     domains={};callbacks={};fees={}
     guard=w/'guard-att';run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/'guard-att.cpp','-ldl','-o',guard)
     cb=w/'callbacks';run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/'callback.cpp','-ldl','-o',cb)

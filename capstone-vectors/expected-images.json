@@ -68,9 +68,9 @@
         }
       },
       "programs": {
-        "att": "315a13d508dbe9b1f4bf4c870f31b9f3f9b8227c01291915a1c6f29cda756900",
         "api": "66255ad315d77c98ea1e17e9d41035fad0ffd09b00db85b87562f3229256f602",
-        "intel": "655f9d14debb8fefc3d2dcb42de9367df36500cccf6f5b57f6ddec1a0d52ddb7"
+        "intel": "655f9d14debb8fefc3d2dcb42de9367df36500cccf6f5b57f6ddec1a0d52ddb7",
+        "att": "315a13d508dbe9b1f4bf4c870f31b9f3f9b8227c01291915a1c6f29cda756900"
       }
     },
     "entry": {
@@ -141,9 +141,9 @@
         }
       },
       "programs": {
-        "att": "315a13d508dbe9b1f4bf4c870f31b9f3f9b8227c01291915a1c6f29cda756900",
         "api": "66255ad315d77c98ea1e17e9d41035fad0ffd09b00db85b87562f3229256f602",
-        "intel": "655f9d14debb8fefc3d2dcb42de9367df36500cccf6f5b57f6ddec1a0d52ddb7"
+        "intel": "655f9d14debb8fefc3d2dcb42de9367df36500cccf6f5b57f6ddec1a0d52ddb7",
+        "att": "315a13d508dbe9b1f4bf4c870f31b9f3f9b8227c01291915a1c6f29cda756900"
       }
     },
     "records": {
@@ -214,9 +214,9 @@
         }
       },
       "programs": {
-        "att": "315a13d508dbe9b1f4bf4c870f31b9f3f9b8227c01291915a1c6f29cda756900",
         "api": "66255ad315d77c98ea1e17e9d41035fad0ffd09b00db85b87562f3229256f602",
-        "intel": "655f9d14debb8fefc3d2dcb42de9367df36500cccf6f5b57f6ddec1a0d52ddb7"
+        "intel": "655f9d14debb8fefc3d2dcb42de9367df36500cccf6f5b57f6ddec1a0d52ddb7",
+        "att": "315a13d508dbe9b1f4bf4c870f31b9f3f9b8227c01291915a1c6f29cda756900"
       }
     }
   },
@@ -291,14 +291,14 @@
         }
       },
       "programs": {
-        "att": "b15dff2097462ecfedd992d061a136b626c21617a57e2b9dce2902db3d40d50f",
         "api": "717b85280f375e29fe8d1cd74565e4a6d55160b2719ea39f7584d22d5d8b083f",
-        "intel": "ada5f1624849c16606afa4e926aa3945787aee36fb4f2c137ef34afe0841dc7e"
+        "intel": "ada5f1624849c16606afa4e926aa3945787aee36fb4f2c137ef34afe0841dc7e",
+        "att": "b15dff2097462ecfedd992d061a136b626c21617a57e2b9dce2902db3d40d50f"
       }
     },
     "entry": {
       "ar": {
-        "archive": "40433b52d07ab9a7a3616ca52e1ffb3ac42411f136582f64c1abb18356e8cf97",
+        "archive": "1a62a0ddaca1a48fa9054b4e52e3665df65b176b5074a694e2a7ce366f4233ad",
         "objects": {
           "cs.c.o": "757cceeec3f84c8b9a5f5cb73c25426c2ae97291160cb54834262cae49f58107",
           "Mapping.c.o": "39633ca47a2fea208923a85567f43a2a3437df548ea8ba48e4057e5fed77c649",
@@ -330,10 +330,10 @@
           "PPCModule.c.o": "9e1f5bcb62f4feb5e03a467680f24e9757c959e570a7ee91331ac1270f9f9b81",
           "X86Disassembler.c.o": "41f068b78668169e138bc587e17c165d9b3a909cee6367aad22449c14fb6ad30",
           "X86DisassemblerDecoder.c.o": "877658f1afa830d4b8666b940704d49005bda3e2f7ff8fb07450595cfdd72001",
-          "X86IntelInstPrinter.c.o": "34f4ae4340633c3380590bda636d7ac410ce89c9a1a71b667a33f9309c7796e0",
+          "X86IntelInstPrinter.c.o": "3549e656a1ea99571809e4e6bb31a172f3154826d2207c025fdb0189073252df",
           "X86IntelInstPrinterPrechecked.c.o": "30c231006948f608537724fa4d546318e47601a7dc77d3c9a75cd22f0bd1953b",
           "X86InstPrinterCommon.c.o": "20bfccfad153f215db594a28012f756765270ce10e6ac52a3e11c8fb5a3aedd5",
-          "X86Mapping.c.o": "bd91906db3bc65b9c5a81b514df968eff898a8f96a834b66e7234ee15f54f6f1",
+          "X86Mapping.c.o": "7d9f76222d99fe9e4eb12e205d669510bb8618635df94b19e366fa6cf15d6d61",
           "X86Module.c.o": "13f05e48b41e056fc0d63676b3102c8d88ddc762f11fecedf7d5a5673464ac69",
           "X86ImmediateOutput.c.o": "3de2352583de49dd192c21e90750973cbbceb521c744e1c238ba77cdac78b662",
           "X86MemoryOutput.c.o": "9db2eb1e36c85f70ce2f2994e4d0edb0dd91b954ca0db42f9ffe6a2d5a9bb84e",
@@ -341,7 +341,7 @@
           "X86VectorOutput.c.o": "d38c523c2a6a37ddd9ba8948eea723c8b61bde9557b01aaf77e261474bfac0f8",
           "X86EvexScan.c.o": "75d5fbbb90db4846051b12eaf2ff9702336c4b8da4bdd3926ddbe7a3f280d15e",
           "X86EvexMemoryOutput.c.o": "202f5d2d8dca4066a00b3ca90d90c4284635e81ee13193d41cb37b20950ab012",
-          "X86ATTInstPrinter.c.o": "e7bf34de7f04cd929155066827be79faa8429e616254d5dc2c1baed61ec5ab29",
+          "X86ATTInstPrinter.c.o": "ebe7d828cf6000ca516a137063063543b097718b3b58b97b06a46e20e4dea134",
           "RISCVBaseInfo.c.o": "4dcd329af442ee1c7975c39198e35abb743461cbca7f3901db76ae2706614931",
           "RISCVDisassembler.c.o": "729f8d3d65925da12c3d57deee4b8511b41d554f8814e778181994806d235d4e",
           "RISCVDisassemblerExtension.c.o": "f812aad756917a0dfa10fc2f260e3f778ca906bfa316779380c0f58a607943f8",
@@ -366,9 +366,84 @@
         }
       },
       "programs": {
-        "att": "fc6f75ec3786d9abfa6ca05fa3409e1492a50d94e82f564f408228f661b3b7ab",
-        "api": "9f99f247623a0cc675984445cc7d5df6258015d03d04100f50162071a84f4a59",
-        "intel": "826486985b7b63859dff309f2e1c3a70be6765df1708828db0895c384c93e4cc"
+        "api": "2da9de79adcb956132ef416aaf2e87403c2d0fdcf5c8e3c986b3a8014c28c278",
+        "intel": "e709079e05211225ae935f1257de719f7d2f3ee32cba1aab1eab604e359bc235",
+        "att": "8ed185a80e2384d210e73c12e09576beb13d2149806c52a7186f1e48b71a431d"
+      }
+    },
+    "records": {
+      "ar": {
+        "archive": "1a62a0ddaca1a48fa9054b4e52e3665df65b176b5074a694e2a7ce366f4233ad",
+        "objects": {
+          "cs.c.o": "757cceeec3f84c8b9a5f5cb73c25426c2ae97291160cb54834262cae49f58107",
+          "Mapping.c.o": "39633ca47a2fea208923a85567f43a2a3437df548ea8ba48e4057e5fed77c649",
+          "MCInst.c.o": "a8738fa54984c6743da62ee0e11df1ac52f975d230d373a171a3d89b444e53d0",
+          "MCInstrDesc.c.o": "308be9d903d3fef5928f508e89c5a102fc5f7d3816bfbb984a56752b69095d67",
+          "MCInstPrinter.c.o": "8a269b7e79b373872119369c4da24e24b7991aa8756dd0af43e5b41f8bf755cb",
+          "MCRegisterInfo.c.o": "84c95810d9cee9d22b11a57e8d03abc852f4e261ac922a479c0f286fd9c0b2c7",
+          "SStream.c.o": "1ff72345866064e77715ceb44ff9c93d9155441a8b742220d38d2e5c30e5e447",
+          "utils.c.o": "4521fb508911635e9b2517373154200f23e0d9dca15d60742ba261c86f699ba9",
+          "ARMBaseInfo.c.o": "10697bed5b293e3f01d8cc330eac7086255f51b11769e496116dbb6ae239c5ad",
+          "ARMDisassembler.c.o": "65f83c0903ba566586fbab3cf7eff9484e819612cc6193d7ddb8c9b3f9847168",
+          "ARMDisassemblerExtension.c.o": "9a09e54ee1f21f6f27825b1cf935ed9d2223b7322975b6d26c08e9cb7097a829",
+          "ARMInstPrinter.c.o": "49f60b6caa93f3d88bc2e252b44fc7d58a27192b724392027dd533fdb8b35f56",
+          "ARMMapping.c.o": "93a75cfc704ec897f6fb6ed4b097756653400566664d7405b27b3c01daef4287",
+          "ARMModule.c.o": "d9c5e2458bdead7079dafaa81fd64556be5695efb6f337a0f720fea381840950",
+          "AArch64BaseInfo.c.o": "88d69436188e21eaf5922d92168430ebdfe94c056886cc43c7c03f7a80dfa1a5",
+          "AArch64Disassembler.c.o": "5392e56c444e559d70b9dd9343a784b10baeec1af5dd2edfcf8a0f22e4d37f90",
+          "AArch64DisassemblerExtension.c.o": "f661463759f3680a4abb70e33f7d02b631fd6dca94f6d0537b6eaf7e400111ce",
+          "AArch64InstPrinter.c.o": "54ceec3378342be5c334aef172c43bf1ab178c6c19ddfae562cb7852e500dbcf",
+          "AArch64Mapping.c.o": "820ad83afc9f301c8505f2eaaf66be88898a6a56d24a5f1e1513458ac67f8a7c",
+          "AArch64Module.c.o": "343d8b1d97a10fad800816056e92267969544a1a83602b49892e8721b1abf115",
+          "MipsDisassembler.c.o": "e7f539b510f405feefc9b724a7c30f69211b2facc18c020c9a27b79e2a7cc993",
+          "MipsInstPrinter.c.o": "31395f1baf197f20cce120f4c10c60dc0c9b63a005568773bef964258937869b",
+          "MipsMapping.c.o": "cb29008a3397fe0380746469e6bf71b69f13449e869eba14ec54d5ebfdcec1f3",
+          "MipsModule.c.o": "3ff21d251639815e6fbaa65672f39849ba32f140ce91a1eac8e1d0117269a6d8",
+          "PPCDisassembler.c.o": "82e27e1d9efe0105deea9a8ad2987c0df2878af72c41e5da8eeadbeecf7ed54a",
+          "PPCInstPrinter.c.o": "b371a9064ed8ed9eab4e83f85b1892b3024bd98ea5bb763bcad180eb0a47f219",
+          "PPCMapping.c.o": "1174132f0577e6e895dc06da04fc3ba5ef8f4f8c64ef72388f8001b9ce42ec6e",
+          "PPCModule.c.o": "9e1f5bcb62f4feb5e03a467680f24e9757c959e570a7ee91331ac1270f9f9b81",
+          "X86Disassembler.c.o": "41f068b78668169e138bc587e17c165d9b3a909cee6367aad22449c14fb6ad30",
+          "X86DisassemblerDecoder.c.o": "877658f1afa830d4b8666b940704d49005bda3e2f7ff8fb07450595cfdd72001",
+          "X86IntelInstPrinter.c.o": "3549e656a1ea99571809e4e6bb31a172f3154826d2207c025fdb0189073252df",
+          "X86IntelInstPrinterPrechecked.c.o": "30c231006948f608537724fa4d546318e47601a7dc77d3c9a75cd22f0bd1953b",
+          "X86InstPrinterCommon.c.o": "20bfccfad153f215db594a28012f756765270ce10e6ac52a3e11c8fb5a3aedd5",
+          "X86Mapping.c.o": "7d9f76222d99fe9e4eb12e205d669510bb8618635df94b19e366fa6cf15d6d61",
+          "X86Module.c.o": "13f05e48b41e056fc0d63676b3102c8d88ddc762f11fecedf7d5a5673464ac69",
+          "X86ImmediateOutput.c.o": "3de2352583de49dd192c21e90750973cbbceb521c744e1c238ba77cdac78b662",
+          "X86MemoryOutput.c.o": "9db2eb1e36c85f70ce2f2994e4d0edb0dd91b954ca0db42f9ffe6a2d5a9bb84e",
+          "X86OutputIterator.c.o": "db60073fb5f214adda5fd6e7788521e75a6a1b8b42d112f683e6719e7de689cd",
+          "X86VectorOutput.c.o": "d38c523c2a6a37ddd9ba8948eea723c8b61bde9557b01aaf77e261474bfac0f8",
+          "X86EvexScan.c.o": "75d5fbbb90db4846051b12eaf2ff9702336c4b8da4bdd3926ddbe7a3f280d15e",
+          "X86EvexMemoryOutput.c.o": "202f5d2d8dca4066a00b3ca90d90c4284635e81ee13193d41cb37b20950ab012",
+          "X86ATTInstPrinter.c.o": "ebe7d828cf6000ca516a137063063543b097718b3b58b97b06a46e20e4dea134",
+          "RISCVBaseInfo.c.o": "4dcd329af442ee1c7975c39198e35abb743461cbca7f3901db76ae2706614931",
+          "RISCVDisassembler.c.o": "729f8d3d65925da12c3d57deee4b8511b41d554f8814e778181994806d235d4e",
+          "RISCVDisassemblerExtension.c.o": "f812aad756917a0dfa10fc2f260e3f778ca906bfa316779380c0f58a607943f8",
+          "RISCVInstPrinter.c.o": "5c3e7364915e2ec61b231e217bd5e3f74161936e3c60a62791d4c8da02643f1f",
+          "RISCVMapping.c.o": "17b2173a0c0a02e763596edd0f93e67cb028d25c72f19deef803a675fb6de528",
+          "RISCVModule.c.o": "8a3ed70790d6653e69d06580f2c4be70c3d9a05d8387317722208f9f99b5101e",
+          "X86IntelInstPrinterNumbers.c.o": "37fdc665d0ec70065456fb39ea0dbf41a3f6fba2de5f81f40ace773912be97c3",
+          "X86Vex32Output.c.o": "ea95f6d5f36c90b5f65c63e08123e95a9b139960ee04c0e9dd651dd89f9709e0",
+          "X86Sse64Output.c.o": "467c2d0b02b32bcb7b14031097785cc13ad8b387b20960f406139efd4b8fb45e",
+          "AliasMapping.c.o": "cf5c8a06157b268b384f728d83ca7238cccbe1b86e9c05024b82898952b29148",
+          "X86BatchScan.c.o": "f394ce47741d1fc0570e53ee5b1141d99402ad0b414e469215f93fa8d3f24264",
+          "X86MemoryFallback32.c.o": "13ab3e1c18c936275c562d5de29936d167b8c3a113fe9a0e59fd1d3a1da1ccb9",
+          "X86VectorFallback64.c.o": "d9d6433642cc681cffbb8322c7abf60ba039df58c03be0caf507dd7df8337600",
+          "X86VexRegisterImmediate.c.o": "a658663d0e589c55972b62bde3946f4453f7ca67193835dd1760ccfbb9ed30b0",
+          "X86PlainEvexOutput.c.o": "c63815f1bc7ba3b24f97b3b86f01cd19b4060eae73589a930237800b26f6e6e5",
+          "X86RegisterFallback32.c.o": "d15b62a510b36faa20fdab732e2f51c0c6a88957ed18993997ffef13aba1b3ad",
+          "X86Vex3MemoryOutput.c.o": "14cc2e7b191933572c5a1a33bb8db77df44544b794f355b0e6ebebc8317929c6",
+          "AliasPatternLookup.c.o": "cee63c941aff4a9f4a923506715db3961c648ca078ae849e1fbc876e0a707238",
+          "ARMFormattedChar.c.o": "3cd138d68b776add2c94f50447e9c47a0cb01eda37062b4f066cb24eb1527622",
+          "X86ATTRegisterOutput.c.o": "7babcc842c17b989601ab2c2504560a2020442ed133276e0a547d195dc18e6d2",
+          "SStreamPrefixedImmediate.c.o": "c3fba886be6277b9c4ffd191e06da03f3561c8d784c18754e58abf632b521a06"
+        }
+      },
+      "programs": {
+        "api": "2da9de79adcb956132ef416aaf2e87403c2d0fdcf5c8e3c986b3a8014c28c278",
+        "intel": "e709079e05211225ae935f1257de719f7d2f3ee32cba1aab1eab604e359bc235",
+        "att": "8ed185a80e2384d210e73c12e09576beb13d2149806c52a7186f1e48b71a431d"
       }
     }
   }
