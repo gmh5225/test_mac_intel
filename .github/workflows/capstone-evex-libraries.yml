@@ -1,7 +1,7 @@
-name: Validate shared SSE2 and AVX2 direct AT&T records and the final ELF placement
+name: Preserve the mixed backend code layout while shortening two-character RISC-V register appends
 on:
   push:
-    branches: [codex/pe32-simd-fused-native]
+    branches: [codex/isolated-riscv-short-register-native]
 permissions:
   contents: read
 jobs:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-simd-fused-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: isolated-riscv-short-register-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
