@@ -36,13 +36,14 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if patch.stat().st_size:run('git','-C',base,'apply','--index',patch)
         assert get('git','-C',base,'write-tree')==node['tree']
         run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        active=platform.machine()=='x86_64' and tag!='base'
+        active=platform.machine()=='x86_64'
         helpers=[]
         if active:
             run('cmake','--build',build,'--target','capstone_x86_printer_access','--parallel','4')
             helper,=build.rglob('libcapstone_x86_printer_access.a')
             script=base/'arch/X86/X86PrinterAccess.ld'
             helpers=[helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(script)]
+            if tag=='entry':helpers+=['-Wl,--wrap=X86_ATT_printInst']
         objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
         ar=dict(archive=sha(lib),objects=objects)
         assert ar==rd(r/'expected-images.json')[platform.machine()]['base']['ar']
@@ -63,6 +64,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         route,=build.rglob('capstone_probe')
         syms=get('nm','--defined-only',route)
         assert (' __wrap_X86_get_op_access' in syms)==active
+        assert (' __wrap_X86_ATT_printInst' in syms)==(active and tag=='entry')
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw
         assert raw==canonical,tag
