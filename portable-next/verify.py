@@ -135,7 +135,7 @@ int main(void)
                 run('cmake','--build',pk,'--parallel','4','--target','link_probe')
                 direct=[s for s in ('X86_get_op_access','__wrap_X86_get_op_access','__wrap_X86_option','__wrap_X86_postprinter')
                         if (' '+s+'\n') in get('nm','--defined-only',pk/'link_probe')+'\n']
-                want=enabled or (shape.endswith('-gc') and tag!='base')
+                want=shape in ('mixed-static','mixed-static-gc')
                 assert ('__wrap_X86_option' in direct)==want,(shape,tag,direct)
                 assert ('__wrap_X86_postprinter' in direct)==(shape in ('mixed-static','mixed-static-gc')),(shape,tag,direct)
                 assert ('__wrap_X86_get_op_access' in direct)==(shape in ('mixed-static','mixed-static-gc')),(shape,tag,direct)
