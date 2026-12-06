@@ -1178,6 +1178,337 @@ index 80f8ce9e9bfa8f81c09d2f4b2885124753ddf016..23d3d58b2093a59f2fef48b0fde6a4cb
  
   @handle: handle returned by cs_open()
  
+diff --git a/suite/cstest/CMakeLists.txt b/suite/cstest/CMakeLists.txt
+index 1b1b026cd482a88cdcbbab3a0cb0b4bf389540d4..330201ce742201b2d7995d8f7934f86f602bff2e 100644
+--- a/suite/cstest/CMakeLists.txt
++++ b/suite/cstest/CMakeLists.txt
+@@ -216,40 +216,47 @@ target_include_directories(libcstest PRIVATE
+ set(CSTEST_TEST_DIR ${CSTEST_DIR}/test/)
+ add_subdirectory(${CSTEST_TEST_DIR})
+ 
++# A partial build exercises the enabled backends across the same fixtures.
++if(NOT capstone_enabled_architectures STREQUAL SUPPORTED_ARCHITECTURES)
++    set(cstest_arch_filter --enabled-archs-only)
++endif()
++
+ # Test targets
+ add_test(NAME MCTests
+-    COMMAND cstest ${PROJECT_SOURCE_DIR}/tests/MC
++    COMMAND cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/MC
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
+ add_test(NAME DetailTests
+-    COMMAND cstest ${PROJECT_SOURCE_DIR}/tests/details
++    COMMAND cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/details
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
+ add_test(NAME IssueTests
+-    COMMAND cstest ${PROJECT_SOURCE_DIR}/tests/issues
++    COMMAND cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/issues
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
+ add_test(NAME FeaturesTests
+-    COMMAND cstest ${PROJECT_SOURCE_DIR}/tests/features
++    COMMAND cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/features
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
++set_tests_properties(MCTests DetailTests IssueTests FeaturesTests PROPERTIES SKIP_RETURN_CODE 77)
+ if (VALGRIND_BIN)
+ add_test(NAME valgrind_MCTests
+-    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${PROJECT_SOURCE_DIR}/tests/MC
++    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/MC
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
+ add_test(NAME valgrind_DetailTests
+-    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${PROJECT_SOURCE_DIR}/tests/details
++    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/details
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
+ add_test(NAME valgrind_IssueTests
+-    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${PROJECT_SOURCE_DIR}/tests/issues
++    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/issues
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
+ add_test(NAME valgrind_FeaturesTests
+-    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${PROJECT_SOURCE_DIR}/tests/features
++    COMMAND ${VALGRIND_BIN} --leak-check=full --error-exitcode=1 cstest ${cstest_arch_filter} ${PROJECT_SOURCE_DIR}/tests/features
+     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+ )
++set_tests_properties(valgrind_MCTests valgrind_DetailTests valgrind_IssueTests valgrind_FeaturesTests PROPERTIES SKIP_RETURN_CODE 77)
+ endif()
+ 
+ 
+diff --git a/suite/cstest/README.md b/suite/cstest/README.md
+index a893189d9cf11e09cc1852c36fe6edf3f1fdb1f2..e7e8760fe0c84bc1a69f458cfb27e54a5cc73095 100644
+--- a/suite/cstest/README.md
++++ b/suite/cstest/README.md
+@@ -6,3 +6,8 @@ SPDX-License-Identifier: BSD-3
+ ## Testing cstest
+ 
+ Files to test `cstest` itself are located in `suite/cstest/test`.
++
++CTest runs the YAML suites with `--enabled-archs-only` in partial builds.
++The runner counts cases for disabled architectures as skipped. Unknown architecture
++names and failing cases for enabled backends still fail the run. An explicit
++file or directory passed to `cstest` uses strict mode by default.
+diff --git a/suite/cstest/include/test_run.h b/suite/cstest/include/test_run.h
+index adbe82fac9d725a44fa39d4bfacb62cf6d6d14b5..c2b566db86799f3601150871438eceb8fb0ca79f 100644
+--- a/suite/cstest/include/test_run.h
++++ b/suite/cstest/include/test_run.h
+@@ -46,4 +46,8 @@ typedef struct {
+ TestRunResult cstest_run_tests(char **test_file_paths, uint32_t path_count,
+ 			       TestRunStats *stats);
+ 
++TestRunResult cstest_run_tests_for_archs(char **test_file_paths,
++					 uint32_t path_count, TestRunStats *stats,
++					 bool enabled_archs_only);
++
+ #endif // TESTRUN_H
+diff --git a/suite/cstest/src/cstest.c b/suite/cstest/src/cstest.c
+index f933d194575c6b978dc012dac3496866b80b1596..217c64fd795d5cfb99be44f10361dd45cf106a55 100644
+--- a/suite/cstest/src/cstest.c
++++ b/suite/cstest/src/cstest.c
+@@ -27,7 +27,7 @@
+ 
+ static void help(const char *self)
+ {
+-	fprintf(stderr, "%s <test-file-dir>/<test-file.yml> ...\n", self);
++	fprintf(stderr, "%s [--enabled-archs-only] <test-file-dir>/<test-file.yml> ...\n", self);
+ }
+ 
+ static bool ends_in_suffix(const char *path, const char *file_suffix)
+@@ -264,7 +264,8 @@ int main(int argc, const char **argv)
+ 	*test_files = NULL;
+ 	size_t file_count = 0;
+ 
+-	for (size_t i = 1; i < argc; ++i) {
++	const bool enabled_archs_only = strcmp(argv[1], "--enabled-archs-only") == 0;
++	for (size_t i = enabled_archs_only ? 2 : 1; i < argc; ++i) {
+ 		if (!collect_yaml_tests(argv[i], &test_files, &file_count)) {
+ 			cleanup_test_files(test_files, file_count);
+ 			fprintf(stderr,
+@@ -280,7 +281,8 @@ int main(int argc, const char **argv)
+ 
+ 	printf("Test files found: %zu\n", file_count);
+ 	TestRunStats stats = { 0 };
+-	TestRunResult res = cstest_run_tests(test_files, file_count, &stats);
++	TestRunResult res = cstest_run_tests_for_archs(test_files, file_count,
++						      &stats, enabled_archs_only);
+ 
+ 	print_test_run_stats(&stats);
+ 	cleanup_test_files(test_files, file_count);
+@@ -288,6 +290,9 @@ int main(int argc, const char **argv)
+ 		fprintf(stderr, "[!] An error occurred.\n");
+ 		exit(EXIT_FAILURE);
+ 	} else if (res == TEST_RUN_SUCCESS) {
++		if (enabled_archs_only && stats.tc_total &&
++		    stats.tc_total == stats.skipped)
++			return 77;
+ 		printf("[o] All tests succeeded.\n");
+ 		exit(EXIT_SUCCESS);
+ 	} else if (res == TEST_RUN_FAILURE) {
+diff --git a/suite/cstest/src/test_run.c b/suite/cstest/src/test_run.c
+index facd55d2f174ce8475a1046d8731e727284c2adc..a63e6f72d7322f515de255fc0cfd2dea65e5404a 100644
+--- a/suite/cstest/src/test_run.c
++++ b/suite/cstest/src/test_run.c
+@@ -81,20 +81,22 @@ static TestFile **parse_test_files(char **tf_paths, uint32_t path_count,
+ 	return files;
+ }
+ 
++static bool test_arch_by_name(const char *name, cs_arch *arch)
++{
++	bool found;
++	*arch = (cs_arch)enum_map_bin_search(test_arch_map,
++					    ARR_SIZE(test_arch_map), name,
++					    &found);
++	return found;
++}
++
+ /// Parses the @input and saves the results in the other arguments.
+ static bool parse_input_options(const TestInput *input, cs_arch *arch,
+ 				cs_mode *mode, cs_opt *opt_arr,
+ 				size_t opt_arr_size, size_t *opt_set)
+ {
+ 	assert(input && arch && mode && opt_arr);
+-	bool arch_found = false;
+-	const char *opt_str = input->arch;
+-
+-	int val = enum_map_bin_search(test_arch_map, ARR_SIZE(test_arch_map),
+-				      opt_str, &arch_found);
+-	if (arch_found) {
+-		*arch = val;
+-	} else {
++	if (!test_arch_by_name(input->arch, arch)) {
+ 		fprintf(stderr,
+ 			"[!] '%s' is not mapped to a capstone architecture.\n",
+ 			input->arch);
+@@ -106,8 +108,8 @@ static bool parse_input_options(const TestInput *input, cs_arch *arch,
+ 	char **options = input->options;
+ 	for (size_t i = 0; i < input->options_count; ++i) {
+ 		bool opt_found = false;
+-		opt_str = options[i];
+-		val = enum_map_bin_search(test_mode_map,
++		const char *opt_str = options[i];
++		int val = enum_map_bin_search(test_mode_map,
+ 					  ARR_SIZE(test_mode_map), opt_str,
+ 					  &opt_found);
+ 
+@@ -245,7 +247,8 @@ static void cstest_unit_test(void **state)
+ 	cs_free(insns, insns_count);
+ }
+ 
+-static void eval_test_cases(TestFile **test_files, TestRunStats *stats)
++static void eval_test_cases(TestFile **test_files, TestRunStats *stats,
++			    bool enabled_archs_only)
+ {
+ 	assert(test_files && stats);
+ 	// CMocka's API doesn't allow to init a CMUnitTest with a partially initialized state
+@@ -268,11 +271,17 @@ static void eval_test_cases(TestFile **test_files, TestRunStats *stats)
+ 		     ++k, ++tci) {
+ 			cs_snprintf(utest_id, sizeof(utest_id),
+ 				    "%s - TC #%" PRIx32 ": ", filename, k);
+-			if (test_cases[k]->skip) {
++			cs_arch arch;
++			const bool disabled =
++				enabled_archs_only && !test_cases[k]->skip &&
++				test_arch_by_name(test_cases[k]->input->arch, &arch) &&
++				!cs_support(arch);
++			if (test_cases[k]->skip || disabled) {
+ 				char *tc_name = test_input_stringify(
+ 					test_cases[k]->input, utest_id);
+ 				fprintf(stderr, "SKIP: %s\nReason: %s\n",
+-					tc_name, test_cases[k]->skip_reason);
++					tc_name, disabled ? "Architecture disabled in this build" :
++							    test_cases[k]->skip_reason);
+ 				cs_mem_free(tc_name);
+ 				stats->skipped++;
+ 				continue;
+@@ -313,14 +322,15 @@ static void eval_test_cases(TestFile **test_files, TestRunStats *stats)
+ 
+ /// Runs runs all valid tests in the given @test_files
+ /// and returns the result as well as statistics in @stats.
+-TestRunResult cstest_run_tests(char **test_file_paths, uint32_t path_count,
+-			       TestRunStats *stats)
++TestRunResult cstest_run_tests_for_archs(char **test_file_paths,
++					 uint32_t path_count, TestRunStats *stats,
++					 bool enabled_archs_only)
+ {
+ 	TestFile **files = parse_test_files(test_file_paths, path_count, stats);
+ 	if (!files) {
+ 		return get_test_run_result(stats);
+ 	}
+-	eval_test_cases(files, stats);
++	eval_test_cases(files, stats, enabled_archs_only);
+ 	for (size_t i = 0; i < stats->valid_test_files; ++i) {
+ 		test_file_free(files[i]);
+ 	}
+@@ -328,3 +338,10 @@ TestRunResult cstest_run_tests(char **test_file_paths, uint32_t path_count,
+ 
+ 	return get_test_run_result(stats);
+ }
++
++TestRunResult cstest_run_tests(char **test_file_paths, uint32_t path_count,
++			       TestRunStats *stats)
++{
++	return cstest_run_tests_for_archs(test_file_paths, path_count, stats,
++					  false);
++}
+diff --git a/suite/cstest/test/CMakeLists.txt b/suite/cstest/test/CMakeLists.txt
+index 0ad7dfa77006dfbd56cafd861c87098c712f2a61..18f1a7da809efcb46239e78062935d66db4e14b8 100644
+--- a/suite/cstest/test/CMakeLists.txt
++++ b/suite/cstest/test/CMakeLists.txt
+@@ -27,5 +27,6 @@ endif()
+ 
+ add_test(NAME integration_py_cstest
+   COMMAND python3 ${CSTEST_TEST_DIR}/integration_tests.py $<TARGET_FILE:cstest>
++          --enabled-archs ${capstone_enabled_architectures}
+   WORKING_DIRECTORY ${CSTEST_TEST_DIR}
+ )
+diff --git a/suite/cstest/test/integration_tests.py b/suite/cstest/test/integration_tests.py
+old mode 100755
+new mode 100644
+index 4b3b9d669084f15e22c269ca497d53d21e38a087..1eb0818cd77060a77276db0539b43501a13859f6
+--- a/suite/cstest/test/integration_tests.py
++++ b/suite/cstest/test/integration_tests.py
+@@ -5,7 +5,7 @@
+ 
+ # Typing for Python3.8
+ from __future__ import annotations
+-import sys
++import argparse
+ import subprocess as sp
+ import tempfile
+ from pathlib import Path
+@@ -43,9 +43,11 @@ def check(
+         exit(1)
+ 
+ 
+-def run_tests(cmd: str):
++def run_tests(cmd: str, enabled_archs: list[str] | None = None):
+     path = Path(__file__).parent.resolve()
+     cmd = cmd.split(" ")
++    has_arm = enabled_archs is None or "ARM" in enabled_archs
++    has_aarch64 = enabled_archs is None or "AARCH64" in enabled_archs
+     check(
+         cmd + [f"{path.joinpath('empty_test_file.yaml')}"],
+         expected_stderr="Failed to parse test file ",
+@@ -69,8 +71,9 @@ def run_tests(cmd: str):
+ 
+     check(
+         cmd + [f"{path.joinpath('min_valid_test_file.yaml')}"],
+-        expected_stdout="All tests succeeded.",
+-        expected_stderr="",
++        expected_stdout="All tests succeeded." if has_arm else "",
++        expected_stderr="" if has_arm else "CS_ERR_ARCH",
++        expected_returncode=0 if has_arm else 1,
+         fail_msg="Failed the minimal valid parsing test",
+     )
+ 
+@@ -83,7 +86,7 @@ def run_tests(cmd: str):
+ 
+     check(
+         cmd + [f"{path.joinpath('invalid_cs_input.yaml')}"],
+-        expected_stderr="0 != 0x1",
++        expected_stderr="0 != 0x1" if has_aarch64 else "CS_ERR_ARCH",
+         expected_stdout="",
+         fail_msg="Test: Wrong number of instruction disassembled failed",
+     )
+@@ -116,9 +119,9 @@ def run_tests(cmd: str):
+                 check(
+                     cmd + inputs,
+                     expected_stdout="Test files found: 2",
+-                    expected_stderr="",
++                    expected_stderr="" if has_arm else "CS_ERR_ARCH",
+                     fail_msg="Test: Recursive YAML discovery with spaces failed.",
+-                    expected_returncode=0,
++                    expected_returncode=0 if has_arm else 1,
+                 )
+             check(
+                 cmd + [str(nested / "empty")],
+@@ -154,18 +157,10 @@ def run_tests(cmd: str):
+         )
+ 
+ 
+-def print_usage_exit():
+-    print(f'{sys.argv[0]} "cstest_command"')
+-    print('"cstest_command" examples:')
+-    print('\t"python3 ../../bindings/python/cstest.py"')
+-    print("\tcstest")
+-    exit(1)
+-
+-
+ if __name__ == "__main__":
+-    if len(sys.argv) != 2:
+-        print_usage_exit()
+-
+-    run_tests(sys.argv[1])
++    parser = argparse.ArgumentParser()
++    parser.add_argument("command", help="cstest executable or Python test runner command")
++    parser.add_argument("--enabled-archs", nargs="*", help="configured Capstone backends")
++    args = parser.parse_args()
++    run_tests(args.command, args.enabled_archs)
+     print("All tests passed")
+-    exit(0)
 diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
 index 23b42184dd3bd41a4a4de1d8d882e8efe7037274..f5245d4a2ced48fc6d9521da8f9528e434386bc8 100644
 --- a/suite/synctools/x86_simple_output.cpp
@@ -1347,6 +1678,48 @@ index d88cee52cb8a6fef8bd00af77c96c6937830f5c6..7876f776277813bf9a4f4dfc2e0c9d27
 +      insns:
 +        -
 +          asm_text: "retq $0xabcd"
+diff --git a/tests/integration/compat_header/src/main.c b/tests/integration/compat_header/src/main.c
+index 8fd4bee025631f352e7beab4d97ef8ec32fa95ab..54ef1a3b564175fc56eef3bf35882d006838d6d6 100644
+--- a/tests/integration/compat_header/src/main.c
++++ b/tests/integration/compat_header/src/main.c
+@@ -2,19 +2,20 @@
+ // SPDX-License-Identifier: BSD-3.0-Clause
+ 
+ #include "compat.h"
++#include <capstone/capstone.h>
+ #include <stdio.h>
+ 
+ int main()
+ {
+-	if (arm64() != 0) {
++	if (cs_support(CS_ARCH_AARCH64) && arm64() != 0) {
+ 		printf("Failed the arm64 compatibility header test.\n");
+ 		return -1;
+ 	}
+-	if (sysz() != 0) {
++	if (cs_support(CS_ARCH_SYSTEMZ) && sysz() != 0) {
+ 		printf("Failed the sysz compatibility header test.\n");
+ 		return -1;
+ 	}
+-	if (riscv() != 0) {
++	if (cs_support(CS_ARCH_RISCV) && riscv() != 0) {
+ 		printf("Failed the riscv compatibility header test.\n");
+ 		return -1;
+ 	}
+diff --git a/tests/integration/test_assert_macros.c b/tests/integration/test_assert_macros.c
+index d96ffb6eeb4f476ccfc4926a4a5dfff468df91cf..c994d551dff35013e219beca33d40b60928de4f8 100644
+--- a/tests/integration/test_assert_macros.c
++++ b/tests/integration/test_assert_macros.c
+@@ -34,7 +34,8 @@ static bool test_version_macros()
+ int main()
+ {
+ 	bool result = true;
+-	result &= test_cs_reg_null_case();
++	if (cs_support(CS_ARCH_AARCH64))
++		result &= test_cs_reg_null_case();
+ 	result &= test_version_macros();
+ 
+ 	return result ? 0 : -1;
 diff --git a/tests/unit/detail_option.c b/tests/unit/detail_option.c
 index 35c125d6dfe04059b787471ae2a2b25487f67aa8..86888b805454978df6c73df23c03e8f1719535f4 100644
 --- a/tests/unit/detail_option.c
