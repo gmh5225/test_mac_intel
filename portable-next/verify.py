@@ -57,6 +57,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
             assert " X86_decodeATT32Record" in symbols and " __wrap_X86_option" in symbols
             assert (" decodeATTExtra32" in symbols) == (active == "x86")
             assert (" __wrap_X86_scanNativeBatch" in symbols) == (active == "x86")
+            assert (" X86_disasmIterATT64" in symbols) == (active == "x86")
             loads = ["".join(line.split()[6:-1]) for line in get("readelf", "-lW", exe).splitlines()
                      if line.strip().startswith("LOAD ")]
             assert loads and not any("W" in f and "E" in f for f in loads)
