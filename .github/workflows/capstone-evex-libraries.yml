@@ -1,7 +1,7 @@
-name: Compare compact AT&T lookup and whole-program placement against the postprinter baseline
+name: Repeat compact PE32 AT&T timing and architecture controls on additional x86 hosts
 on:
   push:
-    branches: [codex/compact-att-native]
+    branches: [codex/compact-att-x86-repeat]
 permissions:
   contents: read
 jobs:
@@ -14,8 +14,8 @@ jobs:
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04, cc: clang, replica: 3 }
           - { host: ubuntu-24.04, cc: clang, replica: 4 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04, cc: clang, replica: 5 }
+          - { host: ubuntu-24.04, cc: clang, replica: 6 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -62,6 +62,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: compact-att-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: compact-att-x86-repeat-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

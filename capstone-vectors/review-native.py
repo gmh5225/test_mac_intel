@@ -56,7 +56,7 @@ for host in sorted((p/'native').iterdir()):
                 for row in v['blocks'] for suffix in ('','-copy')),3)
                 for engine in ('base/capstone','entry/capstone','iced')}
     results[host.name]=dict(isa=isa,cpu=cpu,layout=layout,cleanup=rd(host/'cleanup.json'),comparison=comparison)
-assert sum(v['isa']=='x86_64' for v in results.values())==4 and sum(v['isa']=='aarch64' for v in results.values())==2
+assert len(results)==6 and all(v['isa']=='x86_64' for v in results.values())
 losses={}
 for domain,vs in controls.items():
     keys=list(next(iter(vs.values())))
