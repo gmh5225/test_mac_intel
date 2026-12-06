@@ -52,6 +52,10 @@ try:
         rows={}
         shapes=(('solo-static','solo-shared','mixed-static','mixed-shared') if linux else ('solo-static','solo-shared','mixed-static'))
         if linux and profile=='clang':shapes+=('mixed-static-debug','mixed-static-relwithdebinfo')
+        if linux and profile=='clang' and host=='x86_64':
+            shapes+=('mixed-static-lld','mixed-static-gc')
+            assert shutil.which('ld.lld')
+
         subset=os.environ.get('PORTABLE_SHAPE','')
         if subset:
             assert subset in shapes and os.name=='nt'
@@ -68,7 +72,8 @@ try:
             selected=any(Path(v['file']).name=='X86Vex32Output.c' for v in cmds)
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
             z=measure(b,kind)
-            assert z==frozen[shape]['records'],(shape,z,frozen[shape]['records'])
+            original=frozen.get(shape,frozen.get('mixed-static'))
+            assert z==original['records'],(shape,z,original['records'])
             import shlex
             signatures={}
             for filename in ('X86PrinterAccess.c','X86IntelInstPrinter.c','X86Mapping.c','X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c'):
@@ -85,12 +90,73 @@ try:
             applied=carries('-DX86_PUBLIC_MIXED_OUTPUT')
             assert not applied and not carries('-DX86_PUBLIC_FIXED_OUTPUT'),(tag,shape,applied)
             numeric=carries('-DX86_ATT_REGISTER_OUTPUT')
-            assert numeric==(['X86ATTInstPrinter.c','X86ATTRegisterOutput.c'] if shape=='mixed-static' and profile=='clang' and linux else []),(shape,tag,numeric)
+            assert numeric==(['X86ATTInstPrinter.c','X86ATTRegisterOutput.c'] if shape in ('mixed-static','mixed-static-lld','mixed-static-gc') and profile=='clang' and linux else []),(shape,tag,numeric)
             scope=linux and profile=='clang' and shape=='mixed-static'
-            direct=sorted(set(carries('X86_PREORDERED_ATT_ACCESS')+carries('X86_SHARED_OPCODE_ACCESS')+carries('X86_PRINTER_OPCODE_ACCESS')))
+            assert not carries('X86_PRINTER_OPCODE_ACCESS'),(tag,shape)
             enabled=scope and host=='x86_64' and tag!='base'
-            expected={'memory':['X86ATTInstPrinter.c','X86IntelInstPrinter.c','X86Mapping.c'],'shift':['X86ATTInstPrinter.c','X86IntelInstPrinter.c','X86PrinterAccess.c']}[tag] if enabled else []
-            assert direct==expected,(tag,shape,direct,expected)
+            direct=[]
+            if linux and profile=='clang' and host=='x86_64' and kind=='static':
+                probe=w/('probe-'+shape)
+                probe.mkdir(exist_ok=True)
+                c='''#include <capstone/capstone.h>
+#include <stdio.h>
+int main(void)
+{
+    const uint8_t code[] = { 0x66, 0x0f, 0xfd, 0xc1, 0xc5, 0xfd, 0xfd, 0xc1 };
+    csh h;
+    if (cs_open(CS_ARCH_X86, CS_MODE_32, &h) ||
+        cs_option(h, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT) ||
+        cs_option(h, CS_OPT_DETAIL, CS_OPT_ON))
+        return 1;
+    cs_insn *insn;
+    size_t n=cs_disasm(h, code, sizeof(code), 0, 0, &insn);
+    if(n!=2)
+        return 2;
+    for (size_t i=0;i<n;++i)
+        printf("%s %s %u %u %u\n", insn[i].mnemonic, insn[i].op_str,
+               insn[i].detail->x86.op_count, insn[i].detail->x86.operands[0].access,
+               insn[i].detail->x86.operands[1].access);
+    cs_free(insn,n);
+    return cs_close(&h);
+}
+'''
+                (probe/'probe.c').write_text(c)
+                (probe/'CMakeLists.txt').write_text(
+                    'cmake_minimum_required(VERSION 3.22)\nproject(probe C)\n'
+                    'add_subdirectory("'+str(src)+'" capstone)\n'
+                    'add_executable(link_probe probe.c)\n'
+                    'target_link_libraries(link_probe PRIVATE capstone_static m)\n')
+                pk=probe/'build'
+                pre=['cmake','-S',probe,'-B',pk,'-G','Ninja',*cache,'-DCMAKE_BUILD_TYPE='+config,
+                     '-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF']
+                if shape.endswith('-lld'):pre+=['-DCMAKE_C_FLAGS=-fuse-ld=lld']
+                if shape.endswith('-gc'):pre+=['-DCMAKE_C_FLAGS=-ffunction-sections -fdata-sections -Wl,--gc-sections']
+                run(*pre,*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
+                run('cmake','--build',pk,'--parallel','4','--target','link_probe')
+                direct=[s for s in ('X86_get_op_access','__wrap_X86_get_op_access')
+                        if (' '+s+'\n') in get('nm','--defined-only',pk/'link_probe')+'\n']
+                want=enabled or (shape.endswith('-gc') and tag!='base')
+                assert ('__wrap_X86_get_op_access' in direct)==want,(shape,tag,direct)
+                result=get(pk/'link_probe')
+                baseline=probe/'baseline.txt'
+                if tag=='base':baseline.write_text(result)
+                assert result==baseline.read_text() and len(result.splitlines())==2
+                if shape=='mixed-static':
+                    prefix=w/'install'
+                    run('cmake','--install',b,'--prefix',prefix)
+                    installed=probe/'installed'
+                    installed.mkdir(exist_ok=True)
+                    (installed/'CMakeLists.txt').write_text(
+                        'cmake_minimum_required(VERSION 3.22)\nproject(installed C)\n'
+                        'find_package(capstone REQUIRED CONFIG)\n'
+                        'add_executable(installed ../probe.c)\n'
+                        'target_link_libraries(installed PRIVATE capstone::capstone_static m)\n')
+                    ib=probe/'installed-build'
+                    run('cmake','-S',installed,'-B',ib,'-G','Ninja','-DCMAKE_PREFIX_PATH='+str(prefix),
+                        '-DCMAKE_C_COMPILER=clang','-DCMAKE_BUILD_TYPE=Release')
+                    run('cmake','--build',ib,'--parallel','4')
+                    assert '__wrap_X86_get_op_access' not in get('nm','--defined-only',ib/'installed')
+                    assert get(ib/'installed')==result
             table_hash={}
             if tag!='base' and kind=='static' and profile not in ('reduced','diet'):
                 driver=src/'suite/synctools/x86_access_rows.c';exe=w/('rows.exe' if os.name=='nt' else 'rows')
@@ -103,7 +169,7 @@ try:
                 table_hash['canonical']=sha((src/'arch/X86/X86GenOpcodeAccess.inc').read_bytes())
             scan=carries('-DX86_I386_PUBLIC_VEX2_SCAN');assert not scan
             mixed=bool(carries('-DCAPSTONE_X86_MIXED_ITERATOR'))
-            assert not mixed or (linux and profile=='clang' and shape=='mixed-static'),(tag,shape,mixed,numeric)
+            assert not mixed or (linux and profile=='clang' and shape in ('mixed-static','mixed-static-lld','mixed-static-gc')),(tag,shape,mixed,numeric)
             image=sha((b/'libcapstone.a').read_bytes()) if kind=='static' and os.name!='nt' and config=='Release' else None
             native_byte=scope and host=='x86_64'
             states=0
