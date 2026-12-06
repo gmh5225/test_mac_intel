@@ -46,17 +46,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         if tag in expected:
             assert dict(archive=sha(lib),objects=objects)==expected[tag]['ar'],(tag,members[tag])
         else:
-            assert platform.machine()=='x86_64' and tag=='records' and members[tag]==['X86ATTInstPrinter.c.o','X86Mapping.c.o']
-            hw=w/'x87-hardware';run('clang','-std=gnu11','-O2','-I',base/'include',base/'tests/unit/x86_x87_environment_hardware.c',lib,'-lm','-o',hw)
-            log=get(hw);assert 'translated=0' in log and '608 x87 CPU memory-boundary/access observations' in log
-            save('x87-hardware-'+tag,dict(output=log))
+            assert tag in ('entry','records') and members[tag]==['X86ATTInstPrinter.c.o']
+            for generator in ('x86_mnemonic_sizes.py','x86_printer_dispatch.py'):
+                run('python3','-B',base/'suite/synctools'/generator,'--check')
         route=w/'query';run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',r/'probe.c',lib,'-lm','-o',route)
         raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
         if tag=='base':canonical=raw
         assert raw==canonical,tag
-        if tag=='entry':
-            unit=w/'generator-check';run('clang','-std=c11','-O2','-DX86_VERIFY_ACCESS_ROWS','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',base/'suite/synctools/x86_access_rows.c',lib,'-lm','-o',unit)
-            assert get(unit)=='15297 163'
         save('opcode-access-'+tag,dict(bytes=len(raw),records=len(raw)//15,sha256=hashlib.sha256(raw).hexdigest()))
         unit=w/'cache-unit';run('clang','-std=c11','-O2','-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',unit);run(unit)
         seq=w/'transitions';run('clang','-O2','-std=c11','-I',base/'include',r/'transitions.c',lib,'-lm','-o',seq)
@@ -77,6 +73,8 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
         for dialect in bins:
             exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,bins[dialect],*flags,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
+    from loaded import differences
+    save('loaded',{stem:{tag:differences(w/(stem+'-base'),w/(stem+'-'+tag)) for tag in ('entry','records')} for stem in ('api','att','intel','profile')})
     domains={};callbacks={};fees={}
     guard=w/'guard-att';run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/'guard-att.cpp','-ldl','-o',guard)
     cb=w/'callbacks';run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/'callback.cpp','-ldl','-o',cb)
