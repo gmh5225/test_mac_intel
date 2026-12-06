@@ -1,7 +1,7 @@
-name: Verify the combined PE32 AT&T release on x86 and AArch64
+name: Verify x86 PE32 scanner dispatch, permanent coverage, and byte-identical AArch64 clients
 on:
   push:
-    branches: [codex/mixed-aarch64-att-on-next]
+    branches: [codex/native-pe32-separate-scan-composition]
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: db464634e6d09778734004afc72b59b6bc0f322b
+          ref: e1f752a2afac7b643a54a688fa21e0e6ad3e919a
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: mixed-aarch64-att-on-next-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: native-pe32-separate-scan-composition-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
