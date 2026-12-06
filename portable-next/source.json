@@ -1,23 +1,21 @@
 {
-  "checkout": "2c5d25b2f08853c47ae2a15edc091e7cf021d725",
-  "stages": {
-    "base": {
-      "commit": "d675533fe44f6463542992a13613dbdbf154e3f9",
-      "tree": "6a5c97c3ffc1987467ec1bbd88f6df064db36d8f",
-      "from_tree": "49eb36e773f38048721267452fd094df56539aa3",
-      "sha256": "c163c5a792dc590fb31132288c87cb6a444d79ab8343a5098e3bfa309c212500"
-    },
-    "isolated": {
-      "tree": "ce190417784ca1e430e73eae1047fd45ca482a01",
-      "commit": "db25fba2a224dacee0c2d383435846dd30b40871",
-      "from_tree": "6a5c97c3ffc1987467ec1bbd88f6df064db36d8f",
-      "sha256": "8e223142c39b45b9e1e38af5958b766a201dd992fa1b2ba802a1e20d6cf21d1a"
-    }
+  "base": {
+    "tree": "80ed26f6ebc72c74797b58ef7c21cf1212913924",
+    "commit": "db464634e6d09778734004afc72b59b6bc0f322b"
   },
-  "oracle": {
-    "commit": "693585b2cb473cb9f4fb0d6a798699e61b164e4a",
-    "driver": "b418d401e956a8e1db1cca6ac5c7f64e20428c83",
-    "workflow": "ab2a9a2fec23a3f142278a27cd3d14980bdd010a",
-    "url": "https://github.com/gmh5225/test_mac_intel/actions/runs/47471349681"
+  "arm": {
+    "tree": "832586b0e282bef42a3d69d83f4934410704f490",
+    "commit": "035aa82b406bb962a73c1e3ed44e87bdf70bb027",
+    "sha256": "eedcbe3fd8977df0231b917532d3202ddc1c0c19a7f36b87688bc66af6a13c75"
+  },
+  "x86": {
+    "tree": "80ed26f6ebc72c74797b58ef7c21cf1212913924",
+    "commit": "db464634e6d09778734004afc72b59b6bc0f322b",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "record": {
+    "tree": "999651fb2f0f1dcb2d1edcead648dc4cc3fc6eac",
+    "commit": "e1f752a2afac7b643a54a688fa21e0e6ad3e919a",
+    "sha256": "b8fd7f427c29985f6ec3653c62588d2ca44fc7721ca29e1065fbc3d9eaba9760"
   }
 }
