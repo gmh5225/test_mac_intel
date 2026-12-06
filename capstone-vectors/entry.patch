@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 75360b3cecac906dd18833203617d4037d960714..0680ab8b5d1e544532c2eb64bca95303164d05ca 100644
+index 75360b3cecac906dd18833203617d4037d960714..ce3a3eb2814220a0707095a98be356672a657c13 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1377,7 +1377,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
@@ -14,7 +14,7 @@ index 75360b3cecac906dd18833203617d4037d960714..0680ab8b5d1e544532c2eb64bca95303
         AND CMAKE_C_COMPILER_LINKER_ID STREQUAL "GNU"
         AND (NOT CMAKE_CXX_COMPILER_LINKER_ID OR CMAKE_CXX_COMPILER_LINKER_ID STREQUAL "GNU")
         AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION AND NOT CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE)
-@@ -1388,10 +1391,15 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+@@ -1388,12 +1391,21 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
          target_link_libraries(capstone_x86_printer_access PRIVATE capstone_build_settings)
          set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
  
@@ -27,26 +27,75 @@ index 75360b3cecac906dd18833203617d4037d960714..0680ab8b5d1e544532c2eb64bca95303
 +            target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
 +        endif()
          set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")
+-        set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86Vex32Output.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_ATT_PRIVATE_RECORDS>")
 +        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
 +            set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccessAArch64.ld")
++            target_compile_definitions(capstone_x86_printer_access PRIVATE X86_AARCH64_ATT_MISS_WRAP)
++            target_link_options(capstone_static INTERFACE
++                "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_decodeOutputMiss32>>")
++        else()
++            set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86Vex32Output.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_ATT_PRIVATE_RECORDS>")
 +        endif()
-         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86Vex32Output.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_ATT_PRIVATE_RECORDS>")
          target_link_libraries(capstone_static INTERFACE
+             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:capstone_x86_printer_access>>")
+         target_link_options(capstone_static INTERFACE
+diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
+index efe76dfd0d5c94a1daf07c0e9c63cff3a21d7e97..7e01580d1b59887c9a488fdc3ca4e4821bf777eb 100644
+--- a/arch/X86/X86PrinterAccess.c
++++ b/arch/X86/X86PrinterAccess.c
+@@ -972,3 +972,36 @@ bool X86_decodeATT32Scalar(cs_struct *handle, const uint8_t *code, size_t size,
+ 	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size,
+ 							    insn, length, request);
+ }
++
++#ifdef X86_AARCH64_ATT_MISS_WRAP
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++__real_X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
++			      cs_insn *insn, uint16_t *length, bool batch);
++
++/* The private i386 reader already has an output miss call. Keep its normal
++ * layout and extend that call only in the mixed AArch64 link. */
++CAPSTONE_INTERNAL CS_PRESERVE_MOST
++__attribute__((section(".cs_x86_att_miss_text"), noinline, minsize))
++bool __wrap_X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code,
++				  size_t size, cs_insn *insn, uint16_t *length,
++				  bool batch)
++{
++	if (handle->syntax != CS_OPT_SYNTAX_ATT) {
++		__attribute__((musttail)) return __real_X86_decodeOutputMiss32(
++			handle, code, size, insn, length, batch);
++	}
++
++	const unsigned opcode = code[0];
++	if ((opcode & 0xf0) == 0x80) {
++		__attribute__((musttail)) return X86_decodeATT32Scalar(
++			handle, code, size, insn, length, batch);
++	}
++	if (opcode - 0x50 < 16 || opcode == 0x90 || opcode == 0xcc ||
++	    opcode == 0x66 || opcode == 0xf3 || opcode == 0xc5) {
++		__attribute__((musttail)) return X86_decodeATT32Record(
++			handle, code, size, insn, length, batch);
++	}
++	__attribute__((musttail)) return cs_decode_full_insn(
++		handle, code, size, insn, length, batch);
++}
++#endif
 diff --git a/arch/X86/X86PrinterAccessAArch64.ld b/arch/X86/X86PrinterAccessAArch64.ld
 new file mode 100644
-index 0000000000000000000000000000000000000000..7155289afc2ca09e5915af447d7f318321ed8946
+index 0000000000000000000000000000000000000000..85539e945c96d49e29f87191f0e22f1c1dd30ad2
 --- /dev/null
 +++ b/arch/X86/X86PrinterAccessAArch64.ld
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,28 @@
 +/* Capstone Disassembly Engine */
 +/* SPDX-License-Identifier: BSD-3-Clause */
 +
-+/* Leave a full maximum-sized page between the writable image and
-+ * the optional PE32 helper so GNU ld maps it in a separate segment. */
++/* Put the optional helper after the established read-only data in the
++ * existing executable load, ahead of the writable segment. */
 +SECTIONS
 +{
-+  .cs_x86_att_records ALIGN(. + CONSTANT(MAXPAGESIZE), CONSTANT(MAXPAGESIZE)) :
++  .cs_x86_att_records ALIGN(16) :
 +  {
 +    *(.cs_x86_operand_access_text)
 +    *libcapstone_x86_printer_access.a:(.text .text.*)
@@ -56,9 +105,7 @@ index 0000000000000000000000000000000000000000..7155289afc2ca09e5915af447d7f3183
 +    *(.cs_x86_att_shift_text)
 +    *(.cs_x86_att_move_text)
 +    *(.cs_x86_att_alu_text)
-+  }
-+  .cs_x86_att_constants :
-+  {
++    *(.cs_x86_att_miss_text)
 +    *(.cs_x86_operand_access_rodata)
 +    *libcapstone_x86_printer_access.a:(.rodata .rodata.*)
 +    *(.cs_x86_att_index_rodata)
@@ -68,21 +115,4 @@ index 0000000000000000000000000000000000000000..7155289afc2ca09e5915af447d7f3183
 +    *(.cs_x86_att_alu_data)
 +  }
 +}
-+INSERT AFTER .bss;
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index eff8442e3ddc3b820d365af7aa6ddf81524dea46..f18e25fea48690e71d9eb7dae49f93dcb6c7d9dc 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -239,6 +239,12 @@ static inline __attribute__((always_inline)) bool
- decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- 		   cs_insn *insn, uint16_t *length, bool batch)
- {
-+#ifdef __aarch64__
-+	/* Other syntax modes keep the established miss reader. Test syntax
-+	 * before loading the callback so Intel output has a short miss edge. */
-+	if (handle->syntax != CS_OPT_SYNTAX_ATT)
-+		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
-+#endif
- 	if (handle->printer == X86_Intel_printInst)
- 		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
- 	const unsigned opcode = code[0];
++INSERT AFTER .eh_frame;
