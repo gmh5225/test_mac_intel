@@ -50,7 +50,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         else:
             assert ar['objects'].keys()==first_archive['objects'].keys()
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
-            assert changed == ({'X86Vex32Output.c.o'} if active else set()), changed
+            assert changed == ({'X86VectorFallback64.c.o'} if active else set()), changed
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         # The unaccelerated direct and whole-archive forms stay byte-identical.
@@ -123,6 +123,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 '-I',base,'-I',base/'include',r/'verify-shifts.c',lib,*helpers,'-lm','-o',shift)
             assert get(shift)=='1419264 shift records agree'
             save('shift-oracle',dict(exact=True,records=1419264))
+            probe64=w/'verify-vex-memory'
+            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',
+                '-I',base,'-I',base/'include',r/'verify-vex-memory.c',lib,*helpers,'-lm','-o',probe64)
+            log=get(probe64).splitlines()
+            assert sum(int(line.split()[2]) for line in log)==618912 and not any(int(line.split()[3]) for line in log),log[-5:]
+            save('amd64-vex-memory-oracle',dict(exact=True,records=618912))
         if active and tag=='entry':
             asm=get('objdump','-dr','--disassemble=print_att32_vector',helper)
             save('att-dispatch-machine-code',dict(assembly=asm[-6000:]))
