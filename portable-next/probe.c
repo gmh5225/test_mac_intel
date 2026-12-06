@@ -1,4 +1,5 @@
 #include <capstone/capstone.h>
+#include "arch/X86/X86ScanAdapter.h"
 #include <stdint.h>
 #include <stdio.h>
 
@@ -29,6 +30,16 @@ int main(void)
 	cs_free(insn, 1);
 	if (size || count != 6)
 		return 3;
+	uint32_t records[8];
+	if (cs_option(handle, CS_OPT_DETAIL, CS_OPT_OFF) ||
+	    cs_option(handle, CS_OPT_TEXT, CS_OPT_OFF))
+		return 4;
+	const X86ScanBatchResult scan = X86_scanNativeBatch(
+		handle, bytes, sizeof(bytes), UINT64_C(0xfffffff0), records, 8);
+	if (scan.count != 6 || scan.bytes != sizeof(bytes))
+		return 5;
+	for (size_t i = 0; i < scan.count; ++i)
+		printf("%u\n", records[i]);
 	return cs_close(&handle);
 }
 
