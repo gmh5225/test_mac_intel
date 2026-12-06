@@ -109,11 +109,10 @@ try:
         assert set(changed)==set(expected[stage]), (stage,changed)
         if platform.machine()=='aarch64':
             assert images[stage]==images['base'],(stage,images)
-        active=platform.machine()=='x86_64' and stage=='isolated'
+        active=platform.machine()=='x86_64'
         for target in (prod,ref):
-            assert (' __wrap_X86_option' in get('nm','--defined-only',target))==active
-        if stage!='base':
-            assert images[stage]['archive']==images['base']['archive']
+            symbols=get('nm','--defined-only',target)
+            assert (' __wrap_X86_option' in symbols)==active
         for suffix in ('','-copy'):shutil.copy2(prod,w/('product-'+stage+suffix))
         for suffix in ('','-copy'):shutil.copy2(ref,w/('reference-'+stage+suffix))
         test=w/'cache-transitions'

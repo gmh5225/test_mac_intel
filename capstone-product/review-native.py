@@ -30,7 +30,7 @@ for h in sorted((p/'native').iterdir()):
             assert not (set(sections)&alien),(h,tag,set(sections)&alien)
     q['layout_proof']=rd(h/'layout-proof.json');q['cpu']=rd(h/'cpu.json')
     if q['isa']=='x86_64':
-        assert all(f['accesses'] for f in q['layout_proof'].values())
+        assert all(f['load_end'][0]==f['load_end'][1] for f in q['layout_proof'].values())
     else:
         assert all(f['exact'] for f in q['layout_proof'].values())
     assert all(inputs[name]==ref['text_sha256'] for name,ref in rd(p/'arm-kernels.json')['kernels'].items())
