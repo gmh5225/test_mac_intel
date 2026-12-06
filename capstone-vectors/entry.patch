@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7b00acf02cc7968a6b88d07f16bf8ad224ca72f6..58757ecfa87d445803475fc5552304fbf42052d2 100644
+index 7b00acf02cc7968a6b88d07f16bf8ad224ca72f6..a92d5a80d7349879854b78abde4540067ac86ee2 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1392,6 +1392,20 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
@@ -19,16 +19,16 @@ index 7b00acf02cc7968a6b88d07f16bf8ad224ca72f6..58757ecfa87d445803475fc5552304fb
 +            set_property(SOURCE arch/X86/X86ATTDetailPrinter.c APPEND PROPERTY
 +                COMPILE_OPTIONS "$<$<CONFIG:Release>:-fno-jump-tables>")
 +            target_link_options(capstone_static INTERFACE
-+                "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_ATT_printInst>>")
++                "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_option>>")
              set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
                  COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
              target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
 diff --git a/arch/X86/X86ATTDetailPrinter.c b/arch/X86/X86ATTDetailPrinter.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..200acb613aa5577451cc3f9092dad2134f40ca46
+index 0000000000000000000000000000000000000000..536b79fabb4f00935b54f78fb34d01f5cc1c8f92
 --- /dev/null
 +++ b/arch/X86/X86ATTDetailPrinter.c
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,51 @@
 +//===-- X86ATTInstPrinter.cpp - AT&T assembly instruction printing --------===//
 +//
 +//                     The LLVM Compiler Infrastructure
@@ -56,12 +56,29 @@ index 0000000000000000000000000000000000000000..200acb613aa5577451cc3f9092dad213
 +
 +CAPSTONE_INTERNAL void X86_ATT_printOriginal(MCInst *, SStream *, void *);
 +
-+CAPSTONE_INTERNAL void __wrap_X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
++static void printATT64Details(MCInst *MI, SStream *OS, void *info)
 +{
 +	if (detail_is_set(MI) && cs_vsnprintf == cs_default_vsnprintf)
 +		__attribute__((musttail)) return X86_ATT_printDetailRecord(MI, OS, info);
 +
 +	__attribute__((musttail)) return X86_ATT_printOriginal(MI, OS, info);
++}
++
++CAPSTONE_INTERNAL cs_err __real_cs_option(csh handle, cs_opt_type type, size_t value);
++
++/* Keep the ordinary text printer's address when detail is disabled. */
++CAPSTONE_INTERNAL cs_err __wrap_cs_option(csh ud, cs_opt_type type, size_t value)
++{
++	const cs_err result = __real_cs_option(ud, type, value);
++	if (result == CS_ERR_OK && ud &&
++	    (type == CS_OPT_DETAIL || type == CS_OPT_SYNTAX || type == CS_OPT_MODE)) {
++		cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++		if (handle->arch == CS_ARCH_X86 && handle->mode == CS_MODE_64 &&
++		    handle->syntax == CS_OPT_SYNTAX_ATT)
++			handle->printer = handle->detail_opt & CS_OPT_ON ?
++						  printATT64Details : X86_ATT_printOriginal;
++	}
++	return result;
 +}
 diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
 index 711cdee357aa28590dd77ea55d0e77c63d8baaa7..1429874ebd05763a6c441a621cda413e7ee68e67 100644

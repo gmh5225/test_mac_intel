@@ -21,14 +21,14 @@ def image_tail(path):
 
 def has_wrapped_printer(path):
     with path.open('rb') as f:
-        return ELFFile(f).get_section_by_name('.symtab').get_symbol_by_name('__wrap_X86_ATT_printInst')
+        return ELFFile(f).get_section_by_name('.symtab').get_symbol_by_name('__wrap_cs_option')
 
 def compare(before,after,active):
     if not active:
         assert before.read_bytes()==after.read_bytes()
         return dict(exact=True)
     result=prove(before,after,before.with_name(before.name+'-reloc'),after.with_name(after.name+'-reloc'),
-                 ('X86_ATT_printInst',) if has_wrapped_printer(after) else ())
+                 ('cs_option',) if has_wrapped_printer(after) else ())
     placement={tag:image_tail(path) for tag,path in (('before',before),('after',after))}
     return dict(exact=False,accesses=result['routes'],hot_sections_identical_without_access_calls=result['verified'],
                 unrecognized=result['failures'],sections=result['section_count'],placement=placement,
