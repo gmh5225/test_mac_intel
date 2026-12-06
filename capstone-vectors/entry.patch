@@ -1,15 +1,16 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 57b0b7a1b20642f8d1135450f6db37affc7fe219..651cb44d6f14b853e0e4883e29a0018fad731936 100644
+index 57b0b7a1b20642f8d1135450f6db37affc7fe219..2973e2528653b8ca3279e9481f33316cc9995751 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1394,6 +1394,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+@@ -1389,6 +1389,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+ 
+         set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")
++        set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_ATT_PRIVATE_RECORDS>")
+         target_link_libraries(capstone_static INTERFACE
+             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:capstone_x86_printer_access>>")
          target_link_options(capstone_static INTERFACE
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_get_op_access>>"
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_option>>"
-+            "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_decode_full_insn>>"
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_postprinter>>"
-             "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:-T,${access_layout}>>")
-         set_property(TARGET capstone_static APPEND PROPERTY INTERFACE_LINK_DEPENDS
 diff --git a/arch/X86/X86GenATT32VexRegister.inc b/arch/X86/X86GenATT32VexRegister.inc
 new file mode 100644
 index 0000000000000000000000000000000000000000..3c14644625eae1fd60d159fc32dc95de89fd3431
@@ -222,26 +223,75 @@ index 0000000000000000000000000000000000000000..3c14644625eae1fd60d159fc32dc95de
 +		[2] = 177 | (UINT32_C(130) << X86_VEX_RECORD_RECIPE_SHIFT) | ((uint32_t)X86_INS_PADDD << X86_VEX_RECORD_PUBLIC_SHIFT),
 +	},
 +};
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index e4fc08eaa2a0deadc731bfc24835e861c071d8ef..f7a48302d3b3f6b2abb45b696ae230b2de5eea29 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -64,6 +64,12 @@ static bool writeEscapedGpr32(cs_struct *handle, const uint8_t *code,
+ }
+ #endif
+ 
++#ifdef CAPSTONE_X86_ATT_PRIVATE_RECORDS
++CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
++X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
++		   cs_insn *insn, uint16_t *length, cs_record_request request);
++#endif
++
+ /* The fixed-width iterator delegates uncommon encodings here. */
+ #ifdef X86_I386_SHARED_IMMEDIATE
+ static __attribute__((noinline)) CS_PRESERVE_MOST bool
+@@ -202,9 +208,19 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 		       cs_insn *insn, uint16_t *insn_size, bool batch)
+ {
+-	/* All register and memory miss handlers below produce Intel syntax. */
+-	if (handle->printer != X86_Intel_printInst)
++	/* The compact Intel handlers and the AT&T record writer use separate entry points. */
++	if (handle->printer != X86_Intel_printInst) {
++#ifdef CAPSTONE_X86_ATT_PRIVATE_RECORDS
++		/* Only these unprefixed four-byte shapes can hit the register
++		 * reader. Scalar misses use the canonical decoder immediately. */
++		if (size >= 4 && (code[0] == 0x66 || code[0] == 0xf3 || code[0] == 0xc5) &&
++		    code[3] >= 0xc0 && handle->syntax == CS_OPT_SYNTAX_ATT &&
++		    X86_decodeATT32Record)
++			__attribute__((musttail)) return X86_decodeATT32Record(
++				handle, code, size, insn, insn_size, batch);
++#endif
+ 		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++	}
+ 	return decodeIntelMiss32(handle, code, size, insn, insn_size, batch);
+ }
+ #endif
 diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3577e1dbc0b9ff1c71dc1c006009ac6c603c1437..57083561d5225ab8a81fdf79141d33803124a577 100644
+index 3577e1dbc0b9ff1c71dc1c006009ac6c603c1437..8faff7684b950dfb5d2a50cb79558da2186f1c96 100644
 --- a/arch/X86/X86PrinterAccess.c
 +++ b/arch/X86/X86PrinterAccess.c
-@@ -3,6 +3,8 @@
+@@ -1,6 +1,7 @@
+ /* Capstone Disassembly Engine */
+ /* SPDX-License-Identifier: BSD-3-Clause */
  
++#include "../../cs_disasm_internal.h"
  #include "../../utils.h"
  #include "../../Mapping.h"
-+#include "../../cs_disasm_internal.h"
-+#include "X86Mapping.h"
  #include "X86BaseInfo.h"
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
-@@ -83,6 +85,31 @@ static inline char *write_register(char *out, unsigned number)
- 	return out + 5;
+@@ -183,3 +184,123 @@ cs_err __wrap_X86_option(cs_struct *handle, cs_opt_type type, size_t value)
+ 	}
+ 	return error;
  }
- 
 +
-+/* The byte access list is in the canonical logical operand order. */
-+__attribute__((section(".cs_x86_att_forms_text")))
++#define X86_ATT_RECORD_CODE __attribute__((section(".cs_x86_att_record_text"), minsize))
++
++/* Keep the small lookup beside the specialized code. This page is already
++ * mapped, so the record reader leaves the end of the ELF image unchanged. */
++#define X86_ATT_READ_DATA __attribute__((section(".cs_x86_att_record_data")))
++#define X86_VEX_RECORD_PUBLIC_SHIFT 8
++#define X86_VEX_RECORD_RECIPE_SHIFT 20
++#define X86_VEX_RECORD_AVX2 (UINT32_C(1) << 28)
++#define X86_VEX_RECORD_NOVLX (UINT32_C(1) << 29)
++typedef char X86VexRecordIdFits[(X86_INS_ENDING <= 4096) ? 1 : -1];
++#include "X86GenATT32VexRegister.inc"
++#undef X86_ATT_READ_DATA
++
 +static inline void set_att_register_detail(const cs_struct *handle, cs_x86 *x86,
 +					   const struct X86OpcodeAccess *row,
 +					   unsigned count, const unsigned regs[3])
@@ -264,61 +314,8 @@ index 3577e1dbc0b9ff1c71dc1c006009ac6c603c1437..57083561d5225ab8a81fdf79141d3380
 +	x86->op_count = count;
 +}
 +
- __attribute__((section(".cs_x86_att_forms_text"), noinline))
- static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
- 				 unsigned index)
-@@ -108,25 +135,9 @@ static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
- 		cs_x86 *x86 = &mi->flat_insn->detail->x86;
- 		if (x86->op_count || (mi->flags & X86_IP_HAS_EVEX_OPMASK))
- 			goto fallback;
--		x86->eflags = row->flags;
--		/* The generator verifies one access entry per printed operand. */
- 		memcpy(x86->prefix, mi->x86_prefix, sizeof(x86->prefix));
--		unsigned regs[] = { r0, r1, r2 };
--		for (unsigned i = 0; i < count; ++i) {
--			cs_x86_op *op = &x86->operands[i];
--			const unsigned n = regs[i];
--			x86_reg reg;
--			if (n >= 16)
--				reg = gpr_public[n - 16];
--			else
--				reg = n < 8 ? X86_REG_XMM0 + n : X86_REG_YMM0 + n - 8;
--			op->type = X86_OP_REG;
--			op->reg = reg;
--			op->size = mi->csh->regsize_map[reg];
--			const unsigned permission = row->access[count - 1 - i];
--			op->access = permission == CS_AC_IGNORE ? 0 : permission;
--		}
--		x86->op_count = count;
-+		const unsigned regs[] = { r0, r1, r2 };
-+		set_att_register_detail(mi->csh, x86, row, count, regs);
- 	}
- 
- 	/* The mnemonic includes its tab. A short copy is covered by even the
-@@ -183,3 +194,119 @@ cs_err __wrap_X86_option(cs_struct *handle, cs_opt_type type, size_t value)
- 	}
- 	return error;
- }
-+
-+#define X86_ATT_RECORD_CODE __attribute__((section(".cs_x86_att_record_text")))
-+
-+/* Keep the small lookup beside the specialized code. This page is already
-+ * mapped, so the record reader leaves the end of the ELF image unchanged. */
-+#define X86_ATT_READ_DATA __attribute__((section(".cs_x86_att_record_data")))
-+#define X86_VEX_RECORD_PUBLIC_SHIFT 8
-+#define X86_VEX_RECORD_RECIPE_SHIFT 20
-+#define X86_VEX_RECORD_AVX2 (UINT32_C(1) << 28)
-+#define X86_VEX_RECORD_NOVLX (UINT32_C(1) << 29)
-+typedef char X86VexRecordIdFits[(X86_INS_ENDING <= 4096) ? 1 : -1];
-+#include "X86GenATT32VexRegister.inc"
-+#undef X86_ATT_READ_DATA
-+
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+__real_cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
-+			   cs_insn *insn, uint16_t *length, cs_record_request request);
-+
-+static X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
-+decode_att_simd32_record(cs_struct *handle, const uint8_t *code, size_t size,
++CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
++X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
 +		       cs_insn *insn, uint16_t *length, cs_record_request request)
 +{
 +	if (!code || size < sizeof(uint32_t))
@@ -398,28 +395,14 @@ index 3577e1dbc0b9ff1c71dc1c006009ac6c603c1437..57083561d5225ab8a81fdf79141d3380
 +	}
 +	return true;
 +
-+fallback: {
-+	__attribute__((musttail)) return __real_cs_decode_full_insn(handle, code, size, insn,
-+								   length, request);
-+}
-+}
-+
-+CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
-+__wrap_cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
-+			   cs_insn *insn, uint16_t *length, cs_record_request request)
-+{
-+	if (handle->printer == print_att32_vector) {
-+		__attribute__((musttail)) return decode_att_simd32_record(handle, code, size, insn,
-+								       length, request);
-+	}
-+	__attribute__((musttail)) return __real_cs_decode_full_insn(handle, code, size, insn,
-+								   length, request);
++fallback:
++	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
 +}
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index 141942b49b5272a0161223914330bcfa30d0f0ce..9c37d71e3078c21a35c1a582640f9d7cc5e8dfb6 100644
+index 141942b49b5272a0161223914330bcfa30d0f0ce..90b622cd6edfeb0621299ece2083adb422d7a64d 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -9,6 +9,8 @@ SECTIONS
+@@ -9,11 +9,14 @@ SECTIONS
      *(.cs_x86_operand_access_text)
      *libcapstone_x86_printer_access.a:(.text .text.*)
      *(.cs_x86_att_forms_text)
@@ -428,3 +411,9 @@ index 141942b49b5272a0161223914330bcfa30d0f0ce..9c37d71e3078c21a35c1a582640f9d7c
    }
    .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
    {
+     *(.cs_x86_operand_access_rodata)
+     *libcapstone_x86_printer_access.a:(.rodata .rodata.*)
++    . = ALIGN(CONSTANT(COMMONPAGESIZE));
+   }
+ }
+ INSERT AFTER .bss;
