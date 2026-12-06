@@ -1,307 +1,239 @@
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 6536c082b0d1a726abf3f5d7aab9736d5d52ba0d..6d35551a39fc003e11156844b18f58239acd225b 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -437,6 +437,103 @@ write_att32_short_record(cs_struct *handle, uint8_t opcode, cs_insn *insn,
+diff --git a/arch/X86/X86BatchScan.c b/arch/X86/X86BatchScan.c
+index c96a6e94d0f399e7553229ff8a48042f9762a2aa..e12598cf4eb95ed3027a6852dbe20ebfea72ddb6 100644
+--- a/arch/X86/X86BatchScan.c
++++ b/arch/X86/X86BatchScan.c
+@@ -158,6 +158,37 @@ static uint32_t readVex3Plan(const uint8_t *code, size_t size)
+ 	return finishVexPlan(code, size, 4, payload, plan);
  }
- #undef X86_ATT_SHORT_DATA
  
-+/* Register shifts share a destination recipe within each prefix family. */
-+static const struct {
-+	uint16_t sse, vex;
-+	char mnemonic[8];
-+} att_shift_plans[24] __attribute__((section(".cs_x86_att_shift_data"))) = {
-+	[2] = { X86_INS_PSRLW, X86_INS_VPSRLW, "vpsrlw" },
-+	[4] = { X86_INS_PSRAW, X86_INS_VPSRAW, "vpsraw" },
-+	[6] = { X86_INS_PSLLW, X86_INS_VPSLLW, "vpsllw" },
-+	[10] = { X86_INS_PSRLD, X86_INS_VPSRLD, "vpsrld" },
-+	[12] = { X86_INS_PSRAD, X86_INS_VPSRAD, "vpsrad" },
-+	[14] = { X86_INS_PSLLD, X86_INS_VPSLLD, "vpslld" },
-+	[18] = { X86_INS_PSRLQ, X86_INS_VPSRLQ, "vpsrlq" },
-+	[19] = { X86_INS_PSRLDQ, X86_INS_VPSRLDQ, "vpsrldq" },
-+	[22] = { X86_INS_PSLLQ, X86_INS_VPSLLQ, "vpsllq" },
-+	[23] = { X86_INS_PSLLDQ, X86_INS_VPSLLDQ, "vpslldq" },
-+};
-+
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST
-+__attribute__((section(".cs_x86_att_shift_text"), noinline, minsize))
-+bool X86_decodeATT32Shift(cs_struct *handle, const uint8_t *code, size_t size,
-+			 cs_insn *insn, uint16_t *length, cs_record_request request)
++/* The legacy SSE prefix selects a projected 32-bit 0F map. All
++ * packed extents start at the secondary opcode, as in the 64-bit reader. */
++static uint32_t readSecondary32(const uint8_t *code, size_t size)
 +{
-+	if (size < 5 || handle->imm_unsigned)
-+		goto fallback;
-+	const bool vex = code[0] == 0xc5;
-+	const unsigned flags = code[1];
-+	if (vex ? (flags & 3) != 1 : code[0] != 0x66)
-+		goto fallback;
-+	const unsigned modrm = code[3];
-+	const unsigned index = (code[2] - 0x71) * 8 + ((modrm >> 3) & 7);
-+	const unsigned id = vex ? att_shift_plans[index].vex : att_shift_plans[index].sse;
-+	if (!id)
-+		goto fallback;
++	const uint32_t *plans;
++	unsigned offset;
++	const unsigned lead = code[0];
 +
-+	const bool wide = vex && (flags & 4);
-+	const unsigned vector_base = wide ? 8 : 0;
-+	const unsigned rm = vector_base + (modrm & 7);
-+	const unsigned dst = vex ? vector_base + ((~flags >> 3) & 7) : rm;
-+	const unsigned immediate = code[4];
-+	insn->id = id;
-+	*length = insn->size = 5;
-+	memcpy(insn->bytes, code, 5);
-+	uint64_t mnemonic;
-+	memcpy(&mnemonic, att_shift_plans[index].mnemonic, sizeof(mnemonic));
-+	if (!vex)
-+		mnemonic >>= 8;
-+	memset(insn->mnemonic + sizeof(mnemonic), 0, sizeof(insn->mnemonic) - sizeof(mnemonic));
-+	memcpy(insn->mnemonic, &mnemonic, sizeof(mnemonic));
-+
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
-+	insn->op_str[0] = '$';
-+	char *out = write_att32_displacement(insn->op_str + 1, immediate, false);
-+	memcpy(out, ", ", 2);
-+	out = write_register(out + 2, rm);
-+	if (vex) {
-+		memcpy(out, ", ", 2);
-+		write_register(out + 2, dst);
++	if (lead == 0x0f) {
++		offset = 1;
++		plans = x86Batch32Secondary;
++	} else {
++		if (size < 3 || code[1] != 0x0f)
++			return 0;
++		offset = 2;
++		if (lead == 0x66)
++			plans = x86Batch32OpSizeSecondary;
++		else if (lead == 0xf2)
++			plans = x86Batch32F2Secondary;
++		else if (lead == 0xf3)
++			plans = x86Batch32F3Secondary;
++		else
++			return 0;
 +	}
-+
-+	if (insn->detail) {
-+		cs_detail *detail = insn->detail;
-+		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-+		if (handle->detail_opt & CS_OPT_ON) {
-+			cs_x86 *x86 = &detail->x86;
-+			x86->prefix[2] = vex ? 0 : 0x66;
-+			x86->opcode[0] = vex ? 0xc5 : 0x0f;
-+			x86->opcode[1] = vex ? flags : code[2];
-+			x86->addr_size = 4;
-+			x86->modrm = modrm;
-+			x86->encoding.modrm_offset = 3;
-+			x86->encoding.imm_offset = 4;
-+			x86->encoding.imm_size = 1;
-+			x86->op_count = 2 + vex;
-+			x86->operands[0].type = X86_OP_IMM;
-+			x86->operands[0].imm = immediate;
-+			x86->operands[0].size = 1;
-+			x86->operands[1].type = X86_OP_REG;
-+			x86->operands[1].reg = att_registers[rm].reg;
-+			x86->operands[1].size = att_registers[rm].size;
-+			x86->operands[1].access = vex ? CS_AC_READ : CS_AC_READ | CS_AC_WRITE;
-+			if (vex) {
-+				x86->operands[2].type = X86_OP_REG;
-+				x86->operands[2].reg = att_registers[dst].reg;
-+				x86->operands[2].size = att_registers[dst].size;
-+				x86->operands[2].access = CS_AC_WRITE;
-+			}
-+			detail->groups[0] = !vex ? X86_GRP_SSE2 : wide ? X86_GRP_AVX2 : X86_GRP_AVX;
-+			detail->groups_count = 1;
-+		}
-+	}
-+	return true;
-+
-+fallback: {
-+	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
-+}
++	if (size <= offset)
++		return 0;
++	const unsigned plan = plans[code[offset]];
++	const uint32_t word = plan ? readPrimary(code + offset, size - offset, plan) : 0;
++	return word ? word + offset : 0;
 +}
 +
- CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
- X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
-@@ -473,6 +570,10 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
- 		goto fallback;
- 	if (!vex && first != 0x66 && first != 0xf3)
- 		goto fallback;
-+	if (!memory && opcode - 0x71 < 3) {
-+		__attribute__((musttail)) return X86_decodeATT32Shift(
-+			handle, code, size, insn, length, request);
-+	}
- 	unsigned pp = flags & 3;
- 	uint32_t plan;
- 	if (memory) {
-@@ -620,3 +721,130 @@ fallback: {
- 	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
- }
- }
-+
-+static __attribute__((section(".cs_x86_att_move_text"), minsize)) inline char *
-+write_att32_base(char *out, unsigned base, int32_t displacement)
-+{
-+	const bool absolute = base >= 8;
-+	if (displacement || absolute)
-+		out = write_att32_displacement(out, displacement, absolute);
-+	if (!absolute) {
-+		*out++ = '(';
-+		out = write_register(out, 16 + base);
-+		*out++ = ')';
-+	}
-+	return out;
-+}
-+
-+CAPSTONE_INTERNAL __attribute__((section(".cs_x86_att_move_text"), minsize)) CS_PRESERVE_MOST bool
-+X86_decodeATT32Move(cs_struct *handle, const uint8_t *code, size_t size,
-+		       cs_insn *insn, uint16_t *length, cs_record_request request)
-+{
-+	if (!code || size < 2 || request || handle->no_text || handle->mode != CS_MODE_32 ||
-+	    handle->imm_unsigned || handle->mnem_list || handle->doing_mem ||
-+	    handle->disasm != X86_getInstruction || handle->insn_id != X86_get_insn_id || handle->post_printer != X86_postprinter ||
-+	    cs_vsnprintf != cs_default_vsnprintf)
-+		goto fallback;
-+	const unsigned byte = code[0], modrm = code[1];
-+	const bool load = (byte & 2) != 0;
-+	const unsigned mod = modrm >> 6;
-+	const unsigned number = (modrm >> 3) & 7;
-+	const unsigned rm = modrm & 7;
-+	const bool memory = mod != 3;
-+	unsigned base = rm;
-+	unsigned sib = 0;
-+	unsigned disp_offset = 2;
-+	unsigned disp_size = 0;
-+	int32_t disp = 0;
-+	if (memory) {
-+		if (rm == 4) {
-+			if (size < 3)
-+				goto fallback;
-+			sib = code[2];
-+			if ((sib & 0x38) != 0x20)
-+				goto fallback;
-+			disp_offset = 3;
-+			base = sib & 7;
-+			if (mod == 0 && base == 5)
-+				goto fallback;
-+		}
-+		if (mod == 0 && rm == 5) {
-+			base = 8;
-+			disp_size = 4;
-+		} else {
-+			disp_size = mod == 2 ? 4 : mod;
-+		}
-+		if (size < disp_offset + disp_size)
-+			goto fallback;
-+		if (disp_size == 1)
-+			disp = (int8_t)code[disp_offset];
-+		else if (disp_size == 4)
-+			memcpy(&disp, code + disp_offset, sizeof(disp));
-+	}
-+
-+	insn->id = X86_INS_MOV;
-+	*length = insn->size = disp_offset + disp_size;
-+	memcpy(insn->bytes, code, *length);
-+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-+	memcpy(insn->mnemonic, "movl", 4);
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
-+	char *out = insn->op_str;
-+	if (load)
-+		out = memory ? write_att32_base(out, base, disp) :
-+			       write_register(out, rm + 16);
-+	else
-+		out = write_register(out, number + 16);
-+	memcpy(out, ", ", 2);
-+	out += 2;
-+	if (load)
-+		write_register(out, number + 16);
-+	else if (memory)
-+		write_att32_base(out, base, disp);
-+	else
-+		write_register(out, rm + 16);
-+
-+	if (insn->detail) {
-+		memset(insn->detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-+		if (handle->detail_opt & CS_OPT_ON) {
-+			cs_x86 *x86 = &insn->detail->x86;
-+			x86->opcode[0] = byte;
-+			x86->addr_size = 4;
-+			x86->modrm = modrm;
-+			x86->encoding.modrm_offset = 1;
-+			x86->op_count = 2;
-+			cs_x86_op *r = &x86->operands[load];
-+			r->type = X86_OP_REG;
-+			r->reg = att_registers[16 + number].reg;
-+			r->size = 4;
-+			r->access = load ? CS_AC_WRITE : CS_AC_READ;
-+			cs_x86_op *other = &x86->operands[!load];
-+			other->size = 4;
-+			other->access = load ? CS_AC_READ : CS_AC_WRITE;
-+			if (memory) {
-+				x86->disp = disp;
-+				if (disp_size) {
-+					x86->encoding.disp_offset = disp_offset;
-+					x86->encoding.disp_size = disp_size;
-+				}
-+				if (sib) {
-+					x86->sib = sib;
-+					x86->sib_base = att_registers[16 + base].reg;
-+					x86->sib_scale = 1u << (sib >> 6);
-+				}
-+				other->type = X86_OP_MEM;
-+				other->mem.base = base < 8 ? att_registers[16 + base].reg : X86_REG_INVALID;
-+				other->mem.scale = 1;
-+				other->mem.disp = disp;
-+			} else {
-+				other->type = X86_OP_REG;
-+				other->reg = att_registers[16 + rm].reg;
-+			}
-+		}
-+	}
-+	return true;
-+
-+fallback: {
-+	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn,
-+								   length, request);
-+}
-+}
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index ed832359b7c8b73d43006d7745184f07a51576a3..5472547f859e1540e84fb1769baf72b989ed7aab 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -1,6 +1,27 @@
- /* Capstone Disassembly Engine */
- /* SPDX-License-Identifier: BSD-3-Clause */
- 
-+/* Keep PE32 scalar output separate from the decoder and access tables. */
-+SECTIONS
-+{
-+  .cs_x86_att_move_text :
-+  {
-+    *(.cs_x86_att_move_text)
-+  }
-+}
-+INSERT AFTER .fini;
-+
-+/* The PE32 immediate writer and its records share a separate section. */
-+SECTIONS
-+{
-+  .cs_x86_att_shift :
-+  {
-+    *(.cs_x86_att_shift_text)
-+    *(.cs_x86_att_shift_data)
-+  }
-+}
-+INSERT AFTER .fini;
-+
- /* Keep the helper out of the existing backend code and data segments. */
- SECTIONS
+ static uint32_t readFirst32(const uint8_t *code, size_t size)
  {
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 7d642d7eb5185b405db9feb01b80a772b1a9dea7..7d40759300ea64474153471bb5797f0216c894d3 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -227,6 +227,10 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
- 		    cs_insn *insn, uint16_t *length, bool batch);
+ 	const unsigned plan = x86Batch32Primary[code[0]];
+@@ -165,7 +196,7 @@ static uint32_t readFirst32(const uint8_t *code, size_t size)
+ 		return readPrimary(code, size, plan);
+ 	if (code[0] == 0xc5 && size >= 3 && (code[1] & 0xc0) == 0xc0)
+ 		return readVex2Plan(code, size);
+-	return 0;
++	return readSecondary32(code, size);
+ }
  
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
-+X86_decodeATT32Move(cs_struct *handle, const uint8_t *code, size_t size,
-+		    cs_insn *insn, uint16_t *length, bool batch);
-+
- CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((weak)) bool
- X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
- 		      cs_insn *insn, uint16_t *length, bool batch);
-@@ -238,6 +242,9 @@ decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- 	if (handle->printer == X86_Intel_printInst)
- 		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
- 	const unsigned opcode = code[0];
-+	if (handle->syntax == CS_OPT_SYNTAX_ATT && (opcode & 0xfd) == 0x89 &&
-+	    X86_decodeATT32Move)
-+		return X86_decodeATT32Move(handle, code, size, insn, length, batch);
- 	if (handle->syntax == CS_OPT_SYNTAX_ATT && X86_decodeATT32Record &&
- 	    (opcode - 0x50 < 16 || opcode == 0x90 || opcode == 0xcc ||
- 		 (opcode == 0x66 || opcode == 0xf3 || opcode == 0xc5)))
+ /* The offset includes the 0F escape. All extents in the projected
+diff --git a/arch/X86/X86GenBatchPrimary.inc b/arch/X86/X86GenBatchPrimary.inc
+index 2349b148602b211348137a301213ef66816be120..0a09cb2053143db2157f1c6a94c66503e8ee62c1 100644
+--- a/arch/X86/X86GenBatchPrimary.inc
++++ b/arch/X86/X86GenBatchPrimary.inc
+@@ -380,6 +380,142 @@ static const uint32_t x86Batch64RexWF3Secondary[256] = {
+ 	0x00000000u, 0x0001b412u, 0x0001b212u, 0x0001b312u, 0x0001aa12u, 0x0001a012u, 0x0001ac12u, 0x80000022u,
+ 	0x0001ba12u, 0x0001c112u, 0x0001bb12u, 0x0001bc12u, 0x00018412u, 0x00018b12u, 0x00018512u, 0x0002ea01u,
+ };
++static const uint32_t x86Batch32Secondary[256] = {
++	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002db01u,
++	0x0000f201u, 0x0005c701u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x8000000cu, 0x0000b201u, 0x00000000u,
++	0x0001ef12u, 0x0001ef12u, 0x8000000du, 0x8000000eu, 0x0002f212u, 0x0002f012u, 0x8000000fu, 0x80000010u,
++	0x80000011u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x80000012u, 0x80000013u, 0x80000013u, 0x0001fe12u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x0001cf12u, 0x0001cf12u, 0x00017312u, 0x80000014u, 0x00017612u, 0x00017412u, 0x0002e412u, 0x00007512u,
++	0x0005cb01u, 0x00027501u, 0x00026d01u, 0x00027001u, 0x0002d801u, 0x0002d901u, 0x00000000u, 0x0000d901u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00006512u, 0x00006012u, 0x00005212u, 0x00005112u, 0x00005612u, 0x00005e12u, 0x00005312u, 0x00005012u,
++	0x00006812u, 0x00006412u, 0x00006612u, 0x00006112u, 0x00005a12u, 0x00005912u, 0x00005b12u, 0x00005812u,
++	0x80000015u, 0x0002ba12u, 0x00028312u, 0x00026812u, 0x00001d12u, 0x00001b12u, 0x00020212u, 0x0005e112u,
++	0x00000a12u, 0x0001f412u, 0x00008312u, 0x00007f12u, 0x0002cd12u, 0x00016e12u, 0x00009612u, 0x00016912u,
++	0x0001c512u, 0x0001c712u, 0x0001c612u, 0x00018212u, 0x00019412u, 0x00019612u, 0x00019512u, 0x00018312u,
++	0x0001c212u, 0x0001c412u, 0x0001c312u, 0x00018112u, 0x00000000u, 0x00000000u, 0x00017912u, 0x00017a12u,
++	0x0001ae13u, 0x80000016u, 0x80000017u, 0x80000018u, 0x00019112u, 0x00019312u, 0x00019212u, 0x00017701u,
++	0x00041f12u, 0x00042712u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00017912u, 0x00017a12u,
++	0x00010d05u, 0x00010a05u, 0x00010105u, 0x0000fe05u, 0x00010405u, 0x00010905u, 0x00010005u, 0x0000ff05u,
++	0x00011005u, 0x00010c05u, 0x00010e05u, 0x00010b05u, 0x00010805u, 0x00010505u, 0x00010705u, 0x00010605u,
++	0x00029e12u, 0x00029b12u, 0x00029412u, 0x00029112u, 0x00029512u, 0x00029a12u, 0x00029312u, 0x00029212u,
++	0x0002a112u, 0x00029d12u, 0x00029f12u, 0x00029c12u, 0x00029912u, 0x00029612u, 0x00029812u, 0x00029712u,
++	0x00026101u, 0x00024901u, 0x00007b01u, 0x00003912u, 0x00000000u, 0x0002ac12u, 0x00000000u, 0x00000000u,
++	0x00026101u, 0x00024901u, 0x00028201u, 0x00003c12u, 0x00000000u, 0x0002af12u, 0x80000019u, 0x0000e412u,
++	0x00007212u, 0x00007212u, 0x8000001au, 0x00003b12u, 0x8000001bu, 0x8000001cu, 0x0001f012u, 0x0001f012u,
++	0x00000000u, 0x00000000u, 0x8000001du, 0x00003a12u, 0x00003612u, 0x00003712u, 0x0001ec12u, 0x0001ec12u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x8000001eu, 0x00019e13u, 0x8000001fu, 0x0002b213u, 0x00000000u,
++	0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u,
++	0x00000000u, 0x0001b912u, 0x0001b712u, 0x0001b812u, 0x00018612u, 0x0001a912u, 0x00000000u, 0x80000020u,
++	0x0001bf12u, 0x0001c012u, 0x0001a412u, 0x00018e12u, 0x00018912u, 0x00018a12u, 0x0001a212u, 0x00018d12u,
++	0x00018f12u, 0x0001b612u, 0x0001b512u, 0x00019012u, 0x0001a712u, 0x0001a812u, 0x00000000u, 0x80000021u,
++	0x0001bd12u, 0x0001be12u, 0x0001a312u, 0x0001ab12u, 0x00018712u, 0x00018812u, 0x0001a112u, 0x0001c812u,
++	0x00000000u, 0x0001b412u, 0x0001b212u, 0x0001b312u, 0x0001aa12u, 0x0001a012u, 0x0001ac12u, 0x80000022u,
++	0x0001ba12u, 0x0001c112u, 0x0001bb12u, 0x0001bc12u, 0x00018412u, 0x00018b12u, 0x00018512u, 0x0002ea01u,
++};
++static const uint32_t x86Batch32OpSizeSecondary[256] = {
++	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002db01u,
++	0x0000f201u, 0x0005c701u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x8000000cu, 0x0000b201u, 0x00000000u,
++	0x0001ee12u, 0x0001ee12u, 0x80000025u, 0x80000025u, 0x0002f112u, 0x0002ef12u, 0x80000026u, 0x80000026u,
++	0x80000011u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x80000013u, 0x80000013u, 0x80000013u, 0x0001fe12u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x0001ce12u, 0x0001ce12u, 0x00017212u, 0x80000027u, 0x00017512u, 0x00017112u, 0x0002e312u, 0x00007412u,
++	0x0005cb01u, 0x00027501u, 0x00026d01u, 0x00027001u, 0x0002d801u, 0x0002d901u, 0x00000000u, 0x0000d901u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00006512u, 0x00006012u, 0x00005212u, 0x00005112u, 0x00005612u, 0x00005e12u, 0x00005312u, 0x00005012u,
++	0x00006812u, 0x00006412u, 0x00006612u, 0x00006112u, 0x00005a12u, 0x00005912u, 0x00005b12u, 0x00005812u,
++	0x80000028u, 0x0002b912u, 0x00000000u, 0x00000000u, 0x00001c12u, 0x00001a12u, 0x00020112u, 0x0005e012u,
++	0x00000912u, 0x0001f312u, 0x00008112u, 0x00008212u, 0x0002cc12u, 0x00016d12u, 0x00009512u, 0x00016812u,
++	0x0001c512u, 0x0001c712u, 0x0001c612u, 0x00018212u, 0x00019412u, 0x00019612u, 0x00019512u, 0x00018312u,
++	0x0001c212u, 0x0001c412u, 0x0001c312u, 0x00018112u, 0x00026012u, 0x00025f12u, 0x00017912u, 0x0001d412u,
++	0x00025713u, 0x80000016u, 0x80000017u, 0x80000029u, 0x00019112u, 0x00019312u, 0x00019212u, 0x00000000u,
++	0x00000000u, 0x8000002au, 0x00000000u, 0x00000000u, 0x0000dd12u, 0x0000e012u, 0x00017912u, 0x0001d412u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00029e12u, 0x00029b12u, 0x00029412u, 0x00029112u, 0x00029512u, 0x00029a12u, 0x00029312u, 0x00029212u,
++	0x0002a112u, 0x00029d12u, 0x00029f12u, 0x00029c12u, 0x00029912u, 0x00029612u, 0x00029812u, 0x00029712u,
++	0x00026101u, 0x00024901u, 0x00007b01u, 0x00003912u, 0x00000000u, 0x0002ac12u, 0x00000000u, 0x00000000u,
++	0x00026101u, 0x00024901u, 0x00028201u, 0x00003c12u, 0x00000000u, 0x0002af12u, 0x00000000u, 0x0000e412u,
++	0x00007212u, 0x00007212u, 0x8000001au, 0x00003b12u, 0x8000001bu, 0x8000001cu, 0x0001f012u, 0x0001f012u,
++	0x00000000u, 0x00000000u, 0x8000001du, 0x00003a12u, 0x00003612u, 0x00003712u, 0x0001ec12u, 0x0001ec12u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00019e13u, 0x8000001fu, 0x0002b113u, 0x00000000u,
++	0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u,
++	0x00000d12u, 0x0001b912u, 0x0001b712u, 0x0001b812u, 0x00018612u, 0x0001a912u, 0x00017a12u, 0x80000020u,
++	0x0001bf12u, 0x0001c012u, 0x0001a412u, 0x00018e12u, 0x00018912u, 0x00018a12u, 0x0001a212u, 0x00018d12u,
++	0x00018f12u, 0x0001b612u, 0x0001b512u, 0x00019012u, 0x0001a712u, 0x0001a812u, 0x00008a12u, 0x8000002bu,
++	0x0001bd12u, 0x0001be12u, 0x0001a312u, 0x0001ab12u, 0x00018712u, 0x00018812u, 0x0001a112u, 0x0001c812u,
++	0x00000000u, 0x0001b412u, 0x0001b212u, 0x0001b312u, 0x0001aa12u, 0x0001a012u, 0x0001ac12u, 0x8000002cu,
++	0x0001ba12u, 0x0001c112u, 0x0001bb12u, 0x0001bc12u, 0x00018412u, 0x00018b12u, 0x00018512u, 0x0002ea01u,
++};
++static const uint32_t x86Batch32F2Secondary[256] = {
++	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002db01u,
++	0x0000f201u, 0x0005c701u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x8000000cu, 0x0000b201u, 0x00000000u,
++	0x0001e612u, 0x0001e612u, 0x0001d112u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x80000011u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x80000012u, 0x80000013u, 0x80000013u, 0x0001fe12u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00008612u, 0x80000030u, 0x00008c12u, 0x00008412u, 0x00000000u, 0x00000000u,
++	0x0005cb01u, 0x00027501u, 0x00026d01u, 0x00027001u, 0x0002d801u, 0x0002d901u, 0x00000000u, 0x0000d901u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00006512u, 0x00006012u, 0x00005212u, 0x00005112u, 0x00005612u, 0x00005e12u, 0x00005312u, 0x00005012u,
++	0x00006812u, 0x00006412u, 0x00006612u, 0x00006112u, 0x00005a12u, 0x00005912u, 0x00005b12u, 0x00005812u,
++	0x00000000u, 0x0002bb12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00000b12u, 0x0001f512u, 0x00008512u, 0x00000000u, 0x0002d112u, 0x00016f12u, 0x00009a12u, 0x00016a12u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00025913u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00000000u, 0x80000031u, 0x00000000u, 0x00000000u, 0x0000de12u, 0x0000e112u, 0x00000000u, 0x00000000u,
++	0x00010d05u, 0x00010a05u, 0x00010105u, 0x0000fe05u, 0x00010405u, 0x00010905u, 0x00010005u, 0x0000ff05u,
++	0x00011005u, 0x00010c05u, 0x00010e05u, 0x00010b05u, 0x00010805u, 0x00010505u, 0x00010705u, 0x00010605u,
++	0x00029e12u, 0x00029b12u, 0x00029412u, 0x00029112u, 0x00029512u, 0x00029a12u, 0x00029312u, 0x00029212u,
++	0x0002a112u, 0x00029d12u, 0x00029f12u, 0x00029c12u, 0x00029912u, 0x00029612u, 0x00029812u, 0x00029712u,
++	0x00026101u, 0x00024901u, 0x00007b01u, 0x00003912u, 0x00000000u, 0x0002ac12u, 0x00000000u, 0x00000000u,
++	0x00026101u, 0x00024901u, 0x00028201u, 0x00003c12u, 0x00000000u, 0x0002af12u, 0x80000032u, 0x0000e412u,
++	0x00007212u, 0x00007212u, 0x8000001au, 0x00003b12u, 0x8000001bu, 0x8000001cu, 0x0001f012u, 0x0001f012u,
++	0x00000000u, 0x00000000u, 0x8000001du, 0x00003a12u, 0x00000000u, 0x00000000u, 0x0001ec12u, 0x0001ec12u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u,
++	0x00000e12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x80000033u, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00008012u, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x80000034u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0002ea01u,
++};
++static const uint32_t x86Batch32F3Secondary[256] = {
++	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002db01u,
++	0x0000f201u, 0x0005c801u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x8000000cu, 0x0000b201u, 0x00000000u,
++	0x0001ea12u, 0x0001ea12u, 0x0001e812u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001e712u, 0x00000000u,
++	0x80000011u, 0x0001fe12u, 0x00000000u, 0x00000000u, 0x80000012u, 0x80000013u, 0x80000037u, 0x0001fe12u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00008712u, 0x80000038u, 0x00008d12u, 0x00008912u, 0x00000000u, 0x00000000u,
++	0x0005cb01u, 0x00027501u, 0x00026d01u, 0x00027001u, 0x0002d801u, 0x0002d901u, 0x00000000u, 0x0000d901u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00006512u, 0x00006012u, 0x00005212u, 0x00005112u, 0x00005612u, 0x00005e12u, 0x00005312u, 0x00005012u,
++	0x00006812u, 0x00006412u, 0x00006612u, 0x00006112u, 0x00005a12u, 0x00005912u, 0x00005b12u, 0x00005812u,
++	0x00000000u, 0x0002bc12u, 0x00028412u, 0x00026912u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00000c12u, 0x0001f612u, 0x00008812u, 0x00008b12u, 0x0002d212u, 0x00017012u, 0x00009b12u, 0x00016b12u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0001d512u,
++	0x00025813u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00017a12u, 0x0001d512u,
++	0x00010d05u, 0x00010a05u, 0x00010105u, 0x0000fe05u, 0x00010405u, 0x00010905u, 0x00010005u, 0x0000ff05u,
++	0x00011005u, 0x00010c05u, 0x00010e05u, 0x00010b05u, 0x00010805u, 0x00010505u, 0x00010705u, 0x00010605u,
++	0x00029e12u, 0x00029b12u, 0x00029412u, 0x00029112u, 0x00029512u, 0x00029a12u, 0x00029312u, 0x00029212u,
++	0x0002a112u, 0x00029d12u, 0x00029f12u, 0x00029c12u, 0x00029912u, 0x00029612u, 0x00029812u, 0x00029712u,
++	0x00026101u, 0x00024901u, 0x00007b01u, 0x00003912u, 0x00000000u, 0x0002ac12u, 0x00000000u, 0x00000000u,
++	0x00026101u, 0x00024901u, 0x00028201u, 0x00003c12u, 0x00000000u, 0x0002af12u, 0x8000003du, 0x0000e412u,
++	0x00007212u, 0x00007212u, 0x8000001au, 0x00003b12u, 0x8000001bu, 0x8000001cu, 0x0001f012u, 0x0001f012u,
++	0x00024c12u, 0x00000000u, 0x8000001du, 0x00003a12u, 0x0002e112u, 0x00016612u, 0x0001ec12u, 0x0001ec12u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u, 0x00003801u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x8000003au, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00007e12u, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
++	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0002ea01u,
++};
+ static const uint32_t x86BatchRegGroups[][16] = {
+ 	{ 0x00000813u, 0x00020013u, 0x00000613u, 0x00028c13u, 0x00001813u, 0x0002cb13u, 0x0005df13u, 0x00006913u, 0x00000813u, 0x00020013u, 0x00000613u, 0x00028c13u, 0x00001813u, 0x0002cb13u, 0x0005df13u, 0x00006913u },
+ 	{ 0x00000816u, 0x00020016u, 0x00000616u, 0x00028c16u, 0x00001816u, 0x0002cb16u, 0x0005df16u, 0x00006916u, 0x00000816u, 0x00020016u, 0x00000616u, 0x00028c16u, 0x00001816u, 0x0002cb16u, 0x0005df16u, 0x00006916u },
+@@ -442,5 +578,6 @@ static const uint32_t x86BatchRegGroups[][16] = {
+ 	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u },
+ 	{ 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x0001fe12u, 0x00000000u, 0x00027412u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u },
+ 	{ 0x0000d512u, 0x0000d312u, 0x00014712u, 0x0002c312u, 0x00025e12u, 0x0005e312u, 0x00004b12u, 0x00004712u, 0x00026b12u, 0x00026c12u, 0x0005c912u, 0x0005ca12u, 0x00025e12u, 0x0000e812u, 0x0002ed12u, 0x00000000u },
++	{ 0x0000d412u, 0x0000d212u, 0x00014712u, 0x0002c312u, 0x00025e12u, 0x00000000u, 0x00004b12u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00025e12u, 0x0000e712u, 0x0002ed12u, 0x00000000u },
+ };
+ #endif
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 85412678760b67527135477d685ff36d15aceb04..11b04c6e154c6d6a4b1c1597d14ff841ca0f53e7 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -936,6 +936,8 @@ def emit_batch_primary(suffix):
+         ("X86_BATCH_64_REXW_F2", 13, False, False),
+         ("X86_BATCH_64_F3", 3, False, False),
+         ("X86_BATCH_64_REXW_F3", 11, False, False),
++        ("X86_BATCH_32_F2", 4, False, False),
++        ("X86_BATCH_32_F3", 2, False, False),
+     )
+     groups, terminals, rows, _, _, _ = legacy_terminal_model(
+         suffix, public=True, contexts_to_project=contexts
+@@ -962,7 +964,8 @@ def emit_batch_primary(suffix):
+     group_bit = 1 << 31
+ 
+     def opcode_plans(context, secondary):
+-        legacy = context == "X86_TERMINAL_32"
++        legacy = context in ("X86_TERMINAL_32", "X86_TERMINAL_32_OPSIZE",
++                             "X86_BATCH_32_F2", "X86_BATCH_32_F3")
+         direct = []
+         index = next(i for i, row in enumerate(contexts) if row[0] == context)
+         has_opsize = contexts[index][3]
+@@ -1029,6 +1032,10 @@ def emit_batch_primary(suffix):
+         ("x86Batch64RexWF2Secondary", "X86_BATCH_64_REXW_F2", True),
+         ("x86Batch64F3Secondary", "X86_BATCH_64_F3", True),
+         ("x86Batch64RexWF3Secondary", "X86_BATCH_64_REXW_F3", True),
++        ("x86Batch32Secondary", "X86_TERMINAL_32", True),
++        ("x86Batch32OpSizeSecondary", "X86_TERMINAL_32_OPSIZE", True),
++        ("x86Batch32F2Secondary", "X86_BATCH_32_F2", True),
++        ("x86Batch32F3Secondary", "X86_BATCH_32_F3", True),
+     ):
+         direct = opcode_plans(context, secondary)
+         lines.append(f"static const uint32_t {name}[256] = {{")
