@@ -1,7 +1,7 @@
-name: Measure combined PE32 Intel and AT&T SSE2 output on four hosts
+name: Repeat PE32 Intel SSE2 text and detail with forty-one paired blocks
 on:
   push:
-    branches: [codex/i386-word-and-half-native]
+    branches: [codex/i386-word-and-half-amd-repeat]
 permissions:
   contents: read
 jobs:
@@ -13,7 +13,6 @@ jobs:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04, cc: clang, replica: 3 }
-          - { host: ubuntu-24.04, cc: clang, replica: 4 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -60,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-word-and-half-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-word-and-half-amd-repeat-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

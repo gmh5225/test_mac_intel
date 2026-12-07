@@ -245,8 +245,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         exact_openblas[name]=n
     save('openblas-records-exact',exact_openblas)
 
-    selected=('openblas-i386-core2','openblas-i386-nehalem','vlc-avcodec-avx2','vlc-avcodec-sse2','vlc-x264-sse2',
-              'vlc-x264-avx2','vlc-swscale-avx2','putty-32-0.85')
+    selected=('vlc-x264-sse2',)
     spans={name:spans[name] for name in selected}
     compare_source=w/'compare-intel.cpp'
     compare_source.write_text((r/'address-compare.cpp').read_text().replace('CS_OPT_SYNTAX_ATT','CS_OPT_SYNTAX_INTEL'))
@@ -258,10 +257,10 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         assert len(n)==2 and n[0]>=n[1]>0,name
         intel_exact[name]=n
     save('intel-exact',intel_exact)
-    for dialect in bins:
+    for dialect in ('intel',):
         fx=FixedProgram(w,dialect,save,tuple(spec))
         for name,(buf,index,bits) in spans.items():
-            for mode in ((0,1,2) if dialect=='intel' else (1,2)):
+            for mode in (1,2):
                 key=name+'/'+dialect+'/'+str(mode)
                 eligible=tuple(spec)
                 comps=[s+'/'+engine for s in eligible for engine in ('capstone','private')]+['iced']
@@ -279,13 +278,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 assert len({v[5] for k,v in once.items() if '/' in k})==1
                 n=max(1,math.ceil(7e6/min(v[0] for v in once.values())));truth={k:one(k,n)[2:] for k in labels};blocks=[]
                 rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
-                for _ in range(19):
+                for _ in range(41):
                     rng.shuffle(labels);block={}
                     for label in labels+labels[::-1]:
                         row=one(label,n);assert row[2:]==truth[label];slot=block.setdefault(label,[0,0]);slot[0]+=row[0];slot[1]+=row[1]
                     blocks.append(block)
                 times[key]=dict(inputs=once,repetitions=n,blocks=blocks);save('held-out-timings',times)
-    assert len(times)==40 and all(identity(frozen[k])==ids[k] for k in bins)
-    from public_samples import check_public
-    check_public(r,w,base,cases,save,isa)
+    assert len(times)==2 and all(identity(frozen[k])==ids[k] for k in bins)
     save('complete',dict(complete=True,isa=isa,source=spec,iced=m['iced_revision'],frozen=ids,rows=len(times),inputs=meta,per_function_boundaries=boundary['base']))
