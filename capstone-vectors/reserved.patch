@@ -1,0 +1,20 @@
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 4539b4aa68b069fe2400bf43f04ba94fc4b3edcd..b46d9038e3a01ef019b4fdb62487e62ab606265f 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -209,3 +209,15 @@ SECTIONS
+   }
+ }
+ INSERT AFTER .bss;
++
++/* Leave space for new writer CFI without moving the data load as an
++ * existing executable acquires another unwind record. */
++SECTIONS
++{
++  .cs_x86_cfi_reserve (READONLY) :
++  {
++    BYTE(0)
++    . = ALIGN(CONSTANT(COMMONPAGESIZE));
++  }
++}
++INSERT AFTER .eh_frame;
