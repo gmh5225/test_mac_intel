@@ -77,10 +77,13 @@ pub unsafe extern "C" fn iced_run(
             if state.mode != 0 {
                 state.text.clear();
                 if state.mode & 8 != 0 { state.fast.format(&instruction, &mut state.text); } else { state.formatter.format(&instruction, &mut state.text); }
-                result.values = result.values.wrapping_add(
+                let text_value = if state.mode & 16 != 0 {
+                    std::hint::black_box(state.text.as_bytes()).first().copied().unwrap_or(0) as u64
+                } else {
                     state.text.len() as u64
-                        + state.text.as_bytes().last().copied().unwrap_or(0) as u64,
-                );
+                        + state.text.as_bytes().last().copied().unwrap_or(0) as u64
+                };
+                result.values = result.values.wrapping_add(text_value);
             }
             if (state.mode & 7) >= 2 {
                 let info = state.factory.info(&instruction);

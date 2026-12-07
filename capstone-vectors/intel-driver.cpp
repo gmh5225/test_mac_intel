@@ -78,7 +78,7 @@ static void text_value(Result &r, const char *s) {
 }
 
 template<auto Next>
-static Result cs_span(const uint8_t *bytes,size_t count,csh handle,cs_insn *insn,uint64_t start_ip,unsigned mode) {
+static Result cs_span(const uint8_t *bytes,size_t count,csh handle,cs_insn *insn,uint64_t start_ip,unsigned mode,bool quick_consumer) {
   Result result;
   {
     const uint8_t *cursor = bytes;
@@ -97,7 +97,10 @@ static Result cs_span(const uint8_t *bytes,size_t count,csh handle,cs_insn *insn
       if (!insn->size)
         throw std::runtime_error("zero instruction length");
       result.values += insn->id;
-      if (mode) {
+      if (quick_consumer) {
+        asm volatile("" :: "r"(insn->mnemonic), "r"(insn->op_str) : "memory");
+        result.values += static_cast<unsigned char>(insn->mnemonic[0]);
+      } else if (mode) {
         text_value(result, insn->mnemonic);
         text_value(result, insn->op_str);
       }
@@ -177,7 +180,9 @@ static void add_result(Result &total,const Result &span,const Span &range) {
 int main(int argc,char **argv) {
   if(argc!=7) return 2;
   std::string engine=argv[1];
-  unsigned mode=std::stoul(argv[2]), reps=std::stoul(argv[3]);
+  unsigned raw_mode=std::stoul(argv[2]), reps=std::stoul(argv[3]);
+  unsigned mode=raw_mode & 15;
+  const bool quick_consumer = (raw_mode & 16) != 0;
   if (mode>4 || !reps) return 2;
   std::ifstream file(argv[4],std::ios::binary), table(argv[5]);
   std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(file), {}};
@@ -202,9 +207,9 @@ int main(int argc,char **argv) {
       Result all;
       for(unsigned i=0;i<n;++i) for(auto f:spans) {
         Result row;
-        if(engine=="capstone") row=cs_span<cs_disasm_iter>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
+        if(engine=="capstone") row=cs_span<cs_disasm_iter>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode,quick_consumer);
         else if(engine=="private" && !mode) row=batch_span<false,X86_scanNativeBatch>(bytes.data()+f.offset,f.size,handle,insn,f.ip);
-        else if(engine=="private") row=cs_span<X86_disasmIterText>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
+        else if(engine=="private") row=cs_span<X86_disasmIterText>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode,quick_consumer);
         add_result(all,row,f);
       }
       return all;

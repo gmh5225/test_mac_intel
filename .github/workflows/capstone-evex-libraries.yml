@@ -1,7 +1,7 @@
-name: Check combined AMD64 AT&T EVEX formatting and the released PE32 scanner
+name: Compare full consumer and equivalent output consumption for Capstone and iced
 on:
   push:
-    branches: [codex/native-amd64-att-evex-on-pe32-scan]
+    branches: [codex/i386-equivalent-consumer-native]
 permissions:
   contents: read
 jobs:
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 6df388a5c7c913585d710482afd1cf4f3f6662bc
+          ref: 019db967a91c4f0fe67475ca8f825eaccf61c143
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: b1cbd65983468bb26b75bc59061f6dae008d3d74
+          ref: e66a0539943074674ca62e6d9c98816d6041753a
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-amd64-att-evex-on-pe32-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: i386-equivalent-consumer-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

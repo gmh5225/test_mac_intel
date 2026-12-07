@@ -71,7 +71,7 @@ int main(int argc,char **argv) {
   if(argc!=7) return 2;
   std::string engine=argv[1];
   unsigned mode=std::stoul(argv[2]), reps=std::stoul(argv[3]);
-  if (mode>4 || !reps) return 2;
+  if ((mode & 15)>4 || !reps) return 2;
   std::ifstream file(argv[4],std::ios::binary), table(argv[5]);
   std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(file), {}};
   std::vector<Span> spans;
