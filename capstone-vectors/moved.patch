@@ -1,0 +1,48 @@
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 83f8946640271ef4b1aa456b3e383a6261f8f5bc..e2ea59f181cb8536600359da93073cee2cbb6e63 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -64,3 +64,19 @@ SECTIONS
+   }
+ }
+ INSERT AFTER .bss;
++
++/* Keep the two operand writers from moving the other decoders. */
++SECTIONS
++{
++  .cs_mips_mapping ALIGN(CONSTANT(COMMONPAGESIZE)) :
++  {
++    *libcapstone.a:MipsMapping.c.o(.text .text.*)
++    . = ALIGN(CONSTANT(COMMONPAGESIZE));
++  }
++  .cs_ppc_mapping ALIGN(CONSTANT(COMMONPAGESIZE)) :
++  {
++    *libcapstone.a:PPCMapping.c.o(.text .text.*)
++    . = ALIGN(CONSTANT(COMMONPAGESIZE));
++  }
++}
++INSERT BEFORE .text;
+diff --git a/arch/X86/X86PrinterAccessAArch64.ld b/arch/X86/X86PrinterAccessAArch64.ld
+index 85539e945c96d49e29f87191f0e22f1c1dd30ad2..ad0eba990e9953a016681424edd4ffae1e0fded6 100644
+--- a/arch/X86/X86PrinterAccessAArch64.ld
++++ b/arch/X86/X86PrinterAccessAArch64.ld
+@@ -26,3 +26,19 @@ SECTIONS
+   }
+ }
+ INSERT AFTER .eh_frame;
++
++/* Keep the two operand writers from moving the other decoders. */
++SECTIONS
++{
++  .cs_mips_mapping ALIGN(CONSTANT(COMMONPAGESIZE)) :
++  {
++    *libcapstone.a:MipsMapping.c.o(.text .text.*)
++    . = ALIGN(CONSTANT(COMMONPAGESIZE));
++  }
++  .cs_ppc_mapping ALIGN(CONSTANT(COMMONPAGESIZE)) :
++  {
++    *libcapstone.a:PPCMapping.c.o(.text .text.*)
++    . = ALIGN(CONSTANT(COMMONPAGESIZE));
++  }
++}
++INSERT BEFORE .text;
