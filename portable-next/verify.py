@@ -1,148 +1,72 @@
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import hashlib
 import json
 import os
 import platform
+import re
 import subprocess as sp
-import tempfile
 
 p = Path(__file__).resolve().parent
-root = p.parent
-src = root / "source"
-evidence = root / "evidence"
-evidence.mkdir(exist_ok=True)
-meta = json.loads((p / "source.json").read_bytes())
-isa = platform.machine()
-assert isa in ("aarch64", "x86_64")
-active = "arm" if isa == "aarch64" else "x86"
-sha = lambda b: hashlib.sha256(b).hexdigest()
-get = lambda *cmd: sp.check_output(cmd, text=True).strip()
-def run(*args):
-    sp.run(args, check=True)
-def save(name, value):
-    (evidence / (name + ".json")).write_text(json.dumps(value, indent=2) + "\n")
-assert get("git", "-C", src, "rev-parse", "HEAD") == meta["base"]["commit"]
-result = {}
-text = {}
-text_relocations = {}
-with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
-    w = Path(work)
-    build = w / "build"
-    (w / "CMakeLists.txt").write_text(
-        "cmake_minimum_required(VERSION 3.22)\nproject(layout_probe C CXX)\n"
-        "enable_testing()\n"
-        'add_subdirectory("' + str(src) + '" capstone)\n'
-        "add_executable(link_probe probe.c)\n"
-        "target_link_libraries(link_probe PRIVATE capstone_static m)\n"
-        "target_link_options(link_probe PRIVATE LINKER:--emit-relocs)\n"
-        'target_include_directories(link_probe PRIVATE "' + str(src) + '")\n' 
-    )
-    (w / "probe.c").write_bytes((p / "probe.c").read_bytes())
-    try:
-        for stage in ("base", "isolated", "arithmetic", "record"):
-            node = meta[stage]
-            run("git", "-C", src, "read-tree", "--reset", "-u", "HEAD")
-            patch = p / (stage + ".patch")
-            assert sha(patch.read_bytes()) == node["sha256"]
-            if patch.stat().st_size:
-                run("git", "-C", src, "apply", "--index", patch)
-            assert get("git", "-C", src, "write-tree") == node["tree"]
-            flags = ["-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=clang", "-DCMAKE_CXX_COMPILER=clang++",
-                     "-DCAPSTONE_BUILD_STATIC_LIBS=ON", "-DCAPSTONE_BUILD_SHARED_LIBS=OFF",
-                     "-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF", "-DCAPSTONE_BUILD_CSTOOL=OFF",
-                     "-DCAPSTONE_BUILD_LEGACY_TESTS=OFF", "-DCAPSTONE_BUILD_CSTEST=ON"]
-            flags += [f"-DCAPSTONE_{arch}_SUPPORT=ON" for arch in ("ARM", "AARCH64", "MIPS", "PPC", "X86", "RISCV")]
-            run("cmake", "-S", w, "-B", build, "-G", "Ninja", *flags)
-            run("cmake", "--build", build, "--parallel", "4", "--target", "link_probe", "x86_simple_output")
-            run("ctest", "--test-dir", build, "--no-tests=error", "--output-on-failure", "-R", "^unit_x86_simple_output$")
-            exe = build / "link_probe"
-            symbols = get("nm", "--defined-only", exe)
-            assert " X86_decodeATT32Record" in symbols and " __wrap_X86_option" in symbols
-            assert (" decodeATTExtra32" in symbols) == (active == "x86")
-            assert (" __wrap_X86_scanNativeBatch" in symbols) == (active == "x86")
-            assert (" X86_disasmIterATT64" in symbols) == (active == "x86")
-            loads = ["".join(line.split()[6:-1]) for line in get("readelf", "-lW", exe).splitlines()
-                     if line.strip().startswith("LOAD ")]
-            assert loads and not any("W" in f and "E" in f for f in loads)
-            library, = build.rglob("libcapstone.a")
-            access, = build.rglob("libcapstone_x86_printer_access.a")
-            rec = get(exe)
-            sections={}
-            payload = exe.read_bytes()
-            for line in get("objdump","-h",exe).splitlines():
-                columns=line.split()
-                if len(columns)<7 or columns[1] not in (".text",".rodata",".data.rel.ro"):
-                    continue
-                name=columns[1]
-                size, address, offset = (int(columns[i],16) for i in (2,3,5))
-                data = payload[offset:offset+size]
-                assert len(data) == size
-                sections[name] = dict(address=address,size=size,sha256=sha(data))
-                if isa == "x86_64" and name == ".text":
-                    text[stage] = data
-            if isa == "x86_64":
-                relocations = {}
-                within_text = False
-                for line in get("readelf","-Wr",exe).splitlines():
-                    if line.startswith("Relocation section "):
-                        within_text = line.startswith("Relocation section '.rela.text' ")
-                    elif within_text:
-                        cells = line.split()
-                        if len(cells)>=7 and cells[2].startswith("R_X86_64_"):
-                            location = int(cells[0],16)
-                            relocations[location] = dict(type=cells[2],target=int(cells[3],16),
-                                                         name=cells[4],addend=" ".join(cells[5:]))
-                assert relocations
-                text_relocations[stage] = relocations
-            objects={name:sha(sp.check_output(["ar","p",str(library),name])) for name in get("ar","t",library).splitlines()}
-            result[stage] = dict(executable=sha(exe.read_bytes()), archive=sha(library.read_bytes()),
-                                 access=sha(access.read_bytes()), output=rec, loads=loads,sections=sections,objects=objects)
-        assert len({z["output"] for z in result.values()})==1
-        if isa=="aarch64":
-            assert all(v==result["base"] for v in result.values())
-        else:
-            before,after = (result[tag]["sections"] for tag in ("isolated","record"))
-            assert all(before[n]==after[n] for n in (".rodata",".data.rel.ro"))
-            address = before[".text"]["address"]
-            assert address == after[".text"]["address"] and before[".text"]["size"] == after[".text"]["size"]
-            left, right = (text[tag] for tag in ("isolated","record"))
-            before_reloc,after_reloc = (text_relocations[tag] for tag in ("isolated","record"))
-            delta_bytes = {address+i for i,(a,b) in enumerate(zip(left,right)) if a!=b}
-            covered = set()
-            qualified_relocations = []
-            observed = []
-            for location,reloc in before_reloc.items():
-                word = set(range(location,location+4))
-                if not word & delta_bytes:
-                    continue
-                other = after_reloc.get(location)
-                observed.append(dict(address=hex(location),before=reloc,after=other))
-                if (other is None or reloc['name']!='__wrap_cs_option' or
-                    reloc['type'] not in ('R_X86_64_PC32','R_X86_64_PLT32') or
-                    any(reloc[k]!=other[k] for k in ('type','name','addend'))):
-                    continue
-                offset=location-address
-                a=int.from_bytes(left[offset:offset+4],'little',signed=True)
-                b=int.from_bytes(right[offset:offset+4],'little',signed=True)
-                assert b-a == other['target']-reloc['target']
-                covered |= word & delta_bytes
-                qualified_relocations.append(dict(address=hex(location),name=reloc['name'],
-                                                  target_before=hex(reloc['target']),
-                                                  target_after=hex(other['target']),bytes=len(word & delta_bytes)))
-            diagnostic=dict(complete=covered==delta_bytes,ordinary_bytes=len(delta_bytes),
-                            approved=qualified_relocations,observed=observed,
-                            unexpected=[hex(a) for a in sorted(delta_bytes-covered)[:50]])
-            save('relocation-proof',diagnostic)
-            assert diagnostic['complete'],diagnostic
-            previous=result["isolated"]["objects"]
-            changed=result["record"]["objects"]
-            assert previous.keys()==changed.keys()
-            assert {k for k in previous if previous[k]!=changed[k]}=={"X86ATTPlainEvexOutput.c.o"}
-            assert changed==result["arithmetic"]["objects"]
-            assert result["arithmetic"]["access"]==result["record"]["access"]
-        save("complete", dict(complete=True, isa=isa, source=meta, result=result, tests=1))
-    finally:
-        bytes_to_remove = sum(f.stat().st_size for f in w.rglob("*") if f.is_file())
-assert not w.exists()
-save("cleanup", dict(removed=True, bytes=bytes_to_remove))
+src = p.parent/'source'
+out = p.parent/'evidence'
+out.mkdir(exist_ok=True)
+read = lambda f: json.loads(f.read_bytes())
+get = lambda *a: sp.check_output(a,text=True).strip()
+run = lambda *a: sp.run(a,check=True)
+save = lambda name,x: (out/(name+'.json')).write_text(json.dumps(x,indent=2)+'\n')
+source = read(p/'source.json')
+assert get('git','-C',src,'rev-parse','HEAD')==source['base']['commit']
 
+def prepare():
+    fixtures = set()
+    paths = sorted((src/'tests/MC/PowerPC').glob('*.yaml')) + [src/'tests/details/ppc.yaml']
+    for f in paths:
+        txt=f.read_text()
+        matches=list(re.finditer(r'\bbytes:\s*\[([^\]]+)\]',txt))
+        for i,match in enumerate(matches):
+            trailer = txt[match.end():matches[i+1].start() if i+1<len(matches) else len(txt)]
+            cells = [x.strip() for x in match[1].split(',') if x.strip()]
+            data = bytes(int(x,0) for x in cells)
+            words = [data[k:k+4] for k in range(0,len(data)-3,4)]
+            if 'CS_MODE_LITTLE_ENDIAN' in trailer.split('expected:')[0]:
+                words = [word[::-1] for word in words]
+            fixtures.update(words)
+            fixtures.update(a+b for a,b in zip(words,words[1:]))
+    assert len(fixtures)>1000
+    return fixtures, len(paths)
+
+with TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as name:
+    work=Path(name)
+    fixtures,paths=prepare()
+    (work/'input.txt').write_text(''.join(x.hex()+'\n' for x in sorted(fixtures)))
+    for stage in ('base','entry'):
+        run('git','-C',src,'read-tree','--reset','-u','HEAD')
+        proof=source[stage]
+        patch=p/(stage+'.patch')
+        assert hashlib.sha256(patch.read_bytes()).hexdigest()==proof['sha256']
+        if patch.stat().st_size:
+            run('git','-C',src,'apply','--index',patch)
+        assert get('git','-C',src,'write-tree')==proof['tree']
+        build=work/'build'
+        run('cmake','-S',src,'-B',build,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release',
+             '-DCMAKE_C_COMPILER=clang','-DCMAKE_CXX_COMPILER=clang++',
+             '-DCMAKE_POSITION_INDEPENDENT_CODE=ON',
+             '-DCAPSTONE_BUILD_STATIC_LIBS=ON','-DCAPSTONE_BUILD_SHARED_LIBS=OFF',
+             '-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF','-DCAPSTONE_PPC_SUPPORT=ON',
+             '-DCAPSTONE_BUILD_LEGACY_TESTS=OFF','-DCAPSTONE_BUILD_CSTOOL=OFF','-DCAPSTONE_BUILD_CSTEST=OFF')
+        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
+        lib,=build.rglob('libcapstone.a')
+        run('clang','-shared','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',work/(stage+'.so'))
+    exe=work/'pair'
+    run('clang++','-O2','-std=c++17','-I',src/'include',p/'pairs.cpp','-ldl','-o',exe)
+    results={}
+    for line in get(exe,work/'base.so',work/'entry.so',work/'input.txt').splitlines():
+        mode,attempted,accepted=map(int,line.split())
+        assert attempted==len(fixtures)*12 and accepted>0 and mode not in results
+        results[mode]=[attempted,accepted]
+    assert len(results)==20
+    save('modes',dict(isa=platform.machine(),source=source,paths=paths,cases=len(fixtures),modes=results))
+    removed=sum(x.stat().st_size for x in work.rglob('*') if x.is_file())
+assert not work.exists()
+save('cleanup',dict(removed=True,bytes=removed))
