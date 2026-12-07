@@ -1,0 +1,67 @@
+diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
+index 6bc0947fd4084d3560e3890eb08185543e9186d2..8c6856fbefe2ddfec54209cb4a5902460652290e 100644
+--- a/arch/X86/X86ATT32Record.h
++++ b/arch/X86/X86ATT32Record.h
+@@ -265,7 +265,12 @@ uncommon_form:
+ 	}
+ #endif
+ fallback: {
++#ifdef __x86_64__
++	__attribute__((musttail)) return decodeATT32VzeroMiss(
++		handle, code, size, insn, length, request);
++#else
+ 	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
++#endif
+ }
+ }
+ #undef X86_ATT32_ADDRESS_BASE
+diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
+index 34a8b564df1bbed8d9d951bb38f68c5ab24cf59c..560c68233abe624ff4f38cdbb86619f4af9d57e9 100644
+--- a/arch/X86/X86PrinterAccess.c
++++ b/arch/X86/X86PrinterAccess.c
+@@ -539,6 +539,31 @@ fallback: {
+ }
+ }
+ 
++#ifdef __x86_64__
++#include "X86VzeroOutput.h"
++
++/* VZERO has no ModR/M, so the ordinary record has already declined it.
++ * Keep the checks for this three-byte encoding off both SIMD hot paths. */
++static CS_PRESERVE_MOST __attribute__((noinline, section(".cs_x86_att32_vzero_text")))
++bool decodeATT32VzeroMiss(cs_struct *handle, const uint8_t *code, size_t size,
++			cs_insn *insn, uint16_t *length, cs_record_request request)
++{
++	if (size >= 3 && code && code[0] == 0xc5 && code[2] == 0x77 &&
++	    (code[1] & 0xfb) == 0xf8 &&
++	    !request && !handle->no_text && handle->mode == CS_MODE_32 &&
++	    !handle->mnem_list && !handle->doing_mem &&
++	    handle->disasm == X86_getInstruction && handle->insn_id == X86_get_insn_id &&
++	    handle->post_printer == X86_postprinter && cs_vsnprintf == cs_default_vsnprintf &&
++	    (handle->printer == X86_printATT32Vector || handle->printer == X86_ATT_printInst) &&
++	    (!insn->detail || (handle->detail_opt & CS_OPT_ON))) {
++		X86_writeVzeroRecord(handle, code, insn, length, false);
++		return true;
++	}
++	__attribute__((musttail)) return cs_decode_full_insn(
++		handle, code, size, insn, length, request);
++}
++#endif
++
+ #ifdef __x86_64__
+ static bool writeATT32Vex2Codec(cs_struct *handle, const uint8_t *code,
+ 			      size_t size, cs_insn *insn, uint16_t *length);
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 1a7a5f8d142e5cc084523b5a79597f9afee295db..2d0dd791fa4078878680693d6d007ed79b1718c6 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -193,5 +193,9 @@ SECTIONS
+     *(.cs_x86_att32_plain_memory_text)
+     *(.cs_x86_att32_plain_memory_rodata)
+   }
++  .cs_x86_att32_vzero :
++  {
++    *(.cs_x86_att32_vzero_text)
++  }
+ }
+ INSERT AFTER .bss;
