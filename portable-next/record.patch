@@ -1,3 +1,174 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 64395961f53f04e1b8f449c632de23461a65d661..9077c575febca6c0c51eebc5a9a05d54e91d480d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -189,6 +189,14 @@ elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV")
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_NUMBER>")
+         endif()
+     endif()
++    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
++       AND NOT CAPSTONE_BUILD_DIET AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
++       AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
++       AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
++       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++        set_property(SOURCE arch/RISCV/RISCVMapping.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_RISCV_REUSE_OPERAND_ROW>")
++    endif()
+     # Linux x86-64 retains its inlined initialization for MIPS text throughput.
+     if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_SIZEOF_VOID_P EQUAL 8
+        AND (CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR
+@@ -1392,6 +1400,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+ 
+         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++            target_sources(capstone_x86_printer_access PRIVATE
++                "$<$<CONFIG:Release>:arch/ARM/ARMDetailInit.c>")
++            target_link_options(capstone_static INTERFACE
++                "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_option>>")
+             set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
+             target_sources(capstone_x86_native PRIVATE
+diff --git a/arch/ARM/ARMDecodeMapped.h b/arch/ARM/ARMDecodeMapped.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..59f26c7c42f78c5f9a80caf6e1976b93727524d7
+--- /dev/null
++++ b/arch/ARM/ARMDecodeMapped.h
+@@ -0,0 +1,24 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_ARM_DECODE_MAPPED_H
++#define CS_ARM_DECODE_MAPPED_H
++
++#include "ARMLinkage.h"
++#include "ARMMapping.h"
++
++static inline bool
++ARM_decodeMappedInstruction(csh handle, const uint8_t *code, size_t code_len,
++			    MCInst *instr, uint16_t *size, uint64_t address,
++			    void *info)
++{
++	DecodeStatus Result = ARM_LLVM_getInstruction(
++		handle, code, code_len, instr, size, address, info);
++	ARM_set_instr_map_data(instr);
++	if (Result == MCDisassembler_SoftFail) {
++		MCInst_setSoftFail(instr);
++	}
++	return Result != MCDisassembler_Fail;
++}
++
++#endif
+diff --git a/arch/ARM/ARMDetailInit.c b/arch/ARM/ARMDetailInit.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..f96b72612b51afe490e4df4422396b51d287c7ab
+--- /dev/null
++++ b/arch/ARM/ARMDetailInit.c
+@@ -0,0 +1,36 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#pragma clang section text = ".cs_arm_detail_init_text" rodata = ".cs_arm_detail_init_rodata"
++
++#include "ARMDecodeMapped.h"
++
++cs_err CAPSTONE_API __real_cs_option(csh, cs_opt_type, size_t);
++
++static bool ARM_getInstructionDetail(csh handle, const uint8_t *code, size_t code_len,
++				     MCInst *instr, uint16_t *size, uint64_t address,
++				     void *info)
++{
++	if (detail_is_set(instr)) {
++		cs_detail *detail = get_detail(instr);
++		memset(detail, 0, offsetof(cs_detail, arm) + sizeof(cs_arm));
++		detail->arm.cc = ARMCC_UNDEF;
++		detail->arm.vcc = ARMVCC_None;
++		for (size_t i = 0; i < ARR_SIZE(detail->arm.operands); ++i)
++			ARM_setInvalidLaneIndices(&detail->arm.operands[i]);
++	}
++	return ARM_decodeMappedInstruction(handle, code, code_len, instr, size, address, info);
++}
++
++CAPSTONE_INTERNAL cs_err CAPSTONE_API
++__wrap_cs_option(csh handle, cs_opt_type type, size_t value)
++{
++	cs_err err = __real_cs_option(handle, type, value);
++	if (err == CS_ERR_OK && type == CS_OPT_DETAIL) {
++		cs_struct *ud = (cs_struct *)(uintptr_t)handle;
++		if (ud->arch == CS_ARCH_ARM &&
++		    (ud->disasm == ARM_getInstruction || ud->disasm == ARM_getInstructionDetail))
++			ud->disasm = ud->detail_opt ? ARM_getInstructionDetail : ARM_getInstruction;
++	}
++	return err;
++}
+diff --git a/arch/ARM/ARMMapping.c b/arch/ARM/ARMMapping.c
+index ce60741e00745847840b507e18459067c580594c..4882decf39a9d2d6cde52a79f66bb311e7571a76 100644
+--- a/arch/ARM/ARMMapping.c
++++ b/arch/ARM/ARMMapping.c
+@@ -22,6 +22,7 @@
+ #include "ARMLinkage.h"
+ #include "ARMInstPrinter.h"
+ #include "ARMMapping.h"
++#include "ARMDecodeMapped.h"
+ 
+ #ifdef CAPSTONE_DIET
+ #include "ARMGenCSMappingInsnOpDiet.inc"
+@@ -902,13 +903,7 @@ bool ARM_getInstruction(csh handle, const uint8_t *code, size_t code_len,
+ 	}
+ #endif
+ 	ARM_init_cs_detail(instr);
+-	DecodeStatus Result = ARM_LLVM_getInstruction(
+-		handle, code, code_len, instr, size, address, info);
+-	ARM_set_instr_map_data(instr);
+-	if (Result == MCDisassembler_SoftFail) {
+-		MCInst_setSoftFail(instr);
+-	}
+-	return Result != MCDisassembler_Fail;
++	return ARM_decodeMappedInstruction(handle, code, code_len, instr, size, address, info);
+ }
+ 
+ #define GET_REGINFO_MC_DESC
+@@ -1047,8 +1042,7 @@ static inline void ARM_set_op_defaults(cs_arm_op *op)
+ #ifndef ARM_INIT_CLEARED_OPERANDS
+ 	op->type = ARM_OP_INVALID;
+ #endif
+-	op->vector_index = -1;
+-	op->neon_lane = -1;
++	ARM_setInvalidLaneIndices(op);
+ }
+ 
+ void ARM_setup_op(cs_arm_op *op)
+diff --git a/arch/ARM/ARMMapping.h b/arch/ARM/ARMMapping.h
+index fa312bbcb87e51c8891cd0d7acd879a5bb45932c..cc6709055e814b9356d4fbcdf594e2cdda0990b8 100644
+--- a/arch/ARM/ARMMapping.h
++++ b/arch/ARM/ARMMapping.h
+@@ -185,6 +185,13 @@ void ARM_set_detail_op_neon_lane(MCInst *MI, unsigned OpNum);
+ 
+ void ARM_check_updates_flags(MCInst *MI);
+ 
++/* The enclosing detail or the individual operand has already been cleared. */
++static inline void ARM_setInvalidLaneIndices(cs_arm_op *op)
++{
++	op->vector_index = -1;
++	op->neon_lane = -1;
++}
++
+ void ARM_setup_op(cs_arm_op *op);
+ void ARM_add_vector_data(MCInst *MI, arm_vectordata_type data_type);
+ void ARM_add_vector_size(MCInst *MI, unsigned size);
+diff --git a/arch/RISCV/RISCVMapping.c b/arch/RISCV/RISCVMapping.c
+index 5dd2f883507135c8bb89ca94d436587dab18a58b..b6df68d65ef211dd3d393d127c41027454711d1b 100644
+--- a/arch/RISCV/RISCVMapping.c
++++ b/arch/RISCV/RISCVMapping.c
+@@ -145,7 +145,8 @@ void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
+ 		return;
+ 	}
+ 	cs_riscv_op *op = RISCV_get_detail_op_at(MI, OpNum);
+-#if defined(CAPSTONE_RISCV_ONLY) && !defined(CAPSTONE_DIET)
++#if (defined(CAPSTONE_RISCV_ONLY) || defined(CAPSTONE_RISCV_REUSE_OPERAND_ROW)) && \
++	!defined(CAPSTONE_DIET)
+ 	/* Type and access come from one generated operand. Only a tied
+ 	 * operand can change the access recorded in that entry. */
+ 	const mapping_op *mapped = map_indexed_operand(MI, OpNum);
 diff --git a/arch/X86/X86ATT64OutputPlan.h b/arch/X86/X86ATT64OutputPlan.h
 index 63bea4d06caf078573845b3a2261d8202ae33efb..d19c2602b356d8cedc49df8d69bc51a904dcb3f6 100644
 --- a/arch/X86/X86ATT64OutputPlan.h
@@ -267,10 +438,10 @@ index 50ccdfbeea39720038e5f2f52b1bde74c11e27eb..89d246c1c40abef77b8defb5691a59db
  #define CS_DECODE_TRY_OUTPUT tryATT64Output
 diff --git a/arch/X86/X86ATTVexTransfer.h b/arch/X86/X86ATTVexTransfer.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..22d70fbdfcec34bab93176b6d978a934ff645ff5
+index 0000000000000000000000000000000000000000..e0b893a956be904d046399f2cab15e81d05e13c1
 --- /dev/null
 +++ b/arch/X86/X86ATTVexTransfer.h
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,197 @@
 +/* Capstone Disassembly Engine */
 +/* SPDX-License-Identifier: BSD-3-Clause */
 +
@@ -288,7 +459,7 @@ index 0000000000000000000000000000000000000000..22d70fbdfcec34bab93176b6d978a934
 +			      uint16_t *length, unsigned prefix, unsigned flags,
 +			      unsigned modrm, unsigned rxb,
 +			      const struct VectorOutputRow *row, bool store,
-+			      bool fma)
++			      bool three_operands, uint8_t memory_size)
 +{
 +	const unsigned mod = modrm >> 6, rm = modrm & 7;
 +	const unsigned number = ((modrm >> 3) & 7) | ((rxb & 4) << 1);
@@ -334,7 +505,7 @@ index 0000000000000000000000000000000000000000..22d70fbdfcec34bab93176b6d978a934
 +		memcpy(out, ", ", 2);
 +		out[2] = '%';
 +		out += 3;
-+		if (fma) {
++		if (three_operands) {
 +			out = writeVectorRegister(out, ll, vvvv);
 +			memcpy(out, ", ", 2);
 +			out[2] = '%';
@@ -357,25 +528,25 @@ index 0000000000000000000000000000000000000000..22d70fbdfcec34bab93176b6d978a934
 +			x86->encoding.disp_offset = (uint8_t)offset;
 +			x86->encoding.disp_size = (uint8_t)disp_size;
 +		}
-+		x86->op_count = (uint8_t)(2 + fma);
++		x86->op_count = (uint8_t)(2 + three_operands);
 +		const uint8_t width = (uint8_t)(16u << ll);
 +		const x86_reg vector_base = ll ? X86_REG_YMM0 : X86_REG_XMM0;
-+		if (fma) {
++		if (three_operands) {
 +			cs_x86_op *src = &x86->operands[1];
 +			src->type = X86_OP_REG;
 +			src->reg = (x86_reg)(vector_base + vvvv);
 +			src->size = width;
 +			src->access = (cs_ac_type)row->access[1];
 +		}
-+		cs_x86_op *reg = &x86->operands[!store + fma];
++		cs_x86_op *reg = &x86->operands[!store + three_operands];
 +		reg->type = X86_OP_REG;
 +		reg->reg = (x86_reg)(vector_base + number);
 +		reg->size = width;
-+		reg->access = (cs_ac_type)row->access[fma ? 0 : !store];
++		reg->access = (cs_ac_type)row->access[three_operands ? 0 : !store];
 +		cs_x86_op *memory = &x86->operands[store];
 +		memory->type = X86_OP_MEM;
-+		memory->size = width;
-+		memory->access = (cs_ac_type)row->access[fma ? 2 : store];
++		memory->size = memory_size;
++		memory->access = (cs_ac_type)row->access[three_operands ? 2 : store];
 +		memory->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
 +		memory->mem.index = index ? (x86_reg)index->reg :
 +					    X86_REG_INVALID;
@@ -389,6 +560,17 @@ index 0000000000000000000000000000000000000000..22d70fbdfcec34bab93176b6d978a934
 +		}
 +	}
 +	return true;
++}
++
++/* These 0F operations use a full-width memory source. Conversions and
++ * other forms whose memory width differs from the vector remain generic. */
++static inline bool X86_isPackedVexMemoryOpcode(unsigned opcode)
++{
++	return (opcode >= 0x54 && opcode <= 0x59) ||
++	       (opcode >= 0x5c && opcode <= 0x5f) ||
++	       opcode == 0xd4 || opcode == 0xdb || opcode == 0xdf ||
++	       opcode == 0xeb || opcode == 0xef ||
++	       (opcode >= 0xf8 && opcode <= 0xfe);
 +}
 +
 +/* The prefix, register-vs-memory choice and instruction extent are checked
@@ -407,28 +589,48 @@ index 0000000000000000000000000000000000000000..22d70fbdfcec34bab93176b6d978a934
 +	const unsigned width = (flags >> 2) & 1;
 +	const unsigned w = !short_prefix && (flags & 0x80);
 +	const unsigned opcode = code[prefix];
-+	if (modrm < 0xc0 && map == 1) {
++	const bool memory = modrm < 0xc0;
++	if (memory && map == 1) {
 +		const unsigned transfer = att_vex_transfer_plans[opcode][flags & 3];
-+		if (!transfer || (flags & 0x78) != 0x78 || w)
-+			return false;
-+		const bool store = transfer & 1;
-+		return writeATTVexMemory(code, size, insn, length, prefix, flags,
-+					modrm, rxb, &att_vex_transfer_rows[transfer >> 1][store][width],
-+					store, false);
++		if (transfer) {
++			const unsigned scalar_bytes = (transfer >> 5) * 4;
++			if ((flags & 0x78) != 0x78 || w || (scalar_bytes && width))
++				return false;
++			const bool store = transfer & 1;
++			const unsigned form = (transfer >> 1) & 15;
++			return writeATTVexMemory(code, size, insn, length, prefix, flags,
++						 modrm, rxb, &att_vex_transfer_rows[form][store][width],
++						 store, false, (uint8_t)(scalar_bytes ? scalar_bytes : 16u << width));
++		}
 +	}
-+	if (map < 1 || map > 3 || (flags & 3) != 1)
++	/* These transfers have only a destination and a memory source. */
++	const unsigned pp = flags & 3;
++	if (memory && ((map == 2 && pp == 1 && (opcode & 0xfe) == 0x18) ||
++		      (map == 1 && pp == 3 && opcode == 0x12))) {
++		const unsigned kind = map == 1 ? 2 : opcode & 1;
++		const struct VectorOutputRow *row = &att_vex_broadcast_memory[kind][width];
++		if (w || (flags & 0x78) != 0x78 || !row->id)
++			return false;
++		const uint8_t memory_size = kind == 0 ? 4 : kind == 2 && width ? 32 : 8;
++		return writeATTVexMemory(code, size, insn, length, prefix, flags,
++					 modrm, rxb, row, false, false, memory_size);
++	}
++	if (map < 1 || map > 3 || pp != 1)
 +		return false;
-+	if (modrm < 0xc0 && (map != 2 ||
-+	    (opcode != 0x98 && opcode != 0xa8 && opcode != 0xb8)))
-+		return false;
++	if (memory) {
++		const bool fused = map == 2 &&
++				   (opcode == 0x98 || opcode == 0xa8 || opcode == 0xb8);
++		if (!fused && !(map == 1 && X86_isPackedVexMemoryOpcode(opcode)))
++			return false;
++	}
 +	const unsigned plan = vex_register_plans[map - 1][code[prefix]];
 +	const unsigned index = vex_register_widths[plan][2 * w + width];
 +	const struct VectorOutputRow *row = &vex_register_rows[index];
 +	if (!index || size < prefix + 2 + row->immediate)
 +		return false;
-+	if (modrm < 0xc0)
++	if (memory)
 +		return writeATTVexMemory(code, size, insn, length, prefix, flags,
-+					modrm, rxb, row, false, true);
++					modrm, rxb, row, false, true, (uint8_t)(16u << width));
 +	const unsigned regs[] = { ((modrm >> 3) & 7) | ((rxb & 4) << 1),
 +				  (~flags >> 3) & 15,
 +				  (modrm & 7) | ((rxb & 1) << 3) };
@@ -584,10 +786,10 @@ index 89d8da17782b73c4fffbe371ca4fb31509aa9431..e0079f1eb8fc734a5a0e0e5604bdfca5
  		[0xeb] = 0x0c27,
 diff --git a/arch/X86/X86GenATTVexTransfers.inc b/arch/X86/X86GenATTVexTransfers.inc
 new file mode 100644
-index 0000000000000000000000000000000000000000..d22b8aa65865799cff4791db7a4a165a8460d01c
+index 0000000000000000000000000000000000000000..ac4e10fa7a3544a4a583636d8e34a2cc017af835
 --- /dev/null
 +++ b/arch/X86/X86GenATTVexTransfers.inc
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,108 @@
 +/* Generated by x86_vector_output.cpp --att-vex-transfers. */
 +static const struct VectorOutputRow att_vex_transfer_rows[][2][2] = {
 +	{ { { 0 } } },
@@ -651,15 +853,50 @@ index 0000000000000000000000000000000000000000..d22b8aa65865799cff4791db7a4a165a
 +			{ X86_INS_VMOVDQU, "vmovdqu", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
 +		},
 +	},
++	{
++		{
++			{ X86_INS_VMOVSS, "vmovss", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
++			{ 0 },
++		},
++		{
++			{ X86_INS_VMOVSS, "vmovss", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
++			{ 0 },
++		},
++	},
++	{
++		{
++			{ X86_INS_VMOVSD, "vmovsd", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
++			{ 0 },
++		},
++		{
++			{ X86_INS_VMOVSD, "vmovsd", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
++			{ 0 },
++		},
++	},
 +};
 +
 +static const uint8_t att_vex_transfer_plans[256][4] = {
-+	[0x10] = { 2, 4, 0, 0 },
-+	[0x11] = { 3, 5, 0, 0 },
++	[0x10] = { 2, 4, 46, 80 },
++	[0x11] = { 3, 5, 47, 81 },
 +	[0x28] = { 6, 8, 0, 0 },
 +	[0x29] = { 7, 9, 0, 0 },
 +	[0x6f] = { 0, 10, 12, 0 },
 +	[0x7f] = { 0, 11, 13, 0 },
++};
++
++static const struct VectorOutputRow att_vex_broadcast_memory[][2] = {
++	{
++		{ X86_INS_VBROADCASTSS, "vbroadcastss", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
++		{ X86_INS_VBROADCASTSS, "vbroadcastss", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
++	},
++	{
++		{ 0 },
++		{ X86_INS_VBROADCASTSD, "vbroadcastsd", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
++	},
++	{
++		{ X86_INS_VMOVDDUP, "vmovddup", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
++		{ X86_INS_VMOVDDUP, "vmovddup", 1, { 132, 0, 0, 0 }, { 1, 2, 0, 0 }, 0 },
++	},
 +};
 diff --git a/arch/X86/X86GenEvexMemoryOutput.inc b/arch/X86/X86GenEvexMemoryOutput.inc
 index 225399ae45e6896ff48db0e814319f0056217355..47a91e64d64c0bc3c720f7e9c081b9324441f4df 100644
@@ -744,15 +981,21 @@ index 93af7eefb8be4efc5ff072a04cc7f956ad1e1785..c3a07ec8c4cf0632a5ffa55c50d61d80
  	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
  				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index 83f8946640271ef4b1aa456b3e383a6261f8f5bc..35c8cb1cc3d95f132129d1b7dd05884c5e1a08f0 100644
+index 83f8946640271ef4b1aa456b3e383a6261f8f5bc..30450d791fdca956a2bdc30f05d6c3c65422acc1 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -61,6 +61,8 @@ SECTIONS
+@@ -61,6 +61,14 @@ SECTIONS
    {
      *(.cs_x86_att_evex_text)
      *(.cs_x86_att_evex_rodata)
 +    *(.cs_x86_att_simd_text)
 +    *(.cs_x86_att_simd_rodata)
++  }
++  .cs_arm_detail_init :
++  {
++    *(.cs_arm_detail_init_text)
++    *(.cs_arm_detail_init_rodata)
++    *ARMDetailInit.c.o(.rodata .rodata.*)
    }
  }
  INSERT AFTER .bss;
@@ -769,21 +1012,74 @@ index e56829d3de3a93e3542b737679ad760fdf729be9..b61daacd9c9c9aaaedf76b7549a220e9
  	for (unsigned rex = 0x40; rex < 0x50; ++rex)
  		plans[0][rex] = X86_ATT64_REX;
 diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
-index e306553bdf448f4f008fd746fdae142660c16c01..c779bf68e9c8037ddad2a3ef02f03e9982c16b56 100644
+index e306553bdf448f4f008fd746fdae142660c16c01..7d1a85a36f8cd5d633107713fbf9ff3b37fea392 100644
 --- a/suite/synctools/x86_vector_output.cpp
 +++ b/suite/synctools/x86_vector_output.cpp
-@@ -1605,6 +1605,124 @@ void emit_evex_scan(Decoder &decoder, const std::map<unsigned, WidthRows> &ids)
+@@ -1605,6 +1605,183 @@ void emit_evex_scan(Decoder &decoder, const std::map<unsigned, WidthRows> &ids)
  	std::puts("static const uint8_t evex_transfer_lengths[32]\n\tX86_EVEX_SECTION(X86_EVEX_TRANSFER_RODATA) = {\n\t6, 6, 6, 6, 0, 10, 6, 6,\n\t7, 7, 7, 7, 8, 7, 7, 7,\n\t10, 10, 10, 10, 11, 10, 10, 10,\n\t6, 6, 6, 6, 6, 6, 6, 6,\n};");
  }
  
++void emit_att_vex_broadcast_memory(Decoder &decoder)
++{
++	if (cs_option(decoder.handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT))
++		throw std::runtime_error("cannot select AT&T syntax");
++	constexpr unsigned maps[] = { 2, 2, 1 };
++	constexpr unsigned pp[] = { 1, 1, 3 };
++	constexpr unsigned opcodes[] = { 0x18, 0x19, 0x12 };
++	constexpr unsigned mem_width[][2] = { { 4, 4 }, { 0, 8 }, { 8, 32 } };
++	std::puts("static const struct VectorOutputRow att_vex_broadcast_memory[][2] = {");
++	for (unsigned form = 0; form < 3; ++form) {
++		std::puts("\t{");
++		for (unsigned ll = 0; ll < 2; ++ll) {
++			if (!mem_width[form][ll]) {
++				std::puts("\t\t{ 0 },");
++				continue;
++			}
++			std::string row;
++			for (unsigned ext = 0; ext < 8; ++ext) {
++				for (unsigned reg = 0; reg < 8; ++reg) {
++					const uint8_t bytes[] = { 0xc4, uint8_t((0xe0 | maps[form]) ^ (ext << 5)),
++						uint8_t(0x78 | (ll << 2) | pp[form]), uint8_t(opcodes[form]),
++						uint8_t((reg << 3) | 3) };
++					const unsigned id = decoder.decode(bytes, sizeof(bytes));
++					const auto &insn = *decoder.insn;
++					const auto &d = *insn.detail;
++					const auto &x = d.x86;
++					const unsigned vector = (ll ? X86_REG_YMM0 : X86_REG_XMM0) + reg + ((ext & 4) << 1);
++					if (!id || x.op_count != 2 || x.operands[0].type != X86_OP_MEM ||
++					    x.operands[0].size != mem_width[form][ll] || x.operands[1].type != X86_OP_REG ||
++					    x.operands[1].size != (16u << ll) || x.operands[1].reg != vector ||
++					    d.groups_count > 4 || d.regs_read_count || d.regs_write_count || x.eflags ||
++					    insn.illegal || insn.is_alias || insn.usesAliasDetails)
++						throw std::runtime_error("unexpected VEX broadcast memory record");
++					Bytes4 groups{}, access{};
++					std::copy_n(d.groups, d.groups_count, groups.begin());
++					access[0] = x.operands[0].access;
++					access[1] = x.operands[1].access;
++					const std::string shape = "{ " + decoder.symbol(id) + ", \"" + insn.mnemonic +
++						"\", " + std::to_string(d.groups_count) + ", " + fields(groups) +
++						", " + fields(access) + ", 0 }";
++					if (!row.empty() && row != shape)
++						throw std::runtime_error("inconsistent VEX broadcast operand effects");
++					row = shape;
++				}
++			}
++			std::printf("\t\t%s,\n", row.c_str());
++		}
++		std::puts("\t},");
++	}
++	std::puts("};");
++}
++
 +void emit_att_vex_transfers(Decoder &decoder)
 +{
 +	struct Transfer {
-+		uint8_t load, store, prefix;
++		uint8_t load, store, prefix, scalar_width;
 +	};
 +	constexpr Transfer transfers[] = {
-+		{ 0x10, 0x11, 0 }, { 0x10, 0x11, 1 }, { 0x28, 0x29, 0 },
-+		{ 0x28, 0x29, 1 }, { 0x6f, 0x7f, 1 }, { 0x6f, 0x7f, 2 },
++		{ 0x10, 0x11, 0, 0 }, { 0x10, 0x11, 1, 0 }, { 0x28, 0x29, 0, 0 },
++		{ 0x28, 0x29, 1, 0 }, { 0x6f, 0x7f, 1, 0 }, { 0x6f, 0x7f, 2, 0 },
++		{ 0x10, 0x11, 2, 4 }, { 0x10, 0x11, 3, 8 },
 +	};
 +	if (cs_option(decoder.handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT))
 +		throw std::runtime_error("cannot select AT&T syntax");
@@ -799,9 +1095,15 @@ index e306553bdf448f4f008fd746fdae142660c16c01..c779bf68e9c8037ddad2a3ef02f03e99
 +		for (unsigned store = 0; store < 2; ++store) {
 +			const unsigned opcode = store ? spec.store : spec.load;
 +			plans[opcode][spec.prefix] =
-+				uint8_t(((form + 1) << 1) | store);
++				// Bit 0 selects store. Bits 1–4 hold the record and the
++				// remaining bits encode the scalar width in units of four.
++				uint8_t(((spec.scalar_width / 4) << 5) | ((form + 1) << 1) | store);
 +			std::puts("\t\t{");
 +			for (unsigned ll = 0; ll < 2; ++ll) {
++				if (ll && spec.scalar_width) {
++					std::puts("\t\t\t{ 0 },");
++					continue;
++				}
 +				std::string row;
 +				for (unsigned ext = 0; ext < 8; ++ext) {
 +					for (unsigned field = 0; field < 8;
@@ -841,7 +1143,7 @@ index e306553bdf448f4f008fd746fdae142660c16c01..c779bf68e9c8037ddad2a3ef02f03e99
 +						    reg.reg != bank + number ||
 +						    mem.type != X86_OP_MEM ||
 +						    reg.size != (16u << ll) ||
-+						    mem.size != reg.size ||
++						    mem.size != (spec.scalar_width ? spec.scalar_width : reg.size) ||
 +						    detail.groups_count > 4 ||
 +						    detail.regs_read_count ||
 +						    detail.regs_write_count ||
@@ -897,7 +1199,7 @@ index e306553bdf448f4f008fd746fdae142660c16c01..c779bf68e9c8037ddad2a3ef02f03e99
  // Both directions of a two-operand transfer use the same mnemonic, register
  // bank and memory width. Keep access in public operand order for each direction.
  void emit_vex_sib_transfers(Decoder &decoder)
-@@ -1706,7 +1824,7 @@ void emit_evex_memory(Decoder &decoder)
+@@ -1706,7 +1883,7 @@ void emit_evex_memory(Decoder &decoder)
  		prefix_index[form.pair + 1][key] = i + 1;
  	}
  	std::puts(
@@ -906,7 +1208,7 @@ index e306553bdf448f4f008fd746fdae142660c16c01..c779bf68e9c8037ddad2a3ef02f03e99
  	for (unsigned i = 0; i < opcode_index.size(); i += 16) {
  		std::printf("\t");
  		for (unsigned j = 0; j < 16; ++j)
-@@ -1714,7 +1832,7 @@ void emit_evex_memory(Decoder &decoder)
+@@ -1714,7 +1891,7 @@ void emit_evex_memory(Decoder &decoder)
  		std::putchar('\n');
  	}
  	std::puts(
@@ -915,7 +1217,7 @@ index e306553bdf448f4f008fd746fdae142660c16c01..c779bf68e9c8037ddad2a3ef02f03e99
  	for (const auto &prefixes : prefix_index) {
  		std::printf("\t{");
  		for (auto plan : prefixes)
-@@ -1723,7 +1841,7 @@ void emit_evex_memory(Decoder &decoder)
+@@ -1723,7 +1900,7 @@ void emit_evex_memory(Decoder &decoder)
  	}
  	std::puts("};");
  	std::puts(
@@ -924,7 +1226,7 @@ index e306553bdf448f4f008fd746fdae142660c16c01..c779bf68e9c8037ddad2a3ef02f03e99
  	for (const auto &form : forms) {
  		std::puts("\t{");
  		for (unsigned store = 0; store < 2; ++store) {
-@@ -2848,13 +2966,16 @@ void emit_output(Decoder &decoder, bool scan_only)
+@@ -2848,13 +3025,16 @@ void emit_output(Decoder &decoder, bool scan_only)
  	}
  	std::puts("\tdefault: return NULL;\n\t}\n}");
  	emit_vex_indexed(decoder);
@@ -941,19 +1243,21 @@ index e306553bdf448f4f008fd746fdae142660c16c01..c779bf68e9c8037ddad2a3ef02f03e99
  }
  }
  
-@@ -2917,6 +3038,11 @@ int main(int argc, char **argv)
+@@ -2917,6 +3097,13 @@ int main(int argc, char **argv)
  		emit_vex_sib_transfers(decoder);
  		return 0;
  	}
 +	if (argc == 2 && !std::strcmp(argv[1], "--att-vex-transfers")) {
 +		Decoder decoder;
 +		emit_att_vex_transfers(decoder);
++		std::puts("");
++		emit_att_vex_broadcast_memory(decoder);
 +		return 0;
 +	}
  	if (argc == 2 && !std::strcmp(argv[1], "--evex-memory")) {
  		Decoder decoder;
  		std::puts(
-@@ -2930,6 +3056,7 @@ int main(int argc, char **argv)
+@@ -2930,6 +3117,7 @@ int main(int argc, char **argv)
  			"usage: x86_vector_output [--vex-sib-transfers|--evex-scan|--evex-memory|--vex-register-immediates|--vex32-memory|--rounded-registers64|--evex-shifts|--plain-evex-registers|--legacy-register-immediates|--vex-base-memory|--evex-rip-memory|--legacy-map38-registers]");
  	Decoder decoder;
  	std::puts("/* Generated by suite/synctools/x86_vector_output.cpp. */");
@@ -962,7 +1266,7 @@ index e306553bdf448f4f008fd746fdae142660c16c01..c779bf68e9c8037ddad2a3ef02f03e99
  	if (!scan_only)
  		emit_vector_register_tokens(decoder);
 diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
-index da8204172e7603fa580bf6f695f000ce280e5b5a..cb954fc216a432eec48825ca7a84822f1defbee5 100644
+index da8204172e7603fa580bf6f695f000ce280e5b5a..f9a48e0b853d447e2bd6c5e51018c87a907da17c 100644
 --- a/tests/unit/x86_simple_output.c
 +++ b/tests/unit/x86_simple_output.c
 @@ -1851,7 +1851,7 @@ static bool check_att_records(cs_mode mode)
@@ -974,7 +1278,7 @@ index da8204172e7603fa580bf6f695f000ce280e5b5a..cb954fc216a432eec48825ca7a84822f
  	};
  	static const struct record_case cases32[] = {
  		{ 2, { 0x89, 0xe5 } }, /* MOVL register pair */
-@@ -1896,6 +1896,17 @@ static bool check_att_records(cs_mode mode)
+@@ -1896,6 +1896,20 @@ static bool check_att_records(cs_mode mode)
  		{ 6, { 0x62, 0xf1, 0x7d, 0x48, 0x6f, 0xc8 } }, /* VMOVDQA32 */
  		{ 6, { 0x62, 0x51, 0x7d, 0x40, 0xfe, 0xc1 } }, /* VPADDD with extended regs */
  		{ 7, { 0x62, 0xf3, 0x7d, 0x48, 0x25, 0xc1, 0x96 } }, /* VPTERNLOGD imm8 */
@@ -984,6 +1288,9 @@ index da8204172e7603fa580bf6f695f000ce280e5b5a..cb954fc216a432eec48825ca7a84822f
 +		{ 8, { 0x62, 0x51, 0x7c, 0x48, 0x11, 0x44, 0x24, 0x01 } }, /* EVEX extended vector and base */
 +		{ 10, { 0x62, 0xf1, 0x7c, 0x48, 0x10, 0x05, 0, 0, 0, 0x80 } }, /* EVEX RIP-relative disp32 */
 +		{ 8, { 0x62, 0xf1, 0x7c, 0x49, 0x11, 0x44, 0x24, 0x01 } }, /* Masked EVEX memory fallback */
++		{ 6, { 0xc4, 0xe2, 0x79, 0x18, 0x04, 0x50 } }, /* VBROADCASTSS with index */
++		{ 6, { 0xc5, 0xff, 0x12, 0x44, 0x24, 0x80 } }, /* VMOVDDUP with a YMM destination */
++		{ 5, { 0xc5, 0xfa, 0x10, 0x4d, 0x00 } }, /* VMOVSS with a scalar memory source */
 +		{ 4, { 0xc5, 0xed, 0xef, 0xd1 } }, /* VEX2 three registers */
 +		{ 5, { 0xc5, 0xfd, 0x70, 0xd3, 0xe4 } }, /* VEX2 register and control byte */
 +		{ 7, { 0xc4, 0xe2, 0xe5, 0xa8, 0x54, 0x5f, 0x80 } }, /* VEX3 FMA with indexed source */

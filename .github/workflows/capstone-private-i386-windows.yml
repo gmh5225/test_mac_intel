@@ -1,7 +1,7 @@
-name: Compare AMD64 AT&T arithmetic runtime bytes and tests on x86 and ARM
+name: Check stable linked sections for the AMD64 VEX broadcast path alongside ARM details
 on:
   push:
-    branches: [codex/amd64-att-arithmetic-composition]
+    branches: [codex/vex-broadcast-arm-composition]
 permissions:
   contents: read
 jobs:
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: amd64-att-arithmetic-composition-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: vex-broadcast-arm-composition-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
