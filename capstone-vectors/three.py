@@ -49,12 +49,30 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         ar=dict(archive=sha(lib),objects=objects)
         if tag=='base': first_archive=ar
         else:
-            assert ar['objects'].keys()-first_archive['objects'].keys()=={'X86ATTPlainEvexOutput.c.o'}
-            changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'].get(k)}
-            assert {'X86Sse64Output.c.o','X86ATTPlainEvexOutput.c.o'} <= changed
-            assert changed <= {'X86Sse64Output.c.o','X86ATTPlainEvexOutput.c.o','X86PlainEvexOutput.c.o'},changed
+            assert ar['objects'].keys()==first_archive['objects'].keys()
+            changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
+            assert changed == {'X86Vex32Output.c.o'},changed
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
+        probe_object=w/('att64-'+tag+'.o')
+        probe_object.write_bytes(sp.check_output(['ar','p',lib,'X86ATTPlainEvexOutput.c.o']))
+        merged=w/('merged-'+tag)
+        run('objcopy','--dump-section','.rodata.str1.1='+str(merged),probe_object)
+        dependencies=sorted(get('nm','-u',probe_object).splitlines())
+        footprint=dict(merged=merged.read_bytes().hex(),dependencies=dependencies)
+        save('att64-footprint-'+tag,footprint)
+        if tag=='base':
+            fixed_footprint=footprint
+        else:
+            assert footprint==fixed_footprint,(footprint,fixed_footprint)
+        sections=get('objdump','-h',probe_object)
+        symbols=get('nm','-S','--defined-only',probe_object)
+        interested=('tryATT64Output','writeATTScalar64','writeATTPair64','writeATTMoveMemory64','writeATTRoundedRegisters','writeATTVexOutput','X86_disasmIterATT64')
+        save('att64-placement-'+tag,dict(sections=sections,symbols=[x for x in symbols.splitlines()
+                                                                       if x.split()[-1].split('.')[0] in interested]))
+        probe_object.unlink()
+        merged.unlink()
+
         # The unaccelerated direct and whole-archive forms stay byte-identical.
         raw_bridge=w/('raw-'+tag+'.so')
         run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',lib,
@@ -163,6 +181,13 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             syms=get('nm','--defined-only',w/(dialect+'-'+tag))
             assert ' cs_disasm_iter' in syms and ' iced_run' not in syms and ' iced_create' not in syms
     save('standalone-engines',dict(separate=True))
+    amd64={}
+    for name in ('putty-complete','libmvec-amd64','openssl-expanded'):
+        _,buf,index,bits=cases[name+'/0']
+        assert bits=='64'
+        amd64[name]=list(map(int,get(w/'compare-att',w/'base.so',w/'entry.so',buf,index,bits).split()))
+        assert len(amd64[name])==2 and amd64[name][0] >= amd64[name][1] > 0
+    save('private-att64-exact',amd64)
     from layout import compare as compare_layout
     save('layout-proof',{name:compare_layout(w/(name+'-base'),w/(name+'-entry'),platform.machine()=='x86_64')
                          for name in ('api','att','intel')})
@@ -189,9 +214,21 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     indices={k:w/(k+'.tsv') for k in meta['sets']};times={}
     spans={k:(data,ix,'32') for k,ix in indices.items()}
-    for extra in ('putty-32-0.85','jpeg-avx2-i386','libmvec-amd64'):
+    for extra in ('putty-32-0.85','jpeg-avx2-i386','libmvec-amd64','putty-complete','openssl-expanded'):
         _,buf,ix,bits=cases[extra+'/0'];spans[extra]=(buf,ix,bits)
 
+
+    from openblas import prepare as openblas_corpus
+    blas, blas_meta = openblas_corpus(w, json.loads((r/'openblas.json').read_bytes()))
+    assert len(blas)==5 and not spans.keys() & blas.keys()
+    save('openblas-inputs',blas_meta)
+    spans.update(blas)
+    exact_openblas={}
+    for name, (binary, index, bits) in blas.items():
+        n = list(map(int,get(w/'compare-att',w/'base.so',w/'entry.so',binary,index,bits).split()))
+        assert len(n)==2 and n[0]>=n[1]>0,name
+        exact_openblas[name]=n
+    save('openblas-records-exact',exact_openblas)
     for dialect in bins:
         fx=FixedProgram(w,dialect,save,tuple(spec))
         for name,(buf,index,bits) in spans.items():
@@ -219,7 +256,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                         row=one(label,n);assert row[2:]==truth[label];slot=block.setdefault(label,[0,0]);slot[0]+=row[0];slot[1]+=row[1]
                     blocks.append(block)
                 times[key]=dict(inputs=once,repetitions=n,blocks=blocks);save('held-out-timings',times)
-    assert len(times)==25 and all(identity(frozen[k])==ids[k] for k in bins)
+    assert len(times)==60 and all(identity(frozen[k])==ids[k] for k in bins)
     from public_samples import check_public
     check_public(r,w,base,cases,save,isa)
     save('complete',dict(complete=True,isa=isa,source=spec,iced=m['iced_revision'],frozen=ids,rows=len(times),inputs=meta,per_function_boundaries=boundary['base']))
