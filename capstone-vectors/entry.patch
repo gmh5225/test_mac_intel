@@ -1,293 +1,414 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 6925f49d73bc16bf28c86b2271aa234c8461e4f5..64395961f53f04e1b8f449c632de23461a65d661 100644
+index 5c68f139e26c661220c8218c6e2b90f6c65034bd..e5c6955e2cf11fa9fb404a314d55bc7ed790f188 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1392,6 +1392,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+@@ -1447,7 +1447,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+             target_link_options(capstone_static INTERFACE
+                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_decodeI386Full>>")
+         else()
+-            set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86Vex32Output.c APPEND PROPERTY
++            set_property(SOURCE cs.c arch/X86/X86MemoryFallback32.c arch/X86/X86Vex32Output.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_ATT_PRIVATE_RECORDS>")
+             if(NOT CAPSTONE_X86_SCAN_ADAPTER)
+                 # The wrapper references the original member. Visit it first
+diff --git a/arch/X86/X86ATT32LegacyOutput.h b/arch/X86/X86ATT32LegacyOutput.h
+index 1ca943767b694c1fdd4ca06bdfac236060643aed..b87b02bd7b6cbd091d015e7ad5a62fa91f8e1b01 100644
+--- a/arch/X86/X86ATT32LegacyOutput.h
++++ b/arch/X86/X86ATT32LegacyOutput.h
+@@ -21,25 +21,19 @@ struct X86ATT32LegacyRow {
+ #include "X86GenATT32LegacyRows.inc"
+ #undef X86_ATT32_LEGACY_ROWS
  
-         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-+            set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
-+            target_sources(capstone_x86_native PRIVATE
-+                "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>")
-             set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
-             target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
-diff --git a/arch/X86/X86ATTPlainEvexOutput.c b/arch/X86/X86ATTPlainEvexOutput.c
-new file mode 100644
-index 0000000000000000000000000000000000000000..316ee1749ffebcc931bb69b26e35e2157f5ef383
---- /dev/null
-+++ b/arch/X86/X86ATTPlainEvexOutput.c
-@@ -0,0 +1,99 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#ifdef CAPSTONE_HAS_X86
-+#include "../../cs_priv.h"
-+#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE)
+-/* Only ordinary base, indexed and absolute 32-bit addresses are admitted.
+- * All validation finishes before either public record is touched. */
+-#if defined(__ELF__) && defined(__clang__)
+-__attribute__((noinline, section(".cs_x86_att_legacy32_text")))
+-#endif
+-static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn,
+-				 uint16_t *length)
++static inline __attribute__((always_inline)) bool
++writeATT32LegacyRecord(const uint8_t *code, size_t size, cs_insn *insn,
++		       uint16_t *length, unsigned header, unsigned plan,
++		       const struct X86ATT32LegacyRow rows[][2])
+ {
+-	/* The caller has already consumed a mandatory prefix, opcode and ModR/M. */
+-	const unsigned header = 4;
+-	const unsigned opcode = code[2];
+-	const unsigned plan = att32_legacy_plans[code[0] == 0xf3][opcode];
++	const unsigned opcode = code[header - 2];
+ 	if (!plan)
+ 		return false;
+ 	const unsigned modrm = code[header - 1];
+ 	const unsigned mod = modrm >> 6, rm = modrm & 7;
+ 	const bool memory = mod != 3, sib = memory && rm == 4;
+ 	const bool absolute = !mod && rm == 5;
+-	const struct X86ATT32LegacyRow *row = &att32_legacy_rows[plan][memory];
++	const struct X86ATT32LegacyRow *row = &rows[plan][memory];
+ 	const unsigned offset = header + sib;
+ 	const unsigned disp_size = !memory ? 0 : mod == 2 || absolute ? 4 : mod;
+ 	const unsigned imm_offset = offset + disp_size;
+@@ -139,4 +133,56 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
+ 	return true;
+ }
+ 
++/* Only ordinary base, indexed and absolute 32-bit addresses are admitted.
++ * All validation finishes before either public record is touched. */
 +#if defined(__ELF__) && defined(__clang__)
-+#pragma clang section text = ".cs_x86_att_evex_text" rodata = \
-+	".cs_x86_att_evex_rodata"
++__attribute__((noinline, section(".cs_x86_att_legacy32_text")))
 +#endif
-+#include "X86OutputOptions.h"
-+#include "X86SimpleOutput.h"
-+#include "X86VectorRegisterWriter.h"
-+#include "X86UnsignedImmediate.h"
-+
-+static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
-+				      uint16_t *length,
-+				      const struct VectorOutputRow *row,
-+				      unsigned width, unsigned rex,
-+				      const unsigned *regs, unsigned count)
++static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn,
++				 uint16_t *length)
 +{
-+	const unsigned extent = 6 + row->immediate;
-+	insn->id = row->id;
-+	*length = insn->size = (uint16_t)extent;
-+	memcpy(insn->bytes, code, extent);
-+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
-+
-+	char *out = insn->op_str;
-+	if (row->immediate) {
-+		*out++ = '$';
-+		out = writeUnsignedImmediate(out, code[6]);
-+		memcpy(out, ", ", 2);
-+		out += 2;
-+	}
-+	for (unsigned i = count; i > 0; --i) {
-+		*out++ = '%';
-+		out = writeVectorRegister(out, width, regs[i - 1]);
-+		if (i > 1) {
-+			memcpy(out, ", ", 2);
-+			out += 2;
-+		}
-+	}
-+	if (insn->detail) {
-+		cs_detail *d = insn->detail;
-+		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-+		d->groups_count = row->group_count;
-+		memcpy(d->groups, row->groups, sizeof(row->groups));
-+		cs_x86 *x86 = &d->x86;
-+		memcpy(x86->opcode, code, sizeof(x86->opcode));
-+		x86->addr_size = 8;
-+		x86->rex = (uint8_t)rex;
-+		x86->modrm = code[5];
-+		x86->encoding.modrm_offset = 5;
-+		x86->op_count = (uint8_t)(count + row->immediate);
-+		if (row->immediate) {
-+			x86->encoding.imm_offset = 6;
-+			x86->encoding.imm_size = 1;
-+			x86->operands[0].type = X86_OP_IMM;
-+			x86->operands[0].imm = code[6];
-+			x86->operands[0].size = 1;
-+			x86->operands[0].access = (cs_ac_type)row->access[count];
-+		}
-+		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
-+		for (unsigned i = 0; i < count; ++i) {
-+			const unsigned src = count - 1 - i;
-+			cs_x86_op *operand = &x86->operands[i + row->immediate];
-+			operand->type = X86_OP_REG;
-+			operand->reg = (x86_reg)(bases[width] + regs[src]);
-+			operand->size = (uint8_t)(16u << width);
-+			operand->access = (cs_ac_type)row->access[src];
-+		}
-+	}
-+	return true;
++	/* The caller validated the mandatory prefix and consumed ModR/M. */
++	return writeATT32LegacyRecord(code, size, insn, length, 4,
++				      att32_legacy_plans[code[0] == 0xf3][code[2]],
++				      att32_legacy_rows);
 +}
 +
-+#define X86_PLAIN_EVEX_ATT
-+#define X86_PLAIN_EVEX_UNSUPPORTED(handle, insn) \
-+	((handle)->syntax != CS_OPT_SYNTAX_ATT || (handle)->mode != CS_MODE_64 || \
-+	 (handle)->no_text || (handle)->imm_unsigned || (handle)->mnem_list || \
-+	 (handle)->doing_mem || (handle)->disasm != X86_getInstruction || \
-+	 (handle)->insn_id != X86_get_insn_id || (handle)->printer != X86_ATT_printInst || \
-+	 (handle)->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf || \
-+	 ((insn)->detail && !((handle)->detail_opt & CS_OPT_ON)))
-+#include "X86PlainEvexRegisterImpl.h"
-+#undef X86_PLAIN_EVEX_UNSUPPORTED
-+#undef X86_PLAIN_EVEX_ATT
++#include "X86ATT32Options.h"
 +
-+#define CS_DECODE_TRY_OUTPUT tryATTEvexRegister
-+#include "../../cs_disasm_internal.h"
++#define X86_ATT32_PLAIN_ROWS __attribute__((section(".cs_x86_att_plain32_rodata")))
++#include "X86GenATT32PlainRows.inc"
++#undef X86_ATT32_PLAIN_ROWS
 +
-+CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
-+					   size_t *size, uint64_t *address, cs_insn *insn)
++#if defined(__ELF__) && defined(__clang__)
++__attribute__((noinline, section(".cs_x86_att_plain32_text")))
++#endif
++static CS_PRESERVE_MOST bool
++decodeATT32PlainRecord(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *length, bool batch)
 +{
-+	return cs_disasm_iter_core(handle, code, size, address, insn);
++	/* The miss dispatcher checked the 0F escape and three-byte extent. */
++	if (!X86_ATT32_EXTRA_UNSUPPORTED(handle, batch) &&
++	    (!insn->detail || (handle->detail_opt & CS_OPT_ON)) &&
++	    (handle->printer == print_att32_vector || handle->printer == X86_ATT_printInst)) {
++		const unsigned plan = att32_plain_plans[0][code[1]];
++		if (writeATT32LegacyRecord(code, size, insn, length, 3, plan, att32_plain_rows))
++			return true;
++	}
++	__attribute__((musttail)) return cs_decode_full_insn(
++		handle, code, size, insn, length, batch);
 +}
-+#endif
-+#endif
-diff --git a/arch/X86/X86PlainEvexOutput.c b/arch/X86/X86PlainEvexOutput.c
-index ea2ae0e899d0722478081d1d574f9a3667a60e68..5761cfd2a126b668ec79dea63e1a9199550d9541 100644
---- a/arch/X86/X86PlainEvexOutput.c
-+++ b/arch/X86/X86PlainEvexOutput.c
-@@ -15,49 +15,9 @@
- #include "X86SimpleOutput.h"
- #include "X86VectorRegisterOutput.h"
- 
--enum EvexRegisterOrder {
--	EVEX_REGISTERS_THREE,
--	EVEX_REGISTERS_PAIR,
--	EVEX_REGISTERS_REVERSED
--};
--struct EvexRegisterOutput {
--	struct VectorOutputRow instruction;
--	uint8_t order;
--};
--#include "X86GenPlainEvexRegisterOutput.inc"
--
--/* The caller identified six bytes with an EVEX prefix and register ModR/M. */
--bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
--				 size_t size, cs_insn *insn,
--				 uint16_t *insn_size)
--{
--	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
--	const unsigned ll = p2 >> 5;
--	if (map < 1 || map > 3 || !(flags & 4) || (p2 & 0x97) || ll >= 3)
--		return false;
--	const unsigned prefix = plain_evex_opcodes[map - 1][code[4]];
--	const unsigned w = flags >> 7;
--	const unsigned row =
--		plain_evex_prefixes[prefix][(w * 4 + (flags & 3)) * 3 + ll];
--	if (!row)
--		return false;
--	const struct EvexRegisterOutput *record = &plain_evex_rows[row - 1];
--	const bool pair = record->order != EVEX_REGISTERS_THREE;
--	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
--	if ((record->instruction.immediate && size < 7) || (pair && src != 0) ||
--	    X86_OUTPUT_UNSUPPORTED(handle, false))
--		return false;
--	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
--	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
--			     (~(unsigned)code[1] & 16);
--	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
--	const bool reversed = record->order == EVEX_REGISTERS_REVERSED;
--	const unsigned regs[] = { reversed ? rm : reg,
--				  reversed ? reg : (pair ? rm : src), rm };
--	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
--				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
--				    pair ? 2 : 3);
--}
-+#define X86_PLAIN_EVEX_UNSUPPORTED(handle, insn) X86_OUTPUT_UNSUPPORTED(handle, false)
-+#include "X86PlainEvexRegisterImpl.h"
-+#undef X86_PLAIN_EVEX_UNSUPPORTED
- 
- #include "X86GenEvexRipMemory.inc"
- 
-diff --git a/arch/X86/X86PlainEvexRegisterImpl.h b/arch/X86/X86PlainEvexRegisterImpl.h
++
++CAPSTONE_INTERNAL CS_PRESERVE_MOST
++__attribute__((minsize, section(".cs_x86_att_plain32_text")))
++bool X86_decodeATT32VectorMiss(cs_struct *handle, const uint8_t *code, size_t size,
++			  cs_insn *insn, uint16_t *length, bool batch)
++{
++	if (size >= 3 && code && code[0] == 0x0f) {
++		__attribute__((musttail)) return decodeATT32PlainRecord(
++			handle, code, size, insn, length, batch);
++	}
++	__attribute__((musttail)) return cs_decode_full_insn(
++		handle, code, size, insn, length, batch);
++}
++
+ #endif
+diff --git a/arch/X86/X86ATT32Options.h b/arch/X86/X86ATT32Options.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..93af7eefb8be4efc5ff072a04cc7f956ad1e1785
+index 0000000000000000000000000000000000000000..2ae488ae25eddd9f258d5737f54f62f7d243b108
 --- /dev/null
-+++ b/arch/X86/X86PlainEvexRegisterImpl.h
-@@ -0,0 +1,65 @@
++++ b/arch/X86/X86ATT32Options.h
+@@ -0,0 +1,14 @@
 +/* Capstone Disassembly Engine */
 +/* SPDX-License-Identifier: BSD-3-Clause */
 +
-+#ifndef CAPSTONE_X86_PLAIN_EVEX_REGISTER_IMPL_H
-+#define CAPSTONE_X86_PLAIN_EVEX_REGISTER_IMPL_H
++#ifndef CS_X86_ATT32_OPTIONS_H
++#define CS_X86_ATT32_OPTIONS_H
 +
-+enum EvexRegisterOrder {
-+	EVEX_REGISTERS_THREE,
-+	EVEX_REGISTERS_PAIR,
-+	EVEX_REGISTERS_REVERSED
++#define X86_ATT32_EXTRA_UNSUPPORTED(handle, batch) \
++	((handle)->syntax != CS_OPT_SYNTAX_ATT || (batch) || (handle)->no_text || \
++	    (handle)->mode != CS_MODE_32 || (handle)->imm_unsigned || (handle)->mnem_list || \
++	    (handle)->doing_mem || (handle)->disasm != X86_getInstruction || \
++	    (handle)->insn_id != X86_get_insn_id || (handle)->post_printer != X86_postprinter || \
++	    cs_vsnprintf != cs_default_vsnprintf)
++
++#endif
+diff --git a/arch/X86/X86GenATT32PlainRows.inc b/arch/X86/X86GenATT32PlainRows.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..5a822888b25bd782086fcbc9c4cda8f8ba6f38d4
+--- /dev/null
++++ b/arch/X86/X86GenATT32PlainRows.inc
+@@ -0,0 +1,94 @@
++/* Generated by x86_vector_output.cpp --att32-plain. */
++static const struct X86ATT32LegacyRow att32_plain_rows[][2] X86_ATT32_PLAIN_ROWS = {
++	{ { 0 } },
++	{
++		{ X86_INS_MOVUPS, "movups", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, false },
++		{ X86_INS_MOVUPS, "movups", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, false },
++	},
++	{
++		{ X86_INS_MOVUPS, "movups", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, true },
++		{ X86_INS_MOVUPS, "movups", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, true },
++	},
++	{
++		{ X86_INS_UNPCKLPS, "unpcklps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_UNPCKLPS, "unpcklps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_UNPCKHPS, "unpckhps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_UNPCKHPS, "unpckhps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_MOVAPS, "movaps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, false },
++		{ X86_INS_MOVAPS, "movaps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, false },
++	},
++	{
++		{ X86_INS_MOVAPS, "movaps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, true },
++		{ X86_INS_MOVAPS, "movaps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, true },
++	},
++	{
++		{ X86_INS_ANDPS, "andps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_ANDPS, "andps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_ANDNPS, "andnps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_ANDNPS, "andnps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_ORPS, "orps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_ORPS, "orps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_XORPS, "xorps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_XORPS, "xorps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_ADDPS, "addps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_ADDPS, "addps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_MULPS, "mulps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_MULPS, "mulps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_SUBPS, "subps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_SUBPS, "subps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_MINPS, "minps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_MINPS, "minps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_DIVPS, "divps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_DIVPS, "divps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_MAXPS, "maxps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_MAXPS, "maxps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_SHUFPS, "shufps", 1, { 148, 0, 0, 0 }, { 1, 16, 16 }, { 0, 1, 3 }, true, false },
++		{ X86_INS_SHUFPS, "shufps", 1, { 148, 0, 0, 0 }, { 1, 16, 16 }, { 0, 1, 3 }, true, false },
++	},
 +};
-+struct EvexRegisterOutput {
-+	struct VectorOutputRow instruction;
-+	uint8_t order;
++
++static const uint8_t att32_plain_plans[1][256] X86_ATT32_PLAIN_ROWS = {
++	{
++		[0x10] = 1,
++		[0x11] = 2,
++		[0x14] = 3,
++		[0x15] = 4,
++		[0x28] = 5,
++		[0x29] = 6,
++		[0x54] = 7,
++		[0x55] = 8,
++		[0x56] = 9,
++		[0x57] = 10,
++		[0x58] = 11,
++		[0x59] = 12,
++		[0x5c] = 13,
++		[0x5d] = 14,
++		[0x5e] = 15,
++		[0x5f] = 16,
++		[0xc6] = 17,
++	},
 +};
-+#include "X86GenPlainEvexRegisterOutput.inc"
-+
-+/* The caller identified six bytes with an EVEX prefix and register ModR/M. */
-+#ifdef X86_PLAIN_EVEX_ATT
-+static bool tryATTEvexRegister(
-+#else
-+bool X86_writePlainEvexRegisters(
-+#endif
-+cs_struct *handle, const uint8_t *code,
-+				 size_t size, cs_insn *insn,
-+				 uint16_t *insn_size)
-+{
-+#ifdef X86_PLAIN_EVEX_ATT
-+	if (size < 6 || code[0] != 0x62 || code[5] < 0xc0)
-+		return false;
-+#endif
-+	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
-+	const unsigned ll = p2 >> 5;
-+	if (map < 1 || map > 3 || !(flags & 4) || (p2 & 0x97) || ll >= 3)
-+		return false;
-+	const unsigned prefix = plain_evex_opcodes[map - 1][code[4]];
-+	const unsigned w = flags >> 7;
-+	const unsigned row =
-+		plain_evex_prefixes[prefix][(w * 4 + (flags & 3)) * 3 + ll];
-+	if (!row)
-+		return false;
-+	const struct EvexRegisterOutput *record = &plain_evex_rows[row - 1];
-+	const bool pair = record->order != EVEX_REGISTERS_THREE;
-+	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
-+	if ((record->instruction.immediate && size < 7) || (pair && src != 0) ||
-+	    X86_PLAIN_EVEX_UNSUPPORTED(handle, insn))
-+		return false;
-+	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
-+	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
-+			     (~(unsigned)code[1] & 16);
-+	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
-+	const bool reversed = record->order == EVEX_REGISTERS_REVERSED;
-+	const unsigned regs[] = { reversed ? rm : reg,
-+				  reversed ? reg : (pair ? rm : src), rm };
-+#ifdef X86_PLAIN_EVEX_ATT
-+	return writeATTPlainEvexRegister(code, insn, insn_size, &record->instruction,
-+					 ll, 0x40 | (w << 3) | rxb, regs, pair ? 2 : 3);
-+#else
-+	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
-+				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
-+				    pair ? 2 : 3);
-+#endif
-+}
-+
-+#endif
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index 692854a995bd63189e2e481e92430ef472a7c769..83f8946640271ef4b1aa456b3e383a6261f8f5bc 100644
+index edefe6d53f91230f4a5ab1148e22ed9ab5e4d74f..334926d30fff6bda6f70c6b7b0550c2e9d0be67f 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -57,5 +57,10 @@ SECTIONS
-     *(.cs_x86_pe32_scan_text)
-     *(.cs_x86_pe32_scan_rodata)
+@@ -128,5 +128,10 @@ SECTIONS
+     *(.cs_x86_att_miss_rodata)
+     *libcapstone.a:X86ATTPlainEvexOutput.c.o(.rodata)
    }
-+  .cs_x86_att_evex :
++  .cs_x86_att_plain32 :
 +  {
-+    *(.cs_x86_att_evex_text)
-+    *(.cs_x86_att_evex_rodata)
++    *(.cs_x86_att_plain32_text)
++    *(.cs_x86_att_plain32_rodata)
 +  }
  }
  INSERT AFTER .bss;
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..f8b97d593bf6f77b9959f199b738f6244730af62 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -276,6 +276,10 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
- #endif
- #endif
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index fbffabe4bf7185feb9147ac7924ce9c1e58cc2b3..b6eb0b45c67306499eab930308f1f2fb62afe8a2 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -236,6 +236,12 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
+ 		      cs_insn *insn, uint16_t *length, bool batch);
  
-+#ifdef X86_AMD64_ATTEVEX_OUTPUT
-+CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
-+					   size_t *size, uint64_t *address, cs_insn *insn);
-+#endif
- CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
- 					  size_t *size, uint64_t *address,
- 					  cs_insn *insn)
-@@ -283,8 +287,13 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
- #ifdef CS_DECODE_TRY_OUTPUT
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
- 	if (handle && handle->arch == CS_ARCH_X86 &&
--	    handle->mode == CS_MODE_64 && !handle->no_text)
-+	    handle->mode == CS_MODE_64 && !handle->no_text) {
-+#ifdef X86_AMD64_ATTEVEX_OUTPUT
-+		if (handle->syntax == CS_OPT_SYNTAX_ATT)
-+			return X86_disasmIterATT64(ud, code, size, address, insn);
-+#endif
- 		return cs_disasm_iter_core(ud, code, size, address, insn);
-+	}
- #endif
- 	return X86_disasmIter32(ud, code, size, address, insn);
+ #ifdef __x86_64__
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeATT32VectorMiss(cs_struct *handle, const uint8_t *code, size_t size,
++			  cs_insn *insn, uint16_t *length, bool batch);
++
++#include "X86ATT32Options.h"
++
+ /* Keep out-of-line copies of the lane writer's formatting helpers with it. */
+ #pragma clang section text = ".cs_x86_att_vex3_lanes_text" rodata = ".cs_x86_att_vex3_lanes_rodata"
+ #include "X86ATT32Vex3Lanes.h"
+@@ -251,11 +257,7 @@ __attribute__((section(".cs_x86_att_vex3_lanes_text"), noinline, minsize))
+ bool decodeATTExtra32(cs_struct *handle, const uint8_t *code, size_t size,
+ 		      cs_insn *insn, uint16_t *length, bool batch)
+ {
+-	if (handle->syntax != CS_OPT_SYNTAX_ATT || batch || handle->no_text ||
+-	    handle->mode != CS_MODE_32 || handle->imm_unsigned || handle->mnem_list ||
+-	    handle->doing_mem || handle->disasm != X86_getInstruction ||
+-	    handle->insn_id != X86_get_insn_id || handle->post_printer != X86_postprinter ||
+-	    cs_vsnprintf != cs_default_vsnprintf)
++	if (X86_ATT32_EXTRA_UNSUPPORTED(handle, batch))
+ 		goto fallback;
+ 
+ 	const unsigned lead = code[0];
+@@ -393,7 +395,7 @@ bool decodeATTExtra32(cs_struct *handle, const uint8_t *code, size_t size,
+ 	return true;
+ 
+ fallback: {
+-	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, batch);
++	__attribute__((musttail)) return X86_decodeATT32VectorMiss(handle, code, size, insn, length, batch);
  }
+ }
+ 
+diff --git a/cs.c b/cs.c
+index db6e670a52777c5865a45c92320e5908b676bd92..66db194a07981e2b9a449575c88a60dfd8610f0d 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1280,6 +1280,15 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 	return true;
+ }
+ 
++#if defined(CAPSTONE_X86_ATT_PRIVATE_RECORDS) && defined(__x86_64__)
++/* A raw archive consumer keeps this escape on the canonical decoder.
++ * The mixed build's printer archive can supply the optional SSE records. */
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeATT32VectorMiss(cs_struct *handle, const uint8_t *code, size_t size,
++			  cs_insn *insn, uint16_t *length, cs_record_request request)
++	__attribute__((weak, alias("cs_decode_full_insn")));
++#endif
++
+ /* The archive's ordinary consumer resolves the private i386 fallback to
+  * the canonical decoder, at the same entry address. */
+ #ifdef X86_AARCH64_ATT_MISS_WRAP
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index b898d913924c649d3a3d8911682dffdcc49154dc..6eccbf95619d7b4ab8b8d6dc8231f5db1df89977 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -1657,7 +1657,7 @@ void emit_att_vex_broadcast_memory(Decoder &decoder)
+ 	std::puts("};");
+ }
+ 
+-void emit_att32_legacy(Decoder &decoder)
++void emit_att32_legacy(Decoder &decoder, bool plain = false)
+ {
+ 	if (cs_option(decoder.handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT))
+ 		throw std::runtime_error("cannot select AT&T syntax");
+@@ -1667,11 +1667,18 @@ void emit_att32_legacy(Decoder &decoder)
+ 	constexpr uint8_t prefixes[] = { 0x66, 0xf3 };
+ 	uint8_t plans[2][256] = {};
+ 	unsigned plan = 0;
+-	std::puts("/* Generated by x86_vector_output.cpp --att32-legacy. */");
+-	std::puts("static const struct X86ATT32LegacyRow att32_legacy_rows[][2] X86_ATT32_LEGACY_ROWS = {\n\t{ { 0 } },");
+-	for (unsigned family = 0; family < std::size(prefixes); ++family) {
++	const char *name = plain ? "plain" : "legacy";
++	const char *section = plain ? "X86_ATT32_PLAIN_ROWS" : "X86_ATT32_LEGACY_ROWS";
++	const unsigned family_count = plain ? 1 : std::size(prefixes);
++	std::printf("/* Generated by x86_vector_output.cpp --att32-%s. */\n", name);
++	std::printf("static const struct X86ATT32LegacyRow att32_%s_rows[][2] %s = {\n\t{ { 0 } },\n",
++		    name, section);
++	for (unsigned family = 0; family < family_count; ++family) {
++		const unsigned prefix = plain ? 0 : prefixes[family];
++		const unsigned header = 3 + (prefix != 0);
+ 		for (unsigned op = 0; op < 256; ++op) {
+-			const bool immediate = family == 0 && op == 0x70;
++			const bool immediate = (prefix == 0x66 && op == 0x70) ||
++					       (!prefix && op == 0xc6);
+ 			constexpr unsigned packed_integer[] = {
+ 				0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67,
+ 				0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d,
+@@ -1680,11 +1687,14 @@ void emit_att32_legacy(Decoder &decoder)
+ 				0xec, 0xed, 0xee, 0xef, 0xf4, 0xf5, 0xf6,
+ 				0xf8, 0xf9, 0xfa, 0xfb, 0xfc, 0xfd, 0xfe,
+ 			};
+-			const bool integer =
++			const bool integer = prefix == 0x66 &&
+ 				std::find(std::begin(packed_integer), std::end(packed_integer), op) !=
+-				std::end(packed_integer);
+-			if (family ? op != 0x7e : op != 0xd6 && !immediate && !integer &&
+-				    std::find(std::begin(packed), std::end(packed), op) == std::end(packed))
++					std::end(packed_integer);
++			const bool packed_float = prefix != 0xf3 &&
++				std::find(std::begin(packed), std::end(packed), op) != std::end(packed);
++			const bool move_quad = (prefix == 0x66 && op == 0xd6) ||
++					       (prefix == 0xf3 && op == 0x7e);
++			if (!immediate && !integer && !packed_float && !move_quad)
+ 				continue;
+ 			plans[family][op] = uint8_t(++plan);
+ 			const bool store = op == 0x11 || op == 0x29 || op == 0xd6;
+@@ -1696,7 +1706,7 @@ void emit_att32_legacy(Decoder &decoder)
+ 						const uint8_t bytes[] = { prefixes[family], 0x0f, uint8_t(op),
+ 							uint8_t((mem ? 0 : 0xc0) | (dst << 3) | (mem ? 3 : src)),
+ 							0x5a };
+-						const unsigned id = decoder.decode(bytes, 4 + immediate);
++						const unsigned id = decoder.decode(bytes + !prefix, header + immediate);
+ 						const auto &insn = *decoder.insn;
+ 						const auto &d = *insn.detail;
+ 						const auto &x = d.x86;
+@@ -1704,8 +1714,8 @@ void emit_att32_legacy(Decoder &decoder)
+ 						if (!id || x.op_count != count || x.eflags ||
+ 						    insn.illegal || insn.is_alias || insn.usesAliasDetails ||
+ 						    d.regs_read_count || d.regs_write_count || d.groups_count > 4 ||
+-						    x.addr_size != 4 || x.encoding.modrm_offset != 3 ||
+-						    x.prefix[2] != (family ? 0 : 0x66))
++						    x.addr_size != 4 || x.encoding.modrm_offset != header - 1 ||
++						    x.prefix[2] != (prefix == 0x66 ? 0x66 : 0))
+ 							throw std::runtime_error("unsupported i386 legacy output effects");
+ 						if (immediate && (x.operands[0].type != X86_OP_IMM ||
+ 						                  x.operands[0].imm != 0x5a))
+@@ -1736,8 +1746,10 @@ void emit_att32_legacy(Decoder &decoder)
+ 			std::puts("\t},");
+ 		}
+ 	}
+-	std::puts("};\n\nstatic const uint8_t att32_legacy_plans[2][256] X86_ATT32_LEGACY_ROWS = {");
+-	for (const auto &table : plans) {
++	std::printf("};\n\nstatic const uint8_t att32_%s_plans[%u][256] %s = {\n",
++		    name, family_count, section);
++	for (unsigned family = 0; family < family_count; ++family) {
++		const auto &table = plans[family];
+ 		std::puts("\t{");
+ 		for (unsigned op = 0; op < 256; ++op)
+ 			if (table[op])
+@@ -3400,6 +3412,11 @@ void emit_output(Decoder &decoder, bool scan_only)
+ 
+ int main(int argc, char **argv)
+ {
++	if (argc == 2 && !std::strcmp(argv[1], "--att32-plain")) {
++		Decoder decoder(CS_MODE_32);
++		emit_att32_legacy(decoder, true);
++		return 0;
++	}
+ 	if (argc == 2 && !std::strcmp(argv[1], "--att-vex-permute")) {
+ 		Decoder decoder;
+ 		emit_att_vex_permute(decoder);
+diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
+index 3b9560fa4e7878e5433b2422ce2f6c8413bd2faf..e79c663dbfe163ab0f623a62247b047966a85e2f 100644
+--- a/tests/unit/x86_simple_output.c
++++ b/tests/unit/x86_simple_output.c
+@@ -1854,6 +1854,9 @@ static bool check_att_records(cs_mode mode)
+ 		uint8_t bytes[10];
+ 	};
+ 	static const struct record_case cases32[] = {
++		{ 3, { 0x0f, 0x28, 0xc1 } }, /* MOVAPS register pair */
++		{ 5, { 0x0f, 0x59, 0x44, 0x8b, 0x80 } }, /* MULPS with indexed memory */
++		{ 4, { 0x0f, 0xc6, 0xd1, 0xa5 } }, /* SHUFPS with an immediate */
+ 		{ 4, { 0x66, 0x0f, 0xf6, 0xc1 } }, /* PSADBW register pair */
+ 		{ 6, { 0x66, 0x0f, 0xd6, 0x4c, 0x50, 0x80 } }, /* MOVQ to indexed memory */
+ 		{ 6, { 0xf3, 0x0f, 0x7e, 0x4c, 0x50, 0x80 } }, /* MOVQ from indexed memory */
