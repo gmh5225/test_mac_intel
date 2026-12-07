@@ -1,7 +1,7 @@
-name: Measure AMD64 AT&T VEX arithmetic and EVEX round control through NeverD built from LLVM source
+name: Measure PE32 AT&T byte moves on real VLC and libjpeg in source-built NeverD
 on:
   push:
-    branches: [codex/neverd-amd64-att-arithmetic]
+    branches: [codex/neverd-pe32-byte-moves-release]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: fddbb09006a315b4f132d38fc4d1aeba327e9386
+          ref: c235ee76a0a4561dc01c42cf1458b9ce445ad1fb
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-amd64-att-arithmetic-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-pe32-byte-moves-release-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
