@@ -1,7 +1,7 @@
-name: Verify the PE32 AT&T VZERO miss leaves neighboring backend addresses intact
+name: Prove MMX and MOVD keep unrelated decoder entry locations on Linux x86 and ARM
 on:
   push:
-    branches: [codex/i386-vzero-miss-on-next-layout]
+    branches: [codex/i386-mmx-detail-dual-layout]
 permissions:
   contents: read
 jobs:
@@ -41,10 +41,11 @@ jobs:
           SCAN_PROFILE: ${{ matrix.profile }}
         run: |
           python -m pip install --disable-pip-version-check --quiet pyelftools==0.32
-          python -B portable-next/verify.py
+          python -B portable-next/mmx/verify.py
+          python -B portable-next/detail/verify.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: i386-vzero-miss-on-next-layout-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: i386-mmx-detail-dual-layout-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
