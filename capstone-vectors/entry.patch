@@ -1,293 +1,611 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 6925f49d73bc16bf28c86b2271aa234c8461e4f5..64395961f53f04e1b8f449c632de23461a65d661 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1392,6 +1392,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
- 
-         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-+            set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
-+            target_sources(capstone_x86_native PRIVATE
-+                "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>")
-             set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
-             target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
-diff --git a/arch/X86/X86ATTPlainEvexOutput.c b/arch/X86/X86ATTPlainEvexOutput.c
-new file mode 100644
-index 0000000000000000000000000000000000000000..316ee1749ffebcc931bb69b26e35e2157f5ef383
---- /dev/null
-+++ b/arch/X86/X86ATTPlainEvexOutput.c
-@@ -0,0 +1,99 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#ifdef CAPSTONE_HAS_X86
-+#include "../../cs_priv.h"
-+#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE)
-+#if defined(__ELF__) && defined(__clang__)
-+#pragma clang section text = ".cs_x86_att_evex_text" rodata = \
-+	".cs_x86_att_evex_rodata"
-+#endif
-+#include "X86OutputOptions.h"
-+#include "X86SimpleOutput.h"
-+#include "X86VectorRegisterWriter.h"
-+#include "X86UnsignedImmediate.h"
-+
-+static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
-+				      uint16_t *length,
-+				      const struct VectorOutputRow *row,
-+				      unsigned width, unsigned rex,
-+				      const unsigned *regs, unsigned count)
-+{
-+	const unsigned extent = 6 + row->immediate;
-+	insn->id = row->id;
-+	*length = insn->size = (uint16_t)extent;
-+	memcpy(insn->bytes, code, extent);
-+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
-+
-+	char *out = insn->op_str;
-+	if (row->immediate) {
-+		*out++ = '$';
-+		out = writeUnsignedImmediate(out, code[6]);
-+		memcpy(out, ", ", 2);
-+		out += 2;
-+	}
-+	for (unsigned i = count; i > 0; --i) {
-+		*out++ = '%';
-+		out = writeVectorRegister(out, width, regs[i - 1]);
-+		if (i > 1) {
-+			memcpy(out, ", ", 2);
-+			out += 2;
-+		}
-+	}
-+	if (insn->detail) {
-+		cs_detail *d = insn->detail;
-+		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-+		d->groups_count = row->group_count;
-+		memcpy(d->groups, row->groups, sizeof(row->groups));
-+		cs_x86 *x86 = &d->x86;
-+		memcpy(x86->opcode, code, sizeof(x86->opcode));
-+		x86->addr_size = 8;
-+		x86->rex = (uint8_t)rex;
-+		x86->modrm = code[5];
-+		x86->encoding.modrm_offset = 5;
-+		x86->op_count = (uint8_t)(count + row->immediate);
-+		if (row->immediate) {
-+			x86->encoding.imm_offset = 6;
-+			x86->encoding.imm_size = 1;
-+			x86->operands[0].type = X86_OP_IMM;
-+			x86->operands[0].imm = code[6];
-+			x86->operands[0].size = 1;
-+			x86->operands[0].access = (cs_ac_type)row->access[count];
-+		}
-+		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
-+		for (unsigned i = 0; i < count; ++i) {
-+			const unsigned src = count - 1 - i;
-+			cs_x86_op *operand = &x86->operands[i + row->immediate];
-+			operand->type = X86_OP_REG;
-+			operand->reg = (x86_reg)(bases[width] + regs[src]);
-+			operand->size = (uint8_t)(16u << width);
-+			operand->access = (cs_ac_type)row->access[src];
-+		}
-+	}
-+	return true;
-+}
-+
-+#define X86_PLAIN_EVEX_ATT
-+#define X86_PLAIN_EVEX_UNSUPPORTED(handle, insn) \
-+	((handle)->syntax != CS_OPT_SYNTAX_ATT || (handle)->mode != CS_MODE_64 || \
-+	 (handle)->no_text || (handle)->imm_unsigned || (handle)->mnem_list || \
-+	 (handle)->doing_mem || (handle)->disasm != X86_getInstruction || \
-+	 (handle)->insn_id != X86_get_insn_id || (handle)->printer != X86_ATT_printInst || \
-+	 (handle)->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf || \
-+	 ((insn)->detail && !((handle)->detail_opt & CS_OPT_ON)))
-+#include "X86PlainEvexRegisterImpl.h"
-+#undef X86_PLAIN_EVEX_UNSUPPORTED
-+#undef X86_PLAIN_EVEX_ATT
-+
-+#define CS_DECODE_TRY_OUTPUT tryATTEvexRegister
-+#include "../../cs_disasm_internal.h"
-+
-+CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
-+					   size_t *size, uint64_t *address, cs_insn *insn)
-+{
-+	return cs_disasm_iter_core(handle, code, size, address, insn);
-+}
-+#endif
-+#endif
-diff --git a/arch/X86/X86PlainEvexOutput.c b/arch/X86/X86PlainEvexOutput.c
-index ea2ae0e899d0722478081d1d574f9a3667a60e68..5761cfd2a126b668ec79dea63e1a9199550d9541 100644
---- a/arch/X86/X86PlainEvexOutput.c
-+++ b/arch/X86/X86PlainEvexOutput.c
-@@ -15,49 +15,9 @@
- #include "X86SimpleOutput.h"
- #include "X86VectorRegisterOutput.h"
- 
--enum EvexRegisterOrder {
--	EVEX_REGISTERS_THREE,
--	EVEX_REGISTERS_PAIR,
--	EVEX_REGISTERS_REVERSED
--};
--struct EvexRegisterOutput {
--	struct VectorOutputRow instruction;
--	uint8_t order;
--};
--#include "X86GenPlainEvexRegisterOutput.inc"
--
--/* The caller identified six bytes with an EVEX prefix and register ModR/M. */
--bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
--				 size_t size, cs_insn *insn,
--				 uint16_t *insn_size)
--{
--	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
--	const unsigned ll = p2 >> 5;
--	if (map < 1 || map > 3 || !(flags & 4) || (p2 & 0x97) || ll >= 3)
--		return false;
--	const unsigned prefix = plain_evex_opcodes[map - 1][code[4]];
--	const unsigned w = flags >> 7;
--	const unsigned row =
--		plain_evex_prefixes[prefix][(w * 4 + (flags & 3)) * 3 + ll];
--	if (!row)
--		return false;
--	const struct EvexRegisterOutput *record = &plain_evex_rows[row - 1];
--	const bool pair = record->order != EVEX_REGISTERS_THREE;
--	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
--	if ((record->instruction.immediate && size < 7) || (pair && src != 0) ||
--	    X86_OUTPUT_UNSUPPORTED(handle, false))
--		return false;
--	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
--	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
--			     (~(unsigned)code[1] & 16);
--	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
--	const bool reversed = record->order == EVEX_REGISTERS_REVERSED;
--	const unsigned regs[] = { reversed ? rm : reg,
--				  reversed ? reg : (pair ? rm : src), rm };
--	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
--				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
--				    pair ? 2 : 3);
--}
-+#define X86_PLAIN_EVEX_UNSUPPORTED(handle, insn) X86_OUTPUT_UNSUPPORTED(handle, false)
-+#include "X86PlainEvexRegisterImpl.h"
-+#undef X86_PLAIN_EVEX_UNSUPPORTED
- 
- #include "X86GenEvexRipMemory.inc"
- 
-diff --git a/arch/X86/X86PlainEvexRegisterImpl.h b/arch/X86/X86PlainEvexRegisterImpl.h
-new file mode 100644
-index 0000000000000000000000000000000000000000..93af7eefb8be4efc5ff072a04cc7f956ad1e1785
---- /dev/null
-+++ b/arch/X86/X86PlainEvexRegisterImpl.h
-@@ -0,0 +1,65 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#ifndef CAPSTONE_X86_PLAIN_EVEX_REGISTER_IMPL_H
-+#define CAPSTONE_X86_PLAIN_EVEX_REGISTER_IMPL_H
-+
-+enum EvexRegisterOrder {
-+	EVEX_REGISTERS_THREE,
-+	EVEX_REGISTERS_PAIR,
-+	EVEX_REGISTERS_REVERSED
-+};
-+struct EvexRegisterOutput {
-+	struct VectorOutputRow instruction;
-+	uint8_t order;
-+};
-+#include "X86GenPlainEvexRegisterOutput.inc"
-+
-+/* The caller identified six bytes with an EVEX prefix and register ModR/M. */
-+#ifdef X86_PLAIN_EVEX_ATT
-+static bool tryATTEvexRegister(
-+#else
-+bool X86_writePlainEvexRegisters(
-+#endif
-+cs_struct *handle, const uint8_t *code,
-+				 size_t size, cs_insn *insn,
-+				 uint16_t *insn_size)
-+{
-+#ifdef X86_PLAIN_EVEX_ATT
-+	if (size < 6 || code[0] != 0x62 || code[5] < 0xc0)
+diff --git a/arch/X86/X86ATT32LegacyWrite.inc b/arch/X86/X86ATT32LegacyWrite.inc
+index c07c761a74e54017418c6265c9fb062b0446e330..28f9b511ac1c6434fc779e0f930d4ede1ef7578a 100644
+--- a/arch/X86/X86ATT32LegacyWrite.inc
++++ b/arch/X86/X86ATT32LegacyWrite.inc
+@@ -7,6 +7,8 @@
+ 	const bool memory = mod != 3, sib = memory && rm == 4;
+ 	const bool absolute = !mod && rm == 5;
+ 	const struct X86ATT32LegacyRow *row = &X86_ATT32_RECORD_ROWS[plan][memory];
++	if (!row->id)
 +		return false;
-+#endif
-+	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
-+	const unsigned ll = p2 >> 5;
-+	if (map < 1 || map > 3 || !(flags & 4) || (p2 & 0x97) || ll >= 3)
+ 	const unsigned offset = header + sib;
+ 	const unsigned disp_size = !memory ? 0 : mod == 2 || absolute ? 4 : mod;
+ 	const unsigned imm_offset = offset + disp_size;
+diff --git a/arch/X86/X86GenATT32LegacyRows.inc b/arch/X86/X86GenATT32LegacyRows.inc
+index 559ed2838adbcf59a7e8bd71b1c052d491a55a35..a3f7b9c91aac67683041680b6ed0d8e4a3c1b858 100644
+--- a/arch/X86/X86GenATT32LegacyRows.inc
++++ b/arch/X86/X86GenATT32LegacyRows.inc
+@@ -9,6 +9,14 @@ static const struct X86ATT32LegacyRow att32_legacy_rows[][2] X86_ATT32_LEGACY_RO
+ 		{ X86_INS_MOVUPD, "movupd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, true },
+ 		{ X86_INS_MOVUPD, "movupd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, true },
+ 	},
++	{
++		{ 0 },
++		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ 0 },
++		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++	},
+ 	{
+ 		{ X86_INS_UNPCKLPD, "unpcklpd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 		{ X86_INS_UNPCKLPD, "unpcklpd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+@@ -17,6 +25,14 @@ static const struct X86ATT32LegacyRow att32_legacy_rows[][2] X86_ATT32_LEGACY_RO
+ 		{ X86_INS_UNPCKHPD, "unpckhpd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 		{ X86_INS_UNPCKHPD, "unpckhpd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 	},
++	{
++		{ 0 },
++		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ 0 },
++		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++	},
+ 	{
+ 		{ X86_INS_MOVAPD, "movapd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, false },
+ 		{ X86_INS_MOVAPD, "movapd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, false },
+@@ -121,10 +137,18 @@ static const struct X86ATT32LegacyRow att32_legacy_rows[][2] X86_ATT32_LEGACY_RO
+ 		{ X86_INS_PUNPCKHQDQ, "punpckhqdq", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 		{ X86_INS_PUNPCKHQDQ, "punpckhqdq", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 	},
++	{
++		{ 0 },
++		{ X86_INS_MOVD, "movd", 1, { 149, 0, 0, 0 }, { 4, 16, 0 }, { 1, 2, 0 }, false, false },
++	},
+ 	{
+ 		{ X86_INS_PSHUFD, "pshufd", 1, { 149, 0, 0, 0 }, { 1, 16, 16 }, { 0, 1, 2 }, true, false },
+ 		{ X86_INS_PSHUFD, "pshufd", 1, { 149, 0, 0, 0 }, { 1, 16, 16 }, { 0, 1, 2 }, true, false },
+ 	},
++	{
++		{ 0 },
++		{ X86_INS_MOVD, "movd", 1, { 149, 0, 0, 0 }, { 16, 4, 0 }, { 1, 2, 0 }, false, true },
++	},
+ 	{
+ 		{ X86_INS_MOVQ, "movq", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, true },
+ 		{ X86_INS_MOVQ, "movq", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
+@@ -259,68 +283,74 @@ static const uint8_t att32_legacy_plans[2][256] X86_ATT32_LEGACY_ROWS = {
+ 	{
+ 		[0x10] = 1,
+ 		[0x11] = 2,
+-		[0x14] = 3,
+-		[0x15] = 4,
+-		[0x28] = 5,
+-		[0x29] = 6,
+-		[0x54] = 7,
+-		[0x55] = 8,
+-		[0x56] = 9,
+-		[0x57] = 10,
+-		[0x58] = 11,
+-		[0x59] = 12,
+-		[0x5c] = 13,
+-		[0x5d] = 14,
+-		[0x5e] = 15,
+-		[0x5f] = 16,
+-		[0x60] = 17,
+-		[0x61] = 18,
+-		[0x62] = 19,
+-		[0x63] = 20,
+-		[0x64] = 21,
+-		[0x65] = 22,
+-		[0x66] = 23,
+-		[0x67] = 24,
+-		[0x68] = 25,
+-		[0x69] = 26,
+-		[0x6a] = 27,
+-		[0x6b] = 28,
+-		[0x6c] = 29,
+-		[0x6d] = 30,
+-		[0x70] = 31,
+-		[0xd6] = 32,
+-		[0xd8] = 33,
+-		[0xd9] = 34,
+-		[0xda] = 35,
+-		[0xdb] = 36,
+-		[0xdc] = 37,
+-		[0xdd] = 38,
+-		[0xde] = 39,
+-		[0xdf] = 40,
+-		[0xe0] = 41,
+-		[0xe3] = 42,
+-		[0xe4] = 43,
+-		[0xe5] = 44,
+-		[0xe8] = 45,
+-		[0xe9] = 46,
+-		[0xea] = 47,
+-		[0xeb] = 48,
+-		[0xec] = 49,
+-		[0xed] = 50,
+-		[0xee] = 51,
+-		[0xef] = 52,
+-		[0xf4] = 53,
+-		[0xf5] = 54,
+-		[0xf6] = 55,
+-		[0xf8] = 56,
+-		[0xf9] = 57,
+-		[0xfa] = 58,
+-		[0xfb] = 59,
+-		[0xfc] = 60,
+-		[0xfd] = 61,
+-		[0xfe] = 62,
+-	},
+-	{
+-		[0x7e] = 63,
++		[0x12] = 3,
++		[0x13] = 4,
++		[0x14] = 5,
++		[0x15] = 6,
++		[0x16] = 7,
++		[0x17] = 8,
++		[0x28] = 9,
++		[0x29] = 10,
++		[0x54] = 11,
++		[0x55] = 12,
++		[0x56] = 13,
++		[0x57] = 14,
++		[0x58] = 15,
++		[0x59] = 16,
++		[0x5c] = 17,
++		[0x5d] = 18,
++		[0x5e] = 19,
++		[0x5f] = 20,
++		[0x60] = 21,
++		[0x61] = 22,
++		[0x62] = 23,
++		[0x63] = 24,
++		[0x64] = 25,
++		[0x65] = 26,
++		[0x66] = 27,
++		[0x67] = 28,
++		[0x68] = 29,
++		[0x69] = 30,
++		[0x6a] = 31,
++		[0x6b] = 32,
++		[0x6c] = 33,
++		[0x6d] = 34,
++		[0x6e] = 35,
++		[0x70] = 36,
++		[0x7e] = 37,
++		[0xd6] = 38,
++		[0xd8] = 39,
++		[0xd9] = 40,
++		[0xda] = 41,
++		[0xdb] = 42,
++		[0xdc] = 43,
++		[0xdd] = 44,
++		[0xde] = 45,
++		[0xdf] = 46,
++		[0xe0] = 47,
++		[0xe3] = 48,
++		[0xe4] = 49,
++		[0xe5] = 50,
++		[0xe8] = 51,
++		[0xe9] = 52,
++		[0xea] = 53,
++		[0xeb] = 54,
++		[0xec] = 55,
++		[0xed] = 56,
++		[0xee] = 57,
++		[0xef] = 58,
++		[0xf4] = 59,
++		[0xf5] = 60,
++		[0xf6] = 61,
++		[0xf8] = 62,
++		[0xf9] = 63,
++		[0xfa] = 64,
++		[0xfb] = 65,
++		[0xfc] = 66,
++		[0xfd] = 67,
++		[0xfe] = 68,
++	},
++	{
++		[0x7e] = 69,
+ 	},
+ };
+diff --git a/arch/X86/X86GenATT32PlainRows.inc b/arch/X86/X86GenATT32PlainRows.inc
+index 5a822888b25bd782086fcbc9c4cda8f8ba6f38d4..72370607910103a56de37a2f3988e88523f39214 100644
+--- a/arch/X86/X86GenATT32PlainRows.inc
++++ b/arch/X86/X86GenATT32PlainRows.inc
+@@ -9,6 +9,14 @@ static const struct X86ATT32LegacyRow att32_plain_rows[][2] X86_ATT32_PLAIN_ROWS
+ 		{ X86_INS_MOVUPS, "movups", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, true },
+ 		{ X86_INS_MOVUPS, "movups", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, true },
+ 	},
++	{
++		{ 0 },
++		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ 0 },
++		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++	},
+ 	{
+ 		{ X86_INS_UNPCKLPS, "unpcklps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 		{ X86_INS_UNPCKLPS, "unpcklps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+@@ -17,6 +25,14 @@ static const struct X86ATT32LegacyRow att32_plain_rows[][2] X86_ATT32_PLAIN_ROWS
+ 		{ X86_INS_UNPCKHPS, "unpckhps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 		{ X86_INS_UNPCKHPS, "unpckhps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 	},
++	{
++		{ 0 },
++		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ 0 },
++		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++	},
+ 	{
+ 		{ X86_INS_MOVAPS, "movaps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, false },
+ 		{ X86_INS_MOVAPS, "movaps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, false },
+@@ -75,20 +91,24 @@ static const uint8_t att32_plain_plans[1][256] X86_ATT32_PLAIN_ROWS = {
+ 	{
+ 		[0x10] = 1,
+ 		[0x11] = 2,
+-		[0x14] = 3,
+-		[0x15] = 4,
+-		[0x28] = 5,
+-		[0x29] = 6,
+-		[0x54] = 7,
+-		[0x55] = 8,
+-		[0x56] = 9,
+-		[0x57] = 10,
+-		[0x58] = 11,
+-		[0x59] = 12,
+-		[0x5c] = 13,
+-		[0x5d] = 14,
+-		[0x5e] = 15,
+-		[0x5f] = 16,
+-		[0xc6] = 17,
++		[0x12] = 3,
++		[0x13] = 4,
++		[0x14] = 5,
++		[0x15] = 6,
++		[0x16] = 7,
++		[0x17] = 8,
++		[0x28] = 9,
++		[0x29] = 10,
++		[0x54] = 11,
++		[0x55] = 12,
++		[0x56] = 13,
++		[0x57] = 14,
++		[0x58] = 15,
++		[0x59] = 16,
++		[0x5c] = 17,
++		[0x5d] = 18,
++		[0x5e] = 19,
++		[0x5f] = 20,
++		[0xc6] = 21,
+ 	},
+ };
+diff --git a/arch/X86/X86GenIntel32LegacyRows.inc b/arch/X86/X86GenIntel32LegacyRows.inc
+index 9a5417c080b786e6aa51d42a8e02c3b8964e070b..a18fbca0db2a13c4ed91720a1209b2120e13d2b6 100644
+--- a/arch/X86/X86GenIntel32LegacyRows.inc
++++ b/arch/X86/X86GenIntel32LegacyRows.inc
+@@ -9,6 +9,14 @@ static const struct X86LegacyVectorRow32 intel32_legacy_rows[][2] X86_INTEL32_VE
+ 		{ X86_INS_MOVUPD, "movupd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 2, 1, 0 }, false, true },
+ 		{ X86_INS_MOVUPD, "movupd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 2, 1, 0 }, false, true },
+ 	},
++	{
++		{ 0 },
++		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 3, 1, 0 }, false, false },
++	},
++	{
++		{ 0 },
++		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++	},
+ 	{
+ 		{ X86_INS_UNPCKLPD, "unpcklpd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 3, 1, 0 }, false, false },
+ 		{ X86_INS_UNPCKLPD, "unpcklpd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 3, 1, 0 }, false, false },
+@@ -17,6 +25,14 @@ static const struct X86LegacyVectorRow32 intel32_legacy_rows[][2] X86_INTEL32_VE
+ 		{ X86_INS_UNPCKHPD, "unpckhpd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 3, 1, 0 }, false, false },
+ 		{ X86_INS_UNPCKHPD, "unpckhpd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 3, 1, 0 }, false, false },
+ 	},
++	{
++		{ 0 },
++		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 3, 1, 0 }, false, false },
++	},
++	{
++		{ 0 },
++		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++	},
+ 	{
+ 		{ X86_INS_MOVAPD, "movapd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 2, 1, 0 }, false, false },
+ 		{ X86_INS_MOVAPD, "movapd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 2, 1, 0 }, false, false },
+@@ -121,6 +137,10 @@ static const struct X86LegacyVectorRow32 intel32_legacy_rows[][2] X86_INTEL32_VE
+ 		{ X86_INS_PUNPCKHQDQ, "punpckhqdq", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 3, 1, 0 }, false, false },
+ 		{ X86_INS_PUNPCKHQDQ, "punpckhqdq", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 3, 1, 0 }, false, false },
+ 	},
++	{
++		{ 0 },
++		{ X86_INS_MOVD, "movd", 1, { 149, 0, 0, 0 }, { 16, 4, 0 }, { 2, 1, 0 }, false, false },
++	},
+ 	{
+ 		{ X86_INS_MOVDQA, "movdqa", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 2, 1, 0 }, false, false },
+ 		{ X86_INS_MOVDQA, "movdqa", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 2, 1, 0 }, false, false },
+@@ -129,6 +149,10 @@ static const struct X86LegacyVectorRow32 intel32_legacy_rows[][2] X86_INTEL32_VE
+ 		{ X86_INS_PSHUFD, "pshufd", 1, { 149, 0, 0, 0 }, { 16, 16, 1 }, { 2, 1, 0 }, true, false },
+ 		{ X86_INS_PSHUFD, "pshufd", 1, { 149, 0, 0, 0 }, { 16, 16, 1 }, { 2, 1, 0 }, true, false },
+ 	},
++	{
++		{ 0 },
++		{ X86_INS_MOVD, "movd", 1, { 149, 0, 0, 0 }, { 4, 16, 0 }, { 2, 1, 0 }, false, true },
++	},
+ 	{
+ 		{ X86_INS_MOVDQA, "movdqa", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 2, 1, 0 }, false, true },
+ 		{ X86_INS_MOVDQA, "movdqa", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 2, 1, 0 }, false, true },
+@@ -275,72 +299,78 @@ static const uint8_t intel32_legacy_plans[2][256] X86_INTEL32_VECTOR_ROWS = {
+ 	{
+ 		[0x10] = 1,
+ 		[0x11] = 2,
+-		[0x14] = 3,
+-		[0x15] = 4,
+-		[0x28] = 5,
+-		[0x29] = 6,
+-		[0x54] = 7,
+-		[0x55] = 8,
+-		[0x56] = 9,
+-		[0x57] = 10,
+-		[0x58] = 11,
+-		[0x59] = 12,
+-		[0x5c] = 13,
+-		[0x5d] = 14,
+-		[0x5e] = 15,
+-		[0x5f] = 16,
+-		[0x60] = 17,
+-		[0x61] = 18,
+-		[0x62] = 19,
+-		[0x63] = 20,
+-		[0x64] = 21,
+-		[0x65] = 22,
+-		[0x66] = 23,
+-		[0x67] = 24,
+-		[0x68] = 25,
+-		[0x69] = 26,
+-		[0x6a] = 27,
+-		[0x6b] = 28,
+-		[0x6c] = 29,
+-		[0x6d] = 30,
+-		[0x6f] = 31,
+-		[0x70] = 32,
+-		[0x7f] = 33,
+-		[0xd6] = 34,
+-		[0xd8] = 35,
+-		[0xd9] = 36,
+-		[0xda] = 37,
+-		[0xdb] = 38,
+-		[0xdc] = 39,
+-		[0xdd] = 40,
+-		[0xde] = 41,
+-		[0xdf] = 42,
+-		[0xe0] = 43,
+-		[0xe3] = 44,
+-		[0xe4] = 45,
+-		[0xe5] = 46,
+-		[0xe8] = 47,
+-		[0xe9] = 48,
+-		[0xea] = 49,
+-		[0xeb] = 50,
+-		[0xec] = 51,
+-		[0xed] = 52,
+-		[0xee] = 53,
+-		[0xef] = 54,
+-		[0xf4] = 55,
+-		[0xf5] = 56,
+-		[0xf6] = 57,
+-		[0xf8] = 58,
+-		[0xf9] = 59,
+-		[0xfa] = 60,
+-		[0xfb] = 61,
+-		[0xfc] = 62,
+-		[0xfd] = 63,
+-		[0xfe] = 64,
+-	},
+-	{
+-		[0x6f] = 65,
+-		[0x7e] = 66,
+-		[0x7f] = 67,
++		[0x12] = 3,
++		[0x13] = 4,
++		[0x14] = 5,
++		[0x15] = 6,
++		[0x16] = 7,
++		[0x17] = 8,
++		[0x28] = 9,
++		[0x29] = 10,
++		[0x54] = 11,
++		[0x55] = 12,
++		[0x56] = 13,
++		[0x57] = 14,
++		[0x58] = 15,
++		[0x59] = 16,
++		[0x5c] = 17,
++		[0x5d] = 18,
++		[0x5e] = 19,
++		[0x5f] = 20,
++		[0x60] = 21,
++		[0x61] = 22,
++		[0x62] = 23,
++		[0x63] = 24,
++		[0x64] = 25,
++		[0x65] = 26,
++		[0x66] = 27,
++		[0x67] = 28,
++		[0x68] = 29,
++		[0x69] = 30,
++		[0x6a] = 31,
++		[0x6b] = 32,
++		[0x6c] = 33,
++		[0x6d] = 34,
++		[0x6e] = 35,
++		[0x6f] = 36,
++		[0x70] = 37,
++		[0x7e] = 38,
++		[0x7f] = 39,
++		[0xd6] = 40,
++		[0xd8] = 41,
++		[0xd9] = 42,
++		[0xda] = 43,
++		[0xdb] = 44,
++		[0xdc] = 45,
++		[0xdd] = 46,
++		[0xde] = 47,
++		[0xdf] = 48,
++		[0xe0] = 49,
++		[0xe3] = 50,
++		[0xe4] = 51,
++		[0xe5] = 52,
++		[0xe8] = 53,
++		[0xe9] = 54,
++		[0xea] = 55,
++		[0xeb] = 56,
++		[0xec] = 57,
++		[0xed] = 58,
++		[0xee] = 59,
++		[0xef] = 60,
++		[0xf4] = 61,
++		[0xf5] = 62,
++		[0xf6] = 63,
++		[0xf8] = 64,
++		[0xf9] = 65,
++		[0xfa] = 66,
++		[0xfb] = 67,
++		[0xfc] = 68,
++		[0xfd] = 69,
++		[0xfe] = 70,
++	},
++	{
++		[0x6f] = 71,
++		[0x7e] = 72,
++		[0x7f] = 73,
+ 	},
+ };
+diff --git a/arch/X86/X86GenIntel32PlainRows.inc b/arch/X86/X86GenIntel32PlainRows.inc
+index 34cce36c0064555264c835abda713849b0633877..695050d8c2f29c0ed3b5bca4a109b09616a92773 100644
+--- a/arch/X86/X86GenIntel32PlainRows.inc
++++ b/arch/X86/X86GenIntel32PlainRows.inc
+@@ -9,6 +9,14 @@ static const struct X86LegacyVectorRow32 intel32_plain_rows[][2] X86_INTEL32_VEC
+ 		{ X86_INS_MOVUPS, "movups", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 2, 1, 0 }, false, true },
+ 		{ X86_INS_MOVUPS, "movups", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 2, 1, 0 }, false, true },
+ 	},
++	{
++		{ 0 },
++		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 3, 1, 0 }, false, false },
++	},
++	{
++		{ 0 },
++		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++	},
+ 	{
+ 		{ X86_INS_UNPCKLPS, "unpcklps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 3, 1, 0 }, false, false },
+ 		{ X86_INS_UNPCKLPS, "unpcklps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 3, 1, 0 }, false, false },
+@@ -17,6 +25,14 @@ static const struct X86LegacyVectorRow32 intel32_plain_rows[][2] X86_INTEL32_VEC
+ 		{ X86_INS_UNPCKHPS, "unpckhps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 3, 1, 0 }, false, false },
+ 		{ X86_INS_UNPCKHPS, "unpckhps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 3, 1, 0 }, false, false },
+ 	},
++	{
++		{ 0 },
++		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 3, 1, 0 }, false, false },
++	},
++	{
++		{ 0 },
++		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++	},
+ 	{
+ 		{ X86_INS_MOVAPS, "movaps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 2, 1, 0 }, false, false },
+ 		{ X86_INS_MOVAPS, "movaps", 1, { 148, 0, 0, 0 }, { 16, 16, 0 }, { 2, 1, 0 }, false, false },
+@@ -75,20 +91,24 @@ static const uint8_t intel32_plain_plans[1][256] X86_INTEL32_VECTOR_ROWS = {
+ 	{
+ 		[0x10] = 1,
+ 		[0x11] = 2,
+-		[0x14] = 3,
+-		[0x15] = 4,
+-		[0x28] = 5,
+-		[0x29] = 6,
+-		[0x54] = 7,
+-		[0x55] = 8,
+-		[0x56] = 9,
+-		[0x57] = 10,
+-		[0x58] = 11,
+-		[0x59] = 12,
+-		[0x5c] = 13,
+-		[0x5d] = 14,
+-		[0x5e] = 15,
+-		[0x5f] = 16,
+-		[0xc6] = 17,
++		[0x12] = 3,
++		[0x13] = 4,
++		[0x14] = 5,
++		[0x15] = 6,
++		[0x16] = 7,
++		[0x17] = 8,
++		[0x28] = 9,
++		[0x29] = 10,
++		[0x54] = 11,
++		[0x55] = 12,
++		[0x56] = 13,
++		[0x57] = 14,
++		[0x58] = 15,
++		[0x59] = 16,
++		[0x5c] = 17,
++		[0x5d] = 18,
++		[0x5e] = 19,
++		[0x5f] = 20,
++		[0xc6] = 21,
+ 	},
+ };
+diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
+index 34474e6252b0ad78e0c9929ff920e90a26728a33..29120d11b0d01f063e2624da91e40f29c680f234 100644
+--- a/arch/X86/X86Intel32SseOutput.h
++++ b/arch/X86/X86Intel32SseOutput.h
+@@ -24,6 +24,8 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
+ 	const bool memory = mod != 3, sib = memory && rm == 4;
+ 	const bool absolute = !mod && rm == 5;
+ 	const struct X86LegacyVectorRow32 *row = &rows[plan][memory];
++	if (!row->id)
 +		return false;
-+	const unsigned prefix = plain_evex_opcodes[map - 1][code[4]];
-+	const unsigned w = flags >> 7;
-+	const unsigned row =
-+		plain_evex_prefixes[prefix][(w * 4 + (flags & 3)) * 3 + ll];
-+	if (!row)
-+		return false;
-+	const struct EvexRegisterOutput *record = &plain_evex_rows[row - 1];
-+	const bool pair = record->order != EVEX_REGISTERS_THREE;
-+	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
-+	if ((record->instruction.immediate && size < 7) || (pair && src != 0) ||
-+	    X86_PLAIN_EVEX_UNSUPPORTED(handle, insn))
-+		return false;
-+	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
-+	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
-+			     (~(unsigned)code[1] & 16);
-+	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
-+	const bool reversed = record->order == EVEX_REGISTERS_REVERSED;
-+	const unsigned regs[] = { reversed ? rm : reg,
-+				  reversed ? reg : (pair ? rm : src), rm };
-+#ifdef X86_PLAIN_EVEX_ATT
-+	return writeATTPlainEvexRegister(code, insn, insn_size, &record->instruction,
-+					 ll, 0x40 | (w << 3) | rxb, regs, pair ? 2 : 3);
-+#else
-+	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
-+				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
-+				    pair ? 2 : 3);
-+#endif
-+}
-+
-+#endif
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index 692854a995bd63189e2e481e92430ef472a7c769..83f8946640271ef4b1aa456b3e383a6261f8f5bc 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -57,5 +57,10 @@ SECTIONS
-     *(.cs_x86_pe32_scan_text)
-     *(.cs_x86_pe32_scan_rodata)
-   }
-+  .cs_x86_att_evex :
-+  {
-+    *(.cs_x86_att_evex_text)
-+    *(.cs_x86_att_evex_rodata)
-+  }
- }
- INSERT AFTER .bss;
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..f8b97d593bf6f77b9959f199b738f6244730af62 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -276,6 +276,10 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
- #endif
- #endif
- 
-+#ifdef X86_AMD64_ATTEVEX_OUTPUT
-+CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
-+					   size_t *size, uint64_t *address, cs_insn *insn);
-+#endif
- CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
- 					  size_t *size, uint64_t *address,
- 					  cs_insn *insn)
-@@ -283,8 +287,13 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
- #ifdef CS_DECODE_TRY_OUTPUT
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
- 	if (handle && handle->arch == CS_ARCH_X86 &&
--	    handle->mode == CS_MODE_64 && !handle->no_text)
-+	    handle->mode == CS_MODE_64 && !handle->no_text) {
-+#ifdef X86_AMD64_ATTEVEX_OUTPUT
-+		if (handle->syntax == CS_OPT_SYNTAX_ATT)
-+			return X86_disasmIterATT64(ud, code, size, address, insn);
-+#endif
- 		return cs_disasm_iter_core(ud, code, size, address, insn);
-+	}
- #endif
- 	return X86_disasmIter32(ud, code, size, address, insn);
- }
+ 	const unsigned offset = header + sib;
+ 	const unsigned disp_size = !memory ? 0 : mod == 2 || absolute ? 4 : mod;
+ 	const unsigned imm_offset = offset + disp_size;
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index 83cfdf6e2eef750457aa3feaf4f13cf9c1063938..ac84e3ba2bae53be871cc292de283b942b32751b 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -1708,14 +1708,22 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
+ 							  (prefix == 0xf3 && op == 0x7e));
+ 			const bool move_full = intel && !scalar && !plain &&
+ 					       (op == 0x6f || op == 0x7f);
++			const bool xmm_half = !scalar && prefix != 0xf3 && (op & 0xfa) == 0x12;
++			const bool xmm_dword = prefix == 0x66 && (op & 0xef) == 0x6e;
++			const bool memory_only = xmm_half || xmm_dword;
+ 			if (!immediate && !integer && !packed_float && !scalar_float &&
+-			    !move_quad && !move_full)
++			    !move_quad && !move_full && !memory_only)
+ 				continue;
+ 			plans[family][op] = uint8_t(++plan);
+ 			const bool store = op == 0x11 || op == 0x29 || op == 0xd6 ||
+-					   (move_full && op == 0x7f);
++					   (move_full && op == 0x7f) ||
++					   (xmm_half && (op & 1)) || (xmm_dword && op == 0x7e);
+ 			std::puts("\t{");
+ 			for (unsigned mem = 0; mem < 2; ++mem) {
++				if (memory_only && !mem) {
++					std::puts("\t\t{ 0 },");
++					continue;
++				}
+ 				std::string row;
+ 				for (unsigned src = 0; src < 8; ++src) {
+ 					for (unsigned dst = 0; dst < 8; ++dst) {
+diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
+index ca9b6db57cb6aaff87725289eda5033d996182da..774a6f0ae1fe952751765270203350341e473a70 100644
+--- a/tests/unit/x86_simple_output.c
++++ b/tests/unit/x86_simple_output.c
+@@ -1110,6 +1110,10 @@ static bool check_pe32_simd(csh handles[2])
+ 		{ 8, { 0xc5, 0xfa, 0x7e, 0x05, 0, 0, 0, 0x80 } }, /* VMOVQ absolute load */
+ 		{ 7, { 0xc4, 0xe2, 0x7d, 0x30, 0x44, 0x88, 0x80 } }, /* VPMOVZXBW indexed */
+ 		{ 9, { 0xc4, 0xe2, 0x79, 0x22, 0x05, 0, 0, 0, 0x80 } }, /* VPMOVSXBQ absolute */
++		{ 5, { 0x0f, 0x16, 0x44, 0x88, 0x80 } }, /* MOVHPS indexed */
++		{ 6, { 0x66, 0x0f, 0x13, 0x44, 0x88, 0x80 } }, /* MOVLPD store */
++		{ 5, { 0x66, 0x0f, 0x7e, 0x40, 0x80 } }, /* MOVD store */
++		{ 3, { 0x0f, 0x16, 0xc0 } }, /* MOVLHPS register fallback */
+ 		{ 8, { 0xc4, 0xe3, 0x7d, 0x38, 0x44, 0x88, 0x80, 1 } }, /* VINSERTI128 indexed */
+ 		{ 8, { 0xc4, 0xe3, 0x7d, 0x39, 0x44, 0x88, 0x80, 0xff } }, /* VEXTRACTI128 indexed */
+ 		{ 10, { 0xc4, 0xe3, 0x7d, 0x19, 0x05, 0, 0, 0, 0x80, 0x80 } }, /* VEXTRACTF128 absolute */
