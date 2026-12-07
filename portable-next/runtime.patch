@@ -1,0 +1,289 @@
+diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
+index f670530926d8632cbe2036ed748afcad08999271..36b9cd2ce0e0733ea6e285817b6c60112231920d 100644
+--- a/arch/X86/X86PrinterAccess.c
++++ b/arch/X86/X86PrinterAccess.c
+@@ -534,90 +534,44 @@ fallback: {
+ }
+ }
+ 
+-CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
+-X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
+-		     cs_insn *insn, uint16_t *length, cs_record_request request)
++static inline __attribute__((always_inline)) bool
++write_att32_simd_record(cs_struct *handle, const uint8_t *code, size_t size,
++			cs_insn *insn, uint16_t *length, uint32_t header,
++			uint32_t plan, bool indexed)
+ {
+-	if (!code || !size)
+-		goto fallback;
+-	if (request || handle->no_text || handle->mode != CS_MODE_32 ||
+-	    handle->mnem_list || handle->doing_mem || handle->insn_id != X86_get_insn_id ||
+-	    handle->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf)
+-		goto fallback;
+-	const unsigned lead = code[0];
+-	const bool stack = lead >= 0x50 && lead <= 0x5f;
+-	if (stack || lead == 0x90 || lead == 0xcc) {
+-		if (handle->disasm != X86_getInstruction)
+-			goto fallback;
+-		write_att32_short_record(handle, lead, insn, length, stack ? (lead >> 3) & 1 :
+-					 lead == 0xcc ? 3 : 2);
+-		return true;
+-	}
+-	if (size < sizeof(uint32_t))
+-		goto fallback;
+-	uint32_t header;
+-	memcpy(&header, code, sizeof(header));
+-	const unsigned first = header & 255;
+-	const unsigned flags = (header >> 8) & 255;
+-	const unsigned opcode = (header >> 16) & 255;
+-	const unsigned modrm = header >> 24;
+-	const unsigned mod = modrm >> 6;
+-	const unsigned rm = modrm & 7;
+-	const bool memory = mod != 3;
+-	const bool vex = first == 0xc5;
+-	const bool wide = vex && (flags & 4);
+-	if (vex ? (flags & 0xc0) != 0xc0 : flags != 0x0f)
+-		goto fallback;
+-	if (!vex && first != 0x66 && first != 0xf3)
+-		goto fallback;
+-	if (!memory && opcode - 0x71 < 3) {
+-		__attribute__((musttail)) return X86_decodeATT32Shift(
+-			handle, code, size, insn, length, request);
+-	}
+-	unsigned pp = flags & 3;
+-	uint32_t plan;
+-	if (memory) {
+-		if (rm == 4 || (vex && pp != 1 && pp != 2) || handle->imm_unsigned)
+-			goto fallback;
+-		const unsigned format = vex ? 1 + (wide ? 2 : 0) + pp : first == 0xf3;
+-		const uint32_t word = att_memory_index[((opcode * 219) >> 6) & 7];
+-		if ((word & 255) != opcode)
+-			goto fallback;
+-		const unsigned index = (word >> (8 + 3 * format)) & 7;
+-		if (!index)
+-			goto fallback;
+-		plan = att_memory_plan[index + (word >> 26)];
+-	} else {
+-		if (vex && pp != 1)
+-			goto fallback;
+-		const unsigned key = att_simd_register_index[(opcode ^ (opcode >> 2) ^ (opcode >> 6)) & 63];
+-		if ((key >> 8) != opcode)
+-			goto fallback;
+-		const struct X86ATTRegisterPlans *plans = &att_simd_opcodes[key & 255];
+-		plan = vex ? plans->vex : first == 0x66 ? plans->sse :
+-			      opcode == 0x6f ? X86_ATT_F3_MOVDQU : 0;
+-	}
++	const unsigned first = header & 255, flags = (header >> 8) & 255;
++	const unsigned opcode = (header >> 16) & 255, modrm = header >> 24;
++	const unsigned mod = modrm >> 6, rm = modrm & 7;
++	const bool memory = indexed || mod != 3;
++	const bool vex = first == 0xc5, wide = vex && (flags & 4);
+ 	const unsigned recipe = (plan >> X86_VEX_RECORD_RECIPE_SHIFT) & 255;
+-	const unsigned count = recipe >> 6;
+-	const unsigned vvvv = (~flags >> 3) & 7;
+-	if (!plan || (vex && count == 2 && vvvv))
+-		goto fallback;
+-
++	const unsigned count = recipe >> 6, vvvv = (~flags >> 3) & 7;
++	if (indexed && size <= sizeof(header))
++		return false;
++	const unsigned sib = indexed ? code[sizeof(header)] : 0;
++	const unsigned base = indexed ? sib & 7 : rm;
++	const unsigned index = indexed ? (sib >> 3) & 7 : 4;
++	const unsigned scale = sib >> 6;
++	const bool absolute = !mod && base == 5;
++	if (indexed && (absolute || (index == 4 && sib != 0x24)))
++		return false;
++	const unsigned offset = sizeof(header) + indexed;
+ 	int32_t disp = 0;
+ 	unsigned disp_size = 0;
+-	const bool absolute = mod == 0 && rm == 5;
+ 	if (memory) {
+ 		disp_size = mod == 2 || absolute ? 4 : mod;
+-		if (size < sizeof(header) + disp_size)
+-			goto fallback;
++		if (size < offset + disp_size)
++			return false;
++		if (indexed)
++			insn->bytes[sizeof(header)] = sib;
+ 		/* No path rejects the instruction after the displacement fits. */
+ 		if (disp_size == 1) {
+-			const uint8_t byte = code[4];
++			const uint8_t byte = code[offset];
+ 			disp = (int8_t)byte;
+-			insn->bytes[4] = byte;
++			insn->bytes[offset] = byte;
+ 		} else if (disp_size == 4) {
+-			memcpy(&disp, code + 4, sizeof(disp));
+-			memcpy(insn->bytes + 4, &disp, sizeof(disp));
++			memcpy(&disp, code + offset, sizeof(disp));
++			memcpy(insn->bytes + offset, &disp, sizeof(disp));
+ 		}
+ 	}
+ 	const unsigned form_index = (plan & 255) - (memory ? 0 : X86_ATT_REGISTER_FIRST - 1);
+@@ -627,7 +581,7 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
+ 				  rm + vector_base };
+ 
+ 	insn->id = (plan >> X86_VEX_RECORD_PUBLIC_SHIFT) & 4095;
+-	*length = insn->size = sizeof(header) + disp_size;
++	*length = insn->size = offset + disp_size;
+ 	memcpy(insn->bytes, &header, sizeof(header));
+ 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
+ 	const unsigned name_size = (form->mnemonic & 31) - 1;
+@@ -659,7 +613,7 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
+ 			x86->op_count = count;
+ 			x86->disp = disp;
+ 			if (disp_size) {
+-				x86->encoding.disp_offset = 4;
++				x86->encoding.disp_offset = offset;
+ 				x86->encoding.disp_size = disp_size;
+ 			}
+ 			/* The generator checks that raw register forms leave EFLAGS
+@@ -697,14 +651,30 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
+ 				out = write_att32_displacement(out, disp, absolute);
+ 			if (!absolute) {
+ 				*out++ = '(';
+-				out = write_register(out, 16 + rm);
++				out = write_register(out, 16 + base);
++				if (index != 4) {
++					memcpy(out, ", ", 2);
++					out = write_register(out + 2, 16 + index);
++					if (scale) {
++						memcpy(out, ", ", 2);
++						out[2] = '0' + (1u << scale);
++						out += 3;
++					}
++				}
+ 				*out++ = ')';
+ 			}
+ 			if (operand) {
+ 				operand->type = X86_OP_MEM;
+-				operand->mem.base = absolute ? X86_REG_INVALID : att_registers[16 + rm].reg;
+-				operand->mem.scale = 1;
++				operand->mem.base = absolute ? X86_REG_INVALID : att_registers[16 + base].reg;
++				operand->mem.index = index == 4 ? X86_REG_INVALID : att_registers[16 + index].reg;
++				operand->mem.scale = 1u << scale;
+ 				operand->mem.disp = disp;
++				if (indexed) {
++					x86->sib = sib;
++					x86->sib_base = operand->mem.base;
++					x86->sib_index = operand->mem.index;
++					x86->sib_scale = operand->mem.scale;
++				}
+ 			}
+ 		} else {
+ 			const unsigned n = regs[source];
+@@ -716,6 +686,99 @@ X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
+ 		}
+ 	}
+ 	return true;
++}
++
++#ifdef __x86_64__
++__attribute__((noinline, section(".cs_x86_att_simd_sib_text")))
++static bool write_att32_simd_sib(cs_struct *handle, const uint8_t *code, size_t size,
++				cs_insn *insn, uint16_t *length, uint32_t header, uint32_t plan)
++{
++	return write_att32_simd_record(handle, code, size, insn, length, header, plan, true);
++}
++#endif
++
++CAPSTONE_INTERNAL X86_ATT_RECORD_CODE CS_PRESERVE_MOST bool
++X86_decodeATT32Record(cs_struct *handle, const uint8_t *code, size_t size,
++		     cs_insn *insn, uint16_t *length, cs_record_request request)
++{
++	if (!code || !size)
++		goto fallback;
++	if (request || handle->no_text || handle->mode != CS_MODE_32 ||
++	    handle->mnem_list || handle->doing_mem || handle->insn_id != X86_get_insn_id ||
++	    handle->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf)
++		goto fallback;
++	const unsigned lead = code[0];
++	const bool stack = lead >= 0x50 && lead <= 0x5f;
++	if (stack || lead == 0x90 || lead == 0xcc) {
++		if (handle->disasm != X86_getInstruction)
++			goto fallback;
++		write_att32_short_record(handle, lead, insn, length, stack ? (lead >> 3) & 1 :
++					 lead == 0xcc ? 3 : 2);
++		return true;
++	}
++	if (size < sizeof(uint32_t))
++		goto fallback;
++	uint32_t header;
++	memcpy(&header, code, sizeof(header));
++	const unsigned first = header & 255;
++	const unsigned flags = (header >> 8) & 255;
++	const unsigned opcode = (header >> 16) & 255;
++	const unsigned modrm = header >> 24;
++	const unsigned mod = modrm >> 6;
++	const unsigned rm = modrm & 7;
++	const bool memory = mod != 3;
++	const bool vex = first == 0xc5;
++	const bool wide = vex && (flags & 4);
++	if (vex ? (flags & 0xc0) != 0xc0 : flags != 0x0f)
++		goto fallback;
++	if (!vex && first != 0x66 && first != 0xf3)
++		goto fallback;
++	if (!memory && opcode - 0x71 < 3) {
++		__attribute__((musttail)) return X86_decodeATT32Shift(
++			handle, code, size, insn, length, request);
++	}
++	unsigned pp = flags & 3;
++	uint32_t plan;
++	if (memory) {
++#ifndef __x86_64__
++		if (rm == 4)
++			goto fallback;
++#endif
++		if ((vex && pp != 1 && pp != 2) || handle->imm_unsigned)
++			goto fallback;
++		const unsigned format = vex ? 1 + (wide ? 2 : 0) + pp : first == 0xf3;
++		const uint32_t word = att_memory_index[((opcode * 219) >> 6) & 7];
++		if ((word & 255) != opcode)
++			goto fallback;
++		const unsigned index = (word >> (8 + 3 * format)) & 7;
++		if (!index)
++			goto fallback;
++		plan = att_memory_plan[index + (word >> 26)];
++	} else {
++		if (vex && pp != 1)
++			goto fallback;
++		const unsigned key = att_simd_register_index[(opcode ^ (opcode >> 2) ^ (opcode >> 6)) & 63];
++		if ((key >> 8) != opcode)
++			goto fallback;
++		const struct X86ATTRegisterPlans *plans = &att_simd_opcodes[key & 255];
++		plan = vex ? plans->vex : first == 0x66 ? plans->sse :
++			      opcode == 0x6f ? X86_ATT_F3_MOVDQU : 0;
++	}
++	const unsigned recipe = (plan >> X86_VEX_RECORD_RECIPE_SHIFT) & 255;
++	const unsigned count = recipe >> 6;
++	const unsigned vvvv = (~flags >> 3) & 7;
++	if (!plan || (vex && count == 2 && vvvv))
++		goto fallback;
++
++#ifdef __x86_64__
++	if (memory && rm == 4) {
++		if (write_att32_simd_sib(handle, code, size, insn, length, header, plan))
++			return true;
++		goto fallback;
++	}
++#endif
++	if (write_att32_simd_record(handle, code, size, insn, length, header, plan, false))
++		return true;
+ 
+ fallback: {
+ 	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn, length, request);
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 30450d791fdca956a2bdc30f05d6c3c65422acc1..78b7942f6fa90fddd773e7079216b942b5e613d2 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -70,5 +70,9 @@ SECTIONS
+     *(.cs_arm_detail_init_rodata)
+     *ARMDetailInit.c.o(.rodata .rodata.*)
+   }
++  .cs_x86_att_simd_sib :
++  {
++    *(.cs_x86_att_simd_sib_text)
++  }
+ }
+ INSERT AFTER .bss;
