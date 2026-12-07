@@ -1,7 +1,7 @@
-name: Compare AMD64 AT&T arithmetic runtime bytes and tests on x86 and ARM
+name: Compare ordinary ELF sections and run the AMD64 legacy SSE boundary fixtures on x86 and ARM
 on:
   push:
-    branches: [codex/amd64-att-arithmetic-composition]
+    branches: [codex/legacy-vector-composition]
 permissions:
   contents: read
 jobs:
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: amd64-att-arithmetic-composition-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: legacy-vector-composition-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
