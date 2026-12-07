@@ -1,7 +1,7 @@
-name: Verify isolated AMD64 VEX and EVEX transfers with PE32 and other architecture controls
+name: Verify PE32 indexed output on the existing printer miss while preserving the helper page
 on:
   push:
-    branches: [codex/native-amd64-att-vector-elf]
+    branches: [codex/native-pe32-att-indexed-miss]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-amd64-att-vector-elf-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-pe32-att-indexed-miss-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
