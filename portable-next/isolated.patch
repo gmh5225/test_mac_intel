@@ -1,24 +1,501 @@
-diff --git a/arch/ARM/ARMDetailInit.c b/arch/ARM/ARMDetailInit.c
-index d895573af8195d0ac13e01e81287df43be5eeb78..cfdfa7b906ed71a423932fbd64796b3fd619d66a 100644
---- a/arch/ARM/ARMDetailInit.c
-+++ b/arch/ARM/ARMDetailInit.c
-@@ -13,12 +13,17 @@ static bool ARM_getInstructionDetail(csh handle, const uint8_t *code, size_t cod
- 				     void *info)
+diff --git a/AliasPatternLookup.c b/AliasPatternLookup.c
+index dc90385f14352084329b97478ca92ea7f1190cf8..fb45726025ac5cea37cc9f9a6cb84d73e73709a4 100644
+--- a/AliasPatternLookup.c
++++ b/AliasPatternLookup.c
+@@ -24,11 +24,27 @@ typedef struct {
+ 	uint16_t mask;
+ } AliasOpcodeBlock;
+ 
++#ifdef CAPSTONE_HAS_RISCV
++extern bool RISCV_getFeatureBits(unsigned int mode, unsigned int feature);
++#define CS_ALIAS_FEATURE_TEST(MI, value) RISCV_getFeatureBits((MI)->csh->mode, (value))
++#include "MCInstAliasCondition.h"
++
++#if defined(__ELF__) && defined(__GNUC__)
++__attribute__((section(".cs_riscv_alias_match_text"), noinline))
++#endif
++static const char *matchRISCVAliasRow(MCInst *MI, const AliasMatchingData *M)
++{
++#define CS_ALIAS_SELECTED_ROW M->OpToPatterns[0]
++#include "MCInstAliasMatch.inc"
++#undef CS_ALIAS_SELECTED_ROW
++}
++#endif
++
+ /* The matcher accepts a suffix of its sorted table and owns all operand,
+  * feature and alias-printing decisions. */
+ static inline const char *matchAliasBlock(MCInst *MI, const AliasMatchingData *data,
+ 					  unsigned offset, const AliasOpcodeBlock *blocks,
+-					  size_t block_count)
++					  size_t block_count, bool riscv)
  {
- 	if (detail_is_set(instr)) {
-+		static const cs_arm_op empty = {
-+			.type = ARM_OP_INVALID,
-+			.vector_index = -1,
-+			.neon_lane = -1,
-+		};
- 		cs_detail *detail = get_detail(instr);
--		memset(detail, 0, offsetof(cs_detail, arm) + sizeof(cs_arm));
-+		memset(detail, 0, offsetof(cs_detail, arm) + offsetof(cs_arm, operands));
- 		detail->arm.cc = ARMCC_UNDEF;
- 		detail->arm.vcc = ARMVCC_None;
- 		for (size_t i = 0; i < ARR_SIZE(detail->arm.operands); ++i)
--			ARM_setInvalidLaneIndices(&detail->arm.operands[i]);
-+			memcpy(&detail->arm.operands[i], &empty, sizeof(empty));
- 	}
- 	return ARM_decodeMappedInstruction(handle, code, code_len, instr, size, address, info);
+ 	const unsigned index = offset / 16;
+ 	if (index >= block_count)
+@@ -39,6 +55,12 @@ static inline const char *matchAliasBlock(MCInst *MI, const AliasMatchingData *d
+ 		return NULL;
+ 	AliasMatchingData suffix = *data;
+ 	suffix.OpToPatterns += block.first_row + CountPopulation_32(block.mask & (bit - 1));
++#ifdef CAPSTONE_HAS_RISCV
++	if (riscv)
++		return matchRISCVAliasRow(MI, &suffix);
++#else
++	(void)riscv;
++#endif
+ 	return matchAliasPatterns(MI, &suffix);
  }
+ 
+@@ -48,7 +70,7 @@ ALIAS_PATTERN_CODE
+ const char *matchAArch64AliasPatterns(MCInst *MI, const AliasMatchingData *data)
+ {
+ 	return matchAliasBlock(MI, data, MI->Opcode - AArch64_FIRST_ALIAS_OPCODE,
+-			       AArch64_alias_blocks, ARR_SIZE(AArch64_alias_blocks));
++			       AArch64_alias_blocks, ARR_SIZE(AArch64_alias_blocks), false);
+ }
+ #endif
+ 
+@@ -58,7 +80,7 @@ ALIAS_PATTERN_CODE
+ const char *matchMipsAliasPatterns(MCInst *MI, const AliasMatchingData *data)
+ {
+ 	return matchAliasBlock(MI, data, MI->Opcode - Mips_FIRST_ALIAS_OPCODE,
+-			       Mips_alias_blocks, ARR_SIZE(Mips_alias_blocks));
++			       Mips_alias_blocks, ARR_SIZE(Mips_alias_blocks), false);
+ }
+ #endif
+ 
+@@ -68,7 +90,7 @@ ALIAS_PATTERN_CODE
+ const char *matchARMAliasPatterns(MCInst *MI, const AliasMatchingData *data)
+ {
+ 	return matchAliasBlock(MI, data, MI->Opcode - ARM_FIRST_ALIAS_OPCODE,
+-			       ARM_alias_blocks, ARR_SIZE(ARM_alias_blocks));
++			       ARM_alias_blocks, ARR_SIZE(ARM_alias_blocks), false);
+ }
+ #endif
+ 
+@@ -78,7 +100,7 @@ ALIAS_PATTERN_CODE
+ const char *matchPPCAliasPatterns(MCInst *MI, const AliasMatchingData *data)
+ {
+ 	return matchAliasBlock(MI, data, MI->Opcode - PPC_FIRST_ALIAS_OPCODE,
+-			       PPC_alias_blocks, ARR_SIZE(PPC_alias_blocks));
++			       PPC_alias_blocks, ARR_SIZE(PPC_alias_blocks), false);
+ }
+ #endif
+ 
+@@ -88,7 +110,7 @@ ALIAS_PATTERN_CODE
+ const char *matchRISCVAliasPatterns(MCInst *MI, const AliasMatchingData *data)
+ {
+ 	return matchAliasBlock(MI, data, MI->Opcode - RISCV_FIRST_ALIAS_OPCODE,
+-			       RISCV_alias_blocks, ARR_SIZE(RISCV_alias_blocks));
++			       RISCV_alias_blocks, ARR_SIZE(RISCV_alias_blocks), true);
+ }
+ #endif
+ 
+@@ -98,7 +120,7 @@ ALIAS_PATTERN_CODE
+ const char *matchSparcAliasPatterns(MCInst *MI, const AliasMatchingData *data)
+ {
+ 	return matchAliasBlock(MI, data, MI->Opcode - Sparc_FIRST_ALIAS_OPCODE,
+-			       Sparc_alias_blocks, ARR_SIZE(Sparc_alias_blocks));
++			       Sparc_alias_blocks, ARR_SIZE(Sparc_alias_blocks), false);
+ }
+ #endif
+ 
+@@ -108,7 +130,7 @@ ALIAS_PATTERN_CODE
+ const char *matchLoongArchAliasPatterns(MCInst *MI, const AliasMatchingData *data)
+ {
+ 	return matchAliasBlock(MI, data, MI->Opcode - LoongArch_FIRST_ALIAS_OPCODE,
+-			       LoongArch_alias_blocks, ARR_SIZE(LoongArch_alias_blocks));
++			       LoongArch_alias_blocks, ARR_SIZE(LoongArch_alias_blocks), false);
+ }
+ #endif
+ 
+diff --git a/MCInstAliasCondition.h b/MCInstAliasCondition.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..706d30bc4c30d92e1525b523276c5035d83b8a4e
+--- /dev/null
++++ b/MCInstAliasCondition.h
+@@ -0,0 +1,135 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_MC_INST_ALIAS_CONDITION_H
++#define CS_MC_INST_ALIAS_CONDITION_H
++
++#include "MCInstPrinter.h"
++#include "cs_priv.h"
++
++#ifndef CS_ALIAS_FEATURE_TEST
++extern bool ARM_getFeatureBits(unsigned int mode, unsigned int feature);
++extern bool PPC_getFeatureBits(unsigned int mode, unsigned int feature);
++extern bool Mips_getFeatureBits(unsigned int mode, unsigned int feature);
++extern bool AArch64_getFeatureBits(unsigned int mode, unsigned int feature);
++extern bool TriCore_getFeatureBits(unsigned int mode, unsigned int feature);
++extern bool Sparc_getFeatureBits(unsigned int mode, unsigned int feature);
++extern bool RISCV_getFeatureBits(unsigned int mode, unsigned int feature);
++
++static bool testFeatureBits(const MCInst *MI, uint32_t Value)
++{
++	assert(MI && MI->csh);
++	switch (MI->csh->arch) {
++	default:
++		assert(0 && "Not implemented for current arch.");
++		return false;
++#ifdef CAPSTONE_HAS_ARM
++	case CS_ARCH_ARM:
++		return ARM_getFeatureBits(MI->csh->mode, Value);
++#endif
++#ifdef CAPSTONE_HAS_POWERPC
++	case CS_ARCH_PPC:
++		return PPC_getFeatureBits(MI->csh->mode, Value);
++#endif
++#ifdef CAPSTONE_HAS_MIPS
++	case CS_ARCH_MIPS:
++		return Mips_getFeatureBits(MI->csh->mode, Value);
++#endif
++#ifdef CAPSTONE_HAS_AARCH64
++	case CS_ARCH_AARCH64:
++		return AArch64_getFeatureBits(MI->csh->mode, Value);
++#endif
++#ifdef CAPSTONE_HAS_TRICORE
++	case CS_ARCH_TRICORE:
++		return TriCore_getFeatureBits(MI->csh->mode, Value);
++#endif
++#ifdef CAPSTONE_HAS_SPARC
++	case CS_ARCH_SPARC:
++		return Sparc_getFeatureBits(MI->csh->mode, Value);
++#endif
++#ifdef CAPSTONE_HAS_RISCV
++	case CS_ARCH_RISCV:
++		return RISCV_getFeatureBits(MI->csh->mode, Value);
++#endif
++	}
++}
++
++#define CS_ALIAS_FEATURE_TEST(MI, value) testFeatureBits((MI), (value))
++#endif
++
++static bool matchAliasCondition(MCInst *MI, const MCRegisterInfo *MRI,
++				unsigned *OpIdx, const AliasMatchingData *M,
++				const AliasPatternCond *C,
++				bool *OrPredicateResult)
++{
++	// Feature tests are special, they don't consume operands.
++	if (C->Kind == AliasPatternCond_K_Feature)
++		return CS_ALIAS_FEATURE_TEST(MI, C->Value);
++	if (C->Kind == AliasPatternCond_K_NegFeature)
++		return !CS_ALIAS_FEATURE_TEST(MI, C->Value);
++	// For feature tests where just one feature is required in a list, set the
++	// predicate result bit to whether the expression will return true, and only
++	// return the real result at the end of list marker.
++	if (C->Kind == AliasPatternCond_K_OrFeature) {
++		*OrPredicateResult |= CS_ALIAS_FEATURE_TEST(MI, C->Value);
++		return true;
++	}
++	if (C->Kind == AliasPatternCond_K_OrNegFeature) {
++		*OrPredicateResult |= !(CS_ALIAS_FEATURE_TEST(MI, C->Value));
++		return true;
++	}
++	if (C->Kind == AliasPatternCond_K_EndOrFeatures) {
++		bool Res = *OrPredicateResult;
++		*OrPredicateResult = false;
++		return Res;
++	}
++
++	// Get and consume an operand.
++	MCOperand *Opnd = MCInst_getOperand(MI, *OpIdx);
++	++(*OpIdx);
++
++	// Check the specific condition for the operand.
++	switch (C->Kind) {
++	default:
++		assert(0 && "invalid kind");
++	case AliasPatternCond_K_Imm:
++		// Operand must be a specific immediate.
++		return MCOperand_isImm(Opnd) &&
++		       MCOperand_getImm(Opnd) == (int32_t)C->Value;
++	case AliasPatternCond_K_Reg:
++		// Operand must be a specific register.
++		return MCOperand_isReg(Opnd) &&
++		       MCOperand_getReg(Opnd) == C->Value;
++	case AliasPatternCond_K_TiedReg:
++		// Operand must match the register of another operand.
++		return MCOperand_isReg(Opnd) &&
++		       MCOperand_getReg(Opnd) ==
++			       MCOperand_getReg(
++				       MCInst_getOperand(MI, C->Value));
++	case AliasPatternCond_K_RegClass:
++		// Operand must be a register in this class. Value is a register class
++		// id.
++		return MCOperand_isReg(Opnd) &&
++		       MCRegisterClass_contains(
++			       MCRegisterInfo_getRegClass(MRI, C->Value),
++			       MCOperand_getReg(Opnd));
++	case AliasPatternCond_K_Custom:
++		// Operand must match some custom criteria.
++		assert(M->ValidateMCOperand &&
++		       "A custom validator should be set but isn't.");
++		return M->ValidateMCOperand(Opnd, C->Value);
++	case AliasPatternCond_K_Ignore:
++		// Operand can be anything.
++		return true;
++	case AliasPatternCond_K_Feature:
++	case AliasPatternCond_K_NegFeature:
++	case AliasPatternCond_K_OrFeature:
++	case AliasPatternCond_K_OrNegFeature:
++	case AliasPatternCond_K_EndOrFeatures:
++		assert(0 && "handled earlier");
++	}
++	return false;
++}
++
++#undef CS_ALIAS_FEATURE_TEST
++#endif
+diff --git a/MCInstAliasMatch.inc b/MCInstAliasMatch.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..c79bf8b567091a74a0d85f33c0f2194816a8bfdc
+--- /dev/null
++++ b/MCInstAliasMatch.inc
+@@ -0,0 +1,39 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++	// // Try all patterns for this opcode.
++	uint32_t AsmStrOffset = ~0U;
++	const AliasPattern *Patterns =
++		M->Patterns + CS_ALIAS_SELECTED_ROW.PatternStart;
++	for (const AliasPattern *P = Patterns;
++	     P != Patterns + CS_ALIAS_SELECTED_ROW.NumPatterns; ++P) {
++		// Check operand count first.
++		if (MCInst_getNumOperands(MI) != P->NumOperands)
++			return NULL;
++
++		// Test all conditions for this pattern.
++		const AliasPatternCond *Conds =
++			M->PatternConds + P->AliasCondStart;
++		unsigned OpIdx = 0;
++		bool OrPredicateResult = false;
++		bool allMatch = true;
++		for (const AliasPatternCond *C = Conds;
++		     C != Conds + P->NumConds; ++C) {
++			if (!matchAliasCondition(MI, MI->MRI, &OpIdx, M, C,
++						 &OrPredicateResult)) {
++				allMatch = false;
++				break;
++			}
++		}
++		if (allMatch) {
++			AsmStrOffset = P->AsmStrOffset;
++			break;
++		}
++	}
++	// If no alias matched, don't print an alias.
++	if (AsmStrOffset == ~0U)
++		return NULL;
++
++	// Go to offset AsmStrOffset and use the null terminated string there. The
++	// offset should point to the beginning of an alias string, so it should
++	// either be zero or be preceded by a null byte.
++	return M->AsmStrings + AsmStrOffset;
+diff --git a/MCInstPrinter.c b/MCInstPrinter.c
+index 62dd338dbd7406f909026d6e3da901dc88b0621f..9376138c6a96b2eeb112ac42da98f272b5c993e1 100644
+--- a/MCInstPrinter.c
++++ b/MCInstPrinter.c
+@@ -5,125 +5,7 @@
+ #include "cs_priv.h"
+ #include <capstone/platform.h>
+ 
+-extern bool ARM_getFeatureBits(unsigned int mode, unsigned int feature);
+-extern bool PPC_getFeatureBits(unsigned int mode, unsigned int feature);
+-extern bool Mips_getFeatureBits(unsigned int mode, unsigned int feature);
+-extern bool AArch64_getFeatureBits(unsigned int mode, unsigned int feature);
+-extern bool TriCore_getFeatureBits(unsigned int mode, unsigned int feature);
+-extern bool Sparc_getFeatureBits(unsigned int mode, unsigned int feature);
+-extern bool RISCV_getFeatureBits(unsigned int mode, unsigned int feature);
+-
+-static bool testFeatureBits(const MCInst *MI, uint32_t Value)
+-{
+-	assert(MI && MI->csh);
+-	switch (MI->csh->arch) {
+-	default:
+-		assert(0 && "Not implemented for current arch.");
+-		return false;
+-#ifdef CAPSTONE_HAS_ARM
+-	case CS_ARCH_ARM:
+-		return ARM_getFeatureBits(MI->csh->mode, Value);
+-#endif
+-#ifdef CAPSTONE_HAS_POWERPC
+-	case CS_ARCH_PPC:
+-		return PPC_getFeatureBits(MI->csh->mode, Value);
+-#endif
+-#ifdef CAPSTONE_HAS_MIPS
+-	case CS_ARCH_MIPS:
+-		return Mips_getFeatureBits(MI->csh->mode, Value);
+-#endif
+-#ifdef CAPSTONE_HAS_AARCH64
+-	case CS_ARCH_AARCH64:
+-		return AArch64_getFeatureBits(MI->csh->mode, Value);
+-#endif
+-#ifdef CAPSTONE_HAS_TRICORE
+-	case CS_ARCH_TRICORE:
+-		return TriCore_getFeatureBits(MI->csh->mode, Value);
+-#endif
+-#ifdef CAPSTONE_HAS_SPARC
+-	case CS_ARCH_SPARC:
+-		return Sparc_getFeatureBits(MI->csh->mode, Value);
+-#endif
+-#ifdef CAPSTONE_HAS_RISCV
+-	case CS_ARCH_RISCV:
+-		return RISCV_getFeatureBits(MI->csh->mode, Value);
+-#endif
+-	}
+-}
+-
+-static bool matchAliasCondition(MCInst *MI, const MCRegisterInfo *MRI,
+-				unsigned *OpIdx, const AliasMatchingData *M,
+-				const AliasPatternCond *C,
+-				bool *OrPredicateResult)
+-{
+-	// Feature tests are special, they don't consume operands.
+-	if (C->Kind == AliasPatternCond_K_Feature)
+-		return testFeatureBits(MI, C->Value);
+-	if (C->Kind == AliasPatternCond_K_NegFeature)
+-		return !testFeatureBits(MI, C->Value);
+-	// For feature tests where just one feature is required in a list, set the
+-	// predicate result bit to whether the expression will return true, and only
+-	// return the real result at the end of list marker.
+-	if (C->Kind == AliasPatternCond_K_OrFeature) {
+-		*OrPredicateResult |= testFeatureBits(MI, C->Value);
+-		return true;
+-	}
+-	if (C->Kind == AliasPatternCond_K_OrNegFeature) {
+-		*OrPredicateResult |= !(testFeatureBits(MI, C->Value));
+-		return true;
+-	}
+-	if (C->Kind == AliasPatternCond_K_EndOrFeatures) {
+-		bool Res = *OrPredicateResult;
+-		*OrPredicateResult = false;
+-		return Res;
+-	}
+-
+-	// Get and consume an operand.
+-	MCOperand *Opnd = MCInst_getOperand(MI, *OpIdx);
+-	++(*OpIdx);
+-
+-	// Check the specific condition for the operand.
+-	switch (C->Kind) {
+-	default:
+-		assert(0 && "invalid kind");
+-	case AliasPatternCond_K_Imm:
+-		// Operand must be a specific immediate.
+-		return MCOperand_isImm(Opnd) &&
+-		       MCOperand_getImm(Opnd) == (int32_t)C->Value;
+-	case AliasPatternCond_K_Reg:
+-		// Operand must be a specific register.
+-		return MCOperand_isReg(Opnd) &&
+-		       MCOperand_getReg(Opnd) == C->Value;
+-	case AliasPatternCond_K_TiedReg:
+-		// Operand must match the register of another operand.
+-		return MCOperand_isReg(Opnd) &&
+-		       MCOperand_getReg(Opnd) ==
+-			       MCOperand_getReg(
+-				       MCInst_getOperand(MI, C->Value));
+-	case AliasPatternCond_K_RegClass:
+-		// Operand must be a register in this class. Value is a register class
+-		// id.
+-		return MCOperand_isReg(Opnd) &&
+-		       MCRegisterClass_contains(
+-			       MCRegisterInfo_getRegClass(MRI, C->Value),
+-			       MCOperand_getReg(Opnd));
+-	case AliasPatternCond_K_Custom:
+-		// Operand must match some custom criteria.
+-		assert(M->ValidateMCOperand &&
+-		       "A custom validator should be set but isn't.");
+-		return M->ValidateMCOperand(Opnd, C->Value);
+-	case AliasPatternCond_K_Ignore:
+-		// Operand can be anything.
+-		return true;
+-	case AliasPatternCond_K_Feature:
+-	case AliasPatternCond_K_NegFeature:
+-	case AliasPatternCond_K_OrFeature:
+-	case AliasPatternCond_K_OrNegFeature:
+-	case AliasPatternCond_K_EndOrFeatures:
+-		assert(0 && "handled earlier");
+-	}
+-	return false;
+-}
++#include "MCInstAliasCondition.h"
+ 
+ /// Check if PatternsForOpcode is all zero.
+ static inline bool validOpToPatter(const PatternsForOpcode *P)
+@@ -172,43 +54,9 @@ const char *matchAliasPatterns(MCInst *MI, const AliasMatchingData *M)
+ 	if (i == count || M->OpToPatterns[i].Opcode != MIOpcode)
+ 		return NULL;
+ 
+-	// // Try all patterns for this opcode.
+-	uint32_t AsmStrOffset = ~0U;
+-	const AliasPattern *Patterns =
+-		M->Patterns + M->OpToPatterns[i].PatternStart;
+-	for (const AliasPattern *P = Patterns;
+-	     P != Patterns + M->OpToPatterns[i].NumPatterns; ++P) {
+-		// Check operand count first.
+-		if (MCInst_getNumOperands(MI) != P->NumOperands)
+-			return NULL;
+-
+-		// Test all conditions for this pattern.
+-		const AliasPatternCond *Conds =
+-			M->PatternConds + P->AliasCondStart;
+-		unsigned OpIdx = 0;
+-		bool OrPredicateResult = false;
+-		bool allMatch = true;
+-		for (const AliasPatternCond *C = Conds;
+-		     C != Conds + P->NumConds; ++C) {
+-			if (!matchAliasCondition(MI, MI->MRI, &OpIdx, M, C,
+-						 &OrPredicateResult)) {
+-				allMatch = false;
+-				break;
+-			}
+-		}
+-		if (allMatch) {
+-			AsmStrOffset = P->AsmStrOffset;
+-			break;
+-		}
+-	}
+-	// If no alias matched, don't print an alias.
+-	if (AsmStrOffset == ~0U)
+-		return NULL;
+-
+-	// Go to offset AsmStrOffset and use the null terminated string there. The
+-	// offset should point to the beginning of an alias string, so it should
+-	// either be zero or be preceded by a null byte.
+-	return M->AsmStrings + AsmStrOffset;
++#define CS_ALIAS_SELECTED_ROW M->OpToPatterns[i]
++#include "MCInstAliasMatch.inc"
++#undef CS_ALIAS_SELECTED_ROW
+ }
+ 
+ // TODO Add functionality to toggle the flag.
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index edefe6d53f91230f4a5ab1148e22ed9ab5e4d74f..f04de06df18d539041f9631f612e51b92c7873f6 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -128,5 +128,9 @@ SECTIONS
+     *(.cs_x86_att_miss_rodata)
+     *libcapstone.a:X86ATTPlainEvexOutput.c.o(.rodata)
+   }
++  .cs_riscv_alias_match :
++  {
++    *(.cs_riscv_alias_match_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86PrinterAccessAArch64.ld b/arch/X86/X86PrinterAccessAArch64.ld
+index 85539e945c96d49e29f87191f0e22f1c1dd30ad2..21b6d8c9f54fa7c9c4136ce8be4cc6d13c466a5e 100644
+--- a/arch/X86/X86PrinterAccessAArch64.ld
++++ b/arch/X86/X86PrinterAccessAArch64.ld
+@@ -24,5 +24,9 @@ SECTIONS
+     *(.cs_x86_att_shift_data)
+     *(.cs_x86_att_alu_data)
+   }
++  .cs_riscv_alias_match :
++  {
++    *(.cs_riscv_alias_match_text)
++  }
+ }
+ INSERT AFTER .eh_frame;
