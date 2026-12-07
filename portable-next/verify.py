@@ -25,6 +25,7 @@ assert get("git", "-C", src, "rev-parse", "HEAD") == meta["base"]["commit"]
 result = {}
 text = {}
 text_relocations = {}
+placements = {}
 with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
     w = Path(work)
     build = w / "build"
@@ -39,7 +40,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
     )
     (w / "probe.c").write_bytes((p / "probe.c").read_bytes())
     try:
-        for stage in ("base", "isolated", "arithmetic", "record"):
+        for stage in ("base","isolated","record"):
             node = meta[stage]
             run("git", "-C", src, "read-tree", "--reset", "-u", "HEAD")
             patch = p / (stage + ".patch")
@@ -57,6 +58,11 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
             run("ctest", "--test-dir", build, "--no-tests=error", "--output-on-failure", "-R", "^unit_x86_simple_output$")
             exe = build / "link_probe"
             symbols = get("nm", "--defined-only", exe)
+            groups = get("nm","-nS","--defined-only",exe).splitlines()
+            wanted = ("writeATT32Vex3Lane","decodeATTExtra32","X86_writeATT32PlainVector")
+            placements[stage]={x[3]:[int(x[0],16),int(x[1],16)]
+                               for x in (line.split() for line in groups)
+                               if len(x)==4 and x[3] in wanted}
             assert " X86_decodeATT32Record" in symbols and " __wrap_X86_option" in symbols
             assert (" decodeATTExtra32" in symbols) == (active == "x86")
             assert (" __wrap_X86_scanNativeBatch" in symbols) == (active == "x86")
@@ -71,7 +77,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
             payload = exe.read_bytes()
             for line in get("objdump","-h",exe).splitlines():
                 columns=line.split()
-                if len(columns)<7 or columns[1] not in (".text",".rodata",".data.rel.ro"):
+                if len(columns)<7 or columns[1] not in (".text",".rodata",".data.rel.ro",".cs_arm_detail_init",".cs_aarch64_detail_init"):
                     continue
                 name=columns[1]
                 size, address, offset = (int(columns[i],16) for i in (2,3,5))
@@ -102,7 +108,11 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
             assert all(v==result["base"] for v in result.values())
         else:
             before,after = (result[tag]["sections"] for tag in ("isolated","record"))
-            assert all(before[n]==after[n] for n in (".rodata",".data.rel.ro"))
+            old,new = (placements[k] for k in ("isolated","record"))
+            save("placement",dict(symbols=placements,before=before,after=after))
+            assert "X86_writeATT32PlainVector" not in old and "X86_writeATT32PlainVector" in new
+            assert "writeATT32Vex3Lane" in old and "writeATT32Vex3Lane" in new
+            assert all(before[n]==after[n] for n in (".rodata",".data.rel.ro",".cs_arm_detail_init",".cs_aarch64_detail_init"))
             address = before[".text"]["address"]
             assert address == after[".text"]["address"] and before[".text"]["size"] == after[".text"]["size"]
             left, right = (text[tag] for tag in ("isolated","record"))
@@ -117,7 +127,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
                     continue
                 other = after_reloc.get(location)
                 observed.append(dict(address=hex(location),before=reloc,after=other))
-                if (other is None or reloc['name']!='__wrap_cs_option' or
+                if (other is None or False or
                     reloc['type'] not in ('R_X86_64_PC32','R_X86_64_PLT32') or
                     any(reloc[k]!=other[k] for k in ('type','name','addend'))):
                     continue
@@ -137,9 +147,9 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
             previous=result["isolated"]["objects"]
             changed=result["record"]["objects"]
             assert previous.keys()==changed.keys()
-            assert {k for k in previous if previous[k]!=changed[k]}=={"X86ATTPlainEvexOutput.c.o"}
-            assert changed==result["arithmetic"]["objects"]
-            assert result["arithmetic"]["access"]==result["record"]["access"]
+            assert {k for k in previous if previous[k]!=changed[k]}=={"X86Vex32Output.c.o"}
+
+
         save("complete", dict(complete=True, isa=isa, source=meta, result=result, tests=1))
     finally:
         bytes_to_remove = sum(f.stat().st_size for f in w.rglob("*") if f.is_file())
