@@ -1,7 +1,7 @@
-name: Measure AMD64 packed VEX with the original unwind and RELRO placement
+name: Verify packed VEX gains and unchanged PE32 layout on AMD EPYC 9V45
 on:
   push:
-    branches: [codex/amd64-vex-held-relro-native]
+    branches: [codex/amd64-relro-held-epyc]
 permissions:
   contents: read
 jobs:
@@ -14,23 +14,40 @@ jobs:
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04, cc: clang, replica: 3 }
           - { host: ubuntu-24.04, cc: clang, replica: 4 }
+          - { host: ubuntu-24.04, cc: clang, replica: 5 }
+          - { host: ubuntu-24.04, cc: clang, replica: 6 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
       RUSTUP_TOOLCHAIN: 1.100.0
       CC: ${{ matrix.cc }}
     steps:
+      - name: Check for the affected EPYC processor
+        id: processor
+        run: |
+          mkdir -p evidence
+          lscpu --json > evidence/host-selection.json
+          python3 -B - <<'PYCODE' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+          cpu = next(q["data"] for q in json.loads(Path("evidence/host-selection.json").read_text())["lscpu"]
+                     if q["field"] == "Model name:")
+          print("matched=" + str("AMD EPYC 9V45" in cpu).lower())
+          PYCODE
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.processor.outputs.matched == 'true'
         with:
           sparse-checkout: capstone-vectors
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.processor.outputs.matched == 'true'
         with:
           repository: NeverSight/capstone
           ref: 352b9a3efa79a33a8f82a901a0329bceb79e7612
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.processor.outputs.matched == 'true'
         with:
           repository: NeverSight/NeverD
           ref: 2b743a3057a88937570872853b5353a302ce2e55
@@ -41,6 +58,7 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.processor.outputs.matched == 'true'
         with:
           repository: NeverSight/iced
           ref: 8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31
@@ -48,6 +66,7 @@ jobs:
           sparse-checkout: src/rust/iced-x86
           persist-credentials: false
       - name: Build from source and time only verified common function boundaries
+        if: steps.processor.outputs.matched == 'true'
         run: |
           if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
           rustup toolchain install 1.100.0 --profile minimal
@@ -60,6 +79,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: amd64-vex-held-relro-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: amd64-relro-held-epyc-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
