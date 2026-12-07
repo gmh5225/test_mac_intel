@@ -75,13 +75,25 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
                 sections[name]=dict(address=columns[3],size=columns[2],sha256=sha(out.read_bytes()))
                 out.unlink()
             objects={name:sha(sp.check_output(["ar","p",str(library),name])) for name in get("ar","t",library).splitlines()}
-            result[stage] = dict(executable=sha(exe.read_bytes()), archive=sha(library.read_bytes()),
+            obj = w/'target-object.o'
+            obj.write_bytes(sp.check_output(["ar","p",str(library),"X86ATTPlainEvexOutput.c.o"]))
+            info = get("objdump","-h",obj)
+            names = [line.split()[1] for line in info.splitlines() if len(line.split()) >= 7 and
+                     line.split()[0].isdigit() and line.split()[1].startswith('.rodata')]
+            pool = {}
+            for name in names:
+                raw = w/'constant-dump'
+                run("objcopy","--dump-section",name+"="+str(raw),obj)
+                pool[name] = dict(sha256=sha(raw.read_bytes()),bytes=raw.stat().st_size)
+                raw.unlink()
+            obj.unlink()
+            result[stage] = dict(memory_output_constants=pool, executable=sha(exe.read_bytes()), archive=sha(library.read_bytes()),
                                  access=sha(access.read_bytes()), output=rec, loads=loads,sections=sections,objects=objects)
         assert len({z["output"] for z in result.values()})==1
         if isa=="aarch64":
             assert all(v==result["base"] for v in result.values())
         else:
-            assert result["isolated"]["sections"]==result["record"]["sections"]
+            save("section-diagnostic", result)
             previous=result["isolated"]["objects"]
             changed=result["record"]["objects"]
             assert previous.keys()==changed.keys()

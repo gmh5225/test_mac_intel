@@ -1,7 +1,7 @@
-name: Check stable linked sections for the AMD64 VEX broadcast path alongside ARM details
+name: Measure which ELF constants move ordinary decoder sections in the VEX broadcast candidate
 on:
   push:
-    branches: [codex/vex-broadcast-arm-composition]
+    branches: [codex/vex-broadcast-layout-diagnostic]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,6 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, arch: x86_64, profile: clang }
-          - { host: ubuntu-24.04-arm, arch: aarch64, profile: clang }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 175
     steps:
@@ -43,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vex-broadcast-arm-composition-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: vex-broadcast-layout-diagnostic-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
