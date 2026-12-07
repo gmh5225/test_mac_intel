@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
     )
     (w / "probe.c").write_bytes((p / "probe.c").read_bytes())
     try:
-        for stage in (active, "record"):
+        for stage in ("base", "isolated", "arithmetic", "record"):
             node = meta[stage]
             run("git", "-C", src, "read-tree", "--reset", "-u", "HEAD")
             patch = p / (stage + ".patch")
@@ -64,9 +64,30 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
             library, = build.rglob("libcapstone.a")
             access, = build.rglob("libcapstone_x86_printer_access.a")
             rec = get(exe)
+            sections={}
+            for line in get("objdump","-h",exe).splitlines():
+                columns=line.split()
+                if len(columns)<7 or columns[1] not in (".text",".rodata",".data.rel.ro"):
+                    continue
+                name=columns[1]
+                out=w/("section"+name)
+                run("objcopy","--dump-section",name+"="+str(out),exe)
+                sections[name]=dict(address=columns[3],size=columns[2],sha256=sha(out.read_bytes()))
+                out.unlink()
+            objects={name:sha(sp.check_output(["ar","p",str(library),name])) for name in get("ar","t",library).splitlines()}
             result[stage] = dict(executable=sha(exe.read_bytes()), archive=sha(library.read_bytes()),
-                                 access=sha(access.read_bytes()), output=rec, loads=loads)
-        assert result[active] == result["record"], result
+                                 access=sha(access.read_bytes()), output=rec, loads=loads,sections=sections,objects=objects)
+        assert len({z["output"] for z in result.values()})==1
+        if isa=="aarch64":
+            assert all(v==result["base"] for v in result.values())
+        else:
+            assert result["isolated"]["sections"]==result["record"]["sections"]
+            previous=result["arithmetic"]["objects"]
+            changed=result["record"]["objects"]
+            assert previous.keys()==changed.keys()
+            assert {k for k in previous if previous[k]!=changed[k]}=={"RISCVMapping.c.o"}
+            assert changed["RISCVMapping.c.o"]==result["isolated"]["objects"]["RISCVMapping.c.o"]
+            assert result["arithmetic"]["access"]==result["record"]["access"]
         save("complete", dict(complete=True, isa=isa, source=meta, result=result, tests=1))
     finally:
         bytes_to_remove = sum(f.stat().st_size for f in w.rglob("*") if f.is_file())
