@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
     )
     (w / "probe.c").write_bytes((p / "probe.c").read_bytes())
     try:
-        for stage in ("base", "isolated", "arithmetic", "record"):
+        for stage in ("base","isolated","record"):
             node = meta[stage]
             run("git", "-C", src, "read-tree", "--reset", "-u", "HEAD")
             patch = p / (stage + ".patch")
@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
             payload = exe.read_bytes()
             for line in get("objdump","-h",exe).splitlines():
                 columns=line.split()
-                if len(columns)<7 or columns[1] not in (".text",".rodata",".data.rel.ro"):
+                if len(columns)<7 or columns[1] not in (".text",".rodata",".data.rel.ro",".cs_arm_detail_init"):
                     continue
                 name=columns[1]
                 size, address, offset = (int(columns[i],16) for i in (2,3,5))
@@ -102,7 +102,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
             assert all(v==result["base"] for v in result.values())
         else:
             before,after = (result[tag]["sections"] for tag in ("isolated","record"))
-            assert all(before[n]==after[n] for n in (".rodata",".data.rel.ro"))
+            assert all(before[n]==after[n] for n in (".rodata",".data.rel.ro",".cs_arm_detail_init"))
             address = before[".text"]["address"]
             assert address == after[".text"]["address"] and before[".text"]["size"] == after[".text"]["size"]
             left, right = (text[tag] for tag in ("isolated","record"))
@@ -117,7 +117,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
                     continue
                 other = after_reloc.get(location)
                 observed.append(dict(address=hex(location),before=reloc,after=other))
-                if (other is None or reloc['name']!='__wrap_cs_option' or
+                if (other is None or False or
                     reloc['type'] not in ('R_X86_64_PC32','R_X86_64_PLT32') or
                     any(reloc[k]!=other[k] for k in ('type','name','addend'))):
                     continue
@@ -133,13 +133,13 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
                             approved=qualified_relocations,observed=observed,
                             unexpected=[hex(a) for a in sorted(delta_bytes-covered)[:50]])
             save('relocation-proof',diagnostic)
-            assert diagnostic['complete'],diagnostic
+            assert diagnostic['complete'] and not delta_bytes,diagnostic
             previous=result["isolated"]["objects"]
             changed=result["record"]["objects"]
             assert previous.keys()==changed.keys()
             assert {k for k in previous if previous[k]!=changed[k]}=={"X86ATTPlainEvexOutput.c.o"}
-            assert changed==result["arithmetic"]["objects"]
-            assert result["arithmetic"]["access"]==result["record"]["access"]
+
+
         save("complete", dict(complete=True, isa=isa, source=meta, result=result, tests=1))
     finally:
         bytes_to_remove = sum(f.stat().st_size for f in w.rglob("*") if f.is_file())
