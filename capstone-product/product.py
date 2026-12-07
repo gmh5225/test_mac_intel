@@ -62,7 +62,14 @@ try:
     save('windows-simd',dll)
     for name in dll['sets']:
         cases.append(dict(name=name,selector=32,path=str(w/'libjpeg-pe32.text'),intervals=str(w/(name+'.tsv')),text_sha256=dll['text']))
-    assert len({c['name'] for c in cases})==len(cases)==30;save('inputs',{c['name']:c['text_sha256'] for c in cases})
+    from vlc import cases as prepare_vlc
+    vlc_samples, vlc_manifest = prepare_vlc(w, json.loads((r/'vlc.json').read_bytes()))
+    for name, (binary, index, bits) in vlc_samples.items():
+        assert bits == '32'
+        cases.append(dict(name=name,selector=32,path=str(binary),intervals=str(index),
+                          text_sha256=vlc_manifest[name]['text']))
+    save('vlc-samples',vlc_manifest)
+    assert len({c['name'] for c in cases})==len(cases)==36;save('inputs',{c['name']:c['text_sha256'] for c in cases})
     shutil.copyfile(r/'product-records.cpp',nd/'capstone-product.cpp');shutil.copyfile(r/'public-route.cpp',nd/'capstone-public.cpp')
     with (nd/'CMakeLists.txt').open('a') as f:
         template=(r/'reference.cmake').read_text()
@@ -133,7 +140,7 @@ try:
                 v=list(map(int,get(prod,*arg).split()));q=list(map(int,get(ref,*arg,env=dict(os.environ,VERIFY_PUBLIC_TEXT=str(int(need)))).split()))
                 assert len(v)==len(q)==5 and v[1]>0 and v[1:]==q[1:],(stage,key,v,q)
                 rows[key]=v[1:]
-        assert len(rows)==129
+        assert len(rows)==165
         if stage!='base':assert rows==counts['base']
         counts[stage]=rows;save('records',counts)
     from layout import compare as compare_layout
@@ -152,6 +159,8 @@ try:
                            (0,2) if c['name'] in controls else (0,)) for c in cases}
         views['libmvec-amd64']+=(4,)
         views['putty-64-0.85']+=(4,5)
+        for name in vlc_samples:
+            views[name]+=(1,2,3,4,5)
         for name in ('libjpeg-pe32-sse2','libjpeg-pe32-avx2','putty-32-0.85'):
             views[name]+=(3,)
         formatted={name:(0,2) if name in controls else (0,) for name in
