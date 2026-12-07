@@ -1,7 +1,7 @@
-name: Verify isolated AMD64 AT&T VEX and EVEX memory output in NeverD built from LLVM sources
+name: Measure AMD64 AT&T VEX arithmetic and EVEX round control through NeverD built from LLVM source
 on:
   push:
-    branches: [codex/neverd-amd64-att-vector-memory]
+    branches: [codex/neverd-amd64-att-arithmetic]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-amd64-att-vector-memory-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-amd64-att-arithmetic-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
