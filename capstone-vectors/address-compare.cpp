@@ -13,6 +13,7 @@ struct Pair {
     bool backed=false;
     Pair(const char *left,const char *right,cs_mode mode,unsigned state):a(left,mode),b(right,mode),backed(state==1 || state==3) {
         for (Api *s : {&a,&b}) {
+            s->iter = s->symbol<decltype(s->iter)>("cs_probe_att64");
             if (s->option(s->handle,CS_OPT_SYNTAX,CS_OPT_SYNTAX_ATT) ||
                 s->option(s->handle,CS_OPT_DETAIL,state==0 ? CS_OPT_OFF : state==3 ? CS_OPT_DETAIL_REAL : CS_OPT_ON))
                 throw std::runtime_error("option");
