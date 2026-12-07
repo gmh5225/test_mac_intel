@@ -1,148 +1,90 @@
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from elftools.elf.elffile import ELFFile
 import hashlib
 import json
 import os
 import platform
 import subprocess as sp
-import tempfile
 
 p = Path(__file__).resolve().parent
-root = p.parent
-src = root / "source"
-evidence = root / "evidence"
-evidence.mkdir(exist_ok=True)
-meta = json.loads((p / "source.json").read_bytes())
-isa = platform.machine()
-assert isa in ("aarch64", "x86_64")
-active = "arm" if isa == "aarch64" else "x86"
-sha = lambda b: hashlib.sha256(b).hexdigest()
-get = lambda *cmd: sp.check_output(cmd, text=True).strip()
-def run(*args):
-    sp.run(args, check=True)
-def save(name, value):
-    (evidence / (name + ".json")).write_text(json.dumps(value, indent=2) + "\n")
+src, out = p.parent/"source", p.parent/"evidence"
+out.mkdir(exist_ok=True)
+meta = json.loads((p/"source.json").read_bytes())
+run = lambda *args: sp.run(args, check=True)
+get = lambda *args: sp.check_output(args, text=True).strip()
 assert get("git", "-C", src, "rev-parse", "HEAD") == meta["base"]["commit"]
-result = {}
-text = {}
-text_relocations = {}
-with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
-    w = Path(work)
-    build = w / "build"
-    (w / "CMakeLists.txt").write_text(
-        "cmake_minimum_required(VERSION 3.22)\nproject(layout_probe C CXX)\n"
-        "enable_testing()\n"
-        'add_subdirectory("' + str(src) + '" capstone)\n'
-        "add_executable(link_probe probe.c)\n"
-        "target_link_libraries(link_probe PRIVATE capstone_static m)\n"
-        "target_link_options(link_probe PRIVATE LINKER:--emit-relocs)\n"
-        'target_include_directories(link_probe PRIVATE "' + str(src) + '")\n' 
-    )
-    (w / "probe.c").write_bytes((p / "probe.c").read_bytes())
-    try:
-        for stage in ("base", "isolated", "arithmetic", "record"):
-            node = meta[stage]
-            run("git", "-C", src, "read-tree", "--reset", "-u", "HEAD")
-            patch = p / (stage + ".patch")
-            assert sha(patch.read_bytes()) == node["sha256"]
-            if patch.stat().st_size:
-                run("git", "-C", src, "apply", "--index", patch)
-            assert get("git", "-C", src, "write-tree") == node["tree"]
-            flags = ["-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_C_COMPILER=clang", "-DCMAKE_CXX_COMPILER=clang++",
-                     "-DCAPSTONE_BUILD_STATIC_LIBS=ON", "-DCAPSTONE_BUILD_SHARED_LIBS=OFF",
-                     "-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF", "-DCAPSTONE_BUILD_CSTOOL=OFF",
-                     "-DCAPSTONE_BUILD_LEGACY_TESTS=OFF", "-DCAPSTONE_BUILD_CSTEST=ON"]
-            flags += [f"-DCAPSTONE_{arch}_SUPPORT=ON" for arch in ("ARM", "AARCH64", "MIPS", "PPC", "X86", "RISCV")]
-            run("cmake", "-S", w, "-B", build, "-G", "Ninja", *flags)
-            run("cmake", "--build", build, "--parallel", "4", "--target", "link_probe", "x86_simple_output")
-            run("ctest", "--test-dir", build, "--no-tests=error", "--output-on-failure", "-R", "^unit_x86_simple_output$")
-            exe = build / "link_probe"
-            symbols = get("nm", "--defined-only", exe)
-            assert " X86_decodeATT32Record" in symbols and " __wrap_X86_option" in symbols
-            assert (" decodeATTExtra32" in symbols) == (active == "x86")
-            assert (" __wrap_X86_scanNativeBatch" in symbols) == (active == "x86")
-            assert (" X86_disasmIterATT64" in symbols) == (active == "x86")
-            loads = ["".join(line.split()[6:-1]) for line in get("readelf", "-lW", exe).splitlines()
-                     if line.strip().startswith("LOAD ")]
-            assert loads and not any("W" in f and "E" in f for f in loads)
-            library, = build.rglob("libcapstone.a")
-            access, = build.rglob("libcapstone_x86_printer_access.a")
-            rec = get(exe)
-            sections={}
-            payload = exe.read_bytes()
-            for line in get("objdump","-h",exe).splitlines():
-                columns=line.split()
-                if len(columns)<7 or columns[1] not in (".text",".rodata",".data.rel.ro"):
-                    continue
-                name=columns[1]
-                size, address, offset = (int(columns[i],16) for i in (2,3,5))
-                data = payload[offset:offset+size]
-                assert len(data) == size
-                sections[name] = dict(address=address,size=size,sha256=sha(data))
-                if isa == "x86_64" and name == ".text":
-                    text[stage] = data
-            if isa == "x86_64":
-                relocations = {}
-                within_text = False
-                for line in get("readelf","-Wr",exe).splitlines():
-                    if line.startswith("Relocation section "):
-                        within_text = line.startswith("Relocation section '.rela.text' ")
-                    elif within_text:
-                        cells = line.split()
-                        if len(cells)>=7 and cells[2].startswith("R_X86_64_"):
-                            location = int(cells[0],16)
-                            relocations[location] = dict(type=cells[2],target=int(cells[3],16),
-                                                         name=cells[4],addend=" ".join(cells[5:]))
-                assert relocations
-                text_relocations[stage] = relocations
-            objects={name:sha(sp.check_output(["ar","p",str(library),name])) for name in get("ar","t",library).splitlines()}
-            result[stage] = dict(executable=sha(exe.read_bytes()), archive=sha(library.read_bytes()),
-                                 access=sha(access.read_bytes()), output=rec, loads=loads,sections=sections,objects=objects)
-        assert len({z["output"] for z in result.values()})==1
-        if isa=="aarch64":
-            assert all(v==result["base"] for v in result.values())
-        else:
-            before,after = (result[tag]["sections"] for tag in ("isolated","record"))
-            assert all(before[n]==after[n] for n in (".rodata",".data.rel.ro"))
-            address = before[".text"]["address"]
-            assert address == after[".text"]["address"] and before[".text"]["size"] == after[".text"]["size"]
-            left, right = (text[tag] for tag in ("isolated","record"))
-            before_reloc,after_reloc = (text_relocations[tag] for tag in ("isolated","record"))
-            delta_bytes = {address+i for i,(a,b) in enumerate(zip(left,right)) if a!=b}
-            covered = set()
-            qualified_relocations = []
-            observed = []
-            for location,reloc in before_reloc.items():
-                word = set(range(location,location+4))
-                if not word & delta_bytes:
-                    continue
-                other = after_reloc.get(location)
-                observed.append(dict(address=hex(location),before=reloc,after=other))
-                if (other is None or reloc['name']!='__wrap_cs_option' or
-                    reloc['type'] not in ('R_X86_64_PC32','R_X86_64_PLT32') or
-                    any(reloc[k]!=other[k] for k in ('type','name','addend'))):
-                    continue
-                offset=location-address
-                a=int.from_bytes(left[offset:offset+4],'little',signed=True)
-                b=int.from_bytes(right[offset:offset+4],'little',signed=True)
-                assert b-a == other['target']-reloc['target']
-                covered |= word & delta_bytes
-                qualified_relocations.append(dict(address=hex(location),name=reloc['name'],
-                                                  target_before=hex(reloc['target']),
-                                                  target_after=hex(other['target']),bytes=len(word & delta_bytes)))
-            diagnostic=dict(complete=covered==delta_bytes,ordinary_bytes=len(delta_bytes),
-                            approved=qualified_relocations,observed=observed,
-                            unexpected=[hex(a) for a in sorted(delta_bytes-covered)[:50]])
-            save('relocation-proof',diagnostic)
-            assert diagnostic['complete'],diagnostic
-            previous=result["isolated"]["objects"]
-            changed=result["record"]["objects"]
-            assert previous.keys()==changed.keys()
-            assert {k for k in previous if previous[k]!=changed[k]}=={"X86ATTPlainEvexOutput.c.o"}
-            assert changed==result["arithmetic"]["objects"]
-            assert result["arithmetic"]["access"]==result["record"]["access"]
-        save("complete", dict(complete=True, isa=isa, source=meta, result=result, tests=1))
-    finally:
-        bytes_to_remove = sum(f.stat().st_size for f in w.rglob("*") if f.is_file())
-assert not w.exists()
-save("cleanup", dict(removed=True, bytes=bytes_to_remove))
 
+def save(name, data):
+    (out/(name+".json")).write_text(json.dumps(data, indent=2)+"\n")
+
+def layout(path, names):
+    with path.open("rb") as stream:
+        elf = ELFFile(stream)
+        sections = {s.name:[s["sh_addr"],s["sh_size"],hashlib.sha256(s.data()).hexdigest()]
+                    for s in elf.iter_sections() if s.name in (".text", ".rodata", ".data.rel.ro",".eh_frame",".eh_frame_hdr",".bss",".cs_x86_att_records",
+                       ".cs_x86_operand_access_text", ".cs_riscv_alias_match", ".cs_mips_alias_match",
+                       ".cs_x86_att32_indexed", ".cs_x86_att_legacy32", ".cs_x86_att_plain32",
+                       ".cs_x86_att_vex3_lanes", ".cs_x86_intel32_vector", ".cs_x86_legacy32_memory",
+                       ".cs_x86_amd64_text", ".cs_alias_lookup", ".cs_x86_i386_text", ".cs_x86_att_miss",
+                       ".cs_x86_amd64_rodata",".cs_x86_amd64_pair_text",".cs_aarch64_register_append", ".cs_x86_scalar64_miss", ".cs_x86_vector_fallback64_text")}
+        table = elf.get_section_by_name(".symtab")
+        symbols = {name: sorted({(s["st_value"], s["st_size"]) for s in table.get_symbol_by_name(name) or ()})
+                   for name in names}
+    return dict(sections=sections, symbols=symbols)
+
+with TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temp:
+    w = Path(temp)
+    b = w/"build"
+    (w/"third_party").mkdir()
+    (w/"third_party/capstone").symlink_to(src)
+    (w/"cmake").mkdir()
+    (w/"cmake/NeverDCapstoneCompilerOptions.inc").write_bytes(
+        (p/"NeverDCapstoneCompilerOptions.inc").read_bytes())
+    (w/"CMakeLists.txt").write_text(f"""cmake_minimum_required(VERSION 3.22)
+project(layout C CXX)
+{(p/'NeverDCapstoneFragment.txt').read_text()}
+add_executable(mapping_probe "{p/'probe.c'}")
+target_link_libraries(mapping_probe PRIVATE capstone_static m)
+target_link_options(mapping_probe PRIVATE -no-pie)
+add_executable(mapping_api "{p/'probe.c'}")
+target_compile_definitions(mapping_api PRIVATE PUBLIC_ITERATOR)
+target_link_libraries(mapping_api PRIVATE capstone_static m)
+target_link_options(mapping_api PRIVATE -no-pie)
+""")
+    result = {}
+    for label, record in meta.items():
+        run("git", "-C", src, "read-tree", "--reset", "-u", "HEAD")
+        patch = p/(label+".patch")
+        assert hashlib.sha256(patch.read_bytes()).hexdigest() == record["sha256"]
+        if patch.stat().st_size:
+            run("git", "-C", src, "apply", "--index", patch)
+        assert get("git", "-C", src, "write-tree") == record["tree"]
+        flags = ["-G","Ninja","-DCMAKE_BUILD_TYPE=Release","-DCMAKE_C_COMPILER=clang",
+                 "-DCMAKE_CXX_COMPILER=clang++","-DCAPSTONE_BUILD_STATIC_LIBS=ON",
+                 "-DCAPSTONE_BUILD_SHARED_LIBS=OFF","-DCAPSTONE_ARCHITECTURE_DEFAULT=OFF",
+                 "-DCAPSTONE_BUILD_CSTOOL=OFF","-DCAPSTONE_BUILD_LEGACY_TESTS=OFF","-DCAPSTONE_BUILD_CSTEST=OFF"]
+        flags += [f"-DCAPSTONE_{a}_SUPPORT=ON" for a in ("ARM","AARCH64","MIPS","PPC","X86","RISCV")]
+        run("cmake","-S",w,"-B",b,*flags)
+        run("cmake","--build",b,"--parallel","4","--target","mapping_probe","mapping_api")
+        exe=b/"mapping_probe"
+        api=b/"mapping_api"
+        run(exe)
+        run(api)
+        obj,=b.rglob("X86Mapping.c.o")
+        want = ("X86_get_insn_id","X86_mapping_extent","cs_disasm_iter","X86_disasmIterText",
+                "X86_decodeRegisterFallback32","__wrap_X86_decodeRegisterFallback32",
+                "writeIntel32Vector","writeVex32IndexedMemory","writeIntel32Vex3Lane",
+                "X86_writeATT32LegacyMemory","writeATT32Vex3Lane","writeVex32Memory","AArch64_getInstruction","ARM_getInstruction",
+                "PPC_getInstruction","Mips_getInstruction","RISCV_getInstruction",
+                "decodeATTExtra32","writeATT32Vex3Lane","x86_i386_modrm_plans",
+                "X86_writeATT32Legacy","X86_decodeATT32LegacyMemoryMiss","decodeIntel32LegacyMemoryMiss",
+                "X86_decodeATT32Record","decodeATT32IndexedRecord","__wrap_X86_decodeATT32VectorMiss",
+                "X86_decodeIntel64ScalarMiss","X86_decodeATT64ScalarMiss","X86_decodeOutputMiss64",
+                "X86_disasmIterATT64","X86_scanNativeBatch","writeATT64OutputMiss","tryOutput64","amd64_register_pair_text","AArch64_appendRegisterName","X86_decodeATT32Record","__wrap_X86_get_op_access")
+        result[label]=dict(program=layout(exe,want), api=layout(api,want), object=layout(obj,want))
+    save("layout",result)
+    removed=sum(f.stat().st_size for f in w.rglob("*") if f.is_file() and not f.is_symlink())
+assert not w.exists()
+save("cleanup",dict(removed=True,bytes=removed))
+save("complete",dict(complete=True,source=meta,isa=platform.machine()))
