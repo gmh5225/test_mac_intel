@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
     )
     (w / "probe.c").write_bytes((p / "probe.c").read_bytes())
     try:
-        for stage in ("base", "isolated", "arithmetic", "record"):
+        for stage in ("base","isolated","runtime","record"):
             node = meta[stage]
             run("git", "-C", src, "read-tree", "--reset", "-u", "HEAD")
             patch = p / (stage + ".patch")
@@ -138,8 +138,8 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
             changed=result["record"]["objects"]
             assert previous.keys()==changed.keys()
             assert {k for k in previous if previous[k]!=changed[k]}=={"X86ATTPlainEvexOutput.c.o"}
-            assert changed==result["arithmetic"]["objects"]
-            assert result["arithmetic"]["access"]==result["record"]["access"]
+            assert changed==result["runtime"]["objects"]
+            assert result["runtime"]["access"]==result["record"]["access"]
         save("complete", dict(complete=True, isa=isa, source=meta, result=result, tests=1))
     finally:
         bytes_to_remove = sum(f.stat().st_size for f in w.rglob("*") if f.is_file())
