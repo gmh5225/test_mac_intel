@@ -1,0 +1,19 @@
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 819a73dbd925cc3aaed16f2af84f166c29fb4a6c..630a09e45e7ab7c77601fe6d3512136afba0eb6c 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -161,3 +161,14 @@ SECTIONS
+   }
+ }
+ INSERT AFTER .bss;
++
++/* Diagnostic only: move the later loads one page without changing a decoder. */
++SECTIONS
++{
++  .cs_layout_probe (READONLY) :
++  {
++    BYTE(0)
++    . += 4095;
++  }
++}
++INSERT AFTER .eh_frame;

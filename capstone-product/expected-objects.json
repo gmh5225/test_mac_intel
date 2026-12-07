@@ -1,12 +1,14 @@
 {
-  "aarch64": {
-    "base": [],
-    "isolated": []
-  },
   "x86_64": {
     "base": [],
+    "padded": [],
     "isolated": [
-      "X86ATTPlainEvexOutput.c.o"
+      "X86Intel32VectorOutput.c.o"
     ]
+  },
+  "aarch64": {
+    "base": [],
+    "padded": [],
+    "isolated": []
   }
 }
