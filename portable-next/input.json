@@ -1,0 +1,9 @@
+{
+  "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_ppc64el.deb",
+  "package_sha256": "e957dbba78571202de4302b94b977157d461c772f1710be8502e2ef920d7c124",
+  "kind": "deb",
+  "name": "ppc64el-cat",
+  "arch": "ppc64el",
+  "command": "cat",
+  "use": "holdout"
+}

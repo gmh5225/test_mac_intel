@@ -1,0 +1,44 @@
+{
+  "ppc64el-ls": {
+    "text": "4c2fa536d2ee462f5a1841fb9754bea4d191029ff900907595da95fca16cb5e4",
+    "binary": "06dfde4dd819e77111e7402332bab5300b03b95373efc085f176cd01f598fae5",
+    "bytes": 145872,
+    "address": 14592
+  },
+  "ppc64el-cat": {
+    "text": "c3bc92689830baf2fa4d644a878f95941474e32076c44523612621cd67cc42b8",
+    "binary": "d5605fe7f0f3c41bfc0d29075d3572d8eaedc2c1e393d3c1e2006a369a90c707",
+    "bytes": 36080,
+    "address": 6752
+  },
+  "ppc64el-cp": {
+    "text": "2d343f9f02856a0fdc78d59701931dc3f50dce1a474b10c3440a703aee601c61",
+    "binary": "ac6e09081f735b4d3703cf5d634a09687f38c19a49840b141bc8e98abc28c5da",
+    "bytes": 131336,
+    "address": 13920
+  },
+  "ppc64el-sort": {
+    "text": "01d010a1a2aa03b88f91dc97f49d10705994fdfb8bf3858e4b931041f6e11a26",
+    "binary": "dc13dd7da3406c330453c85ffc9d4b4e1b252c4e111570853835af15cdb065eb",
+    "bytes": 106448,
+    "address": 12032
+  },
+  "ppc64el-du": {
+    "text": "0798ff1111fe721d9309039d2464432bbdb2145c23725d7b0057a1b58ec84cf1",
+    "binary": "2d3f0489eaca5caaffba08d4e3e664613046857aa33f110a807f030e6a18ef5c",
+    "bytes": 108452,
+    "address": 10016
+  },
+  "ppc64el-wc": {
+    "text": "7b7c7cfc3c1dfe052ba2c5663f10d508671eadea35f3c35f91ae65862671c126",
+    "binary": "6cdb6c9ec1a8371556f6d4d4450c5cafbd4803e354923c13722f48753452f2f4",
+    "bytes": 48136,
+    "address": 7712
+  },
+  "ppc64el-date": {
+    "text": "0248ac4ecf842b245609fb31dc15a56a66c5a9fe176fdedaf1f6fa17d9ef4ef0",
+    "binary": "63acd8ce38387ba4642b6717ac91bd9246ae785f7a08ea8033778bc308aa8378",
+    "bytes": 79472,
+    "address": 11360
+  }
+}
