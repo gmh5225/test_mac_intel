@@ -22,7 +22,7 @@ struct Api {
 	}
 	explicit Api(const char *name):lib(dlopen(name,RTLD_LOCAL|RTLD_NOW)) {
 		if (!lib) { std::fprintf(stderr,"%s\n",dlerror());std::exit(3); }
-		open=sym<decltype(open)>("cs_open");opt=sym<decltype(opt)>("cs_option");next=sym<decltype(next)>("cs_disasm_iter");access=sym<decltype(access)>("cs_regs_access");error=sym<decltype(error)>("cs_errno");close=sym<decltype(close)>("cs_close");
+		open=sym<decltype(open)>("cs_open");opt=sym<decltype(opt)>("cs_option");next=sym<decltype(next)>("probe_public_iterator");access=sym<decltype(access)>("cs_regs_access");error=sym<decltype(error)>("cs_errno");close=sym<decltype(close)>("cs_close");
 	}
 };
 int main(int argc,char **argv) {
