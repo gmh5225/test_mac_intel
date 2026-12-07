@@ -419,6 +419,24 @@
       "bytes": 275560,
       "selector": 0,
       "kind": "deb"
+    },
+    {
+      "name": "riscv64-cat",
+      "selector": 2,
+      "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_riscv64.deb",
+      "package_sha256": "47b00d78d09c7921296f1b849cd04e5cdda7fd948abf17d8659efb906ac386d7",
+      "kind": "deb",
+      "command": "cat",
+      "text_sha256": "52cbe7898e718dbeba718093bd129817eb8e150b07e584675386b2705c2a54fc"
+    },
+    {
+      "name": "riscv64-cp",
+      "selector": 2,
+      "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_riscv64.deb",
+      "package_sha256": "47b00d78d09c7921296f1b849cd04e5cdda7fd948abf17d8659efb906ac386d7",
+      "kind": "deb",
+      "command": "cp",
+      "text_sha256": "96f9c1f6b78863061c7d2a62b1c18da5b872d3115bb37cdbed72357bc17cee80"
     }
   ]
 }

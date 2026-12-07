@@ -21,7 +21,7 @@ save('source',dict(m,llvm=llvm,llvm_main_at_start=remote,prebuilt=False))
 save('cpu',json.loads(get('lscpu','--json')))
 w=Path(tempfile.mkdtemp(dir=os.environ['RUNNER_TEMP']))
 try:
-    b=w/'build';all_cases=corpus.prepare(r,w,out,command);wanted={'putty-32-0.85','putty-64-0.85','arm64-ls','arm-ls','mips64el-ls','ppc64el-ls','riscv64-ls'}
+    b=w/'build';all_cases=corpus.prepare(r,w,out,command);wanted={'putty-32-0.85','putty-64-0.85','arm64-ls','arm-ls','mips64el-ls','ppc64el-ls','riscv64-ls','riscv64-cat','riscv64-cp'}
     cases=[q for q in all_cases if q['name'] in wanted];assert {q['name'] for q in cases}==wanted
     cases.append(avx_corpus.prepare(r,w,out,command))
     name,bits,f,spans,metadata=next(iter(frozen_ssl64.prepare(w)));manifest=json.loads((r/'ssl64-extents.json').read_bytes());assert name=='libssl3t64-amd64' and bits==64 and sha(Path(f).read_bytes())==manifest['text_sha256']
@@ -62,7 +62,7 @@ try:
     save('windows-simd',dll)
     for name in dll['sets']:
         cases.append(dict(name=name,selector=32,path=str(w/'libjpeg-pe32.text'),intervals=str(w/(name+'.tsv')),text_sha256=dll['text']))
-    assert len({c['name'] for c in cases})==len(cases)==30;save('inputs',{c['name']:c['text_sha256'] for c in cases})
+    assert len({c['name'] for c in cases})==len(cases)==32;save('inputs',{c['name']:c['text_sha256'] for c in cases})
     shutil.copyfile(r/'product-records.cpp',nd/'capstone-product.cpp');shutil.copyfile(r/'public-route.cpp',nd/'capstone-public.cpp')
     with (nd/'CMakeLists.txt').open('a') as f:
         template=(r/'reference.cmake').read_text()
@@ -133,7 +133,7 @@ try:
                 v=list(map(int,get(prod,*arg).split()));q=list(map(int,get(ref,*arg,env=dict(os.environ,VERIFY_PUBLIC_TEXT=str(int(need)))).split()))
                 assert len(v)==len(q)==5 and v[1]>0 and v[1:]==q[1:],(stage,key,v,q)
                 rows[key]=v[1:]
-        assert len(rows)==129
+        assert len(rows)==135
         if stage!='base':assert rows==counts['base']
         counts[stage]=rows;save('records',counts)
     from layout import compare as compare_layout
@@ -147,9 +147,11 @@ try:
             assert len(val)==6 and min(val[0],val[-1])>0
             return val
         detail_names={'putty-32-0.85','libjpeg-pe32-sse2','libjpeg-pe32-avx2','libmvec-amd64'}
-        controls={'arm-ls','arm64-ls','riscv64-ls','ppc64el-ls','mips64el-ls'}
+        controls={'arm-ls','arm64-ls','riscv64-ls','riscv64-cat','riscv64-cp','ppc64el-ls','mips64el-ls'}
         views={c['name']:((0,2,5) if c['name'] in detail_names else
                            (0,2) if c['name'] in controls else (0,)) for c in cases}
+        for name in ('riscv64-ls','riscv64-cat','riscv64-cp'):
+            views[name] += (1,)
         views['libmvec-amd64']+=(4,)
         views['putty-64-0.85']+=(4,5)
         for name in ('libjpeg-pe32-sse2','libjpeg-pe32-avx2','putty-32-0.85'):
