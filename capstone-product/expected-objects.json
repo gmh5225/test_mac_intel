@@ -1,12 +1,16 @@
 {
-  "aarch64": {
-    "base": [],
-    "isolated": []
-  },
   "x86_64": {
     "base": [],
     "isolated": [
-      "X86ATTPlainEvexOutput.c.o"
+      "AliasPatternLookup.c.o",
+      "X86Intel32VectorOutput.c.o",
+      "X86VexRegisterImmediate.c.o"
+    ]
+  },
+  "aarch64": {
+    "base": [],
+    "isolated": [
+      "AliasPatternLookup.c.o"
     ]
   }
 }
