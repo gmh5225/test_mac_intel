@@ -4,14 +4,14 @@
   "dev_gitlink": "3227d7c7596a945fe6fafc4beb0e01150b6a74e8",
   "variants": {
     "base": {
-      "tree": "0725582c6c5db3d32e27b7238ae9f41ff3cd285c",
-      "commit": "275bc449f607bbcbfe40eca12d959cfa67c2f10e",
-      "sha256": "16a498dcd267df574a6e506590c5004325e0fc5bb73dbe9dbbc490a68406c245"
+      "tree": "e90cc1799a1eaebba07f03748f26a695eb3c91e6",
+      "commit": "cff8dc2e55f8ac1e2c258594724f1fcf138a4e77",
+      "sha256": "09e9dbe878f123b7bf90a52d35eb0254c3bf35834eeb0896f072e1a1049c2e2c"
     },
     "isolated": {
-      "tree": "cea512f38cc5bf94fa9f833503dbf8e1a79aa178",
-      "commit": "9611e6f000bef2ab28c2628cb059928e2ae4c52d",
-      "sha256": "ba36ac06431253f6f84c26d3ab988a2817bc1086d2a9ff656a98bc49090aa154"
+      "tree": "e5d610b42e83e6e465d7adee457fbb4b30599642",
+      "commit": "93680483c5187f634579b285c56c7b536e4e770b",
+      "sha256": "adeb2beea9666e19c250529e1a0cd996b26adbf115de29e6d859390e58a5ef3f"
     }
   }
 }

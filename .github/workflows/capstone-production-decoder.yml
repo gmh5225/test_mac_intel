@@ -1,7 +1,7 @@
-name: Measure AMD64 AT&T legacy SSE detail with stable linked sections in NeverD
+name: Measure ARM32 detail selection through NeverD built from current LLVM fork sources
 on:
   push:
-    branches: [codex/neverd-amd64-att-legacy-vector-isolated]
+    branches: [codex/neverd-arm-detail-x86-host]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-amd64-att-legacy-vector-isolated-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-arm-detail-x86-host-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

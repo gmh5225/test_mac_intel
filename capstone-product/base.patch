@@ -1,3 +1,36 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 64395961f53f04e1b8f449c632de23461a65d661..34b2b2466f7a9c035179f294ec4c118e5e492067 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -189,6 +189,14 @@ elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV")
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_NUMBER>")
+         endif()
+     endif()
++    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
++       AND NOT CAPSTONE_BUILD_DIET AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
++       AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
++       AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
++       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++        set_property(SOURCE arch/RISCV/RISCVMapping.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_RISCV_REUSE_OPERAND_ROW>")
++    endif()
+     # Linux x86-64 retains its inlined initialization for MIPS text throughput.
+     if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_SIZEOF_VOID_P EQUAL 8
+        AND (CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR
+diff --git a/arch/RISCV/RISCVMapping.c b/arch/RISCV/RISCVMapping.c
+index 5dd2f883507135c8bb89ca94d436587dab18a58b..b6df68d65ef211dd3d393d127c41027454711d1b 100644
+--- a/arch/RISCV/RISCVMapping.c
++++ b/arch/RISCV/RISCVMapping.c
+@@ -145,7 +145,8 @@ void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
+ 		return;
+ 	}
+ 	cs_riscv_op *op = RISCV_get_detail_op_at(MI, OpNum);
+-#if defined(CAPSTONE_RISCV_ONLY) && !defined(CAPSTONE_DIET)
++#if (defined(CAPSTONE_RISCV_ONLY) || defined(CAPSTONE_RISCV_REUSE_OPERAND_ROW)) && \
++	!defined(CAPSTONE_DIET)
+ 	/* Type and access come from one generated operand. Only a tied
+ 	 * operand can change the access recorded in that entry. */
+ 	const mapping_op *mapped = map_indexed_operand(MI, OpNum);
 diff --git a/arch/X86/X86ATTPlainEvexOutput.c b/arch/X86/X86ATTPlainEvexOutput.c
 index 7d201505dc2c17c38da6ad9c6396afeb9fb8e2ea..89d246c1c40abef77b8defb5691a59dbd3d034b2 100644
 --- a/arch/X86/X86ATTPlainEvexOutput.c
