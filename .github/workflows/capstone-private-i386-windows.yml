@@ -1,7 +1,7 @@
-name: Compare AMD64 AT&T memory runtime bytes and tests on x86 and ARM
+name: Confirm mixed RISC-V detail improvement is enabled only on measured x86-64 hosts
 on:
   push:
-    branches: [codex/amd64-att-vector-memory-composition-fixed]
+    branches: [codex/riscv-mixed-row-composition]
 permissions:
   contents: read
 jobs:
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: amd64-att-vector-memory-composition-fixed-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: riscv-mixed-row-composition-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
