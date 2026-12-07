@@ -1,15 +1,187 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 64395961f53f04e1b8f449c632de23461a65d661..34b2b2466f7a9c035179f294ec4c118e5e492067 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -189,6 +189,14 @@ elseif(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV")
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ARM_IMM12_NUMBER>")
+         endif()
+     endif()
++    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
++       AND NOT CAPSTONE_BUILD_DIET AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
++       AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
++       AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18 AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19
++       AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++        set_property(SOURCE arch/RISCV/RISCVMapping.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_RISCV_REUSE_OPERAND_ROW>")
++    endif()
+     # Linux x86-64 retains its inlined initialization for MIPS text throughput.
+     if(CMAKE_C_COMPILER_ID MATCHES "Clang" AND CMAKE_SIZEOF_VOID_P EQUAL 8
+        AND (CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR
+diff --git a/arch/RISCV/RISCVMapping.c b/arch/RISCV/RISCVMapping.c
+index 5dd2f883507135c8bb89ca94d436587dab18a58b..b6df68d65ef211dd3d393d127c41027454711d1b 100644
+--- a/arch/RISCV/RISCVMapping.c
++++ b/arch/RISCV/RISCVMapping.c
+@@ -145,7 +145,8 @@ void RISCV_add_cs_detail_0(MCInst *MI, riscv_op_group opgroup, unsigned OpNum)
+ 		return;
+ 	}
+ 	cs_riscv_op *op = RISCV_get_detail_op_at(MI, OpNum);
+-#if defined(CAPSTONE_RISCV_ONLY) && !defined(CAPSTONE_DIET)
++#if (defined(CAPSTONE_RISCV_ONLY) || defined(CAPSTONE_RISCV_REUSE_OPERAND_ROW)) && \
++	!defined(CAPSTONE_DIET)
+ 	/* Type and access come from one generated operand. Only a tied
+ 	 * operand can change the access recorded in that entry. */
+ 	const mapping_op *mapped = map_indexed_operand(MI, OpNum);
 diff --git a/arch/X86/X86ATT64OutputPlan.h b/arch/X86/X86ATT64OutputPlan.h
-index 63bea4d06caf078573845b3a2261d8202ae33efb..d19c2602b356d8cedc49df8d69bc51a904dcb3f6 100644
+index 63bea4d06caf078573845b3a2261d8202ae33efb..22677f6a054ac6860eec31bad76e1a30e87dc3d6 100644
 --- a/arch/X86/X86ATT64OutputPlan.h
 +++ b/arch/X86/X86ATT64OutputPlan.h
-@@ -14,6 +14,7 @@ enum X86ATT64OutputPlan {
+@@ -14,6 +14,8 @@ enum X86ATT64OutputPlan {
  	X86_ATT64_REX = 0x1000,
  	X86_ATT64_NEAR = 0x2000,
  	X86_ATT64_EVEX = 0x4000,
 +	X86_ATT64_VEX = 0x8000,
++	X86_ATT64_LEGACY_VECTOR = 0xc000,
  };
  
  #endif
+diff --git a/arch/X86/X86ATTLegacyVector64.h b/arch/X86/X86ATTLegacyVector64.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..01d485523e272a1d4384cce954a3cf7420f7b1b8
+--- /dev/null
++++ b/arch/X86/X86ATTLegacyVector64.h
+@@ -0,0 +1,132 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_X86_ATT_LEGACY_VECTOR_H
++#define CS_X86_ATT_LEGACY_VECTOR_H
++
++#define X86_PACKED_MEMORY_TYPE_ONLY
++#include "X86PackedMemoryOutput.h"
++#undef X86_PACKED_MEMORY_TYPE_ONLY
++#include "X86GenSse64RegisterOutput.inc"
++#include "X86GenLegacyPackedMemory.inc"
++
++#if defined(__ELF__) && defined(__clang__)
++__attribute__((noinline, section(".cs_x86_att_legacy_vector_text")))
++#endif
++static bool writeATTLegacyVector64(cs_struct *handle, const uint8_t *code, size_t size,
++				   cs_insn *insn, uint16_t *length)
++{
++	const unsigned prefix = code[0];
++	const bool mandatory = prefix == 0x66 || prefix == 0xf2 || prefix == 0xf3;
++	if (size < (unsigned)mandatory + 3)
++		return false;
++	const bool has_rex = (code[mandatory] & 0xf0) == 0x40;
++	const unsigned header = (unsigned)mandatory + has_rex + 3;
++	if (size < header || code[header - 3] != 0x0f)
++		return false;
++
++	const unsigned opcode = code[header - 2], modrm = code[header - 1];
++	const bool memory = modrm < 0xc0;
++	const struct X86SseRegisterOutput *entry;
++	if (mandatory) {
++		const unsigned plan = legacy_packed_plans[prefix == 0x66 ? 0 : prefix - 0xf1][opcode];
++		if (!plan)
++			return false;
++		/* Only admit register forms whose canonical SSE2 records have
++		 * the same effects as the corresponding memory form. */
++		if (!memory &&
++		    (prefix != 0x66 ||
++		     !(opcode == 0x10 || opcode == 0x11 || opcode == 0x28 ||
++		       opcode == 0x29 || (opcode >= 0x54 && opcode <= 0x59) ||
++		       (opcode >= 0x5c && opcode <= 0x5f) || opcode == 0x6f ||
++		       opcode == 0x7f || opcode == 0xdb || opcode == 0xeb ||
++		       opcode == 0xef || opcode == 0xfd || opcode == 0xfe)))
++			return false;
++		entry = &legacy_packed_rows[plan];
++	} else {
++		const unsigned index = opcode - X86_SSE_REGISTER_FIRST;
++		if (index >= ARR_SIZE(x86_sse_register_outputs))
++			return false;
++		entry = &x86_sse_register_outputs[index];
++		if (!entry->output.id || (memory && !entry->base_memory))
++			return false;
++	}
++	if (X86_ATT64_UNSUPPORTED(handle, insn))
++		return false;
++
++	const unsigned rex = has_rex ? code[mandatory] : 0;
++	const unsigned reg = ((modrm >> 3) & 7) | ((rex & 4) << 1);
++	const unsigned rm = (modrm & 7) | ((rex & 1) << 3);
++	const unsigned mod = modrm >> 6;
++	const bool rip = memory && mod == 0 && (modrm & 7) == 5;
++	const bool sib = memory && (modrm & 7) == 4;
++	const unsigned offset = header + sib;
++	const unsigned disp_size = !memory ? 0 : mod == 2 || rip ? 4 : mod;
++	const unsigned extent = offset + disp_size;
++	if (size < extent || (sib && ((rex & 2) || code[header] != 0x24)))
++		return false;
++	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + offset) :
++			     disp_size == 1 ? (int8_t)code[offset] : 0;
++	const struct X86SimpleRegister *base = &x86_simple_registers[3][rm];
++	const struct X86SimpleOutput *row = &entry->output;
++	const unsigned first = entry->reverse ? reg : rm;
++	const unsigned second = entry->reverse ? rm : reg;
++	const unsigned mem = entry->reverse;
++
++	insn->id = row->id;
++	*length = insn->size = (uint16_t)extent;
++	memcpy(insn->bytes, code, extent);
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++	char *out = insn->op_str;
++	if (memory && !mem)
++		out = writeATTMemoryAddress(out, base, NULL, 0, rip, disp);
++	else {
++		*out++ = '%';
++		out = writeVectorRegister(out, 0, first);
++	}
++	memcpy(out, ", ", 2);
++	out += 2;
++	if (memory && mem)
++		writeATTMemoryAddress(out, base, NULL, 0, rip, disp);
++	else {
++		*out++ = '%';
++		writeVectorRegister(out, 0, second);
++	}
++
++	if (insn->detail) {
++		X86_writeSimpleDetail(insn->detail, row, 0x0f, (uint8_t)rex,
++				      (uint8_t)modrm,
++				      memory && !mem ? 0 : X86_REG_XMM0 + first,
++				      memory && mem ? 0 : X86_REG_XMM0 + second);
++		cs_x86 *x86 = &insn->detail->x86;
++		x86->opcode[1] = (uint8_t)opcode;
++		x86->encoding.modrm_offset = (uint8_t)(header - 1);
++		if (prefix == 0x66)
++			x86->prefix[2] = (uint8_t)prefix;
++		x86->operands[0].size = row->ops[1].size;
++		x86->operands[1].size = row->ops[0].size;
++		x86->operands[0].access = (cs_ac_type)row->ops[1].access;
++		x86->operands[1].access = (cs_ac_type)row->ops[0].access;
++		if (memory) {
++			cs_x86_op *op = &x86->operands[mem];
++			op->type = X86_OP_MEM;
++			op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
++			op->mem.scale = 1;
++			op->mem.disp = x86->disp = disp;
++			if (disp_size) {
++				x86->encoding.disp_offset = (uint8_t)offset;
++				x86->encoding.disp_size = (uint8_t)disp_size;
++			}
++			if (sib) {
++				x86->sib = 0x24;
++				x86->sib_base = op->mem.base;
++				x86->sib_scale = 1;
++			}
++		}
++	}
++	return true;
++}
++
++#endif
 diff --git a/arch/X86/X86ATTMemoryOutput.h b/arch/X86/X86ATTMemoryOutput.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..c79cb7c42636b8ad36b63ac4c58c6a5a202d6615
@@ -70,7 +242,7 @@ index 0000000000000000000000000000000000000000..c79cb7c42636b8ad36b63ac4c58c6a5a
 +
 +#endif
 diff --git a/arch/X86/X86ATTPlainEvexOutput.c b/arch/X86/X86ATTPlainEvexOutput.c
-index 50ccdfbeea39720038e5f2f52b1bde74c11e27eb..89d246c1c40abef77b8defb5691a59dbd3d034b2 100644
+index 50ccdfbeea39720038e5f2f52b1bde74c11e27eb..dd7c86b8209e0c04b5598560e9cb95655f959bff 100644
 --- a/arch/X86/X86ATTPlainEvexOutput.c
 +++ b/arch/X86/X86ATTPlainEvexOutput.c
 @@ -14,15 +14,28 @@
@@ -173,7 +345,7 @@ index 50ccdfbeea39720038e5f2f52b1bde74c11e27eb..89d246c1c40abef77b8defb5691a59db
  #define X86_ATT64_UNSUPPORTED(handle, insn) \
  	((handle)->syntax != CS_OPT_SYNTAX_ATT || \
  	 (handle)->mode != CS_MODE_64 || (handle)->no_text || \
-@@ -88,18 +127,32 @@ static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
+@@ -88,18 +127,35 @@ static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
  	 (handle)->post_printer != X86_postprinter || \
  	 cs_vsnprintf != cs_default_vsnprintf || \
  	 ((insn)->detail && !((handle)->detail_opt & CS_OPT_ON)))
@@ -202,18 +374,20 @@ index 50ccdfbeea39720038e5f2f52b1bde74c11e27eb..89d246c1c40abef77b8defb5691a59db
  #include "X86PlainEvexRegisterImpl.h"
  #undef X86_PLAIN_EVEX_UNSUPPORTED
  #undef X86_PLAIN_EVEX_ATT
--
++#undef X86_ATT_SIMD_MEMORY
+ 
 -static char *writeATTRegister(char *out, const struct X86SimpleRegister *reg)
 -{
 -	*out++ = '%';
 -	memcpy(out, reg->name, sizeof(reg->name));
 -	return out + reg->length;
 -}
-+#undef X86_ATT_SIMD_MEMORY
++static bool writeATTLegacyVector64(cs_struct *handle, const uint8_t *code,
++				   size_t size, cs_insn *insn, uint16_t *length);
  
  static bool writeATTMoveMemory64(cs_struct *handle, const uint8_t *code,
  				 size_t size, cs_insn *insn, uint16_t *length,
-@@ -149,30 +202,8 @@ static bool writeATTMoveMemory64(cs_struct *handle, const uint8_t *code,
+@@ -149,30 +205,8 @@ static bool writeATTMoveMemory64(cs_struct *handle, const uint8_t *code,
  		memcpy(out, ", ", 2);
  		out += 2;
  	}
@@ -246,7 +420,29 @@ index 50ccdfbeea39720038e5f2f52b1bde74c11e27eb..89d246c1c40abef77b8defb5691a59db
  	if (!store) {
  		memcpy(out, ", ", 2);
  		writeATTRegister(out + 2, reg);
-@@ -334,7 +365,17 @@ static bool tryATT64Output(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -212,7 +246,7 @@ static bool writeATTScalar64(cs_struct *handle, const uint8_t *code,
+ 	const bool escaped = plan == X86_ATT64_NEAR;
+ 	if (escaped) {
+ 		if (size < 6 || (code[1] & 0xf0) != 0x80)
+-			return false;
++			return writeATTLegacyVector64(handle, code, size, insn, length);
+ 		opcode = code[1];
+ 		row = &att64_near_branches[opcode & 15];
+ 		plan = X86_ATT64_RELATIVE;
+@@ -283,8 +317,11 @@ static bool tryATTPair64(cs_struct *handle, const uint8_t *code, size_t size,
+ 	const uint8_t rex = lead ? code[0] : 0;
+ 	const unsigned opcode = code[lead];
+ 	const unsigned cls = lead + ((rex >> 3) & 1);
+-	if (lead)
++	if (lead) {
+ 		plan = att64_plans[cls][opcode];
++		if (plan == X86_ATT64_LEGACY_VECTOR)
++			return writeATTLegacyVector64(handle, code, size, insn, length);
++	}
+ 	const uint8_t modrm = code[lead + 1];
+ 	if (modrm < 0xc0) {
+ 		if (plan & X86_ATT64_MEMORY)
+@@ -334,7 +371,19 @@ static bool tryATT64Output(cs_struct *handle, const uint8_t *code, size_t size,
  		return tryATTPair64(handle, code, size, insn, length, plan);
  	if (plan & (X86_ATT64_SCALAR | X86_ATT64_NEAR))
  		return writeATTScalar64(handle, code, size, insn, length, plan);
@@ -254,6 +450,8 @@ index 50ccdfbeea39720038e5f2f52b1bde74c11e27eb..89d246c1c40abef77b8defb5691a59db
 +	if (plan == X86_ATT64_VEX)
 +		return !X86_ATT64_UNSUPPORTED(handle, insn) &&
 +		       writeATTVexOutput(code, size, insn, length);
++	if (plan == X86_ATT64_LEGACY_VECTOR)
++		return writeATTLegacyVector64(handle, code, size, insn, length);
 +	if (size < 6)
 +		return false;
 +	if (code[5] >= 0xc0)
@@ -265,6 +463,17 @@ index 50ccdfbeea39720038e5f2f52b1bde74c11e27eb..89d246c1c40abef77b8defb5691a59db
  }
  
  #define CS_DECODE_TRY_OUTPUT tryATT64Output
+@@ -345,5 +394,10 @@ CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
+ {
+ 	return cs_disasm_iter_core(handle, code, size, address, insn);
+ }
++
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section rodata = ".cs_x86_att_legacy_vector_rodata"
++#endif
++#include "X86ATTLegacyVector64.h"
+ #endif
+ #endif
 diff --git a/arch/X86/X86ATTVexTransfer.h b/arch/X86/X86ATTVexTransfer.h
 new file mode 100644
 index 0000000000000000000000000000000000000000..22d70fbdfcec34bab93176b6d978a934ff645ff5
@@ -570,10 +779,18 @@ index 2c519e47e07bb43864f36b34eaaec8b344749ec4..eecb9a9b79d9c2d2f2b41bf098145df2
  
  #endif
 diff --git a/arch/X86/X86GenATT64Output.inc b/arch/X86/X86GenATT64Output.inc
-index 89d8da17782b73c4fffbe371ca4fb31509aa9431..e0079f1eb8fc734a5a0e0e5604bdfca518badf4c 100644
+index 89d8da17782b73c4fffbe371ca4fb31509aa9431..667d5f1dc2d54e97e0e5ecdd49847b35a029a84b 100644
 --- a/arch/X86/X86GenATT64Output.inc
 +++ b/arch/X86/X86GenATT64Output.inc
-@@ -235,6 +235,8 @@ static const uint16_t att64_plans[3][256] = {
+@@ -206,6 +206,7 @@ static const uint16_t att64_plans[3][256] = {
+ 		[0x5e] = 0x040f,
+ 		[0x5f] = 0x0410,
+ 		[0x62] = 0x4000,
++		[0x66] = 0xc000,
+ 		[0x68] = 0x0411,
+ 		[0x6a] = 0x0412,
+ 		[0x70] = 0x0c13,
+@@ -235,9 +236,13 @@ static const uint16_t att64_plans[3][256] = {
  		[0x8d] = 0x0200,
  		[0xc2] = 0x0423,
  		[0xc3] = 0x0424,
@@ -582,6 +799,27 @@ index 89d8da17782b73c4fffbe371ca4fb31509aa9431..e0079f1eb8fc734a5a0e0e5604bdfca5
  		[0xe8] = 0x0c25,
  		[0xe9] = 0x0c26,
  		[0xeb] = 0x0c27,
++		[0xf2] = 0xc000,
++		[0xf3] = 0xc000,
+ 	},
+ 	{
+ 		[0x00] = 0x0197,
+@@ -248,6 +253,7 @@ static const uint16_t att64_plans[3][256] = {
+ 		[0x09] = 0x019a,
+ 		[0x0a] = 0x0119,
+ 		[0x0b] = 0x011a,
++		[0x0f] = 0xc000,
+ 		[0x10] = 0x019b,
+ 		[0x11] = 0x019c,
+ 		[0x12] = 0x011b,
+@@ -291,6 +297,7 @@ static const uint16_t att64_plans[3][256] = {
+ 		[0x09] = 0x01ae,
+ 		[0x0a] = 0x0119,
+ 		[0x0b] = 0x012e,
++		[0x0f] = 0xc000,
+ 		[0x10] = 0x019b,
+ 		[0x11] = 0x01af,
+ 		[0x12] = 0x011b,
 diff --git a/arch/X86/X86GenATTVexTransfers.inc b/arch/X86/X86GenATTVexTransfers.inc
 new file mode 100644
 index 0000000000000000000000000000000000000000..d22b8aa65865799cff4791db7a4a165a8460d01c
@@ -719,6 +957,24 @@ index 5e64da453cf352f7390f6a42a087a3f9b5d6ee93..79513f8e91fd079e4397617888b9cf71
  };
  #endif
 +#endif
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index 688c2b2799cca6edc1cd1782d9f664275fe794ad..11021473ad767425623076c604f07240d6e604dc 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -9,6 +9,7 @@ struct X86SseRegisterOutput {
+ 	bool reverse;
+ 	bool base_memory;
+ };
++#ifndef X86_PACKED_MEMORY_TYPE_ONLY
+ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 			      uint16_t *insn_size,
+ 			      const struct X86SseRegisterOutput *entry,
+@@ -111,3 +112,5 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ }
+ 
+ #endif
++
++#endif
 diff --git a/arch/X86/X86PlainEvexRegisterImpl.h b/arch/X86/X86PlainEvexRegisterImpl.h
 index 93af7eefb8be4efc5ff072a04cc7f956ad1e1785..c3a07ec8c4cf0632a5ffa55c50d61d809fa90a74 100644
 --- a/arch/X86/X86PlainEvexRegisterImpl.h
@@ -744,30 +1000,36 @@ index 93af7eefb8be4efc5ff072a04cc7f956ad1e1785..c3a07ec8c4cf0632a5ffa55c50d61d80
  	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
  				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index 83f8946640271ef4b1aa456b3e383a6261f8f5bc..35c8cb1cc3d95f132129d1b7dd05884c5e1a08f0 100644
+index 83f8946640271ef4b1aa456b3e383a6261f8f5bc..25b80bcd9fc6a5f9599afefedea6221822dfea22 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -61,6 +61,8 @@ SECTIONS
+@@ -61,6 +61,11 @@ SECTIONS
    {
      *(.cs_x86_att_evex_text)
      *(.cs_x86_att_evex_rodata)
 +    *(.cs_x86_att_simd_text)
 +    *(.cs_x86_att_simd_rodata)
++    *(.cs_x86_att_legacy_vector_text)
++    *(.cs_x86_att_legacy_vector_rodata)
++    *libcapstone.a:X86ATTPlainEvexOutput.c.o(.rodata.cst16)
    }
  }
  INSERT AFTER .bss;
 diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
-index e56829d3de3a93e3542b737679ad760fdf729be9..b61daacd9c9c9aaaedf76b7549a220e9071165b9 100644
+index e56829d3de3a93e3542b737679ad760fdf729be9..77c02686120539aa8b297675335868d9d939eba9 100644
 --- a/suite/synctools/x86_simple_output.cpp
 +++ b/suite/synctools/x86_simple_output.cpp
-@@ -675,6 +675,7 @@ void emit_att64_output(Decoder &att, const RegisterTable &regs)
+@@ -675,7 +675,10 @@ void emit_att64_output(Decoder &att, const RegisterTable &regs)
  	emit_att64_scalar(att, plans[0]);
  	emit_att64_pairs(att, regs, plans);
  	plans[0][0x62] = X86_ATT64_EVEX;
 +	plans[0][0xc4] = plans[0][0xc5] = X86_ATT64_VEX;
  	plans[0][0x0f] = X86_ATT64_NEAR;
++	plans[0][0x66] = plans[0][0xf2] = plans[0][0xf3] = X86_ATT64_LEGACY_VECTOR;
++	plans[1][0x0f] = plans[2][0x0f] = X86_ATT64_LEGACY_VECTOR;
  	for (unsigned rex = 0x40; rex < 0x50; ++rex)
  		plans[0][rex] = X86_ATT64_REX;
+ 	std::cout << "\nstatic const uint16_t att64_plans[3][256] = {\n";
 diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
 index e306553bdf448f4f008fd746fdae142660c16c01..c779bf68e9c8037ddad2a3ef02f03e9982c16b56 100644
 --- a/suite/synctools/x86_vector_output.cpp
@@ -962,7 +1224,7 @@ index e306553bdf448f4f008fd746fdae142660c16c01..c779bf68e9c8037ddad2a3ef02f03e99
  	if (!scan_only)
  		emit_vector_register_tokens(decoder);
 diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
-index da8204172e7603fa580bf6f695f000ce280e5b5a..cb954fc216a432eec48825ca7a84822f1defbee5 100644
+index da8204172e7603fa580bf6f695f000ce280e5b5a..d117cd51ac5a52fc50dc4f663fcac0ca499b2099 100644
 --- a/tests/unit/x86_simple_output.c
 +++ b/tests/unit/x86_simple_output.c
 @@ -1851,7 +1851,7 @@ static bool check_att_records(cs_mode mode)
@@ -974,7 +1236,7 @@ index da8204172e7603fa580bf6f695f000ce280e5b5a..cb954fc216a432eec48825ca7a84822f
  	};
  	static const struct record_case cases32[] = {
  		{ 2, { 0x89, 0xe5 } }, /* MOVL register pair */
-@@ -1896,6 +1896,17 @@ static bool check_att_records(cs_mode mode)
+@@ -1896,6 +1896,21 @@ static bool check_att_records(cs_mode mode)
  		{ 6, { 0x62, 0xf1, 0x7d, 0x48, 0x6f, 0xc8 } }, /* VMOVDQA32 */
  		{ 6, { 0x62, 0x51, 0x7d, 0x40, 0xfe, 0xc1 } }, /* VPADDD with extended regs */
  		{ 7, { 0x62, 0xf3, 0x7d, 0x48, 0x25, 0xc1, 0x96 } }, /* VPTERNLOGD imm8 */
@@ -984,6 +1246,10 @@ index da8204172e7603fa580bf6f695f000ce280e5b5a..cb954fc216a432eec48825ca7a84822f
 +		{ 8, { 0x62, 0x51, 0x7c, 0x48, 0x11, 0x44, 0x24, 0x01 } }, /* EVEX extended vector and base */
 +		{ 10, { 0x62, 0xf1, 0x7c, 0x48, 0x10, 0x05, 0, 0, 0, 0x80 } }, /* EVEX RIP-relative disp32 */
 +		{ 8, { 0x62, 0xf1, 0x7c, 0x49, 0x11, 0x44, 0x24, 0x01 } }, /* Masked EVEX memory fallback */
++		{ 3, { 0x0f, 0x28, 0xc1 } }, /* MOVAPS register source */
++		{ 5, { 0x0f, 0x10, 0x44, 0x24, 0x80 } }, /* MOVUPS stack source */
++		{ 5, { 0x66, 0x44, 0x0f, 0x59, 0xc9 } }, /* MULPD extended register */
++		{ 5, { 0xf3, 0x0f, 0x7f, 0x5d, 0 } }, /* MOVDQU store */
 +		{ 4, { 0xc5, 0xed, 0xef, 0xd1 } }, /* VEX2 three registers */
 +		{ 5, { 0xc5, 0xfd, 0x70, 0xd3, 0xe4 } }, /* VEX2 register and control byte */
 +		{ 7, { 0xc4, 0xe2, 0xe5, 0xa8, 0x54, 0x5f, 0x80 } }, /* VEX3 FMA with indexed source */
