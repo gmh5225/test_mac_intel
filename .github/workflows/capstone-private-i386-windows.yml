@@ -1,7 +1,7 @@
-name: Check stable linked sections for the AMD64 VEX broadcast path alongside ARM details
+name: Identify every conventional text byte changed by the relocated ARM option entry
 on:
   push:
-    branches: [codex/vex-broadcast-arm-composition]
+    branches: [codex/vex-arm-relocation-proof]
 permissions:
   contents: read
 jobs:
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vex-broadcast-arm-composition-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: vex-arm-relocation-proof-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7

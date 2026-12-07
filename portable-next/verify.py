@@ -23,6 +23,8 @@ def save(name, value):
     (evidence / (name + ".json")).write_text(json.dumps(value, indent=2) + "\n")
 assert get("git", "-C", src, "rev-parse", "HEAD") == meta["base"]["commit"]
 result = {}
+text = {}
+text_relocations = {}
 with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
     w = Path(work)
     build = w / "build"
@@ -32,6 +34,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
         'add_subdirectory("' + str(src) + '" capstone)\n'
         "add_executable(link_probe probe.c)\n"
         "target_link_libraries(link_probe PRIVATE capstone_static m)\n"
+        "target_link_options(link_probe PRIVATE LINKER:--emit-relocs)\n"
         'target_include_directories(link_probe PRIVATE "' + str(src) + '")\n' 
     )
     (w / "probe.c").write_bytes((p / "probe.c").read_bytes())
@@ -65,15 +68,32 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
             access, = build.rglob("libcapstone_x86_printer_access.a")
             rec = get(exe)
             sections={}
+            payload = exe.read_bytes()
             for line in get("objdump","-h",exe).splitlines():
                 columns=line.split()
                 if len(columns)<7 or columns[1] not in (".text",".rodata",".data.rel.ro"):
                     continue
                 name=columns[1]
-                out=w/("section"+name)
-                run("objcopy","--dump-section",name+"="+str(out),exe)
-                sections[name]=dict(address=columns[3],size=columns[2],sha256=sha(out.read_bytes()))
-                out.unlink()
+                size, address, offset = (int(columns[i],16) for i in (2,3,5))
+                data = payload[offset:offset+size]
+                assert len(data) == size
+                sections[name] = dict(address=address,size=size,sha256=sha(data))
+                if isa == "x86_64" and name == ".text":
+                    text[stage] = data
+            if isa == "x86_64":
+                relocations = {}
+                within_text = False
+                for line in get("readelf","-Wr",exe).splitlines():
+                    if line.startswith("Relocation section "):
+                        within_text = line.startswith("Relocation section '.rela.text' ")
+                    elif within_text:
+                        cells = line.split()
+                        if len(cells)>=7 and cells[2].startswith("R_X86_64_"):
+                            location = int(cells[0],16)
+                            relocations[location] = dict(type=cells[2],target=int(cells[3],16),
+                                                         name=cells[4],addend=" ".join(cells[5:]))
+                assert relocations
+                text_relocations[stage] = relocations
             objects={name:sha(sp.check_output(["ar","p",str(library),name])) for name in get("ar","t",library).splitlines()}
             result[stage] = dict(executable=sha(exe.read_bytes()), archive=sha(library.read_bytes()),
                                  access=sha(access.read_bytes()), output=rec, loads=loads,sections=sections,objects=objects)
@@ -81,7 +101,39 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
         if isa=="aarch64":
             assert all(v==result["base"] for v in result.values())
         else:
-            assert result["isolated"]["sections"]==result["record"]["sections"]
+            before,after = (result[tag]["sections"] for tag in ("isolated","record"))
+            assert all(before[n]==after[n] for n in (".rodata",".data.rel.ro"))
+            address = before[".text"]["address"]
+            assert address == after[".text"]["address"] and before[".text"]["size"] == after[".text"]["size"]
+            left, right = (text[tag] for tag in ("isolated","record"))
+            before_reloc,after_reloc = (text_relocations[tag] for tag in ("isolated","record"))
+            delta_bytes = {address+i for i,(a,b) in enumerate(zip(left,right)) if a!=b}
+            covered = set()
+            qualified_relocations = []
+            observed = []
+            for location,reloc in before_reloc.items():
+                word = set(range(location,location+4))
+                if not word & delta_bytes:
+                    continue
+                other = after_reloc.get(location)
+                observed.append(dict(address=hex(location),before=reloc,after=other))
+                if (other is None or reloc['name']!='__wrap_cs_option' or
+                    reloc['type'] not in ('R_X86_64_PC32','R_X86_64_PLT32') or
+                    any(reloc[k]!=other[k] for k in ('type','name','addend'))):
+                    continue
+                offset=location-address
+                a=int.from_bytes(left[offset:offset+4],'little',signed=True)
+                b=int.from_bytes(right[offset:offset+4],'little',signed=True)
+                assert b-a == other['target']-reloc['target']
+                covered |= word & delta_bytes
+                qualified_relocations.append(dict(address=hex(location),name=reloc['name'],
+                                                  target_before=hex(reloc['target']),
+                                                  target_after=hex(other['target']),bytes=len(word & delta_bytes)))
+            diagnostic=dict(complete=covered==delta_bytes,ordinary_bytes=len(delta_bytes),
+                            approved=qualified_relocations,observed=observed,
+                            unexpected=[hex(a) for a in sorted(delta_bytes-covered)[:50]])
+            save('relocation-proof',diagnostic)
+            assert diagnostic['complete'],diagnostic
             previous=result["isolated"]["objects"]
             changed=result["record"]["objects"]
             assert previous.keys()==changed.keys()
