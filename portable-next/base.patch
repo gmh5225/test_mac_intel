@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..6925f49d73bc16bf28c86b2271aa234c8461e4f5 100644
+index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..64395961f53f04e1b8f449c632de23461a65d661 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -1199,6 +1199,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
@@ -31,7 +31,7 @@ index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..6925f49d73bc16bf28c86b2271aa234c
          set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
              APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
          set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-@@ -1365,6 +1368,68 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+@@ -1365,6 +1368,72 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
      target_include_directories(capstone_static PUBLIC
          $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
      )
@@ -59,6 +59,10 @@ index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..6925f49d73bc16bf28c86b2271aa234c
 +        set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
 +
 +        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++            set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
++            target_sources(capstone_x86_native PRIVATE
++                "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>")
 +            set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
 +                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
 +            target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
@@ -678,6 +682,201 @@ index eac2dc308ccf776747ec0cb6021b4ebe1cef4576..711cdee357aa28590dd77ea55d0e77c6
  		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE] = { 0 };
  
  		// some instructions need to supply immediate 1 in the first op
+diff --git a/arch/X86/X86ATTPlainEvexOutput.c b/arch/X86/X86ATTPlainEvexOutput.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..4ca2e10e9754b46596e9ecd005e62f64e1b1bf2f
+--- /dev/null
++++ b/arch/X86/X86ATTPlainEvexOutput.c
+@@ -0,0 +1,189 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifdef CAPSTONE_HAS_X86
++#include "../../cs_priv.h"
++#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE)
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section text = ".cs_x86_att_evex_text" rodata = \
++	".cs_x86_att_evex_rodata"
++#endif
++#include "X86OutputOptions.h"
++#include "X86SimpleOutput.h"
++#include "X86VectorRegisterWriter.h"
++#include "X86UnsignedImmediate.h"
++#include "X86GenATT64Scalar.inc"
++
++static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
++				      uint16_t *length,
++				      const struct VectorOutputRow *row,
++				      unsigned width, unsigned rex,
++				      const unsigned *regs, unsigned count)
++{
++	const unsigned extent = 6 + row->immediate;
++	insn->id = row->id;
++	*length = insn->size = (uint16_t)extent;
++	memcpy(insn->bytes, code, extent);
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++
++	char *out = insn->op_str;
++	if (row->immediate) {
++		*out++ = '$';
++		out = writeUnsignedImmediate(out, code[6]);
++		memcpy(out, ", ", 2);
++		out += 2;
++	}
++	for (unsigned i = count; i > 0; --i) {
++		*out++ = '%';
++		out = writeVectorRegister(out, width, regs[i - 1]);
++		if (i > 1) {
++			memcpy(out, ", ", 2);
++			out += 2;
++		}
++	}
++	if (insn->detail) {
++		cs_detail *d = insn->detail;
++		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++		d->groups_count = row->group_count;
++		memcpy(d->groups, row->groups, sizeof(row->groups));
++		cs_x86 *x86 = &d->x86;
++		memcpy(x86->opcode, code, sizeof(x86->opcode));
++		x86->addr_size = 8;
++		x86->rex = (uint8_t)rex;
++		x86->modrm = code[5];
++		x86->encoding.modrm_offset = 5;
++		x86->op_count = (uint8_t)(count + row->immediate);
++		if (row->immediate) {
++			x86->encoding.imm_offset = 6;
++			x86->encoding.imm_size = 1;
++			x86->operands[0].type = X86_OP_IMM;
++			x86->operands[0].imm = code[6];
++			x86->operands[0].size = 1;
++			x86->operands[0].access = (cs_ac_type)row->access[count];
++		}
++		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
++		for (unsigned i = 0; i < count; ++i) {
++			const unsigned src = count - 1 - i;
++			cs_x86_op *operand = &x86->operands[i + row->immediate];
++			operand->type = X86_OP_REG;
++			operand->reg = (x86_reg)(bases[width] + regs[src]);
++			operand->size = (uint8_t)(16u << width);
++			operand->access = (cs_ac_type)row->access[src];
++		}
++	}
++	return true;
++}
++
++#define X86_ATT64_UNSUPPORTED(handle, insn) \
++	((handle)->syntax != CS_OPT_SYNTAX_ATT || \
++	 (handle)->mode != CS_MODE_64 || (handle)->no_text || \
++	 (handle)->imm_unsigned || (handle)->mnem_list || \
++	 (handle)->doing_mem || (handle)->disasm != X86_getInstruction || \
++	 (handle)->insn_id != X86_get_insn_id || \
++	 (handle)->printer != X86_ATT_printInst || \
++	 (handle)->post_printer != X86_postprinter || \
++	 cs_vsnprintf != cs_default_vsnprintf || \
++	 ((insn)->detail && !((handle)->detail_opt & CS_OPT_ON)))
++#define X86_PLAIN_EVEX_ATT
++#define X86_PLAIN_EVEX_UNSUPPORTED X86_ATT64_UNSUPPORTED
++#include "X86PlainEvexRegisterImpl.h"
++#undef X86_PLAIN_EVEX_UNSUPPORTED
++#undef X86_PLAIN_EVEX_ATT
++
++/* A zero primary plan has no record. Bit seven distinguishes PC-relative
++ * immediates from the literal values displayed by PUSH and RET. */
++enum { ATT64_RELATIVE = 0x80, ATT64_ROW_MASK = 0x7f };
++
++static bool tryATTScalar64(cs_struct *handle, const uint8_t *code, size_t size,
++			   cs_insn *insn, uint16_t *length)
++{
++	unsigned opcode = code[0];
++	unsigned plan = att64_scalar_plans[opcode];
++	const struct X86SimpleOutput *row;
++	const bool escaped = opcode == 0x0f;
++	if (escaped) {
++		if (size < 6 || (code[1] & 0xf0) != 0x80)
++			return false;
++		opcode = code[1];
++		row = &att64_near_branches[opcode & 15];
++		plan = ATT64_RELATIVE;
++	} else {
++		if (!plan)
++			return false;
++		row = &att64_scalar_rows[plan & ATT64_ROW_MASK];
++	}
++	const unsigned extent =
++		row->imm_size ? row->imm_offset + row->imm_size : 1;
++	if (size < extent || X86_ATT64_UNSUPPORTED(handle, insn))
++		return false;
++
++	insn->id = row->id;
++	*length = insn->size = (uint16_t)extent;
++	memcpy(insn->bytes, code, extent);
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++
++	uint64_t immediate = 0;
++	if (row->imm_size) {
++		const uint8_t *bytes = code + row->imm_offset;
++		const int64_t value =
++			row->imm_size == 4 ?
++				X86_readDisp32(bytes) :
++			row->imm_size == 1 ?
++				(int8_t)bytes[0] :
++				(uint16_t)(bytes[0] | (unsigned)bytes[1] << 8);
++		char *out = insn->op_str;
++		if (plan & ATT64_RELATIVE) {
++			immediate = X86_relativeBranchTarget(
++				handle->mode, insn->address, (uint16_t)extent,
++				value, row->imm_size);
++			writeUnsignedImmediate(out, immediate);
++		} else {
++			immediate = (uint64_t)value;
++			*out++ = '$';
++			if (value < 0)
++				*out++ = '-';
++			writeUnsignedImmediate(
++				out, (uint64_t)(value < 0 ? -value : value));
++		}
++	} else {
++		memcpy(insn->op_str, row->operands, sizeof(row->operands));
++	}
++
++	if (insn->detail) {
++		X86_writeSimpleDetail(insn->detail, row, (uint8_t)opcode, 0, 0,
++				      row->ops[0].reg, 0);
++		cs_x86 *x86 = &insn->detail->x86;
++		if (escaped) {
++			x86->opcode[0] = 0x0f;
++			x86->opcode[1] = (uint8_t)opcode;
++		}
++		if (row->imm_size) {
++			x86->operands[0].type = X86_OP_IMM;
++			x86->operands[0].imm = (int64_t)immediate;
++		}
++	}
++	return true;
++}
++
++static bool tryATT64Output(cs_struct *handle, const uint8_t *code, size_t size,
++			   cs_insn *insn, uint16_t *length)
++{
++	if (code[0] == 0x62)
++		return tryATTEvexRegister(handle, code, size, insn, length);
++	return tryATTScalar64(handle, code, size, insn, length);
++}
++
++#define CS_DECODE_TRY_OUTPUT tryATT64Output
++#include "../../cs_disasm_internal.h"
++
++CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
++					   size_t *size, uint64_t *address, cs_insn *insn)
++{
++	return cs_disasm_iter_core(handle, code, size, address, insn);
++}
++#endif
++#endif
 diff --git a/arch/X86/X86ATTRegisterOutput.c b/arch/X86/X86ATTRegisterOutput.c
 index 2743b6f95259a81943191e6cc92b0cf510510cf2..aad632b07caa2e793ae05e9a8e77ee718251bf52 100644
 --- a/arch/X86/X86ATTRegisterOutput.c
@@ -1970,6 +2169,117 @@ index 0000000000000000000000000000000000000000..8a06e5a3fa3d035639ea97341a787d68
 +		[1] = UINT32_C(0x3c6437da),
 +		[2] = UINT32_C(0x082185b1),
 +	},
++};
+diff --git a/arch/X86/X86GenATT64Scalar.inc b/arch/X86/X86GenATT64Scalar.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..6c83ac57516001183d50ee70170151ade22ce01c
+--- /dev/null
++++ b/arch/X86/X86GenATT64Scalar.inc
+@@ -0,0 +1,105 @@
++/* Generated by suite/synctools/x86_simple_output.cpp --att64-scalar. */
++
++static const struct X86SimpleOutput att64_scalar_rows[] = {
++	{ 0 },
++	{ 609, "pushq", "%rax", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 35, 8, 1 }, { 0, 0, 0 } } },
++	{ 609, "pushq", "%rcx", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 38, 8, 1 }, { 0, 0, 0 } } },
++	{ 609, "pushq", "%rdx", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 40, 8, 1 }, { 0, 0, 0 } } },
++	{ 609, "pushq", "%rbx", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 37, 8, 1 }, { 0, 0, 0 } } },
++	{ 609, "pushq", "%rsp", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 44, 8, 1 }, { 0, 0, 0 } } },
++	{ 609, "pushq", "%rbp", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 36, 8, 1 }, { 0, 0, 0 } } },
++	{ 609, "pushq", "%rsi", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 43, 8, 1 }, { 0, 0, 0 } } },
++	{ 609, "pushq", "%rdi", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 39, 8, 1 }, { 0, 0, 0 } } },
++	{ 585, "popq", "%rax", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 35, 8, 2 }, { 0, 0, 0 } } },
++	{ 585, "popq", "%rcx", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 38, 8, 2 }, { 0, 0, 0 } } },
++	{ 585, "popq", "%rdx", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 40, 8, 2 }, { 0, 0, 0 } } },
++	{ 585, "popq", "%rbx", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 37, 8, 2 }, { 0, 0, 0 } } },
++	{ 585, "popq", "%rsp", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 44, 8, 2 }, { 0, 0, 0 } } },
++	{ 585, "popq", "%rbp", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 36, 8, 2 }, { 0, 0, 0 } } },
++	{ 585, "popq", "%rsi", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 43, 8, 2 }, { 0, 0, 0 } } },
++	{ 585, "popq", "%rdi", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 0, 0, { { 39, 8, 2 }, { 0, 0, 0 } } },
++	{ 609, "pushq", "", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 1, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 609, "pushq", "", .flags = UINT64_C(0), .reads = { 44, 0, 0, 0 }, .writes = { 44, 0, 0, 0 }, .groups = { 145, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 269, "jo", "", .flags = UINT64_C(8589934592), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 266, "jno", "", .flags = UINT64_C(8589934592), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 257, "jb", "", .flags = UINT64_C(137438953472), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 254, "jae", "", .flags = UINT64_C(137438953472), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 260, "je", "", .flags = UINT64_C(34359738368), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 265, "jne", "", .flags = UINT64_C(34359738368), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 256, "jbe", "", .flags = UINT64_C(171798691840), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 255, "ja", "", .flags = UINT64_C(171798691840), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 272, "js", "", .flags = UINT64_C(17179869184), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 268, "jns", "", .flags = UINT64_C(17179869184), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 270, "jp", "", .flags = UINT64_C(68719476736), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 267, "jnp", "", .flags = UINT64_C(68719476736), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 264, "jl", "", .flags = UINT64_C(25769803776), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 261, "jge", "", .flags = UINT64_C(25769803776), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 263, "jle", "", .flags = UINT64_C(60129542144), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 262, "jg", "", .flags = UINT64_C(60129542144), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 633, "retq", "", .flags = UINT64_C(0), .reads = { 44, 49, 0, 0 }, .writes = { 44, 41, 0, 0 }, .groups = { 3, 145, 0, 0 }, .read_count = 2, 2, 2, 1, 8, 0, 1, 2, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 633, "retq", "", .flags = UINT64_C(0), .reads = { 44, 49, 0, 0 }, .writes = { 44, 41, 0, 0 }, .groups = { 3, 145, 0, 0 }, .read_count = 2, 2, 2, 0, 8, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 62, "callq", "", .flags = UINT64_C(0), .reads = { 44, 41, 0, 0 }, .writes = { 44, 41, 0, 0 }, .groups = { 2, 7, 145, 0 }, .read_count = 2, 2, 3, 1, 8, 0, 1, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 172, "jmp", "", .flags = UINT64_C(0), .reads = { 41, 0, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 1, 1, 2, 1, 8, 0, 1, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 172, "jmp", "", .flags = UINT64_C(0), .reads = { 41, 0, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 1, 1, 2, 1, 8, 0, 1, 1, { { 0, 8, 0 }, { 0, 0, 0 } } },
++};
++
++static const uint8_t att64_scalar_plans[256] = {
++	[0x50] = 0x01,
++	[0x51] = 0x02,
++	[0x52] = 0x03,
++	[0x53] = 0x04,
++	[0x54] = 0x05,
++	[0x55] = 0x06,
++	[0x56] = 0x07,
++	[0x57] = 0x08,
++	[0x58] = 0x09,
++	[0x59] = 0x0a,
++	[0x5a] = 0x0b,
++	[0x5b] = 0x0c,
++	[0x5c] = 0x0d,
++	[0x5d] = 0x0e,
++	[0x5e] = 0x0f,
++	[0x5f] = 0x10,
++	[0x68] = 0x11,
++	[0x6a] = 0x12,
++	[0x70] = 0x93,
++	[0x71] = 0x94,
++	[0x72] = 0x95,
++	[0x73] = 0x96,
++	[0x74] = 0x97,
++	[0x75] = 0x98,
++	[0x76] = 0x99,
++	[0x77] = 0x9a,
++	[0x78] = 0x9b,
++	[0x79] = 0x9c,
++	[0x7a] = 0x9d,
++	[0x7b] = 0x9e,
++	[0x7c] = 0x9f,
++	[0x7d] = 0xa0,
++	[0x7e] = 0xa1,
++	[0x7f] = 0xa2,
++	[0xc2] = 0x23,
++	[0xc3] = 0x24,
++	[0xe8] = 0xa5,
++	[0xe9] = 0xa6,
++	[0xeb] = 0xa7,
++};
++
++static const struct X86SimpleOutput att64_near_branches[16] = {
++	{ 269, "jo", "", .flags = UINT64_C(8589934592), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 266, "jno", "", .flags = UINT64_C(8589934592), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 257, "jb", "", .flags = UINT64_C(137438953472), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 254, "jae", "", .flags = UINT64_C(137438953472), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 260, "je", "", .flags = UINT64_C(34359738368), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 265, "jne", "", .flags = UINT64_C(34359738368), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 256, "jbe", "", .flags = UINT64_C(171798691840), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 255, "ja", "", .flags = UINT64_C(171798691840), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 272, "js", "", .flags = UINT64_C(17179869184), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 268, "jns", "", .flags = UINT64_C(17179869184), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 270, "jp", "", .flags = UINT64_C(68719476736), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 267, "jnp", "", .flags = UINT64_C(68719476736), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 264, "jl", "", .flags = UINT64_C(25769803776), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 261, "jge", "", .flags = UINT64_C(25769803776), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 263, "jle", "", .flags = UINT64_C(60129542144), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
++	{ 262, "jg", "", .flags = UINT64_C(60129542144), .reads = { 25, 41, 0, 0 }, .writes = { 41, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 8, 0, 2, 4, { { 0, 8, 0 }, { 0, 0, 0 } } },
 +};
 diff --git a/arch/X86/X86GenATTAccessRows.inc b/arch/X86/X86GenATTAccessRows.inc
 new file mode 100644
@@ -5561,6 +5871,134 @@ index b6989cf357275fea183e2fce65c22f596fcec291..24ed001267ca32a534edc68f00d58f01
  	return decodeIntelMiss32(handle, code, size, insn, insn_size, batch);
  }
  #endif
+diff --git a/arch/X86/X86PlainEvexOutput.c b/arch/X86/X86PlainEvexOutput.c
+index ea2ae0e899d0722478081d1d574f9a3667a60e68..5761cfd2a126b668ec79dea63e1a9199550d9541 100644
+--- a/arch/X86/X86PlainEvexOutput.c
++++ b/arch/X86/X86PlainEvexOutput.c
+@@ -15,49 +15,9 @@
+ #include "X86SimpleOutput.h"
+ #include "X86VectorRegisterOutput.h"
+ 
+-enum EvexRegisterOrder {
+-	EVEX_REGISTERS_THREE,
+-	EVEX_REGISTERS_PAIR,
+-	EVEX_REGISTERS_REVERSED
+-};
+-struct EvexRegisterOutput {
+-	struct VectorOutputRow instruction;
+-	uint8_t order;
+-};
+-#include "X86GenPlainEvexRegisterOutput.inc"
+-
+-/* The caller identified six bytes with an EVEX prefix and register ModR/M. */
+-bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
+-				 size_t size, cs_insn *insn,
+-				 uint16_t *insn_size)
+-{
+-	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
+-	const unsigned ll = p2 >> 5;
+-	if (map < 1 || map > 3 || !(flags & 4) || (p2 & 0x97) || ll >= 3)
+-		return false;
+-	const unsigned prefix = plain_evex_opcodes[map - 1][code[4]];
+-	const unsigned w = flags >> 7;
+-	const unsigned row =
+-		plain_evex_prefixes[prefix][(w * 4 + (flags & 3)) * 3 + ll];
+-	if (!row)
+-		return false;
+-	const struct EvexRegisterOutput *record = &plain_evex_rows[row - 1];
+-	const bool pair = record->order != EVEX_REGISTERS_THREE;
+-	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
+-	if ((record->instruction.immediate && size < 7) || (pair && src != 0) ||
+-	    X86_OUTPUT_UNSUPPORTED(handle, false))
+-		return false;
+-	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
+-	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
+-			     (~(unsigned)code[1] & 16);
+-	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
+-	const bool reversed = record->order == EVEX_REGISTERS_REVERSED;
+-	const unsigned regs[] = { reversed ? rm : reg,
+-				  reversed ? reg : (pair ? rm : src), rm };
+-	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
+-				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
+-				    pair ? 2 : 3);
+-}
++#define X86_PLAIN_EVEX_UNSUPPORTED(handle, insn) X86_OUTPUT_UNSUPPORTED(handle, false)
++#include "X86PlainEvexRegisterImpl.h"
++#undef X86_PLAIN_EVEX_UNSUPPORTED
+ 
+ #include "X86GenEvexRipMemory.inc"
+ 
+diff --git a/arch/X86/X86PlainEvexRegisterImpl.h b/arch/X86/X86PlainEvexRegisterImpl.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..93af7eefb8be4efc5ff072a04cc7f956ad1e1785
+--- /dev/null
++++ b/arch/X86/X86PlainEvexRegisterImpl.h
+@@ -0,0 +1,65 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CAPSTONE_X86_PLAIN_EVEX_REGISTER_IMPL_H
++#define CAPSTONE_X86_PLAIN_EVEX_REGISTER_IMPL_H
++
++enum EvexRegisterOrder {
++	EVEX_REGISTERS_THREE,
++	EVEX_REGISTERS_PAIR,
++	EVEX_REGISTERS_REVERSED
++};
++struct EvexRegisterOutput {
++	struct VectorOutputRow instruction;
++	uint8_t order;
++};
++#include "X86GenPlainEvexRegisterOutput.inc"
++
++/* The caller identified six bytes with an EVEX prefix and register ModR/M. */
++#ifdef X86_PLAIN_EVEX_ATT
++static bool tryATTEvexRegister(
++#else
++bool X86_writePlainEvexRegisters(
++#endif
++cs_struct *handle, const uint8_t *code,
++				 size_t size, cs_insn *insn,
++				 uint16_t *insn_size)
++{
++#ifdef X86_PLAIN_EVEX_ATT
++	if (size < 6 || code[0] != 0x62 || code[5] < 0xc0)
++		return false;
++#endif
++	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
++	const unsigned ll = p2 >> 5;
++	if (map < 1 || map > 3 || !(flags & 4) || (p2 & 0x97) || ll >= 3)
++		return false;
++	const unsigned prefix = plain_evex_opcodes[map - 1][code[4]];
++	const unsigned w = flags >> 7;
++	const unsigned row =
++		plain_evex_prefixes[prefix][(w * 4 + (flags & 3)) * 3 + ll];
++	if (!row)
++		return false;
++	const struct EvexRegisterOutput *record = &plain_evex_rows[row - 1];
++	const bool pair = record->order != EVEX_REGISTERS_THREE;
++	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
++	if ((record->instruction.immediate && size < 7) || (pair && src != 0) ||
++	    X86_PLAIN_EVEX_UNSUPPORTED(handle, insn))
++		return false;
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
++	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
++			     (~(unsigned)code[1] & 16);
++	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
++	const bool reversed = record->order == EVEX_REGISTERS_REVERSED;
++	const unsigned regs[] = { reversed ? rm : reg,
++				  reversed ? reg : (pair ? rm : src), rm };
++#ifdef X86_PLAIN_EVEX_ATT
++	return writeATTPlainEvexRegister(code, insn, insn_size, &record->instruction,
++					 ll, 0x40 | (w << 3) | rxb, regs, pair ? 2 : 3);
++#else
++	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
++				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
++				    pair ? 2 : 3);
++#endif
++}
++
++#endif
 diff --git a/arch/X86/X86PostPrinter.c b/arch/X86/X86PostPrinter.c
 index 18a4e8339f2ff523802b5c692cd681b9e9ee7b0b..ee00a8726a181f0a62ed3bfd0d79de94dbb21324 100644
 --- a/arch/X86/X86PostPrinter.c
@@ -6627,10 +7065,10 @@ index 0000000000000000000000000000000000000000..f670530926d8632cbe2036ed748afcad
 +#endif
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
 new file mode 100644
-index 0000000000000000000000000000000000000000..692854a995bd63189e2e481e92430ef472a7c769
+index 0000000000000000000000000000000000000000..83f8946640271ef4b1aa456b3e383a6261f8f5bc
 --- /dev/null
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -0,0 +1,61 @@
+@@ -0,0 +1,66 @@
 +/* Capstone Disassembly Engine */
 +/* SPDX-License-Identifier: BSD-3-Clause */
 +
@@ -6689,6 +7127,11 @@ index 0000000000000000000000000000000000000000..692854a995bd63189e2e481e92430ef4
 +  {
 +    *(.cs_x86_pe32_scan_text)
 +    *(.cs_x86_pe32_scan_rodata)
++  }
++  .cs_x86_att_evex :
++  {
++    *(.cs_x86_att_evex_text)
++    *(.cs_x86_att_evex_rodata)
 +  }
 +}
 +INSERT AFTER .bss;
@@ -6755,6 +7198,36 @@ index 06b4e1d85739375ed4bc76d82453c70b863476a0..ce5b39471df54866a0b0b7e5fa217fdd
  }
  #endif
  #endif
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..f8b97d593bf6f77b9959f199b738f6244730af62 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -276,6 +276,10 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
+ #endif
+ #endif
+ 
++#ifdef X86_AMD64_ATTEVEX_OUTPUT
++CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
++					   size_t *size, uint64_t *address, cs_insn *insn);
++#endif
+ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+ 					  size_t *size, uint64_t *address,
+ 					  cs_insn *insn)
+@@ -283,8 +287,13 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+ #ifdef CS_DECODE_TRY_OUTPUT
+ 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+ 	if (handle && handle->arch == CS_ARCH_X86 &&
+-	    handle->mode == CS_MODE_64 && !handle->no_text)
++	    handle->mode == CS_MODE_64 && !handle->no_text) {
++#ifdef X86_AMD64_ATTEVEX_OUTPUT
++		if (handle->syntax == CS_OPT_SYNTAX_ATT)
++			return X86_disasmIterATT64(ud, code, size, address, insn);
++#endif
+ 		return cs_disasm_iter_core(ud, code, size, address, insn);
++	}
+ #endif
+ 	return X86_disasmIter32(ud, code, size, address, insn);
+ }
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
 index 175b7dd01c5355f183c4b58c3330f124b7dcb767..07fe3ce3e4c4c97ddda790e9ffa04e2b9c4dde71 100644
 --- a/arch/X86/X86Vex32Output.c
@@ -8335,10 +8808,86 @@ index 85412678760b67527135477d685ff36d15aceb04..65eb853e7ec4c21a3c8165b408ed3d99
  
  def emit_terminal(suffix):
 diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
-index 23b42184dd3bd41a4a4de1d8d882e8efe7037274..f5245d4a2ced48fc6d9521da8f9528e434386bc8 100644
+index 23b42184dd3bd41a4a4de1d8d882e8efe7037274..d77f25169120d6d3ffa2edb840576cffe5a3d5f3 100644
 --- a/suite/synctools/x86_simple_output.cpp
 +++ b/suite/synctools/x86_simple_output.cpp
-@@ -645,14 +645,18 @@ bool decode_sse(Decoder &decoder, const uint8_t *code, size_t size)
+@@ -24,10 +24,12 @@ namespace
+ struct Decoder {
+ 	csh handle = 0;
+ 	cs_insn *insn = nullptr;
+-	explicit Decoder(cs_mode mode)
++	explicit Decoder(cs_mode mode, size_t syntax = CS_OPT_SYNTAX_DEFAULT)
+ 	{
+ 		cs_opt_mnem ordinary = { X86_INS_UD2, "ud2" };
+ 		if (cs_open(CS_ARCH_X86, mode, &handle) ||
++		    (syntax != CS_OPT_SYNTAX_DEFAULT &&
++		     cs_option(handle, CS_OPT_SYNTAX, syntax)) ||
+ 		    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) ||
+ 		    cs_option(handle, CS_OPT_MNEMONIC,
+ 			      reinterpret_cast<size_t>(&ordinary)) ||
+@@ -529,6 +531,61 @@ CheckedRow check_relative(Decoder &d, bool wide, unsigned cls, unsigned op)
+ 	return row;
+ }
+ 
++void emit_att64_scalar(Decoder &d)
++{
++	std::vector<std::string> rows = { "{ 0 }" };
++	uint8_t plans[256] = {};
++	for (unsigned op = 0; op < 256; ++op) {
++		if (relative_opcode(0, op)) {
++			plans[op] = uint8_t(rows.size() | 0x80);
++			rows.push_back(check_relative(d, true, 0, op).fields);
++		} else if (op == 0x68 || op == 0x6a) {
++			plans[op] = uint8_t(rows.size());
++			rows.push_back(check_push_immediate(d, op).fields);
++		} else if (op == 0xc2) {
++			CheckedRow ret;
++			for (unsigned imm :
++			     { 0u, 1u, 9u, 10u, 32767u, 32768u, 65535u }) {
++				const uint8_t bytes[] = { uint8_t(op),
++							  uint8_t(imm),
++							  uint8_t(imm >> 8) };
++				d.decode(bytes, sizeof(bytes), sizeof(bytes),
++					 0);
++				ret.observe(describe(*d.insn, uint8_t(op), 0, 0,
++						     nullptr, nullptr, true));
++			}
++			plans[op] = uint8_t(rows.size());
++			rows.push_back(ret.fields);
++		} else if ((op >= 0x50 && op <= 0x5f) || op == 0xc3) {
++			const uint8_t bytes[] = { uint8_t(op) };
++			d.decode(bytes, sizeof(bytes), sizeof(bytes), 0);
++			CheckedRow fixed;
++			fixed.observe(describe(*d.insn, uint8_t(op), 0, 0,
++					       nullptr, nullptr));
++			plans[op] = uint8_t(rows.size());
++			rows.push_back(fixed.fields);
++		}
++	}
++	std::cout
++		<< "/* Generated by suite/synctools/x86_simple_output.cpp --att64-scalar. */\n\n"
++		   "static const struct X86SimpleOutput att64_scalar_rows[] = {\n";
++	for (const auto &row : rows)
++		std::cout << '\t' << row << ",\n";
++	std::cout << "};\n\n"
++		     "static const uint8_t att64_scalar_plans[256] = {\n";
++	for (unsigned op = 0; op < 256; ++op)
++		if (plans[op])
++			std::printf("\t[0x%02x] = 0x%02x,\n", op,
++				    unsigned(plans[op]));
++	std::cout
++		<< "};\n\n"
++		   "static const struct X86SimpleOutput att64_near_branches[16] = {\n";
++	for (unsigned op = 0x80; op <= 0x8f; ++op)
++		std::cout << '\t' << check_relative(d, true, 3, op).fields
++			  << ",\n";
++	std::cout << "};\n";
++}
++
+ // The low and extended register records are adjacent. Redundant REX.WRX bits
+ // still appear in the public prefix and leave the stack operand unchanged.
+ void add_rex_stack(Decoder &decoder, const RegisterTable &regs,
+@@ -645,14 +702,18 @@ bool decode_sse(Decoder &decoder, const uint8_t *code, size_t size)
  
  // Use one record only when both operand order and every public detail field
  // are uniform over the complete ModR/M and REX register space.
@@ -8359,7 +8908,7 @@ index 23b42184dd3bd41a4a4de1d8d882e8efe7037274..f5245d4a2ced48fc6d9521da8f9528e4
  	const unsigned reg = ((mr >> 3) & 7) | ((rex & 4) << 1);
  	const unsigned rm = (mr & 7) | ((rex & 1) << 3);
  	return describe(insn, uint8_t(opcode), uint8_t(rex), uint8_t(mr),
-@@ -906,6 +910,63 @@ void emit_packed_memory(Decoder &decoder, bool legacy)
+@@ -906,6 +967,63 @@ void emit_packed_memory(Decoder &decoder, bool legacy)
  		  << " memory rows\n";
  }
  
@@ -8423,7 +8972,7 @@ index 23b42184dd3bd41a4a4de1d8d882e8efe7037274..f5245d4a2ced48fc6d9521da8f9528e4
  void emit_sse64_registers(Decoder &decoder)
  {
  	X86SimpleRegister regs[16]{};
-@@ -921,27 +982,9 @@ void emit_sse64_registers(Decoder &decoder)
+@@ -921,27 +1039,9 @@ void emit_sse64_registers(Decoder &decoder)
  	unsigned first = 256, last = 0, count = 0;
  	for (unsigned opcode = 0; opcode < table.size(); ++opcode) {
  		bool reverse = false;
@@ -8454,7 +9003,19 @@ index 23b42184dd3bd41a4a4de1d8d882e8efe7037274..f5245d4a2ced48fc6d9521da8f9528e4
  			table[opcode] = "{ " + row +
  					(reverse ? ", true" : ", false") +
  					(supports_packed_memory(decoder, opcode,
-@@ -1294,6 +1337,13 @@ int main(int argc, char **argv)
+@@ -1272,6 +1372,11 @@ static void emit_amd64_modrm_plans(const PlanTable &plans)
+ 
+ int main(int argc, char **argv)
+ {
++	if (argc == 2 && std::strcmp(argv[1], "--att64-scalar") == 0) {
++		Decoder decoder(CS_MODE_64, CS_OPT_SYNTAX_ATT);
++		emit_att64_scalar(decoder);
++		return 0;
++	}
+ 	if (argc == 2 && std::strcmp(argv[1], "--vex64-packed-memory") == 0) {
+ 		Decoder decoder(CS_MODE_64);
+ 		emit_packed_memory(decoder, false);
+@@ -1294,6 +1399,13 @@ int main(int argc, char **argv)
  		emit_sse64_registers(decoder);
  		return 0;
  	}
@@ -8468,7 +9029,7 @@ index 23b42184dd3bd41a4a4de1d8d882e8efe7037274..f5245d4a2ced48fc6d9521da8f9528e4
  	const bool indirect = argc == 2 &&
  			      std::strcmp(argv[1], "--indirect-memory") == 0;
  	if (argc == 2 && std::strcmp(argv[1], "--extend64") == 0) {
-@@ -1309,7 +1359,7 @@ int main(int argc, char **argv)
+@@ -1309,7 +1421,7 @@ int main(int argc, char **argv)
  	const bool group3 = argc == 2 && std::strcmp(argv[1], "--group3-registers32") == 0;
  	if (argc != 1 && !indirect && !extend && !test32 && !group3)
  		throw std::runtime_error(
@@ -8911,7 +9472,7 @@ index 7727dbb7110bb1876cdbc1738beb615a5033364b..347b0049af220e0d55848ed2739327d0
  		ok = ok && check_scan(handle, modes[i] == CS_MODE_64);
  		if (modes[i] != CS_MODE_16)
 diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
-index f81cdc74c86bb8dfcbd3bd09b5b61dd11014e75d..f10a9fa461fb8a9307e243da17ab75390d5b4fb4 100644
+index f81cdc74c86bb8dfcbd3bd09b5b61dd11014e75d..7b788c2947b28bd3652774d03855fd5ecd4a9956 100644
 --- a/tests/unit/x86_simple_output.c
 +++ b/tests/unit/x86_simple_output.c
 @@ -1085,6 +1085,31 @@ static bool check_indirect_memory(csh handles[2], cs_mode mode)
@@ -9000,18 +9561,19 @@ index f81cdc74c86bb8dfcbd3bd09b5b61dd11014e75d..f10a9fa461fb8a9307e243da17ab7539
  		    (mode == CS_MODE_64 && private_iter != X86_disasmIter &&
  		     !check_extend64(handles)) ||
  		    (private_iter != X86_disasmIter &&
-@@ -1791,13 +1845,75 @@ done:
+@@ -1791,13 +1845,101 @@ done:
  	return ok;
  }
  
 +/* Compare the stored and untouched bytes across private AT&T record and
 + * canonical routes, including a detail transition on the same handles. */
-+static bool check_att32_records(void)
++static bool check_att_records(cs_mode mode)
 +{
-+	static const struct {
++	struct record_case {
 +		uint8_t size;
 +		uint8_t bytes[8];
-+	} cases[] = {
++	};
++	static const struct record_case cases32[] = {
 +		{ 2, { 0x89, 0xe5 } }, /* MOVL register pair */
 +		{ 3, { 0x89, 0x45, 0xfc } }, /* MOVL to base and disp8 */
 +		{ 4, { 0x8b, 0x44, 0x24, 0xf0 } }, /* MOVL with no SIB index */
@@ -9031,10 +9593,30 @@ index f81cdc74c86bb8dfcbd3bd09b5b61dd11014e75d..f10a9fa461fb8a9307e243da17ab7539
 +		{ 1, { 0xc3 } }, /* RETL */
 +		{ 3, { 0xc2, 0xff, 0xff } }, /* RETL with unsigned imm16 */
 +	};
++	static const struct record_case cases64[] = {
++		{ 2, { 0x75, 0x80 } }, /* JNE rel8 */
++		{ 6, { 0x0f, 0x84, 0xe0, 0xff, 0xff, 0xff } }, /* JE rel32 */
++		{ 5, { 0xe8, 0x20, 0, 0, 0 } }, /* CALLQ with RIP wrap */
++		{ 2, { 0xeb, 0xff } }, /* JMP rel8 */
++		{ 2, { 0x6a, 0x80 } }, /* PUSHQ sign-extended imm8 */
++		{ 5, { 0x68, 0, 0, 0, 0x80 } }, /* PUSHQ sign-extended imm32 */
++		{ 1, { 0x50 } }, /* PUSHQ register */
++		{ 1, { 0x5f } }, /* POPQ register */
++		{ 2, { 0x41, 0x5f } }, /* REX-prefixed POPQ fallback */
++		{ 1, { 0xc3 } }, /* RETQ */
++		{ 3, { 0xc2, 0xff, 0xff } }, /* RETQ with unsigned imm16 */
++		{ 6, { 0x62, 0xf1, 0x7d, 0x48, 0x6f, 0xc8 } }, /* VMOVDQA32 */
++		{ 6, { 0x62, 0x51, 0x7d, 0x40, 0xfe, 0xc1 } }, /* VPADDD with extended regs */
++		{ 7, { 0x62, 0xf3, 0x7d, 0x48, 0x25, 0xc1, 0x96 } }, /* VPTERNLOGD imm8 */
++		{ 6, { 0x62, 0xf1, 0x7d, 0x49, 0x6f, 0xc8 } }, /* Writemask fallback */
++		{ 7, { 0x62, 0xf1, 0x7c, 0x48, 0x58, 0x04, 0x24 } }, /* Memory fallback */
++	};
++	const struct record_case *cases = mode == CS_MODE_64 ? cases64 : cases32;
++	const size_t count = mode == CS_MODE_64 ? ARR_SIZE(cases64) : ARR_SIZE(cases32);
 +	csh handles[2] = { 0 };
 +	bool ok = false;
-+	if (cs_open(CS_ARCH_X86, CS_MODE_32, &handles[0]) ||
-+	    cs_open(CS_ARCH_X86, CS_MODE_32, &handles[1]))
++	if (cs_open(CS_ARCH_X86, mode, &handles[0]) ||
++	    cs_open(CS_ARCH_X86, mode, &handles[1]))
 +		goto done;
 +	const cs_err a = cs_option(handles[0], CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
 +	const cs_err b = cs_option(handles[1], CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
@@ -9046,16 +9628,20 @@ index f81cdc74c86bb8dfcbd3bd09b5b61dd11014e75d..f10a9fa461fb8a9307e243da17ab7539
 +	if (a || b || cs_option(handles[1], CS_OPT_MNEMONIC, (size_t)&ordinary))
 +		goto done;
 +	static const cs_opt_value detail[] = { CS_OPT_ON, CS_OPT_OFF, CS_OPT_ON };
++	const uint64_t edge = mode == CS_MODE_64 ? UINT64_MAX - 15 :
++						 UINT64_C(0xffffffe0);
 +	for (unsigned phase = 0; phase < ARR_SIZE(detail); ++phase) {
 +		const cs_opt_value number = phase == 2 ? CS_OPT_ON : CS_OPT_OFF;
 +		for (unsigned side = 0; side < 2; ++side)
 +			if (cs_option(handles[side], CS_OPT_DETAIL, detail[phase]) ||
 +			    cs_option(handles[side], CS_OPT_UNSIGNED, number))
 +				goto done;
-+		for (unsigned i = 0; i < ARR_SIZE(cases); ++i)
++		for (unsigned i = 0; i < count; ++i)
 +			for (size_t length = 0; length <= cases[i].size; ++length)
-+				if (!compare(handles, cases[i].bytes, length, 0x63 + i) ||
-+				    !compare(handles, cases[i].bytes, length, UINT64_C(0xffffffe0) + i))
++				if (!compare_at(handles, cases[i].bytes, length,
++						0x63 + i, 0x63 + i) ||
++				    !compare_at(handles, cases[i].bytes, length,
++						0x5a + i, edge + i))
 +					goto done;
 +	}
 +	ok = true;
@@ -9073,7 +9659,8 @@ index f81cdc74c86bb8dfcbd3bd09b5b61dd11014e75d..f10a9fa461fb8a9307e243da17ab7539
  		return 1;
  	private_iter = X86_disasmIterText;
 -	if (!check_mode(CS_MODE_32) || !check_mode(CS_MODE_64))
-+	if (!check_mode(CS_MODE_32) || !check_mode(CS_MODE_64) || !check_att32_records())
++	if (!check_mode(CS_MODE_32) || !check_mode(CS_MODE_64) ||
++	    !check_att_records(CS_MODE_32) || !check_att_records(CS_MODE_64))
  		return 1;
  	private_iter = X86_disasmIter;
  	return check_mode(CS_MODE_32) && check_mode(CS_MODE_64) ? 0 : 1;
