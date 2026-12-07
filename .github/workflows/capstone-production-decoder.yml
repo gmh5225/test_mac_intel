@@ -1,7 +1,7 @@
-name: Verify combined AMD64 AT&T scalar dispatch through NeverD from LLVM sources
+name: Verify isolated AMD64 AT&T VEX and EVEX memory output in NeverD built from LLVM sources
 on:
   push:
-    branches: [codex/neverd-amd64-att-scalar-dispatch]
+    branches: [codex/neverd-amd64-att-vector-memory]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: c9edddd231e491c96cd972dd73a6a5e3edbddc53
+          ref: fddbb09006a315b4f132d38fc4d1aeba327e9386
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-amd64-att-scalar-dispatch-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-amd64-att-vector-memory-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
