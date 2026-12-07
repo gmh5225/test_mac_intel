@@ -1,7 +1,7 @@
-name: Verify composed PE32 SSE2 and AVX2 AT&T records in eight build configurations
+name: Verify combined PE32 VEX, SSE and MMX behavior in eight build configurations
 on:
   push:
-    branches: [codex/portable-i386-codecs-with-fixtures]
+    branches: [codex/i386-vex-att-on-mmx-portable]
 permissions:
   contents: read
 jobs:
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 3227d7c7596a945fe6fafc4beb0e01150b6a74e8
+          ref: f2068f4cbd3158437feb77dff6416e2118c0dcfc
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: portable-i386-codecs-with-fixtures-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: i386-vex-att-on-mmx-portable-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
