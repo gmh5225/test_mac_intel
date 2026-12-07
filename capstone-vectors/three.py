@@ -1,225 +1,140 @@
 from pathlib import Path
-import hashlib,json,math,os,platform,random,shutil,subprocess as sp
-from fixed_program import FixedProgram
-from pe_vectors import prepare
-def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
-    rd=lambda f:json.loads(f.read_bytes())
-    sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    def get(*a):return sp.check_output(a,text=True).strip()
-    def run(*a,**kw):sp.run(a,check=True,**kw)
-    save('cpu',json.loads(get('lscpu','--json')))
-    spec=rd(r/'source.json')
-    meta=prepare(w,rd(r/'pe-inputs.json'));save('inputs',meta)
-    bins={'intel':ice_lib}
-    adapter=w/'held-out-gas';adapter.mkdir();iced_src=r.parent/'iced-source'
-    assert get('git','-C',iced_src,'rev-parse','HEAD')==m['iced_revision']
-    cargo=(r/'Cargo.toml').read_text().replace('ICED_ROOT',str(iced_src));assert cargo.count('"intel"')==1
-    (adapter/'Cargo.toml').write_text(cargo.replace('"intel"','"gas"'))
-    rust=(r/'iced.rs').read_text();assert rust.count('IntelFormatter')==3
-    (adapter/'iced.rs').write_text(rust.replace('IntelFormatter','GasFormatter')+(r/'gas-smoke.rs').read_text());shutil.copyfile(r/'Cargo.lock',adapter/'Cargo.lock')
-    smoke=sp.check_output(['cargo','test','--locked','--release','--lib','--','--nocapture'],cwd=adapter,text=True)
-    assert 'gas_example=add' in smoke and '1 passed' in smoke
-    run('cargo','build','--locked','--release',cwd=adapter);bins['att']=adapter/'target/release/libiced_compare.a'
-    compare={'intel':r/'intel-equivalence.cpp','att':r/'address-compare.cpp'}
-    frozen={};ids={}
-    def identity(f):return [f.stat().st_ino,f.stat().st_size,sha(f)]
-    for dialect,archive in bins.items():
-        only=r/('intel-only.cpp' if dialect=='intel' else 'gas-only.cpp')
-        f=w/('iced-'+dialect);run('clang++','-O3','-DNDEBUG','-std=c++17',only,archive,*flags,'-o',f);f.chmod(0o555)
-        syms=get('nm','--defined-only',f);assert ' iced_run' in syms and ' cs_disasm_iter' not in syms and ' cs_open' not in syms
-        frozen[dialect]=f;ids[dialect]=identity(f)
-        run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',r/(dialect+'-driver.cpp'),'-o',w/(dialect+'.o'))
-        run('clang++','-O2','-std=c++17','-I',base/'include',compare[dialect],'-ldl','-o',w/('compare-'+dialect))
-    data=w/'libjpeg-pe32.text';boundary={};records={};hits={};members={};all_hits={}
-    for tag,node in spec.items():
-        patch=r/(tag+'.patch');assert sha(patch)==node['sha256'] and get('git','-C',base,'write-tree')==node['from_tree']
-        if patch.stat().st_size:run('git','-C',base,'apply','--index',patch)
-        assert get('git','-C',base,'write-tree')==node['tree']
-        run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        active=platform.machine()=='x86_64'
-        helpers=[]
-        if active:
-            run('cmake','--build',build,'--target','capstone_x86_printer_access','--parallel','4')
-            helper,=build.rglob('libcapstone_x86_printer_access.a')
-            script=base/'arch/X86/X86PrinterAccess.ld'
-            helpers=[helper,'-Wl,--wrap=X86_get_op_access','-Wl,-T,'+str(script)]
-            helpers+=['-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter']
-            helpers+=['-Wl,--wrap=X86_scanNativeBatch']
-        objects={s:hashlib.sha256(sp.check_output(['ar','p',lib,s])).hexdigest() for s in get('ar','t',lib).splitlines()}
-        ar=dict(archive=sha(lib),objects=objects)
-        if tag=='base': first_archive=ar
-        else:
-            assert ar['objects'].keys()-first_archive['objects'].keys()=={'X86ATTPlainEvexOutput.c.o'}
-            changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'].get(k)}
-            assert {'X86Sse64Output.c.o','X86ATTPlainEvexOutput.c.o'} <= changed
-            assert changed <= {'X86Sse64Output.c.o','X86ATTPlainEvexOutput.c.o','X86PlainEvexOutput.c.o'},changed
-            save('changed-core-objects',sorted(changed))
-        save('archive-'+tag,ar)
-        # The unaccelerated direct and whole-archive forms stay byte-identical.
-        raw_bridge=w/('raw-'+tag+'.so')
-        run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',lib,
-            '-Wl,--no-whole-archive','-lm','-o',raw_bridge)
+import hashlib
+import json
+import math
+import platform
+import random
+import shutil
+import statistics
+import subprocess as sp
 
-        if not active:
-            shutil.copyfile(raw_bridge,w/(tag+'.so'))
-        else:
-            run('clang','-shared','-fPIC','-I',base/'include',r/'bridge.c',
-                '-Wl,--whole-archive',lib,'-Wl,--no-whole-archive',*helpers,'-lm','-o',w/(tag+'.so'))
-        from public_clients import link
-        link(r,w,base,lib,[*flags,*helpers],tag,save)
-        if active:
-            link(r,w,base,lib,[*flags,*helpers,'-Wl,--emit-relocs'],tag+'-reloc',save)
-        run('cmake','--build',build,'--target','capstone_probe','--parallel','4')
-        route,=build.rglob('capstone_probe')
-        syms=get('nm','--defined-only',route)
-        assert (' __wrap_X86_get_op_access' in syms)==active
-        assert (' __wrap_X86_option' in syms)==active
-        assert (' __wrap_X86_postprinter' in syms)==active
-        raw=sp.check_output([route]);assert len(raw)==4*2*(15297+3)*15
-        if tag=='base':canonical=raw
-        assert raw==canonical,tag
-        if active:
-            unit=w/'generator-check'
-            run('clang','-std=c11','-O2','-DX86_VERIFY_ACCESS_ROWS','-DCAPSTONE_HAS_X86','-I',base,'-I',base/'include',
-                base/'suite/synctools/x86_access_rows.c',lib,'-lm','-o',unit)
-            assert get(unit)=='15297 163'
-            hw=w/'x87-hardware'
-            run('clang','-std=gnu11','-O2','-I',base/'include',base/'tests/unit/x86_x87_environment_hardware.c',
-                lib,*helpers,'-lm','-o',hw)
-            log=get(hw)
-            assert 'translated=0' in log and '608 x87 CPU memory-boundary/access observations' in log
-            save('x87-hardware-'+tag,dict(output=log))
-        save('opcode-access-'+tag,dict(bytes=len(raw),records=len(raw)//15,sha256=hashlib.sha256(raw).hexdigest()))
-        unit=w/'cache-unit';run('clang','-std=c11','-O2','-I',base/'include',base/'tests/unit/detail_option.c',lib,*helpers,'-lm','-o',unit);run(unit)
-        seq=w/'transitions';run('clang','-O2','-std=c11','-I',base/'include',r/'transitions.c',lib,*helpers,'-lm','-o',seq)
-        transition_rows=[list(map(int,v.split())) for v in get(seq).splitlines()]
-        save('transitions-'+tag,transition_rows)
-        assert transition_rows==rd(r/'transition-oracle.json'),transition_rows
-        unit=w/'mode-switch'
-        run('clang','-std=c11','-O2','-I',base/'include',r/'mode-switch.c',lib,*helpers,'-lm','-o',unit)
-        record=sp.check_output([unit])
-        assert record
-        if tag=='base':original_modes=record
-        assert record==original_modes,tag
-        save('mode-switch-'+tag,dict(bytes=len(record),sha256=hashlib.sha256(record).hexdigest()))
-        if active and tag=='entry':
-            unit=w/'short-records';run('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86',
-                '-I',base,'-I',base/'include',r/'short-records.c',lib,*helpers,'-lm','-o',unit)
-            exact_short=get(unit)
-            assert exact_short=='61440 first-byte records agree\n61440 iterator records agree'
-            save('scalar-equivalence',dict(count=2*61440,output=exact_short))
-            oracle=w/'address-oracle'
-            run('clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DX86_VERIFY_ATT_REGISTER_RECORDS',
-                '-I',base,'-I',base/'include',base/'suite/synctools/x86_att_register_records.c',lib,'-lm','-o',oracle)
-            run(oracle)
-            save('memory-oracle',dict(canonical=True))
-        if active and tag=='entry':
-            move=w/'verify-move'
-            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',
-                '-I',base,'-I',base/'include',r/'verify-move.c',lib,*helpers,'-lm','-o',move)
-            result=get(move)
-            assert result=='1160432 records, 1047888 successful decodes'
-            save('move-oracle',dict(exact=True,records=1160432))
-            shift=w/'verify-shifts'
-            run('clang','-O2','-std=c11','-DCAPSTONE_HAS_X86','-DCAPSTONE_USE_SYS_DYN_MEM',
-                '-I',base,'-I',base/'include',r/'verify-shifts.c',lib,*helpers,'-lm','-o',shift)
-            assert get(shift)=='1419264 shift records agree'
-            save('shift-oracle',dict(exact=True,records=1419264))
-        if active and tag=='entry':
-            asm=get('objdump','-dr','--disassemble=print_att32_vector',helper)
-            save('att-dispatch-machine-code',dict(assembly=asm[-6000:]))
-            import re
-            sections=get('objdump','-h',helper)
-            regular=re.findall(r'(?m)^\s+\d+\s+(\.text(?:\.[^\s]+)?)\s+([0-9a-f]+)',sections)
-            assert regular,sections
-            save('att-isolated-objects',dict(legacy_text_sections=regular))
-        if tag=='entry':
-            run('python3','-B',base/'suite/synctools/x86_att_register_forms.py','--check')
+from call_cost import cost, measured_source
 
 
+def timing(programs, mode, blob, index, bits, domain, blocks, seed):
+    def run(engine, reps):
+        argv = [programs[engine], engine, str(mode), str(reps), blob, index, bits]
+        row = list(map(int, sp.check_output(argv, text=True).split()))
+        assert row[2:4] == [x * reps for x in domain[:2]], row
+        assert row[0] > 0 and row[1] > 0
+        if reps == 1:
+            assert row[4] == domain[2], row
+        return row
 
-        from call_cost import cost,measured_source
-        if tag=='base':run('clang++','-O3','-DNDEBUG','-std=c++17','-I',base,'-I',base/'include','-c',measured_source(r,w,'att-driver.cpp'),'-o',w/'profile.o')
-        run('clang++',w/'profile.o',lib,*flags,*helpers,'-o',w/('profile-'+tag))
-        probe=w/'boundaries';run('clang++','-O2','-std=c++17','-I',base/'include',r/'boundaries.cpp',lib,ice_lib,*flags,*helpers,'-o',probe)
-        boundary[tag]={};records[tag]={}
-        for key,info in meta['sets'].items():
-            ix=w/(key+'.tsv');v=list(map(int,get(probe,data,ix).split()))
-            assert len(v)==4 and v[0]==info['functions'] and v[1]>1000 and (key.endswith('sse2') or v[3]>1000);boundary[tag][key]=v
-            for dialect in bins:
-                eq=list(map(int,get(w/('compare-'+dialect),w/'base.so',w/(tag+'.so'),data,ix,'32').split()))
-                assert eq==[4*(v[1]+v[2]),4*v[1]],(tag,key,dialect,eq,v);records[tag][key+'/'+dialect]=eq
-                if tag!='base' and active:
-                    nz=list(map(int,get(w/('compare-'+dialect),w/'raw-base.so',raw_bridge,data,ix,'32').split()))
-                    assert nz==eq,(tag,key,dialect,nz,eq)
-        assert boundary[tag]==boundary['base'] and records[tag]==records['base'];save('boundaries',boundary);save('records',records)
-        for dialect in bins:
-            exe=w/(dialect+'-'+tag);run('clang++',w/(dialect+'.o'),lib,*flags,*helpers,'-o',exe);shutil.copyfile(exe,w/(exe.name+'-copy'))
-            if active:
-                run('clang++',w/(dialect+'.o'),lib,*flags,*helpers,'-Wl,--emit-relocs',
-                    '-o',w/(exe.name+'-reloc'))
-    for tag in spec:
-        for dialect in bins:
-            syms=get('nm','--defined-only',w/(dialect+'-'+tag))
-            assert ' cs_disasm_iter' in syms and ' iced_run' not in syms and ' iced_create' not in syms
-    save('standalone-engines',dict(separate=True))
-    from layout import compare as compare_layout
-    save('layout-proof',{name:compare_layout(w/(name+'-base'),w/(name+'-entry'),platform.machine()=='x86_64')
-                         for name in ('api','att','intel')})
-    domains={};callbacks={};fees={}
-    guard=w/'guard-att';run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/'guard-att.cpp','-ldl','-o',guard)
-    cb=w/'callbacks';run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/'callback.cpp','-ldl','-o',cb)
-    for k in spec:
-        callbacks[k]=json.loads(get(cb,w/'base.so',w/(k+'.so')))
-        assert callbacks[k]['callbacks']==542
-        if k!='base':
-            domains[k]=list(map(int,get(guard,w/'base.so',w/(k+'.so')).split()))
-            assert domains[k][0]>domains[k][1]>0
-        _,amd,indices,bits=cases['libmvec-amd64/0']
-        profile={mode:cost(w,[w/('profile-'+k),'private',str(mode),'1',amd,indices,bits]) for mode in (1,2,4)}
-        for v in profile.values():
-            v['functions']=v['functions'][:100]
-        save('libmvec-profile-'+k,profile)
-        for name in meta['sets']:
-            for mode in (1,2):
-                v=cost(w,[w/('profile-'+k),'capstone',str(mode),'1',data,w/(name+'.tsv'),'32'])
-                assert v['domain'][0]==(11123 if name.endswith('sse2') else 8113)
-                fees.setdefault(name+'/'+str(mode),{})[k]=v
-    save('att-costs',fees);save('callbacks',callbacks);save('guard-domain',domains)
-    isa=platform.machine();os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
-    indices={k:w/(k+'.tsv') for k in meta['sets']};times={}
-    spans={k:(data,ix,'32') for k,ix in indices.items()}
-    for extra in ('putty-32-0.85','jpeg-avx2-i386','libmvec-amd64'):
-        _,buf,ix,bits=cases[extra+'/0'];spans[extra]=(buf,ix,bits)
+    engines = tuple(programs)
+    reps = {}
+    reference = {}
+    for engine in engines:
+        cal = min(run(engine, 1)[0] for _ in range(3))
+        reps[engine] = max(1, min(4096, math.ceil(16_000_000 / cal)))
+        reference[engine] = run(engine, reps[engine])[2:]
 
-    for dialect in bins:
-        fx=FixedProgram(w,dialect,save,tuple(spec))
-        for name,(buf,index,bits) in spans.items():
-            for mode in ((0,1,2) if dialect=='intel' else (1,2)):
-                key=name+'/'+dialect+'/'+str(mode)
-                eligible=tuple(spec)
-                comps=[s+'/'+engine for s in eligible for engine in ('capstone','private')]+['iced']
-                if dialect=='intel' and mode:comps.append('fast')
-                labels=[tag+c for tag in comps for c in ('','-copy')]
-                def one(tag,reps):
-                    stem=tag.removesuffix('-copy');suffix=tag[len(stem):]
-                    if '/' in stem:
-                        t,engine=stem.split('/');exe=fx.select(t+suffix)
-                    else:engine=stem;exe=frozen[dialect]
-                    v=list(map(int,get('setarch',isa,'-R',exe,engine,str(mode),str(reps),buf,index,bits).split()))
-                    assert len(v)==6 and min(v[:2])>0
-                    return v
-                once={k:one(k,1) for k in labels};assert len({tuple(v[2:5]) for v in once.values()})==1
-                assert len({v[5] for k,v in once.items() if '/' in k})==1
-                n=max(1,math.ceil(7e6/min(v[0] for v in once.values())));truth={k:one(k,n)[2:] for k in labels};blocks=[]
-                rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
-                for _ in range(19):
-                    rng.shuffle(labels);block={}
-                    for label in labels+labels[::-1]:
-                        row=one(label,n);assert row[2:]==truth[label];slot=block.setdefault(label,[0,0]);slot[0]+=row[0];slot[1]+=row[1]
-                    blocks.append(block)
-                times[key]=dict(inputs=once,repetitions=n,blocks=blocks);save('held-out-timings',times)
-    assert len(times)==25 and all(identity(frozen[k])==ids[k] for k in bins)
-    from public_samples import check_public
-    check_public(r,w,base,cases,save,isa)
-    save('complete',dict(complete=True,isa=isa,source=spec,iced=m['iced_revision'],frozen=ids,rows=len(times),inputs=meta,per_function_boundaries=boundary['base']))
+    rng = random.Random(seed)
+    first = list(engines) * (blocks // len(engines))
+    rng.shuffle(first)
+    rows = []
+    for lead in first:
+        row = {}
+        for engine in (lead, *(v for v in engines if v != lead)):
+            sample = run(engine, reps[engine])
+            assert sample[2:] == reference[engine], sample
+            row[engine] = [v / (reps[engine] * domain[0]) for v in sample[:2]]
+        rows.append(row)
+    capstone = engines[0]
+    return {
+        'reps': reps,
+        'blocks': rows,
+        'median_ns_per_record': {
+            engine: [statistics.median(row[engine][column] for row in rows) for column in (0, 1)]
+            for engine in engines
+        },
+        'iced_over_capstone': [
+            statistics.median(row['iced'][column] / row[capstone][column] for row in rows)
+            for column in (0, 1)
+        ],
+    }
+
+
+def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
+    assert platform.machine() == 'x86_64'
+
+    def run(*args, **kwargs):
+        sp.run(args, check=True, **kwargs)
+
+    def get(*args):
+        return sp.check_output(args, text=True).strip()
+
+    run('cmake', '--build', build, '--parallel', '4', '--target', 'capstone_x86_printer_access')
+    helper, = build.rglob('libcapstone_x86_printer_access.a')
+    helpers = [helper, '-Wl,--wrap=X86_get_op_access', '-Wl,--wrap=X86_option',
+               '-Wl,--wrap=X86_postprinter', '-Wl,--wrap=X86_scanNativeBatch',
+               '-Wl,-T,' + str(base / 'arch/X86/X86PrinterAccess.ld')]
+    save('cpu', json.loads(get('lscpu', '--json')))
+    save('tested-source', dict(commit=m['base_commit'], iced=m['iced_revision']))
+
+    gas_work = w / 'gas-profile'
+    gas_work.mkdir()
+    ice = r.parent / 'iced-source'
+    cargo = (r / 'Cargo.toml').read_text().replace('ICED_ROOT', str(ice)).replace('"intel"', '"gas"')
+    (gas_work / 'Cargo.toml').write_text(cargo)
+    source = (r / 'iced.rs').read_text().replace('IntelFormatter', 'GasFormatter')
+    (gas_work / 'iced.rs').write_text(source + (r / 'gas-smoke.rs').read_text())
+    shutil.copyfile(r / 'Cargo.lock', gas_work / 'Cargo.lock')
+    run('cargo', 'build', '--locked', '--release', cwd=gas_work)
+    gas = gas_work / 'target/release/libiced_compare.a'
+    native = w / 'capstone-profile'
+    iced = w / 'iced-profile'
+    census = w / 'scalar-census'
+    common = ('clang++', '-std=c++17', '-O3', '-DNDEBUG')
+    run(*common, '-I', base, '-I', base / 'include', measured_source(r, w, 'att-driver.cpp'),
+        lib, *helpers, *flags, '-o', native)
+    run(*common, measured_source(r, w, 'gas-only.cpp'), gas, *flags, '-o', iced)
+    run(*common, '-I', base / 'include', r / 'scalar-census.cpp', lib, *flags, '-o', census)
+    save('programs', {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in (native, iced, census)})
+
+    result = {}
+    for sample in ('putty-complete', 'libmvec-amd64', 'openssl-expanded'):
+        _, blob, original_index, bits = cases[sample + '/0']
+        assert bits == '64'
+        stem = w / (sample + '-family')
+        sizes = {}
+        for row in get(census, blob, original_index, stem).splitlines():
+            name, count, ranges, byte_count = row.split()
+            sizes[name] = dict(records=int(count), ranges=int(ranges), bytes=int(byte_count))
+        full_lines = original_index.read_text().splitlines()
+        assert sum(v['bytes'] for v in sizes.values()) == sum(int(line.split()[1]) for line in full_lines)
+        valid = sum(v['records'] for name, v in sizes.items() if name != 'invalid')
+        sample_result = result[sample] = {'counts': sizes, 'profiles': {}}
+        for name in ('whole', 'relative', 'stack-control', 'stack-registers', 'legacy-memory',
+                     'legacy-other', 'vex-evex'):
+            if name == 'whole':
+                index = original_index
+                expected = [valid, sizes['invalid']['records']]
+            else:
+                if not sizes[name]['records']:
+                    continue
+                index = Path(str(stem) + '.' + name + '.tsv')
+                assert len(index.read_text().splitlines()) == sizes[name]['ranges']
+                expected = [sizes[name]['records'], 0]
+            sample_result['profiles'][name] = {}
+            modes = (1, 2, 4) if name in ('whole', 'relative', 'stack-control', 'stack-registers') else (1, 2)
+            for mode in modes:
+                detail = {}
+                for engine, exe in (('private', native), ('iced', iced)):
+                    row = cost(w, [exe, engine, str(mode), '1', blob, index, bits])
+                    row['functions'] = row['functions'][:36]
+                    detail[engine] = row
+                domain = detail['private']['domain']
+                assert domain[:2] == expected and domain == detail['iced']['domain'], (sample, name, mode, detail)
+                record = {'callgrind': detail}
+                if mode != 4:
+                    record['paired'] = timing({'private': native, 'iced': iced}, mode, blob, index, bits,
+                                              domain, blocks=12, seed=795100 + len(name) + mode)
+                if name == 'whole' and mode != 4:
+                    public = cost(w, [native, 'capstone', str(mode), '1', blob, index, bits])
+                    public['functions'] = public['functions'][:36]
+                    assert public['domain'] == domain and public['output'] == detail['private']['output']
+                    record['public'] = public
+                sample_result['profiles'][name][mode] = record
+                save('profile-results', result)
+    save('complete', dict(complete=True, samples=len(result)))
