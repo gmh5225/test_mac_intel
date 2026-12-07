@@ -1,7 +1,7 @@
-name: Inspect cross-architecture ELF placement of the combined PE32 codec paths
+name: Verify shared ELF and existing PE32 LEA targets after adding packed and lane records
 on:
   push:
-    branches: [codex/i386-specialized-codec-layout]
+    branches: [codex/i386-codecs-relocated-constants-proof]
 permissions:
   contents: read
 jobs:
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: i386-specialized-codec-layout-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: i386-codecs-relocated-constants-proof-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
