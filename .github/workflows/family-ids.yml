@@ -1,7 +1,7 @@
-name: Measure directly indexed SPARC records and single alias selection on six hosts
+name: Measure compact alias maps with real SPARC and LoongArch applications
 on:
   push:
-    branches: [codex/sparc-map-opcode-and-alias-view]
+    branches: [codex/compact-sparc-loongarch-aliases]
     paths: [family-ids/**, .github/workflows/family-ids.yml]
 permissions:
   contents: read
@@ -12,11 +12,7 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, flavor: first }
-          - { host: ubuntu-24.04, cc: clang, flavor: second }
           - { host: ubuntu-24.04-arm, cc: clang, flavor: first }
-          - { host: ubuntu-24.04-arm, cc: clang, flavor: second }
-          - { host: macos-15, cc: clang, flavor: first }
-          - { host: macos-15, cc: clang, flavor: second }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 55
     env:
@@ -30,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 1d0673d2102cb4a31bc1f1d696d7fb7e8c29545f
+          ref: 191123186c4ffe221ce5d7501526e4499de92e92
           path: source
           persist-credentials: false
       - run: |
@@ -43,5 +39,5 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           path: evidence/
-          name: sparc-opcode-row-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
+          name: compact-sparc-loongarch-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.flavor }}
           retention-days: 14
