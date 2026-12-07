@@ -1,7 +1,7 @@
-name: Isolate a one-page decoder placement change on real NeverD AVX2 detail workloads
+name: Repeat the one-page AVX2 detail control on AMD EPYC hosts
 on:
   push:
-    branches: [codex/neverd-amd64-pe32-layout-ablation]
+    branches: [codex/neverd-epyc-placement-retry]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -17,20 +17,44 @@ jobs:
           - os: ubuntu-24.04
             cc: clang
             replica: 2
+          - os: ubuntu-24.04
+            cc: clang
+            replica: 3
+          - os: ubuntu-24.04
+            cc: clang
+            replica: 4
     runs-on: ${{ matrix.os }}
     timeout-minutes: 300
     steps:
+      - name: Check the host CPU before compiling LLVM
+        id: hardware
+        run: |
+          python3 - <<'PYCODE'
+          import json, os
+          from pathlib import Path
+          rows=Path('/proc/cpuinfo').read_text().splitlines()
+          cpu=next(row.partition(':')[2].strip() for row in rows if row.startswith('model name'))
+          amd=cpu.startswith('AMD EPYC')
+          out=Path('product-evidence')
+          out.mkdir(exist_ok=True)
+          (out/'host-selection.json').write_text(json.dumps(dict(cpu=cpu,amd=amd))+'\n')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as stream:
+              stream.write('amd='+str(amd).lower()+'\n')
+          PYCODE
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.hardware.outputs.amd == 'true'
         with:
           sparse-checkout: capstone-product
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.hardware.outputs.amd == 'true'
         with:
           repository: NeverSight/NeverD
           path: neverd
           ref: 744859b75942759ce511993cc7c0ec3c8386e02c
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.hardware.outputs.amd == 'true'
         with:
           repository: NeverSight/llvm-project
           ref: main
@@ -42,17 +66,21 @@ jobs:
             third-party
           persist-credentials: false
       - name: Prepare ELF fixture reader
+        if: steps.hardware.outputs.amd == 'true'
         run: |
           python3 -m venv "$RUNNER_TEMP/capstone-product-venv"
           "$RUNNER_TEMP/capstone-product-venv/bin/python" -m pip install pyelftools==0.32 zstandard==0.23.0
       - name: Locate the COFF package extractor
+        if: steps.hardware.outputs.amd == 'true'
         run: command -v 7zz || command -v 7z || (sudo apt-get update && sudo apt-get install -y 7zip)
       - name: Check timing modules before the LLVM build
+        if: steps.hardware.outputs.amd == 'true'
         run: |
           cd capstone-product
           "$RUNNER_TEMP/capstone-product-venv/bin/python" -c "import corpus, avx_corpus, load_ssl, frozen_ssl64, fixed_program, writer_layout"
           "$RUNNER_TEMP/capstone-product-venv/bin/python" -B preflight.py
       - name: Initialize source dependencies
+        if: steps.hardware.outputs.amd == 'true'
         working-directory: neverd
         run: |
           python3 - <<'PY'
@@ -67,6 +95,7 @@ jobs:
           git submodule update --init --depth 1 -- third_party/capstone third_party/unicorn third_party/mimalloc third_party/simdjson third_party/simdutf third_party/oneTBB third_party/highway
           test "$(git -C third_party/capstone rev-parse HEAD)" = "$(git rev-parse HEAD:third_party/capstone)"
       - name: Build production decoding from source and time real PE, ELF and targeted SIMD
+        if: steps.hardware.outputs.amd == 'true'
         env:
           CC: ${{ matrix.cc }}
           CXX: clang++
@@ -77,6 +106,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-amd64-pe32-layout-ablation-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-epyc-placement-retry-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
