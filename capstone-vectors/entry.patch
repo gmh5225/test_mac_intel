@@ -1,141 +1,161 @@
-diff --git a/arch/X86/X86GenVexRegisterImmediates.inc b/arch/X86/X86GenVexRegisterImmediates.inc
-index 19679e4ec1108c3b9ff7c4437504ad251b0d8bbe..a71ae50274c7b2fc7b4e0d490300ac00419c708d 100644
---- a/arch/X86/X86GenVexRegisterImmediates.inc
-+++ b/arch/X86/X86GenVexRegisterImmediates.inc
-@@ -66,6 +66,26 @@ static const struct VexRegisterImmediateRow vex_immediate_rows[] = {
- 	{ { X86_INS_VBLENDVPD, "vblendvpd", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 1, 5, 9 }, 3, true },
- 	{ { X86_INS_VPBLENDVB, "vpblendvb", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 0, 4, 8 }, 3, true },
- 	{ { X86_INS_VPBLENDVB, "vpblendvb", 1, { 133, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VANDPS, "vandps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VANDPS, "vandps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VANDNPS, "vandnps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VANDNPS, "vandnps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VORPS, "vorps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VORPS, "vorps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VXORPS, "vxorps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VXORPS, "vxorps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VADDPS, "vaddps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VADDPS, "vaddps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VMULPS, "vmulps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VMULPS, "vmulps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VSUBPS, "vsubps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VSUBPS, "vsubps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VMINPS, "vminps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VMINPS, "vminps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VDIVPS, "vdivps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VDIVPS, "vdivps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VMAXPS, "vmaxps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VMAXPS, "vmaxps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
+diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
+index e8148a0c0d6f5fbe0db99aa7b12e44367e14d735..7dedc644c2474950170da014270de290f03c4e10 100644
+--- a/arch/X86/X86GenSimpleOutput.inc
++++ b/arch/X86/X86GenSimpleOutput.inc
+@@ -656,18 +656,19 @@ static const uint16_t x86_i386_modrm_plans[2][256] = {
  #endif
- };
- static const uint8_t vex_immediate_prefixes[][16] = {
-@@ -99,6 +119,16 @@ static const uint8_t vex_immediate_prefixes[][16] = {
- 	{ 0, 60, 0, 0, 0, 61, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
- 	{ 0, 62, 0, 0, 0, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
- 	{ 0, 64, 0, 0, 0, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
-+	{ 66, 0, 0, 0, 67, 0, 0, 0, 66, 0, 0, 0, 67, 0, 0, 0, },
-+	{ 68, 0, 0, 0, 69, 0, 0, 0, 68, 0, 0, 0, 69, 0, 0, 0, },
-+	{ 70, 0, 0, 0, 71, 0, 0, 0, 70, 0, 0, 0, 71, 0, 0, 0, },
-+	{ 72, 0, 0, 0, 73, 0, 0, 0, 72, 0, 0, 0, 73, 0, 0, 0, },
-+	{ 74, 0, 0, 0, 75, 0, 0, 0, 74, 0, 0, 0, 75, 0, 0, 0, },
-+	{ 76, 0, 0, 0, 77, 0, 0, 0, 76, 0, 0, 0, 77, 0, 0, 0, },
-+	{ 78, 0, 0, 0, 79, 0, 0, 0, 78, 0, 0, 0, 79, 0, 0, 0, },
-+	{ 80, 0, 0, 0, 81, 0, 0, 0, 80, 0, 0, 0, 81, 0, 0, 0, },
-+	{ 82, 0, 0, 0, 83, 0, 0, 0, 82, 0, 0, 0, 83, 0, 0, 0, },
-+	{ 84, 0, 0, 0, 85, 0, 0, 0, 84, 0, 0, 0, 85, 0, 0, 0, },
- #endif
- };
- #ifdef X86_VEX3_SIGN_MASK_RECORD
-@@ -131,7 +161,7 @@ static const uint8_t vex_immediate_opcodes[2][256] = {
- 		0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 17), VEX_REGISTER_PLAN(1, 18), 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(3, 9), VEX_REGISTER_PLAN(3, 10), 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(3, 26), VEX_REGISTER_PLAN(3, 27), VEX_REGISTER_PLAN(3, 28), 0, 0, 0,
--		VEX_REGISTER_PLAN(1, 13), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		VEX_REGISTER_PLAN(1, 13), 0, 0, 0, VEX_REGISTER_PLAN(1, 29), VEX_REGISTER_PLAN(1, 30), VEX_REGISTER_PLAN(1, 31), VEX_REGISTER_PLAN(1, 32), VEX_REGISTER_PLAN(1, 33), VEX_REGISTER_PLAN(1, 34), 0, 0, VEX_REGISTER_PLAN(1, 35), VEX_REGISTER_PLAN(1, 36), VEX_REGISTER_PLAN(1, 37), VEX_REGISTER_PLAN(1, 38),
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 21), VEX_REGISTER_PLAN(1, 19),
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 22), VEX_REGISTER_PLAN(1, 20),
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
-index d86f4c47a4bfa8b65d397b008afc37579c0f28f7..06f603b142979f37237d0bb77f21d6c06ce52d61 100644
---- a/suite/synctools/x86_vector_output.cpp
-+++ b/suite/synctools/x86_vector_output.cpp
-@@ -1132,6 +1132,44 @@ std::string vex_integer_register_row(Decoder &decoder, const VexRegisterBanks &b
- }
  
+ #ifdef X86_AMD64_MODRM_PLANS
++enum { X86_AMD64_PREFIX_TAG = 2048 };
+ static const uint16_t x86_amd64_modrm_plans[4][256] = {
+ 	{
+ 		61937, 61941, 61938, 61942, 0, 0, 0, 0,
+-		61945, 61949, 61946, 61950, 0, 0, 0, 0,
++		61945, 61949, 61946, 61950, 0, 0, 0, 2051,
+ 		61953, 61957, 61954, 61958, 0, 0, 0, 0,
+ 		61961, 61965, 61962, 61966, 0, 0, 0, 0,
+ 		61969, 61973, 61970, 61974, 0, 0, 0, 0,
+ 		61977, 61981, 61978, 61982, 0, 0, 0, 0,
+ 		61985, 61989, 61986, 61990, 0, 0, 0, 0,
+ 		61993, 61997, 61994, 61998, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
++		2049, 2049, 2049, 2049, 2049, 2049, 2049, 2049,
++		2050, 2050, 2050, 2050, 2050, 2050, 2050, 2050,
+ 		560, 564, 568, 572, 576, 580, 584, 588,
+ 		592, 596, 600, 604, 608, 612, 616, 620,
+ 		0, 0, 2047, 0, 0, 0, 2047, 0,
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 49bcf5797872ceebe1f70408312a1ff445e9b35d..3d97d638912357eb3ecce45dc9e8dac05f6a9b29 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -35,17 +35,31 @@ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 			cs_insn *insn, uint16_t *insn_size, bool batch);
  
-+std::string vex_register_row(Decoder &decoder, unsigned map, unsigned opcode,
-+			     unsigned w, unsigned ll, unsigned rxb,
-+			     unsigned dst, unsigned src, unsigned rm,
-+			     bool short_prefix, bool immediate, unsigned value,
-+			     bool group_shift = false, bool mode32 = false, unsigned pp = 1);
+-/* Keep the mode, option and callback checks in a single short-circuit chain
+- * in both instantiations of the scalar writer. */
+-#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
++#define X86_OUTPUT_RENDER_OPTIONS(handle, mode_mismatch) \
+ 	((mode_mismatch) || (handle)->no_text || (handle)->imm_unsigned || \
+ 	 (handle)->mnem_list || (handle)->doing_mem || \
+ 	 ((handle)->syntax != CS_OPT_SYNTAX_INTEL && \
+-	  (handle)->syntax != CS_OPT_SYNTAX_DEFAULT) || \
++	  (handle)->syntax != CS_OPT_SYNTAX_DEFAULT))
 +
-+// PP=0 packed single precision uses ModR/M.reg, vvvv and ModR/M.r/m
-+// in the same register bank. Verify both prefix lengths before adding the row.
-+std::string vex_packed_single_register_row(Decoder &decoder, unsigned opcode,
-+					    unsigned key)
++#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
++	(X86_OUTPUT_RENDER_OPTIONS(handle, mode_mismatch) || \
+ 	 (handle)->disasm != X86_getInstruction || \
+ 	 (handle)->insn_id != X86_get_insn_id || \
+ 	 (handle)->printer != X86_Intel_printInst || \
+ 	 (handle)->post_printer != X86_postprinter || \
+ 	 cs_vsnprintf != cs_default_vsnprintf)
+ 
++#ifdef X86_AMD64_MODRM_PLANS
++/* Compare the current callbacks in one expression. The mixed ELF x86-64
++ * configuration uses ordinary 64-bit code pointers. */
++static inline bool X86_amd64OutputCallbacksDiffer(const cs_struct *handle)
 +{
-+	if (key & 3)
-+		return {};
-+	const unsigned bank = (key >> 2) & 1;
-+	const unsigned w = key >> 3;
-+	const auto generate = [&](unsigned rex, unsigned dst, unsigned src,
-+				  unsigned rm, bool short_prefix) {
-+		return vex_register_row(decoder, 1, opcode, w, bank, rex,
-+					dst, src, rm, short_prefix, false, 0,
-+					false, false, 0);
-+	};
-+	const auto row = generate(0, 0, 1, 2, false);
-+	if (row.empty())
-+		return {};
-+	for (unsigned rex = 0; rex < 8; ++rex) {
-+		for (unsigned n = 0; n < 1024; ++n) {
-+			const unsigned dst = (n >> 4) & 7, src = n & 15;
-+			const unsigned rm = (n >> 7) & 7;
-+			if (generate(rex, dst, src, rm, false) != row ||
-+			    (!w && !(rex & 3) && generate(rex, dst, src, rm, true) != row))
-+				return {};
-+		}
-+	}
-+	return "{ " + row + ", { " + std::to_string(bank) + ", " +
-+	       std::to_string(4 + bank) + ", " + std::to_string(8 + bank) +
-+	       " }, 3, true }";
++	const uintptr_t decode = (uintptr_t)handle->disasm ^ (uintptr_t)X86_getInstruction;
++	const uintptr_t identify = (uintptr_t)handle->insn_id ^ (uintptr_t)X86_get_insn_id;
++	const uintptr_t print = (uintptr_t)handle->printer ^ (uintptr_t)X86_Intel_printInst;
++	const uintptr_t finish = (uintptr_t)handle->post_printer ^ (uintptr_t)X86_postprinter;
++	return (decode | identify | print | finish) != 0 || cs_vsnprintf != cs_default_vsnprintf;
 +}
++#endif
 +
- void emit_vex_mixed_immediates(Decoder &decoder64)
- {
- 	Decoder decoder32(CS_MODE_32);
-@@ -1201,6 +1239,17 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
- 		if (!plans[1][opcode])
- 			throw std::runtime_error("missing VEX blend register row");
- 	}
-+	for (unsigned opcode : { 0x54, 0x55, 0x56, 0x57, 0x58, 0x59,
-+				 0x5c, 0x5d, 0x5e, 0x5f }) {
-+		if (plans[1][opcode])
-+			throw std::runtime_error("overlapping packed single VEX register opcode");
-+		add_plan(1, 1, opcode, [&](unsigned key) {
-+			const auto row = vex_packed_single_register_row(decoder64, opcode, key);
-+			if (!(key & 3) && row.empty())
-+				throw std::runtime_error("missing packed single VEX register operands");
-+			return row;
-+		});
+ #endif
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 3e0a676fa7348cc71e3f4d9faad7d0782ec9e095..cfaead341647faaa4247f1781e378efde9642576 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -54,6 +54,24 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ #else
+ 	const bool wide = handle->mode == CS_MODE_64;
+ #endif
++#ifdef X86_AMD64_MODRM_PLANS
++	unsigned opcode = code[0], prefix_class = 0;
++	uint8_t rex = 0;
++	const uint16_t *plans = x86_amd64_modrm_plans[0];
++	unsigned descriptor = plans[opcode];
++	if (descriptor / X86_AMD64_PREFIX_TAG == 1) {
++		if (size < 2)
++			return false;
++		prefix_class = descriptor & 3;
++		rex = prefix_class != 3 ? code[0] : 0;
++		plans = x86_amd64_modrm_plans[prefix_class];
++		opcode = code[1];
++		descriptor = plans[opcode];
 +	}
- 	if (!plans[1][0x50] || !plans[1][0xd7] || rows.size() == immediate_rows ||
- 	    prefixes.size() == immediate_plans || !plans[0][0x38] || !plans[1][0x18] || !plans[1][0xf0] ||
- 	    rows.size() > UINT8_MAX || prefixes.size() > 64)
-@@ -1276,14 +1325,14 @@ std::string vex_register_row(Decoder &decoder, unsigned map, unsigned opcode,
- 			     unsigned w, unsigned ll, unsigned rxb,
- 			     unsigned dst, unsigned src, unsigned rm,
- 			     bool short_prefix, bool immediate, unsigned value,
--			     bool group_shift = false, bool mode32 = false)
-+			     bool group_shift, bool mode32, unsigned pp)
++	const bool escaped = prefix_class == 3;
++	const bool has_rex = rex != 0;
++	const unsigned plan = descriptor & X86_SCALAR_PLAN_MASK;
++#else
+ 	const bool has_rex = wide && (code[0] & 0xf0) == 0x40;
+ 	const uint8_t rex = has_rex ? code[0] : 0;
+ 	const bool escaped = code[0] == 0x0f;
+@@ -64,16 +82,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 	const unsigned prefix_class = escaped ? 3 :
+ 				      has_rex ? ((rex & 8) ? 2 : 1) :
+ 						0;
+-#ifdef X86_AMD64_MODRM_PLANS
+-	const uint16_t *plans = x86_amd64_modrm_plans[prefix_class];
+-	const unsigned descriptor = plans[opcode];
+-	const unsigned plan = descriptor & X86_SCALAR_PLAN_MASK;
+-#elif defined(X86_I386_MODRM_PLANS)
++#ifdef X86_I386_MODRM_PLANS
+ 	const uint16_t *plans = x86_i386_modrm_plans[escaped];
+ 	const unsigned descriptor = plans[opcode];
+ 	const unsigned plan = descriptor & X86_SCALAR_PLAN_MASK;
+ #else
+ 	const unsigned plan = x86_simple_plans[wide][prefix_class][opcode];
++#endif
+ #endif
+ 	if (!plan) {
+ #ifdef X86_OUTPUT_MISS
+@@ -132,7 +147,11 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		}
+ #endif
+ 	}
++#ifdef X86_AMD64_MODRM_PLANS
++	if (X86_OUTPUT_RENDER_OPTIONS(handle, false) || X86_amd64OutputCallbacksDiffer(handle))
++#else
+ 	if (X86_OUTPUT_UNSUPPORTED(handle, !wide && handle->mode != CS_MODE_32))
++#endif
+ 		return false;
+ 
+ 	if (plan >= X86_PLAN_PUSH_IMMEDIATE) {
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 347e1723aa3b67d47b38a92fbcfe696462cc62c8..532e4542db231ef63e949a674d5d02763c032d50 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -1540,9 +1540,12 @@ static void emit_i386_modrm_plans(const PlanTable &plans)
+  * The optional indirect writer independently accepts FF /2 and /4. */
+ static void emit_amd64_modrm_plans(const PlanTable &plans)
  {
- 	const unsigned prefix = short_prefix ? 2 : 3;
- 	uint8_t bytes[6] = {};
- 	bytes[0] = short_prefix ? 0xc5 : 0xc4;
- 	bytes[1] = uint8_t((~rxb & 7) << 5 | map);
- 	bytes[prefix - 1] = uint8_t((short_prefix ? (~rxb & 4) << 5 : w << 7) |
--				    (~src & 15) << 3 | ll << 2 | 1);
-+				    (~src & 15) << 3 | ll << 2 | pp);
- 	bytes[prefix] = uint8_t(opcode);
- 	bytes[prefix + 1] = uint8_t(0xc0 | dst << 3 | rm);
- 	bytes[prefix + 2] = uint8_t(value);
++	constexpr unsigned prefix_tag = 0x0800;
+ 	std::cout << "\n#ifdef X86_AMD64_MODRM_PLANS\n"
++		     "enum { X86_AMD64_PREFIX_TAG = " << prefix_tag << " };\n"
+ 		     "static const uint16_t x86_amd64_modrm_plans[4][256] = {\n";
+-	for (const auto &prefix : plans[1]) {
++	for (unsigned cls = 0; cls < 4; ++cls) {
++		const auto &prefix = plans[1][cls];
+ 		std::cout << "\t{\n";
+ 		for (unsigned opcode = 0; opcode < 256; ++opcode) {
+ 			const unsigned plan = prefix[opcode];
+@@ -1560,6 +1563,15 @@ static void emit_amd64_modrm_plans(const PlanTable &plans)
+ 				else if (opcode != 0x8d)
+ 					record |= 0x8000;
+ 			}
++			// Only the lead-byte row recognizes REX and the 0F escape.
++			// Ordinary ModR/M records with bit 11 also admit a ModR/M mode.
++			if (record / prefix_tag == 1)
++				throw std::runtime_error("reserved x86-64 prefix descriptor");
++			if (cls == 0 && (opcode == 0x0f || (opcode & 0xf0) == 0x40)) {
++				if (record)
++					throw std::runtime_error("unexpected instruction at x86-64 prefix");
++				record = prefix_tag | (opcode == 0x0f ? 3 : 1 + ((opcode >> 3) & 1));
++			}
+ 			if (opcode % 8 == 0)
+ 				std::cout << "\t\t";
+ 			std::cout << record << ',' << (opcode % 8 == 7 ? '\n' : ' ');
