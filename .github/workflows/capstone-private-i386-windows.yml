@@ -1,7 +1,7 @@
-name: Identify every conventional text byte changed by the relocated ARM option entry
+name: Verify AArch64 detail toggles and conventional ELF sections alongside ARM and MIPS
 on:
   push:
-    branches: [codex/vex-arm-relocation-proof]
+    branches: [codex/aarch64-detail-relocations]
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: d41025817ebab034abb2e92e5078dd94eebbe5ed
+          ref: 7bde2c46faef772f92cd4fb8b938f29f8f39abd8
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -43,6 +43,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vex-arm-relocation-proof-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: aarch64-detail-relocations-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
