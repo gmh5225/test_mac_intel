@@ -111,7 +111,7 @@ try:
             assert images[stage]==images['base'],(stage,images)
         active=platform.machine()=='x86_64'
         assert ' __wrap_X86_scanNativeBatch' in syms
-        assert (' X86_disasmIterATT64' in syms)==(stage=='isolated')
+        assert ' X86_disasmIterATT64' in syms
         for target in (prod,ref):
             symbols=get('nm','--defined-only',target)
             assert (' __wrap_X86_option' in symbols)==active
@@ -151,6 +151,7 @@ try:
         views={c['name']:((0,2,5) if c['name'] in detail_names else
                            (0,2) if c['name'] in controls else (0,)) for c in cases}
         views['libmvec-amd64']+=(4,)
+        views['putty-64-0.85']+=(4,5)
         for name in ('libjpeg-pe32-sse2','libjpeg-pe32-avx2','putty-32-0.85'):
             views[name]+=(3,)
         formatted={name:(0,2) if name in controls else (0,) for name in
