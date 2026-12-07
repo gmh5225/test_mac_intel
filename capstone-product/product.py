@@ -146,6 +146,8 @@ try:
     from layout import compare as compare_layout
     save('layout-proof',{k:compare_layout(w/(k+'-base'),w/(k+'-isolated'),platform.machine()=='x86_64')
                          for k in ('product','reference')})
+    save('padding-proof',{k:compare_layout(w/(k+'-base'),w/(k+'-padded'),True)
+                          for k in ('product','reference')})
     isa=platform.machine()
     if isa in ('x86_64','aarch64'):
         os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
