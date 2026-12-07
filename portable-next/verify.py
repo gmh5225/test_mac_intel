@@ -22,10 +22,41 @@ def run(*args):
 def save(name, value):
     (evidence / (name + ".json")).write_text(json.dumps(value, indent=2) + "\n")
 assert get("git", "-C", src, "rev-parse", "HEAD") == meta["base"]["commit"]
+def compare_lea(before, after):
+    old_address, old_bytes, old_rel = before
+    new_address, new_bytes, new_rel = after
+    assert len(old_bytes) == len(new_bytes) > 0
+    assert old_rel.keys() == new_rel.keys() and old_rel
+    changed = {i for i, (a, b) in enumerate(zip(old_bytes, new_bytes)) if a != b}
+    covered = set()
+    report = []
+    for offset, (kind, old_value, name, old_addend) in old_rel.items():
+        affected = set(range(offset, offset + 4)) & changed
+        if not affected:
+            continue
+        new_kind, new_value, new_name, new_addend = new_rel[offset]
+        old_word = int.from_bytes(old_bytes[offset : offset + 4], "little", signed=True)
+        new_word = int.from_bytes(new_bytes[offset : offset + 4], "little", signed=True)
+        if (kind == new_kind and kind in ("R_X86_64_PC32", "R_X86_64_PLT32")
+                and name == new_name and old_addend == new_addend
+                and old_word + old_address + offset == old_value + old_addend
+                and new_word + new_address + offset == new_value + new_addend):
+            covered.update(affected)
+        report.append(dict(offset=offset, kind=kind, old_name=name, new_name=new_name,
+                           old_addend=old_addend, new_addend=new_addend,
+                           actual=[old_word + old_address + offset, new_word + new_address + offset],
+                           expected=[old_value + old_addend, new_value + new_addend]))
+    evidence = dict(complete=covered == changed, addresses=[old_address, new_address],
+                    changed=len(changed), explanations=report, unexplained=sorted(changed - covered))
+    save("lea-effective-targets", evidence)
+    assert evidence["complete"], evidence
+
+
 result = {}
 text = {}
 arm_rows = {}
 text_relocations = {}
+lea = {}
 with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
     w = Path(work)
     build = w / "build"
@@ -72,7 +103,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
             payload = exe.read_bytes()
             for line in get("objdump","-h",exe).splitlines():
                 columns=line.split()
-                if len(columns)<7 or columns[1] not in (".text",".rodata",".data.rel.ro",".cs_arm_detail_init",".cs_x86_att_records"):
+                if len(columns)<7 or columns[1] not in (".text",".rodata",".data.rel.ro",".cs_arm_detail_init",".cs_x86_att_records",".cs_x86_att32_lea"):
                     continue
                 name=columns[1]
                 size, address, offset = (int(columns[i],16) for i in (2,3,5))
@@ -83,12 +114,22 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
                     text[stage] = data
                 if isa == 'aarch64' and name == '.cs_x86_att_records':
                     arm_rows[stage] = data
+                if isa == "x86_64" and name == ".cs_x86_att32_lea":
+                    lea[stage] = [address, data, {}]
             if isa == "x86_64":
                 relocations = {}
                 within_text = False
+                within_lea = False
                 for line in get("readelf","-Wr",exe).splitlines():
                     if line.startswith("Relocation section "):
                         within_text = line.startswith("Relocation section '.rela.text' ")
+                        within_lea = line.startswith("Relocation section '.rela.cs_x86_att32_lea' ")
+                    elif within_lea:
+                        cells = line.split()
+                        if len(cells) >= 7 and cells[2].startswith("R_X86_64_") and stage in lea:
+                            location = int(cells[0],16) - lea[stage][0]
+                            lea[stage][2][location] = (cells[2], int(cells[3],16), cells[4],
+                                                       int(cells[6],16) * (-1 if cells[5]=='-' else 1))
                     elif within_text:
                         cells = line.split()
                         if len(cells)>=7 and cells[2].startswith("R_X86_64_"):
@@ -104,7 +145,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
         if isa=="aarch64":
             lhs,rhs=(result[k] for k in ('isolated','record'))
             assert lhs['archive']==rhs['archive'] and lhs['objects']==rhs['objects']
-            for section in ('.text','.rodata','.data.rel.ro'):
+            for section in ('.text','.rodata','.data.rel.ro','.cs_arm_detail_init'):
                 assert lhs['sections'][section]==rhs['sections'][section],section
             before,after=(arm_rows[tag] for tag in ('isolated','record'))
             assert len(before)==len(after)>0
@@ -145,6 +186,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
                             unexpected=[hex(a) for a in sorted(delta_bytes-covered)[:50]])
             save('relocation-proof',diagnostic)
             assert diagnostic['complete'] and not delta_bytes,diagnostic
+            compare_lea(lea["isolated"], lea["record"])
             previous=result["isolated"]["objects"]
             changed=result["record"]["objects"]
             assert previous.keys()==changed.keys()
