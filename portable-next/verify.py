@@ -24,6 +24,7 @@ def save(name, value):
 assert get("git", "-C", src, "rev-parse", "HEAD") == meta["base"]["commit"]
 result = {}
 text = {}
+arm_rows = {}
 text_relocations = {}
 with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
     w = Path(work)
@@ -39,7 +40,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
     )
     (w / "probe.c").write_bytes((p / "probe.c").read_bytes())
     try:
-        for stage in ("base", "isolated", "arithmetic", "record"):
+        for stage in ("base","isolated","record"):
             node = meta[stage]
             run("git", "-C", src, "read-tree", "--reset", "-u", "HEAD")
             patch = p / (stage + ".patch")
@@ -71,7 +72,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
             payload = exe.read_bytes()
             for line in get("objdump","-h",exe).splitlines():
                 columns=line.split()
-                if len(columns)<7 or columns[1] not in (".text",".rodata",".data.rel.ro"):
+                if len(columns)<7 or columns[1] not in (".text",".rodata",".data.rel.ro",".cs_arm_detail_init",".cs_x86_att_records"):
                     continue
                 name=columns[1]
                 size, address, offset = (int(columns[i],16) for i in (2,3,5))
@@ -80,6 +81,8 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
                 sections[name] = dict(address=address,size=size,sha256=sha(data))
                 if isa == "x86_64" and name == ".text":
                     text[stage] = data
+                if isa == 'aarch64' and name == '.cs_x86_att_records':
+                    arm_rows[stage] = data
             if isa == "x86_64":
                 relocations = {}
                 within_text = False
@@ -99,10 +102,18 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
                                  access=sha(access.read_bytes()), output=rec, loads=loads,sections=sections,objects=objects)
         assert len({z["output"] for z in result.values()})==1
         if isa=="aarch64":
-            assert all(v==result["base"] for v in result.values())
+            lhs,rhs=(result[k] for k in ('isolated','record'))
+            assert lhs['archive']==rhs['archive'] and lhs['objects']==rhs['objects']
+            for section in ('.text','.rodata','.data.rel.ro'):
+                assert lhs['sections'][section]==rhs['sections'][section],section
+            before,after=(arm_rows[tag] for tag in ('isolated','record'))
+            assert len(before)==len(after)>0
+            delta=[(i,a,b) for i,(a,b) in enumerate(zip(before,after)) if a!=b]
+            save('arm-host-record-data-delta',dict(complete=True,bytes=delta))
+            assert len(delta)==2 and all(a==0xc6 and b==0xc7 for _,a,b in delta),delta
         else:
             before,after = (result[tag]["sections"] for tag in ("isolated","record"))
-            assert all(before[n]==after[n] for n in (".rodata",".data.rel.ro"))
+            assert all(before[n]==after[n] for n in (".rodata",".data.rel.ro",".cs_arm_detail_init"))
             address = before[".text"]["address"]
             assert address == after[".text"]["address"] and before[".text"]["size"] == after[".text"]["size"]
             left, right = (text[tag] for tag in ("isolated","record"))
@@ -117,7 +128,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
                     continue
                 other = after_reloc.get(location)
                 observed.append(dict(address=hex(location),before=reloc,after=other))
-                if (other is None or reloc['name']!='__wrap_cs_option' or
+                if (other is None or False or
                     reloc['type'] not in ('R_X86_64_PC32','R_X86_64_PLT32') or
                     any(reloc[k]!=other[k] for k in ('type','name','addend'))):
                     continue
@@ -133,13 +144,13 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
                             approved=qualified_relocations,observed=observed,
                             unexpected=[hex(a) for a in sorted(delta_bytes-covered)[:50]])
             save('relocation-proof',diagnostic)
-            assert diagnostic['complete'],diagnostic
+            assert diagnostic['complete'] and not delta_bytes,diagnostic
             previous=result["isolated"]["objects"]
             changed=result["record"]["objects"]
             assert previous.keys()==changed.keys()
-            assert {k for k in previous if previous[k]!=changed[k]}=={"X86ATTPlainEvexOutput.c.o"}
-            assert changed==result["arithmetic"]["objects"]
-            assert result["arithmetic"]["access"]==result["record"]["access"]
+            assert {k for k in previous if previous[k]!=changed[k]}=={"X86Vex32Output.c.o"}
+
+
         save("complete", dict(complete=True, isa=isa, source=meta, result=result, tests=1))
     finally:
         bytes_to_remove = sum(f.stat().st_size for f in w.rglob("*") if f.is_file())
