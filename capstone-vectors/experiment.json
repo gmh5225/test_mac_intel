@@ -1,6 +1,6 @@
 {
-  "checkout_commit": "6df388a5c7c913585d710482afd1cf4f3f6662bc",
-  "checkout_tree": "de0496a0335fe448a7cbdebce2f482c07217334c",
+  "checkout_commit": "6c370e6e81c2de40b89193c302030c84927189e7",
+  "checkout_tree": "98f8f0d5445a50f48ae7237f98e94dfbfadceb68",
   "iced_revision": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
   "samples": {
     "putty-32-0.85": "whole-text",
@@ -261,14 +261,17 @@
       "excluded_incompatible_extents": []
     }
   },
-  "neverd": "b1cbd65983468bb26b75bc59061f6dae008d3d74",
+  "neverd": "f165ee359bafd94767c306104262ae2a9b902c22",
   "drivers": {
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
-    "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf"
+    "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf",
+    "three.py": "0682578fb038b16aae74b96f142210ffd8da22c7aeda00af9713982b50d29c56",
+    "legacy-oracle.cpp": "46b1f100d274d5e3e4849ada347050c430fa3e0327b916bfa8ef4b77d4028b9b",
+    "bridge.c": "c7568026d26810bf4b0ccdf55e6a5d2bad8f0c637d0918fba4e068d49bc9239b"
   },
   "criteria": "Compare unchanged fixed iterator members with the i386-only uncommon escaped-register writer, then the previously measured two-mode writer, over the R6910 scalar, SIMD, AT&T and PE32 panel.",
   "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
-  "base_commit": "2c5d25b2f08853c47ae2a15edc091e7cf021d725",
-  "source_patch_sha256": "454ce4322e215d3be84b1bc4e66682d09446214e6c7378760d50134255e7b8df"
+  "base_commit": "6c370e6e81c2de40b89193c302030c84927189e7",
+  "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
