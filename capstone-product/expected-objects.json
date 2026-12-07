@@ -1,12 +1,14 @@
 {
-  "aarch64": {
-    "base": [],
-    "isolated": []
-  },
   "x86_64": {
     "base": [],
     "isolated": [
-      "X86ATTPlainEvexOutput.c.o"
+      "MipsMapping.c.o"
+    ]
+  },
+  "aarch64": {
+    "base": [],
+    "isolated": [
+      "MipsMapping.c.o"
     ]
   }
 }
