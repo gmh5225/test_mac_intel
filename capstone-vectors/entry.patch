@@ -1,293 +1,397 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 6925f49d73bc16bf28c86b2271aa234c8461e4f5..64395961f53f04e1b8f449c632de23461a65d661 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1392,6 +1392,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
- 
-         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-+            set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
-+            target_sources(capstone_x86_native PRIVATE
-+                "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>")
-             set_property(SOURCE arch/RISCV/RISCVInstPrinter.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
-             target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
 diff --git a/arch/X86/X86ATTPlainEvexOutput.c b/arch/X86/X86ATTPlainEvexOutput.c
-new file mode 100644
-index 0000000000000000000000000000000000000000..316ee1749ffebcc931bb69b26e35e2157f5ef383
---- /dev/null
+index 7d201505dc2c17c38da6ad9c6396afeb9fb8e2ea..89d246c1c40abef77b8defb5691a59dbd3d034b2 100644
+--- a/arch/X86/X86ATTPlainEvexOutput.c
 +++ b/arch/X86/X86ATTPlainEvexOutput.c
-@@ -0,0 +1,99 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
+@@ -14,6 +14,7 @@
+ #include "X86UnsignedImmediate.h"
+ #include "X86GenSimpleOutput.inc"
+ #include "X86ATT64OutputPlan.h"
 +
-+#ifdef CAPSTONE_HAS_X86
-+#include "../../cs_priv.h"
-+#if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE)
+ #include "X86GenATT64Output.inc"
+ 
+ #define X86_EVEX_MEMORY_DATA
+@@ -23,15 +24,18 @@
+ #undef X86_EVEX_MEMORY_LOCAL_ROWS
+ #undef X86_EVEX_ATT_MEMORY
+ #undef X86_EVEX_MEMORY_DATA
+-#include "X86ATTVexTransfer.h"
+ 
+-static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
++
++static inline __attribute__((always_inline)) bool
++writeATTVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 				      uint16_t *length,
+ 				      const struct VectorOutputRow *row,
+-				      unsigned width, unsigned rex,
+-				      const unsigned *regs, unsigned count)
++				      unsigned prefix, unsigned width, unsigned rex,
++				      const unsigned *regs, unsigned count,
++				      unsigned rounding)
+ {
+-	const unsigned extent = 6 + row->immediate;
++	const unsigned end = prefix + 2;
++	const unsigned extent = end + row->immediate;
+ 	insn->id = row->id;
+ 	*length = insn->size = (uint16_t)extent;
+ 	memcpy(insn->bytes, code, extent);
+@@ -40,9 +44,16 @@ static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+ 
+ 	char *out = insn->op_str;
++	if (rounding < 4) {
++		static const char modifiers[][10] = {
++			"{rn-sae}, ", "{rd-sae}, ", "{ru-sae}, ", "{rz-sae}, "
++		};
++		memcpy(out, modifiers[rounding], sizeof(modifiers[0]));
++		out += sizeof(modifiers[0]);
++	}
+ 	if (row->immediate) {
+ 		*out++ = '$';
+-		out = writeUnsignedImmediate(out, code[6]);
++		out = writeUnsignedImmediate(out, code[end]);
+ 		memcpy(out, ", ", 2);
+ 		out += 2;
+ 	}
+@@ -60,17 +71,24 @@ static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
+ 		d->groups_count = row->group_count;
+ 		memcpy(d->groups, row->groups, sizeof(row->groups));
+ 		cs_x86 *x86 = &d->x86;
+-		memcpy(x86->opcode, code, sizeof(x86->opcode));
++		memcpy(x86->opcode, code, prefix);
+ 		x86->addr_size = 8;
+ 		x86->rex = (uint8_t)rex;
+-		x86->modrm = code[5];
+-		x86->encoding.modrm_offset = 5;
++		x86->modrm = code[prefix + 1];
++		x86->encoding.modrm_offset = (uint8_t)(prefix + 1);
++		if (rounding < 4) {
++			static const x86_avx_rm modes[] = {
++				X86_AVX_RM_RN, X86_AVX_RM_RD, X86_AVX_RM_RU, X86_AVX_RM_RZ
++			};
++			x86->avx_sae = true;
++			x86->avx_rm = modes[rounding];
++		}
+ 		x86->op_count = (uint8_t)(count + row->immediate);
+ 		if (row->immediate) {
+-			x86->encoding.imm_offset = 6;
++			x86->encoding.imm_offset = (uint8_t)end;
+ 			x86->encoding.imm_size = 1;
+ 			x86->operands[0].type = X86_OP_IMM;
+-			x86->operands[0].imm = code[6];
++			x86->operands[0].imm = code[end];
+ 			x86->operands[0].size = 1;
+ 			x86->operands[0].access = (cs_ac_type)row->access[count];
+ 		}
+@@ -87,6 +105,18 @@ static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
+ 	return true;
+ }
+ 
 +#if defined(__ELF__) && defined(__clang__)
-+#pragma clang section text = ".cs_x86_att_evex_text" rodata = \
-+	".cs_x86_att_evex_rodata"
++#define X86_ATT_SIMD_MEMORY __attribute__((noinline, section(".cs_x86_att_simd_text")))
++#pragma clang section rodata = ".cs_x86_att_simd_rodata"
++#else
++#define X86_ATT_SIMD_MEMORY
 +#endif
-+#include "X86OutputOptions.h"
-+#include "X86SimpleOutput.h"
-+#include "X86VectorRegisterWriter.h"
-+#include "X86UnsignedImmediate.h"
++#include "X86RoundedRegisterPlan.h"
++#include "X86ATTVexTransfer.h"
++#if defined(__ELF__) && defined(__clang__)
++#pragma clang section rodata = ".cs_x86_att_evex_rodata"
++#endif
 +
-+static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
-+				      uint16_t *length,
-+				      const struct VectorOutputRow *row,
-+				      unsigned width, unsigned rex,
-+				      const unsigned *regs, unsigned count)
+ #define X86_ATT64_UNSUPPORTED(handle, insn) \
+ 	((handle)->syntax != CS_OPT_SYNTAX_ATT || \
+ 	 (handle)->mode != CS_MODE_64 || (handle)->no_text || \
+@@ -97,11 +127,32 @@ static bool writeATTPlainEvexRegister(const uint8_t *code, cs_insn *insn,
+ 	 (handle)->post_printer != X86_postprinter || \
+ 	 cs_vsnprintf != cs_default_vsnprintf || \
+ 	 ((insn)->detail && !((handle)->detail_opt & CS_OPT_ON)))
++/* The caller checked EVEX.b, six bytes and register addressing. */
++X86_ATT_SIMD_MEMORY
++static bool writeATTRoundedRegisters(cs_struct *handle, const uint8_t *code,
++				     cs_insn *insn, uint16_t *length)
 +{
-+	const unsigned extent = 6 + row->immediate;
-+	insn->id = row->id;
-+	*length = insn->size = (uint16_t)extent;
-+	memcpy(insn->bytes, code, extent);
-+	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
-+	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-+	memset(insn->op_str, 0, sizeof(insn->op_str));
++	const unsigned row = X86_roundedRegisterRow(code);
++	if (!row || X86_ATT64_UNSUPPORTED(handle, insn))
++		return false;
++	const unsigned flags = code[2], rxb = (~(unsigned)code[1] >> 5) & 7;
++	const unsigned regs[] = {
++		((code[5] >> 3) & 7) | ((rxb & 4) << 1) | (~(unsigned)code[1] & 16),
++		((~flags >> 3) & 15) | ((~(unsigned)code[3] & 8) << 1),
++		(code[5] & 7) | ((rxb & 3) << 3),
++	};
++	return writeATTVectorRegisters(code, insn, length,
++					&evex_rounded_rows[row], 4, 2,
++					0x40 | ((flags >> 4) & 8) | rxb,
++					regs, 3, code[3] >> 5);
++}
 +
-+	char *out = insn->op_str;
-+	if (row->immediate) {
-+		*out++ = '$';
-+		out = writeUnsignedImmediate(out, code[6]);
-+		memcpy(out, ", ", 2);
-+		out += 2;
-+	}
-+	for (unsigned i = count; i > 0; --i) {
-+		*out++ = '%';
-+		out = writeVectorRegister(out, width, regs[i - 1]);
-+		if (i > 1) {
+ #define X86_PLAIN_EVEX_ATT
+ #define X86_PLAIN_EVEX_UNSUPPORTED X86_ATT64_UNSUPPORTED
+ #include "X86PlainEvexRegisterImpl.h"
+ #undef X86_PLAIN_EVEX_UNSUPPORTED
+ #undef X86_PLAIN_EVEX_ATT
++#undef X86_ATT_SIMD_MEMORY
+ 
+ static bool writeATTMoveMemory64(cs_struct *handle, const uint8_t *code,
+ 				 size_t size, cs_insn *insn, uint16_t *length,
+@@ -316,7 +367,7 @@ static bool tryATT64Output(cs_struct *handle, const uint8_t *code, size_t size,
+ 		return writeATTScalar64(handle, code, size, insn, length, plan);
+ 	if (plan == X86_ATT64_VEX)
+ 		return !X86_ATT64_UNSUPPORTED(handle, insn) &&
+-		       writeATTVexTransfer(code, size, insn, length);
++		       writeATTVexOutput(code, size, insn, length);
+ 	if (size < 6)
+ 		return false;
+ 	if (code[5] >= 0xc0)
+diff --git a/arch/X86/X86ATTVexTransfer.h b/arch/X86/X86ATTVexTransfer.h
+index 0f4d6d85dba7c042387af9a2f1a0c73ee5f4daab..22d70fbdfcec34bab93176b6d978a934ff645ff5 100644
+--- a/arch/X86/X86ATTVexTransfer.h
++++ b/arch/X86/X86ATTVexTransfer.h
+@@ -6,23 +6,18 @@
+ 
+ #include "X86ATTMemoryOutput.h"
+ #include "X86GenATTVexTransfers.inc"
++#define X86_VEX_REGISTER_ROWS_ONLY
++#include "X86GenVectorOutput.inc"
++#undef X86_VEX_REGISTER_ROWS_ONLY
+ 
+-static bool writeATTVexTransfer(const uint8_t *code, size_t size, cs_insn *insn,
+-				uint16_t *length)
++
++static bool writeATTVexMemory(const uint8_t *code, size_t size, cs_insn *insn,
++			      uint16_t *length, unsigned prefix, unsigned flags,
++			      unsigned modrm, unsigned rxb,
++			      const struct VectorOutputRow *row, bool store,
++			      bool fma)
+ {
+-	const bool vex2 = code[0] == 0xc5;
+-	const unsigned prefix = vex2 ? 2 : 3;
+-	if (size < prefix + 2 || (!vex2 && (code[1] & 31) != 1))
+-		return false;
+-	const unsigned flags = code[prefix - 1];
+-	const unsigned plan = att_vex_transfer_plans[code[prefix]][flags & 3];
+-	if (!plan || (flags & 0x78) != 0x78 || (!vex2 && (flags & 0x80)))
+-		return false;
+-	const uint8_t modrm = code[prefix + 1];
+ 	const unsigned mod = modrm >> 6, rm = modrm & 7;
+-	if (mod == 3)
+-		return false;
+-	const unsigned rxb = (~(unsigned)code[1] >> 5) & (vex2 ? 4 : 7);
+ 	const unsigned number = ((modrm >> 3) & 7) | ((rxb & 4) << 1);
+ 	const bool rip = !mod && rm == 5, sib = rm == 4;
+ 	const unsigned offset = prefix + 2 + sib;
+@@ -45,9 +40,8 @@ static bool writeATTVexTransfer(const uint8_t *code, size_t size, cs_insn *insn,
+ 	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + offset) :
+ 			     disp_size == 1 ? (int8_t)code[offset] :
+ 					      0;
+-	const unsigned ll = (flags >> 2) & 1, store = plan & 1;
+-	const struct VectorOutputRow *row =
+-		&att_vex_transfer_rows[plan >> 1][store][ll];
++	const unsigned ll = (flags >> 2) & 1;
++	const unsigned vvvv = (~flags >> 3) & 15;
+ 
+ 	insn->id = row->id;
+ 	*length = insn->size = (uint16_t)extent;
+@@ -66,7 +60,14 @@ static bool writeATTVexTransfer(const uint8_t *code, size_t size, cs_insn *insn,
+ 	if (!store) {
+ 		memcpy(out, ", ", 2);
+ 		out[2] = '%';
+-		writeVectorRegister(out + 3, ll, number);
++		out += 3;
++		if (fma) {
++			out = writeVectorRegister(out, ll, vvvv);
 +			memcpy(out, ", ", 2);
-+			out += 2;
++			out[2] = '%';
++			out += 3;
 +		}
-+	}
-+	if (insn->detail) {
-+		cs_detail *d = insn->detail;
-+		memset(d, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-+		d->groups_count = row->group_count;
-+		memcpy(d->groups, row->groups, sizeof(row->groups));
-+		cs_x86 *x86 = &d->x86;
-+		memcpy(x86->opcode, code, sizeof(x86->opcode));
-+		x86->addr_size = 8;
-+		x86->rex = (uint8_t)rex;
-+		x86->modrm = code[5];
-+		x86->encoding.modrm_offset = 5;
-+		x86->op_count = (uint8_t)(count + row->immediate);
-+		if (row->immediate) {
-+			x86->encoding.imm_offset = 6;
-+			x86->encoding.imm_size = 1;
-+			x86->operands[0].type = X86_OP_IMM;
-+			x86->operands[0].imm = code[6];
-+			x86->operands[0].size = 1;
-+			x86->operands[0].access = (cs_ac_type)row->access[count];
++		writeVectorRegister(out, ll, number);
+ 	}
+ 	if (insn->detail) {
+ 		cs_detail *d = insn->detail;
+@@ -76,25 +77,32 @@ static bool writeATTVexTransfer(const uint8_t *code, size_t size, cs_insn *insn,
+ 		cs_x86 *x86 = &d->x86;
+ 		memcpy(x86->opcode, code, prefix);
+ 		x86->addr_size = 8;
+-		x86->rex = (uint8_t)(0x40 | rxb);
++		x86->rex = (uint8_t)(0x40 | (prefix == 3 ? (flags >> 4) & 8 : 0) | rxb);
+ 		x86->modrm = modrm;
+ 		x86->encoding.modrm_offset = (uint8_t)(prefix + 1);
+ 		if (disp_size) {
+ 			x86->encoding.disp_offset = (uint8_t)offset;
+ 			x86->encoding.disp_size = (uint8_t)disp_size;
+ 		}
+-		x86->op_count = 2;
++		x86->op_count = (uint8_t)(2 + fma);
+ 		const uint8_t width = (uint8_t)(16u << ll);
+-		cs_x86_op *reg = &x86->operands[!store];
++		const x86_reg vector_base = ll ? X86_REG_YMM0 : X86_REG_XMM0;
++		if (fma) {
++			cs_x86_op *src = &x86->operands[1];
++			src->type = X86_OP_REG;
++			src->reg = (x86_reg)(vector_base + vvvv);
++			src->size = width;
++			src->access = (cs_ac_type)row->access[1];
 +		}
-+		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
-+		for (unsigned i = 0; i < count; ++i) {
-+			const unsigned src = count - 1 - i;
-+			cs_x86_op *operand = &x86->operands[i + row->immediate];
-+			operand->type = X86_OP_REG;
-+			operand->reg = (x86_reg)(bases[width] + regs[src]);
-+			operand->size = (uint8_t)(16u << width);
-+			operand->access = (cs_ac_type)row->access[src];
-+		}
-+	}
-+	return true;
-+}
-+
-+#define X86_PLAIN_EVEX_ATT
-+#define X86_PLAIN_EVEX_UNSUPPORTED(handle, insn) \
-+	((handle)->syntax != CS_OPT_SYNTAX_ATT || (handle)->mode != CS_MODE_64 || \
-+	 (handle)->no_text || (handle)->imm_unsigned || (handle)->mnem_list || \
-+	 (handle)->doing_mem || (handle)->disasm != X86_getInstruction || \
-+	 (handle)->insn_id != X86_get_insn_id || (handle)->printer != X86_ATT_printInst || \
-+	 (handle)->post_printer != X86_postprinter || cs_vsnprintf != cs_default_vsnprintf || \
-+	 ((insn)->detail && !((handle)->detail_opt & CS_OPT_ON)))
-+#include "X86PlainEvexRegisterImpl.h"
-+#undef X86_PLAIN_EVEX_UNSUPPORTED
-+#undef X86_PLAIN_EVEX_ATT
-+
-+#define CS_DECODE_TRY_OUTPUT tryATTEvexRegister
-+#include "../../cs_disasm_internal.h"
-+
-+CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
-+					   size_t *size, uint64_t *address, cs_insn *insn)
++		cs_x86_op *reg = &x86->operands[!store + fma];
+ 		reg->type = X86_OP_REG;
+-		reg->reg =
+-			(x86_reg)((ll ? X86_REG_YMM0 : X86_REG_XMM0) + number);
++		reg->reg = (x86_reg)(vector_base + number);
+ 		reg->size = width;
+-		reg->access = (cs_ac_type)row->access[!store];
++		reg->access = (cs_ac_type)row->access[fma ? 0 : !store];
+ 		cs_x86_op *memory = &x86->operands[store];
+ 		memory->type = X86_OP_MEM;
+ 		memory->size = width;
+-		memory->access = (cs_ac_type)row->access[store];
++		memory->access = (cs_ac_type)row->access[fma ? 2 : store];
+ 		memory->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
+ 		memory->mem.index = index ? (x86_reg)index->reg :
+ 					    X86_REG_INVALID;
+@@ -110,4 +118,49 @@ static bool writeATTVexTransfer(const uint8_t *code, size_t size, cs_insn *insn,
+ 	return true;
+ }
+ 
++/* The prefix, register-vs-memory choice and instruction extent are checked
++ * before a record reads its operands or writes any caller storage. */
++X86_ATT_SIMD_MEMORY
++static bool writeATTVexOutput(const uint8_t *code, size_t size, cs_insn *insn,
++			      uint16_t *length)
 +{
-+	return cs_disasm_iter_core(handle, code, size, address, insn);
++	const bool short_prefix = code[0] == 0xc5;
++	const unsigned prefix = short_prefix ? 2 : 3;
++	if (size < prefix + 2)
++		return false;
++	const unsigned map = short_prefix ? 1 : code[1] & 31;
++	const unsigned flags = code[prefix - 1], modrm = code[prefix + 1];
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & (short_prefix ? 4 : 7);
++	const unsigned width = (flags >> 2) & 1;
++	const unsigned w = !short_prefix && (flags & 0x80);
++	const unsigned opcode = code[prefix];
++	if (modrm < 0xc0 && map == 1) {
++		const unsigned transfer = att_vex_transfer_plans[opcode][flags & 3];
++		if (!transfer || (flags & 0x78) != 0x78 || w)
++			return false;
++		const bool store = transfer & 1;
++		return writeATTVexMemory(code, size, insn, length, prefix, flags,
++					modrm, rxb, &att_vex_transfer_rows[transfer >> 1][store][width],
++					store, false);
++	}
++	if (map < 1 || map > 3 || (flags & 3) != 1)
++		return false;
++	if (modrm < 0xc0 && (map != 2 ||
++	    (opcode != 0x98 && opcode != 0xa8 && opcode != 0xb8)))
++		return false;
++	const unsigned plan = vex_register_plans[map - 1][code[prefix]];
++	const unsigned index = vex_register_widths[plan][2 * w + width];
++	const struct VectorOutputRow *row = &vex_register_rows[index];
++	if (!index || size < prefix + 2 + row->immediate)
++		return false;
++	if (modrm < 0xc0)
++		return writeATTVexMemory(code, size, insn, length, prefix, flags,
++					modrm, rxb, row, false, true);
++	const unsigned regs[] = { ((modrm >> 3) & 7) | ((rxb & 4) << 1),
++				  (~flags >> 3) & 15,
++				  (modrm & 7) | ((rxb & 1) << 3) };
++	return writeATTVectorRegisters(code, insn, length, row, prefix, width,
++				       0x40 | (w << 3) | rxb, regs, 3, 4);
 +}
++
+ #endif
+diff --git a/arch/X86/X86GenVectorOutput.inc b/arch/X86/X86GenVectorOutput.inc
+index 5e64da453cf352f7390f6a42a087a3f9b5d6ee93..79513f8e91fd079e4397617888b9cf71ff4765eb 100644
+--- a/arch/X86/X86GenVectorOutput.inc
++++ b/arch/X86/X86GenVectorOutput.inc
+@@ -1,4 +1,5 @@
+ /* Generated by suite/synctools/x86_vector_output.cpp. */
++#ifndef X86_VEX_REGISTER_ROWS_ONLY
+ static const struct VectorOutputRow evex_output_rows[] = {
+ 	{ X86_INS_VEXTRACTF32X4, "vextractf32x4", 0, { 0, 0, 0, 0 }, { 2, 1, 1, 0 }, 1 },
+ 	{ X86_INS_VEXTRACTF64X2, "vextractf64x2", 0, { 0, 0, 0, 0 }, { 2, 1, 1, 0 }, 1 },
+@@ -91,6 +92,7 @@ static const struct VectorOutputRow vex_indexed_rows[2][2] = {
+ 		{ X86_INS_VFMADD213PS, "vfmadd213ps", 0, { 0, 0, 0, 0 }, { 3, 1, 1, 0 }, 0 },
+ 	},
+ };
 +#endif
+ static const struct VectorOutputRow vex_register_rows[] = {
+ 	{ 0 },
+ 	{ X86_INS_VUNPCKLPD, "vunpcklpd", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
+@@ -576,6 +578,7 @@ static const uint8_t vex_register_plans[3][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 	},
+ };
++#ifndef X86_VEX_REGISTER_ROWS_ONLY
+ static const struct VectorOutputRow vex_shift_rows[] = { { 0 },
+ 	{ X86_INS_VPSRLW, "vpsrlw", 1, { 132, 0, 0, 0 }, { 2, 1, 0, 0 }, 1 },
+ 	{ X86_INS_VPSRLW, "vpsrlw", 1, { 133, 0, 0, 0 }, { 2, 1, 0, 0 }, 1 },
+@@ -913,3 +916,4 @@ static const struct X86SimpleRegister vector_register_tokens[3][32] = {
+ 	},
+ };
+ #endif
 +#endif
-diff --git a/arch/X86/X86PlainEvexOutput.c b/arch/X86/X86PlainEvexOutput.c
-index ea2ae0e899d0722478081d1d574f9a3667a60e68..5761cfd2a126b668ec79dea63e1a9199550d9541 100644
---- a/arch/X86/X86PlainEvexOutput.c
-+++ b/arch/X86/X86PlainEvexOutput.c
-@@ -15,49 +15,9 @@
- #include "X86SimpleOutput.h"
- #include "X86VectorRegisterOutput.h"
- 
--enum EvexRegisterOrder {
--	EVEX_REGISTERS_THREE,
--	EVEX_REGISTERS_PAIR,
--	EVEX_REGISTERS_REVERSED
--};
--struct EvexRegisterOutput {
--	struct VectorOutputRow instruction;
--	uint8_t order;
--};
--#include "X86GenPlainEvexRegisterOutput.inc"
--
--/* The caller identified six bytes with an EVEX prefix and register ModR/M. */
--bool X86_writePlainEvexRegisters(cs_struct *handle, const uint8_t *code,
--				 size_t size, cs_insn *insn,
--				 uint16_t *insn_size)
--{
--	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
--	const unsigned ll = p2 >> 5;
--	if (map < 1 || map > 3 || !(flags & 4) || (p2 & 0x97) || ll >= 3)
--		return false;
--	const unsigned prefix = plain_evex_opcodes[map - 1][code[4]];
--	const unsigned w = flags >> 7;
--	const unsigned row =
--		plain_evex_prefixes[prefix][(w * 4 + (flags & 3)) * 3 + ll];
--	if (!row)
--		return false;
--	const struct EvexRegisterOutput *record = &plain_evex_rows[row - 1];
--	const bool pair = record->order != EVEX_REGISTERS_THREE;
--	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
--	if ((record->instruction.immediate && size < 7) || (pair && src != 0) ||
--	    X86_OUTPUT_UNSUPPORTED(handle, false))
--		return false;
--	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
--	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
--			     (~(unsigned)code[1] & 16);
--	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
--	const bool reversed = record->order == EVEX_REGISTERS_REVERSED;
--	const unsigned regs[] = { reversed ? rm : reg,
--				  reversed ? reg : (pair ? rm : src), rm };
--	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
--				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
--				    pair ? 2 : 3);
--}
-+#define X86_PLAIN_EVEX_UNSUPPORTED(handle, insn) X86_OUTPUT_UNSUPPORTED(handle, false)
-+#include "X86PlainEvexRegisterImpl.h"
-+#undef X86_PLAIN_EVEX_UNSUPPORTED
- 
- #include "X86GenEvexRipMemory.inc"
- 
 diff --git a/arch/X86/X86PlainEvexRegisterImpl.h b/arch/X86/X86PlainEvexRegisterImpl.h
-new file mode 100644
-index 0000000000000000000000000000000000000000..93af7eefb8be4efc5ff072a04cc7f956ad1e1785
---- /dev/null
+index 93af7eefb8be4efc5ff072a04cc7f956ad1e1785..c3a07ec8c4cf0632a5ffa55c50d61d809fa90a74 100644
+--- a/arch/X86/X86PlainEvexRegisterImpl.h
 +++ b/arch/X86/X86PlainEvexRegisterImpl.h
-@@ -0,0 +1,65 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#ifndef CAPSTONE_X86_PLAIN_EVEX_REGISTER_IMPL_H
-+#define CAPSTONE_X86_PLAIN_EVEX_REGISTER_IMPL_H
-+
-+enum EvexRegisterOrder {
-+	EVEX_REGISTERS_THREE,
-+	EVEX_REGISTERS_PAIR,
-+	EVEX_REGISTERS_REVERSED
-+};
-+struct EvexRegisterOutput {
-+	struct VectorOutputRow instruction;
-+	uint8_t order;
-+};
-+#include "X86GenPlainEvexRegisterOutput.inc"
-+
-+/* The caller identified six bytes with an EVEX prefix and register ModR/M. */
-+#ifdef X86_PLAIN_EVEX_ATT
-+static bool tryATTEvexRegister(
-+#else
-+bool X86_writePlainEvexRegisters(
-+#endif
-+cs_struct *handle, const uint8_t *code,
-+				 size_t size, cs_insn *insn,
-+				 uint16_t *insn_size)
-+{
-+#ifdef X86_PLAIN_EVEX_ATT
-+	if (size < 6 || code[0] != 0x62 || code[5] < 0xc0)
-+		return false;
-+#endif
-+	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
-+	const unsigned ll = p2 >> 5;
-+	if (map < 1 || map > 3 || !(flags & 4) || (p2 & 0x97) || ll >= 3)
-+		return false;
-+	const unsigned prefix = plain_evex_opcodes[map - 1][code[4]];
-+	const unsigned w = flags >> 7;
-+	const unsigned row =
-+		plain_evex_prefixes[prefix][(w * 4 + (flags & 3)) * 3 + ll];
-+	if (!row)
-+		return false;
-+	const struct EvexRegisterOutput *record = &plain_evex_rows[row - 1];
-+	const bool pair = record->order != EVEX_REGISTERS_THREE;
-+	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
-+	if ((record->instruction.immediate && size < 7) || (pair && src != 0) ||
-+	    X86_PLAIN_EVEX_UNSUPPORTED(handle, insn))
-+		return false;
-+	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
-+	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
-+			     (~(unsigned)code[1] & 16);
-+	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
-+	const bool reversed = record->order == EVEX_REGISTERS_REVERSED;
-+	const unsigned regs[] = { reversed ? rm : reg,
-+				  reversed ? reg : (pair ? rm : src), rm };
-+#ifdef X86_PLAIN_EVEX_ATT
-+	return writeATTPlainEvexRegister(code, insn, insn_size, &record->instruction,
-+					 ll, 0x40 | (w << 3) | rxb, regs, pair ? 2 : 3);
-+#else
-+	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
-+				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
-+				    pair ? 2 : 3);
-+#endif
-+}
-+
-+#endif
+@@ -28,6 +28,8 @@ cs_struct *handle, const uint8_t *code,
+ #ifdef X86_PLAIN_EVEX_ATT
+ 	if (size < 6 || code[0] != 0x62 || code[5] < 0xc0)
+ 		return false;
++	if (code[3] & 0x10)
++		return writeATTRoundedRegisters(handle, code, insn, insn_size);
+ #endif
+ 	const unsigned map = code[1] & 15, flags = code[2], p2 = code[3];
+ 	const unsigned ll = p2 >> 5;
+@@ -53,8 +55,8 @@ cs_struct *handle, const uint8_t *code,
+ 	const unsigned regs[] = { reversed ? rm : reg,
+ 				  reversed ? reg : (pair ? rm : src), rm };
+ #ifdef X86_PLAIN_EVEX_ATT
+-	return writeATTPlainEvexRegister(code, insn, insn_size, &record->instruction,
+-					 ll, 0x40 | (w << 3) | rxb, regs, pair ? 2 : 3);
++	return writeATTVectorRegisters(code, insn, insn_size, &record->instruction,
++					 4, ll, 0x40 | (w << 3) | rxb, regs, pair ? 2 : 3, 4);
+ #else
+ 	return writeVectorRegisters(code, insn, insn_size, &record->instruction,
+ 				    4, ll, 0x40 | (w << 3) | rxb, ll, regs,
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index 692854a995bd63189e2e481e92430ef472a7c769..83f8946640271ef4b1aa456b3e383a6261f8f5bc 100644
+index 83f8946640271ef4b1aa456b3e383a6261f8f5bc..35c8cb1cc3d95f132129d1b7dd05884c5e1a08f0 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -57,5 +57,10 @@ SECTIONS
-     *(.cs_x86_pe32_scan_text)
-     *(.cs_x86_pe32_scan_rodata)
+@@ -61,6 +61,8 @@ SECTIONS
+   {
+     *(.cs_x86_att_evex_text)
+     *(.cs_x86_att_evex_rodata)
++    *(.cs_x86_att_simd_text)
++    *(.cs_x86_att_simd_rodata)
    }
-+  .cs_x86_att_evex :
-+  {
-+    *(.cs_x86_att_evex_text)
-+    *(.cs_x86_att_evex_rodata)
-+  }
  }
  INSERT AFTER .bss;
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index c5423cacb904d7e6aac453ea3ec4e20a4eedb752..f8b97d593bf6f77b9959f199b738f6244730af62 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -276,6 +276,10 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
- #endif
- #endif
- 
-+#ifdef X86_AMD64_ATTEVEX_OUTPUT
-+CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
-+					   size_t *size, uint64_t *address, cs_insn *insn);
-+#endif
- CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
- 					  size_t *size, uint64_t *address,
- 					  cs_insn *insn)
-@@ -283,8 +287,13 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
- #ifdef CS_DECODE_TRY_OUTPUT
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
- 	if (handle && handle->arch == CS_ARCH_X86 &&
--	    handle->mode == CS_MODE_64 && !handle->no_text)
-+	    handle->mode == CS_MODE_64 && !handle->no_text) {
-+#ifdef X86_AMD64_ATTEVEX_OUTPUT
-+		if (handle->syntax == CS_OPT_SYNTAX_ATT)
-+			return X86_disasmIterATT64(ud, code, size, address, insn);
-+#endif
- 		return cs_disasm_iter_core(ud, code, size, address, insn);
-+	}
- #endif
- 	return X86_disasmIter32(ud, code, size, address, insn);
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index 1e0119186ba65ce38d923e123cd35a60f2c17925..c779bf68e9c8037ddad2a3ef02f03e9982c16b56 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -2966,13 +2966,16 @@ void emit_output(Decoder &decoder, bool scan_only)
+ 	}
+ 	std::puts("\tdefault: return NULL;\n\t}\n}");
+ 	emit_vex_indexed(decoder);
++	std::puts("#endif");
+ 	emit_vex_registers(decoder);
++	std::puts("#ifndef X86_VEX_REGISTER_ROWS_ONLY");
+ 	emit_vex_shifts(decoder);
+ 	emit_broadcast_rows(decoder);
+ 	emit_vex_rip_loads(decoder);
+ 	Decoder padding32(CS_MODE_32);
+ 	emit_padding_rows(padding32, decoder);
+ 	emit_legacy_registers(decoder);
++	std::puts("#endif");
  }
+ }
+ 
+@@ -3053,6 +3056,7 @@ int main(int argc, char **argv)
+ 			"usage: x86_vector_output [--vex-sib-transfers|--evex-scan|--evex-memory|--vex-register-immediates|--vex32-memory|--rounded-registers64|--evex-shifts|--plain-evex-registers|--legacy-register-immediates|--vex-base-memory|--evex-rip-memory|--legacy-map38-registers]");
+ 	Decoder decoder;
+ 	std::puts("/* Generated by suite/synctools/x86_vector_output.cpp. */");
++	std::puts("#ifndef X86_VEX_REGISTER_ROWS_ONLY");
+ 	emit_output(decoder, scan_only);
+ 	if (!scan_only)
+ 		emit_vector_register_tokens(decoder);
