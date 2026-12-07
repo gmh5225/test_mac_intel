@@ -1,7 +1,7 @@
-name: Verify AMD64 AT&T arithmetic output in eight build configurations
+name: Verify the combined AArch64 detail path in eight build configurations
 on:
   push:
-    branches: [codex/portable-amd64-att-arithmetic-release]
+    branches: [codex/portable-aarch64-detail-on-group1]
 permissions:
   contents: read
 jobs:
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: portable-amd64-att-arithmetic-release-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: portable-aarch64-detail-on-group1-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
