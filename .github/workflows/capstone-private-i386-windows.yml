@@ -1,7 +1,7 @@
-name: Verify composed PE32 SSE2 and AVX2 AT&T records in eight build configurations
+name: Qualify AT&T PE32 SSE tail dispatch across eight Release, Debug and linker configurations
 on:
   push:
-    branches: [codex/portable-i386-codecs-with-fixtures]
+    branches: [codex/i386-att-sse-tail-portable]
 permissions:
   contents: read
 jobs:
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 3227d7c7596a945fe6fafc4beb0e01150b6a74e8
+          ref: a62d5e72ddedd5a1fe2869e63b8d89e6f1c3ed8e
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -42,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: portable-i386-codecs-with-fixtures-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: i386-att-sse-tail-portable-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
