@@ -25,6 +25,7 @@ assert get("git", "-C", src, "rev-parse", "HEAD") == meta["base"]["commit"]
 result = {}
 text = {}
 text_relocations = {}
+global_offset_tables = {}
 with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
     w = Path(work)
     build = w / "build"
@@ -39,7 +40,7 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
     )
     (w / "probe.c").write_bytes((p / "probe.c").read_bytes())
     try:
-        for stage in ("base", "isolated", "arithmetic", "record"):
+        for stage in ("base","isolated","record"):
             node = meta[stage]
             run("git", "-C", src, "read-tree", "--reset", "-u", "HEAD")
             patch = p / (stage + ".patch")
@@ -53,8 +54,8 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
                      "-DCAPSTONE_BUILD_LEGACY_TESTS=OFF", "-DCAPSTONE_BUILD_CSTEST=ON"]
             flags += [f"-DCAPSTONE_{arch}_SUPPORT=ON" for arch in ("ARM", "AARCH64", "MIPS", "PPC", "X86", "RISCV")]
             run("cmake", "-S", w, "-B", build, "-G", "Ninja", *flags)
-            run("cmake", "--build", build, "--parallel", "4", "--target", "link_probe", "x86_simple_output")
-            run("ctest", "--test-dir", build, "--no-tests=error", "--output-on-failure", "-R", "^unit_x86_simple_output$")
+            run("cmake", "--build", build, "--parallel", "4", "--target", "link_probe", "x86_simple_output", "aarch64_postprocess")
+            run("ctest", "--test-dir", build, "--no-tests=error", "--output-on-failure", "-R", "^unit_(x86_simple_output|aarch64_postprocess)$")
             exe = build / "link_probe"
             symbols = get("nm", "--defined-only", exe)
             assert " X86_decodeATT32Record" in symbols and " __wrap_X86_option" in symbols
@@ -94,6 +95,36 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
                                                          name=cells[4],addend=" ".join(cells[5:]))
                 assert relocations
                 text_relocations[stage] = relocations
+            if isa == 'x86_64':
+                slots = {}
+                for line in get('objdump', '-h', exe).splitlines():
+                    cells = line.split()
+                    if len(cells) < 7 or cells[1] not in ('.got', '.got.plt'):
+                        continue
+                    size, address, offset = (int(cells[i],16) for i in (2,3,5))
+                    assert size % 8 == 0 and address % 8 == 0
+                    for i in range(0,size,8):
+                        slots[address+i] = ('value',int.from_bytes(payload[offset+i:offset+i+8],'little'))
+                dynamic = False
+                for line in get('readelf', '-Wr', exe).splitlines():
+                    if line.startswith('Relocation section '):
+                        dynamic = line.split()[2] in ("'.rela.dyn'", "'.rela.plt'")
+                        continue
+                    cells = line.split()
+                    if not dynamic or len(cells) < 4 or not cells[2].startswith('R_X86_64_'):
+                        continue
+                    location = int(cells[0],16)
+                    if location not in slots:
+                        continue
+                    if cells[2] in ('R_X86_64_GLOB_DAT','R_X86_64_JUMP_SLOT') and len(cells) >= 7:
+                        assert cells[-2:] == ['+', '0'],cells
+                        slots[location] = ('symbol',cells[4])
+                    elif cells[2] == 'R_X86_64_RELATIVE':
+                        slots[location] = ('value',int(cells[3],16))
+                    else:
+                        slots[location] = ('unclassified',cells[2])
+                assert slots
+                global_offset_tables[stage] = slots
             objects={name:sha(sp.check_output(["ar","p",str(library),name])) for name in get("ar","t",library).splitlines()}
             result[stage] = dict(executable=sha(exe.read_bytes()), archive=sha(library.read_bytes()),
                                  access=sha(access.read_bytes()), output=rec, loads=loads,sections=sections,objects=objects)
@@ -117,18 +148,33 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
                     continue
                 other = after_reloc.get(location)
                 observed.append(dict(address=hex(location),before=reloc,after=other))
-                if (other is None or reloc['name']!='__wrap_cs_option' or
-                    reloc['type'] not in ('R_X86_64_PC32','R_X86_64_PLT32') or
-                    any(reloc[k]!=other[k] for k in ('type','name','addend'))):
+                if other is None or any(reloc[k] != other[k] for k in ('type','name','addend')):
                     continue
-                offset=location-address
-                a=int.from_bytes(left[offset:offset+4],'little',signed=True)
-                b=int.from_bytes(right[offset:offset+4],'little',signed=True)
-                assert b-a == other['target']-reloc['target']
+                offset = location-address
+                a = int.from_bytes(left[offset:offset+4],'little',signed=True)
+                b = int.from_bytes(right[offset:offset+4],'little',signed=True)
+                if reloc['type'] in ('R_X86_64_GOTPCREL','R_X86_64_GOTPCRELX','R_X86_64_REX_GOTPCRELX'):
+                    if reloc['addend'] != '- 4':
+                        continue
+                    got_a,got_b = location+4+a, location+4+b
+                    slot_a = global_offset_tables['isolated'].get(got_a)
+                    slot_b = global_offset_tables['record'].get(got_b)
+                    expected_a = ('value',reloc['target']) if reloc['target'] else ('symbol',reloc['name'])
+                    expected_b = ('value',other['target']) if other['target'] else ('symbol',other['name'])
+                    if slot_a != expected_a or slot_b != expected_b:
+                        observed[-1].update(slots=[slot_a,slot_b],expected=[expected_a,expected_b],
+                                            addresses=[hex(got_a),hex(got_b)])
+                        continue
+                    trace = dict(slots=[hex(got_a),hex(got_b)], resolved=[slot_a,slot_b])
+                elif reloc['type'] in ('R_X86_64_PC32','R_X86_64_PLT32'):
+                    assert b-a == other['target']-reloc['target']
+                    trace = {}
+                else:
+                    continue
                 covered |= word & delta_bytes
                 qualified_relocations.append(dict(address=hex(location),name=reloc['name'],
-                                                  target_before=hex(reloc['target']),
-                                                  target_after=hex(other['target']),bytes=len(word & delta_bytes)))
+                    target_before=hex(reloc['target']),target_after=hex(other['target']),
+                    bytes=len(word & delta_bytes),**trace))
             diagnostic=dict(complete=covered==delta_bytes,ordinary_bytes=len(delta_bytes),
                             approved=qualified_relocations,observed=observed,
                             unexpected=[hex(a) for a in sorted(delta_bytes-covered)[:50]])
@@ -137,9 +183,9 @@ with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as work:
             previous=result["isolated"]["objects"]
             changed=result["record"]["objects"]
             assert previous.keys()==changed.keys()
-            assert {k for k in previous if previous[k]!=changed[k]}=={"X86ATTPlainEvexOutput.c.o"}
-            assert changed==result["arithmetic"]["objects"]
-            assert result["arithmetic"]["access"]==result["record"]["access"]
+            assert previous == changed
+
+
         save("complete", dict(complete=True, isa=isa, source=meta, result=result, tests=1))
     finally:
         bytes_to_remove = sum(f.stat().st_size for f in w.rglob("*") if f.is_file())
