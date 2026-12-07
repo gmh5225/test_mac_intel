@@ -1,4 +1,4 @@
-name: Intel macOS runner capability probe
+name: macOS runner capability probe
 
 on:
   push:
@@ -11,20 +11,32 @@ permissions: {}
 
 jobs:
   probe:
-    runs-on: macos-15-intel
+    name: Probe macOS (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: x86_64
+          - runner: macos-15
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:
       - name: Verify the host and compile a native executable
         shell: bash
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           runner_arch=$(uname -m)
-          test "$runner_arch" = x86_64
+          test "$runner_arch" = "$EXPECTED_ARCH"
           mac_version=$(sw_vers -productVersion)
           hv_support=$(sysctl -n kern.hv_support 2>/dev/null || true)
           clang_version=$(xcrun --sdk macosx clang --version | sed -n '1p')
 
-          probe_dir=$(mktemp -d "$RUNNER_TEMP/intel-runner.XXXXXX")
+          probe_dir=$(mktemp -d "$RUNNER_TEMP/macos-runner.XXXXXX")
+          trap 'rm -rf -- "$probe_dir"' EXIT
           cat > "$probe_dir/arithmetic.c" <<'EOF'
           #include <stdint.h>
 
@@ -36,55 +48,16 @@ jobs:
           xcrun --sdk macosx clang -Wall -Wextra -Werror -O2 \
             "$probe_dir/arithmetic.c" -o "$probe_dir/arithmetic"
           executable_arch=$(lipo -archs "$probe_dir/arithmetic")
-          test "$executable_arch" = x86_64
+          test "$executable_arch" = "$EXPECTED_ARCH"
           "$probe_dir/arithmetic"
 
           {
-            printf '## Intel macOS runner\n\n'
+            printf '## macOS %s runner\n\n' "$runner_arch"
             printf -- '- Runner architecture `%s` on macOS `%s`\n' "$runner_arch" "$mac_version"
             printf -- '- Compiler `%s`\n' "$clang_version"
             printf -- '- Compiled and ran the `%s` arithmetic executable\n' "$executable_arch"
             printf -- '- `kern.hv_support` reported `%s`\n' "${hv_support:-unreported}"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-
-      - name: Create and destroy an empty VM
-        shell: bash
-        run: |
-          set -euo pipefail
-          probe_dir=$(mktemp -d "$RUNNER_TEMP/empty-vm.XXXXXX")
-          trap 'rm -rf -- "$probe_dir"' EXIT
-
-          cat > "$probe_dir/empty-vm.c" <<'EOF'
-          #include <Hypervisor/hv.h>
-          #include <stdio.h>
-
-          int main(void) {
-              hv_return_t status = hv_vm_create(HV_VM_DEFAULT);
-              printf("- `hv_vm_create` returned `0x%08x`\n", (unsigned int)status);
-              if (status != HV_SUCCESS) {
-                  return 1;
-              }
-              status = hv_vm_destroy();
-              printf("- `hv_vm_destroy` returned `0x%08x`\n", (unsigned int)status);
-              return status == HV_SUCCESS ? 0 : 1;
-          }
-          EOF
-
-          cat > "$probe_dir/entitlements.plist" <<'EOF'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <plist version="1.0">
-          <dict>
-              <key>com.apple.security.hypervisor</key>
-              <true/>
-          </dict>
-          </plist>
-          EOF
-
-          xcrun --sdk macosx clang -Wall -Wextra -Werror \
-            "$probe_dir/empty-vm.c" -framework Hypervisor -o "$probe_dir/empty-vm"
-          codesign --force --sign - --entitlements "$probe_dir/entitlements.plist" \
-            "$probe_dir/empty-vm"
-          "$probe_dir/empty-vm" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Verify NeverD instruction reference audit
         shell: bash
@@ -138,3 +111,46 @@ jobs:
           with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as report:
               report.write(summary + "\n")
           PY
+
+      - name: Create and destroy an empty VM
+        shell: bash
+        run: |
+          set -euo pipefail
+          probe_dir=$(mktemp -d "$RUNNER_TEMP/empty-vm.XXXXXX")
+          trap 'rm -rf -- "$probe_dir"' EXIT
+
+          cat > "$probe_dir/empty-vm.c" <<'EOF'
+          #include <Hypervisor/Hypervisor.h>
+          #include <stdio.h>
+
+          int main(void) {
+          #if defined(__aarch64__)
+              hv_return_t status = hv_vm_create(NULL);
+          #else
+              hv_return_t status = hv_vm_create(HV_VM_DEFAULT);
+          #endif
+              printf("- `hv_vm_create` returned `0x%08x`\n", (unsigned int)status);
+              if (status != HV_SUCCESS) {
+                  return 1;
+              }
+              status = hv_vm_destroy();
+              printf("- `hv_vm_destroy` returned `0x%08x`\n", (unsigned int)status);
+              return status == HV_SUCCESS ? 0 : 1;
+          }
+          EOF
+
+          cat > "$probe_dir/entitlements.plist" <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0">
+          <dict>
+              <key>com.apple.security.hypervisor</key>
+              <true/>
+          </dict>
+          </plist>
+          EOF
+
+          xcrun --sdk macosx clang -Wall -Wextra -Werror \
+            "$probe_dir/empty-vm.c" -framework Hypervisor -o "$probe_dir/empty-vm"
+          codesign --force --sign - --entitlements "$probe_dir/entitlements.plist" \
+            "$probe_dir/empty-vm"
+          "$probe_dir/empty-vm" | tee -a "$GITHUB_STEP_SUMMARY"
