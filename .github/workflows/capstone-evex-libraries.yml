@@ -1,7 +1,7 @@
-name: Measure AMD64 packed VEX with the existing Intel register dispatch
+name: Check whether smaller alias tables leave room for new x86 unwind records
 on:
   push:
-    branches: [codex/amd64-vex-merged-final-native]
+    branches: [codex/compact-alias-shared-load-layout]
 permissions:
   contents: read
 jobs:
@@ -11,9 +11,6 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04, cc: clang, replica: 3 }
-          - { host: ubuntu-24.04, cc: clang, replica: 4 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -27,13 +24,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 033954cfd0a239c661c0049d6a71295b3b69b5ca
+          ref: 352b9a3efa79a33a8f82a901a0329bceb79e7612
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 0b0d7db4229d224c66839472d915b3b2428f455e
+          ref: 2b743a3057a88937570872853b5353a302ce2e55
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -60,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: amd64-vex-merged-final-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: compact-alias-shared-load-layout-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
