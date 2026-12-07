@@ -1,7 +1,7 @@
-name: Identify every conventional text byte changed by the relocated ARM option entry
+name: Count the remaining VLC fallback paths by exact prefix, opcode, and address form
 on:
   push:
-    branches: [codex/vex-arm-relocation-proof]
+    branches: [codex/pe32-prefix-dispatch-census]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,6 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, arch: x86_64, profile: clang }
-          - { host: ubuntu-24.04-arm, arch: aarch64, profile: clang }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 175
     steps:
@@ -22,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: d41025817ebab034abb2e92e5078dd94eebbe5ed
+          ref: 9db9c74afb53fb30200684f4af674629258a9433
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -43,6 +42,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: vex-arm-relocation-proof-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: pe32-prefix-dispatch-census-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
