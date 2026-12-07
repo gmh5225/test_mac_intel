@@ -51,7 +51,7 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
         else:
             assert ar['objects'].keys()==first_archive['objects'].keys()
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'][k]}
-            assert changed == {'X86ATTPlainEvexOutput.c.o'},changed
+            assert not changed,changed
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
         probe_object=w/('att64-'+tag+'.o')
@@ -186,6 +186,11 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
     from layout import compare as compare_layout
     save('layout-proof',{name:compare_layout(w/(name+'-base'),w/(name+'-entry'),platform.machine()=='x86_64')
                          for name in ('api','att','intel')})
+    indexed=w/'indexed'
+    run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/'indexed.cpp','-ldl','-o',indexed)
+    counts=list(map(int,get(indexed,w/'base.so',w/'entry.so').split()))
+    assert len(counts)==2 and counts[0] > 2000000 and counts[1] > 1000000
+    save('indexed-memory-domain',counts)
     domains={};callbacks={};fees={}
     guard=w/'guard-att';run('clang++','-std=c++17','-O2','-I',base/'include','-I',r,r/'guard-att.cpp','-ldl','-o',guard)
     cb=w/'callbacks';run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/'callback.cpp','-ldl','-o',cb)

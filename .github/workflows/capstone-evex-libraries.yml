@@ -1,7 +1,7 @@
-name: Verify isolated AMD64 VEX and EVEX transfers with PE32 and other architecture controls
+name: Measure the PE32 AT&T indexed writer after the existing ELF helper sections
 on:
   push:
-    branches: [codex/native-amd64-att-vector-elf]
+    branches: [codex/native-pe32-att-indexed-layout]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-amd64-att-vector-elf-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-pe32-att-indexed-layout-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
