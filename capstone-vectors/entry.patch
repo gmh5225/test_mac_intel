@@ -1,141 +1,56 @@
-diff --git a/arch/X86/X86GenVexRegisterImmediates.inc b/arch/X86/X86GenVexRegisterImmediates.inc
-index 19679e4ec1108c3b9ff7c4437504ad251b0d8bbe..a71ae50274c7b2fc7b4e0d490300ac00419c708d 100644
---- a/arch/X86/X86GenVexRegisterImmediates.inc
-+++ b/arch/X86/X86GenVexRegisterImmediates.inc
-@@ -66,6 +66,26 @@ static const struct VexRegisterImmediateRow vex_immediate_rows[] = {
- 	{ { X86_INS_VBLENDVPD, "vblendvpd", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 1, 5, 9 }, 3, true },
- 	{ { X86_INS_VPBLENDVB, "vpblendvb", 1, { 132, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 0, 4, 8 }, 3, true },
- 	{ { X86_INS_VPBLENDVB, "vpblendvb", 1, { 133, 0, 0, 0 }, { 2, 1, 1, 1 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VANDPS, "vandps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VANDPS, "vandps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VANDNPS, "vandnps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VANDNPS, "vandnps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VORPS, "vorps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VORPS, "vorps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VXORPS, "vxorps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VXORPS, "vxorps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VADDPS, "vaddps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VADDPS, "vaddps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VMULPS, "vmulps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VMULPS, "vmulps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VSUBPS, "vsubps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VSUBPS, "vsubps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VMINPS, "vminps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VMINPS, "vminps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VDIVPS, "vdivps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VDIVPS, "vdivps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
-+	{ { X86_INS_VMAXPS, "vmaxps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 0, 4, 8 }, 3, true },
-+	{ { X86_INS_VMAXPS, "vmaxps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 }, { 1, 5, 9 }, 3, true },
- #endif
- };
- static const uint8_t vex_immediate_prefixes[][16] = {
-@@ -99,6 +119,16 @@ static const uint8_t vex_immediate_prefixes[][16] = {
- 	{ 0, 60, 0, 0, 0, 61, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
- 	{ 0, 62, 0, 0, 0, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
- 	{ 0, 64, 0, 0, 0, 65, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, },
-+	{ 66, 0, 0, 0, 67, 0, 0, 0, 66, 0, 0, 0, 67, 0, 0, 0, },
-+	{ 68, 0, 0, 0, 69, 0, 0, 0, 68, 0, 0, 0, 69, 0, 0, 0, },
-+	{ 70, 0, 0, 0, 71, 0, 0, 0, 70, 0, 0, 0, 71, 0, 0, 0, },
-+	{ 72, 0, 0, 0, 73, 0, 0, 0, 72, 0, 0, 0, 73, 0, 0, 0, },
-+	{ 74, 0, 0, 0, 75, 0, 0, 0, 74, 0, 0, 0, 75, 0, 0, 0, },
-+	{ 76, 0, 0, 0, 77, 0, 0, 0, 76, 0, 0, 0, 77, 0, 0, 0, },
-+	{ 78, 0, 0, 0, 79, 0, 0, 0, 78, 0, 0, 0, 79, 0, 0, 0, },
-+	{ 80, 0, 0, 0, 81, 0, 0, 0, 80, 0, 0, 0, 81, 0, 0, 0, },
-+	{ 82, 0, 0, 0, 83, 0, 0, 0, 82, 0, 0, 0, 83, 0, 0, 0, },
-+	{ 84, 0, 0, 0, 85, 0, 0, 0, 84, 0, 0, 0, 85, 0, 0, 0, },
- #endif
- };
- #ifdef X86_VEX3_SIGN_MASK_RECORD
-@@ -131,7 +161,7 @@ static const uint8_t vex_immediate_opcodes[2][256] = {
- 		0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 17), VEX_REGISTER_PLAN(1, 18), 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(3, 9), VEX_REGISTER_PLAN(3, 10), 0, 0, 0, 0, 0, 0,
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(3, 26), VEX_REGISTER_PLAN(3, 27), VEX_REGISTER_PLAN(3, 28), 0, 0, 0,
--		VEX_REGISTER_PLAN(1, 13), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+		VEX_REGISTER_PLAN(1, 13), 0, 0, 0, VEX_REGISTER_PLAN(1, 29), VEX_REGISTER_PLAN(1, 30), VEX_REGISTER_PLAN(1, 31), VEX_REGISTER_PLAN(1, 32), VEX_REGISTER_PLAN(1, 33), VEX_REGISTER_PLAN(1, 34), 0, 0, VEX_REGISTER_PLAN(1, 35), VEX_REGISTER_PLAN(1, 36), VEX_REGISTER_PLAN(1, 37), VEX_REGISTER_PLAN(1, 38),
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 21), VEX_REGISTER_PLAN(1, 19),
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, VEX_REGISTER_PLAN(1, 22), VEX_REGISTER_PLAN(1, 20),
- 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
-index d86f4c47a4bfa8b65d397b008afc37579c0f28f7..06f603b142979f37237d0bb77f21d6c06ce52d61 100644
---- a/suite/synctools/x86_vector_output.cpp
-+++ b/suite/synctools/x86_vector_output.cpp
-@@ -1132,6 +1132,44 @@ std::string vex_integer_register_row(Decoder &decoder, const VexRegisterBanks &b
- }
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 593a906c860ef590df74279fff3d15cbfcf71f41..b6dee66e655d820221cb78d5ac61cb3ddb2cedaa 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1270,6 +1270,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
+         set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_MODRM_PLANS>")
++        set_property(SOURCE arch/X86/X86MemoryOutput.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHORT_MEMORY_ENCODING_COPY>")
+         # The i386 base-memory reader has already determined its SIB and displacement lengths.
+         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_COPY_I386_MEMORY_FIELDS>")
+diff --git a/arch/X86/X86MemoryOutput.c b/arch/X86/X86MemoryOutput.c
+index ba0526c40d7a0f4f0b0fd628d391cd0d7e3ce605..88664849320e7ed5c1cfd17a0028ef57cb577dd0 100644
+--- a/arch/X86/X86MemoryOutput.c
++++ b/arch/X86/X86MemoryOutput.c
+@@ -9,6 +9,38 @@
+ 	!defined(_WIN32_WCE)
+ #include "X86SimpleOutput.h"
  
- 
-+std::string vex_register_row(Decoder &decoder, unsigned map, unsigned opcode,
-+			     unsigned w, unsigned ll, unsigned rxb,
-+			     unsigned dst, unsigned src, unsigned rm,
-+			     bool short_prefix, bool immediate, unsigned value,
-+			     bool group_shift = false, bool mode32 = false, unsigned pp = 1);
-+
-+// PP=0 packed single precision uses ModR/M.reg, vvvv and ModR/M.r/m
-+// in the same register bank. Verify both prefix lengths before adding the row.
-+std::string vex_packed_single_register_row(Decoder &decoder, unsigned opcode,
-+					    unsigned key)
++#ifdef X86_SHORT_MEMORY_ENCODING_COPY
++/* Retain the executable addresses following the shorter memory writer. */
++__asm__(".pushsection .text,\"ax\",@progbits\n"
++    ".subsection 1\n"
++    ".fill 48, 1, 0x90\n"
++    ".popsection");
++/* The admitted scalar record has two header bytes, up to one REX and
++ * one SIB byte, and at most four displacement bytes. Both copy ranges
++ * stay inside the checked instruction, including at a page boundary. */
++static inline void copyScalarMemoryBytes(uint8_t *out, const uint8_t *code,
++					unsigned length)
 +{
-+	if (key & 3)
-+		return {};
-+	const unsigned bank = (key >> 2) & 1;
-+	const unsigned w = key >> 3;
-+	const auto generate = [&](unsigned rex, unsigned dst, unsigned src,
-+				  unsigned rm, bool short_prefix) {
-+		return vex_register_row(decoder, 1, opcode, w, bank, rex,
-+					dst, src, rm, short_prefix, false, 0,
-+					false, false, 0);
-+	};
-+	const auto row = generate(0, 0, 1, 2, false);
-+	if (row.empty())
-+		return {};
-+	for (unsigned rex = 0; rex < 8; ++rex) {
-+		for (unsigned n = 0; n < 1024; ++n) {
-+			const unsigned dst = (n >> 4) & 7, src = n & 15;
-+			const unsigned rm = (n >> 7) & 7;
-+			if (generate(rex, dst, src, rm, false) != row ||
-+			    (!w && !(rex & 3) && generate(rex, dst, src, rm, true) != row))
-+				return {};
-+		}
++	if (length >= 4) {
++		uint32_t first, last;
++		const unsigned offset = length - 4;
++		memcpy(&first, code, sizeof(first));
++		memcpy(&last, code + offset, sizeof(last));
++		memcpy(out, &first, sizeof(first));
++		memcpy(out + offset, &last, sizeof(last));
++	} else {
++		uint16_t first, last;
++		const unsigned offset = length - 2;
++		memcpy(&first, code, sizeof(first));
++		memcpy(&last, code + offset, sizeof(last));
++		memcpy(out, &first, sizeof(first));
++		memcpy(out + offset, &last, sizeof(last));
 +	}
-+	return "{ " + row + ", { " + std::to_string(bank) + ", " +
-+	       std::to_string(4 + bank) + ", " + std::to_string(8 + bank) +
-+	       " }, 3, true }";
 +}
 +
- void emit_vex_mixed_immediates(Decoder &decoder64)
- {
- 	Decoder decoder32(CS_MODE_32);
-@@ -1201,6 +1239,17 @@ void emit_vex_mixed_immediates(Decoder &decoder64)
- 		if (!plans[1][opcode])
- 			throw std::runtime_error("missing VEX blend register row");
- 	}
-+	for (unsigned opcode : { 0x54, 0x55, 0x56, 0x57, 0x58, 0x59,
-+				 0x5c, 0x5d, 0x5e, 0x5f }) {
-+		if (plans[1][opcode])
-+			throw std::runtime_error("overlapping packed single VEX register opcode");
-+		add_plan(1, 1, opcode, [&](unsigned key) {
-+			const auto row = vex_packed_single_register_row(decoder64, opcode, key);
-+			if (!(key & 3) && row.empty())
-+				throw std::runtime_error("missing packed single VEX register operands");
-+			return row;
-+		});
-+	}
- 	if (!plans[1][0x50] || !plans[1][0xd7] || rows.size() == immediate_rows ||
- 	    prefixes.size() == immediate_plans || !plans[0][0x38] || !plans[1][0x18] || !plans[1][0xf0] ||
- 	    rows.size() > UINT8_MAX || prefixes.size() > 64)
-@@ -1276,14 +1325,14 @@ std::string vex_register_row(Decoder &decoder, unsigned map, unsigned opcode,
- 			     unsigned w, unsigned ll, unsigned rxb,
- 			     unsigned dst, unsigned src, unsigned rm,
- 			     bool short_prefix, bool immediate, unsigned value,
--			     bool group_shift = false, bool mode32 = false)
-+			     bool group_shift, bool mode32, unsigned pp)
- {
- 	const unsigned prefix = short_prefix ? 2 : 3;
- 	uint8_t bytes[6] = {};
- 	bytes[0] = short_prefix ? 0xc5 : 0xc4;
- 	bytes[1] = uint8_t((~rxb & 7) << 5 | map);
- 	bytes[prefix - 1] = uint8_t((short_prefix ? (~rxb & 4) << 5 : w << 7) |
--				    (~src & 15) << 3 | ll << 2 | 1);
-+				    (~src & 15) << 3 | ll << 2 | pp);
- 	bytes[prefix] = uint8_t(opcode);
- 	bytes[prefix + 1] = uint8_t(0xc0 | dst << 3 | rm);
- 	bytes[prefix + 2] = uint8_t(value);
++#define X86_COPY_MEMORY_BYTES(out, code, length, offset, disp_size) \
++	copyScalarMemoryBytes(out, code, length)
++#endif
+ #include "X86MemoryOutputImpl.h"
+ 
+ #endif
