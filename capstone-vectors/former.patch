@@ -1,0 +1,34 @@
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 82d9ef3bf686a56cfab84ad81220fabf96c66a9f..077023ddbc40d9248812caa816b0a490834314dc 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -49,6 +49,11 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *insn_size)
+ #endif
+ {
++#if defined(X86_I386_MODRM_PLANS) && defined(CAPSTONE_X86_ATT_PRIVATE_RECORDS)
++	/* The caller retains the dedicated miss dispatch for other printers. */
++	if (handle->printer != X86_Intel_printInst)
++		return false;
++#endif
+ #ifdef X86_FIXED_OUTPUT
+ 	const bool wide = X86_FIXED_WIDE;
+ #else
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index a2f3d8525f9c2ca46b6b81fada8f9fe9440d05cd..c965afef9e4c23527628c26470aa1dbca7544077 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -6,6 +6,13 @@
+ #if defined(__ELF__) && defined(__clang__)
+ #pragma clang section text=".cs_x86_i386_text" rodata=".cs_x86_i386_rodata"
+ #endif
++#if defined(X86_I386_MODRM_PLANS) && defined(CAPSTONE_X86_ATT_PRIVATE_RECORDS)
++/* Keep the following architecture entries at their established offsets. */
++__asm__(".pushsection .cs_x86_i386_text,\"ax\",@progbits\n"
++    ".subsection 1\n"
++    ".fill 32, 1, 0x90\n"
++    ".popsection");
++#endif
+ #include "../../cs_priv.h"
+ #include "X86ScanAdapter.h"
+ #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
