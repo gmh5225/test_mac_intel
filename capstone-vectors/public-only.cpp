@@ -27,9 +27,9 @@ int main(int argc, char **argv) {
   std::ifstream input(argv[2], std::ios::binary);
   std::vector<uint8_t> text(std::istreambuf_iterator<char>(input), {});
   csh handle = 0;
-  if (!input || text.empty() || output > 2 || repeats == 0 ||
+  if (!input || text.empty() || output > 3 || repeats == 0 ||
       cs_open(arch, mode, &handle) != CS_ERR_OK ||
-      cs_option(handle, CS_OPT_DETAIL, output == 2 ? CS_OPT_ON : CS_OPT_OFF) != CS_ERR_OK ||
+      cs_option(handle, CS_OPT_DETAIL, output >= 2 ? CS_OPT_ON : CS_OPT_OFF) != CS_ERR_OK ||
       cs_option(handle, CS_OPT_TEXT, output ? CS_OPT_ON : CS_OPT_OFF) != CS_ERR_OK) return 3;
   cs_insn *insn = cs_malloc(handle);
   if (!insn) return 4;
@@ -64,8 +64,8 @@ int main(int argc, char **argv) {
         } else if (err != CS_ERR_OK) return 5;
         for (unsigned i=0; i<nr; ++i) value += reads[i];
         for (unsigned i=0; i<nw; ++i) value += writes[i];
-        value += insn->detail->groups_count;
       }
+      if (output >= 2) value += insn->detail->groups_count;
     }
   }
   const uint64_t cpu_ns = uint64_t(std::clock()-cpu) * 1000000000ull / CLOCKS_PER_SEC;
