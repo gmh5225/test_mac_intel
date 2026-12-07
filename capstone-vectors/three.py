@@ -1,140 +1,99 @@
+from collections import Counter
+from elftools.elf.elffile import ELFFile
 from pathlib import Path
 import hashlib
+import io
 import json
 import math
 import platform
 import random
-import shutil
 import statistics
 import subprocess as sp
 
-from call_cost import cost, measured_source
-
-
-def timing(programs, mode, blob, index, bits, domain, blocks, seed):
-    def run(engine, reps):
-        argv = [programs[engine], engine, str(mode), str(reps), blob, index, bits]
-        row = list(map(int, sp.check_output(argv, text=True).split()))
-        assert row[2:4] == [x * reps for x in domain[:2]], row
-        assert row[0] > 0 and row[1] > 0
-        if reps == 1:
-            assert row[4] == domain[2], row
-        return row
-
-    engines = tuple(programs)
-    reps = {}
-    reference = {}
-    for engine in engines:
-        cal = min(run(engine, 1)[0] for _ in range(3))
-        reps[engine] = max(1, min(4096, math.ceil(16_000_000 / cal)))
-        reference[engine] = run(engine, reps[engine])[2:]
-
-    rng = random.Random(seed)
-    first = list(engines) * (blocks // len(engines))
-    rng.shuffle(first)
-    rows = []
-    for lead in first:
-        row = {}
-        for engine in (lead, *(v for v in engines if v != lead)):
-            sample = run(engine, reps[engine])
-            assert sample[2:] == reference[engine], sample
-            row[engine] = [v / (reps[engine] * domain[0]) for v in sample[:2]]
-        rows.append(row)
-    capstone = engines[0]
-    return {
-        'reps': reps,
-        'blocks': rows,
-        'median_ns_per_record': {
-            engine: [statistics.median(row[engine][column] for row in rows) for column in (0, 1)]
-            for engine in engines
-        },
-        'iced_over_capstone': [
-            statistics.median(row['iced'][column] / row[capstone][column] for row in rows)
-            for column in (0, 1)
-        ],
-    }
+from call_cost import cost
+from profile_corpus import deb_binary
 
 
 def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
-    assert platform.machine() == 'x86_64'
-
-    def run(*args, **kwargs):
-        sp.run(args, check=True, **kwargs)
-
     def get(*args):
         return sp.check_output(args, text=True).strip()
 
-    run('cmake', '--build', build, '--parallel', '4', '--target', 'capstone_x86_printer_access')
+    def run(*args):
+        sp.run(args, check=True)
+
+    sha = lambda b: hashlib.sha256(b).hexdigest()
+    rd = lambda f: json.loads(f.read_bytes())
+    run('cmake', '--build', build, '--target', 'capstone_x86_printer_access', '--parallel', '4')
     helper, = build.rglob('libcapstone_x86_printer_access.a')
-    helpers = [helper, '-Wl,--wrap=X86_get_op_access', '-Wl,--wrap=X86_option',
-               '-Wl,--wrap=X86_postprinter', '-Wl,--wrap=X86_scanNativeBatch',
-               '-Wl,-T,' + str(base / 'arch/X86/X86PrinterAccess.ld')]
+    isa = platform.machine()
+    arm = isa == 'aarch64'
+    linker = 'X86PrinterAccessAArch64.ld' if arm else 'X86PrinterAccess.ld'
+    extras = [helper, '-Wl,--wrap=X86_get_op_access', '-Wl,--wrap=X86_option', '-Wl,--wrap=X86_postprinter',
+              '-Wl,-T,' + str(base / 'arch/X86' / linker)]
+    extras.append('-Wl,--wrap=X86_decodeI386Full' if arm else '-Wl,--wrap=X86_scanNativeBatch')
+    source = (r / 'foreign-cost.cpp').read_bytes()
+    exe = w / 'foreign-cost'
+    run('clang++', '-std=c++17', '-O3', '-DNDEBUG', '-I', base / 'include',
+        r / 'foreign-cost.cpp', lib, *extras, *flags, '-o', exe)
+    save('profile-program', dict(binary=sha(exe.read_bytes()), source=sha(source), isa=isa,
+                                 capstone=m['base_commit'], compiler=get('clang', '--version')))
     save('cpu', json.loads(get('lscpu', '--json')))
-    save('tested-source', dict(commit=m['base_commit'], iced=m['iced_revision']))
+    inputs = {}
+    refs = rd(r / 'previous-inputs.json')
+    checks = rd(r / 'arm-inputs.json')
+    for spec in rd(r / 'training.json'):
+        arch = spec['arch']
+        deb = w / (arch + '.deb')
+        run('curl', '-fsSL', '--retry', '4', '--retry-all-errors', '--max-time', '160', spec['url'], '-o', deb)
+        assert sha(deb.read_bytes()) == spec['package_sha256'] == refs[arch]['package']
+        for tool in ('ls', 'cat'):
+            binary = deb_binary(deb, tool)
+            section = ELFFile(io.BytesIO(binary)).get_section_by_name('.text')
+            text, ip = section.data(), section['sh_addr']
+            if tool == 'ls':
+                assert sha(binary) == refs[arch]['binary'] and sha(text) == refs[arch]['text']
+            if arch == 'arm':
+                assert sha(binary) == checks[tool]['binary'] and sha(text) == checks[tool]['text']
+            name = arch + '-' + tool
+            blob = w / (name + '.text')
+            blob.write_bytes(text)
+            inputs[name] = ('aarch64' if arch == 'arm64' else arch, blob, str(ip), sha(text), sha(binary))
+        deb.unlink()
+    save('inputs', {n: dict(isa=a, address=ip, text=t, binary=b) for n, (a, _, ip, t, b) in inputs.items()})
 
-    gas_work = w / 'gas-profile'
-    gas_work.mkdir()
-    ice = r.parent / 'iced-source'
-    cargo = (r / 'Cargo.toml').read_text().replace('ICED_ROOT', str(ice)).replace('"intel"', '"gas"')
-    (gas_work / 'Cargo.toml').write_text(cargo)
-    source = (r / 'iced.rs').read_text().replace('IntelFormatter', 'GasFormatter')
-    (gas_work / 'iced.rs').write_text(source + (r / 'gas-smoke.rs').read_text())
-    shutil.copyfile(r / 'Cargo.lock', gas_work / 'Cargo.lock')
-    run('cargo', 'build', '--locked', '--release', cwd=gas_work)
-    gas = gas_work / 'target/release/libiced_compare.a'
-    native = w / 'capstone-profile'
-    iced = w / 'iced-profile'
-    census = w / 'scalar-census'
-    common = ('clang++', '-std=c++17', '-O3', '-DNDEBUG')
-    run(*common, '-I', base, '-I', base / 'include', measured_source(r, w, 'att-driver.cpp'),
-        lib, *helpers, *flags, '-o', native)
-    run(*common, measured_source(r, w, 'gas-only.cpp'), gas, *flags, '-o', iced)
-    run(*common, '-I', base / 'include', r / 'scalar-census.cpp', lib, *flags, '-o', census)
-    save('programs', {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in (native, iced, census)})
+    report = {}
+    for name, (arch, blob, ip, _, _) in inputs.items():
+        modes = (0, 1, 3, 2)
+        info = report[name] = {}
+        for mode in modes:
+            argv = [exe, arch, blob, str(mode), '1', ip]
+            row = cost(w, argv)
+            row['functions'] = row['functions'][:35]
+            info[mode] = dict(ir=row)
+        domain, = {tuple(row['ir']['domain']) for row in info.values()}
+        assert domain[0] > 0
 
-    result = {}
-    for sample in ('putty-complete', 'libmvec-amd64', 'openssl-expanded'):
-        _, blob, original_index, bits = cases[sample + '/0']
-        assert bits == '64'
-        stem = w / (sample + '-family')
-        sizes = {}
-        for row in get(census, blob, original_index, stem).splitlines():
-            name, count, ranges, byte_count = row.split()
-            sizes[name] = dict(records=int(count), ranges=int(ranges), bytes=int(byte_count))
-        full_lines = original_index.read_text().splitlines()
-        assert sum(v['bytes'] for v in sizes.values()) == sum(int(line.split()[1]) for line in full_lines)
-        valid = sum(v['records'] for name, v in sizes.items() if name != 'invalid')
-        sample_result = result[sample] = {'counts': sizes, 'profiles': {}}
-        for name in ('whole', 'relative', 'stack-control', 'stack-registers', 'legacy-memory',
-                     'legacy-other', 'vex-evex'):
-            if name == 'whole':
-                index = original_index
-                expected = [valid, sizes['invalid']['records']]
-            else:
-                if not sizes[name]['records']:
-                    continue
-                index = Path(str(stem) + '.' + name + '.tsv')
-                assert len(index.read_text().splitlines()) == sizes[name]['ranges']
-                expected = [sizes[name]['records'], 0]
-            sample_result['profiles'][name] = {}
-            modes = (1, 2, 4) if name in ('whole', 'relative', 'stack-control', 'stack-registers') else (1, 2)
-            for mode in modes:
-                detail = {}
-                for engine, exe in (('private', native), ('iced', iced)):
-                    row = cost(w, [exe, engine, str(mode), '1', blob, index, bits])
-                    row['functions'] = row['functions'][:36]
-                    detail[engine] = row
-                domain = detail['private']['domain']
-                assert domain[:2] == expected and domain == detail['iced']['domain'], (sample, name, mode, detail)
-                record = {'callgrind': detail}
-                if mode != 4:
-                    record['paired'] = timing({'private': native, 'iced': iced}, mode, blob, index, bits,
-                                              domain, blocks=12, seed=795100 + len(name) + mode)
-                if name == 'whole' and mode != 4:
-                    public = cost(w, [native, 'capstone', str(mode), '1', blob, index, bits])
-                    public['functions'] = public['functions'][:36]
-                    assert public['domain'] == domain and public['output'] == detail['private']['output']
-                    record['public'] = public
-                sample_result['profiles'][name][mode] = record
-                save('profile-results', result)
-    save('complete', dict(complete=True, samples=len(result)))
+        def score(mode, repetitions):
+            argv = (exe, arch, blob, str(mode), str(repetitions), ip)
+            row = list(map(int, get(*argv).split()))
+            assert row[2:4] == [n * repetitions for n in domain[:2]]
+            return row
+
+        reps = {mode: max(1, math.ceil(12_000_000 / min(score(mode, 1)[0] for _ in range(3)))) for mode in modes}
+        expected = {mode: score(mode, reps[mode])[2:] for mode in modes}
+        dist = {mode: [] for mode in modes}
+        mix = list(modes)
+        rng = random.Random(name)
+        for _ in range(15):
+            rng.shuffle(mix)
+            for mode in mix:
+                row = score(mode, reps[mode])
+                assert row[2:] == expected[mode]
+                dist[mode].append([ns / row[2] for ns in row[:2]])
+        for mode in modes:
+            info[mode]['cpu_wall_ns_per_record'] = [statistics.median(row[clock] for row in dist[mode])
+                                                    for clock in (0, 1)]
+        save('foreign-cost', report)
+    counts = Counter(d[0] for d in inputs.values())
+    assert len(report) == 10 and len(counts) == 5 and set(counts.values()) == {2}
+    save('complete', dict(complete=True, samples=len(report), isa=isa, capstone=m['base_commit']))

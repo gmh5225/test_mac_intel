@@ -1,7 +1,7 @@
-name: Profile released Capstone AT&T scalar branches, stack operations and memory on real AMD64 workloads
+name: Profile real ARM, MIPS, PowerPC and RISC-V formatting and details on x86 and ARM hosts
 on:
   push:
-    branches: [codex/amd64-scalar-census]
+    branches: [codex/native-foreign-detail-profile]
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,7 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04, cc: clang, replica: 4 }
+          - { host: ubuntu-24.04-arm, cc: clang, replica: 4 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: amd64-scalar-census-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-foreign-detail-profile-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
