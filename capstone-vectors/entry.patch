@@ -1,110 +1,100 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
+diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
+index ab9b660c341947990f9c5204e12618e8d5acf6c7..e29dd12033ab93b2e74e9015e08d247ad877ffd7 100644
+--- a/arch/X86/X86PrinterAccess.c
++++ b/arch/X86/X86PrinterAccess.c
+@@ -821,6 +821,9 @@ static const struct X86ATTAluPlan {
+ 	{ X86_INS_XOR, X86_XOR32ri8, "xorl" },
+ 	{ X86_INS_CMP, X86_CMP32ri8, "cmpl" },
+ 	{ X86_INS_TEST, X86_TEST32rr, "test" },
++#ifdef __x86_64__
++	{ X86_INS_ADD, X86_ADD32rr, "addl" },
++#endif
  };
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST
+@@ -837,18 +840,23 @@ bool X86_decodeATT32Alu(cs_struct *handle, const uint8_t *code, size_t size,
+ 
+ 	const unsigned lead = code[0], modrm = code[1];
+ 	const bool test = lead == 0x85;
+-	if (modrm < 0xc0 || (!test && size < 3))
++#ifdef __x86_64__
++	const bool reg_input = test || lead == 0x01;
++#else
++	const bool reg_input = test;
++#endif
++	if (modrm < 0xc0 || (!reg_input && size < 3))
+ 		goto fallback;
+ 	const unsigned ext = (modrm >> 3) & 7;
+ 	const unsigned rm = modrm & 7;
+-	const struct X86ATTAluPlan *plan = &att_alu_plans[test ? 8 : ext];
++	const struct X86ATTAluPlan *plan = &att_alu_plans[reg_input ? (test ? 8 : 9) : ext];
+ 	const bool logical = ext == 1 || ext == 4 || ext == 6;
+-	const int32_t immediate = test ? 0 : (int8_t)code[2];
++	const int32_t immediate = reg_input ? 0 : (int8_t)code[2];
+ 
+ 	insn->id = plan->id;
+-	*length = insn->size = test ? 2 : 3;
++	*length = insn->size = reg_input ? 2 : 3;
+ 	memcpy(insn->bytes, code, 2);
+-	if (!test)
++	if (!reg_input)
+ 		insn->bytes[2] = code[2];
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, plan->mnemonic, sizeof(plan->mnemonic));
+@@ -857,7 +865,7 @@ bool X86_decodeATT32Alu(cs_struct *handle, const uint8_t *code, size_t size,
+ 
  	memset(insn->op_str, 0, sizeof(insn->op_str));
  	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
+-	if (test) {
++	if (reg_input) {
+ 		out = write_register(out, 16 + ext);
+ 	} else {
+ 		*out++ = '$';
+@@ -880,13 +888,13 @@ bool X86_decodeATT32Alu(cs_struct *handle, const uint8_t *code, size_t size,
+ 			x86->op_count = 2;
+ 			detail->regs_write[0] = X86_REG_EFLAGS;
+ 			detail->regs_write_count = 1;
+-			if (!test && (ext == 2 || ext == 3)) {
++			if (!reg_input && (ext == 2 || ext == 3)) {
+ 				detail->regs_read[0] = X86_REG_EFLAGS;
+ 				detail->regs_read_count = 1;
+ 			}
+ 			cs_x86_op *first = &x86->operands[0];
+ 			first->size = 4;
+-			if (test) {
++			if (reg_input) {
+ 				first->type = X86_OP_REG;
+ 				first->reg = att_registers[16 + ext].reg;
+ 				first->access = row->access[1] & CS_AC_READ;
+@@ -1055,7 +1063,11 @@ bool X86_decodeATT32Scalar(cs_struct *handle, const uint8_t *code, size_t size,
+ 				handle, code, size, insn, length, request);
  		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ #endif
+-		if (lead == 0x83 || lead == 0x85) {
++		if (lead == 0x83 || lead == 0x85
++#ifdef __x86_64__
++		    || lead == 0x01
++#endif
++		) {
+ 			__attribute__((musttail)) return X86_decodeATT32Alu(
+ 				handle, code, size, insn, length, request);
  		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 84ab2c8b4faa0a41a7c0db997d5d85076cada0e1..5e96ba7de16ef6b739d58f21df22e85f63660a2b 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -350,8 +350,12 @@ decodeOtherPrinter32(cs_struct *handle, const uint8_t *code, size_t size,
+ 		     cs_insn *insn, uint16_t *length, bool batch)
+ {
+ 	const unsigned opcode = code[0];
+-	if (handle->syntax == CS_OPT_SYNTAX_ATT && (opcode & 0xf0) == 0x80 &&
+-	    X86_decodeATT32Scalar)
++	if (handle->syntax == CS_OPT_SYNTAX_ATT &&
++	    ((opcode & 0xf0) == 0x80
++#ifdef __x86_64__
++	     || opcode == 0x01
++#endif
++	    ) && X86_decodeATT32Scalar)
+ 		return X86_decodeATT32Scalar(handle, code, size, insn, length, batch);
+ 	if (handle->syntax == CS_OPT_SYNTAX_ATT && X86_decodeATT32Record &&
+ 	    (opcode - 0x50 < 16 || opcode == 0x90 || opcode == 0xcc ||
