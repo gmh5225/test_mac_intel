@@ -1,6 +1,6 @@
 {
-  "checkout_commit": "ff05f0359f9a113cd18396e65326ac53dea9c55c",
-  "checkout_tree": "f71033b7e2dfa8a53125277f418257eb9f619cbb",
+  "checkout_commit": "da5847208dff826e11af75fde599db527c0f274a",
+  "checkout_tree": "da41a515413fd72a46f3ddde707b64465283fc4e",
   "iced_revision": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
   "samples": {
     "putty-32-0.85": "whole-text",
@@ -261,17 +261,20 @@
       "excluded_incompatible_extents": []
     }
   },
-  "neverd": "d74ad4246f54cca476bade39d55a03c97b4fff4a",
+  "neverd": "10718716db691f1956a844c75e199305bb71b54a",
   "drivers": {
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf",
     "i386-sse.cpp": "12129db609a42782ead3ac09e590b6ee40ef44f795ecdd1e1dbd4ef4a7625298",
-    "three.py": "47ad66ce9e39ffe2248baafb360c25a542a5505cad45ff2ef2557de5c9ba5820",
-    "bridge.c": "d22ac0d905a598b90eb71fd961a4f4a96d94cdff33aad9b2a6bacb4e7720f51d"
+    "three.py": "58de777eb3b40b70988bdd22b84feab649f1a5162af1d09561d92fa50570d6e7",
+    "bridge.c": "7ff74e97eb00922b5d6abe2b6ed4f33c3682ffead860625e9f2b53359b930e31",
+    "intel.cpp": "1659e90d19f36adffac8fdb2f8f2725899fb68d0d9a250685578cd8d649cb24b",
+    "guard-intel.h": "dc6b19e0f42af86c80495ea1a2bec008ac35f2a26a775d3edb6c0dcf3d4f7310",
+    "public-records.cpp": "38edb41d06ab2f6b23ac55f829ac3b52772a0f6b2a8eed636de721e73448b584"
   },
   "criteria": "Compare unchanged fixed iterator members with the i386-only uncommon escaped-register writer, then the previously measured two-mode writer, over the R6910 scalar, SIMD, AT&T and PE32 panel.",
   "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
-  "base_commit": "ff05f0359f9a113cd18396e65326ac53dea9c55c",
+  "base_commit": "da5847208dff826e11af75fde599db527c0f274a",
   "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
