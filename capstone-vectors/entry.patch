@@ -1,100 +1,221 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
+index 9e65e887e5303de1dd53442f1692f362ad5a779a..1dc95f96972cc07f95a3bda384a6d3990cb4f5fc 100644
+--- a/arch/X86/X86Intel64ScalarMiss.c
++++ b/arch/X86/X86Intel64ScalarMiss.c
+@@ -30,6 +30,10 @@ static const struct X86SimpleOutput test64_byte_memory = {
+ 	.ops = { { 0, 1, CS_AC_READ }, { 0, 1, 0 } },
+ };
  
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
++static CS_PRESERVE_MOST __attribute__((noinline)) bool
++decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
++			 cs_insn *insn, uint16_t *length, cs_record_request request);
 +
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
- #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+ /* The established fixed and vector records already declined this instruction. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -51,6 +55,153 @@ X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    writeEscapedGpr64Miss(handle, code, size, insn, length))
+ 			return true;
+ 	}
++	__attribute__((musttail)) return decodeIntel64RegisterMiss(
++		handle, code, size, insn, length, request);
++}
++
++#pragma clang section text = ".cs_x86_scalar64_register_miss_text" rodata = ".cs_x86_scalar64_register_miss_rodata"
++
++#include "X86VectorRegisterWriter.h"
++
++static inline __attribute__((always_inline)) void
++writeDirectRegisterDetail64(cs_detail *detail, const struct X86SimpleOutput *row,
++			    uint8_t opcode, uint8_t rex, uint8_t modrm,
++			    uint16_t first, uint16_t second)
++{
++	enum { extent = offsetof(cs_detail, x86) + sizeof(cs_x86), chunk = 64 };
++	char *bytes = (char *)detail;
++	/* Keep the bounded clears inline through code generation. */
++#pragma clang loop unroll(full)
++	for (unsigned i = 0; i < extent / chunk; ++i) {
++		__builtin_memset_inline(bytes + i * chunk, 0, chunk);
++		__asm__ volatile("" : : : "memory");
++	}
++	__builtin_memset_inline(bytes + extent / chunk * chunk, 0, extent % chunk);
++	X86_fillSimpleDetail(detail, row, opcode, rex, modrm, first, second);
++}
++
++#define INC_DEC_FLAGS (X86_EFLAGS_MODIFY_AF | X86_EFLAGS_MODIFY_OF | \
++		       X86_EFLAGS_MODIFY_PF | X86_EFLAGS_MODIFY_SF | X86_EFLAGS_MODIFY_ZF)
++#define INC_DEC_ROW(instruction, name) { \
++	.id = instruction, .mnemonic = name, .flags = INC_DEC_FLAGS, \
++	.writes = { X86_REG_EFLAGS }, .write_count = 1, .operand_count = 1, \
++	.address_size = 8, .modrm_offset = 1, \
++	.ops = { { 0, 4, CS_AC_READ | CS_AC_WRITE } }, \
++}
++static const struct X86SimpleOutput inc_dec_register[] = {
++	INC_DEC_ROW(X86_INS_INC, "inc"), INC_DEC_ROW(X86_INS_DEC, "dec"),
 +};
-+#endif
++#undef INC_DEC_ROW
++#undef INC_DEC_FLAGS
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
++/* The caller admitted FF /0 or /1 with a register-direct ModR/M. */
++static inline __attribute__((always_inline)) bool writeIncDecRegister64(const uint8_t *code, cs_insn *insn,
++				  uint16_t *length, bool has_rex, uint8_t modrm)
++{
++	const uint8_t rex = has_rex ? code[0] : 0;
++	const unsigned wide = (rex & 8) != 0;
++	const struct X86SimpleRegister *reg =
++		&x86_simple_registers[2 + wide][((rex & 1) << 3) | (modrm & 7)];
++	const struct X86SimpleOutput *row = &inc_dec_register[(modrm >> 3) & 1];
++	*length = insn->size = (uint16_t)(2 + has_rex);
++	insn->id = row->id;
++	memcpy(insn->bytes, code, 2);
++	if (has_rex)
++		insn->bytes[2] = modrm;
++	__builtin_memset_inline(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	__builtin_memset_inline(insn->op_str, 0, sizeof(insn->op_str));
++	memcpy(insn->op_str, reg->name, sizeof(reg->name));
++	if (insn->detail) {
++		writeDirectRegisterDetail64(insn->detail, row, 0xff, rex, modrm, reg->reg, 0);
++		insn->detail->x86.encoding.modrm_offset = (uint8_t)(1 + has_rex);
++		insn->detail->x86.operands[0].size = (uint8_t)(4 << wide);
++	}
++	return true;
++}
 +
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
++#define MOVE_GPR_XMM_ROW(instruction, spelling, out, in) { \
++	.id = instruction, .mnemonic = spelling, .groups = { X86_GRP_SSE2 }, \
++	.group_count = 1, .operand_count = 2, .address_size = 8, \
++	.ops = { { 0, out, CS_AC_WRITE }, { 0, in, CS_AC_READ } }, \
++}
++static const struct X86SimpleOutput move_gpr_xmm[2][2] = {
++	{ MOVE_GPR_XMM_ROW(X86_INS_MOVD, "movd", 16, 4),
++	  MOVE_GPR_XMM_ROW(X86_INS_MOVD, "movd", 4, 16) },
++	{ MOVE_GPR_XMM_ROW(X86_INS_MOVQ, "movq", 16, 8),
++	  MOVE_GPR_XMM_ROW(X86_INS_MOVQ, "movq", 8, 16) },
++};
++#undef MOVE_GPR_XMM_ROW
++
++/* The caller admitted 66 [REX] 0F 6E or 7E with register addressing. */
++static inline __attribute__((always_inline)) bool writeXmmGprRegister64(const uint8_t *code, cs_insn *insn,
++				  uint16_t *length, uint8_t rex, uint8_t opcode,
++				  uint8_t modrm, unsigned size)
++{
++	const bool store = opcode == 0x7e;
++	const unsigned wide = (rex & 8) != 0;
++	const unsigned xmm = ((modrm >> 3) & 7) | ((rex & 4) << 1);
++	const struct X86SimpleRegister *gpr =
++		&x86_simple_registers[2 + wide][((rex & 1) << 3) | (modrm & 7)];
++	const struct X86SimpleOutput *row = &move_gpr_xmm[wide][store];
++	*length = insn->size = (uint16_t)size;
++	insn->id = row->id;
++	memcpy(insn->bytes, code, 4);
++	if (rex)
++		insn->bytes[4] = modrm;
++	__builtin_memset_inline(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	__builtin_memset_inline(insn->op_str, 0, sizeof(insn->op_str));
++	char *out = insn->op_str;
++	if (store) {
++		memcpy(out, gpr->name, sizeof(gpr->name));
++		out += gpr->length;
++	} else {
++		out = writeVectorRegister(out, 0, xmm);
++	}
++	memcpy(out, ", ", 2);
++	if (store)
++		writeVectorRegister(out + 2, 0, xmm);
++	else
++		memcpy(out + 2, gpr->name, sizeof(gpr->name));
++	if (insn->detail) {
++		const uint16_t vector = (uint16_t)(X86_REG_XMM0 + xmm);
++		writeDirectRegisterDetail64(insn->detail, row, 0x0f, rex, modrm,
++				      store ? gpr->reg : vector,
++				      store ? vector : gpr->reg);
++		cs_x86 *x86 = &insn->detail->x86;
++		x86->prefix[2] = 0x66;
++		x86->opcode[1] = opcode;
++		x86->encoding.modrm_offset = (uint8_t)(size - 1);
++	}
++	return true;
++}
++
++static CS_PRESERVE_MOST __attribute__((noinline)) bool
++decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
++			 cs_insn *insn, uint16_t *length, cs_record_request request)
++{
++	if (!request && size >= 2 && handle->mode == CS_MODE_64 &&
++	    (!insn->detail || (handle->detail_opt & CS_OPT_ON))) {
++		const unsigned lead = code[0];
++		const bool has_rex = (lead & 0xf0) == 0x40;
++		if (size >= 2u + has_rex && code[has_rex] == 0xff) {
++			const uint8_t modrm = code[1 + has_rex];
++			if ((modrm & 0xf0) == 0xc0 &&
++			    !X86_OUTPUT_UNSUPPORTED(handle, false))
++				return writeIncDecRegister64(code, insn, length,
++							     has_rex, modrm);
++		}
++		if (lead == 0x66 && size >= 4) {
++			const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
++			const unsigned end = 4 + (rex != 0);
++			if (size >= end && code[end - 3] == 0x0f &&
++			    (code[end - 2] & 0xef) == 0x6e && code[end - 1] >= 0xc0 &&
++			    !X86_OUTPUT_UNSUPPORTED(handle, false))
++				return writeXmmGprRegister64(code, insn, length, rex,
++						code[end - 2], code[end - 1], end);
++		}
++	}
+ 	__attribute__((musttail)) return cs_decode_full_insn(
+ 		handle, code, size, insn, length, request);
+ }
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index 59e3a555167b696c6e70529b499f18fa2b16829c..dea660154981bd4ef3c4414f8a1cc8784f1d096d 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
+@@ -222,5 +222,10 @@ SECTIONS
    {
+     *(.cs_x86_common_displacement_text)
+   }
++  .cs_x86_scalar64_register_miss :
++  {
++    *(.cs_x86_scalar64_register_miss_text)
++    *(.cs_x86_scalar64_register_miss_rodata)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 468f48826c912315e9a803e1b04a5caa02a32d37..0b40648f0eb963f22f1e791627cc0a81e2547927 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -272,13 +272,15 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
+ #endif
+ }
+ 
+-static inline void X86_writeSimpleDetail(cs_detail *detail,
++#if defined(__GNUC__)
++__attribute__((always_inline))
++#endif
++static inline void X86_fillSimpleDetail(cs_detail *detail,
+ 					 const struct X86SimpleOutput *row,
+ 					 uint8_t opcode, uint8_t rex,
+ 					 uint8_t modrm, uint16_t first,
+ 					 uint16_t second)
+ {
+-	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+ 	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
+ 	memcpy(detail->regs_write, row->writes, sizeof(row->writes));
+ 	memcpy(detail->groups, row->groups, sizeof(row->groups));
+@@ -304,4 +306,14 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 	}
+ }
+ 
++static inline void X86_writeSimpleDetail(cs_detail *detail,
++					 const struct X86SimpleOutput *row,
++					 uint8_t opcode, uint8_t rex,
++					 uint8_t modrm, uint16_t first,
++					 uint16_t second)
++{
++	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++	X86_fillSimpleDetail(detail, row, opcode, rex, modrm, first, second);
++}
++
+ #endif
