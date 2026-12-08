@@ -72,9 +72,12 @@ static void record(Result &r, size_t offset, size_t length, bool ok) {
     ++r.rejected;
 }
 static void text_value(Result &r, const char *s) {
-  size_t n = 0;
-  n=std::strlen(s);
+#if defined(FIRST_BYTE)
+  r.values += static_cast<unsigned char>(*s);
+#else
+  const size_t n = std::strlen(s);
   r.values += n + (n ? static_cast<unsigned char>(s[n - 1]) : 0);
+#endif
 }
 
 template<auto Next>
@@ -100,6 +103,9 @@ static Result cs_span(const uint8_t *bytes,size_t count,csh handle,cs_insn *insn
       if (mode) {
         text_value(result, insn->mnemonic);
         text_value(result, insn->op_str);
+      }
+      if (mode == 3) {
+        asm volatile("" : : "r"(insn->detail) : "memory");
       }
       if (mode == 2 || mode == 4) {
         if (mode==2) {
