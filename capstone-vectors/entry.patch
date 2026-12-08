@@ -1,110 +1,314 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7725b87ddfd4121d08225868cf3c2d5b9a9c839f..1bd68387e91286c18ea769a26ef77b3e2489f347 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1478,8 +1478,11 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+             # The pure C gather writer requires no unwinding.
+             set_property(SOURCE arch/X86/X86GatherOutput64.c APPEND PROPERTY
+                 COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
++            set_property(SOURCE arch/X86/X86EvexFpMemory64.c APPEND PROPERTY
++                COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
+             target_sources(capstone PRIVATE
+-                "$<$<CONFIG:Release>:arch/X86/X86EvexFmaMemory64.c>")
++                "$<$<CONFIG:Release>:arch/X86/X86EvexFmaMemory64.c>"
++                "$<$<CONFIG:Release>:arch/X86/X86EvexFpMemory64.c>")
+             set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_EVEX_INT_BROADCAST>")
+             set_property(SOURCE arch/X86/X86EvexMemoryOutput.c APPEND PROPERTY
+diff --git a/arch/X86/X86EvexFmaMemory64.c b/arch/X86/X86EvexFmaMemory64.c
+index aaa1dc06ad1bfc473a5f04d96e9c73debba118f1..f275d1bb7c38adbaf8638ad6d325f27164c9b39d 100644
+--- a/arch/X86/X86EvexFmaMemory64.c
++++ b/arch/X86/X86EvexFmaMemory64.c
+@@ -3,12 +3,6 @@
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
+ #include "../../cs_priv.h"
+ 
+-/* The map dispatch removes 41 bytes from the established EVEX section.
+- * Leave that extent at the end so the following PE32 readers stay put. */
+-__asm__(".pushsection .cs_x86_evex_output,\"ax\",@progbits\n"
+-	".fill 41, 1, 0x90\n"
+-	".popsection");
+-
+ static inline __attribute__((always_inline)) char *
+ X86_writeDisplacement(char *out, int32_t displacement);
+ 
+diff --git a/arch/X86/X86EvexFpMemory64.c b/arch/X86/X86EvexFpMemory64.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..3a550ac0ce6a41ecc60129d0a0fed0502921aca7
+--- /dev/null
++++ b/arch/X86/X86EvexFpMemory64.c
+@@ -0,0 +1,48 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#pragma clang section text = ".cs_x86_amd64_evex_fp_memory_text" rodata = ".cs_x86_amd64_evex_fp_memory_rodata"
++#include "X86OutputOptions.h"
++#define X86_AMD64_PACKED_HEX
++#define X86_AMD64_OUTLINE_PACKED_HEX
++#define X86_AMD64_PACKED_VECTOR_REGISTER_NAME
++#include "X86SimpleOutput.h"
++#include "X86VectorRegisterWriter.h"
++#include "X86EvexAdmission.h"
++#define X86_VECTOR_MEMORY_EVEX
++#define X86_VECTOR_MEMORY_PACKED_FP
++#include "X86VectorMemoryOutput.h"
++#include "X86GenEvexPackedFpMemory64.inc"
++
++CAPSTONE_INTERNAL bool X86_writeEvexMemoryOutput(const uint8_t *code,
++	size_t size, cs_insn *insn, uint16_t *length,
++	const struct X86SimpleRegister *regs);
++
++/* The caller selected bare EVEX map 1 with a six-byte memory form. */
++CAPSTONE_INTERNAL bool
++X86_writePackedFpMemory64(const uint8_t *code, size_t size, cs_insn *insn,
++			    uint16_t *length, const struct X86SimpleRegister *regs)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
++	const unsigned p1 = code[2], pp = p1 & 3, w = p1 >> 7;
++	const unsigned mr = code[5], mod = mr >> 6, rm = mr & 7;
++	if (pp != w || X86_EVEX_PREFIX_REJECTS(code, size, pp) ||
++	    mod == 3 || rm == 4)
++		return X86_writeEvexMemoryOutput(code, size, insn, length, regs);
++
++	const bool rip = !mod && rm == 5;
++	const unsigned disp_size = mod == 2 || rip ? 4 : mod;
++	if (size < 6 + disp_size)
++		return false;
++	static const struct X86SimpleRegister rip_reg = { X86_REG_RIP, 3, "rip" };
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
++	const unsigned ll = code[3] >> 5;
++	const unsigned dst = ((mr >> 3) & 7) | ((rxb & 4) << 1) | (~(unsigned)code[1] & 16);
++	const unsigned src = ((~p1 >> 3) & 15) | ((~(unsigned)code[3] & 8) << 1);
++	const unsigned operation = code[4] == 0x5c ? 2 : code[4] & 1;
++	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + 6) :
++			     disp_size == 1 ? (int8_t)code[6] * (16 << ll) : 0;
++	const struct X86SimpleRegister *base = rip ? &rip_reg : &regs[rm | ((rxb & 1) << 3)];
++	return writeVectorMemory(code, insn, length, &evex_packed_fp_memory64[operation][w][ll],
++				 4, ll, 0x40 | (w << 3) | rxb, dst, src, base,
++				 disp_size, disp);
++}
+diff --git a/arch/X86/X86EvexMemoryOutput.c b/arch/X86/X86EvexMemoryOutput.c
+index 3399c275a32abb35f74f07a1fc928db48ecf0195..01e92b7e3e540d8d04553a135f7c04b9a141d261 100644
+--- a/arch/X86/X86EvexMemoryOutput.c
++++ b/arch/X86/X86EvexMemoryOutput.c
+@@ -27,7 +27,7 @@ X86_writeDisplacement(char *out, int32_t displacement) X86_EVEX_MEMORY_CODE;
+ /* Keep the next reader at its released address. */
+ __asm__(".pushsection .cs_x86_evex_output,\"ax\",@progbits\n"
+ 	".subsection 1\n"
+-	".fill 288, 1, 0x90\n"
++	".fill 285, 1, 0x90\n"
+ 	".popsection");
+ #endif
+ #ifdef X86_AMD64_PACKED_HEX
+@@ -44,6 +44,10 @@ CAPSTONE_INTERNAL const char x86_vector_register_digits[64]
+ #include "X86GenEvexMemoryOutput.inc"
+ #undef X86_EVEX_MEMORY_LINKAGE
+ #ifdef X86_AMD64_EVEX_FMA_MEMORY
++CAPSTONE_INTERNAL bool
++X86_writePackedFpMemory64(const uint8_t *code, size_t size, cs_insn *insn,
++			    uint16_t *length, const struct X86SimpleRegister *regs);
++
+ __attribute__((noinline))
+ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 			       uint16_t *insn_size,
+@@ -68,6 +72,10 @@ bool X86_writeEvexMemoryDispatch(const uint8_t *code, size_t size,
+ 		__attribute__((musttail)) return X86_writeEvexBroadcastPrechecked(
+ 			code, size, insn, insn_size, regs);
+ 	}
++	if ((code[1] & 15) == 1 &&
++	    ((code[4] & 0xfe) == 0x58 || code[4] == 0x5c))
++		__attribute__((musttail)) return X86_writePackedFpMemory64(
++			code, size, insn, insn_size, regs);
+ 	__attribute__((musttail)) return X86_writeEvexMemoryOutput(
+ 		code, size, insn, insn_size, regs);
+ #else
+diff --git a/arch/X86/X86GenEvexPackedFpMemory64.inc b/arch/X86/X86GenEvexPackedFpMemory64.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..8b4d8f121165e5ce5553a19dc09367897c384619
+--- /dev/null
++++ b/arch/X86/X86GenEvexPackedFpMemory64.inc
+@@ -0,0 +1,39 @@
++/* Generated by suite/synctools/x86_vector_output.cpp --evex-packed-fp-memory64. */
++static const struct VectorOutputRow evex_packed_fp_memory64[3][2][3] = {
++	{
++		{
++			{ X86_INS_VADDPS, "vaddps", 1, { 166, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++			{ X86_INS_VADDPS, "vaddps", 1, { 166, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++			{ X86_INS_VADDPS, "vaddps", 1, { 134, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++		},
++		{
++			{ X86_INS_VADDPD, "vaddpd", 1, { 166, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++			{ X86_INS_VADDPD, "vaddpd", 1, { 166, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++			{ X86_INS_VADDPD, "vaddpd", 1, { 134, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++		},
++	},
++	{
++		{
++			{ X86_INS_VMULPS, "vmulps", 1, { 166, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++			{ X86_INS_VMULPS, "vmulps", 1, { 166, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++			{ X86_INS_VMULPS, "vmulps", 1, { 134, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++		},
++		{
++			{ X86_INS_VMULPD, "vmulpd", 1, { 166, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++			{ X86_INS_VMULPD, "vmulpd", 1, { 166, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++			{ X86_INS_VMULPD, "vmulpd", 1, { 134, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++		},
++	},
++	{
++		{
++			{ X86_INS_VSUBPS, "vsubps", 1, { 166, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++			{ X86_INS_VSUBPS, "vsubps", 1, { 166, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++			{ X86_INS_VSUBPS, "vsubps", 1, { 134, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++		},
++		{
++			{ X86_INS_VSUBPD, "vsubpd", 1, { 166, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++			{ X86_INS_VSUBPD, "vsubpd", 1, { 166, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++			{ X86_INS_VSUBPD, "vsubpd", 1, { 134, 0, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++		},
++	},
++};
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 13e81c247f8ff41f342778a79424ccbe0ba289b0..e7a5a30924b81e181a90bff86383883a6eef420d 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -286,5 +286,10 @@ SECTIONS
+   {
+     *(.cs_x86_i386_vex_abs_text)
+   }
++  .cs_x86_amd64_evex_fp_memory :
++  {
++    *(.cs_x86_amd64_evex_fp_memory_text)
++    *(.cs_x86_amd64_evex_fp_memory_rodata)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86VectorMemoryOutput.h b/arch/X86/X86VectorMemoryOutput.h
+index 45fda45a31d2a3f56eaf5a24fcf7d3645759992e..733202f38e372b4d9b154df5d5889e6688d56504 100644
+--- a/arch/X86/X86VectorMemoryOutput.h
++++ b/arch/X86/X86VectorMemoryOutput.h
+@@ -66,6 +66,8 @@ static bool writeVectorMemory(
+ 	out =
+ #ifdef X86_VECTOR_MEMORY_INSERT
+ 		X86_writeCommonDisplacement(out + base->length, displacement);
++#elif defined(X86_VECTOR_MEMORY_PACKED_FP)
++		X86_writePaddedDisplacement(out + base->length, displacement);
+ #else
+ 		X86_writeDisplacement(out + base->length, displacement);
+ #endif
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index bc8ff381f82c282e529e5c3cbcc763b78ac5f545..29049053bf67a49777528b368c4bd24bed8e357d 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -2494,10 +2494,10 @@ void emit_att_evex_broadcast_memory(Decoder &decoder)
+ 	std::puts("};");
+ }
+ 
+-// Verify the unmasked, unbroadcast full-width FMA memory forms using the
++// Verify unmasked, unbroadcast full-width three-operand memory forms using the
+ // canonical decoder. The normal reader remains responsible for indexed forms.
+-std::string evex_fma_memory_row(Decoder &decoder, unsigned opcode, unsigned w,
+-				unsigned ll)
++std::string evex_three_memory_row(Decoder &decoder, unsigned opcode, unsigned w,
++				unsigned ll, unsigned map)
+ {
+ 	constexpr unsigned vector_banks[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
+ 	constexpr x86_reg gpr[] = {
+@@ -2526,22 +2526,22 @@ std::string evex_fma_memory_row(Decoder &decoder, unsigned opcode, unsigned w,
+ 					    int(int8_t(raw)) : 0;
+ 					const uint8_t high = raw == 0xff ? 0xff : 0;
+ 					uint8_t bytes[] = {
+-						0x62, uint8_t(0xf2 ^ (ext << 4)),
+-						uint8_t((w << 7) | ((~src & 15) << 3) | 5),
++						0x62, uint8_t((0xf0 | map) ^ (ext << 4)),
++						uint8_t((w << 7) | ((~src & 15) << 3) | 4 | (map == 1 ? w : 1)),
+ 						uint8_t((ll << 5) | ((~src & 16) >> 1)), uint8_t(opcode),
+ 						uint8_t((mod << 6) | ((dst & 7) << 3) | rm),
+ 						raw, high, high, high,
+ 					};
+ 					const unsigned id = decoder.decode(bytes, 6 + disp_size);
+ 					if (!id)
+-						throw std::runtime_error("missing full-width EVEX FMA memory form");
++						throw std::runtime_error("missing full-width EVEX three-operand memory form");
+ 					const auto &insn = *decoder.insn;
+ 					const auto &detail = *insn.detail;
+ 					const auto &x = detail.x86;
+ 					if (insn.illegal || insn.is_alias || insn.usesAliasDetails ||
+ 					    detail.regs_read_count || detail.regs_write_count ||
+ 					    detail.groups_count > 4 || x.op_count != 3)
+-						throw std::runtime_error("unexpected EVEX FMA metadata");
++						throw std::runtime_error("unexpected EVEX three-operand memory metadata");
+ 					cs_x86 expected{};
+ 					std::memcpy(expected.opcode, bytes, 4);
+ 					expected.rex = uint8_t(0x40 | (w << 3) | (ext >> 1));
+@@ -2585,12 +2585,12 @@ std::string evex_fma_memory_row(Decoder &decoder, unsigned opcode, unsigned w,
+ 					}
+ 					operands += ']';
+ 					if (std::memcmp(&expected, &x, sizeof(x)) || operands != insn.op_str)
+-						throw std::runtime_error("EVEX FMA memory record differs from the ordinary printer");
++						throw std::runtime_error("EVEX three-operand memory record differs from the ordinary printer");
+ 					const std::string entry = "{ " + decoder.symbol(id) + ", \"" +
+ 						insn.mnemonic + "\", " + std::to_string(detail.groups_count) +
+ 						", " + fields(groups) + ", " + fields(access) + ", 0 }";
+ 					if (!row.empty() && row != entry)
+-						throw std::runtime_error("inconsistent EVEX FMA register and memory metadata");
++						throw std::runtime_error("inconsistent EVEX three-operand memory metadata");
+ 					row = entry;
+ 				}
+ 			}
+@@ -2610,8 +2610,8 @@ void emit_evex_fma_memory64(Decoder &decoder)
+ 			for (unsigned w = 0; w < 2; ++w) {
+ 				std::puts("\t\t\t{");
+ 				for (unsigned ll = 0; ll < 3; ++ll) {
+-					const auto row = evex_fma_memory_row(decoder,
+-						0x98 + 16 * order + 2 * op, w, ll);
++					const auto row = evex_three_memory_row(decoder,
++						0x98 + 16 * order + 2 * op, w, ll, 2);
+ 					std::printf("\t\t\t\t%s,\n", row.c_str());
+ 				}
+ 				std::puts("\t\t\t},");
+@@ -2623,6 +2623,25 @@ void emit_evex_fma_memory64(Decoder &decoder)
+ 	std::puts("};");
+ }
+ 
++void emit_evex_packed_fp_memory64(Decoder &decoder)
++{
++	std::puts("/* Generated by suite/synctools/x86_vector_output.cpp --evex-packed-fp-memory64. */");
++	std::puts("static const struct VectorOutputRow evex_packed_fp_memory64[3][2][3] = {");
++	for (const auto opcode : { 0x58, 0x59, 0x5c }) {
++		std::puts("\t{");
++		for (unsigned w = 0; w < 2; ++w) {
++			std::puts("\t\t{");
++			for (unsigned ll = 0; ll < 3; ++ll) {
++				const auto row = evex_three_memory_row(decoder, opcode, w, ll, 1);
++				std::printf("\t\t\t%s,\n", row.c_str());
++			}
++			std::puts("\t\t},");
++		}
++		std::puts("\t},");
 +	}
-+	return writeVectorRegister(out, 0, number);
++	std::puts("};");
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
+ void emit_evex_memory(Decoder &decoder)
+ {
+ 	constexpr uint8_t opcodes[][2] = { { 0x6f, 0x7f },
+@@ -4075,6 +4094,11 @@ int main(int argc, char **argv)
+ 		emit_att_vex_broadcast_memory(decoder);
+ 		return 0;
  	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
++	if (argc == 2 && !std::strcmp(argv[1], "--evex-packed-fp-memory64")) {
++		Decoder decoder;
++		emit_evex_packed_fp_memory64(decoder);
++		return 0;
 +	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ 	if (argc == 2 && !std::strcmp(argv[1], "--evex-fma-memory64")) {
+ 		Decoder decoder;
+ 		emit_evex_fma_memory64(decoder);
+@@ -4096,7 +4120,7 @@ int main(int argc, char **argv)
+ 	const bool scan_only = argc == 2 && !std::strcmp(argv[1], "--evex-scan");
+ 	if (argc > 1 && !scan_only)
+ 		throw std::runtime_error(
+-			"usage: x86_vector_output [--vex-sib-transfers|--evex-scan|--evex-memory|--evex-fma-memory64|--vex-register-immediates|--vex32-memory|--rounded-registers64|--evex-shifts|--plain-evex-registers|--legacy-register-immediates|--vex-base-memory|--evex-rip-memory|--legacy-map38-registers]");
++			"usage: x86_vector_output [--vex-sib-transfers|--evex-scan|--evex-memory|--evex-fma-memory64|--evex-packed-fp-memory64|--vex-register-immediates|--vex32-memory|--rounded-registers64|--evex-shifts|--plain-evex-registers|--legacy-register-immediates|--vex-base-memory|--evex-rip-memory|--legacy-map38-registers]");
+ 	Decoder decoder;
+ 	std::puts("/* Generated by suite/synctools/x86_vector_output.cpp. */");
+ 	std::puts("#ifndef X86_VEX_REGISTER_ROWS_ONLY");
