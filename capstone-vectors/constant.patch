@@ -1,0 +1,53 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b6dee66e655d820221cb78d5ac61cb3ddb2cedaa..3cc9aebccb7e4a2a9826029e69afdf09402b5d13 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1441,6 +1441,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
+             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_MAPPING_EXTENT>")
++            set_property(SOURCE arch/X86/X86IntelInstPrinter.c arch/X86/X86IntelInstPrinterPrechecked.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP>")
+             target_sources(capstone_x86_printer_access PRIVATE
+                 "$<$<CONFIG:Release>:arch/ARM/ARMDetailInit.c>"
+                 "$<$<CONFIG:Release>:arch/AArch64/AArch64DetailInit.c>"
+diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
+index cd6956705a1ba3d51949db09dfdc8974dac2ba69..03c3312ef407c1f3e00b7d35a4044b3fa0a9c90f 100644
+--- a/arch/X86/X86IntelInstPrinter.c
++++ b/arch/X86/X86IntelInstPrinter.c
+@@ -17,6 +17,20 @@
+ 
+ #ifdef CAPSTONE_HAS_X86
+ 
++/* Keep the following backends at the same addresses in the mixed static ELF. */
++#ifdef CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP
++#ifdef CAPSTONE_SSTREAM_PRECHECKED
++#define X86_INTEL_OPERAND_PADDING "48"
++#else
++#define X86_INTEL_OPERAND_PADDING "0"
++#endif
++__asm__(".pushsection .text,\"ax\",@progbits\n"
++	".subsection 1\n"
++	".fill " X86_INTEL_OPERAND_PADDING ", 1, 0x90\n"
++	".popsection");
++#undef X86_INTEL_OPERAND_PADDING
++#endif
++
+ #ifdef _MSC_VER
+ // disable MSVC's warning on strncpy()
+ #pragma warning(disable : 4996)
+diff --git a/arch/X86/X86Mapping.h b/arch/X86/X86Mapping.h
+index 380faa79b4995be78c747905850b1c025fcb81e3..e8795ffb32f47f17443e8b12205a6235c2df0c25 100644
+--- a/arch/X86/X86Mapping.h
++++ b/arch/X86/X86Mapping.h
+@@ -114,6 +114,10 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ // given the instruction id, return the size of its immediate operand (or 0)
+ uint8_t X86_immediate_size(unsigned int id, uint8_t *enc_size);
+ 
++/* The MC register mapping only uses the instruction set tables. */
++#if defined(CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP) && defined(CAPSTONE_SSTREAM_PRECHECKED)
++__attribute__((const))
++#endif
+ unsigned short X86_register_map(unsigned short id);
+ 
+ unsigned int find_insn(unsigned int id);
