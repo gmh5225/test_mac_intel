@@ -1,0 +1,454 @@
+diff --git a/arch/X86/X86GenATT32LegacyMemoryRows.inc b/arch/X86/X86GenATT32LegacyMemoryRows.inc
+index b14fe7e1443ae269b26cf59bff4cef734544620c..f1c4c4aad024a19bcbe4de944985a25c66604136 100644
+--- a/arch/X86/X86GenATT32LegacyMemoryRows.inc
++++ b/arch/X86/X86GenATT32LegacyMemoryRows.inc
+@@ -7,7 +7,7 @@ static const struct X86ATT32LegacyRow att32_legacy_memory_rows[][2] X86_SSE32_EX
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+@@ -15,7 +15,7 @@ static const struct X86ATT32LegacyRow att32_legacy_memory_rows[][2] X86_SSE32_EX
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+diff --git a/arch/X86/X86GenATT32PlainMemoryRows.inc b/arch/X86/X86GenATT32PlainMemoryRows.inc
+index 29aec9f8b19a5fa35593d28654587e35bf449334..94a044fec4c7150073bc84d7e571ae03dfe1cf75 100644
+--- a/arch/X86/X86GenATT32PlainMemoryRows.inc
++++ b/arch/X86/X86GenATT32PlainMemoryRows.inc
+@@ -7,7 +7,7 @@ static const struct X86ATT32LegacyRow att32_plain_memory_rows[][2] X86_SSE32_EXT
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+@@ -15,7 +15,7 @@ static const struct X86ATT32LegacyRow att32_plain_memory_rows[][2] X86_SSE32_EXT
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
+ 	},
+ };
+ 
+diff --git a/arch/X86/X86GenATTVectorRows.inc b/arch/X86/X86GenATTVectorRows.inc
+index 3330b998ebccc291e421fcbb00a7552aececb90b..19bcfecfdffa32f7fa5aaabfb389eac8aa3e27fd 100644
+--- a/arch/X86/X86GenATTVectorRows.inc
++++ b/arch/X86/X86GenATTVectorRows.inc
+@@ -104,7 +104,7 @@ static const uint8_t opcode_access_index[] X86_ACCESS_DATA = {
+ 	15, 15, 15, 15, 15, 15, 15, 82, 15, 15, 15, 15, 15, 82, 82, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 105, 105, 105, 15, 15, 15, 15, 169,
+-	15, 15, 15, 170, 15, 10, 27, 10, 27, 10, 10, 27, 10, 27, 10, 15,
++	15, 15, 15, 170, 15, 10, 15, 10, 15, 10, 10, 15, 10, 15, 10, 15,
+ 	15, 15, 15, 27, 27, 27, 27, 27, 27, 15, 15, 15, 15, 15, 15, 15,
+ 	103, 15, 15, 10, 10, 15, 15, 15, 15, 103, 15, 15, 103, 15, 15, 15,
+ 	15, 10, 10, 103, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+@@ -490,8 +490,8 @@ static const uint8_t opcode_access_index[] X86_ACCESS_DATA = {
+ 	15, 57, 101, 15, 15, 57, 57, 101, 101, 15, 101, 15, 57, 101, 15, 15,
+ 	57, 57, 101, 101, 15, 101, 15, 57, 101, 15, 15, 57, 57, 101, 101, 15,
+ 	101, 15, 57, 101, 15, 15, 57, 57, 101, 101, 15, 15, 212, 15, 15, 15,
+-	212, 15, 101, 101, 4, 4, 27, 101, 4, 4, 27, 101, 101, 101, 4, 4,
+-	27, 101, 4, 4, 27, 101, 15, 15, 15, 15, 15, 15, 15, 15, 15, 27,
++	212, 15, 101, 101, 15, 101, 15, 101, 15, 101, 15, 101, 101, 101, 15, 101,
++	15, 101, 15, 101, 15, 101, 15, 15, 15, 15, 15, 15, 15, 15, 15, 27,
+ 	27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 15, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 101, 15, 57,
+ 	101, 101, 101, 156, 156, 152, 152, 15, 15, 101, 101, 15, 15, 15, 15, 15,
+diff --git a/arch/X86/X86GenIntel32LegacyMemoryRows.inc b/arch/X86/X86GenIntel32LegacyMemoryRows.inc
+index 054dbdd9844539ac47bf73a2addf0cf3ee996761..3a5cc6ba4f7d8536f44dd6437e0519a1b18e052f 100644
+--- a/arch/X86/X86GenIntel32LegacyMemoryRows.inc
++++ b/arch/X86/X86GenIntel32LegacyMemoryRows.inc
+@@ -7,7 +7,7 @@ static const struct X86LegacyVectorRow32 intel32_legacy_memory_rows[][2] X86_SSE
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 2, 1, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+@@ -15,7 +15,7 @@ static const struct X86LegacyVectorRow32 intel32_legacy_memory_rows[][2] X86_SSE
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 2, 1, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+diff --git a/arch/X86/X86GenIntel32PlainMemoryRows.inc b/arch/X86/X86GenIntel32PlainMemoryRows.inc
+index 2e15cd0aef64f2c18e1cb398c979b7031da3b826..1f91375c52d01ff9f6643e28f4484eb23a268ec8 100644
+--- a/arch/X86/X86GenIntel32PlainMemoryRows.inc
++++ b/arch/X86/X86GenIntel32PlainMemoryRows.inc
+@@ -7,7 +7,7 @@ static const struct X86LegacyVectorRow32 intel32_plain_memory_rows[][2] X86_SSE3
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 2, 1, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+@@ -15,7 +15,7 @@ static const struct X86LegacyVectorRow32 intel32_plain_memory_rows[][2] X86_SSE3
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 2, 1, 0 }, false, true },
+ 	},
+ };
+ 
+diff --git a/arch/X86/X86GenOpcodeAccess.inc b/arch/X86/X86GenOpcodeAccess.inc
+index f6ba1e2572bcd2e68f6f6362b2367cd5f9223833..4ab7570f42851cd1357c69a096c06a7e80c33ada 100644
+--- a/arch/X86/X86GenOpcodeAccess.inc
++++ b/arch/X86/X86GenOpcodeAccess.inc
+@@ -288,7 +288,7 @@ static const uint8_t opcode_access_index[] X86_ACCESS_DATA = {
+ 	15, 15, 15, 15, 15, 15, 15, 82, 15, 15, 15, 15, 15, 82, 82, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 105, 105, 105, 15, 15, 15, 15, 15,
+-	15, 15, 15, 15, 15, 10, 27, 10, 27, 10, 10, 27, 10, 27, 10, 15,
++	15, 15, 15, 15, 15, 10, 15, 10, 15, 10, 10, 15, 10, 15, 10, 15,
+ 	15, 15, 15, 27, 27, 27, 27, 27, 27, 15, 15, 15, 15, 15, 15, 15,
+ 	103, 15, 15, 10, 10, 15, 15, 15, 15, 103, 15, 15, 103, 15, 15, 15,
+ 	15, 10, 10, 103, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+@@ -674,8 +674,8 @@ static const uint8_t opcode_access_index[] X86_ACCESS_DATA = {
+ 	15, 57, 101, 15, 15, 57, 57, 101, 101, 15, 101, 15, 57, 101, 15, 15,
+ 	57, 57, 101, 101, 15, 101, 15, 57, 101, 15, 15, 57, 57, 101, 101, 15,
+ 	101, 15, 57, 101, 15, 15, 57, 57, 101, 101, 15, 15, 15, 15, 15, 15,
+-	15, 15, 101, 101, 4, 4, 27, 101, 4, 4, 27, 101, 101, 101, 4, 4,
+-	27, 101, 4, 4, 27, 101, 15, 15, 15, 15, 15, 15, 15, 15, 15, 27,
++	15, 15, 101, 101, 15, 101, 15, 101, 15, 101, 15, 101, 101, 101, 15, 101,
++	15, 101, 15, 101, 15, 101, 15, 15, 15, 15, 15, 15, 15, 15, 15, 27,
+ 	27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 15, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 101, 15, 57,
+ 	101, 101, 101, 156, 156, 152, 152, 15, 15, 101, 101, 15, 15, 15, 15, 15,
+diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
+index c1334470f8cd4c457f8792d6eae3981baef3bfb3..07733e0ba9a1b2a34e18e5c3586f67f0ad8f3157 100644
+--- a/arch/X86/X86MappingInsnOp.inc
++++ b/arch/X86/X86MappingInsnOp.inc
+@@ -7545,7 +7545,7 @@
+ 
+ {	/* X86_MOVHPDmr, X86_INS_MOVHPD: movhpd */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_MOVHPDrm, X86_INS_MOVHPD: movhpd */
+@@ -7555,7 +7555,7 @@
+ 
+ {	/* X86_MOVHPSmr, X86_INS_MOVHPS: movhps */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_MOVHPSrm, X86_INS_MOVHPS: movhps */
+@@ -7570,7 +7570,7 @@
+ 
+ {	/* X86_MOVLPDmr, X86_INS_MOVLPD: movlpd */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_MOVLPDrm, X86_INS_MOVLPD: movlpd */
+@@ -7580,7 +7580,7 @@
+ 
+ {	/* X86_MOVLPSmr, X86_INS_MOVLPS: movlps */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_MOVLPSrm, X86_INS_MOVLPS: movlps */
+@@ -38415,17 +38415,17 @@
+ 
+ {	/* X86_VMOVHPDZ128mr, X86_INS_VMOVHPD: vmovhpd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPDZ128rm, X86_INS_VMOVHPD: vmovhpd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPDmr, X86_INS_VMOVHPD: vmovhpd */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPDrm, X86_INS_VMOVHPD: vmovhpd */
+@@ -38435,17 +38435,17 @@
+ 
+ {	/* X86_VMOVHPSZ128mr, X86_INS_VMOVHPS: vmovhps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPSZ128rm, X86_INS_VMOVHPS: vmovhps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPSmr, X86_INS_VMOVHPS: vmovhps */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPSrm, X86_INS_VMOVHPS: vmovhps */
+@@ -38465,17 +38465,17 @@
+ 
+ {	/* X86_VMOVLPDZ128mr, X86_INS_VMOVLPD: vmovlpd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPDZ128rm, X86_INS_VMOVLPD: vmovlpd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPDmr, X86_INS_VMOVLPD: vmovlpd */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPDrm, X86_INS_VMOVLPD: vmovlpd */
+@@ -38485,17 +38485,17 @@
+ 
+ {	/* X86_VMOVLPSZ128mr, X86_INS_VMOVLPS: vmovlps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPSZ128rm, X86_INS_VMOVLPS: vmovlps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPSmr, X86_INS_VMOVLPS: vmovlps */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPSrm, X86_INS_VMOVLPS: vmovlps */
+diff --git a/suite/auto-sync/README.md b/suite/auto-sync/README.md
+index f84f84d900f8f5ffe92a1838ca0c955c9cb66622..0817b2f48de8a51e3a21552960d8d12cf5ee7e5e 100644
+--- a/suite/auto-sync/README.md
++++ b/suite/auto-sync/README.md
+@@ -165,6 +165,11 @@ The SSE4.1 and VEX extraction memory destinations are maintained by
+ `suite/auto-sync/inc_patches/X86/07_extract_store_access.patch` and covered by
+ `unit_x86_integer_vector_access`.
+ 
++The legacy, VEX, and EVEX half-vector memory transfer effects are maintained by
++`suite/auto-sync/inc_patches/X86/08_half_vector_memory_access.patch` and covered by
++`unit_x86_integer_vector_access`. Regenerate the Intel and AT&T PE32
++`--plain-memory` and `--legacy-memory` outputs with `x86_vector_output`.
++
+ When x86 operand access or flag effects change, rebuild the full x86 static
+ archive. Link `suite/synctools/x86_access_rows.c` directly against
+ `libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.
+diff --git a/suite/auto-sync/inc_patches/X86/08_half_vector_memory_access.patch b/suite/auto-sync/inc_patches/X86/08_half_vector_memory_access.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..a660a0c8e6f46b3399950ee8f33993799532b0f2
+--- /dev/null
++++ b/suite/auto-sync/inc_patches/X86/08_half_vector_memory_access.patch
+@@ -0,0 +1,99 @@
++diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
++--- a/arch/X86/X86MappingInsnOp.inc
+++++ b/arch/X86/X86MappingInsnOp.inc
++@@ -7547,3 +7547,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -7557,3 +7557,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -7572,3 +7572,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -7582,3 +7582,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38417,3 +38417,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38422,3 +38422,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++ },
++@@ -38427,3 +38427,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38437,3 +38437,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38442,3 +38442,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++ },
++@@ -38447,3 +38447,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38467,3 +38467,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38472,3 +38472,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++ },
++@@ -38477,3 +38477,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38487,3 +38487,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38492,3 +38492,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++ },
++@@ -38497,3 +38497,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
+diff --git a/tests/unit/x86_integer_vector_access.c b/tests/unit/x86_integer_vector_access.c
+index 131e9c96b9c8d2e01fb522770c2c738b21e0f3a2..14af0bb2ad487477c3021be415b51ea53bab7b8b 100644
+--- a/tests/unit/x86_integer_vector_access.c
++++ b/tests/unit/x86_integer_vector_access.c
+@@ -240,6 +240,58 @@ static bool check_extract_stores(csh handle, bool wide, bool att)
+ 	return true;
+ }
+ 
++static bool check_half_vector_memory(csh handle, bool att)
++{
++	const uint8_t prefixes[][5] = {
++		{ 0x0f }, { 0x66, 0x0f },
++		{ 0xc5, 0xf8 }, { 0xc5, 0xf9 },
++		{ 0x62, 0xf1, 0x7c, 0x08 }, { 0x62, 0xf1, 0xfd, 0x08 },
++	};
++	const uint8_t lengths[] = { 1, 2, 2, 2, 4, 4 };
++	const x86_insn ids[][4] = {
++		{ X86_INS_MOVLPS, X86_INS_MOVLPD, X86_INS_MOVHPS, X86_INS_MOVHPD },
++		{ X86_INS_VMOVLPS, X86_INS_VMOVLPD, X86_INS_VMOVHPS, X86_INS_VMOVHPD },
++	};
++	cs_insn *record = cs_malloc(handle);
++	if (!record)
++		return false;
++	bool ok = true;
++	for (unsigned prefix = 0; prefix < sizeof(lengths) && ok; ++prefix) {
++		const bool vex = prefix >= 2;
++		for (unsigned form = 0; form < 4 && ok; ++form) {
++			const bool store = (form & 1) != 0;
++			uint8_t code[8];
++			const unsigned head = lengths[prefix];
++			memcpy(code, prefixes[prefix], head);
++			code[head] = 0x12 + (form & 2) * 2 + store;
++			code[head + 1] = 0x0b;
++			const unsigned operands = 2 + (vex && !store);
++			const unsigned memory_index = att == store ? operands - 1 : 0;
++			const unsigned dest_index = att ? operands - 1 : 0;
++			const uint8_t *cursor = code;
++			size_t size = head + 2;
++			uint64_t address = 0x1000;
++			ok = cs_disasm_iter(handle, &cursor, &size, &address,
++					    record) && size == 0;
++			if (ok) {
++				const cs_x86 *x86 = &record->detail->x86;
++				const cs_x86_op *mem = &x86->operands[memory_index];
++				const unsigned id = ids[vex][(form & 2) | (prefix & 1)];
++				ok = record->id == id && x86->op_count == operands &&
++				     mem->type == X86_OP_MEM && mem->size == 8 &&
++				     mem->access == (store ? CS_AC_WRITE : CS_AC_READ) &&
++				     x86->operands[dest_index].access ==
++					     (store || vex ? CS_AC_WRITE : CS_AC_READ_WRITE);
++			}
++			if (!ok)
++				fprintf(stderr, "half-vector memory access: prefix %u form %u (%u operands)\n",
++					prefix, form, record->detail->x86.op_count);
++		}
++	}
++	cs_free(record, 1);
++	return ok;
++}
++
+ int main(void)
+ {
+ 	const cs_mode modes[] = { CS_MODE_32, CS_MODE_64 };
+@@ -257,7 +309,8 @@ int main(void)
+ 				continue;
+ 			ok = err == CS_ERR_OK &&
+ 			     check_moves(handle, i != 0, att != 0) &&
+-			     check_extract_stores(handle, i != 0, att != 0);
++			     check_extract_stores(handle, i != 0, att != 0) &&
++			     check_half_vector_memory(handle, att != 0);
+ 			if (ok && att && i == 0)
+ 				ok = check_att_ymm_memory(handle);
+ 		}
