@@ -273,7 +273,9 @@
     "openblas.py": "2ba35c2248a6fe7ff3e0951defd3222c61fcdf8fed67f399765aa30a055a596c",
     "openblas.json": "73996b79d8954664c665ebd511b3fc04b3e884ae4e3178d590a54208e75595ba",
     "vlc.py": "cfe89025929ff7831f2abee5b1207c0c577b07d544cec093ce55179a5cee29c2",
-    "vlc.json": "de8b86c501f83a6eea302ffdfd06a9eb0bb81e021a1f54bbce2f175fe8d48074"
+    "vlc.json": "de8b86c501f83a6eea302ffdfd06a9eb0bb81e021a1f54bbce2f175fe8d48074",
+    "entry.patch": "c3927ede6f2ba395190ad08baa48abe8b180117552c8fcd66e0492e13fba5088",
+    "source.json": "18e9edae798d08f6b355063dfcfa5c066c50b65e83f7211b41a48cb9c3ba96e1"
   },
   "criteria": "Compare unchanged fixed iterator members with the i386-only uncommon escaped-register writer, then the previously measured two-mode writer, over the R6910 scalar, SIMD, AT&T and PE32 panel.",
   "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
