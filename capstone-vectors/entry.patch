@@ -1,67 +1,84 @@
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index a2f3d8525f9c2ca46b6b81fada8f9fe9440d05cd..84ab2c8b4faa0a41a7c0db997d5d85076cada0e1 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -130,7 +130,11 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- #undef X86_OUTPUT_MISS
- #undef X86_FIXED_WIDE
- #undef X86_FIXED_OUTPUT
-+#if defined(X86_I386_MODRM_PLANS) && defined(CAPSTONE_X86_ATT_PRIVATE_RECORDS)
-+#define X86_I386_ROUTE_PRINTER
-+#else
- #define CS_DECODE_TRY_OUTPUT tryOutput32
-+#endif
- #ifdef CAPSTONE_X86_ATT_PRIVATE_RECORDS
- CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
-@@ -335,12 +339,16 @@ bool decodeATT32EscapeMiss(cs_struct *handle, const uint8_t *code, size_t size,
- }
- #endif
+diff --git a/arch/X86/X86MemoryOutput.c b/arch/X86/X86MemoryOutput.c
+index 88664849320e7ed5c1cfd17a0028ef57cb577dd0..2cbb1b9b969c4b53f50e0718b93d96ec22ac2e67 100644
+--- a/arch/X86/X86MemoryOutput.c
++++ b/arch/X86/X86MemoryOutput.c
+@@ -10,11 +10,24 @@
+ #include "X86SimpleOutput.h"
  
-+/* Keep the Intel entry small by outlining the alternate printer selection. */
-+#if defined(X86_I386_ROUTE_PRINTER)
-+static CS_PRESERVE_MOST
-+__attribute__((noinline, minsize)) bool
-+#else
- static inline __attribute__((always_inline)) bool
--decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
--		   cs_insn *insn, uint16_t *length, bool batch)
-+#endif
-+decodeOtherPrinter32(cs_struct *handle, const uint8_t *code, size_t size,
-+		     cs_insn *insn, uint16_t *length, bool batch)
- {
--	if (handle->printer == X86_Intel_printInst)
--		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
- 	const unsigned opcode = code[0];
- 	if (handle->syntax == CS_OPT_SYNTAX_ATT && (opcode & 0xf0) == 0x80 &&
- 	    X86_decodeATT32Scalar)
-@@ -355,6 +363,20 @@ decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- 	return cs_decode_full_insn(handle, code, size, insn, length, batch);
- #endif
- }
+ #ifdef X86_SHORT_MEMORY_ENCODING_COPY
+-/* Retain the executable addresses following the shorter memory writer. */
++#include <emmintrin.h>
++#include "../../MathExtras.h"
 +
-+static inline __attribute__((always_inline)) bool
-+decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
-+		   cs_insn *insn, uint16_t *length, bool batch)
++/* Keep the ASCII conversion masks in the memory writer's reserved
++ * tail. Four groups supply the byte mask and ASCII offsets. */
++extern __attribute__((visibility("hidden"))) const __m128i x86_memory_hex_masks;
+ __asm__(".pushsection .text,\"ax\",@progbits\n"
+-    ".subsection 1\n"
+-    ".fill 48, 1, 0x90\n"
+-    ".popsection");
++	".subsection 1\n"
++	".p2align 4\n"
++	".local x86_memory_hex_masks\n"
++	".type x86_memory_hex_masks, @object\n"
++	"x86_memory_hex_masks:\n"
++	".fill 4, 1, 15\n"
++	".fill 4, 1, 9\n"
++	".fill 4, 1, 48\n"
++	".fill 4, 1, 39\n"
++	".size x86_memory_hex_masks, 16\n"
++	".popsection");
+ /* The admitted scalar record has two header bytes, up to one REX and
+  * one SIB byte, and at most four displacement bytes. Both copy ranges
+  * stay inside the checked instruction, including at a page boundary. */
+@@ -38,6 +51,34 @@ static inline void copyScalarMemoryBytes(uint8_t *out, const uint8_t *code,
+ 	}
+ }
+ 
++static inline char *writeScalarMemoryDisplacement(char *out, int32_t disp)
 +{
-+	if (handle->printer == X86_Intel_printInst) {
-+#ifdef X86_I386_ROUTE_PRINTER
-+		if (tryOutput32(handle, code, size, insn, length))
-+			return true;
-+#endif
-+		return X86_decodeOutputMiss32(handle, code, size, insn, length, batch);
-+	}
-+	return decodeOtherPrinter32(handle, code, size, insn, length, batch);
++	if (disp >= -128 && disp <= 127)
++		return X86_writeDisp8(out, disp);
++
++	memcpy(out, disp < 0 ? " - 0x" : " + 0x", 5);
++	out += 5;
++	const uint32_t magnitude = disp < 0 ? 0u - (uint32_t)disp :
++						   (uint32_t)disp;
++	const __m128i ordered = _mm_cvtsi32_si128((int)__builtin_bswap32(magnitude));
++	const __m128i masks = x86_memory_hex_masks;
++	const __m128i nibbles = _mm_and_si128(
++		_mm_unpacklo_epi8(_mm_srli_epi16(ordered, 4), ordered),
++		_mm_shuffle_epi32(masks, _MM_SHUFFLE(0, 0, 0, 0)));
++	const __m128i letters = _mm_cmpgt_epi8(
++		nibbles, _mm_shuffle_epi32(masks, _MM_SHUFFLE(1, 1, 1, 1)));
++	const __m128i ascii = _mm_add_epi8(
++		_mm_add_epi8(nibbles, _mm_shuffle_epi32(masks, _MM_SHUFFLE(2, 2, 2, 2))),
++		_mm_and_si128(letters, _mm_shuffle_epi32(masks, _MM_SHUFFLE(3, 3, 3, 3))));
++	const unsigned leading = CountLeadingZeros_32(magnitude) / 4;
++	const uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii) >> (leading * 8);
++	/* The scalar memory writer cleared the operand buffer before appending.
++	 * The bytes after the significant digits stay zero until the suffix. */
++	memcpy(out, &digits, sizeof(digits));
++	return out + 8 - leading;
 +}
- #define CS_DECODE_OUTPUT_MISS decodeOutputMiss32
- #else
- #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss32
-@@ -375,7 +397,7 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
- 					size_t *size, uint64_t *address,
- 					cs_insn *insn)
- {
--#ifdef CS_DECODE_TRY_OUTPUT
-+#if defined(CS_DECODE_TRY_OUTPUT) || defined(X86_I386_ROUTE_PRINTER)
- 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
- 	if (handle && handle->arch == CS_ARCH_X86 &&
- 	    handle->mode == CS_MODE_32 && !handle->no_text)
++
++#define X86_WRITE_MEMORY_DISPLACEMENT writeScalarMemoryDisplacement
+ #define X86_COPY_MEMORY_BYTES(out, code, length, offset, disp_size) \
+ 	copyScalarMemoryBytes(out, code, length)
+ #endif
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index a3b62859564b894f96f1c2aec7366ea99a36f4b8..c2293057a97303d234d049c6238c6192ad1a28b8 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -185,7 +185,11 @@ bool X86_writeMemoryOutput(
+ #ifdef X86_MEMORY32_OUTPUT
+ 	if (!disp32_only)
+ #endif
++#ifdef X86_WRITE_MEMORY_DISPLACEMENT
++		out = X86_WRITE_MEMORY_DISPLACEMENT(out, displacement);
++#else
+ 		out = X86_writeDisplacement(out, displacement);
++#endif
+ 	*out++ = ']';
+ #ifdef X86_MEMORY_IMMEDIATE
+ 	const uint32_t encoded =
