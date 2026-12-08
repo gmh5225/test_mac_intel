@@ -1,7 +1,7 @@
-name: Isolate ARM default operand initialization on current Capstone next and cache-correct sources, on four hosts with six-architecture public programs
+name: Test the core-owned EVEX displacement writer across architectures
 on:
   push:
-    branches: [codex/arm-defaults-programs]
+    branches: [codex/cross-amd64-core-displacement-owner]
 permissions:
   contents: read
 jobs:
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 6df388a5c7c913585d710482afd1cf4f3f6662bc
+          ref: 0503108ca45413ac8f14d00e6c93d2d26aba98ef
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: b1cbd65983468bb26b75bc59061f6dae008d3d74
+          ref: 55b7878b8ec83e77036bd3c3d3e18c984cb778e7
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-defaults-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: cross-amd64-core-displacement-owner-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
