@@ -1,0 +1,139 @@
+diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
+index e5b9f423eea2149a49d8527294455193966493a8..d0119d96a68b92c3006f4a071a4db7568269da63 100644
+--- a/arch/X86/X86Intel32SseOutput.h
++++ b/arch/X86/X86Intel32SseOutput.h
+@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
+ 	bool immediate, store;
+ };
+ 
++static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
++						unsigned number)
++{
++	if (bank == X86_REG_MM0) {
++		const char name[3] = { 'm', 'm', (char)('0' + number) };
++		memcpy(out, name, sizeof(name));
++		return out + sizeof(name);
++	}
++	return writeVectorRegister(out, 0, number);
++}
++
++static inline void writeIntel32Immediate8(char *out, uint8_t value)
++{
++	if (value <= HEX_THRESHOLD) {
++		*out = (char)('0' + value);
++		return;
++	}
++	static const char digits[] = "0123456789abcdef";
++	memcpy(out, "0x", 2);
++	out += 2;
++	const unsigned high = value >> 4;
++	if (high)
++		*out++ = digits[high];
++	*out = digits[value & 15];
++}
++
+ static inline __attribute__((always_inline)) bool
+ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
+ 				 uint16_t *length, unsigned header, unsigned plan,
+@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+ 	char *out = insn->op_str;
+-	for (unsigned i = 0; i < 2; ++i) {
+-		if (i) {
++	if (!memory || !row->store)
++		out = writeLegacy32VectorRegister(out, bank, regs[0]);
++	if (memory) {
++		if (!row->store) {
+ 			memcpy(out, ", ", 2);
+ 			out += 2;
+ 		}
+-		if (!memory || i != memory_operand) {
+-			if (bank == X86_REG_MM0) {
+-				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
+-				memcpy(out, name, sizeof(name));
+-				out += sizeof(name);
+-			} else {
+-				out = writeVectorRegister(out, 0, regs[i]);
+-			}
+-			continue;
+-		}
+-		const unsigned bytes = row->sizes[i];
++		const unsigned bytes = row->sizes[memory_operand];
+ 		if (bytes == 16) {
+ 			memcpy(out, "xmmword ptr [", 13);
+ 			out += 13;
+@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ 		}
+ 		*out++ = ']';
+ 	}
++	if (!memory || row->store) {
++		memcpy(out, ", ", 2);
++		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
++	}
+ 	if (row->immediate) {
+ 		memcpy(out, ", ", 2);
+-		writeUnsignedImmediate(out + 2, immediate);
++		writeIntel32Immediate8(out + 2, immediate);
+ 	}
+ 
+ 	if (insn->detail) {
+@@ -282,7 +304,7 @@ static bool writeIntel32LegacyMiss(const uint8_t *code, size_t size, cs_insn *in
+ }
+ 
+ /* These map entries validate both the mandatory prefix and the opcode. */
+-__attribute__((noinline, section(".cs_x86_intel32_vector_text")))
++__attribute__((noinline, section(".cs_x86_intel32_vector_legacy_text")))
+ static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
+ 			      uint16_t *length, unsigned lead)
+ {
+diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
+index 6bf0a489d69a15faa5ae303370e90191f34d50f3..05c6af229fb810fb6357219b1b791590a51556f3 100644
+--- a/arch/X86/X86Intel32VectorOutput.c
++++ b/arch/X86/X86Intel32VectorOutput.c
+@@ -13,6 +13,21 @@
+ #include "X86UnsignedImmediate.h"
+ #include "X86Intel32SseOutput.h"
+ #include "X86GenVex32MemoryOutput.inc"
++
++/* Keep the adjoining x86 and other backend sections at their existing offsets. */
++__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
++	".subsection 1\n"
++	".fill 1376, 1, 0x90\n"
++	".popsection");
++__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
++	".subsection 1\n"
++	".fill 932, 1, 0x90\n"
++	".popsection");
++__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
++	".subsection 1\n"
++	".fill 148, 1, 0x90\n"
++	".popsection");
++
+ static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
+                                     uint16_t *length);
+ #define X86_VEX32_INDEXED_OUTPUT
+@@ -229,7 +244,7 @@ static const uint8_t intel32_vector_miss[256] = {
+ 
+ /* The fixed-width reader already tried the ordinary register and memory forms. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST
+-__attribute__((section(".cs_x86_intel32_vector_text")))
++__attribute__((section(".cs_x86_intel32_vector_dispatch_text")))
+ bool __wrap_X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+ 					 size_t size, cs_insn *insn, uint16_t *length,
+ 					 bool batch)
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..c83f62f771a12765b1414fa0aa6658087e89d62a 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -138,6 +138,10 @@ SECTIONS
+   }
+   .cs_x86_intel32_vector :
+   {
++    *(.cs_x86_intel32_vector_dispatch_text)
++    *(.cs_x86_intel32_vector_legacy_text)
++    /* Hold the following VEX writers at their mixed-image offsets. */
++    . = DEFINED(__wrap_X86_decodeRegisterFallback32) ? MAX(., 0xeb0) : .;
+     *(.cs_x86_intel32_vector_text)
+     *(.cs_x86_intel32_vector_rodata)
+     *libcapstone.a:X86Intel32VectorOutput.c.o(.rodata .rodata.*)
