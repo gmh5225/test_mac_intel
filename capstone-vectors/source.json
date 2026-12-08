@@ -1,14 +1,23 @@
 {
   "base": {
-    "commit": "b3f9f431e97d052164ae6bc4319a13570ef3c9b4",
-    "tree": "b18df305694c249b0ec86e3aa740d7a1725d4992",
-    "from_tree": "b18df305694c249b0ec86e3aa740d7a1725d4992",
-    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-  },
-  "entry": {
     "commit": "a9c4a2e32383c1ba43724114f5ff7df57961f6bb",
     "tree": "7bcb266a62716f04f9562ef170e00a6af681bb0a",
-    "from_tree": "b18df305694c249b0ec86e3aa740d7a1725d4992",
-    "sha256": "90ec5ed5dc1b5221cfee3c35d6a1c92f7438e24248e3a46aeb4493e9e32d59c6"
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "from_tree": "7bcb266a62716f04f9562ef170e00a6af681bb0a"
+  },
+  "raw": {
+    "commit": "2127b69aa086f0daa0c55d8ddbb2b888eb5093d4",
+    "tree": "e0618983dc6222dbfbff187b70c38f1788177ebe",
+    "sha256": "abddb2a5afcfd0013cd1c6ce649840f6720ff0a739d6e8292b215095618226be"
+  },
+  "trimmed": {
+    "commit": "9fe7491624e32f459f8138bdb2fcb0dfbde06830",
+    "tree": "293e6084ae66b9f3c3948a9e0b80bf8b01f833f8",
+    "sha256": "ee282e3c0720cf7dc69a6a1dabbebe7cf6e18b01f4cfce51ffec51da1eaddc6a"
+  },
+  "literal": {
+    "commit": "3a55ce3897534ff6ef06d902b52bd5c705252440",
+    "tree": "d9c68d65280dd64c13232105be1ca30c35033a92",
+    "sha256": "528ff4c2b6310284dad2082c868e5ce46a7f37c9bc24b29d1d90c8fe5b9ab578"
   }
 }
