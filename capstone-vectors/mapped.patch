@@ -1,15 +1,58 @@
-diff --git a/arch/X86/X86InstPrinterCommon.c b/arch/X86/X86InstPrinterCommon.c
-index b7b32551..1c7e2f10 100644
---- a/arch/X86/X86InstPrinterCommon.c
-+++ b/arch/X86/X86InstPrinterCommon.c
-@@ -214,10 +214,6 @@ void printSSEAVXCC(MCInst *MI, unsigned Op, SStream *O)
- 		if (MI->flat_insn->detail)
- 			MI->flat_insn->detail->x86.avx_cc = X86_AVX_CC_INVALID;
- 		break;
--	default:
--		/* AVX condition aliases keep the ID selected by the mapper. */
--		MI->popcode_adjust = 0;
--		break;
- 	}
- }
+diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
+index cd6956705a1ba3d51949db09dfdc8974dac2ba69..1fc8ecb5c0acadb41c8a8b4867b028ce441bd3fb 100644
+--- a/arch/X86/X86IntelInstPrinter.c
++++ b/arch/X86/X86IntelInstPrinter.c
+@@ -984,39 +984,31 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 		unsigned int reg = MCOperand_getReg(Op);
  
+ 		printRegName(O, reg);
+-		if (detail_is_set(MI)) {
++		const bool detail = detail_is_set(MI);
++		if (!detail && MI->op1_size)
++			return;
++
++		const unsigned public_reg = X86_register_map(reg);
++		if (detail) {
++			cs_x86 *x86 = &MI->flat_insn->detail->x86;
++			cs_x86_op *operand = &x86->operands[x86->op_count];
+ 			if (MI->csh->doing_mem) {
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.mem.base = X86_register_map(reg);
++				operand->mem.base = public_reg;
+ 			} else {
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.type = X86_OP_REG;
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.reg = X86_register_map(reg);
+-				MI->flat_insn->detail->x86
+-					.operands[MI->flat_insn->detail->x86
+-							  .op_count]
+-					.size =
+-					MI->csh->regsize_map[X86_register_map(
+-						reg)];
++				operand->type = X86_OP_REG;
++				operand->reg = public_reg;
++				operand->size = MI->csh->regsize_map[public_reg];
+ 
+ #ifndef CAPSTONE_DIET
+ 				set_early_operand_access(MI);
+ #endif
+ 
+-				MI->flat_insn->detail->x86.op_count++;
++				x86->op_count++;
+ 			}
+ 		}
+ 
+ 		if (MI->op1_size == 0)
+-			MI->op1_size =
+-				MI->csh->regsize_map[X86_register_map(reg)];
++			MI->op1_size = MI->csh->regsize_map[public_reg];
+ 	} else if (MCOperand_isImm(Op)) {
+ 		uint8_t encsize = 0;
+ 		int64_t imm = MCOperand_getImm(Op);
