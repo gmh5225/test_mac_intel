@@ -1,28 +1,65 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 69634f9ebfa16f63ea67bf1f5dd12d4a4fcdf985..ba78ec432589d65489f77937c9223974515d3987 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1158,6 +1158,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-+        if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+            set(capstone_linux_fixed_readers ON)
-+            target_compile_definitions(capstone_build_settings INTERFACE
-+                "$<$<CONFIG:Release>:CAPSTONE_STATIC_X86_READERS>")
-+        endif()
-         set(capstone_vex3_memory_output ON)
-         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
-             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
-@@ -1242,6 +1247,11 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-             $<TARGET_OBJECTS:capstone_x86_iter32> $<TARGET_OBJECTS:capstone_x86_iter64>
-             $<TARGET_OBJECTS:capstone_x86_native>)
-         target_sources(capstone INTERFACE ${capstone_x86_objects})
-+    elseif(capstone_linux_fixed_readers)
-+        target_sources(capstone INTERFACE
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
-+            "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
-     endif()
- endif()
- 
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 82e4eb42278e4eeb1be1312628621110a0d2929c..21bc84b778119c6619846e450b8bc9a50a6ca33e 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -26,6 +26,23 @@ static void writeRelativeHex(char *out, uint64_t value)
+ 		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
+ 	const unsigned leading = CountLeadingZeros_64(value) / 4;
+ 	memcpy(out, "0x", 2);
++#if defined(X86_AMD64_PACKED_HEX) && defined(X86_AMD64_REGISTER_HEX)
++	/* Move the active digits to the start of the two eight-byte halves.
++	 * The byte shift lies in 0..56. Carry the upper half into the low
++	 * half through a two-step shift so an unshifted word needs no branch. */
++	uint64_t low = (uint64_t)_mm_cvtsi128_si64(ascii);
++	uint64_t high = (uint64_t)_mm_cvtsi128_si64(_mm_srli_si128(ascii, 8));
++	const unsigned shift = (leading & 7) * 8;
++	if (leading >= 8) {
++		low = high >> shift;
++		high = 0;
++	} else {
++		low = (low >> shift) | ((high << 1) << (63 - shift));
++		high >>= shift;
++	}
++	memcpy(out + 2, &low, sizeof(low));
++	memcpy(out + 10, &high, sizeof(high));
++#else
+ #ifdef X86_AMD64_PACKED_HEX
+ 	/* Shift the short spelling in a register before storing. A 64-bit
+ 	 * branch target still uses the full-width path below. */
+@@ -40,6 +57,7 @@ static void writeRelativeHex(char *out, uint64_t value)
+ 	_mm_storeu_si128((__m128i *)(void *)digits, ascii);
+ 	_mm_storeu_si128((__m128i *)(void *)(digits + 16), _mm_setzero_si128());
+ 	memcpy(out + 2, digits + leading, 16);
++#endif
+ }
+ #define X86_FIXED_RELATIVE_HEX writeRelativeHex
+ #endif
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 476376aada232871d9b3c5076b738ff1964277b6..43c023e3864c5867bcb550f9f5857efce2fad853 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -18,6 +18,7 @@ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+ #endif
+     ".popsection");
+ #endif
++#define X86_AMD64_COPY_LEGACY_SSE
+ #include "../../cs_priv.h"
+ #include "X86ScanAdapter.h"
+ #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+@@ -231,7 +232,16 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 		       second = entry->reverse ? reg : rm;
+ 	*insn_size = insn->size = (uint16_t)length;
+ 	insn->id = row->id;
++#ifdef X86_AMD64_COPY_LEGACY_SSE
++	if (has_rex)
++		memcpy(insn->bytes, code, 4);
++	else {
++		memcpy(insn->bytes, code, 2);
++		insn->bytes[2] = mr;
++	}
++#else
+ 	memcpy(insn->bytes, code, length);
++#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
