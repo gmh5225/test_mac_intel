@@ -1,82 +1,70 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e565d13fcde7ee779fc49256900b60803446fee0..635ce7b91d8cf943adeb200809988f8d99651c01 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1140,6 +1140,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-    AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-     target_compile_definitions(capstone_build_settings INTERFACE
-         "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
-+    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+        set(capstone_public_text_iter ON)
-+        target_compile_definitions(capstone_build_settings INTERFACE
-+            "$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_TEXT_ITER>")
-+    endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
-@@ -1190,14 +1195,14 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-     add_library(capstone_x86_native OBJECT arch/X86/X86MemoryFallback32.c arch/X86/X86BatchScan.c arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
-     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
-     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
--    if(capstone_enabled_architectures STREQUAL "X86" OR
-+    if(capstone_enabled_architectures STREQUAL "X86" OR capstone_public_text_iter OR
-        (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_C_COMPILER_ID MATCHES "Clang"
-         AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
-         AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE))
-         if(capstone_enabled_architectures STREQUAL "X86")
-             target_sources(capstone_x86_native PRIVATE arch/X86/X86PublicOutput.c)
--        else()
-+        elseif(NOT capstone_public_text_iter)
-             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
-         endif()
-         set(capstone_x86_objects
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cbfaf3eabbe335000dee47ee478ad4fc96..5afd8997f091fcddcdc10c06f8dac9798122d566 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3800,6 +3800,11 @@ X86_DECODE_ALIGN
- bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
- 				 uint64_t *address, cs_insn *insn)
- {
-+#ifdef CS_HAS_X86_TEXT_ITER
-+	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
-+	if (handle && use_native_x86_text(handle))
-+		return X86_disasmIterText(ud, code, size, address, insn);
-+#endif
- 	return cs_disasm_iter_core(ud, code, size, address, insn);
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 796e8a83d54ef89843f648331107c6f1a430300a..55202d2989c155b80262310edeb6a7699820f33b 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -271,6 +271,17 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
+ #endif
  }
  
-diff --git a/cs_priv.h b/cs_priv.h
-index 19ecedbafdb6e15760d9e149631381df98f5e5fb..04d51b5f962a3e0c589c1bc06b6e347654fab6c8 100644
---- a/cs_priv.h
-+++ b/cs_priv.h
-@@ -108,6 +108,13 @@ typedef struct insn_map {
- #endif
- } insn_map;
- 
-+#if defined(CAPSTONE_X86_PUBLIC_TEXT_ITER) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(CAPSTONE_DIET) && \
-+	!defined(CAPSTONE_X86_REDUCE)
-+#define CS_HAS_X86_TEXT_ITER
-+#endif
-+
- struct cs_struct {
- 	cs_arch arch;
- 	cs_mode mode;
-@@ -157,6 +164,14 @@ struct cs_struct {
- #endif
- };
- 
-+#ifdef CS_HAS_X86_TEXT_ITER
-+static inline bool use_native_x86_text(const cs_struct *handle)
++#ifdef X86_AMD64_PACKED_HEX
++static inline void writeSimpleRegisterOperand(cs_x86_op *op, uint16_t reg,
++					      const struct X86SimpleOperand *row)
 +{
-+	return handle->arch == CS_ARCH_X86 && !handle->no_text && !handle->skipdata &&
-+	       (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64);
++	op->type = X86_OP_REG;
++	op->reg = (x86_reg)reg;
++	op->size = row->size;
++	op->access = (cs_ac_type)row->access;
 +}
 +#endif
 +
- #define MAX_ARCH CS_ARCH_MAX
+ static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 					 const struct X86SimpleOutput *row,
+ 					 uint8_t opcode, uint8_t rex,
+@@ -294,6 +305,13 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 	x86->encoding.imm_offset = row->imm_offset;
+ 	x86->encoding.imm_size = row->imm_size;
+ 	x86->op_count = row->operand_count;
++#ifdef X86_AMD64_PACKED_HEX
++	/* The generated records have at most two operands. */
++	if (x86->op_count)
++		writeSimpleRegisterOperand(&x86->operands[0], first, &row->ops[0]);
++	if (x86->op_count == 2)
++		writeSimpleRegisterOperand(&x86->operands[1], second, &row->ops[1]);
++#else
+ 	for (unsigned i = 0; i < x86->op_count; ++i) {
+ 		cs_x86_op *op = &x86->operands[i];
+ 		op->type = X86_OP_REG;
+@@ -301,6 +319,7 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 		op->size = row->ops[i].size;
+ 		op->access = (cs_ac_type)row->ops[i].access;
+ 	}
++#endif
+ }
  
- // Returns a bool (0 or 1) whether big endian is enabled for a mode
+ #endif
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 980cc15198ba74865e3b27f58ce499ca993eed0f..565a3fb44d4ac2f22d8bccf2601bbfc78ab56aa4 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -12,7 +12,7 @@
+ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+     ".subsection 1\n"
+ #ifdef X86_AMD64_PACKED_HEX
+-    ".fill 73, 1, 0x90\n"
++    ".fill 167, 1, 0x90\n"
+ #else
+     ".fill 96, 1, 0x90\n"
+ #endif
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 60b1c198ae984cd6f54a7fcba50189fadf705d72..538672fbb12c1c530cf918688883bd6c8b8cf1ed 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -12,7 +12,7 @@
+ /* Preserve the neighboring readers after specializing the displacement writer. */
+ __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
+ 	".subsection 1\n"
+-	".fill 301, 1, 0x90\n"
++	".fill 317, 1, 0x90\n"
+ 	".popsection");
+ #endif
+ #include "../../cs_priv.h"
