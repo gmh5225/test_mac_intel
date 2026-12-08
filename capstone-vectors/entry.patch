@@ -1,100 +1,634 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3d82b5fcddb722f39beafd5172496f8d0e96b0b7..6a8195ca52a921f37ac021117f36bad4afa8101c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1509,6 +1509,11 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 set_property(TARGET capstone_x86_native PROPERTY SOURCES "${native_sources}")
+                 set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
+                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PE32_SCAN_BASELINE_ALIAS>")
++                target_sources(capstone_x86_native PRIVATE "$<$<CONFIG:Release>:arch/X86/X86PublicScan.c>")
++                set_property(SOURCE arch/X86/X86PublicScan.c APPEND PROPERTY
++                    COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
++                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
++                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_SCAN_BASELINE_READER>")
+                 set_property(SOURCE arch/X86/X86BatchScan32.c APPEND PROPERTY
+                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BATCH_FALLBACK_ADDRESS>")
+                 target_link_options(capstone_static INTERFACE
+diff --git a/arch/X86/X86BatchScanImpl.h b/arch/X86/X86BatchScanImpl.h
+index aba30009c8ea12af00cf25ca0daa2fb76eff3d5d..62125bf6ac1eefc39e76b0c1ccd697e0ecc762e8 100644
+--- a/arch/X86/X86BatchScanImpl.h
++++ b/arch/X86/X86BatchScanImpl.h
+@@ -7,7 +7,9 @@
+ #ifdef CAPSTONE_HAS_X86
+ /* Keep the optional static iterator and its tables in their own ELF sections. */
+ #if defined(__ELF__) && defined(__clang__)
+-#ifdef X86_PE32_BATCH_READER
++#if defined(X86_PUBLIC_PACKED_RECORD_READER)
++#pragma clang section text = ".cs_x86_single_scan_text" rodata = ".cs_x86_single_scan_rodata"
++#elif defined(X86_PE32_BATCH_READER)
+ #pragma clang section text = ".cs_x86_pe32_scan_text" rodata = \
+ 	".cs_x86_pe32_scan_rodata"
+ #else
+@@ -214,6 +216,34 @@ static inline uint32_t readSecondary32(const uint8_t *code, size_t size)
+ }
  #endif
  
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++#ifdef X86_PUBLIC_PACKED_RECORD_READER
++#define X86_DEFINE_VEX3_PUBLIC_PLANS32
++#include "X86GenVexPublicPlans32.inc"
++#undef X86_DEFINE_VEX3_PUBLIC_PLANS32
++/* The legacy 32-bit LDS/LES opcodes share these initial bytes.
++ * Both inverted address extensions must be set before resolving VEX3. */
++static uint32_t readVex3Plan32(const uint8_t *code, size_t size)
++{
++	if (size < 4 || (code[1] & 0xc0) != 0xc0)
++		return 0;
++	const unsigned map = code[1] & 31;
++	const unsigned payload = code[2], opcode = code[3];
++	if (map < 1 || map > 3 ||
++	    X86_vexFeatureFamily(map, opcode) != X86_VEX_FEATURE_NONE)
++		return 0;
++	const unsigned selector = (payload & 7) | ((payload >> 4) & 8);
++	const unsigned row = x86Vex3OpcodeRows32[map - 1][opcode];
++	unsigned plan = x86Vex3PublicRows32[row][selector];
++	if (plan & 0x8000) {
++		if (size < 5)
++			return 0;
++		plan = x86Vex3FormPlans32[plan & 0x7fff][code[4] >= 0xc0];
++	}
++	return finishVexPlan(code, size, 4, payload, plan);
++}
++
++#endif
++
+ static uint32_t readFirst32(const uint8_t *code, size_t size)
+ {
+ 	const unsigned plan = x86Batch32Primary[code[0]];
+@@ -221,6 +251,10 @@ static uint32_t readFirst32(const uint8_t *code, size_t size)
+ 		return readPrimary(code, size, plan);
+ 	if (code[0] == 0xc5 && size >= 3 && (code[1] & 0xc0) == 0xc0)
+ 		return readVex2Plan(code, size);
++#ifdef X86_PUBLIC_PACKED_RECORD_READER
++	if (code[0] == 0xc4)
++		return readVex3Plan32(code, size);
++#endif
+ #ifdef CAPSTONE_PE32_SECONDARY_SCAN
+ 	return readSecondary32(code, size);
+ #else
+@@ -327,7 +361,7 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
+ 	return 0;
+ }
+ 
+-#ifdef X86_SHARED_PACKED_SCAN
++#if defined(X86_SHARED_PACKED_SCAN) || defined(X86_PUBLIC_PACKED_RECORD_READER)
+ /* Return the same public opcode and extent that the native batch loop uses. */
+ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
+ {
+@@ -339,6 +373,7 @@ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size
+ }
+ #endif
+ 
++#ifndef X86_PUBLIC_PACKED_RECORD_READER
+ CS_DECODE_INLINE X86ScanBatchResult scanBatch(csh ud, const uint8_t *code,
+ 					      size_t size, uint64_t address,
+ 					      uint32_t *output, size_t capacity,
+@@ -420,6 +455,7 @@ static inline bool canScanNativeBatch(cs_struct *handle, const uint8_t *code,
+ }
+ #endif
+ 
++#if !defined(X86_PUBLIC_PACKED_RECORD_READER)
+ #ifndef X86_PE32_BATCH_READER
+ CAPSTONE_INTERNAL
+ X86ScanBatchResult X86_scanNativeBatch(csh ud, const uint8_t *code, size_t size,
+@@ -466,5 +502,8 @@ __wrap_X86_scanNativeBatch(csh ud, const uint8_t *code, size_t size,
+ }
+ #endif
+ #endif
++#endif
++
++#endif /* X86_PUBLIC_PACKED_RECORD_READER */
+ 
+ #endif
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..42b6c9ed4e992e321edc7aa3da05cdea5ba89d73 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3777,10 +3777,12 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ {
+ 	unsigned instructionID = 0;
+ 	uint16_t length;
+-#ifdef X86_SHARED_PACKED_SCAN
++#if defined(X86_SHARED_PACKED_SCAN) || defined(X86_PUBLIC_SCAN_BASELINE_READER)
+ 	/* The public iterator owns cursor changes, retained detail and skipdata.
+ 	 * A packed miss falls through to the ordinary scan, including extensions. */
+-	if (!batch && code && size && handle->insn_id == X86_get_insn_id &&
++	if (!batch && code && size &&
++	    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64) &&
++	    handle->insn_id == X86_get_insn_id &&
+ 	    handle->disasm == X86_getInstruction) {
+ 		const uint32_t word = X86_readPackedScanRecord(handle->mode, code, size);
+ 		if (word) {
+diff --git a/arch/X86/X86GenVexPublicPlans32.inc b/arch/X86/X86GenVexPublicPlans32.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..cc0858664a5a6ee480b1a97d8e97ecd4634ff754
+--- /dev/null
++++ b/arch/X86/X86GenVexPublicPlans32.inc
+@@ -0,0 +1,352 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++/* Generated by suite/synctools/x86_operand_specializations.py; do not edit. */
++
++#ifdef CAPSTONE_X86_REDUCE
++/* PE32 VEX3 records are used only in full builds. */
++#else
++#ifdef X86_DEFINE_VEX3_PUBLIC_PLANS32
++static const uint8_t x86Vex3OpcodeRows32[3][256] = {
++	{
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		1, 1, 2, 3, 4, 5, 6, 7, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 8, 8, 9, 10, 11, 12, 13, 14,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
++		31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46,
++		47, 0, 0, 0, 48, 49, 50, 51, 0, 0, 0, 0, 52, 53, 54, 46,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 55, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 56, 57, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74,
++		75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90,
++		91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 0,
++	},
++	{
++		106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121,
++		0, 0, 0, 122, 0, 0, 123, 124, 125, 126, 127, 0, 128, 129, 130, 0,
++		131, 132, 133, 134, 135, 136, 0, 0, 137, 138, 139, 140, 141, 142, 141, 142,
++		143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158,
++		159, 160, 0, 0, 0, 161, 162, 163, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 164, 165, 166, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 167, 168, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 169, 0, 169, 0,
++		0, 0, 0, 0, 0, 0, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179,
++		0, 0, 0, 0, 0, 0, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189,
++		0, 0, 0, 0, 190, 191, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 202,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 203, 204, 205, 206, 207,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 208, 0, 0, 209, 210, 211, 0, 0, 0, 0, 0, 0, 0, 0,
++	},
++	{
++		212, 213, 214, 0, 215, 216, 217, 0, 218, 219, 220, 221, 222, 223, 224, 225,
++		0, 0, 0, 0, 226, 227, 228, 229, 230, 231, 0, 0, 0, 232, 0, 0,
++		233, 234, 235, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 236, 237, 0, 0, 0, 0, 0, 0,
++		238, 239, 240, 0, 241, 0, 242, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		243, 244, 245, 246, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 247, 248,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 249,
++		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		250, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++	},
++};
++static const uint16_t x86Vex3PublicRows32[251][16] = {
++	{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 8414, 8406, 32768, 32769, 8414, 8406, 32768, 32769, 8414, 8406, 32768, 32769, 8414, 8406, 32768, 32769 },
++	{ 32770, 32771, 8390, 8198, 0, 0, 8390, 8198, 32770, 32771, 8390, 8198, 0, 0, 8390, 8198 },
++	{ 32772, 32773, 0, 0, 0, 0, 0, 0, 32772, 32773, 0, 0, 0, 0, 0, 0 },
++	{ 11788, 11780, 0, 0, 11788, 11780, 0, 0, 11788, 11780, 0, 0, 11788, 11780, 0, 0 },
++	{ 11772, 11764, 0, 0, 11772, 11764, 0, 0, 11772, 11764, 0, 0, 11772, 11764, 0, 0 },
++	{ 32774, 32775, 8382, 0, 0, 0, 8382, 0, 32774, 32775, 8382, 0, 0, 0, 8382, 0 },
++	{ 32776, 32777, 0, 0, 0, 0, 0, 0, 32776, 32777, 0, 0, 0, 0, 0, 0 },
++	{ 8190, 8182, 0, 0, 8190, 8182, 0, 0, 8190, 8182, 0, 0, 8190, 8182, 0, 0 },
++	{ 0, 0, 6612, 6604, 0, 0, 6612, 6604, 0, 0, 6612, 6604, 0, 0, 6612, 6604 },
++	{ 32778, 32779, 0, 0, 32778, 32779, 0, 0, 32778, 32779, 0, 0, 32778, 32779, 0, 0 },
++	{ 0, 0, 6726, 6710, 0, 0, 6726, 6710, 0, 0, 6726, 6710, 0, 0, 6726, 6710 },
++	{ 0, 0, 6630, 6582, 0, 0, 6630, 6582, 0, 0, 6630, 6582, 0, 0, 6630, 6582 },
++	{ 11758, 11750, 0, 0, 11758, 11750, 0, 0, 11758, 11750, 0, 0, 11758, 11750, 0, 0 },
++	{ 6430, 6422, 0, 0, 6430, 6422, 0, 0, 6430, 6422, 0, 0, 6430, 6422, 0, 0 },
++	{ 32780, 32781, 0, 0, 32780, 32781, 0, 0, 32780, 32781, 0, 0, 32780, 32781, 0, 0 },
++	{ 11670, 11662, 11684, 11676, 11670, 11662, 11684, 11676, 11670, 11662, 11684, 11676, 11670, 11662, 11684, 11676 },
++	{ 11470, 0, 11476, 0, 11470, 0, 11476, 0, 11470, 0, 11476, 0, 11470, 0, 11476, 0 },
++	{ 11294, 0, 11300, 0, 11294, 0, 11300, 0, 11294, 0, 11300, 0, 11294, 0, 11300, 0 },
++	{ 6212, 6204, 0, 0, 6212, 6204, 0, 0, 6212, 6204, 0, 0, 6212, 6204, 0, 0 },
++	{ 6196, 6188, 0, 0, 6196, 6188, 0, 0, 6196, 6188, 0, 0, 6196, 6188, 0, 0 },
++	{ 8540, 8532, 0, 0, 8540, 8532, 0, 0, 8540, 8532, 0, 0, 8540, 8532, 0, 0 },
++	{ 11804, 11796, 0, 0, 11804, 11796, 0, 0, 11804, 11796, 0, 0, 11804, 11796, 0, 0 },
++	{ 6084, 6076, 6100, 6092, 6084, 6076, 6100, 6092, 6084, 6076, 6100, 6092, 6084, 6076, 6100, 6092 },
++	{ 8484, 8476, 8500, 8492, 8484, 8476, 8500, 8492, 8484, 8476, 8500, 8492, 8484, 8476, 8500, 8492 },
++	{ 6526, 6478, 6620, 6588, 6526, 6478, 6620, 6588, 6526, 6478, 6620, 6588, 6526, 6478, 6620, 6588 },
++	{ 6462, 6518, 6678, 0, 6462, 6518, 6678, 0, 6462, 6518, 6678, 0, 6462, 6518, 6678, 0 },
++	{ 11708, 11700, 11724, 11716, 11708, 11700, 11724, 11716, 11708, 11700, 11724, 11716, 11708, 11700, 11724, 11716 },
++	{ 8124, 8116, 8140, 8132, 8124, 8116, 8140, 8132, 8124, 8116, 8140, 8132, 8124, 8116, 8140, 8132 },
++	{ 6804, 6796, 6820, 6812, 6804, 6796, 6820, 6812, 6804, 6796, 6820, 6812, 6804, 6796, 6820, 6812 },
++	{ 8068, 8060, 8084, 8076, 8068, 8060, 8084, 8076, 8068, 8060, 8084, 8076, 8068, 8060, 8084, 8076 },
++	{ 0, 11140, 0, 0, 0, 11140, 0, 0, 0, 11140, 0, 0, 0, 11140, 0, 0 },
++	{ 0, 11164, 0, 0, 0, 11164, 0, 0, 0, 11164, 0, 0, 0, 11164, 0, 0 },
++	{ 0, 11148, 0, 0, 0, 11148, 0, 0, 0, 11148, 0, 0, 0, 11148, 0, 0 },
++	{ 0, 8604, 0, 0, 0, 8604, 0, 0, 0, 8604, 0, 0, 0, 8604, 0, 0 },
++	{ 0, 8956, 0, 0, 0, 8956, 0, 0, 0, 8956, 0, 0, 0, 8956, 0, 0 },
++	{ 0, 8980, 0, 0, 0, 8980, 0, 0, 0, 8980, 0, 0, 0, 8980, 0, 0 },
++	{ 0, 8964, 0, 0, 0, 8964, 0, 0, 0, 8964, 0, 0, 0, 8964, 0, 0 },
++	{ 0, 8620, 0, 0, 0, 8620, 0, 0, 0, 8620, 0, 0, 0, 8620, 0, 0 },
++	{ 0, 11108, 0, 0, 0, 11108, 0, 0, 0, 11108, 0, 0, 0, 11108, 0, 0 },
++	{ 0, 11132, 0, 0, 0, 11132, 0, 0, 0, 11132, 0, 0, 0, 11132, 0, 0 },
++	{ 0, 11116, 0, 0, 0, 11116, 0, 0, 0, 11116, 0, 0, 0, 11116, 0, 0 },
++	{ 0, 8596, 0, 0, 0, 8596, 0, 0, 0, 8596, 0, 0, 0, 8596, 0, 0 },
++	{ 0, 11156, 0, 0, 0, 11156, 0, 0, 0, 11156, 0, 0, 0, 11156, 0, 0 },
++	{ 0, 11124, 0, 0, 0, 11124, 0, 0, 0, 11124, 0, 0, 0, 11124, 0, 0 },
++	{ 0, 8206, 0, 0, 0, 0, 0, 0, 0, 8174, 0, 0, 0, 0, 0, 0 },
++	{ 0, 8230, 8270, 0, 0, 8230, 8270, 0, 0, 8230, 8270, 0, 0, 8230, 8270, 0 },
++	{ 0, 10751, 10759, 10767, 0, 10751, 10759, 10767, 0, 10751, 10759, 10767, 0, 10751, 10759, 10767 },
++	{ 0, 8908, 0, 0, 0, 8908, 0, 0, 0, 8908, 0, 0, 0, 8908, 0, 0 },
++	{ 0, 8932, 0, 0, 0, 8932, 0, 0, 0, 8932, 0, 0, 0, 8932, 0, 0 },
++	{ 0, 8916, 0, 0, 0, 8916, 0, 0, 0, 8916, 0, 0, 0, 8916, 0, 0 },
++	{ 11818, 0, 0, 0, 11810, 0, 0, 0, 11818, 0, 0, 0, 11810, 0, 0, 0 },
++	{ 0, 7900, 0, 7908, 0, 7900, 0, 7908, 0, 7900, 0, 7908, 0, 7900, 0, 7908 },
++	{ 0, 7916, 0, 7924, 0, 7916, 0, 7924, 0, 7916, 0, 7924, 0, 7916, 0, 7924 },
++	{ 0, 8206, 8174, 0, 0, 0, 0, 0, 0, 8174, 8174, 0, 0, 0, 0, 0 },
++	{ 32782, 32783, 0, 32784, 0, 0, 0, 0, 0, 0, 0, 32785, 0, 0, 0, 0 },
++	{ 0, 9693, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 32786, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 11653, 11645, 0, 0, 11653, 11645, 0, 0, 11653, 11645, 0, 0, 11653, 11645, 0, 0 },
++	{ 0, 6108, 0, 6116, 0, 6108, 0, 6116, 0, 6108, 0, 6116, 0, 6108, 0, 6116 },
++	{ 0, 10948, 0, 0, 0, 10948, 0, 0, 0, 10948, 0, 0, 0, 10948, 0, 0 },
++	{ 0, 10908, 0, 0, 0, 10908, 0, 0, 0, 10908, 0, 0, 0, 10908, 0, 0 },
++	{ 0, 10916, 0, 0, 0, 10916, 0, 0, 0, 10916, 0, 0, 0, 10916, 0, 0 },
++	{ 0, 8644, 0, 0, 0, 8644, 0, 0, 0, 8644, 0, 0, 0, 8644, 0, 0 },
++	{ 0, 10348, 0, 0, 0, 10348, 0, 0, 0, 10348, 0, 0, 0, 10348, 0, 0 },
++	{ 0, 8174, 0, 0, 0, 0, 0, 0, 0, 8174, 0, 0, 0, 0, 0, 0 },
++	{ 0, 32787, 0, 0, 0, 32787, 0, 0, 0, 32787, 0, 0, 0, 32787, 0, 0 },
++	{ 0, 10996, 0, 0, 0, 10996, 0, 0, 0, 10996, 0, 0, 0, 10996, 0, 0 },
++	{ 0, 11004, 0, 0, 0, 11004, 0, 0, 0, 11004, 0, 0, 0, 11004, 0, 0 },
++	{ 0, 9956, 0, 0, 0, 9956, 0, 0, 0, 9956, 0, 0, 0, 9956, 0, 0 },
++	{ 0, 8740, 0, 0, 0, 8740, 0, 0, 0, 8740, 0, 0, 0, 8740, 0, 0 },
++	{ 0, 8668, 0, 0, 0, 8668, 0, 0, 0, 8668, 0, 0, 0, 8668, 0, 0 },
++	{ 0, 8676, 0, 0, 0, 8676, 0, 0, 0, 8676, 0, 0, 0, 8676, 0, 0 },
++	{ 0, 9892, 0, 0, 0, 9892, 0, 0, 0, 9892, 0, 0, 0, 9892, 0, 0 },
++	{ 0, 8724, 0, 0, 0, 8724, 0, 0, 0, 8724, 0, 0, 0, 8724, 0, 0 },
++	{ 0, 8748, 0, 0, 0, 8748, 0, 0, 0, 8748, 0, 0, 0, 8748, 0, 0 },
++	{ 0, 10892, 0, 0, 0, 10892, 0, 0, 0, 10892, 0, 0, 0, 10892, 0, 0 },
++	{ 0, 10852, 0, 0, 0, 10852, 0, 0, 0, 10852, 0, 0, 0, 10852, 0, 0 },
++	{ 0, 8756, 0, 0, 0, 8756, 0, 0, 0, 8756, 0, 0, 0, 8756, 0, 0 },
++	{ 0, 10316, 0, 0, 0, 10316, 0, 0, 0, 10316, 0, 0, 0, 10316, 0, 0 },
++	{ 0, 10324, 0, 0, 0, 10324, 0, 0, 0, 10324, 0, 0, 0, 10324, 0, 0 },
++	{ 0, 6646, 6454, 6470, 0, 6646, 6454, 6470, 0, 6646, 6454, 6470, 0, 6646, 6454, 6470 },
++	{ 0, 32788, 0, 0, 0, 32788, 0, 0, 0, 32788, 0, 0, 0, 32788, 0, 0 },
++	{ 0, 10980, 0, 0, 0, 10980, 0, 0, 0, 10980, 0, 0, 0, 10980, 0, 0 },
++	{ 0, 10988, 0, 0, 0, 10988, 0, 0, 0, 10988, 0, 0, 0, 10988, 0, 0 },
++	{ 0, 9948, 0, 0, 0, 9948, 0, 0, 0, 9948, 0, 0, 0, 9948, 0, 0 },
++	{ 0, 10420, 0, 0, 0, 10420, 0, 0, 0, 10420, 0, 0, 0, 10420, 0, 0 },
++	{ 0, 8652, 0, 0, 0, 8652, 0, 0, 0, 8652, 0, 0, 0, 8652, 0, 0 },
++	{ 0, 8660, 0, 0, 0, 8660, 0, 0, 0, 8660, 0, 0, 0, 8660, 0, 0 },
++	{ 0, 9884, 0, 0, 0, 9884, 0, 0, 0, 9884, 0, 0, 0, 9884, 0, 0 },
++	{ 0, 11188, 0, 0, 0, 11188, 0, 0, 0, 11188, 0, 0, 0, 11188, 0, 0 },
++	{ 0, 0, 0, 32789, 0, 0, 0, 32789, 0, 0, 0, 32789, 0, 0, 0, 32789 },
++	{ 0, 10844, 0, 0, 0, 10844, 0, 0, 0, 10844, 0, 0, 0, 10844, 0, 0 },
++	{ 0, 10804, 0, 0, 0, 10804, 0, 0, 0, 10804, 0, 0, 0, 10804, 0, 0 },
++	{ 0, 10812, 0, 0, 0, 10812, 0, 0, 0, 10812, 0, 0, 0, 10812, 0, 0 },
++	{ 0, 10364, 0, 0, 0, 10364, 0, 0, 0, 10364, 0, 0, 0, 10364, 0, 0 },
++	{ 0, 9836, 0, 0, 0, 9836, 0, 0, 0, 9836, 0, 0, 0, 9836, 0, 0 },
++	{ 0, 10532, 0, 0, 0, 10532, 0, 0, 0, 10532, 0, 0, 0, 10532, 0, 0 },
++	{ 0, 32790, 0, 0, 0, 0, 0, 0, 0, 32790, 0, 0, 0, 0, 0, 0 },
++	{ 0, 10956, 0, 0, 0, 10956, 0, 0, 0, 10956, 0, 0, 0, 10956, 0, 0 },
++	{ 0, 11012, 0, 0, 0, 11012, 0, 0, 0, 11012, 0, 0, 0, 11012, 0, 0 },
++	{ 0, 10964, 0, 0, 0, 10964, 0, 0, 0, 10964, 0, 0, 0, 10964, 0, 0 },
++	{ 0, 10972, 0, 0, 0, 10972, 0, 0, 0, 10972, 0, 0, 0, 10972, 0, 0 },
++	{ 0, 8628, 0, 0, 0, 8628, 0, 0, 0, 8628, 0, 0, 0, 8628, 0, 0 },
++	{ 0, 8684, 0, 0, 0, 8684, 0, 0, 0, 8684, 0, 0, 0, 8684, 0, 0 },
++	{ 0, 8636, 0, 0, 0, 8636, 0, 0, 0, 8636, 0, 0, 0, 8636, 0, 0 },
++	{ 0, 10740, 0, 0, 0, 10740, 0, 0, 0, 10740, 0, 0, 0, 10740, 0, 0 },
++	{ 0, 9604, 0, 0, 0, 9604, 0, 0, 0, 9604, 0, 0, 0, 9604, 0, 0 },
++	{ 0, 9524, 0, 0, 0, 9524, 0, 0, 0, 9524, 0, 0, 0, 9524, 0, 0 },
++	{ 0, 9532, 0, 0, 0, 9532, 0, 0, 0, 9532, 0, 0, 0, 9532, 0, 0 },
++	{ 0, 9828, 0, 0, 0, 9828, 0, 0, 0, 9828, 0, 0, 0, 9828, 0, 0 },
++	{ 0, 9660, 0, 0, 0, 9660, 0, 0, 0, 9660, 0, 0, 0, 9660, 0, 0 },
++	{ 0, 9636, 0, 0, 0, 9636, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 9644, 0, 0, 0, 9644, 0, 0, 0, 9644, 0, 0, 0, 9644, 0, 0 },
++	{ 0, 10772, 0, 0, 0, 10772, 0, 0, 0, 10772, 0, 0, 0, 10772, 0, 0 },
++	{ 0, 10788, 0, 0, 0, 10788, 0, 0, 0, 10788, 0, 0, 0, 10788, 0, 0 },
++	{ 0, 10780, 0, 0, 0, 10780, 0, 0, 0, 10780, 0, 0, 0, 10780, 0, 0 },
++	{ 0, 10308, 0, 0, 0, 10308, 0, 0, 0, 10308, 0, 0, 0, 10308, 0, 0 },
++	{ 0, 9308, 0, 0, 0, 9308, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 9292, 0, 0, 0, 9292, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 11742, 0, 0, 0, 11742, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 11734, 0, 0, 0, 11734, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 6510, 0, 0, 0, 6510, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 9324, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 11102, 0, 0, 0, 11102, 0, 0, 0, 11102, 0, 0, 0, 11102, 0, 0 },
++	{ 0, 6374, 0, 0, 0, 6374, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 6366, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 32791, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 8566, 0, 0, 0, 8566, 0, 0, 0, 8566, 0, 0, 0, 8566, 0, 0 },
++	{ 0, 8590, 0, 0, 0, 8590, 0, 0, 0, 8590, 0, 0, 0, 8590, 0, 0 },
++	{ 0, 8574, 0, 0, 0, 8574, 0, 0, 0, 8574, 0, 0, 0, 8574, 0, 0 },
++	{ 0, 10158, 0, 0, 0, 10158, 0, 0, 0, 10158, 0, 0, 0, 10158, 0, 0 },
++	{ 0, 10142, 0, 0, 0, 10142, 0, 0, 0, 10142, 0, 0, 0, 10142, 0, 0 },
++	{ 0, 10150, 0, 0, 0, 10150, 0, 0, 0, 10150, 0, 0, 0, 10150, 0, 0 },
++	{ 0, 10174, 0, 0, 0, 10174, 0, 0, 0, 10174, 0, 0, 0, 10174, 0, 0 },
++	{ 0, 10182, 0, 0, 0, 10182, 0, 0, 0, 10182, 0, 0, 0, 10182, 0, 0 },
++	{ 0, 10166, 0, 0, 0, 10166, 0, 0, 0, 10166, 0, 0, 0, 10166, 0, 0 },
++	{ 0, 10300, 0, 0, 0, 10300, 0, 0, 0, 10300, 0, 0, 0, 10300, 0, 0 },
++	{ 0, 8924, 0, 0, 0, 8924, 0, 0, 0, 8924, 0, 0, 0, 8924, 0, 0 },
++	{ 0, 32792, 0, 0, 0, 32792, 0, 0, 0, 32792, 0, 0, 0, 32792, 0, 0 },
++	{ 0, 8612, 0, 0, 0, 8612, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 32793, 0, 0, 0, 32793, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 32794, 0, 0, 0, 32794, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 10270, 0, 0, 0, 10270, 0, 0, 0, 10270, 0, 0, 0, 10270, 0, 0 },
++	{ 0, 10254, 0, 0, 0, 10254, 0, 0, 0, 10254, 0, 0, 0, 10254, 0, 0 },
++	{ 0, 10262, 0, 0, 0, 10262, 0, 0, 0, 10262, 0, 0, 0, 10262, 0, 0 },
++	{ 0, 10286, 0, 0, 0, 10286, 0, 0, 0, 10286, 0, 0, 0, 10286, 0, 0 },
++	{ 0, 10294, 0, 0, 0, 10294, 0, 0, 0, 10294, 0, 0, 0, 10294, 0, 0 },
++	{ 0, 10278, 0, 0, 0, 10278, 0, 0, 0, 10278, 0, 0, 0, 10278, 0, 0 },
++	{ 0, 0, 0, 0, 0, 9228, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 8972, 0, 0, 0, 8972, 0, 0, 0, 8972, 0, 0, 0, 8972, 0, 0 },
++	{ 0, 9924, 0, 0, 0, 9924, 0, 0, 0, 9924, 0, 0, 0, 9924, 0, 0 },
++	{ 0, 9932, 0, 0, 0, 9932, 0, 0, 0, 9932, 0, 0, 0, 9932, 0, 0 },
++	{ 0, 9980, 0, 0, 0, 9980, 0, 0, 0, 9980, 0, 0, 0, 9980, 0, 0 },
++	{ 0, 9964, 0, 0, 0, 9964, 0, 0, 0, 9964, 0, 0, 0, 9964, 0, 0 },
++	{ 0, 9860, 0, 0, 0, 9860, 0, 0, 0, 9860, 0, 0, 0, 9860, 0, 0 },
++	{ 0, 9868, 0, 0, 0, 9868, 0, 0, 0, 9868, 0, 0, 0, 9868, 0, 0 },
++	{ 0, 9916, 0, 0, 0, 9916, 0, 0, 0, 9916, 0, 0, 0, 9916, 0, 0 },
++	{ 0, 9900, 0, 0, 0, 9900, 0, 0, 0, 9900, 0, 0, 0, 9900, 0, 0 },
++	{ 0, 10332, 0, 0, 0, 10332, 0, 0, 0, 10332, 0, 0, 0, 10332, 0, 0 },
++	{ 0, 9614, 0, 0, 0, 0, 0, 0, 0, 9614, 0, 0, 0, 0, 0, 0 },
++	{ 0, 10924, 0, 0, 0, 10924, 0, 0, 0, 10932, 0, 0, 0, 10932, 0, 0 },
++	{ 0, 10868, 0, 0, 0, 10868, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 10820, 0, 0, 0, 10820, 0, 0, 0, 10828, 0, 0, 0, 10828, 0, 0 },
++	{ 0, 8830, 0, 0, 0, 8830, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 8854, 0, 0, 0, 8854, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 32795, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 8822, 0, 0, 0, 8822, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 8862, 0, 0, 0, 8862, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 32796, 0, 0, 0, 32796, 0, 0, 0, 32797, 0, 0, 0, 32797, 0, 0 },
++	{ 0, 7148, 0, 0, 0, 7148, 0, 0, 0, 7140, 0, 0, 0, 7140, 0, 0 },
++	{ 0, 7308, 0, 0, 0, 7308, 0, 0, 0, 7300, 0, 0, 0, 7300, 0, 0 },
++	{ 0, 7020, 0, 0, 0, 7020, 0, 0, 0, 7012, 0, 0, 0, 7012, 0, 0 },
++	{ 0, 7036, 0, 0, 0, 7036, 0, 0, 0, 7028, 0, 0, 0, 7028, 0, 0 },
++	{ 0, 7212, 0, 0, 0, 7212, 0, 0, 0, 7204, 0, 0, 0, 7204, 0, 0 },
++	{ 0, 7228, 0, 0, 0, 7228, 0, 0, 0, 7220, 0, 0, 0, 7220, 0, 0 },
++	{ 0, 7404, 0, 0, 0, 7404, 0, 0, 0, 7396, 0, 0, 0, 7396, 0, 0 },
++	{ 0, 7420, 0, 0, 0, 7420, 0, 0, 0, 7412, 0, 0, 0, 7412, 0, 0 },
++	{ 0, 7532, 0, 0, 0, 7532, 0, 0, 0, 7524, 0, 0, 0, 7524, 0, 0 },
++	{ 0, 7548, 0, 0, 0, 7548, 0, 0, 0, 7540, 0, 0, 0, 7540, 0, 0 },
++	{ 0, 7164, 0, 0, 0, 7164, 0, 0, 0, 7156, 0, 0, 0, 7156, 0, 0 },
++	{ 0, 7324, 0, 0, 0, 7324, 0, 0, 0, 7316, 0, 0, 0, 7316, 0, 0 },
++	{ 0, 7052, 0, 0, 0, 7052, 0, 0, 0, 7044, 0, 0, 0, 7044, 0, 0 },
++	{ 0, 7068, 0, 0, 0, 7068, 0, 0, 0, 7060, 0, 0, 0, 7060, 0, 0 },
++	{ 0, 7244, 0, 0, 0, 7244, 0, 0, 0, 7236, 0, 0, 0, 7236, 0, 0 },
++	{ 0, 7260, 0, 0, 0, 7260, 0, 0, 0, 7252, 0, 0, 0, 7252, 0, 0 },
++	{ 0, 7436, 0, 0, 0, 7436, 0, 0, 0, 7428, 0, 0, 0, 7428, 0, 0 },
++	{ 0, 7452, 0, 0, 0, 7452, 0, 0, 0, 7444, 0, 0, 0, 7444, 0, 0 },
++	{ 0, 7564, 0, 0, 0, 7564, 0, 0, 0, 7556, 0, 0, 0, 7556, 0, 0 },
++	{ 0, 7580, 0, 0, 0, 7580, 0, 0, 0, 7572, 0, 0, 0, 7572, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 9820, 0, 0, 0, 9820, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 9812, 0, 0, 0, 9812, 0, 0 },
++	{ 0, 7180, 0, 0, 0, 7180, 0, 0, 0, 7172, 0, 0, 0, 7172, 0, 0 },
++	{ 0, 7340, 0, 0, 0, 7340, 0, 0, 0, 7332, 0, 0, 0, 7332, 0, 0 },
++	{ 0, 7084, 0, 0, 0, 7084, 0, 0, 0, 7076, 0, 0, 0, 7076, 0, 0 },
++	{ 0, 7100, 0, 0, 0, 7100, 0, 0, 0, 7092, 0, 0, 0, 7092, 0, 0 },
++	{ 0, 7276, 0, 0, 0, 7276, 0, 0, 0, 7268, 0, 0, 0, 7268, 0, 0 },
++	{ 0, 7292, 0, 0, 0, 7292, 0, 0, 0, 7284, 0, 0, 0, 7284, 0, 0 },
++	{ 0, 7468, 0, 0, 0, 7468, 0, 0, 0, 7460, 0, 0, 0, 7460, 0, 0 },
++	{ 0, 7484, 0, 0, 0, 7484, 0, 0, 0, 7476, 0, 0, 0, 7476, 0, 0 },
++	{ 0, 7596, 0, 0, 0, 7596, 0, 0, 0, 7588, 0, 0, 0, 7588, 0, 0 },
++	{ 0, 7612, 0, 0, 0, 7612, 0, 0, 0, 7604, 0, 0, 0, 7604, 0, 0 },
++	{ 0, 7892, 0, 0, 0, 7892, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 6158, 0, 0, 0, 0, 0, 0, 0, 6158, 0, 0, 0, 0, 0, 0 },
++	{ 0, 6148, 0, 0, 0, 6148, 0, 0, 0, 6148, 0, 0, 0, 6148, 0, 0 },
++	{ 0, 6140, 0, 0, 0, 6140, 0, 0, 0, 6140, 0, 0, 0, 6140, 0, 0 },
++	{ 0, 6132, 0, 0, 0, 6132, 0, 0, 0, 6132, 0, 0, 0, 6132, 0, 0 },
++	{ 0, 6124, 0, 0, 0, 6124, 0, 0, 0, 6124, 0, 0, 0, 6124, 0, 0 },
++	{ 204, 0, 0, 0, 0, 0, 0, 0, 204, 0, 0, 0, 0, 0, 0, 0 },
++	{ 492, 0, 4268, 4260, 0, 0, 0, 0, 492, 0, 4268, 4260, 0, 0, 0, 0 },
++	{ 0, 0, 0, 4028, 0, 0, 0, 0, 0, 0, 0, 4028, 0, 0, 0, 0 },
++	{ 252, 5484, 5204, 5508, 0, 0, 0, 0, 252, 5484, 5204, 5508, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9335, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9319, 0, 0 },
++	{ 0, 8765, 0, 0, 0, 8765, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 9311, 0, 0, 0, 9311, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 9295, 0, 0, 0, 9295, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 9205, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 11383, 0, 0, 0, 11383, 0, 0, 0, 11383, 0, 0, 0, 11383, 0, 0 },
++	{ 0, 11375, 0, 0, 0, 11375, 0, 0, 0, 11375, 0, 0, 0, 11375, 0, 0 },
++	{ 0, 11397, 0, 0, 0, 11397, 0, 0, 0, 11397, 0, 0, 0, 11397, 0, 0 },
++	{ 0, 11389, 0, 0, 0, 11389, 0, 0, 0, 11389, 0, 0, 0, 11389, 0, 0 },
++	{ 0, 6245, 0, 0, 0, 6245, 0, 0, 0, 6245, 0, 0, 0, 6245, 0, 0 },
++	{ 0, 6237, 0, 0, 0, 6237, 0, 0, 0, 6237, 0, 0, 0, 6237, 0, 0 },
++	{ 0, 8813, 0, 0, 0, 8813, 0, 0, 0, 8813, 0, 0, 0, 8813, 0, 0 },
++	{ 0, 8693, 0, 0, 0, 8693, 0, 0, 0, 8693, 0, 0, 0, 8693, 0, 0 },
++	{ 0, 9431, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 9455, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 9439, 0, 0, 0, 0, 0, 0, 0, 9447, 0, 0, 0, 0, 0, 0 },
++	{ 0, 6975, 0, 0, 0, 0, 0, 0, 0, 6975, 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 7933, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 6895, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 6535, 0, 0, 0, 6535, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 9669, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 8013, 0, 0, 0, 0, 0, 0, 0, 8013, 0, 0, 0, 0, 0, 0 },
++	{ 0, 9677, 0, 0, 0, 0, 0, 0, 0, 9685, 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 7973, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 6935, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 6837, 0, 0, 0, 6837, 0, 0, 0, 6837, 0, 0, 0, 6837, 0, 0 },
++	{ 0, 6829, 0, 0, 0, 0, 0, 0, 0, 6829, 0, 0, 0, 0, 0, 0 },
++	{ 0, 8421, 0, 0, 0, 8421, 0, 0, 0, 8421, 0, 0, 0, 8421, 0, 0 },
++	{ 0, 8869, 0, 0, 0, 8869, 0, 0, 0, 8869, 0, 0, 0, 8869, 0, 0 },
++	{ 0, 0, 0, 0, 0, 9213, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 8951, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 8943, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 8999, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 8991, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 7885, 0, 0, 0, 7885, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 7877, 0, 0, 0, 7877, 0, 0 },
++	{ 0, 6167, 0, 0, 0, 0, 0, 0, 0, 6167, 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 5103, 0, 0, 0, 0, 0, 0, 0, 5103, 0, 0, 0, 0 },
++};
++static const uint16_t x86Vex3FormPlans32[30][2] = {
++	{ 8398, 8396 },
++	{ 8374, 8372 },
++	{ 8316, 8276 },
++	{ 8308, 0 },
++	{ 8318, 0 },
++	{ 8310, 0 },
++	{ 8292, 8300 },
++	{ 8284, 0 },
++	{ 8294, 0 },
++	{ 8286, 0 },
++	{ 8366, 0 },
++	{ 8358, 0 },
++	{ 0, 8334 },
++	{ 0, 8326 },
++	{ 0, 2310 },
++	{ 0, 2286 },
++	{ 0, 2294 },
++	{ 0, 2302 },
++	{ 0, 9455 },
++	{ 0, 10054 },
++	{ 8350, 0 },
++	{ 8022, 0 },
++	{ 0, 8038 },
++	{ 6270, 0 },
++	{ 8342, 0 },
++	{ 8052, 0 },
++	{ 8044, 0 },
++	{ 6318, 0 },
++	{ 9844, 0 },
++	{ 9852, 0 },
 +};
 +#endif
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
 +#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index fd0b4a49d84835a0b8af0e169450a30cf9070c4c..6173351834598ef8472cf4c40cd265a4bd5b83ea 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -282,5 +282,10 @@ SECTIONS
+     *(.cs_x86_i386_movaps_text)
+     *(.cs_x86_i386_movaps_rodata)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++  .cs_x86_single_scan :
++  {
++    *(.cs_x86_single_scan_text)
++    *(.cs_x86_single_scan_rodata)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86PublicScan.c b/arch/X86/X86PublicScan.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b3b9f96903afff9044d861bec5d69e5596b2a31
+--- /dev/null
++++ b/arch/X86/X86PublicScan.c
+@@ -0,0 +1,6 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#define X86_PUBLIC_PACKED_RECORD_READER
++#define CAPSTONE_PE32_SECONDARY_SCAN
++#include "X86BatchScanImpl.h"
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 741da4cf9044c677d99fda765b93ddcba68618b9..ae89c9a38cc84620d5f53272e90587049001e91f 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -18,7 +18,7 @@
+  * the compiler can combine scan and output state without an extra boundary.
+  * Otherwise cs.c instantiates the same iterator. Input validation, option
+  * selection and callbacks keep their original order. */
+-#ifdef X86_SHARED_PACKED_SCAN
++#if defined(X86_SHARED_PACKED_SCAN) || defined(X86_PUBLIC_SCAN_BASELINE_READER)
+ CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
+ 	const uint8_t *code, size_t size);
+ #endif
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 65eb853e7ec4c21a3c8165b408ed3d99deb6760f..6f5bbeae239d3f0d4d8a3be00185c68aa3b6a876 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -1328,8 +1328,8 @@ def public_vex_plan(ids, kind, offset, modrm, metadata, tails):
+             | (int(not flags & 8) << 1) | tails[flags >> 4])
+ 
+ 
+-def emit_vex3_plans(ids, maps, contexts, context_values, attrs, pp, metadata, tails):
+-    """Index uniform long-mode VEX operands by opcode, W, L and pp."""
++def emit_vex3_plans(ids, maps, contexts, context_values, attrs, pp, metadata, tails, wide=True):
++    """Index uniform VEX operands by opcode, W, L, pp and bitness."""
+     opcode_rows = []
+     rows = [(0,) * 16]
+     row_index = {rows[0]: 0}
+@@ -1357,7 +1357,7 @@ def emit_vex3_plans(ids, maps, contexts, context_values, attrs, pp, metadata, ta
+     for number, (_, indices, entries) in enumerate(maps[1:4], start=1):
+         by_selector = []
+         for selector in range(16):
+-            flags = attrs["ATTR_64BIT"] | attrs["ATTR_VEX"] | pp[selector & 3]
++            flags = (attrs["ATTR_64BIT"] if wide else 0) | attrs["ATTR_VEX"] | pp[selector & 3]
+             if selector & 4:
+                 flags |= attrs["ATTR_VEXL"]
+             if selector & 8:
+@@ -1370,7 +1370,7 @@ def emit_vex3_plans(ids, maps, contexts, context_values, attrs, pp, metadata, ta
+             repaired = ((number == 1 and (opcode == 0xae or 0x82 <= opcode <= 0x8f))
+                         or (number == 2 and opcode == 0xf8))
+             row = tuple(cell(*entry[opcode]) if entry and not repaired
+-                        and (number != 1 or selector & 8) else 0
++                        and (number != 1 or selector & 8 or not wide) else 0
+                         for selector, entry in enumerate(by_selector))
+             if row not in row_index:
+                 row_index[row] = len(rows)
+@@ -1379,17 +1379,18 @@ def emit_vex3_plans(ids, maps, contexts, context_values, attrs, pp, metadata, ta
+         opcode_rows.append(opcodes)
+     width = "uint8_t" if len(rows) <= 256 else "uint16_t"
+     tables.require(len(rows) <= 65536 and len(pairs) < 32768, "VEX3 plan index overflow")
+-    lines = ["#ifdef X86_DEFINE_VEX3_PUBLIC_PLANS",
+-             f"static const {width} x86Vex3OpcodeRows[3][256] = {{"]
++    kind = "" if wide else "32"
++    lines = [f"#ifdef X86_DEFINE_VEX3_PUBLIC_PLANS{kind}",
++             f"static const {width} x86Vex3OpcodeRows{kind}[3][256] = {{"]
+     for row in opcode_rows:
+         lines.append("\t{")
+         for i in range(0, 256, 16):
+             lines.append("\t\t" + ", ".join(map(str, row[i:i+16])) + ",")
+         lines.append("\t},")
+-    lines += ["};", f"static const uint16_t x86Vex3PublicRows[{len(rows)}][16] = {{"]
++    lines += ["};", f"static const uint16_t x86Vex3PublicRows{kind}[{len(rows)}][16] = {{"]
+     for row in rows:
+         lines.append("\t{ " + ", ".join(map(str, row)) + " },")
+-    lines += ["};", f"static const uint16_t x86Vex3FormPlans[{len(pairs)}][2] = {{"]
++    lines += ["};", f"static const uint16_t x86Vex3FormPlans{kind}[{len(pairs)}][2] = {{"]
+     for row in pairs:
+         lines.append("\t{ " + ", ".join(map(str, row)) + " },")
+     return lines + ["};", "#endif", ""]
+@@ -1508,7 +1509,7 @@ def emit_vex2_plans(suffix, source, contexts, names, context_values, attrs, pp,
+     return lines
+ 
+ 
+-def emit_vex_scan_rows(suffix, metadata, patterns, public_plans=False):
++def emit_vex_scan_rows(suffix, metadata, patterns, public_plans=False, pe32=False):
+     common = (X86 / "X86DisassemblerDecoderCommon.h").read_text()
+     contexts, kinds, names = tables.parse_common(common)
+     source = (X86 / f"X86GenDisassemblerTables{suffix}.inc").read_text()
+@@ -1564,13 +1565,22 @@ def emit_vex_scan_rows(suffix, metadata, patterns, public_plans=False):
+             )
+         lines.append("\t},")
+     lines += ["};", ""]
++    if pe32:
++        if suffix:
++            return ["/* PE32 VEX3 records are used only in full builds. */"]
++        ids = tables.parse_ids(source, contexts)
++        maps = tables.parse_maps((X86 / "X86GenDisassemblerTables2.inc").read_text(),
++                                 names, len(contexts))
++        tails = {number: len(lengths) for lengths, number in patterns.items()
++                 if not lengths or lengths == ("1",)}
++        return emit_vex3_plans(ids, maps, contexts, context_values, attrs, pp, metadata, tails, wide=False)
+     if public_plans:
+         return emit_vex2_plans(suffix, source, contexts, names, context_values,
+                               attrs, pp, metadata, patterns)
+     return lines
+ 
+ 
+-def emit_vex_scan(suffix, public_plans=False):
++def emit_vex_scan(suffix, public_plans=False, pe32=False):
+     # MODE_64BIT ordinary VEX registers are at most 15. Admitted classes have
+     # no gather, mask, register-limit or predicate-dependent opcode checks.
+     # The scan result needs the immediate extent, not a materialized operand.
+@@ -1639,7 +1649,7 @@ def emit_vex_scan(suffix, public_plans=False):
+             ]
+         lines.append("\t\treturn X86_SCAN_COMPLETE;")
+     lines += ["\tdefault:", "\t\treturn X86_SCAN_INVALID;", "\t}", "}"]
+-    return "\n".join(emit_vex_scan_rows(suffix, metadata, patterns, public_plans) + ([] if public_plans else lines))
++    return "\n".join(emit_vex_scan_rows(suffix, metadata, patterns, public_plans, pe32) + ([] if public_plans or pe32 else lines))
+ 
+ 
+ def emit_writemask_opcodes(suffix):
+@@ -1775,6 +1785,7 @@ def main():
+         (X86 / "X86GenBatchPrimary.inc", emit_batch_primary),
+         (X86 / "X86GenVexScan.inc", emit_vex_scan),
+         (X86 / "X86GenVexPublicPlans.inc", lambda suffix: emit_vex_scan(suffix, True)),
++        (X86 / "X86GenVexPublicPlans32.inc", lambda suffix: emit_vex_scan(suffix, pe32=True)),
+         (X86 / "X86GenWritemask.inc", emit_writemask_opcodes),
+         (X86 / "X86GenVexPlainDetail.inc", emit_vex_plain_detail),
+     ]
