@@ -1,0 +1,35 @@
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 0e6e27db5d754a3de262145c8bd09a1c3425616f..05b880ce9a77a52198ad0fbebf858963b37849d0 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -11,7 +11,7 @@
+ /* Preserve the following backend entries after compacting AMD64 dispatch. */
+ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+     ".subsection 1\n"
+-    ".fill 96, 1, 0x90\n"
++    ".fill 320, 1, 0x90\n"
+     ".popsection");
+ #endif
+ #include "../../cs_priv.h"
+@@ -21,6 +21,21 @@ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+ #include "X86OutputOptions.h"
++
++#if defined(X86_AMD64_MODRM_PLANS) && !defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && \
++	!defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
++/* The private iterator already checked the architecture. An x86 handle keeps
++ * its decoder, mapper and post-printer for its lifetime. Mutable options and
++ * the process-wide formatter are tested for each instruction. */
++#undef X86_OUTPUT_UNSUPPORTED
++#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
++	((mode_mismatch) || (handle)->no_text || (handle)->imm_unsigned || \
++	 (handle)->mnem_list || (handle)->doing_mem || \
++	 ((handle)->syntax != CS_OPT_SYNTAX_INTEL && \
++	  (handle)->syntax != CS_OPT_SYNTAX_DEFAULT) || \
++	 (handle)->printer != X86_Intel_printInst || \
++	 cs_vsnprintf != cs_default_vsnprintf)
++#endif
+ #define GET_INSTRINFO_ENUM
+ #include "X86GenInstrInfo.inc"
+ #define X86_FIXED_VEX2 writeVex2Output64
