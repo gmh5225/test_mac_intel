@@ -1,0 +1,13 @@
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index cf82bf536e23067b99217b7b81f0ebd77ecaf769..39b8c050cf660709ad45eec5faba2c51353b0390 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -179,6 +179,8 @@ SECTIONS
+     *libcapstone.a:X86ATT64ScalarMiss.c.o(.rodata .rodata.*)
+     *libcapstone.a:X86Intel64ScalarMiss.c.o(.rodata .rodata.*)
+     *libcapstone.a:X86NopMemory64.c.o(.rodata .rodata.*)
++    FILL(0x90909090)
++    . = . == 0 ? 0 : . + 1472;
+   }
+   .cs_aarch64_register_append :
+   {
