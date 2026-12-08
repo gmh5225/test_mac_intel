@@ -1,12 +1,14 @@
 {
-  "aarch64": {
-    "base": [],
-    "isolated": []
-  },
   "x86_64": {
     "base": [],
     "isolated": [
-      "X86ATTPlainEvexOutput.c.o"
+      "X86MemoryOutput.c.o",
+      "X86Sse64Output.c.o",
+      "X86VectorFallback64.c.o"
     ]
+  },
+  "aarch64": {
+    "base": [],
+    "isolated": []
   }
 }
