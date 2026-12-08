@@ -1,110 +1,76 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index de88a07d21631f047e8ef21205a097e132f2a17f..eaee419f882289f5d7580399cb84e852707fb7e6 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -259,5 +259,9 @@ SECTIONS
+     *(.cs_x86_scalar64_register_miss_text)
+     *(.cs_x86_amd64_legacy_compare_text)
+   }
++  .cs_x86_amd64_one :
++  {
++    *(.cs_x86_amd64_one_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86ScanAdapter.h b/arch/X86/X86ScanAdapter.h
+index 246ee26c5e59641cbc24258ca5783fb559bf1d4d..7e07b2d4a558c712432b642a101d633da3c72aae 100644
+--- a/arch/X86/X86ScanAdapter.h
++++ b/arch/X86/X86ScanAdapter.h
+@@ -56,6 +56,11 @@ bool X86_disasmIter32(csh handle, const uint8_t **code, size_t *size,
+ bool X86_disasmIterText(csh handle, const uint8_t **code, size_t *size,
+ 		      uint64_t *address, cs_insn *insn);
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++/* Static single-instruction text decoding. The buffer, detail, error and
++ * option behavior match X86_disasmIterText without returning its cursor. */
++bool X86_disasmOneText(csh handle, const uint8_t *code, size_t size,
++		      uint64_t address, cs_insn *insn);
++
+ /* Requires CAPSTONE_X86_SCAN_ADAPTER. Private static-link integration, not
+  * an installed cs_* API. The callback
+  * must use the handle's exact 32/64-bit profile and return (public_id << 8) |
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 476376aada232871d9b3c5076b738ff1964277b6..7c4c386bd73e9731937c33dd5e214cd950aca5af 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -362,4 +362,41 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+ #endif
+ 	return X86_disasmIter32(ud, code, size, address, insn);
+ }
++/* Single-instruction decoder for clients that do not retain a cursor.
++ * The guarded path uses the same AMD64 writers and fallback as the iterator. */
++#if defined(CS_DECODE_TRY_OUTPUT) && defined(X86_AMD64_MODRM_PLANS) && \
++	defined(X86_AMD64_PACKED_HEX)
++__attribute__((section(".cs_x86_amd64_one_text")))
++#endif
++CAPSTONE_INTERNAL bool X86_disasmOneText(csh ud, const uint8_t *code, size_t size,
++					uint64_t address, cs_insn *insn)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
++#if defined(CS_DECODE_TRY_OUTPUT) && defined(X86_AMD64_MODRM_PLANS) && \
++	defined(X86_AMD64_PACKED_HEX)
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	if (!size || !handle)
++		return false;
++	if (handle->arch == CS_ARCH_X86 && handle->mode == CS_MODE_64 &&
++	    !handle->no_text && handle->syntax == CS_OPT_SYNTAX_INTEL) {
++		cs_detail *detail = insn->detail;
++		const bool hide_detail = detail && !handle->detail_opt;
++		if (CS_DECODE_UNLIKELY(hide_detail))
++			insn->detail = NULL;
++		handle->errnum = CS_ERR_OK;
++		insn->address = address;
++		if (CS_DECODE_LIKELY(tryOutput64(handle, code, size, insn, &insn->size))) {
++			if (CS_DECODE_UNLIKELY(hide_detail))
++				insn->detail = detail;
++			return true;
++		}
++		uint16_t length;
++		bool result = X86_decodeOutputMiss64(handle, code, size, insn, &length, false);
++		if (CS_DECODE_UNLIKELY(!result))
++			result = cs_disasm_iter_skipdata(handle, &code, &size, &address, insn);
++		insn->detail = detail;
++		return result;
 +	}
-+	return writeVectorRegister(out, 0, number);
++#endif
++	return X86_disasmIterText(ud, &code, &size, &address, insn);
 +}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ #endif

@@ -77,6 +77,21 @@ static void text_value(Result &r, const char *s) {
   r.values += n + (n ? static_cast<unsigned char>(s[n - 1]) : 0);
 }
 
+extern "C" bool X86_disasmOneText(csh, const uint8_t *, size_t, uint64_t, cs_insn *) __attribute__((weak));
+
+static bool nextSingle(csh handle, const uint8_t **code, size_t *size,
+                       uint64_t *pc, cs_insn *insn)
+{
+  if (!X86_disasmOneText)
+    return X86_disasmIterText(handle, code, size, pc, insn);
+  if (!X86_disasmOneText(handle, *code, *size, *pc, insn))
+    return false;
+  *code += insn->size;
+  *size -= insn->size;
+  *pc += insn->size;
+  return true;
+}
+
 template<auto Next>
 static Result cs_span(const uint8_t *bytes,size_t count,csh handle,cs_insn *insn,uint64_t start_ip,unsigned mode) {
   Result result;
@@ -204,6 +219,7 @@ int main(int argc,char **argv) {
         Result row;
         if(engine=="capstone") row=cs_span<cs_disasm_iter>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
         else if(engine=="private" && !mode) row=batch_span<false,X86_scanNativeBatch>(bytes.data()+f.offset,f.size,handle,insn,f.ip);
+        else if(engine=="private" && bits == 64) row=cs_span<nextSingle>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
         else if(engine=="private") row=cs_span<X86_disasmIterText>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
         add_result(all,row,f);
       }
