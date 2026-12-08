@@ -1,100 +1,134 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
+diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
+index fab853ef257884a9e78c7d8733de5a0773093175..2c9ab29cfc14fab2083c45a2e2648516f333fb2a 100644
+--- a/arch/X86/X86Intel64ScalarMiss.c
++++ b/arch/X86/X86Intel64ScalarMiss.c
+@@ -104,7 +104,9 @@ X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 
+ #pragma clang section text = ".cs_x86_scalar64_register_miss_text" rodata = ".cs_x86_scalar64_register_miss_rodata"
+ 
+-#include "X86VectorRegisterWriter.h"
++#define X86_MIXED_EVEX_REGISTER_WIDTHS
++#include "X86VectorRegisterOutput.h"
++#undef X86_MIXED_EVEX_REGISTER_WIDTHS
+ 
+ static inline __attribute__((always_inline)) void
+ writeDirectRegisterDetail64(cs_detail *detail, const struct X86SimpleOutput *row,
+@@ -220,6 +222,49 @@ static inline __attribute__((always_inline)) bool writeXmmGprRegister64(const ui
+ 	return true;
+ }
+ 
++/* Read the plain register EVEX forms that have different operand widths.
++ * The register writer uses each admitted operand width for text and detail. */
++static inline __attribute__((always_inline)) bool
++writeMixedEvexRegisters(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *length)
++{
++	if (size < 6 || code[5] < 0xc0 || (code[3] & 0x97))
++		return false;
++	const unsigned ll = code[3] >> 5;
++	if (!ll || ll == 3)
++		return false;
++	const unsigned key = ((code[1] & 15) << 8) | code[4], flags = code[2];
++	const bool narrow = key == 0x235 && flags == 0x7e && (code[3] & 8);
++	const bool insert = (key == 0x338 || (key == 0x33a && ll == 2)) &&
++			    size >= 7 && (flags & 0x87) == 0x85;
++	if ((!narrow && !insert) || X86_OUTPUT_UNSUPPORTED(handle, false))
++		return false;
++
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
++	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
++			     (~(unsigned)code[1] & 16);
++	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
++	if (narrow) {
++		const unsigned regs[] = { rm, reg };
++		static const struct VectorOutputRow row = {
++			X86_INS_VPMOVQD, "vpmovqd", 0, { 0 }, { CS_AC_WRITE, CS_AC_READ }, 0
++		};
++		return writeVectorRegisterWidths(code, insn, length, &row,
++						 4, ll, 0x40 | rxb, ll - 1, regs, 2, ll);
++	}
++	const unsigned src = ((~flags >> 3) & 15) | ((~code[3] & 8) << 1);
++	const unsigned regs[] = { reg, src, rm };
++	const unsigned larger = key == 0x33a;
++	static const struct VectorOutputRow insertions[] = {
++		{ X86_INS_VINSERTI64X2, "vinserti64x2", 0, { 0 },
++		  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ }, 1 },
++		{ X86_INS_VINSERTI64X4, "vinserti64x4", 0, { 0 },
++		  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ }, 1 },
++	};
++	return writeVectorRegisterWidths(code, insn, length, &insertions[larger],
++					 4, ll, 0x48 | rxb, ll, regs, 3, larger);
++}
++
+ static CS_PRESERVE_MOST __attribute__((noinline)) bool
+ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *length, cs_record_request request)
+@@ -227,6 +272,8 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 	if (!request && size >= 2 && handle->mode == CS_MODE_64 &&
+ 	    (!insn->detail || (handle->detail_opt & CS_OPT_ON))) {
+ 		const unsigned lead = code[0];
++		if (lead == 0x62 && writeMixedEvexRegisters(handle, code, size, insn, length))
++			return true;
+ 		const bool has_rex = (lead & 0xf0) == 0x40;
+ 		if (size >= 2u + has_rex && code[has_rex] == 0xff) {
+ 			const uint8_t modrm = code[1 + has_rex];
+diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
+index 24ef46249a1e1400431317e393c2e7ab26aa9429..734f1e255854d9938c639d256d26de9440896a1c 100644
+--- a/arch/X86/X86VectorRegisterOutput.h
++++ b/arch/X86/X86VectorRegisterOutput.h
+@@ -49,12 +49,21 @@ static inline void appendVectorImmediate(char *out, uint8_t value)
+ 	}
+ }
+ 
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++static inline __attribute__((always_inline)) bool
++writeVectorRegisterWidths(const uint8_t *code, cs_insn *insn,
 +#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
+ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
 +#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
+ 				 uint16_t *insn_size,
+ 				 const struct VectorOutputRow *row,
+ 				 unsigned prefix, unsigned ll, unsigned rex,
+ 				 unsigned first_ll, const unsigned *regs,
+-				 unsigned reg_count)
++				 unsigned reg_count
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++				 , unsigned last_ll
 +#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
++)
+ {
+ 	const unsigned len = prefix + 2 + row->immediate;
+ 	*insn_size = insn->size = (uint16_t)len;
+@@ -85,7 +94,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	char *out = writeVectorRegister(insn->op_str, first_ll, regs[0]);
+ 	for (unsigned n = 1; n != reg_count; ++n) {
+ 		memcpy(out, ", ", 2);
+-		out = writeVectorRegister(out + 2, ll, regs[n]);
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++		const unsigned width = n == reg_count - 1 ? last_ll : ll;
++#else
++		const unsigned width = ll;
++#endif
++		out = writeVectorRegister(out + 2, width, regs[n]);
+ 	}
  #endif
+ #ifndef X86_VECTOR_REGISTER_TOKENS
+@@ -121,7 +135,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 		for (unsigned n = 0; n != reg_count; ++n) {
+ 			cs_x86_op *op = &x->operands[n];
+ 			op->type = X86_OP_REG;
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++			const unsigned width = n == 0 ? first_ll :
++					       n == reg_count - 1 ? last_ll : ll;
++#else
+ 			const unsigned width = n == 0 ? first_ll : ll;
++#endif
+ 			op->reg = (x86_reg)(bases[width] + regs[n]);
+ 			op->access = (cs_ac_type)row->access[n];
+ 			op->size = (uint8_t)(16 << width);
+@@ -144,4 +163,5 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	return true;
+ }
  
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
-+#endif
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
+ #endif
