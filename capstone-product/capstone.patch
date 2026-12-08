@@ -1,0 +1,86 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5d4304c156baeb7df859502f9f5efda4b4ea7b1e..7136dbcc1917178d2c3c5cdcf4f069c6260e9f8d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1278,7 +1278,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_OUTLINE_PACKED_HEX>")
+         # The i386 base-memory reader has already determined its SIB and displacement lengths.
+         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_COPY_I386_MEMORY_FIELDS>")
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_COPY_I386_MEMORY_FIELDS;X86_I386_PACKED_RELATIVE>")
+         # The x86-64 batch scanner needs the instruction address only on fallback.
+         set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BATCH_FALLBACK_ADDRESS>")
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 82e4eb42278e4eeb1be1312628621110a0d2929c..aa120996e7c69901c0280243b4cf01dfe6f196aa 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -11,6 +11,26 @@
+ #include <emmintrin.h>
+ #include "../../MathExtras.h"
+ 
++#ifdef X86_I386_PACKED_RELATIVE
++/* A PE32 target fits in eight nibbles. Drop the leading zero digits in
++ * a register and store the result without a stack round trip. */
++static void writeRelativeHex32(char *out, uint32_t value)
++{
++	const __m128i bytes = _mm_cvtsi32_si128((int)__builtin_bswap32(value));
++	const __m128i nibbles = _mm_and_si128(
++		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
++		_mm_set1_epi8(15));
++	const __m128i letters = _mm_cmpgt_epi8(nibbles, _mm_set1_epi8(9));
++	const __m128i ascii = _mm_add_epi8(
++		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
++		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
++	const unsigned leading = CountLeadingZeros_32(value) / 4;
++	const uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii) >> (leading * 8);
++	memcpy(out, "0x", 2);
++	memcpy(out + 2, &digits, sizeof(digits));
++}
++#define X86_FIXED_RELATIVE_HEX writeRelativeHex32
++#else
+ /* The target is above HEX_THRESHOLD. Expand all sixteen nibbles, then use
+  * the zero-filled tail to copy its significant digits directly to op_str. */
+ static void writeRelativeHex(char *out, uint64_t value)
+@@ -43,6 +63,7 @@ static void writeRelativeHex(char *out, uint64_t value)
+ }
+ #define X86_FIXED_RELATIVE_HEX writeRelativeHex
+ #endif
++#endif
+ 
+ #ifdef X86_MEMORY32_OUTPUT
+ #include "X86GenIndirectMemory.inc"
+@@ -293,8 +314,15 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		memcpy(insn->bytes, code, 2);
+ 		if (row->imm_size == 4)
+ 			memcpy(insn->bytes + row->imm_offset, bytes, 4);
++#else
++#ifdef X86_I386_PACKED_RELATIVE
++		/* Admission checked the opcode and the whole displacement. */
++		memcpy(insn->bytes, code, 2);
++		if (row->imm_size == 4)
++			memcpy(insn->bytes + row->imm_offset, bytes, 4);
+ #else
+ 		memcpy(insn->bytes, code, length);
++#endif
+ #endif
+ 		*insn_size = insn->size = length;
+ 	} else {
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 0a3d573c4cdf3267f47060a357768f842cc644c0..dac0b6b069e76ac1520685d94855180b0fa7a0dd 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -6,6 +6,13 @@
+ #if defined(__ELF__) && defined(__clang__)
+ #pragma clang section text=".cs_x86_i386_text" rodata=".cs_x86_i386_rodata"
+ #endif
++#ifdef X86_I386_PACKED_RELATIVE
++/* Preserve the following mixed-backend text addresses. */
++__asm__(".pushsection .cs_x86_i386_text,\"ax\",@progbits\n"
++    ".subsection 1\n"
++    ".fill 16, 1, 0x90\n"
++    ".popsection");
++#endif
+ #include "../../cs_priv.h"
+ #include "X86ScanAdapter.h"
+ #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \

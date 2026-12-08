@@ -1,17 +1,16 @@
 {
-  "dev": "fddbb09006a315b4f132d38fc4d1aeba327e9386",
-  "checkout": "d41025817ebab034abb2e92e5078dd94eebbe5ed",
-  "dev_gitlink": "d41025817ebab034abb2e92e5078dd94eebbe5ed",
-  "variants": {
-    "base": {
-      "tree": "2b72e564cf9c28a428af34eead0f8f0e7ec0ce44",
-      "commit": "3227d7c7596a945fe6fafc4beb0e01150b6a74e8",
-      "sha256": "6da9f68e7378fb1721e29cb9650cd450b60b410d71215150f342ed283e4f8376"
-    },
-    "isolated": {
-      "tree": "0725582c6c5db3d32e27b7238ae9f41ff3cd285c",
-      "commit": "275bc449f607bbcbfe40eca12d959cfa67c2f10e",
-      "sha256": "5a87b63cf69972101de7f9f6e94a70ecfb4155d2bc93de4ef49bc6ac9ef12055"
-    }
+  "dev": "9fdbe86d62ccf89369a6193e4f3fec0f3c933d0a",
+  "checkout": "5d192a2baa40cedb1e9b5221af2e308b527e4d86",
+  "dev_gitlink": "5d192a2baa40cedb1e9b5221af2e308b527e4d86",
+  "base_tree": "fd875a7b4ddd20a38004946449cf1abde759eda9",
+  "entry_tree": "5277911ca1aa2ef2785c86a5275d3800dec1c84c",
+  "sdk_base": "12440e5e46cf58ffb0b8199a13c36e39d6770fd7",
+  "sdk_entry": "a3874bd6ff1665123e19ea7246dc45559e12297c",
+  "sdk_candidate": "058857972e4908f2994a5919a064af649347b9a2",
+  "patches": {
+    "capstone.patch": "41cfe6c06306d72efdceb487ee786fb40723bbbad10551166636b1d9faa665d3",
+    "sdk.patch": "e8f906e134bacfefc61735cc7ccb489b26a82676014dfe001f450addf29c2061",
+    "product.py": "4a47b4c9472bb70634c5ba50d2ab4fad42e849504ab3d70fdab6248249d2ea09",
+    "compare.py": "8e9eea48bf2c52e32dc06062cc215c9b4914f3f96ab7edcdb087c4f09b135034"
   }
 }

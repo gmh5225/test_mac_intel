@@ -1,0 +1,27 @@
+diff --git a/lib/sdk/capi/NeverDCAPIDisasm.cpp b/lib/sdk/capi/NeverDCAPIDisasm.cpp
+index 941a64a9e4865117398c4d18696a7ef0aca0a213..1fad6e7f7df9dd53ef8872660a6bbdf3ada590a3 100644
+--- a/lib/sdk/capi/NeverDCAPIDisasm.cpp
++++ b/lib/sdk/capi/NeverDCAPIDisasm.cpp
+@@ -30,6 +30,7 @@
+ #include "llvm/ADT/BitVector.h"
+ #include "llvm/ADT/STLExtras.h"
+ #include "llvm/ADT/SmallVector.h"
++#include "llvm/ADT/StringExtras.h"
+ #include "llvm/Support/Format.h"
+ #include "llvm/Support/JSON.h"
+ #include "llvm/Support/MathExtras.h"
+@@ -196,12 +197,8 @@ llvm::json::Object nativeInstructionRow(Session *S, const DecodedInsn &DI,
+                                         unsigned Options,
+                                         InstructionFlowScratch &Scratch) {
+   const TargetRegInfo &Registers = getTargetRegInfo(S->Img.Arch);
+-  std::string BytesHex;
+-  for (int J = 0; J < Sz; ++J) {
+-    char Buf[4];
+-    snprintf(Buf, sizeof(Buf), "%02x", Bytes[J]);
+-    BytesHex += Buf;
+-  }
++  std::string BytesHex = llvm::toHex(
++      llvm::ArrayRef(Bytes, static_cast<size_t>(Sz)), /*LowerCase=*/true);
+ 
+   llvm::json::Object Obj;
+   Obj["addr"] = vaHex(DI.Addr);
