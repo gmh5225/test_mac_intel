@@ -1,7 +1,7 @@
-name: Check combined AMD64 AT&T EVEX formatting and the released PE32 scanner
+name: Measure AMD64 VEX3 memory admission on libmvec, OpenSSL and PE32 controls
 on:
   push:
-    branches: [codex/native-amd64-att-evex-on-pe32-scan]
+    branches: [codex/round9182-native-amd64-vex3-admission]
 permissions:
   contents: read
 jobs:
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 6df388a5c7c913585d710482afd1cf4f3f6662bc
+          ref: ff05f0359f9a113cd18396e65326ac53dea9c55c
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: b1cbd65983468bb26b75bc59061f6dae008d3d74
+          ref: d74ad4246f54cca476bade39d55a03c97b4fff4a
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-amd64-att-evex-on-pe32-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-amd64-vex3-admission-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
