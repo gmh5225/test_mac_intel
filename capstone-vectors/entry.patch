@@ -1,110 +1,55 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
- 
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
+diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
+index acd6fe7d04dda799c7ebe637eb83a9cb9acf8183..16af7b9cb400de0b04fdfbad3d3a5ae782566d48 100644
+--- a/arch/X86/X86Intel64ScalarMiss.c
++++ b/arch/X86/X86Intel64ScalarMiss.c
+@@ -292,6 +292,10 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 				return true;
  		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ 		const bool has_rex = (lead & 0xf0) == 0x40;
++		if (size >= 4u + has_rex && code[has_rex] == 0x0f &&
++		    code[1 + has_rex] == 0xc2 &&
++		    writeLegacyPackedCompare(handle, code, size, insn, length))
++			return true;
+ 		if (size >= 2u + has_rex && code[has_rex] == 0xff) {
+ 			const uint8_t modrm = code[1 + has_rex];
+ 			if ((modrm & 0xf0) == 0xc0 &&
+@@ -310,11 +314,16 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 		if (lead == 0x66 && size >= 4) {
+ 			const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
+ 			const unsigned end = 4 + (rex != 0);
+-			if (size >= end && code[end - 3] == 0x0f &&
+-			    (code[end - 2] & 0xef) == 0x6e && code[end - 1] >= 0xc0 &&
+-			    !X86_OUTPUT_UNSUPPORTED(handle, false))
+-				return writeXmmGprRegister64(code, insn, length, rex,
+-						code[end - 2], code[end - 1], end);
++			if (size >= end && code[end - 3] == 0x0f) {
++				const unsigned op = code[end - 2];
++				if (op == 0xc2 && size > end &&
++				    writeLegacyPackedCompare(handle, code, size, insn, length))
++					return true;
++				if ((op & 0xef) == 0x6e && code[end - 1] >= 0xc0 &&
++				    !X86_OUTPUT_UNSUPPORTED(handle, false))
++					return writeXmmGprRegister64(code, insn, length, rex,
++								    op, code[end - 1], end);
++			}
  		}
- 		*out++ = ']';
  	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ 	__attribute__((musttail)) return cs_decode_full_insn(
+@@ -479,7 +488,7 @@ writeEvexCompareRegisters(cs_struct *handle, const uint8_t *code, cs_insn *insn,
+  * Legacy packed comparisons accept eight aliases and keep a two-operand
+  * read/modify/write destination. Encodings with additional prefixes use
+  * the canonical decoder, as do explicit immediate and memory-SIB forms. */
+-static __attribute__((noinline, used, section(".cs_x86_amd64_legacy_compare_text"))) bool
++static __attribute__((noinline, section(".cs_x86_amd64_legacy_compare_text"))) bool
+ writeLegacyPackedCompare(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *length)
+ {
+@@ -574,8 +583,3 @@ __asm__(".pushsection .cs_x86_scalar64_register_reserve,\"ax\",@progbits\n"
+ 	".p2align 4\n"
+ 	".fill 4476, 1, 0x90\n"
+ 	".popsection");
+-
+-__asm__(".pushsection .cs_x86_scalar64_register_miss_text,\"ax\",@progbits\n"
+-	".subsection 1\n"
+-	".fill 188, 1, 0x90\n"
+-	".popsection");
