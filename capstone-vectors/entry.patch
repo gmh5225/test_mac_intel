@@ -1,110 +1,267 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
- 
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 82e4eb42278e4eeb1be1312628621110a0d2929c..bb92ea17589af8bb2f7161be8a5cdc73a07f3bce 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -48,11 +48,13 @@ static void writeRelativeHex(char *out, uint64_t value)
+ #include "X86GenIndirectMemory.inc"
+ #endif
+ #ifdef X86_FIXED_OUTPUT
+-#ifdef X86_DIRECT_VECTOR_ENTRY
+-__attribute__((noinline))
+-#endif
++#ifdef X86_FIXED_OUTPUT_LENGTH
++static __attribute__((noinline)) uint16_t
++X86_FIXED_OUTPUT(cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn)
++#else
+ static bool X86_FIXED_OUTPUT(cs_struct *handle, const uint8_t *code,
+ 			     size_t size, cs_insn *insn, uint16_t *insn_size)
++#endif
+ #else
+ #ifdef CAPSTONE_X86_DEDICATED_OUTPUT
+ CAPSTONE_INTERNAL
+@@ -63,6 +65,16 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *insn_size)
+ #endif
+ {
++#ifdef X86_FIXED_OUTPUT_LENGTH
++	uint16_t *const insn_size = &insn->size;
++#define X86_SIMPLE_OUTPUT_FORWARD(wrote) ((wrote) ? insn->size : 0)
++#define X86_SIMPLE_OUTPUT_DONE(length) (length)
++#define X86_SIMPLE_SET_LENGTH(value) (length = (value))
++#else
++#define X86_SIMPLE_OUTPUT_FORWARD(wrote) (wrote)
++#define X86_SIMPLE_OUTPUT_DONE(length) true
++#define X86_SIMPLE_SET_LENGTH(value) (*insn_size = insn->size = (value))
++#endif
+ #ifdef X86_FIXED_OUTPUT
+ 	const bool wide = X86_FIXED_WIDE;
+ #else
+@@ -106,7 +118,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ #endif
+ 	if (!plan) {
+ #ifdef X86_OUTPUT_MISS
+-		return X86_OUTPUT_MISS(handle, code, size, insn, insn_size);
++		return X86_SIMPLE_OUTPUT_FORWARD(X86_OUTPUT_MISS(handle, code, size, insn, insn_size));
+ #else
+ 		return false;
+ #endif
+@@ -123,8 +135,8 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		    ((modrm & 0x38) == 0x10 || (modrm & 0x38) == 0x20)) {
+ 			if (X86_OUTPUT_UNSUPPORTED(handle, false))
+ 				return false;
+-			return X86_FIXED_INDIRECT(code, size, insn, insn_size,
+-						  rex, modrm);
++			return X86_SIMPLE_OUTPUT_FORWARD(
++				X86_FIXED_INDIRECT(code, size, insn, insn_size, rex, modrm));
+ 		}
+ #endif
+ #ifdef X86_AMD64_MODRM_PLANS
+@@ -176,10 +188,9 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			    (code[3] & 0x10))
+ 				return X86_FIXED_ROUNDED(code, insn, insn_size);
+ #endif
+-			return X86_writeVectorOutput(code, size, insn,
+-						     insn_size,
+-						     x86_simple_registers[3],
+-						     wide);
++			return X86_SIMPLE_OUTPUT_FORWARD(
++				X86_writeVectorOutput(code, size, insn, insn_size,
++						      x86_simple_registers[3], wide));
+ 		}
+ #if defined(X86_AMD64_MODRM_PLANS) || defined(X86_I386_MODRM_PLANS)
+ #define X86_SCALAR_IMMEDIATE_ROW(op) ((plans[(op)] & X86_SCALAR_PLAN_MASK) >> 2)
+@@ -213,7 +224,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ #undef X86_SCALAR_IMMEDIATE_ROW
+ 		X86_writeImmediateOutput(code, insn, insn_size, rex,
+ 					 &x86_simple_outputs[row], reg);
+-		return true;
++		return X86_SIMPLE_OUTPUT_FORWARD(true);
+ 	}
+ 	const struct X86SimpleOutput *row = &x86_simple_outputs[plan >> 2];
+ 	if (base_memory) {
+@@ -230,8 +241,9 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		return X86_MEMORY32_OUTPUT(code, size, insn, insn_size, row,
+ 					   x86_simple_registers);
+ #else
+-		return X86_writeMemoryOutput(code, size, insn, insn_size, row,
+-					     x86_simple_registers);
++		return X86_SIMPLE_OUTPUT_FORWARD(
++			X86_writeMemoryOutput(code, size, insn, insn_size, row,
++					      x86_simple_registers));
+ #endif
+ 	}
+ 	const bool relative = form == X86_SIMPLE_RELATIVE;
+@@ -244,6 +256,9 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
  	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
  	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
+ 	insn->bytes[0] = code[0];
++#ifdef X86_FIXED_OUTPUT_LENGTH
++	uint16_t length;
++#endif
+ 	if (form == X86_SIMPLE_FIXED) {
+ 		if (has_rex) {
+ 			// REX-prefixed fixed rows describe low and extended stack registers.
+@@ -252,7 +267,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			insn->bytes[1] = opcode;
  		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ 		memcpy(insn->op_str, row->operands, sizeof(row->operands));
+-		*insn_size = insn->size = (uint16_t)(1 + has_rex);
++		X86_SIMPLE_SET_LENGTH((uint16_t)(1 + has_rex));
+ 	} else if (relative) {
+ 		const uint8_t *bytes = code + row->imm_offset;
+ 		int64_t delta;
+@@ -265,9 +280,9 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 				       ((uint32_t)bytes[3] << 24);
+ 			delta = (int32_t)raw;
  		}
- 		*out++ = ']';
+-		const uint16_t length = row->imm_offset + row->imm_size;
++		const uint16_t branch_length = row->imm_offset + row->imm_size;
+ 		target = X86_relativeBranchTarget(handle->mode, insn->address,
+-						  length, delta, row->imm_size);
++						  branch_length, delta, row->imm_size);
+ 		if (target <= HEX_THRESHOLD) {
+ 			insn->op_str[0] = (char)('0' + target);
+ 		} else {
+@@ -294,9 +309,9 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		if (row->imm_size == 4)
+ 			memcpy(insn->bytes + row->imm_offset, bytes, 4);
+ #else
+-		memcpy(insn->bytes, code, length);
++		memcpy(insn->bytes, code, branch_length);
+ #endif
+-		*insn_size = insn->size = length;
++		X86_SIMPLE_SET_LENGTH(branch_length);
+ 	} else {
+ 		const unsigned width = (opcode & 1) ? ((rex & 8) ? 3 : 2) :
+ 						      has_rex;
+@@ -318,8 +333,11 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		insn->bytes[1] = code[1];
+ 		if (has_rex)
+ 			insn->bytes[2] = code[2];
+-		*insn_size = insn->size = 2 + has_rex;
++		X86_SIMPLE_SET_LENGTH(2 + has_rex);
  	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
++#ifdef X86_FIXED_OUTPUT_LENGTH
++	insn->size = length;
++#endif
  	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
+ 		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
+ 				      first, second);
+@@ -333,7 +351,11 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			x->operands[0].imm = (int64_t)target;
+ 		}
+ 	}
+-	return true;
++	return X86_SIMPLE_OUTPUT_DONE(length);
+ }
+ 
++#undef X86_SIMPLE_OUTPUT_FORWARD
++#undef X86_SIMPLE_OUTPUT_DONE
++#undef X86_SIMPLE_SET_LENGTH
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
+ #endif
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 03800bcf6a61a0e5cbc33b919f2286fdbb3ee561..b594508f7d8f3459bdb4f6efc9056cb2e5d74c7e 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -12,7 +12,7 @@
+ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+     ".subsection 1\n"
+ #ifdef X86_AMD64_PACKED_HEX
+-    ".fill 56, 1, 0x90\n"
++    ".fill 88, 1, 0x90\n"
+ #else
+     ".fill 128, 1, 0x90\n"
+ #endif
+@@ -286,6 +286,7 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+ #if defined(X86_AMD64_MODRM_PLANS) && defined(X86_AMD64_PACKED_HEX)
+ #define X86_DIRECT_VECTOR_ENTRY
+ #define X86_FIXED_OUTPUT tryScalarOutput64
++#define X86_FIXED_OUTPUT_LENGTH
+ #else
+ #define X86_FIXED_OUTPUT tryOutput64
+ #endif
+@@ -296,39 +297,53 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+ #undef X86_OUTPUT_MISS
+ #undef X86_FIXED_WIDE
+ #undef X86_FIXED_OUTPUT
++#undef X86_FIXED_OUTPUT_LENGTH
+ 
+ #ifdef X86_DIRECT_VECTOR_ENTRY
+-static __attribute__((noinline, section(".cs_x86_amd64_vector_entry"))) bool
+-tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
+-	    cs_insn *insn, uint16_t *insn_size)
++static __attribute__((noinline, section(".cs_x86_amd64_vector_entry"))) uint16_t
++tryOutputLength64(cs_struct *handle, const uint8_t *code, size_t size,
++		  cs_insn *insn)
+ {
+ 	const unsigned lead = code[0];
+ 	if (lead != 0x62 && (lead & 0xfe) != 0xc4) {
+ 		__attribute__((musttail)) return tryScalarOutput64(
+-			handle, code, size, insn, insn_size);
++			handle, code, size, insn);
+ 	}
+ 	if (X86_OUTPUT_UNSUPPORTED(handle, false))
++		return 0;
++	bool wrote;
++	if (lead == 0xc5)
++		wrote = writeVex2Output64(handle, code, size, insn, &insn->size);
++	else if (lead == 0x62 && size >= 6 && code[5] >= 0xc0 && (code[3] & 0x10))
++		wrote = writeRoundedRegisters(code, insn, &insn->size);
++	else
++		wrote = X86_writeVectorOutput(code, size, insn, &insn->size,
++					      x86_simple_registers[3], true);
++	return wrote ? insn->size : 0;
++}
 +
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
++static inline bool tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
++			       cs_insn *insn, uint16_t *insn_size)
++{
++	const uint16_t length = tryOutputLength64(handle, code, size, insn);
++	if (!length)
+ 		return false;
+-	if (lead == 0xc5) {
+-		__attribute__((musttail)) return writeVex2Output64(
+-			handle, code, size, insn, insn_size);
+-	}
+-	if (lead == 0x62 && size >= 6 && code[5] >= 0xc0 && (code[3] & 0x10))
+-		return writeRoundedRegisters(code, insn, insn_size);
+-	return X86_writeVectorOutput(code, size, insn, insn_size,
+-				     x86_simple_registers[3], true);
++	*insn_size = length;
++	return true;
+ }
+ #undef X86_DIRECT_VECTOR_ENTRY
+ #endif
+ 
+ #if defined(X86_AMD64_MODRM_PLANS) && defined(X86_AMD64_PACKED_HEX)
+ #define CS_DECODE_FIXED_TEXT_ITERATOR
++#define CS_DECODE_TRY_OUTPUT_LENGTH tryOutputLength64
+ #endif
+ #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss64
+ #define CS_DECODE_TRY_OUTPUT tryOutput64
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_OUTPUT_MISS
+ #undef CS_DECODE_FIXED_TEXT_ITERATOR
++#undef CS_DECODE_TRY_OUTPUT_LENGTH
+ 
+ #if defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) || defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
+ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint8_t *code, size_t size,
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 741da4cf9044c677d99fda765b93ddcba68618b9..dc4a541c16f5d3630054b25b48dc3a11cf4b4b13 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -289,9 +289,10 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
+ 		insn->detail = NULL;
+ 	handle->errnum = CS_ERR_OK;
+ 	insn->address = *address;
+-	if (CS_DECODE_LIKELY(CS_DECODE_TRY_OUTPUT(handle, *code, *size, insn,
+-						 &insn->size))) {
+-		cs_disasm_iter_advance(code, size, address, insn->size);
++	const uint16_t fixed_length =
++		CS_DECODE_TRY_OUTPUT_LENGTH(handle, *code, *size, insn);
++	if (CS_DECODE_LIKELY(fixed_length)) {
++		cs_disasm_iter_advance(code, size, address, fixed_length);
+ 		if (CS_DECODE_UNLIKELY(hide_detail))
+ 			insn->detail = detail;
+ 		return true;

@@ -1,7 +1,7 @@
-name: Measure combined PE32 SSE memory text and byte immediates with held backend positions
+name: Replicate fixed readers returning the instruction length in a register
 on:
   push:
-    branches: [codex/round9192-native-pe32-sse-held-text]
+    branches: [codex/replica-amd64-return-instruction-length]
 permissions:
   contents: read
 jobs:
@@ -10,10 +10,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04, cc: clang, replica: 3 }
-          - { host: ubuntu-24.04, cc: clang, replica: 4 }
+          - { host: ubuntu-24.04, cc: clang, replica: 5 }
+          - { host: ubuntu-24.04, cc: clang, replica: 6 }
+          - { host: ubuntu-24.04, cc: clang, replica: 7 }
+          - { host: ubuntu-24.04, cc: clang, replica: 8 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: ff05f0359f9a113cd18396e65326ac53dea9c55c
+          ref: 3fbbee9dc7fd7a3ff6df934a8c5605646e4255cb
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: d74ad4246f54cca476bade39d55a03c97b4fff4a
+          ref: 756b0ca5c0da912804aee0a507901de6716b3546
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-pe32-sse-held-text-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: replica-amd64-return-instruction-length-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
