@@ -266,7 +266,7 @@
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf",
-    "three.py": "588c27534a134daad99743ca891816352aeef6dc01f86b250e6ccafdbfe8392d",
+    "three.py": "117c95c683fb2f3e56586992644376b68837d821b6371de4b72261c2e97e5c1f",
     "bridge.c": "491c86f863287b5e3388070e091ab5e11531c23e727b5c1fef0b48a5e1fbcfb5",
     "layout_effective.py": "bf64341e3f0777cc948e8884e7454a200a984d71c7a17a2cf849670d87140ed3",
     "address-compare.cpp": "d2d9085c8e21ed42b6bc5d61372393583d8ebdf53407dc81a773925492c93d91",
@@ -280,7 +280,8 @@
     "bolt_training.py": "1dcf55a92b8a60ce45959d5b808b3262142af70fbdcff6dd841fce4779a72b9b",
     "bolt-training.json": "cb463d1db42e57922b4af2df256afca1b2a5ea61aef11d6ab33a501a9d8ad01c",
     "profile_corpus.py": "6b40cc4dee65b80b46ba16a75009fd528d00ee2c2518987022a2178f4062d4fb",
-    "training.json": "adf58d7f5cc1145cda500b0984211eec083ea1b538fd2b247df5d3615c92dc49"
+    "training.json": "adf58d7f5cc1145cda500b0984211eec083ea1b538fd2b247df5d3615c92dc49",
+    "select-compiler.py": "ea292663f2ad42a9dc324b73060ca18622854b8c6d75320568eb9185c44c7561"
   },
   "criteria": "Compare unchanged fixed iterator members with the i386-only uncommon escaped-register writer, then the previously measured two-mode writer, over the R6910 scalar, SIMD, AT&T and PE32 panel.",
   "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
