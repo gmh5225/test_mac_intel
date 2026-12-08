@@ -1,110 +1,151 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index efb62dd94884e5cef4f2aac7bfaa16169da2f517..b7fa6613832152ad17690db2ea3a17ebb87c6f83 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1272,6 +1272,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_MODRM_PLANS>")
+         set_property(SOURCE arch/X86/X86MemoryOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHORT_MEMORY_ENCODING_COPY>")
++        set_property(SOURCE arch/X86/X86ImmediateOutput.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_IMMEDIATE_PADDED_HEX>")
+         set_property(SOURCE arch/X86/X86Sse64Output.c arch/X86/X86VectorFallback64.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_PACKED_HEX>")
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+diff --git a/arch/X86/X86ImmediateOutput.c b/arch/X86/X86ImmediateOutput.c
+index 45de9b87660f33a46180797cc84363ebe4d95e97..717724c3c4777f1f6762844582f90f99116bfc20 100644
+--- a/arch/X86/X86ImmediateOutput.c
++++ b/arch/X86/X86ImmediateOutput.c
+@@ -10,6 +10,17 @@
+ 	!defined(_WIN32_WCE)
+ #include "X86SimpleOutput.h"
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
++#ifdef X86_IMMEDIATE_PADDED_HEX
++#define X86_PADDED_HEX_ATTRIBUTES \
++	__attribute__((noinline, section(".cs_x86_immediate_hex_text")))
++#include "X86PaddedHex64.h"
++/* Preserve the neighboring decoder positions in this static build. */
++__asm__(".pushsection .text,\"ax\",@progbits\n"
++	".subsection 1\n"
++	".fill 176, 1, 0x90\n"
++	".popsection");
++#define X86_HEX_IMMEDIATE X86_writePaddedHex64
++#endif
  #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
+ 
+ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
+diff --git a/arch/X86/X86PaddedHex64.h b/arch/X86/X86PaddedHex64.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..35e985c6526f5a10f94b96a187ccbc884fd6d20e
+--- /dev/null
++++ b/arch/X86/X86PaddedHex64.h
+@@ -0,0 +1,36 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
++#ifndef CS_X86_PADDED_HEX64_H
++#define CS_X86_PADDED_HEX64_H
 +
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
++#ifndef X86_PADDED_HEX_ATTRIBUTES
++#define X86_PADDED_HEX_ATTRIBUTES
++#endif
++
++#include <emmintrin.h>
++#include "../../MathExtras.h"
++
++/* The value is above HEX_THRESHOLD. Expand all sixteen nibbles, then use
++ * the zero-filled tail to copy its significant digits directly to op_str. */
++static X86_PADDED_HEX_ATTRIBUTES void X86_writePaddedHex64(char *out, uint64_t value)
++{
++	const uint64_t big = __builtin_bswap64(value);
++	const __m128i bytes = _mm_loadl_epi64((const __m128i *)(const void *)&big);
++	const __m128i nibbles = _mm_and_si128(
++		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
++		_mm_set1_epi8(15));
++	const __m128i letters = _mm_cmpgt_epi8(nibbles, _mm_set1_epi8(9));
++	const __m128i ascii = _mm_add_epi8(
++		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
++		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
++	char digits[32];
++	_mm_storeu_si128((__m128i *)(void *)digits, ascii);
++	_mm_storeu_si128((__m128i *)(void *)(digits + 16), _mm_setzero_si128());
++	memcpy(out, "0x", 2);
++	memcpy(out + 2, digits + CountLeadingZeros_64(value) / 4, 16);
++}
++
++#undef X86_PADDED_HEX_ATTRIBUTES
++
++#endif
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index dea660154981bd4ef3c4414f8a1cc8784f1d096d..0f48518e0fa8aa922657074ff634547625f2f29f 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -227,5 +227,10 @@ SECTIONS
+     *(.cs_x86_scalar64_register_miss_text)
+     *(.cs_x86_scalar64_register_miss_rodata)
+   }
++  .cs_x86_immediate_hex :
++  {
++    *(.cs_x86_immediate_hex_text)
++    *libcapstone.a:X86ImmediateOutput.c.o(.rodata.cst16)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 82d9ef3bf686a56cfab84ad81220fabf96c66a9f..7230aae4d1de9bc471de9b0ec523876887da2ff7 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -8,29 +8,8 @@
+  * present. Memory admission and bounds checks belong to the address writer. */
+ #if defined(X86_FIXED_OUTPUT) && defined(__x86_64__) && defined(__SSE2__) && \
+ 	!defined(__KERNEL__)
+-#include <emmintrin.h>
+-#include "../../MathExtras.h"
+-
+-/* The target is above HEX_THRESHOLD. Expand all sixteen nibbles, then use
+- * the zero-filled tail to copy its significant digits directly to op_str. */
+-static void writeRelativeHex(char *out, uint64_t value)
+-{
+-	const uint64_t big = __builtin_bswap64(value);
+-	const __m128i bytes = _mm_loadl_epi64((const __m128i *)(const void *)&big);
+-	const __m128i nibbles = _mm_and_si128(
+-		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
+-		_mm_set1_epi8(15));
+-	const __m128i letters = _mm_cmpgt_epi8(nibbles, _mm_set1_epi8(9));
+-	const __m128i ascii = _mm_add_epi8(
+-		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
+-		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
+-	char digits[32];
+-	_mm_storeu_si128((__m128i *)(void *)digits, ascii);
+-	_mm_storeu_si128((__m128i *)(void *)(digits + 16), _mm_setzero_si128());
+-	memcpy(out, "0x", 2);
+-	memcpy(out + 2, digits + CountLeadingZeros_64(value) / 4, 16);
+-}
+-#define X86_FIXED_RELATIVE_HEX writeRelativeHex
++#include "X86PaddedHex64.h"
++#define X86_FIXED_RELATIVE_HEX X86_writePaddedHex64
+ #endif
+ 
+ #ifdef X86_MEMORY32_OUTPUT
+diff --git a/arch/X86/X86UnsignedImmediate.h b/arch/X86/X86UnsignedImmediate.h
+index 6f3953cc6cf22be377c2430004ce9802bbcf74b8..4afa6eb369dbcc0a438eaac6bcd4c8a80e3a16b1 100644
+--- a/arch/X86/X86UnsignedImmediate.h
++++ b/arch/X86/X86UnsignedImmediate.h
+@@ -10,6 +10,10 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ 		*out = (char)('0' + value);
+ 		return out + 1;
+ 	} else {
++#ifdef X86_HEX_IMMEDIATE
++		X86_HEX_IMMEDIATE(out, value);
++		return out + 18 - CountLeadingZeros_64(value) / 4;
++#else
+ 		static const char digits[] = "0123456789abcdef";
+ 		char temp[16], *end = temp + sizeof(temp), *start = end;
+ 		uint64_t n = value;
+@@ -20,6 +24,7 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ 		memcpy(out, "0x", 2);
+ 		memcpy(out + 2, start, end - start);
+ 		return out + 2 + (end - start);
++#endif
+ 	}
+ }
+ 
