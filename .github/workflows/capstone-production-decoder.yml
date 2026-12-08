@@ -1,7 +1,7 @@
-name: Measure AMD64 AT&T VEX arithmetic and EVEX round control through NeverD built from LLVM source
+name: Measure PE32 layout effects and the released AMD64 writer using LLVM fork source
 on:
   push:
-    branches: [codex/neverd-amd64-att-arithmetic]
+    branches: [codex/neverd-pe32-rx-layout-and-released]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: fddbb09006a315b4f132d38fc4d1aeba327e9386
+          ref: 49dc4ce667d92e2afaa2f0517a3a316ef5b149a1
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-amd64-att-arithmetic-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-pe32-rx-layout-and-released-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
