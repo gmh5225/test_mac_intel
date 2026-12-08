@@ -77,6 +77,20 @@ static void text_value(Result &r, const char *s) {
   r.values += n + (n ? static_cast<unsigned char>(s[n - 1]) : 0);
 }
 
+#ifdef X86_TEST_SINGLE
+static bool advanceOne(csh handle, const uint8_t **code, size_t *size,
+                       uint64_t *address, cs_insn *insn) {
+    if (!X86_disasmTextOne(handle, *code, *size, *address, insn))
+        return false;
+    *code += insn->size;
+    *size -= insn->size;
+    *address += insn->size;
+    return true;
+}
+#define X86_TIMED_NEXT advanceOne
+#else
+#define X86_TIMED_NEXT X86_disasmIterText
+#endif
 template<auto Next>
 static Result cs_span(const uint8_t *bytes,size_t count,csh handle,cs_insn *insn,uint64_t start_ip,unsigned mode) {
   Result result;
@@ -204,7 +218,7 @@ int main(int argc,char **argv) {
         Result row;
         if(engine=="capstone") row=cs_span<cs_disasm_iter>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
         else if(engine=="private" && !mode) row=batch_span<false,X86_scanNativeBatch>(bytes.data()+f.offset,f.size,handle,insn,f.ip);
-        else if(engine=="private") row=cs_span<X86_disasmIterText>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
+        else if(engine=="private") row=cs_span<X86_TIMED_NEXT>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
         add_result(all,row,f);
       }
       return all;
