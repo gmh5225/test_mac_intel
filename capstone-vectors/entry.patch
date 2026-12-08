@@ -1,110 +1,188 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index efb62dd94884e5cef4f2aac7bfaa16169da2f517..08d0c12f9ba028517edfb535550bb51412a6bf75 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1465,6 +1465,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 "$<$<CONFIG:Release>:arch/X86/X86NopMemory64.c>")
+             target_sources(capstone PRIVATE
+                 "$<$<CONFIG:Release>:arch/X86/X86EvexFmaMemory64.c>")
++            set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_EVEX_INT_BROADCAST>")
+             set_property(SOURCE arch/X86/X86EvexMemoryOutput.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_EVEX_FMA_MEMORY;X86_AMD64_PACKED_HEX;X86_AMD64_OUTLINE_PACKED_HEX>")
+             set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+diff --git a/arch/X86/X86GenVectorOutput.inc b/arch/X86/X86GenVectorOutput.inc
+index 79513f8e91fd079e4397617888b9cf71ff4765eb..c327ba4121143a8848a16e3b650c5abdf4f970fe 100644
+--- a/arch/X86/X86GenVectorOutput.inc
++++ b/arch/X86/X86GenVectorOutput.inc
+@@ -645,6 +645,21 @@ static const struct VectorOutputRow broadcast_rows[2][3] = {
+ 		{ X86_INS_VBROADCASTF64X2, "vbroadcastf64x2", 0, { 0, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 },
+ 	},
  };
++#ifdef X86_EVEX_INT_BROADCAST
++static const struct VectorOutputRow integer_broadcast_rows[2][3]
++	__attribute__((section(".cs_x86_amd64_simd_miss_rodata"))) = {
++	{
++		{ 0 },
++		{ X86_INS_VBROADCASTI32X4, "vbroadcasti32x4", 0, { 0, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 },
++		{ X86_INS_VBROADCASTI32X4, "vbroadcasti32x4", 1, { 134, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 },
++	},
++	{
++		{ 0 },
++		{ X86_INS_VBROADCASTI64X2, "vbroadcasti64x2", 0, { 0, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 },
++		{ X86_INS_VBROADCASTI64X2, "vbroadcasti64x2", 0, { 0, 0, 0, 0 }, { 2, 1, 0, 0 }, 0 },
++	},
++};
++#endif
+ struct VexRipLoad {
+ 	unsigned id; char mnemonic[12], address[20];
+ 	uint8_t address_length, length_code, reg_size, mem_size, reg_access, mem_access, group_count, groups[4];
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index b0a42b743a0de7668c4ef03a7d82741503832195..aade13d6ac5c1a913787136d16e0219de9c82fb2 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -14,7 +14,7 @@
+ /* Preserve the following backends' offsets after shrinking register output. */
+ __asm__(".pushsection .text,\"ax\",@progbits\n"
+ 	".subsection 1\n"
+-	".fill 48, 1, 0x90\n"
++	".fill 64, 1, 0x90\n"
+ 	".popsection");
+ #endif
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+@@ -376,18 +376,36 @@ static bool writeEvexBroadcast(const uint8_t *code, size_t size, cs_insn *insn,
+ 		size < 6 ||
+ #endif
+ 		(code[1] & 15) != 2 || (code[2] & 0x7f) != 0x7d ||
+-		(code[3] & 0x9f) != 8 || code[4] != 0x1a)
++		(code[3] & 0x9f) != 8 ||
++#ifdef X86_EVEX_INT_BROADCAST
++		(code[4] & 0xbf) != 0x1a)
++#else
++		code[4] != 0x1a)
++#endif
+ 		return false;
+ 	const unsigned ll = code[3] >> 5, w = code[2] >> 7;
+ 	const uint8_t modrm = code[5];
+ 	const unsigned mod = modrm >> 6, rm = modrm & 7;
++#ifdef X86_EVEX_INT_BROADCAST
++	/* These 128-bit tuples broadcast only to YMM or ZMM. */
++	if (ll - 1 >= 2 || mod > 1 || (!mod && rm == 5))
++#else
+ 	if (ll >= 3 || mod > 1 || (!mod && rm == 5))
++#endif
+ 		return false;
+ 	const struct VectorOutputRow *row = &broadcast_rows[w][ll];
++#ifdef X86_EVEX_INT_BROADCAST
++	if (code[4] == 0x5a)
++		row = &integer_broadcast_rows[w][ll];
++#endif
+ 	const bool sib = rm == 4;
+ 	const unsigned offset = 6 + sib, length = offset + mod;
+ 	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
+-	if (!row->id || size < length ||
++	if (
++#ifndef X86_EVEX_INT_BROADCAST
++	    !row->id ||
++#endif
++	    size < length ||
+ 	    (sib && ((rxb & 2) || code[6] != 0x24)))
+ 		return false;
+ 	const unsigned dst = ((modrm >> 3) & 7) | ((rxb & 4) << 1) |
+@@ -396,7 +414,13 @@ static bool writeEvexBroadcast(const uint8_t *code, size_t size, cs_insn *insn,
+ 	const int displacement = mod ? (int8_t)code[offset] * 16 : 0;
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)length;
++#ifdef X86_EVEX_INT_BROADCAST
++	/* The complete 6- to 8-byte encoding was checked above. */
++	memcpy(insn->bytes, code, 4);
++	memcpy(insn->bytes + length - 4, code + length - 4, 4);
++#else
+ 	memcpy(insn->bytes, code, length);
++#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
  	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
  	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index 4c04fdc3ccf94ce1345fb419adaec4a5d0a55876..bc8ff381f82c282e529e5c3cbcc763b78ac5f545 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -501,12 +501,22 @@ void emit_legacy_registers(Decoder &wide, bool map38 = false)
+ 			     rows.size(), static_cast<unsigned long long>(wide.probes + narrow.probes));
+ }
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+-/* Derive the unmasked EVEX.66.0F38 1A memory forms from the canonical
+- * decoder, including the disp8 tuple multiplier and both operand sizes. */
+-void emit_broadcast_rows(Decoder &decoder)
++/* The EVEX.66.0F38 1A and 5A memory forms use the same 16-byte tuple.
++ * Derive their validity and all metadata from the canonical decoder. */
++void emit_broadcast_rows(Decoder &decoder, bool integer)
+ {
+-	std::puts(
+-		"static const struct VectorOutputRow broadcast_rows[2][3] = {");
++	const unsigned opcode = integer ? 0x5a : 0x1a;
++	const char *const mnemonics[2][2] = {
++		{ "vbroadcastf32x4", "vbroadcastf64x2" },
++		{ "vbroadcasti32x4", "vbroadcasti64x2" },
++	};
++	if (integer) {
++		std::puts("#ifdef X86_EVEX_INT_BROADCAST");
++		std::puts("static const struct VectorOutputRow integer_broadcast_rows[2][3]");
++		std::puts("\t__attribute__((section(\".cs_x86_amd64_simd_miss_rodata\"))) = {");
++	} else {
++		std::puts("static const struct VectorOutputRow broadcast_rows[2][3] = {");
++	}
+ 	for (unsigned w = 0; w != 2; ++w) {
+ 		std::puts("\t{");
+ 		for (unsigned ll = 0; ll != 3; ++ll) {
+@@ -514,7 +524,7 @@ void emit_broadcast_rows(Decoder &decoder)
+ 					    0xf2,
+ 					    uint8_t(0x7d | w << 7),
+ 					    uint8_t(8 | ll << 5),
+-					    0x1a,
++					    uint8_t(opcode),
+ 					    0x58,
+ 					    1 };
+ 			unsigned id = decoder.decode(bytes, sizeof(bytes));
+@@ -525,8 +535,7 @@ void emit_broadcast_rows(Decoder &decoder)
+ 			const cs_insn &insn = *decoder.insn;
+ 			const cs_detail &detail = *insn.detail;
+ 			const cs_x86 &x = detail.x86;
+-			const char *mnemonic = w ? "vbroadcastf64x2" :
+-						   "vbroadcastf32x4";
++			const char *mnemonic = mnemonics[integer][w];
+ 			const std::string dest = std::string(ll == 2 ? "zmm" :
+ 							     ll == 1 ? "ymm" :
+ 								       "xmm") +
+@@ -580,6 +589,8 @@ void emit_broadcast_rows(Decoder &decoder)
+ 		std::puts("\t},");
+ 	}
+ 	std::puts("};");
++	if (integer)
++		std::puts("#endif");
+ }
+ 
+ template <class T, size_t N> void emit_array(std::ostream &out, const T (&v)[N])
+@@ -3884,7 +3895,8 @@ void emit_output(Decoder &decoder, bool scan_only)
+ 	emit_vex_registers(decoder);
+ 	std::puts("#ifndef X86_VEX_REGISTER_ROWS_ONLY");
+ 	emit_vex_shifts(decoder);
+-	emit_broadcast_rows(decoder);
++	emit_broadcast_rows(decoder, false);
++	emit_broadcast_rows(decoder, true);
+ 	emit_vex_rip_loads(decoder);
+ 	Decoder padding32(CS_MODE_32);
+ 	emit_padding_rows(padding32, decoder);
+@@ -4068,6 +4080,12 @@ int main(int argc, char **argv)
+ 		emit_evex_fma_memory64(decoder);
+ 		return 0;
+ 	}
++	if (argc == 2 && !std::strcmp(argv[1], "--evex-broadcast-memory")) {
++		Decoder decoder;
++		emit_broadcast_rows(decoder, false);
++		emit_broadcast_rows(decoder, true);
++		return 0;
++	}
+ 	if (argc == 2 && !std::strcmp(argv[1], "--evex-memory")) {
+ 		Decoder decoder;
+ 		std::puts(
