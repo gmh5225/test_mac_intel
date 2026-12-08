@@ -1,7 +1,7 @@
-name: Measure combined PE32 SSE memory text and byte immediates with held backend positions
+name: Measure how many real instructions skip the generic Intel formatter after IFMA
 on:
   push:
-    branches: [codex/round9192-native-pe32-sse-held-text]
+    branches: [codex/ifma-released-output-census]
 permissions:
   contents: read
 jobs:
@@ -11,9 +11,6 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04, cc: clang, replica: 3 }
-          - { host: ubuntu-24.04, cc: clang, replica: 4 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -27,13 +24,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: ff05f0359f9a113cd18396e65326ac53dea9c55c
+          ref: 3188229901019a7bd4759214bbab2dbebcfe3d56
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: d74ad4246f54cca476bade39d55a03c97b4fff4a
+          ref: a472dd1d232ff5da545049ee44ee5e09b6e62628
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -60,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-pe32-sse-held-text-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ifma-released-output-census-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
