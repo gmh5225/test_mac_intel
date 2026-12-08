@@ -1,110 +1,115 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index 24ed001267ca32a534edc68f00d58f0127ae4890..39cb4c6c247a4a0a22de1c72acbcde7c371ac9a8 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -64,6 +64,41 @@ static bool writeEscapedGpr32(cs_struct *handle, const uint8_t *code,
+ }
+ #endif
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
++#ifdef X86_I386_ESCAPED_GPR_OUTPUT
++#define X86_MEMORY32_OUTPUT
++#define X86_PREFETCH32 writePrefetchMemory32
++#include "X86MemoryOutputImpl.h"
++#undef X86_PREFETCH32
++#undef X86_MEMORY32_OUTPUT
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
++#define X86_PREFETCH_ROW(instruction, name) { \
++	.id = X86_INS_##instruction, .mnemonic = name, .groups = { X86_GRP_SSE1 }, \
++	.group_count = 1, .operand_count = 1, .address_size = 4, .modrm_offset = 2, \
++	.ops = { { 0, 1, CS_AC_READ } }, \
 +}
++static const struct X86SimpleOutput prefetch32_rows[]
++	__attribute__((section(".cs_x86_i386_prefetch_rodata"))) = {
++	X86_PREFETCH_ROW(PREFETCHNTA, "prefetchnta"),
++	X86_PREFETCH_ROW(PREFETCHT0, "prefetcht0"),
++	X86_PREFETCH_ROW(PREFETCHT1, "prefetcht1"),
++	X86_PREFETCH_ROW(PREFETCHT2, "prefetcht2"),
++};
++#undef X86_PREFETCH_ROW
 +
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
++/* The escape case checked 0F 18 and a complete ModR/M. */
++static __attribute__((noinline, minsize, section(".cs_x86_i386_prefetch_text")))
++bool writeIntelPrefetch32(cs_struct *handle, const uint8_t *code, size_t size,
++                         cs_insn *insn, uint16_t *insn_size)
++{
++	const unsigned modrm = code[2];
++	return modrm < 0xc0 && !(modrm & 0x20) &&
++	       !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++	       writePrefetchMemory32(code, size, insn, insn_size,
++	                             &prefetch32_rows[(modrm >> 3) & 3],
++	                             x86_simple_registers);
++}
++#endif
++
+ /* The fixed-width iterator delegates uncommon encodings here. */
+ #ifdef X86_I386_SHARED_IMMEDIATE
+ static __attribute__((noinline)) CS_PRESERVE_MOST bool
+@@ -79,8 +114,9 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 	switch (opcode) {
+ #ifdef X86_I386_ESCAPED_GPR_OUTPUT
+ 	case 0x0f:
+-		if (size >= 3 &&
+-		    writeEscapedGpr32(handle, code, insn, insn_size))
++		if (size >= 3 && (code[1] == 0x18 ?
++		    writeIntelPrefetch32(handle, code, size, insn, insn_size) :
++		    writeEscapedGpr32(handle, code, insn, insn_size)))
+ 			return true;
+ 		break;
+ #endif
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index f8ebedb9096eb7cc503a3b5ca6fdbf50de3b8882..7769b95f30f26a0a32fb42db4cc285f57cafa446 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -7,6 +7,8 @@
+ #ifdef X86_MEMORY_IMMEDIATE
  #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ static bool X86_MEMORY_IMMEDIATE(
++#elif defined(X86_PREFETCH32)
++static inline __attribute__((always_inline)) bool X86_PREFETCH32(
+ #elif defined(X86_SEGMENT_LEA32)
+ static bool X86_SEGMENT_LEA32(
+ #elif defined(X86_EXTEND64_MEMORY)
+@@ -34,7 +36,7 @@ bool X86_writeMemoryOutput(
+ 	const uint8_t rex = wide && (code[0] & 0xf0) == 0x40 ? code[0] : 0;
+ #ifdef X86_EXTEND64_MEMORY
+ 	const unsigned lead = (rex != 0) + (code[rex != 0] == 0x0f);
+-#elif defined(X86_EXTEND32_MEMORY) || defined(X86_SEGMENT_LEA32)
++#elif defined(X86_EXTEND32_MEMORY) || defined(X86_SEGMENT_LEA32) || defined(X86_PREFETCH32)
+ 	const unsigned lead = 1; /* The caller consumed one prefix or escape. */
+ #else
+ 	const unsigned lead = rex != 0;
+@@ -95,7 +97,9 @@ bool X86_writeMemoryOutput(
+ 	const bool push = false, load = true;
+ 	const unsigned reg_width = 2; /* r32 destination */
+ #else
+-#ifdef X86_SEGMENT_LEA32
++#if defined(X86_PREFETCH32)
++	const bool push = true, lea = false, load = false;
++#elif defined(X86_SEGMENT_LEA32)
+ 	const bool lea = true, load = true, push = false;
+ #elif defined(X86_MEMORY_IMMEDIATE)
+ 	const bool lea = false, load = false;
+@@ -250,7 +254,7 @@ bool X86_writeMemoryOutput(
+ 		x->prefix[1] = code[0];
+ 		x->encoding.modrm_offset = 2;
+ 		x->operands[1].mem.segment = (x86_reg)segments[segment].reg;
+-#elif defined(X86_EXTEND32_MEMORY)
++#elif defined(X86_EXTEND32_MEMORY) || defined(X86_PREFETCH32)
+ 		x->opcode[0] = 0x0f;
+ 		x->opcode[1] = opcode;
+ #endif
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 660debdeab81a24162b83735a656f1785eb9df6e..3ce214f8c7340dd908b60e378df1b5c04ec2dff8 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -263,5 +263,10 @@ SECTIONS
+   {
+     *(.cs_x86_amd64_simd_miss_rodata)
+   }
++  .cs_x86_i386_prefetch :
++  {
++    *(.cs_x86_i386_prefetch_text)
++    *(.cs_x86_i386_prefetch_rodata)
++  }
+ }
+ INSERT AFTER .bss;
