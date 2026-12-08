@@ -1,0 +1,13 @@
+diff --git a/lib/sdk/capi/NeverDCAPIDisasm.cpp b/lib/sdk/capi/NeverDCAPIDisasm.cpp
+index 941a64a9e4865117398c4d18696a7ef0aca0a213..f1b1a1ddb8bc4dd9cc9d81b6c1cbb225160b1fa2 100644
+--- a/lib/sdk/capi/NeverDCAPIDisasm.cpp
++++ b/lib/sdk/capi/NeverDCAPIDisasm.cpp
+@@ -139,7 +139,7 @@ struct InstructionText {
+ InstructionText instructionText(const cs_insn *Raw, Arch A) {
+   if (!Raw)
+     return {};
+-  if (A == Arch::X64) {
++  if (A == Arch::X86 || A == Arch::X64) {
+     size_t Mnemonic, Operands;
+     X86_textSize(Raw, &Mnemonic, &Operands);
+     return {{Raw->mnemonic, Mnemonic}, {Raw->op_str, Operands}};

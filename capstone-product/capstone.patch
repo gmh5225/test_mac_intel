@@ -1,0 +1,28 @@
+diff --git a/arch/X86/X86TextOutput.h b/arch/X86/X86TextOutput.h
+index 39dd332c8986523a3bab334605018b3e69a391d7..cc4a51302b95013aa5eb02467d2825d641b2b4b4 100644
+--- a/arch/X86/X86TextOutput.h
++++ b/arch/X86/X86TextOutput.h
+@@ -55,8 +55,23 @@ static inline void X86_textSize(const cs_insn *insn, size_t *mnemonic,
+ 	_Static_assert(mnemonic_bytes % 16 == 0 && operand_bytes % 16 == 0,
+ 		       "complete x86 text blocks");
+ #endif
++#if defined(__x86_64__) && defined(__SSE2__) && defined(__GNUC__)
++	/* Test the two short fields together before reading either tail. */
++	const unsigned first_mnemonic = X86_textNulls16(insn->mnemonic);
++	const unsigned first_operand = X86_textNulls16(insn->op_str);
++	if (first_mnemonic && first_operand) {
++		*mnemonic = (unsigned)__builtin_ctz(first_mnemonic);
++		*operands = (unsigned)__builtin_ctz(first_operand);
++		return;
++	}
++	*mnemonic = first_mnemonic ? (unsigned)__builtin_ctz(first_mnemonic) :
++		16 + (unsigned)__builtin_ctz(0x10000u | X86_textNulls16(insn->mnemonic + 16));
++	*operands = first_operand ? (unsigned)__builtin_ctz(first_operand) :
++		16 + X86_textFieldSize(insn->op_str + 16, operand_bytes - 16);
++#else
+ 	*mnemonic = X86_textFieldSize(insn->mnemonic, mnemonic_bytes);
+ 	*operands = X86_textFieldSize(insn->op_str, operand_bytes);
++#endif
+ }
+ 
+ #endif
