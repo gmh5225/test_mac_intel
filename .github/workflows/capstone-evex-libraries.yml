@@ -1,7 +1,7 @@
-name: Compare fixed-width AT&T mnemonic and operand text in guarded PE32 records
+name: Verify vector bytes and every unsigned byte-immediate value against guard pages
 on:
   push:
-    branches: [codex/pe32-att-fixed-output-exact]
+    branches: [codex/exact-amd64-vector-immediate-range]
 permissions:
   contents: read
 jobs:
@@ -24,13 +24,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: ff05f0359f9a113cd18396e65326ac53dea9c55c
+          ref: 6baa6cf9287fd19b66589bede5c619d8046b38c8
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: d74ad4246f54cca476bade39d55a03c97b4fff4a
+          ref: cb04899d96f39b9357882ee766de5b3421a7e3e5
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-att-fixed-output-exact-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: exact-amd64-vector-immediate-range-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
