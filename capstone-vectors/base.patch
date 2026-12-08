@@ -1,337 +1,454 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 4b9501d433c06f1b8d26e5df3ac74f4f6579c1ae..724cfb882cba1228c99f0835db15f8ca52edd2c7 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1218,6 +1218,9 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         endif()
-         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VECTOR_REGISTER_TOKENS>")
-+        # Two-register 0F output improves PE32 on the mixed Linux x86-64 build.
-+        set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_ESCAPED_GPR_OUTPUT>")
-         set_property(SOURCE arch/X86/X86MemoryFallback32.c arch/X86/X86RegisterFallback32.c
-             APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_SHARED_IMMEDIATE>")
-         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
-diff --git a/arch/RISCV/RISCVInstPrinter.c b/arch/RISCV/RISCVInstPrinter.c
-index 3229de51acc28d61bd2718d2eb74da066abc7a5a..4632fd7c636f1c8f7e40f3fc07a712f51779daa0 100644
---- a/arch/RISCV/RISCVInstPrinter.c
-+++ b/arch/RISCV/RISCVInstPrinter.c
-@@ -424,13 +424,13 @@ void printVMaskReg(MCInst *MI, unsigned OpNo, SStream *O)
- 	SStream_concat0(O, ".t");
- }
+diff --git a/arch/X86/X86GenATT32LegacyMemoryRows.inc b/arch/X86/X86GenATT32LegacyMemoryRows.inc
+index b14fe7e1443ae269b26cf59bff4cef734544620c..f1c4c4aad024a19bcbe4de944985a25c66604136 100644
+--- a/arch/X86/X86GenATT32LegacyMemoryRows.inc
++++ b/arch/X86/X86GenATT32LegacyMemoryRows.inc
+@@ -7,7 +7,7 @@ static const struct X86ATT32LegacyRow att32_legacy_memory_rows[][2] X86_SSE32_EX
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+@@ -15,7 +15,7 @@ static const struct X86ATT32LegacyRow att32_legacy_memory_rows[][2] X86_SSE32_EX
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+diff --git a/arch/X86/X86GenATT32PlainMemoryRows.inc b/arch/X86/X86GenATT32PlainMemoryRows.inc
+index 29aec9f8b19a5fa35593d28654587e35bf449334..94a044fec4c7150073bc84d7e571ae03dfe1cf75 100644
+--- a/arch/X86/X86GenATT32PlainMemoryRows.inc
++++ b/arch/X86/X86GenATT32PlainMemoryRows.inc
+@@ -7,7 +7,7 @@ static const struct X86ATT32LegacyRow att32_plain_memory_rows[][2] X86_SSE32_EXT
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+@@ -15,7 +15,7 @@ static const struct X86ATT32LegacyRow att32_plain_memory_rows[][2] X86_SSE32_EXT
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
+ 	},
+ };
  
--#ifdef CAPSTONE_RISCV_ONLY
-+#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_ALIAS_PRINT)
- #include "RISCVGenExpandedAlias.inc"
- #endif
+diff --git a/arch/X86/X86GenATTVectorRows.inc b/arch/X86/X86GenATTVectorRows.inc
+index 3330b998ebccc291e421fcbb00a7552aececb90b..19bcfecfdffa32f7fa5aaabfb389eac8aa3e27fd 100644
+--- a/arch/X86/X86GenATTVectorRows.inc
++++ b/arch/X86/X86GenATTVectorRows.inc
+@@ -104,7 +104,7 @@ static const uint8_t opcode_access_index[] X86_ACCESS_DATA = {
+ 	15, 15, 15, 15, 15, 15, 15, 82, 15, 15, 15, 15, 15, 82, 82, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 105, 105, 105, 15, 15, 15, 15, 169,
+-	15, 15, 15, 170, 15, 10, 27, 10, 27, 10, 10, 27, 10, 27, 10, 15,
++	15, 15, 15, 170, 15, 10, 15, 10, 15, 10, 10, 15, 10, 15, 10, 15,
+ 	15, 15, 15, 27, 27, 27, 27, 27, 27, 15, 15, 15, 15, 15, 15, 15,
+ 	103, 15, 15, 10, 10, 15, 15, 15, 15, 103, 15, 15, 103, 15, 15, 15,
+ 	15, 10, 10, 103, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+@@ -490,8 +490,8 @@ static const uint8_t opcode_access_index[] X86_ACCESS_DATA = {
+ 	15, 57, 101, 15, 15, 57, 57, 101, 101, 15, 101, 15, 57, 101, 15, 15,
+ 	57, 57, 101, 101, 15, 101, 15, 57, 101, 15, 15, 57, 57, 101, 101, 15,
+ 	101, 15, 57, 101, 15, 15, 57, 57, 101, 101, 15, 15, 212, 15, 15, 15,
+-	212, 15, 101, 101, 4, 4, 27, 101, 4, 4, 27, 101, 101, 101, 4, 4,
+-	27, 101, 4, 4, 27, 101, 15, 15, 15, 15, 15, 15, 15, 15, 15, 27,
++	212, 15, 101, 101, 15, 101, 15, 101, 15, 101, 15, 101, 101, 101, 15, 101,
++	15, 101, 15, 101, 15, 101, 15, 15, 15, 15, 15, 15, 15, 15, 15, 27,
+ 	27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 15, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 101, 15, 57,
+ 	101, 101, 101, 156, 156, 152, 152, 15, 15, 101, 101, 15, 15, 15, 15, 15,
+diff --git a/arch/X86/X86GenIntel32LegacyMemoryRows.inc b/arch/X86/X86GenIntel32LegacyMemoryRows.inc
+index 054dbdd9844539ac47bf73a2addf0cf3ee996761..3a5cc6ba4f7d8536f44dd6437e0519a1b18e052f 100644
+--- a/arch/X86/X86GenIntel32LegacyMemoryRows.inc
++++ b/arch/X86/X86GenIntel32LegacyMemoryRows.inc
+@@ -7,7 +7,7 @@ static const struct X86LegacyVectorRow32 intel32_legacy_memory_rows[][2] X86_SSE
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 2, 1, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+@@ -15,7 +15,7 @@ static const struct X86LegacyVectorRow32 intel32_legacy_memory_rows[][2] X86_SSE
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 2, 1, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+diff --git a/arch/X86/X86GenIntel32PlainMemoryRows.inc b/arch/X86/X86GenIntel32PlainMemoryRows.inc
+index 2e15cd0aef64f2c18e1cb398c979b7031da3b826..1f91375c52d01ff9f6643e28f4484eb23a268ec8 100644
+--- a/arch/X86/X86GenIntel32PlainMemoryRows.inc
++++ b/arch/X86/X86GenIntel32PlainMemoryRows.inc
+@@ -7,7 +7,7 @@ static const struct X86LegacyVectorRow32 intel32_plain_memory_rows[][2] X86_SSE3
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 2, 1, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+@@ -15,7 +15,7 @@ static const struct X86LegacyVectorRow32 intel32_plain_memory_rows[][2] X86_SSE3
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 2, 1, 0 }, false, true },
+ 	},
+ };
  
- static inline bool printOriginalAlias(MCInst *MI, bool expanded, SStream *O)
- {
--#ifdef CAPSTONE_RISCV_ONLY
-+#if defined(CAPSTONE_RISCV_ONLY) || defined(RISCV_MIXED_ALIAS_PRINT)
- 	/* An expanded instruction can still have its own higher-priority alias. */
- 	if (expanded && !expandedOpcodeHasOwnAlias(MCInst_getOpcode(MI)))
- 		return false;
-diff --git a/arch/X86/X86GenEscapedGpr32.inc b/arch/X86/X86GenEscapedGpr32.inc
+diff --git a/arch/X86/X86GenOpcodeAccess.inc b/arch/X86/X86GenOpcodeAccess.inc
+index f6ba1e2572bcd2e68f6f6362b2367cd5f9223833..4ab7570f42851cd1357c69a096c06a7e80c33ada 100644
+--- a/arch/X86/X86GenOpcodeAccess.inc
++++ b/arch/X86/X86GenOpcodeAccess.inc
+@@ -288,7 +288,7 @@ static const uint8_t opcode_access_index[] X86_ACCESS_DATA = {
+ 	15, 15, 15, 15, 15, 15, 15, 82, 15, 15, 15, 15, 15, 82, 82, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 105, 105, 105, 15, 15, 15, 15, 15,
+-	15, 15, 15, 15, 15, 10, 27, 10, 27, 10, 10, 27, 10, 27, 10, 15,
++	15, 15, 15, 15, 15, 10, 15, 10, 15, 10, 10, 15, 10, 15, 10, 15,
+ 	15, 15, 15, 27, 27, 27, 27, 27, 27, 15, 15, 15, 15, 15, 15, 15,
+ 	103, 15, 15, 10, 10, 15, 15, 15, 15, 103, 15, 15, 103, 15, 15, 15,
+ 	15, 10, 10, 103, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+@@ -674,8 +674,8 @@ static const uint8_t opcode_access_index[] X86_ACCESS_DATA = {
+ 	15, 57, 101, 15, 15, 57, 57, 101, 101, 15, 101, 15, 57, 101, 15, 15,
+ 	57, 57, 101, 101, 15, 101, 15, 57, 101, 15, 15, 57, 57, 101, 101, 15,
+ 	101, 15, 57, 101, 15, 15, 57, 57, 101, 101, 15, 15, 15, 15, 15, 15,
+-	15, 15, 101, 101, 4, 4, 27, 101, 4, 4, 27, 101, 101, 101, 4, 4,
+-	27, 101, 4, 4, 27, 101, 15, 15, 15, 15, 15, 15, 15, 15, 15, 27,
++	15, 15, 101, 101, 15, 101, 15, 101, 15, 101, 15, 101, 101, 101, 15, 101,
++	15, 101, 15, 101, 15, 101, 15, 15, 15, 15, 15, 15, 15, 15, 15, 27,
+ 	27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 15, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 101, 15, 57,
+ 	101, 101, 101, 156, 156, 152, 152, 15, 15, 101, 101, 15, 15, 15, 15, 15,
+diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
+index c1334470f8cd4c457f8792d6eae3981baef3bfb3..07733e0ba9a1b2a34e18e5c3586f67f0ad8f3157 100644
+--- a/arch/X86/X86MappingInsnOp.inc
++++ b/arch/X86/X86MappingInsnOp.inc
+@@ -7545,7 +7545,7 @@
+ 
+ {	/* X86_MOVHPDmr, X86_INS_MOVHPD: movhpd */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_MOVHPDrm, X86_INS_MOVHPD: movhpd */
+@@ -7555,7 +7555,7 @@
+ 
+ {	/* X86_MOVHPSmr, X86_INS_MOVHPS: movhps */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_MOVHPSrm, X86_INS_MOVHPS: movhps */
+@@ -7570,7 +7570,7 @@
+ 
+ {	/* X86_MOVLPDmr, X86_INS_MOVLPD: movlpd */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_MOVLPDrm, X86_INS_MOVLPD: movlpd */
+@@ -7580,7 +7580,7 @@
+ 
+ {	/* X86_MOVLPSmr, X86_INS_MOVLPS: movlps */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_MOVLPSrm, X86_INS_MOVLPS: movlps */
+@@ -38415,17 +38415,17 @@
+ 
+ {	/* X86_VMOVHPDZ128mr, X86_INS_VMOVHPD: vmovhpd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPDZ128rm, X86_INS_VMOVHPD: vmovhpd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPDmr, X86_INS_VMOVHPD: vmovhpd */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPDrm, X86_INS_VMOVHPD: vmovhpd */
+@@ -38435,17 +38435,17 @@
+ 
+ {	/* X86_VMOVHPSZ128mr, X86_INS_VMOVHPS: vmovhps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPSZ128rm, X86_INS_VMOVHPS: vmovhps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPSmr, X86_INS_VMOVHPS: vmovhps */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPSrm, X86_INS_VMOVHPS: vmovhps */
+@@ -38465,17 +38465,17 @@
+ 
+ {	/* X86_VMOVLPDZ128mr, X86_INS_VMOVLPD: vmovlpd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPDZ128rm, X86_INS_VMOVLPD: vmovlpd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPDmr, X86_INS_VMOVLPD: vmovlpd */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPDrm, X86_INS_VMOVLPD: vmovlpd */
+@@ -38485,17 +38485,17 @@
+ 
+ {	/* X86_VMOVLPSZ128mr, X86_INS_VMOVLPS: vmovlps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPSZ128rm, X86_INS_VMOVLPS: vmovlps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPSmr, X86_INS_VMOVLPS: vmovlps */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPSrm, X86_INS_VMOVLPS: vmovlps */
+diff --git a/suite/auto-sync/README.md b/suite/auto-sync/README.md
+index f84f84d900f8f5ffe92a1838ca0c955c9cb66622..0817b2f48de8a51e3a21552960d8d12cf5ee7e5e 100644
+--- a/suite/auto-sync/README.md
++++ b/suite/auto-sync/README.md
+@@ -165,6 +165,11 @@ The SSE4.1 and VEX extraction memory destinations are maintained by
+ `suite/auto-sync/inc_patches/X86/07_extract_store_access.patch` and covered by
+ `unit_x86_integer_vector_access`.
+ 
++The legacy, VEX, and EVEX half-vector memory transfer effects are maintained by
++`suite/auto-sync/inc_patches/X86/08_half_vector_memory_access.patch` and covered by
++`unit_x86_integer_vector_access`. Regenerate the Intel and AT&T PE32
++`--plain-memory` and `--legacy-memory` outputs with `x86_vector_output`.
++
+ When x86 operand access or flag effects change, rebuild the full x86 static
+ archive. Link `suite/synctools/x86_access_rows.c` directly against
+ `libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.
+diff --git a/suite/auto-sync/inc_patches/X86/08_half_vector_memory_access.patch b/suite/auto-sync/inc_patches/X86/08_half_vector_memory_access.patch
 new file mode 100644
-index 0000000000000000000000000000000000000000..dcdb08ecdfbc199ab991a6a5ceb50314940242fd
+index 0000000000000000000000000000000000000000..a660a0c8e6f46b3399950ee8f33993799532b0f2
 --- /dev/null
-+++ b/arch/X86/X86GenEscapedGpr32.inc
-@@ -0,0 +1,53 @@
-+/* Generated by x86_simple_output.cpp --escaped-gpr32. */
-+static const struct X86SimpleOutput x86_escaped_gpr_rows[] = {
-+	{ 0 },
-+	{ 325, "lar", "", .flags = UINT64_C(8), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 353, "lsl", "", .flags = UINT64_C(8), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 510, "nop", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 4, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 1 } } },
-+	{ 101, "cmovo", "", .flags = UINT64_C(8589934592), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 96, "cmovno", "", .flags = UINT64_C(8589934592), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 82, "cmovb", "", .flags = UINT64_C(137438953472), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 81, "cmovae", "", .flags = UINT64_C(137438953472), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 86, "cmove", "", .flags = UINT64_C(34359738368), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 94, "cmovne", "", .flags = UINT64_C(34359738368), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 83, "cmovbe", "", .flags = UINT64_C(171798691840), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 80, "cmova", "", .flags = UINT64_C(171798691840), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 104, "cmovs", "", .flags = UINT64_C(17179869184), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 100, "cmovns", "", .flags = UINT64_C(17179869184), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 102, "cmovp", "", .flags = UINT64_C(68719476736), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 97, "cmovnp", "", .flags = UINT64_C(68719476736), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 90, "cmovl", "", .flags = UINT64_C(25769803776), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 89, "cmovge", "", .flags = UINT64_C(25769803776), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 91, "cmovle", "", .flags = UINT64_C(60129542144), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 88, "cmovg", "", .flags = UINT64_C(60129542144), .reads = { 25, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 137, 0, 0, 0 }, .read_count = 1, 0, 1, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 1055, "vmread", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 6, 128, 161, 0 }, .read_count = 0, 0, 3, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 1063, "vmwrite", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 6, 128, 161, 0 }, .read_count = 0, 0, 3, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 57, "bt", "", .flags = UINT64_C(29686813949954), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 1 } } },
-+	{ 60, "bts", "", .flags = UINT64_C(29686813949954), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
-+	{ 228, "imul", "", .flags = UINT64_C(30786325577766), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
-+	{ 114, "cmpxchg", "", .flags = UINT64_C(63), .reads = { 19, 0, 0, 0 }, .writes = { 19, 25, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 2, 0, 2, 4, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
-+	{ 59, "btr", "", .flags = UINT64_C(29686813949954), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
-+	{ 747, "ud1", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 4, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 1 } } },
-+	{ 58, "btc", "", .flags = UINT64_C(29686813949954), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
-+	{ 54, "bsf", "", .flags = UINT64_C(64871186038792), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 55, "bsr", "", .flags = UINT64_C(64871186038792), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
-+	{ 1491, "xadd", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 4, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 3 } } },
-+};
-+static const uint8_t x86_escaped_gpr_plans[256] = {
-+	0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 131, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 148, 21, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 150, 0, 0, 0, 0, 0, 0, 0, 151, 0, 0, 0, 24,
-+	0, 153, 0, 154, 0, 0, 0, 0, 0, 27, 0, 156, 29, 30, 0, 0,
-+	0, 159, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-+};
-diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
-index b6989cf357275fea183e2fce65c22f596fcec291..e4fc08eaa2a0deadc731bfc24835e861c071d8ef 100644
---- a/arch/X86/X86MemoryFallback32.c
-+++ b/arch/X86/X86MemoryFallback32.c
-@@ -22,6 +22,10 @@
- #include "X86GenVex32MemoryOutput.inc"
- #undef X86_VEX32_REGISTER_MOVES
- #include "X86GenSimpleOutput.inc"
-+#ifdef X86_I386_ESCAPED_GPR_OUTPUT
-+#include "X86ExtendRegisterOutput.h"
-+#include "X86GenEscapedGpr32.inc"
-+#endif
- #include "../../cs_disasm_internal.h"
- #define X86_MEMORY32_OUTPUT
- #define X86_MEMORY_IMMEDIATE writeGroup1Memory32
-@@ -37,6 +41,29 @@
- #undef X86_SEGMENT_LEA32
- #undef X86_MEMORY32_OUTPUT
- 
-+#ifdef X86_I386_ESCAPED_GPR_OUTPUT
-+/* An admitted row describes both dword operands across the entire register bank. */
-+static bool writeEscapedGpr32(cs_struct *handle, const uint8_t *code,
-+			     cs_insn *insn, uint16_t *insn_size)
-+{
-+	const uint8_t mr = code[2];
-+	if (mr < 0xc0)
-+		return false;
-+	const uint8_t opcode = code[1];
-+	const unsigned plan = x86_escaped_gpr_plans[opcode];
-+	if (!plan || X86_OUTPUT_UNSUPPORTED(handle, false))
-+		return false;
-+	const unsigned reg = (mr >> 3) & 7, rm = mr & 7;
-+	const bool reverse = (plan & 0x80) != 0;
-+	const struct X86SimpleRegister *regs = x86_simple_registers[2];
-+	writeExtendRegisters(code, 3, insn, insn_size,
-+			     &x86_escaped_gpr_rows[plan & 0x7f],
-+			     &regs[reverse ? rm : reg], &regs[reverse ? reg : rm],
-+			     0, opcode, mr, true);
-+	return true;
-+}
-+#endif
-+
- /* The fixed-width iterator delegates uncommon encodings here. */
- #ifdef X86_I386_SHARED_IMMEDIATE
- static __attribute__((noinline)) CS_PRESERVE_MOST bool
-@@ -50,6 +77,13 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- {
- 	const unsigned opcode = code[0];
- 	switch (opcode) {
-+#ifdef X86_I386_ESCAPED_GPR_OUTPUT
-+	case 0x0f:
-+		if (size >= 3 &&
-+		    writeEscapedGpr32(handle, code, insn, insn_size))
-+			return true;
-+		break;
-+#endif
- 	case 0xc4:
- 		if (X86_writeVexRegisterImmediate(handle, code, size, insn,
- 						  insn_size, x86_simple_registers, false))
-diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
-index 23b42184dd3bd41a4a4de1d8d882e8efe7037274..f5245d4a2ced48fc6d9521da8f9528e434386bc8 100644
---- a/suite/synctools/x86_simple_output.cpp
-+++ b/suite/synctools/x86_simple_output.cpp
-@@ -645,14 +645,18 @@ bool decode_sse(Decoder &decoder, const uint8_t *code, size_t size)
- 
- // Use one record only when both operand order and every public detail field
- // are uniform over the complete ModR/M and REX register space.
--std::string describe_sse_pair(Decoder &decoder, const X86SimpleRegister *regs,
-+std::string describe_escaped_pair(Decoder &decoder, const X86SimpleRegister *regs,
- 			      unsigned opcode, unsigned rex, unsigned mr,
--			      bool reverse)
-+			      bool reverse, unsigned width)
- {
- 	uint8_t bytes[] = { uint8_t(rex), 0x0f, uint8_t(opcode), uint8_t(mr) };
- 	if (!decode_sse(decoder, bytes + !rex, sizeof(bytes) - !rex))
- 		return {};
- 	const cs_insn &insn = *decoder.insn;
-+	const auto &operands = insn.detail->x86;
-+	if (width && (operands.op_count != 2 || operands.operands[0].size != width ||
-+		      operands.operands[1].size != width))
-+		return {};
- 	const unsigned reg = ((mr >> 3) & 7) | ((rex & 4) << 1);
- 	const unsigned rm = (mr & 7) | ((rex & 1) << 3);
- 	return describe(insn, uint8_t(opcode), uint8_t(rex), uint8_t(mr),
-@@ -906,6 +910,63 @@ void emit_packed_memory(Decoder &decoder, bool legacy)
- 		  << " memory rows\n";
- }
- 
-+// The sample chooses the operand order. Every register pair and applicable REX
-+// prefix must reproduce the same canonical detail before a plan is emitted.
-+std::string uniform_escaped_pair(Decoder &decoder,
-+				 const X86SimpleRegister *regs, unsigned opcode,
-+				 unsigned last_prefix,
-+				 unsigned width, bool &reverse)
-+{
-+	auto sample = [&](bool order) {
-+		return describe_escaped_pair(decoder, regs, opcode, 0,
-+					     0xd9, order, width);
-+	};
-+	reverse = false;
-+	std::string row = sample(reverse);
-+	if (row.empty()) {
-+		reverse = true;
-+		row = sample(reverse);
-+	}
-+	if (row.empty())
-+		return {};
-+	for (unsigned prefix = 0; prefix <= last_prefix; ++prefix) {
-+		const unsigned rex = prefix ? 0x3f + prefix : 0;
-+		for (unsigned mr = 0xc0; mr <= 0xff; ++mr)
-+			if (describe_escaped_pair(decoder, regs, opcode, rex, mr,
-+						  reverse, width) != row)
-+				return {};
-+	}
-+	return row;
-+}
-+
-+void emit_escaped_gpr32(Decoder &decoder, const X86SimpleRegister *regs)
-+{
-+	std::vector<std::string> rows{ "{ 0 }" };
-+	uint8_t plans[256]{};
-+	for (unsigned opcode = 0; opcode < 256; ++opcode) {
-+		bool reverse;
-+		auto row = uniform_escaped_pair(decoder, regs, opcode, 0, 4, reverse);
-+		if (row.empty())
-+			continue;
-+		if (rows.size() >= 128)
-+			throw std::runtime_error("escaped register row index overflow");
-+		plans[opcode] = uint8_t(rows.size() | (reverse ? 0x80 : 0));
-+		rows.push_back(row);
-+	}
-+	std::cout << "/* Generated by x86_simple_output.cpp --escaped-gpr32. */\n"
-+		  << "static const struct X86SimpleOutput x86_escaped_gpr_rows[] = {\n";
-+	for (const auto &row : rows)
-+		std::cout << '\t' << row << ",\n";
-+	std::cout << "};\nstatic const uint8_t x86_escaped_gpr_plans[256] = {\n";
-+	for (unsigned i = 0; i < 256; i += 16) {
-+		std::cout << '\t';
-+		for (unsigned j = i; j < i + 16; ++j)
-+			std::cout << (j == i ? "" : " ") << unsigned(plans[j]) << ',';
-+		std::cout << '\n';
-+	}
-+	std::cout << "};\n";
-+}
-+
- void emit_sse64_registers(Decoder &decoder)
- {
- 	X86SimpleRegister regs[16]{};
-@@ -921,27 +982,9 @@ void emit_sse64_registers(Decoder &decoder)
- 	unsigned first = 256, last = 0, count = 0;
- 	for (unsigned opcode = 0; opcode < table.size(); ++opcode) {
- 		bool reverse = false;
--		auto row = describe_sse_pair(decoder, regs, opcode, 0, 0xd9,
--					     false);
--		if (row.empty()) {
--			reverse = true;
--			row = describe_sse_pair(decoder, regs, opcode, 0, 0xd9,
--						true);
--		}
--		if (row.empty())
--			continue;
--		bool uniform = true;
--		for (unsigned prefix = 0; prefix <= 16 && uniform; ++prefix) {
--			unsigned rex = prefix ? 0x3f + prefix : 0;
--			for (unsigned mr = 0xc0; mr <= 0xff; ++mr)
--				if (describe_sse_pair(decoder, regs, opcode,
--						      rex, mr,
--						      reverse) != row) {
--					uniform = false;
--					break;
--				}
--		}
--		if (uniform) {
-+		auto row = uniform_escaped_pair(decoder, regs, opcode, 16, 0,
-+					       reverse);
-+		if (!row.empty()) {
- 			table[opcode] = "{ " + row +
- 					(reverse ? ", true" : ", false") +
- 					(supports_packed_memory(decoder, opcode,
-@@ -1294,6 +1337,13 @@ int main(int argc, char **argv)
- 		emit_sse64_registers(decoder);
- 		return 0;
- 	}
-+	if (argc == 2 && !std::strcmp(argv[1], "--escaped-gpr32")) {
-+		Decoder x64(CS_MODE_64), x86(CS_MODE_32);
-+		RegisterTable regs{};
-+		describe_registers(x64, regs);
-+		emit_escaped_gpr32(x86, regs[2]);
-+		return 0;
-+	}
- 	const bool indirect = argc == 2 &&
- 			      std::strcmp(argv[1], "--indirect-memory") == 0;
- 	if (argc == 2 && std::strcmp(argv[1], "--extend64") == 0) {
-@@ -1309,7 +1359,7 @@ int main(int argc, char **argv)
- 	const bool group3 = argc == 2 && std::strcmp(argv[1], "--group3-registers32") == 0;
- 	if (argc != 1 && !indirect && !extend && !test32 && !group3)
- 		throw std::runtime_error(
--			"expected no arguments, --sse64-registers, --vex64-packed-memory, --legacy-packed-memory, --indirect-memory, --indirect64, --extend32, --extend64, --test32-registers or --group3-registers32");
-+			"expected no arguments, --sse64-registers, --vex64-packed-memory, --legacy-packed-memory, --indirect-memory, --indirect64, --extend32, --extend64, --test32-registers, --group3-registers32 or --escaped-gpr32");
- 	Decoder x86(CS_MODE_32), x64(CS_MODE_64);
- 	RegisterTable regs{};
- 	describe_registers(x64, regs);
-diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
-index f81cdc74c86bb8dfcbd3bd09b5b61dd11014e75d..e5cd938e540485b186a95762d4d4d1b5dd6d47da 100644
---- a/tests/unit/x86_simple_output.c
-+++ b/tests/unit/x86_simple_output.c
-@@ -1287,6 +1287,27 @@ static bool check_group3_registers32(csh handles[2])
++++ b/suite/auto-sync/inc_patches/X86/08_half_vector_memory_access.patch
+@@ -0,0 +1,99 @@
++diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
++--- a/arch/X86/X86MappingInsnOp.inc
+++++ b/arch/X86/X86MappingInsnOp.inc
++@@ -7547,3 +7547,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -7557,3 +7557,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -7572,3 +7572,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -7582,3 +7582,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38417,3 +38417,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38422,3 +38422,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++ },
++@@ -38427,3 +38427,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38437,3 +38437,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38442,3 +38442,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++ },
++@@ -38447,3 +38447,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38467,3 +38467,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38472,3 +38472,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++ },
++@@ -38477,3 +38477,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38487,3 +38487,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38492,3 +38492,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++ },
++@@ -38497,3 +38497,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
+diff --git a/tests/unit/x86_integer_vector_access.c b/tests/unit/x86_integer_vector_access.c
+index 131e9c96b9c8d2e01fb522770c2c738b21e0f3a2..14af0bb2ad487477c3021be415b51ea53bab7b8b 100644
+--- a/tests/unit/x86_integer_vector_access.c
++++ b/tests/unit/x86_integer_vector_access.c
+@@ -240,6 +240,58 @@ static bool check_extract_stores(csh handle, bool wide, bool att)
  	return true;
  }
  
-+static bool check_escaped_gpr32(csh handles[2])
++static bool check_half_vector_memory(csh handle, bool att)
 +{
-+	/* Include both operand orders, implicit flag effects and the adjacent
-+	 * unsupported opcodes. An incomplete ModR/M must use the ordinary path. */
-+	static const uint8_t opcodes[] = {
-+		0x02, 0x03, 0x19, 0x40, 0x44, 0x4f, 0x7e, 0x7f,
-+		0xa3, 0xab, 0xaf, 0xb1, 0xb3, 0xb9, 0xbb, 0xbc, 0xc1
++	const uint8_t prefixes[][5] = {
++		{ 0x0f }, { 0x66, 0x0f },
++		{ 0xc5, 0xf8 }, { 0xc5, 0xf9 },
++		{ 0x62, 0xf1, 0x7c, 0x08 }, { 0x62, 0xf1, 0xfd, 0x08 },
 +	};
-+	for (size_t i = 0; i < sizeof(opcodes); ++i) {
-+		for (unsigned mr = 0xc0; mr < 0x100; ++mr) {
-+			const uint8_t code[] = { 0x0f, opcodes[i], (uint8_t)mr };
-+			if (!compare(handles, code, sizeof(code), mr))
-+				return false;
++	const uint8_t lengths[] = { 1, 2, 2, 2, 4, 4 };
++	const x86_insn ids[][4] = {
++		{ X86_INS_MOVLPS, X86_INS_MOVLPD, X86_INS_MOVHPS, X86_INS_MOVHPD },
++		{ X86_INS_VMOVLPS, X86_INS_VMOVLPD, X86_INS_VMOVHPS, X86_INS_VMOVHPD },
++	};
++	cs_insn *record = cs_malloc(handle);
++	if (!record)
++		return false;
++	bool ok = true;
++	for (unsigned prefix = 0; prefix < sizeof(lengths) && ok; ++prefix) {
++		const bool vex = prefix >= 2;
++		for (unsigned form = 0; form < 4 && ok; ++form) {
++			const bool store = (form & 1) != 0;
++			uint8_t code[8];
++			const unsigned head = lengths[prefix];
++			memcpy(code, prefixes[prefix], head);
++			code[head] = 0x12 + (form & 2) * 2 + store;
++			code[head + 1] = 0x0b;
++			const unsigned operands = 2 + (vex && !store);
++			const unsigned memory_index = att == store ? operands - 1 : 0;
++			const unsigned dest_index = att ? operands - 1 : 0;
++			const uint8_t *cursor = code;
++			size_t size = head + 2;
++			uint64_t address = 0x1000;
++			ok = cs_disasm_iter(handle, &cursor, &size, &address,
++					    record) && size == 0;
++			if (ok) {
++				const cs_x86 *x86 = &record->detail->x86;
++				const cs_x86_op *mem = &x86->operands[memory_index];
++				const unsigned id = ids[vex][(form & 2) | (prefix & 1)];
++				ok = record->id == id && x86->op_count == operands &&
++				     mem->type == X86_OP_MEM && mem->size == 8 &&
++				     mem->access == (store ? CS_AC_WRITE : CS_AC_READ) &&
++				     x86->operands[dest_index].access ==
++					     (store || vex ? CS_AC_WRITE : CS_AC_READ_WRITE);
++			}
++			if (!ok)
++				fprintf(stderr, "half-vector memory access: prefix %u form %u (%u operands)\n",
++					prefix, form, record->detail->x86.op_count);
 +		}
-+		const uint8_t prefix[] = { 0x0f, opcodes[i] };
-+		if (!compare(handles, prefix, sizeof(prefix), opcodes[i]))
-+			return false;
 +	}
-+	return true;
++	cs_free(record, 1);
++	return ok;
 +}
 +
- static bool check_extend32(csh handles[2])
+ int main(void)
  {
- 	for (unsigned op = 0xb6; op <= 0xbf; ++op) {
-@@ -1745,7 +1766,8 @@ static bool check_mode(cs_mode mode)
- 		    !check_vex_register_immediates(handles, mode) ||
- 		    (mode == CS_MODE_32 && private_iter != X86_disasmIter &&
- 		     (!check_absolute_addresses32(handles) ||
--		      !check_extend32(handles) || !check_group3_registers32(handles))) ||
-+		      !check_extend32(handles) || !check_escaped_gpr32(handles) ||
-+	      !check_group3_registers32(handles))) ||
- 		    (mode == CS_MODE_64 && private_iter != X86_disasmIter &&
- 		     !check_extend64(handles)) ||
- 		    (private_iter != X86_disasmIter &&
+ 	const cs_mode modes[] = { CS_MODE_32, CS_MODE_64 };
+@@ -257,7 +309,8 @@ int main(void)
+ 				continue;
+ 			ok = err == CS_ERR_OK &&
+ 			     check_moves(handle, i != 0, att != 0) &&
+-			     check_extract_stores(handle, i != 0, att != 0);
++			     check_extract_stores(handle, i != 0, att != 0) &&
++			     check_half_vector_memory(handle, att != 0);
+ 			if (ok && att && i == 0)
+ 				ok = check_att_ymm_memory(handle);
+ 		}
