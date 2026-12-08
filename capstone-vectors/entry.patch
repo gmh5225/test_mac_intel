@@ -1,100 +1,113 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
+index 1dc95f96972cc07f95a3bda384a6d3990cb4f5fc..fab853ef257884a9e78c7d8733de5a0773093175 100644
+--- a/arch/X86/X86Intel64ScalarMiss.c
++++ b/arch/X86/X86Intel64ScalarMiss.c
+@@ -9,10 +9,13 @@
+ #include "X86GenSimpleOutput.inc"
+ #include "X86ExtendRegisterOutput.h"
+ #include "X86EscapedGpr64Output.h"
++#include "X86RegisterImmediateOutput.h"
  
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
+ #define X86_MEMORY_IMMEDIATE writeMemoryImmediate64
+ #define X86_IMMEDIATE_WIDE 1
++#define X86_AMD64_BYTE_MEMORY_IMMEDIATE
+ #include "X86MemoryOutputImpl.h"
++#undef X86_AMD64_BYTE_MEMORY_IMMEDIATE
+ #undef X86_IMMEDIATE_WIDE
+ #undef X86_MEMORY_IMMEDIATE
  
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
- #endif
+@@ -30,6 +33,37 @@ static const struct X86SimpleOutput test64_byte_memory = {
+ 	.ops = { { 0, 1, CS_AC_READ }, { 0, 1, 0 } },
+ };
  
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++#define CMP64_FLAGS (X86_EFLAGS_MODIFY_AF | X86_EFLAGS_MODIFY_CF | \
++		     X86_EFLAGS_MODIFY_OF | X86_EFLAGS_MODIFY_PF | \
++		     X86_EFLAGS_MODIFY_SF | X86_EFLAGS_MODIFY_ZF)
++#define CMP64_ROW(width) { \
++	.id = X86_INS_CMP, .mnemonic = "cmp", .flags = CMP64_FLAGS, \
++	.writes = { X86_REG_EFLAGS }, .write_count = 1, .operand_count = 2, \
++	.address_size = 8, .ops = { { 0, width, CS_AC_READ }, { 0, width, 0 } }, \
++}
++static const struct X86SimpleOutput compare64_immediate[] = {
++	CMP64_ROW(1), CMP64_ROW(4), CMP64_ROW(8),
 +};
-+#endif
++#undef CMP64_ROW
++#undef CMP64_FLAGS
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
++static bool writeCompareImmediate64(const uint8_t *code, size_t size,
++				    cs_insn *insn, uint16_t *length,
++				    uint8_t rex, uint8_t opcode, uint8_t modrm)
++{
++	const unsigned width = opcode == 0x80 ? 0 : 1 + ((rex >> 3) & 1);
++	const struct X86SimpleOutput *row = &compare64_immediate[width];
++	if (modrm < 0xc0)
++		return writeMemoryImmediate64(code, size, insn, length, row,
++					      x86_simple_registers);
++	const unsigned lead = rex != 0;
++	const unsigned reg_number = ((rex & 1) << 3) | (modrm & 7);
++	const struct X86SimpleRegister *reg = &x86_simple_registers[lead][reg_number];
++	writeUnsignedRegisterImmediate(insn, row, reg, code, rex, modrm,
++				       2 + lead, 1, length);
++	return true;
++}
 +
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
+ static CS_PRESERVE_MOST __attribute__((noinline)) bool
+ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *length, cs_record_request request);
+@@ -54,6 +88,15 @@ X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 		if ((lead == 0x0f || (lead & 0xf0) == 0x40) &&
+ 		    writeEscapedGpr64Miss(handle, code, size, insn, length))
+ 			return true;
++		const bool has_rex = (lead & 0xf0) == 0x40;
++		if (size >= 3u + has_rex) {
++			const uint8_t opcode = code[has_rex], modrm = code[1 + has_rex];
++			if ((opcode == 0x80 || (opcode == 0x83 && modrm < 0xc0)) &&
++			    (modrm & 0x38) == 0x38 && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++			    writeCompareImmediate64(code, size, insn, length,
++						    has_rex ? code[0] : 0, opcode, modrm))
++				return true;
++		}
+ 	}
+ 	__attribute__((musttail)) return decodeIntel64RegisterMiss(
+ 		handle, code, size, insn, length, request);
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index c2293057a97303d234d049c6238c6192ad1a28b8..f8ebedb9096eb7cc503a3b5ca6fdbf50de3b8882 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -45,7 +45,9 @@ bool X86_writeMemoryOutput(
+ 	const unsigned offset = lead + 2 + sib;
+ 	const unsigned disp_size = mod == 2 || disp32_only ? 4 : mod;
+ #ifdef X86_MEMORY_IMMEDIATE
+-#ifdef X86_GROUP1_IMMEDIATE
++#ifdef X86_AMD64_BYTE_MEMORY_IMMEDIATE
++	const unsigned imm_size = 1;
++#elif defined(X86_GROUP1_IMMEDIATE)
+ 	const unsigned imm_size = opcode == 0x81 ? 4 : 1;
+ #else
+ 	const unsigned imm_size = (opcode & 1) ? 4 : 1;
+@@ -195,7 +197,14 @@ bool X86_writeMemoryOutput(
+ 	const uint32_t encoded =
+ 		imm_size == 1 ? code[imm_offset] :
+ 				(uint32_t)X86_readDisp32(code + imm_offset);
+-#ifdef X86_GROUP1_IMMEDIATE
++#ifdef X86_AMD64_BYTE_MEMORY_IMMEDIATE
++	const int64_t value = opcode == 0x83 ? (int8_t)encoded : (int64_t)encoded;
++	memcpy(out, ", ", 2);
++	out += 2;
++	if (value < 0)
++		*out++ = '-';
++	writeUnsignedImmediate(out, (uint64_t)(value < 0 ? -value : value));
++#elif defined(X86_GROUP1_IMMEDIATE)
+ 	int64_t value = encoded;
+ 	if (opcode == 0x83) {
+ 		/* The Intel printer renders logical masks at destination width. */
+@@ -246,6 +255,9 @@ bool X86_writeMemoryOutput(
+ 		x->opcode[1] = opcode;
+ #endif
+ #ifdef X86_MEMORY_IMMEDIATE
++#ifdef X86_AMD64_BYTE_MEMORY_IMMEDIATE
++		x->encoding.modrm_offset = (uint8_t)(lead + 1);
++#endif
+ 		x->operands[1].type = X86_OP_IMM;
+ 		x->operands[1].imm = (int64_t)value;
+ 		x->operands[1].access = 0;
