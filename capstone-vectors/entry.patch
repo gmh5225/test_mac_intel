@@ -1,100 +1,202 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 6681585fa0285de49471f8277ce121270b55d3e5..5d4304c156baeb7df859502f9f5efda4b4ea7b1e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1463,11 +1463,15 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 "$<$<CONFIG:Release>:arch/X86/X86Intel32Prefetch.c>"
+                 "$<$<CONFIG:Release>:arch/X86/X86ATT64ScalarMiss.c>"
+                 "$<$<CONFIG:Release>:arch/X86/X86Intel64ScalarMiss.c>"
++                "$<$<CONFIG:Release>:arch/X86/X86GatherOutput64.c>"
+                 "$<$<CONFIG:Release>:arch/X86/X86NopMemory64.c>")
+             # The pure C prefetch writer has no callbacks. Keep its unwind
+             # records out of the shared decoder's established ELF layout.
+             set_property(SOURCE arch/X86/X86Intel32Prefetch.c APPEND PROPERTY
+                 COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
++            # The pure C gather writer requires no unwinding.
++            set_property(SOURCE arch/X86/X86GatherOutput64.c APPEND PROPERTY
++                COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
+             target_sources(capstone PRIVATE
+                 "$<$<CONFIG:Release>:arch/X86/X86EvexFmaMemory64.c>")
+             set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
+diff --git a/arch/X86/X86GatherOutput64.c b/arch/X86/X86GatherOutput64.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..fcc61c54e564ef403af6992faa8c9b81d6326143
+--- /dev/null
++++ b/arch/X86/X86GatherOutput64.c
+@@ -0,0 +1,133 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
 +
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
- #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
-+#endif
++#pragma clang section text = ".cs_x86_amd64_gather_text" rodata = ".cs_x86_amd64_gather_rodata"
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
++#include "X86OutputOptions.h"
++#include "X86SimpleOutput.h"
++#define X86_AMD64_PACKED_VECTOR_REGISTER_NAME
++#define X86_AMD64_PACKED_HEX
++#include "X86VectorRegisterWriter.h"
++#undef X86_AMD64_PACKED_HEX
++#undef X86_AMD64_PACKED_VECTOR_REGISTER_NAME
 +
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
++CAPSTONE_INTERNAL char *X86_writeCommonDisplacement(char *out, int32_t disp);
++
++/* The caller selected EVEX 0F38 opcode 90-93 with a memory VSIB. */
++CAPSTONE_INTERNAL bool X86_writeGatherOutput64(
++	cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
++	uint16_t *length, const struct X86SimpleRegister *regs)
++{
++	const unsigned p0 = code[1], p1 = code[2], p2 = code[3];
++	const unsigned ll = p2 >> 5, k = p2 & 7;
++	if ((p1 & 0x7f) != 0x7d || ll >= 3 || (p2 & 0x10) || !k ||
++	    X86_OUTPUT_UNSUPPORTED(handle, false))
++		return false;
++
++	const unsigned modrm = code[5], sib = code[6], mod = modrm >> 6;
++	const unsigned rxb = (~p0 >> 5) & 7;
++	const unsigned base_number = sib & 7;
++	if (!mod && base_number == 5)
++		return false; /* The legacy printer owns the no-base spelling. */
++	const unsigned disp_size = mod == 2 ? 4 : mod;
++	const unsigned extent = 7 + disp_size;
++	if (size < extent)
++		return false;
++
++	const unsigned destination = ((modrm >> 3) & 7) |
++				     ((rxb & 4) << 1) | (~p0 & 16);
++	const unsigned index = ((sib >> 3) & 7) | ((rxb & 2) << 2) | ((~p2 & 8) << 1);
++	if (destination == index)
++		return false;
++	const unsigned opcode = code[4] & 3, w = p1 >> 7;
++	const unsigned dest_bank = ll - (ll && (opcode & 1) && !w);
++	const unsigned index_bank = ll - (ll && !(opcode & 1) && w);
++	const unsigned scale = sib >> 6;
++	const bool qword_memory = !ll && (opcode & 1) && !w;
++	const unsigned width = 16u << dest_bank;
++	const unsigned memory_size = qword_memory ? 8 : width;
++	const struct X86SimpleRegister *base = &regs[base_number | ((rxb & 1) << 3)];
++	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + 7) :
++			     disp_size == 1 ? (int8_t)code[7] * (int)(4u << w) : 0;
++	static const struct {
++		uint16_t id;
++		char name[12];
++	} rows[4][2] = {
++		{{ X86_INS_VPGATHERDD, "vpgatherdd" }, { X86_INS_VPGATHERDQ, "vpgatherdq" }},
++		{{ X86_INS_VPGATHERQD, "vpgatherqd" }, { X86_INS_VPGATHERQQ, "vpgatherqq" }},
++		{{ X86_INS_VGATHERDPS, "vgatherdps" }, { X86_INS_VGATHERDPD, "vgatherdpd" }},
++		{{ X86_INS_VGATHERQPS, "vgatherqps" }, { X86_INS_VGATHERQPD, "vgatherqpd" }},
++	};
++	*length = insn->size = (uint16_t)extent;
++	insn->id = rows[opcode][w].id;
++	memcpy(insn->bytes, code, 7);
++	if (disp_size == 4)
++		memcpy(insn->bytes + 7, code + 7, 4);
++	else if (disp_size == 1)
++		insn->bytes[7] = code[7];
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, rows[opcode][w].name, sizeof(rows[opcode][w].name));
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++
++	char *out = writeVectorRegister(insn->op_str, dest_bank, destination);
++	memcpy(out, " {k0}, ", 7);
++	out[3] += (char)k;
++	out += 7;
++	if (qword_memory) {
++		memcpy(out, "qword ptr [", 11);
++		out += 11;
++	} else {
++		memcpy(out, "xmmword ptr [", 13);
++		out[0] = "xyz"[dest_bank];
++		out += 13;
++	}
++	memcpy(out, base->name, sizeof(base->name));
++	out += base->length;
++	memcpy(out, " + ", 3);
++	out = writeVectorRegister(out + 3, index_bank, index);
++	if (scale) {
++		*out++ = '*';
++		*out++ = (char)('0' + (1u << scale));
++	}
++	*X86_writeCommonDisplacement(out, disp) = ']';
++
++	if (insn->detail) {
++		cs_detail *detail = insn->detail;
++		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++		if (ll == 2) {
++			detail->groups[0] = X86_GRP_AVX512;
++			detail->groups_count = 1;
++		}
++		cs_x86 *x = &detail->x86;
++		static const x86_reg bank[] = { X86_REG_XMM0, X86_REG_YMM0, X86_REG_ZMM0 };
++		const x86_reg index_reg = (x86_reg)(bank[index_bank] + index);
++		memcpy(x->opcode, code, sizeof(x->opcode));
++		x->rex = (uint8_t)(0x40 | (w << 3) | rxb);
++		x->addr_size = 8;
++		x->modrm = (uint8_t)modrm;
++		x->sib = (uint8_t)sib;
++		x->sib_base = (x86_reg)base->reg;
++		x->sib_index = index_reg;
++		x->sib_scale = (int8_t)(1u << scale);
++		x->disp = disp;
++		x->encoding.modrm_offset = 5;
++		x->encoding.disp_offset = disp_size ? 7 : 0;
++		x->encoding.disp_size = (uint8_t)disp_size;
++		x->op_count = 3;
++		cs_x86_op *op = x->operands;
++		op[0].type = op[1].type = X86_OP_REG;
++		op[0].reg = (x86_reg)(bank[dest_bank] + destination);
++		op[0].size = (uint8_t)width;
++		op[0].access = op[1].access = CS_AC_READ_WRITE;
++		op[1].reg = (x86_reg)(X86_REG_K0 + k);
++		op[1].size = (uint8_t)(1 + (!w && !(opcode & 1) && ll == 2));
++		op[2].type = X86_OP_MEM;
++		op[2].size = (uint8_t)memory_size;
++		op[2].access = CS_AC_READ;
++		op[2].mem.base = x->sib_base;
++		op[2].mem.index = index_reg;
++		op[2].mem.scale = (int)(1u << scale);
++		op[2].mem.disp = disp;
++	}
++	return true;
++}
+diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
+index 499d776699a1b97bfc1412b944b9c06cb10d0ca4..9c57d58dabebd5014a5dc0b40a37d65d6f8cda69 100644
+--- a/arch/X86/X86Intel64ScalarMiss.c
++++ b/arch/X86/X86Intel64ScalarMiss.c
+@@ -270,6 +270,10 @@ writeMixedEvexRegisters(cs_struct *handle, const uint8_t *code, size_t size,
+ 					 4, ll, 0x48 | rxb, ll, regs, 3, larger);
+ }
+ 
++CAPSTONE_INTERNAL bool X86_writeGatherOutput64(
++	cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
++	uint16_t *length, const struct X86SimpleRegister *regs);
++
+ static bool writeLatePackedOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 				     cs_insn *insn, uint16_t *length);
+ 
+@@ -292,6 +296,12 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 			    code[4] == 0x38 && code[5] < 0xc0 &&
+ 			    writeLatePackedOutput(handle, code, size, insn, length))
+ 				return true;
++			if (size >= 7 && (code[1] & 15) == 2 &&
++			    (code[4] & 0xfc) == 0x90 && (code[5] & 0xc7) != 0xc4 &&
++			    (code[5] & 7) == 4 &&
++			    X86_writeGatherOutput64(handle, code, size, insn, length,
++						   x86_simple_registers[3]))
++				return true;
+ 			if (size >= 7 && code[4] == 0xc2 && code[5] >= 0xc0 &&
+ 			    writeEvexCompareRegisters(handle, code, insn, length))
+ 				return true;
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index 3ce214f8c7340dd908b60e378df1b5c04ec2dff8..2d7c745f47f6afe6e6bb716240f9fabb3b63ad02 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -268,5 +268,10 @@ SECTIONS
+     *(.cs_x86_i386_prefetch_text)
+     *(.cs_x86_i386_prefetch_rodata)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++  .cs_x86_amd64_gather :
++  {
++    *(.cs_x86_amd64_gather_text)
++    *(.cs_x86_amd64_gather_rodata)
++  }
+ }
+ INSERT AFTER .bss;
