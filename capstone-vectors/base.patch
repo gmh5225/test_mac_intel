@@ -1,0 +1,1427 @@
+diff --git a/arch/X86/X86ATTLegacyVector64.h b/arch/X86/X86ATTLegacyVector64.h
+index 04d2908204bfe1ca85c0ae06afe99f2c8db2e3de..0e5b2d88812591c283aa63d664ae8476ad641c88 100644
+--- a/arch/X86/X86ATTLegacyVector64.h
++++ b/arch/X86/X86ATTLegacyVector64.h
+@@ -25,7 +25,7 @@ static bool writeATTLegacyVector64(cs_struct *handle, const uint8_t *code, size_
+ 	const struct X86SseRegisterOutput *entry;
+ 	if (mandatory) {
+ 		const unsigned plan = legacy_packed_plans[prefix == 0x66 ? 0 : prefix - 0xf1][opcode];
+-		if (!plan)
++		if (!plan || plan >= X86_LEGACY_TRANSFER_FIRST)
+ 			return false;
+ 		/* Only admit register forms whose canonical SSE2 records have
+ 		 * the same effects as the corresponding memory form. */
+diff --git a/arch/X86/X86GenATT32LegacyMemoryRows.inc b/arch/X86/X86GenATT32LegacyMemoryRows.inc
+index b14fe7e1443ae269b26cf59bff4cef734544620c..f1c4c4aad024a19bcbe4de944985a25c66604136 100644
+--- a/arch/X86/X86GenATT32LegacyMemoryRows.inc
++++ b/arch/X86/X86GenATT32LegacyMemoryRows.inc
+@@ -7,7 +7,7 @@ static const struct X86ATT32LegacyRow att32_legacy_memory_rows[][2] X86_SSE32_EX
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+@@ -15,7 +15,7 @@ static const struct X86ATT32LegacyRow att32_legacy_memory_rows[][2] X86_SSE32_EX
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+diff --git a/arch/X86/X86GenATT32PlainMemoryRows.inc b/arch/X86/X86GenATT32PlainMemoryRows.inc
+index 29aec9f8b19a5fa35593d28654587e35bf449334..94a044fec4c7150073bc84d7e571ae03dfe1cf75 100644
+--- a/arch/X86/X86GenATT32PlainMemoryRows.inc
++++ b/arch/X86/X86GenATT32PlainMemoryRows.inc
+@@ -7,7 +7,7 @@ static const struct X86ATT32LegacyRow att32_plain_memory_rows[][2] X86_SSE32_EXT
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+@@ -15,7 +15,7 @@ static const struct X86ATT32LegacyRow att32_plain_memory_rows[][2] X86_SSE32_EXT
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
+ 	},
+ };
+ 
+diff --git a/arch/X86/X86GenATTVectorRows.inc b/arch/X86/X86GenATTVectorRows.inc
+index 3330b998ebccc291e421fcbb00a7552aececb90b..19bcfecfdffa32f7fa5aaabfb389eac8aa3e27fd 100644
+--- a/arch/X86/X86GenATTVectorRows.inc
++++ b/arch/X86/X86GenATTVectorRows.inc
+@@ -104,7 +104,7 @@ static const uint8_t opcode_access_index[] X86_ACCESS_DATA = {
+ 	15, 15, 15, 15, 15, 15, 15, 82, 15, 15, 15, 15, 15, 82, 82, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 105, 105, 105, 15, 15, 15, 15, 169,
+-	15, 15, 15, 170, 15, 10, 27, 10, 27, 10, 10, 27, 10, 27, 10, 15,
++	15, 15, 15, 170, 15, 10, 15, 10, 15, 10, 10, 15, 10, 15, 10, 15,
+ 	15, 15, 15, 27, 27, 27, 27, 27, 27, 15, 15, 15, 15, 15, 15, 15,
+ 	103, 15, 15, 10, 10, 15, 15, 15, 15, 103, 15, 15, 103, 15, 15, 15,
+ 	15, 10, 10, 103, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+@@ -490,8 +490,8 @@ static const uint8_t opcode_access_index[] X86_ACCESS_DATA = {
+ 	15, 57, 101, 15, 15, 57, 57, 101, 101, 15, 101, 15, 57, 101, 15, 15,
+ 	57, 57, 101, 101, 15, 101, 15, 57, 101, 15, 15, 57, 57, 101, 101, 15,
+ 	101, 15, 57, 101, 15, 15, 57, 57, 101, 101, 15, 15, 212, 15, 15, 15,
+-	212, 15, 101, 101, 4, 4, 27, 101, 4, 4, 27, 101, 101, 101, 4, 4,
+-	27, 101, 4, 4, 27, 101, 15, 15, 15, 15, 15, 15, 15, 15, 15, 27,
++	212, 15, 101, 101, 15, 101, 15, 101, 15, 101, 15, 101, 101, 101, 15, 101,
++	15, 101, 15, 101, 15, 101, 15, 15, 15, 15, 15, 15, 15, 15, 15, 27,
+ 	27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 15, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 101, 15, 57,
+ 	101, 101, 101, 156, 156, 152, 152, 15, 15, 101, 101, 15, 15, 15, 15, 15,
+diff --git a/arch/X86/X86GenIntel32LegacyMemoryRows.inc b/arch/X86/X86GenIntel32LegacyMemoryRows.inc
+index 054dbdd9844539ac47bf73a2addf0cf3ee996761..3a5cc6ba4f7d8536f44dd6437e0519a1b18e052f 100644
+--- a/arch/X86/X86GenIntel32LegacyMemoryRows.inc
++++ b/arch/X86/X86GenIntel32LegacyMemoryRows.inc
+@@ -7,7 +7,7 @@ static const struct X86LegacyVectorRow32 intel32_legacy_memory_rows[][2] X86_SSE
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVLPD, "movlpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 2, 1, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+@@ -15,7 +15,7 @@ static const struct X86LegacyVectorRow32 intel32_legacy_memory_rows[][2] X86_SSE
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVHPD, "movhpd", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 2, 1, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+diff --git a/arch/X86/X86GenIntel32PlainMemoryRows.inc b/arch/X86/X86GenIntel32PlainMemoryRows.inc
+index 2e15cd0aef64f2c18e1cb398c979b7031da3b826..1f91375c52d01ff9f6643e28f4484eb23a268ec8 100644
+--- a/arch/X86/X86GenIntel32PlainMemoryRows.inc
++++ b/arch/X86/X86GenIntel32PlainMemoryRows.inc
+@@ -7,7 +7,7 @@ static const struct X86LegacyVectorRow32 intel32_plain_memory_rows[][2] X86_SSE3
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVLPS, "movlps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 2, 1, 0 }, false, true },
+ 	},
+ 	{
+ 		{ 0 },
+@@ -15,7 +15,7 @@ static const struct X86LegacyVectorRow32 intel32_plain_memory_rows[][2] X86_SSE3
+ 	},
+ 	{
+ 		{ 0 },
+-		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 1, 1, 0 }, false, true },
++		{ X86_INS_MOVHPS, "movhps", 1, { 148, 0, 0, 0 }, { 8, 16, 0 }, { 2, 1, 0 }, false, true },
+ 	},
+ };
+ 
+diff --git a/arch/X86/X86GenLegacyPackedMemory.inc b/arch/X86/X86GenLegacyPackedMemory.inc
+index 7312ed4882af5271063d22ee9f8c9535f9c2a223..63b7283b783a902c2094279c7967de0378e3b801 100644
+--- a/arch/X86/X86GenLegacyPackedMemory.inc
++++ b/arch/X86/X86GenLegacyPackedMemory.inc
+@@ -1,4 +1,17 @@
+ /* Generated by x86_simple_output.cpp --legacy-packed-memory. */
++enum { X86_LEGACY_TRANSFER_FIRST = 120, X86_LEGACY_TRANSFER_WIDTH = 124 };
++#ifdef X86_LEGACY_TRANSFER_DATA
++static const struct X86SseRegisterOutput legacy_transfer_rows[] X86_LEGACY_TRANSFER_DATA = {
++	{ { 474, "movlpd", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 149, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 8, 2, 0, 0, { { 0, 16, 3 }, { 0, 8, 1 } } }, false, true },
++	{ { 474, "movlpd", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 149, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 16, 1 } } }, true, true },
++	{ { 471, "movhpd", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 149, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 8, 2, 0, 0, { { 0, 16, 3 }, { 0, 8, 1 } } }, false, true },
++	{ { 471, "movhpd", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 149, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 16, 1 } } }, true, true },
++	{ { 377, "movd", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 149, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 8, 2, 0, 0, { { 0, 16, 2 }, { 0, 4, 1 } } }, false, true },
++	{ { 378, "movq", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 149, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 8, 2, 0, 0, { { 0, 16, 2 }, { 0, 8, 1 } } }, false, true },
++	{ { 377, "movd", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 149, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 8, 2, 0, 0, { { 0, 4, 2 }, { 0, 16, 1 } } }, true, true },
++	{ { 378, "movq", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 8, 2, 0, 0, { { 0, 8, 2 }, { 0, 16, 1 } } }, true, true },
++};
++#endif
+ static const struct X86SseRegisterOutput legacy_packed_rows[] = {
+ 	{ { 0 }, false, false },
+ 	{ { 494, "movupd", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 149, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 8, 2, 0, 0, { { 0, 16, 2 }, { 0, 16, 1 } } }, false, true },
+@@ -124,13 +137,13 @@ static const struct X86SseRegisterOutput legacy_packed_rows[] = {
+ static const uint8_t legacy_packed_plans[3][256] = {
+ 	{
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-		1, 2, 0, 0, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++		1, 2, 120, 121, 3, 4, 122, 123, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 5, 6, 0, 0, 0, 0, 7, 8,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 9, 0, 0, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+-		22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 0, 36,
+-		0, 0, 0, 0, 37, 38, 39, 0, 0, 0, 0, 0, 40, 41, 0, 42,
++		22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 124, 36,
++		0, 0, 0, 0, 37, 38, 39, 0, 0, 0, 0, 0, 40, 41, 126, 42,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+diff --git a/arch/X86/X86GenOpcodeAccess.inc b/arch/X86/X86GenOpcodeAccess.inc
+index f6ba1e2572bcd2e68f6f6362b2367cd5f9223833..4ab7570f42851cd1357c69a096c06a7e80c33ada 100644
+--- a/arch/X86/X86GenOpcodeAccess.inc
++++ b/arch/X86/X86GenOpcodeAccess.inc
+@@ -288,7 +288,7 @@ static const uint8_t opcode_access_index[] X86_ACCESS_DATA = {
+ 	15, 15, 15, 15, 15, 15, 15, 82, 15, 15, 15, 15, 15, 82, 82, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 105, 105, 105, 15, 15, 15, 15, 15,
+-	15, 15, 15, 15, 15, 10, 27, 10, 27, 10, 10, 27, 10, 27, 10, 15,
++	15, 15, 15, 15, 15, 10, 15, 10, 15, 10, 10, 15, 10, 15, 10, 15,
+ 	15, 15, 15, 27, 27, 27, 27, 27, 27, 15, 15, 15, 15, 15, 15, 15,
+ 	103, 15, 15, 10, 10, 15, 15, 15, 15, 103, 15, 15, 103, 15, 15, 15,
+ 	15, 10, 10, 103, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+@@ -674,8 +674,8 @@ static const uint8_t opcode_access_index[] X86_ACCESS_DATA = {
+ 	15, 57, 101, 15, 15, 57, 57, 101, 101, 15, 101, 15, 57, 101, 15, 15,
+ 	57, 57, 101, 101, 15, 101, 15, 57, 101, 15, 15, 57, 57, 101, 101, 15,
+ 	101, 15, 57, 101, 15, 15, 57, 57, 101, 101, 15, 15, 15, 15, 15, 15,
+-	15, 15, 101, 101, 4, 4, 27, 101, 4, 4, 27, 101, 101, 101, 4, 4,
+-	27, 101, 4, 4, 27, 101, 15, 15, 15, 15, 15, 15, 15, 15, 15, 27,
++	15, 15, 101, 101, 15, 101, 15, 101, 15, 101, 15, 101, 101, 101, 15, 101,
++	15, 101, 15, 101, 15, 101, 15, 15, 15, 15, 15, 15, 15, 15, 15, 27,
+ 	27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 27, 15, 15,
+ 	15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 101, 15, 57,
+ 	101, 101, 101, 156, 156, 152, 152, 15, 15, 101, 101, 15, 15, 15, 15, 15,
+diff --git a/arch/X86/X86GenVexBaseMemory.inc b/arch/X86/X86GenVexBaseMemory.inc
+index 7afe6f91a4c0aae65dd157e286ff1d45a0315d7e..7f21ed4d190455d7a50b91c311dd14aec6818702 100644
+--- a/arch/X86/X86GenVexBaseMemory.inc
++++ b/arch/X86/X86GenVexBaseMemory.inc
+@@ -423,3 +423,20 @@ static const struct VectorOutputRow vex_aligned_load_rows[2][2] = {
+ 		{ X86_INS_VMOVAPD, "vmovapd", 2, { 132, 168, 0, 0 }, { 2, 1, 0, 0 }, 0 },
+ 	},
+ };
++#ifdef X86_PLAIN_VEX_FLOAT_MEMORY
++static const struct VectorOutputRow vex_plain_float_memory[12]
++	__attribute__((section(".cs_x86_vex_extra_transfer_data"))) = {
++	{ X86_INS_VANDPS, "vandps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++	{ X86_INS_VANDNPS, "vandnps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++	{ X86_INS_VORPS, "vorps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++	{ X86_INS_VXORPS, "vxorps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++	{ X86_INS_VADDPS, "vaddps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++	{ X86_INS_VMULPS, "vmulps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++	{ 0 },
++	{ 0 },
++	{ X86_INS_VSUBPS, "vsubps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++	{ X86_INS_VMINPS, "vminps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++	{ X86_INS_VDIVPS, "vdivps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++	{ X86_INS_VMAXPS, "vmaxps", 2, { 132, 168, 0, 0 }, { 2, 1, 1, 0 }, 0 },
++};
++#endif
+diff --git a/arch/X86/X86GenVexSibTransfers.inc b/arch/X86/X86GenVexSibTransfers.inc
+index 382c941ea7a0132437950604e4aa663ee83fd924..b0f0997c149adef8fe7aefdbf0a9ed782a403374 100644
+--- a/arch/X86/X86GenVexSibTransfers.inc
++++ b/arch/X86/X86GenVexSibTransfers.inc
+@@ -1,4 +1,5 @@
+ /* Generated by x86_vector_output.cpp --vex-sib-transfers. */
++enum { X86_VEX_SIB_HALF_FIRST = 10 };
+ static const struct VexSibTransfer vex_sib_transfers[] = {
+ 	{ X86_INS_KMOVW, "kmovw", "word ptr [", 10, 2, 2, 1, { 134, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
+ 	{ X86_INS_KMOVB, "kmovb", "byte ptr [", 10, 1, 1, 1, { 163, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
+@@ -8,3 +9,13 @@ static const struct VexSibTransfer vex_sib_transfers[] = {
+ 	{ X86_INS_VMOVSD, "vmovsd", "qword ptr [", 11, 16, 8, 1, { 132, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
+ 	{ X86_INS_VMOVD, "vmovd", "dword ptr [", 11, 16, 4, 1, { 132, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
+ };
++enum { X86_VEX_SIB_EXTRA_FIRST = 7 };
++static const struct VexSibTransfer vex_extra_sib_transfers[] X86_VEX_EXTRA_TRANSFER_DATA = {
++	{ X86_INS_VMOVQ, "vmovq", "qword ptr [", 11, 16, 8, 1, { 132, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
++	{ X86_INS_VMOVUPS, "vmovups", "xmmword ptr ", 13, 16, 16, 2, { 132, 168, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
++	{ X86_INS_VMOVUPD, "vmovupd", "xmmword ptr ", 13, 16, 16, 2, { 132, 168, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
++	{ X86_INS_VMOVLPS, "vmovlps", "qword ptr [", 11, 16, 8, 1, { 132, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
++	{ X86_INS_VMOVLPD, "vmovlpd", "qword ptr [", 11, 16, 8, 1, { 132, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
++	{ X86_INS_VMOVHPS, "vmovhps", "qword ptr [", 11, 16, 8, 1, { 132, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
++	{ X86_INS_VMOVHPD, "vmovhpd", "qword ptr [", 11, 16, 8, 1, { 132, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
++};
+diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
+index 1dc95f96972cc07f95a3bda384a6d3990cb4f5fc..2c9ab29cfc14fab2083c45a2e2648516f333fb2a 100644
+--- a/arch/X86/X86Intel64ScalarMiss.c
++++ b/arch/X86/X86Intel64ScalarMiss.c
+@@ -9,10 +9,13 @@
+ #include "X86GenSimpleOutput.inc"
+ #include "X86ExtendRegisterOutput.h"
+ #include "X86EscapedGpr64Output.h"
++#include "X86RegisterImmediateOutput.h"
+ 
+ #define X86_MEMORY_IMMEDIATE writeMemoryImmediate64
+ #define X86_IMMEDIATE_WIDE 1
++#define X86_AMD64_BYTE_MEMORY_IMMEDIATE
+ #include "X86MemoryOutputImpl.h"
++#undef X86_AMD64_BYTE_MEMORY_IMMEDIATE
+ #undef X86_IMMEDIATE_WIDE
+ #undef X86_MEMORY_IMMEDIATE
+ 
+@@ -30,6 +33,37 @@ static const struct X86SimpleOutput test64_byte_memory = {
+ 	.ops = { { 0, 1, CS_AC_READ }, { 0, 1, 0 } },
+ };
+ 
++#define CMP64_FLAGS (X86_EFLAGS_MODIFY_AF | X86_EFLAGS_MODIFY_CF | \
++		     X86_EFLAGS_MODIFY_OF | X86_EFLAGS_MODIFY_PF | \
++		     X86_EFLAGS_MODIFY_SF | X86_EFLAGS_MODIFY_ZF)
++#define CMP64_ROW(width) { \
++	.id = X86_INS_CMP, .mnemonic = "cmp", .flags = CMP64_FLAGS, \
++	.writes = { X86_REG_EFLAGS }, .write_count = 1, .operand_count = 2, \
++	.address_size = 8, .ops = { { 0, width, CS_AC_READ }, { 0, width, 0 } }, \
++}
++static const struct X86SimpleOutput compare64_immediate[] = {
++	CMP64_ROW(1), CMP64_ROW(4), CMP64_ROW(8),
++};
++#undef CMP64_ROW
++#undef CMP64_FLAGS
++
++static bool writeCompareImmediate64(const uint8_t *code, size_t size,
++				    cs_insn *insn, uint16_t *length,
++				    uint8_t rex, uint8_t opcode, uint8_t modrm)
++{
++	const unsigned width = opcode == 0x80 ? 0 : 1 + ((rex >> 3) & 1);
++	const struct X86SimpleOutput *row = &compare64_immediate[width];
++	if (modrm < 0xc0)
++		return writeMemoryImmediate64(code, size, insn, length, row,
++					      x86_simple_registers);
++	const unsigned lead = rex != 0;
++	const unsigned reg_number = ((rex & 1) << 3) | (modrm & 7);
++	const struct X86SimpleRegister *reg = &x86_simple_registers[lead][reg_number];
++	writeUnsignedRegisterImmediate(insn, row, reg, code, rex, modrm,
++				       2 + lead, 1, length);
++	return true;
++}
++
+ static CS_PRESERVE_MOST __attribute__((noinline)) bool
+ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *length, cs_record_request request);
+@@ -54,6 +88,15 @@ X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 		if ((lead == 0x0f || (lead & 0xf0) == 0x40) &&
+ 		    writeEscapedGpr64Miss(handle, code, size, insn, length))
+ 			return true;
++		const bool has_rex = (lead & 0xf0) == 0x40;
++		if (size >= 3u + has_rex) {
++			const uint8_t opcode = code[has_rex], modrm = code[1 + has_rex];
++			if ((opcode == 0x80 || (opcode == 0x83 && modrm < 0xc0)) &&
++			    (modrm & 0x38) == 0x38 && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++			    writeCompareImmediate64(code, size, insn, length,
++						    has_rex ? code[0] : 0, opcode, modrm))
++				return true;
++		}
+ 	}
+ 	__attribute__((musttail)) return decodeIntel64RegisterMiss(
+ 		handle, code, size, insn, length, request);
+@@ -61,7 +104,9 @@ X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 
+ #pragma clang section text = ".cs_x86_scalar64_register_miss_text" rodata = ".cs_x86_scalar64_register_miss_rodata"
+ 
+-#include "X86VectorRegisterWriter.h"
++#define X86_MIXED_EVEX_REGISTER_WIDTHS
++#include "X86VectorRegisterOutput.h"
++#undef X86_MIXED_EVEX_REGISTER_WIDTHS
+ 
+ static inline __attribute__((always_inline)) void
+ writeDirectRegisterDetail64(cs_detail *detail, const struct X86SimpleOutput *row,
+@@ -177,6 +222,49 @@ static inline __attribute__((always_inline)) bool writeXmmGprRegister64(const ui
+ 	return true;
+ }
+ 
++/* Read the plain register EVEX forms that have different operand widths.
++ * The register writer uses each admitted operand width for text and detail. */
++static inline __attribute__((always_inline)) bool
++writeMixedEvexRegisters(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *length)
++{
++	if (size < 6 || code[5] < 0xc0 || (code[3] & 0x97))
++		return false;
++	const unsigned ll = code[3] >> 5;
++	if (!ll || ll == 3)
++		return false;
++	const unsigned key = ((code[1] & 15) << 8) | code[4], flags = code[2];
++	const bool narrow = key == 0x235 && flags == 0x7e && (code[3] & 8);
++	const bool insert = (key == 0x338 || (key == 0x33a && ll == 2)) &&
++			    size >= 7 && (flags & 0x87) == 0x85;
++	if ((!narrow && !insert) || X86_OUTPUT_UNSUPPORTED(handle, false))
++		return false;
++
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
++	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
++			     (~(unsigned)code[1] & 16);
++	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
++	if (narrow) {
++		const unsigned regs[] = { rm, reg };
++		static const struct VectorOutputRow row = {
++			X86_INS_VPMOVQD, "vpmovqd", 0, { 0 }, { CS_AC_WRITE, CS_AC_READ }, 0
++		};
++		return writeVectorRegisterWidths(code, insn, length, &row,
++						 4, ll, 0x40 | rxb, ll - 1, regs, 2, ll);
++	}
++	const unsigned src = ((~flags >> 3) & 15) | ((~code[3] & 8) << 1);
++	const unsigned regs[] = { reg, src, rm };
++	const unsigned larger = key == 0x33a;
++	static const struct VectorOutputRow insertions[] = {
++		{ X86_INS_VINSERTI64X2, "vinserti64x2", 0, { 0 },
++		  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ }, 1 },
++		{ X86_INS_VINSERTI64X4, "vinserti64x4", 0, { 0 },
++		  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ }, 1 },
++	};
++	return writeVectorRegisterWidths(code, insn, length, &insertions[larger],
++					 4, ll, 0x48 | rxb, ll, regs, 3, larger);
++}
++
+ static CS_PRESERVE_MOST __attribute__((noinline)) bool
+ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *length, cs_record_request request)
+@@ -184,6 +272,8 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 	if (!request && size >= 2 && handle->mode == CS_MODE_64 &&
+ 	    (!insn->detail || (handle->detail_opt & CS_OPT_ON))) {
+ 		const unsigned lead = code[0];
++		if (lead == 0x62 && writeMixedEvexRegisters(handle, code, size, insn, length))
++			return true;
+ 		const bool has_rex = (lead & 0xf0) == 0x40;
+ 		if (size >= 2u + has_rex && code[has_rex] == 0xff) {
+ 			const uint8_t modrm = code[1 + has_rex];
+diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
+index c1334470f8cd4c457f8792d6eae3981baef3bfb3..07733e0ba9a1b2a34e18e5c3586f67f0ad8f3157 100644
+--- a/arch/X86/X86MappingInsnOp.inc
++++ b/arch/X86/X86MappingInsnOp.inc
+@@ -7545,7 +7545,7 @@
+ 
+ {	/* X86_MOVHPDmr, X86_INS_MOVHPD: movhpd */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_MOVHPDrm, X86_INS_MOVHPD: movhpd */
+@@ -7555,7 +7555,7 @@
+ 
+ {	/* X86_MOVHPSmr, X86_INS_MOVHPS: movhps */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_MOVHPSrm, X86_INS_MOVHPS: movhps */
+@@ -7570,7 +7570,7 @@
+ 
+ {	/* X86_MOVLPDmr, X86_INS_MOVLPD: movlpd */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_MOVLPDrm, X86_INS_MOVLPD: movlpd */
+@@ -7580,7 +7580,7 @@
+ 
+ {	/* X86_MOVLPSmr, X86_INS_MOVLPS: movlps */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_MOVLPSrm, X86_INS_MOVLPS: movlps */
+@@ -38415,17 +38415,17 @@
+ 
+ {	/* X86_VMOVHPDZ128mr, X86_INS_VMOVHPD: vmovhpd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPDZ128rm, X86_INS_VMOVHPD: vmovhpd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPDmr, X86_INS_VMOVHPD: vmovhpd */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPDrm, X86_INS_VMOVHPD: vmovhpd */
+@@ -38435,17 +38435,17 @@
+ 
+ {	/* X86_VMOVHPSZ128mr, X86_INS_VMOVHPS: vmovhps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPSZ128rm, X86_INS_VMOVHPS: vmovhps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPSmr, X86_INS_VMOVHPS: vmovhps */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVHPSrm, X86_INS_VMOVHPS: vmovhps */
+@@ -38465,17 +38465,17 @@
+ 
+ {	/* X86_VMOVLPDZ128mr, X86_INS_VMOVLPD: vmovlpd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPDZ128rm, X86_INS_VMOVLPD: vmovlpd */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPDmr, X86_INS_VMOVLPD: vmovlpd */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPDrm, X86_INS_VMOVLPD: vmovlpd */
+@@ -38485,17 +38485,17 @@
+ 
+ {	/* X86_VMOVLPSZ128mr, X86_INS_VMOVLPS: vmovlps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPSZ128rm, X86_INS_VMOVLPS: vmovlps */
+ 	0,
+-	{ 0 }
++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPSmr, X86_INS_VMOVLPS: vmovlps */
+ 	0,
+-	{ CS_AC_READ, CS_AC_READ, 0 }
++	{ CS_AC_WRITE, CS_AC_READ, 0 }
+ },
+ 
+ {	/* X86_VMOVLPSrm, X86_INS_VMOVLPS: vmovlps */
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index c2293057a97303d234d049c6238c6192ad1a28b8..f8ebedb9096eb7cc503a3b5ca6fdbf50de3b8882 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -45,7 +45,9 @@ bool X86_writeMemoryOutput(
+ 	const unsigned offset = lead + 2 + sib;
+ 	const unsigned disp_size = mod == 2 || disp32_only ? 4 : mod;
+ #ifdef X86_MEMORY_IMMEDIATE
+-#ifdef X86_GROUP1_IMMEDIATE
++#ifdef X86_AMD64_BYTE_MEMORY_IMMEDIATE
++	const unsigned imm_size = 1;
++#elif defined(X86_GROUP1_IMMEDIATE)
+ 	const unsigned imm_size = opcode == 0x81 ? 4 : 1;
+ #else
+ 	const unsigned imm_size = (opcode & 1) ? 4 : 1;
+@@ -195,7 +197,14 @@ bool X86_writeMemoryOutput(
+ 	const uint32_t encoded =
+ 		imm_size == 1 ? code[imm_offset] :
+ 				(uint32_t)X86_readDisp32(code + imm_offset);
+-#ifdef X86_GROUP1_IMMEDIATE
++#ifdef X86_AMD64_BYTE_MEMORY_IMMEDIATE
++	const int64_t value = opcode == 0x83 ? (int8_t)encoded : (int64_t)encoded;
++	memcpy(out, ", ", 2);
++	out += 2;
++	if (value < 0)
++		*out++ = '-';
++	writeUnsignedImmediate(out, (uint64_t)(value < 0 ? -value : value));
++#elif defined(X86_GROUP1_IMMEDIATE)
+ 	int64_t value = encoded;
+ 	if (opcode == 0x83) {
+ 		/* The Intel printer renders logical masks at destination width. */
+@@ -246,6 +255,9 @@ bool X86_writeMemoryOutput(
+ 		x->opcode[1] = opcode;
+ #endif
+ #ifdef X86_MEMORY_IMMEDIATE
++#ifdef X86_AMD64_BYTE_MEMORY_IMMEDIATE
++		x->encoding.modrm_offset = (uint8_t)(lead + 1);
++#endif
+ 		x->operands[1].type = X86_OP_IMM;
+ 		x->operands[1].imm = (int64_t)value;
+ 		x->operands[1].access = 0;
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index dea660154981bd4ef3c4414f8a1cc8784f1d096d..80947c53b6bec78dd7f0037de5fc3faacdfc7d4d 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -227,5 +227,14 @@ SECTIONS
+     *(.cs_x86_scalar64_register_miss_text)
+     *(.cs_x86_scalar64_register_miss_rodata)
+   }
++  .cs_x86_legacy_transfer :
++  {
++    *(.cs_x86_legacy_transfer_data)
++  }
++  .cs_x86_vex_extra_transfer :
++  {
++    *(.cs_x86_vex_extra_transfer_text)
++    *(.cs_x86_vex_extra_transfer_data)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 82d9ef3bf686a56cfab84ad81220fabf96c66a9f..eb5bbe88fcf48db85fd58ec30f91c67c9f381ca3 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -24,11 +24,22 @@ static void writeRelativeHex(char *out, uint64_t value)
+ 	const __m128i ascii = _mm_add_epi8(
+ 		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
+ 		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
++	const unsigned leading = CountLeadingZeros_64(value) / 4;
++	memcpy(out, "0x", 2);
++#ifdef X86_AMD64_PACKED_HEX
++	/* Shift the short spelling in a register before storing. A 64-bit
++	 * branch target still uses the full-width path below. */
++	if (value <= UINT32_MAX) {
++		const uint64_t low = (uint64_t)_mm_cvtsi128_si64(_mm_srli_si128(ascii, 8));
++		const uint64_t digits = low >> ((leading - 8) * 8);
++		memcpy(out + 2, &digits, sizeof(digits));
++		return;
++	}
++#endif
+ 	char digits[32];
+ 	_mm_storeu_si128((__m128i *)(void *)digits, ascii);
+ 	_mm_storeu_si128((__m128i *)(void *)(digits + 16), _mm_setzero_si128());
+-	memcpy(out, "0x", 2);
+-	memcpy(out + 2, digits + CountLeadingZeros_64(value) / 4, 16);
++	memcpy(out + 2, digits + leading, 16);
+ }
+ #define X86_FIXED_RELATIVE_HEX writeRelativeHex
+ #endif
+@@ -273,7 +284,15 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			memcpy(insn->op_str + 2, p, (size_t)(end - p));
+ #endif
+ 		}
++#ifdef X86_AMD64_PACKED_HEX
++		/* Relative instructions consist of opcode bytes followed by
++		 * a single signed byte or a four-byte displacement. */
++		memcpy(insn->bytes, code, 2);
++		if (row->imm_size == 4)
++			memcpy(insn->bytes + row->imm_offset, bytes, 4);
++#else
+ 		memcpy(insn->bytes, code, length);
++#endif
+ 		*insn_size = insn->size = length;
+ 	} else {
+ 		const unsigned width = (opcode & 1) ? ((rex & 8) ? 3 : 2) :
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 83295cb390b7aa9d351f4772f838f5ea7e70656a..260bde70695bbdfab10af8001fe0e53afb94cc5b 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -12,7 +12,7 @@
+ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+     ".subsection 1\n"
+ #ifdef X86_AMD64_PACKED_HEX
+-    ".fill 104, 1, 0x90\n"
++    ".fill 24, 1, 0x90\n"
+ #else
+     ".fill 128, 1, 0x90\n"
+ #endif
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index d2ab12fc8f913737d167ddc8a58ca065f206c32a..1e25d21658f87f806ed865d087783c08b9bce79d 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -12,7 +12,7 @@
+ /* Preserve the neighboring readers after specializing the displacement writer. */
+ __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
+ 	".subsection 1\n"
+-	".fill 277, 1, 0x90\n"
++	".fill 229, 1, 0x90\n"
+ 	".popsection");
+ #endif
+ #include "../../cs_priv.h"
+@@ -48,7 +48,15 @@ __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
+ #include "X86PackedMemoryOutput.h"
+ #undef X86_LEGACY_INDEXED_MEMORY
+ #undef X86_LEGACY_PACKED_MEMORY
++#ifdef X86_AMD64_PACKED_HEX
++/* Append the additional records after the established decoder tables. */
++#define X86_LEGACY_TRANSFER_DATA \
++	__attribute__((section(".cs_x86_legacy_transfer_data")))
++#else
++#define X86_LEGACY_TRANSFER_DATA
++#endif
+ #include "X86GenLegacyPackedMemory.inc"
++#undef X86_LEGACY_TRANSFER_DATA
+ 
+ #include "X86GenLegacyRegisterImmediates.inc"
+ #include "X86GenLegacyMap38Registers.inc"
+@@ -268,12 +276,20 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 					code[0] == 0x66 ? 0 : 1 + (code[0] & 1);
+ 				const unsigned row =
+ 					legacy_packed_plans[bank][opcode];
+-				if (row &&
+-				    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+-				    writePackedMemory(code, insn, insn_size,
+-						      &legacy_packed_rows[row],
+-						      rex, offset, size, false))
+-					return true;
++				if (row && !X86_OUTPUT_UNSUPPORTED(handle, false)) {
++					const struct X86SseRegisterOutput *record;
++					if (row < X86_LEGACY_TRANSFER_FIRST) {
++						record = &legacy_packed_rows[row];
++					} else {
++						const unsigned width = row >= X86_LEGACY_TRANSFER_WIDTH ?
++								       (rex >> 3) & 1 : 0;
++						record = &legacy_transfer_rows[
++							row - X86_LEGACY_TRANSFER_FIRST + width];
++					}
++					if (writePackedMemory(code, insn, insn_size, record,
++							      rex, offset, size, false))
++						return true;
++				}
+ 			} else if (code[0] == 0x66 && opcode >= 0x70 &&
+ 				   opcode <= 0x73 && size > offset &&
+ 				   !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
+index 24ef46249a1e1400431317e393c2e7ab26aa9429..734f1e255854d9938c639d256d26de9440896a1c 100644
+--- a/arch/X86/X86VectorRegisterOutput.h
++++ b/arch/X86/X86VectorRegisterOutput.h
+@@ -49,12 +49,21 @@ static inline void appendVectorImmediate(char *out, uint8_t value)
+ 	}
+ }
+ 
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++static inline __attribute__((always_inline)) bool
++writeVectorRegisterWidths(const uint8_t *code, cs_insn *insn,
++#else
+ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
++#endif
+ 				 uint16_t *insn_size,
+ 				 const struct VectorOutputRow *row,
+ 				 unsigned prefix, unsigned ll, unsigned rex,
+ 				 unsigned first_ll, const unsigned *regs,
+-				 unsigned reg_count)
++				 unsigned reg_count
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++				 , unsigned last_ll
++#endif
++)
+ {
+ 	const unsigned len = prefix + 2 + row->immediate;
+ 	*insn_size = insn->size = (uint16_t)len;
+@@ -85,7 +94,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	char *out = writeVectorRegister(insn->op_str, first_ll, regs[0]);
+ 	for (unsigned n = 1; n != reg_count; ++n) {
+ 		memcpy(out, ", ", 2);
+-		out = writeVectorRegister(out + 2, ll, regs[n]);
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++		const unsigned width = n == reg_count - 1 ? last_ll : ll;
++#else
++		const unsigned width = ll;
++#endif
++		out = writeVectorRegister(out + 2, width, regs[n]);
+ 	}
+ #endif
+ #ifndef X86_VECTOR_REGISTER_TOKENS
+@@ -121,7 +135,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 		for (unsigned n = 0; n != reg_count; ++n) {
+ 			cs_x86_op *op = &x->operands[n];
+ 			op->type = X86_OP_REG;
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++			const unsigned width = n == 0 ? first_ll :
++					       n == reg_count - 1 ? last_ll : ll;
++#else
+ 			const unsigned width = n == 0 ? first_ll : ll;
++#endif
+ 			op->reg = (x86_reg)(bases[width] + regs[n]);
+ 			op->access = (cs_ac_type)row->access[n];
+ 			op->size = (uint8_t)(16 << width);
+@@ -144,4 +163,5 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	return true;
+ }
+ 
++
+ #endif
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+index 24140e39f9a70b8c6c1fc30c892ed85d85c137fd..829c55f8b2ec47ef0888a00f9c1479e177853551 100644
+--- a/arch/X86/X86Vex3MemoryOutput.c
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -6,9 +6,17 @@
+ #pragma clang section text = ".cs_x86_vex3_memory_text" rodata = \
+ 	".cs_x86_vex3_memory_rodata"
+ #endif
++#ifdef X86_MIXED_SIB_TRANSFERS
++/* Keep the compiled extents of the other architecture readers. */
++__asm__(".pushsection .cs_x86_vex3_memory_text,\"ax\",@progbits\n"
++        ".subsection 1\n"
++        ".fill 80, 1, 0x90\n"
++        ".popsection");
++#endif
+ #define X86_VEX_HEX_BYTE_PAIRS
+ #ifdef X86_MIXED_SIB_TRANSFERS
+ #define X86_VEX_MEMORY_REGISTER_NAMES
++#define X86_PLAIN_VEX_FLOAT_MEMORY
+ #endif
+ #include "X86OutputOptions.h"
+ #include "X86SimpleOutput.h"
+@@ -36,8 +44,7 @@ static inline bool writeVex2MemoryMiss(cs_struct *handle, const uint8_t *code,
+ 	if ((code[3] & 7) == 4)
+ 		return size >= 5 && writeVexSibTransfer(code, size, 2, insn,
+ 						       insn_size, regs);
+-	return (code[1] & 3) == 1 &&
+-	       writeVexBaseMemory(code, size, 2, insn, insn_size, regs);
++	return writeVexBaseMemory(code, size, 2, insn, insn_size, regs);
+ #else
+ 	return size >= 4 && code[3] < 0xc0 &&
+ 	       (code[1] & 3) == 1 && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+diff --git a/arch/X86/X86VexBaseMemory.h b/arch/X86/X86VexBaseMemory.h
+index 5d674b9551a7b4156f3274d7c54463b40ea36895..230d8baed9bc28bab5cbbadbd427f66f8f9a1198 100644
+--- a/arch/X86/X86VexBaseMemory.h
++++ b/arch/X86/X86VexBaseMemory.h
+@@ -5,6 +5,17 @@
+ #include "X86SimpleOutput.h"
+ #include "X86VectorRegisterWriter.h"
+ #include "X86GenVexBaseMemory.inc"
++#ifdef X86_PLAIN_VEX_FLOAT_MEMORY
++static __attribute__((noinline, section(".cs_x86_vex_extra_transfer_text")))
++const struct VectorOutputRow *lookupVexPlainFloatMemory(unsigned flags, unsigned opcode,
++							bool short_prefix)
++{
++	if (!short_prefix || (flags & 3) || opcode - 0x54u >= 12)
++		return NULL;
++	const struct VectorOutputRow *row = &vex_plain_float_memory[opcode - 0x54];
++	return row->id ? row : NULL;
++}
++#endif
+ #if defined(X86_STATIC_INDEXED_MOVES) && \
+ 	defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD) && defined(__linux__) && \
+ 	defined(__x86_64__)
+@@ -17,6 +28,9 @@ static const struct X86SimpleRegister vector_rip = { X86_REG_RIP, 3, "rip" };
+ 
+ /* The fixed VEX3 caller has verified the 66 mandatory prefix. Other
+  * callers have already checked that the ModR/M selects memory. */
++#ifdef X86_PLAIN_VEX_FLOAT_MEMORY
++__attribute__((minsize))
++#endif
+ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix,
+ 			    cs_insn *insn, uint16_t *insn_size,
+ 			    const struct X86SimpleRegister *regs)
+@@ -24,7 +38,7 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
+ 	const bool short_prefix = prefix == 2;
+ 	const unsigned flags = code[prefix - 1];
+ 	const unsigned map = short_prefix ? 1 : code[1] & 31;
+-#ifdef CS_X86_VEX_SIB_TRANSFER_H
++#if defined(CS_X86_VEX_SIB_TRANSFER_H) || defined(X86_PLAIN_VEX_FLOAT_MEMORY)
+ 	if (map < 1 || map > 3)
+ #elif defined(X86_VEX3_BASE_MEMORY)
+ 	if (map < 1 || map > 3 || code[prefix + 1] >= 0xc0)
+@@ -35,6 +49,24 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
+ 	const unsigned w = short_prefix ? 0 : flags >> 7;
+ 	const unsigned ll = (flags >> 2) & 1, wl = w * 2 + ll,
+ 		       opcode = code[prefix];
++#ifdef X86_PLAIN_VEX_FLOAT_MEMORY
++	/* The no-prefix packed-single rows use the same operand widths as
++	 * the original mandatory-66 memory writer. */
++	const struct VectorOutputRow *row;
++	if (flags & 1) {
++		if (flags & 2)
++			return false;
++		const unsigned plan = vex_base_plans[map - 1][opcode];
++		const unsigned index = vex_base_widths[plan][wl];
++		if (!index)
++			return false;
++		row = &vex_base_rows[index];
++	} else {
++		row = lookupVexPlainFloatMemory(flags, opcode, short_prefix);
++		if (!row)
++			return false;
++	}
++#else
+ 	const unsigned plan = vex_base_plans[map - 1][opcode];
+ #ifdef CS_X86_VEX_SIB_TRANSFER_H
+ 	/* Transfer opcodes lack the three-operand base-memory row. Keep
+@@ -49,6 +81,8 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
+ 	const unsigned index = vex_base_widths[plan][wl];
+ 	if (!index)
+ 		return false;
++#endif
++	const struct VectorOutputRow *row = &vex_base_rows[index];
+ #endif
+ 	const unsigned rxb = (~(unsigned)code[1] >> 5) & (short_prefix ? 4 : 7);
+ 	const unsigned dst = ((code[prefix + 1] >> 3) & 7) | ((rxb & 4) << 1);
+@@ -65,7 +99,7 @@ static bool writeVexBaseMemory(const uint8_t *code, size_t size, unsigned prefix
+ 			     disp_size == 1 ? (int8_t)code[offset] : 0;
+ 	const struct X86SimpleRegister *base =
+ 		rip ? &vector_rip : &regs[rm | ((rxb & 1) << 3)];
+-	return writeVectorMemory(code, insn, insn_size, &vex_base_rows[index],
++	return writeVectorMemory(code, insn, insn_size, row,
+ 				 prefix, ll, 0x40 | (w << 3) | rxb, dst,
+ 				 (~flags >> 3) & 15, base, disp_size, disp);
+ }
+diff --git a/arch/X86/X86VexSibTransfer.h b/arch/X86/X86VexSibTransfer.h
+index 58295aff11a49ef443e78a1eaa7c9c8d0ae416e1..077a6879df311ef0e514b3fe987b299dbb24af1f 100644
+--- a/arch/X86/X86VexSibTransfer.h
++++ b/arch/X86/X86VexSibTransfer.h
+@@ -11,7 +11,10 @@ struct VexSibTransfer {
+ 	uint8_t memory_length, reg_size, mem_size, group_count, groups[4];
+ 	uint8_t access[2][2];
+ };
++/* Keep the new transfer rows after the established PE32 tables. */
++#define X86_VEX_EXTRA_TRANSFER_DATA 	__attribute__((section(".cs_x86_vex_extra_transfer_data")))
+ #include "X86GenVexSibTransfers.inc"
++#undef X86_VEX_EXTRA_TRANSFER_DATA
+ 
+ static char *writeTransferRegister(char *out, bool mask, unsigned number)
+ {
+@@ -49,9 +52,13 @@ writeVexSibTransferRecord(const uint8_t *code, size_t size, unsigned prefix,
+ 			     disp_size == 1 ? (int8_t)code[offset] : 0;
+ 	const struct X86SimpleRegister *base = &regs[base_number];
+ 	const unsigned number = ((mr >> 3) & 7) | ((rxb & 4) << 1);
+-	const unsigned store = form == 6 ? (opcode >> 4) & 1 : opcode & 1;
++	const unsigned store = form == 6 ? (opcode >> 4) & 1 :
++			       form == 7 ? opcode == 0xd6 : opcode & 1;
+ 	const unsigned scale_bits = sib >> 6;
+-	const struct VexSibTransfer *row = &vex_sib_transfers[form];
++	const bool half_load = form >= X86_VEX_SIB_HALF_FIRST && !store;
++	const struct VexSibTransfer *row = form < X86_VEX_SIB_EXTRA_FIRST ?
++						     &vex_sib_transfers[form] :
++						     &vex_extra_sib_transfers[form - X86_VEX_SIB_EXTRA_FIRST];
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)(offset + disp_size);
+ 	memcpy(insn->bytes, code, insn->size);
+@@ -63,9 +70,15 @@ writeVexSibTransferRecord(const uint8_t *code, size_t size, unsigned prefix,
+ 		out = writeTransferRegister(out, mask, number);
+ 		memcpy(out, ", ", 2);
+ 		out += 2;
++		if (half_load) {
++			out = writeVectorRegister(out, 0, (~flags >> 3) & 15);
++			memcpy(out, ", ", 2);
++			out += 2;
++		}
+ 	}
+ 	memcpy(out, row->memory, sizeof(row->memory));
+ 	out += row->memory_length;
++	out[-1] = '[';
+ 	memcpy(out, base->name, sizeof(base->name));
+ 	out += base->length;
+ 	if (index_number != 4)
+@@ -96,8 +109,16 @@ writeVexSibTransferRecord(const uint8_t *code, size_t size, unsigned prefix,
+ 			x->encoding.disp_offset = (uint8_t)offset;
+ 			x->encoding.disp_size = (uint8_t)disp_size;
+ 		}
+-		x->op_count = 2;
+-		cs_x86_op *reg = &x->operands[store], *mem = &x->operands[!store];
++		x->op_count = (uint8_t)(2 + half_load);
++		cs_x86_op *reg = &x->operands[store];
++		cs_x86_op *mem = &x->operands[!store + half_load];
++		if (half_load) {
++			cs_x86_op *src = &x->operands[1];
++			src->type = X86_OP_REG;
++			src->reg = (x86_reg)(X86_REG_XMM0 + ((~flags >> 3) & 15));
++			src->size = row->reg_size;
++			src->access = (cs_ac_type)row->access[0][1];
++		}
+ 		reg->type = X86_OP_REG;
+ 		reg->reg = (x86_reg)((mask ? X86_REG_K0 : X86_REG_XMM0) + number);
+ 		reg->size = row->reg_size;
+@@ -112,7 +133,7 @@ writeVexSibTransferRecord(const uint8_t *code, size_t size, unsigned prefix,
+ 	}
+ 	return true;
+ }
+-static inline bool
++static __attribute__((noinline, section(".cs_x86_vex_extra_transfer_text"))) bool
+ writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
+ 		    cs_insn *insn, uint16_t *insn_size,
+ 		    const struct X86SimpleRegister *regs)
+@@ -121,6 +142,15 @@ writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
+ 	const bool short_prefix = prefix == 2;
+ 	const unsigned flags = code[prefix - 1] & (short_prefix ? 0x7f : 0xff);
+ 	const unsigned opcode = code[prefix];
++	/* Map 0F half-vector moves have a merge source on loads. Stores
++	 * reserve vvvv and the unused width bits stay on the full decoder. */
++	if ((opcode & 0xfa) == 0x12 && !(flags & 0x86) &&
++	    (!(opcode & 1) || (flags & 0x78) == 0x78)) {
++		const unsigned form = X86_VEX_SIB_HALF_FIRST +
++				      ((opcode & 4) >> 1) + (flags & 1);
++		return writeVexSibTransferRecord(code, size, prefix, insn,
++						 insn_size, regs, form);
++	}
+ 	if ((flags & 0x7c) != 0x78)
+ 		return false;
+ 	const unsigned rxb = (~(unsigned)code[1] >> 5) & (short_prefix ? 4 : 7);
+@@ -133,6 +163,11 @@ writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
+ 		form = ((flags >> 6) & 2) | (flags & 1);
+ 	} else if ((opcode & 0xef) == 0x6e && (flags & 0x83) == 1) {
+ 		form = 6;
++	} else if ((opcode == 0x7e && (flags & 3) == 2) ||
++		   (opcode == 0xd6 && (flags & 3) == 1)) {
++		form = 7;
++	} else if ((opcode & 0xfe) == 0x10 && (flags & 3) <= 1) {
++		form = 8 + (flags & 1);
+ 	} else {
+ 		if ((opcode & 0xfe) != 0x10 || (flags & 0x82) != 2)
+ 			return false;
+diff --git a/suite/auto-sync/README.md b/suite/auto-sync/README.md
+index f84f84d900f8f5ffe92a1838ca0c955c9cb66622..0817b2f48de8a51e3a21552960d8d12cf5ee7e5e 100644
+--- a/suite/auto-sync/README.md
++++ b/suite/auto-sync/README.md
+@@ -165,6 +165,11 @@ The SSE4.1 and VEX extraction memory destinations are maintained by
+ `suite/auto-sync/inc_patches/X86/07_extract_store_access.patch` and covered by
+ `unit_x86_integer_vector_access`.
+ 
++The legacy, VEX, and EVEX half-vector memory transfer effects are maintained by
++`suite/auto-sync/inc_patches/X86/08_half_vector_memory_access.patch` and covered by
++`unit_x86_integer_vector_access`. Regenerate the Intel and AT&T PE32
++`--plain-memory` and `--legacy-memory` outputs with `x86_vector_output`.
++
+ When x86 operand access or flag effects change, rebuild the full x86 static
+ archive. Link `suite/synctools/x86_access_rows.c` directly against
+ `libcapstone.a` and write its output to `arch/X86/X86GenOpcodeAccess.inc`.
+diff --git a/suite/auto-sync/inc_patches/X86/08_half_vector_memory_access.patch b/suite/auto-sync/inc_patches/X86/08_half_vector_memory_access.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..a660a0c8e6f46b3399950ee8f33993799532b0f2
+--- /dev/null
++++ b/suite/auto-sync/inc_patches/X86/08_half_vector_memory_access.patch
+@@ -0,0 +1,99 @@
++diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
++--- a/arch/X86/X86MappingInsnOp.inc
+++++ b/arch/X86/X86MappingInsnOp.inc
++@@ -7547,3 +7547,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -7557,3 +7557,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -7572,3 +7572,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -7582,3 +7582,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38417,3 +38417,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38422,3 +38422,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++ },
++@@ -38427,3 +38427,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38437,3 +38437,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38442,3 +38442,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++ },
++@@ -38447,3 +38447,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38467,3 +38467,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38472,3 +38472,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++ },
++@@ -38477,3 +38477,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38487,3 +38487,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
++@@ -38492,3 +38492,3 @@
++-	0,
++-	{ 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, CS_AC_READ, 0 }
++ },
++@@ -38497,3 +38497,3 @@
++-	0,
++-	{ CS_AC_READ, CS_AC_READ, 0 }
+++	0,
+++	{ CS_AC_WRITE, CS_AC_READ, 0 }
++ },
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 532e4542db231ef63e949a674d5d02763c032d50..cbabbc625a4711644965bfeed7e715b52633dfe2 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -1084,6 +1084,68 @@ bool supports_packed_memory(Decoder &decoder, unsigned opcode, bool reverse,
+ 	return true;
+ }
+ 
++// These transfers can have a different register form or no register form.
++std::string packed_transfer(Decoder &decoder, unsigned opcode,
++			    bool reverse, int rex_w)
++{
++	CheckedRow fields;
++	for (uint8_t lead = 0x3f; lead < 0x50; ++lead) {
++		const uint8_t rex = lead == 0x3f ? 0 : lead;
++		if (rex_w >= 0 && ((rex >> 3) & 1) != rex_w)
++			continue;
++		for (unsigned mod = 0; mod < 3; ++mod) {
++			for (unsigned field = 0; field < 8; ++field) {
++				for (unsigned rm = 0; rm < 8; ++rm) {
++					uint8_t code[] = { 0x66, rex, 0x0f, uint8_t(opcode),
++						uint8_t((mod << 6) | (field << 3) | rm),
++						0x24, 0xfe, 0x80, 0x7f, 0x81 };
++					const bool sib = rm == 4;
++					const unsigned disp = mod == 2 || (!mod && rm == 5) ? 4 : mod;
++					if (!rex)
++						std::memmove(code + 1, code + 2, sizeof(code) - 2);
++					const unsigned offset = 4 + (rex != 0);
++					const unsigned length = offset + sib + disp;
++					if (!decode_sse(decoder, code, length))
++						throw std::runtime_error("invalid legacy packed transfer");
++					const cs_insn &insn = *decoder.insn;
++					cs_detail detail = *insn.detail;
++					cs_x86 &x = detail.x86;
++					cs_x86_op &reg = x.operands[reverse], &mem = x.operands[!reverse];
++					const unsigned number = field | ((rex & 4) << 1);
++					if (x.op_count != 2 || reg.type != X86_OP_REG ||
++					    reg.reg != X86_REG_XMM0 + number || reg.size != 16 ||
++					    mem.type != X86_OP_MEM || (mem.size != 4 && mem.size != 8))
++						throw std::runtime_error("unexpected packed transfer operands");
++					// Normalize the fields supplied by the shared address writer.
++					const uint8_t modrm = code[offset - 1];
++					x.disp = x.sib = x.sib_scale = 0;
++					x.sib_base = x.sib_index = X86_REG_INVALID;
++					x.encoding.disp_offset = x.encoding.disp_size = 0;
++					const uint8_t size = mem.size;
++					const cs_ac_type access = mem.access;
++					std::memset(&mem, 0, sizeof(mem));
++					mem.type = X86_OP_REG;
++					mem.size = size;
++					mem.access = access;
++
++					X86SimpleRegister names[2]{};
++					names[reverse].reg = uint16_t(reg.reg);
++					std::strcpy(names[reverse].name, "xmm0");
++					std::strcpy(names[!reverse].name, "rax");
++					cs_insn record = insn;
++					record.detail = &detail;
++					std::strcpy(record.op_str, reverse ? "rax, xmm0" : "xmm0, rax");
++					fields.observe(describe(record, uint8_t(opcode), rex, modrm,
++							&names[0], &names[1], false, false, true, 0, 0x66));
++				}
++			}
++		}
++	}
++	if (!fields.encodings)
++		throw std::runtime_error("unrepresentable legacy packed transfer");
++	return "{ " + fields.fields + (reverse ? ", true, true }" : ", false, true }");
++}
++
+ void emit_packed_memory(Decoder &decoder, bool legacy)
+ {
+ 	std::vector<std::string> rows{ "{ { 0 }, false, false }" };
+@@ -1111,17 +1173,44 @@ void emit_packed_memory(Decoder &decoder, bool legacy)
+ 			}
+ 		}
+ 	}
++	const unsigned first_transfer = unsigned(rows.size());
++	unsigned width_transfer = 0;
++	if (legacy) {
++		for (unsigned opcode : { 0x12u, 0x13u, 0x16u, 0x17u }) {
++			if (plans[0][opcode])
++				throw std::runtime_error("duplicate packed transfer");
++			plans[0][opcode] = unsigned(rows.size());
++			rows.push_back(packed_transfer(decoder, opcode, opcode & 1, -1));
++		}
++		width_transfer = unsigned(rows.size());
++		for (unsigned opcode : { 0x6eu, 0x7eu }) {
++			if (plans[0][opcode])
++				throw std::runtime_error("duplicate packed MOVD/MOVQ");
++			plans[0][opcode] = unsigned(rows.size());
++			for (int wide : { 0, 1 })
++				rows.push_back(packed_transfer(decoder, opcode, opcode == 0x7e, wide));
++		}
++	}
+ 	if (rows.size() > 256 ||
+ 	    (legacy ? !plans[0][0x58] || !plans[0][0x6f] || !plans[2][0x6f] :
+ 		    !plans[0][0x10] || !plans[4][0x29] || !plans[5][0x6f]))
+ 		throw std::runtime_error("unexpected packed memory rows");
+ 	const char *name = legacy ? "legacy" : "vex64";
+ 	std::cout << "/* Generated by x86_simple_output.cpp --" << name
+-		  << "-packed-memory. */\n"
+-		  << "static const struct X86SseRegisterOutput " << name
++		  << "-packed-memory. */\n";
++	if (legacy) {
++		std::printf("enum { X86_LEGACY_TRANSFER_FIRST = %u, X86_LEGACY_TRANSFER_WIDTH = %u };\n",
++			    first_transfer, width_transfer);
++		std::puts("#ifdef X86_LEGACY_TRANSFER_DATA");
++		std::puts("static const struct X86SseRegisterOutput legacy_transfer_rows[] X86_LEGACY_TRANSFER_DATA = {");
++		for (unsigned i = first_transfer; i < rows.size(); ++i)
++			std::cout << '\t' << rows[i] << ",\n";
++		std::puts("};\n#endif");
++	}
++	std::cout << "static const struct X86SseRegisterOutput " << name
+ 		  << "_packed_rows[] = {\n";
+-	for (const auto &row : rows)
+-		std::cout << '\t' << row << ",\n";
++	for (unsigned i = 0; i < first_transfer; ++i)
++		std::cout << '\t' << rows[i] << ",\n";
+ 	std::cout << "};\nstatic const uint8_t " << name << "_packed_plans["
+ 		  << blocks << "][256] = {\n";
+ 	for (unsigned f = 0; f < blocks; ++f) {
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index 190ce735297d2da368b046981fed7814d262a402..4c04fdc3ccf94ce1345fb419adaec4a5d0a55876 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -2133,10 +2133,20 @@ void emit_att_vex_transfers(Decoder &decoder)
+ // bank and memory width. Keep access in public operand order for each direction.
+ void emit_vex_sib_transfers(Decoder &decoder)
+ {
+-	constexpr uint8_t flags[] = { 0x78, 0x79, 0xf8, 0xf9, 0x7a, 0x7b, 0x79 };
++	constexpr uint8_t flags[] = {
++		0x78, 0x79, 0xf8, 0xf9, 0x7a, 0x7b, 0x79, 0x7a, 0x78, 0x79,
++		0x78, 0x79, 0x78, 0x79,
++	};
++	constexpr unsigned half_first = 10;
+ 	std::puts("/* Generated by x86_vector_output.cpp --vex-sib-transfers. */");
++	std::printf("enum { X86_VEX_SIB_HALF_FIRST = %u };\n", half_first);
+ 	std::puts("static const struct VexSibTransfer vex_sib_transfers[] = {");
+ 	for (unsigned form = 0; form < sizeof(flags); ++form) {
++		if (form == 7) {
++			std::puts("};");
++			std::puts("enum { X86_VEX_SIB_EXTRA_FIRST = 7 };");
++			std::puts("static const struct VexSibTransfer vex_extra_sib_transfers[] X86_VEX_EXTRA_TRANSFER_DATA = {");
++		}
+ 		const bool mask = form < 4;
+ 		unsigned public_id = 0, reg_size = 0, mem_size = 0, group_count = 0;
+ 		Bytes4 groups{};
+@@ -2145,9 +2155,16 @@ void emit_vex_sib_transfers(Decoder &decoder)
+ 		for (unsigned store = 0; store < 2; ++store) {
+ 			for (unsigned ext = 0; ext < (mask ? 4u : 8u); ++ext) {
+ 				for (unsigned field = 0; field < 8; ++field) {
++					const bool half = form >= half_first;
++					const bool merge = half && !store;
++					const unsigned src_num = (field << 1) | (ext & 1);
+ 					const uint8_t bytes[] = {
+-						0xc4, uint8_t(0xe1 ^ (ext << 5)), flags[form],
+-						uint8_t(form == 6 ? 0x6e | (store << 4) :
++						0xc4, uint8_t(0xe1 ^ (ext << 5)),
++						uint8_t(form == 7 && store ? 0x79 :
++							flags[form] ^ (merge ? src_num << 3 : 0)),
++						uint8_t(half ? (form >= half_first + 2 ? 0x16 : 0x12) | store :
++							form == 6 ? 0x6e | (store << 4) :
++							form == 7 ? (store ? 0xd6 : 0x7e) :
+ 							(mask ? 0x90 : 0x10) | store),
+ 						uint8_t(4 | (field << 3)), 0x58,
+ 					};
+@@ -2155,18 +2172,24 @@ void emit_vex_sib_transfers(Decoder &decoder)
+ 					const auto &insn = *decoder.insn;
+ 					const cs_detail &detail = *insn.detail;
+ 					const cs_x86 &x = detail.x86;
+-					const cs_x86_op &reg = x.operands[store], &mem = x.operands[!store];
++					const cs_x86_op &reg = x.operands[store], &mem = x.operands[!store + merge];
++					const cs_x86_op &src = x.operands[1];
+ 					const unsigned number = field | ((ext & 4) << 1);
+-					if (!id || x.op_count != 2 || reg.type != X86_OP_REG ||
++					if (!id || x.op_count != 2 + merge || reg.type != X86_OP_REG ||
++					    (merge && (src.type != X86_OP_REG ||
++					     src.reg != unsigned(X86_REG_XMM0) + src_num ||
++					     src.size != reg.size || src.access != mem.access)) ||
+ 					    reg.reg != unsigned(mask ? X86_REG_K0 : X86_REG_XMM0) + number ||
+ 					    mem.type != X86_OP_MEM || detail.groups_count > 4 ||
+ 					    detail.regs_read_count || detail.regs_write_count || x.eflags ||
+ 					    insn.illegal || insn.is_alias || insn.usesAliasDetails)
+ 						throw std::runtime_error("unexpected VEX SIB transfer record");
+ 					const std::string text(insn.op_str);
+-					const auto begin = store ? 0 : text.find(", ") + 2;
++					auto begin = store ? 0 : text.find(", ") + 2;
++					if (merge)
++						begin = text.find(", ", begin) + 2;
+ 					const auto bracket = text.find('[', begin);
+-					if (bracket == std::string::npos || bracket < begin || bracket - begin >= 11 ||
++					if (bracket == std::string::npos || bracket < begin || bracket - begin > 12 ||
+ 					    std::strlen(insn.mnemonic) >= 8)
+ 						throw std::runtime_error("invalid VEX transfer operand prefix");
+ 					const auto prefix = text.substr(begin, bracket - begin + 1);
+@@ -2194,7 +2217,8 @@ void emit_vex_sib_transfers(Decoder &decoder)
+ 			}
+ 		}
+ 		std::printf("\t{ %s, \"%s\", \"%s\", %u, %u, %u, %u, %s, { { %u, %u }, { %u, %u } } },\n",
+-			    decoder.symbol(public_id).c_str(), mnemonic.c_str(), memory.c_str(),
++			    decoder.symbol(public_id).c_str(), mnemonic.c_str(),
++			    (memory.size() > 12 ? memory.substr(0, 12) : memory).c_str(),
+ 			    unsigned(memory.size()), reg_size, mem_size, group_count, fields(groups).c_str(),
+ 			    accesses[0][0], accesses[0][1], accesses[1][0], accesses[1][1]);
+ 	}
+@@ -3379,7 +3403,7 @@ bool observe_evex_rip(Decoder &decoder, unsigned map, unsigned opcode,
+ std::string vex_base_memory_row(Decoder &decoder, unsigned map, unsigned opcode,
+ 			unsigned w, unsigned ll, unsigned dst, unsigned src,
+ 			unsigned xb, bool short_prefix, int32_t displacement,
+-			const char *suffix, unsigned address = 5)
++			const char *suffix, unsigned address = 5, unsigned pp = 1)
+ {
+ 	const unsigned prefix = short_prefix ? 2 : 3;
+ 	const unsigned rxb = ((dst >> 3) << 2) | xb;
+@@ -3388,7 +3412,7 @@ std::string vex_base_memory_row(Decoder &decoder, unsigned map, unsigned opcode,
+ 	code[0] = short_prefix ? 0xc5 : 0xc4;
+ 	code[1] = uint8_t(((~rxb & 7) << 5) | map);
+ 	code[prefix - 1] = uint8_t((short_prefix ? ((~rxb & 4) << 5) : w << 7) |
+-				   ((~src & 15) << 3) | (ll << 2) | 1);
++				   ((~src & 15) << 3) | (ll << 2) | pp);
+ 	code[prefix] = uint8_t(opcode);
+ 	const unsigned mod = address >> 6, rm = address & 7;
+ 	const bool rip = mod == 0 && rm == 5;
+@@ -3427,6 +3451,44 @@ std::string vex_base_memory_row(Decoder &decoder, unsigned map, unsigned opcode,
+ 	       ", " + fields(row.access) + ", 0 }";
+ }
+ 
++void emit_vex_plain_float_memory(Decoder &decoder)
++{
++	std::puts("#ifdef X86_PLAIN_VEX_FLOAT_MEMORY");
++	std::puts("static const struct VectorOutputRow vex_plain_float_memory[12]");
++	std::puts("\t__attribute__((section(\".cs_x86_vex_extra_transfer_data\"))) = {");
++	for (unsigned opcode = 0x54; opcode <= 0x5f; ++opcode) {
++		// 5A and 5B are conversion forms, with operand widths or
++		// reserved fields that differ from three packed-float operands.
++		if (opcode == 0x5a || opcode == 0x5b) {
++			std::puts("\t{ 0 },");
++			continue;
++		}
++		const auto row = vex_base_memory_row(decoder, 1, opcode, 0, 0,
++						    9, 13, 0, true, 0, "", 5, 0);
++		if (row.empty())
++			throw std::runtime_error("missing plain VEX packed-float row");
++		for (unsigned w = 0; w < 2; ++w)
++			for (unsigned l = 0; l < 2; ++l)
++				for (unsigned mod = 0; mod < 3; ++mod)
++					for (unsigned rm = 0; rm < 8; ++rm) {
++						if (rm == 4)
++							continue;
++						const unsigned address = (mod << 6) | rm;
++						const int32_t disp = mod == 2 || (!mod && rm == 5) ?
++								     0x1234 : mod ? -9 : 0;
++						const char *suffix = disp == 0x1234 ? " + 0x1234" :
++								     disp != 0 ? " - 9" : "";
++						if (vex_base_memory_row(decoder, 1, opcode, w, l, 9,
++							    13, 1, false, disp, suffix, address, 0) != row ||
++						    (!w && vex_base_memory_row(decoder, 1, opcode, 0, l, 15,
++							    8, 0, true, disp, suffix, address, 0) != row))
++							throw std::runtime_error("nonuniform plain VEX packed-float row");
++					}
++		std::printf("\t%s,\n", row.c_str());
++	}
++	std::puts("};\n#endif");
++}
++
+ void emit_vex_base_memory(Decoder &decoder)
+ {
+ 	std::vector<std::string> rows;
+@@ -3525,6 +3587,7 @@ void emit_vex_base_memory(Decoder &decoder)
+ 	if (plans[0][0x28])
+ 		throw std::runtime_error("overlapping VEX aligned-load memory plan");
+ 	emit_vex_indexed(decoder, true);
++	emit_vex_plain_float_memory(decoder);
+ 	std::fprintf(stderr, "%u VEX memory forms, %zu rows and %zu prefix plans\n",
+ 		     admitted, rows.size(), widths.size() - 1);
+ }
+diff --git a/tests/unit/x86_integer_vector_access.c b/tests/unit/x86_integer_vector_access.c
+index 131e9c96b9c8d2e01fb522770c2c738b21e0f3a2..14af0bb2ad487477c3021be415b51ea53bab7b8b 100644
+--- a/tests/unit/x86_integer_vector_access.c
++++ b/tests/unit/x86_integer_vector_access.c
+@@ -240,6 +240,58 @@ static bool check_extract_stores(csh handle, bool wide, bool att)
+ 	return true;
+ }
+ 
++static bool check_half_vector_memory(csh handle, bool att)
++{
++	const uint8_t prefixes[][5] = {
++		{ 0x0f }, { 0x66, 0x0f },
++		{ 0xc5, 0xf8 }, { 0xc5, 0xf9 },
++		{ 0x62, 0xf1, 0x7c, 0x08 }, { 0x62, 0xf1, 0xfd, 0x08 },
++	};
++	const uint8_t lengths[] = { 1, 2, 2, 2, 4, 4 };
++	const x86_insn ids[][4] = {
++		{ X86_INS_MOVLPS, X86_INS_MOVLPD, X86_INS_MOVHPS, X86_INS_MOVHPD },
++		{ X86_INS_VMOVLPS, X86_INS_VMOVLPD, X86_INS_VMOVHPS, X86_INS_VMOVHPD },
++	};
++	cs_insn *record = cs_malloc(handle);
++	if (!record)
++		return false;
++	bool ok = true;
++	for (unsigned prefix = 0; prefix < sizeof(lengths) && ok; ++prefix) {
++		const bool vex = prefix >= 2;
++		for (unsigned form = 0; form < 4 && ok; ++form) {
++			const bool store = (form & 1) != 0;
++			uint8_t code[8];
++			const unsigned head = lengths[prefix];
++			memcpy(code, prefixes[prefix], head);
++			code[head] = 0x12 + (form & 2) * 2 + store;
++			code[head + 1] = 0x0b;
++			const unsigned operands = 2 + (vex && !store);
++			const unsigned memory_index = att == store ? operands - 1 : 0;
++			const unsigned dest_index = att ? operands - 1 : 0;
++			const uint8_t *cursor = code;
++			size_t size = head + 2;
++			uint64_t address = 0x1000;
++			ok = cs_disasm_iter(handle, &cursor, &size, &address,
++					    record) && size == 0;
++			if (ok) {
++				const cs_x86 *x86 = &record->detail->x86;
++				const cs_x86_op *mem = &x86->operands[memory_index];
++				const unsigned id = ids[vex][(form & 2) | (prefix & 1)];
++				ok = record->id == id && x86->op_count == operands &&
++				     mem->type == X86_OP_MEM && mem->size == 8 &&
++				     mem->access == (store ? CS_AC_WRITE : CS_AC_READ) &&
++				     x86->operands[dest_index].access ==
++					     (store || vex ? CS_AC_WRITE : CS_AC_READ_WRITE);
++			}
++			if (!ok)
++				fprintf(stderr, "half-vector memory access: prefix %u form %u (%u operands)\n",
++					prefix, form, record->detail->x86.op_count);
++		}
++	}
++	cs_free(record, 1);
++	return ok;
++}
++
+ int main(void)
+ {
+ 	const cs_mode modes[] = { CS_MODE_32, CS_MODE_64 };
+@@ -257,7 +309,8 @@ int main(void)
+ 				continue;
+ 			ok = err == CS_ERR_OK &&
+ 			     check_moves(handle, i != 0, att != 0) &&
+-			     check_extract_stores(handle, i != 0, att != 0);
++			     check_extract_stores(handle, i != 0, att != 0) &&
++			     check_half_vector_memory(handle, att != 0);
+ 			if (ok && att && i == 0)
+ 				ok = check_att_ymm_memory(handle);
+ 		}
