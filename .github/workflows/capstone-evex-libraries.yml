@@ -1,7 +1,7 @@
-name: Measure incremental AMD64 prefix routing after holding PE32 and alias layout
+name: Verify the PE32 primary SSE outline placement against the fixed branch
 on:
   push:
-    branches: [codex/round9150-local-pe32-att-full-native]
+    branches: [codex/pe32-sse-hex-immediate-layout]
 permissions:
   contents: read
 jobs:
@@ -11,9 +11,6 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04, cc: clang, replica: 3 }
-          - { host: ubuntu-24.04, cc: clang, replica: 4 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -27,13 +24,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: b3f9f431e97d052164ae6bc4319a13570ef3c9b4
+          ref: ff05f0359f9a113cd18396e65326ac53dea9c55c
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: bd4a3450a05f271658db43b629fecaf17bc11049
+          ref: d74ad4246f54cca476bade39d55a03c97b4fff4a
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -60,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: local-pe32-att-full-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-sse-hex-immediate-layout-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
