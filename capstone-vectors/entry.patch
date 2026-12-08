@@ -1,110 +1,90 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 8489d822ad5adad59a1e55c03683281da0eeaa4c..98c5e138667b507c23a09a1ac7508478da9659d1 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -11990,10 +11990,63 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+ 	return insn_ops[i].access;
+ }
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++#ifdef CAPSTONE_X86_MAPPING_EXTENT
++/* Keep the list ordering and fall back to exact comparison on a bit
++ * collision. This mask avoids scans for distinct common register operands. */
++static inline void appendAccessRegister(uint16_t *regs, uint8_t *count,
++					uint64_t *filter, unsigned reg)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
++	const uint64_t bit = UINT64_C(1) << (reg & 63);
++	if ((*filter & bit) && arr_exist_inline(regs, *count, reg))
 +		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
++	*filter |= bit;
++	regs[(*count)++] = (uint16_t)reg;
 +}
 +
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
++static __attribute__((noinline, section(".cs_x86_ordered_access_text"))) void x86AccessExplicit(const cs_insn *insn, cs_regs regs_read,
++		    uint8_t *regs_read_count, cs_regs regs_write,
++		    uint8_t *regs_write_count)
++{
++	uint8_t read_count = 0, write_count = 0;
++	uint64_t read_filter = 0, write_filter = 0;
++	const cs_x86 *x = &insn->detail->x86;
++	for (unsigned i = 0; i < x->op_count; ++i) {
++		const cs_x86_op *op = &x->operands[i];
++		if (op->type == X86_OP_REG) {
++			if (op->access & CS_AC_READ)
++				appendAccessRegister(regs_read, &read_count, &read_filter,
++						     op->reg);
++			if (op->access & CS_AC_WRITE)
++				appendAccessRegister(regs_write, &write_count, &write_filter,
++						     op->reg);
++		} else if (op->type == X86_OP_MEM) {
++			if (op->mem.segment != X86_REG_INVALID) {
++				const unsigned reg = op->mem.segment;
++				read_filter |= UINT64_C(1) << (reg & 63);
++				regs_read[read_count++] = (uint16_t)reg;
++			}
++			if (op->mem.base != X86_REG_INVALID)
++				appendAccessRegister(regs_read, &read_count, &read_filter,
++						     op->mem.base);
++			if (op->mem.index != X86_REG_INVALID)
++				appendAccessRegister(regs_read, &read_count, &read_filter,
++						     op->mem.index);
++		}
 +	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
++	*regs_read_count = read_count;
++	*regs_write_count = write_count;
++}
++#endif
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		    uint8_t *regs_read_count, cs_regs regs_write,
+ 		    uint8_t *regs_write_count)
+ {
++#ifdef CAPSTONE_X86_MAPPING_EXTENT
++	if (!insn->detail->regs_read_count && !insn->detail->regs_write_count)
++		__attribute__((musttail)) return x86AccessExplicit(insn, regs_read,
++				regs_read_count, regs_write, regs_write_count);
++#endif
+ 	uint8_t i;
+ 	uint8_t read_count, write_count;
+ 	cs_x86 *x86 = &(insn->detail->x86);
+@@ -12892,6 +12945,6 @@ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
+ #if defined(CAPSTONE_X86_MAPPING_EXTENT)
+ __attribute__((naked, used, aligned(1))) static void X86_mapping_extent(void)
+ {
+-	__asm__(".fill 48, 1, 0x90");
++	__asm__(".fill 16, 1, 0x90");
+ }
+ #endif
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 80947c53b6bec78dd7f0037de5fc3faacdfc7d4d..c04ad7245c485dd88663b1eaafcab3e8333cbfba 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -236,5 +236,9 @@ SECTIONS
+     *(.cs_x86_vex_extra_transfer_text)
+     *(.cs_x86_vex_extra_transfer_data)
+   }
++  .cs_x86_ordered_access :
++  {
++    *(.cs_x86_ordered_access_text)
++  }
+ }
+ INSERT AFTER .bss;
