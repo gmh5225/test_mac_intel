@@ -1,100 +1,184 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index efb62dd94884e5cef4f2aac7bfaa16169da2f517..7ba7b7960784a33bf3894c1d39bdf45aedb868ca 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1249,6 +1249,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_COMBINED_UIMM>")
+         set_property(SOURCE arch/X86/X86Vex3MemoryOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_SIB_TRANSFERS>")
++        set_property(SOURCE arch/X86/X86PlainEvexOutput.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_EVEX_REGISTER_WIDTHS>")
+         set_property(SOURCE arch/PowerPC/PPCInstPrinter.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_USE_DIRECT_INT32_OUTPUT;CAPSTONE_PPC_OUTLINE_INT32>")
+         set_property(SOURCE arch/X86/X86VectorOutput.c APPEND PROPERTY
+diff --git a/arch/X86/X86PlainEvexOutput.c b/arch/X86/X86PlainEvexOutput.c
+index 5761cfd2a126b668ec79dea63e1a9199550d9541..18ccddc3c3b7f3aab83588724b183ff5750f3915 100644
+--- a/arch/X86/X86PlainEvexOutput.c
++++ b/arch/X86/X86PlainEvexOutput.c
+@@ -92,5 +92,48 @@ bool X86_writeEvexRipMemory(cs_struct *handle, const uint8_t *code,
+ 	}
+ 	return true;
+ }
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++/* The shared entry checked a plain, unmasked EVEX prefix and register ModR/M.
++ * Narrowing writes half-width low lanes. Insertions read a smaller last
++ * vector operand and an unsigned selector. */
++static __attribute__((noinline, section(".cs_x86_mixed_evex_text"))) bool
++writeMixedEvexRegisters(const uint8_t *code, size_t size, cs_insn *insn,
++			uint16_t *insn_size)
++{
++	const unsigned map = code[1] & 15, opcode = code[4], flags = code[2];
++	const unsigned ll = code[3] >> 5, w = flags >> 7;
++	const unsigned src = ((~flags >> 3) & 15) | ((~code[3] & 8) << 1);
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
++	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
++			     (~(unsigned)code[1] & 16);
++	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
++	const unsigned rex = 0x40 | (w << 3) | rxb;
++	if (map == 2 && opcode == 0x35 && (flags & 3) == 2 && !w && ll && !src) {
++		const unsigned regs[] = { rm, reg };
++		static const struct VectorOutputRow record
++			__attribute__((section(".cs_x86_mixed_evex_data"))) = {
++			X86_INS_VPMOVQD, "vpmovqd", 0, { 0 }, { CS_AC_WRITE, CS_AC_READ }, 0
++		};
++		return writeVectorRegisterWidths(code, insn, insn_size, &record,
++						 4, ll, rex, ll - 1, regs, 2, ll);
++	}
++	if (map == 3 && (flags & 3) == 1 && w && size >= 7 && ll &&
++	    (opcode == 0x38 || (opcode == 0x3a && ll == 2))) {
++		const unsigned regs[] = { reg, src, rm };
++		static const struct VectorOutputRow rows[]
++			__attribute__((section(".cs_x86_mixed_evex_data"))) = {
++			{ X86_INS_VINSERTI64X2, "vinserti64x2", 0, { 0 },
++			  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ }, 1 },
++			{ X86_INS_VINSERTI64X4, "vinserti64x4", 0, { 0 },
++			  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ }, 1 },
++		};
++		const unsigned larger = opcode == 0x3a;
++		return writeVectorRegisterWidths(code, insn, insn_size, &rows[larger],
++						 4, ll, rex, ll, regs, 3, larger);
++	}
++	return false;
++}
 +#endif
 +
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
  #endif
+ #endif
+diff --git a/arch/X86/X86PlainEvexRegisterImpl.h b/arch/X86/X86PlainEvexRegisterImpl.h
+index c3a07ec8c4cf0632a5ffa55c50d61d809fa90a74..d92e57ba494ea3ca9d3c0a4ee3e96dc6f7b4950c 100644
+--- a/arch/X86/X86PlainEvexRegisterImpl.h
++++ b/arch/X86/X86PlainEvexRegisterImpl.h
+@@ -14,6 +14,11 @@ struct EvexRegisterOutput {
+ 	uint8_t order;
+ };
+ #include "X86GenPlainEvexRegisterOutput.inc"
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++static __attribute__((noinline, section(".cs_x86_mixed_evex_text"))) bool
++writeMixedEvexRegisters(const uint8_t *code, size_t size, cs_insn *insn,
++			uint16_t *insn_size);
++#endif
  
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
+ /* The caller identified six bytes with an EVEX prefix and register ModR/M. */
+ #ifdef X86_PLAIN_EVEX_ATT
+@@ -39,8 +44,14 @@ cs_struct *handle, const uint8_t *code,
+ 	const unsigned w = flags >> 7;
+ 	const unsigned row =
+ 		plain_evex_prefixes[prefix][(w * 4 + (flags & 3)) * 3 + ll];
+-	if (!row)
++	if (!row) {
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++		return !X86_PLAIN_EVEX_UNSUPPORTED(handle, insn) &&
++		       writeMixedEvexRegisters(code, size, insn, insn_size);
++#else
+ 		return false;
 +#endif
-+
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
++	}
+ 	const struct EvexRegisterOutput *record = &plain_evex_rows[row - 1];
+ 	const bool pair = record->order != EVEX_REGISTERS_THREE;
+ 	const unsigned src = ((~flags >> 3) & 15) | ((~p2 & 8) << 1);
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index 80947c53b6bec78dd7f0037de5fc3faacdfc7d4d..4a2b0efed7e390c1ba193e29b4a2afebf77c10fc 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -236,5 +236,10 @@ SECTIONS
+     *(.cs_x86_vex_extra_transfer_text)
+     *(.cs_x86_vex_extra_transfer_data)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++  .cs_x86_mixed_evex :
++  {
++    *(.cs_x86_mixed_evex_text)
++    *(.cs_x86_mixed_evex_data)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
+index 24ef46249a1e1400431317e393c2e7ab26aa9429..d30c61f4015d7dd0baa8039015437952ddf07842 100644
+--- a/arch/X86/X86VectorRegisterOutput.h
++++ b/arch/X86/X86VectorRegisterOutput.h
+@@ -49,12 +49,20 @@ static inline void appendVectorImmediate(char *out, uint8_t value)
+ 	}
+ }
+ 
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++static bool writeVectorRegisterWidths(const uint8_t *code, cs_insn *insn,
++#else
+ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
++#endif
+ 				 uint16_t *insn_size,
+ 				 const struct VectorOutputRow *row,
+ 				 unsigned prefix, unsigned ll, unsigned rex,
+ 				 unsigned first_ll, const unsigned *regs,
+-				 unsigned reg_count)
++				 unsigned reg_count
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++				 , unsigned last_ll
++#endif
++)
+ {
+ 	const unsigned len = prefix + 2 + row->immediate;
+ 	*insn_size = insn->size = (uint16_t)len;
+@@ -85,7 +93,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	char *out = writeVectorRegister(insn->op_str, first_ll, regs[0]);
+ 	for (unsigned n = 1; n != reg_count; ++n) {
+ 		memcpy(out, ", ", 2);
+-		out = writeVectorRegister(out + 2, ll, regs[n]);
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++		const unsigned width = n == reg_count - 1 ? last_ll : ll;
++#else
++		const unsigned width = ll;
++#endif
++		out = writeVectorRegister(out + 2, width, regs[n]);
+ 	}
+ #endif
+ #ifndef X86_VECTOR_REGISTER_TOKENS
+@@ -121,7 +134,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 		for (unsigned n = 0; n != reg_count; ++n) {
+ 			cs_x86_op *op = &x->operands[n];
+ 			op->type = X86_OP_REG;
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++			const unsigned width = n == 0 ? first_ll :
++					       n == reg_count - 1 ? last_ll : ll;
++#else
+ 			const unsigned width = n == 0 ? first_ll : ll;
++#endif
+ 			op->reg = (x86_reg)(bases[width] + regs[n]);
+ 			op->access = (cs_ac_type)row->access[n];
+ 			op->size = (uint8_t)(16 << width);
+@@ -144,4 +162,17 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	return true;
+ }
+ 
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
++				 uint16_t *insn_size,
++				 const struct VectorOutputRow *row,
++				 unsigned prefix, unsigned ll, unsigned rex,
++				 unsigned first_ll, const unsigned *regs,
++				 unsigned reg_count)
++{
++	return writeVectorRegisterWidths(code, insn, insn_size, row, prefix, ll,
++					 rex, first_ll, regs, reg_count, ll);
++}
++#endif
++
+ #endif
