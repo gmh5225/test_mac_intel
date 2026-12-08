@@ -1,110 +1,86 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 476376aada232871d9b3c5076b738ff1964277b6..d9f31726ad472592788ee539cd9445d77015067f 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -12,7 +12,7 @@
+ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+     ".subsection 1\n"
+ #ifdef X86_AMD64_PACKED_HEX
+-    ".fill 17, 1, 0x90\n"
++    ".fill 0, 1, 0x90\n"
+ #else
+     ".fill 128, 1, 0x90\n"
+ #endif
+@@ -30,7 +30,7 @@ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+ 	!defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
+ /* The AMD64 text entry checked no_text. Callers can replace the callbacks
+  * on an open handle, so check every callback when entering a fixed writer. */
+-static inline bool hasCustomOutputCallbacks(const cs_struct *handle)
++static inline __attribute__((always_inline)) bool hasCustomOutputCallbacks(const cs_struct *handle)
+ {
+ 	return (handle->disasm != X86_getInstruction) |
+ 	       (handle->insn_id != X86_get_insn_id) |
+@@ -38,9 +38,25 @@ static inline bool hasCustomOutputCallbacks(const cs_struct *handle)
+ 	       (handle->post_printer != X86_postprinter);
+ }
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++/* These adjacent settings encode the two allowed Intel option states.
++ * Both loads stay within the live handle. */
++static inline __attribute__((always_inline)) bool
++hasUnsupportedIntelOptions(const cs_struct *handle)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
++	_Static_assert(sizeof(handle->imm_unsigned) == 4 && sizeof(handle->syntax) == 4 &&
++		       offsetof(cs_struct, syntax) == offsetof(cs_struct, imm_unsigned) + 4,
++		       "contiguous AMD64 Intel output options");
++	uint64_t options;
++	memcpy(&options, &handle->imm_unsigned, sizeof(options));
++	const bool intel =
++		(options == ((uint64_t)CS_OPT_SYNTAX_INTEL << 32)) |
++		(options == ((uint64_t)CS_OPT_SYNTAX_DEFAULT << 32));
++	return !intel || handle->mnem_list || handle->doing_mem;
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ #undef X86_OUTPUT_UNSUPPORTED
+ #define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
+-	((mode_mismatch) || X86_OUTPUT_OPTIONS_UNSUPPORTED(handle) || \
++	((mode_mismatch) || hasUnsupportedIntelOptions(handle) || \
+ 	 hasCustomOutputCallbacks(handle) || cs_vsnprintf != cs_default_vsnprintf)
+ #endif
+ #define GET_INSTRINFO_ENUM
+@@ -126,7 +142,7 @@ static bool writeIndirect64(const uint8_t *code, size_t size, cs_insn *insn,
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ /* Only the bare VEX2 opcode plan enters here. Packed base-relative
+  * loads and stores share their address and detail construction with SSE. */
+-static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
++static __attribute__((noinline)) bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
+ 			      size_t size, cs_insn *insn, uint16_t *insn_size)
+ {
+ 	/* The bare vector clear instructions have no ModR/M or operands. */
+@@ -170,7 +186,7 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
+ 
+ /* The scalar plans have already declined this instruction. A single opcode
+  * lookup supplies the mnemonic, operand order and all implicit effects. */
+-static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
++static inline __attribute__((always_inline)) bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 			       size_t size, cs_insn *insn, uint16_t *insn_size)
+ {
+ 	const bool has_rex = (code[0] & 0xf0) == 0x40;
+@@ -252,7 +268,7 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 
+ /* EVEX.b selects embedded rounding for these register-only packed operations.
+  * The caller has checked six bytes, register addressing and the EVEX.b bit. */
+-static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
++static __attribute__((noinline)) bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+ 				  uint16_t *insn_size)
+ {
+ 	const unsigned index = X86_roundedRegisterRow(code);
+@@ -309,7 +325,8 @@ tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
+ 		__attribute__((musttail)) return tryScalarOutput64(
+ 			handle, code, size, insn, insn_size);
+ 	}
+-	if (X86_OUTPUT_UNSUPPORTED(handle, false))
++	if (X86_OUTPUT_OPTIONS_UNSUPPORTED(handle) || hasCustomOutputCallbacks(handle) ||
++	    cs_vsnprintf != cs_default_vsnprintf)
+ 		return false;
+ 	if (lead == 0xc5) {
+ 		__attribute__((musttail)) return writeVex2Output64(
