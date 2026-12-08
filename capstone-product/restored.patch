@@ -1,0 +1,38 @@
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 1fb81496c94cd5253b7efe1925fab745be252026..8f4fc6d4b32aa476639c2e7e39b2c600fefce5a1 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -170,16 +170,6 @@ SECTIONS
+     *(.cs_x86_intel32_vex_register_text)
+     *(.cs_x86_intel32_vex_register_rodata)
+   }
+-  .cs_x86_scalar64_miss :
+-  {
+-    *(.cs_x86_scalar64_miss_text)
+-    *(.cs_x86_escaped_gpr64_text)
+-    *(.cs_x86_scalar64_miss_rodata)
+-    *(.cs_x86_escaped_gpr64_rodata)
+-    *libcapstone.a:X86ATT64ScalarMiss.c.o(.rodata .rodata.*)
+-    *libcapstone.a:X86Intel64ScalarMiss.c.o(.rodata)
+-    *libcapstone.a:X86NopMemory64.c.o(.rodata .rodata.*)
+-  }
+   .cs_aarch64_register_append :
+   {
+     *(.cs_aarch64_register_append_text)
+@@ -218,6 +208,16 @@ SECTIONS
+     *(.cs_x86_evex_fma_rodata)
+     *libcapstone.a:X86EvexFmaMemory64.c.o(.rodata .rodata.*)
+   }
++  .cs_x86_scalar64_miss :
++  {
++    *(.cs_x86_scalar64_miss_text)
++    *(.cs_x86_escaped_gpr64_text)
++    *(.cs_x86_scalar64_miss_rodata)
++    *(.cs_x86_escaped_gpr64_rodata)
++    *libcapstone.a:X86ATT64ScalarMiss.c.o(.rodata .rodata.*)
++    *libcapstone.a:X86Intel64ScalarMiss.c.o(.rodata)
++    *libcapstone.a:X86NopMemory64.c.o(.rodata .rodata.*)
++  }
+   .cs_x86_common_displacement :
+   {
+     *(.cs_x86_common_displacement_text)

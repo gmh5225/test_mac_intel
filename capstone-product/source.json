@@ -1,17 +1,27 @@
 {
-  "dev": "fddbb09006a315b4f132d38fc4d1aeba327e9386",
-  "checkout": "d41025817ebab034abb2e92e5078dd94eebbe5ed",
-  "dev_gitlink": "d41025817ebab034abb2e92e5078dd94eebbe5ed",
+  "dev": "4bc8d4e645cc556faaae31b7a037b4724bb4559a",
+  "checkout": "4f2557af87f035f133b77acf664f672203d29f71",
+  "dev_gitlink": "4f2557af87f035f133b77acf664f672203d29f71",
   "variants": {
     "base": {
-      "tree": "2b72e564cf9c28a428af34eead0f8f0e7ec0ce44",
-      "commit": "3227d7c7596a945fe6fafc4beb0e01150b6a74e8",
-      "sha256": "6da9f68e7378fb1721e29cb9650cd450b60b410d71215150f342ed283e4f8376"
+      "tree": "6263866c3318512e7dacbe6f47827131424a9c65",
+      "commit": "23c5e23624f628e6976d428066e28f927a8f18ed",
+      "sha256": "88ec7c29dbae7429428a93967a4acac91e24ed9fecd1d5abfeee82e67f894840"
     },
-    "isolated": {
-      "tree": "0725582c6c5db3d32e27b7238ae9f41ff3cd285c",
-      "commit": "275bc449f607bbcbfe40eca12d959cfa67c2f10e",
-      "sha256": "5a87b63cf69972101de7f9f6e94a70ecfb4155d2bc93de4ef49bc6ac9ef12055"
+    "moved": {
+      "tree": "a268e3353170ee9bf6e3495b7e09745a75bfa3d4",
+      "commit": "f3934a015d120200568982dd04d11305f3d5c673",
+      "sha256": "97c33344a29c366db13cf4c77dbca535c85e0757ace1eee281086d7690bac093"
+    },
+    "released": {
+      "tree": "95edcb47813e9afa0deb5427601bec5682e5304f",
+      "commit": "4f2557af87f035f133b77acf664f672203d29f71",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "restored": {
+      "tree": "91f6f0459073cdc1525ed0a2ffaade5e569455c5",
+      "commit": "ec37674c0866fc2ddad26c52321104802b88a1d9",
+      "sha256": "3159fc132c7600878a3afae3e9ecc7dc92b123e46aa1b19f16ff0a602ba39063"
     }
   }
 }
