@@ -1,110 +1,68 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
+index 2c9ab29cfc14fab2083c45a2e2648516f333fb2a..fc487299676f8fe2aa3d2d4587466cb2fa281862 100644
+--- a/arch/X86/X86Intel64ScalarMiss.c
++++ b/arch/X86/X86Intel64ScalarMiss.c
+@@ -9,7 +9,9 @@
+ #include "X86GenSimpleOutput.inc"
+ #include "X86ExtendRegisterOutput.h"
+ #include "X86EscapedGpr64Output.h"
++#define X86_AMD64_FIXED_UNSIGNED_IMMEDIATE
+ #include "X86RegisterImmediateOutput.h"
++#undef X86_AMD64_FIXED_UNSIGNED_IMMEDIATE
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
+ #define X86_MEMORY_IMMEDIATE writeMemoryImmediate64
+ #define X86_IMMEDIATE_WIDE 1
+diff --git a/arch/X86/X86UnsignedImmediate.h b/arch/X86/X86UnsignedImmediate.h
+index 6f3953cc6cf22be377c2430004ce9802bbcf74b8..0b9e21ebd738956acc23e493a927f877812b74fe 100644
+--- a/arch/X86/X86UnsignedImmediate.h
++++ b/arch/X86/X86UnsignedImmediate.h
+@@ -4,6 +4,43 @@
+ #ifndef CS_X86_UNSIGNED_IMMEDIATE_H
+ #define CS_X86_UNSIGNED_IMMEDIATE_H
+ 
++#ifdef X86_AMD64_FIXED_UNSIGNED_IMMEDIATE
++#include <emmintrin.h>
++#include "../../MathExtras.h"
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
++/* The AMD64 scalar fallback clears the record before appending its sole
++ * final immediate, leaving room for all sixteen possible hex digits. */
++static char *writeUnsignedImmediate(char *out, uint64_t value)
 +{
 +	if (value <= HEX_THRESHOLD) {
 +		*out = (char)('0' + value);
-+		return;
++		return out + 1;
 +	}
-+	static const char digits[] = "0123456789abcdef";
 +	memcpy(out, "0x", 2);
 +	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
++	const uint64_t be = __builtin_bswap64(value);
++	const __m128i ordered = _mm_cvtsi64_si128((int64_t)be);
++	const __m128i nibbles = _mm_and_si128(
++		_mm_unpacklo_epi8(_mm_srli_epi16(ordered, 4), ordered),
++		_mm_set1_epi8(15));
++	const __m128i letters = _mm_cmpgt_epi8(nibbles, _mm_set1_epi8(9));
++	const __m128i ascii = _mm_add_epi8(
++		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
++		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
++	const unsigned skip = CountLeadingZeros_64(value) / 4;
++	if (value <= UINT32_MAX) {
++		const uint64_t low = (uint64_t)_mm_cvtsi128_si64(_mm_srli_si128(ascii, 8));
++		const uint64_t digits = low >> ((skip - 8) * 8);
++		memcpy(out, &digits, sizeof(digits));
++	} else {
++		char digits[32];
++		_mm_storeu_si128((__m128i_u *)(void *)digits, ascii);
++		_mm_storeu_si128((__m128i_u *)(void *)(digits + 16), _mm_setzero_si128());
++		memcpy(out, digits + skip, 16);
 +	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
++	return out + 16 - skip;
++}
++#else
+ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ {
+ 	if (value <= HEX_THRESHOLD) {
+@@ -24,3 +61,5 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ }
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
+ #endif
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
++#endif
