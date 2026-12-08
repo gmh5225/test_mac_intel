@@ -1,104 +1,83 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 9de57fa336b3ebcd99cff4c6a0ca7456d9421cfd..2f0fa910e6498cdeb3f343dd1c51aeff323b662d 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1158,7 +1158,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-     endif()
-     if(NOT CAPSTONE_X86_SCAN_ADAPTER)
-         set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
--            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_VEX2_SCAN32>")
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_VEX2_TAIL32>")
-     endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index deea208e2285181bb6337fd7b631e12af2e4dcf2..3bae8da205a6fab8bf4f6471d02d69fe0e89cfef 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3292,11 +3292,6 @@ CAPSTONE_INTERNAL bool X86_setScanAdapter(csh ud, cs_mode mode,
- X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
- 					 uint8_t prefix, X86ScanResult *result);
- 
--#ifdef X86_PUBLIC_VEX2_SCAN32
--static bool tryProjectedVex2Scan32(const uint8_t *code, size_t code_len,
--                                   X86ScanResult *result);
--#endif
--
- /* Only generic and extension decoding need an MCInst in the core scan path. */
- #if defined(_MSC_VER)
- __declspec(noinline)
-@@ -3338,14 +3333,6 @@ decodeScanResultGeneric(csh ud, const uint8_t *code, size_t code_len,
- 			if (status != X86_SCAN_NOT_HANDLED)
- 				return status == X86_SCAN_COMPLETE;
- 		}
--#ifdef X86_PUBLIC_VEX2_SCAN32
--		if (!tryExtension && code_len && code[0] == 0xc5 &&
--		    handle->mode == CS_MODE_32 &&
--		    handle->disasm == X86_getInstruction &&
--		    handle->insn_id == X86_get_insn_id &&
--		    tryProjectedVex2Scan32(code, code_len, result))
--			return true;
--#endif
- 		bool decoded = opcode == 0x62 ?
- 				       X86_getInstructionAfterExtensions(
- 					       ud, code, code_len, &instr,
-@@ -3363,6 +3350,13 @@ decodeScanResultGeneric(csh ud, const uint8_t *code, size_t code_len,
- 	return true;
- }
- 
-+#ifdef X86_PUBLIC_VEX2_TAIL32
-+static CS_PRESERVE_MOST bool
-+decodeVex2OrGenericScan(csh ud, const uint8_t *code, size_t code_len,
-+			cs_insn *insn, X86ScanResult *result, uint8_t opcode,
-+			bool tryExtension);
-+#endif
-+
- #if defined(_MSC_VER)
- __declspec(noinline)
- #elif defined(__GNUC__)
-@@ -3403,8 +3397,13 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
- 			return status == X86_SCAN_COMPLETE;
- 		tryExtension = false;
- 	}
-+#ifdef X86_PUBLIC_VEX2_TAIL32
-+	return decodeVex2OrGenericScan(ud, code, code_len, insn, result, opcode,
-+				       tryExtension);
-+#else
- 	return decodeScanResultGeneric(ud, code, code_len, insn, result, opcode,
- 				       tryExtension);
-+#endif
- }
- 
- X86_DECODE_INLINE bool completeTerminalScanResult(X86ScanResult *result,
-@@ -3887,7 +3886,7 @@ CAPSTONE_INTERNAL uint16_t X86_scanCallTarget(csh ud, const uint8_t *code,
- 	return (uint16_t)insn.length;
- }
- 
--#ifdef X86_PUBLIC_VEX2_SCAN32
-+#ifdef X86_PUBLIC_VEX2_TAIL32
- 
- #if defined(__ELF__)
- #pragma clang section text = ".cs_x86_public_vex2_scan_text" rodata = ".cs_x86_public_vex2_scan_rodata"
-@@ -3913,6 +3912,22 @@ tryProjectedVex2Scan32(const uint8_t *code, size_t code_len,
- 	result->popcode_adjust = 0;
- 	return true;
- }
-+
-+__attribute__((noinline)) static CS_PRESERVE_MOST bool
-+decodeVex2OrGenericScan(csh ud, const uint8_t *code, size_t code_len,
-+			cs_insn *insn, X86ScanResult *result, uint8_t opcode,
-+			bool tryExtension)
+diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
+index 62ec5a6076882b7755e44749650744992afd03a8..5d5a062792a4fbbec17293b2ae88fa1795157a16 100644
+--- a/arch/X86/X86Intel32VectorOutput.c
++++ b/arch/X86/X86Intel32VectorOutput.c
+@@ -20,10 +20,36 @@
+ static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
+                                     uint16_t *length);
+ #define X86_VEX32_INDEXED_OUTPUT
++/* The indexed VEX2 reader has already consumed the complete absolute
++ * displacement. Store the hexadecimal digits directly in the cleared text. */
++static inline __attribute__((always_inline)) char *
++writeVex32Absolute(char *out, uint32_t value)
 +{
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	if (!tryExtension && code_len && code[0] == 0xc5 &&
-+	    handle->mode == CS_MODE_32 &&
-+	    handle->disasm == X86_getInstruction &&
-+	    handle->insn_id == X86_get_insn_id &&
-+	    tryProjectedVex2Scan32(code, code_len, result))
-+		return true;
-+	return decodeScanResultGeneric(ud, code, code_len, insn, result, opcode,
-+				       tryExtension);
++	if (value <= HEX_THRESHOLD) {
++		*out = (char)('0' + value);
++		return out + 1;
++	}
++	const __m128i bytes = _mm_cvtsi32_si128((int)__builtin_bswap32(value));
++	const __m128i nibbles = _mm_and_si128(
++		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
++		_mm_set1_epi8(15));
++	const __m128i letters = _mm_cmpgt_epi8(nibbles, _mm_set1_epi8(9));
++	const __m128i ascii = _mm_add_epi8(
++		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
++		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
++	const unsigned leading = CountLeadingZeros_32(value) / 4;
++	const uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii) >> (leading * 8);
++	memcpy(out, "0x", 2);
++	memcpy(out + 2, &digits, sizeof(digits));
++	return out + 10 - leading;
 +}
- #if defined(__ELF__)
- #pragma clang section text = "" rodata = ""
++
++#define X86_VEX32_FAST_NUMBERS
+ #define X86_VEX32_MEMORY_WRITE writeVex32IndexedMemory
+ #include "X86Vex32MemoryOutput.h"
+ #undef X86_VEX32_MEMORY_WRITE
+ #undef X86_VEX32_INDEXED_OUTPUT
++#undef X86_VEX32_FAST_NUMBERS
+ #define X86_INTEL32_LANE_OUTPUT
+ #include "X86ATT32Vex3Lanes.h"
+ #undef X86_INTEL32_LANE_OUTPUT
+diff --git a/arch/X86/X86Vex32MemoryOutput.h b/arch/X86/X86Vex32MemoryOutput.h
+index 672d3bf0a9490d117633bfa6b019d28ce2cc9990..af8a41ff8f2be10003d219a4167486fed411de43 100644
+--- a/arch/X86/X86Vex32MemoryOutput.h
++++ b/arch/X86/X86Vex32MemoryOutput.h
+@@ -68,7 +68,12 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)length;
+ #ifdef X86_VEX32_INDEXED_OUTPUT
+-	memcpy(insn->bytes, code, length);
++	memcpy(insn->bytes, code, 4);
++	/* A nine-byte encoding has a SIB between the two words. */
++	if (length == 9)
++		insn->bytes[4] = (uint8_t)address;
++	memcpy(insn->bytes + length - 4, code + length - 4, 4);
++
+ #else
+ 	memcpy(insn->bytes, code, 4);
+ 	if (disp_size == 4)
+@@ -95,7 +100,11 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
+ 	out += 13;
+ #ifdef X86_VEX32_INDEXED_OUTPUT
+ 	if (absolute) {
++#ifdef X86_VEX32_FAST_NUMBERS
++		out = writeVex32Absolute(out, (uint32_t)disp);
++#else
+ 		out = writeUnsignedImmediate(out, (uint32_t)disp);
++#endif
+ 	} else {
+ #endif
+ 		memcpy(out, base->name, sizeof(base->name));
+@@ -104,7 +113,11 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
+ 		if (index)
+ 			out = X86_writeScaledIndex(out, index, scale);
+ #endif
++#ifdef X86_VEX32_FAST_NUMBERS
++		out = X86_writePaddedDisplacement(out, disp);
++#else
+ 		out = X86_writeDisplacement(out, disp);
++#endif
+ #ifdef X86_VEX32_INDEXED_OUTPUT
+ 	}
  #endif
