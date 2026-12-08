@@ -1,7 +1,7 @@
-name: Check combined AMD64 AT&T EVEX formatting and the released PE32 scanner
+name: Measure incremental AMD64 prefix routing after holding PE32 and alias layout
 on:
   push:
-    branches: [codex/native-amd64-att-evex-on-pe32-scan]
+    branches: [codex/round9148-pe32-shared-pad-full-native]
 permissions:
   contents: read
 jobs:
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 6df388a5c7c913585d710482afd1cf4f3f6662bc
+          ref: b3f9f431e97d052164ae6bc4319a13570ef3c9b4
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: b1cbd65983468bb26b75bc59061f6dae008d3d74
+          ref: bd4a3450a05f271658db43b629fecaf17bc11049
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-amd64-att-evex-on-pe32-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe32-shared-pad-full-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
