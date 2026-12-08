@@ -1,7 +1,7 @@
-name: Verify legacy indexed SSE output with full records and protected input bounds
+name: Check complete EVEX memory insert detail with signed disp8 scaling and every immediate
 on:
   push:
-    branches: [codex/exact-amd64-indexed-legacy-packed-output]
+    branches: [codex/exact-evex-insert-on-current-vex]
 permissions:
   contents: read
 jobs:
@@ -24,13 +24,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: da5847208dff826e11af75fde599db527c0f274a
+          ref: a1c26a9fdff5375c369376bf3281d03847a41498
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 10718716db691f1956a844c75e199305bb71b54a
+          ref: 7d97f64b581eba88dc1151c529f7feeedd099478
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: exact-amd64-indexed-legacy-packed-output-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: exact-evex-insert-on-current-vex-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
