@@ -1,0 +1,21 @@
+diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
+index 24ed001267ca32a534edc68f00d58f0127ae4890..0db1dbc0dda21d399ca1eeb0897ac9ab33a759f3 100644
+--- a/arch/X86/X86MemoryFallback32.c
++++ b/arch/X86/X86MemoryFallback32.c
+@@ -206,6 +206,16 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 	/* All register and memory miss handlers below produce Intel syntax. */
+ 	if (handle->printer != X86_Intel_printInst)
+ 		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
++#else
++#ifdef X86_I386_ESCAPED_GPR_OUTPUT
++	/* SIMD escapes have no scalar-memory case below.
++	 * Only the unprefixed escaped GPR register rows precede this writer. */
++	const unsigned lead = code[0];
++	if (lead == 0x66 || (lead & 0xfe) == 0xf2 ||
++	    (lead == 0x0f && size >= 3 && code[2] < 0xc0))
++		return X86_decodeRegisterFallback32(handle, code, size, insn,
++						    insn_size, batch);
++#endif
+ #endif
+ 	return decodeIntelMiss32(handle, code, size, insn, insn_size, batch);
+ }
