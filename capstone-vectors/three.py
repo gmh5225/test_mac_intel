@@ -19,15 +19,23 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
         extra = [helper,'-Wl,--wrap=X86_get_op_access','-Wl,--wrap=X86_option',
                  '-Wl,--wrap=X86_postprinter','-Wl,--wrap=X86_scanNativeBatch','-Wl,-T,'+str(layout)]
         extra += ['-Wl,--wrap=X86_decodeRegisterFallback32','-Wl,--wrap=X86_decodeATT32VectorMiss']
+        if tag == 'entry':
+            extra.append('-Wl,--wrap=cs_disasm_iter')
         so = w/(tag+'.so')
         sp.run(['clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',
                 lib,'-Wl,--no-whole-archive',*extra,'-Wl,--wrap=cs_decode_full_insn','-lm','-o',so],check=True)
         raw=w/('raw-'+tag+'.so')
-        sp.run(['clang','-shared','-fPIC','-Wl,-z,defs','-I',base/'include',r/'bridge.c',
-                '-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-Wl,--wrap=cs_decode_full_insn',
-                '-lm','-o',raw],check=True)
+        # A plain archive client pulls only the ordinary API. A
+        # whole-archive linked client explicitly requests the wrapper.
+        fallback = w/'raw-iterator.c'
+        fallback.write_text("""#include <capstone/capstone.h>
+CAPSTONE_EXPORT bool cs_probe_linked_iter(csh h,const uint8_t **b,size_t *n,uint64_t *a,cs_insn *i)
+{ return cs_disasm_iter(h,b,n,a,i); }
+""")
+        sp.run(['clang','-shared','-fPIC','-Wl,-z,defs','-I',base/'include',fallback,
+                lib,'-lm','-o',raw],check=True)
     exact = {}
-    for group_name in ('i386-sse',):
+    for group_name in ('intel',):
         test = w/group_name
         run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/(group_name+'.cpp'),
             '-ldl','-o',test)
