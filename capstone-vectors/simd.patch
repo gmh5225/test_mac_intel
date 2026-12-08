@@ -1,0 +1,79 @@
+diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
+index 6d7d05eefbc8f429818322253f0b4e940b0a6bf1..eb0e09bdb867be1bc2ae571b04244a1fa9fac52a 100644
+--- a/arch/X86/X86Intel32SseOutput.h
++++ b/arch/X86/X86Intel32SseOutput.h
+@@ -15,7 +15,7 @@ static inline __attribute__((always_inline)) bool
+ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
+ 				 uint16_t *length, unsigned header, unsigned plan,
+ 				 const struct X86LegacyVectorRow32 rows[][2], bool vex,
+-				 unsigned bank)
++				 unsigned bank, bool primary)
+ {
+ 	const unsigned opcode = code[header - 2];
+ 	if (!plan)
+@@ -85,7 +85,8 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ 			out += base->length;
+ 			if (index)
+ 				out = X86_writeScaledIndex(out, index, scale);
+-			out = X86_writeDisplacement(out, disp);
++			out = primary ? X86_writePaddedDisplacement(out, disp) :
++					X86_writeDisplacement(out, disp);
+ 		}
+ 		*out++ = ']';
+ 	}
+@@ -158,7 +159,7 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
+ 			  const struct X86LegacyVectorRow32 rows[][2], bool vex)
+ {
+ 	return writeLegacy32VectorRecordForBank(code, size, insn, length, header, plan,
+-						rows, vex, X86_REG_XMM0);
++						rows, vex, X86_REG_XMM0, false);
+ }
+ 
+ #define X86_INTEL32_VECTOR_ROWS __attribute__((section(".cs_x86_intel32_vector_rodata")))
+@@ -235,7 +236,7 @@ writeIntel32MMX(const uint8_t *code, size_t size, cs_insn *insn, uint16_t *lengt
+ 		unsigned plan)
+ {
+ 	return writeLegacy32VectorRecordForBank(code, size, insn, length, 3, plan,
+-						intel32_mmx_rows, false, X86_REG_MM0);
++						intel32_mmx_rows, false, X86_REG_MM0, false);
+ }
+ 
+ #define X86_INTEL32_WORD_SHUFFLE_ROWS __attribute__((section(".cs_x86_intel32_word_shuffle_rodata")))
+@@ -313,7 +314,8 @@ static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
+ 		__attribute__((musttail)) return X86_writeIntel32LegacyMiss(
+ 			code, size, insn, length, lead);
+ 	}
+-	return writeLegacy32VectorRecord(code, size, insn, length, header, plan, rows, false);
++	return writeLegacy32VectorRecordForBank(code, size, insn, length, header,
++						plan, rows, false, X86_REG_XMM0, true);
+ }
+ 
+ #endif
+diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
+index 6bf0a489d69a15faa5ae303370e90191f34d50f3..eef712014747a7ce9d96b5b470e7fc9a9b3c0530 100644
+--- a/arch/X86/X86Intel32VectorOutput.c
++++ b/arch/X86/X86Intel32VectorOutput.c
+@@ -7,7 +7,9 @@
+ #define GET_INSTRINFO_ENUM
+ #include "X86GenInstrInfo.inc"
+ #include "X86VzeroOutput.h"
++#define X86_SSE32_PADDED_HEX
+ #include "X86SimpleOutput.h"
++#undef X86_SSE32_PADDED_HEX
+ #include "X86GenSimpleOutput.inc"
+ #include "X86VectorRegisterWriter.h"
+ #include "X86UnsignedImmediate.h"
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 0b40648f0eb963f22f1e791627cc0a81e2547927..6b5e133fa4a3b15a883193096aaba0eec077f72d 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -157,7 +157,8 @@ static inline char *X86_writeDisp8(char *out, int displacement)
+ 	return out;
+ }
+ 
+-#if defined(X86_SHORT_MEMORY_ENCODING_COPY) || defined(X86_AMD64_PACKED_HEX)
++#if defined(X86_SHORT_MEMORY_ENCODING_COPY) || defined(X86_AMD64_PACKED_HEX) || \
++	defined(X86_SSE32_PADDED_HEX)
+ #include <emmintrin.h>
+ #include "../../MathExtras.h"
+ 
