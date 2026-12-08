@@ -54,9 +54,18 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
             assert set(ar['objects'])-set(first_archive['objects'])==leaf
             assert not set(first_archive['objects'])-set(ar['objects'])
             changed={k for k,v in ar['objects'].items() if v!=first_archive['objects'].get(k)}
-            assert changed=={'X86Intel32VectorOutput.c.o'},changed
+            assert not changed,changed
             save('changed-core-objects',sorted(changed))
         save('archive-'+tag,ar)
+        x86_helpers={n:hashlib.sha256(sp.check_output(['ar','p',helper,n])).hexdigest()
+                     for n in get('ar','t',helper).splitlines()}
+        if tag=='base':
+            first_helper=x86_helpers
+        else:
+            assert x86_helpers.keys()==first_helper.keys()
+            assert {k for k in x86_helpers if x86_helpers[k]!=first_helper[k]}=={'X86PrinterAccess.c.o'}
+        save('helper-'+tag,x86_helpers)
+
         probe_object=w/('att64-'+tag+'.o')
         probe_object.write_bytes(sp.check_output(['ar','p',lib,'X86ATTPlainEvexOutput.c.o']))
         merged=w/('merged-'+tag)
@@ -204,6 +213,12 @@ def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
                 rows[n].append(get('objdump','-d','--disassemble='+n,exe).split('Disassembly of section')[-1])
         save('selector-placement-'+tag,rows)
 
+    from ownership import proof as ownership
+    local_proof={kind:ownership(w/(kind+'-base'),w/(kind+'-entry'))
+                 for kind in ('api','att','intel')}
+    save('ownership',local_proof)
+    for kind,row in local_proof.items():
+        assert row["geometry"] and row["exact"],(kind,row)
     from layout_effective import effective_proof
     for name in ('api','att','intel'):
         save('effective-'+name,effective_proof(w/(name+'-base-reloc'),w/(name+'-entry-reloc')))
