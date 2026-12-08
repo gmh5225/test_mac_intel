@@ -2,13 +2,6 @@
   "base": {
     "commit": "a9c4a2e32383c1ba43724114f5ff7df57961f6bb",
     "tree": "7bcb266a62716f04f9562ef170e00a6af681bb0a",
-    "from_tree": "b18df305694c249b0ec86e3aa740d7a1725d4992",
-    "sha256": "90ec5ed5dc1b5221cfee3c35d6a1c92f7438e24248e3a46aeb4493e9e32d59c6"
-  },
-  "entry": {
-    "commit": "2127b69aa086f0daa0c55d8ddbb2b888eb5093d4",
-    "tree": "e0618983dc6222dbfbff187b70c38f1788177ebe",
-    "from_tree": "7bcb266a62716f04f9562ef170e00a6af681bb0a",
-    "sha256": "abddb2a5afcfd0013cd1c6ce649840f6720ff0a739d6e8292b215095618226be"
+    "from_tree": "7bcb266a62716f04f9562ef170e00a6af681bb0a"
   }
 }

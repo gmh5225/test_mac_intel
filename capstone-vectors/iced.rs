@@ -78,8 +78,12 @@ pub unsafe extern "C" fn iced_run(
                 state.text.clear();
                 if state.mode & 8 != 0 { state.fast.format(&instruction, &mut state.text); } else { state.formatter.format(&instruction, &mut state.text); }
                 result.values = result.values.wrapping_add(
-                    state.text.len() as u64
-                        + state.text.as_bytes().last().copied().unwrap_or(0) as u64,
+                    if state.mode & 16 != 0 {
+                        state.text.as_bytes().first().copied().unwrap_or(0) as u64
+                    } else {
+                        state.text.len() as u64
+                            + state.text.as_bytes().last().copied().unwrap_or(0) as u64
+                    },
                 );
             }
             if (state.mode & 7) >= 2 {

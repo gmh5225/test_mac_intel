@@ -78,7 +78,7 @@ static void text_value(Result &r, const char *s) {
 }
 
 template<auto Next>
-static Result cs_span(const uint8_t *bytes,size_t count,csh handle,cs_insn *insn,uint64_t start_ip,unsigned mode) {
+static Result cs_span(const uint8_t *bytes,size_t count,csh handle,cs_insn *insn,uint64_t start_ip,unsigned mode, bool first = false) {
   Result result;
   {
     const uint8_t *cursor = bytes;
@@ -98,8 +98,12 @@ static Result cs_span(const uint8_t *bytes,size_t count,csh handle,cs_insn *insn
         throw std::runtime_error("zero instruction length");
       result.values += insn->id;
       if (mode) {
-        text_value(result, insn->mnemonic);
-        text_value(result, insn->op_str);
+        if (first)
+          result.values += static_cast<unsigned char>(insn->mnemonic[0]);
+        else {
+          text_value(result, insn->mnemonic);
+          text_value(result, insn->op_str);
+        }
       }
       if (mode == 2 || mode == 4) {
         if (mode==2) {
@@ -196,6 +200,8 @@ int main(int argc,char **argv) {
   if(cs_option(handle,CS_OPT_SYNTAX,CS_OPT_SYNTAX_INTEL)!=CS_ERR_OK) return 4;
   cs_insn *insn=cs_malloc(handle);
   if(!insn) return 5;
+  bool first = engine == "private-first";
+  if(first) engine = "private";
   if(engine!="capstone" && engine!="private") return 6;
   {
     auto run=[&](unsigned n) {
@@ -204,7 +210,7 @@ int main(int argc,char **argv) {
         Result row;
         if(engine=="capstone") row=cs_span<cs_disasm_iter>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
         else if(engine=="private" && !mode) row=batch_span<false,X86_scanNativeBatch>(bytes.data()+f.offset,f.size,handle,insn,f.ip);
-        else if(engine=="private") row=cs_span<X86_disasmIterText>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
+        else if(engine=="private") row=cs_span<X86_disasmIterText>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode,first);
         add_result(all,row,f);
       }
       return all;

@@ -82,8 +82,8 @@ int main(int argc,char **argv) {
   }
   if(!table.eof() || spans.empty()) return 3;
   unsigned bits=std::stoul(argv[6]);
-  if(engine != "iced" && engine != "fast") return 6;
-  void *iced = iced_create(bits, mode | (engine == "fast" ? 8 : 0));
+  if(engine != "iced" && engine != "fast" && engine != "fast-first") return 6;
+  void *iced = iced_create(bits, mode | (engine == "fast-first" ? 24 : engine == "fast" ? 8 : 0));
   if(!iced) return 5;
   {
     auto run=[&](unsigned n) {
