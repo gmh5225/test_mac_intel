@@ -1,0 +1,61 @@
+[
+  {
+    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_amd64.deb",
+    "package_sha256": "1299ab6f9389a288eb2f5f3dd222c26cc777b9a2d5ecb6ee4cbd340cebcdada2",
+    "kind": "deb",
+    "name": "amd64-ls",
+    "arch": "amd64",
+    "command": "ls",
+    "use": "train"
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_amd64.deb",
+    "package_sha256": "1299ab6f9389a288eb2f5f3dd222c26cc777b9a2d5ecb6ee4cbd340cebcdada2",
+    "kind": "deb",
+    "name": "amd64-sort",
+    "arch": "amd64",
+    "command": "sort",
+    "use": "train"
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_i386.deb",
+    "package_sha256": "2413c33e0aea7167793062d6c07c5114b903c0b47d9df827764ff67b2cec7149",
+    "kind": "deb",
+    "name": "i386-ls",
+    "arch": "i386",
+    "command": "ls",
+    "use": "train"
+  },
+  {
+    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_i386.deb",
+    "package_sha256": "2413c33e0aea7167793062d6c07c5114b903c0b47d9df827764ff67b2cec7149",
+    "kind": "deb",
+    "name": "i386-sort",
+    "arch": "i386",
+    "command": "sort",
+    "use": "train"
+  },
+  {
+    "name": "libzstd1-i386",
+    "selector": 32,
+    "url": "https://deb.debian.org/debian/pool/main/libz/libzstd/libzstd1_1.5.7+dfsg-1_i386.deb",
+    "package_sha256": "305f0ab5f16552c44906b3f3f6e9ad3eb33f6f857c3347fdf3bd987abd6989a9",
+    "kind": "deb",
+    "member": "usr/lib/i386-linux-gnu/libzstd.so.1.5.7",
+    "text_sha256": "f0d263fc2b0ce95aaefaca4dbd601d653f6790adbaed8df8d02325231c4acb06",
+    "binary_sha256": "11e071b1b7358d5593bdc5b6ffbbd2f038b792fcaca30ca85019030fef5278fc",
+    "text_bytes": 716484,
+    "arch": "i386",
+    "use": "train"
+  },
+  {
+    "name": "libzstd1-amd64",
+    "selector": 32,
+    "url": "https://deb.debian.org/debian/pool/main/libz/libzstd/libzstd1_1.5.7+dfsg-1_amd64.deb",
+    "package_sha256": "2f6a2aeacfc925eba8b00ac9139bc4bfccf8cacb09eb93de067074b26948eef9",
+    "kind": "deb",
+    "member": "usr/lib/x86_64-linux-gnu/libzstd.so.1.5.7",
+    "arch": "amd64",
+    "use": "train"
+  }
+]
