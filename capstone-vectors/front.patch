@@ -1,0 +1,95 @@
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 8489d822ad5adad59a1e55c03683281da0eeaa4c..5495721bff10d06e89cda854ae9242fbf0a47762 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -11990,6 +11990,29 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+ 	return insn_ops[i].access;
+ }
+ 
++#ifdef CAPSTONE_X86_MAPPING_EXTENT
++/* Test the first slots only when they were appended. Keep the
++ * unsigned register comparison and the order of all public stores. */
++static inline __attribute__((always_inline)) bool
++hasRegisterAccess(uint16_t *list, uint8_t count, unsigned reg)
++{
++	if (!count)
++		return false;
++	if (list[0] == reg)
++		return true;
++	if (count == 1)
++		return false;
++	if (list[1] == reg)
++		return true;
++	return count > 2 && arr_exist_inline(list + 2, count - 2, reg);
++}
++#define X86_HAS_REGISTER_ACCESS hasRegisterAccess
++#else
++#define X86_HAS_REGISTER_ACCESS arr_exist_inline
++#endif
++#ifdef CAPSTONE_X86_MAPPING_EXTENT
++__attribute__((section(".cs_x86_ordered_access_text")))
++#endif
+ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		    uint8_t *regs_read_count, cs_regs regs_write,
+ 		    uint8_t *regs_write_count)
+@@ -12019,12 +12042,12 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		switch ((int)op->type) {
+ 		case X86_OP_REG:
+ 			if ((op->access & CS_AC_READ) &&
+-			    !arr_exist_inline(regs_read, read_count, op->reg)) {
++			    !X86_HAS_REGISTER_ACCESS(regs_read, read_count, op->reg)) {
+ 				regs_read[read_count] = op->reg;
+ 				read_count++;
+ 			}
+ 			if ((op->access & CS_AC_WRITE) &&
+-			    !arr_exist_inline(regs_write, write_count,
++			    !X86_HAS_REGISTER_ACCESS(regs_write, write_count,
+ 					      op->reg)) {
+ 				regs_write[write_count] = op->reg;
+ 				write_count++;
+@@ -12037,13 +12060,13 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 				read_count++;
+ 			}
+ 			if ((op->mem.base != X86_REG_INVALID) &&
+-			    !arr_exist_inline(regs_read, read_count,
++			    !X86_HAS_REGISTER_ACCESS(regs_read, read_count,
+ 					      op->mem.base)) {
+ 				regs_read[read_count] = op->mem.base;
+ 				read_count++;
+ 			}
+ 			if ((op->mem.index != X86_REG_INVALID) &&
+-			    !arr_exist_inline(regs_read, read_count,
++			    !X86_HAS_REGISTER_ACCESS(regs_read, read_count,
+ 					      op->mem.index)) {
+ 				regs_read[read_count] = op->mem.index;
+ 				read_count++;
+@@ -12056,6 +12079,7 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 	*regs_read_count = read_count;
+ 	*regs_write_count = write_count;
+ }
++#undef X86_HAS_REGISTER_ACCESS
+ #endif
+ 
+ // Generated from X86ImmSize.inc for the full and reduced instruction enums.
+@@ -12892,6 +12916,6 @@ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
+ #if defined(CAPSTONE_X86_MAPPING_EXTENT)
+ __attribute__((naked, used, aligned(1))) static void X86_mapping_extent(void)
+ {
+-	__asm__(".fill 48, 1, 0x90");
++	__asm__(".fill 768, 1, 0x90");
+ }
+ #endif
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index fd0b4a49d84835a0b8af0e169450a30cf9070c4c..c11a8152f54ed6fd2cca6438e11a88be574545d9 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -282,5 +282,9 @@ SECTIONS
+     *(.cs_x86_i386_movaps_text)
+     *(.cs_x86_i386_movaps_rodata)
+   }
++  .cs_x86_ordered_access :
++  {
++    *(.cs_x86_ordered_access_text)
++  }
+ }
+ INSERT AFTER .bss;
