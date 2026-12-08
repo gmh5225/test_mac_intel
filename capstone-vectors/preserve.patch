@@ -1,0 +1,72 @@
+diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
+index e5b9f423eea2149a49d8527294455193966493a8..8cc8882dc4285dac1138abc4b7e0b98c1c8d8c3b 100644
+--- a/arch/X86/X86Intel32SseOutput.h
++++ b/arch/X86/X86Intel32SseOutput.h
+@@ -11,11 +11,14 @@ struct X86LegacyVectorRow32 {
+ 	bool immediate, store;
+ };
+ 
++static CS_PRESERVE_MOST __attribute__((noinline, minsize, section(".cs_x86_intel32_vector_text")))
++void writeIntel32HexByte(char *out, uint8_t value);
++
+ static inline __attribute__((always_inline)) bool
+ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
+ 				 uint16_t *length, unsigned header, unsigned plan,
+ 				 const struct X86LegacyVectorRow32 rows[][2], bool vex,
+-				 unsigned bank)
++				 unsigned bank, bool short_hex)
+ {
+ 	const unsigned opcode = code[header - 2];
+ 	if (!plan)
+@@ -91,7 +94,10 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ 	}
+ 	if (row->immediate) {
+ 		memcpy(out, ", ", 2);
+-		writeUnsignedImmediate(out + 2, immediate);
++		if (short_hex && immediate > HEX_THRESHOLD)
++			writeIntel32HexByte(out + 2, immediate);
++		else
++			writeUnsignedImmediate(out + 2, immediate);
+ 	}
+ 
+ 	if (insn->detail) {
+@@ -158,7 +164,7 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
+ 			  const struct X86LegacyVectorRow32 rows[][2], bool vex)
+ {
+ 	return writeLegacy32VectorRecordForBank(code, size, insn, length, header, plan,
+-						rows, vex, X86_REG_XMM0);
++						rows, vex, X86_REG_XMM0, false);
+ }
+ 
+ #define X86_INTEL32_VECTOR_ROWS __attribute__((section(".cs_x86_intel32_vector_rodata")))
+@@ -235,7 +241,7 @@ writeIntel32MMX(const uint8_t *code, size_t size, cs_insn *insn, uint16_t *lengt
+ 		unsigned plan)
+ {
+ 	return writeLegacy32VectorRecordForBank(code, size, insn, length, 3, plan,
+-						intel32_mmx_rows, false, X86_REG_MM0);
++						intel32_mmx_rows, false, X86_REG_MM0, false);
+ }
+ 
+ #define X86_INTEL32_WORD_SHUFFLE_ROWS __attribute__((section(".cs_x86_intel32_word_shuffle_rodata")))
+@@ -309,7 +315,20 @@ static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
+ 		__attribute__((musttail)) return writeIntel32LegacyMiss(
+ 			code, size, insn, length, lead);
+ 	}
+-	return writeLegacy32VectorRecord(code, size, insn, length, header, plan, rows, false);
++	return writeLegacy32VectorRecordForBank(code, size, insn, length, header,
++					plan, rows, false, X86_REG_XMM0, true);
++}
++
++/* The primary SSE reader already selected a byte above HEX_THRESHOLD. */
++static void writeIntel32HexByte(char *out, uint8_t value)
++{
++	static const char digits[] = "0123456789abcdef";
++	memcpy(out, "0x", 2);
++	out += 2;
++	const unsigned high = value >> 4;
++	if (high)
++		*out++ = digits[high];
++	*out = digits[value & 15];
+ }
+ 
+ #endif
