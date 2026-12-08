@@ -1,0 +1,113 @@
+diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
+index d59f2789b4bd296f062869690f46d08b3187593e..1c465d7977cf2fd0ec33f29ff5f14353d5ac4dd8 100644
+--- a/arch/X86/X86Intel32SseOutput.h
++++ b/arch/X86/X86Intel32SseOutput.h
+@@ -11,6 +11,35 @@ struct X86LegacyVectorRow32 {
+ 	bool immediate, store;
+ };
+ 
++#ifdef X86_I386_SSE_DIRECT_TEXT
++static inline __attribute__((always_inline)) char *
++writeLegacy32Memory(char *out, unsigned bytes, bool absolute,
++                    const struct X86SimpleRegister *base,
++                    const struct X86SimpleRegister *index, unsigned scale,
++                    int32_t disp, bool primary)
++{
++	if (bytes == 16) {
++		memcpy(out, "xmmword ptr [", 13);
++		out += 13;
++	} else {
++		memcpy(out, bytes == 8 ? "qword ptr [" : "dword ptr [", 11);
++		out += 11;
++	}
++	if (absolute) {
++		out = writeUnsignedImmediate(out, (uint32_t)disp);
++	} else {
++		memcpy(out, base->name, sizeof(base->name));
++		out += base->length;
++		if (index)
++			out = X86_writeScaledIndex(out, index, scale);
++		out = primary ? X86_writePaddedDisplacement(out, disp) :
++				X86_writeDisplacement(out, disp);
++	}
++	*out++ = ']';
++	return out;
++}
++#endif
++
+ static inline __attribute__((always_inline)) bool
+ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
+ 				 uint16_t *length, unsigned header, unsigned plan,
+@@ -81,6 +110,23 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ 		memcpy(out + sizeof(first), &last, sizeof(last));
+ 		out += sizeof(first) + sizeof(last);
+ 		memset(out, 0, sizeof(insn->op_str) - sizeof(first) - sizeof(last));
++#ifdef X86_I386_SSE_DIRECT_TEXT
++	} else if (primary) {
++		memset(out, 0, sizeof(insn->op_str));
++		const uint32_t reg = UINT32_C(0x306d6d78) | ((uint32_t)field << 24);
++		if (!row->store) {
++			memcpy(out, &reg, sizeof(reg));
++			memcpy(out + sizeof(reg), ", ", 2);
++			out += sizeof(reg) + 2;
++		}
++		out = writeLegacy32Memory(out, row->sizes[memory_operand], absolute,
++					  base, index, scale, disp, true);
++		if (row->store) {
++			memcpy(out, ", ", 2);
++			memcpy(out + 2, &reg, sizeof(reg));
++			out += 2 + sizeof(reg);
++		}
++#endif
+ 	} else {
+ 		memset(out, 0, sizeof(insn->op_str));
+ 		for (unsigned i = 0; i < 2; ++i) {
+@@ -157,6 +203,36 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ 			imm->size = row->sizes[immediate_operand];
+ 			imm->access = (cs_ac_type)row->access[immediate_operand];
+ 		}
++#ifdef X86_I386_SSE_DIRECT_DETAIL
++		if (primary) {
++			cs_x86_op *operands = x86->operands;
++			operands[0].size = row->sizes[0];
++			operands[1].size = row->sizes[1];
++			operands[0].access = (cs_ac_type)row->access[0];
++			operands[1].access = (cs_ac_type)row->access[1];
++			if (memory) {
++				cs_x86_op *mem = &operands[memory_operand];
++				cs_x86_op *reg = &operands[memory_operand ^ 1];
++				reg->type = X86_OP_REG;
++				reg->reg = (x86_reg)(X86_REG_XMM0 + field);
++				mem->type = X86_OP_MEM;
++				mem->mem.base = absolute ? X86_REG_INVALID : (x86_reg)base->reg;
++				mem->mem.index = index ? (x86_reg)index->reg : X86_REG_INVALID;
++				mem->mem.scale = 1u << scale;
++				mem->mem.disp = x86->disp = disp;
++				if (sib) {
++					x86->sib = (uint8_t)address;
++					x86->sib_base = mem->mem.base;
++					x86->sib_index = mem->mem.index;
++					x86->sib_scale = (int8_t)mem->mem.scale;
++				}
++			} else {
++				operands[0].type = operands[1].type = X86_OP_REG;
++				operands[0].reg = (x86_reg)(X86_REG_XMM0 + regs[0]);
++				operands[1].reg = (x86_reg)(X86_REG_XMM0 + regs[1]);
++			}
++		} else
++#endif
+ 		for (unsigned i = 0; i < 2; ++i) {
+ 			const unsigned pos = i + first_register;
+ 			cs_x86_op *op = &x86->operands[pos];
+diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
+index 62ec5a6076882b7755e44749650744992afd03a8..a0fadc7fab9edc3222ab348086291d05c23e24fe 100644
+--- a/arch/X86/X86Intel32VectorOutput.c
++++ b/arch/X86/X86Intel32VectorOutput.c
+@@ -15,6 +15,7 @@
+ #include "X86GenSimpleOutput.inc"
+ #include "X86VectorRegisterWriter.h"
+ #include "X86UnsignedImmediate.h"
++#define X86_I386_SSE_DIRECT_DETAIL
+ #include "X86Intel32SseOutput.h"
+ #include "X86GenVex32MemoryOutput.inc"
+ static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
