@@ -1,110 +1,109 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 08d0c12f9ba028517edfb535550bb51412a6bf75..241bed65eda5fa5905aa24ffc2f8a52ff939379b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1469,8 +1469,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_EVEX_INT_BROADCAST>")
+             set_property(SOURCE arch/X86/X86EvexMemoryOutput.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_EVEX_FMA_MEMORY;X86_AMD64_PACKED_HEX;X86_AMD64_OUTLINE_PACKED_HEX>")
+-            set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+-                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_FINAL_SCALAR_MISS>")
++            set_property(SOURCE arch/X86/X86VectorFallback64.c arch/X86/X86PlainEvexOutput.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_FINAL_SCALAR_MISS>")
+             set_property(SOURCE arch/X86/X86RegisterFallback32.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_INTEL32_VECTOR_MISS>")
+             target_link_options(capstone_static INTERFACE
+diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
+index 499d776699a1b97bfc1412b944b9c06cb10d0ca4..569d07c14b3a1e8fee88311d97ced812be570aac 100644
+--- a/arch/X86/X86Intel64ScalarMiss.c
++++ b/arch/X86/X86Intel64ScalarMiss.c
+@@ -273,6 +273,9 @@ writeMixedEvexRegisters(cs_struct *handle, const uint8_t *code, size_t size,
+ static bool writeLatePackedOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 				     cs_insn *insn, uint16_t *length);
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
++CAPSTONE_INTERNAL bool X86_writeEvexGetExpSae(cs_struct *handle, const uint8_t *code,
++					     cs_insn *insn, uint16_t *length);
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ static bool writeEvexCompareRegisters(cs_struct *handle, const uint8_t *code,
+ 				       cs_insn *insn, uint16_t *length);
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
+@@ -299,11 +302,11 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 				return true;
+ 			if (size >= 6 && code[5] >= 0xc0) {
+ 				const unsigned map = code[1] & 15, op = code[4];
+-				const bool test = map == 2 && (op & 0xfe) == 0x26;
++				const bool pair = map == 2 && ((op & 0xfe) == 0x26 || op == 0x42);
+ 				const bool logical = map == 1 && (code[3] & 7) &&
+ 					(op & 0xcb) == 0xcb &&
+ 					((op & 0x30) == 0x10 || (op & 0x30) == 0x20);
+-				if ((test || logical) &&
++				if ((pair || logical) &&
+ 				    writeLatePackedOutput(handle, code, size, insn, length))
+ 					return true;
+ 			}
+@@ -814,6 +817,8 @@ writeLatePackedOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 	if (code[0] == 0x62) {
+ 		if (code[5] < 0xc0)
+ 			return writeEvexInsertMemory(handle, code, size, insn, length);
++		if (code[4] == 0x42)
++			return X86_writeEvexGetExpSae(handle, code, insn, length);
+ 		return writeEvexMaskRegisters(handle, code, insn, length);
+ 	}
+ 	if ((code[0] & 0xfe) == 0xc4)
+diff --git a/arch/X86/X86PlainEvexOutput.c b/arch/X86/X86PlainEvexOutput.c
+index 5761cfd2a126b668ec79dea63e1a9199550d9541..72eadb7233a7726ca69b14eb7e43f77a4cc7435b 100644
+--- a/arch/X86/X86PlainEvexOutput.c
++++ b/arch/X86/X86PlainEvexOutput.c
+@@ -19,6 +19,38 @@
+ #include "X86PlainEvexRegisterImpl.h"
+ #undef X86_PLAIN_EVEX_UNSUPPORTED
+ 
++#ifdef X86_AMD64_FINAL_SCALAR_MISS
++/* The Intel fallback admitted EVEX map 0F38, opcode 42, a register
++ * ModR/M and six bytes. SAE fixes the vector width at 512 bits. */
++CAPSTONE_INTERNAL __attribute__((section(".cs_x86_amd64_sae_pair"))) bool
++X86_writeEvexGetExpSae(cs_struct *handle, const uint8_t *code,
++		      cs_insn *insn, uint16_t *length)
++{
++	const unsigned flags = code[2];
++	if ((flags & 0x7f) != 0x7d || (code[3] & 0x9f) != 0x18 ||
++	    X86_OUTPUT_UNSUPPORTED(handle, false))
++		return false;
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
++	const unsigned w = flags >> 7;
++	const unsigned prefix = plain_evex_opcodes[1][0x42];
++	/* The ordinary ZMM register pair carries the same operand effects. */
++	const unsigned index = plain_evex_prefixes[prefix][w * 12 + 5];
++	const struct VectorOutputRow *row = &plain_evex_rows[index - 1].instruction;
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
++	const unsigned regs[] = {
++		((code[5] >> 3) & 7) | ((rxb & 4) << 1) | (~(unsigned)code[1] & 16),
++		(code[5] & 7) | ((rxb & 3) << 3),
++	};
++	writeVectorRegisters(code, insn, length, row, 4, 2,
++			     0x40 | (w << 3) | rxb, 2, regs, 2);
++	const unsigned end = 10 + (regs[0] >= 10) + (regs[1] >= 10);
++	memcpy(insn->op_str + end, ", {sae}", sizeof(", {sae}"));
++	if (insn->detail)
++		insn->detail->x86.avx_sae = true;
++	return true;
++}
++#endif
 +
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ #include "X86GenEvexRipMemory.inc"
+ 
+ /* The caller supplies ten readable bytes with an EVEX RIP-relative ModR/M. */
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 660debdeab81a24162b83735a656f1785eb9df6e..5351fd2b425521062cd34a8987db40c42a853aae 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -263,5 +263,9 @@ SECTIONS
+   {
+     *(.cs_x86_amd64_simd_miss_rodata)
+   }
++  .cs_x86_amd64_sae_pair :
++  {
++    *(.cs_x86_amd64_sae_pair)
++  }
+ }
+ INSERT AFTER .bss;
