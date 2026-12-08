@@ -1,82 +1,73 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e565d13fcde7ee779fc49256900b60803446fee0..635ce7b91d8cf943adeb200809988f8d99651c01 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1140,6 +1140,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-    AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-     target_compile_definitions(capstone_build_settings INTERFACE
-         "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
-+    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+        set(capstone_public_text_iter ON)
-+        target_compile_definitions(capstone_build_settings INTERFACE
-+            "$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_TEXT_ITER>")
-+    endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
-@@ -1190,14 +1195,14 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-     add_library(capstone_x86_native OBJECT arch/X86/X86MemoryFallback32.c arch/X86/X86BatchScan.c arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
-     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
-     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
--    if(capstone_enabled_architectures STREQUAL "X86" OR
-+    if(capstone_enabled_architectures STREQUAL "X86" OR capstone_public_text_iter OR
-        (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_C_COMPILER_ID MATCHES "Clang"
-         AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
-         AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE))
-         if(capstone_enabled_architectures STREQUAL "X86")
-             target_sources(capstone_x86_native PRIVATE arch/X86/X86PublicOutput.c)
--        else()
-+        elseif(NOT capstone_public_text_iter)
-             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
-         endif()
-         set(capstone_x86_objects
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cbfaf3eabbe335000dee47ee478ad4fc96..5afd8997f091fcddcdc10c06f8dac9798122d566 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3800,6 +3800,11 @@ X86_DECODE_ALIGN
- bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
- 				 uint64_t *address, cs_insn *insn)
- {
-+#ifdef CS_HAS_X86_TEXT_ITER
-+	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
-+	if (handle && use_native_x86_text(handle))
-+		return X86_disasmIterText(ud, code, size, address, insn);
-+#endif
- 	return cs_disasm_iter_core(ud, code, size, address, insn);
- }
- 
-diff --git a/cs_priv.h b/cs_priv.h
-index 19ecedbafdb6e15760d9e149631381df98f5e5fb..04d51b5f962a3e0c589c1bc06b6e347654fab6c8 100644
---- a/cs_priv.h
-+++ b/cs_priv.h
-@@ -108,6 +108,13 @@ typedef struct insn_map {
- #endif
- } insn_map;
- 
-+#if defined(CAPSTONE_X86_PUBLIC_TEXT_ITER) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(CAPSTONE_DIET) && \
-+	!defined(CAPSTONE_X86_REDUCE)
-+#define CS_HAS_X86_TEXT_ITER
-+#endif
-+
- struct cs_struct {
- 	cs_arch arch;
- 	cs_mode mode;
-@@ -157,6 +164,14 @@ struct cs_struct {
- #endif
- };
- 
-+#ifdef CS_HAS_X86_TEXT_ITER
-+static inline bool use_native_x86_text(const cs_struct *handle)
+diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
+index 62ec5a6076882b7755e44749650744992afd03a8..ae794a1309041cb1771c8340ca8298f3e803b7b9 100644
+--- a/arch/X86/X86Intel32VectorOutput.c
++++ b/arch/X86/X86Intel32VectorOutput.c
+@@ -20,6 +20,30 @@
+ static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
+                                     uint16_t *length);
+ #define X86_VEX32_INDEXED_OUTPUT
++/* The indexed VEX2 reader has already consumed the complete absolute
++ * displacement. Store the hexadecimal digits directly in the cleared text. */
++static inline __attribute__((always_inline)) char *
++writeVex32Absolute(char *out, uint32_t value)
 +{
-+	return handle->arch == CS_ARCH_X86 && !handle->no_text && !handle->skipdata &&
-+	       (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64);
++	if (value <= HEX_THRESHOLD) {
++		*out = (char)('0' + value);
++		return out + 1;
++	}
++	const __m128i bytes = _mm_cvtsi32_si128((int)__builtin_bswap32(value));
++	const __m128i nibbles = _mm_and_si128(
++		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
++		_mm_set1_epi8(15));
++	const __m128i letters = _mm_cmpgt_epi8(nibbles, _mm_set1_epi8(9));
++	const __m128i ascii = _mm_add_epi8(
++		_mm_add_epi8(nibbles, _mm_set1_epi8('0')),
++		_mm_and_si128(letters, _mm_set1_epi8('a' - '0' - 10)));
++	const unsigned leading = CountLeadingZeros_32(value) / 4;
++	const uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii) >> (leading * 8);
++	memcpy(out, "0x", 2);
++	memcpy(out + 2, &digits, sizeof(digits));
++	return out + 10 - leading;
 +}
-+#endif
 +
- #define MAX_ARCH CS_ARCH_MAX
- 
- // Returns a bool (0 or 1) whether big endian is enabled for a mode
+ #define X86_VEX32_MEMORY_WRITE writeVex32IndexedMemory
+ #include "X86Vex32MemoryOutput.h"
+ #undef X86_VEX32_MEMORY_WRITE
+diff --git a/arch/X86/X86Vex32MemoryOutput.h b/arch/X86/X86Vex32MemoryOutput.h
+index 672d3bf0a9490d117633bfa6b019d28ce2cc9990..0b904473630f11250455521e1f5f38702d8686a0 100644
+--- a/arch/X86/X86Vex32MemoryOutput.h
++++ b/arch/X86/X86Vex32MemoryOutput.h
+@@ -68,7 +68,14 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)length;
+ #ifdef X86_VEX32_INDEXED_OUTPUT
+-	memcpy(insn->bytes, code, length);
++	memcpy(insn->bytes, code, 4);
++	if (sib)
++		insn->bytes[4] = (uint8_t)address;
++	if (disp_size == 4)
++		memcpy(insn->bytes + offset, &disp, 4);
++	else if (disp_size)
++		insn->bytes[offset] = (uint8_t)disp;
++
+ #else
+ 	memcpy(insn->bytes, code, 4);
+ 	if (disp_size == 4)
+@@ -95,7 +102,7 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
+ 	out += 13;
+ #ifdef X86_VEX32_INDEXED_OUTPUT
+ 	if (absolute) {
+-		out = writeUnsignedImmediate(out, (uint32_t)disp);
++		out = writeVex32Absolute(out, (uint32_t)disp);
+ 	} else {
+ #endif
+ 		memcpy(out, base->name, sizeof(base->name));
+@@ -104,7 +111,7 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
+ 		if (index)
+ 			out = X86_writeScaledIndex(out, index, scale);
+ #endif
+-		out = X86_writeDisplacement(out, disp);
++		out = X86_writePaddedDisplacement(out, disp);
+ #ifdef X86_VEX32_INDEXED_OUTPUT
+ 	}
+ #endif
