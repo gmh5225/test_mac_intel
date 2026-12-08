@@ -1,110 +1,134 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
+index fab853ef257884a9e78c7d8733de5a0773093175..2c9ab29cfc14fab2083c45a2e2648516f333fb2a 100644
+--- a/arch/X86/X86Intel64ScalarMiss.c
++++ b/arch/X86/X86Intel64ScalarMiss.c
+@@ -104,7 +104,9 @@ X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
+ #pragma clang section text = ".cs_x86_scalar64_register_miss_text" rodata = ".cs_x86_scalar64_register_miss_rodata"
+ 
+-#include "X86VectorRegisterWriter.h"
++#define X86_MIXED_EVEX_REGISTER_WIDTHS
++#include "X86VectorRegisterOutput.h"
++#undef X86_MIXED_EVEX_REGISTER_WIDTHS
+ 
+ static inline __attribute__((always_inline)) void
+ writeDirectRegisterDetail64(cs_detail *detail, const struct X86SimpleOutput *row,
+@@ -220,6 +222,49 @@ static inline __attribute__((always_inline)) bool writeXmmGprRegister64(const ui
+ 	return true;
+ }
+ 
++/* Read the plain register EVEX forms that have different operand widths.
++ * The register writer uses each admitted operand width for text and detail. */
++static inline __attribute__((always_inline)) bool
++writeMixedEvexRegisters(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *length)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
++	if (size < 6 || code[5] < 0xc0 || (code[3] & 0x97))
++		return false;
++	const unsigned ll = code[3] >> 5;
++	if (!ll || ll == 3)
++		return false;
++	const unsigned key = ((code[1] & 15) << 8) | code[4], flags = code[2];
++	const bool narrow = key == 0x235 && flags == 0x7e && (code[3] & 8);
++	const bool insert = (key == 0x338 || (key == 0x33a && ll == 2)) &&
++			    size >= 7 && (flags & 0x87) == 0x85;
++	if ((!narrow && !insert) || X86_OUTPUT_UNSUPPORTED(handle, false))
++		return false;
++
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
++	const unsigned reg = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
++			     (~(unsigned)code[1] & 16);
++	const unsigned rm = (code[5] & 7) | ((rxb & 3) << 3);
++	if (narrow) {
++		const unsigned regs[] = { rm, reg };
++		static const struct VectorOutputRow row = {
++			X86_INS_VPMOVQD, "vpmovqd", 0, { 0 }, { CS_AC_WRITE, CS_AC_READ }, 0
++		};
++		return writeVectorRegisterWidths(code, insn, length, &row,
++						 4, ll, 0x40 | rxb, ll - 1, regs, 2, ll);
 +	}
-+	return writeVectorRegister(out, 0, number);
++	const unsigned src = ((~flags >> 3) & 15) | ((~code[3] & 8) << 1);
++	const unsigned regs[] = { reg, src, rm };
++	const unsigned larger = key == 0x33a;
++	static const struct VectorOutputRow insertions[] = {
++		{ X86_INS_VINSERTI64X2, "vinserti64x2", 0, { 0 },
++		  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ }, 1 },
++		{ X86_INS_VINSERTI64X4, "vinserti64x4", 0, { 0 },
++		  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ }, 1 },
++	};
++	return writeVectorRegisterWidths(code, insn, length, &insertions[larger],
++					 4, ll, 0x48 | rxb, ll, regs, 3, larger);
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
+ static CS_PRESERVE_MOST __attribute__((noinline)) bool
+ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *length, cs_record_request request)
+@@ -227,6 +272,8 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 	if (!request && size >= 2 && handle->mode == CS_MODE_64 &&
+ 	    (!insn->detail || (handle->detail_opt & CS_OPT_ON))) {
+ 		const unsigned lead = code[0];
++		if (lead == 0x62 && writeMixedEvexRegisters(handle, code, size, insn, length))
++			return true;
+ 		const bool has_rex = (lead & 0xf0) == 0x40;
+ 		if (size >= 2u + has_rex && code[has_rex] == 0xff) {
+ 			const uint8_t modrm = code[1 + has_rex];
+diff --git a/arch/X86/X86VectorRegisterOutput.h b/arch/X86/X86VectorRegisterOutput.h
+index 24ef46249a1e1400431317e393c2e7ab26aa9429..734f1e255854d9938c639d256d26de9440896a1c 100644
+--- a/arch/X86/X86VectorRegisterOutput.h
++++ b/arch/X86/X86VectorRegisterOutput.h
+@@ -49,12 +49,21 @@ static inline void appendVectorImmediate(char *out, uint8_t value)
  	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
+ }
+ 
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++static inline __attribute__((always_inline)) bool
++writeVectorRegisterWidths(const uint8_t *code, cs_insn *insn,
++#else
+ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
++#endif
+ 				 uint16_t *insn_size,
+ 				 const struct VectorOutputRow *row,
+ 				 unsigned prefix, unsigned ll, unsigned rex,
+ 				 unsigned first_ll, const unsigned *regs,
+-				 unsigned reg_count)
++				 unsigned reg_count
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++				 , unsigned last_ll
++#endif
++)
+ {
+ 	const unsigned len = prefix + 2 + row->immediate;
+ 	*insn_size = insn->size = (uint16_t)len;
+@@ -85,7 +94,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	char *out = writeVectorRegister(insn->op_str, first_ll, regs[0]);
+ 	for (unsigned n = 1; n != reg_count; ++n) {
  		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
+-		out = writeVectorRegister(out + 2, ll, regs[n]);
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++		const unsigned width = n == reg_count - 1 ? last_ll : ll;
++#else
++		const unsigned width = ll;
++#endif
++		out = writeVectorRegister(out + 2, width, regs[n]);
  	}
+ #endif
+ #ifndef X86_VECTOR_REGISTER_TOKENS
+@@ -121,7 +135,12 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 		for (unsigned n = 0; n != reg_count; ++n) {
+ 			cs_x86_op *op = &x->operands[n];
+ 			op->type = X86_OP_REG;
++#ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
++			const unsigned width = n == 0 ? first_ll :
++					       n == reg_count - 1 ? last_ll : ll;
++#else
+ 			const unsigned width = n == 0 ? first_ll : ll;
++#endif
+ 			op->reg = (x86_reg)(bases[width] + regs[n]);
+ 			op->access = (cs_ac_type)row->access[n];
+ 			op->size = (uint8_t)(16 << width);
+@@ -144,4 +163,5 @@ static bool writeVectorRegisters(const uint8_t *code, cs_insn *insn,
+ 	return true;
+ }
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ #endif
