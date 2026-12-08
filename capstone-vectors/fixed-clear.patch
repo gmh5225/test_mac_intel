@@ -1,0 +1,98 @@
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index e58aea0cbfc52f8fc3cb7ec45b52592ca9c227d4..bf06809b9c3f2b9ab606d27f8349f84b315ea8ae 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -155,10 +155,25 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 	if (insn->detail) {
+ 		const uint16_t reg =
+ 			(uint16_t)((ll ? X86_REG_YMM0 : X86_REG_XMM0) + number);
++#ifdef X86_DIRECT_PACKED_MEMORY_DETAIL
++		cs_detail *detail = insn->detail;
++		__builtin_memset_inline(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++		X86_fillSimpleDetailHeader(detail, row, 0x0f, rex, mr);
++		cs_x86 *x = &detail->x86;
++		/* Packed memory rows have one register and one memory operand.
++		 * Use their final types and slots on the first write. */
++		const unsigned mem_slot = !entry->reverse, reg_slot = mem_slot ^ 1;
++		cs_x86_op *reg_op = &x->operands[reg_slot];
++		reg_op->type = X86_OP_REG;
++		reg_op->reg = (x86_reg)reg;
++		reg_op->size = row->ops[reg_slot].size;
++		reg_op->access = (cs_ac_type)row->ops[reg_slot].access;
++#else
+ 		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
+ 				      entry->reverse ? 0 : reg,
+ 				      entry->reverse ? reg : 0);
+ 		cs_x86 *x = &insn->detail->x86;
++#endif
+ 		if (vex) {
+ 			memcpy(x->opcode, code, 2);
+ 		} else {
+@@ -187,7 +202,13 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ #endif
+ 		}
+ 		x->disp = disp;
++#ifdef X86_DIRECT_PACKED_MEMORY_DETAIL
++		cs_x86_op *op = &x->operands[mem_slot];
++		op->size = row->ops[mem_slot].size;
++		op->access = (cs_ac_type)row->ops[mem_slot].access;
++#else
+ 		cs_x86_op *op = &x->operands[entry->reverse ? 0 : 1];
++#endif
+ 		op->type = X86_OP_MEM;
+ 		op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
+ #ifdef X86_LEGACY_INDEXED_MEMORY
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 6b5e133fa4a3b15a883193096aaba0eec077f72d..dbafe1d8d01f460a57a6d34a1ff0ce01717f26fa 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -276,11 +276,10 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
+ #if defined(__GNUC__)
+ __attribute__((always_inline))
+ #endif
+-static inline void X86_fillSimpleDetail(cs_detail *detail,
++static inline void X86_fillSimpleDetailHeader(cs_detail *detail,
+ 					 const struct X86SimpleOutput *row,
+ 					 uint8_t opcode, uint8_t rex,
+-					 uint8_t modrm, uint16_t first,
+-					 uint16_t second)
++					 uint8_t modrm)
+ {
+ 	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
+ 	memcpy(detail->regs_write, row->writes, sizeof(row->writes));
+@@ -298,6 +297,19 @@ static inline void X86_fillSimpleDetail(cs_detail *detail,
+ 	x86->encoding.imm_offset = row->imm_offset;
+ 	x86->encoding.imm_size = row->imm_size;
+ 	x86->op_count = row->operand_count;
++}
++
++#if defined(__GNUC__)
++__attribute__((always_inline))
++#endif
++static inline void X86_fillSimpleDetail(cs_detail *detail,
++					 const struct X86SimpleOutput *row,
++					 uint8_t opcode, uint8_t rex,
++					 uint8_t modrm, uint16_t first,
++					 uint16_t second)
++{
++	X86_fillSimpleDetailHeader(detail, row, opcode, rex, modrm);
++	cs_x86 *x86 = &detail->x86;
+ 	for (unsigned i = 0; i < x86->op_count; ++i) {
+ 		cs_x86_op *op = &x86->operands[i];
+ 		op->type = X86_OP_REG;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 3ec479aba411197f5bb2935164f2d80f678408de..7a672b27f51bbe7c5c2ec0b26dd18a8355c825f5 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -61,7 +61,11 @@ static inline bool hasCustomOutputCallbacks(const cs_struct *handle)
+ #undef X86_IMMEDIATE_WIDE
+ #undef X86_MEMORY_IMMEDIATE
+ 
++#ifdef X86_AMD64_PACKED_HEX
++#define X86_DIRECT_PACKED_MEMORY_DETAIL
++#endif
+ #include "X86PackedMemoryOutput.h"
++#undef X86_DIRECT_PACKED_MEMORY_DETAIL
+ #include "X86GenSse64RegisterOutput.inc"
+ #include "X86GenVex64PackedMemory.inc"
+ 

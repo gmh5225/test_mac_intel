@@ -1,82 +1,107 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e565d13fcde7ee779fc49256900b60803446fee0..635ce7b91d8cf943adeb200809988f8d99651c01 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1140,6 +1140,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-    AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-     target_compile_definitions(capstone_build_settings INTERFACE
-         "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
-+    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+        set(capstone_public_text_iter ON)
-+        target_compile_definitions(capstone_build_settings INTERFACE
-+            "$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_TEXT_ITER>")
-+    endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
-@@ -1190,14 +1195,14 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-     add_library(capstone_x86_native OBJECT arch/X86/X86MemoryFallback32.c arch/X86/X86BatchScan.c arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
-     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
-     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
--    if(capstone_enabled_architectures STREQUAL "X86" OR
-+    if(capstone_enabled_architectures STREQUAL "X86" OR capstone_public_text_iter OR
-        (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_C_COMPILER_ID MATCHES "Clang"
-         AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
-         AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE))
-         if(capstone_enabled_architectures STREQUAL "X86")
-             target_sources(capstone_x86_native PRIVATE arch/X86/X86PublicOutput.c)
--        else()
-+        elseif(NOT capstone_public_text_iter)
-             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
-         endif()
-         set(capstone_x86_objects
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cbfaf3eabbe335000dee47ee478ad4fc96..5afd8997f091fcddcdc10c06f8dac9798122d566 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3800,6 +3800,11 @@ X86_DECODE_ALIGN
- bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
- 				 uint64_t *address, cs_insn *insn)
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index e58aea0cbfc52f8fc3cb7ec45b52592ca9c227d4..db6ef634f237c8a0772ca7d4e3780a4df6173c14 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -155,10 +155,25 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 	if (insn->detail) {
+ 		const uint16_t reg =
+ 			(uint16_t)((ll ? X86_REG_YMM0 : X86_REG_XMM0) + number);
++#ifdef X86_DIRECT_PACKED_MEMORY_DETAIL
++		cs_detail *detail = insn->detail;
++		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++		X86_fillSimpleDetailHeader(detail, row, 0x0f, rex, mr);
++		cs_x86 *x = &detail->x86;
++		/* Packed memory rows have one register and one memory operand.
++		 * Use their final types and slots on the first write. */
++		const unsigned mem_slot = !entry->reverse, reg_slot = mem_slot ^ 1;
++		cs_x86_op *reg_op = &x->operands[reg_slot];
++		reg_op->type = X86_OP_REG;
++		reg_op->reg = (x86_reg)reg;
++		reg_op->size = row->ops[reg_slot].size;
++		reg_op->access = (cs_ac_type)row->ops[reg_slot].access;
++#else
+ 		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
+ 				      entry->reverse ? 0 : reg,
+ 				      entry->reverse ? reg : 0);
+ 		cs_x86 *x = &insn->detail->x86;
++#endif
+ 		if (vex) {
+ 			memcpy(x->opcode, code, 2);
+ 		} else {
+@@ -187,7 +202,13 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ #endif
+ 		}
+ 		x->disp = disp;
++#ifdef X86_DIRECT_PACKED_MEMORY_DETAIL
++		cs_x86_op *op = &x->operands[mem_slot];
++		op->size = row->ops[mem_slot].size;
++		op->access = (cs_ac_type)row->ops[mem_slot].access;
++#else
+ 		cs_x86_op *op = &x->operands[entry->reverse ? 0 : 1];
++#endif
+ 		op->type = X86_OP_MEM;
+ 		op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
+ #ifdef X86_LEGACY_INDEXED_MEMORY
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 6b5e133fa4a3b15a883193096aaba0eec077f72d..dbafe1d8d01f460a57a6d34a1ff0ce01717f26fa 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -276,11 +276,10 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
+ #if defined(__GNUC__)
+ __attribute__((always_inline))
+ #endif
+-static inline void X86_fillSimpleDetail(cs_detail *detail,
++static inline void X86_fillSimpleDetailHeader(cs_detail *detail,
+ 					 const struct X86SimpleOutput *row,
+ 					 uint8_t opcode, uint8_t rex,
+-					 uint8_t modrm, uint16_t first,
+-					 uint16_t second)
++					 uint8_t modrm)
  {
-+#ifdef CS_HAS_X86_TEXT_ITER
-+	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
-+	if (handle && use_native_x86_text(handle))
-+		return X86_disasmIterText(ud, code, size, address, insn);
-+#endif
- 	return cs_disasm_iter_core(ud, code, size, address, insn);
- }
- 
-diff --git a/cs_priv.h b/cs_priv.h
-index 19ecedbafdb6e15760d9e149631381df98f5e5fb..04d51b5f962a3e0c589c1bc06b6e347654fab6c8 100644
---- a/cs_priv.h
-+++ b/cs_priv.h
-@@ -108,6 +108,13 @@ typedef struct insn_map {
- #endif
- } insn_map;
- 
-+#if defined(CAPSTONE_X86_PUBLIC_TEXT_ITER) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(CAPSTONE_DIET) && \
-+	!defined(CAPSTONE_X86_REDUCE)
-+#define CS_HAS_X86_TEXT_ITER
-+#endif
-+
- struct cs_struct {
- 	cs_arch arch;
- 	cs_mode mode;
-@@ -157,6 +164,14 @@ struct cs_struct {
- #endif
- };
- 
-+#ifdef CS_HAS_X86_TEXT_ITER
-+static inline bool use_native_x86_text(const cs_struct *handle)
-+{
-+	return handle->arch == CS_ARCH_X86 && !handle->no_text && !handle->skipdata &&
-+	       (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64);
+ 	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
+ 	memcpy(detail->regs_write, row->writes, sizeof(row->writes));
+@@ -298,6 +297,19 @@ static inline void X86_fillSimpleDetail(cs_detail *detail,
+ 	x86->encoding.imm_offset = row->imm_offset;
+ 	x86->encoding.imm_size = row->imm_size;
+ 	x86->op_count = row->operand_count;
 +}
-+#endif
 +
- #define MAX_ARCH CS_ARCH_MAX
++#if defined(__GNUC__)
++__attribute__((always_inline))
++#endif
++static inline void X86_fillSimpleDetail(cs_detail *detail,
++					 const struct X86SimpleOutput *row,
++					 uint8_t opcode, uint8_t rex,
++					 uint8_t modrm, uint16_t first,
++					 uint16_t second)
++{
++	X86_fillSimpleDetailHeader(detail, row, opcode, rex, modrm);
++	cs_x86 *x86 = &detail->x86;
+ 	for (unsigned i = 0; i < x86->op_count; ++i) {
+ 		cs_x86_op *op = &x86->operands[i];
+ 		op->type = X86_OP_REG;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 3ec479aba411197f5bb2935164f2d80f678408de..ca5020df86990e546bf220cafe3edbb80001898c 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -12,7 +12,7 @@
+ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+     ".subsection 1\n"
+ #ifdef X86_AMD64_PACKED_HEX
+-    ".fill 17, 1, 0x90\n"
++    ".fill 105, 1, 0x90\n"
+ #else
+     ".fill 128, 1, 0x90\n"
+ #endif
+@@ -61,7 +61,11 @@ static inline bool hasCustomOutputCallbacks(const cs_struct *handle)
+ #undef X86_IMMEDIATE_WIDE
+ #undef X86_MEMORY_IMMEDIATE
  
- // Returns a bool (0 or 1) whether big endian is enabled for a mode
++#ifdef X86_AMD64_PACKED_HEX
++#define X86_DIRECT_PACKED_MEMORY_DETAIL
++#endif
+ #include "X86PackedMemoryOutput.h"
++#undef X86_DIRECT_PACKED_MEMORY_DETAIL
+ #include "X86GenSse64RegisterOutput.inc"
+ #include "X86GenVex64PackedMemory.inc"
+ 
