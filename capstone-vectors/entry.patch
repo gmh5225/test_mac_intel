@@ -1,100 +1,329 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
+diff --git a/arch/X86/X86ComparePredicate.inc b/arch/X86/X86ComparePredicate.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..683722c3e6152f31ac113f146d26e58e3f96a7a1
+--- /dev/null
++++ b/arch/X86/X86ComparePredicate.inc
+@@ -0,0 +1,36 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
 +
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
++/* Immediate index, public condition and assembly predicate spelling. */
++X86_COMPARE_PREDICATE(0, X86_AVX_CC_EQ, "eq")
++X86_COMPARE_PREDICATE(1, X86_AVX_CC_LT, "lt")
++X86_COMPARE_PREDICATE(2, X86_AVX_CC_LE, "le")
++X86_COMPARE_PREDICATE(3, X86_AVX_CC_UNORD, "unord")
++X86_COMPARE_PREDICATE(4, X86_AVX_CC_NEQ, "neq")
++X86_COMPARE_PREDICATE(5, X86_AVX_CC_NLT, "nlt")
++X86_COMPARE_PREDICATE(6, X86_AVX_CC_NLE, "nle")
++X86_COMPARE_PREDICATE(7, X86_AVX_CC_ORD, "ord")
++X86_COMPARE_PREDICATE(8, X86_AVX_CC_EQ_UQ, "eq_uq")
++X86_COMPARE_PREDICATE(9, X86_AVX_CC_NGE, "nge")
++X86_COMPARE_PREDICATE(0xa, X86_AVX_CC_NGT, "ngt")
++X86_COMPARE_PREDICATE(0xb, X86_AVX_CC_FALSE, "false")
++X86_COMPARE_PREDICATE(0xc, X86_AVX_CC_NEQ_OQ, "neq_oq")
++X86_COMPARE_PREDICATE(0xd, X86_AVX_CC_GE, "ge")
++X86_COMPARE_PREDICATE(0xe, X86_AVX_CC_GT, "gt")
++X86_COMPARE_PREDICATE(0xf, X86_AVX_CC_TRUE, "true")
++X86_COMPARE_PREDICATE(0x10, X86_AVX_CC_EQ_OS, "eq_os")
++X86_COMPARE_PREDICATE(0x11, X86_AVX_CC_LT_OQ, "lt_oq")
++X86_COMPARE_PREDICATE(0x12, X86_AVX_CC_LE_OQ, "le_oq")
++X86_COMPARE_PREDICATE(0x13, X86_AVX_CC_UNORD_S, "unord_s")
++X86_COMPARE_PREDICATE(0x14, X86_AVX_CC_NEQ_US, "neq_us")
++X86_COMPARE_PREDICATE(0x15, X86_AVX_CC_NLT_UQ, "nlt_uq")
++X86_COMPARE_PREDICATE(0x16, X86_AVX_CC_NLE_UQ, "nle_uq")
++X86_COMPARE_PREDICATE(0x17, X86_AVX_CC_ORD_S, "ord_s")
++X86_COMPARE_PREDICATE(0x18, X86_AVX_CC_EQ_US, "eq_us")
++X86_COMPARE_PREDICATE(0x19, X86_AVX_CC_NGE_UQ, "nge_uq")
++X86_COMPARE_PREDICATE(0x1a, X86_AVX_CC_NGT_UQ, "ngt_uq")
++X86_COMPARE_PREDICATE(0x1b, X86_AVX_CC_FALSE_OS, "false_os")
++X86_COMPARE_PREDICATE(0x1c, X86_AVX_CC_NEQ_OS, "neq_os")
++X86_COMPARE_PREDICATE(0x1d, X86_AVX_CC_GE_OQ, "ge_oq")
++X86_COMPARE_PREDICATE(0x1e, X86_AVX_CC_GT_OQ, "gt_oq")
++X86_COMPARE_PREDICATE(0x1f, X86_AVX_CC_TRUE_US, "true_us")
+diff --git a/arch/X86/X86InstPrinterCommon.c b/arch/X86/X86InstPrinterCommon.c
+index 47c14d853c29947a50e4394961326809833c1530..823f1ad5dcf2edf59d5c37ce51db9452e893853b 100644
+--- a/arch/X86/X86InstPrinterCommon.c
++++ b/arch/X86/X86InstPrinterCommon.c
+@@ -72,135 +72,14 @@ void printSSEAVXCC(MCInst *MI, unsigned Op, SStream *O)
+ 		(uint8_t)(MCOperand_getImm(MCInst_getOperand(MI, Op)) & 0x1f);
+ 	switch (Imm) {
+ 	default:
+-		break; //printf("Invalid avxcc argument!\n"); break;
+-	case 0:
+-		SStream_concat0(O, "eq");
+-		op_addAvxCC(MI, X86_AVX_CC_EQ);
+-		break;
+-	case 1:
+-		SStream_concat0(O, "lt");
+-		op_addAvxCC(MI, X86_AVX_CC_LT);
+-		break;
+-	case 2:
+-		SStream_concat0(O, "le");
+-		op_addAvxCC(MI, X86_AVX_CC_LE);
+-		break;
+-	case 3:
+-		SStream_concat0(O, "unord");
+-		op_addAvxCC(MI, X86_AVX_CC_UNORD);
+-		break;
+-	case 4:
+-		SStream_concat0(O, "neq");
+-		op_addAvxCC(MI, X86_AVX_CC_NEQ);
+-		break;
+-	case 5:
+-		SStream_concat0(O, "nlt");
+-		op_addAvxCC(MI, X86_AVX_CC_NLT);
+-		break;
+-	case 6:
+-		SStream_concat0(O, "nle");
+-		op_addAvxCC(MI, X86_AVX_CC_NLE);
+-		break;
+-	case 7:
+-		SStream_concat0(O, "ord");
+-		op_addAvxCC(MI, X86_AVX_CC_ORD);
+-		break;
+-	case 8:
+-		SStream_concat0(O, "eq_uq");
+-		op_addAvxCC(MI, X86_AVX_CC_EQ_UQ);
+-		break;
+-	case 9:
+-		SStream_concat0(O, "nge");
+-		op_addAvxCC(MI, X86_AVX_CC_NGE);
+-		break;
+-	case 0xa:
+-		SStream_concat0(O, "ngt");
+-		op_addAvxCC(MI, X86_AVX_CC_NGT);
+-		break;
+-	case 0xb:
+-		SStream_concat0(O, "false");
+-		op_addAvxCC(MI, X86_AVX_CC_FALSE);
+-		break;
+-	case 0xc:
+-		SStream_concat0(O, "neq_oq");
+-		op_addAvxCC(MI, X86_AVX_CC_NEQ_OQ);
+-		break;
+-	case 0xd:
+-		SStream_concat0(O, "ge");
+-		op_addAvxCC(MI, X86_AVX_CC_GE);
+-		break;
+-	case 0xe:
+-		SStream_concat0(O, "gt");
+-		op_addAvxCC(MI, X86_AVX_CC_GT);
+-		break;
+-	case 0xf:
+-		SStream_concat0(O, "true");
+-		op_addAvxCC(MI, X86_AVX_CC_TRUE);
+-		break;
+-	case 0x10:
+-		SStream_concat0(O, "eq_os");
+-		op_addAvxCC(MI, X86_AVX_CC_EQ_OS);
+-		break;
+-	case 0x11:
+-		SStream_concat0(O, "lt_oq");
+-		op_addAvxCC(MI, X86_AVX_CC_LT_OQ);
+-		break;
+-	case 0x12:
+-		SStream_concat0(O, "le_oq");
+-		op_addAvxCC(MI, X86_AVX_CC_LE_OQ);
+-		break;
+-	case 0x13:
+-		SStream_concat0(O, "unord_s");
+-		op_addAvxCC(MI, X86_AVX_CC_UNORD_S);
+-		break;
+-	case 0x14:
+-		SStream_concat0(O, "neq_us");
+-		op_addAvxCC(MI, X86_AVX_CC_NEQ_US);
+-		break;
+-	case 0x15:
+-		SStream_concat0(O, "nlt_uq");
+-		op_addAvxCC(MI, X86_AVX_CC_NLT_UQ);
+-		break;
+-	case 0x16:
+-		SStream_concat0(O, "nle_uq");
+-		op_addAvxCC(MI, X86_AVX_CC_NLE_UQ);
+-		break;
+-	case 0x17:
+-		SStream_concat0(O, "ord_s");
+-		op_addAvxCC(MI, X86_AVX_CC_ORD_S);
+-		break;
+-	case 0x18:
+-		SStream_concat0(O, "eq_us");
+-		op_addAvxCC(MI, X86_AVX_CC_EQ_US);
+-		break;
+-	case 0x19:
+-		SStream_concat0(O, "nge_uq");
+-		op_addAvxCC(MI, X86_AVX_CC_NGE_UQ);
+-		break;
+-	case 0x1a:
+-		SStream_concat0(O, "ngt_uq");
+-		op_addAvxCC(MI, X86_AVX_CC_NGT_UQ);
+-		break;
+-	case 0x1b:
+-		SStream_concat0(O, "false_os");
+-		op_addAvxCC(MI, X86_AVX_CC_FALSE_OS);
+-		break;
+-	case 0x1c:
+-		SStream_concat0(O, "neq_os");
+-		op_addAvxCC(MI, X86_AVX_CC_NEQ_OS);
+-		break;
+-	case 0x1d:
+-		SStream_concat0(O, "ge_oq");
+-		op_addAvxCC(MI, X86_AVX_CC_GE_OQ);
+-		break;
+-	case 0x1e:
+-		SStream_concat0(O, "gt_oq");
+-		op_addAvxCC(MI, X86_AVX_CC_GT_OQ);
+ 		break;
+-	case 0x1f:
+-		SStream_concat0(O, "true_us");
+-		op_addAvxCC(MI, X86_AVX_CC_TRUE_US);
++#define X86_COMPARE_PREDICATE(index, condition, spelling) \
++	case index: \
++		SStream_concat0(O, spelling); \
++		op_addAvxCC(MI, condition); \
+ 		break;
++#include "X86ComparePredicate.inc"
++#undef X86_COMPARE_PREDICATE
+ 	}
  
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
- #endif
+ 	// Legacy SSE aliases retain their family ID. Predicate-index arithmetic
+diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
+index 2c9ab29cfc14fab2083c45a2e2648516f333fb2a..1434763d6dbc644f0642d13928893be687db7008 100644
+--- a/arch/X86/X86Intel64ScalarMiss.c
++++ b/arch/X86/X86Intel64ScalarMiss.c
+@@ -265,6 +265,10 @@ writeMixedEvexRegisters(cs_struct *handle, const uint8_t *code, size_t size,
+ 					 4, ll, 0x48 | rxb, ll, regs, 3, larger);
+ }
  
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++static bool writeVexCompare(cs_struct *handle, const uint8_t *code, size_t size,
++			    unsigned prefix, cs_insn *insn, uint16_t *length,
++			    const struct X86SimpleRegister *address_regs);
++
+ static CS_PRESERVE_MOST __attribute__((noinline)) bool
+ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *length, cs_record_request request)
+@@ -282,6 +286,14 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 				return writeIncDecRegister64(code, insn, length,
+ 							     has_rex, modrm);
+ 		}
++		if ((lead & 0xfe) == 0xc4) {
++			const unsigned prefix = lead == 0xc5 ? 2 : 3;
++			if (size >= prefix + 2 && code[prefix] == 0xc2 &&
++			    (prefix == 2 || (code[1] & 31) == 1) &&
++			    writeVexCompare(handle, code, size, prefix, insn, length,
++					    x86_simple_registers[3]))
++				return true;
++		}
+ 		if (lead == 0x66 && size >= 4) {
+ 			const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
+ 			const unsigned end = 4 + (rex != 0);
+@@ -295,3 +307,85 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 	__attribute__((musttail)) return cs_decode_full_insn(
+ 		handle, code, size, insn, length, request);
+ }
++
++#pragma clang section text = ".cs_x86_amd64_compare_text" rodata = ".cs_x86_amd64_compare_rodata"
++#include "X86VectorMemoryOutput.h"
++
++struct VexComparePredicate {
++	struct VectorOutputRow output;
++	x86_avx_cc condition;
 +};
-+#endif
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
++#define X86_VEX_COMPARE_ROW(index, condition, spelling, suffix) \
++	[index] = { { X86_INS_VCMP, "vcmp" spelling suffix, 1, \
++		      { X86_GRP_AVX }, { CS_AC_WRITE, CS_AC_READ, CS_AC_READ }, 0 }, \
++		    condition },
 +
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
++static const struct VexComparePredicate vex_compare[2][32]
++	__attribute__((section(".cs_x86_amd64_compare_rodata"))) = {
++	{
++#define X86_COMPARE_PREDICATE(index, condition, spelling) \
++	X86_VEX_COMPARE_ROW(index, condition, spelling, "ps")
++#include "X86ComparePredicate.inc"
++#undef X86_COMPARE_PREDICATE
++	},
++	{
++#define X86_COMPARE_PREDICATE(index, condition, spelling) \
++	X86_VEX_COMPARE_ROW(index, condition, spelling, "pd")
++#include "X86ComparePredicate.inc"
++#undef X86_COMPARE_PREDICATE
++	},
++};
++#undef X86_VEX_COMPARE_ROW
++
++/* The miss dispatcher checked map 0F and the complete ModR/M header. */
++static __attribute__((noinline)) bool
++writeVexCompare(cs_struct *handle, const uint8_t *code, size_t size,
++		unsigned prefix, cs_insn *insn, uint16_t *length,
++		const struct X86SimpleRegister *address_regs)
++{
++	const unsigned flags = code[prefix - 1], mr = code[prefix + 1];
++	if ((flags & 2) || X86_OUTPUT_UNSUPPORTED(handle, false))
++		return false;
++
++	const bool short_prefix = prefix == 2;
++	const unsigned ll = (flags >> 2) & 1;
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & (short_prefix ? 4 : 7);
++	const uint8_t rex = (uint8_t)(0x40 | (short_prefix ? 0 : (flags >> 4) & 8) | rxb);
++	const unsigned regs[] = {
++		((mr >> 3) & 7) | ((rxb & 4) << 1),
++		(~flags >> 3) & 15,
++		(mr & 7) | ((rxb & 1) << 3),
++	};
++	const unsigned header = prefix + 2, mod = mr >> 6, rm = mr & 7;
++	const bool memory = mod != 3, rip = mod == 0 && rm == 5;
++	if (memory && rm == 4)
++		return false;
++	const unsigned disp_size = mod == 2 || rip ? 4 : memory ? mod : 0;
++	const unsigned immediate = header + disp_size;
++	/* A larger predicate takes the full printer's explicit imm8 form. */
++	if (size <= immediate || code[immediate] >= 32)
++		return false;
++	const struct VexComparePredicate *record =
++		&vex_compare[flags & 1][code[immediate]];
++	if (memory) {
++		static const struct X86SimpleRegister rip_reg = { X86_REG_RIP, 3, "rip" };
++		const struct X86SimpleRegister *base = rip ? &rip_reg : &address_regs[regs[2]];
++		const int32_t disp = disp_size == 4 ? X86_readDisp32(code + header) :
++				     disp_size == 1 ? (int8_t)code[header] : 0;
++		writeVectorMemory(code, insn, length, &record->output, prefix, ll,
++				  rex, regs[0], regs[1], base, disp_size, disp);
++	} else {
++		writeVectorRegisterWidths(code, insn, length, &record->output, prefix,
++					  ll, rex, ll, regs, 3, ll);
++	}
++	*length = insn->size = (uint16_t)(immediate + 1);
++	insn->bytes[immediate] = code[immediate];
++	if (insn->detail) {
++		cs_x86 *x86 = &insn->detail->x86;
++		x86->avx_cc = record->condition;
++		x86->encoding.imm_offset = (uint8_t)immediate;
++		x86->encoding.imm_size = 1;
++	}
++	return true;
++}
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index c8eded5b0cbb51326135ab28c8c9998d47729a1d..b7d2a84e89b36c187706388e8b0b1454719153e9 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -177,7 +177,7 @@ SECTIONS
+     *(.cs_x86_scalar64_miss_rodata)
+     *(.cs_x86_escaped_gpr64_rodata)
+     *libcapstone.a:X86ATT64ScalarMiss.c.o(.rodata .rodata.*)
+-    *libcapstone.a:X86Intel64ScalarMiss.c.o(.rodata .rodata.*)
++    *libcapstone.a:X86Intel64ScalarMiss.c.o(.rodata)
+     *libcapstone.a:X86NopMemory64.c.o(.rodata .rodata.*)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
+   .cs_aarch64_register_append :
+@@ -240,5 +240,11 @@ SECTIONS
    {
+     *(.cs_x86_att32_register_add)
+   }
++  .cs_x86_amd64_compare :
++  {
++    *(.cs_x86_amd64_compare_text)
++    *(.cs_x86_amd64_compare_rodata)
++    *libcapstone.a:X86Intel64ScalarMiss.c.o(.rodata.*)
++  }
+ }
+ INSERT AFTER .bss;
