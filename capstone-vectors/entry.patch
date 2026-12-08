@@ -1,110 +1,72 @@
 diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
+index 6d7d05eefbc8f429818322253f0b4e940b0a6bf1..6de5cb714e2c624d102e64ebed4f08c89dd44fa7 100644
 --- a/arch/X86/X86Intel32SseOutput.h
 +++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
+@@ -11,11 +11,26 @@ struct X86LegacyVectorRow32 {
  	bool immediate, store;
  };
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
++/* The caller has already zeroed the operand text after this byte immediate. */
++static inline void writeSse32Immediate(char *out, uint8_t value)
 +{
 +	if (value <= HEX_THRESHOLD) {
 +		*out = (char)('0' + value);
 +		return;
 +	}
++
 +	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
++	const unsigned upper = value >> 4;
++	const char lower = digits[value & 15];
++	const char text[4] = { '0', 'x', upper ? digits[upper] : lower, upper ? lower : 0 };
++	memcpy(out, text, sizeof(text));
 +}
 +
  static inline __attribute__((always_inline)) bool
  writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
  				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
+ 				 const struct X86LegacyVectorRow32 rows[][2], bool vex,
+-				 unsigned bank)
++				 unsigned bank, bool primary)
+ {
+ 	const unsigned opcode = code[header - 2];
+ 	if (!plan)
+@@ -91,7 +106,10 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
  	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
  	if (row->immediate) {
  		memcpy(out, ", ", 2);
 -		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
++		if (primary)
++			writeSse32Immediate(out + 2, immediate);
++		else
++			writeUnsignedImmediate(out + 2, immediate);
  	}
  
  	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+@@ -158,7 +176,7 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
+ 			  const struct X86LegacyVectorRow32 rows[][2], bool vex)
+ {
+ 	return writeLegacy32VectorRecordForBank(code, size, insn, length, header, plan,
+-						rows, vex, X86_REG_XMM0);
++						rows, vex, X86_REG_XMM0, false);
+ }
+ 
+ #define X86_INTEL32_VECTOR_ROWS __attribute__((section(".cs_x86_intel32_vector_rodata")))
+@@ -235,7 +253,7 @@ writeIntel32MMX(const uint8_t *code, size_t size, cs_insn *insn, uint16_t *lengt
+ 		unsigned plan)
+ {
+ 	return writeLegacy32VectorRecordForBank(code, size, insn, length, 3, plan,
+-						intel32_mmx_rows, false, X86_REG_MM0);
++						intel32_mmx_rows, false, X86_REG_MM0, false);
+ }
+ 
+ #define X86_INTEL32_WORD_SHUFFLE_ROWS __attribute__((section(".cs_x86_intel32_word_shuffle_rodata")))
+@@ -313,7 +331,8 @@ static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
+ 		__attribute__((musttail)) return X86_writeIntel32LegacyMiss(
+ 			code, size, insn, length, lead);
+ 	}
+-	return writeLegacy32VectorRecord(code, size, insn, length, header, plan, rows, false);
++	return writeLegacy32VectorRecordForBank(code, size, insn, length, header,
++						plan, rows, false, X86_REG_XMM0, true);
+ }
+ 
+ #endif
