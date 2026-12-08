@@ -1,19 +1,13 @@
 diff --git a/lib/decode/Decoder.cpp b/lib/decode/Decoder.cpp
-index b4813076d2ee2cca66267a1ae300705402de89f2..b5f8de3677cb15c1c49dff5f1753a63805bc1c4e 100644
+index b4813076d2ee2cca66267a1ae300705402de89f2..36cb293dd56bb95ee9e411f11e8bee30cc138b78 100644
 --- a/lib/decode/Decoder.cpp
 +++ b/lib/decode/Decoder.cpp
-@@ -445,9 +445,11 @@ Decoder::decodeOtherPhysical(const uint8_t *Bytes, size_t Len, va_t Addr) {
-   const uint8_t *Code = Bytes;
+@@ -446,7 +446,7 @@ Decoder::decodeOtherPhysical(const uint8_t *Bytes, size_t Len, va_t Addr) {
    size_t Remaining = Len;
    uint64_t PC = Addr;
--  const bool Decoded =
+   const bool Decoded =
 -      X86 && Text ? X86_disasmIterText(Handle, &Code, &Remaining, &PC, InsnBuf)
--                  : cs_disasm_iter(Handle, &Code, &Remaining, &PC, InsnBuf);
-+  const bool Decoded = X86 && Text
-+      ? (TargetArch == Arch::X64
-+             ? X86_disasmOneText(Handle, Bytes, Len, Addr, InsnBuf)
-+             : X86_disasmIterText(Handle, &Code, &Remaining, &PC, InsnBuf))
-+      : cs_disasm_iter(Handle, &Code, &Remaining, &PC, InsnBuf);
++      X86 && Text ? X86_disasmOneText(Handle, Bytes, Len, Addr, InsnBuf)
+                   : cs_disasm_iter(Handle, &Code, &Remaining, &PC, InsnBuf);
    return Decoded || (X86 && (decodePrefixedX86Fence(Bytes, Len, Addr) ||
                               decodeX86MpxFallback(Bytes, Len, Addr)));
- }

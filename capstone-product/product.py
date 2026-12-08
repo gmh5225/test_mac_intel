@@ -146,7 +146,7 @@ try:
             sel=c['selector']
             for mode in (range(6) if sel in (32,64) else range(3)):
                 key=c['name']+'/'+str(mode);arg=args(c,mode,1);need=sel in (32,64) and mode in (1,2,4,5)
-                v=list(map(int,get(prod,*arg).split()));q=list(map(int,get(ref,*arg,env=dict(os.environ,VERIFY_PUBLIC_TEXT=('one' if stage == 'entry' and sel == 64 else 'iter') if need else 'none')).split()))
+                v=list(map(int,get(prod,*arg).split()));q=list(map(int,get(ref,*arg,env=dict(os.environ,VERIFY_PUBLIC_TEXT=('one' if stage == 'entry' else 'iter') if need else 'none')).split()))
                 assert len(v)==len(q)==5 and v[1]>0 and v[1:]==q[1:],(stage,key,v,q)
                 rows[key]=v[1:]
         assert len(rows)==165

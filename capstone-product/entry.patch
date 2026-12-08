@@ -1,10 +1,10 @@
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index de88a07d21631f047e8ef21205a097e132f2a17f..eaee419f882289f5d7580399cb84e852707fb7e6 100644
+index 660debdeab81a24162b83735a656f1785eb9df6e..04182077ef191554171ce401146c5d1e14165563 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -259,5 +259,9 @@ SECTIONS
-     *(.cs_x86_scalar64_register_miss_text)
-     *(.cs_x86_amd64_legacy_compare_text)
+@@ -263,5 +263,9 @@ SECTIONS
+   {
+     *(.cs_x86_amd64_simd_miss_rodata)
    }
 +  .cs_x86_amd64_one :
 +  {

@@ -1,7 +1,7 @@
-name: Verify AMD64 single-record calls against the actual public iterator in NeverD
+name: Check value-cursor x86 text and independent ARM and PE32 throughput in NeverD
 on:
   push:
-    branches: [codex/neverd-source-amd64-one-record-verified]
+    branches: [codex/source-x86-value-cursor]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: e782d380932d63aea044a4f47ace3c2cb5ed5e5d
+          ref: d48e0859e21b42cee2ffcba47e193755f5a21f42
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-source-amd64-one-record-verified-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: source-x86-value-cursor-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
