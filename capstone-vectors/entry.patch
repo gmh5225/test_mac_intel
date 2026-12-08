@@ -1,110 +1,102 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86MemoryOutput.c b/arch/X86/X86MemoryOutput.c
+index 1f9f553d8b3c828c1a8f4752f6c39cd573d59955..e9dd1f80cba213c0fc9c898c554761cc05971e8b 100644
+--- a/arch/X86/X86MemoryOutput.c
++++ b/arch/X86/X86MemoryOutput.c
+@@ -24,30 +24,8 @@ __asm__(".pushsection .text,\"ax\",@progbits\n"
+ 	".fill 4, 1, 48\n"
+ 	".fill 4, 1, 39\n"
+ 	".size x86_memory_hex_masks, 16\n"
++	".fill 32, 1, 0x90\n"
+ 	".popsection");
+-/* The admitted scalar record has two header bytes, up to one REX and
+- * one SIB byte, and at most four displacement bytes. Both copy ranges
+- * stay inside the checked instruction, including at a page boundary. */
+-static inline void copyScalarMemoryBytes(uint8_t *out, const uint8_t *code,
+-					unsigned length)
+-{
+-	if (length >= 4) {
+-		uint32_t first, last;
+-		const unsigned offset = length - 4;
+-		memcpy(&first, code, sizeof(first));
+-		memcpy(&last, code + offset, sizeof(last));
+-		memcpy(out, &first, sizeof(first));
+-		memcpy(out + offset, &last, sizeof(last));
+-	} else {
+-		uint16_t first, last;
+-		const unsigned offset = length - 2;
+-		memcpy(&first, code, sizeof(first));
+-		memcpy(&last, code + offset, sizeof(last));
+-		memcpy(out, &first, sizeof(first));
+-		memcpy(out + offset, &last, sizeof(last));
+-	}
+-}
+-
+ /* Static clients can link the core object library directly. */
+ CAPSTONE_INTERNAL __attribute__((section(".cs_x86_common_displacement_text"))) char *
+ X86_writeCommonDisplacement(char *out, int32_t disp)
+@@ -56,8 +34,7 @@ X86_writeCommonDisplacement(char *out, int32_t disp)
+ }
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ #define X86_WRITE_MEMORY_DISPLACEMENT X86_writePaddedDisplacement
+-#define X86_COPY_MEMORY_BYTES(out, code, length, offset, disp_size) \
+-	copyScalarMemoryBytes(out, code, length)
++#define X86_SCALAR_MEMORY_CHECKED_COPY
+ #endif
+ #include "X86MemoryOutputImpl.h"
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index 91ce11043cbdb03b2a7edd35ce121c42e8ba7402..095c25a9e2cdeb11df910f7590a6ef6b221bf6e1 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -66,11 +66,19 @@ bool X86_writeMemoryOutput(
+ #endif
+ 		return false;
+ 
++#ifdef X86_SCALAR_MEMORY_CHECKED_COPY
++	/* Reuse the validated SIB byte for the instruction and detail records. */
++	uint8_t encoding = 0;
++#endif
+ 	unsigned base_reg = rm;
+ 	const struct X86SimpleRegister *index = NULL;
+ 	unsigned scale_bits = 0;
+ 	if (sib) {
++#ifdef X86_SCALAR_MEMORY_CHECKED_COPY
++		encoding = code[offset - 1];
++#else
+ 		const uint8_t encoding = code[offset - 1];
++#endif
+ 		const unsigned index_reg = ((rex & 2) << 2) |
+ 					   ((encoding >> 3) & 7);
+ 		base_reg = encoding & 7;
+@@ -121,7 +129,18 @@ bool X86_writeMemoryOutput(
+ 	}
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)length;
+-#ifdef X86_COPY_MEMORY_BYTES
++#ifdef X86_SCALAR_MEMORY_CHECKED_COPY
++	uint8_t *bytes = insn->bytes;
++	bytes[0] = code[0];
++	bytes[lead] = opcode;
++	bytes[lead + 1] = modrm;
++	if (sib)
++		bytes[offset - 1] = encoding;
++	if (disp_size == 4)
++		memcpy(bytes + offset, &displacement, 4);
++	else if (disp_size)
++		bytes[offset] = (uint8_t)displacement;
++#elif defined(X86_COPY_MEMORY_BYTES)
+ 	X86_COPY_MEMORY_BYTES(insn->bytes, code, length, offset, disp_size);
+ #else
+ 	memcpy(insn->bytes, code, length);
+@@ -293,7 +312,11 @@ bool X86_writeMemoryOutput(
+ 			x->encoding.disp_size = (uint8_t)disp_size;
+ 		}
+ 		if (sib) {
++#ifdef X86_SCALAR_MEMORY_CHECKED_COPY
++			x->sib = encoding;
++#else
+ 			x->sib = code[offset - 1];
++#endif
+ 			x->sib_base = mem->mem.base;
+ 			x->sib_scale = (int8_t)mem->mem.scale;
+ 			x->sib_index = mem->mem.index;
