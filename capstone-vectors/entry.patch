@@ -1,110 +1,138 @@
+diff --git a/arch/X86/X86CopyPackedEncoding.h b/arch/X86/X86CopyPackedEncoding.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..4233717fef4b709ecbb66e2a624338c2e926f7ce
+--- /dev/null
++++ b/arch/X86/X86CopyPackedEncoding.h
+@@ -0,0 +1,33 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_X86_COPY_PACKED_ENCODING_H
++#define CS_X86_COPY_PACKED_ENCODING_H
++
++/* The caller has checked the entire encoding. Two overlapping copies preserve
++ * the bytes outside the admitted record, including at an input page boundary. */
++static inline void copyPackedEncoding(uint8_t *out, const uint8_t *code,
++				      unsigned length)
++{
++	if (length >= 8) {
++		uint64_t first, last;
++		unsigned tail = length - 8;
++		memcpy(&first, code, sizeof(first));
++		memcpy(&last, code + tail, sizeof(last));
++		memcpy(out, &first, sizeof(first));
++		memcpy(out + tail, &last, sizeof(last));
++	} else if (length >= 4) {
++		uint32_t first, last;
++		unsigned tail = length - 4;
++		memcpy(&first, code, sizeof(first));
++		memcpy(&last, code + tail, sizeof(last));
++		memcpy(out, &first, sizeof(first));
++		memcpy(out + tail, &last, sizeof(last));
++	} else {
++		/* The shortest packed encoding is the three-byte SSE form. */
++		memcpy(out, code, 2);
++		out[2] = code[2];
++	}
++}
++
++#endif
 diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
+index e5b9f423eea2149a49d8527294455193966493a8..fecdb3519de3836407822bc457fc5ccac1bac473 100644
 --- a/arch/X86/X86Intel32SseOutput.h
 +++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+@@ -4,6 +4,8 @@
+ #ifndef CS_X86_INTEL32_SSE_OUTPUT_H
+ #define CS_X86_INTEL32_SSE_OUTPUT_H
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
++#include "X86CopyPackedEncoding.h"
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
+ struct X86LegacyVectorRow32 {
+ 	uint16_t id;
+ 	char mnemonic[12];
+@@ -15,7 +17,7 @@ static inline __attribute__((always_inline)) bool
  writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
  				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ 				 const struct X86LegacyVectorRow32 rows[][2], bool vex,
+-				 unsigned bank)
++				 unsigned bank, bool fixed_copy)
+ {
+ 	const unsigned opcode = code[header - 2];
+ 	if (!plan)
+@@ -50,7 +52,10 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ 
+ 	insn->id = row->id;
+ 	*length = insn->size = (uint16_t)extent;
+-	memcpy(insn->bytes, code, extent);
++	if (fixed_copy)
++		copyPackedEncoding(insn->bytes, code, extent);
++	else
++		memcpy(insn->bytes, code, extent);
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
  	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
  	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+@@ -158,7 +163,7 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
+ 			  const struct X86LegacyVectorRow32 rows[][2], bool vex)
+ {
+ 	return writeLegacy32VectorRecordForBank(code, size, insn, length, header, plan,
+-						rows, vex, X86_REG_XMM0);
++						rows, vex, X86_REG_XMM0, false);
+ }
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ #define X86_INTEL32_VECTOR_ROWS __attribute__((section(".cs_x86_intel32_vector_rodata")))
+@@ -235,7 +240,7 @@ writeIntel32MMX(const uint8_t *code, size_t size, cs_insn *insn, uint16_t *lengt
+ 		unsigned plan)
+ {
+ 	return writeLegacy32VectorRecordForBank(code, size, insn, length, 3, plan,
+-						intel32_mmx_rows, false, X86_REG_MM0);
++						intel32_mmx_rows, false, X86_REG_MM0, false);
+ }
+ 
+ #define X86_INTEL32_WORD_SHUFFLE_ROWS __attribute__((section(".cs_x86_intel32_word_shuffle_rodata")))
+@@ -309,7 +314,8 @@ static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
+ 		__attribute__((musttail)) return writeIntel32LegacyMiss(
+ 			code, size, insn, length, lead);
+ 	}
+-	return writeLegacy32VectorRecord(code, size, insn, length, header, plan, rows, false);
++	return writeLegacy32VectorRecordForBank(code, size, insn, length, header, plan,
++					       rows, false, X86_REG_XMM0, true);
+ }
+ 
+ #endif
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index e58aea0cbfc52f8fc3cb7ec45b52592ca9c227d4..72293d9670b56282df94a314a758cc4c5365d05d 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -12,31 +12,7 @@ struct X86SseRegisterOutput {
+ #ifndef X86_PACKED_MEMORY_TYPE_ONLY
+ 
+ #ifdef X86_AMD64_PACKED_HEX
+-/* The caller has checked the entire encoding. Two overlapping copies preserve
+- * the bytes outside the admitted record, including at an input page boundary. */
+-static inline void copyPackedEncoding(uint8_t *out, const uint8_t *code,
+-				      unsigned length)
+-{
+-	if (length >= 8) {
+-		uint64_t first, last;
+-		unsigned tail = length - 8;
+-		memcpy(&first, code, sizeof(first));
+-		memcpy(&last, code + tail, sizeof(last));
+-		memcpy(out, &first, sizeof(first));
+-		memcpy(out + tail, &last, sizeof(last));
+-	} else if (length >= 4) {
+-		uint32_t first, last;
+-		unsigned tail = length - 4;
+-		memcpy(&first, code, sizeof(first));
+-		memcpy(&last, code + tail, sizeof(last));
+-		memcpy(out, &first, sizeof(first));
+-		memcpy(out + tail, &last, sizeof(last));
+-	} else {
+-		/* The shortest packed encoding is the three-byte SSE form. */
+-		memcpy(out, code, 2);
+-		out[2] = code[2];
+-	}
+-}
++#include "X86CopyPackedEncoding.h"
+ #endif
+ #if defined(X86_AMD64_PACKED_VECTOR_REGISTER_NAME) && defined(X86_AMD64_PACKED_HEX)
+ #define X86_WRITE_PACKED_VECTOR_REGISTER writePackedVectorRegister
