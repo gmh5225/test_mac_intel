@@ -1,7 +1,7 @@
-name: Verify legacy indexed SSE output with full records and protected input bounds
+name: Verify all indexed AMD64 MOVUPS and MOVAPS address encodings at guarded limits
 on:
   push:
-    branches: [codex/exact-amd64-indexed-legacy-packed-output]
+    branches: [codex/exact-amd64-indexed-sse-addresses]
 permissions:
   contents: read
 jobs:
@@ -24,13 +24,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: da5847208dff826e11af75fde599db527c0f274a
+          ref: 0412a51734c94883623c9cea07d243857221f77d
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 10718716db691f1956a844c75e199305bb71b54a
+          ref: 5d2cb4e0fb0984e02b6c62488f1689e32793c340
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: exact-amd64-indexed-legacy-packed-output-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: exact-amd64-indexed-sse-addresses-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
