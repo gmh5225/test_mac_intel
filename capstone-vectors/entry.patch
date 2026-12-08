@@ -1,100 +1,191 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b6dee66e655d820221cb78d5ac61cb3ddb2cedaa..4779fa7cda2f696e06e3980214353c4f269ae82d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1272,6 +1272,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_MODRM_PLANS>")
+         set_property(SOURCE arch/X86/X86MemoryOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHORT_MEMORY_ENCODING_COPY>")
++        set_property(SOURCE arch/X86/X86Sse64Output.c arch/X86/X86VectorFallback64.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_PACKED_HEX>")
++        set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_OUTLINE_PACKED_HEX>")
+         # The i386 base-memory reader has already determined its SIB and displacement lengths.
+         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_COPY_I386_MEMORY_FIELDS>")
+diff --git a/arch/X86/X86EvexMemoryRecord.h b/arch/X86/X86EvexMemoryRecord.h
+index 21ed439e267d56f99134b4073cf6dd9887e7c5d7..70a4c6fb8903c96b90d8fe8678b2bd69107d0571 100644
+--- a/arch/X86/X86EvexMemoryRecord.h
++++ b/arch/X86/X86EvexMemoryRecord.h
+@@ -158,7 +158,11 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 	}
+ 	if (index)
+ 		out = X86_writeScaledIndex(out, index, scale_bits);
++#ifdef X86_AMD64_PACKED_HEX
++	out = X86_writePaddedDisplacement(out, displacement);
 +#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
+ 	out = X86_writeDisplacement(out, displacement);
 +#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+ 	*out++ = ']';
+ 	if (store) {
+ 		memcpy(out, ", ", 2);
+diff --git a/arch/X86/X86MemoryOutput.c b/arch/X86/X86MemoryOutput.c
+index 2cbb1b9b969c4b53f50e0718b93d96ec22ac2e67..9378c372655c7cec168e519ead98d84dfd599d97 100644
+--- a/arch/X86/X86MemoryOutput.c
++++ b/arch/X86/X86MemoryOutput.c
+@@ -10,16 +10,13 @@
+ #include "X86SimpleOutput.h"
  
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
+ #ifdef X86_SHORT_MEMORY_ENCODING_COPY
+-#include <emmintrin.h>
+-#include "../../MathExtras.h"
+-
+ /* Keep the ASCII conversion masks in the memory writer's reserved
+  * tail. Four groups supply the byte mask and ASCII offsets. */
+-extern __attribute__((visibility("hidden"))) const __m128i x86_memory_hex_masks;
+ __asm__(".pushsection .text,\"ax\",@progbits\n"
+ 	".subsection 1\n"
+ 	".p2align 4\n"
+-	".local x86_memory_hex_masks\n"
++	".globl x86_memory_hex_masks\n"
++	".hidden x86_memory_hex_masks\n"
+ 	".type x86_memory_hex_masks, @object\n"
+ 	"x86_memory_hex_masks:\n"
+ 	".fill 4, 1, 15\n"
+@@ -51,34 +48,7 @@ static inline void copyScalarMemoryBytes(uint8_t *out, const uint8_t *code,
+ 	}
+ }
  
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
+-static inline char *writeScalarMemoryDisplacement(char *out, int32_t disp)
+-{
+-	if (disp >= -128 && disp <= 127)
+-		return X86_writeDisp8(out, disp);
+-
+-	memcpy(out, disp < 0 ? " - 0x" : " + 0x", 5);
+-	out += 5;
+-	const uint32_t magnitude = disp < 0 ? 0u - (uint32_t)disp :
+-						   (uint32_t)disp;
+-	const __m128i ordered = _mm_cvtsi32_si128((int)__builtin_bswap32(magnitude));
+-	const __m128i masks = x86_memory_hex_masks;
+-	const __m128i nibbles = _mm_and_si128(
+-		_mm_unpacklo_epi8(_mm_srli_epi16(ordered, 4), ordered),
+-		_mm_shuffle_epi32(masks, _MM_SHUFFLE(0, 0, 0, 0)));
+-	const __m128i letters = _mm_cmpgt_epi8(
+-		nibbles, _mm_shuffle_epi32(masks, _MM_SHUFFLE(1, 1, 1, 1)));
+-	const __m128i ascii = _mm_add_epi8(
+-		_mm_add_epi8(nibbles, _mm_shuffle_epi32(masks, _MM_SHUFFLE(2, 2, 2, 2))),
+-		_mm_and_si128(letters, _mm_shuffle_epi32(masks, _MM_SHUFFLE(3, 3, 3, 3))));
+-	const unsigned leading = CountLeadingZeros_32(magnitude) / 4;
+-	const uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii) >> (leading * 8);
+-	/* The scalar memory writer cleared the operand buffer before appending.
+-	 * The bytes after the significant digits stay zero until the suffix. */
+-	memcpy(out, &digits, sizeof(digits));
+-	return out + 8 - leading;
+-}
+-
+-#define X86_WRITE_MEMORY_DISPLACEMENT writeScalarMemoryDisplacement
++#define X86_WRITE_MEMORY_DISPLACEMENT X86_writePaddedDisplacement
+ #define X86_COPY_MEMORY_BYTES(out, code, length, offset, disp_size) \
+ 	copyScalarMemoryBytes(out, code, length)
  #endif
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index 11021473ad767425623076c604f07240d6e604dc..e6218a86aa1b229fab8b1fe3a677bc080103f485 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -69,7 +69,11 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 		memcpy(out, base->name, base->length);
+ 		out += base->length;
+ 	}
++#ifdef X86_AMD64_PACKED_HEX
++	out = X86_writePaddedDisplacement(out, disp);
++#else
+ 	out = X86_writeDisplacement(out, disp);
++#endif
+ 	*out++ = ']';
+ 	if (entry->reverse) {
+ 		memcpy(out, ", ", 2);
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 0375098709e59683b289d62ae45516cb2acbe2ed..796e8a83d54ef89843f648331107c6f1a430300a 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -157,6 +157,45 @@ static inline char *X86_writeDisp8(char *out, int displacement)
+ 	return out;
+ }
  
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
++#if defined(X86_SHORT_MEMORY_ENCODING_COPY) || defined(X86_AMD64_PACKED_HEX)
++#include <emmintrin.h>
++#include "../../MathExtras.h"
++
++extern __attribute__((visibility("hidden"))) const __m128i x86_memory_hex_masks;
++
++/* The caller has cleared the buffer and left room for eight digits.
++ * Padding after the significant digits stays zero until the suffix is written. */
++#ifdef X86_AMD64_OUTLINE_PACKED_HEX
++static __attribute__((noinline))
++#else
++static inline
++#endif
++char *X86_writePaddedDisplacement(char *out, int32_t disp)
++{
++	if (disp >= -128 && disp <= 127)
++		return X86_writeDisp8(out, disp);
++
++	memcpy(out, disp < 0 ? " - 0x" : " + 0x", 5);
++	out += 5;
++	const uint32_t magnitude = disp < 0 ? 0u - (uint32_t)disp :
++						   (uint32_t)disp;
++	const __m128i ordered = _mm_cvtsi32_si128((int)__builtin_bswap32(magnitude));
++	const __m128i masks = x86_memory_hex_masks;
++	const __m128i nibbles = _mm_and_si128(
++		_mm_unpacklo_epi8(_mm_srli_epi16(ordered, 4), ordered),
++		_mm_shuffle_epi32(masks, _MM_SHUFFLE(0, 0, 0, 0)));
++	const __m128i letters = _mm_cmpgt_epi8(
++		nibbles, _mm_shuffle_epi32(masks, _MM_SHUFFLE(1, 1, 1, 1)));
++	const __m128i ascii = _mm_add_epi8(
++		_mm_add_epi8(nibbles, _mm_shuffle_epi32(masks, _MM_SHUFFLE(2, 2, 2, 2))),
++		_mm_and_si128(letters, _mm_shuffle_epi32(masks, _MM_SHUFFLE(3, 3, 3, 3))));
++	const unsigned leading = CountLeadingZeros_32(magnitude) / 4;
++	const uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii) >> (leading * 8);
++	memcpy(out, &digits, sizeof(digits));
++	return out + 8 - leading;
++}
 +#endif
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
+ /* The caller owns index admission, including the public EIZ/RIZ spelling. */
+ static inline char *X86_writeScaledIndex(char *out,
+ 					 const struct X86SimpleRegister *index,
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 0e6e27db5d754a3de262145c8bd09a1c3425616f..980cc15198ba74865e3b27f58ce499ca993eed0f 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -11,7 +11,11 @@
+ /* Preserve the following backend entries after compacting AMD64 dispatch. */
+ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+     ".subsection 1\n"
++#ifdef X86_AMD64_PACKED_HEX
++    ".fill 73, 1, 0x90\n"
++#else
+     ".fill 96, 1, 0x90\n"
++#endif
+     ".popsection");
+ #endif
+ #include "../../cs_priv.h"
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index bb1a38564a1fd0ae46b890aeab8d4b95e3e347f0..60b1c198ae984cd6f54a7fcba50189fadf705d72 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -7,6 +7,14 @@
+ #pragma clang section text = ".cs_x86_vector_fallback64_text" rodata = \
+ 	".cs_x86_vector_fallback64_rodata"
+ #endif
++
++#ifdef X86_AMD64_PACKED_HEX
++/* Preserve the neighboring readers after specializing the displacement writer. */
++__asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
 +	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
++	".fill 301, 1, 0x90\n"
 +	".popsection");
 +#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
+ #include "../../cs_priv.h"
+ #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+ 	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
