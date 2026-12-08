@@ -1,110 +1,92 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
+diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
+index 1dc95f96972cc07f95a3bda384a6d3990cb4f5fc..d04be97dcc3fbdfce00fa89a2cf2132bcaf6297e 100644
+--- a/arch/X86/X86Intel64ScalarMiss.c
++++ b/arch/X86/X86Intel64ScalarMiss.c
+@@ -12,7 +12,9 @@
+ 
+ #define X86_MEMORY_IMMEDIATE writeMemoryImmediate64
+ #define X86_IMMEDIATE_WIDE 1
++#define X86_AMD64_COMPARE_IMMEDIATE
+ #include "X86MemoryOutputImpl.h"
++#undef X86_AMD64_COMPARE_IMMEDIATE
+ #undef X86_IMMEDIATE_WIDE
+ #undef X86_MEMORY_IMMEDIATE
+ 
+@@ -30,6 +32,30 @@ static const struct X86SimpleOutput test64_byte_memory = {
+ 	.ops = { { 0, 1, CS_AC_READ }, { 0, 1, 0 } },
  };
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++#include "X86RegisterImmediateOutput.h"
++
++/* The caller owns the byte extent, Intel options and /7 selection. */
++static bool writeCompareImmediate64(const uint8_t *code, size_t size,
++				    cs_insn *insn, uint16_t *length,
++				    uint8_t rex, uint8_t opcode, uint8_t modrm)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
++	const unsigned lead = rex != 0;
++	const unsigned bank = lead ? 1 + ((rex >> 3) & 1) : 0;
++	const unsigned plan = x86_simple_plans[1][bank][0x38 | (opcode & 1)] >> 2;
++	const struct X86SimpleOutput *row = &x86_simple_outputs[plan];
++	if (modrm < 0xc0)
++		return writeMemoryImmediate64(code, size, insn, length, row,
++					      x86_simple_registers);
++	/* The existing main path owns CMP register, sign-extended imm8. */
++	if (opcode != 0x80)
++		return false;
++	const unsigned reg_number = ((rex & 1) << 3) | (modrm & 7);
++	const struct X86SimpleRegister *reg = &x86_simple_registers[lead][reg_number];
++	writeUnsignedRegisterImmediate(insn, row, reg, code, rex, modrm,
++				       2 + lead, 1, length);
++	return true;
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
+ static CS_PRESERVE_MOST __attribute__((noinline)) bool
+ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *length, cs_record_request request);
+@@ -42,6 +68,15 @@ X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 	if (!request && size >= 3 && handle->mode == CS_MODE_64 &&
+ 	    (!insn->detail || (handle->detail_opt & CS_OPT_ON))) {
+ 		const unsigned lead = code[0];
++		const bool has_rex = (lead & 0xf0) == 0x40;
++		if (size >= 3u + has_rex) {
++			const uint8_t opcode = code[has_rex], modrm = code[1 + has_rex];
++			if ((opcode == 0x80 || opcode == 0x83) &&
++			    (modrm & 0x38) == 0x38 && !X86_OUTPUT_UNSUPPORTED(handle, false) &&
++			    writeCompareImmediate64(code, size, insn, length,
++						    has_rex ? code[0] : 0, opcode, modrm))
++				return true;
++		}
+ 		if (lead == 0x66 && (code[1] == 0x2e || code[1] == 0x66) &&
+ 		    !X86_OUTPUT_UNSUPPORTED(handle, false) &&
+ 		    X86_writeNopMemory64(code, size, insn, length, false))
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index c2293057a97303d234d049c6238c6192ad1a28b8..4f518c49eaeedfce0003e6b5dae650a4c8256bb1 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -45,7 +45,9 @@ bool X86_writeMemoryOutput(
+ 	const unsigned offset = lead + 2 + sib;
+ 	const unsigned disp_size = mod == 2 || disp32_only ? 4 : mod;
+ #ifdef X86_MEMORY_IMMEDIATE
+-#ifdef X86_GROUP1_IMMEDIATE
++#ifdef X86_AMD64_COMPARE_IMMEDIATE
++	const unsigned imm_size = 1;
++#elif defined(X86_GROUP1_IMMEDIATE)
+ 	const unsigned imm_size = opcode == 0x81 ? 4 : 1;
+ #else
+ 	const unsigned imm_size = (opcode & 1) ? 4 : 1;
+@@ -195,7 +197,14 @@ bool X86_writeMemoryOutput(
+ 	const uint32_t encoded =
+ 		imm_size == 1 ? code[imm_offset] :
+ 				(uint32_t)X86_readDisp32(code + imm_offset);
+-#ifdef X86_GROUP1_IMMEDIATE
++#ifdef X86_AMD64_COMPARE_IMMEDIATE
++	const int64_t value = opcode == 0x83 ? (int8_t)encoded : (int64_t)encoded;
++	memcpy(out, ", ", 2);
 +	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
++	if (value < 0)
++		*out++ = '-';
++	writeUnsignedImmediate(out, (uint64_t)(value < 0 ? -value : value));
++#elif defined(X86_GROUP1_IMMEDIATE)
+ 	int64_t value = encoded;
+ 	if (opcode == 0x83) {
+ 		/* The Intel printer renders logical masks at destination width. */
