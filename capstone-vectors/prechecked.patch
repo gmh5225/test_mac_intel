@@ -1,0 +1,27 @@
+diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
+index cd6956705a1ba3d51949db09dfdc8974dac2ba69..f2d41b0842f5bbb25634585ade359cc83ed132ed 100644
+--- a/arch/X86/X86IntelInstPrinter.c
++++ b/arch/X86/X86IntelInstPrinter.c
+@@ -457,6 +457,7 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ }
+ 
+ #ifndef CAPSTONE_DIET
++#ifndef CAPSTONE_SSTREAM_PRECHECKED
+ // copy & normalize access info
+ static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
+ 			  uint64_t *eflags)
+@@ -500,6 +501,14 @@ static inline void set_early_operand_access(MCInst *MI)
+ 	MI->flat_insn->detail->x86.operands[MI->flat_insn->detail->x86.op_count]
+ 		.access = access[MI->flat_insn->detail->x86.op_count];
+ }
++#else
++/* The prechecked entry already established the default formatter. The
++ * ordinary Intel printer fills operand access after printing the operands. */
++static inline void set_early_operand_access(MCInst *MI)
++{
++	(void)MI;
++}
++#endif
+ #endif
+ 
+ static void printSrcIdx(MCInst *MI, unsigned Op, SStream *O)
