@@ -1,0 +1,63 @@
+diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
+index 62ec5a6076882b7755e44749650744992afd03a8..da50139061f6e54ab06825fca0d15562770819b6 100644
+--- a/arch/X86/X86Intel32VectorOutput.c
++++ b/arch/X86/X86Intel32VectorOutput.c
+@@ -20,10 +20,12 @@
+ static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
+                                     uint16_t *length);
+ #define X86_VEX32_INDEXED_OUTPUT
++#define X86_VEX32_FAST_ENCODING
+ #define X86_VEX32_MEMORY_WRITE writeVex32IndexedMemory
+ #include "X86Vex32MemoryOutput.h"
+ #undef X86_VEX32_MEMORY_WRITE
+ #undef X86_VEX32_INDEXED_OUTPUT
++#undef X86_VEX32_FAST_ENCODING
+ #define X86_INTEL32_LANE_OUTPUT
+ #include "X86ATT32Vex3Lanes.h"
+ #undef X86_INTEL32_LANE_OUTPUT
+diff --git a/arch/X86/X86Vex32MemoryOutput.h b/arch/X86/X86Vex32MemoryOutput.h
+index 672d3bf0a9490d117633bfa6b019d28ce2cc9990..667d9ff7867b94884f2dc1a8b8421f049531e2b4 100644
+--- a/arch/X86/X86Vex32MemoryOutput.h
++++ b/arch/X86/X86Vex32MemoryOutput.h
+@@ -68,7 +68,17 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)length;
+ #ifdef X86_VEX32_INDEXED_OUTPUT
++#ifdef X86_VEX32_FAST_ENCODING
++	if (length >= 8) {
++		memcpy(insn->bytes, code, 8);
++		memcpy(insn->bytes + length - 8, code + length - 8, 8);
++	} else {
++		memcpy(insn->bytes, code, 4);
++		memcpy(insn->bytes + length - 4, code + length - 4, 4);
++	}
++#else
+ 	memcpy(insn->bytes, code, length);
++#endif
+ #else
+ 	memcpy(insn->bytes, code, 4);
+ 	if (disp_size == 4)
+@@ -95,7 +105,11 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
+ 	out += 13;
+ #ifdef X86_VEX32_INDEXED_OUTPUT
+ 	if (absolute) {
++#ifdef X86_VEX32_FAST_NUMBERS
++		out = writeVex32Absolute(out, (uint32_t)disp);
++#else
+ 		out = writeUnsignedImmediate(out, (uint32_t)disp);
++#endif
+ 	} else {
+ #endif
+ 		memcpy(out, base->name, sizeof(base->name));
+@@ -104,7 +118,11 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
+ 		if (index)
+ 			out = X86_writeScaledIndex(out, index, scale);
+ #endif
++#ifdef X86_VEX32_FAST_NUMBERS
++		out = X86_writePaddedDisplacement(out, disp);
++#else
+ 		out = X86_writeDisplacement(out, disp);
++#endif
+ #ifdef X86_VEX32_INDEXED_OUTPUT
+ 	}
+ #endif

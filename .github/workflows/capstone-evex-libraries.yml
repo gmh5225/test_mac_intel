@@ -1,7 +1,7 @@
-name: Measure combined PE32 SSE memory text and byte immediates with held backend positions
+name: Retest indexed PE32 VEX text and copy the entire checked instruction extent
 on:
   push:
-    branches: [codex/round9192-native-pe32-sse-held-text]
+    branches: [codex/native-pe32-vex-numeric-complete]
 permissions:
   contents: read
 jobs:
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: ff05f0359f9a113cd18396e65326ac53dea9c55c
+          ref: b3ab8a3baefd0b4eb833b7e36451d731c9da3444
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: d74ad4246f54cca476bade39d55a03c97b4fff4a
+          ref: 858c3fbd224f34823386aa2307322b4eba970ff3
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-pe32-sse-held-text-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-pe32-vex-numeric-complete-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
