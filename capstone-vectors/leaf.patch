@@ -1,0 +1,119 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3d82b5fcddb722f39beafd5172496f8d0e96b0b7..7725b87ddfd4121d08225868cf3c2d5b9a9c839f 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1461,6 +1461,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>"
+                 "$<$<CONFIG:Release>:arch/X86/X86Intel32VectorOutput.c>"
+                 "$<$<CONFIG:Release>:arch/X86/X86Intel32Movaps.c>"
++                "$<$<CONFIG:Release>:arch/X86/X86Intel32VexAbs.c>"
+                 "$<$<CONFIG:Release>:arch/X86/X86Intel32Prefetch.c>"
+                 "$<$<CONFIG:Release>:arch/X86/X86ATT64ScalarMiss.c>"
+                 "$<$<CONFIG:Release>:arch/X86/X86Intel64ScalarMiss.c>"
+@@ -1468,6 +1469,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 "$<$<CONFIG:Release>:arch/X86/X86NopMemory64.c>")
+             # The pure C prefetch writer has no callbacks. Keep its unwind
+             # records out of the shared decoder's established ELF layout.
++            set_property(SOURCE arch/X86/X86Intel32VexAbs.c APPEND PROPERTY
++                COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
+             set_property(SOURCE arch/X86/X86Intel32Movaps.c APPEND PROPERTY
+                 COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
+             set_property(SOURCE arch/X86/X86Intel32Prefetch.c APPEND PROPERTY
+diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
+index 62ec5a6076882b7755e44749650744992afd03a8..4eca1324d5828616fad67a291f2550d7208bf00c 100644
+--- a/arch/X86/X86Intel32VectorOutput.c
++++ b/arch/X86/X86Intel32VectorOutput.c
+@@ -20,10 +20,15 @@
+ static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
+                                     uint16_t *length);
+ #define X86_VEX32_INDEXED_OUTPUT
++#define X86_VEX32_DISPLACEMENT X86_writePaddedDisplacement
++CAPSTONE_INTERNAL char *X86_writeVex32Absolute(char *out, uint32_t value);
++#define X86_VEX32_ABSOLUTE X86_writeVex32Absolute
+ #define X86_VEX32_MEMORY_WRITE writeVex32IndexedMemory
+ #include "X86Vex32MemoryOutput.h"
+ #undef X86_VEX32_MEMORY_WRITE
++#undef X86_VEX32_ABSOLUTE
+ #undef X86_VEX32_INDEXED_OUTPUT
++#undef X86_VEX32_DISPLACEMENT
+ #define X86_INTEL32_LANE_OUTPUT
+ #include "X86ATT32Vex3Lanes.h"
+ #undef X86_INTEL32_LANE_OUTPUT
+diff --git a/arch/X86/X86Intel32VexAbs.c b/arch/X86/X86Intel32VexAbs.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..35b297350cdbff44e9235b5f7a107277edbe1fd4
+--- /dev/null
++++ b/arch/X86/X86Intel32VexAbs.c
+@@ -0,0 +1,30 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#pragma clang section text = ".cs_x86_i386_vex_abs_text"
++#define X86_SSE32_PADDED_HEX
++#include "X86SimpleOutput.h"
++
++CAPSTONE_INTERNAL char *
++X86_writeVex32Absolute(char *out, uint32_t value)
++{
++	if (value <= HEX_THRESHOLD) {
++		*out = (char)('0' + value);
++		return out + 1;
++	}
++	const __m128i bytes = _mm_cvtsi32_si128((int)__builtin_bswap32(value));
++	const __m128i masks = x86_memory_hex_masks;
++	const __m128i nibbles = _mm_and_si128(
++		_mm_unpacklo_epi8(_mm_srli_epi16(bytes, 4), bytes),
++		_mm_shuffle_epi32(masks, _MM_SHUFFLE(0, 0, 0, 0)));
++	const __m128i letters = _mm_cmpgt_epi8(
++		nibbles, _mm_shuffle_epi32(masks, _MM_SHUFFLE(1, 1, 1, 1)));
++	const __m128i ascii = _mm_add_epi8(
++		_mm_add_epi8(nibbles, _mm_shuffle_epi32(masks, _MM_SHUFFLE(2, 2, 2, 2))),
++		_mm_and_si128(letters, _mm_shuffle_epi32(masks, _MM_SHUFFLE(3, 3, 3, 3))));
++	const unsigned leading = CountLeadingZeros_32(value) / 4;
++	const uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii) >> (leading * 8);
++	memcpy(out, "0x", 2);
++	memcpy(out + 2, &digits, sizeof(digits));
++	return out + 10 - leading;
++}
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index fd0b4a49d84835a0b8af0e169450a30cf9070c4c..13e81c247f8ff41f342778a79424ccbe0ba289b0 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -282,5 +282,9 @@ SECTIONS
+     *(.cs_x86_i386_movaps_text)
+     *(.cs_x86_i386_movaps_rodata)
+   }
++  .cs_x86_i386_vex_abs :
++  {
++    *(.cs_x86_i386_vex_abs_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86Vex32MemoryOutput.h b/arch/X86/X86Vex32MemoryOutput.h
+index 672d3bf0a9490d117633bfa6b019d28ce2cc9990..0bfb2a08acd42b4878fd0a1535ee849c4fc6978e 100644
+--- a/arch/X86/X86Vex32MemoryOutput.h
++++ b/arch/X86/X86Vex32MemoryOutput.h
+@@ -95,7 +95,11 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
+ 	out += 13;
+ #ifdef X86_VEX32_INDEXED_OUTPUT
+ 	if (absolute) {
++#ifdef X86_VEX32_ABSOLUTE
++		out = X86_VEX32_ABSOLUTE(out, (uint32_t)disp);
++#else
+ 		out = writeUnsignedImmediate(out, (uint32_t)disp);
++#endif
+ 	} else {
+ #endif
+ 		memcpy(out, base->name, sizeof(base->name));
+@@ -104,7 +108,11 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
+ 		if (index)
+ 			out = X86_writeScaledIndex(out, index, scale);
+ #endif
++#ifdef X86_VEX32_DISPLACEMENT
++		out = X86_VEX32_DISPLACEMENT(out, disp);
++#else
+ 		out = X86_writeDisplacement(out, disp);
++#endif
+ #ifdef X86_VEX32_INDEXED_OUTPUT
+ 	}
+ #endif
