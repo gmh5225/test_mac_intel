@@ -1,100 +1,104 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
+index 6d7d05eefbc8f429818322253f0b4e940b0a6bf1..f9e8094b6832997a1357bae3ceaef8a406f4b311 100644
+--- a/arch/X86/X86Intel32SseOutput.h
++++ b/arch/X86/X86Intel32SseOutput.h
+@@ -11,11 +11,44 @@ struct X86LegacyVectorRow32 {
+ 	bool immediate, store;
+ };
  
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
- #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++/* An Intel byte immediate fits in four bytes, including zero padding. */
++#define X86_BYTE_DEC(c) { c, 0, 0, 0 }
++#define X86_BYTE_SHORT(c) { '0', 'x', c, 0 }
++#define X86_BYTE_HEX(h, l) { '0', 'x', h, l }
++#define X86_BYTE_ROW(h) \
++	X86_BYTE_HEX(h, '0'), X86_BYTE_HEX(h, '1'), X86_BYTE_HEX(h, '2'), \
++	X86_BYTE_HEX(h, '3'), X86_BYTE_HEX(h, '4'), X86_BYTE_HEX(h, '5'), \
++	X86_BYTE_HEX(h, '6'), X86_BYTE_HEX(h, '7'), X86_BYTE_HEX(h, '8'), \
++	X86_BYTE_HEX(h, '9'), X86_BYTE_HEX(h, 'a'), X86_BYTE_HEX(h, 'b'), \
++	X86_BYTE_HEX(h, 'c'), X86_BYTE_HEX(h, 'd'), X86_BYTE_HEX(h, 'e'), \
++	X86_BYTE_HEX(h, 'f')
++_Static_assert(HEX_THRESHOLD == 9, "SSE immediate spelling threshold");
++static const char sse32_byte_immediates[256][4]
++	__attribute__((section(".cs_x86_i386_immediates_rodata"))) = {
++	X86_BYTE_DEC('0'), X86_BYTE_DEC('1'), X86_BYTE_DEC('2'), X86_BYTE_DEC('3'),
++	X86_BYTE_DEC('4'), X86_BYTE_DEC('5'), X86_BYTE_DEC('6'), X86_BYTE_DEC('7'),
++	X86_BYTE_DEC('8'), X86_BYTE_DEC('9'), X86_BYTE_SHORT('a'), X86_BYTE_SHORT('b'),
++	X86_BYTE_SHORT('c'), X86_BYTE_SHORT('d'), X86_BYTE_SHORT('e'), X86_BYTE_SHORT('f'),
++	X86_BYTE_ROW('1'), X86_BYTE_ROW('2'), X86_BYTE_ROW('3'), X86_BYTE_ROW('4'),
++	X86_BYTE_ROW('5'), X86_BYTE_ROW('6'), X86_BYTE_ROW('7'), X86_BYTE_ROW('8'),
++	X86_BYTE_ROW('9'), X86_BYTE_ROW('a'), X86_BYTE_ROW('b'), X86_BYTE_ROW('c'),
++	X86_BYTE_ROW('d'), X86_BYTE_ROW('e'), X86_BYTE_ROW('f'),
 +};
-+#endif
++#undef X86_BYTE_ROW
++#undef X86_BYTE_HEX
++#undef X86_BYTE_SHORT
++#undef X86_BYTE_DEC
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
++static inline void writeSse32Immediate(char *out, uint8_t value)
++{
++	memcpy(out, sse32_byte_immediates[value], sizeof(sse32_byte_immediates[0]));
++}
 +
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
+ static inline __attribute__((always_inline)) bool
+ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
+ 				 uint16_t *length, unsigned header, unsigned plan,
+ 				 const struct X86LegacyVectorRow32 rows[][2], bool vex,
+-				 unsigned bank)
++				 unsigned bank, bool primary)
+ {
+ 	const unsigned opcode = code[header - 2];
+ 	if (!plan)
+@@ -91,7 +124,10 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ 	}
+ 	if (row->immediate) {
+ 		memcpy(out, ", ", 2);
+-		writeUnsignedImmediate(out + 2, immediate);
++		if (primary)
++			writeSse32Immediate(out + 2, immediate);
++		else
++			writeUnsignedImmediate(out + 2, immediate);
+ 	}
+ 
+ 	if (insn->detail) {
+@@ -158,7 +194,7 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
+ 			  const struct X86LegacyVectorRow32 rows[][2], bool vex)
+ {
+ 	return writeLegacy32VectorRecordForBank(code, size, insn, length, header, plan,
+-						rows, vex, X86_REG_XMM0);
++						rows, vex, X86_REG_XMM0, false);
+ }
+ 
+ #define X86_INTEL32_VECTOR_ROWS __attribute__((section(".cs_x86_intel32_vector_rodata")))
+@@ -235,7 +271,7 @@ writeIntel32MMX(const uint8_t *code, size_t size, cs_insn *insn, uint16_t *lengt
+ 		unsigned plan)
+ {
+ 	return writeLegacy32VectorRecordForBank(code, size, insn, length, 3, plan,
+-						intel32_mmx_rows, false, X86_REG_MM0);
++						intel32_mmx_rows, false, X86_REG_MM0, false);
+ }
+ 
+ #define X86_INTEL32_WORD_SHUFFLE_ROWS __attribute__((section(".cs_x86_intel32_word_shuffle_rodata")))
+@@ -313,7 +349,8 @@ static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
+ 		__attribute__((musttail)) return X86_writeIntel32LegacyMiss(
+ 			code, size, insn, length, lead);
+ 	}
+-	return writeLegacy32VectorRecord(code, size, insn, length, header, plan, rows, false);
++	return writeLegacy32VectorRecordForBank(code, size, insn, length, header,
++						plan, rows, false, X86_REG_XMM0, true);
+ }
+ 
+ #endif
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index 3ce214f8c7340dd908b60e378df1b5c04ec2dff8..c845e308f5f13d4e041a88964ceb0f6967ef07e8 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -268,5 +268,9 @@ SECTIONS
+     *(.cs_x86_i386_prefetch_text)
+     *(.cs_x86_i386_prefetch_rodata)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++  .cs_x86_i386_immediates :
++  {
++    *(.cs_x86_i386_immediates_rodata)
++  }
+ }
+ INSERT AFTER .bss;
