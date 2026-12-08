@@ -1,0 +1,45 @@
+diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
+index 50b5c019a7fea383eec982cd5b456f17a24c4dce..8ee50ff489e828ff3fca9d424fbfb5d6b93190a7 100644
+--- a/arch/X86/X86ATT32Record.h
++++ b/arch/X86/X86ATT32Record.h
+@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
+ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
+ 		     cs_insn *insn, uint16_t *length, cs_record_request request)
+ {
++#if defined(__x86_64__) && !X86_ATT32_INDEXED
++	/* Preserve the original frame-record extent with DW_CFA_nop. */
++	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
++#endif
+ #if X86_ATT32_INDEXED
+ 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
+ 	if (size < X86_ATT32_HEADER_END)
+diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
+index 3fd3e60d306adead26545f09584122bbb702ae46..71337873b075da8c788b241fdafff51553b9b5a6 100644
+--- a/arch/X86/X86PrinterAccess.c
++++ b/arch/X86/X86PrinterAccess.c
+@@ -556,8 +556,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
+ 	const bool three = count == 3;
+ 	char *out = insn->op_str;
+ 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
+-	const unsigned text_size = three ? 19 : 12;
+-	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
++	/* The third register overwrites the beginning of the zero tail. */
++	memset(out + 12, 0, sizeof(insn->op_str) - 12);
+ 	memcpy(out, input->text, sizeof(input->text));
+ 	memcpy(out + 5, ", ", 2);
+ 	out += 7;
+@@ -652,6 +652,14 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
+ #pragma clang section rodata = ""
+ #endif
+ 
++#ifdef __x86_64__
++/* The mixed image keeps the surrounding backend entries at these offsets. */
++__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
++	".subsection 1\n"
++	".fill 62, 1, 0x90\n"
++	".popsection");
++#endif
++
+ #define X86_ATT32_INDEXED 0
+ #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
+ #define X86_ATT32_RECORD X86_decodeATT32Record
