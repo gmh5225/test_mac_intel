@@ -1,7 +1,7 @@
-name: Measure combined PE32 SSE memory text and byte immediates with held backend positions
+name: Measure AMD64 unaligned VEX address transfers on real libraries and PE32 controls
 on:
   push:
-    branches: [codex/round9192-native-pe32-sse-held-text]
+    branches: [codex/native-amd64-vex-unaligned-index]
 permissions:
   contents: read
 jobs:
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: ff05f0359f9a113cd18396e65326ac53dea9c55c
+          ref: 7a43af4b3dcb790ac9338dd83ab709e18dbafb7f
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: d74ad4246f54cca476bade39d55a03c97b4fff4a
+          ref: 778df635b1de4abe2d1ee9e5f1f35897e51b39da
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-pe32-sse-held-text-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-amd64-vex-unaligned-index-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

@@ -1,110 +1,124 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
+diff --git a/arch/X86/X86GenVexSibTransfers.inc b/arch/X86/X86GenVexSibTransfers.inc
+index 382c941ea7a0132437950604e4aa663ee83fd924..687a41505c8cd32046dc2d1fe3b199ff07a2971c 100644
+--- a/arch/X86/X86GenVexSibTransfers.inc
++++ b/arch/X86/X86GenVexSibTransfers.inc
+@@ -7,4 +7,7 @@ static const struct VexSibTransfer vex_sib_transfers[] = {
+ 	{ X86_INS_VMOVSS, "vmovss", "dword ptr [", 11, 16, 4, 1, { 132, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
+ 	{ X86_INS_VMOVSD, "vmovsd", "qword ptr [", 11, 16, 8, 1, { 132, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
+ 	{ X86_INS_VMOVD, "vmovd", "dword ptr [", 11, 16, 4, 1, { 132, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
++	{ X86_INS_VMOVQ, "vmovq", "qword ptr [", 11, 16, 8, 1, { 132, 0, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
++	{ X86_INS_VMOVUPS, "vmovups", "xmmword ptr [", 13, 16, 16, 2, { 132, 168, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
++	{ X86_INS_VMOVUPD, "vmovupd", "xmmword ptr [", 13, 16, 16, 2, { 132, 168, 0, 0 }, { { 2, 1 }, { 2, 1 } } },
  };
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index dea660154981bd4ef3c4414f8a1cc8784f1d096d..4209f7925cc9196b291c8f2e90b5e17ed2a8e521 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -227,5 +227,9 @@ SECTIONS
+     *(.cs_x86_scalar64_register_miss_text)
+     *(.cs_x86_scalar64_register_miss_rodata)
+   }
++  .cs_x86_vex_extra_transfer :
++  {
++    *(.cs_x86_vex_extra_transfer_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+index 24140e39f9a70b8c6c1fc30c892ed85d85c137fd..18a8654051705562fcd36e21d51d1af922b37616 100644
+--- a/arch/X86/X86Vex3MemoryOutput.c
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -6,6 +6,13 @@
+ #pragma clang section text = ".cs_x86_vex3_memory_text" rodata = \
+ 	".cs_x86_vex3_memory_rodata"
+ #endif
++#ifdef X86_MIXED_SIB_TRANSFERS
++/* Keep the compiled extents of the other architecture readers. */
++__asm__(".pushsection .cs_x86_vex3_memory_text,\"ax\",@progbits\n"
++        ".subsection 1\n"
++        ".fill 160, 1, 0x90\n"
++        ".popsection");
++#endif
+ #define X86_VEX_HEX_BYTE_PAIRS
+ #ifdef X86_MIXED_SIB_TRANSFERS
+ #define X86_VEX_MEMORY_REGISTER_NAMES
+diff --git a/arch/X86/X86VexSibTransfer.h b/arch/X86/X86VexSibTransfer.h
+index 58295aff11a49ef443e78a1eaa7c9c8d0ae416e1..a4843f92e78bf30d2fa0ca78a0edf32c18214520 100644
+--- a/arch/X86/X86VexSibTransfer.h
++++ b/arch/X86/X86VexSibTransfer.h
+@@ -7,7 +7,7 @@
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
+ struct VexSibTransfer {
+ 	uint16_t id;
+-	char mnemonic[8], memory[12];
++	char mnemonic[8], memory[16];
+ 	uint8_t memory_length, reg_size, mem_size, group_count, groups[4];
+ 	uint8_t access[2][2];
+ };
+@@ -49,7 +49,8 @@ writeVexSibTransferRecord(const uint8_t *code, size_t size, unsigned prefix,
+ 			     disp_size == 1 ? (int8_t)code[offset] : 0;
+ 	const struct X86SimpleRegister *base = &regs[base_number];
+ 	const unsigned number = ((mr >> 3) & 7) | ((rxb & 4) << 1);
+-	const unsigned store = form == 6 ? (opcode >> 4) & 1 : opcode & 1;
++	const unsigned store = form == 6 ? (opcode >> 4) & 1 :
++			       form == 7 ? opcode == 0xd6 : opcode & 1;
+ 	const unsigned scale_bits = sib >> 6;
+ 	const struct VexSibTransfer *row = &vex_sib_transfers[form];
+ 	insn->id = row->id;
+@@ -112,7 +113,7 @@ writeVexSibTransferRecord(const uint8_t *code, size_t size, unsigned prefix,
  	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ 	return true;
+ }
+-static inline bool
++static __attribute__((noinline, section(".cs_x86_vex_extra_transfer_text"))) bool
+ writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
+ 		    cs_insn *insn, uint16_t *insn_size,
+ 		    const struct X86SimpleRegister *regs)
+@@ -133,6 +134,11 @@ writeVexSibTransfer(const uint8_t *code, size_t size, unsigned prefix,
+ 		form = ((flags >> 6) & 2) | (flags & 1);
+ 	} else if ((opcode & 0xef) == 0x6e && (flags & 0x83) == 1) {
+ 		form = 6;
++	} else if ((opcode == 0x7e && (flags & 3) == 2) ||
++		   (opcode == 0xd6 && (flags & 3) == 1)) {
++		form = 7;
++	} else if ((opcode & 0xfe) == 0x10 && (flags & 3) <= 1) {
++		form = 8 + (flags & 1);
+ 	} else {
+ 		if ((opcode & 0xfe) != 0x10 || (flags & 0x82) != 2)
+ 			return false;
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index 190ce735297d2da368b046981fed7814d262a402..cf5cc1949c514b6b4f50924d7955179c7a19d033 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -2133,7 +2133,9 @@ void emit_att_vex_transfers(Decoder &decoder)
+ // bank and memory width. Keep access in public operand order for each direction.
+ void emit_vex_sib_transfers(Decoder &decoder)
+ {
+-	constexpr uint8_t flags[] = { 0x78, 0x79, 0xf8, 0xf9, 0x7a, 0x7b, 0x79 };
++	constexpr uint8_t flags[] = {
++		0x78, 0x79, 0xf8, 0xf9, 0x7a, 0x7b, 0x79, 0x7a, 0x78, 0x79,
++	};
+ 	std::puts("/* Generated by x86_vector_output.cpp --vex-sib-transfers. */");
+ 	std::puts("static const struct VexSibTransfer vex_sib_transfers[] = {");
+ 	for (unsigned form = 0; form < sizeof(flags); ++form) {
+@@ -2146,8 +2148,10 @@ void emit_vex_sib_transfers(Decoder &decoder)
+ 			for (unsigned ext = 0; ext < (mask ? 4u : 8u); ++ext) {
+ 				for (unsigned field = 0; field < 8; ++field) {
+ 					const uint8_t bytes[] = {
+-						0xc4, uint8_t(0xe1 ^ (ext << 5)), flags[form],
++						0xc4, uint8_t(0xe1 ^ (ext << 5)),
++						uint8_t(form == 7 && store ? 0x79 : flags[form]),
+ 						uint8_t(form == 6 ? 0x6e | (store << 4) :
++							form == 7 ? (store ? 0xd6 : 0x7e) :
+ 							(mask ? 0x90 : 0x10) | store),
+ 						uint8_t(4 | (field << 3)), 0x58,
+ 					};
+@@ -2166,7 +2170,7 @@ void emit_vex_sib_transfers(Decoder &decoder)
+ 					const std::string text(insn.op_str);
+ 					const auto begin = store ? 0 : text.find(", ") + 2;
+ 					const auto bracket = text.find('[', begin);
+-					if (bracket == std::string::npos || bracket < begin || bracket - begin >= 11 ||
++					if (bracket == std::string::npos || bracket < begin || bracket - begin >= 15 ||
+ 					    std::strlen(insn.mnemonic) >= 8)
+ 						throw std::runtime_error("invalid VEX transfer operand prefix");
+ 					const auto prefix = text.substr(begin, bracket - begin + 1);
