@@ -1,7 +1,7 @@
-name: Check combined AMD64 AT&T EVEX formatting and the released PE32 scanner
+name: Measure direct PE32 SSE byte-immediate output on OpenBLAS and VLC
 on:
   push:
-    branches: [codex/native-amd64-att-evex-on-pe32-scan]
+    branches: [codex/round9173-native-pe32-sse-immediate]
 permissions:
   contents: read
 jobs:
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 6df388a5c7c913585d710482afd1cf4f3f6662bc
+          ref: a9c4a2e32383c1ba43724114f5ff7df57961f6bb
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: b1cbd65983468bb26b75bc59061f6dae008d3d74
+          ref: 726378967e0844f921f24e7d7ffe588a47fb8021
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-amd64-att-evex-on-pe32-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-pe32-sse-immediate-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
