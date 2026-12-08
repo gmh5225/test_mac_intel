@@ -1,100 +1,172 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d38672a3bbab2143af55c31dfdab21af5bf17754..efb62dd94884e5cef4f2aac7bfaa16169da2f517 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1466,7 +1466,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+             target_sources(capstone PRIVATE
+                 "$<$<CONFIG:Release>:arch/X86/X86EvexFmaMemory64.c>")
+             set_property(SOURCE arch/X86/X86EvexMemoryOutput.c APPEND PROPERTY
+-                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_EVEX_FMA_MEMORY>")
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_EVEX_FMA_MEMORY;X86_AMD64_PACKED_HEX;X86_AMD64_OUTLINE_PACKED_HEX>")
+             set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_FINAL_SCALAR_MISS>")
+             set_property(SOURCE arch/X86/X86RegisterFallback32.c APPEND PROPERTY
+diff --git a/arch/X86/X86EvexMemoryOutput.c b/arch/X86/X86EvexMemoryOutput.c
+index c41626298effd9c1fbddc970aec4fe64e7e3f1c7..8f202e5a9617670e92e942e4814514f2cd8f9788 100644
+--- a/arch/X86/X86EvexMemoryOutput.c
++++ b/arch/X86/X86EvexMemoryOutput.c
+@@ -19,8 +19,17 @@
  #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
+ /* Clang may outline the shared inline formatter. Give that same helper
+  * the writer's section before including its canonical definition. */
++#ifndef X86_AMD64_PACKED_HEX
+ static inline char *
+ X86_writeDisplacement(char *out, int32_t displacement) X86_EVEX_MEMORY_CODE;
 +#endif
-+
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
++#ifdef X86_AMD64_PACKED_HEX
++/* Keep the next reader at its released address. */
++__asm__(".pushsection .cs_x86_evex_output,\"ax\",@progbits\n"
 +	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
++	".fill 272, 1, 0x90\n"
 +	".popsection");
 +#endif
+ #include "X86SimpleOutput.h"
+ #ifdef CAPSTONE_X86_EVEX_MEMORY_OUTPUT
+ #include "X86EvexMemoryTables.h"
+diff --git a/arch/X86/X86MemoryOutput.c b/arch/X86/X86MemoryOutput.c
+index 9378c372655c7cec168e519ead98d84dfd599d97..1f9f553d8b3c828c1a8f4752f6c39cd573d59955 100644
+--- a/arch/X86/X86MemoryOutput.c
++++ b/arch/X86/X86MemoryOutput.c
+@@ -48,6 +48,13 @@ static inline void copyScalarMemoryBytes(uint8_t *out, const uint8_t *code,
+ 	}
+ }
+ 
++/* Static clients can link the core object library directly. */
++CAPSTONE_INTERNAL __attribute__((section(".cs_x86_common_displacement_text"))) char *
++X86_writeCommonDisplacement(char *out, int32_t disp)
++{
++	return X86_writePaddedDisplacement(out, disp);
++}
 +
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
+ #define X86_WRITE_MEMORY_DISPLACEMENT X86_writePaddedDisplacement
+ #define X86_COPY_MEMORY_BYTES(out, code, length, offset, disp_size) \
+ 	copyScalarMemoryBytes(out, code, length)
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 49bcf5797872ceebe1f70408312a1ff445e9b35d..3c8cbfd7886558c0458f3f6bc6638a56e88c2e8a 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -37,11 +37,14 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 
+ /* Keep the mode, option and callback checks in a single short-circuit chain
+  * in both instantiations of the scalar writer. */
+-#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
+-	((mode_mismatch) || (handle)->no_text || (handle)->imm_unsigned || \
++#define X86_OUTPUT_OPTIONS_UNSUPPORTED(handle) \
++	 ((handle)->imm_unsigned || \
+ 	 (handle)->mnem_list || (handle)->doing_mem || \
+ 	 ((handle)->syntax != CS_OPT_SYNTAX_INTEL && \
+-	  (handle)->syntax != CS_OPT_SYNTAX_DEFAULT) || \
++	  (handle)->syntax != CS_OPT_SYNTAX_DEFAULT))
++
++#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
++	((mode_mismatch) || (handle)->no_text || X86_OUTPUT_OPTIONS_UNSUPPORTED(handle) || \
+ 	 (handle)->disasm != X86_getInstruction || \
+ 	 (handle)->insn_id != X86_get_insn_id || \
+ 	 (handle)->printer != X86_Intel_printInst || \
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index cf82bf536e23067b99217b7b81f0ebd77ecaf769..59e3a555167b696c6e70529b499f18fa2b16829c 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -218,5 +218,9 @@ SECTIONS
+     *(.cs_x86_evex_fma_rodata)
+     *libcapstone.a:X86EvexFmaMemory64.c.o(.rodata .rodata.*)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++  .cs_x86_common_displacement :
++  {
++    *(.cs_x86_common_displacement_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 796e8a83d54ef89843f648331107c6f1a430300a..468f48826c912315e9a803e1b04a5caa02a32d37 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -165,12 +165,12 @@ extern __attribute__((visibility("hidden"))) const __m128i x86_memory_hex_masks;
+ 
+ /* The caller has cleared the buffer and left room for eight digits.
+  * Padding after the significant digits stays zero until the suffix is written. */
++CAPSTONE_INTERNAL char *X86_writeCommonDisplacement(char *out, int32_t disp);
++
+ #ifdef X86_AMD64_OUTLINE_PACKED_HEX
+-static __attribute__((noinline))
++#define X86_writePaddedDisplacement X86_writeCommonDisplacement
+ #else
+-static inline
+-#endif
+-char *X86_writePaddedDisplacement(char *out, int32_t disp)
++static inline char *X86_writePaddedDisplacement(char *out, int32_t disp)
+ {
+ 	if (disp >= -128 && disp <= 127)
+ 		return X86_writeDisp8(out, disp);
+@@ -195,6 +195,7 @@ char *X86_writePaddedDisplacement(char *out, int32_t disp)
+ 	return out + 8 - leading;
+ }
+ #endif
++#endif
+ 
+ /* The caller owns index admission, including the public EIZ/RIZ spelling. */
+ static inline char *X86_writeScaledIndex(char *out,
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index d7bf6a390acd0cedce7866d265e92272c6c4875d..83295cb390b7aa9d351f4772f838f5ea7e70656a 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -12,9 +12,9 @@
+ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+     ".subsection 1\n"
+ #ifdef X86_AMD64_PACKED_HEX
+-    ".fill 72, 1, 0x90\n"
++    ".fill 104, 1, 0x90\n"
+ #else
+-    ".fill 96, 1, 0x90\n"
++    ".fill 128, 1, 0x90\n"
+ #endif
+     ".popsection");
+ #endif
+@@ -25,6 +25,24 @@ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+ #include "X86OutputOptions.h"
++
++#if defined(X86_AMD64_MODRM_PLANS) && !defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD) && \
++	!defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
++/* The AMD64 text entry checked no_text. Callers can replace the callbacks
++ * on an open handle, so check every callback when entering a fixed writer. */
++static inline bool hasCustomOutputCallbacks(const cs_struct *handle)
++{
++	return (handle->disasm != X86_getInstruction) |
++	       (handle->insn_id != X86_get_insn_id) |
++	       (handle->printer != X86_Intel_printInst) |
++	       (handle->post_printer != X86_postprinter);
++}
++
++#undef X86_OUTPUT_UNSUPPORTED
++#define X86_OUTPUT_UNSUPPORTED(handle, mode_mismatch) \
++	((mode_mismatch) || X86_OUTPUT_OPTIONS_UNSUPPORTED(handle) || \
++	 hasCustomOutputCallbacks(handle) || cs_vsnprintf != cs_default_vsnprintf)
++#endif
+ #define GET_INSTRINFO_ENUM
+ #include "X86GenInstrInfo.inc"
+ #define X86_FIXED_VEX2 writeVex2Output64
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 60b1c198ae984cd6f54a7fcba50189fadf705d72..3b8ce0a1740958bb1a9620bcc9f5110c62b5b371 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -12,7 +12,7 @@
+ /* Preserve the neighboring readers after specializing the displacement writer. */
+ __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
+ 	".subsection 1\n"
+-	".fill 301, 1, 0x90\n"
++	".fill 597, 1, 0x90\n"
+ 	".popsection");
+ #endif
+ #include "../../cs_priv.h"
