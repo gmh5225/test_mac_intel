@@ -1,0 +1,176 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3d82b5fcddb722f39beafd5172496f8d0e96b0b7..6a8195ca52a921f37ac021117f36bad4afa8101c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1509,6 +1509,11 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 set_property(TARGET capstone_x86_native PROPERTY SOURCES "${native_sources}")
+                 set_property(SOURCE arch/X86/X86BatchScan.c APPEND PROPERTY
+                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PE32_SCAN_BASELINE_ALIAS>")
++                target_sources(capstone_x86_native PRIVATE "$<$<CONFIG:Release>:arch/X86/X86PublicScan.c>")
++                set_property(SOURCE arch/X86/X86PublicScan.c APPEND PROPERTY
++                    COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
++                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
++                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_SCAN_BASELINE_READER>")
+                 set_property(SOURCE arch/X86/X86BatchScan32.c APPEND PROPERTY
+                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BATCH_FALLBACK_ADDRESS>")
+                 target_link_options(capstone_static INTERFACE
+diff --git a/arch/X86/X86BatchScanImpl.h b/arch/X86/X86BatchScanImpl.h
+index aba30009c8ea12af00cf25ca0daa2fb76eff3d5d..eafaa89a592f87bc85fb5c55abff93ffe9dbaf5a 100644
+--- a/arch/X86/X86BatchScanImpl.h
++++ b/arch/X86/X86BatchScanImpl.h
+@@ -7,7 +7,9 @@
+ #ifdef CAPSTONE_HAS_X86
+ /* Keep the optional static iterator and its tables in their own ELF sections. */
+ #if defined(__ELF__) && defined(__clang__)
+-#ifdef X86_PE32_BATCH_READER
++#if defined(X86_PUBLIC_PACKED_RECORD_READER)
++#pragma clang section text = ".cs_x86_single_scan_text" rodata = ".cs_x86_single_scan_rodata"
++#elif defined(X86_PE32_BATCH_READER)
+ #pragma clang section text = ".cs_x86_pe32_scan_text" rodata = \
+ 	".cs_x86_pe32_scan_rodata"
+ #else
+@@ -327,7 +329,7 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
+ 	return 0;
+ }
+ 
+-#ifdef X86_SHARED_PACKED_SCAN
++#if defined(X86_SHARED_PACKED_SCAN) || defined(X86_PUBLIC_PACKED_RECORD_READER)
+ /* Return the same public opcode and extent that the native batch loop uses. */
+ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
+ {
+@@ -339,6 +341,7 @@ uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size
+ }
+ #endif
+ 
++#ifndef X86_PUBLIC_PACKED_RECORD_READER
+ CS_DECODE_INLINE X86ScanBatchResult scanBatch(csh ud, const uint8_t *code,
+ 					      size_t size, uint64_t address,
+ 					      uint32_t *output, size_t capacity,
+@@ -420,6 +423,7 @@ static inline bool canScanNativeBatch(cs_struct *handle, const uint8_t *code,
+ }
+ #endif
+ 
++#if !defined(X86_PUBLIC_PACKED_RECORD_READER)
+ #ifndef X86_PE32_BATCH_READER
+ CAPSTONE_INTERNAL
+ X86ScanBatchResult X86_scanNativeBatch(csh ud, const uint8_t *code, size_t size,
+@@ -466,5 +470,8 @@ __wrap_X86_scanNativeBatch(csh ud, const uint8_t *code, size_t size,
+ }
+ #endif
+ #endif
++#endif
++
++#endif /* X86_PUBLIC_PACKED_RECORD_READER */
+ 
+ #endif
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 984b8ad613d962775d2ff47bd9d6230c93ff8a4a..2f2d523576994b51a05e11e7510bbedaaccc9eb4 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3770,27 +3770,18 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ /* Keep the admitted terminal's public ID and zero alias adjustment visible
+  * through output completion. Cold helpers can take the fallback result's
+  * address without forcing terminal output through that escaped object. */
+-X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
++#ifdef X86_PUBLIC_SCAN_BASELINE_READER
++static __attribute__((noinline)) bool
++#else
++X86_DECODE_INLINE bool
++#endif
++decodeUnpackedIteratorScan(cs_struct *handle,
+ 					  const uint8_t *code, size_t size,
+ 					  cs_insn *insn, uint16_t *insn_size,
+ 					  bool batch)
+ {
+ 	unsigned instructionID = 0;
+ 	uint16_t length;
+-#ifdef X86_SHARED_PACKED_SCAN
+-	/* The public iterator owns cursor changes, retained detail and skipdata.
+-	 * A packed miss falls through to the ordinary scan, including extensions. */
+-	if (!batch && code && size && handle->insn_id == X86_get_insn_id &&
+-	    handle->disasm == X86_getInstruction) {
+-		const uint32_t word = X86_readPackedScanRecord(handle->mode, code, size);
+-		if (word) {
+-			const X86ScanResult result = { 0, word >> 8, (uint8_t)word, 0 };
+-			*insn_size = result.length;
+-			finish_x86_scan(handle, insn, &result, code, false, true);
+-			return true;
+-		}
+-	}
+-#endif
+ 	int initial = tryInitialScanResult(handle, code, size, &instructionID,
+ 					   &length, true);
+ 	if (initial == X86_SCAN_NOT_HANDLED) {
+@@ -3811,6 +3802,32 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 	return true;
+ }
+ 
++X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
++					  const uint8_t *code, size_t size,
++					  cs_insn *insn, uint16_t *insn_size,
++					  bool batch)
++{
++#if defined(X86_SHARED_PACKED_SCAN) || defined(X86_PUBLIC_SCAN_BASELINE_READER)
++	/* The public iterator owns cursor changes, retained detail and skipdata.
++	 * A packed miss falls through to the ordinary scan, including extensions. */
++	if (!batch && code && size &&
++	    (handle->mode == CS_MODE_64 || code[0] == 0x0f || code[0] == 0xc5 ||
++	     code[0] == 0x66 || (code[0] & 0xfe) == 0xf2) &&
++	    (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64) &&
++	    handle->insn_id == X86_get_insn_id &&
++	    handle->disasm == X86_getInstruction) {
++		const uint32_t word = X86_readPackedScanRecord(handle->mode, code, size);
++		if (word) {
++			const X86ScanResult result = { 0, word >> 8, (uint8_t)word, 0 };
++			*insn_size = result.length;
++			finish_x86_scan(handle, insn, &result, code, false, true);
++			return true;
++		}
++	}
++#endif
++	return decodeUnpackedIteratorScan(handle, code, size, insn, insn_size, batch);
++}
++
+ CAPSTONE_EXPORT
+ X86_DECODE_ALIGN
+ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index fd0b4a49d84835a0b8af0e169450a30cf9070c4c..6173351834598ef8472cf4c40cd265a4bd5b83ea 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -282,5 +282,10 @@ SECTIONS
+     *(.cs_x86_i386_movaps_text)
+     *(.cs_x86_i386_movaps_rodata)
+   }
++  .cs_x86_single_scan :
++  {
++    *(.cs_x86_single_scan_text)
++    *(.cs_x86_single_scan_rodata)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86PublicScan.c b/arch/X86/X86PublicScan.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b3b9f96903afff9044d861bec5d69e5596b2a31
+--- /dev/null
++++ b/arch/X86/X86PublicScan.c
+@@ -0,0 +1,6 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#define X86_PUBLIC_PACKED_RECORD_READER
++#define CAPSTONE_PE32_SECONDARY_SCAN
++#include "X86BatchScanImpl.h"
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 741da4cf9044c677d99fda765b93ddcba68618b9..ae89c9a38cc84620d5f53272e90587049001e91f 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -18,7 +18,7 @@
+  * the compiler can combine scan and output state without an extra boundary.
+  * Otherwise cs.c instantiates the same iterator. Input validation, option
+  * selection and callbacks keep their original order. */
+-#ifdef X86_SHARED_PACKED_SCAN
++#if defined(X86_SHARED_PACKED_SCAN) || defined(X86_PUBLIC_SCAN_BASELINE_READER)
+ CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
+ 	const uint8_t *code, size_t size);
+ #endif
