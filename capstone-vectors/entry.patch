@@ -1,100 +1,100 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
 diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
+index ab9b660c341947990f9c5204e12618e8d5acf6c7..e29dd12033ab93b2e74e9015e08d247ad877ffd7 100644
 --- a/arch/X86/X86PrinterAccess.c
 +++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
+@@ -821,6 +821,9 @@ static const struct X86ATTAluPlan {
+ 	{ X86_INS_XOR, X86_XOR32ri8, "xorl" },
+ 	{ X86_INS_CMP, X86_CMP32ri8, "cmpl" },
+ 	{ X86_INS_TEST, X86_TEST32rr, "test" },
 +#ifdef __x86_64__
-+#include <emmintrin.h>
++	{ X86_INS_ADD, X86_ADD32rr, "addl" },
 +#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
+ };
  
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST
+@@ -837,18 +840,23 @@ bool X86_decodeATT32Alu(cs_struct *handle, const uint8_t *code, size_t size,
+ 
+ 	const unsigned lead = code[0], modrm = code[1];
+ 	const bool test = lead == 0x85;
+-	if (modrm < 0xc0 || (!test && size < 3))
++#ifdef __x86_64__
++	const bool reg_input = test || lead == 0x01;
++#else
++	const bool reg_input = test;
++#endif
++	if (modrm < 0xc0 || (!reg_input && size < 3))
+ 		goto fallback;
+ 	const unsigned ext = (modrm >> 3) & 7;
+ 	const unsigned rm = modrm & 7;
+-	const struct X86ATTAluPlan *plan = &att_alu_plans[test ? 8 : ext];
++	const struct X86ATTAluPlan *plan = &att_alu_plans[reg_input ? (test ? 8 : 9) : ext];
+ 	const bool logical = ext == 1 || ext == 4 || ext == 6;
+-	const int32_t immediate = test ? 0 : (int8_t)code[2];
++	const int32_t immediate = reg_input ? 0 : (int8_t)code[2];
+ 
+ 	insn->id = plan->id;
+-	*length = insn->size = test ? 2 : 3;
++	*length = insn->size = reg_input ? 2 : 3;
+ 	memcpy(insn->bytes, code, 2);
+-	if (!test)
++	if (!reg_input)
+ 		insn->bytes[2] = code[2];
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, plan->mnemonic, sizeof(plan->mnemonic));
+@@ -857,7 +865,7 @@ bool X86_decodeATT32Alu(cs_struct *handle, const uint8_t *code, size_t size,
+ 
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
  	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
+-	if (test) {
++	if (reg_input) {
+ 		out = write_register(out, 16 + ext);
+ 	} else {
+ 		*out++ = '$';
+@@ -880,13 +888,13 @@ bool X86_decodeATT32Alu(cs_struct *handle, const uint8_t *code, size_t size,
+ 			x86->op_count = 2;
+ 			detail->regs_write[0] = X86_REG_EFLAGS;
+ 			detail->regs_write_count = 1;
+-			if (!test && (ext == 2 || ext == 3)) {
++			if (!reg_input && (ext == 2 || ext == 3)) {
+ 				detail->regs_read[0] = X86_REG_EFLAGS;
+ 				detail->regs_read_count = 1;
+ 			}
+ 			cs_x86_op *first = &x86->operands[0];
+ 			first->size = 4;
+-			if (test) {
++			if (reg_input) {
+ 				first->type = X86_OP_REG;
+ 				first->reg = att_registers[16 + ext].reg;
+ 				first->access = row->access[1] & CS_AC_READ;
+@@ -1055,7 +1063,11 @@ bool X86_decodeATT32Scalar(cs_struct *handle, const uint8_t *code, size_t size,
+ 				handle, code, size, insn, length, request);
+ 		}
  #endif
- 
+-		if (lead == 0x83 || lead == 0x85) {
++		if (lead == 0x83 || lead == 0x85
 +#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
++		    || lead == 0x01
 +#endif
-+
++		) {
+ 			__attribute__((musttail)) return X86_decodeATT32Alu(
+ 				handle, code, size, insn, length, request);
+ 		}
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 84ab2c8b4faa0a41a7c0db997d5d85076cada0e1..5e96ba7de16ef6b739d58f21df22e85f63660a2b 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -350,8 +350,12 @@ decodeOtherPrinter32(cs_struct *handle, const uint8_t *code, size_t size,
+ 		     cs_insn *insn, uint16_t *length, bool batch)
+ {
+ 	const unsigned opcode = code[0];
+-	if (handle->syntax == CS_OPT_SYNTAX_ATT && (opcode & 0xf0) == 0x80 &&
+-	    X86_decodeATT32Scalar)
++	if (handle->syntax == CS_OPT_SYNTAX_ATT &&
++	    ((opcode & 0xf0) == 0x80
 +#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
++	     || opcode == 0x01
 +#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++	    ) && X86_decodeATT32Scalar)
+ 		return X86_decodeATT32Scalar(handle, code, size, insn, length, batch);
+ 	if (handle->syntax == CS_OPT_SYNTAX_ATT && X86_decodeATT32Record &&
+ 	    (opcode - 0x50 < 16 || opcode == 0x90 || opcode == 0xcc ||
