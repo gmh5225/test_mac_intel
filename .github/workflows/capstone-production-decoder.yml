@@ -1,7 +1,7 @@
-name: Check NeverD AMD64-only single-record path from LLVM fork source
+name: Verify AMD64 single-record calls against the actual public iterator in NeverD
 on:
   push:
-    branches: [codex/neverd-source-amd64-one-text-pe32-safe]
+    branches: [codex/neverd-source-amd64-one-record-verified]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-source-amd64-one-text-pe32-safe-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-source-amd64-one-record-verified-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

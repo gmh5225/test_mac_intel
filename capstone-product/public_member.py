@@ -1,10 +1,13 @@
-"""Redirect only the NeverD caller in the reference executable."""
+"""Redirect the private text calls in the NeverD reference executable."""
+
 import hashlib
 import io
 from pathlib import Path
 import subprocess
 import sys
+
 from elftools.elf.elffile import ELFFile
+
 
 def inspect(data):
     obj = ELFFile(io.BytesIO(data))
@@ -15,22 +18,27 @@ def inspect(data):
     assert text
     return undefined, text
 
+
 def main(archive, output):
     names = subprocess.check_output(['ar', 't', archive], text=True).splitlines()
     member, = [name for name in names if Path(name).name == 'Decoder.cpp.o']
     data = subprocess.check_output(['ar', 'p', archive, member])
+    before, original = inspect(data)
+    routes = {'X86_disasmIterText': 'neverd_probe_public_iter',
+              'X86_disasmOneText': 'neverd_probe_public_one'}
+    active = {name: probe for name, probe in routes.items() if name in before}
+    assert active and not before.intersection(routes.values())
+    aliases = [f'--redefine-sym={name}={probe}' for name, probe in active.items()]
     src = output.with_suffix('.input.o')
     src.write_bytes(data)
-    old = 'X86_disasmIterText'
-    new = 'neverd_probe_public_iter'
     try:
-        subprocess.run(['objcopy', '--redefine-sym', old+'='+new, src, output], check=True)
-        before, original = inspect(data)
+        subprocess.run(['objcopy', *aliases, src, output], check=True)
         after, modified = inspect(output.read_bytes())
-        assert old in before and new not in before and after == (before - {old}) | {new}
+        assert after == (before - active.keys()) | set(active.values())
         assert original == modified
     finally:
         src.unlink()
+
 
 if __name__ == '__main__':
     main(Path(sys.argv[1]), Path(sys.argv[2]))

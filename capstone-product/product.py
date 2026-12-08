@@ -105,6 +105,11 @@ try:
         tests_by_stage[stage]=[t.get('name') for t in tests if t.find('skipped') is not None]
         prod,=b.rglob('capstone-product');ref,=b.rglob('capstone-reference');lib,=b.rglob('libcapstone.a')
         public_symbol=' neverd_probe_public_iter';assert public_symbol in get('nm','--defined-only',ref) and public_symbol not in get('nm','--defined-only',prod)
+        product_symbols = set(get('nm', '--defined-only', prod).split())
+        public_symbols = set(get('nm', '--defined-only', ref).split())
+        assert ('X86_disasmOneText' in product_symbols) == (stage == 'entry')
+        assert 'neverd_probe_public_one' in public_symbols
+        assert 'neverd_probe_public_one' not in product_symbols
         syms=get('nm','--defined-only',prod);assert all(' '+k in syms for k in ('X86_scanNativeBatch','X86_disasmIterText','cs_disasm_iter'))
         members=get('ar','t',lib).splitlines();assert len(members)==len(set(members))
         # Record object identities independent of the linker's executable build ID.
@@ -141,7 +146,7 @@ try:
             sel=c['selector']
             for mode in (range(6) if sel in (32,64) else range(3)):
                 key=c['name']+'/'+str(mode);arg=args(c,mode,1);need=sel in (32,64) and mode in (1,2,4,5)
-                v=list(map(int,get(prod,*arg).split()));q=list(map(int,get(ref,*arg,env=dict(os.environ,VERIFY_PUBLIC_TEXT=str(int(need)))).split()))
+                v=list(map(int,get(prod,*arg).split()));q=list(map(int,get(ref,*arg,env=dict(os.environ,VERIFY_PUBLIC_TEXT=('one' if stage == 'entry' and sel == 64 else 'iter') if need else 'none')).split()))
                 assert len(v)==len(q)==5 and v[1]>0 and v[1:]==q[1:],(stage,key,v,q)
                 rows[key]=v[1:]
         assert len(rows)==165
@@ -181,7 +186,7 @@ try:
             'mips64el-ls': (2,),
         }
         assert all(k in {c['name'] for c in cases} for k in views)
-        for program, rows in (('product', views), ('reference', {'putty-32-0.85': (2, 5)})):
+        for program, rows in (('product', views), ('reference', {'putty-32-0.85': (2, 5), 'libmvec-amd64': (1, 2)})):
             fixed=FixedProgram(w,program,save,stages)
             for c in cases:
                 for mode in rows.get(c['name'],()):
