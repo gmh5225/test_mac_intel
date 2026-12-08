@@ -1,0 +1,57 @@
+diff --git a/arch/X86/X86TextOutput.h b/arch/X86/X86TextOutput.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..d74542b9e64e420b3513f80c506a34a9311ae1c8
+--- /dev/null
++++ b/arch/X86/X86TextOutput.h
+@@ -0,0 +1,51 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_X86_TEXT_OUTPUT_H
++#define CS_X86_TEXT_OUTPUT_H
++
++#include <stddef.h>
++#include <string.h>
++#include <capstone/capstone.h>
++
++#if defined(__x86_64__) && defined(__SSE2__) && defined(__GNUC__)
++#include <emmintrin.h>
++
++/* Test the two in-bounds halves of each complete block together. */
++static inline size_t X86_textFieldSize(const char *text, size_t capacity)
++{
++	const __m128i zero = _mm_setzero_si128();
++	size_t offset = 0;
++	for (; capacity - offset >= 32; offset += 32) {
++		const __m128i first =
++			_mm_loadu_si128((const __m128i_u *)(text + offset));
++		const __m128i second =
++			_mm_loadu_si128((const __m128i_u *)(text + offset + 16));
++		const unsigned lo =
++			(unsigned)_mm_movemask_epi8(_mm_cmpeq_epi8(first, zero));
++		const unsigned hi =
++			(unsigned)_mm_movemask_epi8(_mm_cmpeq_epi8(second, zero));
++		const unsigned nulls = lo | (hi << 16);
++		if (nulls)
++			return offset + (unsigned)__builtin_ctz(nulls);
++	}
++	const char *end = (const char *)memchr(text + offset, 0, capacity - offset);
++	return end ? (size_t)(end - text) : capacity;
++}
++#else
++static inline size_t X86_textFieldSize(const char *text, size_t capacity)
++{
++	const char *end = (const char *)memchr(text, 0, capacity);
++	return end ? (size_t)(end - text) : capacity;
++}
++#endif
++
++/* Private static-link helper. The strings belong to the decoded instruction. */
++static inline void X86_textSize(const cs_insn *insn, size_t *mnemonic,
++				size_t *operands)
++{
++	*mnemonic = X86_textFieldSize(insn->mnemonic, sizeof(insn->mnemonic));
++	*operands = X86_textFieldSize(insn->op_str, sizeof(insn->op_str));
++}
++
++#endif
