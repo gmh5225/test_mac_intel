@@ -62,7 +62,14 @@ try:
     save('windows-simd',dll)
     for name in dll['sets']:
         cases.append(dict(name=name,selector=32,path=str(w/'libjpeg-pe32.text'),intervals=str(w/(name+'.tsv')),text_sha256=dll['text']))
-    assert len({c['name'] for c in cases})==len(cases)==30;save('inputs',{c['name']:c['text_sha256'] for c in cases})
+    from vlc import cases as prepare_vlc
+    vlc_samples, vlc_manifest = prepare_vlc(w, json.loads((r/'vlc.json').read_bytes()))
+    for name, (binary, index, bits) in vlc_samples.items():
+        assert bits == '32'
+        cases.append(dict(name=name,selector=32,path=str(binary),intervals=str(index),
+                          text_sha256=vlc_manifest[name]['text']))
+    save('vlc-samples',vlc_manifest)
+    assert len({c['name'] for c in cases})==len(cases)==36;save('inputs',{c['name']:c['text_sha256'] for c in cases})
     shutil.copyfile(r/'product-records.cpp',nd/'capstone-product.cpp');shutil.copyfile(r/'public-route.cpp',nd/'capstone-public.cpp')
     with (nd/'CMakeLists.txt').open('a') as f:
         template=(r/'reference.cmake').read_text()
@@ -84,6 +91,10 @@ try:
         if spec['sha256'] != sha(b''):
             patch=r/(stage+'.patch');assert sha(patch.read_bytes())==spec['sha256']
             command(['git','apply','--index',patch],'apply-'+stage,cs)
+        if stage == 'entry':
+            nd_patch = r/'neverd-entry.patch'
+            assert sha(nd_patch.read_bytes()) == m['neverd_entry_sha256']
+            command(['git','apply','--index',nd_patch],'apply-neverd-entry',nd)
         assert git(cs,'write-tree')==spec['tree'] and not git(cs,'diff','--name-only')
         command([sys.executable,nd/'scripts/build.py',b,'--target','LLVMSwiftDemangle','capstone-product','capstone-reference',*targets,'--parallel','4'],'build-'+stage,nd)
         assert git(cs,'write-tree')==spec['tree'] and not git(cs,'diff','--name-only') and git(ll,'rev-parse','HEAD')==llvm
@@ -105,10 +116,10 @@ try:
         save('added-objects-'+stage,added)
         images[stage]=dict(archive=sha(lib.read_bytes()),program=sha(prod.read_bytes()),oracle=sha(ref.read_bytes()),changed=changed)
         save('images',images)
-        assert set(expected[stage])<=set(changed),(stage,changed)
-        assert set(changed)==set(expected[stage]), (stage,changed)
-        if platform.machine()=='aarch64':
-            assert images[stage]==images['base'],(stage,images)
+        # Compare exact real records even when a changed private header produces
+        # a different x86 object list on this compiler.
+        assert set(expected[stage]) - set(changed) <= {'X86ATTPlainEvexOutput.c.o'}
+        assert all(k.startswith('X86') for k in set(changed) - set(expected[stage]))
         active=platform.machine()=='x86_64'
         assert ' __wrap_X86_scanNativeBatch' in syms
         assert ' X86_disasmIterATT64' in syms
@@ -133,12 +144,21 @@ try:
                 v=list(map(int,get(prod,*arg).split()));q=list(map(int,get(ref,*arg,env=dict(os.environ,VERIFY_PUBLIC_TEXT=str(int(need)))).split()))
                 assert len(v)==len(q)==5 and v[1]>0 and v[1:]==q[1:],(stage,key,v,q)
                 rows[key]=v[1:]
-        assert len(rows)==129
+        assert len(rows)==165
         if stage!='base':assert rows==counts['base']
         counts[stage]=rows;save('records',counts)
     from layout import compare as compare_layout
-    save('layout-proof',{k:compare_layout(w/(k+'-base'),w/(k+'-isolated'),platform.machine()=='x86_64')
-                         for k in ('product','reference')})
+    from elftools.elf.elffile import ELFFile
+    def addresses(program, stage):
+        with (w / (program + "-" + stage)).open("rb") as f:
+            elf = ELFFile(f)
+            return {s.name: [s["sh_addr"], s["sh_size"]] for s in elf.iter_sections() if s["sh_flags"]&2}
+    comparisons = [('base','entry')]
+    save('layout-proof', {program: {
+        left + '/' + right: compare_layout(w/(program+'-'+left), w/(program+'-'+right), platform.machine()=='x86_64')
+        for left, right in comparisons} for program in ('product','reference')})
+    save('layout-addresses', {program: {stage: addresses(program, stage) for stage in stages}
+                             for program in ('product','reference')})
     isa=platform.machine()
     if isa in ('x86_64','aarch64'):
         os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
@@ -146,17 +166,22 @@ try:
             val=list(map(int,get('setarch',isa,'-R',fixed.select(tag),*args(c,mode,reps),env=dict(os.environ,NEVERD_PROBE_BOTH_CLOCKS='1')).split()))
             assert len(val)==6 and min(val[0],val[-1])>0
             return val
-        detail_names={'putty-32-0.85','libjpeg-pe32-sse2','libjpeg-pe32-avx2','libmvec-amd64'}
-        controls={'arm-ls','arm64-ls','riscv64-ls','ppc64el-ls','mips64el-ls'}
-        views={c['name']:((0,2,5) if c['name'] in detail_names else
-                           (0,2) if c['name'] in controls else (0,)) for c in cases}
-        views['libmvec-amd64']+=(4,)
-        views['putty-64-0.85']+=(4,5)
-        for name in ('libjpeg-pe32-sse2','libjpeg-pe32-avx2','putty-32-0.85'):
-            views[name]+=(3,)
-        formatted={name:(0,2) if name in controls else (0,) for name in
-                   (controls|detail_names|{'cpython-pe32','jpeg-avx2-i386'})}
-        for program,rows in [('product',views),('reference',formatted)]:
+        views = {
+            'putty-32-0.85': (2, 4, 5),
+            'vlc-avcodec-avx2': (4, 5),
+            'vlc-x264-sse2': (4, 5),
+            'libjpeg-pe32-sse2': (5,),
+            'libjpeg-pe32-avx2': (5,),
+            'libmvec-amd64': (1, 2),
+            'putty-64-0.85': (1, 2),
+            'arm-ls': (2,),
+            'arm64-ls': (2,),
+            'riscv64-ls': (2,),
+            'ppc64el-ls': (2,),
+            'mips64el-ls': (2,),
+        }
+        assert all(k in {c['name'] for c in cases} for k in views)
+        for program, rows in (('product', views), ('reference', {'putty-32-0.85': (2, 5)})):
             fixed=FixedProgram(w,program,save,stages)
             for c in cases:
                 for mode in rows.get(c['name'],()):

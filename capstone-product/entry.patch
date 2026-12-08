@@ -1,44 +1,76 @@
-diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
-index fe1fc8d6f9ad12c25bafc7993d9c80efe0a5ce50..a8263234c06a4954e18f2aa9f30a76541190f166 100644
---- a/arch/X86/X86MemoryFallback32.c
-+++ b/arch/X86/X86MemoryFallback32.c
-@@ -37,15 +37,16 @@
- #undef X86_MEMORY32_OUTPUT
- 
- /* The fixed-width iterator delegates uncommon encodings here. */
-+#ifdef X86_I386_SHARED_IMMEDIATE
-+static __attribute__((noinline)) CS_PRESERVE_MOST bool
-+decodeIntelMiss32(cs_struct *handle, const uint8_t *code, size_t size,
-+		       cs_insn *insn, uint16_t *insn_size, bool batch)
-+#else
- CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
- X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *insn_size, bool batch)
--{
--#ifdef X86_I386_SHARED_IMMEDIATE
--	/* All register and memory miss handlers below produce Intel syntax. */
--	if (handle->printer != X86_Intel_printInst)
--		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
- #endif
-+{
- 	const unsigned opcode = code[0];
- 	switch (opcode) {
- 	case 0xc4:
-@@ -134,5 +135,17 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- 	}
- 	return X86_decodeRegisterFallback32(handle, code, size, insn, insn_size, batch);
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index de88a07d21631f047e8ef21205a097e132f2a17f..eaee419f882289f5d7580399cb84e852707fb7e6 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -259,5 +259,9 @@ SECTIONS
+     *(.cs_x86_scalar64_register_miss_text)
+     *(.cs_x86_amd64_legacy_compare_text)
+   }
++  .cs_x86_amd64_one :
++  {
++    *(.cs_x86_amd64_one_text)
++  }
  }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86ScanAdapter.h b/arch/X86/X86ScanAdapter.h
+index 246ee26c5e59641cbc24258ca5783fb559bf1d4d..7e07b2d4a558c712432b642a101d633da3c72aae 100644
+--- a/arch/X86/X86ScanAdapter.h
++++ b/arch/X86/X86ScanAdapter.h
+@@ -56,6 +56,11 @@ bool X86_disasmIter32(csh handle, const uint8_t **code, size_t *size,
+ bool X86_disasmIterText(csh handle, const uint8_t **code, size_t *size,
+ 		      uint64_t *address, cs_insn *insn);
+ 
++/* Static single-instruction text decoding. The buffer, detail, error and
++ * option behavior match X86_disasmIterText without returning its cursor. */
++bool X86_disasmOneText(csh handle, const uint8_t *code, size_t size,
++		      uint64_t address, cs_insn *insn);
 +
-+#ifdef X86_I386_SHARED_IMMEDIATE
-+CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
-+		       cs_insn *insn, uint16_t *insn_size, bool batch)
-+{
-+	/* All register and memory miss handlers below produce Intel syntax. */
-+	if (handle->printer != X86_Intel_printInst)
-+		return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
-+	return decodeIntelMiss32(handle, code, size, insn, insn_size, batch);
-+}
-+#endif
+ /* Requires CAPSTONE_X86_SCAN_ADAPTER. Private static-link integration, not
+  * an installed cs_* API. The callback
+  * must use the handle's exact 32/64-bit profile and return (public_id << 8) |
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 476376aada232871d9b3c5076b738ff1964277b6..7c4c386bd73e9731937c33dd5e214cd950aca5af 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -362,4 +362,41 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
  #endif
+ 	return X86_disasmIter32(ud, code, size, address, insn);
+ }
++/* Single-instruction decoder for clients that do not retain a cursor.
++ * The guarded path uses the same AMD64 writers and fallback as the iterator. */
++#if defined(CS_DECODE_TRY_OUTPUT) && defined(X86_AMD64_MODRM_PLANS) && \
++	defined(X86_AMD64_PACKED_HEX)
++__attribute__((section(".cs_x86_amd64_one_text")))
++#endif
++CAPSTONE_INTERNAL bool X86_disasmOneText(csh ud, const uint8_t *code, size_t size,
++					uint64_t address, cs_insn *insn)
++{
++#if defined(CS_DECODE_TRY_OUTPUT) && defined(X86_AMD64_MODRM_PLANS) && \
++	defined(X86_AMD64_PACKED_HEX)
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	if (!size || !handle)
++		return false;
++	if (handle->arch == CS_ARCH_X86 && handle->mode == CS_MODE_64 &&
++	    !handle->no_text && handle->syntax == CS_OPT_SYNTAX_INTEL) {
++		cs_detail *detail = insn->detail;
++		const bool hide_detail = detail && !handle->detail_opt;
++		if (CS_DECODE_UNLIKELY(hide_detail))
++			insn->detail = NULL;
++		handle->errnum = CS_ERR_OK;
++		insn->address = address;
++		if (CS_DECODE_LIKELY(tryOutput64(handle, code, size, insn, &insn->size))) {
++			if (CS_DECODE_UNLIKELY(hide_detail))
++				insn->detail = detail;
++			return true;
++		}
++		uint16_t length;
++		bool result = X86_decodeOutputMiss64(handle, code, size, insn, &length, false);
++		if (CS_DECODE_UNLIKELY(!result))
++			result = cs_disasm_iter_skipdata(handle, &code, &size, &address, insn);
++		insn->detail = detail;
++		return result;
++	}
++#endif
++	return X86_disasmIterText(ud, &code, &size, &address, insn);
++}
  #endif
