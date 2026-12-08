@@ -1,7 +1,7 @@
-name: Measure incremental AMD64 prefix routing after holding PE32 and alias layout
+name: Trace the changed PE32 constant to its input object in the timed link
 on:
   push:
-    branches: [codex/round9150-local-pe32-att-full-native]
+    branches: [codex/local-pe32-linked-data-owner]
 permissions:
   contents: read
 jobs:
@@ -11,9 +11,6 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04, cc: clang, replica: 3 }
-          - { host: ubuntu-24.04, cc: clang, replica: 4 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -60,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: local-pe32-att-full-native-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: local-pe32-linked-data-owner-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

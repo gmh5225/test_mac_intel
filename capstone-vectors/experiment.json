@@ -266,14 +266,15 @@
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf",
-    "three.py": "f37700b7f2d9a312e1bafe4b214509b37692d79fbc028c70b945ca54b2889d95",
+    "three.py": "984f81ffa8aec608cd82c87250c08524c843c630e914c72362c2a75c867649f4",
     "bridge.c": "491c86f863287b5e3388070e091ab5e11531c23e727b5c1fef0b48a5e1fbcfb5",
     "layout_effective.py": "bf64341e3f0777cc948e8884e7454a200a984d71c7a17a2cf849670d87140ed3",
     "address-compare.cpp": "d2d9085c8e21ed42b6bc5d61372393583d8ebdf53407dc81a773925492c93d91",
     "openblas.py": "2ba35c2248a6fe7ff3e0951defd3222c61fcdf8fed67f399765aa30a055a596c",
     "openblas.json": "73996b79d8954664c665ebd511b3fc04b3e884ae4e3178d590a54208e75595ba",
     "vlc.py": "cfe89025929ff7831f2abee5b1207c0c577b07d544cec093ce55179a5cee29c2",
-    "vlc.json": "de8b86c501f83a6eea302ffdfd06a9eb0bb81e021a1f54bbce2f175fe8d48074"
+    "vlc.json": "de8b86c501f83a6eea302ffdfd06a9eb0bb81e021a1f54bbce2f175fe8d48074",
+    "measure.py": "8fe0ebbd165c0bbcaf21404c5bcc674e7fcca3e981f3969fa484fca79e91d0cd"
   },
   "criteria": "Compare unchanged fixed iterator members with the i386-only uncommon escaped-register writer, then the previously measured two-mode writer, over the R6910 scalar, SIMD, AT&T and PE32 panel.",
   "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
