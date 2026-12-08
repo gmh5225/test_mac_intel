@@ -1,110 +1,194 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
+index 46c287f949bce9a257c3ccc5e824d7747178e777..d50a86d1df8543b20b5df3b3efb8d9927d45f43a 100644
+--- a/arch/X86/X86Intel64ScalarMiss.c
++++ b/arch/X86/X86Intel64ScalarMiss.c
+@@ -288,6 +288,10 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 	    (!insn->detail || (handle->detail_opt & CS_OPT_ON))) {
+ 		const unsigned lead = code[0];
+ 		if (lead == 0x62) {
++			if (size >= 7 && (code[1] & 15) == 3 &&
++			    code[4] == 0x38 && code[5] < 0xc0 &&
++			    writeLatePackedOutput(handle, code, size, insn, length))
++				return true;
+ 			if (size >= 7 && code[4] == 0xc2 && code[5] >= 0xc0 &&
+ 			    writeEvexCompareRegisters(handle, code, insn, length))
+ 				return true;
+@@ -588,6 +592,48 @@ writeVexShuffleConvert(cs_struct *handle, const uint8_t *code, size_t size,
+ 					  prefix, ll, rex, ll & !pd, regs, 2, ll & pd);
+ }
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++#pragma clang section text = ".cs_x86_amd64_legacy_compare_text"
++#define X86_VECTOR_MEMORY_INSERT
++#include "X86VectorMemoryOutput.h"
++#undef X86_VECTOR_MEMORY_INSERT
++#pragma clang section text = ".cs_x86_amd64_compare_text"
++
++/* The dispatcher checked a bare EVEX 0F3A insert and its memory ModR/M.
++ * Use the lane-width tuple even when the destination is wider. */
++static const struct VectorOutputRow insertions[]
++	__attribute__((section(".cs_x86_amd64_simd_miss_rodata"))) = {
++	{ X86_INS_VINSERTI64X2, "vinserti64x2", 0, { 0 },
++	  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ }, 1 },
++	{ X86_INS_VINSERTI64X4, "vinserti64x4", 0, { 0 },
++	  { CS_AC_WRITE, CS_AC_READ, CS_AC_READ, CS_AC_READ }, 1 },
++};
++
++static inline __attribute__((always_inline)) bool
++writeEvexInsertMemory(cs_struct *handle, const uint8_t *code, size_t size,
++		      cs_insn *insn, uint16_t *length)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
++	const unsigned mod = code[5] >> 6, rm = code[5] & 7;
++	const unsigned ll = code[3] >> 5, flags = code[2];
++		if ((flags & 0x87) != 0x85 || (code[3] & 0x97) || ll < 1 || ll > 2 ||
++	    rm == 4 || (!mod && rm == 5) ||
++	    X86_OUTPUT_UNSUPPORTED(handle, false))
++		return false;
++	const unsigned disp_size = mod == 2 ? 4 : mod;
++	if (size < 7 + disp_size)
++		return false;
++	const unsigned rxb = (~(unsigned)code[1] >> 5) & 7;
++	const unsigned dst = ((code[5] >> 3) & 7) | ((rxb & 4) << 1) |
++			     (~(unsigned)code[1] & 16);
++	const unsigned src = ((~flags >> 3) & 15) | ((~(unsigned)code[3] & 8) << 1);
++	const unsigned tuple = 16;
++	const int32_t disp = disp_size == 1 ? (int8_t)code[6] * (int)tuple :
++			    disp_size == 4 ? X86_readDisp32(code + 6) : 0;
++	const struct X86SimpleRegister *base = &x86_simple_registers[3][rm | ((rxb & 1) << 3)];
++	return writeVectorInsertMemory(code, insn, length, &insertions[0],
++				       4, ll, 0x48 | rxb, dst, src, base,
++				       disp_size, disp, tuple);
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ /* The miss dispatcher checked the packed opcode and shortest extent.
+  * Legacy packed comparisons accept eight aliases and keep a two-operand
+  * read/modify/write destination. Encodings with additional prefixes use
+@@ -596,6 +642,8 @@ static __attribute__((noinline, section(".cs_x86_amd64_legacy_compare_text"))) b
+ writeLatePackedOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		     cs_insn *insn, uint16_t *length)
+ {
++	if (code[0] == 0x62)
++		return writeEvexInsertMemory(handle, code, size, insn, length);
+ 	if ((code[0] & 0xfe) == 0xc4)
+ 		return writeVexShuffleConvert(handle, code, size, code[0] == 0xc5 ? 2 : 3,
+ 					      insn, length);
+diff --git a/arch/X86/X86VectorMemoryOutput.h b/arch/X86/X86VectorMemoryOutput.h
+index 5203b33a32e1404a0361b6972a6cd7da02cb6dc1..f03f5327ace6983b814d6525ac028488c3f28d33 100644
+--- a/arch/X86/X86VectorMemoryOutput.h
++++ b/arch/X86/X86VectorMemoryOutput.h
+@@ -1,22 +1,39 @@
+ /* Capstone Disassembly Engine */
+ /* SPDX-License-Identifier: BSD-3-Clause */
+-#ifndef CS_X86_VECTOR_MEMORY_OUTPUT_H
++#if !defined(CS_X86_VECTOR_MEMORY_OUTPUT_H) || defined(X86_VECTOR_MEMORY_INSERT)
+ #define CS_X86_VECTOR_MEMORY_OUTPUT_H
  
+ /* Two vector registers followed by a full-width memory source.
+  * The encoding reader has checked the full extent and the semantic row. */
+-static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
++#ifdef X86_VECTOR_MEMORY_INSERT
++static inline __attribute__((always_inline)) bool writeVectorInsertMemory(
++#else
++static bool writeVectorMemory(
++#endif
++				 const uint8_t *code, cs_insn *insn,
+ 				 uint16_t *insn_size,
+ 				 const struct VectorOutputRow *row,
+ 				 unsigned prefix, unsigned ll, unsigned rex,
+ 				 unsigned dst, unsigned src,
+ 				 const struct X86SimpleRegister *base,
+-				 unsigned disp_size, int32_t displacement)
++				 unsigned disp_size, int32_t displacement
++#ifdef X86_VECTOR_MEMORY_INSERT
++			 , unsigned tuple
++#endif
++			 )
+ {
+-	const unsigned length = prefix + 2 + disp_size;
++	const unsigned offset = prefix + 2 + disp_size;
++#ifdef X86_VECTOR_MEMORY_INSERT
++	const unsigned length = offset + 1;
++#else
++	const unsigned length = offset;
++#endif
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)length;
+-#ifdef X86_VECTOR_MEMORY_EVEX
++#if defined(X86_VECTOR_MEMORY_INSERT)
++	memcpy(insn->bytes, code, 4);
++	memcpy(insn->bytes + length - 4, code + length - 4, 4);
++#elif defined(X86_VECTOR_MEMORY_EVEX)
+ 	/* The EVEX header is six bytes and only its displacement varies. */
+ 	memcpy(insn->bytes, code, 6);
+ 	if (disp_size == 4)
+@@ -33,10 +50,24 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 	memcpy(out, ", ", 2);
+ 	out = writeVectorRegister(out + 2, ll, src);
+ 	memcpy(out, ", xmmword ptr [", 15);
++#ifdef X86_VECTOR_MEMORY_INSERT
++	out[2] = "xy"[tuple >> 5];
++#else
+ 	out[2] = "xyz"[ll];
++#endif
+ 	out += 15;
+ 	memcpy(out, base->name, sizeof(base->name));
+-	*X86_writeDisplacement(out + base->length, displacement) = ']';
++	out =
++#ifdef X86_VECTOR_MEMORY_INSERT
++		X86_writeCommonDisplacement(out + base->length, displacement);
++#else
++		X86_writeDisplacement(out + base->length, displacement);
++#endif
++	*out++ = ']';
++#ifdef X86_VECTOR_MEMORY_INSERT
++	if (row->immediate)
++		appendVectorImmediate(out, code[offset]);
++#endif
  	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ 		cs_detail *d = insn->detail;
+ #ifdef X86_VECTOR_MEMORY_EVEX
+@@ -49,10 +80,14 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 		cs_x86 *x = &d->x86;
+ #ifdef X86_VECTOR_MEMORY_EVEX
+ 		memcpy(x->opcode, code, 4);
++#else
++#ifdef X86_VECTOR_MEMORY_INSERT
++		memcpy(x->opcode, code, 4);
+ #else
+ 		/* VEX has two or three prefix bytes. */
+ 		memcpy(x->opcode, code, 2);
+ 		x->opcode[prefix - 1] = code[prefix - 1];
++#endif
+ #endif
+ 		x->rex = (uint8_t)rex;
+ 		x->addr_size = 8;
+@@ -64,6 +99,18 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 		}
+ 		x->disp = displacement;
+ 		x->op_count = 3;
++#ifdef X86_VECTOR_MEMORY_INSERT
++		x->op_count += row->immediate;
++		x->encoding.imm_offset = (uint8_t)offset;
++		x->encoding.imm_size = 1;
++		if (row->immediate) {
++			cs_x86_op *imm = &x->operands[3];
++			imm->type = X86_OP_IMM;
++			imm->size = 1;
++			imm->imm = code[offset];
++			imm->access = (cs_ac_type)row->access[3];
++		}
++#endif
+ 		static const x86_reg bases[] = { X86_REG_XMM0, X86_REG_YMM0,
+ 						 X86_REG_ZMM0 };
+ 		for (unsigned i = 0; i < 2; ++i) {
+@@ -78,7 +125,11 @@ static bool writeVectorMemory(const uint8_t *code, cs_insn *insn,
+ 		mem->mem.base = (x86_reg)base->reg;
+ 		mem->mem.scale = 1;
+ 		mem->mem.disp = displacement;
++#ifdef X86_VECTOR_MEMORY_INSERT
++		mem->size = (uint8_t)tuple;
++#else
+ 		mem->size = (uint8_t)(16 << ll);
++#endif
+ 		mem->access = (cs_ac_type)row->access[2];
+ 	}
+ 	return true;
