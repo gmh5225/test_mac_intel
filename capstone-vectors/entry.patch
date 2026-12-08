@@ -1,110 +1,62 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 8489d822ad5adad59a1e55c03683281da0eeaa4c..5ef7ce97813f273bff2a78002da6fd3d05ba93c7 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -11990,6 +11990,18 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+ 	return insn_ops[i].access;
+ }
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++/* Keep the common single and pair checks free of a membership loop. */
++static inline bool containsAccessRegister(uint16_t *regs, uint8_t count,
++					  unsigned int reg)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
++	if (count <= 2)
++		return (count && regs[0] == reg) || (count == 2 && regs[1] == reg);
++	return arr_exist_inline(regs, count, reg);
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
++#if defined(CAPSTONE_X86_MAPPING_EXTENT)
++__attribute__((minsize))
++#endif
+ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		    uint8_t *regs_read_count, cs_regs regs_write,
+ 		    uint8_t *regs_write_count)
+@@ -12019,12 +12031,12 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		switch ((int)op->type) {
+ 		case X86_OP_REG:
+ 			if ((op->access & CS_AC_READ) &&
+-			    !arr_exist_inline(regs_read, read_count, op->reg)) {
++			    !containsAccessRegister(regs_read, read_count, op->reg)) {
+ 				regs_read[read_count] = op->reg;
+ 				read_count++;
+ 			}
+ 			if ((op->access & CS_AC_WRITE) &&
+-			    !arr_exist_inline(regs_write, write_count,
++			    !containsAccessRegister(regs_write, write_count,
+ 					      op->reg)) {
+ 				regs_write[write_count] = op->reg;
+ 				write_count++;
+@@ -12037,13 +12049,13 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 				read_count++;
+ 			}
+ 			if ((op->mem.base != X86_REG_INVALID) &&
+-			    !arr_exist_inline(regs_read, read_count,
++			    !containsAccessRegister(regs_read, read_count,
+ 					      op->mem.base)) {
+ 				regs_read[read_count] = op->mem.base;
+ 				read_count++;
+ 			}
+ 			if ((op->mem.index != X86_REG_INVALID) &&
+-			    !arr_exist_inline(regs_read, read_count,
++			    !containsAccessRegister(regs_read, read_count,
+ 					      op->mem.index)) {
+ 				regs_read[read_count] = op->mem.index;
+ 				read_count++;
+@@ -12892,6 +12904,6 @@ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
+ #if defined(CAPSTONE_X86_MAPPING_EXTENT)
+ __attribute__((naked, used, aligned(1))) static void X86_mapping_extent(void)
+ {
+-	__asm__(".fill 48, 1, 0x90");
++	__asm__(".fill 176, 1, 0x90");
+ }
+ #endif
