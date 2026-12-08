@@ -30,7 +30,9 @@ def group(r,w,base,build,lib,ice,flags,save,config,cases):
     compiler=get("clang","-dumpversion").split(".")[0]
     profdata=shutil.which("llvm-profdata-"+compiler) or shutil.which("llvm-profdata")
     assert profdata and ("version "+compiler+".") in get(profdata,"--version")
-    configure=lambda flag:run("cmake","-S",w/"project","-B",build,"-DCMAKE_C_FLAGS="+(initial+" "+flag).strip())
+    def configure(flag, launcher=""):
+        run("cmake","-S",w/"project","-B",build,"-DCMAKE_C_FLAGS="+(initial+" "+flag).strip(),
+            "-DCMAKE_C_COMPILER_LAUNCHER="+launcher)
     compile_options=["clang++","-std=c++17","-O3","-DNDEBUG","-I",base,"-I",base/"include"]
     drivers={"intel":r/"intel-driver.cpp","att":r/"att-driver.cpp","api":r/"public-only.cpp"}
     wrappers=["-Wl,--wrap="+n for n in ("X86_get_op_access","X86_option","X86_postprinter",
@@ -40,13 +42,35 @@ def group(r,w,base,build,lib,ice,flags,save,config,cases):
         run(*compile_options,"-c",filename,"-o",w/(key+".o"))
     run(*compile_options,r/"intel-only.cpp",ice,*flags,"-o",w/"ice")
     builds={}
-    def stage(tag,flag):
-        if flag:
-            configure(flag)
+    def stage(tag,flag="",select=None):
+        audit = w/(tag+"-launcher.log")
+        if flag or select:
+            launcher = ";".join(map(str,[shutil.which("python3"),r/"select-compiler.py",tag,select,audit])) if select else ""
+            configure(flag,launcher)
         run("cmake","--build",build,"--target","capstone_static","capstone_x86_printer_access","--parallel","4")
         helper,=build.rglob("libcapstone_x86_printer_access.a")
         for kind in drivers:
             run("clang++",w/(kind+".o"),lib,*flags,helper,*wrappers,*([flag] if tag == "train" else []),"-o",w/(kind+"-"+tag))
+        def layout(path):
+            with path.open("rb") as f:
+                elf=ELFFile(f)
+                sections={s.name:[s["sh_addr"],s["sh_size"]] for s in elf.iter_sections() if s["sh_flags"]&4}
+                selected=("scanBatch64","scanBatch32","writeIntel32Vector","X86_writeVectorOutput",
+                          "X86_writeMemoryOutput","X86_disasmIter32","X86_disasmIterText",
+                          "X86_Intel_printInst","X86_ATT_printInst","cs_disasm_iter")
+                symbols={s.name:[s["st_value"],s["st_size"]] for s in elf.get_section_by_name(".symtab").iter_symbols()
+                         if s.name in selected}
+                return dict(sections=sections,symbols=symbols)
+        if select:
+            entries=[row.split("\t") for row in audit.read_text().splitlines()]
+            choices={name for name, used in entries if used=="1"}
+            skipped={name for name, used in entries if used=="0"}
+            assert choices and skipped and ("SStream.c" in choices)==(tag=="stream")
+            assert {"X86DisassemblerDecoder.c","X86Vex32Output.c","X86Sse64Output.c"}<=skipped
+            assert "X86Intel32VectorOutput.c" not in choices
+            save(tag+"-files",dict(profiled=sorted(choices),unprofiled=sorted(skipped)))
+            audit.unlink()
+        save(tag+"-layout",{kind:layout(w/(kind+"-"+tag)) for kind in drivers})
         builds[tag]=dict(library=sha(lib),helper=sha(helper),
                          executables={k:sha(w/(k+"-"+tag)) for k in drivers})
         save("builds",builds)
@@ -105,9 +129,20 @@ def group(r,w,base,build,lib,ice,flags,save,config,cases):
     assert sha(data)
     save("profile",dict(traces=len(traces),sha256=sha(data),bytes=data.stat().st_size,
                         tool=get(profdata,"--version"),training=training_audit))
+    functions = ('SStream_concat0','SStream_concat','SStream_extract_mnem_opstr',
+                 'printRegName','RISCV_LLVM_printInstruction','AArch64_LLVM_printInstruction',
+                 'ARM_LLVM_printInstruction','PPC_LLVM_printInst','Mips_LLVM_printInst')
+    counts={}
+    for function in functions:
+        counts[function]=get(profdata,"show","--counts","--function="+function,str(data))
+    save("profile-function-counts",counts)
     shutil.rmtree(raw)
     stage("profile","-fprofile-use="+str(data))
-    assert builds["base"]["library"] != builds["profile"]["library"]
+    stage("stream",select=data)
+    stage("printers",select=data)
+    stage("mapping",select=data)
+    phases=("base","profile","stream","printers","mapping")
+    assert len({builds[key]["library"] for key in phases}) == len(phases)
 
     blas,_=openblas(w,read(r/"openblas.json"))
     vlc,_=vlc_cases(w,read(r/"vlc.json"))
@@ -124,7 +159,7 @@ def group(r,w,base,build,lib,ice,flags,save,config,cases):
     def sample(key,choices,args,ice_args=None,repeat_position=2):
         order=list(choices)
         first={tag:invoke(prog,ice_args if tag=="iced" else args) for tag,prog in choices.items()}
-        assert first["base"][2:]==first["profile"][2:],key
+        assert all(first["base"][2:]==first[k][2:] for k in phases),key
         if "iced" in choices:
             assert first["base"][2:5]==first["iced"][2:5],key
         reps=max(1,math.ceil(12e6/min(t[0] for t in first.values())))
@@ -149,7 +184,7 @@ def group(r,w,base,build,lib,ice,flags,save,config,cases):
         path,ix,bits=x86[name]
         for dialect in ("intel","att"):
             for mode in ((0,1,2) if dialect=="intel" else (1,2)):
-                variants={k:w/(dialect+"-"+k) for k in ("base","profile")}
+                variants={k:w/(dialect+"-"+k) for k in phases}
                 if dialect=="intel" and mode:
                     variants["iced"]=w/"ice"
                 sample(f"{name}/{dialect}/{mode}",variants,("private",mode,1,path,ix,bits),
@@ -159,7 +194,7 @@ def group(r,w,base,build,lib,ice,flags,save,config,cases):
         for mode in (0,1,2):
             # The public driver uses (architecture, input, output mode, repeats, address).
             key=f"{arch}/public/{mode}"
-            sample(key,{k:w/("api-"+k) for k in ("base","profile")},(arch,x["path"],mode,1,x["address"]),repeat_position=3)
+            sample(key,{k:w/("api-"+k) for k in phases},(arch,x["path"],mode,1,x["address"]),repeat_position=3)
     save("timings",comparisons)
     assert len(comparisons)==45
     save("complete",dict(complete=True,source=read(r/"source.json"),cases=len(comparisons)))

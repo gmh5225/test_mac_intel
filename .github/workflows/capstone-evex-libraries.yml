@@ -1,7 +1,7 @@
-name: Measure Capstone profile-guided code generation on independent real programs
+name: Separate stream, instruction-printing, and mapping improvements under profile-guided compilation
 on:
   push:
-    branches: [codex/round9189-capstone-only-profile-guided]
+    branches: [codex/capstone-stream-pgo-attribution]
 permissions:
   contents: read
 jobs:
@@ -58,6 +58,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: capstone-only-profile-guided-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: capstone-stream-pgo-attribution-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
