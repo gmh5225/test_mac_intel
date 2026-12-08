@@ -1,31 +1,265 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 6be861aa2df6be49153a483ff691570473793220..3b04df15d6da64bb31e0c79d8b8b67154da49cfd 100644
+index b6dee66e655d820221cb78d5ac61cb3ddb2cedaa..d38672a3bbab2143af55c31dfdab21af5bf17754 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1157,7 +1157,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
-     endif()
-     # Register records use the same Capstone operand and text tables on both hosts.
--    set_property(SOURCE arch/X86/X86VexRegisterImmediate.c APPEND PROPERTY
-+    set_property(SOURCE arch/X86/X86VexRegisterImmediate.c arch/X86/X86VectorFallback64.c APPEND PROPERTY
-         COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_VEX3_SIGN_MASK_RECORD>")
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+@@ -1272,6 +1272,10 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_MODRM_PLANS>")
+         set_property(SOURCE arch/X86/X86MemoryOutput.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_SHORT_MEMORY_ENCODING_COPY>")
++        set_property(SOURCE arch/X86/X86Sse64Output.c arch/X86/X86VectorFallback64.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_PACKED_HEX>")
++        set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_OUTLINE_PACKED_HEX>")
+         # The i386 base-memory reader has already determined its SIB and displacement lengths.
+         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_COPY_I386_MEMORY_FIELDS>")
+@@ -1441,6 +1445,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
+             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_MAPPING_EXTENT>")
++            set_property(SOURCE arch/X86/X86IntelInstPrinter.c arch/X86/X86IntelInstPrinterPrechecked.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP>")
+             target_sources(capstone_x86_printer_access PRIVATE
+                 "$<$<CONFIG:Release>:arch/ARM/ARMDetailInit.c>"
+                 "$<$<CONFIG:Release>:arch/AArch64/AArch64DetailInit.c>"
+diff --git a/arch/X86/X86EvexMemoryRecord.h b/arch/X86/X86EvexMemoryRecord.h
+index 21ed439e267d56f99134b4073cf6dd9887e7c5d7..70a4c6fb8903c96b90d8fe8678b2bd69107d0571 100644
+--- a/arch/X86/X86EvexMemoryRecord.h
++++ b/arch/X86/X86EvexMemoryRecord.h
+@@ -158,7 +158,11 @@ bool X86_writeEvexMemoryOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 	}
+ 	if (index)
+ 		out = X86_writeScaledIndex(out, index, scale_bits);
++#ifdef X86_AMD64_PACKED_HEX
++	out = X86_writePaddedDisplacement(out, displacement);
++#else
+ 	out = X86_writeDisplacement(out, displacement);
++#endif
+ 	*out++ = ']';
+ 	if (store) {
+ 		memcpy(out, ", ", 2);
+diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
+index cd6956705a1ba3d51949db09dfdc8974dac2ba69..7bb29556032e9e1da954ee83ef810eed499f183c 100644
+--- a/arch/X86/X86IntelInstPrinter.c
++++ b/arch/X86/X86IntelInstPrinter.c
+@@ -17,6 +17,20 @@
+ 
+ #ifdef CAPSTONE_HAS_X86
+ 
++/* Keep the following backends at the same addresses in the mixed static ELF. */
++#ifdef CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP
++#ifdef CAPSTONE_SSTREAM_PRECHECKED
++#define X86_INTEL_OPERAND_PADDING "64"
++#else
++#define X86_INTEL_OPERAND_PADDING "64"
++#endif
++__asm__(".pushsection .text,\"ax\",@progbits\n"
++	".subsection 1\n"
++	".fill " X86_INTEL_OPERAND_PADDING ", 1, 0x90\n"
++	".popsection");
++#undef X86_INTEL_OPERAND_PADDING
++#endif
++
+ #ifdef _MSC_VER
+ // disable MSVC's warning on strncpy()
+ #pragma warning(disable : 4996)
+@@ -984,6 +998,31 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 		unsigned int reg = MCOperand_getReg(Op);
+ 
+ 		printRegName(O, reg);
++#ifdef CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP
++		if (detail_is_set(MI)) {
++			const unsigned public_reg = X86_register_map(reg);
++			cs_x86 *x86 = &MI->flat_insn->detail->x86;
++			cs_x86_op *operand = &x86->operands[x86->op_count];
++			if (MI->csh->doing_mem) {
++				operand->mem.base = public_reg;
++			} else {
++				operand->type = X86_OP_REG;
++				operand->reg = public_reg;
++				operand->size = MI->csh->regsize_map[public_reg];
++
++#ifndef CAPSTONE_DIET
++				set_early_operand_access(MI);
++#endif
++
++				x86->op_count++;
++			}
++			if (MI->op1_size == 0)
++				MI->op1_size = MI->csh->regsize_map[public_reg];
++		} else if (MI->op1_size == 0) {
++			MI->op1_size =
++				MI->csh->regsize_map[X86_register_map(reg)];
++		}
++#else
+ 		if (detail_is_set(MI)) {
+ 			if (MI->csh->doing_mem) {
+ 				MI->flat_insn->detail->x86
+@@ -1017,6 +1056,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 		if (MI->op1_size == 0)
+ 			MI->op1_size =
+ 				MI->csh->regsize_map[X86_register_map(reg)];
++#endif
+ 	} else if (MCOperand_isImm(Op)) {
+ 		uint8_t encsize = 0;
+ 		int64_t imm = MCOperand_getImm(Op);
+diff --git a/arch/X86/X86MemoryOutput.c b/arch/X86/X86MemoryOutput.c
+index 2cbb1b9b969c4b53f50e0718b93d96ec22ac2e67..9378c372655c7cec168e519ead98d84dfd599d97 100644
+--- a/arch/X86/X86MemoryOutput.c
++++ b/arch/X86/X86MemoryOutput.c
+@@ -10,16 +10,13 @@
+ #include "X86SimpleOutput.h"
+ 
+ #ifdef X86_SHORT_MEMORY_ENCODING_COPY
+-#include <emmintrin.h>
+-#include "../../MathExtras.h"
+-
+ /* Keep the ASCII conversion masks in the memory writer's reserved
+  * tail. Four groups supply the byte mask and ASCII offsets. */
+-extern __attribute__((visibility("hidden"))) const __m128i x86_memory_hex_masks;
+ __asm__(".pushsection .text,\"ax\",@progbits\n"
+ 	".subsection 1\n"
+ 	".p2align 4\n"
+-	".local x86_memory_hex_masks\n"
++	".globl x86_memory_hex_masks\n"
++	".hidden x86_memory_hex_masks\n"
+ 	".type x86_memory_hex_masks, @object\n"
+ 	"x86_memory_hex_masks:\n"
+ 	".fill 4, 1, 15\n"
+@@ -51,34 +48,7 @@ static inline void copyScalarMemoryBytes(uint8_t *out, const uint8_t *code,
+ 	}
+ }
+ 
+-static inline char *writeScalarMemoryDisplacement(char *out, int32_t disp)
+-{
+-	if (disp >= -128 && disp <= 127)
+-		return X86_writeDisp8(out, disp);
+-
+-	memcpy(out, disp < 0 ? " - 0x" : " + 0x", 5);
+-	out += 5;
+-	const uint32_t magnitude = disp < 0 ? 0u - (uint32_t)disp :
+-						   (uint32_t)disp;
+-	const __m128i ordered = _mm_cvtsi32_si128((int)__builtin_bswap32(magnitude));
+-	const __m128i masks = x86_memory_hex_masks;
+-	const __m128i nibbles = _mm_and_si128(
+-		_mm_unpacklo_epi8(_mm_srli_epi16(ordered, 4), ordered),
+-		_mm_shuffle_epi32(masks, _MM_SHUFFLE(0, 0, 0, 0)));
+-	const __m128i letters = _mm_cmpgt_epi8(
+-		nibbles, _mm_shuffle_epi32(masks, _MM_SHUFFLE(1, 1, 1, 1)));
+-	const __m128i ascii = _mm_add_epi8(
+-		_mm_add_epi8(nibbles, _mm_shuffle_epi32(masks, _MM_SHUFFLE(2, 2, 2, 2))),
+-		_mm_and_si128(letters, _mm_shuffle_epi32(masks, _MM_SHUFFLE(3, 3, 3, 3))));
+-	const unsigned leading = CountLeadingZeros_32(magnitude) / 4;
+-	const uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii) >> (leading * 8);
+-	/* The scalar memory writer cleared the operand buffer before appending.
+-	 * The bytes after the significant digits stay zero until the suffix. */
+-	memcpy(out, &digits, sizeof(digits));
+-	return out + 8 - leading;
+-}
+-
+-#define X86_WRITE_MEMORY_DISPLACEMENT writeScalarMemoryDisplacement
++#define X86_WRITE_MEMORY_DISPLACEMENT X86_writePaddedDisplacement
+ #define X86_COPY_MEMORY_BYTES(out, code, length, offset, disp_size) \
+ 	copyScalarMemoryBytes(out, code, length)
+ #endif
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index 11021473ad767425623076c604f07240d6e604dc..e6218a86aa1b229fab8b1fe3a677bc080103f485 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -69,7 +69,11 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 		memcpy(out, base->name, base->length);
+ 		out += base->length;
+ 	}
++#ifdef X86_AMD64_PACKED_HEX
++	out = X86_writePaddedDisplacement(out, disp);
++#else
+ 	out = X86_writeDisplacement(out, disp);
++#endif
+ 	*out++ = ']';
+ 	if (entry->reverse) {
+ 		memcpy(out, ", ", 2);
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 0375098709e59683b289d62ae45516cb2acbe2ed..796e8a83d54ef89843f648331107c6f1a430300a 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -157,6 +157,45 @@ static inline char *X86_writeDisp8(char *out, int displacement)
+ 	return out;
+ }
+ 
++#if defined(X86_SHORT_MEMORY_ENCODING_COPY) || defined(X86_AMD64_PACKED_HEX)
++#include <emmintrin.h>
++#include "../../MathExtras.h"
++
++extern __attribute__((visibility("hidden"))) const __m128i x86_memory_hex_masks;
++
++/* The caller has cleared the buffer and left room for eight digits.
++ * Padding after the significant digits stays zero until the suffix is written. */
++#ifdef X86_AMD64_OUTLINE_PACKED_HEX
++static __attribute__((noinline))
++#else
++static inline
++#endif
++char *X86_writePaddedDisplacement(char *out, int32_t disp)
++{
++	if (disp >= -128 && disp <= 127)
++		return X86_writeDisp8(out, disp);
++
++	memcpy(out, disp < 0 ? " - 0x" : " + 0x", 5);
++	out += 5;
++	const uint32_t magnitude = disp < 0 ? 0u - (uint32_t)disp :
++						   (uint32_t)disp;
++	const __m128i ordered = _mm_cvtsi32_si128((int)__builtin_bswap32(magnitude));
++	const __m128i masks = x86_memory_hex_masks;
++	const __m128i nibbles = _mm_and_si128(
++		_mm_unpacklo_epi8(_mm_srli_epi16(ordered, 4), ordered),
++		_mm_shuffle_epi32(masks, _MM_SHUFFLE(0, 0, 0, 0)));
++	const __m128i letters = _mm_cmpgt_epi8(
++		nibbles, _mm_shuffle_epi32(masks, _MM_SHUFFLE(1, 1, 1, 1)));
++	const __m128i ascii = _mm_add_epi8(
++		_mm_add_epi8(nibbles, _mm_shuffle_epi32(masks, _MM_SHUFFLE(2, 2, 2, 2))),
++		_mm_and_si128(letters, _mm_shuffle_epi32(masks, _MM_SHUFFLE(3, 3, 3, 3))));
++	const unsigned leading = CountLeadingZeros_32(magnitude) / 4;
++	const uint64_t digits = (uint64_t)_mm_cvtsi128_si64(ascii) >> (leading * 8);
++	memcpy(out, &digits, sizeof(digits));
++	return out + 8 - leading;
++}
++#endif
++
+ /* The caller owns index admission, including the public EIZ/RIZ spelling. */
+ static inline char *X86_writeScaledIndex(char *out,
+ 					 const struct X86SimpleRegister *index,
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 0e6e27db5d754a3de262145c8bd09a1c3425616f..980cc15198ba74865e3b27f58ce499ca993eed0f 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -11,7 +11,11 @@
+ /* Preserve the following backend entries after compacting AMD64 dispatch. */
+ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+     ".subsection 1\n"
++#ifdef X86_AMD64_PACKED_HEX
++    ".fill 73, 1, 0x90\n"
++#else
+     ".fill 96, 1, 0x90\n"
++#endif
+     ".popsection");
+ #endif
+ #include "../../cs_priv.h"
 diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
-index 683192191a1a9c203946de50cbcc4f8342365eda..613705838a18968f29f19b13342e1f0b8750741b 100644
+index bb1a38564a1fd0ae46b890aeab8d4b95e3e347f0..60b1c198ae984cd6f54a7fcba50189fadf705d72 100644
 --- a/arch/X86/X86VectorFallback64.c
 +++ b/arch/X86/X86VectorFallback64.c
-@@ -232,7 +232,12 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
- 				   x86_simple_registers, true))
- 		return true;
- #else
--	if (code[0] == 0xc4 &&
-+#ifdef X86_VEX3_SIGN_MASK_RECORD
-+	const bool vex_register_prefix = (code[0] & 0xfe) == 0xc4;
-+#else
-+	const bool vex_register_prefix = code[0] == 0xc4;
+@@ -7,6 +7,14 @@
+ #pragma clang section text = ".cs_x86_vector_fallback64_text" rodata = \
+ 	".cs_x86_vector_fallback64_rodata"
+ #endif
++
++#ifdef X86_AMD64_PACKED_HEX
++/* Preserve the neighboring readers after specializing the displacement writer. */
++__asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
++	".subsection 1\n"
++	".fill 301, 1, 0x90\n"
++	".popsection");
 +#endif
-+	if (vex_register_prefix &&
- 	    X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
- 					  x86_simple_registers, true))
- 		return true;
+ #include "../../cs_priv.h"
+ #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+ 	defined(CAPSTONE_USE_SYS_DYN_MEM) && \
