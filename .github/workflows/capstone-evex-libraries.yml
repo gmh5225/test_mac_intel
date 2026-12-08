@@ -1,7 +1,7 @@
-name: Compare fixed-width AT&T mnemonic and operand text in guarded PE32 records
+name: Verify AMD64 branch and SSE detail at encoding and protected-page boundaries
 on:
   push:
-    branches: [codex/pe32-att-fixed-output-exact]
+    branches: [codex/exact-amd64-register-hex-final]
 permissions:
   contents: read
 jobs:
@@ -24,13 +24,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: ff05f0359f9a113cd18396e65326ac53dea9c55c
+          ref: b3ab8a3baefd0b4eb833b7e36451d731c9da3444
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: d74ad4246f54cca476bade39d55a03c97b4fff4a
+          ref: 858c3fbd224f34823386aa2307322b4eba970ff3
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-att-fixed-output-exact-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: exact-amd64-register-hex-final-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
