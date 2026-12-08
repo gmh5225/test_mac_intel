@@ -1,100 +1,80 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
+diff --git a/arch/X86/X86MemoryOutput.c b/arch/X86/X86MemoryOutput.c
+index 1f9f553d8b3c828c1a8f4752f6c39cd573d59955..48f41bcb0701c127135b8f3036e157963813df4b 100644
+--- a/arch/X86/X86MemoryOutput.c
++++ b/arch/X86/X86MemoryOutput.c
+@@ -10,6 +10,26 @@
+ #include "X86SimpleOutput.h"
+ 
+ #ifdef X86_SHORT_MEMORY_ENCODING_COPY
++CAPSTONE_INTERNAL const char x86_amd64_hex_byte_pairs[512]
++	__attribute__((section(".cs_x86_amd64_names_late"))) =
++	"000102030405060708090a0b0c0d0e0f"
++	"101112131415161718191a1b1c1d1e1f"
++	"202122232425262728292a2b2c2d2e2f"
++	"303132333435363738393a3b3c3d3e3f"
++	"404142434445464748494a4b4c4d4e4f"
++	"505152535455565758595a5b5c5d5e5f"
++	"606162636465666768696a6b6c6d6e6f"
++	"707172737475767778797a7b7c7d7e7f"
++	"808182838485868788898a8b8c8d8e8f"
++	"909192939495969798999a9b9c9d9e9f"
++	"a0a1a2a3a4a5a6a7a8a9aaabacadaeaf"
++	"b0b1b2b3b4b5b6b7b8b9babbbcbdbebf"
++	"c0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
++	"d0d1d2d3d4d5d6d7d8d9dadbdcdddedf"
++	"e0e1e2e3e4e5e6e7e8e9eaebecedeeef"
++	"f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff";
++
++
+ /* Keep the ASCII conversion masks in the memory writer's reserved
+  * tail. Four groups supply the byte mask and ASCII offsets. */
+ __asm__(".pushsection .text,\"ax\",@progbits\n"
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index 0b40648f0eb963f22f1e791627cc0a81e2547927..a8545ddfee5e7fe8805c8ffba74f09487485d980 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -172,8 +172,29 @@ CAPSTONE_INTERNAL char *X86_writeCommonDisplacement(char *out, int32_t disp);
+ #else
+ static inline char *X86_writePaddedDisplacement(char *out, int32_t disp)
  {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+-	if (disp >= -128 && disp <= 127)
+-		return X86_writeDisp8(out, disp);
++	if (disp >= -128 && disp <= 127) {
++		if (!disp)
++			return out;
++		const unsigned magnitude = disp < 0 ? (unsigned)-disp : (unsigned)disp;
++		const uint32_t prefix = disp < 0 ? UINT32_C(0x00202d20) :
++						  UINT32_C(0x00202b20);
++		if (magnitude <= HEX_THRESHOLD) {
++			const uint32_t text = prefix | (('0' + magnitude) << 24);
++			memcpy(out, &text, sizeof(text));
++			return out + 4;
++		}
++		extern CAPSTONE_INTERNAL const char x86_amd64_hex_byte_pairs[512];
++		const uint32_t left = prefix | UINT32_C(0x30000000);
++		memcpy(out, &left, sizeof(left));
++		out[4] = 'x';
++		const char *digits = x86_amd64_hex_byte_pairs + 2 * magnitude;
++		if (magnitude >= 16) {
++			memcpy(out + 5, digits, 2);
++			return out + 7;
++		}
++		out[5] = digits[1];
++		return out + 6;
++	}
  
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
+ 	memcpy(out, disp < 0 ? " - 0x" : " + 0x", 5);
+ 	out += 5;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 476376aada232871d9b3c5076b738ff1964277b6..afb02db1c808ea3d04e05b12005a2ef858c7f127 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -12,7 +12,7 @@
+ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+     ".subsection 1\n"
+ #ifdef X86_AMD64_PACKED_HEX
+-    ".fill 17, 1, 0x90\n"
++    ".fill 39, 1, 0x90\n"
+ #else
+     ".fill 128, 1, 0x90\n"
  #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
-+#endif
-+
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
