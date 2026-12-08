@@ -1,110 +1,90 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
- 
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index fccd5b30de9ba0169a31b6ebf48168fb0057243e..654fa7e7c3da4f210224700fe4eee81dec5043b2 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -38,6 +38,23 @@ static inline void copyPackedEncoding(uint8_t *out, const uint8_t *code,
+ 	}
+ }
+ #endif
++#ifdef X86_AMD64_PACKED_HEX
++/* Packed memory records name XMM0..15 or YMM0..15. The buffer has room
++ * for the name and a zero-padded tail. */
++static inline char *writePackedRegister(char *out, unsigned ymm, unsigned number)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
++	const bool two = number >= 10;
++	const unsigned leading = two ? 1 : number;
++	const uint64_t trailing = two ? '0' + number - 10 : 0;
++	const uint64_t text = UINT64_C(0x006d6d00) | ('x' + ymm) |
++			      (uint64_t)('0' + leading) << 24 | trailing << 32;
++	memcpy(out, &text, sizeof(text));
++	return out + 4 + two;
 +}
++#else
++#define writePackedRegister writeVectorRegister
++#endif
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
+ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 			      uint16_t *insn_size,
+ 			      const struct X86SseRegisterOutput *entry,
+@@ -99,7 +116,7 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 	const unsigned ll = vex && (code[1] & 4);
  	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
+ 	if (!entry->reverse) {
+-		out = writeVectorRegister(out, ll, number);
++		out = writePackedRegister(out, ll, number);
  		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
+ 		out += 2;
  	}
- 
+@@ -144,7 +161,7 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 	*out++ = ']';
+ 	if (entry->reverse) {
+ 		memcpy(out, ", ", 2);
+-		writeVectorRegister(out + 2, ll, number);
++		writePackedRegister(out + 2, ll, number);
+ 	}
  	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ 		const uint16_t reg =
+@@ -195,6 +212,7 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 	return true;
+ }
+ 
++#undef writePackedRegister
+ #endif
+ 
+ #endif
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 83295cb390b7aa9d351f4772f838f5ea7e70656a..77d5df8b8b4277bfaf0851a72f6f51dadd65f85c 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -12,12 +12,17 @@
+ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+     ".subsection 1\n"
+ #ifdef X86_AMD64_PACKED_HEX
+-    ".fill 104, 1, 0x90\n"
++    ".fill 103, 1, 0x90\n"
+ #else
+     ".fill 128, 1, 0x90\n"
+ #endif
+     ".popsection");
+ #endif
++#ifdef X86_AMD64_PACKED_HEX
++__asm__(".pushsection .rodata.str1.1,\"aMS\",@progbits,1\n"
++        ".asciz \"xyz\"\n"
++        ".popsection");
++#endif
+ #include "../../cs_priv.h"
+ #include "X86ScanAdapter.h"
+ #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index d2ab12fc8f913737d167ddc8a58ca065f206c32a..f552d3bd4bda03a6fb76081bc3f35da975463748 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -12,7 +12,7 @@
+ /* Preserve the neighboring readers after specializing the displacement writer. */
+ __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
+ 	".subsection 1\n"
+-	".fill 277, 1, 0x90\n"
++	".fill 325, 1, 0x90\n"
+ 	".popsection");
+ #endif
+ #include "../../cs_priv.h"
