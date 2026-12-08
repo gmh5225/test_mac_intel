@@ -1,7 +1,7 @@
-name: Isolate ARM default operand initialization on current Capstone next and cache-correct sources, on four hosts with six-architecture public programs
+name: Check PE32 indexed prefetch against PE32 and other backends
 on:
   push:
-    branches: [codex/arm-defaults-programs]
+    branches: [codex/mixed-gather-register-effects]
 permissions:
   contents: read
 jobs:
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 6df388a5c7c913585d710482afd1cf4f3f6662bc
+          ref: a08564b6838641c8f3525f13828b942e9ba3a1bf
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: b1cbd65983468bb26b75bc59061f6dae008d3d74
+          ref: 27d4d1079749ecb4cc03eeb025cfb29f1bcd0384
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-defaults-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mixed-gather-register-effects-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
