@@ -1,100 +1,118 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
+diff --git a/arch/X86/X86PackedMemoryOutput.h b/arch/X86/X86PackedMemoryOutput.h
+index fccd5b30de9ba0169a31b6ebf48168fb0057243e..f17cdb440bf7e3a733b4e62889bcbd0c1d882a9b 100644
+--- a/arch/X86/X86PackedMemoryOutput.h
++++ b/arch/X86/X86PackedMemoryOutput.h
+@@ -38,6 +38,9 @@ static inline void copyPackedEncoding(uint8_t *out, const uint8_t *code,
+ 	}
+ }
  #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
++#ifdef X86_PACKED_MEMORY_SECTION
++X86_PACKED_MEMORY_SECTION
 +#endif
-+
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
+ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 			      uint16_t *insn_size,
+ 			      const struct X86SseRegisterOutput *entry,
+@@ -51,7 +54,7 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 	const unsigned disp_size = mod == 2 || rip ? 4 : mod;
+ 	const unsigned disp_offset = offset + sib,
+ 		       length = disp_offset + disp_size;
+-#ifdef X86_LEGACY_INDEXED_MEMORY
++#ifdef X86_PACKED_INDEXED_MEMORY
+ 	if (size < length)
+ 		return false;
+ 	unsigned base_number = rm, scale_bits = 0;
+@@ -78,7 +81,7 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 				     X86_readDisp32(code + disp_offset) :
+ 			     disp_size == 1 ? (int8_t)code[disp_offset] :
+ 					      0;
+-#ifdef X86_LEGACY_INDEXED_MEMORY
++#ifdef X86_PACKED_INDEXED_MEMORY
+ 	const struct X86SimpleRegister *base =
+ 		&x86_simple_registers[3][((rex & 1) << 3) | base_number];
+ #else
+@@ -132,7 +135,7 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ #endif
+ 		out += base->length;
+ 	}
+-#ifdef X86_LEGACY_INDEXED_MEMORY
++#ifdef X86_PACKED_INDEXED_MEMORY
+ 	if (index)
+ 		out = X86_writeScaledIndex(out, index, scale_bits);
+ #endif
+@@ -168,7 +171,7 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 			x->encoding.disp_size = (uint8_t)disp_size;
+ 		}
+ 		if (sib) {
+-#ifdef X86_LEGACY_INDEXED_MEMORY
++#ifdef X86_PACKED_INDEXED_MEMORY
+ 			x->sib = code[offset];
+ 			x->sib_base = (x86_reg)base->reg;
+ 			x->sib_scale = (int8_t)(1u << scale_bits);
+@@ -184,7 +187,7 @@ static bool writePackedMemory(const uint8_t *code, cs_insn *insn,
+ 		cs_x86_op *op = &x->operands[entry->reverse ? 0 : 1];
+ 		op->type = X86_OP_MEM;
+ 		op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
+-#ifdef X86_LEGACY_INDEXED_MEMORY
++#ifdef X86_PACKED_INDEXED_MEMORY
+ 		op->mem.scale = 1 << scale_bits;
+ 		op->mem.index = x->sib_index;
+ #else
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index dea660154981bd4ef3c4414f8a1cc8784f1d096d..dd0750fcc57d4b82f8c732267dbc09932c2b5e95 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -227,5 +227,9 @@ SECTIONS
+     *(.cs_x86_scalar64_register_miss_text)
+     *(.cs_x86_scalar64_register_miss_rodata)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++  .cs_x86_amd64_indexed_pack :
++  {
++    *(.cs_x86_amd64_indexed_pack_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 83295cb390b7aa9d351f4772f838f5ea7e70656a..edf2b88d3532646026ad010d2ac255b225f97e70 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -12,7 +12,7 @@
+ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
+     ".subsection 1\n"
+ #ifdef X86_AMD64_PACKED_HEX
+-    ".fill 104, 1, 0x90\n"
++    ".fill 1799, 1, 0x90\n"
+ #else
+     ".fill 128, 1, 0x90\n"
+ #endif
+@@ -55,7 +55,14 @@ static inline bool hasCustomOutputCallbacks(const cs_struct *handle)
+ #undef X86_IMMEDIATE_WIDE
+ #undef X86_MEMORY_IMMEDIATE
+ 
++#ifdef X86_AMD64_PACKED_HEX
++#define X86_PACKED_INDEXED_MEMORY
++#define X86_PACKED_MEMORY_SECTION \
++	__attribute__((noinline, section(".cs_x86_amd64_indexed_pack_text")))
++#endif
+ #include "X86PackedMemoryOutput.h"
++#undef X86_PACKED_MEMORY_SECTION
++#undef X86_PACKED_INDEXED_MEMORY
+ #include "X86GenSse64RegisterOutput.inc"
+ #include "X86GenVex64PackedMemory.inc"
+ 
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index d2ab12fc8f913737d167ddc8a58ca065f206c32a..aca0688e54020e2b16746caef0e651b3f036d251 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -43,10 +43,10 @@ __asm__(".pushsection .cs_x86_vector_fallback64_text,\"ax\",@progbits\n"
+ #endif
+ #define X86_LEGACY_PACKED_MEMORY
+ #ifdef X86_AMD64_PACKED_HEX
+-#define X86_LEGACY_INDEXED_MEMORY
++#define X86_PACKED_INDEXED_MEMORY
+ #endif
+ #include "X86PackedMemoryOutput.h"
+-#undef X86_LEGACY_INDEXED_MEMORY
++#undef X86_PACKED_INDEXED_MEMORY
+ #undef X86_LEGACY_PACKED_MEMORY
+ #include "X86GenLegacyPackedMemory.inc"
+ 
