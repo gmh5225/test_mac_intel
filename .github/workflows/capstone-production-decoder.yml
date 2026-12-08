@@ -1,7 +1,7 @@
-name: Measure PE32 layout effects and the released AMD64 writer using LLVM fork source
+name: Verify controlled PE32 address shift in the NeverD product and public reference
 on:
   push:
-    branches: [codex/neverd-pe32-rx-layout-and-released]
+    branches: [codex/pe32-product-layout-guard]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 49dc4ce667d92e2afaa2f0517a3a316ef5b149a1
+          ref: e782d380932d63aea044a4f47ace3c2cb5ed5e5d
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-pe32-rx-layout-and-released-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: pe32-product-layout-guard-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

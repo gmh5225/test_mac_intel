@@ -366,11 +366,15 @@ index 823f1ad5dcf2edf59d5c37ce51db9452e893853b..47c14d853c29947a50e4394961326809
  
  	// Legacy SSE aliases retain their family ID. Predicate-index arithmetic
 diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
-index 6db00d00cec864dc73d63db1c5167501bdf35abc..9e65e887e5303de1dd53442f1692f362ad5a779a 100644
+index 16af7b9cb400de0b04fdfbad3d3a5ae782566d48..9e65e887e5303de1dd53442f1692f362ad5a779a 100644
 --- a/arch/X86/X86Intel64ScalarMiss.c
 +++ b/arch/X86/X86Intel64ScalarMiss.c
-@@ -9,13 +9,10 @@
+@@ -7,17 +7,12 @@
+ #include "X86OutputOptions.h"
+ #include "X86SimpleOutput.h"
  #include "X86GenSimpleOutput.inc"
+-
+-CAPSTONE_INTERNAL char *X86_writeCommonDisplacement(char *out, int32_t disp);
  #include "X86ExtendRegisterOutput.h"
  #include "X86EscapedGpr64Output.h"
 -#include "X86RegisterImmediateOutput.h"
@@ -383,7 +387,7 @@ index 6db00d00cec864dc73d63db1c5167501bdf35abc..9e65e887e5303de1dd53442f1692f362
  #undef X86_IMMEDIATE_WIDE
  #undef X86_MEMORY_IMMEDIATE
  
-@@ -33,41 +30,6 @@ static const struct X86SimpleOutput test64_byte_memory = {
+@@ -35,41 +30,6 @@ static const struct X86SimpleOutput test64_byte_memory = {
  	.ops = { { 0, 1, CS_AC_READ }, { 0, 1, 0 } },
  };
  
@@ -425,7 +429,7 @@ index 6db00d00cec864dc73d63db1c5167501bdf35abc..9e65e887e5303de1dd53442f1692f362
  /* The established fixed and vector records already declined this instruction. */
  CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
  X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
-@@ -88,383 +50,7 @@ X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -90,496 +50,7 @@ X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
  		if ((lead == 0x0f || (lead & 0xf0) == 0x40) &&
  		    writeEscapedGpr64Miss(handle, code, size, insn, length))
  			return true;
@@ -606,6 +610,9 @@ index 6db00d00cec864dc73d63db1c5167501bdf35abc..9e65e887e5303de1dd53442f1692f362
 -					 4, ll, 0x48 | rxb, ll, regs, 3, larger);
 -}
 -
+-static bool writeLegacyPackedCompare(cs_struct *handle, const uint8_t *code, size_t size,
+-				     cs_insn *insn, uint16_t *length);
+-
 -static bool writeEvexCompareRegisters(cs_struct *handle, const uint8_t *code,
 -				       cs_insn *insn, uint16_t *length);
 -
@@ -628,6 +635,10 @@ index 6db00d00cec864dc73d63db1c5167501bdf35abc..9e65e887e5303de1dd53442f1692f362
 -				return true;
 -		}
 -		const bool has_rex = (lead & 0xf0) == 0x40;
+-		if (size >= 4u + has_rex && code[has_rex] == 0x0f &&
+-		    code[1 + has_rex] == 0xc2 &&
+-		    writeLegacyPackedCompare(handle, code, size, insn, length))
+-			return true;
 -		if (size >= 2u + has_rex && code[has_rex] == 0xff) {
 -			const uint8_t modrm = code[1 + has_rex];
 -			if ((modrm & 0xf0) == 0xc0 &&
@@ -646,11 +657,16 @@ index 6db00d00cec864dc73d63db1c5167501bdf35abc..9e65e887e5303de1dd53442f1692f362
 -		if (lead == 0x66 && size >= 4) {
 -			const uint8_t rex = (code[1] & 0xf0) == 0x40 ? code[1] : 0;
 -			const unsigned end = 4 + (rex != 0);
--			if (size >= end && code[end - 3] == 0x0f &&
--			    (code[end - 2] & 0xef) == 0x6e && code[end - 1] >= 0xc0 &&
--			    !X86_OUTPUT_UNSUPPORTED(handle, false))
--				return writeXmmGprRegister64(code, insn, length, rex,
--						code[end - 2], code[end - 1], end);
+-			if (size >= end && code[end - 3] == 0x0f) {
+-				const unsigned op = code[end - 2];
+-				if (op == 0xc2 && size > end &&
+-				    writeLegacyPackedCompare(handle, code, size, insn, length))
+-					return true;
+-				if ((op & 0xef) == 0x6e && code[end - 1] >= 0xc0 &&
+-				    !X86_OUTPUT_UNSUPPORTED(handle, false))
+-					return writeXmmGprRegister64(code, insn, length, rex,
+-								    op, code[end - 1], end);
+-			}
 -		}
  	}
  	__attribute__((musttail)) return cs_decode_full_insn(
@@ -809,6 +825,107 @@ index 6db00d00cec864dc73d63db1c5167501bdf35abc..9e65e887e5303de1dd53442f1692f362
 -	}
 -	return true;
 -}
+-
+-
+-/* The miss dispatcher checked the packed opcode and shortest extent.
+- * Legacy packed comparisons accept eight aliases and keep a two-operand
+- * read/modify/write destination. Encodings with additional prefixes use
+- * the canonical decoder, as do explicit immediate and memory-SIB forms. */
+-static __attribute__((noinline, section(".cs_x86_amd64_legacy_compare_text"))) bool
+-writeLegacyPackedCompare(cs_struct *handle, const uint8_t *code, size_t size,
+-			 cs_insn *insn, uint16_t *length)
+-{
+-	const bool packed_double = code[0] == 0x66;
+-	const unsigned lead = packed_double;
+-	const uint8_t rex = (code[lead] & 0xf0) == 0x40 ? code[lead] : 0;
+-	const unsigned opcode = lead + (rex != 0);
+-	const unsigned header = opcode + 3;
+-	const uint8_t modrm = code[header - 1];
+-	const unsigned mod = modrm >> 6, rm = modrm & 7;
+-	const bool memory = mod != 3, rip = !mod && rm == 5;
+-	if (memory && rm == 4)
+-		return false;
+-	const unsigned disp_size = mod == 2 || rip ? 4 : memory ? mod : 0;
+-	const unsigned imm = header + disp_size;
+-	if (size <= imm || code[imm] >= 8 || X86_OUTPUT_UNSUPPORTED(handle, false))
+-		return false;
+-
+-	const unsigned predicate = code[imm];
+-	const struct VectorOutputRow *row = &vex_compare[packed_double][predicate].output;
+-	const unsigned dst = ((modrm >> 3) & 7) | ((rex & 4) << 1);
+-	const unsigned src = rm | ((rex & 1) << 3);
+-	const int32_t disp = disp_size == 4 ? X86_readDisp32(code + header) :
+-			     disp_size == 1 ? (int8_t)code[header] : 0;
+-	const struct X86SimpleRegister *base = &x86_simple_registers[3][src];
+-
+-	insn->id = packed_double ? X86_INS_CMPPD : X86_INS_CMPPS;
+-	*length = insn->size = (uint16_t)(imm + 1);
+-	memcpy(insn->bytes, code, insn->size);
+-	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+-	/* The two spellings have a shared predicate table and differ by a
+-	 * leading 'v'. Every admitted mnemonic fits in the fixed field. */
+-	memcpy(insn->mnemonic, row->mnemonic + 1, sizeof(row->mnemonic) - 1);
+-	memset(insn->op_str, 0, sizeof(insn->op_str));
+-	char *out = writeVectorRegister(insn->op_str, 0, dst);
+-	if (!memory) {
+-		memcpy(out, ", ", 2);
+-		writeVectorRegister(out + 2, 0, src);
+-	} else {
+-		memcpy(out, ", xmmword ptr [", 15);
+-		out += 15;
+-		const char *name = rip ? "rip" : base->name;
+-		const unsigned name_size = rip ? 3 : base->length;
+-		memcpy(out, name, name_size);
+-		out = X86_writeCommonDisplacement(out + name_size, disp);
+-		*out = ']';
+-	}
+-
+-	if (insn->detail) {
+-		cs_detail *detail = insn->detail;
+-		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+-		detail->groups[0] = packed_double ? X86_GRP_SSE2 : X86_GRP_SSE1;
+-		detail->groups_count = 1;
+-		cs_x86 *x86 = &detail->x86;
+-		x86->prefix[2] = packed_double ? 0x66 : 0;
+-		x86->opcode[0] = 0x0f;
+-		x86->opcode[1] = 0xc2;
+-		x86->rex = rex;
+-		x86->addr_size = 8;
+-		x86->modrm = modrm;
+-		x86->encoding.modrm_offset = (uint8_t)(header - 1);
+-		x86->encoding.imm_offset = (uint8_t)imm;
+-		x86->encoding.imm_size = 1;
+-		x86->sse_cc = (x86_sse_cc)(X86_SSE_CC_EQ + predicate);
+-		x86->op_count = 2;
+-		cs_x86_op *out = &x86->operands[0];
+-		out->type = X86_OP_REG;
+-		out->reg = (x86_reg)(X86_REG_XMM0 + dst);
+-		out->size = 16;
+-		out->access = CS_AC_READ_WRITE;
+-		cs_x86_op *in = &x86->operands[1];
+-		in->size = 16;
+-		in->access = CS_AC_READ;
+-		if (memory) {
+-			in->type = X86_OP_MEM;
+-			in->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
+-			in->mem.scale = 1;
+-			in->mem.disp = x86->disp = disp;
+-			if (disp_size) {
+-				x86->encoding.disp_size = (uint8_t)disp_size;
+-				x86->encoding.disp_offset = (uint8_t)header;
+-			}
+-		} else {
+-			in->type = X86_OP_REG;
+-			in->reg = (x86_reg)(X86_REG_XMM0 + src);
+-		}
+-	}
+-	return true;
+-}
+-
+-__asm__(".pushsection .cs_x86_scalar64_register_reserve,\"ax\",@progbits\n"
+-	".p2align 4\n"
+-	".fill 4476, 1, 0x90\n"
+-	".popsection");
 diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
 index 7bb29556032e9e1da954ee83ef810eed499f183c..cd6956705a1ba3d51949db09dfdc8974dac2ba69 100644
 --- a/arch/X86/X86IntelInstPrinter.c
@@ -1168,7 +1285,7 @@ index e58aea0cbfc52f8fc3cb7ec45b52592ca9c227d4..11021473ad767425623076c604f07240
  
  #endif
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index de39a8fdee1c656e85aafbd59e8bf864d142bb76..7553b8eb07cbf45238ce2dabab77ee1a466ecbe8 100644
+index de88a07d21631f047e8ef21205a097e132f2a17f..39b8c050cf660709ad45eec5faba2c51353b0390 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
 @@ -177,8 +177,10 @@ SECTIONS
@@ -1179,11 +1296,11 @@ index de39a8fdee1c656e85aafbd59e8bf864d142bb76..7553b8eb07cbf45238ce2dabab77ee1a
 +    *libcapstone.a:X86Intel64ScalarMiss.c.o(.rodata .rodata.*)
      *libcapstone.a:X86NopMemory64.c.o(.rodata .rodata.*)
 +    FILL(0x90909090)
-+    . += 1472;
++    . = . == 0 ? 0 : . + 1472;
    }
    .cs_aarch64_register_append :
    {
-@@ -218,41 +220,5 @@ SECTIONS
+@@ -218,46 +220,5 @@ SECTIONS
      *(.cs_x86_evex_fma_rodata)
      *libcapstone.a:X86EvexFmaMemory64.c.o(.rodata .rodata.*)
    }
@@ -1193,7 +1310,7 @@ index de39a8fdee1c656e85aafbd59e8bf864d142bb76..7553b8eb07cbf45238ce2dabab77ee1a
 -  }
 -  .cs_x86_scalar64_register_miss :
 -  {
--    *(.cs_x86_scalar64_register_miss_text)
+-    *(.cs_x86_scalar64_register_reserve)
 -    *(.cs_x86_scalar64_register_miss_rodata)
 -  }
 -  .cs_x86_legacy_transfer :
@@ -1222,6 +1339,11 @@ index de39a8fdee1c656e85aafbd59e8bf864d142bb76..7553b8eb07cbf45238ce2dabab77ee1a
 -  .cs_x86_amd64_names_late :
 -  {
 -    *(.cs_x86_amd64_names_late)
+-  }
+-  .cs_x86_amd64_legacy_compare :
+-  {
+-    *(.cs_x86_scalar64_register_miss_text)
+-    *(.cs_x86_amd64_legacy_compare_text)
 -  }
  }
  INSERT AFTER .bss;
