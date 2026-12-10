@@ -1,6 +1,6 @@
 {
-  "checkout_commit": "ff05f0359f9a113cd18396e65326ac53dea9c55c",
-  "checkout_tree": "f71033b7e2dfa8a53125277f418257eb9f619cbb",
+  "checkout_commit": "c505580cc392b9db230d3c7ac94ac68c71b93f4a",
+  "checkout_tree": "7cab8e959d4f9c8ca118472b4e9f3b227cf1c336",
   "iced_revision": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
   "samples": {
     "putty-32-0.85": "whole-text",
@@ -261,22 +261,31 @@
       "excluded_incompatible_extents": []
     }
   },
-  "neverd": "d74ad4246f54cca476bade39d55a03c97b4fff4a",
+  "neverd": "e55b347c925044bda1503884a83cd50140db8c24",
   "drivers": {
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
-    "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
+    "iced.rs": "a043fe0579e6c3fcd7810c364f18ae108ecf7f5f4115bbd41292ad346c97bcdf",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf",
-    "three.py": "2c0480f06393ec902b30a7515366173b3559ad45f39cb1061d74e4f39cf2d464",
+    "three.py": "10054137b837aae628b19c5b2df8924a7edfc02e2771ebdda0e6a8aa694a4c4c",
     "bridge.c": "491c86f863287b5e3388070e091ab5e11531c23e727b5c1fef0b48a5e1fbcfb5",
     "layout_effective.py": "bf64341e3f0777cc948e8884e7454a200a984d71c7a17a2cf849670d87140ed3",
     "address-compare.cpp": "d2d9085c8e21ed42b6bc5d61372393583d8ebdf53407dc81a773925492c93d91",
     "openblas.py": "2ba35c2248a6fe7ff3e0951defd3222c61fcdf8fed67f399765aa30a055a596c",
     "openblas.json": "73996b79d8954664c665ebd511b3fc04b3e884ae4e3178d590a54208e75595ba",
     "vlc.py": "cfe89025929ff7831f2abee5b1207c0c577b07d544cec093ce55179a5cee29c2",
-    "vlc.json": "de8b86c501f83a6eea302ffdfd06a9eb0bb81e021a1f54bbce2f175fe8d48074"
+    "vlc.json": "de8b86c501f83a6eea302ffdfd06a9eb0bb81e021a1f54bbce2f175fe8d48074",
+    "intel-driver.cpp": "fb8992f86b39aa7bd86d124c09cc7c59a7f9c094d941edd294b1ccc0b0671ecf",
+    "text-size.h": "92a412cef2e8dbb54a5e79eecb8de4c181d23591e815a7ba04c83a4ca06ef55f",
+    "intel-only.cpp": "6f93b4dca2a3ae91d45fc9cd3507dc26cf42e6c1ab9f4c400621eac18c968250",
+    "base.patch": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "control.patch": "e5110f12a8d7d2885203b82ac70adc899856fb600c9355e7acc199add6afdc6a",
+    "entry.patch": "f09743e4acba0cb4c57d3affd2c41d65fe5c62b314c36d901741b2ea6dff59cd",
+    "source.json": "c3474d716307aee736a01179e30c4b8845212e6261c189d619b04bbe62babc27",
+    "tree.json": "30b088e6822d377b919b0961774026616b86a754531670d8dc3561a695ff5ced",
+    "source-parent.patch": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   "criteria": "Compare unchanged fixed iterator members with the i386-only uncommon escaped-register writer, then the previously measured two-mode writer, over the R6910 scalar, SIMD, AT&T and PE32 panel.",
   "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
-  "base_commit": "ff05f0359f9a113cd18396e65326ac53dea9c55c",
+  "base_commit": "c505580cc392b9db230d3c7ac94ac68c71b93f4a",
   "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
