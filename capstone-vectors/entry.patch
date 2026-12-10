@@ -1,100 +1,119 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4680583aa9cce8cd95b202b5abc2fa255c64d977..29d771f8172142a63a5a8acbea0a7b61c60d3010 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1461,6 +1461,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_option>>")
+             set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
++            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86Sse64Output.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_AMD64_ITER_OUTPUT>")
+             target_sources(capstone_x86_native PRIVATE
+                 "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>"
+                 "$<$<CONFIG:Release>:arch/X86/X86Intel32VectorOutput.c>"
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index d14a895fef927eb6808649d5711498705964b489..bee34cbd5299d91c00ad3163c7e29a6ba7d58c07 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3776,9 +3776,16 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+ #define CS_PUBLIC_FIXED_RECORD
  #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
-+#endif
++#ifdef X86_PUBLIC_AMD64_ITER_OUTPUT
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePublicIntel64(cs_struct *, const uint8_t *, size_t, cs_insn *, uint16_t *);
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
++#define CS_DECODE_INTEL64_RECORD X86_decodePublicIntel64
++#endif
+ #define CS_DECODE_SCAN_IMPL decodeIteratorScan
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_SCAN_IMPL
++#undef CS_DECODE_INTEL64_RECORD
+ #ifdef CS_DECODE_OUTPUT_MISS
+ #undef CS_DECODE_OUTPUT_MISS
+ #endif
+@@ -3913,3 +3920,11 @@ CAPSTONE_INTERNAL uint16_t X86_scanCallTarget(csh ud, const uint8_t *code,
+ #undef X86_DECODE_INLINE
+ 
+ #endif
++
++#ifdef X86_PUBLIC_AMD64_ITER_OUTPUT
++/* Preserve the following backends' positions in the mixed static image. */
++__asm__(".pushsection .text,\"ax\",@progbits\n"
++	".subsection 255\n"
++	".fill 2304, 1, 0x90\n"
 +	".popsection");
 +#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index a5cc937d62c766e7faf498999d3c0f482dc3ec37..c50c906d27e2dc08e3263865045ea953f24a2307 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -315,5 +315,9 @@ SECTIONS
+     *(.cs_x86_evex_normalize_text)
+     *(.cs_x86_evex_normalize_rodata)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++  .cs_x86_public_intel64 :
++  {
++    *(.cs_x86_public_intel64_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 3ec479aba411197f5bb2935164f2d80f678408de..1c587b61471e2f4cc2ea4725b8b2691e4854c25c 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -354,6 +354,22 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
+ #endif
+ #endif
+ 
++#ifdef X86_PUBLIC_AMD64_ITER_OUTPUT
++CAPSTONE_INTERNAL CS_PRESERVE_MOST
++__attribute__((nouwtable, section(".cs_x86_public_intel64_text"))) bool
++X86_decodePublicIntel64(cs_struct *handle, const uint8_t *code, size_t size,
++			cs_insn *insn, uint16_t *length)
++{
++	if (code && (handle->syntax == CS_OPT_SYNTAX_INTEL ||
++	             handle->syntax == CS_OPT_SYNTAX_DEFAULT) && !handle->skipdata) {
++		if (tryOutput64(handle, code, size, insn, length))
++			return true;
++		return X86_decodeOutputMiss64(handle, code, size, insn, length, false);
++	}
++	return cs_decode_full_insn(handle, code, size, insn, length, false);
++}
++#endif
++
+ #ifdef X86_AMD64_ATTEVEX_OUTPUT
+ CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
+ 					   size_t *size, uint64_t *address, cs_insn *insn);
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 741da4cf9044c677d99fda765b93ddcba68618b9..343f442cd2b84f014dccaefdb4aabfc9e0dae58f 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -227,7 +227,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 
+ 	handle->errnum = CS_ERR_OK;
+ 
+-#ifndef CS_PUBLIC_ITER_SELECT
++#if !defined(CS_PUBLIC_ITER_SELECT) && !defined(CS_DECODE_INTEL64_RECORD)
+ 	const bool scan = use_x86_scan(handle);
+ #endif
+ 	insn->address = *address;
+@@ -252,6 +252,18 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 		r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
+ 		break;
+ 	}
++#elif defined(CS_DECODE_INTEL64_RECORD)
++	/* Specialize only the existing x86 branch. Foreign backends still
++	 * call the full decoder directly. */
++	if (handle->arch != CS_ARCH_X86) {
++		r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
++	} else if (CS_DECODE_LIKELY(handle->no_text && !handle->detail_opt)) {
++		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
++	} else if (handle->mode == CS_MODE_64 && !handle->no_text) {
++		r = CS_DECODE_INTEL64_RECORD(handle, *code, *size, insn, &insn_size);
++	} else {
++		r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
++	}
+ #else
+ 	r = decode_insn(handle, *code, *size, insn, &insn_size, scan, false);
+ #endif
