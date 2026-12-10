@@ -27,7 +27,7 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
                 '-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-Wl,--wrap=cs_decode_full_insn',
                 '-lm','-o',raw],check=True)
     exact = {}
-    for group_name in ('i386-sse',):
+    for group_name in ('intel',):
         test = w/group_name
         run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/(group_name+'.cpp'),
             '-ldl','-o',test)
