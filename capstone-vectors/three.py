@@ -21,13 +21,13 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
         extra += ['-Wl,--wrap=X86_decodeRegisterFallback32','-Wl,--wrap=X86_decodeATT32VectorMiss']
         so = w/(tag+'.so')
         sp.run(['clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',
-                lib,'-Wl,--no-whole-archive',*extra,'-Wl,--wrap=cs_decode_full_insn','-lm','-o',so],check=True)
+                lib,'-Wl,--no-whole-archive',*extra,'-lm','-o',so],check=True)
         raw=w/('raw-'+tag+'.so')
         sp.run(['clang','-shared','-fPIC','-Wl,-z,defs','-I',base/'include',r/'bridge.c',
-                '-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-Wl,--wrap=cs_decode_full_insn',
+                '-Wl,--whole-archive',lib,'-Wl,--no-whole-archive',
                 '-lm','-o',raw],check=True)
     exact = {}
-    for group_name in ('i386-sse',):
+    for group_name in ('intel',):
         test = w/group_name
         run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/(group_name+'.cpp'),
             '-ldl','-o',test)
