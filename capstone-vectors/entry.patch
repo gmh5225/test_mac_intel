@@ -1,100 +1,73 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a718678ab5ce93a03992291169e78e9cb1105960..e9873aac4ba5cd6b72fb6df05dd8c6bc0039fa1b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1521,7 +1521,7 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PE32_SCAN_BASELINE_ALIAS>")
+                 target_sources(capstone PRIVATE
+                     "$<$<CONFIG:Release>:arch/X86/X86PE32VectorScan.c>")
+-                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
++                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86EvexScan.c APPEND PROPERTY
+                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PE32_PUBLIC_VECTOR_SCAN>")
+                 set_property(SOURCE arch/X86/X86PE32VectorScan.c APPEND PROPERTY
+                     COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
+diff --git a/arch/X86/X86EvexScan.c b/arch/X86/X86EvexScan.c
+index 7b8535ace83d515a06ac6835b3f3435d71f850c0..cc3b52349b8526161d96d15db4540e5c281c5330 100644
+--- a/arch/X86/X86EvexScan.c
++++ b/arch/X86/X86EvexScan.c
+@@ -31,6 +31,13 @@ decodeEvexRegisterScan(csh ud, const uint8_t *code, size_t code_len,
+ 					  opcode);
+ }
+ 
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_x86_pe32_fallback_text")))
++x86_feature_decode_result
++X86_decodeLegacyOrVexScanFeature(csh ud, const uint8_t *code, size_t size, MCInst *instr,
++		     uint16_t *length, uint8_t opcode);
 +#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
++
+ /* Keep the non-EVEX and non-64-bit fallback ahead of the register helper's
+  * working state. Its predicate matches the isolated full-decode entry. */
+ __attribute__((noinline, section(".cs_x86_evex_scan_text")))
+@@ -42,8 +49,12 @@ X86_decodeScanFeatureExtension(csh ud, const uint8_t *code, size_t code_len,
+ 	    (((cs_struct *)(uintptr_t)ud)->mode & CS_MODE_64))
+ 		return decodeEvexRegisterScan(ud, code, code_len, instr, size,
+ 					      opcode);
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++	return X86_decodeLegacyOrVexScanFeature(ud, code, code_len, instr, size, opcode);
 +#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
+ 	return X86_decodeFeatureExtensionSlow(ud, code, code_len, instr, size,
+ 					      opcode);
 +#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
+ }
  #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
-+#endif
+ #endif
+diff --git a/arch/X86/X86PE32VectorScan.c b/arch/X86/X86PE32VectorScan.c
+index 42c17483e0874e9e46362477c54679f2400bbc17..776d20fc0624bc69a65808ec7d1a883298db9c3c 100644
+--- a/arch/X86/X86PE32VectorScan.c
++++ b/arch/X86/X86PE32VectorScan.c
+@@ -75,3 +75,24 @@ X86_decodeGenericScanWithPE32(const uint8_t *code, size_t size, cs_mode mode,
+ 	__attribute__((musttail)) return X86_decodeGenericScanCanonical(
+ 		code, size, mode, instr, length);
+ }
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++/* The generated plan excludes source-owned VEX families and incomplete
++ * records. Bare C4 cannot have duplicate leading prefixes. */
++CAPSTONE_INTERNAL __attribute__((nouwtable)) x86_feature_decode_result
++X86_decodeLegacyOrVexScanFeature(csh ud, const uint8_t *code, size_t size, MCInst *instr,
++		     uint16_t *length, uint8_t opcode)
++{
++	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
++	if (opcode == 0xc4 && handle->mode == CS_MODE_32 && size >= 4 && code[0] == 0xc4) {
++		const uint32_t record = readVex3Plan32(code, size);
++		if (record) {
++			instr->Opcode = 0;
++			instr->OpcodePub = record >> 8;
++			instr->popcode_adjust = 0;
++			*length = (uint8_t)record;
++			return X86_FEATURE_DECODED;
++		}
++	}
++	__attribute__((musttail)) return X86_decodeFeatureExtensionSlow(
++		ud, code, size, instr, length, opcode);
++}
