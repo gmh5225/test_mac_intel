@@ -1,110 +1,78 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a718678ab5ce93a03992291169e78e9cb1105960..e4f695ebddffc19f19abbcc83e1282abd580f6e7 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1459,6 +1459,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_option>>")
+             set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
++            set_property(SOURCE cs.c arch/X86/X86Sse64Output.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_AMD64_TRY_OUTPUT>")
+             target_sources(capstone_x86_native PRIVATE
+                 "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>"
+                 "$<$<CONFIG:Release>:arch/X86/X86Intel32VectorOutput.c>"
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 65b8ea8ac9517e39ef2a3d557979e72880a43237..a8d7ae50fbe25904895e0b7eb47ee5c8a73a208e 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -310,5 +310,9 @@ SECTIONS
+     *(.cs_riscv_mixed_scan_text)
+     *(.cs_riscv_mixed_scan_rodata)
+   }
++  .cs_x86_public_intel64 :
++  {
++    *(.cs_x86_public_intel64_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 3ec479aba411197f5bb2935164f2d80f678408de..32f468cc3b623e9df910e29f624e07da831c0718 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -354,6 +354,18 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
+ #endif
+ #endif
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++#ifdef X86_PUBLIC_AMD64_TRY_OUTPUT
++CAPSTONE_INTERNAL CS_PRESERVE_MOST
++__attribute__((nouwtable, section(".cs_x86_public_intel64_text"))) bool
++X86_tryPublicIntel64(cs_struct *handle, const uint8_t *code, size_t size,
++		     cs_insn *insn, uint16_t *length)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
++	/* The full decoder owns fallback, including custom formatting. */
++	return !handle->no_text && !handle->skipdata && code && size &&
++	       tryOutput64(handle, code, size, insn, length);
 +}
++#endif
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ #ifdef X86_AMD64_ATTEVEX_OUTPUT
+ CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
+ 					   size_t *size, uint64_t *address, cs_insn *insn);
+diff --git a/cs.c b/cs.c
+index 66db194a07981e2b9a449575c88a60dfd8610f0d..02c6bf87ce0204b18abe58728cf8a9c84a905cdb 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1118,6 +1118,11 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
+ #undef CS_SPLIT_TEXT
+ }
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
++#ifdef X86_PUBLIC_AMD64_TRY_OUTPUT
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_tryPublicIntel64(cs_struct *, const uint8_t *, size_t, cs_insn *, uint16_t *);
++#endif
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ /* Keep the full decoder's stack frame off generated-output hits, while
+  * retaining the public iterator's scan code and private calling convention. */
+ #if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && defined(__x86_64__)
+@@ -1163,6 +1168,11 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 				return X86_decodeFixedRecord64(handle, code, size,
+ 							       insn, insn_size);
+ 		}
++#endif
++#ifdef X86_PUBLIC_AMD64_TRY_OUTPUT
++		if (!batch && handle->mode == CS_MODE_64 && handle->syntax == CS_OPT_SYNTAX_INTEL &&
++		    X86_tryPublicIntel64(handle, code, size, insn, insn_size))
++			return true;
+ #endif
+ 		MCInst_InitX86(&mci);
+ 	} else
