@@ -1,7 +1,7 @@
-name: Measure combined PE32 SSE memory text and byte immediates with held backend positions
+name: Measure ordinary EVEX fallback against iced on real programs
 on:
   push:
-    branches: [codex/round9192-native-pe32-sse-held-text]
+    branches: [codex/native-evex-normalization-guard]
 permissions:
   contents: read
 jobs:
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: ff05f0359f9a113cd18396e65326ac53dea9c55c
+          ref: c4af9721bf6fc4f3cfc5685288ebad2475601d86
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: d74ad4246f54cca476bade39d55a03c97b4fff4a
+          ref: aad92a07b684baafd89d09e21ce0ecc6373d24f7
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: native-pe32-sse-held-text-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: native-evex-normalization-guard-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
