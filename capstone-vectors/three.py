@@ -1,6 +1,7 @@
 import hashlib
 import json
 import subprocess as sp
+import shutil
 
 def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
     rd = lambda f: json.loads(f.read_bytes())
@@ -27,11 +28,25 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
                 '-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-Wl,--wrap=cs_decode_full_insn',
                 '-lm','-o',raw],check=True)
     exact = {}
-    for group_name in ('i386-sse',):
+    for group_name in ('intel',):
         test = w/group_name
         run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/(group_name+'.cpp'),
             '-ldl','-o',test)
-        exact[group_name] = [list(map(int,get(test,w/(label+'base.so'),w/(label+'entry.so')).split()))
-                             for label in ('','raw-') if group_name!='i386-vmovd' or label=='']
+        outputs = {}
+        for label in ('','raw-'):
+            command=[test,w/(label+'base.so'),w/(label+'entry.so')]
+            q=sp.run(command,text=True,capture_output=True)
+            outputs[label]=dict(status=q.returncode,stderr=q.stderr,stdout=q.stdout)
+            if q.returncode:
+                debugger = shutil.which('gdb')
+                if not debugger:
+                    run('sudo','apt-get','-qq','update')
+                    run('sudo','apt-get','-qq','install','-y','gdb')
+                    debugger = shutil.which('gdb')
+                q=sp.run([debugger,'--batch','-ex','run','-ex','bt 24','--args',*command],
+                         text=True,capture_output=True,timeout=80)
+                outputs[label].update(debug=q.stdout,debug_error=q.stderr)
+        save('intel-exact-failure',outputs)
+        exact[group_name]=outputs
     save('records',exact)
     save('complete',dict(complete=True,variants=rd(r/'source.json'),reports=['base','entry']))
