@@ -1,100 +1,86 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ea46ec09d0eb16b2ca962e4c599c3f5a7b8b0027..c845504a67601ca4c6e70673b77c1bb27cabd6db 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1443,6 +1443,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+         set_target_properties(capstone_x86_printer_access PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
  
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
+         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++            set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
+             set_property(SOURCE AliasPatternLookup.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
+             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
+index 919186f9e9d1660bc17dbe3f73459dbc1ec3053c..63fbd8354f1d070644e18d9ae5c7b0c068bfaa8b 100644
+--- a/arch/X86/X86Disassembler.c
++++ b/arch/X86/X86Disassembler.c
+@@ -280,6 +280,30 @@ void X86_init(MCRegisterInfo *MRI)
+ 					  9, 0);
+ }
  
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
- #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++#ifdef X86_BARE_EVEX_NORMALIZATION_GUARD
++#define X86_EVEX_BIT(op) (UINT64_C(1) << ((op) & 63))
++static const uint64_t evex_normalized_opcodes[4]
++	__attribute__((section(".cs_x86_evex_normalize_rodata"))) = {
++	[1] = X86_EVEX_BIT(0x4c) | X86_EVEX_BIT(0x4d) | X86_EVEX_BIT(0x4e) |
++	      X86_EVEX_BIT(0x4f) | X86_EVEX_BIT(0x67),
++	[2] = X86_EVEX_BIT(0x9b) | X86_EVEX_BIT(0xab),
++	[3] = X86_EVEX_BIT(0xc2) | X86_EVEX_BIT(0xc8) | X86_EVEX_BIT(0xca) |
++	      X86_EVEX_BIT(0xcb) | X86_EVEX_BIT(0xcc) | X86_EVEX_BIT(0xcd),
 +};
++#undef X86_EVEX_BIT
++
++static inline bool bareEvexNeedsNoNormalization(const uint8_t *code, size_t length,
++						 cs_mode mode)
++{
++	if (!(mode & CS_MODE_64) || length < 6 || code[0] != 0x62 ||
++	    (code[1] & 8) || !(code[2] & 4))
++		return false;
++	const unsigned opcode = code[4];
++	return !(evex_normalized_opcodes[opcode >> 6] &
++		 (UINT64_C(1) << (opcode & 63)));
++}
 +#endif
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
+ static bool is_x86_segment_override(uint8_t prefix)
+ {
+ 	return prefix == 0x26 || prefix == 0x2e || prefix == 0x36 ||
+@@ -603,6 +627,22 @@ decodeEVEXInstruction(InternalInstruction *insn, const uint8_t *code,
+ 	return 0;
+ }
+ 
++#ifdef X86_BARE_EVEX_NORMALIZATION_GUARD
++/* Ordinary EVEX can go directly to the table decoder. Every encoding
++ * selected by the normalization rules still enters the same state machine. */
++static __attribute__((noinline, nouwtable, section(".cs_x86_evex_normalize_text"))) int
++decodeBareOrNormalizedEVEX(InternalInstruction *insn, const uint8_t *code,
++			  size_t size, cs_mode mode, bool *compare_normalized,
++			  uint8_t *original_compare)
++{
++	if (bareEvexNeedsNoNormalization(code, size, mode))
++		return decodeInstruction(insn, code, size, mode);
++	__attribute__((musttail)) return decodeEVEXInstruction(
++		insn, code, size, mode, compare_normalized, original_compare);
++}
++#define decodeEVEXInstruction decodeBareOrNormalizedEVEX
 +#endif
 +
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
+ static void prepareTranslation(InternalInstruction *insn)
+ {
+ #ifndef CAPSTONE_X86_REDUCE
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index d11cdc752cee2b42cfca49cde43163040e953c40..8ecaeae55462e5b895f30b485d7e15f9c8648460 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -300,5 +300,10 @@ SECTIONS
+     *(.cs_x86_single_scan_text)
+     *(.cs_x86_single_scan_rodata)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++  .cs_x86_evex_normalize :
++  {
++    *(.cs_x86_evex_normalize_text)
++    *(.cs_x86_evex_normalize_rodata)
++  }
+ }
+ INSERT AFTER .bss;
