@@ -1,0 +1,1 @@
+SECTIONS { .cs_cfi_test_pad : { . += 512; } } INSERT AFTER .eh_frame;
