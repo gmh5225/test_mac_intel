@@ -1,7 +1,7 @@
-name: Isolate ARM default operand initialization on current Capstone next and cache-correct sources, on four hosts with six-architecture public programs
+name: Replicate the late EVEX scanner on AMD64 and ARM64 hosts
 on:
   push:
-    branches: [codex/arm-defaults-programs]
+    branches: [codex/replica-evex-link-boundary]
 permissions:
   contents: read
 jobs:
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 6df388a5c7c913585d710482afd1cf4f3f6662bc
+          ref: f47a12f2845ded3e55b57347fec5bdf5e7366b32
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: b1cbd65983468bb26b75bc59061f6dae008d3d74
+          ref: 96616f5088d37c92221328ec94f533689c9fbc5e
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-defaults-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: replica-evex-link-boundary-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
