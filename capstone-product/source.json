@@ -1,17 +1,14 @@
 {
-  "dev": "fddbb09006a315b4f132d38fc4d1aeba327e9386",
-  "checkout": "d41025817ebab034abb2e92e5078dd94eebbe5ed",
-  "dev_gitlink": "d41025817ebab034abb2e92e5078dd94eebbe5ed",
-  "variants": {
-    "base": {
-      "tree": "2b72e564cf9c28a428af34eead0f8f0e7ec0ce44",
-      "commit": "3227d7c7596a945fe6fafc4beb0e01150b6a74e8",
-      "sha256": "6da9f68e7378fb1721e29cb9650cd450b60b410d71215150f342ed283e4f8376"
-    },
-    "isolated": {
-      "tree": "0725582c6c5db3d32e27b7238ae9f41ff3cd285c",
-      "commit": "275bc449f607bbcbfe40eca12d959cfa67c2f10e",
-      "sha256": "5a87b63cf69972101de7f9f6e94a70ecfb4155d2bc93de4ef49bc6ac9ef12055"
-    }
+  "dev": "2ff0107786f28492f51b4520f783c2fb2ef13e9b",
+  "checkout": "9bd50fbccb7905e51b7610adbf0b2e00f1a91287",
+  "dev_gitlink": "9bd50fbccb7905e51b7610adbf0b2e00f1a91287",
+  "base_tree": "9e81ed2a5e0cb870f683651c6410600904417739",
+  "entry_tree": "d6296fe37fc4f905e45546827941fa7529861d25",
+  "released_neverd": "a97a835ec6167b248bcf7aa9b8a15f331e423f01",
+  "released_capstone": "a14472e6757037515b962efb5772f459fbd6eb4d",
+  "patches": {
+    "capstone.patch": "704c7774cdf4497c22d1e76e99f3a26af3a0baea7ea441c3d2dcfbb493b54a28",
+    "product.py": "902ff02b5221cc1d689a2f69e57ca003a06bbd392c7d9c13e0071805045f9855",
+    "compare.py": "e38e0450b1dcd6149f36c198df1de3fc468210539e2188f4bc33d370083baa8e"
   }
 }
