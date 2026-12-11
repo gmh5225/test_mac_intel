@@ -1,0 +1,70 @@
+import ctypes as c
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+from time import perf_counter_ns, process_time_ns
+
+lib, folder = map(Path, sys.argv[1:3])
+repeats = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+nd = c.CDLL(str(lib.resolve()))
+p = c.c_void_p
+b = c.c_char_p
+u = c.c_uint64
+i = c.c_int
+
+def api(name, returns, *args):
+    f = getattr(nd, "neverd_" + name)
+    f.restype, f.argtypes = returns, args
+    return f
+
+make = api("session_create", p)
+destroy = api("session_destroy", None, p)
+error = api("last_error", b, p)
+load = api("session_load", i, p, b)
+entry_addr = api("session_entry_addr", u, p)
+release = api("free_string", None, p)
+disassemble = api("disasm_json_ex", p, p, u, i, c.c_uint)
+
+
+def read(session, address, extent, flags):
+    ptr = disassemble(session, address, extent, flags)
+    assert ptr, error(session)
+    try:
+        return c.string_at(ptr)
+    finally:
+        release(ptr)
+
+
+records, timings = {}, {}
+for name in json.loads((folder / "samples.json").read_bytes()):
+    session = make()
+    assert session
+    try:
+        assert load(session, os.fsencode(folder / (name + ".elf"))) == 1, error(session)
+        entry = entry_addr(session)
+        assert entry != 0 and (entry & 3) == 0
+        spans = [(entry + offset, 256) for offset in (0, 0x100, 0x300, 0x1000, 0x5000)]
+        record = {"entry": entry}
+        for flags in (0, 1):
+            result = {}
+            for address, extent in spans:
+                data = read(session, address, extent, flags)
+                rows = json.loads(data)
+                assert len(rows) > 0, (name, hex(address), flags, len(rows))
+                assert any(row.get("mnemonic") for row in rows)
+                result[str(address)] = dict(rows=len(rows), sha256=hashlib.sha256(data).hexdigest())
+            record[str(flags)] = result
+            if not repeats:
+                continue
+            cpu_start, wall_start = process_time_ns(), perf_counter_ns()
+            size = sum(len(read(session, address, extent, flags))
+                       for _ in range(repeats) for address, extent in spans)
+            wall, cpu = perf_counter_ns() - wall_start, process_time_ns() - cpu_start
+            assert size > 0
+            timings[f"{name}/{flags}"] = [cpu, wall, size]
+        records[name] = record
+    finally:
+        destroy(session)
+print(json.dumps(dict(records=records, timing=timings), sort_keys=True))
