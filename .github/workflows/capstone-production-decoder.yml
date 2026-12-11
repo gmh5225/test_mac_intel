@@ -1,7 +1,7 @@
-name: Measure AMD64 AT&T VEX arithmetic and EVEX round control through NeverD built from LLVM source
+name: Verify real MIPS code text and control flow in a NeverD source build
 on:
   push:
-    branches: [codex/neverd-amd64-att-arithmetic]
+    branches: [codex/neverd-mips-native-text-and-flow]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: fddbb09006a315b4f132d38fc4d1aeba327e9386
+          ref: 186bd2943588a9988dacfa1da16b4d6697ff6317
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -51,7 +51,7 @@ jobs:
         run: |
           cd capstone-product
           "$RUNNER_TEMP/capstone-product-venv/bin/python" -c "import corpus, avx_corpus, load_ssl, frozen_ssl64, fixed_program, writer_layout"
-          "$RUNNER_TEMP/capstone-product-venv/bin/python" -B preflight.py
+          "$RUNNER_TEMP/capstone-product-venv/bin/python" -m py_compile compare.py product.py
       - name: Initialize source dependencies
         working-directory: neverd
         run: |
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-amd64-att-arithmetic-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-mips-native-text-and-flow-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
