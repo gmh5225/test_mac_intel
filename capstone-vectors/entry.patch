@@ -1,100 +1,151 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8e3b2701bd246c217a5804674cee151e283789ec..c45cee6f73c60930a3fe29891c82709b378a7982 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1503,6 +1503,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_UNCONDITIONAL_OPCODES>")
+             set_property(SOURCE arch/ARM/ARMDetailInit.c arch/ARM/ARMMapping.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:ARM_MIXED_A32_SCAN>")
++            set_property(SOURCE arch/ARM/ARMDetailInit.c arch/Mips/MipsMapping.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLASSIC_SCAN>")
+             target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
+         endif()
+         set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")
+diff --git a/arch/ARM/ARMDetailInit.c b/arch/ARM/ARMDetailInit.c
+index 9e198bde7e878d3fc2134d554b39d526b25aa02a..435af5fd1cc7baf7e0f4c17b8b9d6016bbaef6fa 100644
+--- a/arch/ARM/ARMDetailInit.c
++++ b/arch/ARM/ARMDetailInit.c
+@@ -6,6 +6,10 @@
+ #include "ARMDecodeMapped.h"
+ #include "../AArch64/AArch64DecodeMapped.h"
  
-+#ifdef __x86_64__
-+#include <emmintrin.h>
++#ifdef MIPS_MIXED_CLASSIC_SCAN
++#include "../Mips/MipsMapping.h"
 +#endif
 +
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
+ #ifdef RISCV_MIXED_UNCONDITIONAL_OPCODES
+ #include "../RISCV/RISCVModule.h"
+ #endif
+@@ -73,7 +77,11 @@ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
  
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
+ #ifdef ARM_MIXED_A32_SCAN
+ CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_arm_mixed_scan_text"))) cs_err CAPSTONE_API
++#ifdef MIPS_MIXED_CLASSIC_SCAN
++cs_option_with_arm_scan(csh handle, cs_opt_type type, size_t value)
++#else
+ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
++#endif
+ {
+ 	/* Restore ordinary ARM selection before the detail wrapper can install
+ 	 * ARM_getInstructionDetail when leaving the pure decoder. */
+@@ -92,3 +100,18 @@ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
+ 	return err;
+ }
+ #endif
++
++#ifdef MIPS_MIXED_CLASSIC_SCAN
++CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_mips_mixed_scan_text"))) cs_err CAPSTONE_API
++__wrap_cs_option(csh handle, cs_opt_type type, size_t value)
++{
++	const cs_err err = cs_option_with_arm_scan(handle, type, value);
++	if (err == CS_ERR_OK &&
++	    (type == CS_OPT_MODE || type == CS_OPT_TEXT || type == CS_OPT_DETAIL)) {
++		cs_struct *ud = (cs_struct *)(uintptr_t)handle;
++		if (ud->arch == CS_ARCH_MIPS)
++			Mips_selectScanDecoder(ud);
++	}
++	return err;
++}
++#endif
+diff --git a/arch/Mips/MipsMapping.c b/arch/Mips/MipsMapping.c
+index 6b69cbd0067e831890dc410f777331aefedbff48..cdb93187dcf3ececde53dc4f88a0db24c4a5686f 100644
+--- a/arch/Mips/MipsMapping.c
++++ b/arch/Mips/MipsMapping.c
+@@ -1040,6 +1040,59 @@ void Mips_set_mem_access(MCInst *MI, bool status)
+ #undef MIPS_CAPTURE_DETAIL_SLOT
+ #undef MIPS_DETAIL_SLOT
+ 
++#ifdef MIPS_MIXED_CLASSIC_SCAN
++/* Only the stock MIPS disassembler is replaced at the option boundary. */
++static __attribute__((nouwtable, section(".cs_mips_mixed_scan_text"))) bool
++Mips_getClassicScanInstruction(csh handle, const uint8_t *code, size_t length,
++			       MCInst *instr, uint16_t *size, uint64_t address,
++			       void *info)
++{
++	const cs_struct *h = instr->csh;
++	if (length >= 4 && !instr->flat_insn->detail) {
++		const uint32_t word = readBytes32(instr, code);
++		const unsigned major = word >> 26;
++		const cs_mode mode = h->mode & ~CS_MODE_BIG_ENDIAN;
++		/* Each primary opcode here consumes the full word in its mode.
++		 * All other words retain the ordinary reader. */
++		static const uint16_t opcodes[64]
++			__attribute__((section(".cs_mips_mixed_scan_rodata"))) = {
++#define MIPS_SCAN_OP(n, id) [n] = id,
++#define MIPS_SCAN_OP64(n, id) [n] = id,
++			MIPS_COMMON_SCAN_OPS(MIPS_SCAN_OP, MIPS_SCAN_OP64)
++#undef MIPS_SCAN_OP64
++#undef MIPS_SCAN_OP
++		};
++		const uint64_t requires64 = (UINT64_C(1) << 25) |
++					    (UINT64_C(1) << 55) |
++					    (UINT64_C(1) << 63);
++		const unsigned opcode = opcodes[major];
++		const bool wide = mode == CS_MODE_MIPS64 || mode == CS_MODE_MIPS64R2;
++		if (opcode && (wide || !(requires64 & (UINT64_C(1) << major)))) {
++			Mips_init_cs_detail(instr);
++			MCInst_setOpcode(instr, opcode);
++			instr->flat_insn->id = mips_insns[opcode].mapid;
++			*size = 4;
++			return true;
++		}
++	}
++	__attribute__((musttail)) return Mips_getInstruction(handle, code, length,
++						     instr, size, address, info);
++}
++
++__attribute__((nouwtable, section(".cs_mips_mixed_scan_text"))) void
++Mips_selectScanDecoder(cs_struct *handle)
++{
++	const cs_mode mode = handle->mode & ~CS_MODE_BIG_ENDIAN;
++	if (handle->disasm == Mips_getInstruction ||
++	    handle->disasm == Mips_getClassicScanInstruction) {
++		const bool classic = mode == CS_MODE_MIPS32 || mode == CS_MODE_MIPS64 ||
++				     mode == CS_MODE_MIPS32R2 || mode == CS_MODE_MIPS64R2;
++		handle->disasm = handle->no_text && !handle->detail_opt && classic ?
++				 Mips_getClassicScanInstruction : Mips_getInstruction;
++	}
++}
++#endif
++
+ #ifdef CAPSTONE_MIPS_SCAN_BY_OPTION
+ static bool getScanInstruction(csh handle, const uint8_t *code, size_t length,
+ 			       MCInst *instr, uint16_t *size, uint64_t address,
+diff --git a/arch/Mips/MipsMapping.h b/arch/Mips/MipsMapping.h
+index b745afb2ca24f4318780d5f8a8ed4bc29039e752..030c8a310d0fd142f3f72ceda7b127cb755a81ee 100644
+--- a/arch/Mips/MipsMapping.h
++++ b/arch/Mips/MipsMapping.h
+@@ -19,6 +19,8 @@ bool Mips_disasm16NoText(cs_struct *handle, const uint8_t *code, size_t length,
+ 
+ #if defined(CAPSTONE_MIPS_ONLY) && !defined(CAPSTONE_DIET)
+ #define CAPSTONE_MIPS_SCAN_BY_OPTION
++#endif
++#if defined(CAPSTONE_MIPS_SCAN_BY_OPTION) || defined(MIPS_MIXED_CLASSIC_SCAN)
+ void Mips_selectScanDecoder(cs_struct *handle);
  #endif
  
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
-+#endif
-+
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index ca5d40d418b589b71bd804431c922293e7abc38e..494e381e539b847585b83213ad8b6a98ffbef25c 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -331,5 +331,10 @@ SECTIONS
+     *(.cs_x86_att_vex3_output_text)
+     *(.cs_x86_att_vex3_output_rodata)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++  .cs_mips_mixed_scan :
++  {
++    *(.cs_mips_mixed_scan_text)
++    *(.cs_mips_mixed_scan_rodata)
++  }
+ }
+ INSERT AFTER .bss;
