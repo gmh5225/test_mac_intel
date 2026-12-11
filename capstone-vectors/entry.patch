@@ -1,110 +1,133 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c405005cbd2284b5751ba8e8e29d797d63e89999..73ba1e7c59d3ead7e7a59b621b1f825f11fcd721 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1464,6 +1464,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_decodeATT32VectorMiss>>")
+             target_link_options(capstone_static INTERFACE
+                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_option>>")
++            set_property(SOURCE cs.c arch/X86/X86DisassemblerDecoder.c arch/X86/X86Sse64Output.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_INTEL64_RECORD_GATE>")
++            target_link_options(capstone_static INTERFACE
++                "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_decodePublicFullInsn>>")
+             set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
+             target_sources(capstone_x86_native PRIVATE
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index d14a895fef927eb6808649d5711498705964b489..ecba6cc5e400c333f8ce6f8f20d0b7106a487c26 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3776,12 +3776,18 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ #elif defined(CAPSTONE_X86_PUBLIC_FIXED_RECORD)
+ #define CS_PUBLIC_FIXED_RECORD
+ #endif
++#ifdef CAPSTONE_X86_PUBLIC_INTEL64_RECORD_GATE
++#define cs_decode_full_insn X86_decodePublicFullInsn
++#endif
+ #define CS_DECODE_SCAN_IMPL decodeIteratorScan
+ #include "../../cs_disasm_internal.h"
+ #undef CS_DECODE_SCAN_IMPL
+ #ifdef CS_DECODE_OUTPUT_MISS
+ #undef CS_DECODE_OUTPUT_MISS
+ #endif
++#ifdef CAPSTONE_X86_PUBLIC_INTEL64_RECORD_GATE
++#undef cs_decode_full_insn
++#endif
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
+ /* Keep the admitted terminal's public ID and zero alias adjustment visible
+  * through output completion. Cold helpers can take the fallback result's
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index c2ef4b9cb55e2fc1c4e25867541e836911722b2b..945a72934c7cfd29037d1077a767a4077ae2fed6 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -362,5 +362,9 @@ SECTIONS
+   {
+     *(.cs_x86_intel_embedded_text)
+   }
++  .cs_x86_linked_intel64 :
++  {
++    *(.cs_x86_linked_intel64_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 3ec479aba411197f5bb2935164f2d80f678408de..53dccae2cd7c29310001d2569aa461ca897999d6 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -354,6 +354,20 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
+ #endif
+ #endif
+ 
++#ifdef CAPSTONE_X86_PUBLIC_INTEL64_RECORD_GATE
++__attribute__((used, noinline, nouwtable, section(".cs_x86_linked_intel64_text")))
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++decodePublicIntel64Record(cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
++	 uint16_t *length, cs_record_request request)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
++	if (tryOutput64(handle, code, size, insn, length))
++		return true;
++	__attribute__((musttail)) return X86_decodeOutputMiss64(
++		handle, code, size, insn, length, request);
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
++#endif
 +
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ #ifdef X86_AMD64_ATTEVEX_OUTPUT
+ CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
+ 					   size_t *size, uint64_t *address, cs_insn *insn);
+diff --git a/cs.c b/cs.c
+index 66db194a07981e2b9a449575c88a60dfd8610f0d..b9d509b7f3f09b6a96022a5ab0dd3178ac5aa840 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1280,6 +1280,51 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 	return true;
+ }
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
++#ifdef CAPSTONE_X86_PUBLIC_INTEL64_RECORD_GATE
++/* The raw archive resolves the public call to the original decoder. */
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePublicFullInsn(cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
++	 uint16_t *length, cs_record_request request)
++	__attribute__((alias("cs_decode_full_insn")));
++#endif
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
++#ifdef CAPSTONE_X86_PUBLIC_INTEL64_RECORD_GATE
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++decodePublicIntel64Record(cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
++	 uint16_t *length, cs_record_request request);
++/* The C tail dispatcher needlessly spills %r9 to normalize the bool argument.
++ * Forward that already-typed argument and the other original registers intact. */
++__attribute__((naked, nouwtable, section(".text")))
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++__wrap_X86_decodePublicFullInsn(cs_struct *handle, const uint8_t *code, size_t size, cs_insn *insn,
++	 uint16_t *length, cs_record_request request)
++{
++	__asm__ volatile(
++		"cmpl $%c[arch], %c[arch_offset](%%rdi)\n\t"
++		"jne 1f\n\t"
++		"cmpl $%c[mode], %c[mode_offset](%%rdi)\n\t"
++		"jne 1f\n\t"
++		"cmpl $%c[syntax], %c[syntax_offset](%%rdi)\n\t"
++		"jne 1f\n\t"
++		"cmpb $0, %c[text_offset](%%rdi)\n\t"
++		"jne 1f\n\t"
++		"cmpb $0, %c[skip_offset](%%rdi)\n\t"
++		"jne 1f\n\t"
++		"testq %%rsi, %%rsi\n\t"
++		"jz 1f\n\t"
++		"testq %%rdx, %%rdx\n\t"
++		"jz 1f\n\t"
++		"jmp decodePublicIntel64Record\n"
++		"1: jmp cs_decode_full_insn"
++		:: [arch] "i"(CS_ARCH_X86), [arch_offset] "i"(offsetof(cs_struct, arch)),
++		   [mode] "i"(CS_MODE_64), [mode_offset] "i"(offsetof(cs_struct, mode)),
++		   [syntax] "i"(CS_OPT_SYNTAX_INTEL), [syntax_offset] "i"(offsetof(cs_struct, syntax)),
++		   [text_offset] "i"(offsetof(cs_struct, no_text)),
++		   [skip_offset] "i"(offsetof(cs_struct, skipdata)));
++}
++#endif
 +
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
++
+ #if defined(CAPSTONE_X86_ATT_PRIVATE_RECORDS) && defined(__x86_64__)
+ /* A raw archive consumer keeps this escape on the canonical decoder.
+  * The mixed build's printer archive can supply the optional SSE records. */
