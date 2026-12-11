@@ -37,6 +37,7 @@
 #endif
 
 #include <capstone/capstone.h>
+#include "text-size.h"
 
 struct Result {
   uint64_t instructions = 0, rejected = 0;
@@ -72,9 +73,12 @@ static void record(Result &r, size_t offset, size_t length, bool ok) {
     ++r.rejected;
 }
 static void text_value(Result &r, const char *s) {
-  size_t n = 0;
-  n=std::strlen(s);
+#if defined(FIRST_BYTE)
+  r.values += static_cast<unsigned char>(*s);
+#else
+  const size_t n = std::strlen(s);
   r.values += n + (n ? static_cast<unsigned char>(s[n - 1]) : 0);
+#endif
 }
 
 template<auto Next>
@@ -98,8 +102,18 @@ static Result cs_span(const uint8_t *bytes,size_t count,csh handle,cs_insn *insn
         throw std::runtime_error("zero instruction length");
       result.values += insn->id;
       if (mode) {
+#ifdef BOUNDED_TEXT_SIZE
+        size_t m, o;
+        X86_textSize(insn, &m, &o);
+        result.values += m + (m ? static_cast<unsigned char>(insn->mnemonic[m - 1]) : 0);
+        result.values += o + (o ? static_cast<unsigned char>(insn->op_str[o - 1]) : 0);
+#else
         text_value(result, insn->mnemonic);
         text_value(result, insn->op_str);
+#endif
+      }
+      if (mode == 3) {
+        asm volatile("" : : "r"(insn->detail) : "memory");
       }
       if (mode == 2 || mode == 4) {
         if (mode==2) {
