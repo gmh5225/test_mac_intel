@@ -26,14 +26,16 @@ struct Api {
     if (!found) throw std::runtime_error(name);
     return found;
   }
-  Api(const char *path, cs_mode mode) : library(dlopen(path, RTLD_NOW | RTLD_LOCAL)) {
+  Api(const char *path, cs_mode mode, const cs_opt_mem *memory = nullptr) : library(dlopen(path, RTLD_NOW | RTLD_LOCAL)) {
     if (!library) throw std::runtime_error(dlerror());
     close = symbol<decltype(close)>("cs_close");
-    option = symbol<decltype(option)>("cs_option");
+    option = symbol<decltype(option)>("cs_probe_public_option");
     batch = symbol<decltype(batch)>("cs_disasm");
     release = symbol<decltype(release)>("cs_free");
     iter = symbol<decltype(iter)>("cs_disasm_iter");
     error = symbol<decltype(error)>("cs_errno");
+    if (memory && option(0, CS_OPT_MEM, reinterpret_cast<size_t>(memory)))
+      throw std::runtime_error("cs_opt_mem");
     if (symbol<decltype(&cs_open)>("cs_open")(CS_ARCH_X86, mode, &handle))
       throw std::runtime_error("cs_open");
   }
@@ -65,7 +67,7 @@ int main(int argc, char **argv) {
           a->option(a->handle, CS_OPT_SYNTAX, cfg.att ? CS_OPT_SYNTAX_ATT : CS_OPT_SYNTAX_INTEL) ||
           a->option(a->handle, CS_OPT_SKIPDATA, cfg.skip ? CS_OPT_ON : CS_OPT_OFF) ||
           a->option(a->handle, CS_OPT_MNEMONIC, reinterpret_cast<size_t>(&custom)))
-        throw std::runtime_error("cs_option");
+        throw std::runtime_error("cs_probe_public_option");
     auto check_batch = [&](const uint8_t *start, size_t length, size_t count, uint64_t address) {
       cs_insn *items[2]{}; size_t used[2]; cs_err errors[2];
       for (unsigned side=0; side<2; ++side) {
