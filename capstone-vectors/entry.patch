@@ -1,100 +1,159 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3ea51d5025170d9ade022e919a89468c267a643b..65a3f6748e6496cf7284769e16fcb1e863767368 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1445,6 +1445,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+             set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
++            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_BOUNDED_VEX3_SCAN>")
+             set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
+             set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 79709c54e378ac81d6386d00eb5fe9b5fe6a995f..616320296d68bd4d0acbeb14cd62e71e6be665b8 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3304,6 +3304,75 @@ CAPSTONE_INTERNAL bool X86_setScanAdapter(csh ud, cs_mode mode,
+ X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
+ 					 uint8_t prefix, X86ScanResult *result);
+ 
++#ifdef X86_AMD64_BOUNDED_VEX3_SCAN
++/* The extension selector checked bare VEX3 and ruled out source-owned
++ * opcodes. The generated row retains the original encoding constraints. */
++X86_DECODE_INLINE int
++readBoundedVex3Scan(const uint8_t *code, size_t size, X86ScanResult *result)
++{
++	const unsigned map = mmmmmFromVEX2of3(code[1]);
++	const unsigned payload = code[2], opcode = code[3];
++	if (map < VEX_LOB_0F || map > VEX_LOB_0F3A)
++		return X86_SCAN_INVALID;
++	if ((map == VEX_LOB_0F &&
++	     (opcode == 0xae || (opcode >= 0x82 && opcode <= 0x8f))) ||
++	    (map == VEX_LOB_0F38 && opcode == 0xf8))
++		return X86_SCAN_NOT_HANDLED;
++
++	const unsigned row = (payload & 7) | ((payload >> 4) & 8);
++	const struct ModRMDecision *decisions = x86VexScanRows[map - VEX_LOB_0F][row];
++	if (!decisions)
++		return X86_SCAN_INVALID;
++	const uint32_t packed = decisions[opcode].packed;
++	const bool indexed = (packed & (X86_DECISION_INDEXED | X86_DECISION_SPLIT)) != 0;
++	if (indexed && size == 4)
++		return X86_SCAN_INVALID;
++	const unsigned modrm = size > 4 ? code[4] : 0;
++	const unsigned id = decode(packed, (uint8_t)modrm);
++	if (!id)
++		return X86_SCAN_INVALID;
++	if (id >= ARR_SIZE(x86VexScanMetadata))
++		return X86_SCAN_NOT_HANDLED;
++	const uint32_t metadata = x86VexScanMetadata[id];
++	const unsigned flags = (uint8_t)metadata;
++	if (!flags)
++		return X86_SCAN_NOT_HANDLED;
++	if (!(flags & X86_VEX_SCAN_VVVV) && vvvvFromVEX3of3(payload))
++		return X86_SCAN_INVALID;
++
++	unsigned end = 4;
++	if (indexed || (flags & X86_VEX_SCAN_MODRM)) {
++		if (size == 4 ||
++		    !(flags & (modrm >= 0xc0 ? X86_VEX_SCAN_REGISTER : X86_VEX_SCAN_MEMORY)))
++			return X86_SCAN_INVALID;
++		end++;
++		if (modrm < 0xc0) {
++			const unsigned mod = modrm >> 6, rm = modrm & 7;
++			if (rm == 4) {
++				if (size == 5)
++					return X86_SCAN_INVALID;
++				end++;
++				if (mod == 0 && (code[5] & 7) == 5)
++					end += 4;
++			}
++			if (mod == 2 || (mod == 0 && rm == 5))
++				end += 4;
++			else if (mod == 1)
++				end++;
++		}
++	}
++	const unsigned shift = 4 * (flags >> X86_VEX_SCAN_PATTERN_SHIFT);
++	end += (X86_VEX3_IMMEDIATE_EXTENTS >> shift) & 15;
++	if (end > size || end > 15)
++		return X86_SCAN_INVALID;
++	result->opcode = id;
++	result->opcode_pub = metadata >> X86_VEX_SCAN_PUBLIC_SHIFT;
++	result->length = (uint16_t)end;
++	result->popcode_adjust = 0;
++	return X86_SCAN_COMPLETE;
++}
 +#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
++
+ /* Only generic and extension decoding need an MCInst in the core scan path. */
+ #if defined(_MSC_VER)
+ __declspec(noinline)
+@@ -3442,10 +3511,17 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
+ 			     !(handle->mode & (CS_MODE_16 | CS_MODE_32)) &&
+ 			     X86_vexFeatureFamily(code[1] & 0x1f, code[3]) ==
+ 				     X86_VEX_FEATURE_NONE)) {
++#ifdef X86_AMD64_BOUNDED_VEX3_SCAN
++		const int status = readBoundedVex3Scan(code, code_len, result);
 +#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
+ 		const int status =
+ 			tryVexTerminalScan(code, code_len, code[0], result);
 +#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
+ 		if (status != X86_SCAN_NOT_HANDLED)
+ 			return status == X86_SCAN_COMPLETE;
++#ifdef X86_AMD64_BOUNDED_VEX3_SCAN
++		__asm__ volatile("jmp 1f\n.fill 425, 1, 0x90\n1:");
 +#endif
+ 		tryExtension = false;
+ 	}
+ 	return decodeScanResultGeneric(ud, code, code_len, insn, result, opcode,
+diff --git a/arch/X86/X86GenVexScan.inc b/arch/X86/X86GenVexScan.inc
+index 51d2570347cdbf198368bf58bf335eb24a532102..cb5c3d2ef0cb27be04ef63cd0b8b00aea46587e1 100644
+--- a/arch/X86/X86GenVexScan.inc
++++ b/arch/X86/X86GenVexScan.inc
+@@ -322,6 +322,10 @@ X86_DECODE_INLINE int readVexScanImmediates(struct InternalInstruction *insn, un
+ 		return X86_SCAN_INVALID;
+ 	}
+ }
 +
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
++#ifdef X86_AMD64_BOUNDED_VEX3_SCAN
++#define X86_VEX3_IMMEDIATE_EXTENTS UINT64_C(0x868324410)
++#endif
+ #else
+ /* W, L and pp select existing validated opcode rows directly. */
+ static const struct ModRMDecision *const x86VexScanRows[3][16] = {
+@@ -2350,4 +2354,8 @@ X86_DECODE_INLINE int readVexScanImmediates(struct InternalInstruction *insn, un
+ 		return X86_SCAN_INVALID;
+ 	}
+ }
++
++#ifdef X86_AMD64_BOUNDED_VEX3_SCAN
++#define X86_VEX3_IMMEDIATE_EXTENTS UINT64_C(0x8682324410)
++#endif
  #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
-+#endif
-+
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index f22abd48a47f1b95127e7ab5bf22ae1cbf6b9df5..ad67127bc9721e4325b9726ea19b7b1e465b02ad 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -1728,6 +1728,19 @@ def emit_vex_scan(suffix, public_plans=False, pe32=False):
+             ]
+         lines.append("\t\treturn X86_SCAN_COMPLETE;")
+     lines += ["\tdefault:", "\t\treturn X86_SCAN_INVALID;", "\t}", "}"]
++    widths = {"1": 1, "2": 2, "4": 4, "8": 8,
++              "insn->immediateSize": 4, "insn->addressSize": 8}
++    # Bare VEX3 in the canonical reader has these default AMD64 widths.
++    extents = [sum(widths[w] for w in operand) for operand in patterns]
++    if len(extents) > 16 or any(extent >= 16 for extent in extents):
++        raise ValueError("VEX3 AMD64 immediate extents must fit in four bits")
++    packed_extents = sum(extent << (4 * i) for i, extent in enumerate(extents))
++    lines += [
++        "",
++        "#ifdef X86_AMD64_BOUNDED_VEX3_SCAN",
++        f"#define X86_VEX3_IMMEDIATE_EXTENTS UINT64_C(0x{packed_extents:x})",
++        "#endif",
++    ]
+     if pe32:
+         return "\n".join(emit_vex_scan_rows(suffix, metadata, patterns, pe32=True))
+     return "\n".join(emit_vex_scan_rows(suffix, metadata, patterns, public_plans) + ([] if public_plans else lines))
