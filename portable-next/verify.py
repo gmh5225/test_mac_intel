@@ -94,6 +94,11 @@ try:
                 elif config=='Release':signatures[filename]=sha(obj.read_bytes())
             if config=='Debug': assert not carries('-DX86_AMD64_EARLY_BARE_SCAN') and not carries('-DRISCV_MIXED_GROUP_PREFIX') and not carries('-DPPC_MIXED_SHORT_METADATA')
             if config=='Debug': assert not carries('-DARM_MIXED_A32_SCAN') and not carries('-DAARCH64_MIXED_CLOSED_DETAIL')
+            record_owners=carries('-DX86_MIXED_ITERATOR_TEXT_RECORD')
+            expected = (linux and host=='x86_64' and profile=='clang' and tag!='base' and
+                        shape in ('mixed-static','mixed-static-lld','mixed-static-gc'))
+            assert record_owners == (['X86DisassemblerDecoder.c','X86Sse64Output.c','X86Vex32Output.c']
+                                     if expected else []), (shape,tag,record_owners)
             applied=carries('-DX86_PUBLIC_MIXED_OUTPUT')
             assert not applied and not carries('-DX86_PUBLIC_FIXED_OUTPUT'),(tag,shape,applied)
             numeric=carries('-DX86_ATT_REGISTER_OUTPUT')
