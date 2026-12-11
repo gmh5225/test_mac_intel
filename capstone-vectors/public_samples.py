@@ -17,10 +17,10 @@ def check_public(r,w,base,cases,save,host):
             if cmd=='ls':assert sha(raw)==foreign[arch]['text'] and sha(data)==foreign[arch]['binary']
             path=w/(key+'.text');path.write_bytes(raw);files[key]=('aarch64' if arch=='arm64' else arch,path,address);rows[key]=dict(text=sha(raw),binary=sha(data),bytes=len(raw),address=address)
             checks[key]={}
-            for t in ('packed','entry','records'):
+            for t in ('stock_output','late_canonical','near_output'):
                 values=list(map(int,get(test,w/'base.so',w/(t+'.so'),path,arch).split()));assert len(values)==3 and min(values)>0
                 checks[key][t]=values
-            assert checks[key]['packed']==checks[key]['entry']==checks[key]['records']
+            assert checks[key]['stock_output']==checks[key]['late_canonical']==checks[key]['near_output']
         deb.unlink()
     for name in ('putty-32-0.85','putty-64-0.85','jpeg-avx2-i386','libmvec-amd64'):
         _,f,index,bits=cases[name+'/0'];addr,={int(line.split()[2])-int(line.split()[0]) for line in index.read_text().splitlines()};files[name]=('i386' if bits=='32' else 'amd64',f,addr)
@@ -28,12 +28,12 @@ def check_public(r,w,base,cases,save,host):
     assert len(files)==13 and len(checks)==9
     save('public-records',checks);save('public-inputs',rows)
     exe=w/'riscv-domain';run('clang++','-std=c++17','-O2','-I',base/'include',r/'riscv-domain.cpp','-ldl','-o',exe);domain={}
-    for tag in ('packed','entry','records'):
+    for tag in ('stock_output','late_canonical','near_output'):
         values=list(map(int,get(exe,w/'base.so',w/(tag+'.so'),files['riscv64-ls'][1],'riscv64').split()))
         assert len(values)==3 and values[0]>8000000 and min(values)>0
         domain[tag]=values
-    assert domain['packed']==domain['entry']==domain['records'];save('riscv-domain',domain)
-    stages=['base','packed','entry','records'];tags=[t+c for t in stages for c in ('','-copy')];fixed=FixedProgram(w,'api',save,stages);timings={}
+    assert domain['stock_output']==domain['late_canonical']==domain['near_output'];save('riscv-domain',domain)
+    stages=['base','stock_output','late_canonical','near_output'];tags=[t+c for t in stages for c in ('','-copy')];fixed=FixedProgram(w,'api',save,stages);timings={}
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     for key,(arch,path,addr) in files.items():
         current=fixed

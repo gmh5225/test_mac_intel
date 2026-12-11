@@ -1,0 +1,39 @@
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 63cb95efde388fa1583fbcc10f01476ead6b1822..b34c21a9fb13625c22f67e23cab0471b364ccdc4 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -385,3 +385,12 @@ SECTIONS
+   }
+ }
+ INSERT AFTER .bss;
++
++SECTIONS
++{
++  .cs_x86_mixed_public_gate_near :
++  {
++    *(.cs_x86_mixed_public_gate_near_text)
++  }
++}
++INSERT AFTER .cs_x86_att_move_text;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index aec0df7e073928d5b9b0811cd06a3539d74a7c56..5f5743f9eb7ac9403038886bfbd48231b6d15d6a 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -375,14 +375,15 @@ X86_decodePublicIntel(cs_struct *handle, const uint8_t *code, size_t size,
+ 	return cs_decode_full_insn(handle, code, size, insn, length, batch);
+ }
+ 
+-__attribute__((nouwtable, section(".cs_x86_mixed_public_output_text")))
++__attribute__((nouwtable, section(".cs_x86_mixed_public_gate_near_text")))
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ __wrap_X86_decodeIteratorOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *length, bool batch)
+ {
+ 	uint64_t mode_and_arch;
+ 	memcpy(&mode_and_arch, &handle->arch, sizeof(mode_and_arch));
+-	(void)mode_and_arch;
++	if (mode_and_arch == ((uint64_t)CS_MODE_64 << 32 | CS_ARCH_X86) && !handle->no_text)
++		__attribute__((musttail)) return X86_decodePublicIntel(handle, code, size, insn, length, batch);
+ 	__attribute__((musttail)) return cs_decode_full_insn(
+ 		handle, code, size, insn, length, batch);
+ }

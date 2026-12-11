@@ -1,0 +1,14 @@
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 917b5f0190de732a826ef4a02cf851e95c280192..aec0df7e073928d5b9b0811cd06a3539d74a7c56 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -382,8 +382,7 @@ __wrap_X86_decodeIteratorOutput(cs_struct *handle, const uint8_t *code, size_t s
+ {
+ 	uint64_t mode_and_arch;
+ 	memcpy(&mode_and_arch, &handle->arch, sizeof(mode_and_arch));
+-	if (mode_and_arch == ((uint64_t)CS_MODE_64 << 32 | CS_ARCH_X86) && !handle->no_text)
+-		__attribute__((musttail)) return X86_decodePublicIntel(handle, code, size, insn, length, batch);
++	(void)mode_and_arch;
+ 	__attribute__((musttail)) return cs_decode_full_insn(
+ 		handle, code, size, insn, length, batch);
+ }
