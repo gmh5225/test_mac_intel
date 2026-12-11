@@ -1,110 +1,98 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index d14a895fef927eb6808649d5711498705964b489..3428a56f89ed70d87b2c0a088d138a966c806056 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3422,6 +3422,61 @@ X86_DECODE_INLINE bool completeTerminalScanResult(X86ScanResult *result,
+ 	return true;
+ }
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++/* Simple size-prefixed headers can start from the known size classes.
++ * Headers with another prefix retain the same ordered prefix walk. */
++static CS_PRESERVE_MOST
++__attribute__((noinline, nouwtable, section(".cs_x86_amd64_presized_scan_text")))
++bool decodeAMD64PrefixedResult(csh ud, const uint8_t *code, size_t code_len,
++				cs_insn *insn, X86ScanResult *result)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
++	unsigned id = 0;
++	int status = X86_SCAN_NOT_HANDLED;
++	const uint8_t first = code[0];
++	unsigned offset = 1;
++	if ((first == 0x66 || first == 0x67) && code_len > offset) {
++		uint8_t rex = 0;
++		if ((code[offset] & 0xf0) == 0x40)
++			rex = code[offset++];
++		const uint8_t invalid = FEATURE_LEGACY_PREFIX | FEATURE_ESCAPE |
++					FEATURE_VEX2_XOP | FEATURE_REX_PREFIX;
++		if (code_len > offset && !(feature_prefix_flags[code[offset]] & invalid)) {
++			InternalInstruction state = { 0 };
++			initializeInstructionHeader(&state, code, code_len, CS_MODE_64);
++			if (first == 0x66)
++				setOperandSizePrefix(&state);
++			else
++				setAddressSizePrefix(&state);
++			state.rexPrefix = rex;
++			state.readerCursor = offset;
++			state.vectorExtensionType = TYPE_NO_VEX_XOP;
++			setInstructionSizes(&state, state.hasOpSize, state.hasAdSize);
++			const int opcode = readOpcode(&state, true, true);
++			if (opcode == OPCODE_READ_GENERIC)
++				return decodeScanResultFallback(ud, code, code_len, insn,
++							      result, 0, false);
++			if (opcode)
++				return false;
++			const uint64_t packed = legacyTerminalDecision(&state, true, true);
++			if (!packed)
++				return decodeScanResultFallback(ud, code, code_len, insn,
++							      result, 0, false);
++			status = decodeLegacyTerminal(&state, NULL, &result->length,
++						      packed, true, &id, false);
++			if (status != X86_SCAN_NOT_HANDLED)
++				return completeTerminalScanResult(result, id, status);
++			return decodeScanResultFallback(ud, code, code_len, insn,
++							result, 0, false);
++		}
 +	}
-+	return writeVectorRegister(out, 0, number);
++	status = tryLegacyPrefixedScan(code, code_len, CS_MODE_64, &id,
++				      &result->length, true, false, false);
++	if (status == X86_SCAN_NOT_HANDLED)
++		return decodeScanResultFallback(ud, code, code_len, insn, result, 0, false);
++	return completeTerminalScanResult(result, id, status);
 +}
++#endif
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
+ #if defined(_MSC_VER)
+ __declspec(noinline)
+ #elif defined(__GNUC__)
+@@ -3442,10 +3497,17 @@ decodeLegacyPrefixedResult(csh ud, const uint8_t *code, size_t code_len,
+ 		status = tryLegacyPrefixedScan(code, code_len, CS_MODE_32,
+ 					       &instructionID, &result->length,
+ 					       true, false, false);
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++	else {
++		__asm__ volatile("jmp 1f\n.fill 4299, 1, 0x90\n1:");
++		return decodeAMD64PrefixedResult(ud, code, code_len, insn, result);
 +	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
++#else
+ 	else
+ 		status = tryLegacyPrefixedScan(code, code_len, CS_MODE_64,
+ 					       &instructionID, &result->length,
+ 					       true, false, false);
++#endif
+ 	if (status == X86_SCAN_NOT_HANDLED)
+ 		return decodeScanResultFallback(ud, code, code_len, insn,
+ 						result, 0, false);
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 2fa2b859dd783cbd82e78453174bcc103cd9cac5..b86156f61bf5076d2182265c531da4184de15643 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -349,5 +349,9 @@ SECTIONS
+     *(.cs_x86_implicit64_text)
+     *(.cs_x86_implicit64_rodata)
+   }
++  .cs_x86_amd64_presized_scan :
++  {
++    *(.cs_x86_amd64_presized_scan_text)
++  }
+ }
+ INSERT AFTER .bss;
