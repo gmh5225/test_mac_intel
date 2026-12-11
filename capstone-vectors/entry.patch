@@ -1,100 +1,177 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 212c907d79086933089609c430a4f98789d6a1fd..c405005cbd2284b5751ba8e8e29d797d63e89999 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1449,6 +1449,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
+             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_MAPPING_EXTENT>")
++            set_property(SOURCE arch/X86/X86Mapping.c arch/X86/X86IntelInstPrinter.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS>")
+             set_property(SOURCE arch/X86/X86IntelInstPrinter.c arch/X86/X86IntelInstPrinterPrechecked.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP>")
+             target_sources(capstone_x86_printer_access PRIVATE
+diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
+index 7bb29556032e9e1da954ee83ef810eed499f183c..9bdf6e47639707bcca7db15516e3d3b6d7d61a70 100644
+--- a/arch/X86/X86IntelInstPrinter.c
++++ b/arch/X86/X86IntelInstPrinter.c
+@@ -21,6 +21,8 @@
+ #ifdef CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP
+ #ifdef CAPSTONE_SSTREAM_PRECHECKED
+ #define X86_INTEL_OPERAND_PADDING "64"
++#elif defined(CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS)
++#define X86_INTEL_OPERAND_PADDING "240"
+ #else
+ #define X86_INTEL_OPERAND_PADDING "64"
+ #endif
+@@ -833,10 +835,56 @@ void X86_Intel_printInstructionGeneral(MCInst *MI, SStream *O)
+ }
  #endif
  
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++static x86_reg addEmbeddedOperands(MCInst *MI)
++{
++	x86_reg reg, reg2;
++	enum cs_ac_type access1, access2;
++	const unsigned opcode = MCInst_getOpcode(MI);
++	const cs_struct *handle = MI->csh;
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++	/* A cached zero excludes both the single-register and pair rows. */
++	if (handle->x86_insn_reg_lut && opcode <= handle->x86_insn_lut_max &&
++	    !(uint16_t)handle->x86_insn_reg_lut[opcode])
++		return X86_REG_INVALID;
 +#endif
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
++	/* LLVM embeds these register names in the instruction's assembly. */
++	cs_x86 *x86 = &MI->flat_insn->detail->x86;
++	reg = X86_insn_reg_intel_h(MI->csh, opcode, &access1);
++	if (reg) {
++		const size_t shift = sizeof(x86->operands) - sizeof(x86->operands[0]);
++		memmove(&x86->operands[1], &x86->operands[0], shift);
++		memset(&x86->operands[0], 0, sizeof(x86->operands[0]));
++		x86->operands[0].type = X86_OP_REG;
++		x86->operands[0].reg = reg;
++		x86->operands[0].size = handle->regsize_map[reg];
++		x86->operands[0].access = access1;
++		x86->op_count++;
++	} else if (X86_insn_reg_intel2(opcode, &reg, &access1, &reg2, &access2)) {
++		x86->operands[0].type = X86_OP_REG;
++		x86->operands[0].reg = reg;
++		x86->operands[0].size = handle->regsize_map[reg];
++		x86->operands[0].access = access1;
++		x86->operands[1].type = X86_OP_REG;
++		x86->operands[1].reg = reg2;
++		x86->operands[1].size = handle->regsize_map[reg2];
++		x86->operands[1].access = access2;
++		x86->op_count = 2;
++	}
++	return reg;
++}
++
 +#endif
 +
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
+ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
+ {
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++	x86_reg reg = X86_REG_INVALID;
++#else
+ 	x86_reg reg = X86_REG_INVALID, reg2;
+ 	enum cs_ac_type access1, access2;
++#endif
+ 
+ 	if (X86_printFeatureExtension(MI, O, false))
+ 		return;
+@@ -876,6 +924,9 @@ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
+ 		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE] = { 0 };
+ #endif
+ 
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++		reg = addEmbeddedOperands(MI);
++#else
+ 		// first op can be embedded in the asm by llvm.
+ 		// so we have to add the missing register as the first operand
+ 		reg = X86_insn_reg_intel_h(MI->csh, MCInst_getOpcode(MI),
+@@ -919,6 +970,7 @@ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
+ 				MI->flat_insn->detail->x86.op_count = 2;
+ 			}
+ 		}
++#endif
+ 
+ #ifndef CAPSTONE_DIET
+ 		// Assign access once the implicit operands have their final positions.
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 8489d822ad5adad59a1e55c03683281da0eeaa4c..1172ce4c778b1886026d4488c4765cbb01acabbf 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -11214,6 +11214,19 @@ static int binary_search2(const struct insn_reg2 *insns, unsigned int max,
+ 	return -1;
+ }
+ 
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++static __attribute__((noinline, nouwtable,
++		      section(".cs_x86_intel_embedded_text")))
++void markEmbeddedIntelPairs(cs_struct *h)
++{
++	for (unsigned int i = 0; i < ARR_SIZE(insn_regs_intel2); ++i) {
++		const unsigned int insn_id = insn_regs_intel2[i].insn;
++		if (insn_id <= h->x86_insn_lut_max)
++			h->x86_insn_reg_lut[insn_id] |= X86_INTEL_EMBEDDED_PAIR;
++	}
++}
++#endif
++
+ void X86_build_lookup_tables(cs_struct *h)
+ {
+ 	unsigned int i;
+@@ -11288,6 +11301,10 @@ void X86_build_lookup_tables(cs_struct *h)
+ 					 insn_regs_att_extra[i].access)
+ 				 << 16);
+ 	}
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++	/* Fill the Intel-only bits after both syntax tables are populated. */
++	__attribute__((musttail)) return markEmbeddedIntelPairs(h);
++#endif
+ }
+ 
+ // return register of given instruction id
+@@ -11323,6 +11340,9 @@ x86_reg X86_insn_reg_intel_h(cs_struct *h, unsigned int id,
+ {
+ 	if (h && h->x86_insn_reg_lut && id <= h->x86_insn_lut_max) {
+ 		uint16_t value = (uint16_t)(h->x86_insn_reg_lut[id] & 0xffff);
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++		value &= ~X86_INTEL_EMBEDDED_PAIR;
++#endif
+ 		if (value)
+ 			return unpack_insn_reg(value, access);
+ 		return 0;
+diff --git a/arch/X86/X86Mapping.h b/arch/X86/X86Mapping.h
+index 380faa79b4995be78c747905850b1c025fcb81e3..ee485d86e378fddbb16a6dc143a84539ba544280 100644
+--- a/arch/X86/X86Mapping.h
++++ b/arch/X86/X86Mapping.h
+@@ -60,6 +60,12 @@ const char *X86_insn_name(csh handle, unsigned int id);
+ // return group name, given group id
+ const char *X86_group_name(csh handle, unsigned int id);
+ 
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++/* The per-handle Intel cache marks a pair without encoding either
++ * register in the single-register field. */
++enum { X86_INTEL_EMBEDDED_PAIR = 0x8000 };
++#endif
++
+ // return register of given instruction id
+ // return 0 if not found
+ // this is to handle instructions embedding accumulate registers into AsmStrs[]
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index 7caf95ed0cd175bcccee7328fe14a3357420e6d5..c2ef4b9cb55e2fc1c4e25867541e836911722b2b 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -358,5 +358,9 @@ SECTIONS
+     *(.cs_x86_att_word_shuffle_text)
+     *(.cs_x86_att_word_shuffle_rodata)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++  .cs_x86_intel_embedded :
++  {
++    *(.cs_x86_intel_embedded_text)
++  }
+ }
+ INSERT AFTER .bss;
