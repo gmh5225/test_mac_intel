@@ -20,18 +20,18 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
                  '-Wl,--wrap=X86_postprinter','-Wl,--wrap=X86_scanNativeBatch','-Wl,-T,'+str(layout)]
         extra += ['-Wl,--wrap=X86_decodeRegisterFallback32','-Wl,--wrap=X86_decodeATT32VectorMiss']
         so = w/(tag+'.so')
-        sp.run(['clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',
+        sp.run(['clang','-shared','-fPIC','-I',base,'-I',base/'include',r/'bridge.c','-Wl,--whole-archive',
                 lib,'-Wl,--no-whole-archive',*extra,'-Wl,--wrap=cs_decode_full_insn','-lm','-o',so],check=True)
         raw=w/('raw-'+tag+'.so')
-        sp.run(['clang','-shared','-fPIC','-Wl,-z,defs','-I',base/'include',r/'bridge.c',
+        sp.run(['clang','-shared','-fPIC','-Wl,-z,defs','-I',base,'-I',base/'include',r/'bridge.c',
                 '-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-Wl,--wrap=cs_decode_full_insn',
                 '-lm','-o',raw],check=True)
     exact = {}
-    for group_name in ('i386-sse',):
+    for group_name in ('intel',):
         test = w/group_name
         run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/(group_name+'.cpp'),
             '-ldl','-o',test)
-        exact[group_name] = [list(map(int,get(test,w/(label+'base.so'),w/(label+'entry.so')).split()))
+        exact['mips'] = [list(map(int,get(test,w/(label+'base.so'),w/(label+'entry.so'), 'raw' if label else 'mixed').split()))
                              for label in ('','raw-') if group_name!='i386-vmovd' or label=='']
     save('records',exact)
     save('complete',dict(complete=True,variants=rd(r/'source.json'),reports=['base','entry']))
