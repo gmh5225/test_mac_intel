@@ -1,110 +1,79 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
+index 9bdf6e47639707bcca7db15516e3d3b6d7d61a70..b62f76eea6c73c10fd58f62bc2c338cf98ba6b5e 100644
+--- a/arch/X86/X86IntelInstPrinter.c
++++ b/arch/X86/X86IntelInstPrinter.c
+@@ -1240,13 +1240,16 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ {
+ 	bool NeedPlus = false;
+-	MCOperand *BaseReg = MCInst_getOperand(MI, Op + X86_AddrBaseReg);
++	// The decoder supplies typed register slots for base, index and segment.
++	const unsigned BaseReg = MCOperand_getReg(
++		MCInst_getOperand(MI, Op + X86_AddrBaseReg));
+ 	uint64_t ScaleVal =
+ 		MCOperand_getImm(MCInst_getOperand(MI, Op + X86_AddrScaleAmt));
+-	MCOperand *IndexReg = MCInst_getOperand(MI, Op + X86_AddrIndexReg);
++	const unsigned IndexReg = MCOperand_getReg(
++		MCInst_getOperand(MI, Op + X86_AddrIndexReg));
+ 	MCOperand *DispSpec = MCInst_getOperand(MI, Op + X86_AddrDisp);
+-	MCOperand *SegReg = MCInst_getOperand(MI, Op + X86_AddrSegmentReg);
+-	int reg;
++	const unsigned SegReg = MCOperand_getReg(
++		MCInst_getOperand(MI, Op + X86_AddrSegmentReg));
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
+ 	if (detail_is_set(MI)) {
+ 		MI->flat_insn->detail->x86
+@@ -1260,12 +1263,12 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
+ 			.mem.segment = X86_REG_INVALID;
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.base = X86_register_map(MCOperand_getReg(BaseReg));
+-		if (MCOperand_getReg(IndexReg) != X86_EIZ) {
++			.mem.base = X86_register_map(BaseReg);
++		if (IndexReg != X86_EIZ) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+ 				.mem.index =
+-				X86_register_map(MCOperand_getReg(IndexReg));
++				X86_register_map(IndexReg);
  		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+@@ -1280,29 +1283,28 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
  	}
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ 	// If this has a segment register, print it.
+-	reg = MCOperand_getReg(SegReg);
+-	if (reg) {
+-		_printOperand(MI, Op + X86_AddrSegmentReg, O);
++	if (SegReg) {
++		printRegName(O, SegReg);
+ 		if (detail_is_set(MI)) {
+ 			MI->flat_insn->detail->x86
+ 				.operands[MI->flat_insn->detail->x86.op_count]
+-				.mem.segment = X86_register_map(reg);
++				.mem.segment = X86_register_map(SegReg);
+ 		}
+ 		SStream_concat0(O, ":");
+ 	}
+ 
+ 	SStream_concat0(O, "[");
+ 
+-	if (MCOperand_getReg(BaseReg)) {
+-		_printOperand(MI, Op + X86_AddrBaseReg, O);
++	if (BaseReg) {
++		printRegName(O, BaseReg);
+ 		NeedPlus = true;
+ 	}
+ 
+-	if (MCOperand_getReg(IndexReg) &&
+-	    MCOperand_getReg(IndexReg) != X86_EIZ) {
++	if (IndexReg &&
++	    IndexReg != X86_EIZ) {
+ 		if (NeedPlus)
+ 			SStream_concat0(O, " + ");
+-		_printOperand(MI, Op + X86_AddrIndexReg, O);
++		printRegName(O, IndexReg);
+ 		if (ScaleVal != 1)
+ 			X86_printMemoryScale(O, ScaleVal, false);
+ 		NeedPlus = true;
