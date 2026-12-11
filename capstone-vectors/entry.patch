@@ -1,110 +1,188 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 212c907d79086933089609c430a4f98789d6a1fd..c405005cbd2284b5751ba8e8e29d797d63e89999 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1449,6 +1449,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
+             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_MAPPING_EXTENT>")
++            set_property(SOURCE arch/X86/X86Mapping.c arch/X86/X86IntelInstPrinter.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS>")
+             set_property(SOURCE arch/X86/X86IntelInstPrinter.c arch/X86/X86IntelInstPrinterPrechecked.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP>")
+             target_sources(capstone_x86_printer_access PRIVATE
+diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
+index 7bb29556032e9e1da954ee83ef810eed499f183c..9bdf6e47639707bcca7db15516e3d3b6d7d61a70 100644
+--- a/arch/X86/X86IntelInstPrinter.c
++++ b/arch/X86/X86IntelInstPrinter.c
+@@ -21,6 +21,8 @@
+ #ifdef CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP
+ #ifdef CAPSTONE_SSTREAM_PRECHECKED
+ #define X86_INTEL_OPERAND_PADDING "64"
++#elif defined(CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS)
++#define X86_INTEL_OPERAND_PADDING "240"
+ #else
+ #define X86_INTEL_OPERAND_PADDING "64"
+ #endif
+@@ -833,10 +835,56 @@ void X86_Intel_printInstructionGeneral(MCInst *MI, SStream *O)
+ }
+ #endif
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++static x86_reg addEmbeddedOperands(MCInst *MI)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
++	x86_reg reg, reg2;
++	enum cs_ac_type access1, access2;
++	const unsigned opcode = MCInst_getOpcode(MI);
++	const cs_struct *handle = MI->csh;
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++	/* A cached zero excludes both the single-register and pair rows. */
++	if (handle->x86_insn_reg_lut && opcode <= handle->x86_insn_lut_max &&
++	    !(uint16_t)handle->x86_insn_reg_lut[opcode])
++		return X86_REG_INVALID;
++#endif
++
++	/* LLVM embeds these register names in the instruction's assembly. */
++	cs_x86 *x86 = &MI->flat_insn->detail->x86;
++	reg = X86_insn_reg_intel_h(MI->csh, opcode, &access1);
++	if (reg) {
++		const size_t shift = sizeof(x86->operands) - sizeof(x86->operands[0]);
++		memmove(&x86->operands[1], &x86->operands[0], shift);
++		memset(&x86->operands[0], 0, sizeof(x86->operands[0]));
++		x86->operands[0].type = X86_OP_REG;
++		x86->operands[0].reg = reg;
++		x86->operands[0].size = handle->regsize_map[reg];
++		x86->operands[0].access = access1;
++		x86->op_count++;
++	} else if (X86_insn_reg_intel2(opcode, &reg, &access1, &reg2, &access2)) {
++		x86->operands[0].type = X86_OP_REG;
++		x86->operands[0].reg = reg;
++		x86->operands[0].size = handle->regsize_map[reg];
++		x86->operands[0].access = access1;
++		x86->operands[1].type = X86_OP_REG;
++		x86->operands[1].reg = reg2;
++		x86->operands[1].size = handle->regsize_map[reg2];
++		x86->operands[1].access = access2;
++		x86->op_count = 2;
 +	}
-+	return writeVectorRegister(out, 0, number);
++	return reg;
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
++#endif
 +
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
+ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
+ {
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++	x86_reg reg = X86_REG_INVALID;
++#else
+ 	x86_reg reg = X86_REG_INVALID, reg2;
+ 	enum cs_ac_type access1, access2;
++#endif
+ 
+ 	if (X86_printFeatureExtension(MI, O, false))
+ 		return;
+@@ -876,6 +924,9 @@ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
+ 		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE] = { 0 };
+ #endif
+ 
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++		reg = addEmbeddedOperands(MI);
++#else
+ 		// first op can be embedded in the asm by llvm.
+ 		// so we have to add the missing register as the first operand
+ 		reg = X86_insn_reg_intel_h(MI->csh, MCInst_getOpcode(MI),
+@@ -919,6 +970,7 @@ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
+ 				MI->flat_insn->detail->x86.op_count = 2;
+ 			}
  		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
++#endif
+ 
+ #ifndef CAPSTONE_DIET
+ 		// Assign access once the implicit operands have their final positions.
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 8489d822ad5adad59a1e55c03683281da0eeaa4c..07008d304e52b95d84e9dae8fa1b8fac66fb929e 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -11214,6 +11214,19 @@ static int binary_search2(const struct insn_reg2 *insns, unsigned int max,
+ 	return -1;
+ }
+ 
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++static __attribute__((noinline, nouwtable,
++		      section(".cs_x86_intel_embedded_text")))
++void markEmbeddedIntelPairs(cs_struct *h, unsigned int id_max)
++{
++	for (unsigned int i = 0; i < ARR_SIZE(insn_regs_intel2); ++i) {
++		const unsigned int insn_id = insn_regs_intel2[i].insn;
++		if (insn_id <= id_max)
++			h->x86_insn_reg_lut[insn_id] |= X86_INTEL_EMBEDDED_PAIR;
 +	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
++}
++#endif
++
+ void X86_build_lookup_tables(cs_struct *h)
+ {
+ 	unsigned int i;
+@@ -11267,6 +11280,10 @@ void X86_build_lookup_tables(cs_struct *h)
+ 					      insn_regs_intel_extra[i].access);
  	}
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++	markEmbeddedIntelPairs(h, id_max);
++#endif
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
+ 	for (i = 0; i < ARR_SIZE(insn_regs_att); i++) {
+ 		unsigned int insn_id = insn_regs_att[i].insn;
+ 		if (insn_id <= id_max)
+@@ -11323,6 +11340,9 @@ x86_reg X86_insn_reg_intel_h(cs_struct *h, unsigned int id,
+ {
+ 	if (h && h->x86_insn_reg_lut && id <= h->x86_insn_lut_max) {
+ 		uint16_t value = (uint16_t)(h->x86_insn_reg_lut[id] & 0xffff);
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++		value &= ~X86_INTEL_EMBEDDED_PAIR;
++#endif
+ 		if (value)
+ 			return unpack_insn_reg(value, access);
+ 		return 0;
+@@ -12892,6 +12912,10 @@ void X86_postprinter(csh handle, cs_insn *insn, SStream *mnem, MCInst *mci)
+ #if defined(CAPSTONE_X86_MAPPING_EXTENT)
+ __attribute__((naked, used, aligned(1))) static void X86_mapping_extent(void)
+ {
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++	__asm__(".fill 32, 1, 0x90");
++#else
+ 	__asm__(".fill 48, 1, 0x90");
++#endif
+ }
+ #endif
+diff --git a/arch/X86/X86Mapping.h b/arch/X86/X86Mapping.h
+index 380faa79b4995be78c747905850b1c025fcb81e3..ee485d86e378fddbb16a6dc143a84539ba544280 100644
+--- a/arch/X86/X86Mapping.h
++++ b/arch/X86/X86Mapping.h
+@@ -60,6 +60,12 @@ const char *X86_insn_name(csh handle, unsigned int id);
+ // return group name, given group id
+ const char *X86_group_name(csh handle, unsigned int id);
+ 
++#ifdef CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS
++/* The per-handle Intel cache marks a pair without encoding either
++ * register in the single-register field. */
++enum { X86_INTEL_EMBEDDED_PAIR = 0x8000 };
++#endif
 +
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ // return register of given instruction id
+ // return 0 if not found
+ // this is to handle instructions embedding accumulate registers into AsmStrs[]
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 7caf95ed0cd175bcccee7328fe14a3357420e6d5..c2ef4b9cb55e2fc1c4e25867541e836911722b2b 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -358,5 +358,9 @@ SECTIONS
+     *(.cs_x86_att_word_shuffle_text)
+     *(.cs_x86_att_word_shuffle_rodata)
+   }
++  .cs_x86_intel_embedded :
++  {
++    *(.cs_x86_intel_embedded_text)
++  }
+ }
+ INSERT AFTER .bss;
