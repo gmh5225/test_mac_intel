@@ -14,3 +14,18 @@ CAPSTONE_EXPORT unsigned cs_probe_full_decodes(void)
 extern bool X86_disasmIterText(csh,const uint8_t **,size_t *,uint64_t *,cs_insn *);
 CAPSTONE_EXPORT bool cs_probe_att64(csh h,const uint8_t **b,size_t *n,uint64_t *a,cs_insn *i)
 { full_decodes=0; return X86_disasmIterText(h,b,n,a,i); }
+
+#include "cs_priv.h"
+#ifdef PROBE_LINKED_OPTIONS
+extern cs_err __wrap_cs_option(csh, cs_opt_type, size_t);
+#endif
+CAPSTONE_EXPORT cs_err cs_probe_public_option(csh h, cs_opt_type t, size_t v)
+{
+#ifdef PROBE_LINKED_OPTIONS
+    return __wrap_cs_option(h,t,v);
+#else
+    return cs_option(h,t,v);
+#endif
+}
+CAPSTONE_EXPORT const void *cs_probe_decoder(csh h)
+{ return (const void *)((cs_struct *)(uintptr_t)h)->disasm; }
